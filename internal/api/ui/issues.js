@@ -73,12 +73,13 @@ function issuesScreen(view, id) {
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, signal) : null;
   const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
   if (signal.aborted) return;
-  choice.view = requested || "all";
+  choice.view = requested || milestoneDefaultView(initial.milestones?.find(item => String(item.id) === choice.milestone));
   for (const key of ["state", "work_status", "stale"]) { choice[key] = null; query.delete(key); }
   query.set("view", choice.view);
   if (!choice.query) { choice.returnView = null; query.delete("returnView"); }
   history.replaceState(null, "", "/issues?" + query);
   let page = ["all", "closed"].includes(choice.view) ? initial : pendingPage;
+  if (!requested && choice.view === "closed") page = await readIssueView(choice, "closed", signal);
   page = {...page, milestones: initial.milestones, counts: initial.counts, allCounts: initial.allCounts, unassigned: initial.unassigned, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
   if (signal.aborted) return;
   const now = Date.now();

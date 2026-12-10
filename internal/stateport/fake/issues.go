@@ -162,6 +162,12 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 		if err := m.saveIssue(v); err != nil {
 			return err
 		}
+		if p.Repo != nil || p.Branch != nil {
+			if err := m.closeReleasedIssues(v.Repo, a.Actor); err != nil {
+				return err
+			}
+			v = m.issues[v.ID]
+		}
 		out = v.Clone()
 		m.record(a.Actor, "issue.update", v.Repo, a.Reason)
 		return nil

@@ -66,8 +66,8 @@ func expectedIssueView(state IssueState, status, claim string, migrated bool) st
 
 func TestIssueWaitingReason(t *testing.T) {
 	legacy := Issue{Kind: IssueManual, Title: "Legacy blocked work", WorkStatus: IssueWaiting}
-	if _, err := (IssuePatch{}).ApplyWorkspace(legacy); err == nil {
-		t.Fatal("legacy blocked edit accepted without a reason")
+	if _, err := (IssuePatch{}).ApplyWorkspace(legacy); err != nil {
+		t.Fatal("legacy blocked edit refused", err)
 	}
 	if _, err := (IssuePatch{WaitingReason: new("Needs owner input")}).ApplyWorkspace(legacy); err != nil {
 		t.Fatal(err)

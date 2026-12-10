@@ -17,7 +17,7 @@ type IssueCloseArgs struct {
 }
 
 type IssueCreateArgs struct {
-	Labels    []string `json:"labels,omitempty" desc:"Replace six labels, 20 characters each." maxItems:"6" sensitive:"false" position:"0"`
+	Labels    []string `json:"labels,omitempty" desc:"Replace labels; six, 20 characters each." maxItems:"6" sensitive:"false" position:"0"`
 	Milestone *int64   `json:"milestone,omitempty" desc:"Milestone ID or parent; zero clears." min:"0" sensitive:"false" position:"0"`
 	Due       *string  `json:"due,omitempty" desc:"Milestone due YYYY-MM-DD; empty clears." sensitive:"false" position:"0"`
 
@@ -51,7 +51,7 @@ type IssueGetManyArgs struct {
 }
 
 type IssueListArgs struct {
-	View               string   `json:"view,omitempty" desc:"all working review blocked idle merged closed backlog." sensitive:"false" position:"0"`
+	View               string   `json:"view,omitempty" desc:"all working review blocked idle merged closed backlog" sensitive:"false" position:"0"`
 	ExcludeStale       bool     `json:"exclude_stale,omitempty" desc:"Exclude rows that are stale." sensitive:"false" position:"0"`
 	Working            bool     `json:"working,omitempty" desc:"Only issues with live leases." sensitive:"false" position:"0"`
 	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"Read progress for this milestone." min:"0" sensitive:"false" position:"0"`
@@ -63,7 +63,7 @@ type IssueListArgs struct {
 	ActiveStaleAfter   string   `json:"active_stale_after,omitempty" desc:"Age before active is stale." sensitive:"false" position:"0"`
 	After              int64    `json:"after,omitempty" desc:"Use returned newer page cursor." min:"0" sensitive:"false" position:"0"`
 	Before             int64    `json:"before,omitempty" desc:"Use returned older page cursor." min:"0" sensitive:"false" position:"0"`
-	Kind               string   `json:"kind,omitempty" desc:"manual/ci/milestone; explicitly select milestones only." sensitive:"false" position:"0"`
+	Kind               string   `json:"kind,omitempty" desc:"manual/ci/milestone; milestones require an explicit kind." sensitive:"false" position:"0"`
 	Limit              int      `json:"limit,omitempty" desc:"Page size; continue using cursors." min:"1" max:"50" sensitive:"false" position:"0"`
 	Query              string   `json:"query,omitempty" desc:"Search issue titles and bodies." sensitive:"false" position:"0"`
 	Repo               string   `json:"repo,omitempty" desc:"Visible repository: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
@@ -91,14 +91,14 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
-	WaitingReason *string `json:"waiting_reason,omitempty" desc:"For waiting: one line, 1-40 characters." sensitive:"false" position:"0"`
-	WaitingDetail *string `json:"waiting_detail,omitempty" desc:"Details beyond the blocked reason." sensitive:"false" position:"0"`
+	WaitingReason *string `json:"waiting_reason,omitempty" desc:"Waiting: one line, 1-40 chars." sensitive:"false" position:"0"`
+	WaitingDetail *string `json:"waiting_detail,omitempty" desc:"More text beyond the reason." sensitive:"false" position:"0"`
 	Agent         string  `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
 	Host          string  `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 
 	Repo      *string  `json:"repo,omitempty" desc:"Visible issue repository; empty to clear." format:"repo" sensitive:"false" position:"0"`
 	Branch    *string  `json:"branch,omitempty" desc:"Issue repository branch; empty to clear." sensitive:"false" position:"0"`
-	Labels    []string `json:"labels,omitempty" desc:"Replace six labels, 20 characters each." maxItems:"6" sensitive:"false" position:"0"`
+	Labels    []string `json:"labels,omitempty" desc:"Replace labels; six, 20 characters each." maxItems:"6" sensitive:"false" position:"0"`
 	Milestone *int64   `json:"milestone,omitempty" desc:"Milestone ID or parent; zero clears." min:"0" sensitive:"false" position:"0"`
 	Due       *string  `json:"due,omitempty" desc:"Milestone due YYYY-MM-DD; empty clears." sensitive:"false" position:"0"`
 

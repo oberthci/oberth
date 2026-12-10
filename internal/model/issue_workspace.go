@@ -103,12 +103,6 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 		}
 		issue.Due = *v.Due
 	}
-	if issue.WorkStatus == IssueWaiting {
-		reason := issue.WaitingReason
-		if err := (IssuePatch{WaitingReason: &reason}).validateWaiting(); err != nil {
-			return issue, err
-		}
-	}
 	return issue.NormalizeWorkspace()
 }
 

@@ -12,7 +12,7 @@ export async function milestoneView(client) {
   for(const path of ['/issues?milestone=7','/issues?milestone=7&view=closed']) {
    await client.loaded(path,'.lens-tabs [aria-current="page"]');
    const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,title:document.querySelector('.issue-group').textContent,clear:!!document.querySelector('.issue-group.scoped .unscope'),heading:document.querySelector('main h1')?.textContent})`);
-   check(state.view===(path.includes('view=closed')?'closed':'all')&&state.count===(path.includes('view=closed')?2:0)&&state.title.includes('Release <ready>')&&state.clear&&!state.heading,'selected finished milestone lost its identity '+JSON.stringify(state));results.push(state);
+   check(state.view==='closed'&&state.count===2&&state.title.includes('Release <ready>')&&state.clear&&!state.heading,'selected finished milestone lost its identity '+JSON.stringify(state));results.push(state);
   }
   await client.loaded('/issues?milestone=7&view=all','.lens-tabs [aria-current="page"]');
   check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelectorAll('.issues a.row').length===0&&!!document.querySelector('.issue-group.scoped')`),'explicit All milestone changed');

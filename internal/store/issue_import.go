@@ -74,6 +74,9 @@ func (s *Store) insertImportedIssues(ctx context.Context, tx *sql.Tx, q statepor
 		if err := s.saveIssue(ctx, tx, &issue, true); err != nil {
 			return stateport.ImportContext(err, q.Line(i), v.ID)
 		}
+		if err := s.closeLinkedReleasedIssue(ctx, tx, &issue, "system"); err != nil {
+			return stateport.ImportContext(err, q.Line(i), v.ID)
+		}
 	}
 	return nil
 }

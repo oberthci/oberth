@@ -101,3 +101,44 @@ func assertFakeIssueDelivery(t *testing.T, f *Runs, b stateport.IssueBranch, wan
 		t.Fatal(got)
 	}
 }
+
+func TestIssueLinkReleasedBranchClosesAndReleasesClaim(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	f := NewRuns(func() time.Time { return now })
+	a := stateport.Action{Actor: "worker"}
+	repo := "origin/team/repo"
+	issue, err := f.CreateIssue(t.Context(), a, model.Issue{Title: "link released", Kind: model.IssueManual, Upstream: "origin", Repo: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	f.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: "run", Repo: repo, Ref: "refs/heads/topic", CommitSHA: new("sha"), CreatedAt: now, Status: stepmodel.RunPassed}})
+	f.data.promotions["p"] = model.Promotion{ID: "p", Repo: repo, SourceRunID: "run", SourceSHA: "sha", SourceRef: "refs/heads/topic", TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed}
+	f.data.publications["land"] = model.Publication{ID: "land", Repo: repo, PromotionID: "p", Ref: "refs/heads/main", ObjectSHA: "result", CommitSHA: new("result"), Status: model.PublicationDelivered}
+	f.data.publications["release"] = model.Publication{ID: "release", Repo: repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{CommitSHA: "result"}}
+	linked, err := f.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, Branch: new("topic")})
+	if err != nil || linked.State != model.IssueClosed || linked.Lock != nil {
+		t.Fatal(linked, err)
+	}
+	assertFakeReleasedClaim(t, f, issue.ID)
+}
+
+func assertFakeReleasedClaim(t *testing.T, f *Runs, id int64) {
+	t.Helper()
+	released := 0
+	for _, e := range f.data.events {
+		if e.Kind == string(model.EventIssueReleased) && e.IssueID == id {
+			released++
+			rows := stateport.IssueEventActivity(e)
+			if len(rows) != 1 || rows[0].Kind != "holder" || rows[0].Summary != "Holder: none" {
+				t.Fatal("normal holder release missing", e)
+			}
+		}
+	}
+	if released != 1 {
+		t.Fatal("release event count", released)
+	}
+}

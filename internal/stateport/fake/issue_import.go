@@ -39,6 +39,11 @@ func (f *Runs) ImportIssues(ctx context.Context, a stateport.Action, q stateport
 			}
 			m.issueID = max(m.issueID, v.ID)
 		}
+		for _, v := range q.Records {
+			if err := m.closeReleasedIssues(v.Repo, a.Actor); err != nil {
+				return err
+			}
+		}
 		if q.DryRun {
 			return noRunChange{}
 		}

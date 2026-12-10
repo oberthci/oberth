@@ -230,16 +230,23 @@ func (m *runMemory) closeReleasedIssues(repo, actor string) error {
 		if m.issueDelivery(stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo, Ref: v.Branch}) != "released" {
 			continue
 		}
+		previous := v.Clone()
 		v.State = model.IssueClosed
 		v.ClosedAt = new(m.now)
 		v.UpdatedAt = m.now
 		v.Revision++
-		v.Release(m.now)
+		released := v.Release(m.now)
 		if err := m.saveIssue(v); err != nil {
 			return err
 		}
 		data, _ := json.Marshal([]model.IssueActivity{{Time: m.now, Kind: "delivery", Summary: "Released; issue closed", Status: "released", Actor: actor}})
-		if err := m.appendEvents([]stateport.EventWrite{{Event: model.AgentEvent{Kind: string(model.EventIssueUpdated), At: m.now, IssueID: v.ID, Repo: v.Repo, Upstream: v.Upstream, Summary: "Released; issue closed", Data: data}}}); err != nil {
+		events := []stateport.EventWrite{{Event: model.AgentEvent{Kind: string(model.EventIssueUpdated), At: m.now, IssueID: v.ID, Repo: v.Repo, Upstream: v.Upstream, Summary: "Released; issue closed", Data: data}}}
+		if released {
+			lease := stateport.Action{Actor: actor, Events: (stateport.Action{Events: events}).LeaseEvent(v, model.EventIssueReleased)}
+			lease.ObserveIssueChange(previous, v)
+			events = append(events, lease.Events...)
+		}
+		if err := m.appendEvents(events); err != nil {
 			return err
 		}
 	}

@@ -121,6 +121,7 @@ func TestIssueReleaseClosesAtomically(t *testing.T) {
 	now := s.options.Clock()
 	s.options.Clock = func() time.Time { return now }
 	repo := atomicRepository(t, s)
+	seedMalformedReleasedIssue(t, s, repo.Canonical)
 	a := stateport.Action{Actor: "operator"}
 	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "ship", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
 	requireOK(t, err)
@@ -175,6 +176,7 @@ func TestIssueReleaseRollbackAndStartup(t *testing.T) {
 	_, err = s.writer.ExecContext(t.Context(), `DROP TRIGGER refuse_issue_release`)
 	requireOK(t, err)
 	seedIssuePublication(t, s, release)
+	seedMalformedReleasedIssue(t, s, repo.Canonical)
 	// Model an existing installation with recorded release evidence and an open issue.
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET state='open',value=json_set(value,'$.state','open','$.closed_at',NULL) WHERE id=?`, issue.ID)
 	requireOK(t, err)
@@ -207,6 +209,7 @@ func TestIssueReleaseReceiptBeforePromotionCloses(t *testing.T) {
 	now := s.options.Clock()
 	s.options.Clock = func() time.Time { return now }
 	repo := atomicRepository(t, s)
+	seedMalformedReleasedIssue(t, s, repo.Canonical)
 	issue, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "late evidence", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
 	requireOK(t, err)
 	now = now.Add(time.Second)
@@ -259,5 +262,83 @@ func TestIssueExistingMigratedLeaseExcludedFromIdle(t *testing.T) {
 	requireOK(t, err)
 	if page.Total != 1 || page.Issues[0].ID != native.ID || page.Counts.Views["backlog"] != 1 {
 		t.Fatal("migration backfill hid a real CLI claim or counted legacy history", page)
+	}
+}
+
+func seedMalformedReleasedIssue(t *testing.T, s *Store, repo string) {
+	t.Helper()
+	_, err := s.writer.ExecContext(t.Context(), `INSERT INTO issues(revision,upstream,repo,state,value) VALUES(1,'origin',?,'open','not-json')`, repo)
+	requireOK(t, err)
+}
+
+func TestIssueLinkReleasedBranchClosesAtomically(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock()
+	s.options.Clock = func() time.Time { return now }
+	repo := atomicRepository(t, s)
+	a := stateport.Action{Actor: "operator"}
+	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "link after release", Upstream: "origin", Repo: repo.Canonical})
+	requireOK(t, err)
+	now = now.Add(time.Second)
+	run := deliveryRun(t, s, issueDeliveryRun{"link-release", "sha", stepmodel.RunPassed})
+	deliverIssueRun(t, s, run)
+	_, err = s.writer.ExecContext(t.Context(), `CREATE TRIGGER refuse_link_release BEFORE INSERT ON events WHEN json_extract(NEW.value,'$.summary')='Released; issue closed' BEGIN SELECT RAISE(ABORT,'injected activity failure'); END`)
+	requireOK(t, err)
+	patch := model.IssuePatch{ID: issue.ID, Branch: new("topic")}
+	_, err = s.UpdateIssue(t.Context(), a, patch)
+	if err == nil {
+		t.Fatal("linked released branch without atomic closure activity")
+	}
+	unchanged, err := s.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if unchanged.Branch != "" || unchanged.State != model.IssueOpen {
+		t.Fatal("failed link was not rolled back", unchanged)
+	}
+	_, err = s.writer.ExecContext(t.Context(), `DROP TRIGGER refuse_link_release`)
+	requireOK(t, err)
+	linked, err := s.UpdateIssue(t.Context(), a, patch)
+	requireOK(t, err)
+	saved, err := s.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if linked.State != model.IssueClosed || saved.State != model.IssueClosed {
+		t.Fatal("released branch link stayed open", linked, saved)
+	}
+	q := importedBatch()
+	q.Records = q.Records[:1]
+	q.Records[0].Repo, q.Records[0].Branch, q.Records[0].Upstream = repo.Canonical, "refs/heads/topic", "origin"
+	_, err = s.ImportIssues(t.Context(), importAdmin(), q)
+	requireOK(t, err)
+	imported, err := s.Issue(t.Context(), q.Records[0].ID)
+	requireOK(t, err)
+	if imported.State != model.IssueClosed {
+		t.Fatal("imported released branch stayed open", imported)
+	}
+}
+
+func TestIssueReleaseEndsClaimWithEvent(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock()
+	s.options.Clock = func() time.Time { return now }
+	repo := atomicRepository(t, s)
+	a := stateport.Action{Actor: "operator"}
+	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "claimed release", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
+	requireOK(t, err)
+	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
+	now = now.Add(time.Second)
+	run := deliveryRun(t, s, issueDeliveryRun{"claimed-release", "sha", stepmodel.RunPassed})
+	deliverIssueRun(t, s, run)
+	var count int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM events WHERE kind='issue.released' AND json_extract(value,'$.issue_id')=?`, issue.ID).Scan(&count))
+	if count != 1 {
+		t.Fatal("auto-close did not emit exactly one normal lease release", count)
+	}
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM events e,json_each(e.value,'$.data') d WHERE e.kind='issue.released' AND json_extract(e.value,'$.issue_id')=? AND json_extract(d.value,'$.kind')='holder' AND json_extract(d.value,'$.summary')='Holder: none'`, issue.ID).Scan(&count))
+	if count != 1 {
+		t.Fatal("lease release lacks its normal holder activity", count)
+	}
+	got, err := s.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if got.Lock != nil || got.LastWorker == nil || got.LastWorker.EndedAt == nil {
+		t.Fatal("claim was not released", got)
 	}
 }

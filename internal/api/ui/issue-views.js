@@ -26,9 +26,10 @@ function issueViewURL(choice, patch = {}) {
  else if (patch.view && !Object.hasOwn(patch, "query")) next.returnView = patch.view;
  return "/issues?" + params(next);
 }
-function milestoneURL(choice, id) {
+function milestoneDefaultView(milestone) { return milestone && (milestone.state === "closed" || milestone.counts?.open === 0) ? "closed" : "all"; }
+function milestoneURL(choice, id, milestone) {
  if (!id) return issueViewURL(choice, {milestone: null, unassigned: null, kind: null});
- return issueViewURL(choice, {view: "all", milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null, state: null, work_status: null, stale: null});
+ return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null, state: null, work_status: null, stale: null});
 }
 function pageSide(title, rows, summary = "") {
  return h("aside", {class: "milestones page-side", "aria-label": title},

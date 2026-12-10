@@ -126,6 +126,49 @@ func TestIssueBlockedReasonAndView(t *testing.T) {
 	}
 }
 
+func TestIssueLegacyWaitingRemainsEditable(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) { checkLegacyWaitingEditable(t, real) })
+	}
+}
+
+func checkLegacyWaitingEditable(t *testing.T, real bool) {
+	t.Helper()
+	p := people(t)
+	if !real {
+		p.f.c.People.Issues = p.f.store.native
+		p.f.restart(t)
+	}
+	row := importRecord(42)
+	row.State, row.WorkStatus, row.ClosedAt = model.IssueOpen, model.IssueWaiting, nil
+	_, err := importCall(t, p, importArgs(t, row))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := listIssueIDs(t, p, apicontract.IssueListArgs{View: "blocked"})
+	if len(page.Issues) != 1 || page.Issues[0].WaitingReason != "" {
+		t.Fatal(page)
+	}
+	appendCall, appendErr := p.f.s.PrepareIssueAppend(t.Context(), adminCaller(), apicontract.IssueAppendArgs{ID: 42, Text: "legacy note"})
+	if _, appendErr = execute(t.Context(), appendCall, appendErr); appendErr != nil {
+		t.Fatal(appendErr)
+	}
+	for _, patch := range []apicontract.IssueUpdateArgs{
+		{ID: 42, Title: new("renamed legacy work")},
+		{ID: 42, WorkStatus: new("active")},
+		{ID: 42, WorkStatus: new("waiting"), WaitingReason: new("Needs owner input")},
+	} {
+		call, err := p.f.s.PrepareIssueUpdate(t.Context(), adminCaller(), patch)
+		if _, err = execute(t.Context(), call, err); err != nil {
+			t.Fatal(err)
+		}
+	}
+	call, err := p.f.s.PrepareIssueAppend(t.Context(), adminCaller(), apicontract.IssueAppendArgs{ID: 42, Text: "legacy note"})
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func checkBlockedIssue(t *testing.T, real bool) {
 	t.Helper()
 	p := people(t)
@@ -150,6 +193,7 @@ func checkBlockedIssue(t *testing.T, real bool) {
 	if len(ids) != 1 || ids[0] != issue.ID || page.Counts.Views["blocked"] != 1 {
 		t.Fatal(page)
 	}
+	assertBlockedListDetail(t, p, issue.ID, page.Issues[0])
 	for _, view := range []string{"idle", "review", "working", "merged"} {
 		_, ids = listIssueIDs(t, p, apicontract.IssueListArgs{View: view})
 		if len(ids) != 0 {
@@ -182,5 +226,17 @@ func assertIssueReadView(t *testing.T, p *peopleFixture, id int64, want string) 
 	}
 	if page.Issues[0].Issue == nil || page.Issues[0].Issue.View != want {
 		t.Fatal("get-many view differs", page)
+	}
+}
+
+func assertBlockedListDetail(t *testing.T, p *peopleFixture, id int64, row model.Issue) {
+	t.Helper()
+	if row.WaitingReason != "Needs owner input" || row.WaitingDetail != "" {
+		t.Fatal("list row includes detail or lost its reason", row)
+	}
+	get, err := p.f.s.PrepareIssueGet(t.Context(), workerCaller(), apicontract.IssueGetArgs{ID: id})
+	detail, err := execute(t.Context(), get, err)
+	if err != nil || detail.WaitingDetail == "" || detail.WaitingReason != "Needs owner input" {
+		t.Fatal("detail lost authored reason or detail", detail, err)
 	}
 }

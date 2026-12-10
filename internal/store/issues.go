@@ -158,7 +158,19 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 		return issue, err
 	}
 	action.ObserveIssueChange(previous, issue)
-	return issue, s.saveIssue(ctx, tx, &issue, false)
+	return s.saveEditedIssue(ctx, tx, issue, edit)
+}
+
+func (s *Store) saveEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) (model.Issue, error) {
+	if err := s.saveIssue(ctx, tx, &issue, false); err != nil {
+		return issue, err
+	}
+	if edit.patch.Repo != nil || edit.patch.Branch != nil {
+		if err := s.closeLinkedReleasedIssue(ctx, tx, &issue, edit.action.Actor); err != nil {
+			return issue, err
+		}
+	}
+	return issue, nil
 }
 
 func (s *Store) saveUnchangedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) (model.Issue, error) {

@@ -5,10 +5,26 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
+
+func (s *Store) closeLinkedReleasedIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, actor string) error {
+	if issue.State != model.IssueOpen || issue.Kind != model.IssueManual || issue.Repo == "" || issue.Branch == "" {
+		return nil
+	}
+	ids, err := releasedIssueIDs(ctx, tx, issue.Repo)
+	if err != nil || !slices.Contains(ids, issue.ID) {
+		return err
+	}
+	if err = s.closeReleasedIssue(ctx, tx, *issue, actor); err != nil {
+		return err
+	}
+	*issue, err = readIssue(ctx, tx, issue.ID)
+	return err
+}
 
 // A delivered receipt or passed promotion can complete release evidence, in
 // either arrival order. Close covered issues before committing that evidence.
@@ -51,7 +67,7 @@ func (s *Store) closeRepoReleasedIssues(ctx context.Context, tx *sql.Tx, repo, a
 }
 
 func releasedIssueIDs(ctx context.Context, tx *sql.Tx, repo string) ([]int64, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM issues WHERE repo=? AND state='open' AND json_extract(value,'$.kind')='manual' AND coalesce(json_extract(value,'$.branch'),'')!=''`, repo)
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM issues WHERE repo=? AND state='open' AND CASE WHEN json_valid(value) THEN json_extract(value,'$.kind') END='manual' AND coalesce(CASE WHEN json_valid(value) THEN json_extract(value,'$.branch') END,'')!=''`, repo)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -87,10 +103,11 @@ func releasedIssueIDs(ctx context.Context, tx *sql.Tx, repo string) ([]int64, er
 }
 
 func (s *Store) closeReleasedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, actor string) error {
+	previous := issue.Clone()
 	now := s.options.Clock().UTC()
 	issue.State, issue.ClosedAt, issue.UpdatedAt = model.IssueClosed, &now, now
 	issue.Revision++
-	issue.Release(now)
+	released := issue.Release(now)
 	if err := s.saveIssue(ctx, tx, &issue, false); err != nil {
 		return err
 	}
@@ -100,13 +117,19 @@ func (s *Store) closeReleasedIssue(ctx context.Context, tx *sql.Tx, issue model.
 		return err
 	}
 	event := stateport.EventWrite{Dedupe: fmt.Sprintf("issue-release:%d:%d", issue.ID, issue.Revision), Event: model.AgentEvent{Kind: string(model.EventIssueUpdated), At: now, IssueID: issue.ID, Repo: issue.Repo, Upstream: issue.Upstream, Summary: "Released; issue closed", Data: data}}
-	return s.writeEvents(ctx, tx, []stateport.EventWrite{event})
+	events := []stateport.EventWrite{event}
+	if released {
+		lease := stateport.Action{Actor: actor, Events: (stateport.Action{Events: events}).LeaseEvent(issue, model.EventIssueReleased)}
+		lease.ObserveIssueChange(previous, issue)
+		events = append(events, lease.Events...)
+	}
+	return s.writeEvents(ctx, tx, events)
 }
 
 // Existing release evidence receives the same transactional closure on open.
 // A repository without newly covered open issues writes nothing.
 func (s *Store) reconcileReleasedIssues(ctx context.Context) error {
-	rows, err := s.readers.QueryContext(ctx, `SELECT DISTINCT i.repo FROM issues i JOIN repositories r ON r.canonical=i.repo WHERE i.state='open' AND json_extract(i.value,'$.kind')='manual' AND coalesce(json_extract(i.value,'$.branch'),'')!='' AND EXISTS (SELECT 1 FROM publications p WHERE p.repo_id=r.id AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`)
+	rows, err := s.readers.QueryContext(ctx, `SELECT DISTINCT i.repo FROM issues i JOIN repositories r ON r.canonical=i.repo WHERE i.state='open' AND CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.kind') END='manual' AND coalesce(CASE WHEN json_valid(i.value) THEN json_extract(i.value,'$.branch') END,'')!='' AND EXISTS (SELECT 1 FROM publications p WHERE p.repo_id=r.id AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`)
 	if err != nil {
 		return databaseError(err)
 	}

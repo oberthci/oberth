@@ -35,7 +35,7 @@ function viewMilestones(page, choice) {
 function paintMilestones(sidebar, picker, page, choice) {
  const current = choice.unassigned === "true" ? "none" : choice.milestone || "";
  const milestones = viewMilestones(page, choice), entries = [...milestones, ...(choice.view !== "working" || choice.hideIdle === "false" || page.unassigned?.working || choice.unassigned === "true" ? [{id: "none", title: "No milestone", counts: page.unassigned}] : [])];
- const url = id => milestoneURL(choice, id);
+ const url = id => milestoneURL(choice, id, page.milestones.find(item => String(item.id) === String(id)));
  replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones", milestoneAgents(page.presence), choice.view === "working" ? h("label", {}, h("input", {type: "checkbox", checked: choice.hideIdle !== "false" ? "" : null, onchange: event => navigate(issueViewURL(choice, {hideIdle: event.target.checked ? null : "false"}))}), "Hide idle") : null),
   h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Closed")),
   ...entries.map(item => {
@@ -59,8 +59,8 @@ function groupIssues(page, now, choice) {
   const milestone = page.milestones.find(item => item.id === id), rows = scope ? page.issues : groups.get(id) || [], agents = new Set(rows.filter(i => i.lock).map(i => (i.lock.agent || i.lock.owner) + "@" + (i.lock.host || ""))).size;
   const counts = milestone?.counts || (id === 0 ? page.unassigned : null), progress = counts ? milestoneBreakdown(counts) : null;
   return h("div", {class: "row issue-group" + (scope ? " scoped" : ""), title: progress, onclick: event => {
-   if (id && !event.target.closest("a") && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) navigate(milestoneURL(choice, id));
-  }}, h(id ? "a" : "span", {class: "group-name", title: milestone?.title, href: id ? milestoneURL(choice, id) : null}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
+   if (id && !event.target.closest("a") && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) navigate(milestoneURL(choice, id, milestone));
+  }}, h(id ? "a" : "span", {class: "group-name", title: milestone?.title, href: id ? milestoneURL(choice, id, milestone) : null}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
    counts ? milestoneBar(counts, "done-bar") : null, progress ? h("span", {class: "issue-fit group-progress"}, h("span", {}, progress)) : null,
    h("span", {class: "group-count"}, h("b", {}, number(rows.length) + " " + issueViewTitle(choice.view).toLowerCase()), choice.view === "working" ? ", " + number(agents) + (agents === 1 ? " agent" : " agents") : null, h("span", {class: "group-page"}, " on this page"),
     scope ? h("a", {class: "unscope", href: issueViewURL(choice, {milestone: null, unassigned: null})}, "Show all milestones") : null));

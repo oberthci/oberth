@@ -206,6 +206,7 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 	out.Agents = &online
 	for _, v := range page.Issues {
 		v.Body = ""
+		v.WaitingDetail = ""
 		v.History = nil
 		out.Issues = append(out.Issues, withoutExpiredLock(publicIssueLease(v, a), now))
 	}

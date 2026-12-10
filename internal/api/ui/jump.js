@@ -8,7 +8,7 @@ function jumpSuggestions(text, view, pageName) {
  const result = [], add = (label, kind, href, order) => { const score = rank(label); if (score < 9) result.push({label, kind, href, score, order}); };
  if (pageName === "issues") {
   for (const [key, title] of issueViews) add(title, "view", issueViewURL(choice, {view: key, state: null, work_status: null, stale: null}), 0);
-  for (const milestone of page?.milestones || []) add(milestone.title, "milestone", milestoneURL(choice, milestone.id), 1);
+  for (const milestone of page?.milestones || []) add(milestone.title, "milestone", milestoneURL(choice, milestone.id, milestone), 1);
   for (const label of new Set((page?.issues || []).flatMap(issue => issue.labels || []))) add(label, "label", issueViewURL(choice, {label}), 3);
  }
  if (/^\d+$/.test(q)) result.push({label: "#" + q + " open issue", kind: "issue", href: "/issues/" + q + location.search, score: 0, order: -1});

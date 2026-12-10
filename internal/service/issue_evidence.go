@@ -21,7 +21,7 @@ func (s *Service) issueActivity(ctx context.Context, a actor.Actor, v *model.Iss
 		if err != nil {
 			return err
 		}
-		v.Activity = rows
+		v.Activity = repositoryIssueActivity(a, b.Repo, rows)
 	}
 	if all {
 		for _, entry := range v.History {
@@ -36,6 +36,13 @@ func (s *Service) issueActivity(ctx context.Context, a actor.Actor, v *model.Iss
 	slices.SortStableFunc(v.Activity, func(a, b model.IssueActivity) int { return b.Time.Compare(a.Time) })
 	v.Activity = v.Activity[:min(50, len(v.Activity))]
 	return nil
+}
+
+func repositoryIssueActivity(a actor.Actor, repo string, rows []model.IssueActivity) []model.IssueActivity {
+	if !a.CanTouchRepository(repo) {
+		return slices.DeleteFunc(rows, func(row model.IssueActivity) bool { return row.Kind == "delivery" })
+	}
+	return rows
 }
 
 // observeDelivery reads the delivery of rows in one evidence snapshot, for
