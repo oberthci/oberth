@@ -208,18 +208,28 @@
 @container (max-width: 1000px) {
  .workspace .list-panel .lens-tabs[aria-label="Issue views"] .tab-agents { position: static; flex: none; padding-inline: 4px; }
  .lens-tabs[aria-label="Issue views"] .agent-noun { display: none; }
- .lens-tabs[aria-label="Issue views"] .workspace-stat, .lens-tabs[aria-label="Issue views"] .ltab { font-size: 11px; }
- .lens-tabs[aria-label="Issue views"] .ltab { padding-inline: 6px; gap: 4px; }
+ .lens-tabs[aria-label="Issue views"] .workspace-stat { font-size: 11px; }
+ .lens-tabs .ltab { padding-inline: 4px; gap: 4px; }
 }
-@container (max-width: 850px) {
- .lens-tabs .ltab b { display: none; }
-}
-.tab-more { display: none; align-self: center; font-size: 12px; max-width: 100px; }
+.tab-more { display: none; min-inline-size: 76px; align-self: center; font-size: 12px; max-width: 100px; }
 .lens-tabs > .status-info { align-self: center; flex: none; margin-inline: 8px; }
-@container (max-width: 600px) {
+@container (max-width: 800px) {
+ .lens-tabs.has-overflow:has(.tab-agents) .ltab { display: none; }
+ .lens-tabs.has-overflow:has(.tab-agents) .ltab[aria-current="page"] { display: inline-flex; }
+ .lens-tabs.has-overflow:has(.tab-agents) .tab-more { display: block; }
+}
+@container (max-width: 700px) {
  .lens-tabs.has-overflow .ltab { display: none; }
  .lens-tabs.has-overflow .ltab[aria-current="page"] { display: inline-flex; }
  .lens-tabs.has-overflow .tab-more { display: block; }
+}
+@container (max-width: 600px) {
+ .lens-tabs { gap: 2px; }
+ .lens-tabs .ltab b { display: none; }
+ .lens-tabs > .status-info { margin-inline: 4px; }
+ .list-panel .lens-tabs .archive-choice { margin-inline: 4px; gap: 4px; letter-spacing: normal; }
+}
+@media (max-width: 360px) {
  .lens-tabs .archive-choice { display: none; }
 }
 .status-tip.status-legend { max-height: 65vh; overflow-y: auto; pointer-events: auto; }
@@ -235,6 +245,7 @@
 .ms-title { gap: 8px; }
 .ms-title .workspace-stat { font-size: 10px; }
 .ms-title:has(.repo-reset) .workspace-stat { display: none; }
+.filter-workspace:has(.repo-reset) .tab-agents { display: inline-flex; }
 .issues .issue-group { display: grid; grid-template-columns: minmax(0, 1fr) 24ch 36px var(--ms-fraction-width, 5ch); font-family: var(--mono); }
 .group-title { display: flex; gap: 12px; min-width: 0; }
 .issues .issue-group > .group-fraction { text-align: right; }

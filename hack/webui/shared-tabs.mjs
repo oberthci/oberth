@@ -13,20 +13,24 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
  };`;
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source}),results=[];
  try {
-  for(const width of [320,400,768,1100,1440,760,820,1340])for(const palette of ['dark','light','mono','color']) {
+  for(const width of [900,1100,1150,1440,320,360,380,400,600,768,760,820,1340])for(const palette of ['dark','light','mono','color']) {
    const pages=[];
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    for(const [page,path,label] of [['runs','/runs?view=all','Run views'],['repos','/repos?view=all','Repository views'],['issues','/issues?view=all','Issue views']]) {
     await client.loaded(path,'.lens-tabs');await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
     const geometry=await client.evaluate(`(()=>{
-     const strip=document.querySelector('[aria-label=${JSON.stringify(label)}]'),panel=strip.closest('.list-panel'),allTabs=[...strip.querySelectorAll('.ltab')],tabs=allTabs.filter(n=>n.checkVisibility()),first=tabs[0],r=strip.getBoundingClientRect(),p=panel.getBoundingClientRect(),f=first.getBoundingClientRect(),s=getComputedStyle(first);
+     const strip=document.querySelector('[aria-label=${JSON.stringify(label)}]'),panel=strip.closest('.list-panel'),allTabs=[...strip.querySelectorAll('.ltab')],tabs=allTabs.filter(n=>n.checkVisibility()),first=tabs[0],r=strip.getBoundingClientRect(),p=panel.getBoundingClientRect(),f=first.getBoundingClientRect(),s=getComputedStyle(first),side=document.querySelector('main aside.milestones'),list=document.querySelector('.runs,.repos,.issues'),sideBox=side.getBoundingClientRect(),listBox=list.getBoundingClientRect();
      return {label:strip.getAttribute('aria-label'),left:r.left,top:r.top,height:r.height,firstLeft:f.left,panelLeft:p.left,first:first.className,firstText:first.firstChild.textContent,allCount:strip.querySelector('.ltab.all b').textContent,
-      scroll:strip.scrollWidth>strip.clientWidth,overflow:document.documentElement.scrollWidth>innerWidth,wrap:getComputedStyle(strip).flexWrap,
+      panelWidth:strip.clientWidth,shownCountVisibility:tabs.map(n=>n.querySelector('b').checkVisibility()),countVisibility:allTabs.map(n=>n.querySelector('b').checkVisibility()),archive:strip.querySelector('.archive-choice')?.checkVisibility(),filter:{visible:side.checkVisibility(),left:sideBox.right<=listBox.left+1,width:sideBox.width},scroll:strip.scrollWidth>strip.clientWidth,overflow:document.documentElement.scrollWidth>innerWidth,wrap:getComputedStyle(strip).flexWrap,
       style:{font:s.fontSize,padding:s.paddingInline,gap:s.gap,color:s.color,border:s.borderLeftWidth,active:s.boxShadow},
       fonts:tabs.map(n=>parseFloat(getComputedStyle(n).fontSize)),gaps:tabs.slice(1).map((n,i)=>n.getBoundingClientRect().left-tabs[i].getBoundingClientRect().right+parseFloat(getComputedStyle(n).paddingLeft)+parseFloat(getComputedStyle(tabs[i]).paddingRight)),padding:parseFloat(s.paddingLeft),stripGap:parseFloat(getComputedStyle(strip).columnGap),info:document.querySelectorAll('main .status-info').length,stripInfo:strip.querySelectorAll(':scope > .status-info').length,counts:allTabs.map(n=>n.querySelector('b')?.textContent),whole:tabs.every(n=>{const b=n.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&n.scrollWidth<=n.clientWidth;}),
       rows:[...document.querySelectorAll('.runs a.row,.repos a.row,.issues a.row')].map(n=>({height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth}))};
     })()`);
     if(!baseline){
+     if([900,1100,1150].includes(width))check(geometry.countVisibility.every(Boolean),'all tab counts must be visible at desktop widths '+JSON.stringify({page,width,palette,geometry}));
+     if(geometry.panelWidth>600)check(geometry.shownCountVisibility.every(Boolean),'visible tabs must retain counts above 600px');
+     if(width>=1100)check(geometry.filter.visible&&geometry.filter.left,'filter column must be on the left '+JSON.stringify({page,width,palette,geometry}));
+     if(page==='repos'&&width>=380)check(geometry.archive,'Show archived must remain reachable above 360px '+JSON.stringify({width,palette,geometry}));
      check(geometry.fonts.every(n=>n>=12)&&geometry.gaps.every(n=>n>=8)&&geometry.padding>=4,'tab labels need 12px text and a visible gap '+JSON.stringify({page,width,palette,geometry}));
      check(geometry.info===1&&geometry.stripInfo===1,'one glossary button belongs on the strip');
      check(geometry.first.split(' ').includes('all')&&Math.abs(geometry.firstLeft-geometry.left)<=1&&Math.abs(geometry.left-geometry.panelLeft-1)<=1,'shared tabs must start with All at the left edge '+JSON.stringify({page,width,palette,geometry}));
@@ -39,15 +43,20 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
      check(descriptions.length===geometry.counts.length&&descriptions.every(n=>n.text&&n.height<=36),'glossary descriptions must fit two lines '+JSON.stringify({page,descriptions}));
      await client.evaluate(`document.querySelector('.lens-tabs > .status-info').blur();activeStatusTip?.hidePopover();void 0`);
     }
-    if([1440,1100,768,400,320].includes(width)&&['dark','light'].includes(palette)){
+    if([1440,1150,1100,900,768,600,400,380,360,320].includes(width)&&['dark','light'].includes(palette)){
      const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/G-${page}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+    }
+    if(!baseline&&page==='repos'&&[380,400,600].includes(width)&&palette==='dark') {
+     await client.evaluate(`document.querySelector('.archive-choice input').click();void 0`);await client.evaluate('screen.reading');
+     check(await client.evaluate(`new URLSearchParams(location.search).get('archived')==='include'&&document.querySelector('.archive-choice input').checked&&new URLSearchParams(location.search).get('upstreams')==='*'`),'narrow archive toggle must work without changing navbar scope');
     }
     pages.push({page,...geometry});results.push({page,width,palette,...geometry});
    }
+   if(!baseline&&width>=1100)check(pages.every(p=>Math.abs(p.filter.width-pages[0].filter.width)<=1),'filter columns must have the same width');
    if(!baseline)check(pages.every(p=>Math.abs(p.left-pages[0].left)<=1&&Math.abs(p.top-pages[0].top)<=1&&p.height===pages[0].height&&JSON.stringify(p.style)===JSON.stringify(pages[0].style)),'primary tab strips must share position, height and style '+JSON.stringify({width,palette,pages}));
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
- if(!baseline)await detailTabsAndOverflow(client);
+ if(!baseline){results.push({narrowRepos:await narrowRepositoryViews(client)});await detailTabsAndOverflow(client);}
  results.push({repoFilters:await repoFilters(client,{baseline})});
  return results;
 }
@@ -123,4 +132,17 @@ async function detailTabsAndOverflow(client) {
   check(await client.evaluate(`new URLSearchParams(location.search).get('view')===${JSON.stringify(key)}&&document.querySelector('.ltab[aria-current=page]').checkVisibility()`),'More must navigate to its selected view');
   if(path.includes('milestone'))check(await client.evaluate(`new URLSearchParams(location.search).get('milestone')==='102'`),'More lost milestone scope');
  }
+}
+
+async function narrowRepositoryViews(client) {
+ const results=[];
+ for(const width of [361,380,400,600])for(const palette of ['dark','light','mono','color'])for(const view of ['all','attention','healthy']) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/repos?view='+view,'.lens-tabs');await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+  const geometry=await client.evaluate(`(()=>{const strip=document.querySelector('.lens-tabs'),archive=strip.querySelector('.archive-choice'),r=strip.getBoundingClientRect();return {width:r.width,menuWidth:strip.querySelector('.tab-more')?.getBoundingClientRect().width,scroll:strip.scrollWidth>strip.clientWidth,archive:archive.checkVisibility(),whole:archive.getBoundingClientRect().right<=r.right+1,pieces:[...strip.children].filter(n=>n.checkVisibility()).map(n=>({text:n.textContent.slice(0,20),width:n.getBoundingClientRect().width}))};})()`);
+  check(geometry.archive&&geometry.whole&&!geometry.scroll&&geometry.menuWidth>=72,'narrow repository views must keep archive reachable '+JSON.stringify({width,palette,view,geometry}));
+  results.push({width,palette,view,...geometry});
+  if(width===361&&palette==='mono'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/archive-${view}-361-mono.png`,Buffer.from(shot.data,'base64'));}
+ }
+ return results;
 }

@@ -49,6 +49,14 @@ export async function issueTabs(client) {
    })()`);
    check(!sweep,'issue tab panel width sweep '+JSON.stringify({view,...sweep}));
   }
+  for(const width of [1440,1100,400,320]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/issues?view=all&milestones=102,103','.lens-tabs');await client.evaluate('screen.reading');
+   const presence=await client.evaluate(`(()=>{const n=[...document.querySelectorAll('.workspace-stat')].find(n=>n.textContent==='12345 agents online'&&n.checkVisibility());return {reset:!!document.querySelector('.milestones .repo-reset'),visible:!!n,whole:!!n&&n.scrollWidth<=n.clientWidth};})()`);
+   check(presence.reset&&presence.visible&&presence.whole,'selected milestones must retain whole agent presence '+JSON.stringify({width,presence}));
+   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/presence-selected-${width}.png`,Buffer.from(shot.data,'base64'));
+   results.push({selected:true,width,presence});
+  }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
  return results;
 }

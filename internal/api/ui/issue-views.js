@@ -35,14 +35,17 @@ function pageSide(title, rows, summary = "", action = null) {
  return h("aside", {class: "milestones page-side", "aria-label": title},
   h("div", {class: "row ms-title"}, h("span", {}, title), h("span", {class: "muted"}, summary), action), rows);
 }
+function filterWorkspace(tabs, content, sidebar, classes = "") {
+ return h("div", {class: "workspace filter-workspace " + classes}, h("section", {class: "issue-list list-panel"}, tabs,
+  h("div", {class: "workspace filter-body"}, sidebar, h("div", {class: "filter-results"}, content))));
+}
 function pageFact(label, value) {
  return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title: typeof value === "string" ? value : null}, value));
 }
 function issueViewTabs(page, choice) {
- const tabs = viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice), null, issueViewDefinitions[view].short || title]), choice.view,
-  view => issueViewURL(choice, {view, state: null, work_status: null, stale: null}), "Issue views");
- tabs.append(h("span", {class: "tab-agents"}, milestoneAgents(page.presence)));
- return tabs;
+ return viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice), null, issueViewDefinitions[view].short || title]), choice.view,
+  view => issueViewURL(choice, {view, state: null, work_status: null, stale: null}), "Issue views", true,
+  [h("span", {class: "tab-agents"}, milestoneAgents(page.presence))]);
 }
 
 async function readIssueView(choice, view, signal) {
@@ -68,13 +71,14 @@ function issueViewColumns(view) {
 }
 
 // Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.
-function viewTabs(definitions, current, url, label, disableEmpty = true) {
- return h("div", {class: "lens-tabs" + (definitions.length > 3 ? " has-overflow" : ""), role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short]) => {
+function viewTabs(definitions, current, url, label, disableEmpty = true, controls = []) {
+ const overflow = definitions.length + controls.length > 3;
+ return h("div", {class: "lens-tabs" + (overflow ? " has-overflow" : ""), role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short]) => {
   const disabled = disableEmpty && count === 0;
   const tab = h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
    "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, short ? h("span", {class: "tab-title", "data-short": short, title}, title) : title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
   return tab;
- }), definitions.length > 3 ? h("select", {class: "tab-more", "aria-label": "More " + label.toLowerCase(), onchange: event => { if (event.target.value) navigate(event.target.value); }},
+ }), overflow ? h("select", {class: "tab-more", "aria-label": "More " + label.toLowerCase(), onchange: event => { if (event.target.value) navigate(event.target.value); }},
   h("option", {value: "", selected: "", disabled: ""}, "More"), definitions.map(([key, title, count]) => h("option", {value: url(key), disabled: disableEmpty && count === 0 ? "" : null}, title + (count === undefined ? "" : " " + (count === null ? "?" : number(count)))))) : null,
- tabGlossary(definitions, label));
+ tabGlossary(definitions, label), controls);
 }

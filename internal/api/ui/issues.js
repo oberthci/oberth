@@ -59,7 +59,7 @@ function issuesScreen(view, id) {
  const signal = view.controller.signal, tabs = h("div"), scope = h("div", {class: "issue-scope"}), bottom = h("div"), region = h("div", {class: "issues"});
  const sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
  const picker = h("select", {class: "milestone-picker", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
- main.append(scope, h("div", {class: "workspace"}, h("div", {class: "issue-list list-panel"}, tabs, picker, region, bottom), sidebar));
+ main.append(scope, filterWorkspace(tabs, [picker, region, bottom], sidebar, "issues-workspace"));
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);

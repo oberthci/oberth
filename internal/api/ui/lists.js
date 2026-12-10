@@ -28,9 +28,9 @@ function repoAttention(repo, now) {
  return "";
 }
 function reposScreen(view) {
- const query = new URLSearchParams(location.search), panel = h("div", {class: "issue-list list-panel"}), sidebar = h("div");
+ const query = new URLSearchParams(location.search), panel = h("div"), tabs = h("div"), sidebar = h("div");
  const url = patch => "/repos?" + params({...Object.fromEntries(query), ...patch});
- main.append(h("div", {class: "workspace pages-workspace repository-workspace"}, panel));
+ main.append(filterWorkspace(tabs, panel, sidebar, "pages-workspace repository-workspace"));
  view.read = async () => {
   const page = await get("/api/repos?" + params({archived: query.get("archived"), recent_runs: true}), view.controller.signal);
   if (view.controller.signal.aborted) return;
@@ -41,14 +41,14 @@ function reposScreen(view) {
   const scoped = repos.filter(repo => !upstream.length || upstream.includes(upstreamOf(repo.repo)));
   const count = scoped.filter(repo => reasons.get(repo.repo)).length;
   const selected = scoped.filter(repo => current === "all" || Boolean(reasons.get(repo.repo)) === (current === "attention"));
-  const tabs = viewTabs([["all", "All", scoped.length], ["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", scoped.length - count, "close"]], current, key => url({view: key}), "Repository views");
   const archived = h("label", {class: "archive-choice"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate(url({archived: event.target.checked ? "include" : null}))}), "Show archived");
+  const strip = viewTabs([["all", "All", scoped.length], ["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", scoped.length - count, "close"]], current, key => url({view: key}), "Repository views", true, [archived]);
   const labels = shortNames(repos.map(repo => repo.repo));
   const rows = selected.map(repo => repoRow(repo, reasons.get(repo.repo), labels.get(repo.repo)));
-  tabs.append(archived);
-  panel.replaceChildren(tabs, h("div", {class: "workspace repository-body"}, sidebar, h("div", {class: "repos needs-attention"},
+  tabs.replaceChildren(strip);
+  panel.replaceChildren(h("div", {class: "repos needs-attention"},
    h("div", {class: "row head"}, ["Repository", "Default branch", "Latest run", "When", "Last 20", "Why"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
-   rows.length ? rows : empty(copy.emptyRepos))));
+   rows.length ? rows : empty(copy.emptyRepos)));
   const upstreams = [...new Set([...(page.upstreams || []).map(up => up.name), ...repos.map(repo => upstreamOf(repo.repo))])].filter(up => visibleRepo(up + "/"));
   const toggle = up => navigate(url({upstream: (upstream.includes(up) ? upstream.filter(name => name !== up) : [...upstream, up]).join(",") || null}));
   sidebar.replaceChildren(pageSide("Upstreams", [h("div", {class: "row head"}, h("span", {}, "Upstream"), h("span", {class: "ms-count"}, "Repos")), ...upstreams.sort().map(up => h("div", {

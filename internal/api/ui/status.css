@@ -121,12 +121,15 @@
  .issue-detail-workspace { grid-template-columns: minmax(0, 1fr) 420px; }
 }
 
-/* Keep the common strip at the page edge, with the local filter below it on the left. */
-.pages-workspace.repository-workspace { grid-template-columns: minmax(0, 1fr); }
-.repository-body { grid-template-columns: 280px minmax(0, 1fr); gap: 0; }
-.repository-body > * { min-width: 0; }
-.repository-body .page-side { position: static; border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+/* All three lists share a strip above their left filter and results. */
+.workspace.filter-workspace { grid-template-columns: minmax(0, 1fr); }
+.workspace.filter-body { grid-template-columns: 420px minmax(0, 1fr); gap: 0; }
+.filter-body > * { min-width: 0; }
+.filter-body .milestones { position: static; border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+@media (min-width: 1100px) and (max-width: 1339px) {
+ .workspace.filter-body { grid-template-columns: 280px minmax(0, 1fr); }
+}
 @media (max-width: 1099px) {
- .repository-body { grid-template-columns: minmax(0, 1fr); }
- .repository-body .page-side { border-right: 0; border-bottom: 1px solid var(--line); }
+ .workspace.filter-body { grid-template-columns: minmax(0, 1fr); }
+ .filter-body .page-side { border-right: 0; border-bottom: 1px solid var(--line); }
 }

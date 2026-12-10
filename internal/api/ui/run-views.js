@@ -19,7 +19,7 @@ async function runsScreen(view) {
  const tabs = h("div"), rows = h("div", {class: "runs"}), scope = h("div", {class: "run-scope"});
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
  const seenRepos = new Set();
- main.append(scope, h("div", {class: "workspace runs-workspace"}, h("section", {class: "list-panel"}, tabs, rows), side));
+ main.append(scope, filterWorkspace(tabs, rows, side, "runs-workspace"));
  // Discover repository names alongside the first reads, so route() starts the live wait without one more serial read.
  const discover = () => {
   const pending = view.discovery ||= Promise.all([get("/api/repos?names_only=true&archived=include", signal), resolveRunRepos(query, signal)]);
