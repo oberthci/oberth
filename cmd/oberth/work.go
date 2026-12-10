@@ -145,20 +145,28 @@ func logRun(s *flowSession, args []string) error {
 	rest, err := parseFlow(f, args)
 	pattern := flagValue[string](f, "pattern")
 	tail := flagValue[bool](f, "tail")
+	limit := flagValue[int](f, "limit")
 	if err != nil {
 		return err
 	}
 	if !validFlowArgs("log", rest) {
 		return usageProblems{"log requires a run and optional step"}
 	}
-	request := apicontract.RunLogsArgs{ID: rest[0], Tail: tail}
+	if *limit <= 0 {
+		return usageProblems{"log --limit must be positive"}
+	}
+	request := apicontract.RunLogsArgs{ID: rest[0], Tail: tail, Limit: limit}
 	if len(rest) == 2 {
 		request.Step = rest[1]
 	}
 	if *pattern != "" {
 		request.Pattern = pattern
 	}
-	return s.logPlannedSteps(request)
+	err = s.logPlannedSteps(request)
+	if err != nil && publicerr.Classify(err).Reason() == "Response exceeds its byte limit." {
+		return flowError("log_page", err)
+	}
+	return err
 }
 
 // promotionStatus waits for the promotion's outcome, followed by the server to

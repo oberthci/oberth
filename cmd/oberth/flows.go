@@ -216,6 +216,7 @@ func flowMessages() map[string][2]string {
 		"binding":            {"This checkout has no repository binding.", "Run oberth repo add from this checkout."},
 		"input":              {"The input file or value is invalid.", "Use a readable regular file inside the checkout."},
 		"log_cursor":         {"Log cursor did not advance.", "Report the server response; log following has stopped."},
+		"log_page":           {"Response exceeds its byte limit.", "Run oberth log <run> [step] --limit 1; if it still fails, report the oversized server response."},
 		"cursor":             {"Audit cursor did not advance.", "Report the server response; the audit tail has stopped."},
 		"release":            {"Release run or publication failed.", "Read the release run logs and publication receipt before trying again."},
 		"release_used":       {"Release failed; its version is used.", "An administrator can rerun it to keep the version, or release the next version."},
