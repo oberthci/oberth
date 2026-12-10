@@ -84,22 +84,18 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 (1 if `active`): `server.runtime.issue_stale_after_seconds`,
 `server.runtime.issue_active_stale_after_seconds`.
 ## Issue work leases
-`OBERTH_AGENT` sets CLI/bridge label and short host; MCP uses `agent`/`host` (default: caller).
-Leases fence work by authenticated owner plus agent/host; labels alone cannot claim another
-owner’s live lease. Same-owner callers can reuse labels; leases coordinate work, not access.
-A 1h issue-set lease renews on holder writes/claims. Only holders set live `work_status`, except
-admins with audited reasons. Appends show author labels.
-Review/waiting/close ends membership; admins break via `oberth issue lock <id> --takeover --release
---reason '<why>'` (omit `--release` to claim). Holder pushes after acquisition on
-`fix/<n>[-<n>...]-slug` link leading IDs. `--repos`/`--branches`: up to eight scoped mappings;
-branches elsewhere use `repo:branch`. Queued/running/held/lock-waiting runs keep unended leases live.
-Read-time expiry/session end: no durable writes, timer or heartbeat. Bridges end after 1h without
-calls; EOF/interrupt/TERM/HUP sends one best-effort close notice. Reconnect restores the same session
-after a server restart; until reconnect it is ended. `issue.leased`/`issue.released` mean lease
-changes; `issue.updated` means revised content.
-Active expired work is stale after >2h: `was <agent>, <age>` since lease end. `oberth issue list
---working` / MCP `issue_list {"working":true}` show agent/host, run ID/state, time left. Header
-agents count live leases/sessions; milestones show `N moving · M agents` with Hide idle.
+`OBERTH_AGENT` labels CLI/bridge agent; host is short. MCP uses `agent`/`host` (default: caller).
+Owner + agent/host key leases. Labels are reusable within an authenticated owner, not access grants.
+1h set leases renew on holder writes/claims. Live leases fence work status/close/delete to holders
+or admins with audit reasons. Appends label authors; review/waiting/close ends membership.
+Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
+Holder pushes after acquisition on `fix/<n>[-<n>...]-slug` link leading IDs. Up to eight scoped
+`--repos`/`--branches` maps (`repo:branch` elsewhere). Queued/running/held/lock-waiting runs keep
+unended leases live. Idle bridges end after 1h; EOF/INT/TERM/HUP sends one best-effort close. After
+restart, bridge reconnect restores its session; until then it is ended. No DB expiry/session writes,
+timer or heartbeat. `issue.leased`/`issue.released`: leases; `issue.updated`: edits. Active is stale
+>2h since end: `was <agent>, <age>`. `oberth issue list --working` / `issue_list {"working":true}`
+show agent/host, run/state/time left; header agents; milestones: `N moving · M agents`, Hide idle.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.
