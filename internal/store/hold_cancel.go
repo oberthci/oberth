@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -11,63 +10,97 @@ import (
 
 func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, a stateport.Action, input stateport.RunCancellation) (int, error) {
 	id := input.ID
-	f := stateport.AssistStatsRun{}
-	var err error
-	f.Audits, err = cancelOfferAudits(ctx, tx, id)
+	var snapshot stateport.CancelHoldSnapshot
+	if err := cancelOfferAudits(ctx, tx, id, &snapshot); err != nil {
+		return 0, err
+	}
+	if err := cancelOfferCycles(ctx, tx, id, &snapshot); err != nil {
+		return 0, err
+	}
+	holds, err := snapshot.Holds(ctx)
 	if err != nil {
 		return 0, err
 	}
-	f.Cycles, err = cancelOfferCycles(ctx, tx, id)
-	if err != nil {
-		return 0, err
-	}
-	holds, err := stateport.CancelHoldOffers(ctx, f)
-	if err != nil {
-		return 0, err
-	}
+	count := 0
 	for _, h := range holds {
+		closed, err := cancelOfferClosed(ctx, tx, id, h)
+		if err != nil {
+			return 0, err
+		}
+		if closed {
+			continue
+		}
 		h.SupersededBy = input.SupersededBy
 		if err := s.appendAudit(ctx, tx, mutation{a.Actor, "run.assist", "run", id, h}); err != nil {
 			return 0, err
 		}
+		count++
 	}
-	return len(holds), nil
+	return count, nil
 }
 
-func cancelOfferAudits(ctx context.Context, tx *sql.Tx, id string) ([]stateport.AssistStatsAudit, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT details FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? ORDER BY id`, id)
+const cancelOfferAuditsSQL = `SELECT coalesce(json_extract(details,'$.NodeID'),''),
+ coalesce(json_extract(details,'$.PodUID'),''),coalesce(json_extract(details,'$.Cycle.NativeUID'),''),
+ coalesce(json_extract(details,'$.Cycle.Generation'),0),coalesce(json_extract(details,'$.Step'),''),
+ coalesce(json_extract(details,'$.Cycle.Outcome'),'')
+ FROM audit INDEXED BY assist_audit_cycle
+ WHERE resource_type='run' AND action='run.assist' AND resource_id=?
+ AND json_extract(details,'$.Kind')='offer' AND json_type(details,'$.Cycle')='object'`
+
+func cancelOfferAudits(ctx context.Context, tx *sql.Tx, id string, snapshot *stateport.CancelHoldSnapshot) error {
+	rows, err := tx.QueryContext(ctx, cancelOfferAuditsSQL, id)
 	if err != nil {
-		return nil, databaseError(err)
+		return databaseError(err)
 	}
 	defer rows.Close()
-	out := []stateport.AssistStatsAudit{}
 	for rows.Next() {
-		var raw string
-		if err := rows.Scan(&raw); err != nil {
-			return nil, databaseError(err)
+		a := stateport.HoldAudit{Kind: "offer", Cycle: &stateport.AssistCycleChange{Operation: "offer"}}
+		if err := rows.Scan(&a.NodeID, &a.PodUID, &a.Cycle.NativeUID, &a.Cycle.Generation, &a.Step, &a.Cycle.Outcome); err != nil {
+			return databaseError(err)
 		}
-		var v stateport.AssistStatsAudit
-		if err := json.Unmarshal([]byte(raw), &v.HoldAudit); err != nil {
-			return nil, refuse(corrupt, err)
-		}
-		out = append(out, v)
+		snapshot.AddOffer(a)
 	}
-	return out, databaseError(rows.Err())
+	return databaseError(rows.Err())
 }
 
-func cancelOfferCycles(ctx context.Context, tx *sql.Tx, id string) ([]model.AssistCycle, error) {
+func cancelOfferCycles(ctx context.Context, tx *sql.Tx, id string, snapshot *stateport.CancelHoldSnapshot) error {
 	rows, err := tx.QueryContext(ctx, `SELECT node_id,pod_uid,native_uid,hold_generation,step,outcome FROM assist_cycles WHERE run_id=?`, id)
 	if err != nil {
-		return nil, databaseError(err)
+		return databaseError(err)
 	}
 	defer rows.Close()
-	out := []model.AssistCycle{}
 	for rows.Next() {
 		var c model.AssistCycle
 		if err := rows.Scan(&c.NodeID, &c.PodUID, &c.NativeUID, &c.Generation, &c.Step, &c.Outcome); err != nil {
-			return nil, databaseError(err)
+			return databaseError(err)
 		}
-		out = append(out, c)
+		snapshot.AddCycle(c)
 	}
-	return out, databaseError(rows.Err())
+	return databaseError(rows.Err())
+}
+
+const cancelOfferClosuresSQL = `SELECT coalesce(json_extract(details,'$.Kind'),''),
+ coalesce(json_extract(details,'$.Cycle.Operation'),''),coalesce(json_extract(details,'$.Cycle.Outcome'),'')
+ FROM audit INDEXED BY assist_audit_cycle
+ WHERE resource_type='run' AND action='run.assist' AND resource_id=?
+ AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=?
+ AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=?
+ AND (json_extract(details,'$.Kind')='offer' OR json_extract(details,'$.Cycle.Operation') IN ('resume','abandon'))`
+
+func cancelOfferClosed(ctx context.Context, tx *sql.Tx, id string, h stateport.HoldAudit) (bool, error) {
+	rows, err := tx.QueryContext(ctx, cancelOfferClosuresSQL, id, h.NodeID, h.PodUID, h.Cycle.Generation, h.Cycle.NativeUID)
+	if err != nil {
+		return false, databaseError(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		a := stateport.HoldAudit{Cycle: &stateport.AssistCycleChange{}}
+		if err := rows.Scan(&a.Kind, &a.Cycle.Operation, &a.Cycle.Outcome); err != nil {
+			return false, databaseError(err)
+		}
+		if a.ClosesHeldInterval() {
+			return true, nil
+		}
+	}
+	return false, databaseError(rows.Err())
 }

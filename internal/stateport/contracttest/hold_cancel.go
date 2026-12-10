@@ -18,6 +18,10 @@ func checkCancelOpenOffers(t *testing.T, f RunFixture) {
 		q.PodUID, q.NodeID = mode, mode
 		q.Kind, q.Cycle.Operation, q.Argv, q.TimeoutS = "offer", "offer", nil, 0
 		r = writeCycle(t, f, "", q)
+		if mode == "untouched" {
+			q.Cycle.Generation = 2
+			r = writeCycle(t, f, "", q)
+		}
 		if mode == "expired" {
 			q.Cycle.Outcome = "expired"
 			r = writeCycle(t, f, "", q)
@@ -85,6 +89,9 @@ func assertCancelledOffers(t *testing.T, f RunFixture) {
 		found[a.PodUID]++
 		if row.Actor != "operator" {
 			t.Fatal("cancellation lost actor", row)
+		}
+		if a.PodUID == "untouched" && a.Cycle.Generation != 2 {
+			t.Fatal("cancelled a historical generation", row)
 		}
 	}
 	if len(found) != 2 || found["untouched"] != 1 || found["picked"] != 1 {

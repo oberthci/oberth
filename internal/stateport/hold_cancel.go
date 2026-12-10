@@ -4,33 +4,91 @@ import (
 	"cmp"
 	"context"
 	"slices"
+
+	"github.com/oberthci/oberth/internal/model"
 )
 
 // CancelHoldOffers snapshots recorded open holds before cancellation closes cycles.
 // A resume intent ends the held interval even before its native result arrives.
 func CancelHoldOffers(ctx context.Context, f AssistStatsRun) ([]HoldAudit, error) {
-	holds, err := f.recordedHolds(ctx)
-	if err != nil {
-		return nil, err
-	}
-	closed, err := cancelClosedHolds(ctx, f.Audits)
-	if err != nil {
-		return nil, err
-	}
-	latest := map[[3]string]int64{}
-	for _, c := range holds {
+	var snapshot CancelHoldSnapshot
+	for _, a := range f.Audits {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		key := [3]string{c.NodeID, c.PodUID, c.NativeUID}
-		latest[key] = max(latest[key], c.Generation)
+		snapshot.AddOffer(a.HoldAudit)
 	}
+	for _, c := range f.Cycles {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		snapshot.AddCycle(c)
+	}
+	for _, a := range f.Audits {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		snapshot.Close(a.HoldAudit)
+	}
+	return snapshot.Holds(ctx)
+}
+
+// CancelHoldSnapshot retains only the latest generation per native identity.
+// Add all offers and cycles before applying identity-bound closing receipts.
+type CancelHoldSnapshot struct {
+	holds map[[3]string]cancelHold
+}
+
+type cancelHold struct {
+	cycle          model.AssistCycle
+	picked, closed bool
+}
+
+func (s *CancelHoldSnapshot) AddOffer(a HoldAudit) {
+	if a.Kind == "offer" && a.Cycle != nil {
+		s.add(model.AssistCycle{Step: a.Step, NodeID: a.NodeID, PodUID: a.PodUID, NativeUID: a.Cycle.NativeUID, Generation: a.Cycle.Generation, Outcome: a.Cycle.Outcome}, false)
+	}
+}
+
+func (s *CancelHoldSnapshot) AddCycle(c model.AssistCycle) { s.add(c, true) }
+
+func (s *CancelHoldSnapshot) add(c model.AssistCycle, picked bool) {
+	if s.holds == nil {
+		s.holds = map[[3]string]cancelHold{}
+	}
+	key := [3]string{c.NodeID, c.PodUID, c.NativeUID}
+	old, exists := s.holds[key]
+	if exists && (old.cycle.Generation > c.Generation || old.cycle.Generation == c.Generation && !picked && (old.picked || HoldOfferRecorded(old.cycle.Outcome, c.Outcome))) {
+		return
+	}
+	s.holds[key] = cancelHold{cycle: c, picked: picked}
+}
+
+func (s *CancelHoldSnapshot) Close(a HoldAudit) {
+	if !a.ClosesHeldInterval() {
+		return
+	}
+	key := [3]string{a.NodeID, a.PodUID, a.Cycle.NativeUID}
+	h, exists := s.holds[key]
+	if exists && h.cycle.Generation == a.Cycle.Generation {
+		h.closed = true
+		s.holds[key] = h
+	}
+}
+
+// ClosesHeldInterval distinguishes closing receipts from inspection history.
+func (a HoldAudit) ClosesHeldInterval() bool {
+	return a.Cycle != nil && (a.Cycle.Operation == "resume" || a.Cycle.Operation == "abandon" || a.Kind == "offer" && a.Cycle.Outcome != "")
+}
+
+func (s *CancelHoldSnapshot) Holds(ctx context.Context) ([]HoldAudit, error) {
 	out := []HoldAudit{}
-	for _, c := range holds {
+	for _, h := range s.holds {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if closed[statsKey(c)] || c.Outcome != "" && c.Outcome != "open" || latest[[3]string{c.NodeID, c.PodUID, c.NativeUID}] != c.Generation {
+		c := h.cycle
+		if h.closed || c.Outcome != "" && c.Outcome != "open" {
 			continue
 		}
 		out = append(out, HoldAudit{Kind: "offer", Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &AssistCycleChange{Operation: "offer", NativeUID: c.NativeUID, Generation: c.Generation, Outcome: "canceled"}})
@@ -39,20 +97,4 @@ func CancelHoldOffers(ctx context.Context, f AssistStatsRun) ([]HoldAudit, error
 		return cmp.Or(cmp.Compare(a.NodeID, b.NodeID), cmp.Compare(a.PodUID, b.PodUID), cmp.Compare(a.Cycle.NativeUID, b.Cycle.NativeUID), cmp.Compare(a.Cycle.Generation, b.Cycle.Generation))
 	})
 	return out, nil
-}
-
-func cancelClosedHolds(ctx context.Context, audits []AssistStatsAudit) (map[statsCycleKey]bool, error) {
-	closed := map[statsCycleKey]bool{}
-	for _, a := range audits {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if a.Cycle == nil {
-			continue
-		}
-		if a.Cycle.Operation == "resume" || a.Cycle.Operation == "abandon" || a.Kind == "offer" && a.Cycle.Outcome != "" {
-			closed[statsCycleKey{a.NodeID, a.PodUID, a.Cycle.NativeUID, a.Cycle.Generation}] = true
-		}
-	}
-	return closed, nil
 }
