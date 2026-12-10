@@ -15,7 +15,7 @@ func TestHoldVMArmingFloor(t *testing.T) {
 		armed, total, storage int
 	}{
 		{"../../.oberth/walk-vm.yaml", 5, 13, 2},
-		{"../../.oberth/build.yaml", 4, 7, 2},
+		{"../../.oberth/build.yaml", 25, 28, 2},
 		{"testdata/hold-arming/vm-matrix.yaml", 2, 4, 0},
 	} {
 		t.Run(tc.file, func(t *testing.T) {

@@ -24,7 +24,7 @@ import (
 
 func TestHoldArmingPreservesNativeDeadlines(t *testing.T) {
 	for _, kind := range []string{"container", "script", "inherited", "workflow", "timeout", "inherited timeout"} {
-		for _, seconds := range []int{1, 600, 2400, 86400} {
+		for _, seconds := range []int{1, 600, 900, 2400, 86400} {
 			w := deadlineHoldWorkflow(kind, seconds)
 			p := prepareDeadlineHold(t, w)
 			view := p.View()
@@ -78,7 +78,7 @@ func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 		}
 	}
 	view := prepareDeadlineHold(t, w).View()
-	checkArmingFloor(t, view.Plan, 7, 7)
+	checkArmingFloor(t, view.Plan, 28, 28)
 	checkArmedWrappers(t, view)
 }
 
@@ -86,8 +86,8 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
-	checkArmingFloor(t, view.Plan, 4, 7)
-	if len(view.SourceBindings) != 6 {
+	checkArmingFloor(t, view.Plan, 25, 28)
+	if len(view.SourceBindings) != 7 {
 		t.Fatal("named template reuse changed source binding count", len(view.SourceBindings))
 	}
 	for _, entry := range view.Plan.Entries {
