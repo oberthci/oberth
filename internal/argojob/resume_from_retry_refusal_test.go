@@ -11,48 +11,85 @@ import (
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
 )
 
 func TestResumeFromStepRetryScopePreflight(t *testing.T) {
-	for _, placement := range []string{"leaf", "ancestor", "subtree", "declared-leaf", "uncreated-subtree", "uncreated-steps", "library-subtree", "uncreated-hook", "workflow-default"} {
+	for _, placement := range []string{"leaf", "ancestor", "subtree", "declared-leaf", "uncreated-subtree", "uncreated-steps", "library-subtree", "library-without-native-cache", "plain-library-without-native-cache", "uncreated-hook", "workflow-default", "workflow-global"} {
 		t.Run(placement, func(t *testing.T) {
-			f := upstreamResumeFixture(t)
+			f := upstreamRetryScopeFixture(t, placement)
 			w := f.config.Workflows.(*fake.Workflows).Object
-			placeUpstreamRetry(f, placement)
 			owner := f.config.Runs.(*statefake.Runs)
-			r, err := owner.Run(t.Context(), f.request.Binding.RunID)
-			compositionOK(t, err)
-			view := r.Admission.Clone()
-			view.Workflow.Spec = w.Spec
-			for i := range view.Plan.Entries {
-				if view.Plan.Entries[i].Path == "gen" {
-					view.Plan.Entries[i].Path = f.request.FromStep
-				}
-			}
-			sealed, err := admissioncontract.Seal(view)
-			compositionOK(t, err)
-			r.Admission = sealed.View()
-			owner.SeedRun(r)
-			f.request.Binding.Identity, f.request.Binding.SpecSHA256 = r.Admission.Digest, r.Admission.SpecDigest
-			w.Annotations[nativebinding.AdmissionAnnotation], w.Annotations[nativebinding.IdentityAnnotation] = r.Admission.Digest, r.Admission.SpecDigest
-			observed, err := argojob.Project(t.Context(), argojob.Projection{Plan: r.Admission.Plan, Workflow: w})
-			compositionOK(t, err)
-			owner.SeedNodes(r.ID, observed.Nodes)
+
 			before := w.DeepCopy()
-			nodes, err := owner.Nodes(t.Context(), r.ID)
+			nodes, err := owner.Nodes(t.Context(), f.request.Binding.RunID)
 			compositionOK(t, err)
 			err = argojob.New(f.config).HoldResume(t.Context(), f.request)
+			if placement == "plain-library-without-native-cache" {
+				if err != nil || f.writes != 1 || f.pods.Deletes != 1 {
+					t.Fatal("retry-free sealed library changed", err, f.writes, f.pods.Deletes)
+				}
+				return
+			}
 			if err == nil || publicerr.Classify(err).Reason() != "rerun from step: retry in reset scope" {
 				t.Fatal("retry scope escaped precise preflight refusal", err)
 			}
-			after, readErr := owner.Nodes(t.Context(), r.ID)
-			compositionOK(t, readErr)
-			if f.writes != 0 || f.dispatches != 0 || f.pods.Deletes != 0 || !reflect.DeepEqual(before, w) || !reflect.DeepEqual(nodes, after) {
-				t.Fatal("refusal reserved, captured or mutated", f.writes, f.dispatches, f.pods.Deletes)
-			}
+			checkRetryScopeUnchanged(t, f, before, nodes)
 		})
 	}
+}
+
+func checkRetryScopeUnchanged(t *testing.T, f *liveResumeFixture, before *wf.Workflow, nodes []stateport.Node) {
+	t.Helper()
+	owner := f.config.Runs.(*statefake.Runs)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	after, readErr := owner.Nodes(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, readErr)
+	if f.writes != 0 || f.dispatches != 0 || f.pods.Deletes != 0 || !reflect.DeepEqual(before, w) || !reflect.DeepEqual(nodes, after) {
+		t.Fatal("refusal reserved, captured or mutated", f.writes, f.dispatches, f.pods.Deletes)
+	}
+}
+
+func upstreamRetryScopeFixture(t *testing.T, placement string) *liveResumeFixture {
+	t.Helper()
+	f := upstreamResumeFixture(t)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	if placement == "library-without-native-cache" || placement == "plain-library-without-native-cache" {
+		placeUpstreamRetry(f, "library-subtree")
+	} else {
+		placeUpstreamRetry(f, placement)
+	}
+	owner := f.config.Runs.(*statefake.Runs)
+	r, err := owner.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	view := r.Admission.Clone()
+	view.Workflow.Spec = w.Spec
+	if placement == "library-without-native-cache" || placement == "plain-library-without-native-cache" {
+		spec := wf.WorkflowSpec{Templates: []wf.Template{w.Status.StoredTemplates["namespaced/library/main"], w.Status.StoredTemplates["namespaced/library/retry-leaf"]}}
+		if placement == "plain-library-without-native-cache" {
+			spec.Templates[1].RetryStrategy = nil
+		}
+		raw, err := json.Marshal(spec)
+		compositionOK(t, err)
+		view.Templates = []admissioncontract.TemplateSnapshot{{Namespace: w.Namespace, Name: "library", UID: "library-uid", ResourceVersion: "1", Spec: raw}}
+		w.Status.StoredTemplates = nil
+	}
+	for i := range view.Plan.Entries {
+		if view.Plan.Entries[i].Path == "gen" {
+			view.Plan.Entries[i].Path = f.request.FromStep
+		}
+	}
+	sealed, err := admissioncontract.Seal(view)
+	compositionOK(t, err)
+	r.Admission = sealed.View()
+	owner.SeedRun(r)
+	f.request.Binding.Identity, f.request.Binding.SpecSHA256 = r.Admission.Digest, r.Admission.SpecDigest
+	w.Annotations[nativebinding.AdmissionAnnotation], w.Annotations[nativebinding.IdentityAnnotation] = r.Admission.Digest, r.Admission.SpecDigest
+	observed, err := argojob.Project(t.Context(), argojob.Projection{Plan: r.Admission.Plan, Workflow: w})
+	compositionOK(t, err)
+	owner.SeedNodes(r.ID, observed.Nodes)
+	return f
 }
 
 func placeUpstreamRetry(f *liveResumeFixture, placement string) {
@@ -99,6 +136,8 @@ func placeUpstreamRetry(f *liveResumeFixture, placement string) {
 	case "uncreated-hook":
 		w.Spec.Templates = append(w.Spec.Templates, wf.Template{Name: "retry-hook", RetryStrategy: &wf.RetryStrategy{}})
 		upstreamTask(w, "gen").OnExit = "retry-hook"
+	case "workflow-global":
+		w.Spec.RetryStrategy = &wf.RetryStrategy{}
 	case "workflow-default":
 		w.Spec.TemplateDefaults = &wf.Template{RetryStrategy: &wf.RetryStrategy{}}
 	}

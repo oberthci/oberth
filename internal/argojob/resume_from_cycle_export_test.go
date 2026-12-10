@@ -26,7 +26,7 @@ func PlanOpenUpstreamCycleForTest(t *testing.T, c Config, w *wf.Workflow, select
 		plan.Entries[i].HoldArmed, plan.Entries[i].HoldEligible = true, true
 	}
 	h := model.LiveHold{HeldNotice: model.HeldNotice{Step: "test", NodeID: "test"}}
-	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, selection.FromStep})
+	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, selection.FromStep, r.Admission.Templates})
 	if err != nil {
 		t.Fatal(err)
 	}

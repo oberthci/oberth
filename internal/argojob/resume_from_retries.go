@@ -1,16 +1,44 @@
 package argojob
 
 import (
+	"encoding/json"
 	"fmt"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
 )
+
+// Native status caches only resolved library calls. The sealed admission also
+// supplies calls that were skipped or have not yet been materialized by Argo.
+func checkFromRetryScope(w, retry *wf.Workflow, snapshots []admissioncontract.TemplateSnapshot) error {
+	if err := checkFromRetries(w, retry); err != nil || len(snapshots) == 0 {
+		return err
+	}
+	sealed := w.DeepCopy()
+	if sealed.Status.StoredTemplates == nil {
+		sealed.Status.StoredTemplates = map[string]wf.Template{}
+	}
+	for _, snapshot := range snapshots {
+		var spec wf.WorkflowSpec
+		if err := json.Unmarshal(snapshot.Spec, &spec); err != nil {
+			return resumeRefusal("upstream retry unavailable", "sealed templates are unresolved")
+		}
+		for _, authored := range spec.Templates {
+			t, err := defaults.Template(w.Spec.TemplateDefaults, &authored)
+			if err != nil {
+				return err
+			}
+			sealed.Status.StoredTemplates["namespaced/"+snapshot.Name+"/"+t.Name] = *t
+		}
+	}
+	return checkFromRetries(sealed, retry)
+}
 
 // Inspect Argo's pure reset plan before accepting an operation. Retained
 // ancestors can recreate descendants, so their retry declarations also matter.
 func checkFromRetries(w, retry *wf.Workflow) error {
-	if w.Spec.TemplateDefaults != nil && w.Spec.TemplateDefaults.RetryStrategy != nil {
+	if w.Spec.RetryStrategy != nil || w.Spec.TemplateDefaults != nil && w.Spec.TemplateDefaults.RetryStrategy != nil {
 		return fromRetryRefusal()
 	}
 	for id, n := range w.Status.Nodes {
@@ -49,13 +77,7 @@ func resetTemplateRetries(w *wf.Workflow, n wf.NodeStatus, t *wf.Template, depth
 	if depth == 0 {
 		return false
 	}
-	if ref := n.TemplateRef; ref != nil {
-		scope := wf.ResourceScopeNamespaced
-		if ref.ClusterScope {
-			scope = wf.ResourceScopeCluster
-		}
-		n.TemplateScope = string(scope) + "/" + ref.Name
-	}
+	n = retryTemplateOwner(n)
 	callRetries := func(call wf.TemplateReferenceHolder) bool {
 		child := n
 		child.TemplateName, child.TemplateRef = call.GetTemplateName(), call.GetTemplateRef()
@@ -89,6 +111,7 @@ func resetCalls(t *wf.Template) []wf.WorkflowStep {
 
 // Invocation hooks live on the caller, outside the called template.
 func resetInvocationHooks(w *wf.Workflow, parent wf.NodeStatus, t *wf.Template, name string) bool {
+	parent = retryTemplateOwner(parent)
 	if t.DAG != nil {
 		for _, call := range t.DAG.Tasks {
 			if underPath(name, parent.Name+"."+call.Name) && resetHooksRetry(w, parent, wf.WorkflowStep{Hooks: call.Hooks, OnExit: call.OnExit}, admissioncontract.MaxNestingDepth) {
@@ -121,6 +144,17 @@ func resetHooksRetry(w *wf.Workflow, parent wf.NodeStatus, call wf.WorkflowStep,
 		}
 	}
 	return false
+}
+
+func retryTemplateOwner(n wf.NodeStatus) wf.NodeStatus {
+	if ref := n.TemplateRef; ref != nil {
+		scope := wf.ResourceScopeNamespaced
+		if ref.ClusterScope {
+			scope = wf.ResourceScopeCluster
+		}
+		n.TemplateScope = string(scope) + "/" + ref.Name
+	}
+	return n
 }
 
 func fromRetryRefusal() error {

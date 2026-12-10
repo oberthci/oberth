@@ -14,7 +14,7 @@ import (
 func TestResumeFromStepNativeResetSet(t *testing.T) {
 	w, plan, h := upstreamGraph()
 	before := w.DeepCopy()
-	out, pods, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen"})
+	out, pods, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen", nil})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestResumeFromStepRefusals(t *testing.T) {
 			w, plan, h := upstreamGraph()
 			from := mutateUpstreamPlan(scenario, w, &plan)
 
-			out, pods, err := planFromStep(t.Context(), w, fromStepInput{plan, h, from})
+			out, pods, err := planFromStep(t.Context(), w, fromStepInput{plan, h, from, nil})
 			if err == nil || out != nil || len(pods) != 0 {
 				t.Fatal("unsafe retry planned", out, pods, err)
 			}
@@ -125,7 +125,7 @@ func TestResumeFromStepNativeStepsTemplate(t *testing.T) {
 	root.Children = []string{"group-0"}
 	w.Status.Nodes[root.ID] = root
 	h.Step = "[3].test"
-	out, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "[1].gen"})
+	out, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "[1].gen", nil})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestResumeFromStepRetainsUnrelatedRetry(t *testing.T) {
 	other.TemplateName = "unrelated-retry"
 	w.Status.Nodes["other"] = other
 	before := w.DeepCopy()
-	out, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen"})
+	out, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen", nil})
 	if err != nil {
 		t.Fatal("unrelated retry blocked plain reset", err)
 	}

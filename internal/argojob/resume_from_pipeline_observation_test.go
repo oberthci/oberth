@@ -25,7 +25,7 @@ func TestResumeFromStepPipelineObservation(t *testing.T) {
 	r.Origin.Assisted = true
 	r.Assistance.Cycles = []model.AssistCycle{{Sequence: 1, Actor: "fixer", NativeUID: f.binding.Workflow.UID}}
 	f.runs.SeedRun(r)
-	retry, _, err := planFromStep(t.Context(), original, fromStepInput{r.Admission.Plan, h, "gen"})
+	retry, _, err := planFromStep(t.Context(), original, fromStepInput{r.Admission.Plan, h, "gen", nil})
 	if err != nil {
 		t.Fatal(err)
 	}

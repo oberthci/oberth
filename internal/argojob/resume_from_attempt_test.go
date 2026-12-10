@@ -27,7 +27,7 @@ func checkReviewFreshAttempt(t *testing.T, phase wf.NodePhase) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen"})
+	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen", nil})
 	if err != nil {
 		t.Fatal(err)
 	}
