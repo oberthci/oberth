@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -104,8 +105,10 @@ func TestSourceCursorCapacityIsBounded(t *testing.T) {
 		open := func(context.Context, bool) (io.ReadCloser, error) {
 			return &ownedSource{Reader: strings.NewReader("")}, nil
 		}
-		for range 64 {
-			if _, err := sessions.session(ctx, testSourceRead(), open); err != nil {
+		for i := range 64 {
+			read := testSourceRead()
+			read.args.ReaderIdentity = fmt.Sprintf("reader-%d", i/8)
+			if _, err := sessions.session(ctx, read, open); err != nil {
 				t.Fatal(err)
 			}
 		}

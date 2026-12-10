@@ -53,6 +53,7 @@ type RunListArgs struct {
 }
 
 type RunLogsArgs struct {
+	ReaderIdentity   string  `json:"-"` // Service-authenticated identity owning source cursors.
 	SourceClose      bool    `json:"source_close,omitempty" desc:"Close this cursor after use." sensitive:"false" position:"0"`
 	SourceStopped    bool    `json:"-"` // Service-observed hold, terminal run or superseded source.
 	SourceUID        string  `json:"source_uid,omitempty" desc:"Use source_uid from last page." sensitive:"false" position:"0"`

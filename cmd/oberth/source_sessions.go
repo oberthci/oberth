@@ -21,6 +21,7 @@ import (
 const sourceReadBytes = 32 << 10
 const sourceReadTimeout = 5 * time.Second
 const sourceBufferBytes = int(runlog.MaxScanBytes / 8)
+const sourceCursorsPerIdentity = 8
 
 type sourceSessions struct {
 	mu      sync.Mutex
@@ -41,6 +42,7 @@ type sourceChunk struct {
 
 type sourceSession struct {
 	mu                             sync.Mutex
+	identity                       string
 	run, node, pod, container, uid string
 	generation                     int64
 	source                         io.ReadCloser
@@ -113,14 +115,14 @@ func (c *sourceSessions) lookup(read sourceRead) (*sourceSession, error) {
 		}
 		return s, nil
 	}
-	if len(c.entries) >= 64 {
-		return nil, publicerr.New(publicerr.Unavailable, "Log source cursor limit reached.", "Close unused source cursors and retry the log.", nil)
+	if err := c.checkCapacity(read.args.ReaderIdentity); err != nil {
+		return nil, err
 	}
 	token := make([]byte, 16)
 	if _, err := rand.Read(token); err != nil {
 		return nil, liveLogFailure(err)
 	}
-	s := &sourceSession{run: read.run.ID, node: read.entry.NodeID, pod: read.entry.PodUID, container: read.entry.Container, generation: read.entry.SourceGeneration, offset: *read.args.SourceOffset, skip: *read.args.SourceOffset, lastOffset: -1, prefix: sha256.New()}
+	s := &sourceSession{identity: read.args.ReaderIdentity, run: read.run.ID, node: read.entry.NodeID, pod: read.entry.PodUID, container: read.entry.Container, generation: read.entry.SourceGeneration, offset: *read.args.SourceOffset, skip: *read.args.SourceOffset, lastOffset: -1, prefix: sha256.New()}
 	if s.offset > 0 && s.offset == read.entry.SourceBytes && read.entry.SourceSHA256 != "" {
 		expected, err := hex.DecodeString(read.entry.SourceSHA256)
 		if err != nil {
@@ -135,6 +137,22 @@ func (c *sourceSessions) lookup(read sourceRead) (*sourceSession, error) {
 	}
 	c.entries[s.uid] = s
 	return s, nil
+}
+
+func (c *sourceSessions) checkCapacity(identity string) error {
+	if len(c.entries) >= 64 {
+		return publicerr.New(publicerr.Unavailable, "Log source cursor limit reached.", "Close unused source cursors and retry the log.", nil)
+	}
+	owned := 0
+	for _, s := range c.entries {
+		if s.identity == identity {
+			owned++
+		}
+	}
+	if owned >= sourceCursorsPerIdentity {
+		return publicerr.New(publicerr.Unavailable, "Identity source cursor limit reached.", "Close unused source cursors and retry the log.", nil)
+	}
+	return nil
 }
 
 func (c *sourceSessions) closeOwned(id string, q apicontract.RunLogsArgs) error {
