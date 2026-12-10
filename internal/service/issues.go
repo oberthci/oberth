@@ -386,7 +386,7 @@ func (s *Service) PrepareIssueReopen(ctx context.Context, c apicontract.Caller, 
 	return s.issueTransition(ctx, c, issueAction{ID: q.ID, Action: "issue_reopen", Reason: q.Reason})
 }
 func (s *Service) PrepareIssueDelete(ctx context.Context, c apicontract.Caller, q apicontract.IssueDeleteArgs) (apicontract.Call[apicontract.IssueResult], error) {
-	return s.issueTransition(ctx, c, issueAction{ID: q.ID, Action: "issue_delete", Reason: q.Reason})
+	return s.issueTransition(ctx, c, issueAction{ID: q.ID, Action: "issue_delete", Reason: q.Reason, Session: model.IssueSession{Agent: q.Agent, Host: q.Host}})
 }
 func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q apicontract.IssueLockArgs) (apicontract.Call[model.IssueLock], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_lock")

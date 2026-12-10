@@ -206,7 +206,7 @@ func TestIssueSessionEnvironmentOnEveryWrite(t *testing.T) {
 		seen <- params.Arguments
 		return handlerTransport(h).RoundTrip(r)
 	}), nil)
-	for _, tool := range []string{"issue_lock", "issue_update", "issue_append", "issue_close"} {
+	for _, tool := range []string{"issue_lock", "issue_update", "issue_append", "issue_close", "issue_delete"} {
 		d, _ := toolDefinition(tool)
 		input := `{"id":1}`
 		if tool == "issue_append" {

@@ -106,7 +106,7 @@ func localIssueSession(agent, host string, bridge bool) (model.IssueSession, err
 }
 
 func (c *Client) issueSessionInput(tool string, input json.RawMessage, wire rpcExchange) (json.RawMessage, error) {
-	if tool != "issue_update" && tool != "issue_append" && tool != "issue_close" {
+	if tool != "issue_update" && tool != "issue_append" && tool != "issue_close" && tool != "issue_delete" {
 		return input, nil
 	}
 	var fields map[string]json.RawMessage

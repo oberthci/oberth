@@ -31,6 +31,8 @@ type IssueCreateArgs struct {
 }
 
 type IssueDeleteArgs struct {
+	Agent  string `json:"agent,omitempty" desc:"Unverified label; max 24 ASCII characters." sensitive:"false" position:"0"`
+	Host   string `json:"host,omitempty" desc:"Unverified host; max 40 ASCII characters." sensitive:"false" position:"0"`
 	ID     int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
