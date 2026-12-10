@@ -2,8 +2,7 @@
 .runs-workspace .runs { border: 0; border-radius: 0; box-shadow: none; }
 .run-scope { display: flex; gap: 12px; color: var(--muted); font-size: 12px; }
 .run-scope:not(:empty) { padding: 8px 12px; border-bottom: 1px solid var(--line); }
-/* The bar column is as wide as its bars (20 bars: 138px) plus the row padding; never capped. */
-.run-side { grid-template-columns: minmax(0, 1fr) max-content max-content; }
+.run-side { grid-template-columns: minmax(0, 1fr) max-content; }
 /* Each fact is one 22px line whatever fonts the browser draws: the row and its cells have fixed heights,
    and a run in another font (the live duration) sits at the top of the line, not on its baseline. */
 .run-fact { display: flex; gap: 12px; justify-content: space-between; block-size: var(--row); line-height: 22px; white-space: nowrap; }

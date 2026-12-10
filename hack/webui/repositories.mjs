@@ -9,7 +9,7 @@ import {check} from './cdp.mjs';
 // runs that are no result, with its reason ending the bar title and as the
 // latest-run cell's title; the cell keeps the status word.
 const spelled={'origin/team/api':'pfpppcfppppfrppppqfp','origin/team/web':'ppapr','mirror/tools/cli':''};
-const counts={'origin/team/api':3,'origin/team/web':1,'mirror/tools/cli':0};
+const why={'origin/team/api':'last run failed','origin/team/web':'','mirror/tools/cli':'no branches synced'};
 const colour={p:'passed',a:'other',f:'failed',r:'running',q:'running',c:'other'};
 
 export async function repositories(client){
@@ -23,12 +23,10 @@ export async function repositories(client){
   const page=await client.evaluate(`({scroll:document.documentElement.scrollWidth,head:Array.from(document.querySelectorAll('.repos .head span')).map(node=>node.textContent),rows:Array.from(document.querySelectorAll('.repos a.row')).map(row=>({key:row.dataset.key,height:row.getBoundingClientRect().height,latest:row.children[2].textContent,latestTitle:row.children[2].title,latestKind:row.children[2].querySelector('.state')?.classList[1],when:row.children[3].textContent,hidden:row.children[4].getAttribute('aria-hidden'),branch:row.children[1].textContent,count:{text:row.children[5].textContent,title:row.children[5].title,kind:row.children[5].className,colour:getComputedStyle(row.children[5]).color},warningColour:getComputedStyle(document.querySelector('.bar.running')).color,cells:Array.from(row.children).map(cell=>cell.getBoundingClientRect().height),bars:Array.from(row.querySelectorAll('.bar')).map(bar=>({colour:bar.classList[1],href:bar.getAttribute('href'),title:bar.title,label:bar.getAttribute('aria-label'),tab:bar.tabIndex,left:bar.getBoundingClientRect().left,width:bar.getBoundingClientRect().width,height:bar.getBoundingClientRect().height}))}))})`);
   const reads=client.requests.slice(mark).filter(request=>request.path.startsWith('/api/repos')||request.path.startsWith('/api/runs'));
   check(reads.length===1&&new URL(reads[0].url).searchParams.get('recent_runs')==='true','the page did not read every strip with the repository list in one request '+JSON.stringify(reads));
-  check(page.scroll<=width&&JSON.stringify(page.head)==='["Repository","Default branch","Latest run","When","Last 20","Branches"]','repositories page overflowed or lost its head '+JSON.stringify(page));
+  check(page.scroll<=width&&JSON.stringify(page.head)==='["Repository","Default branch","Latest run","When","Last 20","Why"]','repositories page overflowed or lost its head '+JSON.stringify(page));
   for(const row of page.rows){
-   const letters=spelled[row.key],count=counts[row.key];
-   check(row.count.text===String(count),'repository branch count cell wrong '+JSON.stringify(row));
-   check(count===0?row.count.kind==='running'&&row.count.colour===row.warningColour:row.count.kind==='','zero branch count lacks existing warning style '+JSON.stringify(row));
-   check(row.count.title===(count===0?'fault: no branches synced':''),'zero branch count lacks short hover reason '+JSON.stringify(row));
+   const letters=spelled[row.key],reason=why[row.key];
+   check(row.count.text===reason,'repository Why cell wrong '+JSON.stringify(row));
    check(JSON.stringify(row.bars.map(bar=>bar.colour))===JSON.stringify([...letters].map(letter=>colour[letter])),'bars out of order or miscoloured '+JSON.stringify(row));
    check(row.bars.every((bar,index)=>bar.href==='/runs/'+(0x7700+index).toString(16).padStart(32,'0')+'?upstreams=*'&&bar.label===null&&bar.title.split(' · ')[1]==='topic-'+index&&bar.tab===-1&&(width<1280||bar.width===5&&bar.height===16)&&(width<1280||!index||bar.left>row.bars[index-1].left)),'bar link, title or shape wrong '+JSON.stringify(row.bars));
    // The bars live inside the row's link: the strip is hidden from the accessibility tree, so the
@@ -75,7 +73,7 @@ export async function repositories(client){
  const names=nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
  const rowText=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>Array.from(row.children).filter(cell=>!cell.matches('.recent')).map(cell=>cell.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' '))`);
  const labels=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>row.getAttribute('aria-labelledby')?.split(' ').map(id=>document.getElementById(id).textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' ') || row.getAttribute('aria-label'))`);
- check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no runs 0')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · topic-')),'row link names are not their text cells '+JSON.stringify({rowText,names}));
+ check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no runs no branches synced')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · topic-')),'row link names are not their text cells '+JSON.stringify({rowText,names}));
  results.push({rowNames:rowText});
  // Advance the same connected rows without a read; the real accessibility tree must follow.
  const tick=await client.evaluate(`(()=>{
@@ -139,8 +137,8 @@ async function repositoryBranchLifecycle(client){
      const row=document.querySelector('.repos a.row[data-key="origin/team/api"]'),cell=row.children[5];
      return {count:cell.textContent,title:cell.title,kind:cell.className,visible:cell.checkVisibility(),height:row.getBoundingClientRect().height,cells:[...row.children].map(cell=>cell.getBoundingClientRect().height)};
     })()`);
-    check(row.count===String(count)&&row.visible,'repository lifecycle count wrong '+JSON.stringify({phase,row}));
-    check(row.kind===(count===0?'running':'')&&row.title===(count===0?'fault: no branches synced':''),'repository lifecycle fault warning wrong '+JSON.stringify({phase,row}));
+    check(row.count===(count===0?'no branches synced':'last run failed')&&row.visible,'repository lifecycle reason wrong '+JSON.stringify({phase,row}));
+    check(row.kind==='repo-why running'&&row.title===row.count,'repository lifecycle reason title wrong '+JSON.stringify({phase,row}));
     check(row.cells.length===6&&row.cells.every(height=>height<=24)&&row.height<=44,'repository lifecycle row is not one line '+JSON.stringify({phase,row}));
     results.push({phase,...row});
    } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}

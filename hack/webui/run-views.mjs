@@ -22,13 +22,14 @@ export async function runViews(client) {
     const rows=[...document.querySelectorAll('.runs a.row')];
     return {tabs:tabs.map(tab=>({text:tab.textContent,current:tab.getAttribute('aria-current')})), title:document.querySelector('main > h1')?.textContent,
      rows:rows.map(row=>({height:row.getBoundingClientRect().height,overflow:row.scrollWidth>row.clientWidth})),
-     side:[...document.querySelectorAll('.run-side > .ms-row')].map(row=>row.textContent),
+     side:[...document.querySelectorAll('.run-side > .ms-row')].map(row=>({repo:row.dataset.repo,count:Number(row.querySelector('.ms-count').textContent),expected:screen.jumpData.runs.filter(run=>run.repo===row.dataset.repo).length})),
      jump:document.querySelector('#header-jump input').placeholder,overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
    check(!metrics.title&&!metrics.overflow&&metrics.rows.length&&metrics.rows.every(row=>row.height===37&&!row.overflow),'Runs rows/frame invalid '+JSON.stringify({width,theme,view,metrics}));
    await tallerDraw(client,{width,theme,view});
    check(metrics.tabs.map(tab=>tab.text.replace(/[0-9,]+$/,'')).join('|')==='Running|Held for a fix|Failed today|Passed today|All runs','Runs tabs missing '+JSON.stringify(metrics));
    check(metrics.tabs.filter(tab=>tab.current==='page').length===1&&metrics.jump==='Jump to a repository, branch or run','Runs selection/jump missing '+JSON.stringify(metrics));
+   check(metrics.side.every(row=>row.count===row.expected),'picker count differs from current view '+JSON.stringify({view,side:metrics.side}));
    if(width===1440)check(metrics.side.length>0,'repository membership missing');
    await strayText(client,{width,theme,view});
    await cellOverlap(client,{width,theme,view});

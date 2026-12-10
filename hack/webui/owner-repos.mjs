@@ -4,6 +4,8 @@ export async function ownerRepos(client) {
  for(const width of [1440,1100,400])for(const palette of ['dark','light']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/runs?view=all','.runs a.row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+  const picker=await client.evaluate(`({bars:main.querySelectorAll('.run-side .recent,.run-side .bar').length,headers:[...main.querySelectorAll('.run-side .head span')].map(n=>n.textContent),link:main.querySelector('.run-side .ms-title a')?.getAttribute('href')})`);
+  check(!picker.bars&&picker.headers.join()==='Repository,Runs'&&picker.link?.startsWith('/repos'),'repository picker repeats history or misses history link '+JSON.stringify(picker));
   const initial=await client.evaluate(`({order:[...main.querySelectorAll('.repo-toggle')].map(n=>n.dataset.repo),reads:uiFetches.filter(r=>r.path!='/api/events/wait').length})`);
   check(initial.order.length>=3,'repository toggle lines missing');
   const select=async repo=>{await client.evaluate(`main.querySelector('[data-repo="${repo}"]').click()`);await client.evaluate('screen.reading');};
@@ -28,7 +30,8 @@ export async function ownerRepos(client) {
   check(removed.pressed.join()===initial.order[1],'remove did not retain second repository');
   await client.evaluate(`main.querySelector('.repo-reset').click()`);await client.evaluate('screen.reading');let reset=await metrics();
   check(!reset.reset&&reset.dim===0&&reset.pressed.length===initial.order.length&&!new URL(reset.url,client.origin).searchParams.has('repos'),'Reset did not clear selection');
-  const reads=await client.evaluate(`uiFetches.filter(r=>r.path!='/api/events/wait').length`);
+  const reads=await client.evaluate(`(async()=>{await screen.reading;const calls=[],original=fetch;window.fetch=(path,options)=>{calls.push(String(path));return original(path,options);};try{await screen.read();return calls.filter(path=>!path.includes('/events/wait'));}finally{window.fetch=original;}})()`);
+  check(reads.length===4&&!reads.some(path=>path.includes('/api/repos')),'Runs refresh must use four reads without history '+JSON.stringify(reads));
   await client.loaded('/runs?view=all','.runs a.row');
   const refresh=await client.evaluate(`uiFetches.filter(r=>r.path!='/api/events/wait').length`);
   check(refresh===initial.reads,'refresh read count changed '+JSON.stringify({initial:initial.reads,refresh,reads}));

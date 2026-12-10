@@ -10,7 +10,7 @@ export async function pagesDesign(client) {
  await ownerGrid(client);
  await ownerIssues(client);
  const results=[];
- const views=[['repos-attention','/repos','.repos a.row'],['repos-healthy','/repos?view=healthy','.repos a.row'],['repos-all','/repos?view=all','.repos a.row'],
+ const views=[['repos-default','/repos','.repos a.row'],['repos-attention','/repos?view=attention','.repos a.row'],['repos-healthy','/repos?view=healthy','.repos a.row'],['repos-all','/repos?view=all','.repos a.row'],
   ['status','/status','.setting-row'],['issue-default','/issues/42','.issue-tab-body'],['issue-description','/issues/42?tab=description','.issue-body'],['issue-runs','/issues/42?tab=runs','.issue-runs']];
  for(const width of [1440,1100,400])for(const theme of ['dark','light'])for(const [view,path,selector] of views) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
@@ -44,6 +44,7 @@ export async function pagesDesign(client) {
   check(metrics.side.length===1&&metrics.side[0].visible,'side column missing '+view);
   if(view.startsWith('repos')) {
    check(!metrics.headings.length&&metrics.tabs.length===3&&metrics.side[0].label==='Upstreams','repository panels missing');
+   if(view==='repos-default')check(metrics.tabs[0].text.startsWith('All')&&metrics.tabs[0].current==='page'&&metrics.repoKeys.includes('origin/team/web')&&metrics.repoKeys.includes('origin/team/api'),'All must be first and default '+JSON.stringify(metrics.tabs));
    if(view==='repos-attention')check(metrics.text.includes('Why')&&metrics.text.includes('last run failed')&&!metrics.repoKeys.includes('origin/team/web'),'attention default or reason wrong');
    if(view==='repos-healthy')check(metrics.repoKeys.includes('origin/team/web')&&!metrics.repoKeys.includes('origin/team/api'),'healthy split wrong');
    if(view==='repos-all')check(metrics.repoKeys.includes('origin/team/api')&&metrics.repoKeys.includes('origin/team/web')&&metrics.repoKeys.includes('mirror/tools/cli'),'All omits repositories');

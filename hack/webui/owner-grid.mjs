@@ -5,7 +5,7 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 // Port of the approved prototype's guide overlay: compare every side row edge
 // within the main panel's height against the main row edges, within one pixel.
 export async function ownerGrid(client) {
- const fixture=workspaceFixture();fixture.milestones[0].counts={open:21,closed:1992};
+ const fixture=workspaceFixture();fixture.milestones[0].counts={open:26,closed:2000};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
 const gridFetch=fetch;window.ownerGridReads=[];fetch=(path,options)=>{const url=new URL(path,location.href);if(url.pathname.startsWith("/api/")&&url.pathname!=="/api/events/wait")ownerGridReads.push(url.pathname);return gridFetch(path,options);};`}),results=[];
  try {
@@ -21,6 +21,7 @@ const gridFetch=fetch;window.ownerGridReads=[];fetch=(path,options)=>{const url=
    })()`);
    check(width<1100||metrics.sideVisible,'side panel hidden at desktop '+JSON.stringify({width,path,metrics}));
    check(width<1100||!metrics.off.length,'side row edges miss the main grid '+JSON.stringify({width,path,metrics}));
+   if(path.startsWith('/issues')&&width>=1100)check(metrics.rows.some(r=>r.text.includes('2000/2026')),'widest Closed fixture missing');
    check(width<1100||metrics.heads===1,'side panel needs one column header');
    check(!metrics.overflow.length&&metrics.pageWidth<=width,'cell content leaves its panel '+JSON.stringify({width,path,metrics}));
    check(metrics.rows.every(r=>r.height===(r.head?38:r.bar?44:37)),'shared fixed row heights missing '+JSON.stringify({width,path,metrics}));

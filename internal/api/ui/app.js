@@ -69,7 +69,7 @@ async function get(path, signal) {
  const page = await (await exchange(path, {signal})).json();
  if (!signal?.aborted && path.startsWith("/api/repos?")) {
   const query = new URLSearchParams(path.split("?")[1]);
-  if (!query.has("repo")) discoverUpstreams(page, !query.has("archived"));
+  if (!query.has("repo")) discoverUpstreams(page, !query.has("archived") || query.get("archived") === "include");
  }
  return page;
 }

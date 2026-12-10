@@ -37,15 +37,15 @@ function reposScreen(view) {
   const repos = page.repositories.filter(item => visibleRepo(item.repo)), now = Date.now();
   const reasons = new Map(repos.map(repo => [repo.repo, repoAttention(repo, now)]));
   const count = repos.filter(repo => reasons.get(repo.repo)).length;
-  const current = ["attention", "healthy", "all"].includes(query.get("view")) ? query.get("view") : count ? "attention" : "healthy";
+  const current = ["attention", "healthy", "all"].includes(query.get("view")) ? query.get("view") : "all";
   const upstream = query.get("upstream"), selected = repos.filter(repo => (!upstream || upstreamOf(repo.repo) === upstream) && (current === "all" || Boolean(reasons.get(repo.repo)) === (current === "attention")));
-  const tabs = viewTabs([["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", repos.length - count, "close"], ["all", "All", repos.length]], current, key => url({view: key}), "Repository views");
+  const tabs = viewTabs([["all", "All", repos.length], ["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", repos.length - count, "close"]], current, key => url({view: key}), "Repository views");
   const archived = h("label", {class: "archive-choice"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate(url({archived: event.target.checked ? "include" : null}))}), "Show archived");
   const labels = shortNames(repos.map(repo => repo.repo));
-  const rows = selected.map(repo => repoRow(repo, current === "attention" ? reasons.get(repo.repo) : null, labels.get(repo.repo)));
-  tabs.insertBefore(archived, tabs.querySelector(".all"));
-  panel.replaceChildren(tabs, h("div", {class: "repos" + (current === "attention" ? " needs-attention" : "")},
-   h("div", {class: "row head"}, ["Repository", "Default branch", "Latest run", "When", "Last 20", current === "attention" ? "Why" : "Branches"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
+  const rows = selected.map(repo => repoRow(repo, reasons.get(repo.repo), labels.get(repo.repo)));
+  tabs.append(archived);
+  panel.replaceChildren(tabs, h("div", {class: "repos needs-attention"},
+   h("div", {class: "row head"}, ["Repository", "Default branch", "Latest run", "When", "Last 20", "Why"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
    rows.length ? rows : empty(copy.emptyRepos)));
   const upstreams = [...new Set([...(page.upstreams || []).map(up => up.name), ...repos.map(repo => upstreamOf(repo.repo))])].filter(up => visibleRepo(up + "/"));
   sidebar.replaceChildren(pageSide("Upstreams", [h("div", {class: "row head"}, h("span", {}, "Upstream"), h("span", {class: "ms-count"}, "Repos")), ...upstreams.sort().map(up => h("a", {class: "row ms-row", href: url({upstream: up === upstream ? null : up}), "aria-current": up === upstream ? "true" : null},

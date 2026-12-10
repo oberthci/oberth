@@ -12,7 +12,7 @@ async function runsScreen(view) {
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
  main.append(scope, h("div", {class: "workspace runs-workspace"}, h("section", {class: "list-panel"}, tabs, rows), side));
  // Discover repository names alongside the first reads, so route() starts the live wait without one more serial read.
- view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
+ view.discovery = get("/api/repos?names_only=true&archived=include", signal);
  view.read = async () => {
   const selected = selectedRunRepos(query), base = {ref: query.get("ref"), by_repo: true};
   const all = await get("/api/runs/counts?" + upstreamParams(base), signal);
@@ -20,7 +20,7 @@ async function runsScreen(view) {
   const [today, held, repos] = await Promise.all([
    get("/api/runs/counts?" + upstreamParams({...base, since}), signal),
    get("/api/runs/counts?" + upstreamParams({...base, held: true}), signal),
-   get("/api/repos?archived=include&recent_runs=true", signal), view.discovery]);
+   view.discovery]);
   if (signal.aborted) return;
   const scopedAll = selectedRunCounts(all, selected), scopedToday = selectedRunCounts(today, selected), scopedHeld = selectedRunCounts(held, selected);
   const executing = Math.max(0, runViewCount(scopedAll, "running") - runViewCount(scopedHeld, "running"));
@@ -51,8 +51,8 @@ async function runsScreen(view) {
   const repoRow = repo => h("div", {class: "row ms-row" + (selected.length && !selected.includes(repo.repo) ? " repo-dimmed" : "") + " repo-toggle", title: repo.repo, role: "button", tabindex: "0", "data-repo": repo.repo, "aria-pressed": String(!selected.length || selected.includes(repo.repo)),
    onclick: event => { if (!event.target.closest("a")) toggleRepo(repo.repo); }, onkeydown: event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); toggleRepo(repo.repo); } }},
    h("span", {class: "ms-name"}, labels.get(repo.repo)),
-   h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)), recentRuns(repo.recent_runs || []));
-  replace(side, [h("div", {class: "row ms-title"}, "Repositories", selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(runViewURL(query, {repo: null, repos: null}))}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs", "Last 20"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
+   h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)));
+  replace(side, [h("div", {class: "row ms-title"}, h("a", {href: "/repos"}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(runViewURL(query, {repo: null, repos: null}))}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
   painted = true;
   if (listError) throw listError;
  };
