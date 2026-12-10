@@ -141,11 +141,13 @@ func TestCaptureRetriesScanFailure(t *testing.T) {
 }
 
 func TestHoldScanRefusalReasonRetryable(t *testing.T) {
-	err := sweepHoldProcesses(t.Context(), func(context.Context) (string, error) { return "", syscall.EACCES })
-	failure := publicerr.Classify(err)
-	if !strings.Contains(failure.Reason(), "retry") || len(failure.Reason()) > 40 || failure.Detail != syscall.EACCES.Error() {
-		t.Fatal("scan refusal reason must be retryable and retain cause", failure)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		err := sweepHoldProcesses(t.Context(), func(context.Context) (string, error) { return "", syscall.EACCES })
+		failure := publicerr.Classify(err)
+		if !strings.Contains(failure.Reason(), "retry") || len(failure.Reason()) > 40 || failure.Detail != syscall.EACCES.Error() {
+			t.Fatal("scan refusal reason must be retryable and retain cause", failure)
+		}
+	})
 }
 
 func TestHoldScanRetryPreservesExpiredObservation(t *testing.T) {
