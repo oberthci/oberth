@@ -131,7 +131,7 @@ function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice
 function state(status, reason) {
  const kind = status === "passed" && notEvidence(reason) ? "other" : status;
  const mark = kind === "other" && reason === "assisted; not evidence" ? assistMark("assisted: not evidence") : h("span", {class: "mark " + kind, "aria-hidden": "true"});
- return h("span", {class: "state " + kind, title: kind === "other" ? reason : null}, mark, status + " ");
+ return h("span", {class: "state " + kind, title: kind === "other" ? reason : null}, kind === "other" ? [mark, statusInfo(reason.startsWith("resumed") ? "fixed" : reason.startsWith("credential withheld") ? "withheld detail" : "assisted")] : statusInfo(reason === "held for debugging" ? "held" : status) || mark, status + " ");
 }
 // Qualified passes keep their reason and use the neutral colour.
 const notEvidenceReasons = ["resumed; not evidence", "assisted; not evidence", "credential withheld: not default branch", "credential withheld: default unverified", "passed before patch", "passed before patch; not predictive"];

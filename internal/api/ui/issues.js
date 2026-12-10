@@ -8,7 +8,7 @@ function span(milliseconds, up) {
  if (seconds < 3600) return round(seconds / 60) + "m";
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
-function workChip(word) { return h("span", {class: "state work " + word, title: word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, word)); }
+function workChip(word) { return h("span", {class: "state work " + word, title: word}, statusInfo(word) || h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, word)); }
 function touched(issue, now, compact = false) {
  return h("span", {class: "touched" + (issue.stale ? " stale" : ""), title: "Updated " + fullTime(issue.updated_at)},
   issue.stale ? h("span", {class: "stale-word"}, compact ? "stale " : "stale · ") : null, time(issue.updated_at, {}, now));

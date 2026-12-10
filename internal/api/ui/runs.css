@@ -52,3 +52,8 @@
 @media (max-width: 679px) {
  .run-workspace .steps .parallel-steps .row { padding-left: 2px; }
 }
+@media (max-width: 599px) {
+ .runs-workspace .runs .row > .state { position: relative; }
+ .runs-workspace .runs .state > .status-info { inline-size: 11px; block-size: 11px; }
+ .runs-workspace .runs .state.other > .status-info { position: absolute; inset: 0; background: var(--panel); }
+}

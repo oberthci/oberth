@@ -29,7 +29,7 @@ func TestUIIssueKinds(t *testing.T) {
 	program := fmt.Sprintf(`const vm=require('node:vm');
 function h(tag,attrs={},...children){return {tag,attrs,children:children.flat().filter(x=>x!=null),append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join('')}}}
 const box={h,empty:words=>h('p',{},...words),params:()=>'',number:String,workChip:x=>h('span',{},x),URLSearchParams,fullTime:x=>x,time:x=>x,visibleIssue:()=>true,upstreamOf:x=>x.split('/')[0],main:h('main'),location:{search:''},document:{createDocumentFragment:()=>h('fragment')}};
-vm.createContext(box);vm.runInContext(%s,box);
+box.statusInfo=()=>null;vm.createContext(box);vm.runInContext(%s,box);
 (async()=>{
  for(const [kind,label] of [['manual','manual'],['ci','CI'],['milestone','milestone']]){
   const issue=box.workspaceIssue({id:1,kind,title:'Release',state:'open',work_status:'todo',occurrences:1});

@@ -1,0 +1,46 @@
+"use strict";
+// One meaning for every pill; execution verdicts that already explain themselves stay plain.
+const plainStatuses = ["running", "passed", "failed", "queued", "open", "closed", "online", "offline"];
+const statusGlossary = {
+ landed: "Merged to main, not yet in a release.",
+ released: "Shipped in a published release.",
+ review: "Work is ready for someone to review.",
+ waiting: "Work is waiting for input or another change.",
+ stale: "This issue has not changed within its freshness window.",
+ active: "Someone has started work on this issue.",
+ todo: "Work has not started yet.",
+ "can close": "Delivery is recorded; the issue can be closed explicitly.",
+ stuck: "Stale issues also appear under their work status.",
+ held: "Execution is paused so an agent can inspect and fix a failure.",
+ "held for a fix": "Execution is paused so an agent can inspect and fix a failure.",
+ assisted: "An agent helped this run; its pass is not unassisted evidence.",
+ fixed: "Execution resumed after a patch.",
+ "withheld detail": "Your access permits the summary but withholds private details.",
+ cancelled: "Execution was stopped before it completed.",
+ abandoned: "Publication was stopped without delivering the change.",
+ expired: "The time allowed for this action has ended.",
+ interrupted: "The action stopped before a final result was recorded.",
+ pending: "The action has not started yet.",
+ requested: "The action was requested; completion is not yet recorded.",
+ delivered: "The change was published to its destination.",
+ skipped: "This step was not executed.",
+ unknown: "The server has no confirmed result yet."
+};
+const statusTips = new Map();
+let statusInfoID = 0, activeStatusTip;
+function statusInfo(word) {
+ const meaning = Object.hasOwn(statusGlossary, word) ? statusGlossary[word] : null;
+ if (!meaning) return null;
+ if (!statusTips.has(word)) {
+  const tip = h("span", {id: "status-meaning-" + ++statusInfoID, class: "status-tip", role: "tooltip", popover: "manual"}, meaning);
+  document.body.append(tip); statusTips.set(word, tip);
+ }
+ const tip = statusTips.get(word);
+ const show = () => { if (activeStatusTip && activeStatusTip !== tip) activeStatusTip.hidePopover(); activeStatusTip = tip; tip.showPopover(); placeSummary(tip, button); };
+ const hide = () => { tip.hidePopover(); if (activeStatusTip === tip) activeStatusTip = null; };
+ const button = h("button", {type: "button", class: "status-info", "aria-label": "About " + word, "aria-describedby": tip.id,
+  onmouseenter: show, onmouseleave: () => { if (document.activeElement !== button) hide(); }, onfocus: show, onblur: hide,
+  onclick: event => { event.preventDefault(); event.stopPropagation(); show(); },
+  onkeydown: event => { if (event.key === "Escape") { event.stopPropagation(); hide(); } }});
+ return button;
+}

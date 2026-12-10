@@ -6,6 +6,7 @@ const cases=[...['queued','running','held','passed','failed','cancelled'].map(st
  {status:'failed',display_reason:'assisted; not evidence',repo:'origin/team/'+'long-repository-'.repeat(4),started_at:'2026-11-15T04:58:00Z',finished_at:'2026-11-15T15:00:00Z'}];
 
 export async function statusPills(client) {
+ await statusExplanations(client);
  const results=[];
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const pillFetch=fetch;
@@ -44,7 +45,7 @@ export async function statusPills(client) {
     check(runs.rows.length===cases.length&&runs.rows[0].pill.width>0&&runs.rows.every(row=>Math.abs(row.pill.width-runs.rows[0].pill.width)<.5),'run pills have unequal widths '+context);
     check(!runs.overflow&&runs.rows.every(row=>!row.overflow&&row.pill.whole&&row.reasonWhole&&row.whenWhole&&row.columns===5&&Math.abs(row.height-runs.rows[0].height)<.5),'status pills clip content or change row height '+context);
     const running=runs.rows.find(row=>row.kind==='running'),held=runs.rows.find(row=>row.kind==='held');
-    check(held.statusColour===running.statusColour&&held.markFill===running.markFill,'held status does not use the active palette and mark '+context);
+    check(held.statusColour===running.statusColour,'held status does not use the active palette and mark '+context);
     for(const [index,item] of cases.entries()) {
      const row=runs.rows[index],qualified=item.status==='passed'&&Boolean(item.display_reason),assisted=qualified&&item.display_reason==='assisted; not evidence';
      check(row.status===item.status&&row.kind===(qualified?'other':item.status)&&row.message===item.display_reason&&row.messageTitle===item.display_reason,'status or reason changed '+context);
@@ -87,4 +88,18 @@ export async function statusPills(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await client.evaluate(`theme('auto')`);
  }
+}
+
+async function statusExplanations(client) {
+ await client.loaded('/issues/42','.issue h1');
+ const key=await client.evaluate(`(()=>{const pill=workChip('landed');main.append(pill);pill.querySelector('button').scrollIntoView({block:'center'});return pill.querySelector('button').getAttribute('aria-describedby');})()`);
+ const point=await client.evaluate(`(()=>{const r=main.querySelector('.state.landed button').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+ await client.cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
+ const hover=await client.evaluate(`(()=>{const tip=document.getElementById(${JSON.stringify(key)}),button=main.querySelector('.state.landed button'),r=button.getBoundingClientRect();return {open:tip.matches(':popover-open'),text:tip.textContent,hover:button.matches(':hover'),button:{x:r.x,y:r.y,width:r.width,height:r.height},height:innerHeight,scrollY,hit:document.elementFromPoint(${point.x},${point.y})?.className};})()`);
+ check(hover.open&&hover.text==='Merged to main, not yet in a release.','status explanation missing on hover '+JSON.stringify(hover));
+ await client.cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
+ await client.evaluate(`main.querySelector('.state.landed button').focus()`);
+ check(await client.evaluate(`document.getElementById(${JSON.stringify(key)}).matches(':popover-open')`),'status explanation missing on keyboard focus');
+ await client.evaluate(`main.querySelector('.state.landed button').blur();main.querySelector('.state.landed button').click()`);
+ check(await client.evaluate(`document.getElementById(${JSON.stringify(key)}).matches(':popover-open')`),'status explanation missing on tap');
 }

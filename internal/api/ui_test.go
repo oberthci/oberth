@@ -27,7 +27,7 @@ func uiRequest(f *fixture, path string) *httptest.ResponseRecorder {
 
 // uiScripts are the page's scripts, app.js first so its copy catalogue leads the sources.
 func uiScripts() []string {
-	return []string{"app.js", "log.js", "issues.js", "issue-views.js", "jump.js", "issue-data.js", "milestones.js", "run.js", "run-views.js", "status.js", "upstreams.js", "lists.js"}
+	return []string{"app.js", "status-glossary.js", "log.js", "issues.js", "issue-views.js", "jump.js", "issue-data.js", "milestones.js", "run.js", "run-views.js", "status.js", "upstreams.js", "lists.js"}
 }
 
 // Each script and the stylesheet stay under the 500-line file budget.
