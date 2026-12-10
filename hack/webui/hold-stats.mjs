@@ -14,7 +14,7 @@ export async function holdStats(client) {
     top_hold_runs:[{id:'abcdef0123456789abcdef0123456789',repo:'origin/team/widget',count:9,share_percent:90},{id:'22222222222222222222222222222222',repo:'origin/team/widget',count:1,share_percent:10}]};
    if(window.uiStatsUnknown)for(const key of ['time_saved_seconds','median_time_saved_seconds','hold_to_resume_seconds'])counts[key]=null;
    return Promise.resolve(new Response(JSON.stringify({jsonrpc:'2.0',id:JSON.parse(options.body).id,result:{structuredContent:{totals:counts,repositories:[{...counts,repo:'origin/team/widget'}],
-    since:'2026-12-07T12:00:00Z',until:'2026-12-08T12:00:00Z',covered_sequence:42}}})));
+    since:'2026-11-15T20:22:00Z',until:'2026-11-16T20:22:00Z',covered_through:'2026-11-16T20:20:00Z',refusals_since:'2026-11-16T19:22:00Z',covered_sequence:42}}})));
   };`});
  const results=[];
  try {
@@ -32,6 +32,10 @@ export async function holdStats(client) {
    check(reads.opened===1&&reads.live===1&&reads.disclosure===2,'fix-resume statistics read on a live refresh or not on disclosure '+JSON.stringify(reads));
    const metrics=await client.evaluate(`(()=>{
     const region=document.querySelector('[aria-label="Fix-resume statistics"]');
+    const stamps=[...region.closest('details').querySelectorAll('time')],reads=uiStatsReads,before=Date.now;
+    try {Date.now=()=>before()+60000;refreshTimes();} finally {Date.now=before;}
+    const times=stamps.map(node=>({at:node.dateTime,text:node.textContent,title:node.title}));
+    const extraReads=uiStatsReads-reads;
     const rows=[...region.querySelectorAll('.setting-row')].map(row=>{
      const style=getComputedStyle(row),cells=[...row.children].map(cell=>{
       const box=cell.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(cell);
@@ -47,7 +51,7 @@ export async function holdStats(client) {
     const scrollReachable=last.right<=edge.right+1;
     region.scrollLeft=0;region.scrollIntoView({block:'center'});
     const headings=['Top exec runs (up to 5)','Top hold runs (up to 5)'].map(label=>rows.filter(row=>row.cells[0].text===label).length);
-    return {rows,links,headings,text:region.textContent,pageWidth:document.documentElement.scrollWidth,regionWidth:region.clientWidth,
+    return {times,extraReads,rows,links,headings,text:region.textContent,pageWidth:document.documentElement.scrollWidth,regionWidth:region.clientWidth,
      scrollReachable,settingsColumns:getComputedStyle(document.querySelector('.effective-settings .settings-table')).gridTemplateColumns.split(' ').length};
    })()`);
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
@@ -57,6 +61,7 @@ export async function holdStats(client) {
   await writeFile(client.artifacts+'/hold-stats-metrics.json',JSON.stringify(results,null,2)+'\n');
   for(const result of results) {
    const context=JSON.stringify(result);
+   check(result.times.length===4&&result.times.every(time=>/ago$/.test(time.text)&&/GMT\+0100/.test(time.title))&&result.times[1].text==='1m ago'&&result.extraReads===0,'stats timestamps missed shared local refresh '+context);
    check(result.headings.every(count=>count===1),'stats heading repeated on contribution rows '+context);
    check(result.rows.length===13&&result.rows.every(row=>row.nowrap&&row.height<36&&row.cells.every(cell=>cell.whole&&cell.oneLine&&!cell.ellipsis)),'stats rows overlap, wrap or clip '+context);
    check(result.pageWidth<=result.width&&result.regionWidth<=result.width&&result.scrollReachable,'stats overflow outside their scroll region '+context);

@@ -74,9 +74,32 @@ export async function repositories(client){
  const {nodes}=await client.cdp('Accessibility.getFullAXTree');
  const names=nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
  const rowText=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>Array.from(row.children).filter(cell=>!cell.matches('.recent')).map(cell=>cell.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' '))`);
- const labels=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>row.getAttribute('aria-label'))`);
- check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no runs 0')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · topic-')),'row link names are not their text cells '+JSON.stringify({rowText,names:names.filter(name=>name.includes('/'))}));
+ const labels=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>row.getAttribute('aria-labelledby')?.split(' ').map(id=>document.getElementById(id).textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' ') || row.getAttribute('aria-label'))`);
+ check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no runs 0')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · topic-')),'row link names are not their text cells '+JSON.stringify({rowText,names}));
  results.push({rowNames:rowText});
+ // Advance the same connected rows without a read; the real accessibility tree must follow.
+ const tick=await client.evaluate(`(()=>{
+  const row=document.querySelector('.repos a.row[data-key="origin/team/api"]'),stamp=row.querySelector('time'),before=Date.now,reads=uiFetches.length;
+  try {Date.now=()=>Date.parse(stamp.dateTime)+3*86400000;refreshTimes();}
+  finally {Date.now=before;}
+  return {visible:stamp.textContent,sameRow:row===document.querySelector('.repos a.row[data-key="origin/team/api"]'),newReads:uiFetches.length-reads};
+ })()`);
+ const refreshed=await client.cdp('Accessibility.getFullAXTree');
+ const refreshedNames=refreshed.nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
+ const expected=rowText.find(text=>text.startsWith('api ')).replace('1d ago','3d ago');
+ check(tick.visible==='3d ago'&&tick.sameRow&&tick.newReads===0&&refreshedNames.includes(expected)&&!refreshedNames.some(name=>name.includes(' · topic-')),'repository accessible name did not advance with visible age '+JSON.stringify({tick,expected,refreshedNames}));
+ results.push({accessibleTick:{...tick,name:expected}});
+ // Keep the full SSH-key disclosure in the real name, including the attention reason cell.
+ await client.evaluate(`(()=>{
+  const panel=document.createElement('div');panel.id='ui-key-names';main.append(panel);
+  for(const [suffix,identity,why] of [['key',{source:'repository',fingerprint:'SHA256:public'},null],['refused',{display_reason:'SSH identity refused.',remedy:'Ask an administrator.'},'SSH identity refused.']])
+   panel.append(repoRow({repo:'origin/test/'+suffix,branch_count:1,ssh_identity:identity},why,suffix));
+ })()`);
+ const keyTree=await client.cdp('Accessibility.getFullAXTree');
+ const keyNames=keyTree.nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
+ check(keyNames.some(name=>name.startsWith('key ')&&name.includes('repository · SHA256:public'))&&keyNames.some(name=>name.startsWith('refused ')&&name.includes('SSH identity refused. Ask an administrator.')),'repository key disclosure lost from accessible name '+JSON.stringify(keyNames));
+ await client.evaluate(`document.querySelector('#ui-key-names').remove()`);
+ results.push({keyNames:keyNames.filter(name=>name.startsWith('key ')||name.startsWith('refused '))});
  // A bar opens its own run, not the row's run list.
  await client.evaluate(`document.querySelector('.repos a.row[data-key="origin/team/web"] .bar:last-child').click()`);
  const path=await client.evaluate(`new Promise(resolve=>{const test=()=>location.pathname.startsWith('/runs/')&&resolve(location.pathname+location.search);test();setTimeout(()=>resolve(location.pathname+location.search),1000);})`);

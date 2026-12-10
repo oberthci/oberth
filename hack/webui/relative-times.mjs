@@ -4,7 +4,9 @@ import {workspaceFixture, workspaceInjection} from './workspace-fixture.mjs';
 
 export async function relativeTimes(client) {
  const results = [];
- const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: workspaceInjection(workspaceFixture())});
+ const fixture = workspaceFixture();
+ fixture.issues[0].activity[0].time = '2026-11-16T20:21:20Z';
+ const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: workspaceInjection(fixture)});
  try {
   for (const width of [1440, 1340, 1100, 400]) {
    await client.cdp('Emulation.setDeviceMetricsOverride', {width, height: 1000, deviceScaleFactor: 1, mobile: false});
@@ -24,7 +26,7 @@ export async function relativeTimes(client) {
        when: [...document.querySelectorAll('.runs .when time')].map(node => ({text: node.textContent, title: node.title, visible: node.checkVisibility()}))};
      })()`);
      const context = JSON.stringify({width, theme, page, metrics});
-     check(metrics.times.length > 0 && metrics.times.every(t => /ago$/.test(t.text) && /GMT\+0100/.test(t.title)), 'relative age or viewer-zone hover missing ' + context);
+     check(metrics.times.length > 0 && metrics.times.every(t => /ago$|^just now$/.test(t.text) && /GMT\+0100/.test(t.title)), 'relative age or viewer-zone hover missing ' + context);
      check(!metrics.overflow && metrics.heights.every(height => height === 37) && metrics.times.every(t => t.whole), 'relative timestamp wraps or clips a row ' + context);
      if (page === 'runs') check((width < 1400 || metrics.when.every(t => t.visible)) && metrics.when.length > 0 && metrics.when.every(t => /ago$/.test(t.text) && /GMT\+0100/.test(t.title)), 'Runs When column missing relative age ' + context);
      if (page === 'runs' || page === 'activity') {
@@ -35,12 +37,18 @@ export async function relativeTimes(client) {
     }
    }
   }
+  const mcpTick = await client.evaluate(`(() => {
+   const node = document.querySelector('.issue-activity time'), row = node.closest('.row'), before = Date.now, reads = uiFetches.length;
+   const initial = {age: node.textContent, what: row.querySelector('.activity-name').textContent};
+   try {Date.now = () => before() + 30000; refreshTimes(); return {initial, age: node.textContent, text: row.textContent, what: row.querySelector('.activity-name').title, sameRow: row === node.closest('.row'), newReads: uiFetches.length - reads};} finally {Date.now = before;}
+  })()`);
+  check(mcpTick.initial.age === 'just now' && mcpTick.initial.what === 'last call' && mcpTick.age === '1m ago' && mcpTick.what === 'last call' && !mcpTick.text.includes('40s ago') && mcpTick.text.includes('8 calls') && mcpTick.sameRow && mcpTick.newReads === 0, 'MCP activity kept a second server age ' + JSON.stringify(mcpTick));
   // Tick production code with a fake browser clock; no network read or row replacement is involved.
   const tick = await client.evaluate(`(() => {
    const node = document.querySelector('.issue-activity time'), row = node.closest('.row'), at = Date.parse(node.dateTime);
    const before = Date.now; try {Date.now = () => at + 7500000; refreshTimes(); return {text: node.textContent, sameRow: row === node.closest('.row'), title: node.title};} finally {Date.now = before;}
   })()`);
   check(tick.text === '2h 5m ago' && tick.sameRow && /GMT\+0100/.test(tick.title), 'browser tick did not update existing timestamp ' + JSON.stringify(tick));
-  return {results, tick};
+  return {results, tick, mcpTick};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier: injection.identifier});}
 }

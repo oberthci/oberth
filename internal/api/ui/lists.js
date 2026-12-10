@@ -55,17 +55,20 @@ function reposScreen(view) {
 // inside it are links of their own, and a link's name would otherwise take in
 // every bar's title.
 function repoRow(repo, why = null, label = repo.repo) {
+ const cellID = index => "repo-" + encodeURIComponent(repo.repo) + "-" + index;
+ const latestState = repo.latest_run ? state(repo.latest_run.status, repo.latest_run.display_reason) : null;
+ if (latestState) { latestState.setAttribute("id", cellID("status")); latestState.setAttribute("aria-label", repo.latest_run.status); }
  const identity = repo.ssh_identity;
  const key = identity && (identity.display_reason ? identity.display_reason + " " + (identity.remedy || "") : identity.source + " · " + identity.fingerprint);
  const name = h("span", {class: "repo-name", title: repo.repo}, label);
- const cells = [h("span", {class: "repo-cell mono"}, name, key && why !== identity?.display_reason ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
+ const cells = [h("span", {id: cellID(0), class: "repo-cell mono"}, name, key && why !== identity?.display_reason ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
   identity.display_reason || h("span", {title: identity.source}, identity.source === "upstream" ? "U" : "R")) : null),
-  h("span", {class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
-  h("span", {class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [state(repo.latest_run.status, repo.latest_run.display_reason),
-   h("span", {class: "latest-ref", title: repo.latest_run.ref}, " · " + refName(repo.latest_run.ref)), h("span", {class: "latest-time"}, " · ", time(repo.latest_run.created_at))] : "no runs"),
-  h("span", {class: repo.branch_count === 0 ? "running" : null, title: repo.branch_count === 0 ? "fault: no branches synced" : null}, repo.branch_count === null ? "unknown" : String(repo.branch_count))];
- return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-label": (why === null ? cells : [...cells.slice(0, 3), h("span", {}, why)]).map(cell => cell.textContent.replace(/\s+/g, " ").trim()).filter(Boolean).join(" ") + (key ? " " + key : "")},
-  cells.slice(0, 3), recentRuns(repo.recent_runs || []), why === null ? cells[3] : h("span", {class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
+  h("span", {id: cellID(1), class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
+  h("span", {id: cellID(2), class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? [latestState,
+   h("span", {id: cellID("ref"), class: "latest-ref", title: repo.latest_run.ref}, " · " + refName(repo.latest_run.ref)), h("span", {id: cellID("time"), class: "latest-time"}, " · ", time(repo.latest_run.created_at))] : "no runs"),
+  h("span", {id: cellID(3), class: repo.branch_count === 0 ? "running" : null, title: repo.branch_count === 0 ? "fault: no branches synced" : null}, repo.branch_count === null ? "unknown" : String(repo.branch_count))];
+ return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-labelledby": [0, 1, ...(repo.latest_run ? ["status", "ref", "time"] : [2]), 3].map(cellID).join(" ")},
+  cells.slice(0, 3), recentRuns(repo.recent_runs || []), why === null ? cells[3] : h("span", {id: cellID(3), "aria-label": why === identity?.display_reason ? key : null, class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
 }
 // A repository's last runs as bars, oldest left: green passed, red failed, yellow
 // queued or running, grey cancelled or a pass that is not evidence (its reason ends

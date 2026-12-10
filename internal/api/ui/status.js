@@ -65,10 +65,10 @@ function holdStatsRows(stats) {
   rows.push(row(label, runs?.length ? "" : "none"));
   for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.repo + " | " + run.count + " (" + run.share_percent.toFixed(1) + "%)"));
  }
- return [h("p", {}, stats.since + " to " + stats.until), table(rows),
+ return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
   h("p", {}, "Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
   h("p", {}, "Time saved is an estimate. Missing duration samples are unknown and excluded."),
-  h("p", {}, "Covered through " + (stats.covered_through || "unknown") + "; sequence " + stats.covered_sequence),
+  h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),
   ...(stats.partial ? [h("p", {}, "partial: " + stats.partial_reason)] : []),
-  h("p", {}, "Refusal reasons recorded since " + (stats.refusals_since || "unknown") + ". Earlier input refusal history: unknown.")];
+  h("p", {}, "Refusal reasons recorded since ", time(stats.refusals_since) || "unknown", ". Earlier input refusal history: unknown.")];
 }

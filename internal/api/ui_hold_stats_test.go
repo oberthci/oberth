@@ -57,6 +57,7 @@ func TestUIHoldStatsSummaryAndCoverage(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := `const window={};
+ const time=value=>value;
  const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});
  const text=node=>typeof node==='object'?node.children.map(text).join(' '):String(node);
  const nodes=node=>typeof node==='object'?[node,...node.children.flatMap(nodes)]:[];

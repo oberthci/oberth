@@ -14,7 +14,7 @@ function workspaceIssue(issue) {
  return {...issue, assignment,
   code: {repo: issue.repo, branch: issue.branch, delivery: ["landed", "released"].includes(issue.delivery) ? issue.delivery : null},
   status: ["landed", "released"].includes(issue.delivery) ? issue.delivery : issue.work_status || "todo",
-  activityRows: activity.map(row => ({at: row.time, kind: row.kind, what: row.summary, result: row.status,
+  activityRows: activity.map(row => ({at: row.time, kind: row.kind, what: row.kind === "mcp" ? "last call" : row.summary, result: row.status,
    agent: row.actor ? row.actor === issue.lock?.owner ? assignment : workspaceAgent({owner: row.actor}) : null,
    calls: row.kind === "mcp" ? row.calls : null, href: row.run_id ? "/runs/" + encodeURIComponent(row.run_id) : null}))};
 }

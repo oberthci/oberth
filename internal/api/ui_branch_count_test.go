@@ -19,7 +19,7 @@ func TestRepositoryBranchCountCell(t *testing.T) {
 	}
 	encoded, _ := json.Marshal(string(source))
 	program := fmt.Sprintf(`const vm=require('node:vm');
-function h(tag,attrs={},...children){return {tag,attrs,children:children.flat().filter(x=>x!=null),get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join('')}}}
+function h(tag,attrs={},...children){return {tag,attrs,setAttribute(key,value){this.attrs[key]=value},children:children.flat().filter(x=>x!=null),get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join('')}}}
 const box={h,params:()=>'',refName:x=>x,time:x=>x,state:()=>h('span'),notEvidence:()=>false};vm.createContext(box);vm.runInContext(%s,box);
 // Linked/resting, agent work, parallel/unfinished work, finished SDLC, fault, unreadable.
 for(const count of [1,3,32,1,0,null]){

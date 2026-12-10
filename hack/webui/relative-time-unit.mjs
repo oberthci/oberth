@@ -10,6 +10,7 @@ const now = Date.parse('2026-11-16T20:22:00Z');
 class ViewerDate extends Date {static now() {return now;}}
 const nodes = [], timers = [];
 const h = (tag, attrs = {}, ...children) => ({tag, attrs, children: children.flat().filter(x => x != null), dataset: {},
+ setAttribute(key, value) {this.attrs[key] = value;},
  append(...nodes) {this.children.push(...nodes.flat().filter(x => x != null));},
  get textContent() {return this.children.map(node => typeof node === 'object' ? node.textContent : node).join('');},
  set textContent(value) {this.children = [value];},
@@ -57,11 +58,12 @@ test('one 30s tick updates connected ages and durations without fetching or repl
 });
 
 // Exercise the real call sites so an accidental string concatenation cannot hide a time node.
-Object.assign(box, {params: () => '', refName: value => value, state: () => h('span'), notEvidence: () => false,
+Object.assign(box, {window: {}, number: String, workChip: value => h('span', {}, value), agentCell: value => h('span', {}, value?.name), params: () => '', refName: value => value, state: () => h('span'), notEvidence: () => false,
  action: () => h('button'), copy: {abandon: ['Release?']}, logUsage: () => null});
-for (const name of ['issues.js', 'issue-views.js', 'run.js', 'run-views.js', 'lists.js']) {
+for (const name of ['issues.js', 'issue-views.js', 'run.js', 'run-views.js', 'lists.js', 'status.js', 'issue-data.js']) {
  vm.runInContext(await readFile(new URL('../../internal/api/ui/' + name, import.meta.url), 'utf8'), box);
 }
+box.agentCell = value => h('span', {}, value?.name);
 const timestamps = node => !node || typeof node !== 'object' ? [] :
  [ ...(node.tag === 'time' ? [node] : []), ...(node.children || []).flatMap(timestamps) ];
 test('run, queued, repository, hold, issue and activity renderers share timestamp nodes', async t => {
@@ -92,4 +94,76 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
  assert.equal(locked.textContent, 'worker · 3m left');
  assert.match(locked.attrs.title, /21:25:00 GMT\+0100/);
  assert.equal(box.duration('2026-11-16T20:20:00Z', '2026-11-16T20:20:48Z'), '48s');
+});
+
+const descendants = node => !node || typeof node !== 'object' ? [] : [node, ...(node.children || []).flatMap(descendants)];
+// Resolve the row's explicit accessible-name references, including key disclosures.
+const accessibleName = row => {
+ const all = descendants(row);
+ const name = node => node.attrs?.['aria-label'] || (node.children || []).map(child => typeof child === 'object' ? name(child) : child).join('');
+ return (row.attrs['aria-labelledby'] ? row.attrs['aria-labelledby'].split(' ').map(id => {
+  const matches = all.filter(node => node.attrs.id === id);
+  assert.equal(matches.length, 1, 'each name reference resolves to one cell');
+  return name(matches[0]);
+ }).join(' ') : name(row)).replace(/\s+/g, ' ').trim();
+};
+test('fix-resume details share four refreshing, viewer-local timestamps and optional unknowns', () => {
+ const stats = {since: '2026-11-15T20:22:00Z', until: '2026-11-16T20:22:00Z',
+  covered_through: '2026-11-16T20:20:00Z', refusals_since: '2026-11-16T19:22:00Z', covered_sequence: 42, totals: {run_count: 1}};
+ const content = h('div', {}, box.holdStatsRows(stats)), stamps = timestamps(content);
+ assert.equal(stamps.length, 4, 'since, until, covered_through and refusals_since use time nodes');
+ assert.deepEqual(stamps.map(node => node.dateTime), [stats.since, stats.until, stats.covered_through, stats.refusals_since]);
+ assert.deepEqual(stamps.map(node => node.textContent), ['1d ago', 'just now', '2m ago', '1h 0m ago']);
+ assert.ok(stamps.every(node => /GMT\+0100/.test(node.attrs.title)));
+ assert.ok(!content.textContent.includes('[object Object]'));
+ nodes.push(...stamps);
+ const originalNow = ViewerDate.now;
+ try {ViewerDate.now = () => now + 60000; timers[0].fn();} finally {ViewerDate.now = originalNow;}
+ assert.equal(stamps[1].textContent, '1m ago');
+ const unknown = h('div', {}, box.holdStatsRows({...stats, covered_through: null, refusals_since: null}));
+ assert.equal(timestamps(unknown).length, 2);
+ assert.ok(unknown.textContent.includes('Covered through unknown; sequence 42'));
+ assert.ok(unknown.textContent.includes('Refusal reasons recorded since unknown.'));
+});
+test('MCP activity has one browser-computed age after a shared 30s tick', () => {
+ const wire = {lock: {owner: 'builder', host: 'host', vendor: 'other'}, activity: [
+  {time: '2026-11-16T20:21:20Z', kind: 'mcp', summary: 'last call 40s ago', calls: 8, status: 'online', actor: 'builder'},
+  {time: '2026-11-16T20:20:00Z', kind: 'hold', summary: 'Waiting for a fix', status: 'held', actor: 'builder', run_id: 'run-1'}]};
+ const issue = box.workspaceIssue(wire), content = h('div', {}, box.issueActivity(issue));
+ const stamps = timestamps(content), activity = descendants(content).filter(node => node.attrs.class === 'activity-name');
+ assert.equal(stamps[0].textContent, 'just now');
+ assert.equal(activity[0].textContent, 'last call');
+ assert.equal(activity[0].attrs.title, 'last call');
+ assert.equal(activity[1].textContent, 'Waiting for a fix');
+ assert.ok(content.textContent.includes('8 callsonlinebuilder'));
+ assert.equal(issue.activityRows[1].href, '/runs/run-1');
+ assert.equal(issue.assignment.online, true);
+ assert.equal(wire.activity[0].summary, 'last call 40s ago', 'wire data stays unchanged');
+ nodes.push(...stamps);
+ const originalNow = ViewerDate.now;
+ try {ViewerDate.now = () => now + 30000; timers[0].fn();} finally {ViewerDate.now = originalNow;}
+ assert.equal(stamps[0].textContent, '1m ago');
+ assert.ok(!content.textContent.includes('40s ago'));
+ assert.equal((content.textContent.match(/ago/g) || []).length, 2, 'one age per activity row');
+ assert.equal(stamps[0].dateTime, wire.activity[0].time);
+});
+test('repository accessible names follow the visible age and keep keys, reasons and bar exclusion', () => {
+ const ids = new Set();
+ for (const [repo, why] of [['origin/team/api', null], ['origin/team/web', 'last run failed'], ['mirror/tools/cli', 'SSH identity refused.']]) {
+  const identity = repo.endsWith('cli') ? {display_reason: why, remedy: 'Ask an administrator.'} : {source: 'repository', fingerprint: 'SHA256:public'};
+  const row = box.repoRow({repo, default_branch: 'refs/heads/main', branch_count: 3, ssh_identity: identity,
+   latest_run: {created_at: '2026-11-15T14:00:00Z', ref: 'refs/heads/main', status: 'failed'},
+   recent_runs: [{created_at: '2026-11-15T14:00:00Z', ref: 'topic-0', status: 'failed', id: 'bar-run'}]}, why, repo.split('/').at(-1));
+  const stamp = timestamps(row)[0], before = accessibleName(row);
+  assert.ok(before.includes('1d ago'));
+  assert.ok(before.includes(identity.fingerprint || identity.remedy));
+  assert.ok(!before.includes('topic-0'));
+  if (why) assert.ok(before.includes(why));
+  nodes.push(stamp);
+  const originalNow = ViewerDate.now;
+  try {ViewerDate.now = () => Date.parse(stamp.dateTime) + 3 * 86400000; timers[0].fn();} finally {ViewerDate.now = originalNow;}
+  assert.equal(stamp.textContent, '3d ago');
+  assert.equal(accessibleName(row), before.replace('1d ago', '3d ago'), 'accessible name advances with its visible relative age');
+  for (const node of descendants(row).filter(node => node.attrs.id)) {assert.ok(!ids.has(node.attrs.id)); ids.add(node.attrs.id);}
+ }
 });
