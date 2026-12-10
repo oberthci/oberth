@@ -18,3 +18,24 @@ test('every renderable server status has a shared explanation or explicit plain 
 test('both pill renderers use the shared explanation',async()=>{
  for(const path of ['internal/api/ui/app.js','internal/api/ui/issues.js'])assert.match(await readFile(new URL(path,root),'utf8'),/statusInfo\(/);
 });
+test('qualified passes explain the run cause instead of reader permissions',async()=>{
+ const app=await readFile(new URL('internal/api/ui/app.js',root),'utf8');
+ const pill={h:(tag,attrs,...children)=>({tag,attrs,children}),assistMark:()=>null,statusInfo:word=>box.glossary[word]};vm.createContext(pill);
+ vm.runInContext(app.slice(app.indexOf('function state('),app.indexOf('setInterval(')),pill);
+ const meanings={
+  'resumed; not evidence':/resumed after a patch/,
+  'assisted; not evidence':/agent helped/,
+  'credential withheld: not default branch':/credentials.*not.*default branch/i,
+  'credential withheld: default unverified':/credentials.*default branch.*verified/i,
+  'passed before patch':/pass.*before.*patch/i,
+  'passed before patch; not predictive':/pass.*before.*patch/i,
+ };
+ for(const [reason,expected] of Object.entries(meanings)){
+  const rendered=pill.state('passed',reason),meaning=rendered.children[0][1];
+  assert.match(meaning||'',expected,reason);assert.doesNotMatch(meaning,/Your access|private details/);
+  assert.equal(rendered.attrs.class,'state other');assert.equal(rendered.attrs.title,reason);
+ }
+ assert.match(box.glossary['withheld detail'],/Your access.*private details/);
+ assert.equal(pill.state('passed','').attrs.class,'state passed');
+ assert.equal(pill.state('failed','credential withheld: not default branch').attrs.class,'state failed');
+});

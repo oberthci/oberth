@@ -1,6 +1,14 @@
 "use strict";
 const runViews = [["running", "Running", "moving"], ["held", "Held for a fix", "stuck"], ["failed", "Failed today", "fail"], ["passed", "Passed today"], ["all", "All runs"]];
-const selectedRunRepos = query => [...new Set((query.get("repos") || query.get("repo") || "").split(",").filter(Boolean))];
+const selectedRunRepos = query => [...new Set((query.get("repo") || query.get("repos") || "").split(",").filter(Boolean))];
+async function resolveRunRepos(query, signal) {
+ const names = await Promise.all(selectedRunRepos(query).map(async repo => {
+  if (repo.split("/").length === 3) return repo;
+  const page = await get("/api/repos?" + params({repo, names_only: true, archived: "include"}), signal);
+  return page.repositories[0].repo;
+ }));
+ return [...new Set(names)];
+}
 const selectedRunCounts = (counts, selected) => !selected.length ? counts : (counts.repositories || []).filter(group => selected.includes(group.repo)).reduce((sum, group) => { for (const [status, count] of Object.entries(group.counts)) sum[status] = (sum[status] || 0) + count; sum.held = countRuns(sum); return sum; }, {});
 const countRuns = counts => ["queued", "running", "failed", "passed", "cancelled"].reduce((n, key) => n + (counts[key] || 0), 0);
 const runViewCount = (counts, key) => key === "running" ? (counts.queued || 0) + (counts.running || 0) : key === "held" ? counts.held || 0 : key === "all" ? countRuns(counts) : counts[key] || 0;
@@ -12,15 +20,22 @@ async function runsScreen(view) {
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
  main.append(scope, h("div", {class: "workspace runs-workspace"}, h("section", {class: "list-panel"}, tabs, rows), side));
  // Discover repository names alongside the first reads, so route() starts the live wait without one more serial read.
- view.discovery = get("/api/repos?names_only=true&archived=include", signal);
+ const discover = () => {
+  const pending = view.discovery ||= Promise.all([get("/api/repos?names_only=true&archived=include", signal), resolveRunRepos(query, signal)]);
+  // Discovery can reject before the count reads settle, including on sign-out.
+  // Keep the rejection for this reader and let a later refresh discover again.
+  pending.catch(() => { view.discovery = null; });
+  return pending;
+ };
+ discover();
  view.read = async () => {
-  const selected = selectedRunRepos(query), base = {ref: query.get("ref"), by_repo: true};
+  const discovery = discover(), base = {ref: query.get("ref"), by_repo: true};
   const all = await get("/api/runs/counts?" + upstreamParams(base), signal);
   const since = new Date(Date.parse(all.server_time) - 86400000).toISOString();
-  const [today, held, repos] = await Promise.all([
+  const [today, held, [repos, selected]] = await Promise.all([
    get("/api/runs/counts?" + upstreamParams({...base, since}), signal),
    get("/api/runs/counts?" + upstreamParams({...base, held: true}), signal),
-   view.discovery]);
+   discovery]);
   if (signal.aborted) return;
   const scopedAll = selectedRunCounts(all, selected), scopedToday = selectedRunCounts(today, selected), scopedHeld = selectedRunCounts(held, selected);
   const executing = Math.max(0, runViewCount(scopedAll, "running") - runViewCount(scopedHeld, "running"));

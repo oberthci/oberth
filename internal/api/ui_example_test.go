@@ -94,7 +94,9 @@ func uiExample(t *testing.T) *fixture {
 			return func(context.Context) (apicontract.RepoPage, error) {
 				rows := exampleRepositories(runs, at)
 				if q.Repo != "" {
-					rows = slices.DeleteFunc(rows, func(r apicontract.Repository) bool { return r.Repo != q.Repo })
+					rows = slices.DeleteFunc(rows, func(r apicontract.Repository) bool {
+						return r.Repo != q.Repo && (strings.Contains(q.Repo, "/") || !strings.HasSuffix(r.Repo, "/"+q.Repo))
+					})
 				}
 				return apicontract.RepoPage{Repositories: rows, Upstreams: []apicontract.Upstream{{Name: "origin"}, {Name: "mirror"}, {Name: "empty"}}}, nil
 			}, nil
