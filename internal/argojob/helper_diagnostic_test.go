@@ -80,6 +80,14 @@ func checkBlockedHoldDiagnostic(t *testing.T, phase string) {
 	}
 	if phase != "hold expired" {
 		clock.advance(20 * time.Minute)
+		// A fix request is a first pickup; it and the failed fix replace the start timer.
+		for drained := false; !drained; {
+			select {
+			case timer = <-clock.timers:
+			default:
+				drained = true
+			}
+		}
 		timer <- clock.Now()
 	}
 	assertExpiredHold(t, r, ended)

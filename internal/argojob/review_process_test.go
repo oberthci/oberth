@@ -126,17 +126,38 @@ func checkReviewExpiryRound(t *testing.T, viaSignal bool) {
 			_ = reviewExchange(sock, []string{"sh", "-c", "echo $$ > \"$1\"; exec cat /dev/zero", "sh", filepath.Join(marks, strconv.Itoa(i))})
 		}(i)
 	}
-	// Drain request timers so admissions never block on the test clock.
+	// Drain request timers so admissions never block on the test clock. The
+	// first exec is a pickup that replaces the start timer, so once the clock
+	// moves, fire every timer, including ones the owner arms afterwards.
+	var timersMu sync.Mutex
+	timers := []chan time.Time{ttl}
+	var expiredAt time.Time
 	go func() {
-		for range testClock.timers {
+		for timer := range testClock.timers {
+			timersMu.Lock()
+			timers = append(timers, timer)
+			if !expiredAt.IsZero() {
+				timer <- expiredAt
+			}
+			timersMu.Unlock()
 		}
 	}()
 	reviewPause(30 * time.Millisecond)
 	if viaSignal {
 		signals <- syscall.SIGTERM
 	} else {
+		// Expire only after an exec was admitted, so the pickup is behind us.
+		reviewAwaitMark(t, marks)
 		testClock.advance(20 * time.Minute)
-		ttl <- testClock.Now()
+		timersMu.Lock()
+		expiredAt = testClock.Now()
+		for _, timer := range timers {
+			select {
+			case timer <- expiredAt:
+			default:
+			}
+		}
+		timersMu.Unlock()
 	}
 	select {
 	case code := <-done:
@@ -148,6 +169,24 @@ func checkReviewExpiryRound(t *testing.T, viaSignal bool) {
 	}
 	wg.Wait()
 	reviewAllDead(t, reviewPids(t, marks))
+}
+
+func reviewAwaitMark(t *testing.T, marks string) {
+	t.Helper()
+	timeout := time.NewTimer(3 * time.Second)
+	defer timeout.Stop()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if entries, _ := os.ReadDir(marks); len(entries) > 0 {
+			return
+		}
+		select {
+		case <-timeout.C:
+			t.Fatal("no exec was admitted")
+		case <-tick.C:
+		}
+	}
 }
 
 // Race 3: release and status finish while an admitted child's output is blocked.
