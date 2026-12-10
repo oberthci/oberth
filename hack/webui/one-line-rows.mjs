@@ -80,7 +80,7 @@ export async function oneLineRows(client) {
    if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('7 all on this page')`),'parent scope header did not count its child issues');
   }
   await client.loaded('/issues/12154','.issue-activity .row');
-  check(await client.evaluate(`document.querySelector('.issue-activity').textContent.includes('last call 40s ago')&&document.querySelector('.issue-activity').textContent.includes('8 calls')&&document.querySelector('.issue-activity time').dateTime==='2026-11-16T20:20:00Z'&&document.querySelector('.issue-activity .online')`),'activity wire fields missing');
+  check(await client.evaluate(`document.querySelector('.issue-activity .activity-name').textContent==='last call'&&document.querySelector('.issue-activity').textContent.includes('8 calls')&&document.querySelector('.issue-activity time').dateTime==='2026-11-16T20:20:00Z'&&document.querySelector('.issue-activity .online')`),'activity wire fields missing');
   await client.loaded('/issues/12153?tab=description','.issue h1');
   check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('delivery released')`),'delivery evidence missing from the code field');
   await client.loaded('/issues?view=all&milestone=102','.issues a.row');
