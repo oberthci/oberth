@@ -53,15 +53,21 @@ func TestBackupPortContract(t *testing.T) {
 		if index == 3 {
 			options.Protocol.AuditDomain += "-other"
 		}
-		s, err := Create(t.Context(), filepath.Join(t.TempDir(), "state.sqlite"), options)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if err := s.Close(); err != nil {
-				t.Error(err)
+		var s *Store
+		if index == 0 || index == 2 {
+			s = testStore(t)
+		} else {
+			var err error
+			s, err = Create(t.Context(), filepath.Join(t.TempDir(), "state.sqlite"), options)
+			if err != nil {
+				t.Fatal(err)
 			}
-		})
+			t.Cleanup(func() {
+				if err := s.Close(); err != nil {
+					t.Error(err)
+				}
+			})
+		}
 		// Explicit setup is the independent content oracle, not an authority-path test.
 		if _, err := s.writer.ExecContext(t.Context(), `INSERT INTO upstreams(name,org,kind,base_url,key_name) VALUES('origin','team','git','https://oberth.ci','source')`); err != nil {
 			t.Fatal(err)
