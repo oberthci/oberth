@@ -14,10 +14,12 @@ import (
 type Run struct {
 	// RerunAdmin is derived from the immutable receive actor, never current authority.
 	// Nil means no rerun or missing acceptance proof; it is not persisted on the run.
-	RerunAdmin   *bool `json:"-"`
-	HasAdmission bool
-	Findings     []admissioncontract.Finding
-	RepositoryID int64
+	RerunAdmin *bool `json:"-"`
+	// DefaultBranchRef is the frozen admission snapshot used only for display advice.
+	DefaultBranchRef string `json:"-"`
+	HasAdmission     bool
+	Findings         []admissioncontract.Finding
+	RepositoryID     int64
 	stepmodel.RunSummary
 	Origin             model.RunOrigin
 	Sequence, Revision int64
@@ -172,4 +174,17 @@ type RunCountGroup struct {
 // WithinHoldWindow retains active and unfinished runs, plus recent terminal runs.
 func (r Run) WithinHoldWindow(cutoff time.Time) bool {
 	return r.Status == stepmodel.RunQueued || r.Status == stepmodel.RunRunning || r.FinishedAt == nil || !r.FinishedAt.Before(cutoff)
+}
+
+// DefaultBranch returns the frozen default ref, when admission recorded one.
+func (r Run) DefaultBranch() string {
+	if r.DefaultBranchRef != "" {
+		return r.DefaultBranchRef
+	}
+	for _, b := range r.Admission.SourceBindings {
+		if b.Descriptor.Kind == "main" {
+			return b.Export.DefaultBranch.Name
+		}
+	}
+	return ""
 }

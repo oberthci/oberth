@@ -106,3 +106,14 @@ func TestClassifyKeepsOneCommandAndListsDifferentOnes(t *testing.T) {
 		t.Fatal("a command of another code leaked into the classified refusal", other)
 	}
 }
+
+func TestShellWordPreservesCLICommandValues(t *testing.T) {
+	for _, tc := range []struct{ value, want string }{
+		{"abc12345", "abc12345"}, {"refs/heads/work", "refs/heads/work"}, {"", "''"},
+		{"[1].test", "'[1].test'"}, {"a b", "'a b'"}, {"a'; touch x", `'a'\''; touch x'`},
+	} {
+		if got := ShellWord(tc.value); got != tc.want {
+			t.Errorf("ShellWord(%q)=%q, want %q", tc.value, got, tc.want)
+		}
+	}
+}

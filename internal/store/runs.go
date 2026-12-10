@@ -101,18 +101,20 @@ func loadRun(ctx context.Context, tx *sql.Tx, id string) (stateport.Run, error) 
 }
 
 const runReadPrefix = `SELECT repo_id,sequence,revision,` + qualifiedRunSummary + `,origin,`
-const runReadSuffix = `,admission IS NOT NULL AND length(admission)>0,evidence_complete,release,step_count,
+const runReadCounts = `,admission IS NOT NULL AND length(admission)>0,evidence_complete,release,step_count,
 steps_planned_exact,steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,
-steps_unknown,findings
-FROM runs WHERE id=?`
+steps_unknown,findings,`
+
+const runReadSuffix = runReadCounts + `'' FROM runs WHERE id=?`
 
 func readRun(ctx context.Context, tx *sql.Tx, id string, admissionBody bool) (stateport.Run, error) {
 	column := `CASE WHEN json_extract(origin,'$.assist_requested')=1 AND length(admission)>0
-THEN json_object('plan',json_extract(admission,'$.plan')) END`
+THEN json_set(` + runAdviceAdmission + `,'$.plan',json_extract(admission,'$.plan')) ELSE ` + runAdviceAdmission + ` END`
+	suffix := runReadCounts + runDefaultBranch + ` FROM runs WHERE id=?`
 	if admissionBody {
-		column = "admission"
+		column, suffix = "admission", runReadSuffix
 	}
-	return scanRun(ctx, tx, tx.QueryRowContext(ctx, runReadPrefix+column+runReadSuffix, id))
+	return scanRun(ctx, tx, tx.QueryRowContext(ctx, runReadPrefix+column+suffix, id))
 }
 
 // runDecodeError distinguishes unreadable run JSON from storage failures.
@@ -130,7 +132,7 @@ func scanRunWith(ctx context.Context, tx *sql.Tx, row *sql.Row, resolve payloadR
 	var summary, origin, findings string
 	var admission []byte
 	err := row.Scan(&r.RepositoryID, &r.Sequence, &r.Revision, &summary, &origin, &admission, &r.HasAdmission, &r.EvidenceComplete,
-		&r.Release, &r.Total, &r.Exact, &r.Pending, &r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &findings)
+		&r.Release, &r.Total, &r.Exact, &r.Pending, &r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &findings, &r.DefaultBranchRef)
 	if err != nil {
 		return r, databaseError(err)
 	}

@@ -276,6 +276,7 @@ func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r state
 		return stepmodel.RunSummary{}, err
 	}
 	qualifyPatchPasses(&v, origin)
+	v.Next = runNext(r, v, live)
 	return v, nil
 }
 

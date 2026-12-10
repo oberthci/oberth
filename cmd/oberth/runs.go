@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"io"
 	"slices"
 	"strings"
@@ -58,6 +59,9 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	if err := writeWrapped(out, "Run "+publicText(run["id"])+"  "+publicText(run["status"])); err != nil {
 		return err
 	}
+	if err := renderRunNext(out, run); err != nil {
+		return err
+	}
 	if err := renderRunFindings(out, run); err != nil {
 		return err
 	}
@@ -86,6 +90,15 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	}
 
 	return writeWrapped(out, "Logs: oberth log "+publicText(run["id"]))
+}
+
+func renderRunNext(out io.Writer, run map[string]any) error {
+	if next := publicText(run["next"]); next != "" {
+		if _, err := fmt.Fprintln(out, "next: "+strings.ReplaceAll(safeDisplay(next), "\n", " ")); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func renderRunFindings(out io.Writer, run map[string]any) error {
@@ -138,12 +151,7 @@ func renderFailure(out io.Writer, run map[string]any, detail bool) error {
 	return nil
 }
 
-func commandWord(value string) string {
-	if value != "" && strings.Trim(value, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._/") == "" {
-		return value
-	}
-	return "'" + strings.ReplaceAll(value, "'", "'\\''") + "'"
-}
+func commandWord(value string) string { return publicerr.ShellWord(value) }
 
 func renderSteps(out io.Writer, steps []any, detail bool) error {
 	rows := [][]string{{"STEP", "STATUS", "REASON"}}

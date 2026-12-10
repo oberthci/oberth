@@ -1,0 +1,211 @@
+package service_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+func nextSnapshot(r *stateport.Run) {
+	r.Origin.WorkflowUID = "workflow-uid"
+	r.Admission.SourceBindings = []sourcecontract.Binding{{Descriptor: sourcecontract.Descriptor{Kind: sourcecontract.Main}, Export: sourcecontract.Export{DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main"}}}}
+}
+
+func TestRunNextAdviceAcrossReads(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status stepmodel.RunStatus
+		change func(*stateport.Run)
+		want   string
+	}{
+		{"queued", stepmodel.RunQueued, nil, "oberth run wait " + runID},
+		{"running", stepmodel.RunRunning, nil, "oberth run wait " + runID},
+		{"cancelled", stepmodel.RunCancelled, nil, "oberth log " + runID},
+		{"infrastructure", stepmodel.RunFailed, func(r *stateport.Run) { r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureInfrastructure} }, "oberth run rerun " + runID},
+		{"author", stepmodel.RunFailed, func(r *stateport.Run) { r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor} }, "git push oberth HEAD -o oberth.resume=1 # fix first; reruns ~1/2 steps"},
+		{"pipeline changed", stepmodel.RunFailed, func(r *stateport.Run) {
+			r.DisplayReason = "pipeline changed; push for a full run"
+			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
+		}, "git push oberth HEAD -o oberth.run=1"},
+		{"unknown", stepmodel.RunFailed, nil, "oberth log " + runID},
+		{"passed branch", stepmodel.RunPassed, nil, "oberth promote " + head},
+		{"passed default", stepmodel.RunPassed, func(r *stateport.Run) { r.Ref = "refs/heads/main" }, "oberth log " + runID},
+		{"passed schedule", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Trigger = model.TriggerSchedule; r.Origin.ScheduleEntry = "nightly" }, "oberth log " + runID},
+		{"passed tag", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Trigger = model.TriggerTag }, "oberth log " + runID},
+		{"assisted pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Assisted = true }, "oberth run patch " + runID + " #commit; push -o oberth.run=1"},
+		{"excluded pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.HoldExcluded = true }, "git push oberth HEAD -o oberth.run=1"},
+		{"resumed pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.ResumedFrom = resumedID }, "git push oberth HEAD -o oberth.run=1"},
+		{"assist unused", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.AssistRequested = true }, "oberth promote " + head},
+		{"default failure", stepmodel.RunFailed, func(r *stateport.Run) {
+			r.Ref = "refs/heads/main"
+			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
+		}, "git push oberth HEAD -o oberth.run=1 # fix and commit first"},
+		{"no binding", stepmodel.RunFailed, func(r *stateport.Run) {
+			r.Origin.WorkflowUID = ""
+			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
+		}, "git push oberth HEAD -o oberth.run=1 # fix and commit first"},
+		{"unknown default", stepmodel.RunPassed, func(r *stateport.Run) { r.Admission.SourceBindings = nil }, "oberth log " + runID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := setup(t)
+			r := f.seed(tc.status)
+			nextSnapshot(&r)
+			if tc.change != nil {
+				tc.change(&r)
+			}
+			f.store.native.SeedRun(r)
+			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed}, {Path: "test", Name: "test", Status: stepmodel.StepFailed}})
+			before := f.store.Calls()
+			for _, v := range readNextViews(t, f, r) {
+				requireNextAdvice(t, v, tc.want)
+			}
+			after := f.store.Calls()
+			for _, key := range []string{"Assist", "Accept", "Mutate", "Audit"} {
+				if before[key] != after[key] {
+					t.Fatalf("advice wrote %s", key)
+				}
+			}
+		})
+	}
+}
+
+func readNextViews(t *testing.T, f *fixture, r stateport.Run) []stepmodel.RunSummary {
+	t.Helper()
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository})
+	if err != nil || len(page.Runs) != 1 {
+		t.Fatal(page, err)
+	}
+	status, err := f.s.Status(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	values := []stepmodel.RunSummary{got.RunSummary, page.Runs[0].RunSummary, status}
+	if r.Status != stepmodel.RunRunning && r.Status != stepmodel.RunQueued {
+		values = append(values, waitRun(t, f, apicontract.WaitArgs{ID: r.ID}))
+	}
+	for _, v := range values {
+		if v.Status != r.Status {
+			t.Fatal("advice changed verdict", v)
+		}
+	}
+	return values
+}
+
+func requireNextAdvice(t *testing.T, v stepmodel.RunSummary, want string) {
+	t.Helper()
+	if v.Next != want || len([]rune(v.Next)) > 80 || strings.ContainsAny(v.Next, "\r\n") {
+		t.Fatalf("next=%q, want %q", v.Next, want)
+	}
+}
+
+func TestRunNextHeldUsesBoundSnapshotAndCompleteStepSet(t *testing.T) {
+	for _, change := range []string{"live", "unknown", "released", "old node", "long step", "newline", "flag", "quoted", "paused"} {
+		t.Run(change, func(t *testing.T) {
+			f := heldFixture(t)
+			h := fixtureHold(runID)
+			h.RemainingMS = 240000
+			steps, err := f.store.native.Steps(t.Context(), runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := changeNextHold(&h, steps, change)
+			f.store.native.SeedSteps(runID, steps)
+			f.holds.setLive(runID, []model.LiveHold{h})
+			got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: 1, Limit: 1})
+			if err != nil || got.Next != want {
+				t.Fatalf("next=%q want %q: %v", got.Next, want, err)
+			}
+		})
+	}
+}
+
+func TestRunListFailureNameFromAdmission(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	r.Admission.Plan.Entries[1].Name = "unit tests"
+	r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Step: "test", Name: "untrusted native name"}
+	f.store.native.SeedRun(r)
+	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository})
+	if err != nil || len(page.Runs) != 1 {
+		t.Fatal(page, err)
+	}
+	body, err := json.Marshal(page)
+	if err != nil || !strings.Contains(string(body), `"failed_step_name":"unit tests"`) || strings.Contains(string(body), "untrusted native") {
+		t.Fatal(string(body), err)
+	}
+}
+
+func TestRunNextBoundsNativeChildAndLongHexIDs(t *testing.T) {
+	for _, id := range []string{"oberth-cron-1y2p0ij32e8e7-" + strings.Repeat("a", 24) + "-9223372036854775807", strings.Repeat("a", 120)} {
+		for _, status := range []stepmodel.RunStatus{stepmodel.RunRunning, stepmodel.RunFailed, stepmodel.RunPassed} {
+			t.Run(id+string(status), func(t *testing.T) {
+				f := setup(t)
+				r := f.seed(status)
+				r.ID = id
+				r.Origin.Trigger = model.TriggerSchedule
+				r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureInfrastructure}
+				f.store.native.SeedRun(r)
+				got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: id})
+				if err != nil || got.Next == "" || len([]rune(got.Next)) > 80 {
+					t.Fatalf("next=%q: %v", got.Next, err)
+				}
+			})
+		}
+	}
+}
+
+func TestRunNextRepositorySummary(t *testing.T) {
+	f := heldFixture(t)
+	call, err := f.s.PrepareRepoList(t.Context(), workerCaller(), apicontract.RepoListArgs{})
+	out, err := execute(t.Context(), call, err)
+	if err != nil || len(out.Repositories) != 1 || out.Repositories[0].LatestRun == nil {
+		t.Fatal(out, err)
+	}
+	requireNextAdvice(t, *out.Repositories[0].LatestRun, "oberth log "+runID+" "+fixtureHold(runID).Step+" # 20m left to pick up")
+}
+
+func changeNextHold(h *model.LiveHold, steps []stepmodel.RunStep, change string) string {
+	want := "oberth log " + runID + " " + h.Step + " # 4m left to pick up"
+	switch change {
+	case "unknown":
+		h.AvailabilityUnknown = true
+		want = "oberth run wait " + runID
+	case "released":
+		h.State = "released"
+		h.Actionable = false
+		want = "oberth run wait " + runID
+	case "old node":
+		h.NodeID = "stale"
+		want = "oberth run wait " + runID
+	case "long step":
+		h.Step = strings.Repeat("x", 90)
+		steps[0].Path = h.Step
+		want = "oberth log " + runID
+	case "newline":
+		h.Step = "bad\nstep"
+		steps[0].Path = h.Step
+		want = "oberth log " + runID
+	case "flag":
+		h.Step = "--help"
+		steps[0].Path = h.Step
+		want = "oberth log " + runID
+	case "quoted":
+		h.Step = "[1].vet"
+		steps[0].Path = h.Step
+		want = "oberth log " + runID + " '[1].vet' # 4m left to pick up"
+	case "paused":
+		h.TTLPaused = true
+		want = "oberth log " + runID + " " + h.Step
+	}
+	return want
+}

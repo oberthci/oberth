@@ -250,6 +250,14 @@ func (c *commandLine) String() string {
 
 func flagLike(value string) bool { return strings.HasPrefix(value, "-") }
 
+// ShellWord prints a public value as one shell word, keeping simple names bare.
+func ShellWord(value string) string {
+	if value != "" && strings.Trim(value, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._/") == "" {
+		return value
+	}
+	return quote(value)
+}
+
 func quote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'\''`) + "'"
 }

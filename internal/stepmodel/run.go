@@ -105,6 +105,7 @@ type RunSummary struct {
 	Status        RunStatus         `json:"status"` // queued|running|passed|failed|cancelled
 	DisplayReason string            `json:"display_reason"`
 	Detail        string            `json:"detail,omitempty"`
+	Next          string            `json:"next,omitempty"` // Server advice; never execution authority.
 	Timing        *NativeTiming     `json:"native_timing,omitempty"`
 	Diagnostic    *NativeDiagnostic `json:"native_diagnostic,omitempty"`
 	NativePhase   *NativePhase      `json:"native_phase,omitempty"`

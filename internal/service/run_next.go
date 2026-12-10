@@ -1,0 +1,109 @@
+package service
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+const nextFullRun = "git push oberth HEAD -o oberth.run=1"
+
+// runNext uses scoped view facts without probing or mutating execution.
+// Admission and Argo still validate every explicitly requested retry.
+func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot) string {
+	var command string
+	switch {
+	case !terminal(r.Status):
+		command = nextLive(r, live)
+	case r.Status == stepmodel.RunFailed:
+		command = nextFailure(r, v)
+	case r.Status == stepmodel.RunPassed:
+		command = nextPassed(r, v)
+	default:
+		command = "oberth log " + publicerr.ShellWord(r.ID)
+	}
+	return boundedNext(command, boundedNext("oberth log "+publicerr.ShellWord(r.ID), "oberth run list"))
+}
+
+func nextLive(r stateport.Run, live holdSnapshot) string {
+	log := "oberth log " + publicerr.ShellWord(r.ID)
+	for _, h := range live.holds {
+		if live.err != nil || !h.Actionable || h.AvailabilityUnknown || !holdSummaryBinding(r.ID, r.Steps, h) {
+			continue
+		}
+		if strings.ContainsAny(h.Step, "\r\n\x00") || strings.HasPrefix(h.Step, "-") {
+			return log
+		}
+		command := log + " " + publicerr.ShellWord(h.Step)
+		if h.RemainingMS > 0 && !h.TTLPaused {
+			timed := fmt.Sprintf("%s # %dm left to pick up", command, (h.RemainingMS+59999)/60000)
+			if utf8.RuneCountInString(timed) <= 80 {
+				return timed
+			}
+		}
+		return boundedNext(command, log)
+	}
+	return "oberth run wait " + publicerr.ShellWord(r.ID)
+}
+
+func nextFailure(r stateport.Run, v stepmodel.RunSummary) string {
+	if r.DisplayReason == "pipeline changed; push for a full run" {
+		return nextFullRun
+	}
+	if r.Failure == nil {
+		return "oberth log " + publicerr.ShellWord(r.ID)
+	}
+	switch r.Failure.Class {
+	case stepmodel.FailureInfrastructure:
+		return "oberth run rerun " + publicerr.ShellWord(r.ID)
+	case stepmodel.FailureAuthor:
+		if !nextResume(r) {
+			return nextFullRun + " # fix and commit first"
+		}
+		command := "git push oberth HEAD -o oberth.resume=1"
+		if v.Exact && v.Total > 0 && v.Passed < v.Total {
+			return boundedNext(command+fmt.Sprintf(" # fix first; reruns ~%d/%d steps", v.Total-v.Passed, v.Total), command)
+		}
+		return command + " # fix and commit first"
+	}
+	return "oberth log " + publicerr.ShellWord(r.ID)
+}
+
+func nextResume(r stateport.Run) bool {
+	return resumableBranch(r) && nextBranch(r) && r.HasAdmission && r.Origin.NativeUID() != ""
+}
+
+func nextPassed(r stateport.Run, v stepmodel.RunSummary) string {
+	if r.Origin.Resumed() || r.Origin.HoldExcluded {
+		return nextFullRun
+	}
+	if r.Origin.HasAssistance() || len(v.PassedBeforePatch) > 0 {
+		return boundedNext("oberth run patch "+publicerr.ShellWord(r.ID)+" #commit; push -o oberth.run=1", "oberth run patch "+publicerr.ShellWord(r.ID))
+	}
+	if nextPromotion(r) && v.DisplayReason == "" {
+		return "oberth promote " + publicerr.ShellWord(*r.CommitSHA)
+	}
+	return "oberth log " + publicerr.ShellWord(r.ID)
+}
+
+func nextPromotion(r stateport.Run) bool {
+	return nextBranch(r) && r.Origin.Trigger == model.TriggerBranch && r.Origin.ScheduleEntry == "" && !r.Release && r.CommitSHA != nil
+}
+
+// A frozen default-branch snapshot distinguishes branch work without a forge read.
+func nextBranch(r stateport.Run) bool {
+	branch := r.DefaultBranch()
+	return strings.HasPrefix(r.Ref, "refs/heads/") && branch != "" && r.Ref != branch
+}
+
+func boundedNext(command, fallback string) string {
+	if utf8.RuneCountInString(command) <= 80 {
+		return command
+	}
+	return fallback
+}

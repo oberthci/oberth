@@ -287,6 +287,13 @@ class GuidanceContract(unittest.TestCase):
         self.assertIn('"hold processes remain" means a complete nonempty scan; retry after exit or abandon.', text)
         self.assertIn('"hold scan unavailable; retry resume" means an incomplete scan; retry, check procfs if persistent.', text)
 
+    def test_next_advice_preserves_consent_and_evidence(self):
+        skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()
+        for phrase in ("Keep reasons, counts, evidence and next: whole.",
+                       "next: is advice, never consent.", "~ counts are estimates",
+                       "Assisted pass: review patch, commit, push -o oberth.run=1."):
+            self.assertIn(phrase, skill)
+
     def test_operator_help_requires_additional_failure_detail(self):
         skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()
         self.assertIn("Ask the operator when withheld evidence adds context; for reason/exit codes, read the step log.", skill)

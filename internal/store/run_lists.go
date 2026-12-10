@@ -12,7 +12,7 @@ import (
 )
 
 const historyColumns = `repo_id,sequence,revision,summary,origin,release,step_count,steps_planned_exact,
-steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown,has_admission`
+steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown,has_admission,advice_admission,default_branch_ref`
 
 // Runs filters and selects latest groups before applying the descending cursor.
 func (s *Store) Runs(ctx context.Context, filter stateport.RunFilter) ([]stateport.Run, error) {
@@ -80,7 +80,7 @@ func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
 	predicate, args := runPredicate(f)
 	query := `WITH filtered AS(SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + ` AS summary,runs.origin,runs.release,runs.step_count,
 runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
-runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL AS has_admission
+runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL AS has_admission,` + runAdviceAdmission + ` AS advice_admission,` + runDefaultBranch + ` AS default_branch_ref
 FROM ` + runReadSource(f) + ` WHERE ` + predicate + `) SELECT ` + historyColumns + ` FROM filtered WHERE 1`
 	if before > 0 {
 		query += ` AND sequence<?`
@@ -104,7 +104,7 @@ func latestRunQuery(f stateport.RunFilter, before int64) (string, []any) {
 	}
 	query := `SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + `,runs.origin,runs.release,runs.step_count,
 runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
-runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL
+runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL,` + runAdviceAdmission + `,` + runDefaultBranch + `
 FROM repositories` + groups + ` JOIN runs ON runs.sequence=(SELECT candidate.sequence FROM runs AS candidate
 WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER BY candidate.sequence DESC LIMIT 1) WHERE 1`
 	if before > 0 {
@@ -167,20 +167,20 @@ func runPredicateFor(f stateport.RunFilter, table string) (string, []any) {
 
 func scanHistory(rows *sql.Rows) (stateport.Run, int, error) {
 	var r stateport.Run
-	var summary, origin string
+	var summary, origin, admission string
 	err := rows.Scan(&r.RepositoryID, &r.Sequence, &r.Revision, &summary, &origin, &r.Release, &r.Total, &r.Exact, &r.Pending,
-		&r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &r.HasAdmission)
+		&r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &r.HasAdmission, &admission, &r.DefaultBranchRef)
 	if err != nil {
 		return r, 0, databaseError(err)
 	}
 	counts := r.LogicalStepCounts
-	if json.Unmarshal([]byte(summary), &r.RunSummary) != nil || json.Unmarshal([]byte(origin), &r.Origin) != nil {
+	if json.Unmarshal([]byte(summary), &r.RunSummary) != nil || json.Unmarshal([]byte(origin), &r.Origin) != nil || json.Unmarshal([]byte(admission), &r.Admission) != nil {
 		return r, 0, refuse(corrupt, nil)
 	}
 	r.LogicalStepCounts = counts
 	// Charge decoded strings, pointers and slices from their input lengths.
 	// No second JSON encoding is needed to size a cache miss.
-	return r, 4 * (len(summary) + len(origin)), nil
+	return r, 4 * (len(summary) + len(origin) + len(admission) + len(r.DefaultBranchRef)), nil
 }
 
 func validateRunFilter(f stateport.RunFilter) error {

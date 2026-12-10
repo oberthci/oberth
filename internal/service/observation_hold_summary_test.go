@@ -41,6 +41,7 @@ func TestTaskHoldSummaryKeepsLiveObservation(t *testing.T) {
 			if out.Run == nil || out.Run.DisplayReason != "held for debugging" || len(out.Run.Steps) != 0 {
 				t.Fatalf("observation summary lost its live hold: %+v", out.Run)
 			}
+			requireNextAdvice(t, *out.Run, "oberth log "+runID+" "+h.Step)
 			if out.TimedOut != tc.timedOut {
 				t.Fatalf("unexpected observation timeout: %+v", out)
 			}

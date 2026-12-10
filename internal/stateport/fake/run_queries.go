@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -85,15 +86,25 @@ func (f *Runs) LookupRun(ctx context.Context, scope []string, prefix string) (st
 
 func queryProjection(r stateport.Run, record bool) stateport.Run {
 	r.Assistance = stateport.Run{}.Assistance
+	r.DefaultBranchRef = r.DefaultBranch()
 	r.RunSummary = runSummary(r)
 	if record {
-		plan := r.Admission.Plan
-		r.Admission = stateport.Run{}.Admission
-		if r.Origin.AssistRequested {
-			r.Admission.Plan = plan
-		}
+		r.Admission = adviceAdmission(r, r.Origin.AssistRequested)
 	}
 	return r.Clone()
+}
+
+func adviceAdmission(r stateport.Run, assistPlan bool) admissioncontract.PreparedView {
+	view := admissioncontract.PreparedView{}
+	for _, e := range r.Admission.Plan.Entries {
+		if r.Failure != nil && e.Path == r.Failure.Step {
+			view.Plan.Entries = append(view.Plan.Entries, admissioncontract.PlanEntry{Path: e.Path, Name: e.Name})
+		}
+	}
+	if assistPlan {
+		view.Plan = r.Admission.Plan
+	}
+	return view
 }
 
 func runSummary(r stateport.Run) stepmodel.RunSummary {
@@ -179,7 +190,8 @@ func (f *Runs) Runs(ctx context.Context, q stateport.RunFilter) ([]stateport.Run
 	for i := range out {
 		out[i].Assistance = stateport.Run{}.Assistance
 		out[i].RunSummary = runSummary(out[i])
-		out[i].Admission = stateport.Run{}.Admission
+		out[i].DefaultBranchRef = out[i].DefaultBranch()
+		out[i].Admission = adviceAdmission(out[i], false)
 		out[i].Findings = nil
 		out[i] = out[i].Clone()
 	}

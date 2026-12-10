@@ -61,6 +61,7 @@ function runHeader(run, open) {
  return [h("div", {class: "run-identity run-summary"}, h("b", {class: "run-repo", title: run.repo}, run.repo.split("/").at(-1)),
   h("span", {class: "run-branch muted", title: run.ref}, refName(run.ref)), h("h1", {}, state(run.status, run.display_reason))),
   run.selected_file ? summaryLine("Workflow: " + run.selected_file, "run-file") : null,
+  run.next ? summaryLine("next: " + run.next, "run-next") : null,
   runReason(run),
   ...(run.findings || []).filter(f => f.advisory).map((f, index) => summaryLine("Warning · " + f.path + " · " + f.reason + " · " + f.remedy, "run-warning-" + index)),
   holdHeader(run),

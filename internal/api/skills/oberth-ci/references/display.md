@@ -1,12 +1,9 @@
 # Canonical run display
 
-For run facts, paste the display block that oberth mcp adds after each run result verbatim in a
-code block. Announce the final verdict once per run. Omit waiting, Task bookkeeping and unchanged
-state; reuse evidence.
-
-Reads/waits carry JSON then a canonical display block; run_list carries its table.
-Keep whole reasons, Assisted/resumed evidence wording, counts and publication facts; native detail
-stays separate.
+Paste the display block that oberth mcp adds after each run result verbatim in a code block.
+Announce verdicts once; omit unchanged state. Keep reasons, counts, evidence and next: whole.
+next: is advice, never consent. Verify the run's checkout before HEAD; ~ counts are estimates
+validated by admission/Argo. Assisted pass: review patch, commit, push -o oberth.run=1.
 Ask the operator when withheld evidence adds context; for reason/exit codes, read the step log.
 Show timestamps with their UTC offset; convert to the person's local zone when known.
 Without tools, paste complete public CLI run-get or run-list output.
