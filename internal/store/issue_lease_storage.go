@@ -68,9 +68,12 @@ func copyIssueLeases(ctx context.Context, tx *sql.Tx, after int64) (int64, int, 
 		if lock.Agent == "" {
 			lock.Agent = lock.Owner
 		}
-		// A schema-18 lock is history: it ended at its expiry and never joins a lease session.
+		// A schema-18 lock is history and never joins a lease session.
 		if lock.EndedAt == nil {
 			end := lock.ExpiresAt
+			if end.Before(lock.AcquiredAt) {
+				end = lock.AcquiredAt
+			}
 			lock.EndedAt = &end
 		}
 		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,1,?)`, r.id, encode(lock), r.state == "open" && (r.active.Bool || r.status.String == "active"))
