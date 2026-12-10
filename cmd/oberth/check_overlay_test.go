@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -57,5 +58,46 @@ func assertUnselectedOverlay(t *testing.T, result apicontract.RunCheckResult, er
 		if !strings.Contains(err.Error(), text) {
 			t.Fatalf("unselected overlay omits %q: %v", text, err)
 		}
+	}
+}
+
+func TestReviewCheckRefusalPushRecipe(t *testing.T) {
+	f := composeFixture(t, composeBinary(t))
+	f.prepareCommit(t)
+	cancel, done := f.run(t)
+	defer cancel()
+	f.checkStarting(t, done)
+	f.waitStarted(t, done)
+	call, err := f.owners.service.PrepareRunCheck(t.Context(), apicontract.Caller{Actor: f.joinedActor(t)}, apicontract.RunCheckArgs{Repo: gittest.Repository, Ref: "main", Files: []apicontract.RunCheckArgsFilesItem{{Path: ".oberth/walk-vm.yaml", Content: composedWorkflow}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = call(t.Context())
+	if err == nil {
+		t.Fatal("unselected overlay did not refuse")
+	}
+	p := publicerr.Classify(err)
+	if p.Reason() != "Local file is not selected." {
+		t.Fatal(err)
+	}
+	fields := strings.Fields(strings.ReplaceAll(p.Remedy(), "<file>", ".oberth/walk-vm.yaml"))
+	var options []string
+	for n := 0; n+1 < len(fields); n++ {
+		if fields[n] == "-o" {
+			options = append(options, strings.TrimSuffix(fields[n+1], "."))
+		}
+	}
+	if len(options) == 0 {
+		t.Fatal("remedy has no push option", p.Remedy())
+	}
+	if _, err := gitcache.ParsePushOptions([]string{"oberth.run=1", "oberth.file=.oberth/walk-vm.yaml"}); err != nil {
+		t.Fatal("fixture with required run option refused", err)
+	}
+	parsed, err := gitcache.ParsePushOptions(options)
+	if err != nil {
+		t.Fatalf("printed remedy %q supplies %q, rejected by push parser: %v", p.Remedy(), options, err)
+	}
+	if !parsed.Run || parsed.File != ".oberth/walk-vm.yaml" {
+		t.Fatalf("printed remedy did not select the local file: %+v", parsed)
 	}
 }

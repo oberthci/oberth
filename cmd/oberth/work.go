@@ -359,13 +359,20 @@ type logCursor struct {
 	followTail bool
 }
 
-func (s *flowSession) currentLogPage(request apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, error) {
-	if request.SourceOffset == nil {
-		request.ByteOffset = cursor.offset
+func (s *flowSession) currentLogPage(request *apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, error) {
+	read := *request
+	if read.SourceOffset == nil {
+		read.ByteOffset = cursor.offset
 	}
 	var logs apicontract.LogResult
-	if err := s.invokeLog("run_logs", request, &logs); err != nil {
+	if err := s.invokeLog("run_logs", read, &logs); err != nil {
 		return nil, err
+	}
+	if logs.Meta.Tail && logs.Meta.HasMore && cursor.offset == nil {
+		// Stream retained pages from the beginning before printing any tail bytes.
+		request.Tail, cursor.followTail = new(false), false
+		cursor.offset = new(int64(0))
+		return nil, nil
 	}
 	chosen := logContainerKey(logs)
 	if chosen != "" && chosen != cursor.selection {

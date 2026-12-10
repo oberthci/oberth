@@ -11,7 +11,7 @@ import (
 func (s *flowSession) tailStepLog(request apicontract.RunLogsArgs, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
 	var cursor logCursor
 	for {
-		logs, err := s.currentLogPage(request, &cursor)
+		logs, err := s.currentLogPage(&request, &cursor)
 		if err != nil {
 			return stepmodel.RunSummary{}, err
 		}

@@ -13,11 +13,11 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
    Reset preflight must pin sealed definitions absent from native caches.
 5. For a regression, write the pinning test first: it must fail now and pass on the release tag.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
-6. Every behavior change needs a deciding test and a removal control: undo it, show failure, restore.
+6. Every behavior change needs a deciding test and a removal control: undo it, show failure, restore. Pin page order as well as presence.
    For UI rows, measure browser geometry at desktop and phone widths with `hack/ui-check.sh`.
 7. Changed a message? Find and update tests asserting the old text:
    `git grep -n 'old text' -- '*_test.go'`. Run those whole packages too.
-   In docs, show an error code only inside a quoted message.
+   Validate printed recipes with their real parsers, including option dependencies. In docs, show an error code only inside a quoted message.
 8. Keep skill/docs byte and line budgets and phrases required by tests; run docs tests and budgets.
    AGENTS.md is an index of at most 40 lines; each docs/dev Markdown file is at most 60 lines and
    4500 bytes. Keep all development guidance free of private paths, hosts, accounts and identities.

@@ -54,8 +54,8 @@ func TestReviewFinishedTailKeepsRetainedPages(t *testing.T) {
 	}
 	code := app.run(t.Context(), []string{"log", id, "build", "--tail", "--pattern", "marker"})
 	t.Logf("code=%d reads=%d output=%q diagnostic=%q", code, reads, out.String(), diagnostic.String())
-	if code != 0 || reads != 3 || !strings.Contains(out.String(), "marker early\n") || !strings.Contains(out.String(), "marker late\n") {
-		t.Error("finished tail lost retained pages")
+	if code != 0 || reads != 4 || !strings.Contains(out.String(), "marker early\nmarker late\n") {
+		t.Error("finished tail lost or reordered retained pages")
 	}
 }
 func TestUnarmedPendingTailWaitsForStep(t *testing.T) {

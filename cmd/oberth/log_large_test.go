@@ -54,9 +54,7 @@ func checkLargeLogPages(t *testing.T, store *runlog.Store, body string, tail boo
 			if reads > 100 {
 				t.Fatal("log did not finish bounded pages")
 			}
-			if next != nil && (q.ByteOffset == nil || *q.ByteOffset != *next) {
-				t.Fatal("lost next_byte_offset", q)
-			}
+			assertLargeLogCursor(t, q, next, tail && reads == 2)
 			data, meta, err := store.Read(ctx, q.ID, logRequest(q))
 			next = new(meta.NextByteOffset)
 			return apicontract.LogResult{ID: largeLogRunID, Content: string(data), Meta: meta}, err
@@ -74,10 +72,23 @@ func checkLargeLogPages(t *testing.T, store *runlog.Store, body string, tail boo
 	if reads < 2 {
 		t.Fatal("large log was not paged")
 	}
-	assertLargeLogText(t, out.String(), body, tail)
+	assertLargeLogText(t, out.String(), body)
 }
 
-func assertLargeLogText(t *testing.T, text, body string, tail bool) {
+func assertLargeLogCursor(t *testing.T, q apicontract.RunLogsArgs, next *int64, rewind bool) {
+	t.Helper()
+	if rewind {
+		if tailSnapshot(q) || q.ByteOffset == nil || *q.ByteOffset != 0 {
+			t.Fatal("retained tail did not restart in forward order", q)
+		}
+		return
+	}
+	if next != nil && (q.ByteOffset == nil || *q.ByteOffset != *next) {
+		t.Fatal("lost next_byte_offset", q)
+	}
+}
+
+func assertLargeLogText(t *testing.T, text, body string) {
 	t.Helper()
 	counts := map[string]int{}
 	for _, line := range strings.Split(text, "\n") {
@@ -88,8 +99,8 @@ func assertLargeLogText(t *testing.T, text, body string, tail bool) {
 			t.Fatalf("missing or duplicated log line %.20q", line)
 		}
 	}
-	if !tail && !strings.Contains(text, body) {
-		t.Fatal("forward log reordered bytes")
+	if !strings.Contains(text, body) {
+		t.Fatal("log reordered bytes")
 	}
 }
 
@@ -121,5 +132,70 @@ func TestLogRejectsUnboundedPageLimit(t *testing.T) {
 		if code := app.run(t.Context(), []string{"log", "12345678", "--limit", limit}); code != 2 || !strings.Contains(diagnostic.String(), "log --limit must be positive") {
 			t.Fatal("unbounded page accepted", code, diagnostic.String())
 		}
+	}
+}
+
+func TestReviewTailPreservesRetainedChronology(t *testing.T) {
+	checkRetainedTailChronology(t, false)
+}
+
+func TestHeldTailPreservesRetainedChronology(t *testing.T) {
+	checkRetainedTailChronology(t, true)
+}
+
+func checkRetainedTailChronology(t *testing.T, held bool) {
+	t.Helper()
+	const id = "00112233445566778899001122334455"
+	store, err := runlog.Open(t.Context(), t.TempDir(), 16<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	entry := runlog.ContainerLog{NodeID: "node", Step: "build", PodUID: "pod", PodName: "pod", Namespace: "runs", Container: "main", Main: true}
+	reservation, err := store.Reserve(t.Context(), id, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body strings.Builder
+	for n := 0; n < 121; n++ {
+		fmt.Fprintf(&body, "line %03d\n", n)
+	}
+	if err := reservation.Capture(t.Context(), runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader(body.String()))}); err != nil {
+		t.Fatal(err)
+	}
+	b := fake.Bindings()
+	run := stepmodel.RunSummary{ID: id, Status: stepmodel.RunPassed, Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed}}}
+	if held {
+		run.Status, run.Steps[0].Status = stepmodel.RunRunning, stepmodel.StepHeld
+	}
+	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: run}}
+	reads := 0
+	b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
+		return func(ctx context.Context) (apicontract.LogResult, error) {
+			reads++
+			if reads > 5 {
+				t.Fatal("unexpected repeated page")
+			}
+			data, meta, err := store.Read(ctx, id, logRequest(q))
+			return apicontract.LogResult{ID: id, Content: string(data), Meta: meta}, err
+		}, nil
+	})
+	app, out, diagnostic := fixture(t, b)
+	app.config.Wait = func(context.Context, time.Duration) error { t.Error("finished tail waited"); return context.Canceled }
+	if code := app.run(t.Context(), []string{"log", id, "build", "--tail"}); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	var lines []string
+	for _, line := range strings.Split(out.String(), "\n") {
+		if strings.HasPrefix(line, "line ") {
+			lines = append(lines, line)
+		}
+	}
+	if len(lines) != 121 {
+		t.Fatalf("unexpected line count %d", len(lines))
+	}
+	t.Logf("reads=%d lines=%d first=%q last=%q", reads, len(lines), lines[0], lines[len(lines)-1])
+	if !strings.Contains(out.String(), body.String()) {
+		t.Fatal("retained tail reordered the released chronological output")
 	}
 }

@@ -194,7 +194,13 @@ func TestRunningTailDrainsCaptureAddedDuringBackwardPages(t *testing.T) {
 		return nil
 	}
 	f.follow(t, &waits, 2)
+	previous := -1
 	for _, line := range []string{"first live line\n", "second live line\n", "third live line\n", "fourth live line\n"} {
 		f.assertLine(t, line)
+		position := strings.Index(f.out.String(), line)
+		if position <= previous {
+			t.Fatal("retained tail and live handoff reordered output", f.out.String())
+		}
+		previous = position
 	}
 }

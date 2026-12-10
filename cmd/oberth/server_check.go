@@ -44,7 +44,7 @@ func (o *serverOwners) Inspect(ctx context.Context, q service.CheckRequest) (api
 	v := prepared.View()
 	for _, file := range q.Files {
 		if file.Path != v.SelectedFile {
-			problem := publicerr.New(publicerr.InvalidInput, "Local file is not selected.", "Run oberth validate <file>; select it on a push with -o oberth.file=<file>.", nil)
+			problem := publicerr.New(publicerr.InvalidInput, "Local file is not selected.", "Run oberth validate <file>; select it on a push with -o oberth.run=1 -o oberth.file=<file>.", nil)
 			problem.Context = []string{"Local file: " + file.Path, "Selected file: " + v.SelectedFile}
 			return apicontract.RunCheckResult{}, problem
 		}
