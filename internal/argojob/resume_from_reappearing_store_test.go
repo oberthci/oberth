@@ -39,27 +39,10 @@ func TestReviewSkippedRetryChildDurableLaterExecution(t *testing.T) {
 	for i := range plan.Entries {
 		plan.Entries[i].HoldArmed, plan.Entries[i].HoldEligible = true, true
 	}
-	retry, selected := argojob.ReviewPlanLaterUpstreamForTest(t, w, plan)
+	retry, selected := argojob.ReviewPlanLaterUpstreamForTest(t, w, plan, first.Nodes)
 	compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: id, Revision: r.Revision, Step: "test", NodeID: "test", PodUID: "second-held-test", Kind: "cycle", FromStep: "gen", Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: r.Origin.NativeUID(), Generation: 2}}))
 	compositionOK(t, s.OpenNodeAttempts(t.Context(), id, 2, selected))
-	// Model Argo's second explicit retry: it now uses both children.
-	for nodeID, n := range w.Status.Nodes {
-		retry.Status.Nodes[nodeID] = n
-	}
-	child := w.Status.Nodes["gen-0"]
-	child.ID, child.Name = "gen-1", w.Name+".gen(1)"
-	retry.Status.Nodes[child.ID] = child
-	parent = retry.Status.Nodes["gen"]
-	parent.Children = []string{"gen-0", "gen-1"}
-	retry.Status.Nodes["gen"] = parent
-	finishUpstreamWorkflow(retry, wf.WorkflowSucceeded)
-	for nodeID, n := range retry.Status.Nodes {
-		n.StartedAt, n.FinishedAt = meta.NewTime(compositionClock().Add(time.Minute)), meta.NewTime(compositionClock().Add(2*time.Minute))
-		if nodeID == "gen-0" {
-			n.Phase, n.Outputs = wf.NodeFailed, &wf.Outputs{ExitCode: new("7")}
-		}
-		retry.Status.Nodes[nodeID] = n
-	}
+	reviewFinishStoredReappearingCycle(w, retry)
 	after := projectStoredUpstream(t, s, id, retry)
 	persistOrderObservation(t, s, id, after)
 	seq, err := s.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: id, Nodes: len(after.Nodes)})
@@ -72,6 +55,14 @@ func TestReviewSkippedRetryChildDurableLaterExecution(t *testing.T) {
 	defer s.Close()
 	steps, err := s.Steps(t.Context(), id)
 	compositionOK(t, err)
+	reviewCheckStoredReappearingRows(t, steps)
+	nodes, err := s.Nodes(t.Context(), id)
+	compositionOK(t, err)
+	reviewCheckStoredReappearingReceipt(t, nodes)
+}
+
+func reviewCheckStoredReappearingRows(t *testing.T, steps []stepmodel.RunStep) {
+	t.Helper()
 	for _, step := range steps {
 		if step.Path == "gen" {
 			t.Logf("durable gen after reopen: status=%s", step.Status)
@@ -80,8 +71,10 @@ func TestReviewSkippedRetryChildDurableLaterExecution(t *testing.T) {
 			}
 		}
 	}
-	nodes, err := s.Nodes(t.Context(), id)
-	compositionOK(t, err)
+}
+
+func reviewCheckStoredReappearingReceipt(t *testing.T, nodes []stateport.Node) {
+	t.Helper()
 	for _, n := range nodes {
 		if n.NodeID == "gen-1" {
 			t.Logf("durable executed child after reopen: attempt=%d cycle=%d status=%s history=%d", n.Attempt, n.RestartCycle, n.Status, len(n.History))
@@ -89,5 +82,26 @@ func TestReviewSkippedRetryChildDurableLaterExecution(t *testing.T) {
 				t.Error("durable child execution overwrote old skipped identity")
 			}
 		}
+	}
+}
+
+func reviewFinishStoredReappearingCycle(w, retry *wf.Workflow) {
+	// Model Argo's second explicit retry: it now uses both children.
+	for nodeID, n := range w.Status.Nodes {
+		retry.Status.Nodes[nodeID] = n
+	}
+	child := w.Status.Nodes["gen-0"]
+	child.ID, child.Name = "gen-1", w.Name+".gen(1)"
+	retry.Status.Nodes[child.ID] = child
+	parent := retry.Status.Nodes["gen"]
+	parent.Children = []string{"gen-0", "gen-1"}
+	retry.Status.Nodes["gen"] = parent
+	finishUpstreamWorkflow(retry, wf.WorkflowSucceeded)
+	for nodeID, n := range retry.Status.Nodes {
+		n.StartedAt, n.FinishedAt = meta.NewTime(compositionClock().Add(time.Minute)), meta.NewTime(compositionClock().Add(2*time.Minute))
+		if nodeID == "gen-0" {
+			n.Phase, n.Outputs = wf.NodeFailed, &wf.Outputs{ExitCode: new("7")}
+		}
+		retry.Status.Nodes[nodeID] = n
 	}
 }

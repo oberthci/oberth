@@ -35,22 +35,34 @@ func upstreamAttempts(w *wf.Workflow) (map[string]upstreamAttempt, error) {
 	return out, nil
 }
 
-// Keep the native node ID for Pod/log bindings; distinguish its new execution
-// with the attempt identity already used by the evidence store.
-func markUpstreamAttempts(w, retry *wf.Workflow) error {
+// A receipt belongs to (native node ID, restart cycle). The reset set includes
+// durable children which Argo may recreate, even when absent from this snapshot.
+// Attempt remains a monotonic display ordinal for that node's flat history.
+func markUpstreamAttempts(w, retry *wf.Workflow, nodes []stateport.Node) error {
 	attempts, err := upstreamAttempts(w)
 	if err != nil {
 		return err
 	}
 	paths := indexPaths(w)
 	previous := maps.Clone(attempts)
+	resetPaths := map[string]bool{}
 	retries := indexRetryPrefixes(w)
 	for id, n := range w.Status.Nodes {
 		if _, kept := retry.Status.Nodes[id]; kept {
 			continue
 		}
+		resetPaths[paths[id].name] = true
 		a := nativeAttempt(n, paths, retries, previous)
 		attempts[id] = upstreamAttempt{Attempt: a.Attempt + 1}
+	}
+	reset := slices.Collect(maps.Keys(resetPaths))
+	for _, n := range nodes {
+		if _, kept := retry.Status.Nodes[n.NodeID]; kept {
+			continue
+		}
+		if slices.ContainsFunc(reset, func(path string) bool { return underPath(n.Path, path) }) {
+			attempts[n.NodeID] = upstreamAttempt{Attempt: n.Attempt + 1}
+		}
 	}
 	return saveUpstreamAttempts(retry, attempts)
 }
@@ -67,7 +79,7 @@ func saveUpstreamAttempts(w *wf.Workflow, attempts map[string]upstreamAttempt) e
 	return nil
 }
 
-func bindUpstreamAttempts(w, retry *wf.Workflow, operation string) error {
+func bindUpstreamAttempts(retry *wf.Workflow, operation string) error {
 	cycle, err := strconv.ParseInt(strings.TrimPrefix(operation, "cycle-"), 10, 64)
 	if err != nil || cycle < 1 {
 		return ownership(err)
@@ -76,9 +88,8 @@ func bindUpstreamAttempts(w, retry *wf.Workflow, operation string) error {
 	if err != nil {
 		return err
 	}
-	for id := range w.Status.Nodes {
-		if _, kept := retry.Status.Nodes[id]; !kept {
-			a := attempts[id]
+	for id, a := range attempts {
+		if a.Cycle == 0 {
 			a.Cycle = cycle
 			attempts[id] = a
 		}
@@ -123,7 +134,7 @@ func projectUpstreamAttempts(out *Observation, previous []stateport.Node, attemp
 	paths := indexPaths(out.workflow)
 	for _, old := range previous {
 		a := attempts[old.NodeID]
-		advanced := a.Attempt > old.Attempt
+		advanced := a.Attempt > old.Attempt && a.Cycle >= old.RestartCycle
 		if advanced {
 			old = stateport.NextNodeAttempt(old, a.Attempt, a.Cycle)
 		}
@@ -183,12 +194,14 @@ func completedUpstreamRetryParent(parent wf.NodeStatus, p nativePath, n statepor
 // A new automatic retry child inherits its restarted parent's cycle. Native
 // retry order still determines which child is latest within that cycle.
 func nativeAttempt(n wf.NodeStatus, paths nativePaths, retries map[string]retryPrefix, attempts map[string]upstreamAttempt) upstreamAttempt {
-	if a, ok := attempts[n.ID]; ok {
-		return a
-	}
 	attempt := 1
 	if order := paths[n.ID].order; len(order) > 0 {
 		attempt = order[len(order)-1] + 1
+	}
+	own, marked := attempts[n.ID]
+	out := own
+	if !marked {
+		out.Attempt = attempt
 	}
 	name := n.Name
 	for range len(retries) + 1 {
@@ -196,12 +209,16 @@ func nativeAttempt(n wf.NodeStatus, paths nativePaths, retries map[string]retryP
 		if !ok {
 			break
 		}
-		if a, ok := attempts[parent.nodeID]; ok {
-			return upstreamAttempt{Attempt: attempt + a.Attempt - 1, Cycle: a.Cycle}
+		if a, ok := attempts[parent.nodeID]; ok && (!marked || a.Cycle > out.Cycle) {
+			out = upstreamAttempt{Attempt: attempt + a.Attempt - 1, Cycle: a.Cycle}
+			if own.Attempt > 0 && own.Cycle < a.Cycle {
+				out.Attempt = max(out.Attempt, own.Attempt+1)
+			}
+			marked = true
 		}
 		name = parent.parent
 	}
-	return upstreamAttempt{Attempt: attempt}
+	return out
 }
 
 func sameNativeAttempt(in projectionInput, old stepmodel.RunStep, n wf.NodeStatus) bool {
@@ -211,11 +228,15 @@ func sameNativeAttempt(in projectionInput, old stepmodel.RunStep, n wf.NodeStatu
 	return max(1, old.Attempts[len(old.Attempts)-1].Attempt) == nativeAttempt(n, in.paths, in.retries, in.attempts).Attempt
 }
 
-func (e *Executor) retainUpstreamEvidence(ctx context.Context, in Projection) error {
+func (e *Executor) upstreamEvidenceNodes(ctx context.Context, id string) ([]stateport.Node, error) {
 	if _, ok := e.config.Progress.(nodeAttemptStore); !ok {
-		return resumeRefusal("attempt store unavailable", "upstream retry requires durable attempt history")
+		return nil, resumeRefusal("attempt store unavailable", "upstream retry requires durable attempt history")
 	}
-	previous, err := e.config.Progress.Nodes(ctx, in.RunID)
+	return e.config.Progress.Nodes(ctx, id)
+}
+
+func (e *Executor) retainUpstreamEvidence(ctx context.Context, in Projection) error {
+	previous, err := e.upstreamEvidenceNodes(ctx, in.RunID)
 	if err != nil {
 		return err
 	}

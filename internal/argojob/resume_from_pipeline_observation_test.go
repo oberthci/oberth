@@ -25,11 +25,11 @@ func TestResumeFromStepPipelineObservation(t *testing.T) {
 	r.Origin.Assisted = true
 	r.Assistance.Cycles = []model.AssistCycle{{Sequence: 1, Actor: "fixer", NativeUID: f.binding.Workflow.UID}}
 	f.runs.SeedRun(r)
-	retry, _, err := planFromStep(t.Context(), original, fromStepInput{r.Admission.Plan, h, "gen"})
+	retry, _, err := planFromStep(t.Context(), original, fromStepInput{r.Admission.Plan, h, "gen", nil})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = bindUpstreamAttempts(original, retry, "cycle-1"); err != nil {
+	if err = bindUpstreamAttempts(retry, "cycle-1"); err != nil {
 		t.Fatal(err)
 	}
 	if err = f.runs.OpenNodeAttempts(t.Context(), r.ID, 1, map[string]int{"gen": 2, "build": 2, "test": 2}); err != nil {

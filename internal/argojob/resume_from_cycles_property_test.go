@@ -1,0 +1,206 @@
+package argojob_test
+
+import (
+	"fmt"
+	"math/rand"
+	"reflect"
+	"slices"
+	"testing"
+	"testing/quick"
+	"time"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/store"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
+
+type upstreamCycleSequence []uint8
+
+func (upstreamCycleSequence) Generate(r *rand.Rand, _ int) reflect.Value {
+	// Every sequence exercises fewer children, returning children, newly born
+	// children, and further reruns. The suffix varies both retry count and length.
+	sequence := upstreamCycleSequence{1, 3, 1, 4, 2, 4}
+	for range 1 + r.Intn(4) {
+		sequence = append(sequence, uint8(1+r.Intn(4)))
+	}
+	return reflect.ValueOf(sequence)
+}
+
+func TestResumeFromStepCycleIdentityProperty(t *testing.T) {
+	caseNumber := 0
+	property := func(sequence upstreamCycleSequence) bool {
+		caseNumber++
+		return t.Run(fmt.Sprintf("sequence-%02d", caseNumber), func(t *testing.T) { checkUpstreamCycles(t, sequence) })
+	}
+	if err := quick.Check(property, &quick.Config{MaxCount: 12, Rand: rand.New(rand.NewSource(2258))}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkUpstreamCycles(t *testing.T, sequence upstreamCycleSequence) {
+	t.Helper()
+	s, native, id, path := newUpstreamLifecycleFixture(t, true)
+	w := native.Object
+	original := w.DeepCopy()
+	for i, children := range sequence {
+		cycle := int64(i + 1)
+		t.Logf("cycle=%d retry children=%d", cycle, children)
+		before, err := s.Nodes(t.Context(), id)
+		compositionOK(t, err)
+		if cycle > 1 {
+			w = beginGeneratedUpstreamCycle(t, s, w, upstreamCycleIdentity{id, cycle})
+			opened, err := s.Nodes(t.Context(), id)
+			compositionOK(t, err)
+			checkCycleOpening(t, before, opened, cycle)
+			before = opened
+		}
+		completeGeneratedUpstreamCycle(w, original, int(children), cycle)
+		observed := projectStoredUpstream(t, s, id, w)
+		if !observed.Complete {
+			t.Fatal("complete native cycle has incomplete evidence", cycle)
+		}
+		persistCompleteUpstreamCycle(t, s, id, observed)
+		s = reopenUpstreamCycle(t, s, path)
+		checkStoredCycleIdentity(t, s, before, upstreamCycleIdentity{id, cycle})
+		// Cold replay and old native snapshots cannot change the accepted identity.
+		current, err := s.Nodes(t.Context(), id)
+		compositionOK(t, err)
+		replay := projectStoredUpstream(t, s, id, w)
+		persistCompleteUpstreamCycle(t, s, id, replay)
+		oldSnapshot := original.DeepCopy()
+		delete(oldSnapshot.Annotations, "oberth.ci/upstream-attempts")
+		stale := projectStoredUpstream(t, s, id, oldSnapshot)
+		persistOrderObservation(t, s, id, stale)
+		after, err := s.Nodes(t.Context(), id)
+		compositionOK(t, err)
+		if !reflect.DeepEqual(current, after) {
+			t.Fatal("replay or old snapshot changed current receipts", cycle)
+		}
+	}
+}
+
+type upstreamCycleIdentity struct {
+	run   string
+	cycle int64
+}
+
+func beginGeneratedUpstreamCycle(t *testing.T, s *store.Store, w *wf.Workflow, identity upstreamCycleIdentity) *wf.Workflow {
+	t.Helper()
+	id, cycle := identity.run, identity.cycle
+	w = w.DeepCopy()
+	w.Status.Phase, w.Status.FinishedAt = wf.WorkflowRunning, meta.Time{}
+	for _, key := range []string{w.Name, "test"} {
+		n := w.Status.Nodes[key]
+		n.Phase, n.FinishedAt, n.Outputs = wf.NodeRunning, meta.Time{}, nil
+		w.Status.Nodes[key] = n
+	}
+	r, err := s.Run(t.Context(), id)
+	compositionOK(t, err)
+	compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: id, Revision: r.Revision, Step: "test", NodeID: "test", PodUID: fmt.Sprintf("hold-%d", cycle), Kind: "cycle", FromStep: "gen", Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: r.Origin.NativeUID(), Generation: cycle}}))
+	return argojob.PlanOpenUpstreamCycleForTest(t, argojob.Config{Runs: s, Progress: s}, w, id)
+}
+
+func completeGeneratedUpstreamCycle(w, original *wf.Workflow, count int, cycle int64) {
+	for _, key := range []string{w.Name, "gen", "build", "test"} {
+		w.Status.Nodes[key] = original.Status.Nodes[key]
+	}
+	parent := w.Status.Nodes["gen"]
+	parent.Children = nil
+	for id := range w.Status.Nodes {
+		if len(id) > 4 && id[:4] == "gen-" {
+			delete(w.Status.Nodes, id)
+		}
+	}
+	for i := range count {
+		child := original.Status.Nodes["gen-0"]
+		child.ID, child.Name = fmt.Sprintf("gen-%d", i), fmt.Sprintf("%s.gen(%d)", w.Name, i)
+		parent.Children = append(parent.Children, child.ID)
+		w.Status.Nodes[child.ID] = child
+	}
+	w.Status.Nodes["gen"] = parent
+	finishUpstreamWorkflow(w, wf.WorkflowSucceeded)
+	for i := range count {
+		key := fmt.Sprintf("gen-%d", i)
+		n := w.Status.Nodes[key]
+		if i < count-1 {
+			n.Phase, n.Outputs = wf.NodeFailed, &wf.Outputs{ExitCode: new("7")}
+		}
+		n.StartedAt, n.FinishedAt = meta.NewTime(compositionClock().Add(time.Duration(cycle)*time.Minute)), meta.NewTime(compositionClock().Add(time.Duration(cycle+1)*time.Minute))
+		w.Status.Nodes[key] = n
+	}
+}
+
+func checkCycleOpening(t *testing.T, before, opened []stateport.Node, cycle int64) {
+	t.Helper()
+	for _, old := range before {
+		next := cycleNode(t, opened, old.NodeID)
+		history := append(slices.Clone(old.History), old)
+		history[len(history)-1].History = nil
+		if next.RestartCycle != cycle || next.Attempt != old.Attempt+1 || next.Status != stepmodel.StepQueued || next.Exit != nil || next.PodUID != "" || next.StartedAt != nil || next.FinishedAt != nil || !stateport.SameNodeHistory(history, next.History) {
+			t.Fatalf("cycle %d did not open a fresh receipt for %s: %+v", cycle, old.NodeID, next)
+		}
+	}
+}
+
+func checkStoredCycleIdentity(t *testing.T, s *store.Store, opened []stateport.Node, identity upstreamCycleIdentity) {
+	t.Helper()
+	id, cycle := identity.run, identity.cycle
+	nodes, err := s.Nodes(t.Context(), id)
+	compositionOK(t, err)
+	for _, n := range nodes {
+		if n.RestartCycle != cycle {
+			t.Fatal("old cycle survived current execution", cycle, n)
+		}
+		seen := map[int64]bool{n.RestartCycle: true}
+		for _, h := range n.History {
+			if h.RestartCycle >= cycle || seen[h.RestartCycle] {
+				t.Fatal("receipt identity reused", n)
+			}
+			seen[h.RestartCycle] = true
+		}
+	}
+	for _, n := range opened {
+		if !stateport.SameNodeHistory(n.History, cycleNode(t, nodes, n.NodeID).History) {
+			t.Fatal("history changed during execution", n.NodeID)
+		}
+	}
+	steps, err := s.Steps(t.Context(), id)
+	compositionOK(t, err)
+	for _, step := range steps {
+		if step.Status != stepmodel.StepPassed {
+			t.Fatal("successful native cycle persisted wrong row", cycle, step)
+		}
+	}
+}
+
+func cycleNode(t *testing.T, nodes []stateport.Node, id string) stateport.Node {
+	t.Helper()
+	for _, n := range nodes {
+		if n.NodeID == id {
+			return n
+		}
+	}
+	t.Fatal("missing receipt", id)
+	return stateport.Node{}
+}
+
+func persistCompleteUpstreamCycle(t *testing.T, s *store.Store, id string, observed argojob.Observation) {
+	t.Helper()
+	seq, err := s.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: id, Nodes: len(observed.Nodes)})
+	compositionOK(t, err)
+	compositionOK(t, s.PutNodes(t.Context(), stateport.Action{}, stateport.NodeBatch{RunID: id, Sequence: seq, Nodes: observed.Nodes}))
+	compositionOK(t, s.SaveProgress(t.Context(), id, stateport.Progress{Steps: observed.Steps}))
+	compositionOK(t, s.CompleteEvidence(t.Context(), stateport.Action{}, stateport.EvidenceCompletion{RunID: id, Sequence: seq}))
+}
+
+func reopenUpstreamCycle(t *testing.T, s *store.Store, path string) *store.Store {
+	t.Helper()
+	compositionOK(t, s.Close())
+	next, err := store.Open(t.Context(), path, store.DefaultOptions(compositionClock))
+	compositionOK(t, err)
+	t.Cleanup(func() { compositionOK(t, next.Close()) })
+	return next
+}

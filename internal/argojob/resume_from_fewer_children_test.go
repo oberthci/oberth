@@ -30,7 +30,7 @@ func fewerRetryChildrenStart(t *testing.T) (*wf.Workflow, fromStepInput) {
 			w.Status.Nodes[id] = n
 		}
 	}
-	return w, fromStepInput{plan, h, "gen"}
+	return w, fromStepInput{plan, h, "gen", nil}
 }
 
 func fewerRetryChildrenProjection(t *testing.T) Projection {
@@ -45,7 +45,7 @@ func fewerRetryChildrenProjection(t *testing.T) Projection {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = bindUpstreamAttempts(w, retry, "cycle-1"); err != nil {
+	if err = bindUpstreamAttempts(retry, "cycle-1"); err != nil {
 		t.Fatal(err)
 	}
 	markers, err := upstreamAttempts(retry)

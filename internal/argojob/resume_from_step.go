@@ -14,9 +14,10 @@ import (
 // Plan the retry from native edges and the sealed YAML plan. Argo owns the reset
 // set; Oberth only verifies that this set can safely consume assisted source.
 type fromStepInput struct {
-	plan admissioncontract.Plan
-	hold model.LiveHold
-	from string
+	plan     admissioncontract.Plan
+	hold     model.LiveHold
+	from     string
+	previous []stateport.Node
 }
 
 func planFromStep(ctx context.Context, w *wf.Workflow, in fromStepInput) (*wf.Workflow, []string, error) {
@@ -52,7 +53,7 @@ func planFromStep(ctx context.Context, w *wf.Workflow, in fromStepInput) (*wf.Wo
 	if err = checkFromOutputs(in.plan, w, out); err != nil {
 		return nil, nil, err
 	}
-	if err = markUpstreamAttempts(w, out); err != nil {
+	if err = markUpstreamAttempts(w, out, in.previous); err != nil {
 		return nil, nil, err
 	}
 	return out, pods, nil
@@ -143,7 +144,7 @@ func (e *Executor) resumeFromStep(ctx context.Context, q HoldResumeRequest, w *w
 	if e.config.PatchStore == nil {
 		return resumeRefusal("patch checkpoint unavailable", "a fresh Pod requires durable patch recovery")
 	}
-	if _, _, err = planFromStep(ctx, w, fromStepInput{r.Admission.Plan, q.Hold, q.FromStep}); err != nil {
+	if _, _, err = planFromStep(ctx, w, fromStepInput{r.Admission.Plan, q.Hold, q.FromStep, nil}); err != nil {
 		return err
 	}
 	id, err := q.BeforeResume(ctx)
@@ -172,7 +173,11 @@ func (e *Executor) dispatchFromStep(ctx context.Context, q HoldResumeRequest, id
 	if err != nil {
 		return holdActionError(err)
 	}
-	out, names, err := planFromStep(ctx, w, fromStepInput{r.Admission.Plan, q.Hold, q.FromStep})
+	previous, err := e.upstreamEvidenceNodes(ctx, q.Binding.RunID)
+	if err != nil {
+		return err
+	}
+	out, names, err := planFromStep(ctx, w, fromStepInput{r.Admission.Plan, q.Hold, q.FromStep, previous})
 	if err != nil {
 		return err
 	}
@@ -184,7 +189,7 @@ func (e *Executor) dispatchFromStep(ctx context.Context, q HoldResumeRequest, id
 	if err != nil {
 		return err
 	}
-	if err = bindUpstreamAttempts(w, out, id); err != nil {
+	if err = bindUpstreamAttempts(out, id); err != nil {
 		return err
 	}
 	pending := upstreamRetry{FromStep: q.FromStep, Operation: id, Hold: q.Hold.HeldNotice, Pods: deleted}

@@ -22,11 +22,11 @@ func TestResumeFromStepRetriedProducerProjectsActualChild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen"})
+	retry, _, err := planFromStep(t.Context(), w, fromStepInput{plan, h, "gen", nil})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = bindUpstreamAttempts(w, retry, "cycle-1"); err != nil {
+	if err = bindUpstreamAttempts(retry, "cycle-1"); err != nil {
 		t.Fatal(err)
 	}
 	producer.Phase, producer.Children = wf.NodeRunning, []string{"gen-0"}

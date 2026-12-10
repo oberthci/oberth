@@ -251,3 +251,58 @@ func TestResumeFromStepRetainsUnobservedNativeAttempts(t *testing.T) {
 	}
 	checkFromAttemptOpening(t, f)
 }
+
+func TestResumeFromStepRequiresDurableReceiptRead(t *testing.T) {
+	for _, scenario := range []string{"unavailable", "read-failed"} {
+		t.Run(scenario, func(t *testing.T) {
+			f := upstreamResumeFixture(t)
+			if scenario == "unavailable" {
+				f.config.Progress = nil
+			} else {
+				f.config.Progress = unreadableAttemptStore{refusedAttemptStore{f.config.Progress}}
+			}
+			if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+				t.Fatal("retry proceeded without durable receipt inventory")
+			}
+			w := f.config.Workflows.(*fake.Workflows).Object
+			if f.pods.Deletes != 0 || w.Spec.Suspend != nil && *w.Spec.Suspend {
+				t.Fatal("unreadable reset inventory changed native workflow")
+			}
+		})
+	}
+}
+
+type unreadableAttemptStore struct{ refusedAttemptStore }
+
+func (unreadableAttemptStore) Nodes(context.Context, string) ([]stateport.Node, error) {
+	return nil, errors.New("receipt read failed")
+}
+
+func TestResumeFromStepDispatchOpensAbsentRetryChild(t *testing.T) {
+	f := upstreamResumeFixture(t)
+	w := f.config.Workflows.(*fake.Workflows).Object
+	parent := w.Status.Nodes["gen"]
+	child := *parent.DeepCopy()
+	child.ID, child.Name = "gen-0", w.Name+".gen(0)"
+	parent.Type, parent.Children = wf.NodeTypeRetry, []string{"gen-0"}
+	w.Status.Nodes["gen"], w.Status.Nodes["gen-0"] = parent, child
+	owner := f.config.Runs.(*statefake.Runs)
+	nodes, err := owner.Nodes(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	retained := []stateport.Node{}
+	for _, n := range nodes {
+		if n.NodeID == "gen" {
+			n.NodeID, n.Order = "gen-0", []int{0}
+		}
+		retained = append(retained, n)
+	}
+	retained = append(retained, stateport.Node{NodeID: "gen-1", Path: "gen", Template: "leaf", Boundary: w.Name, Order: []int{1}, Attempt: 2, Status: stepmodel.StepSkipped, NeverRunSkip: true})
+	owner.SeedNodes(f.request.Binding.RunID, retained)
+	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
+	nodes, err = owner.Nodes(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	n := cycleNode(t, nodes, "gen-1")
+	if n.RestartCycle != 1 || n.Attempt != 3 || n.Status != stepmodel.StepQueued || len(n.History) != 1 || !n.History[0].NeverRunSkip {
+		t.Fatal("dispatch omitted a durable child absent from native status", n)
+	}
+}

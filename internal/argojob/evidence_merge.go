@@ -27,10 +27,11 @@ func mergeEvidence(out *Observation, previous []stateport.Node) {
 }
 
 func retainAttemptNode(n, old stateport.Node) stateport.Node {
-	if n.Attempt < old.Attempt {
+	order := cmp.Or(cmp.Compare(n.RestartCycle, old.RestartCycle), cmp.Compare(n.Attempt, old.Attempt))
+	if order < 0 {
 		return old
 	}
-	if n.Attempt > old.Attempt {
+	if order > 0 {
 		return n
 	}
 	n.History, n.RestartCycle = old.History, old.RestartCycle
