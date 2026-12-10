@@ -58,6 +58,19 @@ func TestUpgradeCommandResumesPublishedAdministrator(t *testing.T) {
 	}
 }
 
+func TestPendingAdministratorReadinessDoesNotStartServer(t *testing.T) {
+	t.Parallel()
+	f, peer := pendingAdministratorFixture(t, 6)
+	err := f.session.engine.CheckEndpoint(t.Context(), f.session.profile)
+	var refusal *installer.Problem
+	if !errors.As(err, &refusal) || refusal.Code != "starting" {
+		t.Fatal("readiness probe performed server startup", err)
+	}
+	if schema := upgradeDatabaseRows(t.Context(), t, peer.database)[0]; schema != "6" {
+		t.Fatal("readiness probe migrated the database", schema)
+	}
+}
+
 func TestPendingUpgradeCannotRecoverWithRevokedAuthority(t *testing.T) {
 	t.Parallel()
 	f, peer := pendingAdministratorFixture(t, store.Schema)
@@ -129,13 +142,25 @@ func pendingAdministratorFixture(t *testing.T, schema int) (signedMaintenance, *
 	f := signedMaintenance{session: installationSession{engine: engine, app: application{base: base, config: client.Config{Now: engine.Now}}, choices: choices,
 		profile: installed.Profile, name: "installed", options: stateport.Options{Schema: schema, Protocol: stateport.DefaultProtocol()}}, charts: charts, previous: previous, target: target}
 	interruptAdministratorPublication(t, f)
-	engine.CheckEndpoint = func(ctx context.Context, profile installer.Profile) error {
-		s, err := store.Open(ctx, peer.database, store.DefaultOptions(engine.Now))
+	started := false
+	// Server startup owns migration, outside the HTTPS readiness probe's deadline.
+	engine.Charts = schemaMigrationChart{ChartPort: charts, start: func() error {
+		s, err := store.Open(t.Context(), peer.database, store.DefaultOptions(engine.Now))
 		if err != nil {
 			return err
 		}
 		if err = s.Close(); err != nil {
 			return err
+		}
+		started = true
+		return nil
+	}}
+	engine.CheckEndpoint = func(ctx context.Context, profile installer.Profile) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if !started {
+			return installer.NewProblem("starting", nil, "")
 		}
 		peer.accept(t, profile)
 		return nil
