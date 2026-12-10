@@ -29,6 +29,7 @@ func inputs(ch *chart.Chart, overrides map[string]any, namespace string) (map[st
 	}
 	priority := slices.ContainsFunc(ch.Templates, func(file *chart.File) bool { return file.Name == "templates/control-priority.yaml" })
 	defaults = namespaceValues(defaults, namespace, priority)
+	defaultAssistTTL(defaults, overrides)
 	values, err := resourceChartValues(ch, defaults, overrides)
 	if err != nil {
 		return nil, err

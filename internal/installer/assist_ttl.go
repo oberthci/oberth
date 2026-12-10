@@ -6,6 +6,20 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 )
 
+// An omitted default follows the chart within the operator's selected cap.
+func defaultAssistTTL(defaults, overrides map[string]any) {
+	assist, _ := overrides["assist"].(map[string]any)
+	if _, selected := assist["default_ttl_seconds"]; selected {
+		return
+	}
+	shipped, _ := defaults["assist"].(map[string]any)
+	raw, _ := json.Marshal(assist["ttl_seconds"])
+	var cap int
+	if json.Unmarshal(raw, &cap) == nil && cap > 0 && cap < number(shipped["default_ttl_seconds"]) {
+		shipped["default_ttl_seconds"] = cap
+	}
+}
+
 // Validate values before Helm turns schema failures into formatted text.
 // Leave unsupported types to the chart's schema for field-specific diagnostics.
 func validateAssistTTL(values map[string]any) error {

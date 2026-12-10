@@ -149,7 +149,8 @@ func TestAssistFlagsUpgradeOverridesSavedChoices(t *testing.T) {
 
 func TestAssistFlagsUpgradeValidatesSavedBounds(t *testing.T) {
 	t.Parallel()
-	for _, test := range assistBoundsCases() {
+	cases := append(assistBoundsCases(), assistBoundsCase{[]string{"--assist-ttl=1m"}, assistOrderProblem()})
+	for _, test := range cases {
 		t.Run(strings.Join(test.args, "/"), func(t *testing.T) {
 			t.Parallel()
 			f := signedMaintenanceFixture(t)
@@ -170,6 +171,30 @@ func TestAssistFlagsUpgradeValidatesSavedBounds(t *testing.T) {
 			}
 			assertAssistBoundsRefusal(t, err, test.want)
 		})
+	}
+}
+
+func TestAssistFlagsInstallDefaultsWithinChosenCap(t *testing.T) {
+	choices, err := assistCLIChoices(t, "install", "--context=chosen", "--assist-ttl=1m")
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine, charts := offlineInstallEngine(t, t.TempDir())
+	release, err := installer.LocalRelease("../../charts/oberth")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := engine.Prepare(t.Context(), release, choices)
+	if err != nil {
+		t.Fatal("omitted default exceeded chosen cap", err)
+	}
+	defer plan.Close()
+	if review := strings.Join(plan.Review(), "\n"); !strings.Contains(review, "Assist TTL seconds: 60") || !strings.Contains(review, "default: 60s hold uses run slot") {
+		t.Fatal("review lost the chosen cap or bounded default", review)
+	}
+	config := assistRenderedConfig(t, charts.Previews[0])
+	if config.Assist.TTLSeconds != 60 || config.Assist.DefaultTTLSeconds != 60 {
+		t.Fatal("chosen cap or omitted default changed", config.Assist)
 	}
 }
 
@@ -305,8 +330,7 @@ type assistBoundsCase struct {
 }
 
 func assistBoundsCases() []assistBoundsCase {
-	order := installer.Problem{Code: "assist-ttl-order", Reason: "Default assist TTL exceeds assist TTL.",
-		Remedy: "Set --assist-default-ttl no higher than --assist-ttl, then retry the same command."}
+	order := assistOrderProblem()
 	defaultMin := installer.Problem{Code: "assist-default-ttl-min", Reason: "Default assist TTL is below 1m.",
 		Remedy: "Set --assist-default-ttl to at least 1m, then retry the same command."}
 	ttlMax := installer.Problem{Code: "assist-ttl-max", Reason: "Assist TTL exceeds 4h.",
@@ -316,7 +340,6 @@ func assistBoundsCases() []assistBoundsCase {
 	return []assistBoundsCase{
 		{[]string{"--assist-ttl=4h1s"}, ttlMax},
 		{[]string{"--assist-ttl=4h1s", "--assist-default-ttl=4h1s"}, ttlMax},
-		{[]string{"--assist-ttl=1m"}, order},
 		{[]string{"--assist-ttl=1m", "--assist-default-ttl=2m"}, order},
 		{[]string{"--assist-default-ttl=31m"}, order},
 		{[]string{"--assist-default-ttl=59s"}, defaultMin},
@@ -325,6 +348,11 @@ func assistBoundsCases() []assistBoundsCase {
 		{[]string{"--assist-ttl=0s"}, ttlMin},
 		{[]string{"--assist-ttl=-1s"}, ttlMin},
 	}
+}
+
+func assistOrderProblem() installer.Problem {
+	return installer.Problem{Code: "assist-ttl-order", Reason: "Default assist TTL exceeds assist TTL.",
+		Remedy: "Set --assist-default-ttl no higher than --assist-ttl, then retry the same command."}
 }
 
 func assertAssistBoundsRefusal(t *testing.T, err error, want installer.Problem) {
