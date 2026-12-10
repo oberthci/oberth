@@ -53,7 +53,7 @@ func readReviewPage(b testing.TB, s *Store, f model.IssueFilter) {
 		}
 		page, e = s.ScopedIssues(b.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
 	}
-	if e != nil || page.DeliveryIncomplete || page.Total != 2000 || page.Counts.Released != 2000 || len(page.Issues) != 20 || f.Workspace && len(page.Workspace.Milestones) != 40 {
+	if e != nil || page.DeliveryIncomplete || page.Counts.Open+page.Counts.Closed != 2000 || page.Total != page.Counts.Open || page.Counts.Released != page.Counts.Open || len(page.Issues) != min(20, page.Total) || f.Workspace && len(page.Workspace.Milestones) != 40 {
 		b.Fatalf("page: %+v; %v", page, e)
 	}
 }

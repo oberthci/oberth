@@ -12,6 +12,8 @@ import (
 // Upstream pointing to empty or global requests an installation-wide issue;
 // the service checks authority for that move before changing durable state.
 type IssuePatch struct {
+	WaitingReason      *string          `json:"waiting_reason,omitempty"`
+	WaitingDetail      *string          `json:"waiting_detail,omitempty"`
 	Repo               *string          `json:"repo,omitempty"`
 	Branch             *string          `json:"branch,omitempty"`
 	Labels             []string         `json:"labels,omitempty"`
@@ -27,6 +29,8 @@ type IssuePatch struct {
 }
 
 func (v IssuePatch) Clone() IssuePatch {
+	v.WaitingReason = copyPointer(v.WaitingReason)
+	v.WaitingDetail = copyPointer(v.WaitingDetail)
 	v.ExpectedRevision = copyPointer(v.ExpectedRevision)
 	v.Repo = copyPointer(v.Repo)
 	v.Branch = copyPointer(v.Branch)
@@ -43,7 +47,7 @@ func (v IssuePatch) Clone() IssuePatch {
 // Validate reports every independently knowable ID, revision and work-state
 // refusal. Body-hash comparison and authorization belong to the durable action.
 func (v IssuePatch) Validate() error {
-	errs := []error{v.validateWorkspace()}
+	errs := []error{v.validateWorkspace(), v.validateWaiting()}
 	if v.ID <= 0 {
 		errs = append(errs, publicerr.New(publicerr.InvalidInput, "invalid issue ID", "supply a positive issue ID", nil))
 	}
@@ -66,6 +70,7 @@ func (v IssuePatch) Validate() error {
 // older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
+	View               string          `json:"view,omitempty"`
 	ExcludeStale       bool            `json:"exclude_stale,omitempty"`
 	Working            bool            `json:"working,omitempty"`
 	Workspace          bool            `json:"-"`

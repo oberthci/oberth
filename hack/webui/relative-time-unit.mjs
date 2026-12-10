@@ -92,7 +92,7 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
  });
  // Stale cells keep the short untouched age (no "ago"); the hover has the full viewer-local time.
  const stale = box.touched({...issue, stale: true}, now, true);
- assert.match(stale.textContent, /^stale \d+[smhd]$/);
+ assert.match(stale.textContent, /^idle \d+[smhd]$/);
  assert.equal(stale.attrs.title, 'Updated ' + new Date(at).toString());
  assert.equal(box.runFacts({...run, started_at: null})[3].children[1].textContent, 'not started');
  assert.equal(timestamps(box.runActions({controller: {signal: {}}}, run, [], [{availability_unknown: true}])).length, 0);

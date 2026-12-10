@@ -20,7 +20,7 @@ test('finished milestone defaults to All; explicit view wins and unrelated scope
  for(const state of ['open','closed']){
   const {box,nodes}=await screen('?milestone=7&query=Delivered&label=ready&repo=origin/team/api&upstreams=origin',{state});
   const q=new URLSearchParams(box.location.search);assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'7');assert.equal(q.get('query'),'Delivered');assert.equal(q.get('upstreams'),'origin');
-  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'All2');assert.equal(nodes(n=>n.attrs?.['data-key']).length,2);
+  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'All0');assert.equal(nodes(n=>n.attrs?.['data-key']).length,0);
  }
  assert.equal(new URLSearchParams((await screen('?milestone=7&view=all')).box.location.search).get('view'),'all');
 });
@@ -63,7 +63,7 @@ test('scoped group counts consistently describe the current page',async()=>{
  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all'));
 });
 test('explicit filtered views start with one row of workspace metadata',async()=>{
- for(const view of ['moving','stuck','close','waiting','todo']){
+ for(const view of ['moving','stuck','close','waiting','review']){
   const {reads}=await screen('?view='+view,{open:2});assert.equal(reads[0].limit,1);
  }
 });
@@ -76,11 +76,11 @@ test('unused search rules and empty copy are removed',async()=>{
 test('explicit and cursored moving snapshots select leases across statuses and retain one metadata read',async()=>{
  const {box,view,nodes}=await screen();box.vendorGlyph=()=>element('svg');
  const issues=[['review',false,7,true],['review',true,7,true],['active',false,8,false],['active',true,8,false]].map(([status,stale,milestone,working],i)=>({...box.workspaceIssue({id:40-i,title:'Work',state:'open',work_status:status,milestone,updated_at:'2026-11-16T20:20:00Z',lock:working?{owner:'worker',agent:'lane-'+i,host:'node',expires_at:'2026-11-16T21:20:00Z'}:null}),stale}));
- const counts={open:4,working:2,active:2,review:2,stale:2},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,working:2,agents:2,review:2,stale:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1}}];
+ const counts={open:4,working:2,views:{working:2},active:2,review:2,stale:2},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,working:2,views:{working:2},agents:2,review:2,stale:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1}}];
  const reads=[];
  box.readIssuePage=async q=>{
   reads.push(q);
-  let selected=issues.filter(i=>(!q.working||i.lock)&&(!q.work_status||i.status===q.work_status)&&(!q.stale||i.stale));
+  let selected=issues.filter(i=>(q.view!=='working'||i.lock)&&(!q.work_status||i.status===q.work_status)&&(!q.stale||i.stale));
   const total=selected.length;
   if(q.before)selected=selected.filter(i=>i.id<Number(q.before));
   selected=selected.slice(0,q.limit||50);
@@ -89,9 +89,9 @@ test('explicit and cursored moving snapshots select leases across statuses and r
  box.location.search='?view=moving';await view.read();
  assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and stale rows, excludes idle active rows');
  assert.equal(view.jumpData.page.total,2);assert.equal(reads.length,2,'explicit moving starts rows and metadata together');
- assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'In progress2');
+ assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Working2');
  assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['2 · 2 agents'],'Hide idle uses lease counts');
  reads.length=0;box.location.search='?view=moving&before=99999';await view.read();
  assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39]);assert.equal(view.jumpData.page.total,2);
- assert.equal(reads.length,2);assert.ok(reads.some(q=>q.working==='true'&&!q.work_status),'cursored path must retain the working reader');
+ assert.equal(reads.length,2);assert.ok(reads.some(q=>q.view==='working'&&!q.work_status),'cursored path must retain the working reader');
 });

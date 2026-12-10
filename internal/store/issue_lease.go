@@ -211,5 +211,5 @@ func (l issueList) workSet(set string, args []any, now time.Time) (string, []any
 	query := `WITH work AS MATERIALIZED (SELECT cast(key AS INTEGER) id,json_extract(value,'$.live') live,json_extract(value,'$.stale') stale,json_extract(value,'$.agent') agent FROM json_each(?))
  SELECT i.id,i.value,i.state,i.work_status,CASE WHEN json_extract(i.value,'$.work_status')='active' AND w.id IS NOT NULL THEN i.state='open' AND w.stale ELSE i.stale END stale,coalesce(w.live,0) working,w.agent lease_agent
  FROM (` + set + `) i LEFT JOIN work w ON w.id=i.id`
-	return query, append([]any{encode(observations)}, args...)
+	return l.viewSet(query, append([]any{encode(observations)}, args...))
 }

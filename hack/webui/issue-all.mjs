@@ -3,7 +3,7 @@ import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
 export async function issueAll(client) {
- step('All landing and complete milestone navigation');
+ step('All landing and open milestone navigation');
  const fixture=workspaceFixture(),base=fixture.issues[0],failures=[],results=[];
  const tally=rows=>rows.reduce((c,i)=>{if(i.state==='closed')c.closed++;else{c.open++;c[i.work_status]++;if(i.lock)c.working++;}return c;},{working:0,open:0,closed:0,active:0,review:0,waiting:0,todo:0});
  const statuses=[...Array(4).fill('active'),...Array(2).fill('review'),...Array(2).fill('waiting'),...Array(16).fill('todo')];
@@ -20,24 +20,24 @@ export async function issueAll(client) {
  const scoped=state=>{
   const q=new URL(state.url,client.origin).searchParams;
   pin(state.view==='all'&&state.milestone==='7'&&!['before','after','state','work_status','stale'].some(k=>q.has(k)),'milestone navigation must select All and reset status/cursors',state);
-  pin(state.ids.length===27&&state.closed===3,'milestone All must contain all 27 open and closed issues',state);
+  pin(state.ids.length===24&&state.closed===0,'milestone All must contain all 24 open issues',state);
   const counts=Object.fromEntries(state.tabs.map(t=>[t.key,t.count]));
-  pin(counts.all==='27'&&counts.moving==='4'&&counts.closed==='3'&&counts.waiting==='4'&&counts.todo==='16','milestone tab counts must share the selected scope',state);
+  pin(counts.all==='24'&&counts.moving==='4'&&counts.closed==='3'&&counts.waiting==='2'&&counts.review==='2','milestone tab counts must share the selected scope',state);
  };
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   let state=await load('/issues');
   pin(state.view==='all'&&state.ids.length===26&&state.closed===0,'default landing must show all open issues',state);
   pin(state.tabs[0].key==='all'&&state.tabs[0].title==='All'&&state.tabs[1].key==='moving'&&state.tabs[0].x<state.tabs[1].x&&Math.abs(state.tabs[0].x-state.tabStart)<1,'All must be the first leftmost tab',state);
-  pin(state.sidebar.find(r=>r.name==='G1').count==='27','global All sidebar must count the complete milestone',state);
+  pin(state.sidebar.find(r=>r.name==='G1').count==='24','global All sidebar must count the open milestone',state);
   await load('/issues?view=moving&before=999&work_status=active');
   state=await click(`[...document.querySelectorAll('.ms-row')].find(n=>n.querySelector('.ms-name').textContent==='G1').click()`);scoped(state);results.push(state);
-  pin(state.sidebar.find(r=>r.name==='G1').count==='27','sidebar All count must include closed issues',state);
+  pin(state.sidebar.find(r=>r.name==='G1').count==='24','sidebar All count must include only open issues',state);
   const share=state.url;state=await load(share);scoped(state);
   pin(state.reads.filter(r=>r.workspace==='true').length===1,'shareable milestone URL must read one workspace',state);
   await client.evaluate('window.allStart=allReads.length;refresh(screen);void 0');await client.evaluate('screen.reading');state=await snapshot();scoped(state);
   pin(state.reads.slice(await client.evaluate('allStart')).filter(r=>r.workspace==='true').length===1,'plain refresh must read exactly one workspace',state);
-  for(const [view,count] of [['moving',4],['closed',3],['all',27]]) {
+  for(const [view,count] of [['moving',4],['closed',3],['all',24]]) {
    state=await click(`document.querySelector('.ltab.${view}').click()`);
    pin(state.view===view&&state.milestone==='7'&&state.ids.length===count,'explicit milestone tabs must keep scope and exact rows',state);
   }

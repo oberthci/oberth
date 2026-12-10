@@ -12,10 +12,10 @@ export async function milestoneView(client) {
   for(const path of ['/issues?milestone=7','/issues?milestone=7&view=closed']) {
    await client.loaded(path,'.lens-tabs [aria-current="page"]');
    const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,title:document.querySelector('.issue-group').textContent,clear:!!document.querySelector('.issue-group.scoped .unscope'),heading:document.querySelector('main h1')?.textContent})`);
-   check(state.view===(path.includes('view=closed')?'closed':'all')&&state.count===2&&state.title.includes('Release <ready>')&&state.clear&&!state.heading,'selected finished milestone lost its identity '+JSON.stringify(state));results.push(state);
+   check(state.view===(path.includes('view=closed')?'closed':'all')&&state.count===(path.includes('view=closed')?2:0)&&state.title.includes('Release <ready>')&&state.clear&&!state.heading,'selected finished milestone lost its identity '+JSON.stringify(state));results.push(state);
   }
   await client.loaded('/issues?milestone=7&view=all','.lens-tabs [aria-current="page"]');
-  check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelectorAll('.issues a.row').length===2&&!!document.querySelector('.issue-group.scoped')`),'explicit All milestone changed');
+  check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelectorAll('.issues a.row').length===0&&!!document.querySelector('.issue-group.scoped')`),'explicit All milestone changed');
   await client.loaded('/issues?view=closed','.lens-tabs [aria-current="page"]');
   check(await client.evaluate(`document.querySelector('.milestones .head').textContent==='MilestoneClosedClosed'&&document.querySelector('.ms-row').firstChild.textContent==='Release <ready>'&&document.querySelector('.ms-row:last-child').firstChild.textContent==='No milestone'`),'milestone table or ordering wrong');
   for(const palette of ['light','dark','mono','color']){await client.evaluate(`theme(${JSON.stringify(palette)})`);check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].every(r=>r.getBoundingClientRect().height===37)&&document.documentElement.scrollWidth<=innerWidth`),'milestone row wraps');}

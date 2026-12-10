@@ -58,8 +58,8 @@ func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now ti
 	}
 	// Sort scalar observations, rather than carrying authored bodies into the
 	// grouping sorter and evaluating their JSON expressions again afterwards.
-	query := `WITH observed AS MATERIALIZED (SELECT coalesce(json_extract(value,'$.milestone'),0) milestone,state,work_status,stale,working,lease_agent FROM (` + set + `))
- SELECT milestone,state,work_status,count(*),sum(stale),sum(working),json_group_array(DISTINCT CASE WHEN working THEN lease_agent END) FROM observed GROUP BY 1,2,3`
+	query := `WITH observed AS MATERIALIZED (SELECT coalesce(json_extract(value,'$.milestone'),0) milestone,state,work_status,stale,working,lease_agent,issue_view FROM (` + set + `))
+ SELECT milestone,state,work_status,issue_view,count(*),sum(stale),sum(working),json_group_array(DISTINCT CASE WHEN working THEN lease_agent END) FROM observed GROUP BY 1,2,3,4`
 	rows, err := l.tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, databaseError(err)
@@ -68,14 +68,20 @@ func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now ti
 	groups := map[int64]model.IssueCounts{}
 	for rows.Next() {
 		var id int64
-		var state string
+		var state, view string
 		var status any
 		var n, stale, working int
 		var agents string
-		if err = rows.Scan(&id, &state, &status, &n, &stale, &working, &agents); err != nil {
+		if err = rows.Scan(&id, &state, &status, &view, &n, &stale, &working, &agents); err != nil {
 			return nil, databaseError(err)
 		}
 		c := groups[id]
+		if l.views != nil {
+			if c.Views == nil {
+				c.Views = map[string]int{}
+			}
+			c.Views[view] += n
+		}
 		value, _ := status.(string)
 		c.Add(issueGroupCounts(state, value, n, stale))
 		c.Working += working

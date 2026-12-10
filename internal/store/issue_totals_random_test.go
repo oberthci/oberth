@@ -64,7 +64,7 @@ func (w *randomIssues) step(other *Store) {
 		w.create()
 	case op == 3:
 		status := totalsStatus(w.r.IntN(4))
-		_, err := w.writer.UpdateIssue(w.t.Context(), importAdmin(), model.IssuePatch{ID: id, WorkStatus: &status})
+		_, err := w.writer.UpdateIssue(w.t.Context(), importAdmin(), model.IssuePatch{ID: id, WorkStatus: &status, WaitingReason: new("Needs coordinator input")})
 		requireOK(w.t, err)
 	case op == 4:
 		w.toggle(id)

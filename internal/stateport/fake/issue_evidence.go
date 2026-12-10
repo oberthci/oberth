@@ -221,3 +221,27 @@ func (m *runMemory) issueHistoryActivity(q stateport.IssueActivityQuery) []model
 	}
 	return append(out, model.IssueDeliveryHistory(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)))[q.Repo][q.Ref]...)
 }
+
+func (m *runMemory) closeReleasedIssues(repo, actor string) error {
+	for _, v := range m.issues {
+		if v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo != repo || v.Branch == "" {
+			continue
+		}
+		if m.issueDelivery(stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo, Ref: v.Branch}) != "released" {
+			continue
+		}
+		v.State = model.IssueClosed
+		v.ClosedAt = new(m.now)
+		v.UpdatedAt = m.now
+		v.Revision++
+		v.Release(m.now)
+		if err := m.saveIssue(v); err != nil {
+			return err
+		}
+		data, _ := json.Marshal([]model.IssueActivity{{Time: m.now, Kind: "delivery", Summary: "Released; issue closed", Status: "released", Actor: actor}})
+		if err := m.appendEvents([]stateport.EventWrite{{Event: model.AgentEvent{Kind: string(model.EventIssueUpdated), At: m.now, IssueID: v.ID, Repo: v.Repo, Upstream: v.Upstream, Summary: "Released; issue closed", Data: data}}}); err != nil {
+			return err
+		}
+	}
+	return nil
+}

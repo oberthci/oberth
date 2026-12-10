@@ -32,20 +32,9 @@ func TestIssueLeaseDeliveredFactExpiry(t *testing.T) {
 		now = start.Add(elapsed)
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
 		requireOK(t, err)
-		stale, working := 0, 0
-		if elapsed > 3*time.Hour {
-			stale = 1
-		}
-		if elapsed < time.Hour {
-			working = 1
-		}
-		want := model.IssueCounts{Open: 1, Released: 1, Working: working, Stale: stale}
-		wantWorkspace := want
-		if working > 0 {
-			wantWorkspace.AddAgent((model.IssueSession{Owner: a.Actor, Agent: a.Actor}).Key())
-		}
-		if page.Total != 1 || !reflect.DeepEqual(page.Counts, want) || !reflect.DeepEqual(page.Workspace.Counts, wantWorkspace) || page.Issues[0].Stale != (stale == 1) {
-			t.Fatalf("delivered lease observation at %s: counts=%+v workspace=%+v rows=%+v", elapsed, page.Counts, page.Workspace.Counts, page.Issues)
+		want := model.IssueCounts{Closed: 1}
+		if page.Total != 0 || !reflect.DeepEqual(page.Counts, want) || !reflect.DeepEqual(page.Workspace.Counts, want) || len(page.Issues) != 0 {
+			t.Fatalf("release closure at %s: %+v", elapsed, page)
 		}
 	}
 }

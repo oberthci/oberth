@@ -42,7 +42,7 @@ func (v Issue) WithCIOutcome(p CIIssueOutcome) Issue {
 	if title == "" || len(title) > CITextBytes {
 		title = "CI failed"
 	}
-	out := Issue{Labels: slices.Clone(v.Labels), Milestone: copyPointer(v.Milestone), ID: v.ID, Revision: v.Revision + 1, Kind: IssueCI, Title: title, Lock: v.Lock, LastWorker: v.LastWorker.Clone(),
+	out := Issue{WaitingReason: v.WaitingReason, WaitingDetail: v.WaitingDetail, Labels: slices.Clone(v.Labels), Milestone: copyPointer(v.Milestone), ID: v.ID, Revision: v.Revision + 1, Kind: IssueCI, Title: title, Lock: v.Lock, LastWorker: v.LastWorker.Clone(),
 		Body: body, State: IssueOpen, WorkStatus: status, Repo: p.Repo, Branch: p.Ref,
 		Upstream: strings.SplitN(p.Repo, "/", 2)[0], Occurrences: v.Occurrences,
 		CIOrigin: "ci", CIWorkID: p.RunID, CreatedAt: created, UpdatedAt: p.At}

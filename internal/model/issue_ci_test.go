@@ -86,3 +86,13 @@ func TestCIOutcomePreservesReleasedWorker(t *testing.T) {
 		}
 	}
 }
+
+func TestCIIssueKeepsBlockedReason(t *testing.T) {
+	previous := Issue{WorkStatus: IssueWaiting, WaitingReason: "Needs owner input", WaitingDetail: "Longer detail"}
+	for _, passed := range []bool{false, true} {
+		got := previous.WithCIOutcome(CIIssueOutcome{Passed: passed})
+		if got.WaitingReason != previous.WaitingReason || got.WaitingDetail != previous.WaitingDetail {
+			t.Fatal("CI outcome lost authored reason", got)
+		}
+	}
+}

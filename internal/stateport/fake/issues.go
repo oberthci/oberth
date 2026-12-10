@@ -281,6 +281,9 @@ func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
 
 // issueSelected matches the filter's state, work status and stale choice.
 func issueSelected(v model.Issue, q model.IssueFilter) bool {
+	if !q.MatchesView(v.View) {
+		return false
+	}
 	if q.State != "" && q.State != "all" && q.State != string(v.State) {
 		return false
 	}

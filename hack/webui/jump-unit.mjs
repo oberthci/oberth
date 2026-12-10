@@ -9,7 +9,7 @@ vm.runInContext(`jumpRepos=[{repo:'origin/team/api'},{repo:'hidden/team/api'}]`,
 const options=q=>JSON.parse(JSON.stringify(box.jumpSuggestions(q,view,'issues')));
 test('jump ranks prefixes, words and substrings, kind ties then natural titles',()=>{
  assert.deepEqual(options('G').slice(0,4).map(o=>[o.kind,o.label]),[['milestone','G1'],['milestone','G2'],['milestone','G11'],['label','G1']]);
- assert.ok(options('progress').some(o=>o.kind==='view'));assert.equal(options('rog').filter(o=>o.kind==='view').length,1);assert.equal(options('ro').filter(o=>o.kind==='view').length,0);
+ assert.ok(options('working').some(o=>o.kind==='view'));assert.equal(options('ork').filter(o=>o.kind==='view').length,1);assert.equal(options('or').filter(o=>o.kind==='view').length,0);
  assert.equal(options('api').filter(o=>o.kind==='repo').length,1);
 });
 test('numeric jump always opens the exact issue even outside the current page',()=>{
@@ -24,7 +24,7 @@ test('jump links retain explicit view and scope and clear cursors',()=>{
 test('short word prefixes use whitespace, slash and hyphen boundaries only',()=>{
  view.jumpData.page.milestones.push({id:4,title:'Before/After-start'});
  for(const q of ['af','st'])assert.ok(options(q).some(o=>o.label==='Before/After-start'&&o.score===1));
- for(const q of ['p','pr'])assert.ok(options(q).some(o=>o.label==='In progress'&&o.score===1));
+ for(const q of ['w','wo'])assert.ok(options(q).some(o=>o.label==='Working'&&o.score===0));
  assert.equal(options('tu').filter(o=>o.kind==='view').length,0); // the s in Stuck is not a word boundary
  assert.equal(options('e').filter(o=>o.label==='Closed').length,0); // the s in Closed is not a boundary
 });

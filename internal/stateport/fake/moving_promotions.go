@@ -130,6 +130,11 @@ func (f *Runs) FinishPromotion(ctx context.Context, a stateport.Action, q statep
 			p.FinishedAt = new(f.clock())
 		}
 		m.promotions[q.ID] = p
+		if p.Status == model.PromotionPassed {
+			if err := m.closeReleasedIssues(p.Repo, a.Actor); err != nil {
+				return err
+			}
+		}
 		if q.Publication != nil {
 			return m.publication(a, q.Publication.Publication, m.runs[q.RunID])
 		}

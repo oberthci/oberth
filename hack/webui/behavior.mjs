@@ -277,7 +277,7 @@ async function issueChipsAndPaging(client){
 async function issueSearchAndStale(client){
  await client.loaded('/issues?view=stuck','.issues a.row');
  const stale=await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(r=>({id:r.dataset.key,quiet:r.querySelector('.quiet-age').textContent,color:getComputedStyle(r.querySelector('.quiet-age')).color,place:r.querySelector('.place').title}))`);
- check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','quiet 3h 0m ago'],['68','quiet 1d ago'],['1','quiet 1d ago']]),'quiet times wrong '+JSON.stringify(stale));
+ check(JSON.stringify(stale.map(r=>[r.id,r.quiet]))===JSON.stringify([['70','quiet 3h 0m ago']]),'quiet times wrong '+JSON.stringify(stale));
  await client.loaded('/issues?view=moving','.issues a.row');check(await client.evaluate(`document.querySelector('.issues a.row .holder').textContent==='agent-b@builder · 3m left'`),'lock holder not rendered');
  await client.loaded('/issues?view=all','.issues a.row');
  await client.evaluate(`const input=document.querySelector('#header-jump input');input.focus();input.value='flaky';input.dispatchEvent(new Event('input'));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));`);
@@ -304,7 +304,7 @@ async function issueBackLink(client){
  await client.loaded('/issues?view=stuck','.issues a.row');await client.evaluate(`document.querySelector('.issues a.row[data-key="70"]').click()`);
  await settle(client,`location.pathname==='/issues/70'&&!!document.querySelector('.issue h1')`,'issue detail');
  const detail=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),back:document.querySelector('main > a.back').getAttribute('href'),status:document.querySelector('[aria-label="This issue"]').textContent,activity:document.querySelector('.ltab[aria-current="page"]').textContent})`);
- check(detail.view==='stuck'&&detail.back.includes('view=stuck')&&detail.status.includes('active')&&detail.activity.startsWith('Description'),'issue detail changed '+JSON.stringify(detail));
+ check(detail.view==='stuck'&&detail.back.includes('view=stuck')&&detail.status.includes('Working')&&detail.activity.startsWith('Description'),'issue detail changed '+JSON.stringify(detail));
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
  await settle(client,`location.pathname==='/issues'&&!!document.querySelector('.ltab.stuck[aria-current="page"]')`,'escape backlink');return detail;
 }

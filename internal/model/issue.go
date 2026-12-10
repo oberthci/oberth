@@ -49,9 +49,12 @@ func (v IssueWorkStatus) ValidFilter() bool {
 // Issue is the public issue record. Stale, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
-	ReopenedAt *time.Time      `json:"reopened_at,omitempty"`
-	Delivery   string          `json:"delivery,omitempty"`
-	Activity   []IssueActivity `json:"activity,omitempty"`
+	View          string          `json:"view,omitempty"`
+	WaitingReason string          `json:"waiting_reason,omitempty"`
+	WaitingDetail string          `json:"waiting_detail,omitempty"`
+	ReopenedAt    *time.Time      `json:"reopened_at,omitempty"`
+	Delivery      string          `json:"delivery,omitempty"`
+	Activity      []IssueActivity `json:"activity,omitempty"`
 	// Author is the native creator or immutable source attribution on imported issues.
 	// Closer and SourceClosedAt are immutable source attribution.
 	SourceClosedAt *time.Time         `json:"source_closed_at,omitempty"`
@@ -99,6 +102,7 @@ func (v Issue) Clone() Issue {
 
 // IssueLock is an explicitly acquired coordination lock.
 type IssueLock struct {
+	Migrated    bool       `json:"migrated,omitempty"`
 	SessionRef  string     `json:"lease_session,omitempty" schema:"-"`
 	EndedAt     *time.Time `json:"ended_at,omitempty"`
 	Repos       []string   `json:"repos,omitempty"`
@@ -145,20 +149,21 @@ func (w IssueWindows) Stale(v Issue, now time.Time) bool {
 // IssueCounts are a list's totals: open and closed issues and, among the
 // open ones, each work status and the stale ones.
 type IssueCounts struct {
-	Agents             int      `json:"agents,omitempty"`
-	LeaseAgents        []string `json:"-"`
-	Working            int      `json:"working,omitempty"`
-	DeliveryIncomplete bool     `json:"-"`
-	Landed             int      `json:"landed,omitempty" nullable:"true"`
-	Released           int      `json:"released,omitempty" nullable:"true"`
-	Open               int      `json:"open"`
-	Closed             int      `json:"closed"`
-	Todo               int      `json:"todo"`
-	Active             int      `json:"active"`
-	Waiting            int      `json:"waiting"`
-	Review             int      `json:"review"`
-	Stale              int      `json:"stale"`
-	StaleActive        int      `json:"stale_active,omitempty"`
+	Views              map[string]int `json:"views,omitempty"`
+	Agents             int            `json:"agents,omitempty"`
+	LeaseAgents        []string       `json:"-"`
+	Working            int            `json:"working,omitempty"`
+	DeliveryIncomplete bool           `json:"-"`
+	Landed             int            `json:"landed,omitempty" nullable:"true"`
+	Released           int            `json:"released,omitempty" nullable:"true"`
+	Open               int            `json:"open"`
+	Closed             int            `json:"closed"`
+	Todo               int            `json:"todo"`
+	Active             int            `json:"active"`
+	Waiting            int            `json:"waiting"`
+	Review             int            `json:"review"`
+	Stale              int            `json:"stale"`
+	StaleActive        int            `json:"stale_active,omitempty"`
 }
 
 // MarshalJSON writes the delivery counts as null while delivery is unknown

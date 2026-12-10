@@ -1,16 +1,16 @@
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const reads=[],box={URLSearchParams,Math,readIssuePage:async q=>{reads.push(q);return {issues:[],total:2,offset:0,counts:{working:2,active:0}};}};
+const reads=[],box={URLSearchParams,Math,readIssuePage:async q=>{reads.push(q);return {issues:[],total:2,offset:0,counts:{working:2,views:{working:2},active:0}};}};
 vm.createContext(box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
 const tabs=JSON.parse(vm.runInContext('JSON.stringify(issueViews)',box));
-assert.deepEqual(tabs,[['all','All'],['moving','In progress'],['stuck','Stuck'],['close','Can close'],['waiting','Waiting'],['todo','Not started'],['closed','Closed']]);
+assert.deepEqual(tabs,[['all','All'],['moving','Working'],['review','Review'],['waiting','Blocked'],['stuck','Idle'],['close','Merged'],['closed','Closed']]);
 await box.readIssueView({view:'moving'},'moving',{aborted:false},0);
 assert.equal(reads.length,1,'In progress must use one bounded working read');
-assert.equal(String(reads[0].working),'true','In progress must select live leases');
+assert.equal(reads[0].view,'working','In progress must select live leases');
 assert.equal(reads[0].work_status,null,'working leases need not have active work_status');
-assert.equal(box.issueViewCount({working:2,active:0},'moving',0),2);
+assert.equal(box.issueViewCount({working:2,views:{working:2},active:0},'moving',0),2);
 console.log('shipped issue tabs retain lease-backed In progress');
 
 // Metadata and lease rows start together; row-only replies cannot erase workspace data.
@@ -27,7 +27,7 @@ screen.upstreamIssues=async q=>{requests.push(q);return q.workspace?metadata:{is
 const view={controller:new AbortController()};screen.issuesScreen(view);const pending=view.read();
 assert.equal(requests.length,2,'lease rows must start before workspace metadata resolves');
 assert.equal(requests.filter(q=>q.workspace).length,1,'one workspace aggregate per refresh');
-assert.equal(requests[1].working,'true');assert.equal(requests[1].work_status,null);
+assert.equal(requests[1].view,'working');assert.equal(requests[1].work_status,null);
 assert(requests.every(q=>!Object.hasOwn(q,'hideIdle')&&!Object.hasOwn(q,'returnView')),'UI-only filters must not reach the API');
 finishMetadata({issues:[],total:0,offset:0,counts:{open:7,working:2},workspace:{milestones:[{id:7,title:'Idle retained',state:'open',counts:{}}]},agents:{count:3,by_vendor:{claude:3}}});
 await pending;

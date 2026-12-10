@@ -6,7 +6,7 @@ const root=new URL('../../',import.meta.url),box={};vm.createContext(box);
 const source=await readFile(new URL('internal/api/ui/status-glossary.js',root),'utf8');
 vm.runInContext(source+';globalThis.glossary=statusGlossary;globalThis.plain=plainStatuses;',box);
 test('every renderable server status has a shared explanation or explicit plain entry',async()=>{
- const statuses=new Set(['landed','released','held for a fix','online','offline','requested','delivered','stale','can close','stuck','assisted','fixed','withheld detail','expired']);
+ const statuses=new Set(['landed','released','held for a fix','online','offline','requested','delivered','stale','working','blocked','merged','idle','assisted','fixed','withheld detail','expired']);
  for(const path of ['internal/stepmodel/enums.go','internal/model/enums.go','internal/model/issue.go']){
   const text=await readFile(new URL(path,root),'utf8');
   for(const match of text.matchAll(/\b(?:RunStatus|StepStatus|IssueState|IssueWorkStatus|PublicationStatus|PromotionStatus)\s*=\s*"([^"]+)"/g))statuses.add(match[1]);

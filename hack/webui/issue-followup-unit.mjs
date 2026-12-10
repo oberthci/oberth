@@ -13,15 +13,16 @@ test('detail paints before milestone context, skips it without a milestone and s
   const view={controller:new AbortController()};box.issueScreen(view,1);const pending=view.read();await new Promise(setImmediate);
   assert.match(JSON.stringify(box.main),/Ready issue/,'issue must paint before aggregate settles');
   assert.equal(calls,milestone?1:0,'only linked issues load milestone context');if(finish)finish();await pending;
+  const stray=n=>n&&typeof n==='object'&&(n.children||[]).some(child=>child===null||stray(child));assert.equal(stray(box.main),false,'Description must not append a null placeholder');
   assert.match(JSON.stringify(box.main),/Ready issue/);if(milestone&&!fails)assert.match(JSON.stringify(box.main),/Plan/);
  }
 });
 test('workspace lease counts select moving independently of stale and active counts',async()=>{
- const box=await context();assert.equal(box.issueViewCount({working:60,active:400,stale_active:340},'moving'),60);
+ const box=await context();assert.equal(box.issueViewCount({views:{working:60},working:60,active:400,stale_active:340},'moving'),60);
 });
 test('moving rows use one server selection for arbitrary stale stretches and cursors',async()=>{
  const box=await context(),calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[{id:1,stale:false}],total:1,offset:50};};
- for(const choice of [{},{before:10},{after:1}]){calls.length=0;const page=await box.readIssueView(choice,'moving');assert.equal(calls.length,1);assert.equal(calls[0].working,'true');assert.equal(calls[0].work_status,null);assert.equal(calls[0].stale,null);assert.equal(page.total,1);assert.equal(page.offset,50);}
+ for(const choice of [{},{before:10},{after:1}]){calls.length=0;const page=await box.readIssueView(choice,'moving');assert.equal(calls.length,1);assert.equal(calls[0].view,'working');assert.equal(calls[0].work_status,null);assert.equal(calls[0].stale,null);assert.equal(page.total,1);assert.equal(page.offset,50);}
 });
 test('repository jump opens runs on every page and search return view follows explicit navigation',async()=>{
  const box=await context();box.visibleRepo=()=>true;vm.runInContext('jumpRepos=[{repo:"origin/team/api"}]',box);
@@ -32,7 +33,7 @@ test('repository jump opens runs on every page and search return view follows ex
 test('group issue and agent counts consistently describe this page; presence is singular',async()=>{
  const box=await context();box.issueViewRow=()=>node('row');
  const group=box.groupIssues({issues:[{id:1,milestone:7,lock:{owner:'one'}}],total:400,milestones:[{id:7,title:'Plan',state:'open',counts:{active:400}}]},0,{milestone:'7',view:'moving'})[0];
- const text=JSON.stringify(group);assert.match(text,/1 in progress/);assert.match(text,/on this page/);assert.doesNotMatch(text,/400 in progress/);
+ const text=JSON.stringify(group);assert.match(text,/1 working/);assert.match(text,/on this page/);assert.doesNotMatch(text,/400 working/);
  assert.match(JSON.stringify(box.milestoneAgents({online:1,vendors:{other:1}})),/1 agent online/);assert.doesNotMatch(JSON.stringify(box.milestoneAgents({online:1,vendors:{}})),/1 agents/);
 });
 test('unused upstream helper functions have no surviving definitions',async()=>{

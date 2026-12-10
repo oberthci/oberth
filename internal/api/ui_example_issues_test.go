@@ -37,6 +37,7 @@ func exampleIssues() []model.Issue {
 		out = append(out, v)
 	}
 	out[69].WorkStatus, out[69].UpdatedAt = model.IssueActive, now.Add(-3*time.Hour)
+	out[69].LastWorker = &model.IssueLock{Agent: "previous-worker", Owner: "previous-worker", EndedAt: new(now.Add(-3 * time.Hour)), ExpiresAt: now.Add(-3 * time.Hour)}
 	out[67].WorkStatus, out[67].UpdatedAt = model.IssueTodo, now.Add(-26*time.Hour)
 	out[70].WorkStatus, out[70].Lock = model.IssueActive, &model.IssueLock{Owner: "agent-b", Agent: "agent-b", Vendor: "chatgpt", Host: "builder", Account: "dev*@ex*.com", AcquiredAt: now.Add(-2 * time.Minute), ExpiresAt: now.Add(3 * time.Minute)}
 	out[64].Title = "Retry the forge push after a refused ref when the remote rejects the pack because a protected branch rule changed between the fetch and the push"
@@ -71,7 +72,10 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 }
 
 func exampleIssueSelected(v model.Issue, q apicontract.IssueListArgs) bool {
-	return (q.State == "all" || (q.State == "closed") == (v.State == model.IssueClosed)) && (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) && (!q.Working || v.Lock != nil && v.Lock.Live(browserNow()))
+	if !(model.IssueFilter{View: q.View}).MatchesView(v.WorkspaceView(browserNow())) {
+		return false
+	}
+	return (q.State == "all" || (q.State == "closed") == (v.State == model.IssueClosed)) && exampleIssueWorkSelected(v, q)
 }
 
 // examplePage cuts the newest-first selection at the request's cursor.
@@ -102,6 +106,18 @@ func examplePage(page *apicontract.IssuePage, selected []model.Issue, q apicontr
 }
 
 func exampleCount(c *model.IssueCounts, v model.Issue) {
+	if c.Views == nil {
+		c.Views = map[string]int{}
+	}
+	lock := v.Lock
+	if lock == nil {
+		lock = v.LastWorker
+	}
+	status := string(v.WorkStatus)
+	if v.Delivery == "landed" || v.Delivery == "released" {
+		status = v.Delivery
+	}
+	c.Views[model.IssueView(v.State, status, lock, browserNow())]++
 	if v.State == model.IssueClosed {
 		c.Closed++
 		return
@@ -141,4 +157,8 @@ func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 			return page, err
 		}, nil
 	}
+}
+
+func exampleIssueWorkSelected(v model.Issue, q apicontract.IssueListArgs) bool {
+	return (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) && (!q.Working || v.Lock != nil && v.Lock.Live(browserNow()))
 }

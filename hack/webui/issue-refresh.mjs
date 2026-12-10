@@ -34,12 +34,12 @@ export async function issueRefresh(client) {
   await client.evaluate('screen.reading');
  });
  try {
-  for(const view of ['moving','stuck','close','waiting','todo','all','closed'])for(const scope of ['', '&milestone=7'])for(let refresh=0;refresh<2;refresh++) {
+  for(const view of ['moving','stuck','close','waiting','review','all','closed'])for(const scope of ['', '&milestone=7'])for(let refresh=0;refresh<2;refresh++) {
    const start=performance.now();await load('/issues?view='+view+scope,'.lens-tabs [aria-current="page"]');await client.evaluate('screen.reading');
    results.push({view,scope,refresh,wallMs:Math.round(performance.now()-start),...await client.evaluate(`({requests:issueReads.length,workspace:issueReads.filter(r=>r.q.workspace==='true').length,rounds:issueRound,simulatedMs:issueRound*250,reads:issueReads})`)});
   }
   await writeFile(client.artifacts+'/issue-refresh-budget.json',JSON.stringify(results,null,2)+'\n');
-  const expected={moving:2,stuck:2,close:3,waiting:3,todo:2,all:1,closed:1};
+  const expected={moving:2,stuck:2,close:2,waiting:2,review:2,all:1,closed:1};
   for(const result of results){
    check(result.workspace===1,'refresh workspace aggregate budget '+JSON.stringify(result));
    check(result.rounds<=1,'refresh sequential round-trip budget '+JSON.stringify(result));

@@ -20,8 +20,8 @@ func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
 	seedWorkspacePromotion(t, p, "landed", false)
 	seedWorkspacePromotion(t, p, "released", true)
 	page := workspaceRead(t, p, apicontract.IssueListArgs{Milestone: root.ID, Limit: 1})
-	want := model.IssueCounts{Open: 204, Closed: 1, Todo: 68, Landed: 68, Released: 68}
-	if !reflect.DeepEqual(page.Counts, want) || page.Total != 204 || page.Finished.Count != 136 || page.Finished.OldestAt == nil {
+	want := model.IssueCounts{Open: 136, Closed: 69, Todo: 68, Landed: 68}
+	if !reflect.DeepEqual(page.Counts, want) || page.Total != 136 || page.Finished.Count != 68 || page.Finished.OldestAt == nil {
 		t.Fatal(page)
 	}
 	for _, m := range page.Workspace.Milestones {

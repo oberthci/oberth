@@ -2,15 +2,18 @@
 // One meaning for every pill; execution verdicts that already explain themselves stay plain.
 const plainStatuses = ["running", "passed", "failed", "queued", "open", "closed", "online", "offline"];
 const statusGlossary = {
- landed: "Merged to main, not yet in a release.",
+ landed: "On main, waiting for the next release.",
  released: "Shipped in a published release.",
  review: "Work is ready for someone to review.",
- waiting: "Work is waiting for input or another change.",
+ waiting: "Blocked on the reason shown in the issue row.",
  stale: "This issue has not changed within its freshness window.",
- active: "Someone has started work on this issue.",
+ active: "Work has started; the Working view requires a live claim.",
  todo: "Work has not started yet.",
- "can close": "Delivery is recorded; the issue can be closed explicitly.",
- stuck: "Stale issues also appear under their work status.",
+ working: "Has a live claim; the row shows its holder.",
+ backlog: "No live claim, review, block, merge or idle claim.",
+ blocked: "Blocked on the reason shown in the issue row.",
+ merged: "On main, waiting for the next release.",
+ idle: "A real claim ended over 2h ago; no live claim, review, block or merge.",
  held: "Execution is paused so an agent can inspect and fix a failure.",
  "held for a fix": "Execution is paused so an agent can inspect and fix a failure.",
  assisted: "An agent helped this run; its pass is not unassisted evidence.",

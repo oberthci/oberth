@@ -910,6 +910,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "view",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "exclude_stale",
         "Sensitive": false,
         "Position": 0
@@ -1088,6 +1093,16 @@
     "Command": "issue update",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "waiting_reason",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "waiting_detail",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "agent",
         "Sensitive": false,

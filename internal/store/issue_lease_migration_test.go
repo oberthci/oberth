@@ -74,7 +74,7 @@ func checkMigratedLegacyLease(t *testing.T, db *sql.DB, lock model.IssueLock) {
 	if migrated.Agent != "legacy" || migrated.ExpiresAt != lock.ExpiresAt {
 		t.Fatal("side-table mapping or expiry changed", migrated)
 	}
-	if !released || migrated.EndedAt == nil || !migrated.EndedAt.Equal(lock.ExpiresAt) {
+	if !migrated.Migrated || !released || migrated.EndedAt == nil || !migrated.EndedAt.Equal(lock.ExpiresAt) {
 		t.Fatal("legacy lock was not migrated as history ended at its expiry", released, migrated.EndedAt)
 	}
 }

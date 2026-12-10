@@ -67,6 +67,7 @@ func copyIssueLeases(ctx context.Context, tx *sql.Tx, after int64) (int64, int, 
 		if lock.Agent == "" {
 			lock.Agent = lock.Owner
 		}
+		lock.Migrated = true
 		// A schema-18 lock is history and never joins a lease session.
 		if lock.EndedAt == nil {
 			end := lock.ExpiresAt

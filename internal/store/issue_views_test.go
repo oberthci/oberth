@@ -1,0 +1,219 @@
+package store
+
+import (
+	"database/sql"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+func TestIssueWorkspaceViewsPartitionAndScan(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock().UTC()
+	want := map[string]int{}
+	for _, status := range []string{"todo", "active", "review", "waiting", "landed", "released"} {
+		for _, claim := range []string{"live", "ended", "expired", "recent", "never"} {
+			for _, migrated := range []bool{false, true} {
+				view := seedViewFixture(t, s, viewClaimFixture{status: status, claim: claim, migrated: migrated}, now)
+				want[view]++
+			}
+		}
+	}
+	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
+	total := 0
+	for _, view := range []string{"working", "review", "blocked", "idle", "merged", "backlog"} {
+		f := model.IssueFilter{View: view, State: "open", Limit: 200, Workspace: true}
+		page, err := s.ScopedIssues(t.Context(), scope, f)
+		requireOK(t, err)
+		if page.Total != want[view] || len(page.Issues) != want[view] {
+			t.Fatalf("%s total=%d want %d", view, page.Total, want[view])
+		}
+		if fmt.Sprint(page.Counts.Views) != fmt.Sprint(want) {
+			t.Fatalf("views=%v want %v", page.Counts.Views, want)
+		}
+		if fmt.Sprint(page.Workspace.Counts.Views) != fmt.Sprint(want) {
+			t.Fatalf("workspace=%v want %v", page.Workspace.Counts.Views, want)
+		}
+
+		compareViewTotals(t, s, upstreamIssueScope(scope), f)
+		compareViewTotals(t, s, upstreamIssueScope(stateport.IssueScope{Upstreams: []string{}}), f)
+		total += page.Total
+	}
+	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "all", State: "open", Limit: 200})
+	requireOK(t, err)
+	if total != page.Counts.Open {
+		t.Fatalf("partition=%d all=%d", total, page.Counts.Open)
+	}
+}
+
+type viewClaimFixture struct {
+	status, claim string
+	migrated      bool
+}
+
+func seedViewFixture(t *testing.T, s *Store, f viewClaimFixture, now time.Time) string {
+	t.Helper()
+	issue, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: fmt.Sprint(f), Upstream: "origin"})
+	requireOK(t, err)
+	issue.WorkStatus = model.IssueWorkStatus(f.status)
+	lock := viewFixtureLock(f, now)
+	if lock != nil {
+		_, err = s.writer.ExecContext(t.Context(), `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?)`, issue.ID, encode(lock), lock.EndedAt != nil, !f.migrated && lock.EndedAt == nil)
+		requireOK(t, err)
+	}
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET value=? WHERE id=?`, encode(issue.Content()), issue.ID)
+	requireOK(t, err)
+	return model.IssueView(issue.State, f.status, lock, now)
+}
+
+func viewFixtureLock(f viewClaimFixture, now time.Time) *model.IssueLock {
+	if f.claim == "never" {
+		return nil
+	}
+	end := now.Add(-3 * time.Hour)
+	lock := &model.IssueLock{Agent: "worker", Owner: "operator", ExpiresAt: now.Add(time.Hour), Migrated: f.migrated}
+	switch f.claim {
+	case "ended":
+		lock.EndedAt = &end
+	case "expired":
+		lock.ExpiresAt = end
+	case "recent":
+		at := now.Add(-time.Hour)
+		lock.EndedAt = &at
+	}
+	if f.migrated {
+		lock.EndedAt = &end
+	}
+	return lock
+}
+
+func compareViewTotals(t *testing.T, s *Store, scope issueScope, f model.IssueFilter) {
+	t.Helper()
+	tx, err := s.readers.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	defer func() { _ = tx.Rollback() }()
+	l := issueList{tx: tx, filter: f, in: scope.in, now: s.options.Clock()}
+	l.set, l.args = issueSet(scope.sql, scope.args, f, l.now)
+	facts, cut, ok := s.snapshotFacts(t.Context(), tx, l.args[:2])
+	if !ok {
+		t.Fatal("facts")
+	}
+	l.work, err = issueWork(t.Context(), tx, scope, l.now)
+	requireOK(t, err)
+	requireOK(t, l.readViews(t.Context(), scope, facts))
+	l.set, l.args = l.workSet(l.set, l.args, l.now)
+	cached, scan := stateport.IssuePage{}, stateport.IssuePage{}
+	if !l.cachedTotals(&cached, facts, cut, l.now) {
+		t.Fatal("cache declined")
+	}
+	requireOK(t, l.totals(t.Context(), &scan))
+	if fmt.Sprint(cached.Counts) != fmt.Sprint(scan.Counts) || cached.Total != scan.Total {
+		t.Fatalf("cached=%+v/%d scan=%+v/%d", cached.Counts, cached.Total, scan.Counts, scan.Total)
+	}
+}
+
+func TestIssueReleaseClosesAtomically(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock()
+	s.options.Clock = func() time.Time { return now }
+	repo := atomicRepository(t, s)
+	a := stateport.Action{Actor: "operator"}
+	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "ship", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
+	requireOK(t, err)
+	now = now.Add(time.Second)
+	run := deliveryRun(t, s, issueDeliveryRun{"release-close", "sha", stepmodel.RunPassed})
+	deliverIssueRun(t, s, run)
+	closed, err := s.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if closed.State != model.IssueClosed || closed.ClosedAt == nil || closed.Revision != issue.Revision+1 {
+		t.Fatalf("released issue remained open: %+v", closed)
+	}
+	rows, err := s.IssueActivity(t.Context(), stateport.IssueActivityQuery{All: true, Scope: stateport.IssueScope{Upstreams: []string{"origin"}}, IssueBranch: stateport.IssueBranch{IssueID: issue.ID}})
+	requireOK(t, err)
+	found := false
+	for _, row := range rows {
+		found = found || row.Status == "released" && row.Summary == "Released; issue closed"
+	}
+	if !found {
+		t.Fatal("no durable closure activity", rows)
+	}
+}
+
+func TestIssueReleaseRollbackAndStartup(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock()
+	s.options.Clock = func() time.Time { return now }
+	repo := atomicRepository(t, s)
+	a := stateport.Action{Actor: "operator"}
+	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "atomic ship", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
+	requireOK(t, err)
+	now = now.Add(time.Second)
+	run := deliveryRun(t, s, issueDeliveryRun{"atomic-release", "sha", stepmodel.RunPassed})
+	p := model.Promotion{ID: "p-atomic", Repo: run.Repo, SourceRunID: run.ID, SourceRef: run.Ref, SourceSHA: *run.CommitSHA, TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed}
+	seedIssuePromotion(t, s, p)
+	seedIssuePublication(t, s, model.Publication{ID: "land-atomic", Repo: run.Repo, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered})
+	_, err = s.writer.ExecContext(t.Context(), `CREATE TRIGGER refuse_issue_release BEFORE INSERT ON events WHEN json_extract(NEW.value,'$.summary')='Released; issue closed' BEGIN SELECT RAISE(ABORT,'injected activity failure'); END`)
+	requireOK(t, err)
+	release := model.Publication{ID: "release-atomic", Repo: run.Repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{Tag: "v1", CommitSHA: p.ResultSHA}}
+	head := independentHead(t, s.readers)
+	err = s.change(t.Context(), mutation{"publisher", "publication.settle", "publication", release.ID, nil}, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `INSERT INTO publications(id,repo_id,status,value) VALUES(?,?,?,?)`, release.ID, repo.ID, release.Status, encode(release))
+		return err
+	})
+	if err == nil {
+		t.Fatal("release committed without activity")
+	}
+	got, err := s.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if got.State != model.IssueOpen || got.Revision != issue.Revision || independentHead(t, s.readers) != head {
+		t.Fatal("release rollback changed issue or audit", got)
+	}
+	_, err = s.writer.ExecContext(t.Context(), `DROP TRIGGER refuse_issue_release`)
+	requireOK(t, err)
+	seedIssuePublication(t, s, release)
+	// Model an existing installation with recorded release evidence and an open issue.
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET state='open',value=json_set(value,'$.state','open','$.closed_at',NULL) WHERE id=?`, issue.ID)
+	requireOK(t, err)
+	fresh, err := Open(t.Context(), s.path, s.options)
+	requireOK(t, err)
+	defer func() { requireOK(t, fresh.Close()) }()
+	got, err = fresh.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if got.State != model.IssueClosed {
+		t.Fatal("existing released issue stayed open", got)
+	}
+	before := independentHead(t, fresh.readers)
+	requireOK(t, fresh.reconcileReleasedIssues(t.Context()))
+	if independentHead(t, fresh.readers) != before {
+		t.Fatal("reconciliation writes after issues are closed")
+	}
+}
+
+func TestIssueReleaseReceiptBeforePromotionCloses(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock()
+	s.options.Clock = func() time.Time { return now }
+	repo := atomicRepository(t, s)
+	issue, err := s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "late evidence", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
+	requireOK(t, err)
+	now = now.Add(time.Second)
+	run := deliveryRun(t, s, issueDeliveryRun{"late-release", "sha", stepmodel.RunPassed})
+	p := model.Promotion{ID: "p-late", Repo: run.Repo, SourceRunID: run.ID, SourceRef: run.Ref, SourceSHA: *run.CommitSHA, TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed}
+	seedIssuePublication(t, s, model.Publication{ID: "release-late", Repo: run.Repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{Tag: "v1", CommitSHA: p.ResultSHA}})
+	seedIssuePublication(t, s, model.Publication{ID: "land-late", Repo: run.Repo, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered})
+	before, err := s.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if before.State != model.IssueOpen {
+		t.Fatal("unproven release closed issue")
+	}
+	seedIssuePromotion(t, s, p)
+	after, err := s.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if after.State != model.IssueClosed {
+		t.Fatal("late promotion did not close released issue")
+	}
+}

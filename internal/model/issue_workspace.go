@@ -82,6 +82,12 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err != nil {
 		return issue, err
 	}
+	if v.WaitingReason != nil {
+		issue.WaitingReason = *v.WaitingReason
+	}
+	if v.WaitingDetail != nil {
+		issue.WaitingDetail = *v.WaitingDetail
+	}
 	if v.Labels != nil {
 		issue.Labels = v.Labels
 	}
@@ -96,6 +102,12 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 			return issue, workspaceInvalid("due requires a milestone", "Set due only on milestones.")
 		}
 		issue.Due = *v.Due
+	}
+	if issue.WorkStatus == IssueWaiting {
+		reason := issue.WaitingReason
+		if err := (IssuePatch{WaitingReason: &reason}).validateWaiting(); err != nil {
+			return issue, err
+		}
 	}
 	return issue.NormalizeWorkspace()
 }

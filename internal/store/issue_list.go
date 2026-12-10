@@ -63,6 +63,7 @@ func upstreamIssueScope(scope stateport.IssueScope) issueScope {
 // issueList is one list read: the issue set (scope, repository, kind and
 // query) inside a read-only transaction, and the filter that pages it.
 type issueList struct {
+	views    map[int64]string
 	work     map[int64]model.IssueLock
 	delivery map[int64]string
 	tx       *sql.Tx
@@ -104,7 +105,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		problem.Detail = "Next: issue_list with the same filters when evidence is available; omit work_status to read issues meanwhile."
 		return page, problem
 	}
-	list.work, err = issueWork(ctx, tx, scope, now)
+	err = list.observeWorkspace(ctx, scope, facts)
 	if err != nil {
 		return page, err
 	}
@@ -168,6 +169,10 @@ func staleCutoff(now time.Time, window time.Duration) any {
 // selection is the filter's state, work status and stale choice over the set.
 func (l issueList) selection() (string, []any) {
 	where, args := "1", []any{}
+	if l.filter.View != "" && l.filter.View != "all" {
+		where += ` AND issue_view=?`
+		args = append(args, l.filter.View)
+	}
 	if l.filter.State != "" && l.filter.State != "all" {
 		where += ` AND state=?`
 		args = append(args, l.filter.State)
@@ -224,6 +229,7 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 		if lock, ok := l.work[v.ID]; ok && v.Lock != nil {
 			v.Lock = &lock
 		}
+		v.View = l.views[v.ID]
 		v.Stale = stale
 		v.Delivery = l.delivery[v.ID]
 		out = append(out, v)
@@ -242,16 +248,33 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 // without bodies, so each issue's record is decoded once.
 func (l issueList) totals(ctx context.Context, page *stateport.IssuePage) error {
 	where, args := l.selection()
-	query := `WITH listed AS MATERIALIZED (SELECT id, state, work_status, stale, working FROM (` + l.set + `))` +
+	viewColumn := "'' issue_view"
+	if l.views != nil {
+		viewColumn = "issue_view"
+	}
+	query := `WITH listed AS MATERIALIZED (SELECT id, state, work_status, stale, working, ` + viewColumn + ` FROM (` + l.set + `))` +
 		` SELECT count(*) FILTER (WHERE state='open'), count(*) FILTER (WHERE state='closed'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='todo'), count(*) FILTER (WHERE state='open' AND work_status='active'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='waiting'), count(*) FILTER (WHERE state='open' AND work_status='review'),` +
 		` count(*) FILTER (WHERE state='open' AND work_status='landed'), count(*) FILTER (WHERE state='open' AND work_status='released'),` +
-		` count(*) FILTER (WHERE working), count(*) FILTER (WHERE stale), count(*) FILTER (WHERE stale AND work_status='active'), count(*) FILTER (WHERE ` + where + `), count(*) FILTER (WHERE ` + where + ` AND id>?)` +
-		` FROM listed`
+		` count(*) FILTER (WHERE working), count(*) FILTER (WHERE stale), count(*) FILTER (WHERE stale AND work_status='active'), count(*) FILTER (WHERE ` + where + `), count(*) FILTER (WHERE ` + where + ` AND id>?)`
 	c := &page.Counts
-	err := l.tx.QueryRowContext(ctx, query, slices.Concat(l.args, args, args, []any{newerThan(page.Issues, l.filter)})...).
-		Scan(&c.Open, &c.Closed, &c.Todo, &c.Active, &c.Waiting, &c.Review, &c.Landed, &c.Released, &c.Working, &c.Stale, &c.StaleActive, &page.Total, &page.Offset)
+	dest := []any{&c.Open, &c.Closed, &c.Todo, &c.Active, &c.Waiting, &c.Review, &c.Landed, &c.Released, &c.Working, &c.Stale, &c.StaleActive, &page.Total, &page.Offset}
+	views := []string{"working", "review", "blocked", "idle", "merged", "backlog", "closed"}
+	values := make([]int, len(views))
+	if l.views != nil {
+		for i, view := range views {
+			query += `, count(*) FILTER (WHERE issue_view='` + view + `')`
+			dest = append(dest, &values[i])
+		}
+	}
+	err := l.tx.QueryRowContext(ctx, query+` FROM listed`, slices.Concat(l.args, args, args, []any{newerThan(page.Issues, l.filter)})...).Scan(dest...)
+	if l.views != nil {
+		for i, view := range views {
+			c.CountView(view, values[i])
+		}
+	}
+
 	return databaseError(err)
 }
 
@@ -269,16 +292,13 @@ func newerThan(rows []model.Issue, f model.IssueFilter) int64 {
 }
 
 func validateIssueFilter(filter model.IssueFilter) error {
+	if !validIssueFilterStatuses(filter) {
+		return refuse(invalid, nil)
+	}
 	if filter.Limit < 1 || filter.Limit > 200 || !validIssuePaging(filter) {
 		return refuse(invalid, nil)
 	}
-	if filter.WorkStatus != "" && !filter.WorkStatus.ValidFilter() {
-		return refuse(invalid, nil)
-	}
 	if filter.Kind != "" && !filter.Kind.Valid() {
-		return refuse(invalid, nil)
-	}
-	if filter.State != "" && filter.State != "all" && !model.IssueState(filter.State).Valid() {
 		return refuse(invalid, nil)
 	}
 	if filter.Label != "" {
@@ -351,4 +371,8 @@ func liveLeaseAgents(work map[int64]model.IssueLock, now time.Time) map[string]s
 		}
 	}
 	return out
+}
+
+func validIssueFilterStatuses(f model.IssueFilter) bool {
+	return model.ValidIssueView(f.View) && (f.WorkStatus == "" || f.WorkStatus.ValidFilter()) && (f.State == "" || f.State == "all" || model.IssueState(f.State).Valid())
 }

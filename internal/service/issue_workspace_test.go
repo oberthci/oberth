@@ -119,3 +119,48 @@ func TestIssueListPagesBothWaysWithPosition(t *testing.T) {
 	_, err := p.f.s.PrepareIssueList(t.Context(), workerCaller(), apicontract.IssueListArgs{Before: ids[1], After: ids[3]})
 	requireCode(t, err, publicerr.InvalidInput)
 }
+
+func TestIssueBlockedReasonAndView(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) { checkBlockedIssue(t, real) })
+	}
+}
+
+func checkBlockedIssue(t *testing.T, real bool) {
+	t.Helper()
+	p := people(t)
+	if !real {
+		p.f.c.People.Issues = p.f.store.native
+	}
+	p.f.restart(t)
+	issue := createTask(t, p, "origin", "blocked work")
+	rejectBlockedReasons(t, p, issue.ID)
+	call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: issue.ID, WorkStatus: new("waiting"), WaitingReason: new("Needs owner input"), WaitingDetail: new("Longer detail belongs on the issue, separately from its row.")})
+	result, err := execute(t.Context(), call, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Issue.WaitingReason != "Needs owner input" || result.Issue.WaitingDetail == "" {
+		t.Fatal(result)
+	}
+	page, ids := listIssueIDs(t, p, apicontract.IssueListArgs{View: "blocked"})
+	if len(ids) != 1 || ids[0] != issue.ID || page.Counts.Views["blocked"] != 1 {
+		t.Fatal(page)
+	}
+	for _, view := range []string{"idle", "review", "working", "merged"} {
+		_, ids = listIssueIDs(t, p, apicontract.IssueListArgs{View: view})
+		if len(ids) != 0 {
+			t.Fatal(view, ids)
+		}
+	}
+}
+
+func rejectBlockedReasons(t *testing.T, p *peopleFixture, id int64) {
+	t.Helper()
+	for _, reason := range []*string{nil, new(""), new("   "), new("line\nbreak"), new("01234567890123456789012345678901234567890")} {
+		call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: id, WorkStatus: new("waiting"), WaitingReason: reason})
+		if _, err = execute(t.Context(), call, err); err == nil {
+			t.Fatal("blocked transition accepted missing or invalid reason")
+		}
+	}
+}

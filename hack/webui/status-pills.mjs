@@ -96,7 +96,7 @@ async function statusExplanations(client) {
  const point=await client.evaluate(`(()=>{const r=main.querySelector('.state.landed button').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
  await client.cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
  const hover=await client.evaluate(`(()=>{const tip=document.getElementById(${JSON.stringify(key)}),button=main.querySelector('.state.landed button'),r=button.getBoundingClientRect();return {open:tip.matches(':popover-open'),text:tip.textContent,hover:button.matches(':hover'),button:{x:r.x,y:r.y,width:r.width,height:r.height},height:innerHeight,scrollY,hit:document.elementFromPoint(${point.x},${point.y})?.className};})()`);
- check(hover.open&&hover.text==='Merged to main, not yet in a release.','status explanation missing on hover '+JSON.stringify(hover));
+ check(hover.open&&hover.text==='On main, waiting for the next release.','status explanation missing on hover '+JSON.stringify(hover));
  await client.cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
  await client.evaluate(`main.querySelector('.state.landed button').focus()`);
  check(await client.evaluate(`document.getElementById(${JSON.stringify(key)}).matches(':popover-open')`),'status explanation missing on keyboard focus');

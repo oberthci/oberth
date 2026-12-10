@@ -70,3 +70,17 @@ func TestIssueLabelsRejectIncrementalFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestIssueBlockedReasonFlags(t *testing.T) {
+	b := fake.Bindings()
+	update := &fake.Handler[apicontract.IssueUpdateArgs, apicontract.IssueResult]{}
+	b.IssueUpdate.Handler = update
+	app, _, diagnostic := fixture(t, b)
+	if code := app.run(t.Context(), []string{"issue", "update", "8", "--work-status", "waiting", "--waiting-reason", "Needs owner input", "--waiting-detail", "Longer detail"}); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	inputs, _, _ := update.Observed()
+	if len(inputs) != 1 || inputs[0].WaitingReason == nil || *inputs[0].WaitingReason != "Needs owner input" || inputs[0].WaitingDetail == nil || *inputs[0].WaitingDetail != "Longer detail" {
+		t.Fatal(inputs)
+	}
+}

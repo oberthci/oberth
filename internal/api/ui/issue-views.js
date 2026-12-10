@@ -1,25 +1,24 @@
 "use strict";
 // Views compose today's disjoint status streams, in the API's issue-ID order.
 const issueViewDefinitions = {
- all: {title: "All", counts: ["open"]},
- moving: {title: "In progress", statuses: ["active"], counts: ["working"], working: "true"},
- stuck: {title: "Stuck", counts: ["stale"], stale: "true"},
- close: {title: "Can close", statuses: ["landed", "released"]},
- waiting: {title: "Waiting", statuses: ["waiting", "review"]},
- todo: {title: "Not started", statuses: ["todo"]},
- closed: {title: "Closed", counts: ["closed"], state: "closed"}
+ all: {title: "All", selector: "all"},
+ moving: {title: "Working", selector: "working", statuses: ["active"]},
+ review: {title: "Review", selector: "review", statuses: ["review"]},
+ waiting: {title: "Blocked", selector: "blocked", statuses: ["waiting"]},
+ stuck: {title: "Idle", selector: "idle"},
+ close: {title: "Merged", selector: "merged", statuses: ["landed"]},
+ closed: {title: "Closed", selector: "closed", state: "closed"}
 };
 const issueViews = Object.entries(issueViewDefinitions).map(([key, spec]) => [key, spec.title]);
 function legacyIssueView(choice) {
  return choice.state === "closed" ? "closed" : choice.stale === "true" ? "stuck" : issueViews.find(([key]) => issueViewDefinitions[key].statuses?.includes(choice.work_status))?.[0];
 }
-function issueViewState(view, choice = {}) {
- return view === "all" && choice.milestone ? "all" : issueViewDefinitions[view].state || "open";
-}
-function issueViewCount(counts = {}, view, choice = {}) {
- const spec = issueViewDefinitions[view], keys = issueViewState(view, choice) === "all" ? ["open", "closed"] : spec.counts || spec.statuses;
- const count = keys.some(key => counts[key] === null) ? null : keys.reduce((n, key) => n + (counts[key] || 0), 0);
- return count;
+function issueViewState(view) { return issueViewDefinitions[view].state || "open"; }
+function issueViewCount(counts = {}, view) {
+ const spec = issueViewDefinitions[view];
+ if (view === "all" || view === "closed") return counts[view === "all" ? "open" : "closed"] || 0;
+ if (view === "close" && counts.landed === null) return null;
+ return counts.views?.[spec.selector] || 0;
 }
 const issueViewTitle = view => issueViewDefinitions[view].title;
 function issueViewURL(choice, patch = {}) {
@@ -51,28 +50,24 @@ function issuePageCursors(page) {
   next_before: page.issues.length && page.offset + page.issues.length < page.total ? page.issues.at(-1).id : 0};
 }
 async function readIssueView(choice, view, signal) {
- const spec = issueViewDefinitions[view], statuses = spec.working ? null : spec.statuses;
- const base = {...choice, view: null, state: issueViewState(view, choice), work_status: null, stale: spec.stale || null, working: spec.working || null, limit: 50};
- if (statuses?.length > 1) {
-  const pages = await Promise.all(statuses.map(work_status => readIssuePage({...base, work_status}, signal)));
-  const rows = pages.flatMap(page => page.issues).sort((a, b) => b.id - a.id), issues = choice.after ? rows.slice(-50) : rows.slice(0, 50);
-  const offset = choice.after ? pages.reduce((n, page) => n + page.offset + page.issues.length, 0) - issues.length : pages.reduce((n, page) => n + page.offset, 0);
-  return issuePageCursors({...pages[0], issues, offset, total: pages.reduce((n, page) => n + page.total, 0)});
- }
- return readIssuePage({...base, work_status: statuses?.[0] || null}, signal);
+ const spec = issueViewDefinitions[view];
+ return readIssuePage({...choice, view: spec.selector, state: issueViewState(view), work_status: null, stale: null, working: null, limit: 50}, signal);
 }
 // #2216 work lease integration point: extend these view columns when linked runs exist.
 function issueViewRow(issue, back, now, view) {
+ if (view === "waiting") return h("a", {class:"row",href:"/issues/" + issue.id + back,"data-key":String(issue.id)},
+  h("span",{class:"issue-id"},"#"+issue.id), h("span",{class:"issue-title"},h("span",{class:"title",title:issue.title},issue.title)),
+  h("span",{class:"blocked-reason"},issue.waiting_reason || "no reason given"));
  if (!["moving", "stuck"].includes(view)) return issueRow(issue, back, now);
  const who = issueWorker(issue, now);
  return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
   h("span", {class: "issue-id"}, "#" + issue.id), h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title)),
   h("span", {class: "place", title: issue.repo || "-"}, issue.repo?.split("/").at(-1) || "-"),
-  view === "stuck" ? workChip(issue.status) : null, who,
+  view === "stuck" ? workChip("idle") : null, who,
   view === "stuck" ? h("span", {class: "quiet-age", title: "Updated " + fullTime(issue.updated_at)}, "quiet ", time(issue.updated_at, {}, now)) : null);
 }
 function issueViewColumns(view) {
- return {moving: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Agent", "holder"]],
+ return {waiting: [["#", "issue-id"], ["Issue", "issue-title"], ["Reason", "blocked-reason"]], moving: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Agent", "holder"]],
   stuck: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Holder", "holder"], ["Quiet", "quiet-age"]]}[view]
   || [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Agent", "agent"], ["Account", "account"], ["Updated", "touched"]];
 }
@@ -83,7 +78,7 @@ function viewTabs(definitions, current, url, label, disableEmpty = true) {
   const disabled = disableEmpty && count === 0;
   const tab = h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
    "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
-  if (key === "stuck") { const info = statusInfo("stuck"); if (info) tab.append(info); }
+  if (key === "stuck") { const info = statusInfo("idle"); if (info) tab.append(info); }
   return tab;
  }));
 }

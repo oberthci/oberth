@@ -51,6 +51,16 @@ type IssueFinished struct {
 }
 
 func (c *IssueCounts) Add(v IssueCounts) {
+	if v.Views != nil {
+		next := map[string]int{}
+		for k, n := range c.Views {
+			next[k] = n
+		}
+		for k, n := range v.Views {
+			next[k] += n
+		}
+		c.Views = next
+	}
 	for _, key := range v.LeaseAgents {
 		c.AddAgent(key)
 	}

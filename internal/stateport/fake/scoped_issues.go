@@ -27,7 +27,8 @@ func (f *Runs) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id i
 	if !ok || !issueInScope(v, scope) {
 		return model.Issue{}, runProblem(publicerr.NotFound)
 	}
-	return f.data.withIssueWork(ctx, v, scope, f.clock()), nil
+	v = f.data.withIssueWork(ctx, v, scope, f.clock())
+	return v, nil
 }
 
 func (f *Runs) IssueDelivery(ctx context.Context, scope stateport.IssueScope, ids []int64) (map[int64]string, error) {
@@ -51,6 +52,9 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 	defer f.mu.Unlock()
 	if err := f.before(ctx, "ScopedIssues", false); err != nil {
 		return stateport.IssuePage{}, err
+	}
+	if !model.ValidIssueView(q.View) {
+		return stateport.IssuePage{}, runProblem(publicerr.InvalidInput)
 	}
 	if q.Limit < 1 || q.Before < 0 || q.After < 0 || q.Before > 0 && q.After > 0 {
 		return stateport.IssuePage{}, runProblem(publicerr.InvalidInput)
@@ -80,6 +84,7 @@ func issuePage(set []model.Issue, q model.IssueFilter, now time.Time) stateport.
 	selected := []model.Issue{}
 	for _, v := range set {
 		v.Stale = q.Windows.Stale(v, now)
+		v.View = q.ViewFor(v, now)
 		countIssue(&page.Counts, v)
 		if v.State == model.IssueOpen && (v.Delivery == "landed" || v.Delivery == "released") {
 			page.Finished.Count++
@@ -131,6 +136,7 @@ func issueWorking(v model.Issue) bool {
 }
 
 func countIssue(c *model.IssueCounts, v model.Issue) {
+	c.CountView(v.View, 1)
 	if issueWorking(v) {
 		c.Working++
 		c.AddAgent(v.Lock.Session().Key())
@@ -172,6 +178,7 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 			continue
 		}
 		v.Stale = q.Windows.Stale(v, now)
+		v.View = q.ViewFor(v, now)
 		countIssue(&out.Counts, v)
 		if v.Milestone == nil {
 			countIssue(&out.Unassigned, v)

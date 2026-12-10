@@ -18,7 +18,7 @@ assert(worker.attrs.title.includes('abcdef012345')&&worker.attrs.title.includes(
 assert(box.issueWorker({last_worker:{agent:'previous',expires_at:new Date(now-120000).toISOString()}},now).textContent==='was previous, 2m');
 const prior=box.workspaceIssue({id:2,title:'Prior',state:'open',updated_at:new Date(now).toISOString(),last_worker:{agent:'previous',expires_at:new Date(now-120000).toISOString()}});
 assert.equal(box.issueRow(prior,'',now).children[4].textContent,'was previous, 2m');
-const side=element('aside'),picker=element('select'),page={milestones:[{id:7,title:'Live',state:'open',counts:{working:1,agents:1}},{id:8,title:'Idle',state:'open',counts:{working:0,agents:0}}],unassigned:{working:0,agents:0}};
+const side=element('aside'),picker=element('select'),page={milestones:[{id:7,title:'Live',state:'open',counts:{working:1,views:{working:1},agents:1}},{id:8,title:'Idle',state:'open',counts:{working:0,agents:0}}],unassigned:{working:0,agents:0}};
 box.paintMilestones(side,picker,page,{view:'moving'});
 assert(side.textContent.includes('1 · 1 agents')&&!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
 box.paintMilestones(side,picker,page,{view:'moving',hideIdle:'false'});

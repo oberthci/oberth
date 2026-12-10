@@ -11,8 +11,8 @@ export async function issueR2(client, only) {
  const key=key=>client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key});
  const shot=async name=>{const s=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/'+name+'.png',Buffer.from(s.data,'base64'));};
  if(!only||only==='prefix'){
-  await load('/issues?view=all');await type('pr');
-  check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='In progress')`),'F1: short word-prefix pr is missing');results.prefix=true;
+  await load('/issues?view=all');await type('wo');
+  check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='Working')`),'F1: short word-prefix pr is missing');results.prefix=true;
  }
  if(!only||only==='clear'){
   await load('/issues?view=all&query=flaky');
@@ -50,14 +50,14 @@ export async function issueR2(client, only) {
    results.layout=[];
    for(const width of (only==='width'?[1100]:[1440,1100,400]))for(const palette of ['dark','light']){
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await load('/issues?view=all');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-    const m=await client.evaluate(`(()=>{const css=n=>getComputedStyle(n),rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};const list=document.querySelector('.issues'),panel=document.querySelector('.list-panel'),title=document.querySelector('.issues .title'),nav=document.querySelector('header nav'),jump=document.querySelector('#header-jump');return {width:innerWidth,sidebar:document.querySelector('.milestones').checkVisibility(),fit:title.scrollWidth<=title.clientWidth,innerBorder:css(list).borderTopWidth,radius:css(list).borderRadius,shadow:css(list).boxShadow,fg:css(document.body).color,count:css(document.querySelector('.ltab.todo b')).color,msTitle:css(document.querySelector('.ms-title')).fontSize,msBackground:css(document.querySelector('.ms-title')).backgroundColor,panelBackground:css(panel).backgroundColor,bold:!!document.querySelector('.group-count b'),bar:css(document.querySelector('.done-bar')).borderRadius,keycap:css(document.querySelector('.jump kbd')).borderTopWidth,nav:rect(nav),jump:rect(jump),header:rect(document.querySelector('header')),navFit:[...nav.children].every(n=>n.scrollWidth<=n.clientWidth),overflow:document.documentElement.scrollWidth>innerWidth};})()`);
+    const m=await client.evaluate(`(()=>{const css=n=>getComputedStyle(n),rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};const list=document.querySelector('.issues'),panel=document.querySelector('.list-panel'),title=document.querySelector('.issues .title'),nav=document.querySelector('header nav'),jump=document.querySelector('#header-jump');return {width:innerWidth,sidebar:document.querySelector('.milestones').checkVisibility(),fit:title.scrollWidth<=title.clientWidth,innerBorder:css(list).borderTopWidth,radius:css(list).borderRadius,shadow:css(list).boxShadow,fg:css(document.body).color,count:css(document.querySelector('.ltab.all b')).color,msTitle:css(document.querySelector('.ms-title')).fontSize,msBackground:css(document.querySelector('.ms-title')).backgroundColor,panelBackground:css(panel).backgroundColor,bold:!!document.querySelector('.group-count b'),bar:css(document.querySelector('.done-bar')).borderRadius,keycap:css(document.querySelector('.jump kbd')).borderTopWidth,nav:rect(nav),jump:rect(jump),header:rect(document.querySelector('header')),navFit:[...nav.children].every(n=>n.scrollWidth<=n.clientWidth),overflow:document.documentElement.scrollWidth>innerWidth};})()`);
     check(m.fit,'F3: 40-character title cut '+JSON.stringify(m));check(m.sidebar===(width>=1100),'F3: sidebar breakpoint '+JSON.stringify(m));
     if(only!=='width'){
      check(m.innerBorder==='0px'&&m.radius==='0px'&&m.shadow==='none','P3 frame '+JSON.stringify(m));
      check(m.count===m.fg&&m.bold&&m.msTitle==='12px'&&m.msBackground!==m.panelBackground&&m.bar==='2px','P3 emphasis '+JSON.stringify(m));
      check(m.keycap==='1px','P3 slash keycap');check(!m.overflow&&m.navFit,'P3 header overflow or overlapping nav labels '+JSON.stringify(m));
      check(width===1440?m.nav.x===250:width===1100?m.header.height<=49:m.header.height<=101,'P3 header geometry '+JSON.stringify(m));
-     await type('pr');check(await client.evaluate(`document.querySelector('.jump-label mark')?.textContent.toLowerCase()==='pr'&&getComputedStyle(document.querySelector('.jump-option')).backgroundColor!==getComputedStyle(document.querySelector('.list-panel')).backgroundColor`),'P3 jump highlighting');
+     await type('wo');check(await client.evaluate(`document.querySelector('.jump-label mark')?.textContent.toLowerCase()==='wo'&&getComputedStyle(document.querySelector('.jump-option')).backgroundColor!==getComputedStyle(document.querySelector('.list-panel')).backgroundColor`),'P3 jump highlighting');
      await shot(`r2-jump-${width}-${palette}`);await key('Escape');
      await load('/issues?view=moving');await client.evaluate(`theme(${JSON.stringify(palette)})`);
      if(width>=1100)check(await client.evaluate(`[...document.querySelectorAll('.holder-host')].filter(n=>n.checkVisibility()).every(n=>n.scrollWidth<=n.clientWidth)`),'P3 short host clipped');

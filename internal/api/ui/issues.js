@@ -1,26 +1,27 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
 const issueChoice = query => Object.fromEntries(["view", "returnView", "state", "work_status", "stale", "query", "before", "after", "milestone", "unassigned", "kind", "label", "repo", "hideIdle"].map(key => [key, query.get(key)]));
-const number = value => (value || 0).toLocaleString("en-US");
+const number = value => (value || 0).toLocaleString("en-US", {useGrouping: false});
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
  if (seconds < 60) return seconds + "s";
  if (seconds < 3600) return round(seconds / 60) + "m";
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
-function workChip(word) { return h("span", {class: "state work " + word, title: word}, statusInfo(word) || h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, word)); }
+const issueStatusName = {active: "Working", waiting: "Blocked", landed: "Merged", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog"};
+function workChip(word) { const tone = {working:"active", blocked:"waiting", merged:"landed", backlog:"todo"}[word] || word; return h("span", {class: "state work " + tone, title: issueStatusName[word] || word}, statusInfo({active:"working", waiting:"blocked", landed:"merged"}[word] || word) || h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
 function touched(issue, now, compact = false) {
  const title = "Updated " + fullTime(issue.updated_at);
  if (!issue.stale) return h("span", {class: "touched", title}, time(issue.updated_at, {}, now));
  // A stale cell keeps its short untouched age without "ago", so narrow rows fit; the title has the full time.
  const age = span(now - Date.parse(issue.updated_at));
- return h("span", {class: "touched stale", title}, compact ? [h("span", {class: "stale-word"}, "stale "), age] : "stale · " + age + " untouched");
+ return h("span", {class: "touched stale", title}, compact ? [h("span", {class: "stale-word"}, "idle "), age] : "idle · " + age + " untouched");
 }
 function issueWorker(issue, now) {
  const lock = issue.lock || issue.last_worker;
  if (!lock) return h("span", {class: "holder none"}, "-");
  const label = (lock.agent || lock.owner) + (lock.host ? "@" + lock.host : "");
- if (!issue.lock || lock.ended_at) return h("span", {class: "holder muted"}, "was " + label + ", " + span(now - Date.parse(lock.ended_at || lock.expires_at)));
+ if (!issue.lock || lock.ended_at) { const previous = "was " + label + ", " + span(now - Date.parse(lock.ended_at || lock.expires_at)); return h("span", {class: "holder muted", title: previous}, h("span", {class: "holder-name"}, previous)); }
  const run = lock.run_id ? lock.run_id.slice(0, 8) + " " + lock.run_state : "";
  const left = lock.run_live ? "live run" : span(Date.parse(lock.expires_at) - now, true) + " left";
  const title = [label, "unverified", lock.run_id, lock.run_state, left].filter(Boolean).join(" · ");
@@ -46,7 +47,7 @@ function issueRow(issue, back, now) {
  const repo = issue.repo ? issue.repo.split("/").at(-1) : "—";
  return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
   h("span", {class: "issue-id"}, "#" + issue.id),
-  h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title), h("span", {class: "issue-fit labels"}, issueLabels(issue))),
+  h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title), h("span", {class: "issue-fit labels"}, issueLabels(issue)), issue.work_status === "waiting" ? h("span", {class:"blocked-reason"}, issue.waiting_reason || "no reason given") : null),
   h("span", {class: "place", title: issue.repo || "—"}, repo), workChip(issue.state === "closed" ? "closed" : issue.status),
   (issue.last_worker ? h("span", {class: "agent"}, issueWorker(issue, now)) : agentCell(issue.assignment, "—")), h("span", {class: "account", title: issue.assignment?.mask || "—"}, issue.assignment?.mask || "—"), touched(issue, now, true));
 }
@@ -68,7 +69,7 @@ function issuesScreen(view, id) {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
   const filteredView = legacyIssueView(choice);
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView, initialState = issueViewState(requested || "all", choice);
-  const initialRead = readIssuePage({...choice, view: null, state: initialState, work_status: null, stale: null, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal, true);
+  const initialRead = readIssuePage({...choice, view: "all", state: initialState, work_status: null, stale: null, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal, true);
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, signal) : null;
   const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
   if (signal.aborted) return;
@@ -90,7 +91,7 @@ function issuesScreen(view, id) {
   region.className = "issues lens-" + choice.view;
   replace(region, [h("div", {class: "row head", "aria-hidden": "true"}, issueViewColumns(choice.view).map(([text, name]) => h("span", {class: "column-heading " + name}, text))),
    ...groupIssues(page, now, choice),
-   ...(!page.issues.length ? [empty(choice.view === "moving" ? ["Nothing is in progress here. Agents show up as soon as they take an issue."] : ["No issues here."])] : [])]);
+   ...(!page.issues.length ? [empty(choice.view === "moving" ? ["No issues are working here. Agents show up as soon as they take an issue."] : ["No issues here."])] : [])]);
  };
 }
 function issueScreen(view, id) {
@@ -117,7 +118,7 @@ function issueScreen(view, id) {
   const tabs = viewTabs([["description", "Description"], ["runs", "Runs"]], tab,
    key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}), "Issue detail views", false);
   const body = h("div", {class: "issue-tab-body"});
-  if (tab === "description") body.append(fields, h("pre", {class: "issue-body"}, issue.body), importedSource(issue));
+  if (tab === "description") body.append(fields, h("pre", {class: "issue-body"}, issue.body), ...(issue.work_status === "waiting" ? [h("div", {class:"blocked-detail"}, h("p",{},issue.waiting_reason || "no reason given"), issue.waiting_detail ? h("pre",{class:"issue-body"},issue.waiting_detail) : null)] : []), importedSource(issue));
   else if (runsError) { /* Keep the issue facts; redraw shows the failed read in the notice. */ }
   else if (!runsPage) body.append(empty(["No repository branch is linked to this issue."]));
   else body.append(h("div", {class: "issue-runs"}, h("div", {class: "row head"}, ["Status", "Branch", "Started", "Message"].map(word => h("span", {}, word))),

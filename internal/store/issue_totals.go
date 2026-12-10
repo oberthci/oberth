@@ -240,6 +240,7 @@ func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cu
 		}
 		stale, working := l.observeFact(&v, cut, now)
 		countIssue(&c, &v, stale)
+		c.CountView(l.views[v.id], 1)
 		if working {
 			c.Working++
 		}
@@ -296,7 +297,8 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 func (l issueList) selects(v *issueFact, stale, working bool) bool {
 	f := l.filter
 	state := f.State == "" || f.State == "all" || v.state == f.State
-	return state && (f.WorkStatus == "" || v.workStatus == string(f.WorkStatus)) && (!f.Working || working) && (!f.Stale || stale) && (!f.ExcludeStale || !stale)
+	view := f.MatchesView(l.views[v.id])
+	return view && state && (f.WorkStatus == "" || v.workStatus == string(f.WorkStatus)) && (!f.Working || working) && (!f.Stale || stale) && (!f.ExcludeStale || !stale)
 }
 
 // stale is issueSet's stale rule; cut holds the active and general cutoffs.

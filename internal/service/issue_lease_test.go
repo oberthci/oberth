@@ -178,7 +178,7 @@ func (c coordinatorLeaseCase) release(t *testing.T, status string) {
 			t.Fatal("ended session still fenced", err)
 		}
 	default:
-		leaseStatus(t, p, holder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node", WorkStatus: &status})
+		leaseStatus(t, p, holder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node", WorkStatus: &status, WaitingReason: new("Needs coordinator input")})
 	}
 }
 
