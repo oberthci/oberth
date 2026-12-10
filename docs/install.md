@@ -52,9 +52,9 @@ Hand-made namespaces stay outside removal; `default`/`kube-*` are forbidden. Rev
 compatible foreign definitions stay. Required schema fields and served/storage versions must match
 our pinned controller. Server namespace is the Argo instance ID; default controllers skip it. Ours
 watches its pipeline namespace; names include namespaces. Rollback keeps shared definitions.
-Install/upgrade: `--assist-default on|off`, `--assist-ttl 20m`, `--assist-default-ttl 3m`.
+Install/upgrade: `--assist-default on|off`, `--assist-ttl 30m`, `--assist-default-ttl 30m`.
 Review/status show saved choices; omission keeps them. Whole seconds: 1m <= default TTL <= TTL.
-Defaults: on/20m/3m in chart `assist`. Off keeps explicit opt-in; holds occupy run slots.
+Defaults: on/30m/30m in chart `assist`. Off keeps explicit opt-in; holds occupy run slots.
 Removing the Argo release keeps them by resource policy; every run object depends on those
 definitions. Upgrading with chart defaults replaces the definitions' contents; use versions the
 release notes name as compatible. Install and upgrade refuse workflow definitions that would drop
