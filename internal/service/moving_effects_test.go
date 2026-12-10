@@ -125,6 +125,10 @@ func (f *testTimers) Delays() []time.Duration {
 	return out
 }
 
+func (f *testHolds) Pickup(context.Context, stateport.Run, model.LiveHold) error {
+	return nil
+}
+
 func (f *testHolds) Resume(ctx context.Context, r stateport.Run, h model.LiveHold, q service.HoldResumption) error {
 	return f.ResumeFunc(ctx, r, h, q)
 }
