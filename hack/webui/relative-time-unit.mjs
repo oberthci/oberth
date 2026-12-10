@@ -77,7 +77,7 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
   ['queued', box.runWhen({...run, started_at: null}), 1], ['run facts', h('div', {}, ...box.runFacts(run)), 1],
   ['run detail', box.runDetail(run), 4], ['repository', box.repoRow({repo: run.repo, latest_run: run, recent_runs: []}), 1],
   ['hold list', box.runActions({controller: {signal: {}}}, run, [], [{step: 'build', held_since: at, remaining_ms: 10000}]), 1],
-  ['issue list', box.touched(issue, now), 1], ['stale issue', box.touched({...issue, stale: true}, now), 1],
+  ['issue list', box.touched(issue, now), 1], ['stale issue', box.touched({...issue, stale: true}, now), 0],
   ['stuck issue', box.issueViewRow({...issue, id: 1}, '', now, 'stuck'), 1],
   ['activity', h('div', {}, box.issueActivity(issue)), 1], ['imported source', box.importedSource(issue), 3] ];
  for (const [name, node, count] of scenes) await t.test(name, () => {
@@ -90,6 +90,10 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
   const bar = box.recentRuns([run]).children[0];
   assert.equal(bar.attrs.title, 'passed · main · ' + new Date(at).toString());
  });
+ // Stale cells keep the short untouched age (no "ago"); the hover has the full viewer-local time.
+ const stale = box.touched({...issue, stale: true}, now, true);
+ assert.match(stale.textContent, /^stale \d+[smhd]$/);
+ assert.equal(stale.attrs.title, 'Updated ' + new Date(at).toString());
  assert.equal(box.runFacts({...run, started_at: null})[3].children[1].textContent, 'not started');
  assert.equal(timestamps(box.runActions({controller: {signal: {}}}, run, [], [{availability_unknown: true}])).length, 0);
  const locked = box.lockLine({lock: {owner: 'worker', expires_at: '2026-11-16T20:25:00Z'}}, now);

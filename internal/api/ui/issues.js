@@ -10,8 +10,11 @@ function span(milliseconds, up) {
 }
 function workChip(word) { return h("span", {class: "state work " + word, title: word}, statusInfo(word) || h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, word)); }
 function touched(issue, now, compact = false) {
- return h("span", {class: "touched" + (issue.stale ? " stale" : ""), title: "Updated " + fullTime(issue.updated_at)},
-  issue.stale ? h("span", {class: "stale-word"}, compact ? "stale " : "stale · ") : null, time(issue.updated_at, {}, now));
+ const title = "Updated " + fullTime(issue.updated_at);
+ if (!issue.stale) return h("span", {class: "touched", title}, time(issue.updated_at, {}, now));
+ // A stale cell keeps its short untouched age without "ago", so narrow rows fit; the title has the full time.
+ const age = span(now - Date.parse(issue.updated_at));
+ return h("span", {class: "touched stale", title}, compact ? [h("span", {class: "stale-word"}, "stale "), age] : "stale · " + age + " untouched");
 }
 function issueWorker(issue, now) {
  const lock = issue.lock || issue.last_worker;
