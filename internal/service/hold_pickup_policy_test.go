@@ -55,7 +55,7 @@ func checkDefaultHoldPickup(t *testing.T, read, role string) {
 		}
 	}
 	want := "picked-up"
-	if role == "other agent" {
+	if role == "other agent" || read == "list" {
 		want = ""
 	}
 	assistState(t, f, want)

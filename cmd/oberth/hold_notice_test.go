@@ -16,7 +16,7 @@ func TestNoticeReadPickupByTransport(t *testing.T) {
 	for _, tc := range []struct {
 		transport string
 		pickups   int
-	}{{"CLI", 1}, {"MCP", 1}, {"HTTP", 0}, {"agent list", 1}} {
+	}{{"CLI", 1}, {"MCP", 1}, {"HTTP", 0}, {"agent list", 0}} {
 		t.Run(tc.transport, func(t *testing.T) { checkNoticeReadPickup(t, tc.transport, tc.pickups) })
 	}
 }

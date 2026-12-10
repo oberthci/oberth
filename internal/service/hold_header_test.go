@@ -38,7 +38,7 @@ func TestHoldHeaderUsesBoundStepsBeforePagination(t *testing.T) {
 func checkHoldHeaderBoundSteps(t *testing.T, offset int) {
 	t.Helper()
 	f := heldFixture(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	steps, err := f.store.native.Steps(t.Context(), runID)
 	if err != nil {
 		t.Fatal(err)

@@ -42,6 +42,10 @@ func checkPickupExecAuthority(t *testing.T, kind, change string) {
 	if err := readPickup(t, f, kind); err != nil {
 		t.Fatal("pickup authorization failed the visible read", err)
 	}
+	if kind == "list" {
+		assertPassiveListAuthority(t, f, changed, pickups)
+		return
+	}
 	if !changed {
 		t.Fatal("authorization change was not exercised")
 	}
@@ -73,4 +77,11 @@ func changePickupAuthority(ctx context.Context, f *fixture, a actor.Actor, chang
 		f.store.native.SeedRun(r)
 	}
 	return nil
+}
+
+func assertPassiveListAuthority(t *testing.T, f *fixture, changed bool, pickups int) {
+	t.Helper()
+	if changed || pickups != 0 || f.store.Calls()["Assist"] != 0 {
+		t.Fatal("passive list checked pickup authority or wrote assistance")
+	}
 }

@@ -79,6 +79,8 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 	if !released.Actionable || !live.Actionable {
 		t.Fatal(initial)
 	}
+	// Freeze assistance on the released step through an explicit act; listing is passive.
+	heldStatusTool(t, server, "run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: released.Step, Argv: []string{"true"}})
 	cursor := releasedSiblingEventCursor(t, server, f.run.ID)
 	release := []string{"run", "hold", "release", "--id", f.run.ID, "--step", released.Step, "--category", "other"}
 	if _, diagnostic, code := runAgreementCLI(t, f, release); code != 0 {

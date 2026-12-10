@@ -23,7 +23,7 @@ func checkHoldReleaseRetry(t *testing.T, pickup bool) {
 	t.Helper()
 	f := heldFixture(t)
 	if pickup {
-		pickUpList(t, f)
+		pickUpLog(t, f)
 	}
 	failure := errors.New("helper unavailable")
 	calls := 0
@@ -61,7 +61,7 @@ func TestHoldReleaseDuplicateAfterSuccess(t *testing.T) {
 		t.Run(map[bool]string{false: "untouched", true: "picked-up"}[pickup], func(t *testing.T) {
 			f := heldFixture(t)
 			if pickup {
-				pickUpList(t, f)
+				pickUpLog(t, f)
 			}
 			calls := 0
 			f.holds.Stop = func(context.Context, stateport.Run, model.LiveHold) error { calls++; return nil }

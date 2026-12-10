@@ -11,7 +11,7 @@ import (
 
 func TestRefusedFixAfterPickupDoesNotCount(t *testing.T) {
 	f, _ := pickupReadFixture(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	refusal := publicerr.New(publicerr.InvalidTransition, "fix refused", "Push for a full run.", nil)
 	f.holds.Preflight = func() error { return refusal }
 	call, err := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{ID: runID, Argv: []string{"true"}})
@@ -38,7 +38,7 @@ func TestPickupPagesUseSequenceInsteadOfInterventionCount(t *testing.T) {
 	for generation := int64(1); generation <= 3; generation++ {
 		h.Generation = generation
 		f.holds.setLive(runID, []model.LiveHold{h})
-		pickUpList(t, f)
+		pickUpLog(t, f)
 		abandon, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID})
 		if _, err = execute(t.Context(), abandon, err); err != nil {
 			t.Fatal(err)

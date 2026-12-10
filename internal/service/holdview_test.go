@@ -21,7 +21,7 @@ func TestHoldViewAfterReleaseUsesCurrentCycleAndPhase(t *testing.T) {
 func checkReleasedHoldView(t *testing.T, phase stepmodel.RunStatus) {
 	t.Helper()
 	f := heldFixture(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func checkClosedHoldView(t *testing.T, got apicontract.RunRecord) {
 
 func TestHoldViewNewGenerationIsIndependentOfClosedCycle(t *testing.T) {
 	f := heldFixture(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
@@ -84,7 +84,7 @@ func TestSecondHoldActionNamesClosedCycle(t *testing.T) {
 func checkSecondHoldAction(t *testing.T, phase stepmodel.RunStatus, cached bool) {
 	t.Helper()
 	f := heldFixture(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestHoldViewClosedCycleDoesNotBorrowSiblingHold(t *testing.T) {
 func checkClosedHoldSibling(t *testing.T, offset int) {
 	t.Helper()
 	f := heldFixture(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)

@@ -88,8 +88,8 @@ func TestReviewPickupAfterOfferKeepsAudit(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			pickUpList(t, f)
-			pickUpList(t, f)
+			pickUpLog(t, f)
+			pickUpLog(t, f)
 			assertPickupAudit(t, f)
 			if got := pickupEventCount(t, f); got != beforeEvents+1 {
 				t.Fatal("pickup lost or duplicated run.updated", got, beforeEvents)

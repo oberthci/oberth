@@ -34,6 +34,19 @@ func checkHoldPickupRead(t *testing.T, kind, role string) {
 	f.restart(t)
 	c := workerCaller()
 	c.PassiveRead = role == "web"
+	assertPickupRead(t, f, c, kind)
+	r, err := f.store.Run(t.Context(), runID)
+	want := 1
+	if role != "agent" || kind == "list" {
+		want = 0
+	}
+	if err != nil || len(r.Assistance.Cycles) != want || pickups != want || r.Origin.Assisted != (role == "agent" && kind == "log") {
+		t.Fatal("read pickup differs from intent", r.Assistance, pickups, err)
+	}
+}
+
+func assertPickupRead(t *testing.T, f *fixture, c apicontract.Caller, kind string) {
+	t.Helper()
 	if kind == "list" {
 		call, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
 		out, err := execute(t.Context(), call, err)
@@ -46,13 +59,5 @@ func checkHoldPickupRead(t *testing.T, kind, role string) {
 		if err != nil || out.Content != "readable log" {
 			t.Fatal("log read lost content", out, err)
 		}
-	}
-	r, err := f.store.Run(t.Context(), runID)
-	want := 1
-	if role != "agent" {
-		want = 0
-	}
-	if err != nil || len(r.Assistance.Cycles) != want || pickups != want || r.Origin.Assisted != (role == "agent") {
-		t.Fatal("read pickup differs from intent", r.Assistance, pickups, err)
 	}
 }

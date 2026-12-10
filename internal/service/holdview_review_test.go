@@ -14,7 +14,7 @@ import (
 
 func TestNewGenerationExclusionOutsideStepPage(t *testing.T) {
 	f := heldFixture(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
@@ -45,7 +45,7 @@ func TestReleasedStepWithLiveSiblingRefusal(t *testing.T) {
 func checkReleasedSiblingRefusal(t *testing.T, action string) {
 	t.Helper()
 	f := heldFixture(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	q := apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"}
 	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), q)
 	if _, err = execute(t.Context(), call, err); err != nil {

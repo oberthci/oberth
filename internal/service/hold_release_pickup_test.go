@@ -27,7 +27,7 @@ func TestHoldReleaseRetryClosesPickupAfterIntent(t *testing.T) {
 	if _, err = execute(t.Context(), call, err); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	call, err = f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), q)
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)

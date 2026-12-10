@@ -174,6 +174,17 @@ func (f *heldStatusFixture) pickUp(t *testing.T) {
 		t.Fatal("fixture has no actionable native hold", holds, err)
 	}
 
+	// Listing is passive; seed the historical assistance fact used by view assertions.
+	r, err := f.owner.c.store.Run(t.Context(), f.run.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := holds.Holds[0]
+	intent := stateport.HoldAction{RunID: r.ID, Revision: r.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "pickup", NativeUID: r.Origin.NativeUID(), Generation: h.Generation}}
+	if err = f.owner.c.store.Assist(t.Context(), stateport.Action{Actor: f.caller().Actor.Identity}, intent); err != nil {
+		t.Fatal(err)
+	}
+
 }
 
 func (f *heldStatusFixture) assertHeldPage(t *testing.T, raw []byte) {

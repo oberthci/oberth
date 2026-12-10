@@ -53,6 +53,7 @@ func (s *Server) read(name string) endpoint {
 }
 func (s *Server) readView(t Tool) endpoint {
 	return func(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {
+		c.PassiveRead = true
 		if !t.bound || metricsOnly(c) {
 			s.writeError(w, r, refusal("forbidden"), 403)
 			return

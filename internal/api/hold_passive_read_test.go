@@ -68,3 +68,20 @@ func TestHTTPLogReadIsPassive(t *testing.T) {
 		t.Fatal("read not prepared")
 	}
 }
+
+func TestHTTPContainerLogReadIsPassive(t *testing.T) {
+	called := false
+	f := setup(t, func(config *api.Config, _ *apicontract.Bindings) {
+		config.Views.ContainerLog.Handler = apicontract.HandlerFunc[apicontract.ContainerArgs, apicontract.LogResult](func(_ context.Context, c apicontract.Caller, _ apicontract.ContainerArgs) (apicontract.Call[apicontract.LogResult], error) {
+			called = true
+			if !c.PassiveRead {
+				t.Error("HTTP container-log view can pick up a hold")
+			}
+			return func(context.Context) (apicontract.LogResult, error) { return apicontract.LogResult{}, nil }, nil
+		})
+	})
+	assertSuccess(t, request(f, "GET", "/api/runs/12345678/containerlog?node_id=node&container=main", nil))
+	if !called {
+		t.Fatal("container-log view not prepared")
+	}
+}

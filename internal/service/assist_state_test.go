@@ -23,9 +23,16 @@ func assistState(t *testing.T, f *fixture, want string) {
 	}
 }
 
-func pickUpList(t *testing.T, f *fixture) {
+func pickUpLog(t *testing.T, f *fixture) {
 	t.Helper()
-	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
+	read := f.logs.ReadFunc
+	f.logs.ReadFunc = func(ctx context.Context, r stateport.Run, q apicontract.RunLogsArgs) (apicontract.LogResult, error) {
+		out, err := read(ctx, r, q)
+		out.Selection = logcontract.Selector{Step: q.Step, StepSet: true, NodeID: q.NodeID}
+		return out, err
+	}
+	defer func() { f.logs.ReadFunc = read }()
+	call, err := f.s.PrepareRunLogs(t.Context(), workerCaller(), apicontract.RunLogsArgs{ID: runID, Step: "build"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
@@ -37,10 +44,10 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 	h.State = "held"
 	f.holds.setLive(runID, []model.LiveHold{h})
 	assistState(t, f, "")
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	assistState(t, f, "picked-up")
 	f.restart(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	r, _ := f.store.Run(t.Context(), runID)
 	if r.Assistance.Count != 0 || r.Assistance.Cycles[0].Actor != "" {
 		t.Fatal("pickup was not durable and idempotent", r.Assistance)
@@ -115,7 +122,7 @@ func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	h.State = "held"
 	f.holds.setLive(runID, []model.LiveHold{h})
 	if pickup {
-		pickUpList(t, f)
+		pickUpLog(t, f)
 	}
 	switch ending {
 	case "abandon":
@@ -174,7 +181,7 @@ func checkPickupRead(t *testing.T, read string) {
 		t.Fatal(err)
 	}
 	want := ""
-	if read == "list" || read == "log" {
+	if read == "log" {
 		want = "picked-up"
 	}
 	// Restore authority solely for the assertion read.

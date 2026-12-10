@@ -214,14 +214,12 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 		}
 	}
 	return bounded(func(ctx context.Context) (apicontract.HoldPage, error) {
-		var reader actor.Actor
 		out, err := authorizedRead(ctx, s, readAuthority{a, "run_hold_list"}, func(ctx context.Context, current actor.Actor) (apicontract.HoldPage, error) {
 			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
 				return apicontract.HoldPage{}, err
 			}
 			unarmed := unarmedSteps(r)
 			rows, err := s.liveHolds(ctx, r)
-			reader = current
 			if err != nil {
 				return apicontract.HoldPage{}, err
 			}
@@ -232,9 +230,6 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 			rows, err = s.failedHoldRows(ctx, r, rows)
 			return apicontract.HoldPage{Holds: rows}, err
 		})
-		if err == nil && !c.PassiveRead {
-			s.pickupError(s.pickUpHolds(ctx, reader, r, out.Holds))
-		}
 		return out, err
 	}), nil
 }

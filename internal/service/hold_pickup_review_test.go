@@ -58,21 +58,7 @@ func TestPickupWriteFailureKeepsRead(t *testing.T) {
 	for _, kind := range []string{"list", "log"} {
 		for _, code := range []publicerr.Code{publicerr.Conflict, publicerr.Unavailable, publicerr.Forbidden} {
 			t.Run(kind+"/"+string(code), func(t *testing.T) {
-				f, _ := pickupReadFixture(t)
-				failure := publicerr.New(code, "pickup refused", "Try again.", nil)
-				f.store.WriteError = failure
-				if err := readPickup(t, f, kind); err != nil {
-					t.Fatal("pickup write failed the read", err)
-				}
-				select {
-				case err := <-f.errors:
-					if !errors.Is(err, failure) {
-						t.Fatal(err)
-					}
-				default:
-					t.Fatal("pickup write error was not logged")
-				}
-				assistState(t, f, "")
+				checkPickupWriteFailure(t, kind, code)
 			})
 		}
 	}
@@ -110,7 +96,7 @@ func TestAssistWrenchFinalAndLiveStates(t *testing.T) {
 		for _, status := range []stepmodel.StepStatus{stepmodel.StepPending, stepmodel.StepQueued, stepmodel.StepRunning, stepmodel.StepHeld, stepmodel.StepPassed, stepmodel.StepFailed, stepmodel.StepSkipped, stepmodel.StepUnknown, "canceled", "lost"} {
 			t.Run(fmt.Sprint(active, "/", status), func(t *testing.T) {
 				f, h := pickupReadFixture(t)
-				pickUpList(t, f)
+				pickUpLog(t, f)
 				h.State = "lost"
 				f.holds.setLive(runID, []model.LiveHold{h})
 				f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Status: status}})
@@ -142,8 +128,8 @@ func checkPickupRepeatRead(t *testing.T, kind, first string) {
 		if _, err = execute(t.Context(), call, err); err != nil {
 			t.Fatal(err)
 		}
-	} else if err := readPickup(t, f, kind); err != nil {
-		t.Fatal(err)
+	} else {
+		pickUpLog(t, f)
 	}
 	before := f.store.Calls()["Assist"]
 	f.store.WriteError = errors.New("writer unavailable")
@@ -196,4 +182,32 @@ func checkPickupFinalRefusal(t *testing.T, kind, refusal string) {
 	if err != nil || r.Assistance.Count != 0 || r.Origin.Assisted {
 		t.Fatal("refused read counted assistance", r, err)
 	}
+}
+
+func checkPickupWriteFailure(t *testing.T, kind string, code publicerr.Code) {
+	t.Helper()
+	f, _ := pickupReadFixture(t)
+	failure := publicerr.New(code, "pickup refused", "Try again.", nil)
+	f.store.WriteError = failure
+	if err := readPickup(t, f, kind); err != nil {
+		t.Fatal("pickup write failed the read", err)
+	}
+	if kind == "list" {
+		select {
+		case err := <-f.errors:
+			t.Fatal("passive list attempted pickup", err)
+		default:
+		}
+		assistState(t, f, "")
+		return
+	}
+	select {
+	case err := <-f.errors:
+		if !errors.Is(err, failure) {
+			t.Fatal(err)
+		}
+	default:
+		t.Fatal("pickup write error was not logged")
+	}
+	assistState(t, f, "")
 }

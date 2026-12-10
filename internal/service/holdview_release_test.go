@@ -23,7 +23,7 @@ func checkHoldViewReleaseRetry(t *testing.T, pickup bool) {
 	t.Helper()
 	f := heldFixture(t)
 	if pickup {
-		pickUpList(t, f)
+		pickUpLog(t, f)
 	}
 	failure := errors.New("helper unavailable")
 	calls := 0
@@ -76,7 +76,7 @@ func checkHoldReleaseGuidance(t *testing.T, f *fixture, reason, remedy string) {
 
 func TestReleasedStepHistoryDoesNotMaskLiveGeneration(t *testing.T) {
 	f := heldFixture(t)
-	pickUpList(t, f)
+	pickUpLog(t, f)
 	if err := repeatReleasedAction(t, f, "abandon"); err != nil {
 		t.Fatal(err)
 	}
