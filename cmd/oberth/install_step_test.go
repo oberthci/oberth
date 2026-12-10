@@ -169,3 +169,10 @@ func assertSecretCommandStartReceipt(t *testing.T, args []string, env map[string
 		t.Fatal("user-command start receipt differs", got, want, err)
 	}
 }
+
+func TestSecretStepMissingEnvironmentRefuses(t *testing.T) {
+	app := application{}
+	if err := app.runSecretStep(t.Context(), installationRequest{args: []string{"unused"}}, nil, io.Discard); err == nil {
+		t.Fatal("missing step environment was accepted")
+	}
+}

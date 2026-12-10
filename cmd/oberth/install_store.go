@@ -110,15 +110,15 @@ func backupSetupReceipt(r installationRequest) string {
 }
 
 func (a application) runSecretStep(ctx context.Context, r installationRequest, in io.Reader, out io.Writer) error {
+	inputs, err := a.secretStepEnvironment()
+	if err != nil {
+		return err
+	}
 	var started *os.File
 	if a.env(runtimeconfig.HoldCommandFDEnv) == "3" {
 		started = os.NewFile(3, "hold-command-started")
 		syscall.CloseOnExec(3)
 		defer started.Close()
-	}
-	inputs, err := a.secretStepEnvironment()
-	if err != nil {
-		return err
 	}
 	store, err := secretstore.New(inputs.connection)
 	if err != nil {
