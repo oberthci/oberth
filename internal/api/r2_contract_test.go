@@ -38,7 +38,7 @@ func TestServerSkillTeachesPushWaitLogsFixPromoteRelease(t *testing.T) {
 		"wait (with after), retry_publication, or an unknown hint", "do not take an automatic action",
 		"run_hold_list for current availability", "Exec may fix eligible held branch runs", "last hold before final resume",
 		"Use a passed unassisted run for the exact commit.", "keep run observers independent",
-		"For a terminal failed run, fix, commit and after consent push parked without oberth.run.",
+		"For a terminal failed run, fix, commit and after consent push with -o oberth.resume=1.",
 		"If R2 fails, fix and explicitly retry again.",
 		"An assisted run is never promotion evidence.",
 		"display block that oberth mcp adds after each run result verbatim", "object_sha", "commit_sha",
@@ -142,5 +142,14 @@ func TestPromotionResultCarriesSourceAndResultEvidence(t *testing.T) {
 				t.Fatal("promotion lost evidence identity", tc.name, field, w.Body.String())
 			}
 		}
+	}
+}
+
+func TestEntrySkillTeachesOnePushForTerminalFix(t *testing.T) {
+	f := setup(t, nil)
+	entry := skillManifest(t, f)
+	text := readSkillText(t, f, entry.URI)
+	if !strings.Contains(text, "-o oberth.resume=1") || !strings.Contains(text, "before fixing a terminal failure") {
+		t.Fatal("entry point hides terminal retry")
 	}
 }

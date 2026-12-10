@@ -25,6 +25,8 @@ type RunCause struct {
 // C7 persists assist availability, intervention and hold exclusion separately from verdict.
 type RunOrigin struct {
 	RunCause
+	// ResumeFallback retains the full-run reason in a receive receipt.
+	ResumeFallback string `json:"resume_fallback,omitempty"`
 	// RequestedFile retains an explicit selector even when admission was refused.
 	RequestedFile       string              `json:"requested_file,omitempty"`
 	Assisted            bool                `json:"assisted"`

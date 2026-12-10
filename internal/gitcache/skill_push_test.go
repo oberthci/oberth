@@ -16,7 +16,7 @@ func TestSkillPushOptionsMatchReceiver(t *testing.T) {
 	if len(options) == 0 {
 		t.Fatal("skill omits its CI push option")
 	}
-	want := map[string]PushOptions{"oberth.run=1": {Run: true}, "oberth.assist=0": {Assist: new(false)}}
+	want := map[string]PushOptions{"oberth.run=1": {Run: true}, "oberth.resume=1": {Run: true, Resume: true}, "oberth.assist=0": {Assist: new(false)}}
 	for _, option := range options {
 		got, err := ParsePushOptions([]string{string(option[1])})
 		expected, ok := want[string(option[1])]

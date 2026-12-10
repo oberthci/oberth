@@ -66,7 +66,7 @@ A quota follow notice preserves promotion success; use its command to follow CI 
 Discovery keeps no session; close waits/streams, cancel unused Tasks; headers keep identity shares.
 ## Push, observe and respond
 After reviewing the commit and obtaining consent, request CI with
-`git push oberth HEAD:refs/heads/change -o oberth.run=1`. Without that option a push is parked:
+`git push oberth HEAD:refs/heads/change -o oberth.run=1`. Without oberth.run or oberth.resume a push is parked:
 no run starts. Approve and load the versioned oberth-ci server skill and its references.
 Resource reads do not activate skills. Upgrade: reconnect and reload, or start a fresh conversation.
 Verify its origin, complete manifest, hashes and sizes before continuing CI.

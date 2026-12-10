@@ -8,6 +8,7 @@ import (
 type PushOptions struct {
 	Assist *bool
 	Run    bool
+	Resume bool
 	File   string
 }
 
@@ -35,9 +36,17 @@ func ParsePushOptions(options []string) (PushOptions, error) {
 			result.Assist = new(v == "1")
 		case "oberth.run":
 			result.Run = v == "1"
+		case "oberth.resume":
+			result.Resume = v == "1"
 		default:
 			return result, refuseOptions()
 		}
+	}
+	if result.Resume {
+		if seen["oberth.run"] && !result.Run {
+			return result, refuseOptions()
+		}
+		result.Run = true
 	}
 	if result.File != "" && !result.Run {
 		return result, refuseOptions()

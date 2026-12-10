@@ -89,9 +89,9 @@ type Request struct {
 	Actor             actor.Actor
 }
 type RefUpdate struct {
-	Request      Request
-	PreviousSHA  string
-	Deleted, Run bool
+	Request              Request
+	PreviousSHA          string
+	Deleted, Run, Resume bool
 }
 type Receive struct {
 	ID      string

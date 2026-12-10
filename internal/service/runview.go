@@ -133,6 +133,9 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 	record := apicontract.RunRecord{Holds: slices.DeleteFunc(live.holds, func(h model.LiveHold) bool {
 		return omittedReleasedHold(h) || !holdSummaryBinding(r.ID, r.Steps, h)
 	}), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}
+	if r.Status == stepmodel.RunFailed && resumableBranch(r) {
+		record.Advisory = "Fix locally; push with -o oberth.resume=1 to try failed steps. Assisted; finish with a full unassisted run."
+	}
 	if options.detail && r.Origin.HasAssistance() {
 		record.AssistanceExclusion = r.Origin.AssistanceExclusion
 	}

@@ -14,7 +14,7 @@ Argo executes CI; Tasks only observe.
 Open [display](references/display.md) once before reporting the first run fact.
 Open [fix/resume](references/fix-resume.md) only before handling a held notice.
 Open [patch review](references/patch.md) before the last hold's final resume and its local commit.
-Open [terminal retry](references/retry.md) only when choosing an assisted terminal-failure retry.
+Open [terminal retry](references/retry.md) before fixing a terminal failure.
 Open [hold details](references/hold-details.md) only for stale passes, counts, TTL/native deadlines,
 arming/input refusals or missing receipts.
 Open [observation recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
@@ -24,8 +24,8 @@ Reuse loaded references and evidence; no reference needs rereading on a wait or 
 
 After consent, request CI:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
-Without oberth.run the push is parked and creates no run. Add the push option oberth.assist=1 only
-when live held-step fix/resume is intended.
+Without oberth.run or oberth.resume the push is parked and creates no run.
+Fix failures locally; commit and push with `-o oberth.resume=1`.
 After pushing, resolve the receipt to its exact run ID. Before handling notices attach one run_wait
 with until finished: `run_wait {"id":"11111111","until":"finished"}`.
 For assistance-enabled runs attach holds with after_task naming the finished observer:
@@ -49,8 +49,8 @@ rerun: run_rerun once per code change, after consent: `run_rerun {"id":"11111111
 If it again asks for rerun, show the reason, then stop and tell the person.
 none: read run_logs for failed_step and retry_hint.detail:
 `run_logs {"id":"11111111","step":"test"}`; if the logs show a code fault, fix locally, obtain
-commit/push consent and push fresh CI. Otherwise show the reason, detail and log lines to the person
-and stop.
+commit/push consent and push with `-o oberth.resume=1`. Otherwise show the reason, detail and
+log lines to the person and stop.
 wait (with after), retry_publication, or an unknown hint: show the reason and hint, then stop;
 do not take an automatic action.
 

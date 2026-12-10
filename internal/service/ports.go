@@ -17,9 +17,11 @@ type KeyPolicy struct{ Agent bool }
 type RefUpdate struct {
 	ID, Repo, Ref, PreviousSHA, ObjectSHA, CommitSHA string
 	Actor                                            actor.Actor
-	Run                                              bool
+	Run, Resume                                      bool
 }
 type Decision struct {
+	Resume          *stateport.Run
+	ResumeReason    string
 	Deletion        *stateport.BranchDeletion
 	Request         model.CIRequest
 	Release         bool

@@ -77,7 +77,7 @@ const (
 	reasonDefault         = "default branch requires promotion"
 	remedyDefault         = "Push a branch, then promote its tested commit."
 	reasonOptions         = "invalid Git push options"
-	remedyOptions         = "Use oberth.assist=1|0 and oberth.run=1|0 once each; oberth.file=<path> requires oberth.run=1."
+	remedyOptions         = "Use oberth.run=1 or oberth.resume=1 for CI; oberth.assist=1|0 once; oberth.file=<path> selects a pipeline."
 	reasonCorrupt         = "repository receive state is corrupt"
 	remedyCorrupt         = "Inspect the pending receive and restore its durable record."
 	reasonDeletedDefault  = "upstream default branch was deleted"

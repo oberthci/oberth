@@ -9,8 +9,8 @@ Waits block on observations. Do not replace them with repeated run snapshots. A 
 the wait; read the state and wait again if unfinished. Exit 1 includes failed/cancelled runs.
 
 For live repair:
-`git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
-Without oberth.run the push is parked. Use the receipt's exact run ID.
+`git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
+Without oberth.run or oberth.resume the push is parked. Use the receipt's exact run ID.
 Keep finished observation independent; also use `oberth run wait <run> --until held` for holds.
 Read `oberth run hold list <run>` for actionable, detail and remedy; blocked holds may stay visible.
 Wait-until-held requires resume readiness. Holds can resume while siblings run. Follow current

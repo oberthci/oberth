@@ -99,6 +99,7 @@ func RunSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"mixed_receive":         checkMixedReceive,
 		"received_heads":        checkReceivedHeads,
 		"received_chain":        checkReceivedChain,
+		"resume_fallback":       checkPushResumeFallbackReceipt,
 	} {
 		t.Run(name, func(t *testing.T) { check(t, factory(t)) })
 	}

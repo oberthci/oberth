@@ -81,9 +81,12 @@ func (s *Service) runDecision(ctx context.Context, input receiveDecision) (Decis
 		} else {
 			d.Message = NonReleaseTagReason
 		}
-	} else if p.Agent && !e.Run {
+	} else if p.Agent && !e.Run && !e.Resume {
 		d.Action = "parked"
 		d.Message = reasonParked
+	}
+	if e.Resume && d.Action == "run" {
+		d.Resume, d.ResumeReason = s.pushResume(ctx, d.Request)
 	}
 	return d, nil
 }

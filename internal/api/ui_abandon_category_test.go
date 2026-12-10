@@ -123,3 +123,13 @@ for(const hold of [
 }
 `)
 }
+
+func TestUIResumeAdviceDoesNotSubmit(t *testing.T) {
+	runUIActionContract(t, `
+const view=reset(),advisory='Fix locally; push with -o oberth.resume=1 to try failed steps. Assisted; finish with a full unassisted run.';
+const region=runActions(view,{...run,status:'failed',advisory},[],[]);
+assert(region.children.some(node=>node.tag==='span'&&node.children.includes(advisory)),'failed run lost resume advice');
+assert(calls.length===0,'advice submitted work');
+assert(region.children.filter(node=>node.label).map(node=>node.label).join(',')==='Rerun','existing rerun action changed');
+`)
+}

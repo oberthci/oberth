@@ -18,6 +18,7 @@ import (
 
 type Outcome struct {
 	Repo, Ref, RunID, State, File, WatchURL string
+	Reason                                  string
 	Problem                                 *Refusal
 }
 type PushResult struct {
@@ -90,7 +91,7 @@ func (s *Submitter) preparePush(ctx context.Context, r Receive, replay bool) (ac
 	a.Repository, a.Actor = r.Updates[0].Request.Repository, r.Updates[0].Request.Actor.Clone()
 	problems := &PushRefusal{}
 	for _, u := range r.Updates {
-		d, problem := s.decidePush(ctx, r.ID, u)
+		d, problem := s.decidePush(ctx, r.ID, u, replay)
 		if problem != nil {
 			problem.Ref = u.Request.Ref.Name
 			if err := a.problem(problems, u.Request, problem, replay); err != nil {
@@ -125,6 +126,29 @@ func (s *Submitter) preparePush(ctx context.Context, r Receive, replay bool) (ac
 			}
 			continue
 		}
+		out.Reason = d.ResumeReason
+		if d.Resume != nil {
+			candidate := run
+			var resumeErr error
+			assist := run.Request.Assist != nil && *run.Request.Assist
+			if request.Assist == nil && run.Prepared.View().SelectedFile == d.Resume.Admission.SelectedFile && (assist != d.Resume.Origin.AssistRequested || run.Request.AssistDefault != d.Resume.Origin.AssistDefault) {
+				request.Original, request.Assist = d.Resume, new(d.Resume.Origin.AssistRequested)
+				candidate, resumeErr = s.admit(ctx, request, r.Source, r.admissionOptions(replay))
+			}
+			var resumed stateport.Acceptance
+			if resumeErr == nil {
+				resumed, _, resumeErr = s.prepareResume(ctx, *d.Resume, candidate)
+			}
+			if resumeErr == nil {
+				run = resumed
+				out.Reason = "resumed; not evidence"
+			} else {
+				out.Reason = resumeFallback(resumeErr)
+			}
+		}
+		if run.Resume == nil {
+			run.Request.ResumeFallback = out.Reason
+		}
 		run.Request.ReceiveID, run.Request.PreviousSHA = r.ID, u.PreviousSHA
 		a.acceptRun(run, out, s.d.PublicURL)
 	}
@@ -142,11 +166,11 @@ func (r Receive) admissionOptions(replay bool) admitOptions {
 	return opts
 }
 
-func (s *Submitter) decidePush(ctx context.Context, id string, u RefUpdate) (service.Decision, *Refusal) {
+func (s *Submitter) decidePush(ctx context.Context, id string, u RefUpdate, replay bool) (service.Decision, *Refusal) {
 	if err := s.manualPushFile(u); err != nil {
 		return service.Decision{}, err
 	}
-	d, err := s.d.Service.Decide(ctx, service.RefUpdate{ID: id, Repo: u.Request.Repository, Ref: u.Request.Ref.Name, PreviousSHA: u.PreviousSHA, ObjectSHA: u.Request.Ref.ObjectSHA, CommitSHA: u.Request.Ref.CommitSHA, Actor: u.Request.Actor.Clone(), Run: u.Run})
+	d, err := s.d.Service.Decide(ctx, service.RefUpdate{ID: id, Repo: u.Request.Repository, Ref: u.Request.Ref.Name, PreviousSHA: u.PreviousSHA, ObjectSHA: u.Request.Ref.ObjectSHA, CommitSHA: u.Request.Ref.CommitSHA, Actor: u.Request.Actor.Clone(), Run: u.Run || u.Resume, Resume: u.Resume && replay})
 	if err != nil {
 		return service.Decision{}, refusal("decision", err)
 	}
@@ -273,13 +297,13 @@ func (s *Submitter) deliver(ctx context.Context, r Receive, prepare func(context
 	s.mu.Lock()
 	a := s.receives[r.ID]
 	s.mu.Unlock()
-	if a.ReceiveID == "" || conditionedPush(a) {
+	if a.ReceiveID == "" || conditionedPush(a) || slices.ContainsFunc(r.Updates, func(u RefUpdate) bool { return u.Resume }) {
 		a, err = prepare(work)
 		if err != nil {
 			return PushResult{}, err
 		}
 	}
-	saved, err := s.d.Service.Accept(work, a.BatchAcceptance)
+	a, saved, err := s.acceptPush(work, r, a)
 	if err != nil {
 		return PushResult{}, err
 	}
@@ -322,7 +346,12 @@ func (s *Submitter) startRuns(ctx context.Context, a acceptance, saved []statepo
 		if run.Prepared == nil {
 			continue
 		}
-		err := s.start(ctx, saved[slices.IndexFunc(saved, func(r stateport.Run) bool { return r.ID == run.Prepared.View().RunID })], run.Prepared)
+		var err error
+		if run.Resume != nil {
+			err = s.dispatchResume(ctx, run.Prepared, run.Prepared.View().RunID)
+		} else {
+			err = s.start(ctx, saved[slices.IndexFunc(saved, func(r stateport.Run) bool { return r.ID == run.Prepared.View().RunID })], run.Prepared)
+		}
 		out := &result.Outcomes[slices.IndexFunc(result.Outcomes, func(o Outcome) bool { return o.RunID == run.Prepared.View().RunID })]
 		if err == nil {
 			out.State = "started"
@@ -395,6 +424,9 @@ func (o Outcome) line() string {
 	if (o.State == "accepted" || o.State == "started") && strings.HasPrefix(o.Ref, "refs/tags/") && !service.IsReleaseTag(o.Ref) {
 		line += "\n  " + service.NonReleaseTagReason
 	}
+	if o.Reason != "" {
+		line += "\n  " + o.Reason
+	}
 	if o.WatchURL != "" {
 		line += "\n  watch: " + o.WatchURL
 	}
@@ -404,6 +436,10 @@ func (s *Submitter) feedback(runs []stateport.Run) PushResult {
 	var result PushResult
 	for _, r := range runs {
 		out := Outcome{Repo: r.Repo, Ref: r.Ref, RunID: r.ID, State: "accepted", File: r.Admission.SelectedFile, WatchURL: strings.TrimRight(s.d.PublicURL, "/") + "/runs/" + r.ID}
+		out.Reason = r.Origin.ResumeFallback
+		if r.Origin.Resumed() {
+			out.Reason = "resumed; not evidence"
+		}
 		if r.Origin.NativeUID() != "" {
 			out.State = "started"
 		}
