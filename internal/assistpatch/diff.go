@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Diff emits complete replacement hunks, with bounded linear work and no Git subprocess.
+// Diff emits contextual hunks from exact source bytes, with bounded work and no Git subprocess.
 func Diff(base, overlay map[string]File) ([]byte, error) {
 	var out bytes.Buffer
 	for _, p := range Paths(overlay) {
@@ -46,10 +46,58 @@ func diffFile(out *bytes.Buffer, p string, a, b File) {
 		if b.Deleted {
 			bp = "/dev/null"
 		}
-		fmt.Fprintf(out, "--- %s\n+++ %s\n@@ -%s +%s @@\n", ap, bp, lineRange(a.Data), lineRange(b.Data))
-		lines(out, '-', a.Data)
-		lines(out, '+', b.Data)
+		fmt.Fprintf(out, "--- %s\n+++ %s\n", ap, bp)
+		diffHunks(out, splitPatchLines(a.Data), splitPatchLines(b.Data))
 	}
+}
+
+func diffHunks(out *bytes.Buffer, a, b patchLines) {
+	const context = 3
+	edits := diffEdits(a, b)
+	for i := 0; i < len(edits); {
+		first, end := edits[i], i+1
+		for end < len(edits) && edits[end].beforeStart-edits[end-1].beforeEnd <= 2*context {
+			end++
+		}
+		last := edits[end-1]
+		leading := min(context, first.beforeStart, first.afterStart)
+		trailing := min(context, a.count()-last.beforeEnd, b.count()-last.afterEnd)
+		startA, startB := first.beforeStart-leading, first.afterStart-leading
+		endA, endB := last.beforeEnd+trailing, last.afterEnd+trailing
+		fmt.Fprintf(out, "@@ -%s +%s @@\n", lineRange(startA, endA), lineRange(startB, endB))
+		at := startA
+		for _, h := range edits[i:end] {
+			lines(out, ' ', a.span(at, h.beforeStart))
+			lines(out, '-', a.span(h.beforeStart, h.beforeEnd))
+			lines(out, '+', b.span(h.afterStart, h.afterEnd))
+			at = h.beforeEnd
+		}
+		lines(out, ' ', a.span(at, endA))
+		i = end
+	}
+}
+
+func diffEdits(a, b patchLines) []lineEdit {
+	start, endA, endB := 0, a.count(), b.count()
+	for start < endA && start < endB && bytes.Equal(a.span(start, start+1), b.span(start, start+1)) {
+		start++
+	}
+	for endA > start && endB > start && bytes.Equal(a.span(endA-1, endA), b.span(endB-1, endB)) {
+		endA--
+		endB--
+	}
+	edits, ok := lineEdits(splitPatchLines(a.span(start, endA)), splitPatchLines(b.span(start, endB)))
+	if !ok {
+		// High-churn files retain a bounded replacement of only the unmatched span.
+		return []lineEdit{{start, endA, start, endB}}
+	}
+	for i := range edits {
+		edits[i].beforeStart += start
+		edits[i].beforeEnd += start
+		edits[i].afterStart += start
+		edits[i].afterEnd += start
+	}
+	return edits
 }
 
 func mode(f File) string {
@@ -58,15 +106,14 @@ func mode(f File) string {
 	}
 	return "100644"
 }
-func lineRange(b []byte) string {
-	n := bytes.Count(b, []byte{'\n'})
-	if len(b) > 0 && b[len(b)-1] != '\n' {
-		n++
+func lineRange(start, end int) string {
+	if start == end {
+		return fmt.Sprintf("%d,0", start)
 	}
-	if n == 0 {
-		return "0,0"
+	if end-start == 1 {
+		return fmt.Sprint(start + 1)
 	}
-	return fmt.Sprintf("1,%d", n)
+	return fmt.Sprintf("%d,%d", start+1, end-start)
 }
 func lines(out *bytes.Buffer, sign byte, b []byte) {
 	for len(b) > 0 {
