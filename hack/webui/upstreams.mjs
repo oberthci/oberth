@@ -85,14 +85,13 @@ export async function upstreams(client) {
   };
   await ready('/runs?upstreams=origin&ref=refs%2Fheads%2Ffix-login','.runs a.row');await audit();
   const before=await evaluate(`document.querySelectorAll('.runs a.row').length`);
-  await evaluate(`document.querySelector('.run-side details summary').click()`);
-  check(await evaluate(`document.querySelectorAll('.runs a.row').length===${before}`),'repository disclosure filtered run data');await audit();
+  check(await evaluate(`document.querySelectorAll('.repo-toggle').length===2&&document.querySelectorAll('.runs a.row').length===${before}`),'repository lines changed run data');await audit();
   await evaluate(`document.querySelector('.ltab.failed').click()`);
   await settled(`new URLSearchParams(location.search).get('view')==='failed'&&!!document.querySelector('.runs a.row')`);
   await audit();
   check(await evaluate(`new URLSearchParams(location.search).get('ref')==='refs/heads/fix-login'`),'status filter removed the branch filter');
-  await evaluate(`document.querySelector('.run-side > a.ms-row').click()`);
-  await settled(`new URLSearchParams(location.search).get('repo')==='origin/team/api'&&!!document.querySelector('.runs a.row')`);await audit();
+  await evaluate(`document.querySelector('.run-side > .repo-toggle').click()`);
+  await settled(`new URLSearchParams(location.search).get('repos')==='origin/team/api'&&!!document.querySelector('.runs a.row')`);await audit();
   check(await evaluate(`new URLSearchParams(location.search).get('ref')==='refs/heads/fix-login'&&new URLSearchParams(location.search).get('view')==='failed'`),'repository filter removed branch or status');
   await client.loaded('/repos?view=all&upstreams=origin','.repos a.row');await audit();
   await evaluate(`document.querySelector('main input[type=checkbox]').click()`);
@@ -112,7 +111,7 @@ export async function upstreams(client) {
  await test('runs',async()=>{
   const mark=client.requests.length;
   await ready('/runs?upstreams=origin','.runs a.row');
-  const rows=await evaluate(`({runs:Array.from(document.querySelectorAll('.runs a.row .repo')).map(node=>node.title),repos:Array.from(document.querySelectorAll('.run-side a.ms-row')).map(node=>node.title)})`);
+  const rows=await evaluate(`({runs:Array.from(document.querySelectorAll('.runs a.row .repo')).map(node=>node.title),repos:Array.from(document.querySelectorAll('.run-side .repo-toggle')).map(node=>node.title)})`);
   check(rows.runs.length===3&&rows.runs.every(repo=>repo.startsWith('origin/'))&&rows.repos.length===2,'hidden upstream remained in runs or repository filters '+JSON.stringify(rows));
   check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('upstreams')==='origin'),'run list did not filter on the server');
   await ready('/runs?upstreams=mirror','.runs a.row');
@@ -267,7 +266,7 @@ export async function upstreams(client) {
  });
  await test('none',async()=>{
   await ready('/runs?upstreams=','.runs .empty');
-  check(await evaluate(`!document.querySelector('.runs a.row,.run-side a.ms-row')`),'empty selection showed runs');
+  check(await evaluate(`!document.querySelector('.runs a.row,.run-side .repo-toggle')`),'empty selection showed runs');
   await evaluate(`document.querySelector('#upstream-toggle').click();Array.from(document.querySelectorAll('#upstream-options button')).find(button=>button.textContent==='All').click()`);await settled(`document.querySelectorAll('.runs a.row').length===4`);
   await evaluate(`Array.from(document.querySelectorAll('#upstream-options button')).find(button=>button.textContent==='None').click()`);await settled(`!!document.querySelector('.runs .empty')`);
   await client.loaded('/repos?view=all','.repos .empty');

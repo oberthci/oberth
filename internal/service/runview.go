@@ -16,6 +16,7 @@ import (
 )
 
 type runQuery struct {
+	Repos                      []string
 	Since                      string
 	StepView                   string
 	OpenHolds                  *bool
@@ -193,12 +194,9 @@ func (s *Service) listRepositories(ctx context.Context, a actor.Actor, q runQuer
 	if err != nil {
 		return nil, err
 	}
-	if q.Repo != "" {
-		r, err := s.resolveRepo(ctx, a, q.Repo)
-		if err != nil {
-			return nil, err
-		}
-		scope = []string{r.Canonical}
+	scope, err = s.selectedRepositories(ctx, a, scope, q)
+	if err != nil {
+		return nil, err
 	}
 	if len(q.Upstreams) == 0 {
 		return scope, nil
@@ -425,4 +423,30 @@ func pageLimit(n, def int) int {
 }
 func nativeHelper(l stepmodel.LogSelector) bool {
 	return l.Container == "wait" || l.Container == "init" || l.Container == "oberth-executor-token" || strings.HasPrefix(l.Container, "init-artifact-")
+}
+
+// selectedRepositories resolves every member through the single-repository boundary,
+// then intersects the selection with the caller's existing scope.
+func (s *Service) selectedRepositories(ctx context.Context, a actor.Actor, scope []string, q runQuery) ([]string, error) {
+	repos := q.Repos
+	if len(repos) > 32 {
+		return nil, bad("repos")
+	}
+	if q.Repo != "" {
+		repos = []string{q.Repo}
+	}
+	if len(repos) == 0 {
+		return scope, nil
+	}
+	names := []string{}
+	for _, name := range repos {
+		r, err := s.resolveRepo(ctx, a, name)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(names, r.Canonical) {
+			names = append(names, r.Canonical)
+		}
+	}
+	return within(scope, names), nil
 }

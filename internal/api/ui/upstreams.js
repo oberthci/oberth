@@ -71,7 +71,10 @@ async function upstreamRuns(query, signal) {
   if (!selected.length || (query.repo && !visibleRepo(query.repo))) return {runs: []};
   if (selected.length <= 32) query = {...query, upstreams: selected.join(",")};
  }
- const page = await get("/api/runs?" + params(query), signal);
+ const selectedRepos = query.repos || [];
+ const runParams = new URLSearchParams(params({...query, repos: null}));
+ for (const repo of selectedRepos) runParams.append("repos", repo);
+ const page = await get("/api/runs?" + runParams, signal);
  page.runs = page.runs.filter(run => visibleRepo(run.repo));
  return page;
 }

@@ -335,8 +335,8 @@ function escapeTarget() {
  if (location.pathname.startsWith("/issues/")) return "/issues" + location.search;
  if (location.pathname.startsWith("/issues")) return "/issues";
  const query = new URLSearchParams(location.search);
- if (location.pathname !== "/runs" || !query.has("repo")) return "/runs";
- query.delete("repo"); query.delete("before");
+ if (location.pathname !== "/runs" || !query.has("repo") && !query.has("repos")) return "/runs";
+ query.delete("repo"); query.delete("repos"); query.delete("before");
  return "/runs" + (query.size ? "?" + query : "");
 }
 document.addEventListener("keydown", event => {

@@ -1,3 +1,4 @@
+import {ownerRepos} from './owner-repos.mjs';
 import {runPageReads,runDurationClock} from './run-page-reads.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
@@ -5,6 +6,7 @@ import {strayText,cellOverlap,columnAlignment} from './layout-checks.mjs';
 import {tallerDraw} from './one-line-rows.mjs';
 
 export async function runViews(client) {
+ await ownerRepos(client);
  const results=[];
  for(const width of [1440,1100,400])for(const theme of ['dark','light']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
@@ -20,7 +22,7 @@ export async function runViews(client) {
     const rows=[...document.querySelectorAll('.runs a.row')];
     return {tabs:tabs.map(tab=>({text:tab.textContent,current:tab.getAttribute('aria-current')})), title:document.querySelector('main > h1')?.textContent,
      rows:rows.map(row=>({height:row.getBoundingClientRect().height,overflow:row.scrollWidth>row.clientWidth})),
-     side:[...document.querySelectorAll('.run-side > a')].map(row=>row.textContent),
+     side:[...document.querySelectorAll('.run-side > .ms-row')].map(row=>row.textContent),
      jump:document.querySelector('#header-jump input').placeholder,overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
    check(!metrics.title&&!metrics.overflow&&metrics.rows.length&&metrics.rows.every(row=>row.height===37&&!row.overflow),'Runs rows/frame invalid '+JSON.stringify({width,theme,view,metrics}));
@@ -58,8 +60,8 @@ export async function runViews(client) {
   }
  }
  await client.loaded('/runs','.runs a.row');
- const metadata=await client.evaluate(`(async()=>{const original=fetch;window.fetch=async(path,options)=>{const response=await original(path,options);if(!String(path).startsWith('/api/runs?'))return response;const page=await response.json();page.runs=page.runs.slice(0,1);return new Response(JSON.stringify(page));};try{await screen.read();return {rows:document.querySelectorAll('.runs a.row').length,count:document.querySelector('.ltab.running b').textContent,repos:document.querySelectorAll('.run-side > a').length};}finally{window.fetch=original;}})()`);
- check(metadata.rows===1&&metadata.count==='2'&&metadata.repos===2,'whole-view metadata came from one page '+JSON.stringify(metadata));
+ const metadata=await client.evaluate(`(async()=>{const original=fetch;window.fetch=async(path,options)=>{const response=await original(path,options);if(!String(path).startsWith('/api/runs?'))return response;const page=await response.json();page.runs=page.runs.slice(0,1);return new Response(JSON.stringify(page));};try{await screen.read();return {rows:document.querySelectorAll('.runs a.row').length,count:document.querySelector('.ltab.running b').textContent,repos:document.querySelectorAll('.run-side > .ms-row').length};}finally{window.fetch=original;}})()`);
+ check(metadata.rows===1&&metadata.count==='2'&&metadata.repos===3,'whole-view metadata came from one page '+JSON.stringify(metadata));
  // A refused list read leaves the last whole paint: new counts never go over old rows.
  await client.loaded('/runs?view=all','.runs a.row');
  const refused=await client.evaluate(`(async()=>{

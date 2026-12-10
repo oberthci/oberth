@@ -1,5 +1,7 @@
 "use strict";
 const runViews = [["running", "Running", "moving"], ["held", "Held for a fix", "stuck"], ["failed", "Failed today", "fail"], ["passed", "Passed today"], ["all", "All runs"]];
+const selectedRunRepos = query => [...new Set((query.get("repos") || query.get("repo") || "").split(",").filter(Boolean))];
+const selectedRunCounts = (counts, selected) => !selected.length ? counts : (counts.repositories || []).filter(group => selected.includes(group.repo)).reduce((sum, group) => { for (const [status, count] of Object.entries(group.counts)) sum[status] = (sum[status] || 0) + count; sum.held = countRuns(sum); return sum; }, {});
 const countRuns = counts => ["queued", "running", "failed", "passed", "cancelled"].reduce((n, key) => n + (counts[key] || 0), 0);
 const runViewCount = (counts, key) => key === "running" ? (counts.queued || 0) + (counts.running || 0) : key === "held" ? counts.held || 0 : key === "all" ? countRuns(counts) : counts[key] || 0;
 function runViewURL(query, patch = {}) { return "/runs?" + params({...Object.fromEntries(query), before: null, ...patch}); }
@@ -12,7 +14,7 @@ async function runsScreen(view) {
  // Discover repository names alongside the first reads, so route() starts the live wait without one more serial read.
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
-  const base = {repo: query.get("repo"), ref: query.get("ref"), by_repo: true};
+  const selected = selectedRunRepos(query), base = {ref: query.get("ref"), by_repo: true};
   const all = await get("/api/runs/counts?" + upstreamParams(base), signal);
   const since = new Date(Date.parse(all.server_time) - 86400000).toISOString();
   const [today, held, repos] = await Promise.all([
@@ -20,19 +22,22 @@ async function runsScreen(view) {
    get("/api/runs/counts?" + upstreamParams({...base, held: true}), signal),
    get("/api/repos?archived=include&recent_runs=true", signal), view.discovery]);
   if (signal.aborted) return;
-  const executing = Math.max(0, runViewCount(all, "running") - runViewCount(held, "running"));
-  const key = query.get("view") || (executing ? "running" : held.held ? "held" : "all");
+  const scopedAll = selectedRunCounts(all, selected), scopedToday = selectedRunCounts(today, selected), scopedHeld = selectedRunCounts(held, selected);
+  const executing = Math.max(0, runViewCount(scopedAll, "running") - runViewCount(scopedHeld, "running"));
+  const key = query.get("view") || (executing ? "running" : scopedHeld.held ? "held" : "all");
   const current = runViews.some(([name]) => name === key) ? key : "all";
-  const counts = {...all, queued: 0, running: executing, failed: today.failed, passed: today.passed, held: held.held};
+  const counts = {...scopedAll, queued: 0, running: executing, failed: scopedToday.failed, passed: scopedToday.passed, held: scopedHeld.held};
   let listError;
-  const page = await upstreamRuns({limit: 50, repo: base.repo, ref: base.ref, before: query.get("before"),
+  const page = await upstreamRuns({limit: 50, repos: selected, ref: base.ref, before: query.get("before"),
    view: ["running", "held"].includes(current) ? current : null,
    status: ["failed", "passed"].includes(current) ? current : null,
    since: ["failed", "passed"].includes(current) ? since : null}, signal).catch(error => { if (painted) throw error; listError = error; return null; });
   if (signal.aborted) return;
   // After the first paint, a failed read keeps tabs, rows and side together.
-  replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? all : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);
-  replace(scope, ["repo", "ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all"))));
+  replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? scopedAll : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);
+  const toggleRepo = repo => { const next = selected.includes(repo) ? selected.filter(name => name !== repo) : [...selected, repo]; navigate(runViewURL(query, {repo: null, repos: next.join(",")})); };
+  replace(scope, [...selected.map(repo => h("button", {type: "button", class: "repo-chip", onclick: () => toggleRepo(repo), "aria-label": "Remove " + repo}, repo.split("/").at(-1) + " ×")),
+   ...["ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all")))]);
   view.jumpData = {runs: page?.runs || []};
   const labels = shortNames(repos.repositories.map(repo => repo.repo));
   replace(rows, !page ? [] : page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "BRANCH", "STARTED", "MESSAGE"].map(word => h("span", {}, word))),
@@ -42,11 +47,12 @@ async function runsScreen(view) {
   const groups = current === "held" ? held.repositories : ["failed", "passed"].includes(current) ? today.repositories : all.repositories;
   const heldByRepo = new Map((held.repositories || []).map(group => [group.repo, group.counts]));
   const hits = new Map((groups || []).map(group => [group.repo, current === "held" ? countRuns(group.counts) : Math.max(0, runViewCount(group.counts, current) - (current === "running" ? runViewCount(heldByRepo.get(group.repo) || {}, "running") : 0))]));
-  const members = repos.repositories.filter(repo => visibleRepo(repo.repo)), active = members.filter(repo => hits.get(repo.repo));
-  const quiet = members.filter(repo => !hits.get(repo.repo));
-  const repoRow = repo => h("a", {class: "row ms-row", href: runViewURL(query, {view: current, repo: query.get("repo") === repo.repo ? null : repo.repo}), "aria-current": query.get("repo") === repo.repo ? "true" : null, title: repo.repo},
-   h("span", {class: "ms-name"}, labels.get(repo.repo)), h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)), recentRuns(repo.recent_runs || []));
-  replace(side, [h("div", {class: "row ms-title"}, "Repositories"), ...active.map(repoRow), ...(quiet.length ? [h("details", {}, h("summary", {}, number(quiet.length) + " other repositories"), quiet.map(repoRow))] : [])]);
+  const members = repos.repositories.filter(repo => visibleRepo(repo.repo));
+  const repoRow = repo => h("div", {class: "row ms-row" + (selected.length && !selected.includes(repo.repo) ? " repo-dimmed" : "") + " repo-toggle", title: repo.repo, role: "button", tabindex: "0", "data-repo": repo.repo, "aria-pressed": String(!selected.length || selected.includes(repo.repo)),
+   onclick: event => { if (!event.target.closest("a")) toggleRepo(repo.repo); }, onkeydown: event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); toggleRepo(repo.repo); } }},
+   h("span", {class: "ms-name"}, labels.get(repo.repo)),
+   h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)), recentRuns(repo.recent_runs || []));
+  replace(side, [h("div", {class: "row ms-title"}, "Repositories", selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(runViewURL(query, {repo: null, repos: null}))}, "Reset") : null), ...members.map(repoRow)]);
   painted = true;
   if (listError) throw listError;
  };

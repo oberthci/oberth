@@ -94,16 +94,5 @@ func (s *Service) countsScope(ctx context.Context, a actor.Actor, q apicontract.
 		}
 		scope = within(scope, names)
 	}
-	if q.Repo != "" {
-		repo, err := s.resolveRepo(ctx, a, q.Repo)
-		if err != nil {
-			return nil, err
-		}
-		if scope == nil || slices.Contains(scope, repo.Canonical) {
-			scope = []string{repo.Canonical}
-		} else {
-			scope = []string{}
-		}
-	}
-	return scope, nil
+	return s.selectedRepositories(ctx, a, scope, runQuery{Repo: q.Repo, Repos: q.Repos})
 }

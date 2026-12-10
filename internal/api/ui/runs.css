@@ -57,3 +57,11 @@
  .runs-workspace .runs .state > .status-info { inline-size: 11px; block-size: 11px; }
  .runs-workspace .runs .state.other > .status-info { position: absolute; inset: 0; background: var(--panel); }
 }
+
+.repo-dimmed { opacity: .45; }
+.repo-toggle { cursor: pointer; }
+.repo-toggle:hover { background: var(--panel2); }
+.repo-toggle:focus-visible { outline-offset: -2px; }
+.repo-reset { margin-left: auto; }
+.repo-chip { color: var(--fg); white-space: nowrap; font-size: 11px; }
+.run-scope { flex-wrap: wrap; }

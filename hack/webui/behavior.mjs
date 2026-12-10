@@ -314,38 +314,34 @@ async function settle(client,test,label){
  check(false,label+' did not settle');
 }
 
-const sideLinks=`[...document.querySelectorAll('.run-side .ms-row')].map(row=>[row.title,row.getAttribute('aria-current')])`;
-const clickRepo=name=>`document.querySelector('.run-side a[title=${JSON.stringify(name)}]').click()`;
+const sideLinks=`[...document.querySelectorAll('.run-side .ms-row')].map(row=>[row.title,row.getAttribute('aria-pressed')])`;
+const clickRepo=name=>`document.querySelector('.run-side .repo-toggle[title=${JSON.stringify(name)}]').click()`;
 
 async function repositoryListAndChips(client){
  await client.loaded('/runs?view=all','.runs a.row');
  const mark=client.requests.length;
  await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`new URLSearchParams(location.search).get('repo')==='origin/team/api'&&Boolean(document.querySelector('.runs a.row'))`,'repository choice');
+ await settle(client,`new URLSearchParams(location.search).get('repos')==='origin/team/api'&&Boolean(document.querySelector('.runs a.row'))`,'repository choice');
  const side=await client.evaluate(sideLinks);
  check(side.some(([repo,current])=>repo==='origin/team/api'&&current==='true'),'chosen repository not marked '+JSON.stringify(side));
- check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('repo')==='origin/team/api'),'repository did not filter the server read');
+ check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('repos')==='origin/team/api'),'repository did not filter the server read');
  await client.evaluate(`document.querySelector('.ltab.failed').click()`);
  await settle(client,`new URLSearchParams(location.search).get('view')==='failed'&&document.querySelectorAll('.runs a.row').length===1`,'failed view');
- const chips=await client.evaluate(`({repo:new URLSearchParams(location.search).get('repo'),view:new URLSearchParams(location.search).get('view'),count:document.querySelector('.ltab.failed b').textContent})`);
+ const chips=await client.evaluate(`({repo:new URLSearchParams(location.search).get('repos'),view:new URLSearchParams(location.search).get('view'),count:document.querySelector('.ltab.failed b').textContent})`);
  check(chips.repo==='origin/team/api'&&chips.view==='failed'&&chips.count==='1','view lost scope '+JSON.stringify(chips));
  await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`!new URLSearchParams(location.search).has('repo')&&Boolean(document.querySelector('.runs a.row'))`,'clear repository');
+ await settle(client,`!new URLSearchParams(location.search).has('repos')&&Boolean(document.querySelector('.runs a.row'))`,'clear repository');
  await client.evaluate(clickRepo('origin/team/api'));
- await settle(client,`new URLSearchParams(location.search).has('repo')&&Boolean(document.querySelector('.runs a.row'))`,'second repository');
+ await settle(client,`new URLSearchParams(location.search).has('repos')&&Boolean(document.querySelector('.runs a.row'))`,'second repository');
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
- await settle(client,`!new URLSearchParams(location.search).has('repo')&&new URLSearchParams(location.search).get('view')==='failed'`,'Escape preserves view');
+ await settle(client,`!new URLSearchParams(location.search).has('repos')&&new URLSearchParams(location.search).get('view')==='failed'`,'Escape preserves view');
  return {side,chips};
 }
 
 async function sideGroups(client){
  await client.loaded('/runs?view=running','.runs a.row');
- const mark=client.requests.length;
- const result=await client.evaluate(`(()=>{const details=document.querySelector('.run-side details'),before=document.querySelectorAll('.runs a.row').length;const text=details.querySelector('summary').textContent;details.querySelector('summary').click();return {text,open:details.open,before,after:document.querySelectorAll('.runs a.row').length};})()`);
- check(result.text==='1 other repositories'&&result.open&&result.before===result.after,'folded repositories changed runs '+JSON.stringify(result));
- check(!client.requests.slice(mark).some(request=>request.path==='/api/runs'),'repository disclosure fetched runs');
- await client.loaded('/runs?view=running','.runs a.row');
- check(await client.evaluate(`!document.querySelector('.run-side details').open`),'other repositories did not start folded');
+ const result=await client.evaluate(`({repos:[...document.querySelectorAll('.repo-toggle')].map(n=>({name:n.title,visible:n.checkVisibility()})),folds:document.querySelectorAll('.run-side details').length})`);
+ check(result.repos.length===3&&result.repos.every(r=>r.visible)&&result.folds===0,'repository lines must remain visible '+JSON.stringify(result));
  return result;
 }
 
