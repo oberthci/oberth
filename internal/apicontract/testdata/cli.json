@@ -114,6 +114,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "superseded_by",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "force",
         "Sensitive": false,
         "Position": 0
