@@ -20,6 +20,7 @@ func nameMissingPriority(d diagnosis, message string) diagnosis {
 	fact := &stepmodel.NativeDiagnostic{Source: "node", Cause: "missing_priority_class", ResourceName: match[1] + match[2]}
 	if reason, detail, valid := stepmodel.MissingPriority(fact); valid {
 		d.reason, d.detail, d.fact = reason, detail, fact
+		d.class = stepmodel.FailureAuthor
 	}
 	return d
 }

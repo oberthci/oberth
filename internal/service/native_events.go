@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // Event history carries bounded summaries, never an opaque diagnostic fallback.
@@ -14,13 +16,13 @@ func (s *Service) projectNativeEvents(ctx context.Context, a actor.Actor, page *
 		e := &page.Events[i]
 		switch model.EventKind(e.Kind) {
 		case model.EventRunUpdated:
-			e.Summary = safeNativeReason(e.Summary)
+			e.Summary = nativeEventReason(e.Summary)
 			if e.Summary == "" {
 				e.Summary = "run updated"
 			}
 			e.Data = nil
 		case model.EventRunFinished:
-			e.Summary = safeNativeReason(e.Summary)
+			e.Summary = nativeEventReason(e.Summary)
 			if e.Summary == "" {
 				e.Summary = "run finished"
 			}
@@ -30,6 +32,21 @@ func (s *Service) projectNativeEvents(ctx context.Context, a actor.Actor, page *
 			e.Data = s.heldEventData(ctx, a, *e)
 		}
 	}
+}
+
+// Events have no typed resource provenance, so retain only the cause.
+func nativeEventReason(reason string) string {
+	if reason == "PriorityClass not found" {
+		return reason
+	}
+	if name, ok := strings.CutPrefix(reason, `PriorityClass "`); ok {
+		if name, ok = strings.CutSuffix(name, `" not found`); ok {
+			if _, _, valid := stepmodel.MissingPriority(&stepmodel.NativeDiagnostic{Source: "node", Cause: "missing_priority_class", ResourceName: name}); valid {
+				return "PriorityClass not found"
+			}
+		}
+	}
+	return safeNativeReason(reason)
 }
 
 func (s *Service) finishedEventData(ctx context.Context, a actor.Actor, e model.AgentEvent) json.RawMessage {

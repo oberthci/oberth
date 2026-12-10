@@ -17,8 +17,8 @@ func TestClusterPodRefusalKeepsNativeDetail(t *testing.T) {
 		retry         stepmodel.RetryAction
 	}{
 		{"pod_security", `pods "step" is forbidden: violates PodSecurity "baseline:latest": privileged`, stepmodel.FailureAuthor, stepmodel.RetryNone},
-		{"missing_account", `pods "step" is forbidden: error looking up service account runs/missing: serviceaccount "missing" not found`, stepmodel.FailureInfrastructure, stepmodel.RetryRerun},
-		{"quota", `pods "step" is forbidden: exceeded quota: runs, requested: pods=1, used: pods=10, limited: pods=10`, stepmodel.FailureInfrastructure, stepmodel.RetryRerun},
+		{"missing_account", `pods "step" is forbidden: error looking up service account runs/missing: serviceaccount "missing" not found`, stepmodel.FailureInfrastructure, stepmodel.RetryNone},
+		{"quota", `pods "step" is forbidden: exceeded quota: runs, requested: pods=1, used: pods=10, limited: pods=10`, stepmodel.FailureInfrastructure, stepmodel.RetryNone},
 	} {
 		for _, phase := range []wf.NodePhase{wf.NodeFailed, wf.NodeError} {
 			t.Run(tc.name+"/"+string(phase), func(t *testing.T) {

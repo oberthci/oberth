@@ -55,7 +55,7 @@ func checkLiveDeliveryPod(t *testing.T, replaced bool) {
 		if replaced {
 			t.Error("replacement Pod published the old terminal result")
 		}
-		if reads != 1 || out.Failure == nil || out.Failure.Class != stepmodel.FailureInfrastructure || out.Failure.Retry.Action != stepmodel.RetryRerun {
+		if reads != 1 || out.Failure == nil || out.Failure.Class != stepmodel.FailureInfrastructure || out.Failure.Retry.Action != stepmodel.RetryNone {
 			t.Error("lagging init lost terminal source receipt", reads, out.Failure)
 		}
 		cancel()

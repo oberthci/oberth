@@ -11,6 +11,7 @@ import (
 	wfclient "github.com/argoproj/argo-workflows/v4/pkg/client/clientset/versioned"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/secretstore"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
 	auth "k8s.io/api/authentication/v1"
 	core "k8s.io/api/core/v1"
@@ -189,8 +190,8 @@ func addressHost(addr string) string {
 	return host
 }
 
-// A verified caller's identity read fails only transiently unless its Workflow
-// is gone or refuses ownership; limiter, deadline and API errors are retryable.
+// A verified caller can distinguish operator access/client failures from
+// temporary API failures without receiving cluster object names or diagnostics.
 func brokerIdentityFailure(err error) error {
 	var failure *sourcedelivery.Failure
 	var public *publicerr.Error
@@ -200,15 +201,31 @@ func brokerIdentityFailure(err error) error {
 	if errors.As(err, &failure) || errors.As(err, &public) || apierrors.IsNotFound(err) {
 		return err
 	}
+	if apierrors.IsForbidden(err) || apierrors.IsUnauthorized(err) || apierrors.IsInvalid(err) || apierrors.IsBadRequest(err) || apierrors.IsMethodNotSupported(err) {
+		return publicerr.New(publicerr.Unavailable, secretstore.BrokerIdentityReason, secretstore.BrokerIdentityRemedy, err)
+	}
 	return &sourcedelivery.Failure{Code: "unavailable", Reason: "other"}
 }
 
 func secretDeliveryRefusal(w http.ResponseWriter, err error) {
 	var failure *sourcedelivery.Failure
 	if errors.As(err, &failure) && failure.Code == "unavailable" {
+		w.Header().Set(secretstore.BrokerOutcomeHeader, "capacity")
 		w.Header().Set("Retry-After", "1")
 		w.WriteHeader(503)
 		return
 	}
+	outcome := "unavailable"
+	p := publicerr.Classify(err)
+	if p.Reason() == "Secret store is sealed." {
+		outcome = "sealed"
+	} else if p.Reason() == secretstore.BrokerIdentityReason {
+		outcome = "identity"
+	} else if p.Code() == publicerr.NotFound && p.Reason() == "No value is stored for this path." {
+		outcome = "missing"
+	} else if secretDeliveryStatus(err) == http.StatusForbidden {
+		outcome = "denied"
+	}
+	w.Header().Set(secretstore.BrokerOutcomeHeader, outcome)
 	w.WriteHeader(secretDeliveryStatus(err))
 }

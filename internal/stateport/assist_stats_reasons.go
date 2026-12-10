@@ -61,6 +61,9 @@ func unrecordedStepHoldReason(s stepmodel.RunStep) string {
 	if s.Diagnostic != nil && s.Diagnostic.HoldReportUnavailable {
 		return "hold report unavailable"
 	}
+	if reason, _, ok := stepmodel.MissingPriority(s.Diagnostic); ok && reason == s.DisplayReason {
+		return "before hold: PriorityClass not found"
+	}
 	switch s.DisplayReason {
 	case "init container failed", "source delivery failed", "secret delivery failed",
 		"image pull failed", "waiting for a node", "quota exceeded",

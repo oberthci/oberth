@@ -97,9 +97,17 @@ func installationFailure(err error) error {
 	if !errors.As(err, &problem) {
 		return err
 	}
-	public := publicerr.New(publicerr.InvalidInput, problem.Reason, problem.Remedy, err)
+	code := publicerr.InvalidInput
+	var cause *publicerr.Error
+	if errors.As(problem.Unwrap(), &cause) {
+		code = cause.Code()
+	}
+	public := publicerr.New(code, problem.Reason, problem.Remedy, err)
 	if problem.Detail != "" {
 		public.Context = []string{problem.Detail}
+	}
+	if cause != nil && (!strings.Contains(problem.Detail, cause.Reason()) || !strings.Contains(problem.Detail, cause.Remedy())) {
+		public.Context = append(public.Context, cause.Reason()+" "+cause.Remedy())
 	}
 	return public
 }

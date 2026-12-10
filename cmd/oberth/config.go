@@ -260,6 +260,13 @@ func httpsURL(text string) bool {
 }
 
 func serverError(key string, cause error) *publicerr.Error {
+	switch key {
+	case "stopped", "cache", "logs", "retention":
+		var public *publicerr.Error
+		if errors.As(cause, &public) {
+			return publicerr.Classify(cause)
+		}
+	}
 	m := serverMessages()[key]
 	return publicerr.New(publicerr.Unavailable, m[0], m[1], cause)
 }

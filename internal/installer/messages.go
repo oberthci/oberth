@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/oberthci/oberth/internal/publicerr"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 )
 
 // Phase is an engine-owned progress reason.
@@ -43,11 +46,35 @@ func (p *Problem) Error() string {
 // NewProblem presents an engine refusal to the plain frontend.
 func NewProblem(code string, cause error, detail string) *Problem {
 	p := problems()[code]
+	if code == "cluster" || code == "chart" {
+		if known := clusterCause(cause); known != nil {
+			if detail != "" {
+				detail = strings.ReplaceAll(detail, cause.Error(), known.Error())
+			}
+			cause = known
+		}
+	}
 	if detail == "" && cause != nil {
 		detail = cause.Error()
 	}
 	p.Code, p.cause, p.Detail = code, cause, detail
 	return &p
+}
+
+func clusterCause(cause error) *publicerr.Error {
+	var known *publicerr.Error
+	if errors.As(cause, &known) {
+		return nil
+	}
+	switch {
+	case apierrors.IsForbidden(cause), apierrors.IsUnauthorized(cause):
+		return publicerr.New(publicerr.Forbidden, "Cluster API access denied.", "Restore this account's cluster permissions before repeating the operation.", cause)
+	case apierrors.IsInvalid(cause), apierrors.IsBadRequest(cause):
+		return publicerr.New(publicerr.InvalidInput, "Cluster API rejected the request.", "Correct the selected release or native resource and cluster policy before repeating the operation.", cause)
+	case apierrors.IsNotFound(cause):
+		return publicerr.New(publicerr.NotFound, "Required cluster object is missing.", "Restore the required object in the selected context and namespace before repeating the operation.", cause)
+	}
+	return nil
 }
 func problem(code string, cause error) error                  { return NewProblem(code, cause, "") }
 func described(code string, cause error, detail string) error { return NewProblem(code, cause, detail) }

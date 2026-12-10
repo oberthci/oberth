@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -135,6 +136,10 @@ func upgradeCause(err error) string {
 	}
 	if (refusal.Code == "version-timeout" || refusal.Code == "server-rollout") && refusal.Detail != "" {
 		return refusal.Reason + "\n" + refusal.Detail
+	}
+	var known *publicerr.Error
+	if errors.As(refusal.Unwrap(), &known) {
+		return refusal.Reason + "\n" + known.Reason() + "\n" + known.Remedy()
 	}
 	return refusal.Reason
 }

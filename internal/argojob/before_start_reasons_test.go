@@ -24,7 +24,7 @@ func TestEndedStepKeepsTypedReasonAndRetryHint(t *testing.T) {
 		{"init", "init container failed", stepmodel.FailureAuthor, stepmodel.RetryNone, func(p *core.Pod) {
 			p.Status.InitContainerStatuses = []core.ContainerStatus{{Name: "authored-init", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 7}}}}
 		}},
-		{"generic", "failed before starting", stepmodel.FailureInfrastructure, stepmodel.RetryRerun, func(*core.Pod) {}},
+		{"generic", "failed before starting", stepmodel.FailureInfrastructure, stepmodel.RetryNone, func(*core.Pod) {}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := nativeWorkflow()

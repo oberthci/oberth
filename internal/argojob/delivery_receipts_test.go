@@ -159,7 +159,7 @@ func TestDeliveryReceiptRejectsCachedPodFromBeforeNativeRestart(t *testing.T) {
 	r.PodUID, r.PodRestarts = string(p.UID), n.FailedPodRestarts
 	in.Infrastructure = []runlog.InfrastructureReceipt{r}
 	out = project(t, in)
-	if out.Failure == nil || out.Failure.Class != stepmodel.FailureInfrastructure || out.Failure.Retry.Action != stepmodel.RetryRerun {
+	if out.Failure == nil || out.Failure.Class != stepmodel.FailureInfrastructure || out.Failure.Retry.Action != stepmodel.RetryNone {
 		t.Fatal("replacement Pod lost its own server receipt", out.Failure)
 	}
 }
@@ -179,7 +179,7 @@ func TestDeliveryReceiptRequiresExactRunStepAndPod(t *testing.T) {
 				out := project(t, in)
 				class, retry := stepmodel.FailureAuthor, stepmodel.RetryNone
 				if mismatch == "" {
-					class, retry = stepmodel.FailureInfrastructure, stepmodel.RetryRerun
+					class, retry = stepmodel.FailureInfrastructure, stepmodel.RetryNone
 				}
 				if out.Failure == nil || out.Failure.Class != class || out.Failure.Retry.Action != retry {
 					t.Fatal("receipt identity changed classification", out.Failure)

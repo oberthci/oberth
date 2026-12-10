@@ -107,7 +107,7 @@ func TestInstallationFailureKeepsRollbackGuidanceAroundClientRefusal(t *testing.
 		problem := installer.NewProblem(code, cause, "Record: /profile/rollback.json")
 		got := installationFailure(problem)
 		var public *publicerr.Error
-		if !errors.As(got, &public) || public.Reason() != problem.Reason || public.Remedy() != problem.Remedy || strings.Join(public.Context, "\n") != problem.Detail {
+		if !errors.As(got, &public) || public.Reason() != problem.Reason || public.Remedy() != problem.Remedy || len(public.Context) != 2 || public.Context[0] != problem.Detail || public.Context[1] != cause.Reason()+" "+cause.Remedy() {
 			t.Fatal("installer guidance was replaced", got)
 		}
 		app, _, diagnostic := fixture(t, fake.Bindings())

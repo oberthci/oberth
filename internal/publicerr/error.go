@@ -104,7 +104,7 @@ type message struct{ reason, remedy string }
 
 func (e *Error) messages() []message {
 	if e == nil || len(e.details) == 0 {
-		return []message{{"Operation failed.", "Check the request and current state, then retry."}}
+		return []message{{"Operation failed.", "Report this failure with the available diagnostics to the Oberth operator."}}
 	}
 	return e.details
 }

@@ -113,14 +113,13 @@ func (o *serverOwners) secretDeliveryHandler(authenticate func(context.Context, 
 			return
 		}
 		if !slots.acquire(identity) {
-			w.Header().Set("Retry-After", "1")
-			w.WriteHeader(503)
+			secretDeliveryRefusal(w, &sourcedelivery.Failure{Code: "unavailable", Reason: "auth-cap"})
 			return
 		}
 		defer slots.release(identity)
 		value, err := o.fetchStepSecret(ctx, identity, secretRead{jwt: jwt, path: request.Path})
 		if err != nil {
-			w.WriteHeader(secretDeliveryStatus(err))
+			secretDeliveryRefusal(w, err)
 			return
 		}
 		defer clear(value)

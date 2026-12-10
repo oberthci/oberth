@@ -68,8 +68,23 @@ type Refusal struct {
 	cause                   error
 }
 
-func (e *Refusal) Reason() string { return messages()[e.Code].reason }
-func (e *Refusal) Remedy() string { return messages()[e.Code].remedy }
+func (e *Refusal) Reason() string {
+	if p := e.publicCause(); p != nil && publicerr.CheckMessage(p.Reason(), 40) == nil {
+		return p.Reason()
+	}
+	return messages()[e.Code].reason
+}
+func (e *Refusal) Remedy() string {
+	if p := e.publicCause(); p != nil {
+		return p.Remedy()
+	}
+	return messages()[e.Code].remedy
+}
+func (e *Refusal) publicCause() *publicerr.Error {
+	var public *publicerr.Error
+	_ = errors.As(e.cause, &public)
+	return public
+}
 func (e *Refusal) Error() string {
 	lines := e.findings()
 	if len(lines) == 0 {
@@ -145,6 +160,15 @@ func refusal(code string, err error) *Refusal {
 	}
 	m := messages()[code]
 	e.cause = publicerr.New(kind, m.reason, m.remedy, err)
+	// These wrappers identify the operation; an already public dependency
+	// refusal owns its cause and whether the caller can repair it.
+	switch code {
+	case "read", "unavailable", "decision", "create", "probe", "keep":
+		var public *publicerr.Error
+		if errors.As(err, &public) {
+			e.cause = err
+		}
+	}
 	return e
 }
 func sentence(text string) string { return strings.TrimRight(text, ".") + "." }

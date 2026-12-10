@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"strings"
 
@@ -47,7 +48,23 @@ func ownership(cause error) error {
 	return publicerr.New(publicerr.Forbidden, bindingReason, bindingRemedy, errors.Join(&nativebinding.Refusal{}, cause))
 }
 func unavailable(cause error) error {
-	return publicerr.New(publicerr.Unavailable, unavailableReason, nativeRemedy, cause)
+	var public *publicerr.Error
+	if errors.As(cause, &public) {
+		return cause
+	}
+	reason, remedy := unavailableReason, nativeRemedy
+	switch {
+	case apierrors.IsForbidden(cause), apierrors.IsUnauthorized(cause):
+		reason = "Native API access denied"
+		remedy = "Ask the operator to restore native API access in the run namespace before repeating the operation."
+	case apierrors.IsInvalid(cause), apierrors.IsBadRequest(cause):
+		reason = "Native API rejected the request"
+		remedy = "Ask the operator to inspect the native request and cluster policy before repeating the operation."
+	case apierrors.IsNotFound(cause):
+		reason = "Native object is missing"
+		remedy = "Inspect the run and its Workflow; restore the required native object before repeating the operation."
+	}
+	return publicerr.New(publicerr.Unavailable, reason, remedy, cause)
 }
 func accountMissing(ci bool, cause error) error {
 	reason := accountReason
@@ -57,23 +74,36 @@ func accountMissing(ci bool, cause error) error {
 	return withDetail(publicerr.New(publicerr.Unavailable, reason, accountRemedy, cause))
 }
 
-// accountProblem calls the cluster API busy, with pushing again as the
-// remedy, only when no API answer came (a rate limit, timeout or outage on
-// the client side) or the answer was 429, 500, 503 or 504. Any other answer
-// (absent, forbidden, unauthorized, a denying webhook) and an account without
-// its UID keep the account remedy: a second push cannot change them.
+// Only known API or client backpressure offers pushing again. A missing
+// account needs installation; other refusals need an operator diagnosis.
 func accountProblem(ci bool, cause error) error {
+	if apierrors.IsForbidden(cause) || apierrors.IsUnauthorized(cause) {
+		return publicerr.New(publicerr.Unavailable, "Step account access denied", "Ask the operator to restore ServiceAccount read/create access in the run namespace before submitting again.", cause)
+	}
 	var uid *accountUIDError
-	if errors.As(cause, &uid) || !apiBusy(cause) {
+	if errors.As(cause, &uid) {
+		return publicerr.New(publicerr.Unavailable, "Step account identity is invalid", "Ask the operator to repair the admitted ServiceAccount name and UID before submitting again.", cause)
+	}
+	if apierrors.IsNotFound(cause) {
 		return accountMissing(ci, cause)
 	}
-	return withDetail(publicerr.New(publicerr.Unavailable, busyReason, busyRemedy, cause))
+	if apiBusy(cause) {
+		return publicerr.New(publicerr.Unavailable, busyReason, busyRemedy, cause)
+	}
+	return publicerr.New(publicerr.Unavailable, "Step account check failed", "Ask the operator to inspect the ServiceAccount API and client configuration before submitting again.", cause)
 }
 
 func apiBusy(err error) bool {
+	var transport net.Error
+	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &transport) && transport.Timeout() {
+		return true
+	}
 	var status apierrors.APIStatus
 	if !errors.As(err, &status) {
-		return true
+		for next := errors.Unwrap(err); next != nil; next = errors.Unwrap(err) {
+			err = next
+		}
+		return err != nil && strings.HasPrefix(err.Error(), "rate: Wait(") && strings.HasSuffix(err.Error(), "would exceed context deadline")
 	}
 	switch status.Status().Code {
 	case http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable, http.StatusGatewayTimeout:

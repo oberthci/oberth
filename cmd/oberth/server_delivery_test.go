@@ -263,8 +263,8 @@ func (f deliveryFixture) assertDiagnosis(t *testing.T, receipts []runlog.Infrast
 		pod.Status.InitContainerStatuses = []core.ContainerStatus{{Name: "init-artifact-oberth", State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 64, FinishedAt: n.FinishedAt}}}}
 	}
 	o, err := argojob.Project(t.Context(), argojob.Projection{RunID: f.run.ID, Plan: f.run.Admission.Plan, Workflow: w, Pods: []*core.Pod{pod}, Infrastructure: receipts})
-	if err != nil || o.Failure == nil || o.Failure.Class != stepmodel.FailureInfrastructure || o.Failure.Retry.Action != stepmodel.RetryRerun {
-		t.Fatal("server outage did not classify infrastructure/rerun", o.Failure, err)
+	if err != nil || o.Failure == nil || o.Failure.Class != stepmodel.FailureInfrastructure || o.Failure.Retry.Action != stepmodel.RetryNone {
+		t.Fatal("delivery receipt lost infrastructure ownership or invented transient recovery", o.Failure, err)
 	}
 }
 

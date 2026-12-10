@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,9 +12,8 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-// The busy remedy ("push the same commit again") is for an API that gave no
-// answer or answered 429, 500, 503 or 504; every other answer is one a second
-// push cannot change, so it keeps the account remedy.
+// API and client backpressure carry positive transient evidence; unknown
+// errors, absent accounts and access denials require diagnosis or repair.
 func TestAccountProblemCallsTheAPIBusyOnlyForTransientAnswers(t *testing.T) {
 	t.Parallel()
 	accounts := schema.GroupResource{Resource: "serviceaccounts"}
@@ -22,7 +22,9 @@ func TestAccountProblemCallsTheAPIBusyOnlyForTransientAnswers(t *testing.T) {
 		cause error
 		busy  bool
 	}{
-		{"no API answer", errors.New("client rate limiter Wait returned an error"), true},
+		{"no API answer", errors.New("client rate limiter Wait returned an error"), false},
+		{"deadline", context.DeadlineExceeded, true},
+		{"rate limiter", errors.New("rate: Wait(n=1) would exceed context deadline"), true},
 		{"too many requests", apierrors.NewTooManyRequests("slow down", 1), true},
 		{"internal error", apierrors.NewInternalError(errors.New("etcd")), true},
 		{"service unavailable", apierrors.NewServiceUnavailable("restarting"), true},
@@ -45,8 +47,14 @@ func TestAccountProblemCallsTheAPIBusyOnlyForTransientAnswers(t *testing.T) {
 			if busy := public.Remedy() == busyRemedy; busy != tc.busy {
 				t.Fatalf("busy %v, want %v: %s %s", busy, tc.busy, public.Reason(), public.Remedy())
 			}
-			if !tc.busy && !strings.Contains(public.Remedy(), "Install the admitted step account") {
-				t.Fatal("a permanent answer lost the account remedy", public.Remedy())
+			if !tc.busy {
+				want := "operator"
+				if tc.name == "not found" {
+					want = "Install the admitted step account"
+				}
+				if !strings.Contains(public.Remedy(), want) {
+					t.Fatal("a permanent or unknown answer lost its repair remedy", public.Remedy())
+				}
 			}
 		})
 	}

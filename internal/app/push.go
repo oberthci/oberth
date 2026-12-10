@@ -267,7 +267,7 @@ func (a *acceptance) problem(problems *PushRefusal, r Request, e *Refusal, repla
 		}
 		request := ciRequest(r)
 		request.ReceiveID = a.ReceiveID
-		a.Runs = append(a.Runs, stateport.Acceptance{Request: request, Rejected: &stateport.RejectedAdmission{ID: r.RunID, Findings: findings, Failure: stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Retry: stepmodel.RetryHint{Action: stepmodel.RetryRerun}}}})
+		a.Runs = append(a.Runs, stateport.Acceptance{Request: request, Rejected: &stateport.RejectedAdmission{ID: r.RunID, Findings: findings, Failure: stepmodel.FailureRecord{Class: stepmodel.FailureAuthor, Retry: stepmodel.RetryHint{Action: stepmodel.RetryNone}}}})
 	}
 	a.Result.Outcomes = append(a.Result.Outcomes, Outcome{Repo: r.Repository, Ref: r.Ref.Name, RunID: r.RunID, State: "failed", File: e.File, Problem: e})
 	return nil

@@ -103,7 +103,7 @@ func presenceConfig() Config {
 
 func TestMissingBrokerValueRendersPathAndRemedy(t *testing.T) {
 	c, err := New(Connection{URL: "https://delivery.invalid", Transport: roundTrip(func(*http.Request) (*http.Response, error) {
-		return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(`{"private":"store-response"}`))}, nil
+		return &http.Response{StatusCode: 404, Header: http.Header{BrokerOutcomeHeader: []string{"missing"}}, Body: io.NopCloser(strings.NewReader(`{"private":"store-response"}`))}, nil
 	})})
 	if err != nil {
 		t.Fatal(err)

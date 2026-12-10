@@ -116,4 +116,7 @@ func TestMissingPriorityEventCannotDiscloseOpaqueName(t *testing.T) {
 	if strings.Contains(string(body), "private-name") || strings.Contains(string(body), "SENTINEL") {
 		t.Fatal("opaque event disclosed native name or value", string(body))
 	}
+	if len(events.Events) != 1 || events.Events[0].Summary != "PriorityClass not found" {
+		t.Fatal("known event cause was replaced by a generic completion", string(body))
+	}
 }

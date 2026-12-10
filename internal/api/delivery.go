@@ -66,7 +66,7 @@ func (s *Server) writeError(w http.ResponseWriter, r *http.Request, err error, s
 	if status == 0 {
 		status = httpStatus(e)
 	}
-	if status == 503 {
+	if status == 503 && (e.Reason() == messages()["authbusy"].reason || e.Reason() == messages()["restarting"].reason) {
 		w.Header().Set("Retry-After", "1")
 	}
 	s.writeJSON(w, r, jsonReply{status, e, apicontract.ResponseBytes})

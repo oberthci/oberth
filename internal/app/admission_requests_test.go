@@ -218,7 +218,7 @@ func TestSecondPushCreatesNoAccounts(t *testing.T) {
 // the cluster says is absent or may not be created keeps the install remedy.
 func TestAccountRefusalNamesItsCause(t *testing.T) {
 	t.Parallel()
-	timeout, install := "Admission ran out of time", "Install the admitted step account"
+	timeout, install := "Admission ran out of time", "restore ServiceAccount"
 	forbidden := func(ktest.Action) (bool, runtime.Object, error) {
 		return true, nil, apierrors.NewForbidden(schema.GroupResource{Resource: "serviceaccounts"}, "x", errors.New("no create"))
 	}

@@ -121,7 +121,7 @@ func diagnostics() []diagnostic {
 		{publicerr.InvalidInput, "A named field is invalid.", "Correct the named field and retry."},
 		{publicerr.Forbidden, "The caller is not authorized for this action.", "Use an authorized key for this repository."},
 		{publicerr.Forbidden, "This action requires an installation administrator.", "Use an administrator key with no repository limit."},
-		{publicerr.Unavailable, "A required service is unavailable.", "Retry when the service is available."},
+		{publicerr.Unavailable, "A required service is unavailable.", "Ask the operator to restore the required service before repeating this operation."},
 		{publicerr.Ambiguous, "The selector matches several objects.", "Use the full canonical repository or run ID."},
 		{publicerr.Conflict, "The selected ref has moved.", "Push again or rerun the current head."},
 		{publicerr.InvalidTransition, "The run does not allow this action.", "Wait for completion or select a failed or cancelled run."},

@@ -8,14 +8,14 @@ import (
 	"testing"
 )
 
-func TestReleasedMissingPriorityKeepsStatusClassAndRetry(t *testing.T) {
+func TestMissingPriorityKeepsFailedStatusAndRequiresRepair(t *testing.T) {
 	w := nativeWorkflow()
 	w.Status.Phase = wf.WorkflowFailed
 	n := nativeNode("one", ".build", wf.NodeError, 1)
 	n.Message = `pods "step" is forbidden: no PriorityClass with name fast was found`
 	w.Status.Nodes[n.ID] = n
 	out := project(t, argojob.Projection{Workflow: w, Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}})
-	if len(out.Steps) != 1 || out.Steps[0].Status != stepmodel.StepFailed || out.Failure == nil || out.Failure.Class != stepmodel.FailureInfrastructure || out.Failure.Retry.Action != stepmodel.RetryRerun {
-		t.Fatalf("cause naming changed released decisions: %+v", out)
+	if len(out.Steps) != 1 || out.Steps[0].Status != stepmodel.StepFailed || out.Failure == nil || out.Failure.Class != stepmodel.FailureAuthor || out.Failure.Retry.Action != stepmodel.RetryNone {
+		t.Fatalf("missing reference lost failed status or requires no repair: %+v", out)
 	}
 }

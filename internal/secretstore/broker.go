@@ -3,7 +3,6 @@ package secretstore
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 )
@@ -11,7 +10,14 @@ import (
 const brokerPath = "/oberth/step-secret"
 const BrokerPath = "/v1" + brokerPath
 
+// BrokerOutcomeHeader carries a fixed diagnosis, never store response prose.
+const BrokerOutcomeHeader = "X-Oberth-Secret-Outcome"
+
+const BrokerIdentityReason = "Native identity lookup was refused."
+const BrokerIdentityRemedy = "Ask the operator to repair Workflow read access and the native client before rerunning."
+
 var errBrokerCapacity = errors.New("secret delivery capacity unavailable")
+var errBrokerMissing = errors.New("secret delivery value absent")
 
 type BrokerRequest struct {
 	Path string `json:"path"`
@@ -39,14 +45,11 @@ func (c *Client) fetchBroker(ctx context.Context, jwt []byte, paths []string) (v
 	}()
 	for _, path := range paths {
 		var response BrokerResponse
-		status, failure := c.brokerJSON(ctx, jwt, path, &response)
-		if status == http.StatusNotFound {
+		_, failure := c.brokerJSON(ctx, jwt, path, &response)
+		if errors.Is(failure, errBrokerMissing) {
 			return values, missingValue(path)
 		}
 		if failure != nil {
-			if status == http.StatusBadGateway {
-				failure = refuse("broker", fmt.Errorf("HTTP %d", status))
-			}
 			return values, failure
 		}
 		if response.Value == nil {
@@ -59,6 +62,27 @@ func (c *Client) fetchBroker(ctx context.Context, jwt []byte, paths []string) (v
 		values[path] = response.Value
 	}
 	return values, nil
+}
+
+func brokerResponseFailure(resp *http.Response) error {
+	if resp.StatusCode == http.StatusBadGateway && resp.Header.Get(BrokerOutcomeHeader) == "identity" {
+		return refuse("broker-identity", nil)
+	}
+	if resp.StatusCode == http.StatusForbidden && resp.Header.Get(BrokerOutcomeHeader) == "denied" {
+		return refuse("broker-access", nil)
+	}
+	if resp.StatusCode == http.StatusServiceUnavailable {
+		switch resp.Header.Get(BrokerOutcomeHeader) {
+		case "capacity":
+			return errBrokerCapacity
+		case "sealed":
+			return refuse("sealed", nil)
+		}
+	}
+	if resp.StatusCode == http.StatusNotFound && resp.Header.Get(BrokerOutcomeHeader) == "missing" {
+		return errBrokerMissing
+	}
+	return refuse("broker", nil)
 }
 
 func (c *Client) brokerJSON(ctx context.Context, jwt []byte, path string, out *BrokerResponse) (int, error) {

@@ -101,8 +101,8 @@ func (c *Client) JSON(ctx context.Context, r Request, out any) (int, error) {
 		return 0, refuse("connect", ctxCause(ctx, err))
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if r.Path == brokerPath && resp.StatusCode == http.StatusServiceUnavailable && resp.Header.Get("Retry-After") == "1" {
-		return resp.StatusCode, errBrokerCapacity
+	if r.Path == brokerPath && resp.StatusCode >= 400 {
+		return resp.StatusCode, brokerResponseFailure(resp)
 	}
 	return decodeResponse(resp, out, r)
 }
@@ -162,8 +162,11 @@ func (c *Client) Close() { c.http.CloseIdleConnections() }
 func refuse(code string, cause error) *publicerr.Error {
 	reason, remedy := refusal(code)
 	kind := publicerr.InvalidInput
-	if code == "sealed" || code == "configuration" || code == "connect" || code == "broker" || code == "response" || code == "snapshot-lost" || code == "snapshot-deadline" {
+	if code == "sealed" || code == "configuration" || code == "connect" || code == "broker" || code == "broker-identity" || code == "response" || code == "snapshot-lost" || code == "snapshot-deadline" {
 		kind = publicerr.Unavailable
+	}
+	if code == "broker-access" {
+		kind = publicerr.Forbidden
 	}
 	return publicerr.New(kind, reason, remedy, cause)
 }

@@ -16,6 +16,8 @@ func refusalCatalogue() map[string][2]string {
 	return map[string][2]string{
 		"configuration":        {reason, remedy},
 		"broker":               {"Secret delivery is unavailable.", "Read the run diagnosis, restore the unavailable service, then rerun."},
+		"broker-access":        {"Step secret access was denied.", "Ask the operator to check the step account, secret grant and broker authentication before rerunning."},
+		"broker-identity":      {BrokerIdentityReason, BrokerIdentityRemedy},
 		"address":              {"Secret store address is invalid.", "Use an HTTPS origin without credentials, path, query or fragment."},
 		"trust":                {"Secret store trust is missing.", "Supply its trusted CA and certificate server name."},
 		"connect":              {"Secret store connection failed.", "Check the store address, certificate and readiness, then retry."},

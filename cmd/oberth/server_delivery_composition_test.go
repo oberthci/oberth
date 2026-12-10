@@ -77,7 +77,7 @@ func TestComposedSecretOutageFinishesWithInfrastructureRerun(t *testing.T) {
 	f.clock.Advance(f.deps.clock.Now().Sub(f.clock.Now()))
 	f.endNative(t, run, 1)
 	ended := f.waitRun(t, func(r stateport.Run) bool { return r.Status == stepmodel.RunFailed })
-	if ended.Failure == nil || ended.Failure.Class != stepmodel.FailureInfrastructure || ended.Failure.Retry.Action != stepmodel.RetryRerun {
+	if ended.Failure == nil || ended.Failure.Class != stepmodel.FailureInfrastructure || ended.Failure.Retry.Action != stepmodel.RetryNone {
 		t.Fatal("running server did not use its durable receipt", ended.Failure)
 	}
 }

@@ -5,6 +5,7 @@ import "github.com/oberthci/oberth/internal/stepmodel"
 func primaryFailure(rows []projected) *stepmodel.FailureRecord {
 	var first *projected
 	allInfrastructure := true
+	rerunnable := true
 	for i := range rows {
 		r := &rows[i]
 		if !failedProjection(*r) {
@@ -13,6 +14,7 @@ func primaryFailure(rows []projected) *stepmodel.FailureRecord {
 		if r.step.FailureClass != stepmodel.FailureInfrastructure {
 			allInfrastructure = false
 		}
+		rerunnable = rerunnable && transientFailure(r.step.DisplayReason)
 		if first == nil || finishedEarlier(r, *first) {
 			first = r
 		}
@@ -24,16 +26,30 @@ func primaryFailure(rows []projected) *stepmodel.FailureRecord {
 	if class == "" || class == stepmodel.FailureInfrastructure && !allInfrastructure {
 		class = stepmodel.FailureUnknown
 	}
-	retry := stepmodel.RetryNone
 	if allInfrastructure {
-		class, retry = stepmodel.FailureInfrastructure, stepmodel.RetryRerun
+		class = stepmodel.FailureInfrastructure
 	}
 	id := latestNode(first.step.Attempts)
-	hint := stepmodel.RetryHint{Action: retry}
+	return &stepmodel.FailureRecord{Class: class, Step: first.step.Path, Name: first.step.Name, NodeID: id, Retry: failureRetry(class, rerunnable)}
+}
+
+func transientFailure(reason string) bool {
+	switch reason {
+	case reasonShutdown, reasonDisrupted, reasonDiskPressure, reasonMemoryPressure, reasonPIDPressure:
+		return true
+	}
+	return false
+}
+
+func failureRetry(class stepmodel.FailureClass, rerunnable bool) stepmodel.RetryHint {
+	hint := stepmodel.RetryHint{Action: stepmodel.RetryNone}
+	if class == stepmodel.FailureInfrastructure && rerunnable {
+		hint.Action = stepmodel.RetryRerun
+	}
 	if class == stepmodel.FailureAuthor {
 		hint.Detail = "Oberth cannot tell whether rerunning unchanged is safe. Inspect the failure and logs; workflow YAML governs retries."
 	}
-	return &stepmodel.FailureRecord{Class: class, Step: first.step.Path, Name: first.step.Name, NodeID: id, Retry: hint}
+	return hint
 }
 func failedProjection(r projected) bool {
 	return r.step.Status == stepmodel.StepFailed || r.step.Status == stepmodel.StepUnknown && r.step.AttemptCount > 0

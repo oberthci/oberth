@@ -13,7 +13,7 @@ func messages() map[string][2]string {
 	return map[string][2]string{
 		"config": {"Cannot find the user configuration directory.", "Set XDG_CONFIG_HOME to a writable directory."},
 		"usage":  {"Command arguments are invalid.", "Run oberth help for command names and arguments."},
-		"failed": {"Command failed.", "Check the connection and destination, then retry."},
+		"failed": {"Command failed.", "Inspect the command diagnostics; report this failure if its cause is unknown."},
 	}
 }
 
