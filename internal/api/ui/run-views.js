@@ -1,5 +1,5 @@
 "use strict";
-const runViews = [["running", "Running", "moving"], ["held", "Held for a fix", "stuck"], ["failed", "Failed today", "fail"], ["passed", "Passed today"], ["all", "All runs"]];
+const runViews = [["all", "All runs"], ["running", "Running", "moving"], ["held", "Held for a fix", "stuck"], ["failed", "Failed today", "fail"], ["passed", "Passed today"]];
 const selectedRunRepos = query => [...new Set((query.get("repo") || query.get("repos") || "").split(",").filter(Boolean))];
 async function resolveRunRepos(query, signal) {
  const names = await Promise.all(selectedRunRepos(query).map(async repo => {

@@ -29,7 +29,7 @@ export async function runViews(client) {
    })()`);
    check(!metrics.title&&!metrics.overflow&&metrics.rows.length&&metrics.rows.every(row=>row.height===37&&!row.overflow),'Runs rows/frame invalid '+JSON.stringify({width,theme,view,metrics}));
    await tallerDraw(client,{width,theme,view});
-   check(metrics.tabs.map(tab=>tab.text.replace(/[0-9,]+$/,'')).join('|')==='Running|Held for a fix|Failed today|Passed today|All runs','Runs tabs missing '+JSON.stringify(metrics));
+   check(metrics.tabs.map(tab=>tab.text.replace(/[0-9,]+$/,'')).join('|')==='All runs|Running|Held for a fix|Failed today|Passed today','Runs tabs missing '+JSON.stringify(metrics));
    check(metrics.tabs.filter(tab=>tab.current==='page').length===1&&metrics.jump==='Jump to a repository, branch or run','Runs selection/jump missing '+JSON.stringify(metrics));
    check(metrics.side.every(row=>row.count===row.expected),'picker count differs from current view '+JSON.stringify({view,side:metrics.side}));
    if(width===1440)check(metrics.side.length>0,'repository membership missing');

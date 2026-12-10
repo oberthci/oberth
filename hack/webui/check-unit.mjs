@@ -41,6 +41,7 @@ const selections={
  'run-messages':['runMessages'],
  'run-rows':['runRows'],
  'run-views':['runViews'],
+ 'shared-tabs':['sharedTabs'],
  'stable-header':['stableHeader'],
  'starting-run':['startingRun','startingRun'],
  'status-pills':['statusPills'],
@@ -51,6 +52,7 @@ const selections={
  'waiting-pace':['waitingPace'],
 };
 const full=[
+ 'sharedTabs',
  'polish',
  'noticeHold',
  'issueTabs',

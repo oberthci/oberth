@@ -1,3 +1,4 @@
+import {sharedTabs} from './shared-tabs.mjs';
 import {polish} from './polish.mjs';
 import {issueTabs} from './issue-tabs.mjs';
 import {noticeHold} from './notice-hold.mjs';
@@ -91,6 +92,7 @@ try {
   'run-messages',
   'run-rows',
   'run-views',
+  'shared-tabs',
   'stable-header',
   'starting-run',
   'status-pills',
@@ -101,6 +103,7 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='shared-tabs')result.sharedTabs=await checked('sharedTabs',()=>sharedTabs(client));
  if(!only||only==='polish')result.polish=await checked('polish',()=>polish(client));
  if(!only||only==='notice-hold')result.noticeHold=await checked('noticeHold',()=>noticeHold());
  if(!only||only==='issue-tabs')result.issueTabs=await checked('issueTabs',()=>issueTabs(client));
