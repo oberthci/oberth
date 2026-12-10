@@ -86,8 +86,8 @@ func TestReviewTwelveSecretShapes(t *testing.T) {
 				return
 			}
 			for _, e := range append(p.View().Plan.Entries, seen.Entries...) {
-				if e.HoldEligible {
-					t.Fatalf("secret route eligible: %+v", e)
+				if e.HoldEligible && e.HoldPatchOnly != "reads a secret" {
+					t.Fatalf("secret route can inspect: %+v", e)
 				}
 			}
 			t.Logf("admitted, ineligible: %q", p.View().Plan.Entries[0].HoldRefusal)

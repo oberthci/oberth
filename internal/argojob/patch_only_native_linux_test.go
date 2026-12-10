@@ -24,16 +24,9 @@ func checkPatchOnlyNativeRerun(t *testing.T, reason admissioncontract.HoldRefusa
 	f := newPatchFixture(t)
 	h, root := f.hold(t, "a", f.base, nil)
 	o := f.pods.owners[h.PodName]
-	old := o.runtime.env
-	o.runtime.env = func(k string) string {
-		if k == "OBERTH_HOLD_PATCH_ONLY" {
-			return "1"
-		}
-		return old(k)
-	}
-	runtime := f.pods.runtimes[h.PodName]
-	runtime.env = o.runtime.env
-	f.pods.runtimes[h.PodName] = runtime
+	o.mu.Lock()
+	o.config.patchOnly = true
+	o.unlock()
 	r, err := f.runs.Run(t.Context(), h.RunID)
 	if err != nil {
 		t.Fatal(err)

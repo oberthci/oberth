@@ -8,7 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func (o *holdOwner) patchOnly() bool { return o.runtime.env("OBERTH_HOLD_PATCH_ONLY") == "1" }
+func (o *holdOwner) patchOnly() bool { return o.config.patchOnly }
 
 func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture) error {
 	if !o.patchOnly() {

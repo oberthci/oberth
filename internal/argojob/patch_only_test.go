@@ -25,7 +25,7 @@ func patchOnlyOwner(t *testing.T) *holdOwner {
 		}
 		return ""
 	}, now: c.Now, after: c.After, streams: HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}}
-	return newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute}, 7)
+	return newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute, patchOnly: true}, 7)
 }
 
 func TestPatchOnlyHelperBoundary(t *testing.T) {
@@ -134,5 +134,25 @@ func TestPatchOnlyTemplateAggregation(t *testing.T) {
 	e, ok = planTemplate(p, "leaf")
 	if !ok || e.HoldEligible {
 		t.Fatal("restricted mode overrode unsafe use", e, ok)
+	}
+}
+
+func TestPatchOnlyConfigurationSurvivesStatusSnapshot(t *testing.T) {
+	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "1200", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3", "OBERTH_HOLD_PATCH_ONLY": "1"}
+	r := holdRuntime{env: func(k string) string { return values[k] }}
+	config, err := r.configuration()
+	if err != nil || !config.patchOnly {
+		t.Fatal(config, err)
+	}
+	o := patchOnlyOwner(t)
+	defer o.close()
+	o.publishStatusLocked(true)
+	snapshot := o.scanStatus.Load()
+	if snapshot.runtime.env != nil {
+		t.Fatal("status snapshot unexpectedly retained runtime environment")
+	}
+	frame := snapshot.replyLocked(holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "check", Op: "exec", Argv: []string{"true"}})
+	if frame.Type != "refused" || frame.Reason != "patch-only hold: exec disabled" {
+		t.Fatal("snapshot lost restricted mode", frame)
 	}
 }

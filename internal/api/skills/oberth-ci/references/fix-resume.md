@@ -8,8 +8,8 @@ No observer, form, retry advice or inspection starts a rerun.
 ## Repair
 
 Read run_hold_list for current availability: `run_hold_list {"id":"11111111"}`.
-Ended holds: history; blocked may show. Read actionable, detail, remedy.
-Held waits need resume readiness; see run_logs.
+Ended holds are history; blocked may show. Read actionable, detail, remedy.
+Wait-until-held needs resume readiness; read the failure in run_logs.
 Use names exactly as listed. Default offers: pusher or administrator.
 Accept refusal/remedy; never bypass through exec. Ask an operator to restore
 pods/exec access. Failed lookup is not an empty list.
@@ -17,11 +17,11 @@ pods/exec access. Failed lookup is not an empty list.
 Read step, argv, timeout. Consent does not bind a previously displayed Pod UID.
 For Pod-only consent, do not dispatch against a replacement; obtain a current-step decision first.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
-With consent:
+With consent, use run_hold_exec:
 `run_hold_exec {"id":"11111111","step":"test","argv":["pwd"]}`.
-Read-only source: write a sibling temporary file, then mv it. Never change mount permissions.
+Read-only source: write a sibling temporary file, then mv over it. Never change mount permissions.
 Generators: first run cat f > f.tmp && mv f.tmp f.
-Exec uses step mounts; outputs/holds may change.
+Exec uses step identity/mounts.
 Secret-route exclusion does not mean secret-free.
 Check inspection exit_code: zero never resumes the original command or proves a fix.
 Lost replies/exits: unknown.
@@ -39,12 +39,12 @@ Rerun it and dependants in fresh Pods with the combined patch; unrelated passes 
 Cleanup waits up to 5s.
 If paused, repeat from_step, pod_uid and hold_generation; no retry starts on its own.
 Live holds refuse commit. Do not abandon before resuming.
-Patch-only holds refuse exec. Submit a reviewed unified diff in run_resume.patch; omit for a
-plain rerun. Only /work/src text edits apply; normal mounts remain.
+Patch-only holds refuse exec. Submit a reviewed /work/src diff in run_resume.patch; omit to rerun.
+Normal mounts remain.
 Abandon only when the fix needs a change outside the container; release with run_hold_abandon:
 `run_hold_abandon {"id":"11111111","step":"test","category":"outside-container"}`.
 Release never reruns.
-Capture/resume stop container processes, including exec, restore the delivered
+Ordinary capture/resume stop held-container processes, including exec, restore the delivered
 git index and remove stale .git/index.lock; other .git changes refuse resume.
 
 An assisted run is never promotion evidence.

@@ -47,6 +47,7 @@ type holdRuntime struct {
 	cpuStatPath     string
 }
 type holdConfig struct {
+	patchOnly      bool
 	attempt, limit int64
 	ttl, notice    time.Duration
 	uid            string
@@ -102,6 +103,7 @@ func (r holdRuntime) configuration() (holdConfig, error) {
 	if err != nil || c.uid == "" || r.env("OBERTH_HOLD_PROTOCOL") != "3" {
 		return c, fmt.Errorf("invalid configuration")
 	}
+	c.patchOnly = r.env("OBERTH_HOLD_PATCH_ONLY") == "1"
 	return c, nil
 }
 func (r holdRuntime) holdTTL(key string) (time.Duration, error) {
