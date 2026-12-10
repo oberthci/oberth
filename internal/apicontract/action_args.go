@@ -46,7 +46,7 @@ type RunCancelArgs struct {
 	SupersededBy string `json:"superseded_by,omitempty" desc:"Newer same-repo/ref push run ID." sensitive:"false" position:"0"`
 	Force        bool   `json:"force,omitempty" desc:"Confirm cancel; grants no authority." sensitive:"false" position:"0"`
 	ID           string `json:"id,omitempty" desc:"Run ID or 8+ hex prefix." required:"true" sensitive:"false" position:"1"`
-	Reason       string `json:"reason,omitempty" desc:"Audit reason." sensitive:"false" position:"0"`
+	Reason       string `json:"reason,omitempty" desc:"Audit reason for this cancel." sensitive:"false" position:"0"`
 }
 
 type RunHoldAbandonArgs struct {
