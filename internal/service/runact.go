@@ -15,6 +15,7 @@ import (
 
 type runAction struct {
 	ID, Reason, What string
+	SupersededBy     string
 	Force            bool
 	Assist           *bool
 }
@@ -46,6 +47,13 @@ func (s *Service) prepareCancel(ctx context.Context, a actor.Actor, q runAction)
 		return nil, refuse(forceRequired)
 	}
 	input := stateport.RunCancellation{ID: r.ID, Revision: r.Revision, Terminate: releaseLike(r) || r.Origin.Trigger == model.TriggerPromotion}
+	if q.SupersededBy != "" {
+		next, err := s.resolveRun(ctx, a, runQuery{ID: q.SupersededBy})
+		if err != nil {
+			return nil, err
+		}
+		input.SupersededBy = next.ID
+	}
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
 		o, err := s.c.Runs.Cancel(ctx, stateport.Action{Actor: a.Identity, Reason: q.Reason}, input)
 		if err != nil {

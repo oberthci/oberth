@@ -46,7 +46,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 		text += "Window: run start in [since, until); creation time for never-started runs.\n"
 		text += fmt.Sprintf("Per-run evidence cap: %d rows per kind.\n", stats.RowCap)
 		text += "Execs and resumes count audited dispatch intents, including uncertain dispatch.\n"
-		text += "Holds offered count recorded cycles; unrecorded offers are unknown.\n"
+		text += "Holds offered count recorded openings and cycles, including holds never picked up.\n"
 		text += "Unrecorded hold reasons describe saved evidence; missing records do not prove a refused offer.\n"
 		text += "Repeats within 60 s per run, actor, reason and step count once.\n"
 		text += "Pickup-to-resume measures recorded cycle opening to resume intent.\n"
@@ -69,6 +69,8 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 			s += fmt.Sprintf("  %s: %d\n", safeDisplay(r.Reason), r.Count)
 		}
 	}
+	s += fmt.Sprintf("Holds picked up: %d\nHolds not picked up: %d\nCancelled while held: %d\nSuperseded while held: %d (of cancelled)\n", c.HoldsPickedUp, c.HoldsNotPickedUp, c.CancelledWhileHeld, c.SupersededWhileHeld)
+	s += statsReasonRows("  Not picked up, %s: %d\n", c.NotPickedUpReasons)
 	s += fmt.Sprintf("Failed steps without a recorded hold (offer unknown): %d\n", c.FailedStepsWithoutRecordedHold)
 	if detail {
 		for _, r := range c.UnrecordedHoldReasons {

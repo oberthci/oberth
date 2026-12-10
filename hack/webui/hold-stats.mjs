@@ -7,7 +7,7 @@ export async function holdStats(client) {
   window.fetch=(path,options)=>{
    if(new URL(path,location.href).pathname!=='/mcp'||JSON.parse(options.body).params?.name!=='run_hold_stats')return statsFetch(path,options);
    window.uiStatsReads=(window.uiStatsReads||0)+1;
-   const counts={run_count:4,exec_sessions:12,holds_offered:10,resumes:4,median_exec_sessions_per_run:1,median_holds_offered_per_run:.5,median_resumes_per_run:.5,
+   const counts={superseded_while_held:1,holds_picked_up:6,holds_not_picked_up:4,expired_holds:3,cancelled_while_held:2,not_picked_up_reasons:[{reason:'expired',count:2},{reason:'run cancelled',count:2}],run_count:4,exec_sessions:12,holds_offered:10,resumes:4,median_exec_sessions_per_run:1,median_holds_offered_per_run:.5,median_resumes_per_run:.5,
     skew_note:'one run exceeds 25% of activity',time_saved_seconds:7200,median_time_saved_seconds:3600,time_saved_resumes:2,time_saved_unknown:1,
     hold_to_resume_seconds:60,hold_to_resume_samples:2,hold_to_resume_unknown:1,
     top_exec_runs:[{id:'0123456789abcdef0123456789abcdef',repo:'origin/team/widget',count:10,share_percent:83.333},{id:'11111111111111111111111111111111',repo:'origin/team/widget',count:2,share_percent:16.667}],
@@ -63,10 +63,10 @@ export async function holdStats(client) {
    const context=JSON.stringify(result);
    check(result.times.length===4&&result.times.every(time=>/ago$/.test(time.text)&&/GMT\+0100/.test(time.title))&&result.times[1].text==='1m ago'&&result.extraReads===0,'stats timestamps missed shared local refresh '+context);
    check(result.headings.every(count=>count===1),'stats heading repeated on contribution rows '+context);
-   check(result.rows.length===13&&result.rows.every(row=>row.nowrap&&row.height<36&&row.cells.every(cell=>cell.whole&&cell.oneLine&&!cell.ellipsis)),'stats rows overlap, wrap or clip '+context);
+   check(result.rows.length===20&&result.rows.every(row=>row.nowrap&&row.height<36&&row.cells.every(cell=>cell.whole&&cell.oneLine&&!cell.ellipsis)),'stats rows overlap, wrap or clip '+context);
    check(result.pageWidth<=result.width&&result.regionWidth<=result.width&&result.scrollReachable,'stats overflow outside their scroll region '+context);
    check(result.rows.every(row=>row.cells.length===2)&&result.settingsColumns===3,'stats columns changed effective settings '+context);
-   check(['one run exceeds 25% of activity','12 total; 1 median/run','origin/team/widget','83.3%','90.0%',result.unknown?'unknown total; unknown median':'7200s total; 3600s median'].every(text=>result.text.includes(text)),'stats values missing '+context);
+   check(['Superseded while held1','Holds picked up6','Holds not picked up4','Expired holds3','Cancelled while held2','Not picked up: expired2','Not picked up: run cancelled2','one run exceeds 25% of activity','12 total; 1 median/run','origin/team/widget','83.3%','90.0%',result.unknown?'unknown total; unknown median':'7200s total; 3600s median'].every(text=>result.text.includes(text)),'stats values missing '+context);
    check(result.links.length===4&&result.links.every(link=>link.title.length===32&&link.path==='/runs/'+link.title&&link.text===link.title.slice(0,12)),'short stats IDs lack full hover or link targets '+context);
   }
   return results;

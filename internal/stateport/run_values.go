@@ -134,9 +134,10 @@ type RunState struct {
 
 // RunCancellation fences the run revision read during preparation.
 type RunCancellation struct {
-	ID        string
-	Revision  int64
-	Terminate bool
+	SupersededBy string
+	ID           string
+	Revision     int64
+	Terminate    bool
 }
 
 // Clone detaches the returned projection and immutable admission from the reader.

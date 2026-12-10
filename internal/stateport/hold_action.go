@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -26,6 +27,8 @@ func ValidHoldRefusalReason(reason string) bool {
 // HoldAction carries a generation-bound action or metadata-only native offer.
 // Action intent does not prove a command started or a release finished.
 type HoldAction struct {
+	HeldSince                         time.Time
+	TTLSeconds                        int64
 	RunID, Step, Kind, NodeID, PodUID string
 	RefusalReason                     string
 	Note                              string
@@ -94,8 +97,11 @@ func validInspection(q HoldAction) bool {
 
 // HoldAudit identifies an inspection without retaining command arguments.
 type HoldAudit struct {
-	ID                                 int64  `json:"-"`
-	Actor                              string `json:"-"`
+	SupersededBy                       string    `json:",omitempty"`
+	HeldSince                          time.Time `json:",omitzero"`
+	TTLSeconds                         int64     `json:",omitempty"`
+	ID                                 int64     `json:"-"`
+	Actor                              string    `json:"-"`
 	Kind, Step, Reason, NodeID, PodUID string
 	RefusalReason                      string `json:",omitempty"`
 	Note                               string `json:",omitempty"`
@@ -108,5 +114,5 @@ type HoldAudit struct {
 
 func (q HoldAction) Audit(reason string) HoldAudit {
 	raw, _ := json.Marshal(q.Argv)
-	return HoldAudit{Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
+	return HoldAudit{HeldSince: q.HeldSince, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
 }

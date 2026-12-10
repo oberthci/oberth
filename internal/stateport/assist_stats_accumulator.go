@@ -56,6 +56,10 @@ func (a *AssistStatsAccumulator) Add(ctx context.Context, runs []AssistStatsRun)
 func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.AssistedFailedRuns += v.counts.AssistedFailedRuns
 	a.counts.HoldsOffered += v.counts.HoldsOffered
+	a.counts.HoldsPickedUp += v.counts.HoldsPickedUp
+	a.counts.HoldsNotPickedUp += v.counts.HoldsNotPickedUp
+	a.counts.CancelledWhileHeld += v.counts.CancelledWhileHeld
+	a.counts.SupersededWhileHeld += v.counts.SupersededWhileHeld
 	a.counts.FailedStepsWithoutRecordedHold += v.counts.FailedStepsWithoutRecordedHold
 	a.counts.HoldsNotOffered += v.counts.HoldsNotOffered
 	a.counts.ExecSessions += v.counts.ExecSessions
@@ -68,7 +72,7 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.ExpiredHolds += v.counts.ExpiredHolds
 	a.counts.HoldToResumeUnknown += v.counts.HoldToResumeUnknown
 	a.counts.TimeSavedUnknown += v.counts.TimeSavedUnknown
-	for _, pair := range [][2]map[string]int{{a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.savedUnknown, v.savedUnknown}, {a.savedMethods, v.savedMethods}, {a.abandonReasons, v.abandonReasons}} {
+	for _, pair := range [][2]map[string]int{{a.notPickedUp, v.notPickedUp}, {a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.savedUnknown, v.savedUnknown}, {a.savedMethods, v.savedMethods}, {a.abandonReasons, v.abandonReasons}} {
 		for reason, count := range pair[1] {
 			pair[0][reason] += count
 		}

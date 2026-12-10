@@ -72,7 +72,7 @@ func (s *Service) PrepareRepoList(ctx context.Context, c apicontract.Caller, q a
 	}), nil
 }
 func (s *Service) PrepareRunCancel(ctx context.Context, c apicontract.Caller, q apicontract.RunCancelArgs) (apicontract.Call[apicontract.Receipt], error) {
-	call, err := s.prepareCancel(ctx, c.Actor, runAction{ID: q.ID, Force: q.Force, Reason: q.Reason})
+	call, err := s.prepareCancel(ctx, c.Actor, runAction{ID: q.ID, Force: q.Force, Reason: q.Reason, SupersededBy: q.SupersededBy})
 	return call, err
 }
 func (s *Service) PrepareRunRerun(ctx context.Context, c apicontract.Caller, q apicontract.RunRerunArgs) (apicontract.Call[apicontract.Receipt], error) {

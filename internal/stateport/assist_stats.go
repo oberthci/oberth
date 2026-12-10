@@ -38,10 +38,11 @@ type assistAccumulator struct {
 	notOffered, unrecorded, refusals, savedUnknown, savedMethods map[string]int
 	waits, saved                                                 []float64
 	abandonReasons                                               map[string]int
+	notPickedUp                                                  map[string]int
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}, savedMethods: map[string]int{}, abandonReasons: map[string]int{}}
+	return &assistAccumulator{notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}, savedMethods: map[string]int{}, abandonReasons: map[string]int{}}
 }
 
 type statsCycleKey struct {
@@ -119,14 +120,8 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 	if err != nil {
 		return err
 	}
-	for _, c := range holds {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		a.counts.HoldsOffered++
-		if c.Outcome == "expired" {
-			a.counts.ExpiredHolds++
-		}
+	if err := a.offers(ctx, f, holds); err != nil {
+		return err
 	}
 	nodes := map[string]Node{}
 	for _, n := range f.Nodes {
@@ -255,6 +250,7 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c.UnrecordedHoldReasons = reasonCounts(a.unrecorded)
 	c.TimeSavedUnknownReasons = reasonCounts(a.savedUnknown)
 	c.AbandonReasons = reasonCounts(a.abandonReasons)
+	c.NotPickedUpReasons = reasonCounts(a.notPickedUp)
 	if len(a.savedMethods) > 0 {
 		c.TimeSavedMethods = reasonCounts(a.savedMethods)
 	}

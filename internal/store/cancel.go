@@ -24,12 +24,21 @@ func (s *Store) Cancel(ctx context.Context, action stateport.Action, input state
 		if terminal(r.Status) {
 			return refuse(terminalRun, nil)
 		}
+		if err := checkCancelSupersession(ctx, tx, r, input.SupersededBy); err != nil {
+			return err
+		}
+		details["superseded_by"] = input.SupersededBy
 		result, err = chooseCancellation(ctx, tx, action, input)
 		if err != nil {
 			return err
 		}
 		details["obligation"] = result
 		if r.Origin.AssistRequested || r.Origin.Assisted {
+			count, err := s.cancelHoldOffers(ctx, tx, action, input)
+			if err != nil {
+				return err
+			}
+			details["holds_open"] = count
 			if err = s.closeRunAssistCycles(ctx, tx, r.ID, "canceled"); err != nil {
 				return err
 			}
@@ -56,4 +65,15 @@ func chooseCancellation(ctx context.Context, tx *sql.Tx, action stateport.Action
 	_, err = tx.ExecContext(ctx, `INSERT INTO obligations VALUES(?,?,?,?,?) ON CONFLICT(run_id,kind)
 DO UPDATE SET revision=excluded.revision,value=excluded.value,actor=excluded.actor`, result.RunID, result.Kind, result.Revision, result.Value, result.Actor)
 	return result, databaseError(err)
+}
+
+func checkCancelSupersession(ctx context.Context, tx *sql.Tx, r stateport.Run, id string) error {
+	if id == "" {
+		return nil
+	}
+	next, err := loadRun(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	return stateport.CheckHoldSupersession(r, next)
 }

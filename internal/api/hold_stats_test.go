@@ -43,7 +43,7 @@ func checkHoldStatsDeclaration(t *testing.T, f *fixture) {
 			t.Fatal("missing statistics result schema", tool)
 		}
 		totals := tool.OutputSchema["properties"].(apicontract.Schema)["totals"].(apicontract.Schema)["properties"].(apicontract.Schema)
-		for _, name := range []string{"run_count", "median_exec_sessions_per_run", "median_holds_offered_per_run", "median_resumes_per_run", "top_exec_runs", "top_hold_runs", "skew_note"} {
+		for _, name := range []string{"holds_picked_up", "holds_not_picked_up", "not_picked_up_reasons", "cancelled_while_held", "superseded_while_held", "run_count", "median_exec_sessions_per_run", "median_holds_offered_per_run", "median_resumes_per_run", "top_exec_runs", "top_hold_runs", "skew_note"} {
 			if totals[name] == nil {
 				t.Fatal("missing activity result schema", name)
 			}
@@ -56,5 +56,18 @@ func checkHoldStatsDeclaration(t *testing.T, f *fixture) {
 		if d.Name == "run_hold_stats" && (d.Mutation || d.Access != apicontract.Read) {
 			t.Fatal("stats must use run read authority", d)
 		}
+	}
+}
+
+func TestCancelSupersedingPushMCP(t *testing.T) {
+	h := &fake.Handler[apicontract.RunCancelArgs, apicontract.Receipt]{Value: apicontract.Receipt{ID: "12345678"}}
+	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) { b.RunCancel.Handler = h })
+	assertSuccess(t, rpc(f, "run_cancel", map[string]any{"id": "12345678", "superseded_by": "abcdef12"}))
+	inputs, _, calls := h.Observed()
+	if calls != 1 || len(inputs) != 1 {
+		t.Fatal("cancel not dispatched", inputs, calls)
+	}
+	if inputs[0].SupersededBy != "abcdef12" {
+		t.Fatal("superseding run lost", inputs)
 	}
 }

@@ -90,17 +90,30 @@ func (f *Runs) Cancel(ctx context.Context, a stateport.Action, u stateport.RunCa
 		if err != nil {
 			return err
 		}
+		if u.SupersededBy != "" {
+			next, ok := m.runs[u.SupersededBy]
+			if !ok {
+				return runProblem(publicerr.NotFound)
+			}
+			if err := stateport.CheckHoldSupersession(r, next); err != nil {
+				return err
+			}
+		}
 		old := m.obligations[u.ID+"\x00stop"]
 		mode := "Stop"
 		if u.Terminate || old.Revision > 0 {
 			mode = "Terminate"
 		}
 		result = stateport.Obligation{RunID: u.ID, Kind: "stop", Value: mode, Actor: a.Actor, Revision: old.Revision + 1}
+		count, err := m.cancelHoldOffers(ctx, a, r, u)
+		if err != nil {
+			return err
+		}
 		closeMemoryAssistCycles(&r, "canceled", f.clock().UTC())
 		r.Revision++
 		m.runs[r.ID] = r
 		m.obligations[u.ID+"\x00stop"] = result
-		m.record(a.Actor, "run.cancel", u.ID, a.Reason)
+		m.appendAudit(model.AuditAction{Actor: a.Actor, Action: "run.cancel", ResourceType: "run", ResourceID: u.ID, Details: jsonValue(map[string]any{"reason": a.Reason, "obligation": result, "holds_open": count, "superseded_by": u.SupersededBy})})
 		return nil
 	})
 	if err != nil {

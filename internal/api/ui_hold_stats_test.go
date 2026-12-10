@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"os/exec"
+	"reflect"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api"
@@ -12,7 +13,7 @@ import (
 )
 
 func skewWireStats() model.AssistStats {
-	c := model.AssistStatsCounts{RunCount: 4, ExecSessions: 12, HoldsOffered: 10, Resumes: 4, MedianExecSessionsPerRun: new(1.0), MedianHoldsOfferedPerRun: new(.5), MedianResumesPerRun: new(.5), SkewNote: "one run exceeds 25% of activity", TopExecRuns: []model.AssistRunContribution{{ID: "exec-run", Repo: "origin/team/a", Count: 10, SharePercent: 83.333}}, TopHoldRuns: []model.AssistRunContribution{{ID: "hold-run", Repo: "origin/team/b", Count: 9, SharePercent: 90}}}
+	c := model.AssistStatsCounts{SupersededWhileHeld: 1, HoldsPickedUp: 6, HoldsNotPickedUp: 4, CancelledWhileHeld: 2, ExpiredHolds: 3, NotPickedUpReasons: []model.AssistReasonCount{{Reason: "expired", Count: 2}, {Reason: "run cancelled", Count: 2}}, RunCount: 4, ExecSessions: 12, HoldsOffered: 10, Resumes: 4, MedianExecSessionsPerRun: new(1.0), MedianHoldsOfferedPerRun: new(.5), MedianResumesPerRun: new(.5), SkewNote: "one run exceeds 25% of activity", TopExecRuns: []model.AssistRunContribution{{ID: "exec-run", Repo: "origin/team/a", Count: 10, SharePercent: 83.333}}, TopHoldRuns: []model.AssistRunContribution{{ID: "hold-run", Repo: "origin/team/b", Count: 9, SharePercent: 90}}}
 	return model.AssistStats{Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/a", AssistStatsCounts: c}, {Repo: "origin/team/b", AssistStatsCounts: c}}}
 }
 
@@ -39,7 +40,7 @@ func TestHoldStatsSkewHTTPAndMCP(t *testing.T) {
 		if err := json.Unmarshal(raw, &got); err != nil {
 			t.Fatal(err)
 		}
-		if got.Totals.RunCount != 4 || got.Totals.MedianExecSessionsPerRun == nil || *got.Totals.MedianExecSessionsPerRun != 1 || got.Totals.SkewNote == "" || len(got.Totals.TopHoldRuns) != 1 || len(got.Totals.TopExecRuns) != 1 || got.Totals.TopExecRuns[0].ID != "exec-run" || len(got.Repositories) != 2 {
+		if !reflect.DeepEqual(got, want) {
 			t.Fatal("wire lost stats summaries", string(raw))
 		}
 	}
@@ -70,7 +71,7 @@ func TestUIHoldStatsSummaryAndCoverage(t *testing.T) {
  assert(rows.length>=10&&rows.every(n=>!/[\r\n]/.test(text(n))),'stats rows must remain on one line');
  for(const label of ['Top exec runs (up to 5)','Top hold runs (up to 5)'])assert(rows.filter(n=>text(n.children[0])===label).length===1,'stats heading must appear once: '+label);
  const words=holdStatsRows(stats).map(text).join(' ');
- for(const value of ['one run exceeds 25% of activity','12 total; 1 median/run','10 total; 0.5 median/run','4 total; 0.5 median/run','origin/team/a','origin/team/b','exec-run','hold-run','83.3%','90.0%','unknown total; unknown median'])assert(words.includes(value),'missing stats row: '+value+' '+words);
+ for(const value of ['Superseded while held 1','Holds picked up 6','Holds not picked up 4','Expired holds 3','Cancelled while held 2','Not picked up: expired 2','Not picked up: run cancelled 2','one run exceeds 25% of activity','12 total; 1 median/run','10 total; 0.5 median/run','4 total; 0.5 median/run','origin/team/a','origin/team/b','exec-run','hold-run','83.3%','90.0%','unknown total; unknown median'])assert(words.includes(value),'missing stats row: '+value+' '+words);
  stats.partial=true;stats.partial_reason='time budget reached';stats.covered_sequence=42;
  const partial=holdStatsRows(stats).map(text).join(' ');assert(partial.includes('partial: time budget reached')&&partial.includes('42'),'partial coverage missing');
  stats.totals.top_exec_runs=[];stats.totals.top_hold_runs=[];

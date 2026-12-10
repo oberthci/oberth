@@ -3,6 +3,7 @@ package stateport
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // recordedHolds is the union for offer accounting only. Receipts confer no
@@ -37,4 +38,79 @@ func (f AssistStatsRun) recordedHolds(ctx context.Context) ([]model.AssistCycle,
 		out = append(out, c)
 	}
 	return out, nil
+}
+
+func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
+	picked := map[statsCycleKey]bool{}
+	for _, c := range f.Cycles {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		picked[statsKey(c)] = true
+	}
+	cancelled, err := f.cancelledHolds(ctx)
+	if err != nil {
+		return err
+	}
+	a.counts.CancelledWhileHeld += len(cancelled)
+	for _, reason := range cancelled {
+		if reason == "run superseded" {
+			a.counts.SupersededWhileHeld++
+		}
+	}
+	for _, c := range holds {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		a.counts.HoldsOffered++
+		if picked[statsKey(c)] {
+			a.counts.HoldsPickedUp++
+		} else {
+			a.counts.HoldsNotPickedUp++
+			reason := unpickedHoldReason(c, f.Run.Status)
+			if cancelled[statsKey(c)] != "" {
+				reason = cancelled[statsKey(c)]
+			}
+			a.notPickedUp[reason]++
+		}
+		if c.Outcome == "expired" {
+			a.counts.ExpiredHolds++
+		}
+	}
+	return nil
+}
+
+func (f AssistStatsRun) cancelledHolds(ctx context.Context) (map[statsCycleKey]string, error) {
+	out := map[statsCycleKey]string{}
+	for _, v := range f.Audits {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if v.Kind != "offer" || v.Cycle == nil || v.Cycle.Outcome != "canceled" {
+			continue
+		}
+		reason := "run cancelled"
+		if v.SupersededBy != "" {
+			reason = "run superseded"
+		}
+		out[statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}] = reason
+	}
+	return out, nil
+}
+
+func unpickedHoldReason(c model.AssistCycle, status stepmodel.RunStatus) string {
+	switch c.Outcome {
+	case "expired":
+		return "expired"
+	case "canceled":
+		return "run cancelled"
+	case "", "open":
+		if status == stepmodel.RunCancelled {
+			return "run cancelled"
+		}
+		if status == stepmodel.RunRunning {
+			return "still open"
+		}
+	}
+	return "outcome unknown"
 }

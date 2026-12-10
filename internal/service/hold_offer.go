@@ -32,6 +32,7 @@ func (s *Service) recordHoldOffer(ctx context.Context, h model.LiveHold) error {
 	}
 	q := holdCycleIntent(r, h, "offer")
 	q.Kind = "offer"
+	q.HeldSince, q.TTLSeconds = h.HeldSince, h.TTLSeconds
 	if h.State != "held" {
 		q.Cycle.Outcome = "unknown"
 		if h.State == "expired" {

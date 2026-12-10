@@ -43,9 +43,10 @@ type ReceiveOutboxArgs struct {
 }
 
 type RunCancelArgs struct {
-	Force  bool   `json:"force,omitempty" desc:"Confirm the explicitly authorized override; it grants no additional authority." sensitive:"false" position:"0"`
-	ID     string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
-	Reason string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
+	SupersededBy string `json:"superseded_by,omitempty" desc:"Newer push run on the same repository/ref; records supersession." sensitive:"false" position:"0"`
+	Force        bool   `json:"force,omitempty" desc:"Confirm the explicitly authorized override; it grants no additional authority." sensitive:"false" position:"0"`
+	ID           string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	Reason       string `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
 type RunHoldAbandonArgs struct {

@@ -58,6 +58,12 @@ function holdStatsRows(stats) {
  const activity = value => "execs " + value.exec_sessions + " (" + number(value.median_exec_sessions_per_run) + " median/run); holds " + value.holds_offered + " (" + number(value.median_holds_offered_per_run) + " median/run); resumes " + value.resumes + " (" + number(value.median_resumes_per_run) + " median/run)";
  const rows = [row("Totals", c.run_count + " loaded assisted runs", c.skew_note),
   ...[["Exec sessions", c.exec_sessions, c.median_exec_sessions_per_run], ["Holds offered", c.holds_offered, c.median_holds_offered_per_run], ["Resumes", c.resumes, c.median_resumes_per_run]].map(([label, total, median]) => row(label, total + " total; " + number(median) + " median/run")),
+  row("Holds picked up", c.holds_picked_up),
+  row("Holds not picked up", c.holds_not_picked_up),
+  ...(c.not_picked_up_reasons || []).map(reason => row("Not picked up: " + reason.reason, reason.count)),
+  row("Expired holds", c.expired_holds),
+  row("Cancelled while held", c.cancelled_while_held),
+  row("Superseded while held", c.superseded_while_held, "of cancelled"),
   row("Estimated time saved", seconds(c.time_saved_seconds) + " total; " + seconds(c.median_time_saved_seconds) + " median", c.time_saved_resumes + " resumes; " + c.time_saved_unknown + " unknown"),
   row("Median pickup to resume", seconds(c.hold_to_resume_seconds), c.hold_to_resume_samples + " resumes; " + c.hold_to_resume_unknown + " unknown"),
   ...(stats.repositories || []).map(repo => row(repo.repo, repo.run_count + " runs", activity(repo)))];
