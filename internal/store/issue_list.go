@@ -70,6 +70,7 @@ type issueList struct {
 	args     []any
 	filter   model.IssueFilter
 	in       func(*issueFact) bool
+	now      time.Time
 }
 
 // issuePage reads the page and its totals in one snapshot, so a page's
@@ -87,8 +88,9 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		return page, databaseError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	list := issueList{tx: tx, filter: f, in: scope.in}
-	list.set, list.args = issueSet(scope.sql, scope.args, f, s.options.Clock())
+	now := s.options.Clock()
+	list := issueList{tx: tx, filter: f, in: scope.in, now: now}
+	list.set, list.args = issueSet(scope.sql, scope.args, f, now)
 	facts, cut, cached := s.snapshotFacts(ctx, tx, list.args[:2])
 	if !cached {
 		return page, refuse(corrupt, nil)
@@ -102,19 +104,19 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		problem.Detail = "Next: issue_list with the same filters when evidence is available; omit work_status to read issues meanwhile."
 		return page, problem
 	}
-	list.work, err = issueWork(ctx, tx, scope, s.options.Clock())
+	list.work, err = issueWork(ctx, tx, scope, now)
 	if err != nil {
 		return page, err
 	}
-	page.LeaseAgents = liveLeaseAgents(list.work, s.options.Clock())
+	page.LeaseAgents = liveLeaseAgents(list.work, now)
 	list.delivery = delivery
-	list.set, list.args = issueDeliverySet(scope, f, s.options.Clock(), delivery)
-	list.set, list.args = list.workSet(list.set, list.args, s.options.Clock())
+	list.set, list.args = issueDeliverySet(scope, f, now, delivery)
+	list.set, list.args = list.workSet(list.set, list.args, now)
 	if err = list.readPage(ctx, &page, facts, cut); err != nil {
 		return page, err
 	}
 	if f.Workspace {
-		page.Workspace, err = list.workspace(ctx, scope, s.options.Clock(), page.DeliveryIncomplete)
+		page.Workspace, err = list.workspace(ctx, scope, now, page.DeliveryIncomplete)
 	}
 	return page, err
 }
@@ -307,8 +309,8 @@ func (l issueList) readPage(ctx context.Context, page *stateport.IssuePage, fact
 	if page.Issues, err = l.rows(ctx); err != nil {
 		return err
 	}
-	cached := len(l.work) == 0 && !f.Working && f.Query == "" && f.Milestone == 0 && f.Label == "" && !f.Unassigned
-	cached = cached && l.cachedTotals(page, facts, cut, l.in)
+	cached := f.Query == "" && f.Milestone == 0 && f.Label == "" && !f.Unassigned
+	cached = cached && l.cachedTotals(page, facts, cut, l.now)
 	if !cached {
 		if err = l.totals(ctx, page); err != nil {
 			return err

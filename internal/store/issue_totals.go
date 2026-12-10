@@ -223,27 +223,30 @@ func sameIssueKeys(ctx context.Context, tx *sql.Tx, facts []issueFact) (bool, er
 
 // cachedTotals applies the scan's totals rules to facts. It declines a text
 // query and a malformed issue in the set, which only the scan reports.
-func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cut [2]sql.NullFloat64, in func(*issueFact) bool) bool {
+func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cut [2]sql.NullFloat64, now time.Time) bool {
 	newer := newerThan(page.Issues, l.filter)
 	var c model.IssueCounts
 	var oldest string
 	var oldestDay float64
 	total, offset := 0, 0
 	for i := range facts {
-		v := &facts[i]
-		listed, known := l.lists(v, in)
+		v := facts[i]
+		listed, known := l.lists(&v, l.in)
 		if !known {
 			return false
 		}
 		if !listed {
 			continue
 		}
-		stale := v.stale(cut)
-		countIssue(&c, v, stale)
+		stale, working := l.observeFact(&v, cut, now)
+		countIssue(&c, &v, stale)
+		if working {
+			c.Working++
+		}
 		if v.finished() && (oldest == "" || v.updated.Float64 < oldestDay) {
 			oldest, oldestDay = v.updatedAt, v.updated.Float64
 		}
-		if l.selects(v, stale) {
+		if l.selects(&v, stale, working) {
 			total++
 			if v.id > newer {
 				offset++
@@ -261,6 +264,22 @@ func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cu
 	return true
 }
 
+// Apply observations to a reader's copy, preserving the shared authored facts.
+// Lease staleness follows authored active status even when delivery overrides it.
+func (l issueList) observeFact(v *issueFact, cut [2]sql.NullFloat64, now time.Time) (stale, working bool) {
+	authoredActive := v.workStatus == "active"
+	if v.delivery == "landed" || v.delivery == "released" {
+		v.workStatus = v.delivery
+	}
+	stale = v.stale(cut)
+	lock, observed := l.work[v.id]
+	working = observed && lock.Live(now)
+	if observed && authoredActive {
+		stale = v.state == "open" && lock.Stale(now)
+	}
+	return stale, working
+}
+
 // lists is the set rule: scope, repository, then kind; a malformed record in
 // scope and repository is unknown.
 func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known bool) {
@@ -274,10 +293,10 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 }
 
 // selects is the selection rule over a listed record.
-func (l issueList) selects(v *issueFact, stale bool) bool {
+func (l issueList) selects(v *issueFact, stale, working bool) bool {
 	f := l.filter
 	state := f.State == "" || f.State == "all" || v.state == f.State
-	return state && (f.WorkStatus == "" || v.workStatus == string(f.WorkStatus)) && (!f.Stale || stale) && (!f.ExcludeStale || !stale)
+	return state && (f.WorkStatus == "" || v.workStatus == string(f.WorkStatus)) && (!f.Working || working) && (!f.Stale || stale) && (!f.ExcludeStale || !stale)
 }
 
 // stale is issueSet's stale rule; cut holds the active and general cutoffs.
@@ -315,9 +334,6 @@ func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueF
 			f.delivery = evidence[f.repo][f.branch].after(f.floor.Float64, false)
 		}
 		delivery[f.id] = f.delivery
-		if f.delivery == "landed" || f.delivery == "released" {
-			f.workStatus = f.delivery
-		}
 	}
 	return facts, delivery, nil
 }

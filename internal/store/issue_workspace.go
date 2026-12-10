@@ -56,7 +56,11 @@ func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now ti
 	if l.filter.Working {
 		set = `SELECT * FROM (` + set + `) WHERE working`
 	}
-	rows, err := l.tx.QueryContext(ctx, `SELECT coalesce(json_extract(value,'$.milestone'),0),state,work_status,count(*),sum(stale),sum(working),json_group_array(DISTINCT CASE WHEN working THEN lease_agent END) FROM (`+set+`) GROUP BY 1,2,3`, args...)
+	// Sort scalar observations, rather than carrying authored bodies into the
+	// grouping sorter and evaluating their JSON expressions again afterwards.
+	query := `WITH observed AS MATERIALIZED (SELECT coalesce(json_extract(value,'$.milestone'),0) milestone,state,work_status,stale,working,lease_agent FROM (` + set + `))
+ SELECT milestone,state,work_status,count(*),sum(stale),sum(working),json_group_array(DISTINCT CASE WHEN working THEN lease_agent END) FROM observed GROUP BY 1,2,3`
+	rows, err := l.tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, databaseError(err)
 	}
