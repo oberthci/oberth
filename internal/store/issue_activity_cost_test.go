@@ -101,6 +101,14 @@ func TestIssueAllActivitySharesEvidenceReadCost(t *testing.T) {
 	// The ordinary issue delivery read already owns the repository projection.
 	_, e = s.IssueDelivery(t.Context(), q.Scope, []int64{v.ID})
 	requireOK(t, e)
+	// The bounded delivery read may return while its shared refresh is running.
+	s.issueEvidence.mu.Lock()
+	run := s.issueEvidence.run
+	s.issueEvidence.mu.Unlock()
+	if run != nil {
+		<-run.done
+		requireOK(t, run.err)
+	}
 	small := read("1000 unrelated receipts/promotions, shared projection")
 	large := read("unchanged refresh")
 	again := read("second unchanged refresh")
