@@ -55,7 +55,7 @@ type composedFixture struct {
 func composeFixture(t *testing.T, binary string) *composedFixture {
 	t.Helper()
 	contracttest.NativeProcess(t)
-	f := &composedFixture{serverFixture: fixtureServer(t), git: gittest.New(t), argo: wffake.NewSimpleClientset(), kube: kubefake.NewClientset(), binary: binary, listed: make(chan struct{}), allowList: make(chan struct{})}
+	f := &composedFixture{serverFixture: serverFixtureFiles(t), git: gittest.New(t), argo: wffake.NewSimpleClientset(), kube: kubefake.NewClientset(), binary: binary, listed: make(chan struct{}), allowList: make(chan struct{})}
 	rejectStreamingList := func(a ktest.Action) (bool, watch.Interface, error) {
 		if a.(interface{ GetListOptions() meta.ListOptions }).GetListOptions().SendInitialEvents != nil {
 			return true, nil, apierrors.NewBadRequest("fake cluster supports list then watch")

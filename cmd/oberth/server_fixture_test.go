@@ -25,6 +25,7 @@ import (
 	cronfake "github.com/oberthci/oberth/internal/cronsync/fake"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/store/storetest"
 )
 
 type memoryListener struct {
@@ -121,25 +122,46 @@ type serverFixture struct {
 	sshContext             chan context.Context
 }
 
-func fixtureServer(t *testing.T) *serverFixture {
+func serverFixtureConfig(t *testing.T) serverConfig {
 	t.Helper()
-	clock := fake.NewClock()
 	cfg, err := decodeConfig(validConfig())
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.DatabaseFile = filepath.Join(t.TempDir(), "state.db")
 	cfg.Protocol.SchemaIdentity = "slice2-schema"
 	cfg.Protocol.AuditDomain = "slice2-audit"
-	options := store.DefaultOptions(clock.Now)
-	options.Protocol = cfg.Protocol
-	db, err := store.Create(t.Context(), cfg.DatabaseFile, options)
+	return cfg
+}
+
+//nolint:gochecknoglobals // Server tests own private copies of one closed, immutable database.
+var serverFixtureDatabase = storetest.New(func(t *testing.T, path string) {
+	options := store.DefaultOptions(fake.NewClock().Now)
+	options.Protocol = serverFixtureConfig(t).Protocol
+	db, err := store.Create(t.Context(), path, options)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
+})
+
+func fixtureServer(t *testing.T) *serverFixture {
+	t.Helper()
+	f := serverFixtureFiles(t)
+	if err := os.Rename(serverFixtureDatabase.Path(t), f.config.DatabaseFile); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// Composition startup creates its own fresh database. Share the remaining
+// fixture without building an initialized database that it would discard.
+func serverFixtureFiles(t *testing.T) *serverFixture {
+	t.Helper()
+	clock := fake.NewClock()
+	cfg := serverFixtureConfig(t)
+	cfg.DatabaseFile = filepath.Join(t.TempDir(), "state.db")
 	f := &serverFixture{t: t, clock: clock, config: cfg, trace: &serverTrace{ready: make(chan struct{})}, listeners: map[string]*memoryListener{}, contexts: map[string]context.Context{}, sshContext: make(chan context.Context, 1), source: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })}
 	f.ca, f.key = authority(t, clock.Now())
 	f.deps = serverDependencies{clock: serverClock{clock.Now, clock.Ticker}, listen: f.listen, timeout: context.WithTimeout}
@@ -148,7 +170,7 @@ func fixtureServer(t *testing.T) *serverFixture {
 	f.config.Files.SecretStoreCA, f.config.Files.SecretStoreToken = filepath.Join(caDir, "store.crt"), filepath.Join(caDir, "store.token")
 	f.config.Files.AdminPublicKey, f.config.Files.AdminPushKey = filepath.Join(adminDir, "admin.pub"), filepath.Join(adminDir, "push.pub")
 	for path, data := range map[string][]byte{f.config.Files.CACertificate: f.ca, f.config.Files.CAPrivateKey: f.key, f.config.Files.SecretStoreCA: f.ca, f.config.Files.SecretStoreToken: []byte("server-projected-token")} {
-		if err = os.WriteFile(path, data, 0600); err != nil {
+		if err := os.WriteFile(path, data, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
