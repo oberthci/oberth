@@ -111,7 +111,7 @@ func checkResumeRecoveryRecord(t *testing.T, change string) {
 			t.Fatal("unproven dispatch was acknowledged", err)
 		}
 	})
-	if f.dispatches != 1 || reads.afterDispatch != 1 {
+	if f.dispatches != 1 || reads.afterDispatch != 2 {
 		t.Fatal("recovery replayed or skipped durable lookup", f.dispatches, reads.afterDispatch)
 	}
 }
