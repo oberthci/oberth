@@ -42,11 +42,11 @@ func checkAssistanceExclusionDetailAndPromotion(t *testing.T, reason string) {
 		t.Fatal(err)
 	}
 	var fresh apicontract.RunRecord
-	if err = json.Unmarshal(raw, &fresh); err != nil || fresh.AssistanceExclusion != r.Origin.AssistanceExclusion {
+	if err = json.Unmarshal(raw, &fresh); err != nil || fresh.AssistanceExclusion != r.Origin.AssistanceExclusion || fresh.AssistanceHeader != fresh.AssistanceExclusion {
 		t.Fatal("detail lost exclusion", fresh, err)
 	}
 	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository, Limit: 10})
-	if err != nil || len(page.Runs) != 1 || page.Runs[0].AssistanceExclusion.Reason != "" {
+	if err != nil || len(page.Runs) != 1 || page.Runs[0].AssistanceExclusion.Reason != "" || page.Runs[0].AssistanceHeader.Reason != "" {
 		t.Fatal("list gained exclusion", page, err)
 	}
 	checkAssistancePromotion(t, f, reason)

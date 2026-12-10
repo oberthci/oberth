@@ -167,7 +167,7 @@ func checkReleasedSiblingView(t *testing.T, raw []byte, live model.LiveHold) {
 		apicontract.RunRecord
 		Holds []model.LiveHold `json:"holds"`
 	}
-	if err := json.Unmarshal(raw, &run); err != nil || run.DisplayReason != "held for debugging" || run.AssistanceExclusion.Step != "build" || run.AssistanceExclusion.Reason != model.AssistanceHeld || len(run.Holds) != 1 || run.Holds[0].Step != live.Step {
+	if err := json.Unmarshal(raw, &run); err != nil || run.DisplayReason != "held for debugging" || run.AssistanceExclusion.Step != "build" || run.AssistanceExclusion.Reason != model.AssistanceHeld || len(run.Holds) != 1 || run.Holds[0].Step != live.Step || run.AssistanceHeader != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: live.Step}) {
 		t.Error("header does not name the live hold", string(raw), err)
 	}
 	shown, ok := Display("run_get", raw)

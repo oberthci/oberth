@@ -71,6 +71,7 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err = s.cyclePage(ctx, r, q, &record); err != nil {
 		return apicontract.RunRecord{}, err
 	}
+	record.AssistanceHeader = assistanceHeader(record)
 	record.PageSteps(q.StepView, q.Offset, pageLimit(q.Limit, 100))
 	r.Steps = record.Steps
 	value, err := s.readTiming(ctx, &r)
@@ -110,13 +111,26 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run) (a
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	v, err := s.viewWithHolds(ctx, a, r, live)
+	r = r.Clone()
+	bindNativeReferences(&r)
+	v, err := s.boundViewWithHolds(ctx, a, r, live)
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
 	return apicontract.RunRecord{Holds: slices.DeleteFunc(live.holds, func(h model.LiveHold) bool {
 		return omittedReleasedHold(h) || !holdSummaryBinding(r.ID, r.Steps, h)
 	}), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}, nil
+}
+
+func assistanceHeader(record apicontract.RunRecord) model.AssistanceExclusion {
+	if record.DisplayReason == "held for debugging" {
+		for _, hold := range record.Holds {
+			if hold.Actionable && !hold.AvailabilityUnknown {
+				return model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: hold.Step}
+			}
+		}
+	}
+	return record.AssistanceExclusion
 }
 
 func advisoryFindings(findings []admissioncontract.Finding) []apicontract.Finding {

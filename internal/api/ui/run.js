@@ -54,8 +54,7 @@ function placeSummary(popup, trigger) {
  popup.style.top = Math.max(8, Math.min(box.bottom + 4, innerHeight - size.height - 8)) + "px";
 }
 function holdHeader(run) {
- const live = run.display_reason === "held for debugging" && (run.holds || []).find(hold => hold.actionable && !hold.availability_unknown);
- const cause = live ? {reason: "held", step: live.step} : run.assistance_exclusion;
+ const cause = run.assistance_header;
  return cause ? summaryLine(cause.reason + " · " + assistStep(cause.step), "run-exclusion") : null;
 }
 function runHeader(run, open) {

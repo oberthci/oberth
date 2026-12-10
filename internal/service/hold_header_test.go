@@ -1,0 +1,65 @@
+package service_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+func TestHoldHeaderUsesBoundStepsBeforePagination(t *testing.T) {
+	for _, offset := range []int{0, 1} {
+		t.Run(fmt.Sprint(offset), func(t *testing.T) { checkHoldHeaderBoundSteps(t, offset) })
+	}
+}
+
+func checkHoldHeaderBoundSteps(t *testing.T, offset int) {
+	t.Helper()
+	f := heldFixture(t)
+	pickUpList(t, f)
+	steps, err := f.store.native.Steps(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first raw attempt matches a hold, but has no Workflow provenance.
+	steps[0].Diagnostic = nil
+	sibling := fixtureHold(runID)
+	sibling.Step, sibling.NodeID, sibling.PodName, sibling.PodUID = "test", "test-node", "test-pod", "test-uid"
+	steps[1].Status = stepmodel.StepRunning
+	steps[1].Diagnostic = &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: "workflow-uid"}
+	steps[1].Attempts = []stepmodel.StepAttempt{{NodeID: sibling.NodeID, PodName: sibling.PodName, Status: stepmodel.StepRunning}}
+	f.store.native.SeedSteps(runID, steps)
+	f.holds.setLive(runID, []model.LiveHold{fixtureHold(runID), sibling})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: offset, Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.DisplayReason != "held for debugging" || len(got.Holds) != 1 || got.Holds[0].Step != "test" {
+		t.Fatalf("header holds must match bound steps: reason=%q holds=%+v", got.DisplayReason, got.Holds)
+	}
+	checkServerAssistanceHeader(t, got, model.AssistanceExclusion{Reason: "held", Step: "test"})
+	if got.AssistanceExclusion != (model.AssistanceExclusion{Reason: "held", Step: "build"}) {
+		t.Fatal("header selection changed frozen evidence", got.AssistanceExclusion)
+	}
+	want := []stepmodel.StepStatus{stepmodel.StepRunning, stepmodel.StepHeld}[offset]
+	if len(got.Steps) != 1 || got.Steps[0].Status != want {
+		t.Fatal("unexpected bound step", got.Steps)
+	}
+}
+
+func checkServerAssistanceHeader(t *testing.T, got apicontract.RunRecord, want model.AssistanceExclusion) {
+	t.Helper()
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wire struct {
+		Header model.AssistanceExclusion `json:"assistance_header"`
+	}
+	if err := json.Unmarshal(raw, &wire); err != nil || wire.Header != want {
+		t.Fatalf("server must choose live header before paging: header=%+v err=%v", wire.Header, err)
+	}
+}

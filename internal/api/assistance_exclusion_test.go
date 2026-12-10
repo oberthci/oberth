@@ -49,6 +49,9 @@ func checkAssistanceExclusionMCPAndWebWire(t *testing.T, reason string) {
 		t.Fatal(err)
 	}
 	for _, data := range []map[string]json.RawMessage{reply.Result.StructuredContent, shown} {
+		if string(data["assistance_header"]) != string(data["assistance_exclusion"]) {
+			t.Fatal("ordinary header differs from frozen cause", string(data["assistance_header"]), string(data["assistance_exclusion"]))
+		}
 		raw, present := data["assistance_exclusion"]
 		if present != (reason != "") {
 			t.Fatal("cause presence differs", reason, string(raw), mcp.Body.String())
@@ -78,7 +81,7 @@ func TestAssistanceExclusionWebDetailAndList(t *testing.T) {
  const causes=['held','hold expired','pod replaced','hold state unknown','resumed'];
  const base={id:'run',repo:'origin/team/api',ref:'main',status:'passed',assist_requested:true,assist_count:0,display_reason:'assisted; not evidence'};
  const rows=causes.flatMap(reason=>['build',''].map(step=>{
-  const run={...base,assistance_exclusion:{reason,step}};
+  const run={...base,assistance_header:{reason,step},assistance_exclusion:{reason,step}};
   return {line:runHeader(run,false).find(x=>x.kind==='run-exclusion'),list:runMessage(run),summary:assistSummary({...run,status:"failed",display_reason:"step failed"})};
  }));
  rows.push({line:runHeader({...base,display_reason:''},false).find(x=>x.kind==='run-exclusion')||null});
@@ -117,13 +120,17 @@ func TestLiveHoldHeaderPreservesFrozenWireCause(t *testing.T) {
 	script := source + `
  summaryLine=(text,kind)=>({text,kind});
  const cause={reason:'held',step:'build'};
- const run={display_reason:'held for debugging',assistance_exclusion:cause,steps:[],holds:[{step:'test',actionable:true}]};
+ const run={display_reason:'held for debugging',assistance_header:{reason:'held',step:'test'},assistance_exclusion:cause,steps:[],holds:[{step:'wrong',actionable:true}]};
  const header=holdHeader(run);
  if(header.text!=='held · test'||JSON.stringify(cause)!=='{"reason":"held","step":"build"}')throw Error(JSON.stringify({header,cause}));
- run.holds=[{step:'test',actionable:false,availability_unknown:true}];
+ run.assistance_header=cause;run.holds=[{step:'test',actionable:false,availability_unknown:true}];
  if(holdHeader(run).text!=='held · build')throw Error('unknown hold changed header');
  run.holds=[{step:'test',actionable:true}];run.display_reason='step failed';
  if(holdHeader(run).text!=='held · build')throw Error('terminal view changed header');
+ run.assistance_header={reason:'held',step:''};
+ if(holdHeader(run).text!=='held · root')throw Error('root header lost');
+ delete run.assistance_header;
+ if(holdHeader(run)!==null)throw Error('client selected a header without server choice');
  `
 	if raw, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
 		t.Fatal(string(raw), err)

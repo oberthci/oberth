@@ -88,7 +88,7 @@ func TestRunListDoesNotAddAssistLines(t *testing.T) {
 func TestAssistanceExclusionDecodedCLI(t *testing.T) {
 	for _, reason := range []string{"held", "hold expired", "pod replaced", "hold state unknown", "resumed"} {
 		for _, step := range []string{"build", ""} {
-			raw, err := json.Marshal(map[string]any{"id": "run", "status": "passed", "ref": "refs/heads/topic", "display_reason": "assisted; not evidence", "assistance_exclusion": map[string]string{"reason": reason, "step": step}})
+			raw, err := json.Marshal(map[string]any{"id": "run", "status": "passed", "ref": "refs/heads/topic", "display_reason": "assisted; not evidence", "assistance_exclusion": map[string]string{"reason": reason, "step": step}, "assistance_header": map[string]string{"reason": reason, "step": step}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -108,7 +108,7 @@ func TestAssistanceExclusionDecodedCLI(t *testing.T) {
 }
 
 func TestAssistanceExclusionSuppressesUnusedOffer(t *testing.T) {
-	raw := []byte(`{"id":"run","status":"failed","ref":"refs/heads/topic","display_reason":"step failed","assist_requested":true,"assist_count":0,"assistance_exclusion":{"reason":"held","step":"build"}}`)
+	raw := []byte(`{"id":"run","status":"failed","ref":"refs/heads/topic","display_reason":"step failed","assist_requested":true,"assist_count":0,"assistance_header":{"reason":"held","step":"build"},"assistance_exclusion":{"reason":"held","step":"build"}}`)
 	var out bytes.Buffer
 	app := application{out: &out}
 	if err := app.render(raw, false, commonOptions{}); err != nil {
@@ -120,7 +120,7 @@ func TestAssistanceExclusionSuppressesUnusedOffer(t *testing.T) {
 }
 
 func TestUnarmedAssistanceExclusionDecodedCLI(t *testing.T) {
-	raw := []byte(`{"id":"run","status":"failed","ref":"refs/heads/topic","display_reason":"step failed","assist_requested":true,"assist_count":0,"unarmed_steps":[{"step":"other","reason":"not armed: retries on failure"}],"assistance_exclusion":{"reason":"held","step":"build"}}`)
+	raw := []byte(`{"id":"run","status":"failed","ref":"refs/heads/topic","display_reason":"step failed","assist_requested":true,"assist_count":0,"unarmed_steps":[{"step":"other","reason":"not armed: retries on failure"}],"assistance_header":{"reason":"held","step":"build"},"assistance_exclusion":{"reason":"held","step":"build"}}`)
 	var out bytes.Buffer
 	app := application{out: &out}
 	if err := app.render(raw, false, commonOptions{}); err != nil {
@@ -137,9 +137,25 @@ func TestUnarmedAssistanceExclusionDecodedCLI(t *testing.T) {
 }
 
 func TestCurrentHoldHeaderWithoutRecordedExclusion(t *testing.T) {
-	raw := []byte(`{"id":"run","status":"running","ref":"refs/heads/topic","display_reason":"held for debugging","holds":[{"step":"test","actionable":true}]}`)
+	raw := []byte(`{"id":"run","status":"running","ref":"refs/heads/topic","display_reason":"held for debugging","assistance_header":{"reason":"held","step":"test"},"holds":[{"step":"wrong","actionable":true}]}`)
 	shown, ok := Display("run_get", raw)
 	if !ok || !strings.Contains(shown, "held · test\n") {
 		t.Fatal("current hold before pickup lacks header", shown)
+	}
+}
+
+func TestAssistanceHeaderCLIOnlyRendersServerChoice(t *testing.T) {
+	for _, step := range []string{"test", ""} {
+		raw, err := json.Marshal(map[string]any{"id": "run", "status": "running", "ref": "main", "display_reason": "held for debugging",
+			"assistance_header":    map[string]string{"reason": "held", "step": step},
+			"assistance_exclusion": map[string]string{"reason": "held", "step": "frozen"},
+			"holds":                []map[string]any{{"step": "wrong", "actionable": true}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown, ok := Display("run_get", raw)
+		if !ok || !strings.Contains(shown, "held · "+assistStep(step)+"\n") || strings.Contains(shown, "held · wrong") || strings.Contains(shown, "held · frozen") {
+			t.Fatal("CLI recomputed server header", shown)
+		}
 	}
 }

@@ -250,6 +250,10 @@ func (s *Service) viewWithHolds(ctx context.Context, a actor.Actor, r stateport.
 	}
 	r = r.Clone()
 	bindNativeReferences(&r)
+	return s.boundViewWithHolds(ctx, a, r, live)
+}
+
+func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r stateport.Run, live holdSnapshot) (stepmodel.RunSummary, error) {
 	v := summary(r.RunSummary, a.Admin, r.Origin.NativeUID())
 	s.projectResourceWait(&v, s.c.Now())
 	if r.Status == stepmodel.RunRunning && stepmodel.NativeWait(v.DisplayReason) {

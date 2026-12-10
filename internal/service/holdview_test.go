@@ -145,6 +145,7 @@ func checkClosedHoldSibling(t *testing.T, offset int) {
 	if err != nil || got.DisplayReason != "held for debugging" || got.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"}) || len(got.Holds) != 1 || got.Holds[0].Step != sibling.Step || got.Steps[0].Status != []stepmodel.StepStatus{stepmodel.StepRunning, stepmodel.StepHeld}[offset] {
 		t.Fatal("header did not follow live sibling", got, err)
 	}
+	checkServerAssistanceHeader(t, got, model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: sibling.Step})
 	if offset == 0 {
 		checkReleasedSiblingStep(t, got.Steps[0])
 	}
