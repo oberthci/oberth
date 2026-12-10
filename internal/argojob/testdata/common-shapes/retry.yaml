@@ -30,7 +30,7 @@ spec:
       artifacts:
       - name: deps
         path: /tmp/deps
-        s3: {endpoint: minio:9000, insecure: true, bucket: shapes, key: "{{workflow.uid}}/deps"}
+        s3: {endpoint: minio:9000, useSDKCreds: true, insecure: true, bucket: shapes, key: "{{workflow.uid}}/deps"}
   - name: build
     inputs:
       artifacts:
@@ -58,7 +58,7 @@ spec:
       - name: result
         optional: true
         path: /work/result
-        s3: {endpoint: minio:9000, insecure: true, bucket: shapes, key: "{{workflow.uid}}/result"}
+        s3: {endpoint: minio:9000, useSDKCreds: true, insecure: true, bucket: shapes, key: "{{workflow.uid}}/result"}
   - name: test
     inputs:
       artifacts:

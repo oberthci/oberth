@@ -30,9 +30,23 @@ func commonShapeWorkflow(t *testing.T, shape string) *wf.Workflow {
 
 func TestCommonShapesNative(t *testing.T) {
 	directory := t.TempDir()
+	config, err := os.ReadFile(filepath.Join("testdata", "common-shapes", "executor-config.yaml"))
+	compositionOK(t, err)
+	compositionOK(t, os.WriteFile(filepath.Join(directory, "executor-config.yaml"), config, 0600))
 	views := map[string]admissioncontract.PreparedView{}
 	for _, shape := range []string{"sidecar", "container-build", "artifact-chain", "retry"} {
-		view := prepareExplicitCommands(t, commonShapeWorkflow(t, shape))
+		authored := commonShapeWorkflow(t, shape)
+		// Keep the service oracle independent of preparation and wrapping.
+		service := authored.GetTemplateByName("build").Sidecars
+		raw, err := json.Marshal(service)
+		compositionOK(t, err)
+		compositionOK(t, os.WriteFile(filepath.Join(directory, shape+"-service.json"), raw, 0600))
+		view := prepareExplicitCommands(t, authored)
+		preparedService, err := json.Marshal(view.Workflow.GetTemplateByName("build").Sidecars)
+		compositionOK(t, err)
+		if string(preparedService) != string(raw) {
+			t.Fatalf("%s: service sidecar changed during preparation", shape)
+		}
 		if len(view.Plan.Entries) != 3 {
 			t.Fatal(view.Plan)
 		}
@@ -42,7 +56,7 @@ func TestCommonShapesNative(t *testing.T) {
 			}
 		}
 		views[shape] = view
-		raw, err := json.Marshal(view.Workflow)
+		raw, err = json.Marshal(view.Workflow)
 		compositionOK(t, err)
 		compositionOK(t, os.WriteFile(filepath.Join(directory, shape+".json"), raw, 0600))
 	}

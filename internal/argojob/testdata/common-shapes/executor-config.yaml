@@ -1,0 +1,9 @@
+# Merge into the installed Argo workflow-controller configuration.
+executor:
+  env:
+  - name: AWS_ACCESS_KEY_ID
+    valueFrom:
+      secretKeyRef: {name: shapes-artifacts, key: accessKey}
+  - name: AWS_SECRET_ACCESS_KEY
+    valueFrom:
+      secretKeyRef: {name: shapes-artifacts, key: secretKey}

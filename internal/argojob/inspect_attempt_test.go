@@ -211,9 +211,11 @@ func TestFinalRetryProcessEntry(t *testing.T) {
 	}
 	root := os.Getenv("OBERTH_FINAL_RETRY_ROOT")
 	r := holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, start: startInspection, env: os.Getenv, now: kclock.RealClock{}.Now, after: clock.After, signals: make(chan os.Signal, 8), rerunPeer: func(net.Conn) bool { return true }}
+	holdTimers := 0
 	if os.Getenv("OBERTH_FINAL_RETRY_EARLY") == "1" {
 		r.now = clock.Now
 		r.after = func(d time.Duration) <-chan time.Time {
+			holdTimers++
 			clock.advance(d)
 			ch := make(chan time.Time, 1)
 			ch <- r.now()
@@ -224,7 +226,25 @@ func TestFinalRetryProcessEntry(t *testing.T) {
 	if err := json.Unmarshal([]byte(os.Getenv("OBERTH_FINAL_RETRY_ARGS")), &args); err != nil {
 		t.Fatal(err)
 	}
-	os.Exit(r.dispatch(context.Background(), args, HoldIO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}))
+	code := r.dispatch(context.Background(), args, HoldIO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr})
+	if os.Getenv("OBERTH_SHAPES_EARLY_EVIDENCE") == "1" {
+		receipt, err := os.ReadFile(filepath.Join(root, "result.json"))
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		body, err := json.Marshal(struct {
+			HoldTimers int             `json:"hold_timers"`
+			ExitCode   int             `json:"exit_code"`
+			Receipt    json.RawMessage `json:"receipt,omitempty"`
+		}{holdTimers, code, receipt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "early-evidence.json"), body, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	os.Exit(code)
 }
 
 func checkFinalRetryLiveBindings(t *testing.T, w *wf.Workflow, n wf.NodeStatus, p *core.Pod) {
