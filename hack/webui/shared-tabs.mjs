@@ -33,6 +33,12 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
      check(geometry.height===44&&!geometry.scroll&&!geometry.overflow&&geometry.wrap==='nowrap'&&geometry.whole&&geometry.rows.every(r=>r.height===37&&!r.scroll),'shared tab strip or row overflow '+JSON.stringify({page,width,palette,geometry}));
      check(geometry.counts.every(n=>/^\d+$/.test(n))&&(page!=='runs'||geometry.allCount==='1167'),'shared tab counts must be plain digits '+JSON.stringify(geometry));
     }
+    if(!baseline&&width===320&&palette==='dark') {
+     await client.evaluate(`document.querySelector('.lens-tabs > .status-info').click();void 0`);
+     const descriptions=await client.evaluate(`[...document.querySelectorAll('.status-legend:popover-open .legend-entry > span')].map(n=>({text:n.textContent,height:n.getBoundingClientRect().height}))`);
+     check(descriptions.length===geometry.counts.length&&descriptions.every(n=>n.text&&n.height<=36),'glossary descriptions must fit two lines '+JSON.stringify({page,descriptions}));
+     await client.evaluate(`document.querySelector('.lens-tabs > .status-info').blur();activeStatusTip?.hidePopover();void 0`);
+    }
     if([1440,1100,768,400,320].includes(width)&&['dark','light'].includes(palette)){
      const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/G-${page}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
     }

@@ -55,9 +55,9 @@ function statusInfo(word, meaning = Object.hasOwn(statusGlossary, word) ? status
 // One glossary per strip, using its existing tab labels.
 function tabGlossary(definitions, label) {
  const meanings = {
-  running: "Execution has started. Follow the run for its result.",
+  running: "Work is running or waiting. Follow it for the latest result.",
   failed: "Execution failed. Check its logs before trying again.",
-  passed: "Execution passed. Check any qualification before using it as evidence.",
+  passed: "Execution passed. Check any warnings before using it as evidence.",
   attention: "A repository needs a check. Resolve the reason in its row.",
   healthy: "No problems are shown. Keep following the latest runs.",
   description: "Issue details and history. Check the notes before continuing.",
