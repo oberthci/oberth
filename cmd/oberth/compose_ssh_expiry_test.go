@@ -22,7 +22,10 @@ func TestComposedInvitedUplinkExpiresOverSSHAndRenewalExtendsIt(t *testing.T) {
 	f.waitStarted(t, done)
 	f.enrollJoined(t)
 	key := readSSHSigner(t, f.identity)
+	// A stale credential clock must not expire the real SSH transport.
+	f.clock.Advance(-time.Minute)
 	f.assertSSHAuthentication(t, []ssh.Signer{key}, true)
+	f.clock.Advance(time.Minute)
 	first := f.joinedCertificate(t).Leaf
 	uplink, err := f.owners.c.store.Key(t.Context(), ssh.FingerprintSHA256(key.PublicKey()))
 	if err != nil || !uplink.ExpiresAt.Equal(first.NotAfter) {

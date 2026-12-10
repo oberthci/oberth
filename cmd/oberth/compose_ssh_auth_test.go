@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/sshserver"
 	"github.com/oberthci/oberth/internal/sshserver/sshtest"
@@ -61,8 +62,10 @@ func readSSHSigner(t *testing.T, path string) ssh.Signer {
 
 func (f *composedFixture) assertSSHAuthentication(t *testing.T, keys []ssh.Signer, allowed bool) {
 	t.Helper()
+	// Credential lookup keeps its fake clock; socket deadlines follow wall time.
+	realNow := time.Now //nolint:forbidigo // Real SSH sockets use wall-clock deadlines.
 	host := f.owners.c.hostKey
-	server, err := sshserver.New(sshserver.Config{Signer: host, Lookup: f.owners.sshIdentity, Now: f.deps.clock.Now, Run: func(context.Context, sshserver.Session) error { return nil }})
+	server, err := sshserver.New(sshserver.Config{Signer: host, Lookup: f.owners.sshIdentity, Now: realNow, Run: func(context.Context, sshserver.Session) error { return nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
