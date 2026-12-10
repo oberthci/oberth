@@ -79,6 +79,7 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 	if !released.Actionable || !live.Actionable {
 		t.Fatal(initial)
 	}
+	cursor := releasedSiblingEventCursor(t, server, f.run.ID)
 	release := []string{"run", "hold", "release", "--id", f.run.ID, "--step", released.Step, "--category", "other"}
 	if _, diagnostic, code := runAgreementCLI(t, f, release); code != 0 {
 		t.Fatal(code, diagnostic)
@@ -89,7 +90,7 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 			if stage == "unreachable" {
 				observeReleaseSiblings(t, f)
 			}
-			checkReleasedSiblingReads(t, f, live)
+			checkReleasedSiblingReads(t, f, live, cursor)
 			checkImplicitSiblingExec(t, f)
 		})
 	}
@@ -124,7 +125,7 @@ func observeReleaseSiblings(t *testing.T, f *heldStatusFixture) {
 	f.observed = e
 }
 
-func checkReleasedSiblingReads(t *testing.T, f *heldStatusFixture, live model.LiveHold) {
+func checkReleasedSiblingReads(t *testing.T, f *heldStatusFixture, live model.LiveHold, cursor int64) {
 	t.Helper()
 	server := liveLogAPI(t, f.svc.Bindings())
 	checkReleasedSiblingList(t, heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID}), live)
@@ -148,6 +149,7 @@ func checkReleasedSiblingReads(t *testing.T, f *heldStatusFixture, live model.Li
 		t.Fatal(reply.Code, reply.Body.String())
 	}
 	checkReleasedSiblingView(t, reply.Body.Bytes(), live)
+	checkReleasedSiblingRunLists(t, f, live, cursor)
 }
 
 func checkReleasedSiblingList(t *testing.T, raw []byte, live model.LiveHold) {

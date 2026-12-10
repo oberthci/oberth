@@ -1,14 +1,33 @@
 package service_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
+
+func TestHeldRunHeaderUsesListedSnapshot(t *testing.T) {
+	f := heldFixture(t)
+	calls := 0
+	f.holds.Listing = func(context.Context, stateport.Run) ([]model.LiveHold, error) {
+		calls++
+		if calls > 1 {
+			return nil, fmt.Errorf("hold snapshot read twice")
+		}
+		return []model.LiveHold{fixtureHold(runID)}, nil
+	}
+	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Held: true})
+	if err != nil || len(page.Runs) != 1 || calls != 1 {
+		t.Fatal("held list did not reuse its snapshot", page, err, calls)
+	}
+	checkServerAssistanceHeader(t, page.Runs[0], model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"})
+}
 
 func TestHoldHeaderUsesBoundStepsBeforePagination(t *testing.T) {
 	for _, offset := range []int{0, 1} {

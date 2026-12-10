@@ -8,8 +8,8 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 2. Build only the requested change. Put other work under OPEN POINTS.
 3. Follow the [product rules](../../AGENTS.md). Security belongs at the boundary, in one layer.
 ## Change
-4. Before editing, list every other caller or user of each changed function, handler, query or
-   flag path. Pin unchanged behavior with tests, or identify an intended change from the brief.
+4. Before editing, list every producer and caller of changed functions, queries and flag paths,
+   including detail/filter variants. Pin unchanged behavior or name an intended change from the brief.
    Share duplicated decision rules while preserving each caller's scope.
 5. For a regression, write the pinning test first: it must fail now and pass on the release tag.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.

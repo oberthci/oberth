@@ -64,14 +64,13 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	runStepDetails(steps, q.Helpers)
 	// The complete projection determines live hold status and run facts once.
 	r.Steps = steps
-	record, err := s.record(ctx, a, r)
+	record, err := s.record(ctx, a, r, runRecordOptions{detail: true})
 	if err != nil {
 		return record, err
 	}
 	if err = s.cyclePage(ctx, r, q, &record); err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	record.AssistanceHeader = assistanceHeader(record)
 	record.PageSteps(q.StepView, q.Offset, pageLimit(q.Limit, 100))
 	r.Steps = record.Steps
 	value, err := s.readTiming(ctx, &r)
@@ -104,12 +103,26 @@ func runStepDetails(steps []stepmodel.RunStep, helpers bool) {
 	}
 }
 
-// record shows a resolved run with its recorded cause. Callers pass only runs
-// already resolved inside the caller's repository scope.
-func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run) (apicontract.RunRecord, error) {
-	live, err := s.viewHolds(ctx, a, r)
-	if err != nil {
-		return apicontract.RunRecord{}, err
+type runRecordOptions struct {
+	holds  *holdSnapshot // Reuse a held list's already observed candidates.
+	detail bool          // Frozen evidence belongs to run_get only.
+}
+
+// record shows a resolved run with a header selected from the bound hold snapshot.
+// Callers pass only runs already resolved inside the caller's repository scope.
+func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, options runRecordOptions) (apicontract.RunRecord, error) {
+	var live holdSnapshot
+	if options.holds != nil {
+		if !a.CanTouchRepository(r.Repo) {
+			return apicontract.RunRecord{}, refuse(forbidden)
+		}
+		live = *options.holds
+	} else {
+		var err error
+		live, err = s.viewHolds(ctx, a, r)
+		if err != nil {
+			return apicontract.RunRecord{}, err
+		}
 	}
 	r = r.Clone()
 	bindNativeReferences(&r)
@@ -117,9 +130,14 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run) (a
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	return apicontract.RunRecord{Holds: slices.DeleteFunc(live.holds, func(h model.LiveHold) bool {
+	record := apicontract.RunRecord{Holds: slices.DeleteFunc(live.holds, func(h model.LiveHold) bool {
 		return omittedReleasedHold(h) || !holdSummaryBinding(r.ID, r.Steps, h)
-	}), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}, nil
+	}), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}
+	if options.detail && r.Origin.HasAssistance() {
+		record.AssistanceExclusion = r.Origin.AssistanceExclusion
+	}
+	record.AssistanceHeader = assistanceHeader(record)
+	return record, nil
 }
 
 func assistanceHeader(record apicontract.RunRecord) model.AssistanceExclusion {
@@ -226,7 +244,7 @@ func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery)
 			for _, r := range rows {
 				r.Steps = nil
 				r.NextStepOffset = nil
-				record, err := s.record(ctx, a, r)
+				record, err := s.record(ctx, a, r, runRecordOptions{})
 				if err != nil {
 					return apicontract.RunPage{}, err
 				}

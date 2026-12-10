@@ -146,12 +146,27 @@ func checkClosedHoldSibling(t *testing.T, offset int) {
 		t.Fatal("header did not follow live sibling", got, err)
 	}
 	checkServerAssistanceHeader(t, got, model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: sibling.Step})
+	checkSiblingRunListHeaders(t, f, sibling.Step)
 	if offset == 0 {
 		checkReleasedSiblingStep(t, got.Steps[0])
 	}
 	stored, err := f.store.Run(t.Context(), runID)
 	if err != nil || stored.Origin.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"}) {
 		t.Fatal("display changed frozen evidence", stored, err)
+	}
+}
+
+func checkSiblingRunListHeaders(t *testing.T, f *fixture, step string) {
+	t.Helper()
+	for _, held := range []bool{false, true} {
+		page, err := f.s.RunList(t.Context(), caller(), viewQuery{Held: held})
+		if err != nil || len(page.Runs) != 1 {
+			t.Fatal("list lost held sibling", page, err)
+		}
+		checkServerAssistanceHeader(t, page.Runs[0], model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: step})
+		if page.Runs[0].AssistanceExclusion != (model.AssistanceExclusion{}) {
+			t.Fatal("list exposed detail-only frozen evidence", page.Runs[0].AssistanceExclusion)
+		}
 	}
 }
 

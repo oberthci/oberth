@@ -22,11 +22,11 @@ func (s *Service) heldRunPage(ctx context.Context, a actor.Actor, f stateport.Ru
 			if len(live.holds) == 0 && live.err == nil {
 				continue
 			}
-			v, err := s.viewWithHolds(ctx, a, r, live)
+			record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
 			if err != nil {
 				return apicontract.RunPage{}, err
 			}
-			page.Runs = append(page.Runs, apicontract.RunRecord{RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile})
+			page.Runs = append(page.Runs, record)
 			if len(page.Runs) == want {
 				page.NextCursor = r.ID
 				return page, nil
