@@ -51,7 +51,11 @@ func logSelectionFinished(run stepmodel.RunSummary, request apicontract.RunLogsA
 }
 
 func heldTailSnapshot(run stepmodel.RunSummary, request apicontract.RunLogsArgs) bool {
-	return tailSnapshot(request) && slices.ContainsFunc(run.Steps, func(step stepmodel.RunStep) bool { return step.Status == stepmodel.StepHeld })
+	return tailSnapshot(request) && slices.ContainsFunc(run.Steps, heldTailStep)
+}
+
+func heldTailStep(step stepmodel.RunStep) bool {
+	return step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepUnknown && step.DisplayReason == "hold state unknown"
 }
 
 func advanceLogCursor(logs apicontract.LogResult, cursor *logCursor) error {
@@ -64,7 +68,7 @@ func advanceLogCursor(logs apicontract.LogResult, cursor *logCursor) error {
 }
 
 func logPageDetail(logs apicontract.LogResult) string {
-	if logs.Meta.LivePreview && logs.Meta.Detail != "" {
+	if (logs.Meta.LivePreview || logs.Meta.Tail && !logs.Meta.Follow && strings.HasPrefix(logs.Meta.Reason, "Live log ")) && logs.Meta.Detail != "" {
 		return logs.Meta.Reason + "\n" + logs.Meta.Detail
 	}
 	if strings.HasPrefix(logs.Meta.Detail, "Earlier failure lines:\n") {

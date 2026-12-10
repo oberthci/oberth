@@ -61,6 +61,11 @@ func (e *Executor) OpenLogPreview(ctx context.Context, b nativebinding.RunBindin
 	return e.openLog(ctx, b, entry, logReadOptions{preview: true, tail: tail})
 }
 
+// ErrLogNotReady distinguishes a pending preview from a failed log transport.
+type ErrLogNotReady struct{}
+
+func (ErrLogNotReady) Error() string { return "log preview is not ready" }
+
 type logReadOptions struct{ follow, collection, preview, tail bool }
 
 func (o logReadOptions) podLogs(container string) core.PodLogOptions {
@@ -108,7 +113,7 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 		return nil, ownership(nil)
 	}
 	if !options.ready(p, entry.Container) {
-		return nil, unavailable(nil)
+		return nil, unavailable(ErrLogNotReady{})
 	}
 	if err := e.logReadBudget(ctx, options.collection); err != nil {
 		return nil, err
@@ -141,7 +146,7 @@ func (e *Executor) confirmLogStream(ctx context.Context, t logTarget, options lo
 		return ownership(err)
 	}
 	if !options.ready(again, t.entry.Container) {
-		return unavailable(nil)
+		return unavailable(ErrLogNotReady{})
 	}
 	return nil
 }

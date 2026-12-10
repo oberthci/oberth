@@ -75,7 +75,7 @@ func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmod
 	}
 	if available {
 		var err error
-		if selection.snapshot || tailSnapshot(read) && step.Status == stepmodel.StepHeld {
+		if selection.snapshot || tailSnapshot(read) && heldTailStep(step) {
 			run, err = s.tailStepLog(read, step)
 		} else {
 			run, err = s.followStepLog(read, step, !logRunFinished(run))

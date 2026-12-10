@@ -3,11 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -37,9 +39,44 @@ func heldLogSource(r stateport.Run, selector runlog.Selector, entries []runlog.C
 	return false
 }
 
-func (l serverLogs) heldTailSource(ctx context.Context, r stateport.Run, request runlog.ReadRequest, entries []runlog.ContainerLog) bool {
+// Preserve retained cursor metadata when an unknown hold cannot provide a live tail.
+func (l serverLogs) readArmedLog(ctx context.Context, r stateport.Run, request runlog.ReadRequest, entries []runlog.ContainerLog) ([]byte, runlog.Meta, error) {
+	body, meta, err := l.owner.c.logs.Read(ctx, r.ID, request)
+	if request.Filter.ByteOffset != nil {
+		return body, meta, err
+	}
+	held, unknown := l.heldTailSource(ctx, r, request, entries)
+	if !liveLogAvailable(request, true, meta, err) && (!unknown || err != nil) {
+		return body, meta, err
+	}
+	liveContext := ctx
+	if unknown {
+		var cancel context.CancelFunc
+		liveContext, cancel = context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+	}
+	live, liveMeta, liveErr := l.readLiveLog(liveContext, r, request)
+	if liveErr == nil {
+		if err == nil {
+			return body, meta, nil
+		}
+		return live, liveMeta, nil
+	}
+	if unknown && !errors.As(liveErr, new(argojob.ErrLogNotReady)) {
+		failure := liveLogFailure(liveErr)
+		meta.Reason, meta.Detail = failure.Reason(), failure.Remedy()
+		meta.Tail, meta.Follow, meta.Copying, meta.Waiting = true, false, false, false
+		return body, meta, nil
+	}
+	if held {
+		return nil, runlog.Meta{}, liveLogFailure(liveErr)
+	}
+	return body, meta, err
+}
+
+func (l serverLogs) heldTailSource(ctx context.Context, r stateport.Run, request runlog.ReadRequest, entries []runlog.ContainerLog) (bool, bool) {
 	if !request.Filter.Tail {
-		return false
+		return false, false
 	}
 	holds, _ := l.owner.native.LiveHolds(ctx, r)
 	for _, source := range entries {
@@ -47,12 +84,12 @@ func (l serverLogs) heldTailSource(ctx context.Context, r stateport.Run, request
 			continue
 		}
 		for _, hold := range holds {
-			if hold.State == "held" && hold.NodeID == source.NodeID && hold.PodUID == source.PodUID && hold.Step == source.Step {
-				return true
+			if hold.NodeID == source.NodeID && hold.PodUID == source.PodUID && hold.Step == source.Step {
+				return hold.State == "held" && !hold.AvailabilityUnknown, hold.AvailabilityUnknown
 			}
 		}
 	}
-	return false
+	return false, false
 }
 
 func (l serverLogs) readLiveLog(ctx context.Context, r stateport.Run, q runlog.ReadRequest) ([]byte, runlog.Meta, error) {
@@ -95,7 +132,7 @@ func liveLogEntry(entry runlog.ContainerLog, selector runlog.Selector) bool {
 
 // A requested snapshot must explain why it could not read the selected log.
 // Keep native transport errors private; they may contain cluster diagnostics.
-func liveLogFailure(cause error) error {
+func liveLogFailure(cause error) *publicerr.Error {
 	reason := "Live log is unavailable."
 	remedy := "Read the run status and retry the log; ask the operator to check Pod log access if it persists."
 	switch {
