@@ -53,17 +53,25 @@ func renderFacts(out io.Writer, path string, value any, detail bool) error {
 			}
 		}
 	default:
-		if v == nil || v == "" {
-			return nil
-		}
-		if path == "" {
-			path = "result"
-		}
-		text := fmt.Sprint(v)
-		for _, line := range strings.Split(text, "\n") {
-			if _, err := fmt.Fprintln(out, factLine(factLabel(path), line)); err != nil {
-				return err
-			}
+		return renderFact(out, path, v)
+	}
+	return nil
+}
+
+func renderFact(out io.Writer, path string, value any) error {
+	if value == nil || value == "" {
+		return nil
+	}
+	if path == "" {
+		path = "result"
+	}
+	text := fmt.Sprint(value)
+	if strings.HasSuffix("."+path, ".remedy") {
+		text = cliWords(text)
+	}
+	for _, line := range strings.Split(text, "\n") {
+		if _, err := fmt.Fprintln(out, factLine(factLabel(path), line)); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -163,7 +171,7 @@ type refusalMessage struct {
 }
 
 func (a application) writeRefusal(refusal refusalMessage, detail bool) error {
-	lines := append([]string{refusal.Reason, refusal.Remedy}, refusal.Context...)
+	lines := append([]string{refusal.Reason, cliWords(refusal.Remedy)}, refusal.Context...)
 	if refusal.Detail != "" {
 		text := "More detail is available with --detail."
 		if detail || strings.HasPrefix(refusal.Detail, "Reference: ") {

@@ -87,3 +87,36 @@ func TestMessageCatalogue(t *testing.T) {
 		}
 	}
 }
+
+func TestCLIRemedyPresentationKeepsEvidenceAndJSON(t *testing.T) {
+	t.Parallel()
+	data := []byte(`{"reason":"run_hold_abandon unavailable","remedy":"Retry run_hold_abandon for this step to finish releasing the hold.","context":["Evidence: run_hold_abandon"],"detail":"Stored run_hold_abandon evidence."}`)
+	for _, refused := range []bool{false, true} {
+		app, out, diagnostic := fixture(t, fake.Bindings())
+		if err := app.render(data, refused, commonOptions{detail: true}); err != nil {
+			t.Fatal(err)
+		}
+		text := out.String() + diagnostic.String()
+		for _, want := range []string{"run_hold_abandon unavailable", "Evidence: run_hold_abandon", "Stored run_hold_abandon evidence.", "Retry run hold release for this step to finish releasing the hold."} {
+			if !strings.Contains(text, want) {
+				t.Errorf("refused=%t missing %q in %s", refused, want, text)
+			}
+		}
+		if strings.Contains(text, "Retry run_hold_abandon") {
+			t.Error("CLI remedy retained tool spelling", text)
+		}
+		out.Reset()
+		diagnostic.Reset()
+		if err := app.render(data, refused, commonOptions{json: true}); err != nil || !bytes.Equal(out.Bytes(), append(data, '\n')) || diagnostic.Len() != 0 {
+			t.Fatal("CLI JSON changed", refused, out, diagnostic, err)
+		}
+	}
+	problem := publicerr.New(publicerr.Conflict, "hold release pending", "Retry run_hold_abandon for this step to finish releasing the hold.", nil)
+	app, _, diagnostic := fixture(t, fake.Bindings())
+	if code := app.failed(problem); code != 1 || diagnostic.String() != "hold release pending\nRetry run hold release for this step to finish releasing the hold.\n" {
+		t.Fatal("local refusal lost CLI remedy", code, diagnostic)
+	}
+	if err := publicerr.CheckMessage(strings.Split(diagnostic.String(), "\n")[1], 120); err != nil {
+		t.Fatal("translated remedy exceeds bound", err)
+	}
+}
