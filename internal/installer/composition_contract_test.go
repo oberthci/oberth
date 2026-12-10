@@ -53,7 +53,7 @@ func TestCompositionRequiresTypedFields(t *testing.T) {
 		}
 	}
 	config := serverJSON(t, rendered(t, map[string]any{"runs": map[string]any{"parallel": 0}, "schedules": map[string]any{"max_entries": 0}, "assist": map[string]any{"ttl_seconds": 60, "default_ttl_seconds": 60}}))
-	if jsonOf(t, config["schedules"]) != `{"max_entries":0}` || jsonOf(t, config["assist"]) != `{"default_on":true,"default_ttl_seconds":60,"ttl_seconds":60}` {
+	if jsonOf(t, config["schedules"]) != `{"max_entries":0}` || jsonOf(t, config["assist"]) != `{"default_on":true,"default_ttl_seconds":60,"notice_ttl_seconds":300,"ttl_seconds":60}` {
 		t.Fatal("required zero omitted", config)
 	}
 }

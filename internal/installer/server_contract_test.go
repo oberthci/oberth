@@ -59,7 +59,7 @@ func TestAdoptedServerJSONContract(t *testing.T) {
 			"protocol":      map[string]any{"schema_identity": protocol.SchemaIdentity, "audit_domain": protocol.AuditDomain},
 			"secret_store":  map[string]any{"address": "https://store.oberth.ci", "kv_mount": "values", "auth_mount": "cluster", "writer_role": "writer", "audience": "oberth-store"},
 			"logs":          map[string]any{"run_limit_bytes": 1024, "retention_budget_bytes": logcontract.DefaultRetentionBudgetBytes}, "schedules": values["schedules"],
-			"assist":  map[string]any{"default_on": true, "ttl_seconds": 60, "default_ttl_seconds": 60},
+			"assist":  map[string]any{"default_on": true, "ttl_seconds": 60, "default_ttl_seconds": 60, "notice_ttl_seconds": 300},
 			"runtime": configuredServerRuntime(),
 			"installation": map[string]any{
 				"bundled_store": true, "origins": map[string]any{}, "data_size": "10Gi", "tmp_size": "2Gi",

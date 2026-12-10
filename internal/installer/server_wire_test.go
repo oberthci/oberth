@@ -70,6 +70,7 @@ type chartServerConfig struct {
 	Assist struct {
 		TTLSeconds        int  `json:"ttl_seconds"`
 		DefaultTTLSeconds int  `json:"default_ttl_seconds"`
+		NoticeTTLSeconds  int  `json:"notice_ttl_seconds"`
 		DefaultOn         bool `json:"default_on"`
 	} `json:"assist"`
 	Runtime chartServerRuntime `json:"runtime"`

@@ -55,6 +55,7 @@ func invalidServerValues() map[string][]any {
 		"schedules.max_entries":                    {-1, 257},
 		"assist.default_ttl_seconds":               {0, 59, 1801},
 		"assist.ttl_seconds":                       {0},
+		"assist.notice_ttl_seconds":                {0, 14401},
 		"runtime.git_binary":                       {"git"},
 		"runtime.source_timeout_seconds":           {0, 3601},
 		"runtime.admission_timeout_seconds":        {0, 39, 3601},

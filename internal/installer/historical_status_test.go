@@ -102,7 +102,7 @@ func rollbackToReleasedChart(t *testing.T, old releaseData, undeclared []string)
 		}
 	}
 	assist := last.Values["assist"].(map[string]any)
-	for _, name := range []string{"default_on", "default_ttl_seconds"} {
+	for _, name := range []string{"default_on", "default_ttl_seconds", "notice_ttl_seconds"} {
 		if _, exists := assist[name]; exists {
 			t.Fatal("later assistance choice reached the released rollback chart", name)
 		}
@@ -144,6 +144,7 @@ func setHistoricalRevision(t *testing.T, f fixture, old releaseData) {
 	delete(runs, "effectiveParallel")
 	delete(previous.Values["assist"].(map[string]any), "default_on")
 	delete(previous.Values["assist"].(map[string]any), "default_ttl_seconds")
+	delete(previous.Values["assist"].(map[string]any), "notice_ttl_seconds")
 	// Source delivery settings did not exist in either archived chart.
 	server := previous.Values["server"].(map[string]any)
 	runtime := server["runtime"].(map[string]any)

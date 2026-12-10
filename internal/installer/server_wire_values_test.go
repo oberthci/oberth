@@ -33,6 +33,7 @@ func validateChartValues(c chartServerConfig) error {
 		{"schedules.max_entries", c.Schedules.MaxEntries >= 0 && c.Schedules.MaxEntries <= 256},
 		{"assist.default_ttl_seconds", c.Assist.DefaultTTLSeconds >= 60 && c.Assist.DefaultTTLSeconds <= c.Assist.TTLSeconds},
 		{"assist.ttl_seconds", c.Assist.TTLSeconds > 0 && c.Assist.TTLSeconds <= 14400},
+		{"assist.notice_ttl_seconds", c.Assist.NoticeTTLSeconds > 0 && c.Assist.NoticeTTLSeconds <= 14400},
 	}
 	for _, check := range checks {
 		if !check.valid {
