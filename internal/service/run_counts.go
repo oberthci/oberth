@@ -37,7 +37,7 @@ func runCountFilter(scope []string, q apicontract.UpstreamViewArgs) (stateport.R
 	if q.Since != "" && q.Until != "" && until.Before(since) {
 		return stateport.RunFilter{}, bad("until")
 	}
-	filter := stateport.RunFilter{CurrentBranches: q.Latest, Repositories: scope, Ref: q.Ref, Since: since, Limit: stateport.RunPageLimit}
+	filter := stateport.RunFilter{CurrentRefs: q.Latest, Repositories: scope, Ref: q.Ref, Since: since, Limit: stateport.RunPageLimit}
 	if q.Until != "" {
 		filter.Until = &until
 	}

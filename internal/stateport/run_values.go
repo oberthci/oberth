@@ -29,9 +29,9 @@ type Run struct {
 
 // RunFilter applies repository scope before history cursors and metadata decoding.
 type RunFilter struct {
-	// CurrentBranches selects the latest run of each branch not recorded deleted.
-	CurrentBranches bool
-	Since           time.Time
+	// CurrentRefs selects the latest run of each branch or tag not recorded deleted.
+	CurrentRefs bool
+	Since       time.Time
 	// HoldFinishedSince omits terminal runs finished before the live-hold lookback.
 	HoldFinishedSince                      *time.Time
 	Until                                  *time.Time

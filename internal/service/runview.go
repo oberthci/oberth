@@ -179,7 +179,7 @@ func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (st
 	if err != nil {
 		return stateport.RunFilter{}, err
 	}
-	f := stateport.RunFilter{CurrentBranches: q.Latest && q.Status == stepmodel.RunFailed, Since: since, Active: q.Active, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
+	f := stateport.RunFilter{CurrentRefs: q.Latest, Since: since, Active: q.Active, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
 	if q.Own {
 		f.Actor = a.Identity
 	}
@@ -341,7 +341,7 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 	return out, nil
 }
 
-// runFacts gives each repository its latest live-branch run and, when asked,
+// runFacts gives each repository its latest current run and, when asked,
 // its recent runs: one store read for the whole page, under the names already
 // narrowed to the caller's scope, as for the run list. Asked for, a repository
 // without runs carries an empty list, so every reader can say "no runs".
@@ -350,7 +350,7 @@ func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []stateport
 	for i, r := range repos {
 		scope[i] = r.Canonical
 	}
-	latest, err := s.c.Runs.Runs(ctx, stateport.RunFilter{Repositories: scope, CurrentBranches: true, LatestRepository: true, Limit: stateport.RunPageLimit})
+	latest, err := s.c.Runs.Runs(ctx, stateport.RunFilter{Repositories: scope, CurrentRefs: true, LatestRepository: true, Limit: stateport.RunPageLimit})
 	if err != nil {
 		return nil, err
 	}

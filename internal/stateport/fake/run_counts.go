@@ -32,11 +32,11 @@ func (f *Runs) RunCountGroups(ctx context.Context, q stateport.RunFilter) ([]sta
 	}
 	counts := map[string]map[stepmodel.RunStatus]int{}
 	var current map[string]bool
-	if q.CurrentBranches {
-		current = f.data.currentBranchIDs()
+	if q.CurrentRefs {
+		current = f.data.currentRefIDs()
 	}
 	for _, r := range f.data.runs {
-		if !selectedRun(r, q) || q.CurrentBranches && !current[r.ID] {
+		if !selectedRun(r, q) || q.CurrentRefs && !current[r.ID] {
 			continue
 		}
 		if counts[r.Repo] == nil {

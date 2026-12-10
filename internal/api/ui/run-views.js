@@ -72,7 +72,7 @@ async function runsScreen(view) {
    ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id, "aria-label": [run.status, run.repo, refName(run.ref), runMessage(run)].filter(Boolean).join(" · ")}, state(run.status, run.display_reason),
     h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo), h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run)))] : [empty(copy.filteredRuns)]);
   if (page?.next_cursor) rows.append(h("a", {class: "pager", href: runViewURL(query, {view: current, before: page.next_cursor})}, "Older runs"));
-  const groups = current === "held" ? held.repositories : ["failed", "passed"].includes(current) ? today.repositories : all.repositories;
+  const groups = current === "held" ? held.repositories : current === "failed" ? failures.repositories : current === "passed" ? today.repositories : all.repositories;
   const heldByRepo = new Map((held.repositories || []).map(group => [group.repo, group.counts]));
   const hits = new Map((groups || []).map(group => [group.repo, current === "held" ? countRuns(group.counts) : Math.max(0, runViewCount(group.counts, current) - (current === "running" ? runViewCount(heldByRepo.get(group.repo) || {}, "running") : 0))]));
   const members = repos.repositories.filter(repo => visibleRepo(repo.repo));

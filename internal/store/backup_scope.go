@@ -40,6 +40,7 @@ func backupTables() map[string]bool {
 		"sqlite_sequence":     true,  // Essential: retained identity counters.
 		"audit":               false, // History: old chain, including run audit.
 		"runs":                false, // History: run records and admissions.
+		"receive_heads":       false, // History: indexed receive state, retained with receipts.
 		"receives":            false, // History: source receive bindings.
 		"receive_runs":        false, // History: receive/run links.
 		"obligations":         false, // History: pending run work.

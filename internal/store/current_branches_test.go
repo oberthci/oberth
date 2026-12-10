@@ -9,9 +9,9 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestCurrentBranchesExcludeDeletedAndSupersededFailures(t *testing.T) {
+func TestCurrentRefsExcludeDeletedAndSupersededFailures(t *testing.T) {
 	s, live, newer, input := currentBranchFixture(t)
-	f := stateport.RunFilter{CurrentBranches: true, Status: stepmodel.RunFailed, Limit: 1, Repositories: []string{live.Repo}, Since: live.CreatedAt.Add(-time.Hour)}
+	f := stateport.RunFilter{CurrentRefs: true, Status: stepmodel.RunFailed, Limit: 1, Repositories: []string{live.Repo}, Since: live.CreatedAt.Add(-time.Hour)}
 	rows, err := s.Runs(t.Context(), f)
 	requireOK(t, err)
 	if len(rows) != 1 || rows[0].ID != live.ID {
@@ -53,7 +53,7 @@ func TestCurrentBranchesExcludeDeletedAndSupersededFailures(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatal("recreated branch is not live", rows)
 	}
-	f.CurrentBranches = false
+	f.CurrentRefs = false
 	f.Status = ""
 	rows, err = s.Runs(t.Context(), f)
 	requireOK(t, err)
@@ -63,7 +63,7 @@ func TestCurrentBranchesExcludeDeletedAndSupersededFailures(t *testing.T) {
 	reopened, err := Open(t.Context(), s.path, s.options)
 	requireOK(t, err)
 	defer func() { requireOK(t, reopened.Close()) }()
-	f.CurrentBranches = true
+	f.CurrentRefs = true
 	f.Status = stepmodel.RunFailed
 	rows, err = reopened.Runs(t.Context(), f)
 	requireOK(t, err)
@@ -98,4 +98,33 @@ func currentBranchFixture(t *testing.T) (*Store, stateport.Run, stateport.Run, s
 	input.Request.ReceiveID, input.Request.Ref = "delete-failure", "refs/heads/deleted"
 	requireOK(t, recordDeletion(t, s, deletionForTest(input.Request)))
 	return s, live, newer, input
+}
+
+func TestCurrentRefDeletionRollsBackWithReceiptAndIsSharedAcrossHandles(t *testing.T) {
+	s := testStore(t)
+	run, input := accepted(t, s, "atomic-receive")
+	other, err := Open(t.Context(), s.path, s.options)
+	requireOK(t, err)
+	defer func() { requireOK(t, other.Close()) }()
+	input.Request.ReceiveID = "atomic-delete"
+	deletion := deletionForTest(input.Request)
+	_, err = s.writer.ExecContext(t.Context(), `CREATE TEMP TRIGGER fail_receive BEFORE INSERT ON receives BEGIN SELECT RAISE(FAIL,'injected receipt failure'); END`)
+	requireOK(t, err)
+	if err = recordDeletion(t, s, deletion); err == nil {
+		t.Fatal("receipt unexpectedly committed")
+	}
+	q := stateport.RunFilter{CurrentRefs: true, Limit: 100, Repositories: []string{run.Repo}}
+	rows, err := other.Runs(t.Context(), q)
+	requireOK(t, err)
+	if len(rows) != 1 {
+		t.Fatal("failed receipt hid current run", rows)
+	}
+	_, err = s.writer.ExecContext(t.Context(), `DROP TRIGGER fail_receive`)
+	requireOK(t, err)
+	requireOK(t, recordDeletion(t, s, deletion))
+	rows, err = other.Runs(t.Context(), q)
+	requireOK(t, err)
+	if len(rows) != 0 {
+		t.Fatal("other handle retained deleted run", rows)
+	}
 }

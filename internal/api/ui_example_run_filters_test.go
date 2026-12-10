@@ -27,10 +27,10 @@ func exampleRunMatches(run apicontract.RunRecord, q apicontract.RunListArgs) boo
 	return since.IsZero() || !run.CreatedAt.Before(since)
 }
 func exampleCountsExtended(q apicontract.UpstreamViewArgs) bool {
-	return len(q.Repos) > 0 || q.ByRepo || q.Held || q.Since != "" || q.Until != "" || q.Repo != "" || q.Ref != ""
+	return len(q.Repos) > 0 || q.ByRepo || q.Latest || q.Held || q.Since != "" || q.Until != "" || q.Repo != "" || q.Ref != ""
 }
 func exampleCountsFilter(q apicontract.UpstreamViewArgs, runs []apicontract.RunRecord) (apicontract.RunListArgs, []apicontract.RunRecord) {
-	filter := apicontract.RunListArgs{Repos: q.Repos, Repo: q.Repo, Ref: q.Ref, Since: q.Since}
+	filter := apicontract.RunListArgs{Repos: q.Repos, Repo: q.Repo, Ref: q.Ref, Since: q.Since, Latest: q.Latest}
 	if q.Held {
 		filter.View = "held"
 	}
@@ -40,10 +40,27 @@ func exampleCountsFilter(q apicontract.UpstreamViewArgs, runs []apicontract.RunR
 		}
 		filter.Upstreams = strings.Split(*q.Upstreams, ",")
 	}
+	if q.Latest {
+		runs = exampleLatestRuns(runs)
+	}
 	return filter, runs
 }
 
 func exampleCountMatches(run apicontract.RunRecord, filter apicontract.RunListArgs, until string) bool {
 	end, _ := time.Parse(time.RFC3339Nano, until)
 	return exampleRunMatches(run, filter) && (until == "" || run.CreatedAt.Before(end))
+}
+
+// Fixtures are in descending acceptance order, as returned by the real store.
+func exampleLatestRuns(runs []apicontract.RunRecord) []apicontract.RunRecord {
+	seen := map[[2]string]bool{}
+	latest := []apicontract.RunRecord{}
+	for _, run := range runs {
+		key := [2]string{run.Repo, run.Ref}
+		if !seen[key] {
+			latest = append(latest, run)
+			seen[key] = true
+		}
+	}
+	return latest
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestFailureViewsKeepOnlyCurrentBranchesAndHistoryStaysComplete(t *testing.T) {
+func TestFailureViewsKeepOnlyCurrentRefsAndHistoryStaysComplete(t *testing.T) {
 	f, live := currentFailureFixture(t)
 	since := live.CreatedAt.Add(-time.Hour).Format(time.RFC3339)
 	t.Run("failures", func(t *testing.T) { checkCurrentFailureList(t, f, live) })
@@ -35,6 +35,7 @@ func currentFailureFixture(t *testing.T) (*fixture, stateport.Run) {
 		{"refs/heads/replaced", stepmodel.RunFailed},
 		{"refs/heads/replaced", stepmodel.RunPassed},
 		{"refs/heads/deleted", stepmodel.RunFailed},
+		{"refs/tags/v1", stepmodel.RunFailed},
 	} {
 		r := live
 		r.ID = fmt.Sprintf("%032x", i+1)
@@ -71,7 +72,7 @@ func checkCurrentFailureList(t *testing.T, f *fixture, live stateport.Run) {
 	since := live.CreatedAt.Add(-time.Hour).Format(time.RFC3339)
 	var page apicontract.RunPage
 	readCurrentFailureView(t, f, "/api/runs?status=failed&latest=true&since="+since, &page)
-	if len(page.Runs) != 1 || page.Runs[0].ID != live.ID {
+	if len(page.Runs) != 2 || page.Runs[1].ID != live.ID || page.Runs[0].Ref != "refs/tags/v1" {
 		t.Fatal(page)
 	}
 }
@@ -79,12 +80,12 @@ func checkCurrentFailureList(t *testing.T, f *fixture, live stateport.Run) {
 func checkCurrentFailureCounts(t *testing.T, f *fixture, since string) {
 	var counts apicontract.RunCounts
 	readCurrentFailureView(t, f, "/api/runs/counts?by_repo=true&latest=true&since="+since, &counts)
-	if counts.Failed != 1 || counts.Passed != 1 || counts.Repositories == nil || len(*counts.Repositories) != 1 || (*counts.Repositories)[0].Counts[stepmodel.RunFailed] != 1 {
+	if counts.Failed != 2 || counts.Passed != 1 || counts.Repositories == nil || len(*counts.Repositories) != 1 || (*counts.Repositories)[0].Counts[stepmodel.RunFailed] != 2 {
 		t.Fatal(counts)
 	}
 	var plain apicontract.RunCounts
 	readCurrentFailureView(t, f, "/api/runs/counts?latest=true", &plain)
-	if plain.Failed != 1 || plain.Total == nil || *plain.Total != 2 {
+	if plain.Failed != 2 || plain.Total == nil || *plain.Total != 3 {
 		t.Fatal("latest-only count used history fast path", plain)
 	}
 
@@ -92,7 +93,7 @@ func checkCurrentFailureCounts(t *testing.T, f *fixture, since string) {
 
 func checkCurrentFailureRepository(t *testing.T, f *fixture) {
 	page := listRepos(t, f, workerCaller(), true)
-	if len(page.Repositories) != 1 || page.Repositories[0].LatestRun == nil || page.Repositories[0].LatestRun.ID != fmt.Sprintf("%032x", 2) || len(page.Repositories[0].RecentRuns) != 4 {
+	if len(page.Repositories) != 1 || page.Repositories[0].LatestRun == nil || page.Repositories[0].LatestRun.ID != fmt.Sprintf("%032x", 4) || len(page.Repositories[0].RecentRuns) != 5 {
 		t.Fatal(page)
 	}
 }
@@ -100,12 +101,12 @@ func checkCurrentFailureRepository(t *testing.T, f *fixture) {
 func checkCurrentFailureHistory(t *testing.T, f *fixture, since string) {
 	var counts apicontract.RunCounts
 	readCurrentFailureView(t, f, "/api/runs/counts?by_repo=true&since="+since, &counts)
-	if counts.Total == nil || *counts.Total != 4 || counts.Failed != 3 {
+	if counts.Total == nil || *counts.Total != 5 || counts.Failed != 4 {
 		t.Fatal(counts)
 	}
 	var page apicontract.RunPage
 	readCurrentFailureView(t, f, "/api/runs?view=all", &page)
-	if len(page.Runs) != 4 {
+	if len(page.Runs) != 5 {
 		t.Fatal(page)
 	}
 }

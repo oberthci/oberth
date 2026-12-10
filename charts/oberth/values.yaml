@@ -9,7 +9,7 @@ imageRepository: europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth
 imageDigest: unset
 sourcePluginImageRepository: europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth-source-plugin
 sourcePluginImageDigest: unset
-targetSchema: 20
+targetSchema: 21
 restorePending: false
 runs:
   parallel: null

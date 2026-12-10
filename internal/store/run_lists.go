@@ -74,9 +74,8 @@ WHERE `+predicate+` AND runs.id=?`, append(args, filter.Cursor)...).Scan(&sequen
 }
 
 func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
-	if f.Latest || f.LatestRepository {
-		query, args := latestRunQuery(f, before)
-		return currentBranchQuery(query, args, f)
+	if f.LatestRepository || f.Latest && !f.CurrentRefs {
+		return latestRunQuery(f, before)
 	}
 	predicate, args := runPredicate(f)
 	query := `WITH filtered AS(SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + ` AS summary,runs.origin,runs.release,runs.step_count,
@@ -88,14 +87,14 @@ FROM ` + runReadSource(f) + ` WHERE ` + predicate + `) SELECT ` + historyColumns
 		args = append(args, before)
 	}
 	query += ` ORDER BY sequence DESC LIMIT ?`
-	return currentBranchQuery(query, append(args, f.Limit), f)
+	return query, append(args, f.Limit)
 }
 
 // Seek one matching sequence per repository or ref before loading any payload.
 // Filters belong inside the seek; the cursor belongs outside so an older run
 // cannot replace a group's latest run on the next page.
 func latestRunQuery(f stateport.RunFilter, before int64) (string, []any) {
-	predicate, args := runPredicate(f)
+	predicate, args := runPredicateFor(f, "candidate")
 	groups, ref := "", ""
 	if !f.LatestRepository {
 		scope, scopeArgs := scopePredicate("repositories.canonical", f.Repositories)
@@ -107,7 +106,7 @@ func latestRunQuery(f stateport.RunFilter, before int64) (string, []any) {
 runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
 runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL
 FROM repositories` + groups + ` JOIN runs ON runs.sequence=(SELECT candidate.sequence FROM runs AS candidate
-WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + strings.ReplaceAll(predicate, "runs.", "candidate.") + ` ORDER BY candidate.sequence DESC LIMIT 1) WHERE 1`
+WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER BY candidate.sequence DESC LIMIT 1) WHERE 1`
 	if before > 0 {
 		query += ` AND runs.sequence<?`
 		args = append(args, before)
@@ -115,21 +114,23 @@ WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + strings.ReplaceAll(pr
 	return query + ` ORDER BY runs.sequence DESC LIMIT ?`, append(args, f.Limit)
 }
 
-func runPredicate(f stateport.RunFilter) (string, []any) {
+func runPredicate(f stateport.RunFilter) (string, []any) { return runPredicateFor(f, "runs") }
+
+func runPredicateFor(f stateport.RunFilter, table string) (string, []any) {
 	predicate, args := scopePredicate("repositories.canonical", f.Repositories)
-	if f.CurrentBranches {
-		predicate += currentBranchPredicate
+	if f.CurrentRefs {
+		predicate += currentRefPredicate(table)
 	}
 	for _, v := range []struct {
 		column  string
 		value   any
 		present bool
 	}{
-		{"runs.status", f.Status, f.Status != ""},
-		{"json_extract(runs.summary,'$.commit_sha')", f.CommitSHA, f.CommitSHA != ""},
-		{"runs.ref", f.Ref, f.Ref != ""},
-		{"json_extract(runs.origin,'$.actor')", f.Actor, f.Actor != ""},
-		{"json_extract(runs.origin,'$.trigger')", f.Trigger, f.Trigger != ""},
+		{table + ".status", f.Status, f.Status != ""},
+		{"json_extract(" + table + ".summary,'$.commit_sha')", f.CommitSHA, f.CommitSHA != ""},
+		{table + ".ref", f.Ref, f.Ref != ""},
+		{"json_extract(" + table + ".origin,'$.actor')", f.Actor, f.Actor != ""},
+		{"json_extract(" + table + ".origin,'$.trigger')", f.Trigger, f.Trigger != ""},
 	} {
 		if v.present {
 			predicate += " AND " + v.column + "=?"
@@ -138,7 +139,7 @@ func runPredicate(f stateport.RunFilter) (string, []any) {
 	}
 	// Acceptance stamps creation in canonical UTC RFC3339Nano. Removing Z
 	// preserves exact ordering between integral and fractional seconds.
-	created := "rtrim(json_extract(runs.summary,'$.created_at'),'Z')"
+	created := "rtrim(json_extract(" + table + ".summary,'$.created_at'),'Z')"
 	if !f.Since.IsZero() {
 		predicate += " AND " + created + ">=?"
 		args = append(args, strings.TrimSuffix(f.Since.UTC().Format(time.RFC3339Nano), "Z"))
@@ -148,17 +149,17 @@ func runPredicate(f stateport.RunFilter) (string, []any) {
 		args = append(args, strings.TrimSuffix(f.Until.UTC().Format(time.RFC3339Nano), "Z"))
 	}
 	if f.HoldFinishedSince != nil {
-		predicate += ` AND (runs.status IN ('queued','running') OR json_extract(runs.summary,'$.finished_at') IS NULL OR rtrim(json_extract(runs.summary,'$.finished_at'),'Z')>=?)`
+		predicate += ` AND (` + table + `.status IN ('queued','running') OR json_extract(` + table + `.summary,'$.finished_at') IS NULL OR rtrim(json_extract(` + table + `.summary,'$.finished_at'),'Z')>=?)`
 		args = append(args, strings.TrimSuffix(f.HoldFinishedSince.UTC().Format(time.RFC3339Nano), "Z"))
 	}
 	if f.Active {
-		predicate += ` AND runs.status IN ('queued','running')`
+		predicate += ` AND ` + table + `.status IN ('queued','running')`
 	}
 	if f.SkipResumed {
-		predicate += ` AND ` + unresumed("runs")
+		predicate += ` AND ` + unresumed(table)
 	}
 	if f.RefGlob != "" {
-		predicate += ` AND runs.ref GLOB ?`
+		predicate += ` AND ` + table + `.ref GLOB ?`
 		args = append(args, f.RefGlob)
 	}
 	return predicate, args

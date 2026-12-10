@@ -100,7 +100,7 @@ func TestReceiveChainRebuildsBetweenAmends(t *testing.T) {
 	r.ReceiveID, r.PreviousSHA, r.ObjectSHA = "chain-second", r.ObjectSHA, strings.Repeat("d", 40)
 	r.CommitSHA = new(r.ObjectSHA)
 	accept()
-	// A replaced writer connection loses TEMP state without losing evidence.
+	// A replaced writer connection must not lose shared receive evidence.
 	s.writer.SetMaxIdleConns(0)
 	got, err := s.ReceivedHeads(t.Context(), stateport.ReceivedRef{Repo: r.Repo, Ref: r.Ref, ObjectSHA: r.ObjectSHA})
 	requireOK(t, err)

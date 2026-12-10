@@ -1,6 +1,6 @@
 package store
 
-const Schema = 20
+const Schema = 21
 
 const archiveMigration = `
 ALTER TABLE runs ADD COLUMN archive_generation INTEGER NOT NULL DEFAULT 0;
@@ -57,4 +57,6 @@ const issueSessionSchema = `CREATE TABLE issue_sessions (
  value TEXT NOT NULL
 );`
 
-const baseline = baseline19 + issueSessionSchema
+const baseline20 = baseline19 + issueSessionSchema
+
+const baseline = baseline20 + receivedHeadSchema

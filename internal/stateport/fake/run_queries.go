@@ -191,12 +191,12 @@ func (f *Runs) Runs(ctx context.Context, q stateport.RunFilter) ([]stateport.Run
 func (m *runMemory) selectedRuns(q stateport.RunFilter) []stateport.Run {
 	out := make([]stateport.Run, 0)
 	var current map[string]bool
-	if q.CurrentBranches {
-		current = m.currentBranchIDs()
+	if q.CurrentRefs {
+		current = m.currentRefIDs()
 	}
 	latest := make(map[string]stateport.Run)
 	for _, r := range m.runs {
-		if !selectedRun(r, q) || q.CurrentBranches && !current[r.ID] {
+		if !selectedRun(r, q) || q.CurrentRefs && !current[r.ID] {
 			continue
 		}
 		if !q.Latest && !q.LatestRepository {
@@ -311,11 +311,11 @@ func runWindow(r stateport.Run, q stateport.RunFilter) bool {
 	return (q.Since.IsZero() || !r.CreatedAt.Before(q.Since)) && (q.Until == nil || r.CreatedAt.Before(*q.Until)) && (!q.Active || r.Status == stepmodel.RunQueued || r.Status == stepmodel.RunRunning)
 }
 
-func (m *runMemory) currentBranchIDs() map[string]bool {
+func (m *runMemory) currentRefIDs() map[string]bool {
 	latest := map[string]stateport.Run{}
 	for _, r := range m.runs {
 		key := r.Repo + "\x00" + r.Ref
-		if !strings.HasPrefix(r.Ref, "refs/heads/") || m.deletedBranches[key] {
+		if m.deletedBranches[key] {
 			continue
 		}
 		if r.Sequence > latest[key].Sequence {

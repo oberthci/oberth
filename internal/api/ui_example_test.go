@@ -195,7 +195,11 @@ func exampleRunList(runs []apicontract.RunRecord) apicontract.HandlerFunc[apicon
 	return func(_ context.Context, _ apicontract.Caller, q apicontract.RunListArgs) (apicontract.Call[apicontract.RunPage], error) {
 		return func(context.Context) (apicontract.RunPage, error) {
 			page := apicontract.RunPage{Runs: []apicontract.RunRecord{}}
-			for _, run := range runs {
+			selected := runs
+			if q.Latest {
+				selected = exampleLatestRuns(runs)
+			}
+			for _, run := range selected {
 				if exampleRunMatches(run, q) {
 					page.Runs = append(page.Runs, run)
 				}

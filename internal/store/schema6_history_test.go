@@ -59,8 +59,8 @@ func TestSchema6DatabaseRetainsHistory(t *testing.T) {
 	}
 	var tables int
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_master WHERE name='receive_heads'`).Scan(&tables))
-	if tables != 0 {
-		t.Fatal("receive evidence changed the durable schema", Schema, tables)
+	if tables != 1 {
+		t.Fatal("migration did not install the shared receive-head index", Schema, tables)
 	}
 	// New evidence is accepted into the same database, preserving every old row.
 	q.ReceiveID, q.PreviousSHA = "schema6-new-receive", q.ObjectSHA

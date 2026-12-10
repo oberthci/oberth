@@ -1,3 +1,4 @@
+import {currentFailures} from './current-failures.mjs';
 import {ownerRepos} from './owner-repos.mjs';
 import {catalogLive} from './catalog-live.mjs';
 import {runPageReads,runDurationClock} from './run-page-reads.mjs';
@@ -7,6 +8,7 @@ import {strayText,cellOverlap,columnAlignment} from './layout-checks.mjs';
 import {tallerDraw} from './one-line-rows.mjs';
 
 export async function runViews(client) {
+ await currentFailures(client);
  await catalogLive(client);
  await ownerRepos(client);
  const results=[];
