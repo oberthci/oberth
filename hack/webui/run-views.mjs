@@ -1,4 +1,5 @@
 import {ownerRepos} from './owner-repos.mjs';
+import {catalogLive} from './catalog-live.mjs';
 import {runPageReads,runDurationClock} from './run-page-reads.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
@@ -6,6 +7,7 @@ import {strayText,cellOverlap,columnAlignment} from './layout-checks.mjs';
 import {tallerDraw} from './one-line-rows.mjs';
 
 export async function runViews(client) {
+ await catalogLive(client);
  await ownerRepos(client);
  const results=[];
  for(const width of [1440,1100,400])for(const theme of ['dark','light']) {

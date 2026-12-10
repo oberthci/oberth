@@ -18,6 +18,7 @@ async function runsScreen(view) {
  const query = new URLSearchParams(location.search), signal = view.controller.signal;
  const tabs = h("div"), rows = h("div", {class: "runs"}), scope = h("div", {class: "run-scope"});
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
+ const seenRepos = new Set();
  main.append(scope, h("div", {class: "workspace runs-workspace"}, h("section", {class: "list-panel"}, tabs, rows), side));
  // Discover repository names alongside the first reads, so route() starts the live wait without one more serial read.
  const discover = () => {
@@ -32,10 +33,21 @@ async function runsScreen(view) {
   const discovery = discover(), base = {ref: query.get("ref"), by_repo: true};
   const all = await get("/api/runs/counts?" + upstreamParams(base), signal);
   const since = new Date(Date.parse(all.server_time) - 86400000).toISOString();
-  const [today, held, [repos, selected]] = await Promise.all([
+  const [today, held, [catalog, selected]] = await Promise.all([
    get("/api/runs/counts?" + upstreamParams({...base, since}), signal),
    get("/api/runs/counts?" + upstreamParams({...base, held: true}), signal),
    discovery]);
+  if (signal.aborted) return;
+  let repos = catalog;
+  for (const repo of repos.repositories) seenRepos.add(repo.repo);
+  const missing = (all.repositories || []).filter(group => !seenRepos.has(group.repo));
+  if (missing.length) {
+   // Consume each new identity before reading: refusals or an incomplete
+   // catalog must not cause another discovery read on every live refresh.
+   for (const group of missing) seenRepos.add(group.repo);
+   repos = await get("/api/repos?names_only=true&archived=include", signal);
+   view.discovery = Promise.resolve([repos, selected]);
+  }
   if (signal.aborted) return;
   const scopedAll = selectedRunCounts(all, selected), scopedToday = selectedRunCounts(today, selected), scopedHeld = selectedRunCounts(held, selected);
   const executing = Math.max(0, runViewCount(scopedAll, "running") - runViewCount(scopedHeld, "running"));
