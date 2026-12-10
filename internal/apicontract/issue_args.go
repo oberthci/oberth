@@ -36,7 +36,7 @@ type IssueDeleteArgs struct {
 }
 
 type IssueGetArgs struct {
-	Activity         string `json:"activity,omitempty" desc:"Branch activity: 6h/24h; all issue history: all; newest 50." sensitive:"false" position:"0"`
+	Activity         string `json:"activity,omitempty" desc:"Branch activity 6h/24h; all: issue history; newest 50." sensitive:"false" position:"0"`
 	ActiveStaleAfter string `json:"active_stale_after,omitempty" desc:"Active stale window; read only." sensitive:"false" position:"0"`
 	ID               int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 	StaleAfter       string `json:"stale_after,omitempty" desc:"Stale window for unchanged issue rows." sensitive:"false" position:"0"`
