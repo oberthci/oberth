@@ -220,11 +220,11 @@ async function inspectHolds(client){
 
 async function nativeIssues(client){
  const results=[];
- for(const [id,summary] of [[45,'manual · 1 occurrence'],[46,'manual · 2 occurrences']]){
+ for(const [id,summary] of [[45,'manual, 1 occurrence'],[46,'manual, 2 occurrences']]){
   await client.loaded('/issues/'+id+'?tab=description','.issue h1');
   const result=await client.evaluate(`(()=>{
    const region=document.querySelector('main > .issue');
-   return {summary:Array.from(region.querySelectorAll('p')).find(node=>node.textContent.startsWith('manual · '))?.textContent,
+   return {summary:Array.from(region.querySelectorAll('[aria-label="This issue"] .page-fact')).find(node=>node.firstChild.textContent==='Source')?.lastChild.textContent,
     body:region.querySelector('pre').textContent,imported:Boolean(region.querySelector('.imported-source')),
     strayNull:Array.from(region.childNodes).some(node=>node.nodeType===Node.TEXT_NODE&&node.textContent==='null')};
   })()`);

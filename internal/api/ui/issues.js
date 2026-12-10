@@ -124,11 +124,11 @@ function issueScreen(view, id) {
   region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
    h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
     pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
+     pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
      pageFact("Milestone", milestoneValue),
      pageFact("Repository", h("a", {href: "/runs?" + params({repo: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
      pageFact("Holder", issue.lock || issue.last_worker ? issueWorker(issue, now) : "none"),
-     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at)), issueActivity(issue)])),
-   h("p", {class: "issue-meta muted"}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")));
+     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at)), issueActivity(issue)])));
   painted = true;
   const metadata = issue.milestone ? readIssuePage({limit: 1}, signal, true).then(workspace => {
    if (signal.aborted) return;

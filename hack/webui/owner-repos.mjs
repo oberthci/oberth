@@ -9,9 +9,10 @@ export async function ownerRepos(client) {
   const initial=await client.evaluate(`({order:[...main.querySelectorAll('.repo-toggle')].map(n=>n.dataset.repo),reads:uiFetches.filter(r=>r.path!='/api/events/wait').length})`);
   check(initial.order.length>=3,'repository toggle lines missing');
   const select=async repo=>{await client.evaluate(`main.querySelector('[data-repo="${repo}"]').click()`);await client.evaluate('screen.reading');};
-  const metrics=()=>client.evaluate(`({order:[...main.querySelectorAll('.repo-toggle')].map(n=>n.dataset.repo),pressed:[...main.querySelectorAll('.repo-toggle[aria-pressed="true"]')].map(n=>n.dataset.repo),dim:main.querySelectorAll('.repo-dimmed').length,url:location.pathname+location.search,all:document.querySelector('[aria-label="Run views"] .all b')?.textContent,reset:!!main.querySelector('.repo-reset'),repos:screen.jumpData.runs.map(r=>r.repo),chips:main.querySelectorAll('.repo-chip').length})`);
+  const metrics=()=>client.evaluate(`({order:[...main.querySelectorAll('.repo-toggle')].map(n=>n.dataset.repo),pressed:[...main.querySelectorAll('.repo-toggle[aria-pressed="true"]')].map(n=>n.dataset.repo),dim:main.querySelectorAll('.repo-dimmed').length,url:location.pathname+location.search,all:document.querySelector('[aria-label="Run views"] .all b')?.textContent,reset:!!main.querySelector('.repo-reset'),repos:screen.jumpData.runs.map(r=>r.repo),chips:main.querySelectorAll('.repo-chip').length,visibleChips:[...main.querySelectorAll('.repo-chip')].filter(n=>n.checkVisibility()).length,scopeHeight:main.querySelector('.run-scope').getBoundingClientRect().height})`);
   await select(initial.order[0]);let one=await metrics();
   check(one.pressed.join()===initial.order[0]&&one.dim===initial.order.length-1&&one.reset,'first selection did not dim other lines '+JSON.stringify(one));
+  check(width<1100?one.visibleChips===1:one.visibleChips===0&&one.scopeHeight===0,'desktop selection repeats picker or phone loses chips '+JSON.stringify(one));
   // At phone widths the folded side's removable chip carries the selection.
   if(width<1100)await client.loaded(one.url,'.repo-chip');
   await select(initial.order[1]);let two=await metrics();
@@ -42,5 +43,22 @@ export async function ownerRepos(client) {
   }
   results.push({width,palette,one,two,removed,reset,refresh,parity});
  }
+ // Legacy bare-name URLs use the server's canonical selector for all UI state.
+ for(const selector of ['repo=api','repo=origin%2Fteam%2Fapi']) {
+  await client.loaded('/runs?view=all&'+selector,'.runs a.row');
+  const resolved=await client.evaluate(`({pressed:[...main.querySelectorAll('.repo-toggle[aria-pressed="true"]')].map(n=>n.dataset.repo),count:Number(main.querySelector('.ltab.all b').textContent),repos:screen.jumpData.runs.map(r=>r.repo),chip:main.querySelector('.repo-chip')?.getAttribute('aria-label')})`);
+  check(resolved.pressed.join()==='origin/team/api'&&resolved.count===2&&resolved.repos.every(r=>r==='origin/team/api')&&resolved.chip==='Remove origin/team/api','bare/canonical selector changes counts or picker '+JSON.stringify(resolved));
+ }
+ const recovered=await client.evaluate(`(async()=>{
+  const original=fetch;let catalogReads=0;
+  window.fetch=(path,options)=>{
+   if(String(path).includes('/api/repos?names_only=true')&&++catalogReads===1)return Promise.resolve(new Response(JSON.stringify({reason:'discovery temporarily unavailable',remedy:'Reload the page.'}),{status:503,headers:{'Content-Type':'application/json'}}));
+   return original(path,options);
+  };
+  try {await route();const firstRows=main.querySelectorAll('.runs a.row').length;await screen.read();return {firstRows,rows:main.querySelectorAll('.runs a.row').length,catalogReads};}
+  finally {window.fetch=original;}
+ })()`);
+ check(recovered.firstRows===0&&recovered.rows>0&&recovered.catalogReads===2,'repository discovery did not recover on the next refresh '+JSON.stringify(recovered));
+ results.push({recovered});
  return results;
 }

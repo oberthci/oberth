@@ -61,3 +61,7 @@
 .repo-reset { margin-left: auto; }
 .repo-chip { color: var(--fg); white-space: nowrap; font-size: 11px; }
 .run-scope { flex-wrap: wrap; }
+
+@media (min-width: 1100px) {
+ .run-scope > .repo-chip, .run-scope:not(:has(> :not(.repo-chip))) { display: none; }
+}

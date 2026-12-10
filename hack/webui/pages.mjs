@@ -37,7 +37,7 @@ export async function pagesDesign(client) {
     statusFilters:main.querySelectorAll('select,input[type=search],.lens-tabs').length,
     factStarts:[...main.querySelectorAll('.server-facts .fact-value')].map(node=>node.getBoundingClientRect().left),
     from:[...main.querySelectorAll('.effective-settings .setting-row:not(.head)')].map(row=>[...row.children].map(cell=>cell.textContent)),
-    repoKeys:[...main.querySelectorAll('.repos a.row')].map(row=>row.dataset.key),issueRunLinks:[...main.querySelectorAll('.issue-runs a.row')].map(row=>new URL(row.href).pathname),text:main.textContent};
+    repoKeys:[...main.querySelectorAll('.repos a.row')].map(row=>row.dataset.key),issueRunLinks:[...main.querySelectorAll('.issue-runs a.row')].map(row=>new URL(row.href).pathname),sourceFact:[...main.querySelectorAll('[aria-label="This issue"] .page-fact')].find(n=>n.firstChild.textContent==='Source')?.textContent,floatingSource:!!main.querySelector('.issue-meta'),text:main.textContent};
   })()`);
   check(metrics.pageWidth<=width,'page overflow '+JSON.stringify({view,width,theme,...metrics}));
   check(metrics.rows.every(row=>row.height<=44&&row.cells.every(cell=>cell.oneLine&&cell.height<=44)),'a row wrapped '+JSON.stringify({view,width,theme,rows:metrics.rows}));
@@ -63,6 +63,7 @@ export async function pagesDesign(client) {
    const rank={set:0,default:1,observed:2};check(metrics.from.length>=40&&metrics.from.every((cells,i)=>cells.length===3&&cells[2] in rank&&(!i||rank[cells[2]]>=rank[metrics.from[i-1][2]])),'settings ordering or origins wrong');
   } else {
    check(metrics.headings[0]==='#42 Flaky test in pkg/check'&&metrics.tabs.length===2&&metrics.side[0].label==='This issue','issue identity/tabs/facts wrong');
+   check(metrics.sourceFact==='Sourcemanual, 4 occurrences'&&!metrics.floatingSource,'issue source must sit in facts '+JSON.stringify({source:metrics.sourceFact,floating:metrics.floatingSource}));
    if(view==='issue-default')check(metrics.tabs[0].current==='page'&&metrics.text.includes('The check sometimes returns'),'default Description wrong');
    if(view==='issue-description')check(metrics.text.includes('The check sometimes returns')&&metrics.text.includes('Imported source'),'Description lost source information');
    check(!metrics.issueLooseText.length,'Issue tab rendered stray text '+JSON.stringify(metrics.issueLooseText));
