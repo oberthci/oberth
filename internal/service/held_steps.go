@@ -61,6 +61,7 @@ func projectUnknownHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.Run
 			}
 		}
 		if unknown && view.Steps[i].Status == stepmodel.StepRunning {
+			view.Steps[i].HoldAvailabilityUnknown = true
 			view.Steps[i].Status = stepmodel.StepUnknown
 			view.Steps[i].DisplayReason = "hold state unknown"
 			if n := len(view.Steps[i].Attempts); n > 0 {

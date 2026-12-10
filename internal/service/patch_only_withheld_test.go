@@ -14,6 +14,7 @@ func TestPatchOnlyHoldKeepsWithheldReason(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
 		t.Run(map[bool]string{false: "known", true: "unknown"}[unknown], func(t *testing.T) {
 			f := heldFixture(t)
+			pickUpList(t, f)
 			r, err := f.store.Run(t.Context(), runID)
 			if err != nil {
 				t.Fatal(err)
@@ -36,14 +37,22 @@ func TestPatchOnlyHoldKeepsWithheldReason(t *testing.T) {
 			if err != nil || got.Steps[0].DisplayReason != admissioncontract.CredentialWithheldReason || !strings.Contains(got.Steps[0].Detail, "armed: patch-only") {
 				t.Fatal("withholding or patch-only fact lost", got, err)
 			}
+			if got.Steps[0].AssistState != "picked-up" {
+				t.Fatal("credential qualification ended live assistance", got.Steps[0])
+			}
 			if !unknown && got.Steps[0].Status != stepmodel.StepHeld {
 				t.Fatal("known hold became unknown", got.Steps[0])
 			}
-			scoped, err := f.s.RunGet(t.Context(), workerCaller().Actor, viewQuery{ID: runID})
-			raw, _ := json.Marshal(scoped)
-			if err != nil || strings.Contains(string(raw), "private native diagnostic") {
-				t.Fatal("scoped reader saw private detail", err)
-			}
+			checkPatchOnlyHoldDisclosure(t, f)
 		})
+	}
+}
+
+func checkPatchOnlyHoldDisclosure(t *testing.T, f *fixture) {
+	t.Helper()
+	scoped, err := f.s.RunGet(t.Context(), workerCaller().Actor, viewQuery{ID: runID})
+	raw, _ := json.Marshal(scoped)
+	if err != nil || (strings.Contains(string(raw), "private native diagnostic") || strings.Contains(string(raw), "HoldAvailabilityUnknown")) {
+		t.Fatal("scoped reader saw private detail", err)
 	}
 }

@@ -15,23 +15,24 @@ type LogSelector struct {
 // at most 40 characters, without ellipsis or free-form native text. Detail holds
 // the full diagnostic message for on-demand display; views never truncate reasons.
 type RunStep struct {
-	Path             string            `json:"plan_path"`
-	Name             string            `json:"name"`
-	ParallelGroup    int               `json:"parallel_group,omitempty"`
-	CredentialIntent bool              `json:"credential_intent"`
-	AssistCount      int64             `json:"assist_count,omitempty"`
-	AssistState      string            `json:"assist_state,omitempty"`
-	Status           StepStatus        `json:"status"`
-	DisplayReason    string            `json:"display_reason"`
-	FailureClass     FailureClass      `json:"failure_class,omitempty"`
-	Detail           string            `json:"detail,omitempty"`
-	Timing           *NativeTiming     `json:"native_timing,omitempty"`
-	Diagnostic       *NativeDiagnostic `json:"native_diagnostic,omitempty"`
-	StartedAt        *time.Time        `json:"started_at"`
-	FinishedAt       *time.Time        `json:"finished_at"`
-	AttemptCount     int               `json:"attempt_count"`
-	Attempts         []StepAttempt     `json:"attempts,omitzero"`
-	Logs             []LogSelector     `json:"logs,omitzero"`
+	Path                    string            `json:"plan_path"`
+	Name                    string            `json:"name"`
+	ParallelGroup           int               `json:"parallel_group,omitempty"`
+	CredentialIntent        bool              `json:"credential_intent"`
+	HoldAvailabilityUnknown bool              `json:"-"` // Live projection only; independent of credential qualification.
+	AssistCount             int64             `json:"assist_count,omitempty"`
+	AssistState             string            `json:"assist_state,omitempty"`
+	Status                  StepStatus        `json:"status"`
+	DisplayReason           string            `json:"display_reason"`
+	FailureClass            FailureClass      `json:"failure_class,omitempty"`
+	Detail                  string            `json:"detail,omitempty"`
+	Timing                  *NativeTiming     `json:"native_timing,omitempty"`
+	Diagnostic              *NativeDiagnostic `json:"native_diagnostic,omitempty"`
+	StartedAt               *time.Time        `json:"started_at"`
+	FinishedAt              *time.Time        `json:"finished_at"`
+	AttemptCount            int               `json:"attempt_count"`
+	Attempts                []StepAttempt     `json:"attempts,omitzero"`
+	Logs                    []LogSelector     `json:"logs,omitzero"`
 }
 
 // Started reports a step that ran or failed in any attempt: a step that is
