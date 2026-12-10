@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,6 +19,8 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
+
+const presenceCLIHost = "cli-node"
 
 type presenceRoundTrip func(*http.Request) (*http.Response, error)
 
@@ -86,10 +87,10 @@ func startIssuePresence(t *testing.T, p *peopleFixture, first, second model.Issu
 	t.Cleanup(c.Close)
 	active := "active"
 	var lock model.IssueLock
-	if err := c.Invoke(t.Context(), "issue_lock", apicontract.IssueLockArgs{ID: first.ID}, &lock); err != nil {
+	if err := c.Invoke(t.Context(), "issue_lock", apicontract.IssueLockArgs{ID: first.ID, Host: presenceCLIHost}, &lock); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Invoke(t.Context(), "issue_update", apicontract.IssueUpdateArgs{ID: first.ID, ExpectedRevision: &first.Revision, WorkStatus: &active}, nil); err != nil {
+	if err := c.Invoke(t.Context(), "issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Host: presenceCLIHost, ExpectedRevision: &first.Revision, WorkStatus: &active}, nil); err != nil {
 		t.Fatal(err)
 	}
 	meta := apicontract.ClientMetadata()
@@ -138,14 +139,11 @@ func checkIssueAgents(t *testing.T, read func(string, any), first, second int64)
 	for _, issue := range page.Issues {
 		listed[issue.ID] = issue.Lock
 	}
-	host, _ := os.Hostname()
-	host, _, _ = strings.Cut(host, ".")
-	host = host[:min(len(host), 40)]
 	for _, want := range []struct {
 		id   int64
 		lock model.IssueLock
 	}{
-		{first, model.IssueLock{Owner: "worker", Host: host, Vendor: "other"}},
+		{first, model.IssueLock{Owner: "worker", Host: presenceCLIHost, Vendor: "other"}},
 		{second, model.IssueLock{Owner: "second-worker", Host: "builder", Vendor: "claude"}},
 	} {
 		checkPresenceLock(t, listed[want.id], want.lock)

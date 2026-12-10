@@ -80,7 +80,7 @@ func (c *Client) issueLockInput(input json.RawMessage, wire rpcExchange) (json.R
 
 func shortIssueHost(host string) string {
 	host, _, _ = strings.Cut(host, ".")
-	host = host[:min(len(host), 40)]
+	host = strings.Trim(host[:min(len(host), 40)], "-_")
 	if !(model.IssueLockDisplay{Host: host}).Valid() {
 		return ""
 	}

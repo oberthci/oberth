@@ -122,6 +122,27 @@ func TestIssueVendorAndShortHost(t *testing.T) {
 	}
 }
 
+func TestShortIssueHostSeparators(t *testing.T) {
+	for _, tc := range []struct{ name, host, want string }{
+		{"production pod", "run-9dcc084828a3a1ca3ad61444f8a25d31-go-3403090644", "run-9dcc084828a3a1ca3ad61444f8a25d31-go"},
+		{"63 byte pod", "run-9dcc084828a3a1ca3ad61444f8a25d31-go-" + strings.Repeat("1", 23), "run-9dcc084828a3a1ca3ad61444f8a25d31-go"},
+		{"underscore cut", strings.Repeat("a", 39) + "_suffix", strings.Repeat("a", 39)},
+		{"repeated separators", strings.Repeat("a", 37) + "-_-suffix", strings.Repeat("a", 37)},
+		{"leading and trailing", "-_Node_2-_.internal", "Node_2"},
+		{"only separators", "-__-", ""},
+		{"empty", "", ""},
+		{"invalid interior", "node/name", ""},
+		{"invalid suffix", "node\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := shortIssueHost(tc.host)
+			if got != tc.want || !(model.IssueLockDisplay{Host: got}).Valid() {
+				t.Fatalf("shortIssueHost(%q) = %q; want valid label %q", tc.host, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestIssueLockClientMasksBeforeTransport(t *testing.T) {
 	h := server(t, fake.Bindings())
 	seen := make(chan apicontract.IssueLockArgs, 4)
