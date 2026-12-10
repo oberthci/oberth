@@ -49,7 +49,8 @@ export async function issueFollowup(client) {
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/followup-layout-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
    }
   }
-  // The Issue page Runs tab paints whole or not at all: a refused runs read never leaves a half page.
+  // A refused runs read keeps painted Runs tab rows on a refresh; on a first read it keeps the issue header and facts
+  // with an empty Runs tab and the reason in the notice, never a blank page (#2249).
   step('issue Runs tab refused read');
   const runsRead=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`{const inner=window.fetch;window.fetch=async(path,options)=>{
    const url=new URL(path,location.href);if(url.pathname!=='/api/runs'||url.searchParams.get('repo')!=='origin/team/api')return inner(path,options);
@@ -69,7 +70,7 @@ export async function issueFollowup(client) {
    await client.evaluate(`sessionStorage.setItem('refuse-issue-runs','1')`);
    try {await client.loaded('/issues/12154?tab=runs','#notice p');await client.evaluate('screen.reading');} finally {await client.evaluate(`sessionStorage.removeItem('refuse-issue-runs')`);}
    const first=await client.evaluate(paint);
-   check(first.title===null&&first.body===null&&first.notice.includes('issue runs refused'),'Issue Runs tab half-painted after a refused first read '+JSON.stringify(first));
+   check(first.title==='#12154 Beacon accepts ML-KEM key shares'&&first.body===''&&first.rows===0&&first.notice.includes('issue runs refused'),'Issue page lost its header or showed Runs tab content after a refused first read '+JSON.stringify(first));
    results.push({refreshed,first});
    // With text .12em wider than this browser draws (font metrics differ between browser builds), the Runs tab
    // keeps a long branch and a 40-character reason inside the tab from 600px up: the branch ellipsizes, the reason stays whole.
