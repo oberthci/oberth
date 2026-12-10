@@ -169,7 +169,7 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	code, canceled, launched := r.runOriginal(ctx, argv, streams)
 	r.commandDuration = max(0, r.now().Sub(started))
 	r.finishCPUUsage(cpuStart, cpuKnown && launched, canceled, c.uid)
-	if code == 0 || c.attempt != c.limit || canceled || r.canceled(ctx) {
+	if code == 0 || !launched || c.attempt != c.limit || canceled || r.canceled(ctx) {
 		return code
 	}
 	r.command, r.streams = argv, streams
@@ -177,13 +177,18 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 }
 
 func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams HoldIO) (int, bool, bool) {
-	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd, receipt, err := r.authoredCommand(argv)
+	if err != nil {
+		return holdDiagnostic(streams.Err, 127, err), false, false
+	}
+	defer receipt.close()
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
 	if err := cmd.Start(); err != nil {
 		return holdDiagnostic(streams.Err, 127, err), false, false
 	}
+	receipt.parentStarted()
 	code, canceled := r.waitOriginal(ctx, cmd)
-	return code, canceled, true
+	return code, canceled, receipt.started()
 }
 func routineHoldSignal(s os.Signal) bool {
 	switch s {

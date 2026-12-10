@@ -202,7 +202,11 @@ func (f *composedFixture) endNative(t *testing.T, r stateport.Run, exit int32) {
 	if path := r.Admission.Plan.Entries[0].Path; path != "" {
 		nodeName += "." + path
 	}
-	w.Status = wf.WorkflowStatus{Phase: phase, StartedAt: meta.NewTime(f.clock.Now()), FinishedAt: meta.NewTime(f.clock.Now()), Nodes: wf.Nodes{w.Name: wf.NodeStatus{ID: w.Name, Name: nodeName, DisplayName: "build", TemplateName: "build", Type: wf.NodeTypePod, Phase: node, StartedAt: meta.NewTime(f.clock.Now()), FinishedAt: meta.NewTime(f.clock.Now())}}}
+	started := w.Status.Nodes[w.Name].StartedAt
+	if started.IsZero() {
+		started = meta.NewTime(f.clock.Now())
+	}
+	w.Status = wf.WorkflowStatus{Phase: phase, StartedAt: meta.NewTime(f.clock.Now()), FinishedAt: meta.NewTime(f.clock.Now()), Nodes: wf.Nodes{w.Name: wf.NodeStatus{ID: w.Name, Name: nodeName, DisplayName: "build", TemplateName: "build", Type: wf.NodeTypePod, Phase: node, StartedAt: started, FinishedAt: meta.NewTime(f.clock.Now())}}}
 	if _, err = client.Update(t.Context(), w, meta.UpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}

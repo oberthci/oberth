@@ -8,10 +8,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/secretstore"
 )
 
@@ -106,6 +110,12 @@ func backupSetupReceipt(r installationRequest) string {
 }
 
 func (a application) runSecretStep(ctx context.Context, r installationRequest, in io.Reader, out io.Writer) error {
+	var started *os.File
+	if a.env(runtimeconfig.HoldCommandFDEnv) == "3" {
+		started = os.NewFile(3, "hold-command-started")
+		syscall.CloseOnExec(3)
+		defer started.Close()
+	}
 	inputs, err := a.secretStepEnvironment()
 	if err != nil {
 		return err
@@ -124,8 +134,15 @@ func (a application) runSecretStep(ctx context.Context, r installationRequest, i
 		command := exec.CommandContext(ctx, r.args[0], r.args[1:]...)
 		command.WaitDelay = 5 * time.Second
 		command.Stdin, command.Stdout, command.Stderr = in, out, a.diagnostic
-		command.Env = append(os.Environ(), "OBERTH_SECRETS_DIR="+dir)
-		err := command.Run()
+		command.Env = append(slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, runtimeconfig.HoldCommandFDEnv+"=") }), "OBERTH_SECRETS_DIR="+dir)
+		err := command.Start()
+		if err == nil {
+			if started != nil {
+				_, _ = started.Write([]byte{1})
+				_ = started.Close()
+			}
+			err = command.Wait()
+		}
 		return errors.Join(ctx.Err(), err)
 	}}
 	return store.DeliverBroker(ctx, delivery)

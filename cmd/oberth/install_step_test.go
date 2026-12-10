@@ -8,14 +8,17 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	storefake "github.com/oberthci/oberth/internal/secretstore/fake"
@@ -25,7 +28,13 @@ func TestSecretStepDeliversPrivatelyCleansAndPreservesExitStatus(t *testing.T) {
 	f := newDeliveryFixture(t)
 	backend := f.backend
 	backend.Resources["/kv/steps/step-account/registry/key"] = map[string]any{"value": "Zml4dHVyZS1zZWNyZXQ="}
-	server := httptest.NewTLSServer(f.handler(t))
+	var backendMu sync.Mutex
+	handler := f.handler(t)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		backendMu.Lock()
+		defer backendMu.Unlock()
+		handler.ServeHTTP(w, r)
+	}))
 	t.Cleanup(server.Close)
 	cfg := f.o.c.config
 	cfg.SecretStore.Address = server.URL
@@ -49,16 +58,26 @@ func TestSecretStepDeliversPrivatelyCleansAndPreservesExitStatus(t *testing.T) {
 	env := map[string]string{runtimeconfig.SecretConfigEnv: string(configuration), runtimeconfig.SecretPathsEnv: `["registry/key"]`, runtimeconfig.SecretTokenEnv: token, runtimeconfig.SecretScratchEnv: parent}
 	app := application{in: &bytes.Buffer{}, out: out, diagnostic: diagnostic, env: func(key string) string { return env[key] }}
 	args := []string{"secretstore", "exec", "--", binary, "-test.run=^TestSecretDeliveryChildProcess$", "--", "c11-delivery-child"}
-	if code := app.run(t.Context(), args); code != 23 || !backend.Revoked {
-		t.Fatalf("step result/revocation: %d %v %s", code, backend.Revoked, diagnostic.String())
+	code := app.run(t.Context(), args)
+	backendMu.Lock()
+	revoked := backend.Revoked
+	backendMu.Unlock()
+	if code != 23 || !revoked {
+		t.Fatalf("step result/revocation: %d %v %s", code, revoked, diagnostic.String())
 	}
 	checkDeliveryCleanup(t, parent, out.String()+diagnostic.String())
+	assertSecretCommandStartReceipt(t, args, env, 23)
+	missing := append(slices.Clone(args[:3]), filepath.Join(t.TempDir(), "missing-command"))
+	assertSecretCommandStartReceipt(t, missing, env, 1)
 	out.Reset()
 	diagnostic.Reset()
+	backendMu.Lock()
 	backend.Fail = "/kv/steps/step-account/registry/key"
+	backendMu.Unlock()
 	if code := app.run(t.Context(), args); code != 1 || out.Len() != 0 || !strings.Contains(diagnostic.String(), "Secret store is sealed.") {
 		t.Fatalf("sealed store did not prevent command: %d %s", code, diagnostic.String())
 	}
+	assertSecretCommandStartReceipt(t, args, env, 1)
 }
 
 func projectedStepInputs(t *testing.T, request installationRequest) (string, string) {
@@ -103,6 +122,9 @@ func TestSecretDeliveryChildProcess(t *testing.T) {
 	if !slices.Contains(os.Args, "c11-delivery-child") {
 		return
 	}
+	if os.Getenv(runtimeconfig.HoldCommandFDEnv) != "" {
+		t.Fatal("internal start receipt leaked to user command")
+	}
 	dir := os.Getenv("OBERTH_SECRETS_DIR")
 	data, err := os.ReadFile(filepath.Join(dir, "registry", "key"))
 	if err != nil || string(data) != "fixture-secret" {
@@ -114,4 +136,36 @@ func TestSecretDeliveryChildProcess(t *testing.T) {
 	}
 	_, _ = io.WriteString(os.Stdout, dir)
 	os.Exit(23)
+}
+
+func assertSecretCommandStartReceipt(t *testing.T, args []string, env map[string]string, code int) {
+	t.Helper()
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	command := exec.CommandContext(t.Context(), composeBinary(t), args...)
+	command.Env = append(os.Environ(), runtimeconfig.HoldCommandFDEnv+"=3")
+	for key, value := range env {
+		command.Env = append(command.Env, key+"="+value)
+	}
+	command.ExtraFiles = []*os.File{writer}
+	var diagnostic bytes.Buffer
+	command.Stderr = &diagnostic
+	err = command.Run()
+	_ = writer.Close()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != code {
+		t.Fatal("secret exec exit differs", err, diagnostic.String())
+	}
+	var want []byte
+	if code == 23 {
+		want = []byte{1}
+	}
+	got, err := io.ReadAll(io.LimitReader(reader, 2))
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatal("user-command start receipt differs", got, want, err)
+	}
 }

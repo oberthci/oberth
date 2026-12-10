@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 	corev1 "k8s.io/api/core/v1"
 )
@@ -33,9 +34,8 @@ func secretCommand(t *wfv1.Template) bool {
 		if !c.main || len(c.container.Command) == 0 {
 			continue
 		}
-		cmd := c.container.Command
-		args := append(slices.Clone(cmd[1:]), c.container.Args...)
-		if path.Base(cmd[0]) == "oberth" && len(args) >= 2 && args[0] == "secretstore" && args[1] == "exec" {
+		argv := append(slices.Clone(c.container.Command), c.container.Args...)
+		if runtimeconfig.SecretExecCommand(argv) {
 			return true
 		}
 	}

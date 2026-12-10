@@ -3,8 +3,18 @@ package runtimeconfig
 import (
 	"crypto/x509"
 	"net/url"
+	"path"
 	"regexp"
 )
+
+// HoldCommandFDEnv names the helper-owned user-command start receipt descriptor.
+const HoldCommandFDEnv = "OBERTH_HOLD_COMMAND_FD"
+
+// SecretExecCommand identifies the supplied secret wrapper, including options
+// before --. Admission and the hold helper use the same command identity.
+func SecretExecCommand(argv []string) bool {
+	return len(argv) >= 3 && path.Base(argv[0]) == "oberth" && argv[1] == "secretstore" && argv[2] == "exec"
+}
 
 // SecretStoreAccess is the static public configuration shared by server and step clients.
 type SecretStoreAccess struct {

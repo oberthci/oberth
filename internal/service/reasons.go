@@ -260,6 +260,14 @@ func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r state
 		v.Detail = strings.TrimSpace(v.Detail + "\n" + nativeWaitingDetail(r))
 	}
 	projectHoldSummary(&v, r.Steps, live)
+	v.Steps = stateport.PlanSteps(r.Admission.Plan, v.Steps)
+	for i := range v.Steps {
+		for _, e := range r.Admission.Plan.Entries {
+			if e.Path == v.Steps[i].Path && e.HoldArmed && e.HoldPatchOnly != "" {
+				v.Steps[i].Detail = strings.TrimSpace(v.Steps[i].Detail + "\narmed: patch-only")
+			}
+		}
+	}
 	if err := s.publicCancellation(ctx, r, &v); err != nil {
 		return stepmodel.RunSummary{}, err
 	}

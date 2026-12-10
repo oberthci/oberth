@@ -95,6 +95,9 @@ func (f *composedFixture) checkWithheldRunViews(t *testing.T, r stateport.Run) {
 	if len(got.Steps) != 1 || got.Steps[0].DisplayReason != admissioncontract.CredentialWithheldReason {
 		t.Fatal("MCP run_get lost withholding", got.Steps)
 	}
+	if !strings.Contains(got.Steps[0].Detail, "armed: patch-only") {
+		t.Fatal("MCP run_get lost patch-only fact", got.Steps)
+	}
 	raw, _ := json.Marshal(got)
 	var out bytes.Buffer
 	if err := (application{out: &out}).render(raw, false, commonOptions{}); err != nil || !strings.Contains(out.String(), admissioncontract.CredentialWithheldReason) {

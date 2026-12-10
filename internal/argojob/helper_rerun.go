@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"os"
-	"os/exec"
 	"slices"
 	"syscall"
 	"time"
@@ -108,23 +107,29 @@ func (o *holdOwner) startAuthored(request holdRequest) {
 		o.closeLocked()
 		return
 	}
-	cmd := exec.Command(o.runtime.command[0], o.runtime.command[1:]...)
+	cmd, receipt, err := o.runtime.authoredCommand(o.runtime.command)
+	if err != nil {
+		o.completed <- holdCommandResult{request: request, code: 127, infrastructure: true}
+		return
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Dir, cmd.Env = o.runtime.cwd, o.runtime.commandEnv
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = o.runtime.streams.In, o.runtime.streams.Out, o.runtime.streams.Err
 	started := o.runtime.now()
 	if err := cmd.Start(); err != nil {
-		o.completed <- holdCommandResult{request: request, code: 127}
+		receipt.close()
+		o.completed <- holdCommandResult{request: request, code: 127, infrastructure: true}
 		return
 	}
+	receipt.parentStarted()
 	o.active = cmd
 	done := make(chan struct{})
 	o.activeDone = done
 	go func() {
+		defer receipt.close()
 		code := commandStatus(cmd.Wait())
 		duration := max(time.Duration(0), o.runtime.now().Sub(started))
 		close(done)
-		o.completed <- holdCommandResult{request: request, code: code, duration: duration}
+		o.completed <- holdCommandResult{request: request, code: code, duration: duration, infrastructure: !receipt.started()}
 	}()
 }
 func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult) bool {
@@ -146,7 +151,7 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	if expired {
 		o.endReason, o.outcome = "hold expired", "expired"
 	}
-	if result.code == 0 || o.closed || expired {
+	if result.code == 0 || result.infrastructure || o.closed || expired {
 		o.closeLocked()
 		return true
 	}

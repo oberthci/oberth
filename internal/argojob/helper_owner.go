@@ -55,9 +55,10 @@ type holdOwner struct {
 }
 
 type holdCommandResult struct {
-	request  holdRequest
-	code     int
-	duration time.Duration
+	request        holdRequest
+	code           int
+	duration       time.Duration
+	infrastructure bool
 }
 
 func newHoldOwner(ctx context.Context, r holdRuntime, c holdConfig, code int) *holdOwner {

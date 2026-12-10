@@ -11,8 +11,8 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,6 +53,7 @@ func TestComposedSecretWriteBareStepAndLiveState(t *testing.T) {
 	run := f.waitRun(t, func(r stateport.Run) bool { return r.Origin.WorkflowUID != "" })
 	source := f.deliverSource(t, run)
 	f.consumeSecretStep(t, run, source)
+	f.checkLiveState(t, remote)
 	f.finishNative(t, run)
 	f.waitRun(t, func(r stateport.Run) bool { return r.Status == stepmodel.RunPassed })
 	if !backend.Revoked {
@@ -134,48 +135,48 @@ func (f *composedFixture) checkLiveState(t *testing.T, remote *client.Client) {
 }
 func (f *composedFixture) consumeSecretStep(t *testing.T, r stateport.Run, source string) {
 	t.Helper()
-	template := r.Admission.Workflow.Spec.Templates[0]
-	if template.Container == nil || template.ServiceAccountName == "" {
-		t.Fatal("secret step has no native identity")
-	}
-	env := map[string]string{}
-	for _, value := range template.Container.Env {
-		env[value.Name] = value.Value
-	}
-	if env[runtimeconfig.SecretTokenEnv] != runtimeconfig.SecretTokenDirectory+"/token" || env[runtimeconfig.SecretScratchEnv] != runtimeconfig.SecretScratchDirectory {
-		t.Fatal("native secret mount contract differs")
-	}
-	parent, err := os.MkdirTemp("/dev/shm", "c11-composed-secrets-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Remove(parent) })
-	claims, _ := json.Marshal(map[string]string{"sub": "system:serviceaccount:" + f.config.PipelineNamespace + ":" + template.ServiceAccountName})
-	token := filepath.Join(t.TempDir(), "projected-token")
-	jwt := "e30." + base64.RawURLEncoding.EncodeToString(claims) + ".signature"
-	f.prepareComposedSecretRequest(t, r, jwt, env)
-	if err = os.WriteFile(token, []byte(jwt), 0600); err != nil {
-		t.Fatal(err)
-	}
-	env[runtimeconfig.SecretTokenEnv], env[runtimeconfig.SecretScratchEnv] = token, parent
+	f.executeSecretStep(t, r, source, false)
+}
+
+func (f *composedFixture) executeSecretStep(t *testing.T, r stateport.Run, source string, outage bool) {
+	t.Helper()
+	env, parent := f.composedSecretEnvironment(t, r)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, f.binary, template.Container.Command[1:]...)
+	template := r.Admission.Workflow.Spec.Templates[0]
+	argv := slices.Concat(template.Container.Command, template.Container.Args)
+	assertSecretStepChain(t, r, argv)
+	command := f.composedSecretCommand(t, ctx, argv, env)
 	command.Dir = source
+	env["OBERTH_HOLD_POD_UID"] = r.ID
+
 	command.Env = []string{"HOME=", "XDG_CONFIG_HOME="}
 	for key, value := range env {
 		command.Env = append(command.Env, key+"="+value)
 	}
 	command.WaitDelay = 5 * time.Second
 	output, err := command.CombinedOutput()
+	if outage {
+		if err == nil || ctx.Err() != nil || strings.Contains(string(output), "oberth-hold: command exited") {
+			t.Fatal("secret outage entered a hold or ran the user command", err, string(output))
+		}
+		entries, readErr := os.ReadDir(parent)
+		if readErr != nil || len(entries) != 0 {
+			t.Fatal("failed delivery left private files", entries, readErr)
+		}
+		return
+	}
 	if err != nil {
-		t.Fatal("bare secretstore exec failed", err, string(output))
+		t.Fatal("wrapped secretstore exec failed", err, string(output))
 	}
 	checkDeliveryCleanup(t, parent, string(output))
 }
 func TestComposedSecretChildProcess(t *testing.T) {
 	if len(os.Args) == 0 || os.Args[len(os.Args)-1] != "c11-composed-secret-child" {
 		return
+	}
+	if os.Getenv("HOME") != "" || os.Getenv("XDG_CONFIG_HOME") != "" || os.Getenv(runtimeconfig.HoldCommandFDEnv) != "" {
+		t.Fatal("wrapper changed user configuration environment")
 	}
 	dir := os.Getenv("OBERTH_SECRETS_DIR")
 	secret, err := os.ReadFile(filepath.Join(dir, "registry", "key"))
@@ -208,5 +209,45 @@ func (f *composedFixture) checkReleaseSecretWrite(t *testing.T, remote *client.C
 	path := "/" + f.config.SecretStore.KVMount + "/steps/" + account + "/" + tuple.Secret
 	if _, ok := backend.Resources[path]; !ok {
 		t.Fatal("configured release routes were not passed to the server writer")
+	}
+}
+
+func (f *composedFixture) composedSecretEnvironment(t *testing.T, r stateport.Run) (map[string]string, string) {
+	t.Helper()
+	template := r.Admission.Workflow.Spec.Templates[0]
+	if template.Container == nil || template.ServiceAccountName == "" {
+		t.Fatal("secret step has no native identity")
+	}
+	env := map[string]string{}
+	for _, value := range template.Container.Env {
+		env[value.Name] = value.Value
+	}
+	if env[runtimeconfig.SecretTokenEnv] != runtimeconfig.SecretTokenDirectory+"/token" || env[runtimeconfig.SecretScratchEnv] != runtimeconfig.SecretScratchDirectory {
+		t.Fatal("native secret mount contract differs")
+	}
+	parent, err := os.MkdirTemp("/dev/shm", "c11-composed-secrets-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(parent) })
+	claims, _ := json.Marshal(map[string]string{"sub": "system:serviceaccount:" + f.config.PipelineNamespace + ":" + template.ServiceAccountName})
+	token := filepath.Join(t.TempDir(), "projected-token")
+	jwt := "e30." + base64.RawURLEncoding.EncodeToString(claims) + ".signature"
+	f.prepareComposedSecretRequest(t, r, jwt, env)
+	if err = os.WriteFile(token, []byte(jwt), 0600); err != nil {
+		t.Fatal(err)
+	}
+	env[runtimeconfig.SecretTokenEnv], env[runtimeconfig.SecretScratchEnv] = token, parent
+	return env, parent
+}
+
+func assertSecretStepChain(t *testing.T, r stateport.Run, argv []string) {
+	t.Helper()
+	if r.Admission.Plan.Entries[0].HoldArmed {
+		if len(argv) < 8 || !slices.Equal(argv[:7], []string{"/oberth-hold/bin/oberth-hold", "run", "--", "/run/oberth/bin/oberth", "secretstore", "exec", "--"}) {
+			t.Fatal("admitted helper -> secretstore exec -> user command chain differs", argv)
+		}
+	} else if len(argv) < 5 || !slices.Equal(argv[:4], []string{"/run/oberth/bin/oberth", "secretstore", "exec", "--"}) {
+		t.Fatal("unarmed secretstore exec -> user command chain differs", argv)
 	}
 }
