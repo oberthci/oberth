@@ -109,3 +109,16 @@ func TestResumeFromStepGuidance(t *testing.T) {
 		}
 	}
 }
+
+func TestPatchOnlyGuidance(t *testing.T) {
+	raw, err := os.ReadFile("skills/oberth-ci/references/hold-details.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(raw)), " ")
+	for _, phrase := range []string{"no exec or filesystem export", "Only submitted edits enter run_patch", "Pod/sidecars/mounts/run claims stay allocated", "CPU/memory/storage charges continue", "No extra claim/cache copy"} {
+		if !strings.Contains(text, phrase) {
+			t.Fatal("missing patch-only boundary or cost", phrase)
+		}
+	}
+}

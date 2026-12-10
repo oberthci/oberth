@@ -21,7 +21,7 @@ func checkArtifactProducerTaint(t *testing.T, w *wf.Workflow) {
 	t.Helper()
 	plan := holdPlanFor(t, w, requestFor(t, w), Policy{})
 	for _, entry := range plan.Entries {
-		if entry.HoldEligible || !entry.SecretRoute {
+		if (entry.HoldEligible && entry.HoldPatchOnly == "") || !entry.SecretRoute {
 			t.Fatal("secret-derived artifact escaped the hold guard", entry)
 		}
 		if entry.Template != "producer" && (len(entry.HoldRefusal) > 40 || entry.UnarmedReason() == "not armed: ineligible template") {
@@ -77,7 +77,7 @@ func TestHoldArtifactUnknownInputTaintsGeneratedOutputs(t *testing.T) {
 	group.DAG.Tasks[1].Arguments.Artifacts[0].From = "{{=tasks['produce'].outputs.artifacts.built}}"
 	plan := holdPlanFor(t, w, requestFor(t, w), Policy{})
 	for _, entry := range plan.Entries {
-		if entry.HoldEligible {
+		if entry.HoldEligible && entry.Template != "producer" {
 			t.Fatal("unresolved secret lineage escaped through a generated output", entry)
 		}
 	}

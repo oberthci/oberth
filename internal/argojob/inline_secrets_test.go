@@ -131,7 +131,11 @@ func assertGrantedLeaf(t *testing.T, view admissioncontract.PreparedView, leaf w
 		if len(paths) != 1 || paths[0] != "public/key" {
 			t.Fatal("granted leaf received incorrect store paths")
 		}
-		if len(container.VolumeMounts) != 3 || len(leaf.Volumes) != 3 {
+		mounts := 3
+		if len(container.Command) > 0 && container.Command[0] == "/oberth-hold/bin/oberth-hold" {
+			mounts = 5
+		}
+		if len(container.VolumeMounts) != mounts || len(leaf.Volumes) != mounts {
 			t.Fatal("granted leaf lost store mounts")
 		}
 		checkSecretMounts(t, wf.Template{Volumes: leaf.Volumes, Container: &container})
@@ -147,8 +151,8 @@ func assertGrantedPlan(t *testing.T, plan admissioncontract.Plan) {
 			continue
 		}
 		found = true
-		if entry.HoldEligible || entry.HoldArmed {
-			t.Fatal("granted leaf became eligible for a hold")
+		if (entry.HoldEligible || entry.HoldArmed) && entry.HoldPatchOnly != "reads a secret" {
+			t.Fatal("granted leaf acquired inspection access")
 		}
 	}
 	if !found {

@@ -61,7 +61,7 @@ func (h heldRuns) Resume(ctx context.Context, r stateport.Run, hold model.LiveHo
 	if err != nil {
 		return err
 	}
-	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, FromStep: q.FromStep, BeforeResume: q.BeforeResume, BeforeDispatch: q.BeforeDispatch})
+	return h.native.HoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Hold: hold, Patch: q.Patch, FromStep: q.FromStep, BeforeResume: q.BeforeResume, BeforeDispatch: q.BeforeDispatch})
 }
 
 // ContinueResume finishes only the native retry already staged by this exact request.

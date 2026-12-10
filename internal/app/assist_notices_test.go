@@ -80,3 +80,14 @@ func TestInvocationRefusalsStayCompleteAndUnique(t *testing.T) {
 		}
 	}
 }
+
+func TestPatchOnlyReceipt(t *testing.T) {
+	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Name: "cache", HoldArmed: true, HoldEligible: true, HoldPatchOnly: "shared storage"}, {Name: "lint", HoldArmed: true, HoldEligible: true, HoldPatchOnly: "reads a secret"}}}
+	want := []string{"armed: patch-only (shared storage)", "armed: patch-only (reads a secret)"}
+	if got := assistRefusalLines(assistRefusals(true, plan)); !slices.Equal(got, want) {
+		t.Fatal(got)
+	}
+	if got := assistRefusalLines(assistRefusals(false, plan)); len(got) != 0 {
+		t.Fatal(got)
+	}
+}

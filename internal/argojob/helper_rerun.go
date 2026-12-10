@@ -17,6 +17,8 @@ func (o *holdOwner) replyLocked(r holdRequest) holdFrame {
 	switch {
 	case !validHoldRequest(r):
 		f.Type, f.Reason = "refused", "invalid request"
+	case o.patchOnly() && (r.Op == "exec" || r.Op == "rehydrate"):
+		f.Type, f.Reason = "refused", "patch-only hold: exec disabled"
 	case r.UID != o.config.uid || o.config.uid == "":
 		f.Type, f.Reason = "refused", "Pod UID mismatch"
 	default:

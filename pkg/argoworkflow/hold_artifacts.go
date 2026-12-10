@@ -14,7 +14,7 @@ import (
 // Storage locations are not replayed: Argo finishes downloading inputs before
 // main starts, and the helper reruns main in that same Pod. Source edits enter
 // the patch; other private input copies must match their hold-start digests
-// before resume. Shared storage must be read-only or per-run during the hold.
+// before resume. Writable shared storage requires patch-only assistance.
 func (g *graph) holdArtifactRefusal(n *node) admissioncontract.HoldRefusal {
 	// Ordinary init containers have exited before main can hold. Keep only
 	// restartable init containers in both artifact and shared-storage checks.
@@ -112,7 +112,7 @@ func (g *graph) holdStorageRefusal(t *wf.Template) admissioncontract.HoldRefusal
 	// Devices have no read-only mount mode, even on a per-run claim.
 	for _, c := range containers(t) {
 		if len(c.container.VolumeDevices) > 0 {
-			return "shared storage"
+			return "uses a volume device"
 		}
 	}
 	for volume, writable := range g.holdSharedMounts(t) {

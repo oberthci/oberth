@@ -102,7 +102,7 @@ func resumableBranch(r stateport.Run) bool {
 }
 
 func terminalResumeArgs(q apicontract.RunResumeArgs) bool {
-	return q.FromStep == "" && q.Step == "" && q.PodUID == "" && q.HoldGeneration == 0 && q.Note == ""
+	return q.FromStep == "" && q.Step == "" && q.PodUID == "" && q.HoldGeneration == 0 && q.Note == "" && q.Patch == ""
 }
 
 func resumePolicy(a actor.Actor, r stateport.Run) error {

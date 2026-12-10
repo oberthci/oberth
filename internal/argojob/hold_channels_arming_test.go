@@ -56,7 +56,7 @@ func TestHoldResourceObjectRelayArming(t *testing.T) {
 				w.Spec.Templates[2].Resource.Action = action
 				view := prepareChannelFixture(t, w)
 				checkChannelEntry(t, view, "use", "input from a secret step")
-				checkArmingFloor(t, view.Plan, 0, 4)
+				checkArmingFloor(t, view.Plan, 1, 4)
 				checkArmedWrappers(t, view)
 			})
 		}
@@ -68,7 +68,7 @@ func TestHoldLiteralExpressionArming(t *testing.T) {
 	checkChannelEntry(t, view, "lit", "")
 	checkChannelEntry(t, view, "sec", "input from a secret step")
 	checkChannelEntry(t, view, "dyn", "input origin unknown")
-	checkArmingFloor(t, view.Plan, 1, 4)
+	checkArmingFloor(t, view.Plan, 2, 4)
 	checkArmedWrappers(t, view)
 }
 
@@ -103,7 +103,7 @@ func TestHoldFailureMessageExitArming(t *testing.T) {
 			w.Spec.OnExit = exit.Name
 			view := prepareChannelFixture(t, w)
 			checkChannelEntry(t, view, "onExit", "input origin unknown")
-			checkArmingFloor(t, view.Plan, 0, 2)
+			checkArmingFloor(t, view.Plan, 1, 2)
 			checkArmedWrappers(t, view)
 		})
 	}
@@ -151,6 +151,6 @@ func TestHoldNamedResourceRelayArming(t *testing.T) {
 	}
 	view := prepareChannelFixture(t, w)
 	checkChannelEntry(t, view, "use", "input origin unknown")
-	checkArmingFloor(t, view.Plan, 0, 4)
+	checkArmingFloor(t, view.Plan, 1, 4)
 	checkArmedWrappers(t, view)
 }

@@ -86,21 +86,21 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
-	checkArmingFloor(t, view.Plan, 25, 28)
+	checkArmingFloor(t, view.Plan, 28, 28)
 	if len(view.SourceBindings) != 7 {
 		t.Fatal("named template reuse changed source binding count", len(view.SourceBindings))
 	}
 	for _, entry := range view.Plan.Entries {
 		if entry.Name == "cache-warm" || entry.Name == "cache-save" {
-			checkSeedWriterUnarmed(t, entry)
+			checkSeedWriterPatchOnly(t, entry)
 			continue
 		}
 		if entry.Name != "lint-and-guards-pass" {
 			checkPublicBuildArmed(t, entry)
 			continue
 		}
-		if !entry.SecretRoute || entry.HoldEligible || entry.HoldRefusal != "reads a secret" {
-			t.Fatal("repository build shared secret volumes escaped refusal", entry)
+		if !entry.SecretRoute || !entry.HoldArmed || !entry.HoldEligible || entry.HoldPatchOnly != "reads a secret" {
+			t.Fatal("repository secret step lost patch-only mode", entry)
 		}
 	}
 	checkArmedWrappers(t, view)
@@ -113,10 +113,10 @@ func checkPublicBuildArmed(t *testing.T, entry admissioncontract.PlanEntry) {
 	}
 }
 
-func checkSeedWriterUnarmed(t *testing.T, entry admissioncontract.PlanEntry) {
+func checkSeedWriterPatchOnly(t *testing.T, entry admissioncontract.PlanEntry) {
 	t.Helper()
-	if entry.HoldArmed || entry.HoldEligible || entry.HoldRefusal != "shared storage" {
-		t.Fatal("shared seed writer must stay outside holds", entry)
+	if !entry.HoldArmed || !entry.HoldEligible || entry.HoldPatchOnly != "shared storage" {
+		t.Fatal("shared seed writer lost patch-only mode", entry)
 	}
 }
 

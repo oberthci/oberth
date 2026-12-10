@@ -46,7 +46,7 @@ func (p *patchPods) Exec(ctx context.Context, q ExecRequest) error {
 	if !ok {
 		return fmt.Errorf("unknown Pod")
 	}
-	code := r.client(ctx, q.Command[1:], HoldIO{Out: q.Out, Err: q.Err})
+	code := r.client(ctx, q.Command[1:], HoldIO{In: q.In, Out: q.Out, Err: q.Err})
 	if code != 0 {
 		return utilexec.CodeExitError{Code: code, Err: fmt.Errorf("helper exit %d", code)}
 	}

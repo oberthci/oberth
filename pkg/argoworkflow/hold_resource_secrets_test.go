@@ -119,7 +119,7 @@ func TestHoldAuthoredServiceAccountDoesNotTaintProvenance(t *testing.T) {
 			if plan.Entries[0].SecretRoute || plan.Entries[1].SecretRoute {
 				t.Fatal("account output/volume provenance classified incorrectly", plan)
 			}
-			if plan.Entries[1].HoldEligible != (refusal == "") || string(plan.Entries[1].HoldRefusal) != refusal {
+			if !plan.Entries[1].HoldEligible || string(plan.Entries[1].HoldPatchOnly) != refusal {
 				t.Fatal("wrong consumer storage eligibility", plan)
 			}
 		})

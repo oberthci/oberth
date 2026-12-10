@@ -82,7 +82,9 @@ func artifactMirrorPod(t *testing.T, file string) {
 	if !armed {
 		return
 	}
-	checkHoldStorage(t, pod, woc.wf)
+	if !slices.ContainsFunc(main.Env, func(v core.EnvVar) bool { return v.Name == "OBERTH_HOLD_PATCH_ONLY" && v.Value == "1" }) {
+		checkHoldStorage(t, pod, woc.wf)
+	}
 	for _, input := range w.Spec.Templates[0].Inputs.Artifacts {
 		checkPrivateArtifactMount(t, pod, main, input)
 	}

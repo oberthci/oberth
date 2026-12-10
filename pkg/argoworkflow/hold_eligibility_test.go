@@ -33,7 +33,7 @@ func TestBAllResolvedSecretRoutes(t *testing.T) {
 			r.Grants = []admissioncontract.GrantEvidence{clusterGrant("*", kind, "private")}
 			policy := Policy{}
 			plan := holdPlanFor(t, w, r, policy)
-			if len(plan.Entries) != 1 || plan.Entries[0].HoldEligible || plan.Entries[0].HoldRefusal == "" {
+			if len(plan.Entries) != 1 || (plan.Entries[0].HoldEligible && plan.Entries[0].HoldPatchOnly == "") || inspectionRefusal(plan.Entries[0]) == "" {
 				t.Fatal("declared secret remained eligible", plan)
 			}
 			admitted, err := Prepare(t.Context(), r, policy, identityHooks())
@@ -43,7 +43,7 @@ func TestBAllResolvedSecretRoutes(t *testing.T) {
 				}
 				t.Fatal("granted ordinary execution refused", err)
 			}
-			if admitted.View().Plan.Entries[0].HoldEligible {
+			if e := admitted.View().Plan.Entries[0]; e.HoldEligible && e.HoldPatchOnly == "" {
 				t.Fatal("secret armed after sealing")
 			}
 		})
@@ -265,8 +265,8 @@ func TestBProjectedTokenEligibility(t *testing.T) {
 		r.Grants = fixture.Grants
 		policy := fixture.Policy
 		p := holdPlanFor(t, w, r, policy)
-		if p.Entries[0].HoldEligible {
-			t.Fatal("mounted token eligible", shared)
+		if !p.Entries[0].HoldEligible || p.Entries[0].HoldPatchOnly != "reads a secret" {
+			t.Fatal("mounted token not restricted", shared)
 		}
 		_, err := Prepare(t.Context(), r, policy, identityHooks())
 		if shared && err == nil {

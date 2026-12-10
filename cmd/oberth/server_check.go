@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/app"
 	"github.com/oberthci/oberth/internal/gitoid"
@@ -59,7 +60,7 @@ func (o *serverOwners) Inspect(ctx context.Context, q service.CheckRequest) (api
 	if ok {
 		releaseTag = q.ReleaseTag
 	}
-	return apicontract.RunCheckResult{ReleaseTag: releaseTag, OK: ok, Repo: r.Repository, Ref: r.Ref.Name, ObjectSHA: &v.ObjectSHA, CommitSHA: &v.CommitSHA, SelectedFile: &v.SelectedFile, SpecDigest: &v.SpecDigest, Plan: &v.Plan, Findings: findings, Checks: []apicontract.Check{{Name: "native identity", State: string(v.Identity.State)}}}, nil
+	return apicontract.RunCheckResult{ReleaseTag: releaseTag, OK: ok, Repo: r.Repository, Ref: r.Ref.Name, ObjectSHA: &v.ObjectSHA, CommitSHA: &v.CommitSHA, SelectedFile: &v.SelectedFile, SpecDigest: &v.SpecDigest, Plan: &v.Plan, Findings: findings, Checks: inspectionChecks(v)}, nil
 }
 
 type checkSource struct {
@@ -75,4 +76,14 @@ func (s checkSource) ReadFile(ctx context.Context, r gitport.Revision, path stri
 		}
 	}
 	return s.Source.ReadFile(ctx, r, path)
+}
+
+func inspectionChecks(v admissioncontract.PreparedView) []apicontract.Check {
+	checks := []apicontract.Check{{Name: "native identity", State: string(v.Identity.State)}}
+	for _, entry := range v.Plan.Entries {
+		if entry.HoldArmed && entry.HoldPatchOnly != "" {
+			checks = append(checks, apicontract.Check{Name: entry.Name, State: entry.PatchOnlyNotice()})
+		}
+	}
+	return checks
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/stepmodel"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -352,5 +354,45 @@ func TestAssistPatchBlockIsNotUnknownDispatch(t *testing.T) {
 	r, err := f.store.Run(t.Context(), runID)
 	if err != nil || r.Assistance.Count != 0 || r.Assistance.Cycles[0].Cause != "patch_blocked" {
 		t.Fatal("blocked collection reported a dispatch", r.Assistance, err)
+	}
+}
+
+func TestPatchOnlyResumePassesSubmission(t *testing.T) {
+	f := heldFixture(t)
+	h := fixtureHold(runID)
+	patch := "diff --git a/test b/test\n--- a/test\n+++ b/test\n@@ -1 +1 @@\n-fail\n+pass\n"
+	seen := false
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, selected model.LiveHold, q service.HoldResumption) error {
+		if q.Patch != patch || selected.PodUID != h.PodUID {
+			t.Fatal("submission lost across service boundary", q.Patch, selected)
+		}
+		seen = true
+		_, err := acceptHeldDispatch(ctx, q)
+		return err
+	}
+	call, err := f.s.PrepareRunResume(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, Patch: patch})
+	if err == nil {
+		_, err = call(t.Context())
+	}
+	if err != nil || !seen {
+		t.Fatal(err, seen)
+	}
+}
+
+func TestPatchOnlyDiffRefusedForTerminalResume(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	r.CommitSHA, r.ObjectSHA = new(strings.Repeat("b", 40)), strings.Repeat("b", 40)
+	f.store.native.SeedRun(r)
+	f.c.Git = resumeGit{f.c.Git, true}
+	spy := &resumeStarterSpy{Starter: f.c.Starter}
+	f.c.Starter = spy
+	f.restart(t)
+	call, err := f.s.PrepareRunResume(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunResumeArgs{ID: r.ID, Commit: head, Patch: "diff"})
+	if err == nil {
+		_, err = call(t.Context())
+	}
+	if err == nil || spy.calls != 0 {
+		t.Fatal("terminal retry accepted live source diff", err, spy.calls)
 	}
 }

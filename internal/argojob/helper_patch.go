@@ -23,6 +23,10 @@ func (o *holdOwner) sourceRoot() string {
 }
 func (o *holdOwner) captureEntry(ctx context.Context) {
 	o.captureInputs(ctx)
+	if o.patchOnly() {
+		o.delivered = map[string]assistpatch.Stamp{}
+		return
+	}
 	if o.runtime.env("OBERTH_HOLD_SOURCE") != "1" {
 		return
 	}
@@ -80,7 +84,9 @@ func (o *holdOwner) acceptCapture() {
 }
 func (o *holdOwner) unseal() {
 	o.captured = false
-	o.candidate = assistpatch.Capture{}
+	if !o.patchOnly() {
+		o.candidate = assistpatch.Capture{}
+	}
 	o.captureReply = nil
 	if o.closing && !o.closed {
 		o.closing = false
@@ -95,6 +101,11 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 		_ = stream.send(frame)
 		return
 	}
+	if r.Op == "apply" {
+		o.submitRequest(ctx, r, stream)
+		return
+	}
+
 	if r.Op == "unseal" {
 		o.unseal()
 		_ = stream.send(holdFrame{Type: "exit", Generation: o.generation, OperationID: r.OperationID})
@@ -104,7 +115,7 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 	defer cancel()
 	// Only the server's own delivery receipt can authorize Pod-local policy.
 	// A missing/mismatched receipt permanently disables it for this owner.
-	if r.ManifestDigest == "" || r.ManifestDigest != o.manifestDigest {
+	if !o.patchOnly() && (r.ManifestDigest == "" || r.ManifestDigest != o.manifestDigest) {
 		o.manifestErr = assistpatch.CaptureUnavailable()
 	}
 	if r.Op == "capture-result" {
@@ -128,6 +139,9 @@ func (o *holdOwner) patchRequest(ctx context.Context, r holdRequest, stream *hol
 	sendPatchValue(stream, value, holdFrame{Type: "exit", Generation: o.generation, OperationID: r.OperationID})
 }
 func (o *holdOwner) patchValue(ctx context.Context, op string) (any, error) {
+	if o.patchOnly() {
+		return o.submittedValue(op)
+	}
 	if op == "capture" {
 		o.stopLocked()
 		if err := o.quiesce(ctx); err != nil {

@@ -1,0 +1,332 @@
+package assistpatch
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// Submission parses a unified diff without consulting a held filesystem.
+// Git runs only in an empty private directory with no repository configuration.
+type Submission struct {
+	patch string
+	Paths []string
+}
+
+func ParseSubmission(ctx context.Context, patch string) (Submission, error) {
+	s := Submission{patch: patch}
+	if len(patch) > MaxBytes {
+		return s, Refuse("patch exceeds byte bound")
+	}
+	if patch == "" {
+		return s, nil
+	}
+	if err := submissionEncoding(patch); err != nil {
+		return s, err
+	}
+	dir, err := os.MkdirTemp("", "oberth-submission-")
+	if err != nil {
+		return s, Unavailable()
+	}
+	defer os.RemoveAll(dir)
+	raw, err := s.git(ctx, dir, "--numstat", "-z")
+	if err != nil {
+		return s, Refuse("invalid source patch")
+	}
+	if err := s.readPaths(raw); err != nil {
+		return s, err
+	}
+	if err := s.checkHeaders(); err != nil {
+		return s, err
+	}
+	return s, nil
+}
+
+func (s Submission) checkHeaders() error {
+	headers := map[string]bool{}
+	names := map[string]bool{"/dev/null": true}
+	for _, p := range s.Paths {
+		a, b := "a/"+p, "b/"+p
+		headers["diff --git "+a+" "+b] = true
+		headers["diff --git "+quote(a)+" "+quote(b)] = true
+		names[a], names[b] = true, true
+	}
+	remaining := 0
+	for line := range strings.SplitSeq(s.patch, "\n") {
+		if remaining > 0 {
+			remaining -= submittedHunkWeight(line)
+			continue
+		}
+		if strings.HasPrefix(line, "@@ ") {
+			remaining = submittedHunkSize(line)
+			continue
+		}
+		if err := checkSubmissionHeader(line, headers, names); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s Submission) git(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "apply", "--whitespace=nowarn"}, args...)...)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_CEILING_DIRECTORIES=" + dir, "LC_ALL=C"}
+	cmd.Stdin = strings.NewReader(s.patch)
+	// Never return Git diagnostics: source context belongs only to trusted input.
+	return cmd.Output()
+}
+
+// Capture applies only to trusted source bytes. No held-Pod bytes enter a patch.
+func (s Submission) Capture(ctx context.Context, base, overlay map[string]File) (Capture, error) {
+	c := Capture{Changes: map[string]Change{}, Delivered: map[string]Stamp{}}
+	if s.patch == "" {
+		return c, nil
+	}
+	dir, err := os.MkdirTemp("", "oberth-submission-")
+	if err != nil {
+		return c, Unavailable()
+	}
+	defer os.RemoveAll(dir)
+	if err := s.seed(dir, base, overlay, &c); err != nil {
+		return c, err
+	}
+	if _, err := s.git(ctx, dir); err != nil {
+		return c, Refuse("patch does not match source")
+	}
+	for _, p := range s.Paths {
+		f, err := submittedFile(ctx, dir, p)
+		if err != nil {
+			return c, err
+		}
+		change := c.Changes[p]
+		change.File = f
+		c.Changes[p] = change
+	}
+	return c, validateSubmission(c)
+}
+
+func submittedFile(ctx context.Context, dir, p string) (File, error) {
+	if err := ctx.Err(); err != nil {
+		return File{}, err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return File{}, Unavailable()
+	}
+	defer root.Close()
+	if err := submissionParents(root, p); err != nil {
+		return File{}, err
+	}
+	info, err := root.Lstat(p)
+	if os.IsNotExist(err) {
+		return File{Deleted: true}, nil
+	}
+	if err != nil || !info.Mode().IsRegular() {
+		return File{}, Refuse("patch file type unsupported")
+	}
+	if info.Size() > MaxFile {
+		return File{}, Refuse("patch exceeds file bounds")
+	}
+	file, err := root.Open(p)
+	if err != nil {
+		return File{}, Unavailable()
+	}
+	defer file.Close()
+	b, err := io.ReadAll(io.LimitReader(file, MaxFile+1))
+	if err != nil || len(b) > MaxFile || !text(b) {
+		return File{}, Refuse("patch includes binary files")
+	}
+	return File{Data: b, Exec: info.Mode()&0111 != 0}, nil
+}
+
+func validateSubmission(c Capture) error {
+	if len(c.Changes) > MaxFiles {
+		return Refuse("patch exceeds file bounds")
+	}
+	total := 0
+	for p, change := range c.Changes {
+		if err := submittedPath(p); err != nil {
+			return err
+		}
+		f := change.File
+		total += len(f.Data)
+		if len(f.Data) > MaxFile || total > MaxBytes {
+			return Refuse("patch exceeds byte bound")
+		}
+		if !text(f.Data) || f.Deleted && (len(f.Data) != 0 || f.Exec) {
+			return Refuse("patch file type unsupported")
+		}
+	}
+	return nil
+}
+
+func submissionParents(root *os.Root, p string) error {
+	for dir := filepath.Dir(p); dir != "."; dir = filepath.Dir(dir) {
+		info, err := root.Lstat(dir)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || !info.IsDir() {
+			return Refuse("patch path outside source")
+		}
+	}
+	return nil
+}
+
+func submissionEncoding(patch string) error {
+	for line := range strings.SplitSeq(patch, "\n") {
+		if strings.HasPrefix(line, "GIT binary patch") || strings.HasPrefix(line, "Binary files ") {
+			return Refuse("patch includes binary files")
+		}
+		for _, prefix := range []string{"old mode ", "new mode ", "new file mode ", "deleted file mode "} {
+			if strings.HasPrefix(line, prefix) && line != prefix+"100644" && line != prefix+"100755" {
+				return Refuse("patch file type unsupported")
+			}
+		}
+		if strings.HasPrefix(line, "rename ") || strings.HasPrefix(line, "copy ") {
+			return Refuse("patch rename unsupported")
+		}
+	}
+	return nil
+}
+
+func (s *Submission) readPaths(raw []byte) error {
+	seen := map[string]bool{}
+	for _, row := range bytes.Split(raw, []byte{0}) {
+		if len(row) == 0 {
+			continue
+		}
+		fields := bytes.SplitN(row, []byte{'\t'}, 3)
+		if len(fields) != 3 {
+			return Refuse("invalid source patch")
+		}
+		for _, n := range fields[:2] {
+			if _, err := strconv.ParseUint(string(n), 10, 32); err != nil {
+				return Refuse("patch includes binary files")
+			}
+		}
+		p := string(fields[2])
+		if err := submittedPath(p); err != nil {
+			return err
+		}
+		if !seen[p] {
+			s.Paths = append(s.Paths, p)
+			seen[p] = true
+		}
+		if len(s.Paths) > MaxFiles {
+			return Refuse("patch exceeds file bounds")
+		}
+	}
+	if len(s.Paths) == 0 {
+		return Refuse("invalid source patch")
+	}
+	return nil
+}
+
+func (s Submission) seed(dir string, base, overlay map[string]File, c *Capture) error {
+	total := 0
+	for _, p := range s.Paths {
+		f, ok := overlay[p]
+		if !ok {
+			f, ok = base[p]
+		}
+		if !ok {
+			f.Deleted = true
+		}
+		if len(f.Data) > MaxFile || !text(f.Data) {
+			return Refuse("patch includes binary files")
+		}
+		total += len(f.Data)
+		if total > MaxBytes {
+			return Refuse("patch exceeds byte bound")
+		}
+		c.Changes[p] = Change{Before: f.Stamp()}
+		c.Delivered[p] = f.Stamp()
+		if f.Deleted {
+			continue
+		}
+		if err := seedSubmittedFile(dir, p, f); err != nil {
+			return err
+		}
+
+	}
+	return nil
+}
+
+func seedSubmittedFile(dir, p string, f File) error {
+	target := filepath.Join(dir, filepath.FromSlash(p))
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		return Refuse("invalid source patch")
+	}
+	mode := os.FileMode(0600)
+	if f.Exec {
+		mode = 0700
+	}
+	if err := os.WriteFile(target, f.Data, mode); err != nil {
+		return Unavailable()
+	}
+	return nil
+}
+
+func checkSubmissionHeader(line string, headers, names map[string]bool) error {
+	if strings.HasPrefix(line, "diff --git ") && !headers[line] {
+		return Refuse("patch path outside source")
+	}
+	if strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") {
+		name, _, _ := strings.Cut(line[4:], "\t")
+		if strings.HasPrefix(name, "\"") {
+			decoded, err := strconv.Unquote(name)
+			if err != nil {
+				return Refuse("invalid source patch")
+			}
+			name = decoded
+		}
+		if !names[name] {
+			return Refuse("patch path outside source")
+		}
+	}
+	return nil
+}
+
+func submittedHunkWeight(line string) int {
+	if strings.HasPrefix(line, " ") {
+		return 2
+	}
+	if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
+		return 1
+	}
+	return 0
+}
+
+func submittedHunkSize(line string) int {
+	fields := strings.Fields(line)
+	if len(fields) < 3 {
+		return 0
+	}
+	total := 0
+	for _, field := range fields[1:3] {
+		_, count, ok := strings.Cut(field, ",")
+		if !ok {
+			total++
+			continue
+		}
+		n, _ := strconv.Atoi(count)
+		total += n
+	}
+	return total
+}
+
+func submittedPath(p string) error {
+	if !validPath(p) {
+		return Refuse("patch path outside source")
+	}
+	if p == ".oberth" || strings.HasPrefix(p, ".oberth/") {
+		return Refuse("patch includes .oberth files")
+	}
+	return nil
+}

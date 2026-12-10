@@ -26,3 +26,14 @@ func TestResumeFromStepTransports(t *testing.T) {
 		t.Fatal(inputs, calls)
 	}
 }
+
+func TestPatchOnlyResumeTransportsDiff(t *testing.T) {
+	f := setup(t, nil)
+	patch := "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-fail\n+pass\n"
+	assertSuccess(t, rpc(f, "run_resume", map[string]any{"id": "12345678", "step": "build", "pod_uid": "held-pod-uid", "hold_generation": 1, "patch": patch}))
+	h := f.bindings.RunResume.Handler.(*fake.Handler[apicontract.RunResumeArgs, apicontract.ResumeResult])
+	inputs, _, calls := h.Observed()
+	if len(inputs) != 1 || inputs[0].Patch != patch || calls != 1 {
+		t.Fatal("MCP lost submitted diff", inputs, calls)
+	}
+}

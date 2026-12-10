@@ -16,6 +16,9 @@ func assistRefusals(enabled bool, plan admissioncontract.Plan) []assistRefusal {
 			refusals = append(refusals, assistRefusal{reason: "no steps armed"})
 		}
 		for _, e := range plan.Entries {
+			if e.HoldArmed && e.HoldPatchOnly != "" {
+				refusals = append(refusals, assistRefusal{e.Name, e.PatchOnlyNotice()})
+			}
 			if reason := e.UnarmedReason(); reason != "" {
 				refusals = append(refusals, assistRefusal{e.Name, strings.TrimPrefix(reason, "not armed: ")})
 			}
@@ -35,6 +38,10 @@ func assistRefusalLines(refusals []assistRefusal) []string {
 			continue
 		}
 		line := "assist not used: " + r.reason
+		if strings.HasPrefix(r.reason, "armed: patch-only (") {
+			lines = append(lines, r.reason)
+			continue
+		}
 		named := "assist not used: " + r.name + ": " + r.reason
 		if r.name != "" && len(named) <= 80 {
 			line = named

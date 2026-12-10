@@ -35,6 +35,8 @@ func (g *graph) eligibleHoldPlan(assist bool) admissioncontract.Plan {
 		if (e.HoldRefusal == "" || e.HoldRefusal == holdUnknownOrigin) && unsupportedGlobals {
 			e.HoldRefusal = "has unsupported globals"
 		}
+		g.allowPatchOnly(e, unsupportedGlobals)
+
 		e.HoldEligible = e.HoldRefusal == ""
 	}
 	return plan
@@ -48,25 +50,40 @@ func (g *graph) holdSecretIntent(n *node) bool {
 var holdTemplateTag = regexp.MustCompile(`(?s)\{\{.*?\}\}`)
 
 func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.HoldRefusal {
+	return g.holdModeRefusal(e, false)
+}
+
+func (g *graph) allowPatchOnly(e *admissioncontract.PlanEntry, globals bool) {
+	if e.HoldRefusal != "reads a secret" && e.HoldRefusal != "shared storage" {
+		return
+	}
+	reason := e.HoldRefusal
+	e.HoldRefusal = g.holdModeRefusal(*e, true)
+	if globals {
+		e.HoldRefusal = "has unsupported globals"
+	}
+	if e.HoldRefusal == "" {
+		e.HoldPatchOnly = reason
+	}
+}
+
+func (g *graph) holdModeRefusal(e admissioncontract.PlanEntry, patchOnly bool) admissioncontract.HoldRefusal {
 	n := g.byKey[e.Template]
 	if n == nil {
 		return "eligibility unresolved"
 	}
 	t := n.template
-	if e.CredentialIntent || holdReadsSecret(t, g.workflow.Spec.Volumes) {
+	if !patchOnly && (e.CredentialIntent || holdReadsSecret(t, g.workflow.Spec.Volumes)) {
 		return "reads a secret"
 	}
 	if holdNamespaceCollision(t) {
 		return "uses helper namespace"
 	}
-	if reason := g.holdArtifactRefusal(n); reason != "" {
-		return admissioncontract.HoldRefusal(reason)
+	if reason := g.holdAccessRefusal(n, e, patchOnly); reason != "" {
+		return reason
 	}
 	if holdCanTraceOwner(t) {
 		return "can trace hold owner"
-	}
-	if reason := g.holdRuntimeRefusal(n, e.ResultConsumed); reason != "" {
-		return reason
 	}
 	if holdSourceOutputsUnresolved(t) {
 		return "has unresolved output paths"
@@ -79,6 +96,41 @@ func (g *graph) holdRefusal(e admissioncontract.PlanEntry) admissioncontract.Hol
 		r = g.workflow.Spec.RetryStrategy
 	}
 	return admissioncontract.HoldRefusal(holdRetryRefusal(r))
+}
+
+func (g *graph) holdAccessRefusal(n *node, e admissioncontract.PlanEntry, patchOnly bool) admissioncontract.HoldRefusal {
+	reason := g.holdArtifactRefusal(n)
+	if reason != "" && (!patchOnly || reason != "shared storage") {
+		return reason
+	}
+	if !patchOnly {
+		return g.holdRuntimeRefusal(n, e.ResultConsumed)
+	}
+	if e.SourceScope != "none" && holdSourceVolumeOverlap(n.template) {
+		return "source overlaps a volume"
+	}
+	if e.ResultConsumed {
+		return "consumes outputs.result"
+	}
+	reason = g.holdRuntimeRefusal(n, false)
+	if reason == holdSecretProducer && g.holdSecretIntent(n) {
+		return ""
+	}
+	return reason
+}
+
+func holdSourceVolumeOverlap(t *wf.Template) bool {
+	for _, c := range containers(t) {
+		if !c.main {
+			continue
+		}
+		for _, m := range c.container.VolumeMounts {
+			if overlaps(m.MountPath, "/work/src") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func holdCanTraceOwner(t *wf.Template) bool {
@@ -242,6 +294,7 @@ func frozenHoldPlan(observed, authored admissioncontract.Plan) admissioncontract
 		observed.Entries[i].SecretRoute, observed.Entries[i].OutputParameters = frozen.SecretRoute, frozen.OutputParameters
 		observed.Entries[i].ResultConsumed = frozen.ResultConsumed
 		observed.Entries[i].HoldArmed = frozen.HoldArmed
+		observed.Entries[i].HoldPatchOnly = frozen.HoldPatchOnly
 		observed.Entries[i].HoldEligible, observed.Entries[i].HoldRefusal = frozen.HoldEligible, frozen.HoldRefusal
 	}
 	return observed

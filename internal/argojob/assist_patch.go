@@ -85,7 +85,7 @@ func patchRPCFailure(f holdFrame, ok bool) error {
 			return assistpatch.CaptureUnavailable()
 		case "hold processes remain", "hold scan unavailable; retry resume":
 			return holdProcessReply(f)
-		case "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved":
+		case "patch path outside source", "patch write refused", "patch does not match source", "source already captured", "hold has no delivered source", "patch requires a patch-only hold", "invalid source patch", "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved":
 			return assistpatch.Refuse(f.Reason)
 		}
 	}
@@ -198,6 +198,9 @@ func (e *Executor) foldHeldPatch(ctx context.Context, q HoldResumeRequest, w *wf
 		return err
 	}
 	if !heldHasMain(r, w, q.Hold) {
+		if q.Patch != "" {
+			return assistpatch.Refuse("hold has no delivered source")
+		}
 		return nil
 	}
 	err = e.patches.With(ctx, r.ID, func(s *assistpatch.State, _ bool) error { return e.prepareHeldPatch(ctx, q, w, s) })
@@ -214,7 +217,7 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 	if err = e.restorePatch(ctx, q.Binding, r, s); err != nil {
 		return err
 	}
-	cycle, err := e.patchCaptureCycle(ctx, q, r, *s)
+	cycle, err := e.submittedCaptureCycle(ctx, q, r, *s)
 	if err != nil {
 		return err
 	}

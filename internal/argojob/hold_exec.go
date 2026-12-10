@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -197,5 +198,15 @@ func (e *Executor) checkHoldExec(ctx context.Context, r HoldExecRequest) error {
 		return notHeld(nil)
 	}
 	_, err := e.actionableHold(ctx, r.Binding, &r.Hold)
-	return holdActionError(err)
+	if err != nil {
+		return holdActionError(err)
+	}
+	run, err := e.config.Runs.Run(ctx, r.Binding.RunID)
+	if err != nil {
+		return err
+	}
+	if patchOnlyStep(run, r.Hold.Step) {
+		return assistpatch.Refuse("patch-only hold: exec disabled")
+	}
+	return nil
 }

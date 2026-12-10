@@ -15,7 +15,7 @@ func TestHoldSharedStorageVolumeResolution(t *testing.T) {
 			w := sharedStorageVolumeWorkflow(shape)
 			refused := shape == "workflow PVC" || shape == "template PVC" || shape == "claim alias" || shape == "PVC shadows per-run"
 			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-			if entry.HoldEligible == refused || refused && entry.HoldRefusal != "shared storage" {
+			if !entry.HoldEligible || refused != (entry.HoldPatchOnly == "shared storage") {
 				t.Fatal("wrong shared storage resolution", entry)
 			}
 		})
@@ -41,7 +41,7 @@ func TestHoldSharedStorageDevices(t *testing.T) {
 			}
 			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
 			refused := actor != "ordinary init"
-			if entry.HoldEligible == refused || refused && entry.HoldRefusal != "shared storage" {
+			if entry.HoldEligible == refused || refused && entry.HoldRefusal != "uses a volume device" {
 				t.Fatal("wrong active device decision", entry)
 			}
 		})

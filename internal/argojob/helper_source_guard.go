@@ -29,6 +29,12 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 	if o.runtime.env("OBERTH_HOLD_SOURCE") != "1" {
 		return nil
 	}
+	if o.patchOnly() {
+		if err := assistpatch.CheckSubmitted(ctx, o.sourceRoot(), o.candidate); err != nil {
+			return sourceChangedRefusal(err)
+		}
+		return nil
+	}
 	if err := o.gitIndex.Restore(ctx, o.sourceRoot()); err != nil {
 		return sourceChangedRefusal(err)
 	}

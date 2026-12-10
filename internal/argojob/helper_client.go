@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
+
+	"github.com/oberthci/oberth/internal/assistpatch"
 )
 
 func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) int {
@@ -17,6 +20,12 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 	request, probe, err := r.clientRequest(args)
 	if err != nil {
 		return holdDiagnostic(streams.Err, 120, err)
+	}
+	if request.Op == "apply" {
+		request.Submission = &assistpatch.Capture{}
+		if err := json.NewDecoder(io.LimitReader(streams.In, assistpatch.MaxWire+1)).Decode(request.Submission); err != nil {
+			return holdDiagnostic(streams.Err, 120, fmt.Errorf("invalid source patch"))
+		}
 	}
 	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", r.socketName(request.UID))
 	if err != nil {

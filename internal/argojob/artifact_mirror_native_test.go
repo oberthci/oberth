@@ -28,6 +28,13 @@ func TestArtifactMirrorNative(t *testing.T) {
 			r.Grants = []admissioncontract.GrantEvidence{{Repository: r.Repository, File: r.SelectedFile, Step: "build", Kind: "cluster-secret", Path: "private", Revision: "approved", State: admissioncontract.StateVerified}}
 			view := prepareArmingRequest(t, r, argoworkflow.Policy{PVCClaims: map[string]bool{"build-cache": true}}).View()
 			entry := view.Plan.Entries[0]
+			patchOnly := refusal == "reads a secret" || refusal == "shared storage"
+			if patchOnly {
+				if string(entry.HoldPatchOnly) != refusal {
+					t.Errorf("restricted mode missing: %+v", entry)
+				}
+				refusal = ""
+			}
 			if entry.HoldArmed != (refusal == "") || entry.HoldEligible != (refusal == "") || string(entry.HoldRefusal) != refusal || len(entry.UnarmedReason()) > 40 {
 				// Write the oracle input even if admission is wrong, so native
 				// assertions independently decide whether the Pod was wrapped.

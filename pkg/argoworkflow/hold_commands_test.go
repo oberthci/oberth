@@ -28,7 +28,7 @@ func TestAssistCommandEligibilityDependsOnDeclaredInputs(t *testing.T) {
 					leaf.Container = nil
 				}
 				entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-				if entry.HoldEligible == secret || secret && entry.UnarmedReason() != "not armed: reads a secret" {
+				if !entry.HoldEligible || secret != (entry.HoldPatchOnly == "reads a secret") {
 					t.Fatalf("command=%q kind=%s secret=%v: %+v", command, kind, secret, entry)
 				}
 			}

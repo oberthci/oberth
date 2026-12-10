@@ -179,7 +179,7 @@ func secretTemplateEnvironment(template *wf.Template) []core.EnvVar {
 	return template.ContainerSet.Containers[0].Env
 }
 
-func TestGrantedStoreTokenPreventsAssistedHold(t *testing.T) {
+func TestGrantedStoreTokenArmsPatchOnlyHold(t *testing.T) {
 	t.Parallel()
 	prepared, err := prepareSecretWorkflow(t, "forge/org/repo", true)
 	if err != nil {
@@ -187,12 +187,12 @@ func TestGrantedStoreTokenPreventsAssistedHold(t *testing.T) {
 	}
 	view := prepared.View()
 	target := view.Workflow.Spec.Templates[1]
-	if target.RetryStrategy != nil || len(target.InitContainers) != 1 || target.InitContainers[0].Name != "oberth-secret-install" || target.PodSpecPatch != "" {
-		t.Fatal("granted step acquired a hold wrapper")
+	if target.RetryStrategy != nil || len(target.InitContainers) != 2 || target.InitContainers[0].Name != "oberth-secret-install" || target.PodSpecPatch != "" {
+		t.Fatal("granted step lost restricted hold or normal secret delivery")
 	}
 	for _, entry := range view.Plan.Entries {
-		if entry.Template == "private" && (!entry.CredentialIntent || entry.HoldEligible || entry.HoldArmed) {
-			t.Fatal("granted step acquired a hold wrapper")
+		if entry.Template == "private" && (!entry.CredentialIntent || !entry.HoldEligible || !entry.HoldArmed || entry.HoldPatchOnly != "reads a secret") {
+			t.Fatal("granted step lost restricted hold or normal secret delivery")
 		}
 	}
 }

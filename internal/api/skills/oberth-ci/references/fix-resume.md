@@ -39,6 +39,8 @@ Rerun it and dependants in fresh Pods with the combined patch; unrelated passes 
 Cleanup waits up to 5s.
 If paused, repeat from_step, pod_uid and hold_generation; no retry starts on its own.
 Live holds refuse commit. Do not abandon before resuming.
+Patch-only holds refuse exec. Submit a reviewed unified diff in run_resume.patch; omit for a
+plain rerun. Only /work/src text edits apply; normal mounts remain.
 Abandon only when the fix needs a change outside the container; release with run_hold_abandon:
 `run_hold_abandon {"id":"11111111","step":"test","category":"outside-container"}`.
 Release never reruns.

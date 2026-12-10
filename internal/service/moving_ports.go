@@ -52,6 +52,7 @@ type HoldStore interface {
 
 type HoldResumption struct {
 	FromStep       string
+	Patch          string
 	BeforeResume   func(context.Context) (string, error)
 	BeforeDispatch func(context.Context) error
 }

@@ -38,12 +38,12 @@ func checkNestedFailureDepends(t *testing.T, invocation, wrapper, expression str
 	if !found {
 		t.Fatal("nested consumer missing from sealed plan", view.Plan)
 	}
-	armed := 1 // The handler has no shared storage.
+	armed := 2 // Handler and patch-only secret producer.
 	if safe {
 		armed++
 	}
 	if invocation == "templateRef" {
-		armed = 0 // External templates are eligible but are not rewritten.
+		armed = 1 // The local secret producer is patch-only; external templates are not rewritten.
 	}
 	checkArmingFloor(t, view.Plan, armed, 3)
 	checkArmedWrappers(t, view)

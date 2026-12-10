@@ -533,6 +533,11 @@
         "Position": 0
       },
       {
+        "Name": "patch",
+        "Sensitive": true,
+        "Position": 0
+      },
+      {
         "Name": "note",
         "Sensitive": false,
         "Position": 0

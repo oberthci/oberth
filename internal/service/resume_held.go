@@ -53,7 +53,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	}
 	attempt := heldResumeAttempt{service: s, actor: a.Identity, intent: heldResumeIntent(r, h, q.Note)}
 	attempt.intent.FromStep = q.FromStep
-	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch})
+	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{Patch: q.Patch, FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch})
 	out.Cycle = attempt.sequence
 	return out, attempt.result(ctx, holdLease{run: r, hold: h}, err)
 }

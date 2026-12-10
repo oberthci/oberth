@@ -1,6 +1,7 @@
 package argoworkflow
 
 import (
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,7 +15,7 @@ import (
 func TestHoldSourceWithoutMirror(t *testing.T) {
 	for _, tc := range []struct{ shape, refusal string }{
 		{"SYS_ADMIN", ""}, {"workspace emptyDir", ""}, {"node_modules emptyDir", ""},
-		{"workspace PVC", "shared storage"}, {"per-run claim", ""},
+		{"workspace PVC", "source overlaps a volume"}, {"per-run claim", ""},
 	} {
 		shape := tc.shape
 		t.Run(shape, func(t *testing.T) {
@@ -53,9 +54,17 @@ func TestHoldSourceWithMirror(t *testing.T) {
 				w := sourceMirrorWorkflow(init, storage)
 				entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
 				unsafe := storage != "claim template"
-				if entry.HoldEligible == unsafe || unsafe && entry.HoldRefusal != "shared storage" {
-					t.Fatal("source-only eligibility changed with a mirror", entry)
+				reason := ""
+				if unsafe {
+					reason = "shared storage"
 				}
+				if storage == "PVC at /work" {
+					reason = "source overlaps a volume"
+				}
+				if storage == "volume device" {
+					reason = "uses a volume device"
+				}
+				checkInspectionMode(t, entry, reason)
 			})
 		}
 	}
@@ -86,7 +95,7 @@ func TestHoldSharedStorageReason(t *testing.T) {
 			w := privateMirrorWorkflow(false, false, "writable PVC")
 			w.Spec.Templates[0].Inputs.Artifacts[1].Name = name
 			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-			if entry.HoldEligible || entry.HoldRefusal != "shared storage" || entry.UnarmedReason() != "not armed: shared storage" {
+			if !entry.HoldEligible || entry.HoldPatchOnly != "shared storage" || entry.HoldRefusal != "" {
 				t.Fatal("template-wide refusal depends on input name", entry)
 			}
 		})
@@ -100,10 +109,12 @@ func TestHoldPrivateArtifactMirrors(t *testing.T) {
 				t.Run(storage+"/sourceOnly="+strconv.FormatBool(sourceOnly)+"/init="+strconv.FormatBool(init), func(t *testing.T) {
 					w := privateMirrorWorkflow(sourceOnly, init, storage)
 					entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
-					unsafe := storage == "writable PVC" || storage == "sidecar writer"
-					if entry.HoldEligible == unsafe || unsafe && entry.HoldRefusal != "shared storage" {
-						t.Fatal("mirror isolation decision", entry)
+					reason := ""
+					if storage == "writable PVC" || storage == "sidecar writer" {
+						reason = "shared storage"
 					}
+					checkInspectionMode(t, entry, reason)
+
 				})
 			}
 		}
@@ -142,4 +153,11 @@ func privateMirrorWorkflow(sourceOnly, init bool, storage string) *wf.Workflow {
 		leaf.Sidecars = []wf.UserContainer{mirror}
 	}
 	return w
+}
+
+func checkInspectionMode(t *testing.T, entry admissioncontract.PlanEntry, reason string) {
+	t.Helper()
+	if string(inspectionRefusal(entry)) != reason || entry.HoldEligible != (reason == "" || reason == "shared storage") {
+		t.Fatal("wrong inspection mode", entry)
+	}
 }

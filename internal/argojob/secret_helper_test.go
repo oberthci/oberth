@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -120,13 +121,21 @@ func checkHelperShape(t *testing.T, leaf wf.Template) {
 		t.Fatal("helper gained ambient identity")
 	}
 	for _, c := range secretLeafContainers(leaf) {
-		mount := c.VolumeMounts[len(c.VolumeMounts)-1]
-		if mount.Name != "oberth-secret-bin" || mount.MountPath != "/run/oberth/bin" || !mount.ReadOnly {
+		i := slices.IndexFunc(c.VolumeMounts, func(m core.VolumeMount) bool { return m.Name == "oberth-secret-bin" })
+		if i < 0 {
+			t.Fatal("secret helper mount missing")
+		}
+		mount := c.VolumeMounts[i]
+		if mount.MountPath != "/run/oberth/bin" || !mount.ReadOnly {
 			t.Fatal("step cannot read the installed program")
 		}
 	}
-	volume := leaf.Volumes[len(leaf.Volumes)-1]
-	if volume.Name != "oberth-secret-bin" || volume.EmptyDir == nil || volume.EmptyDir.Medium != "" {
+	i := slices.IndexFunc(leaf.Volumes, func(v core.Volume) bool { return v.Name == "oberth-secret-bin" })
+	if i < 0 {
+		t.Fatal("secret helper volume missing")
+	}
+	volume := leaf.Volumes[i]
+	if volume.EmptyDir == nil || volume.EmptyDir.Medium != "" {
 		t.Fatal("program volume is not a private disk directory")
 	}
 }

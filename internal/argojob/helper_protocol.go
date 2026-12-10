@@ -9,23 +9,25 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 )
 
 const holdBinary = "/oberth-hold/bin/oberth-hold"
 const holdState = "/oberth-hold/state"
-const maxHoldFrame = 1 << 20
+const maxHoldFrame = assistpatch.MaxWire
 const holdProtocol = 3
 
 type holdRequest struct {
-	Version        int      `json:"v"`
-	Op             string   `json:"op"`
-	UID            string   `json:"uid"`
-	TimeoutMS      int64    `json:"timeout_ms,omitempty"`
-	Argv           []string `json:"argv,omitempty"`
-	Generation     int64    `json:"generation"`
-	OperationID    string   `json:"operation_id"`
-	ManifestDigest string   `json:"manifest_digest,omitempty"`
+	Version        int                  `json:"v"`
+	Op             string               `json:"op"`
+	UID            string               `json:"uid"`
+	TimeoutMS      int64                `json:"timeout_ms,omitempty"`
+	Argv           []string             `json:"argv,omitempty"`
+	Generation     int64                `json:"generation"`
+	OperationID    string               `json:"operation_id"`
+	Submission     *assistpatch.Capture `json:"submission,omitempty"`
+	ManifestDigest string               `json:"manifest_digest,omitempty"`
 }
 type holdFrame struct {
 	Generation        int64              `json:"generation"`

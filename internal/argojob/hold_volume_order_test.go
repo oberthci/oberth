@@ -45,12 +45,9 @@ func checkHoldVolumeScenario(t *testing.T, shape, scenario string) {
 	setHoldVolumeMode(w, scenario)
 	safe := map[string]bool{"ancestor": true, "readonly producer": true, "readonly claim": true}[scenario]
 	view := prepareDeadlineHold(t, w).View()
-	armed, total := 0, 2
-	if safe {
-		armed = 1
-	}
-	if scenario == "workflow exit" {
-		total = 3
+	armed, total := map[bool]int{true: 2, false: 1}[safe], 2
+	if counts, ok := map[string][2]int{"workflow exit": {2, 3}, "parent retry": {0, 2}}[scenario]; ok {
+		armed, total = counts[0], counts[1]
 	}
 	checkArmingFloor(t, view.Plan, armed, total)
 	for _, entry := range view.Plan.Entries {
@@ -153,9 +150,9 @@ func TestHoldSharedVolumeDependsAdmission(t *testing.T) {
 			group.DAG.Tasks = append(group.DAG.Tasks, wf.DAGTask{Name: "other", Template: "other"})
 			w.Spec.Templates = append(w.Spec.Templates, other)
 			view := prepareDeadlineHold(t, w).View()
-			armed := 1
+			armed := 2
 			if tc.safe {
-				armed = 2
+				armed = 3
 			} else {
 				// Failed tasks can be retried on the kept claim after the
 				// secret writer has run; completion alone is not a proof.
@@ -175,7 +172,7 @@ func TestHoldRepeatedVolumeTemplateRefusedAsOneUnit(t *testing.T) {
 	view := prepareDeadlineHold(t, w).View()
 	// One call precedes the writer and another can overlap it. They share a
 	// template and wrapper, so both calls retain the conservative decision.
-	checkArmingFloor(t, view.Plan, 0, 3)
+	checkArmingFloor(t, view.Plan, 1, 3)
 	checkTaintAdmission(t, view, "consumer", "input from a secret step")
 	checkArmedWrappers(t, view)
 }
@@ -263,9 +260,9 @@ func checkHoldVolumeRelay(t *testing.T, ancestor bool, named string) {
 	}
 	w.Spec.Templates = append(w.Spec.Templates, relay)
 	view := prepareDeadlineHold(t, w).View()
-	armed := 0
+	armed := 1
 	if ancestor && named == "none" {
-		armed = 1
+		armed = 2
 	}
 	checkArmingFloor(t, view.Plan, armed, 3)
 	checkArmedWrappers(t, view)

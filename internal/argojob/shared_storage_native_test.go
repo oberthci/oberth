@@ -92,8 +92,8 @@ func writeSharedStorageCases(t *testing.T, directory, actor string, storages []s
 					w.Spec.Templates[0].Inputs = wf.Inputs{}
 				}
 				refusal := ""
-				if actor != "ordinary init" && (storage == "writable" || storage == "device" || storage == "per-run device") {
-					refusal = "shared storage"
+				if actor != "ordinary init" && (storage == "device" || storage == "per-run device") {
+					refusal = "uses a volume device"
 				}
 				writeSharedStorageCase(t, filepath.Join(directory, kind+"-"+inputs+"-"+storage+".json"), w, refusal)
 			}

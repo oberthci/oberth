@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/assistpatch"
@@ -29,6 +30,7 @@ type holdNativeProbe struct {
 	found              bool
 	findErr, nativeErr error
 	effects            int
+	resumePatch        string
 }
 
 func newHoldProbe(t *testing.T) *holdNativeProbe {
@@ -129,6 +131,7 @@ func TestHoldNativeAdapterRefusesMissingBinding(t *testing.T) {
 func (p *holdNativeProbe) HoldResume(_ context.Context, q argojob.HoldResumeRequest) error {
 	p.resumeRequest = q
 	p.check(q.Binding, q.Hold)
+	p.resumePatch = q.Patch
 	p.effects++
 	return p.nativeErr
 }
@@ -141,4 +144,23 @@ func (p *holdNativeProbe) RunPatch(_ context.Context, b nativebinding.RunBinding
 func (p *holdNativeProbe) PickupHold(_ context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
 	p.check(b, h)
 	return nil
+}
+
+func TestPatchOnlyNativeAdapter(t *testing.T) {
+	p := newHoldProbe(t)
+	patch := "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-fail\n+pass\n"
+	if err := (heldRuns{p}).Resume(t.Context(), p.run, p.hold, service.HoldResumption{Patch: patch}); err != nil {
+		t.Fatal(err)
+	}
+	if p.resumePatch != patch {
+		t.Fatal("adapter lost submitted patch")
+	}
+}
+
+func TestPatchOnlyCheckNotices(t *testing.T) {
+	v := admissioncontract.PreparedView{Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Name: "cache", HoldArmed: true, HoldPatchOnly: "shared storage"}, {Name: "lint", HoldArmed: true, HoldPatchOnly: "reads a secret"}, {Name: "ordinary"}, {Name: "unarmed", HoldPatchOnly: "shared storage"}}}}
+	checks := inspectionChecks(v)
+	if len(checks) != 3 || checks[0].Name != "native identity" || checks[1].State != "armed: patch-only (shared storage)" || checks[2].State != "armed: patch-only (reads a secret)" {
+		t.Fatal(checks)
+	}
 }

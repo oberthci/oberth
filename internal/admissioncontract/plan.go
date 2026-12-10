@@ -43,6 +43,7 @@ type PlanEntry struct {
 	SecretRoute      bool        `json:"secret_route,omitempty"`
 	OutputParameters bool        `json:"output_parameters,omitempty"`
 	ResultConsumed   bool        `json:"result_consumed,omitempty"`
+	HoldPatchOnly    HoldRefusal `json:"hold_patch_only,omitempty"`
 	HoldArmed        bool        `json:"hold_armed,omitempty"`
 	HoldEligible     bool        `json:"hold_eligible,omitempty"`
 	HoldRefusal      HoldRefusal `json:"hold_refusal,omitempty"`
@@ -68,4 +69,12 @@ func (e PlanEntry) UnarmedReason() string {
 		return "not armed: ineligible template"
 	}
 	return reason
+}
+
+// PatchOnlyNotice describes the restricted access recorded in the sealed plan.
+func (e PlanEntry) PatchOnlyNotice() string {
+	if e.HoldPatchOnly == "" {
+		return ""
+	}
+	return "armed: patch-only (" + string(e.HoldPatchOnly) + ")"
 }

@@ -42,7 +42,7 @@ func inPodRemainingEntry(e admissioncontract.PlanEntry, held model.LiveHold) err
 	if e.Dynamic {
 		return resumeRefusal(ReasonResumeUnsafe, "eligibility unresolved")
 	}
-	if e.SecretRoute {
+	if e.SecretRoute && (e.Path != held.Step || e.HoldPatchOnly == "") {
 		return inPodSecretRefusal()
 	}
 	if e.Path == held.Step && e.ResultConsumed {

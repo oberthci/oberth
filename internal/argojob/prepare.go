@@ -205,6 +205,9 @@ func planTemplate(plan admissioncontract.Plan, key string) (admissioncontract.Pl
 				found.HoldRefusal = entry.HoldRefusal
 			}
 			found.Template = key
+			if entry.HoldPatchOnly != "" {
+				found.HoldPatchOnly = entry.HoldPatchOnly
+			}
 		}
 	}
 	if !known {

@@ -70,7 +70,10 @@ func TestHoldArtifactUnsafeLayouts(t *testing.T) {
 			entry := holdPlanFor(t, w, requestFor(t, w), Policy{}).Entries[0]
 			want := "not armed: input data: " + tc.reason
 			if tc.name == "mirror" {
-				want = "not armed: shared storage"
+				if !entry.HoldEligible || entry.HoldPatchOnly != "shared storage" || entry.HoldRefusal != "" {
+					t.Fatal(entry)
+				}
+				return
 			}
 			if entry.HoldEligible || entry.UnarmedReason() != want {
 				t.Fatal(entry)

@@ -29,6 +29,10 @@ func armHold(t *wf.Template, w *wf.Workflow, p nativebinding.Preparation, entry 
 	if t.RetryStrategy == nil && w.Spec.RetryStrategy != nil {
 		t.RetryStrategy = w.Spec.RetryStrategy.DeepCopy()
 	}
+	if entry.HoldPatchOnly != "" {
+		main := holdMain(t)
+		main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_PATCH_ONLY", Value: "1"})
+	}
 	return wrapHold(t, p)
 }
 func wrapHold(t *wf.Template, p nativebinding.Preparation) error {

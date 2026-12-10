@@ -18,7 +18,7 @@ func TestHoldArmingFloor(t *testing.T) {
 	}{
 		{"go-tools-init-mirror", 5, 5},
 		{"artifact-chains", 4, 4},
-		{"secret-producers", 5, 2},
+		{"secret-producers", 5, 3},
 	} {
 		t.Run(tc.fixture, func(t *testing.T) {
 			document, err := os.ReadFile("testdata/hold-arming/" + tc.fixture + ".yaml")
@@ -100,7 +100,7 @@ func checkSecretProducerArming(t *testing.T, plan admissioncontract.Plan) {
 	t.Helper()
 	for _, entry := range plan.Entries {
 		secret := entry.Name == "policy" || entry.Name == "archive" || entry.Name == "verify"
-		if secret == entry.HoldArmed || secret != entry.SecretRoute {
+		if (secret && entry.Name != "policy") == entry.HoldArmed || secret != entry.SecretRoute {
 			t.Fatal("secret lineage or independent safe branch armed incorrectly", entry)
 		}
 		if secret && entry.Name != "policy" && entry.HoldRefusal != "input from a secret step" {

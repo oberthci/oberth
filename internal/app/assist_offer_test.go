@@ -44,7 +44,11 @@ func TestDefaultAssistOfferAdmitsOrdinaryRunWhenUnavailable(t *testing.T) {
 					t.Fatal("default offer refused or repeated the ordinary push", out, err)
 				}
 			}
-			requireOrdinaryOfferRun(t, f)
+			if missing == "secret" {
+				requirePatchOnlyOfferRun(t, f)
+			} else {
+				requireOrdinaryOfferRun(t, f)
+			}
 		})
 	}
 }
@@ -174,5 +178,20 @@ func TestDefaultAssistOfferStartRunRecordsFallback(t *testing.T) {
 				t.Fatal("rerun lost its resolved fallback", run.Origin, err)
 			}
 		})
+	}
+}
+
+func requirePatchOnlyOfferRun(t *testing.T, f *fixture) {
+	t.Helper()
+	r, err := f.runs.Run(t.Context(), "r1")
+	if err != nil || !r.Origin.AssistRequested || r.Origin.HasAssistance() {
+		t.Fatal(r.Origin, err)
+	}
+	if len(r.Admission.Plan.Entries) != 1 {
+		t.Fatal(r.Admission.Plan)
+	}
+	e := r.Admission.Plan.Entries[0]
+	if !e.HoldArmed || e.HoldPatchOnly != "reads a secret" {
+		t.Fatal(e)
 	}
 }
