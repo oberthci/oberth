@@ -86,7 +86,8 @@ func diffEdits(a, b patchLines) []lineEdit {
 		endA--
 		endB--
 	}
-	edits, ok := lineEdits(splitPatchLines(a.span(start, endA)), splitPatchLines(b.span(start, endB)))
+	// Export counts added/deleted lines; containment also permits substitutions.
+	edits, ok := compareLines(splitPatchLines(a.span(start, endA)), splitPatchLines(b.span(start, endB)), false)
 	if !ok {
 		// High-churn files retain a bounded replacement of only the unmatched span.
 		return []lineEdit{{start, endA, start, endB}}
@@ -97,7 +98,22 @@ func diffEdits(a, b patchLines) []lineEdit {
 		edits[i].afterStart += start
 		edits[i].afterEnd += start
 	}
-	return edits
+	return joinLineEdits(edits)
+}
+
+func joinLineEdits(edits []lineEdit) []lineEdit {
+	joined := edits[:0]
+	for _, h := range edits {
+		if len(joined) > 0 {
+			last := &joined[len(joined)-1]
+			if last.beforeEnd == h.beforeStart && last.afterEnd == h.afterStart {
+				last.beforeEnd, last.afterEnd = h.beforeEnd, h.afterEnd
+				continue
+			}
+		}
+		joined = append(joined, h)
+	}
+	return joined
 }
 
 func mode(f File) string {

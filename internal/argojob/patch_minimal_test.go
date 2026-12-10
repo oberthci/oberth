@@ -26,6 +26,22 @@ func TestRunPatchOneLineReadmeIsMinimalAndAppliesAtC(t *testing.T) {
 	}
 	before := []byte(readme.String())
 	after := bytes.Replace(before, []byte("line 095: keep"), []byte("line 095: fix"), 1)
+	f := prepareReadmeFix(t, before, after)
+	patch := heldReadmePatch(t, before, f.capture)
+	stats := applyReadmeFix(t, f, patch)
+	if len(patch) >= 1024 || stats != "1\t1\tREADME.md\n" || strings.Count(patch, "\n@@ ") != 1 {
+		t.Fatalf("one-line held edit rewrites the README: %d bytes; numstat %s", len(patch), stats)
+	}
+}
+
+type readmeFixFixture struct {
+	root, base, fix string
+	tree            []byte
+	capture         assistpatch.Capture
+}
+
+func prepareReadmeFix(t *testing.T, before, after []byte) readmeFixFixture {
+	t.Helper()
 	root := t.TempDir()
 	path := filepath.Join(root, "README.md")
 	compositionOK(t, os.WriteFile(path, before, 0644))
@@ -44,20 +60,22 @@ func TestRunPatchOneLineReadmeIsMinimalAndAppliesAtC(t *testing.T) {
 	}
 	patchGit(t, root, nil, "add", "README.md")
 	patchGit(t, root, nil, "commit", "-qm", "fix")
+	fix := strings.TrimSpace(string(patchGit(t, root, nil, "rev-parse", "HEAD")))
 	fixTree := patchGit(t, root, nil, "rev-parse", "HEAD^{tree}")
 	patchGit(t, root, nil, "reset", "--hard", base)
+	return readmeFixFixture{root: root, base: base, fix: fix, tree: fixTree, capture: capture}
+}
 
-	patch := heldReadmePatch(t, before, capture)
-	stats := patchGit(t, root, []byte(patch), "apply", "--numstat", "-")
+func applyReadmeFix(t *testing.T, f readmeFixFixture, patch string) string {
+	t.Helper()
+	stats := patchGit(t, f.root, []byte(patch), "apply", "--numstat", "-")
 	t.Logf("README patch: %d bytes; git apply --numstat: %s", len(patch), strings.TrimSpace(string(stats)))
-	patchGit(t, root, []byte(patch), "apply", "--check", "-")
-	patchGit(t, root, []byte(patch), "apply", "--index", "-")
-	if got := patchGit(t, root, nil, "write-tree"); !bytes.Equal(got, fixTree) {
+	patchGit(t, f.root, []byte(patch), "apply", "--check", "--index", "-")
+	patchGit(t, f.root, []byte(patch), "apply", "--index", "-")
+	if got := patchGit(t, f.root, nil, "write-tree"); !bytes.Equal(got, f.tree) {
 		t.Fatal("patch applied to C differs from the fix commit")
 	}
-	if len(patch) >= 1024 || string(stats) != "1\t1\tREADME.md\n" || strings.Count(patch, "\n@@ ") != 1 {
-		t.Fatalf("one-line held edit rewrites the README: %d bytes; numstat %s", len(patch), stats)
-	}
+	return string(stats)
 }
 
 func heldReadmePatch(t *testing.T, before []byte, capture assistpatch.Capture) string {

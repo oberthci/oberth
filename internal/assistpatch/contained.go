@@ -110,11 +110,20 @@ func (h lineEdit) shift() int {
 type lineComparison struct {
 	before, after patchLines
 	work          int
+	substitutions bool
 }
 
 // Track the furthest reachable line per diagonal, with bounded edits and work.
 func lineEdits(before, after patchLines) ([]lineEdit, bool) {
-	c := lineComparison{before: before, after: after, work: maxContainmentWork}
+	return compareLines(before, after, true)
+}
+
+func compareLines(before, after patchLines, substitutions bool) ([]lineEdit, bool) {
+	c := lineComparison{before: before, after: after, work: maxContainmentWork, substitutions: substitutions}
+	return c.edits()
+}
+
+func (c lineComparison) edits() ([]lineEdit, bool) {
 	v := emptyDiagonals()
 	trace := make([][]int, 0, maxContainmentEdits+1)
 	for d := 0; d <= maxContainmentEdits; d++ {
@@ -134,7 +143,7 @@ func lineEdits(before, after patchLines) ([]lineEdit, bool) {
 				return nil, false
 			}
 			next[maxContainmentEdits+1+k] = x
-			if x == before.count() && y == after.count() {
+			if x == c.before.count() && y == c.after.count() {
 				return c.traceEdits(trace, x, y), true
 			}
 		}
@@ -154,7 +163,10 @@ func emptyDiagonals() []int {
 func (c lineComparison) pick(v []int, k int) (lineEdit, bool) {
 	r, d, i := v[maxContainmentEdits+1+k], v[maxContainmentEdits+k], v[maxContainmentEdits+k+2]
 	// On ties keep earlier edits closest to their original source positions.
-	choices := [3]lineEdit{{r, r + 1, r - k, r - k + 1}, {d, d + 1, d - k + 1, d - k + 1}, {i, i, i - k - 1, i - k}}
+	choices := []lineEdit{{r, r + 1, r - k, r - k + 1}, {d, d + 1, d - k + 1, d - k + 1}, {i, i, i - k - 1, i - k}}
+	if !c.substitutions {
+		choices = choices[1:]
+	}
 	best := lineEdit{beforeEnd: -1}
 	for _, h := range choices {
 		if h.beforeStart < 0 || h.afterStart < 0 || h.beforeEnd > c.before.count() || h.afterEnd > c.after.count() {
