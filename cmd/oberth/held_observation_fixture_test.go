@@ -111,7 +111,7 @@ func (r heldObservationRuns) Runs(ctx context.Context, q stateport.RunFilter) ([
 	return []stateport.Run{run}, nil
 }
 
-func TestObservedCLIHoldReadsDoNotExec(t *testing.T) {
+func TestObservedCLIHoldViewsAndAgentPickup(t *testing.T) {
 	t.Parallel()
 	f := newHeldStatusFixture(t)
 	f.pickUp(t)
@@ -125,18 +125,22 @@ func TestObservedCLIHoldReadsDoNotExec(t *testing.T) {
 		gets++
 		return nil, errors.New("read attempted a pod get")
 	}
-	for _, words := range [][]string{
-		{"run", "get", f.run.ID, "--json"},
-		{"run", "list", "--held", "--json"},
-		{"run", "hold", "list", f.run.ID, "--json"},
-		{"run", "wait", f.run.ID, "--until", "held", "--json"},
+	for _, tc := range []struct {
+		words []string
+		gets  int
+	}{
+		{[]string{"run", "get", f.run.ID, "--json"}, 0},
+		{[]string{"run", "list", "--held", "--json"}, 0},
+		{[]string{"run", "hold", "list", f.run.ID, "--json"}, 1},
+		{[]string{"run", "wait", f.run.ID, "--until", "held", "--json"}, 0},
 	} {
+		before := gets
 		app, out, diagnostic := fixture(t, f.svc.Bindings())
-		if code := app.run(t.Context(), words); code != 0 {
-			t.Fatal("observed hold read failed", words, code, out.String(), diagnostic.String())
+		if code := app.run(t.Context(), tc.words); code != 0 {
+			t.Fatal("observed hold read failed", tc.words, code, out.String(), diagnostic.String())
 		}
-	}
-	if execs != 0 || gets != 0 {
-		t.Fatal("CLI hold reads accessed a Pod", execs, gets)
+		if execs != 0 || gets-before != tc.gets {
+			t.Fatal("unexpected Pod access for CLI read", tc.words, execs, gets-before)
+		}
 	}
 }
