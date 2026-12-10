@@ -28,8 +28,8 @@ func checkHoldScanRetries(t *testing.T, failures int) {
 	t.Helper()
 	calls := 0
 	r := holdRuntime{now: (clock.RealClock{}).Now, env: func(string) string { return "" }, quiesce: func(ctx context.Context) error {
-		calls++
 		return sweepHoldProcesses(ctx, func(context.Context) (string, error) {
+			calls++
 			if calls <= failures {
 				return "", syscall.EACCES
 			}
@@ -68,15 +68,16 @@ func checkRetryableScanFrame(t *testing.T, frame holdFrame) {
 func TestHoldScanRetryHonorsBudget(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		calls := 0
-		o := &holdOwner{runtime: holdRuntime{quiesce: func(ctx context.Context) error {
+		started := (clock.RealClock{}).Now()
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		err := sweepHoldProcesses(ctx, func(ctx context.Context) (string, error) {
 			calls++
 			<-ctx.Done()
-			return holdProcessFailure("hold scan unavailable; retry resume", "permission denied")
-		}}}
-		started := (clock.RealClock{}).Now()
-		err := o.quiesce(t.Context())
+			return "", syscall.EACCES
+		})
 		if calls != 1 || (clock.RealClock{}).Now().Sub(started) != 2*time.Second || publicerr.Classify(err).Detail != "permission denied" {
-			t.Fatal("scan retry exceeded budget or lost last error", calls, (clock.RealClock{}).Now().Sub(started), err)
+			t.Fatal("scan retry exceeded budget or lost last error", calls, err)
 		}
 	})
 }
@@ -85,12 +86,11 @@ func TestHoldScanRetryCanceled(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		calls := 0
-		o := &holdOwner{runtime: holdRuntime{quiesce: func(context.Context) error {
+		err := sweepHoldProcesses(ctx, func(context.Context) (string, error) {
 			calls++
 			cancel()
-			return holdProcessFailure("hold scan unavailable; retry resume", "permission denied")
-		}}}
-		err := o.quiesce(ctx)
+			return "", syscall.EACCES
+		})
 		if calls != 1 || publicerr.Classify(err).Detail != "permission denied" {
 			t.Fatal("canceled cleanup retried or lost cause", calls, err)
 		}
@@ -112,12 +112,14 @@ func TestCaptureRetriesScanFailure(t *testing.T) {
 	}
 	synctest.Test(t, func(t *testing.T) {
 		calls := 0
-		r := holdRuntime{sourceRoot: root, now: (clock.RealClock{}).Now, env: func(string) string { return "" }, quiesce: func(context.Context) error {
-			calls++
-			if calls < 3 {
-				return holdProcessFailure("hold scan unavailable; retry resume", "permission denied")
-			}
-			return nil
+		r := holdRuntime{sourceRoot: root, now: (clock.RealClock{}).Now, env: func(string) string { return "" }, quiesce: func(ctx context.Context) error {
+			return sweepHoldProcesses(ctx, func(context.Context) (string, error) {
+				calls++
+				if calls < 3 {
+					return "", syscall.EACCES
+				}
+				return "", nil
+			})
 		}}
 		o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute}, 7)
 		defer o.close()
@@ -146,14 +148,72 @@ func TestHoldScanRefusalReasonRetryable(t *testing.T) {
 	}
 }
 
-func TestHoldScanRetryDoesNotRetrySurvivors(t *testing.T) {
-	calls := 0
-	o := &holdOwner{runtime: holdRuntime{quiesce: func(context.Context) error {
-		calls++
-		return holdProcessFailure("hold processes remain", "pid=42 state=D signal=sent")
-	}}}
-	err := o.quiesce(t.Context())
-	if calls != 1 || publicerr.Classify(err).Reason() != "hold processes remain" {
-		t.Fatal("survivor refusal changed", calls, err)
+func TestHoldScanRetryPreservesExpiredObservation(t *testing.T) {
+	for _, observation := range []string{"", "pid=42 state=S signal=sent"} {
+		t.Run(observation, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			calls := 0
+			o := &holdOwner{runtime: holdRuntime{quiesce: func(context.Context) error {
+				return sweepHoldProcesses(ctx, func(context.Context) (string, error) {
+					calls++
+					cancel()
+					return observation, nil
+				})
+			}}}
+			err := o.quiesce(t.Context())
+			if calls != 1 || !strings.Contains(publicerr.Classify(err).Detail, "Last observation: "+observation) {
+				t.Fatal("expired scan lost its observation or retried", calls, err)
+			}
+		})
 	}
+}
+
+func TestHoldScanRetryKeepsPublicCause(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		err := sweepHoldProcesses(t.Context(), func(context.Context) (string, error) {
+			calls++
+			return "", holdProcessFailure("hold scan unavailable; retry resume", "Open container procfs: permission denied")
+		})
+		failure := publicerr.Classify(err)
+		if calls != 3 || failure.Detail != "Open container procfs: permission denied" {
+			t.Fatal("procfs open retry lost its public cause", calls, err)
+		}
+	})
+}
+
+// Expire after the retry wait, immediately before the next scan can begin.
+type holdScanDeadlineNextSweep struct {
+	context.Context
+	cancel context.CancelFunc
+	waited bool
+}
+
+func (c *holdScanDeadlineNextSweep) Done() <-chan struct{} {
+	c.waited = true
+	return c.Context.Done()
+}
+
+func (c *holdScanDeadlineNextSweep) Err() error {
+	if c.waited {
+		c.cancel()
+	}
+	return c.Context.Err()
+}
+
+func TestHoldScanRetryKeepsErrorAtDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		deadline := &holdScanDeadlineNextSweep{Context: ctx, cancel: cancel}
+		calls := 0
+		err := sweepHoldProcesses(deadline, func(context.Context) (string, error) {
+			calls++
+			return "", syscall.EACCES
+		})
+		if calls != 1 || publicerr.Classify(err).Detail != syscall.EACCES.Error() {
+			t.Fatal("budget expiry lost the failed scan's cause", calls, err)
+		}
+	})
 }

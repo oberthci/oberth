@@ -10,21 +10,10 @@ import (
 )
 
 func (o *holdOwner) quiesce(ctx context.Context) error {
-	if o.runtime.quiesce == nil {
-		return nil // In-process test runtimes do not own a container PID namespace.
+	if o.runtime.quiesce != nil {
+		return o.runtime.quiesce(ctx)
 	}
-	// Retry inspection, never dispatch. All attempts share the cleanup budget.
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	for attempt := 1; ; attempt++ {
-		err := o.runtime.quiesce(ctx)
-		if err == nil || publicerr.Classify(err).Reason() != "hold scan unavailable; retry resume" || attempt == 3 || ctx.Err() != nil {
-			return err
-		}
-		if !waitHoldRecovery(ctx, 500*time.Millisecond) {
-			return err
-		}
-	}
+	return nil // In-process test runtimes do not own a container PID namespace.
 }
 
 func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {

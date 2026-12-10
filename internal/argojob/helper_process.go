@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -35,13 +36,22 @@ func holdProcessReply(frame holdFrame) error {
 }
 
 func sweepHoldProcesses(ctx context.Context, scan func(context.Context) (string, error)) error {
-	remaining := ""
+	remaining, failures := "", 0
+	var failure *publicerr.Error
 	for ctx.Err() == nil {
 		observation, err := scan(ctx)
 		remaining = observation
 		if err != nil {
-			return holdProcessFailure("hold scan unavailable; retry resume", err.Error())
+			if !errors.As(err, &failure) {
+				failure = holdProcessFailure("hold scan unavailable; retry resume", err.Error())
+			}
+			failures++
+			if failures == 3 || !waitHoldRecovery(ctx, 500*time.Millisecond) {
+				return failure
+			}
+			continue
 		}
+		failure = nil
 		// Even an empty result cannot grant dispatch after its scan budget ended.
 		if ctx.Err() != nil {
 			return holdProcessFailure("hold scan unavailable; retry resume", "Cleanup ended before a complete empty sweep. Last observation: "+remaining)
@@ -55,6 +65,9 @@ func sweepHoldProcesses(ctx context.Context, scan func(context.Context) (string,
 			timer.Stop()
 		case <-timer.C:
 		}
+	}
+	if failure != nil {
+		return failure
 	}
 	return holdProcessFailure("hold processes remain", remaining)
 }

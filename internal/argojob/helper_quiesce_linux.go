@@ -20,12 +20,20 @@ import (
 func quiesceHoldProcesses(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	proc, err := holdProcessTable()
-	if err != nil {
-		return err
-	}
-	defer proc.Close()
+	var proc *os.File
+	defer func() {
+		if proc != nil {
+			_ = proc.Close()
+		}
+	}()
 	return sweepHoldProcesses(ctx, func(ctx context.Context) (string, error) {
+		if proc == nil {
+			var err error
+			proc, err = holdProcessTable()
+			if err != nil {
+				return "", err
+			}
+		}
 		return killHoldProcesses(ctx, proc)
 	})
 }

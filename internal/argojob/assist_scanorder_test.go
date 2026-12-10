@@ -17,8 +17,8 @@ import (
 func TestAssistParallelConflictPrecedesProcessScan(t *testing.T) {
 	for _, tc := range []scanOrderCase{
 		{name: "conflicting edit", conflict: true, scanFails: true, want: "patch conflicts with earlier fix"},
-		{name: "independent scan failure", scanFails: true, want: "hold scan unavailable; retry resume", wantScans: 1},
-		{name: "unavailable preview", conflict: true, previewUnavailable: true, scanFails: true, want: "hold scan unavailable; retry resume", wantScans: 1},
+		{name: "independent scan failure", scanFails: true, want: "hold scan unavailable; retry resume", wantScans: 3},
+		{name: "unavailable preview", conflict: true, previewUnavailable: true, scanFails: true, want: "hold scan unavailable; retry resume", wantScans: 3},
 		{name: "edit changes after preview", changedAtCapture: true, want: "patch conflicts with earlier fix", wantScans: 1},
 		{name: "independent accepted edit", wantScans: 1},
 	} {
