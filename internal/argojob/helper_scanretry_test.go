@@ -36,7 +36,7 @@ func checkHoldScanRetries(t *testing.T, failures int) {
 			return "", nil
 		})
 	}}
-	o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute}, 7)
+	o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute, notice: 20 * time.Minute}, 7)
 	defer o.close()
 	started := (clock.RealClock{}).Now()
 	_, frame, _, _ := o.admit(t.Context(), fixRequest(1, "resume"))
