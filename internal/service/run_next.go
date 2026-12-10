@@ -63,13 +63,16 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary) string {
 		return "oberth run rerun " + publicerr.ShellWord(r.ID)
 	case stepmodel.FailureAuthor:
 		if !nextResume(r) {
-			return nextFullRun + " # fix and commit first"
+			if nextBranch(r) {
+				return nextFullRun + " # fix and commit first"
+			}
+			return "oberth log " + publicerr.ShellWord(r.ID)
 		}
-		command := "git push oberth HEAD -o oberth.resume=1"
+		command := "git push oberth HEAD # run_resume " + publicerr.ShellWord(r.ID)
 		if v.Exact && v.Total > 0 && v.Passed < v.Total {
-			return boundedNext(command+fmt.Sprintf(" # fix first; reruns ~%d/%d steps", v.Total-v.Passed, v.Total), command)
+			return boundedNext(command+fmt.Sprintf("; ~%d/%d steps", v.Total-v.Passed, v.Total), command)
 		}
-		return command + " # fix and commit first"
+		return command
 	}
 	return "oberth log " + publicerr.ShellWord(r.ID)
 }

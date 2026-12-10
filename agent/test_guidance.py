@@ -294,6 +294,10 @@ class GuidanceContract(unittest.TestCase):
                        "Assisted pass: review patch, commit, push -o oberth.run=1."):
             self.assertIn(phrase, skill)
 
+    def test_next_terminal_retry_uses_the_stable_manual_route(self):
+        skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()
+        self.assertIn("Terminal retry: fix/commit, push parked; run_resume with id and pushed SHA.", skill)
+
     def test_operator_help_requires_additional_failure_detail(self):
         skill = (ROOT / "internal/api/skills/oberth-ci/references/display.md").read_text()
         self.assertIn("Ask the operator when withheld evidence adds context; for reason/exit codes, read the step log.", skill)

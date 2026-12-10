@@ -28,7 +28,7 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 		{"running", stepmodel.RunRunning, nil, "oberth run wait " + runID},
 		{"cancelled", stepmodel.RunCancelled, nil, "oberth log " + runID},
 		{"infrastructure", stepmodel.RunFailed, func(r *stateport.Run) { r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureInfrastructure} }, "oberth run rerun " + runID},
-		{"author", stepmodel.RunFailed, func(r *stateport.Run) { r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor} }, "git push oberth HEAD -o oberth.resume=1 # fix first; reruns ~1/2 steps"},
+		{"author", stepmodel.RunFailed, func(r *stateport.Run) { r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor} }, "git push oberth HEAD # run_resume " + runID + "; ~1/2 steps"},
 		{"pipeline changed", stepmodel.RunFailed, func(r *stateport.Run) {
 			r.DisplayReason = "pipeline changed; push for a full run"
 			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
@@ -45,7 +45,7 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 		{"default failure", stepmodel.RunFailed, func(r *stateport.Run) {
 			r.Ref = "refs/heads/main"
 			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
-		}, "git push oberth HEAD -o oberth.run=1 # fix and commit first"},
+		}, "oberth log " + runID},
 		{"no binding", stepmodel.RunFailed, func(r *stateport.Run) {
 			r.Origin.WorkflowUID = ""
 			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
@@ -208,4 +208,36 @@ func changeNextHold(h *model.LiveHold, steps []stepmodel.RunStep, change string)
 		want = "oberth log " + runID + " " + h.Step
 	}
 	return want
+}
+
+func TestRunNextResumeUsesFlagIndependentManualRoute(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	old := strings.Repeat("b", 40)
+	r.CommitSHA = &old
+	r.ObjectSHA = old
+	r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
+	nextSnapshot(&r)
+	f.store.native.SeedRun(r)
+	f.c.Git = resumeGit{f.c.Git, true}
+	spy := &resumeStarterSpy{Starter: f.c.Starter}
+	f.c.Starter = spy
+	f.restart(t)
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(got.Next, "git push oberth HEAD # run_resume "+r.ID) || strings.Contains(got.Next, "oberth.resume") {
+		t.Fatalf("unsupported push-option dependency: %q", got.Next)
+	}
+	if spy.calls != 0 {
+		t.Fatal("advice started a retry")
+	}
+	// The ordinary parked push has moved the branch to head; the existing
+	// explicit terminal endpoint validates that full fix commit independently.
+	call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: r.ID, Commit: head})
+	out, err := execute(t.Context(), call, err)
+	if err != nil || out.Mode != "retry" || spy.calls != 1 {
+		t.Fatal("manual terminal route failed", out, err, spy.calls)
+	}
 }

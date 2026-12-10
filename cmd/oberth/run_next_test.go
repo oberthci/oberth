@@ -3,12 +3,15 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/gitcache"
 	"strings"
 	"testing"
 )
 
 func TestRunNextDisplayedBeforeAccountingAcrossCLIAndMCP(t *testing.T) {
-	const next = "git push oberth HEAD -o oberth.resume=1 # fix first; reruns ~3/22 steps"
+	const next = "git push oberth HEAD # run_resume 12345678; ~3/22 steps"
 	run := map[string]any{"id": "12345678", "repo": "org/app", "ref": "refs/heads/topic", "status": "failed", "next": next, "assist_count": 2, "log_usage": map[string]any{"bytes": 123}}
 	requireCLINext(t, run, next)
 	requireMCPNext(t, run, next)
@@ -48,5 +51,30 @@ func requireMCPNext(t *testing.T, run map[string]any, next string) {
 		if !ok || strings.Count(text, "next: "+next) != 1 {
 			t.Fatal(tool, text)
 		}
+	}
+}
+
+func TestRunNextManualTerminalRouteUsesParkedPushAndExistingCLI(t *testing.T) {
+	const id = "12345678"
+	next := "git push oberth HEAD # run_resume " + id
+	words := strings.Fields(strings.SplitN(next, "#", 2)[0])
+	if strings.Join(words, " ") != "git push oberth HEAD" {
+		t.Fatal("wrong parked push", words)
+	}
+	options, err := gitcache.ParsePushOptions(words[4:])
+	if err != nil || options.Run {
+		t.Fatal("advice needs a push extension or starts fresh CI", options, err)
+	}
+	b := fake.Bindings()
+	h := &fake.Handler[apicontract.RunResumeArgs, apicontract.ResumeResult]{Value: apicontract.ResumeResult{Run: "successor", Mode: "retry"}}
+	b.RunResume.Handler = h
+	app, out, diagnostic := fixture(t, b)
+	fix := strings.Repeat("a", 40)
+	if code := app.run(t.Context(), []string{"run", "resume", id, fix}); code != 0 {
+		t.Fatal(code, out.String(), diagnostic.String())
+	}
+	inputs, _, calls := h.Observed()
+	if calls != 1 || len(inputs) != 1 || inputs[0].ID != id || inputs[0].Commit != fix {
+		t.Fatal("terminal command lost pushed fix", inputs, calls)
 	}
 }

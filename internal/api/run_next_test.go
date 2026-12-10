@@ -13,7 +13,7 @@ import (
 )
 
 func TestRunNextPreservedAcrossHTTPAndMCP(t *testing.T) {
-	const next = "git push oberth HEAD -o oberth.resume=1"
+	const next = "git push oberth HEAD # run_resume 12345678"
 	run := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "12345678", Status: stepmodel.RunFailed, Next: next, Failure: &stepmodel.FailureRecord{Name: "unit tests"}}}
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 		b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: run}
