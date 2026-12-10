@@ -126,8 +126,12 @@ func issueWindow(selected []model.Issue, q model.IssueFilter) []model.Issue {
 	return selected[start:min(end, start+q.Limit)]
 }
 
+func issueWorking(v model.Issue) bool {
+	return v.Lock != nil && (v.Lock.SecondsLeft > 0 || v.Lock.RunLive)
+}
+
 func countIssue(c *model.IssueCounts, v model.Issue) {
-	if v.Lock != nil && (v.Lock.SecondsLeft > 0 || v.Lock.RunLive) {
+	if issueWorking(v) {
 		c.Working++
 		c.AddAgent(v.Lock.Session().Key())
 	}

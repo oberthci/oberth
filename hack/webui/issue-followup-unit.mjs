@@ -16,12 +16,12 @@ test('detail paints before milestone context, skips it without a milestone and s
   assert.match(JSON.stringify(box.main),/Ready issue/);if(milestone&&!fails)assert.match(JSON.stringify(box.main),/Plan/);
  }
 });
-test('workspace stale_active supplies moving counts without a separate argument',async()=>{
- const box=await context();assert.equal(box.issueViewCount({active:400,stale_active:340},'moving'),60);
+test('workspace lease counts select moving independently of stale and active counts',async()=>{
+ const box=await context();assert.equal(box.issueViewCount({working:60,active:400,stale_active:340},'moving'),60);
 });
 test('moving rows use one server selection for arbitrary stale stretches and cursors',async()=>{
  const box=await context(),calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[{id:1,stale:false}],total:1,offset:50};};
- for(const choice of [{},{before:10},{after:1}]){calls.length=0;const page=await box.readIssueView(choice,'moving');assert.equal(calls.length,1);assert.equal(calls[0].exclude_stale,true);assert.equal(page.total,1);assert.equal(page.offset,50);}
+ for(const choice of [{},{before:10},{after:1}]){calls.length=0;const page=await box.readIssueView(choice,'moving');assert.equal(calls.length,1);assert.equal(calls[0].working,'true');assert.equal(calls[0].work_status,null);assert.equal(calls[0].stale,null);assert.equal(page.total,1);assert.equal(page.offset,50);}
 });
 test('repository jump opens runs on every page and search return view follows explicit navigation',async()=>{
  const box=await context();box.visibleRepo=()=>true;vm.runInContext('jumpRepos=[{repo:"origin/team/api"}]',box);
@@ -51,4 +51,15 @@ test('late milestone context cannot update an aborted detail',async()=>{
  let finish;box.readIssuePage=()=>new Promise(resolve=>{finish=()=>resolve({milestones:[{id:7,title:'Late plan'}]});});
  const view={controller:new AbortController()};box.issueScreen(view,1);const pending=view.read();await new Promise(setImmediate);assert.match(JSON.stringify(box.main),/Ready issue/);view.controller.abort();finish();await pending;
  assert.doesNotMatch(JSON.stringify(box.main),/Late plan/);assert.match(JSON.stringify(box.main),/Ready issue/);
+});
+
+test('detail Holder preserves live lease fields and the previous worker on the shared side row',async()=>{
+ for(const live of [true,false]){
+  const box=await context(),lock={agent:'lane-2',owner:'shared',host:'builder',run_id:'22222222abcdef',run_state:'held',run_live:true,expires_at:'2026-11-16T20:20:00Z'};
+  vm.runInContext(await source('issue-data.js'),box);box.vendorGlyph=()=>node('svg');box.span=()=> '2m';
+  box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',activityRows:[],occurrences:1,...(live?{lock}:{last_worker:lock})});
+  const view={controller:new AbortController()};box.issueScreen(view,1);await view.read();
+  const text=JSON.stringify(box.main);assert.match(text,/lane-2@builder/);
+  if(live){assert.match(text,/22222222abcdef/);assert.match(text,/held/);assert.match(text,/live run/);}else assert.match(text,/was lane-2@builder, 2m/);
+ }
 });

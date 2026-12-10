@@ -19,7 +19,7 @@ const prior=box.workspaceIssue({id:2,title:'Prior',state:'open',updated_at:new D
 assert.equal(box.issueRow(prior,'',now).children[4].textContent,'was previous, 2m');
 const side=element('aside'),picker=element('select'),page={milestones:[{id:7,title:'Live',state:'open',counts:{working:1,agents:1}},{id:8,title:'Idle',state:'open',counts:{working:0,agents:0}}],unassigned:{working:0,agents:0}};
 box.paintMilestones(side,picker,page,{view:'moving'});
-assert(side.textContent.includes('1 moving · 1 agents')&&!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
+assert(side.textContent.includes('1 · 1 agents')&&!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
 box.paintMilestones(side,picker,page,{view:'moving',hideIdle:'false'});
 assert(side.textContent.includes('Idle')&&side.textContent.includes('No milestone'));
 console.log('Lease worker: label, host, linked run, time and released holder passed.');

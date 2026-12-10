@@ -49,10 +49,10 @@ type IssueGetManyArgs struct {
 }
 
 type IssueListArgs struct {
-	ExcludeStale       bool     `json:"exclude_stale,omitempty" desc:"Exclude rows that are stale." sensitive:"false" position:"0"`
-	Working            bool     `json:"working,omitempty" desc:"Only issues with live leases." sensitive:"false" position:"0"`
-	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"With workspace: read this milestone's progress." min:"0" sensitive:"false" position:"0"`
-	Workspace          bool     `json:"workspace,omitempty" desc:"Add milestone progress; omit milestone rows." sensitive:"false" position:"0"`
+	ExcludeStale       bool     `json:"exclude_stale,omitempty" desc:"Exclude stale rows." sensitive:"false" position:"0"`
+	Working            bool     `json:"working,omitempty" desc:"Issues with live leases." sensitive:"false" position:"0"`
+	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"With workspace: this milestone's progress." min:"0" sensitive:"false" position:"0"`
+	Workspace          bool     `json:"workspace,omitempty" desc:"Add progress; omit milestone rows." sensitive:"false" position:"0"`
 	Unassigned         bool     `json:"unassigned,omitempty" desc:"Only issues without a milestone." sensitive:"false" position:"0"`
 	Upstreams          []string `json:"upstreams,omitempty" desc:"Upstreams; omitted selects authorized, [] none." maxItems:"32" sensitive:"false" position:"0"`
 	Milestone          int64    `json:"milestone,omitempty" desc:"Milestone ID; includes issues of its child milestones." min:"0" sensitive:"false" position:"0"`

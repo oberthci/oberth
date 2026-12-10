@@ -3,6 +3,7 @@ package service_test
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -87,5 +88,40 @@ func assertStaleActiveJSON(t *testing.T, c model.IssueCounts, want int) {
 	}
 	if n, ok := fields["stale_active"]; n != want || want != 0 && !ok {
 		t.Fatalf("stale_active = %d present %v, want %d: %s", n, ok, want, body)
+	}
+}
+
+func TestIssueLeaseAndStaleSelectorsCompose(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			old := createTask(t, p, "origin", "old leased todo")
+			createTask(t, p, "origin", "old idle todo")
+			p.f.offset.Store(int64(3 * time.Hour))
+			fresh := createTask(t, p, "origin", "fresh leased todo")
+			for _, issue := range []model.Issue{old, fresh} {
+				leaseClaim(t, p, workerCaller(), apicontract.IssueLockArgs{ID: issue.ID, Agent: "lane", Host: "node"})
+			}
+			for _, tc := range []struct {
+				working, stale, exclude bool
+				total                   int
+			}{
+				{working: true, total: 2},
+				{working: true, exclude: true, total: 1},
+				{working: true, stale: true, total: 1},
+				{working: true, stale: true, exclude: true},
+				{exclude: true, total: 1},
+				{stale: true, total: 2},
+			} {
+				q := apicontract.IssueListArgs{Working: tc.working, Stale: tc.stale, ExcludeStale: tc.exclude, StaleAfter: "1h", Limit: 1}
+				page := workspaceRead(t, p, q)
+				if !slices.Equal([]int{page.Total, page.Counts.Open, page.Counts.Todo, page.Counts.Working, page.Counts.Stale, page.Counts.StaleActive}, []int{tc.total, 3, 3, 2, 2, 0}) {
+					t.Fatal("lease/stale selection changed rows or whole-scope counts", tc, page)
+				}
+				if tc.total == 1 && (len(page.Issues) != 1 || page.Issues[0].ID != map[bool]int64{true: old.ID, false: fresh.ID}[tc.stale]) {
+					t.Fatal("lease/stale intersection selected the wrong issue", tc, page)
+				}
+			}
+		})
 	}
 }

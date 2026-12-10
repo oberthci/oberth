@@ -158,7 +158,7 @@ type IssueCounts struct {
 	Waiting            int      `json:"waiting"`
 	Review             int      `json:"review"`
 	Stale              int      `json:"stale"`
-	StaleActive int `json:"stale_active,omitempty"`
+	StaleActive        int      `json:"stale_active,omitempty"`
 }
 
 // MarshalJSON writes the delivery counts as null while delivery is unknown

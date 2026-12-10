@@ -60,7 +60,7 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 					continue
 				}
 				exampleCount(&page.Counts, v)
-				if (q.State == "all" || (q.State == "closed") == (v.State == model.IssueClosed)) && (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) && (!q.Working || v.Lock != nil && v.Lock.Live(browserNow())) {
+				if exampleIssueSelected(v, q) {
 					selected = append(selected, v)
 				}
 			}
@@ -68,6 +68,10 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 			return page, nil
 		}, nil
 	}
+}
+
+func exampleIssueSelected(v model.Issue, q apicontract.IssueListArgs) bool {
+	return (q.State == "all" || (q.State == "closed") == (v.State == model.IssueClosed)) && (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) && (!q.Working || v.Lock != nil && v.Lock.Live(browserNow()))
 }
 
 // examplePage cuts the newest-first selection at the request's cursor.

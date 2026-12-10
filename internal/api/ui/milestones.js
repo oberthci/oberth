@@ -43,7 +43,7 @@ function paintMilestones(sidebar, picker, page, choice) {
    const total = (counts.open || 0) + (counts.closed || 0), closed = counts.closed || 0;
    const bar = milestoneBar(counts, "done-bar");
    return h("a", {class: "row ms-row" + (hits === 0 ? " quiet" : ""), href: url(item.id), "aria-current": chosen ? "true" : null, title: item.title + ": " + milestoneBreakdown(counts) + " · " + number(counts.working) + " moving · " + number(counts.agents) + " agents"},
-    h("span", {class: "ms-name", title: item.title}, item.title), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : choice.view === "moving" ? number(hits) + " moving · " + number(counts.agents) + " agents" : hits ? number(hits) : "-"),
+    h("span", {class: "ms-name", title: item.title}, item.title), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : choice.view === "moving" ? number(hits) + " · " + number(counts.agents) + " agents" : hits ? number(hits) : "-"),
     h("span", {class: "ms-done"}, bar, h("span", {}, closed + "/" + total), milestoneProgress(counts)));
   })]);
  const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);

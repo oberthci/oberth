@@ -126,7 +126,7 @@ function issueScreen(view, id) {
     pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
      pageFact("Milestone", milestoneValue),
      pageFact("Repository", h("a", {href: "/runs?" + params({repo: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
-     pageFact("Holder", issue.lock ? agentCell(workspaceAgent(issue.lock)) : "none"),
+     pageFact("Holder", issue.lock || issue.last_worker ? issueWorker(issue, now) : "none"),
      pageFact("Created", h("time", {datetime: issue.created_at, title: fullTime(issue.created_at)}, time(issue.created_at))), pageFact("Updated", h("time", {datetime: issue.updated_at, title: fullTime(issue.updated_at)}, time(issue.updated_at)))])),
    h("p", {class: "issue-meta muted"}, (issue.kind === "ci" ? "CI" : issue.kind) + " · " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")));
   painted = true;
