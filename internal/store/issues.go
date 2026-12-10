@@ -42,7 +42,7 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 		if err := checkIssueMilestone(ctx, tx, issue); err != nil {
 			return err
 		}
-		if err := s.saveIssue(ctx, tx, &issue, true); err != nil {
+		if err := s.saveAuthoredIssue(ctx, tx, &issue, true); err != nil {
 			return err
 		}
 		action.ObserveIssue(issue)
@@ -66,7 +66,7 @@ func readIssue(ctx context.Context, tx *sql.Tx, id int64) (model.Issue, error) {
 	return issue, err
 }
 
-func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, insert bool) error {
+func (s *Store) saveAuthoredIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, insert bool) error {
 	if insert && issue.ID == 0 {
 		if err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT seq+1 FROM sqlite_sequence WHERE name='issues'),1)`).Scan(&issue.ID); err != nil {
 			return databaseError(err)
@@ -75,6 +75,10 @@ func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, i
 	if err := model.CheckIssueBudget(*issue); err != nil {
 		return err
 	}
+	return s.saveIssue(ctx, tx, issue, insert)
+}
+
+func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, insert bool) error {
 	query := `UPDATE issues SET revision=?,upstream=?,repo=?,state=?,value=? WHERE id=?`
 	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, encode(issue.Content()), issue.ID}
 	if insert {
@@ -162,7 +166,7 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 }
 
 func (s *Store) saveEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) (model.Issue, error) {
-	if err := s.saveIssue(ctx, tx, &issue, false); err != nil {
+	if err := s.saveAuthoredIssue(ctx, tx, &issue, false); err != nil {
 		return issue, err
 	}
 	if edit.patch.Repo != nil || edit.patch.Branch != nil {

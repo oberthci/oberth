@@ -71,7 +71,7 @@ func importOutcome(err error) error {
 func (s *Store) insertImportedIssues(ctx context.Context, tx *sql.Tx, q stateport.IssueImport, source model.IssueImportSource) error {
 	for i, v := range q.Records {
 		issue := v.Issue(source)
-		if err := s.saveIssue(ctx, tx, &issue, true); err != nil {
+		if err := s.saveAuthoredIssue(ctx, tx, &issue, true); err != nil {
 			return stateport.ImportContext(err, q.Line(i), v.ID)
 		}
 		if err := s.closeLinkedReleasedIssue(ctx, tx, &issue, "system"); err != nil {

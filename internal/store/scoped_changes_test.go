@@ -97,7 +97,7 @@ func scopedTransactionFacts(t *testing.T, s *Store, r stateport.Run) {
 			return err
 		}
 		v := model.Issue{Kind: model.IssueManual, Title: "scope", Upstream: "other", State: model.IssueOpen, WorkStatus: model.IssueTodo}
-		if err := s.saveIssue(t.Context(), tx, &v, true); err != nil {
+		if err := s.saveAuthoredIssue(t.Context(), tx, &v, true); err != nil {
 			return err
 		}
 		return s.appendAudit(t.Context(), tx, mutation{"observer", "identity.changed", "key", "identity", nil})
