@@ -1,0 +1,65 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Workflow
+metadata:
+  generateName: shapes-
+spec:
+  entrypoint: pipeline
+  templates:
+  - name: pipeline
+    dag:
+      tasks:
+      - {name: install, template: install}
+      - name: build
+        template: build
+        dependencies: [install]
+        arguments:
+          artifacts:
+          - {name: deps, from: "{{tasks.install.outputs.artifacts.deps}}"}
+      - name: test
+        template: test
+        dependencies: [build]
+        arguments:
+          artifacts:
+          - {name: result, from: "{{tasks.build.outputs.artifacts.result}}"}
+  - name: install
+    container:
+      image: busybox:1.37
+      command: [sh, -ec]
+      args: ["printf dependencies > /tmp/deps"]
+    outputs:
+      artifacts:
+      - name: deps
+        path: /tmp/deps
+        s3: {endpoint: minio:9000, insecure: true, bucket: shapes, key: "{{workflow.uid}}/deps"}
+  - name: build
+    inputs:
+      artifacts:
+      - {name: deps, path: /inputs/deps}
+    volumes:
+    - {name: work, emptyDir: {}}
+    initContainers:
+    - name: defect
+      image: busybox:1.37
+      command: [sh, -ec]
+      args: ["printf broken > /work/defect"]
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    container:
+      image: busybox:1.37
+      command: [sh, -ec]
+      args: ["test \"$(cat /inputs/deps)\" = dependencies; test \"$(cat /work/defect)\" = fixed || exit 7; cat /inputs/deps > /work/result"]
+      volumeMounts:
+      - {name: work, mountPath: /work}
+    outputs:
+      artifacts:
+      - name: result
+        path: /work/result
+        s3: {endpoint: minio:9000, insecure: true, bucket: shapes, key: "{{workflow.uid}}/result"}
+  - name: test
+    inputs:
+      artifacts:
+      - {name: result, path: /tmp/result}
+    container:
+      image: busybox:1.37
+      command: [sh, -ec]
+      args: ["test \"$(cat /tmp/result)\" = dependencies"]
