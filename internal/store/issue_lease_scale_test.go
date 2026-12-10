@@ -38,7 +38,8 @@ func TestIssueLeaseIndexedHistoryAndMigrationScale(t *testing.T) {
 	measureLeaseRead(t, "scoped page + workspace", func() {
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{upstream}}, model.IssueFilter{Limit: 50, Workspace: true})
 		requireOK(t, err)
-		if len(page.Issues) > 50 || page.Counts.Working != 33 {
+		// The 33 schema-18 locks stay observed as history; none of them is current work.
+		if len(page.Issues) > 50 || page.Counts.Working != 0 {
 			t.Fatal("bounded page/current counts", len(page.Issues), page.Counts.Working)
 		}
 	})
