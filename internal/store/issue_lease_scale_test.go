@@ -23,8 +23,8 @@ func TestIssueLeaseIndexedHistoryAndMigrationScale(t *testing.T) {
 	}{
 		{"empty", repositoryIssueScope([]string{}), 0},
 		{"empty-upstream", upstreamIssueScope(stateport.IssueScope{Upstreams: []string{}}), 0},
-		{"all-current", repositoryIssueScope(nil), 33},
-		{"one-issue", issueLeaseScope(1001), 1},
+		{"all-current", repositoryIssueScope(nil), 0},
+		{"one-issue", issueLeaseScope(1001), 0},
 	} {
 		measureLeaseRead(t, test.name+" lease metadata read", func() {
 			work, e := issueWork(t.Context(), tx, test.scope, s.options.Clock())
@@ -38,7 +38,7 @@ func TestIssueLeaseIndexedHistoryAndMigrationScale(t *testing.T) {
 	measureLeaseRead(t, "scoped page + workspace", func() {
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{upstream}}, model.IssueFilter{Limit: 50, Workspace: true})
 		requireOK(t, err)
-		// The 33 schema-18 locks stay observed as history; none of them is current work.
+		// Released schema-18 locks stay in history without joining the current-work scan.
 		if len(page.Issues) > 50 || page.Counts.Working != 0 {
 			t.Fatal("bounded page/current counts", len(page.Issues), page.Counts.Working)
 		}

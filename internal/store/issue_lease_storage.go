@@ -33,21 +33,20 @@ func migrateIssueLeases(ctx context.Context, db *sql.DB) error {
 	}
 }
 func copyIssueLeases(ctx context.Context, tx *sql.Tx, after int64) (int64, int, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,CASE WHEN json_valid(value) THEN coalesce(json_extract(value,'$.lock'),json_extract(value,'$.last_worker')) END,CASE WHEN json_valid(value) THEN json_type(value,'$.lock')='object' END,state,CASE WHEN json_valid(value) THEN json_extract(value,'$.work_status') END FROM issues WHERE id>? ORDER BY id LIMIT 64`, after)
+	rows, err := tx.QueryContext(ctx, `SELECT id,CASE WHEN json_valid(value) THEN coalesce(json_extract(value,'$.lock'),json_extract(value,'$.last_worker')) END,state,CASE WHEN json_valid(value) THEN json_extract(value,'$.work_status') END FROM issues WHERE id>? ORDER BY id LIMIT 64`, after)
 	if err != nil {
 		return after, 0, err
 	}
 	type record struct {
 		id     int64
 		raw    sql.NullString
-		active sql.NullBool
-		state  string
+		state  model.IssueState
 		status sql.NullString
 	}
 	records := []record{}
 	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
 		var r record
-		if e := rows.Scan(&r.id, &r.raw, &r.active, &r.state, &r.status); e != nil {
+		if e := rows.Scan(&r.id, &r.raw, &r.state, &r.status); e != nil {
 			return e
 		}
 		records = append(records, r)
@@ -76,7 +75,7 @@ func copyIssueLeases(ctx context.Context, tx *sql.Tx, after int64) (int64, int, 
 			}
 			lock.EndedAt = &end
 		}
-		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,1,?)`, r.id, encode(lock), r.state == "open" && (r.active.Bool || r.status.String == "active"))
+		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,1,?)`, r.id, encode(lock), observeIssueLease(r.state, model.IssueWorkStatus(r.status.String), true))
 		if err != nil {
 			return after, 0, err
 		}
@@ -123,11 +122,16 @@ func (s *Store) saveIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issu
 	if lock == nil {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?) ON CONFLICT(issue_id) DO UPDATE SET value=excluded.value,released=excluded.released,observed=excluded.observed`, issue.ID, encode(lock), released, issue.State == model.IssueOpen && (!released || issue.WorkStatus == model.IssueActive))
+	_, err := tx.ExecContext(ctx, `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?) ON CONFLICT(issue_id) DO UPDATE SET value=excluded.value,released=excluded.released,observed=excluded.observed`, issue.ID, encode(lock), released, observeIssueLease(issue.State, issue.WorkStatus, released))
 	if err != nil {
 		return databaseError(err)
 	}
 	// Lease changes leave authored issue facts intact; only their audit head advances.
 	s.noteChange(stateport.Change{Repository: issue.Repo, Upstream: issue.Upstream})
 	return nil
+}
+
+// Released history needs a run scan only while its authored work status is active.
+func observeIssueLease(state model.IssueState, status model.IssueWorkStatus, released bool) bool {
+	return state == model.IssueOpen && (!released || status == model.IssueActive)
 }
