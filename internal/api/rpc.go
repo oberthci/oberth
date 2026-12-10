@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"mime"
@@ -70,10 +71,11 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 	if !s.validateMCP(w, r, req) {
 		return
 	}
-	if vendor, agent := presenceVendor(req, c); agent {
-		c.AgentVendor = vendor
+	c, err = s.rpcCaller(r.Context(), req, c)
+	if err != nil {
+		s.writeError(w, r, err, 0)
+		return
 	}
-	c.LeaseSession = s.presence.session(req, c, s.config.Runtime.Now())
 	if len(req.ID) == 0 {
 		w.WriteHeader(202)
 		return
@@ -160,4 +162,13 @@ func (s *Server) discoveryResult(enrollment bool) any {
 		capabilities["extensions"] = map[string]any{"io.modelcontextprotocol/skills": map[string]any{}, apicontract.TasksExtension: map[string]any{}}
 	}
 	return map[string]any{"supportedVersions": []string{apicontract.ProtocolVersion}, "capabilities": capabilities, "instructions": instructions, "_meta": map[string]any{"io.modelcontextprotocol/serverInfo": map[string]string{"name": "Oberth", "version": s.config.Version}}}
+}
+
+func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Caller) (apicontract.Caller, error) {
+	if vendor, agent := presenceVendor(req, c); agent {
+		c.AgentVendor = vendor
+	}
+	var err error
+	c.LeaseSession, err = s.presence.session(ctx, req, c, s.config.Runtime.Now())
+	return c, err
 }

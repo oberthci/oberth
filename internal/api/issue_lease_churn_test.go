@@ -19,13 +19,13 @@ func TestIssueLeaseGracefulSessionChurnRetainsCapacity(t *testing.T) {
 					c.CredentialID = fmt.Sprint(i)
 				}
 				req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(fmt.Sprintf(`{"_meta":{"io.oberth/leaseSession":"ordinary-bridge-%04d","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`, i))}
-				ref := p.session(req, c, now.Add(time.Duration(i)*time.Minute))
+				ref := p.testSession(t, req, c, now.Add(time.Duration(i)*time.Minute))
 				if ref == "" {
 					t.Fatalf("graceful restart %d lost lifecycle; retained=%d", i+1, len(p.sessions))
 				}
 				req.Method = apicontract.SessionEndMethod
 				req.ID = nil
-				p.session(req, c, now.Add(time.Duration(i)*time.Minute+time.Second))
+				p.testSession(t, req, c, now.Add(time.Duration(i)*time.Minute+time.Second))
 				if p.Ended(ref) == nil {
 					t.Fatal("graceful close not retained")
 				}
@@ -50,13 +50,13 @@ func TestIssueLeaseChurnPreservesLiveCapsAndEnds(t *testing.T) {
 			if global {
 				credential = fmt.Sprint(i)
 			}
-			p.sessions[fmt.Sprint(i)] = leaseConnection{credential: credential, last: now}
+			p.sessions[fmt.Sprint(i)] = leaseConnection{Credential: credential, Last: now}
 		}
 		if p.sessionRoom("holder", now) {
 			t.Fatal("live cap lost", global)
 		}
 		end := now.Add(time.Minute)
-		p.sessions["0"] = leaseConnection{credential: "holder", ended: &end}
+		p.sessions["0"] = leaseConnection{Credential: "holder", Ended: &end}
 		if !p.sessionRoom("holder", end) {
 			t.Fatal("closed slot not reclaimed", global)
 		}
@@ -75,20 +75,19 @@ func TestIssueLeaseReclaimedSessionCannotReviveOldReference(t *testing.T) {
 	p := agentPresence{started: now, now: func() time.Time { return now }}
 	c := presenceCaller("holder", "origin")
 	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"reused-bridge-0001","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)}
-	old := p.session(req, c, now)
+	old := p.testSession(t, req, c, now)
 	req.Method = apicontract.SessionEndMethod
 	req.ID = nil
-	p.session(req, c, now)
+	p.testSession(t, req, c, now)
 	p.sessionRoom("other", now.Add(presenceRetention))
 	req.Method = "tools/call"
 	req.ID = json.RawMessage(`1`)
-	req.Params = json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"new-bridge-session","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)
-	fresh := p.session(req, c, now.Add(presenceRetention))
+	fresh := p.testSession(t, req, c, now.Add(presenceRetention))
 	if fresh == old || p.Ended(old) == nil || p.Ended(fresh) != nil {
 		t.Fatal("reclaimed transport revived old lease", fresh == old)
 	}
-	restarted := agentPresence{started: now.Add(presenceRetention), now: func() time.Time { return now.Add(presenceRetention) }}
-	if ref := restarted.session(req, c, now.Add(presenceRetention)); ref != fresh || restarted.Ended(fresh) != nil {
+	restarted := agentPresence{sessions: p.sessions, started: now.Add(presenceRetention), now: func() time.Time { return now.Add(presenceRetention) }}
+	if ref := restarted.testSession(t, req, c, now.Add(presenceRetention)); ref != fresh || restarted.Ended(fresh) != nil {
 		t.Fatal("process restart lost reconnected reference")
 	}
 }

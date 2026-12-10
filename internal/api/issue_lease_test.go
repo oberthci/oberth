@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"net/http/httptest"
 	"testing"
@@ -86,4 +87,25 @@ func leaseSessionRPC(f *fixture, wire apicontract.MCPRequest) *httptest.Response
 	w := httptest.NewRecorder()
 	f.server.Handler().ServeHTTP(w, r)
 	return w
+}
+
+type failedIssueSessions struct{}
+
+func (failedIssueSessions) LoadIssueSessions(context.Context) (map[string]stateport.IssueSessionRecord, error) {
+	return nil, nil
+}
+func (failedIssueSessions) SaveIssueSession(context.Context, string, stateport.IssueSessionRecord, []string) error {
+	return publicerr.New(publicerr.Unavailable, "Session storage unavailable.", "Read state after storage recovers.", nil)
+}
+
+func TestIssueLeasePersistenceFailureRefusesDispatch(t *testing.T) {
+	f := setup(t, func(config *api.Config, _ *apicontract.Bindings) { config.IssueSessions = failedIssueSessions{} })
+	reply := leaseSessionRPC(f, apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: json.RawMessage(`{"name":"issue_lock","arguments":{"id":1}}`)})
+	if reply.Code != 503 {
+		t.Fatal(reply.Code, reply.Body.String())
+	}
+	locks, _, _ := f.bindings.IssueLock.Handler.(*fake.Handler[apicontract.IssueLockArgs, model.IssueLock]).Observed()
+	if len(locks) != 0 {
+		t.Fatal("write dispatched without durable generation", locks)
+	}
 }

@@ -1,0 +1,206 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"maps"
+	"time"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+type leaseConnection = stateport.IssueSessionRecord
+
+type sessionWrite struct {
+	key       string
+	value     leaseConnection
+	forgotten []string
+}
+
+// The optional lifecycle extension is credential bound; its labels confer no authority.
+func (p *agentPresence) session(ctx context.Context, req rpcRequest, c apicontract.Caller, now time.Time) (string, error) {
+	p.registration.Lock()
+	defer p.registration.Unlock()
+	write, err := p.prepareSession(req, c, now)
+	if err != nil || write.key == "" {
+		return "", err
+	}
+	// Store transactions observe leases through Ended; never hold p.mu over I/O.
+	if p.storage != nil {
+		if err := p.storage.SaveIssueSession(ctx, write.key, write.value, write.forgotten); err != nil {
+			return "", err
+		}
+	}
+	p.commitSession(write)
+	return write.value.Ref, nil
+}
+
+func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now time.Time) (sessionWrite, error) {
+	id, label := leaseSessionLabel(req, c.Actor.Identity)
+	if id == "" {
+		return sessionWrite{}, nil
+	}
+	digest := sha256.Sum256([]byte(c.CredentialID + "\x00" + label.Key() + "\x00" + id))
+	key := hex.EncodeToString(digest[:])
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.sessions == nil {
+		p.sessions = map[string]leaseConnection{}
+	}
+	p.expireSessions(now)
+	v, ok := p.sessions[key]
+	closing := req.Method == apicontract.SessionEndMethod && len(req.ID) == 0
+	write := sessionWrite{key: key}
+	if !ok || v.Ended != nil && !closing {
+		var err error
+		write.forgotten, err = p.sessionRemovals(c.CredentialID, now)
+		if err != nil {
+			return sessionWrite{}, err
+		}
+		v = leaseConnection{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}
+	} else if !closing {
+		// Traffic refreshes a live generation while its persistence waits for the writer.
+		v.Last = now
+		p.sessions[key] = v
+	}
+	v.Actor, v.Last = c.Actor.Clone(), now
+	if closing && v.Ended == nil {
+		v.Ended = &now
+	}
+	write.value = v
+	return write, nil
+}
+
+func (p *agentPresence) sessionRemovals(credential string, now time.Time) ([]string, error) {
+	next := agentPresence{sessions: maps.Clone(p.sessions)}
+	if !next.sessionRoom(credential, now) {
+		return nil, refusal("leaseSessions")
+	}
+	var forgotten []string
+	for old := range p.sessions {
+		if _, ok := next.sessions[old]; !ok {
+			forgotten = append(forgotten, old)
+		}
+	}
+	return forgotten, nil
+}
+
+func (p *agentPresence) commitSession(write sessionWrite) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, key := range write.forgotten {
+		delete(p.sessions, key)
+	}
+	old, ok := p.sessions[write.key]
+	if !ok || old.Ref != write.value.Ref {
+		p.references = nil
+	}
+	if old.Ref == write.value.Ref && old.Ended != nil && write.value.Ended == nil {
+		write.value.Ended = old.Ended
+	}
+	p.sessions[write.key] = write.value
+}
+
+func (p *agentPresence) Ended(ref string) *time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.expireSessions(p.now())
+	if p.references == nil {
+		p.references = make(map[string]string, len(p.sessions))
+		for key, v := range p.sessions {
+			p.references[v.Ref] = key
+		}
+	}
+	if key, ok := p.references[ref]; ok {
+		if v, exists := p.sessions[key]; exists && v.Ref == ref {
+			return v.Ended
+		}
+	}
+	// Until a bridge reconnects, an unknown session is observed as ended.
+	at := p.started
+	return &at
+}
+func (p *agentPresence) LiveAgents(a actor.Actor, now time.Time) map[string]string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.expireSessions(now)
+	out := map[string]string{}
+	for _, v := range p.sessions {
+		if v.Ended == nil && presenceOverlap(a, v.Actor) {
+			out[v.Label.Key()] = v.Vendor
+		}
+	}
+	return out
+}
+
+func (p *agentPresence) expireSessions(now time.Time) {
+	for key, v := range p.sessions {
+		end := v.Last.Add(model.IssueLeaseDuration)
+		if v.Ended == nil && !now.Before(end) {
+			v.Ended = &end
+			p.sessions[key] = v
+		}
+	}
+}
+
+func (p *agentPresence) sessionRoom(credential string, now time.Time) bool {
+	p.expireSessions(now)
+	for k, old := range p.sessions {
+		if old.Ended != nil && !now.Before(old.Ended.Add(presenceRetention)) {
+			delete(p.sessions, k)
+		}
+	}
+	n := 0
+	oldestKey := ""
+	var oldest time.Time
+	for key, old := range p.sessions {
+		if old.Ended == nil {
+			if old.Credential == credential {
+				n++
+			}
+		} else if oldestKey == "" || old.Ended.Before(oldest) {
+			oldestKey, oldest = key, *old.Ended
+		}
+	}
+	if n >= presenceCredentialLimit {
+		return false
+	}
+	if len(p.sessions) >= presenceLimit {
+		if oldestKey == "" {
+			return false
+		}
+		delete(p.sessions, oldestKey)
+	}
+
+	return n < presenceCredentialLimit
+}
+func leaseSessionLabel(req rpcRequest, identity string) (string, model.IssueSession) {
+	var id, agent, host string
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.LeaseSessionMeta], &id)
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientAgentMeta], &agent)
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ClientHostMeta], &host)
+	label := model.IssueSession{Agent: agent, Host: host}
+	if !validLeaseSessionID(id) || !label.Valid() {
+		return "", label
+	}
+	return id, label.ForActor(identity)
+}
+func validLeaseSessionID(id string) bool {
+	if len(id) < 16 || len(id) > 64 {
+		return false
+	}
+	for _, ch := range id {
+		switch {
+		case ch >= 'a' && ch <= 'z', ch >= 'A' && ch <= 'Z', ch >= '0' && ch <= '9', ch == '_', ch == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}

@@ -27,7 +27,7 @@ func TestSchemaNumberPinsBaselineLayout(t *testing.T) {
 		6:  "2b60a816b2be80901757d902b06fc7e6e9aa9b513328fd67c4e2347481acc8e4",
 		5:  "a181c1bbcb6822bfde71da3298e68aea1645823e1b35a36e2b7f7b4129d7615a",
 	}
-	for number, definition := range map[int]string{6: baseline6, 7: baseline7, 8: baseline8, 9: baseline9, 10: baseline10, 11: baseline11, 12: baseline12, 13: baseline13, 14: baseline14, 15: baseline15, 16: baseline16, 17: baseline17, 18: baseline18, Schema: baseline} {
+	for number, definition := range map[int]string{6: baseline6, 7: baseline7, 8: baseline8, 9: baseline9, 10: baseline10, 11: baseline11, 12: baseline12, 13: baseline13, 14: baseline14, 15: baseline15, 16: baseline16, 17: baseline17, 18: baseline18, 19: baseline19, Schema: baseline} {
 		want, ok := layouts[number]
 		if !ok {
 			t.Fatalf("schema %d has no pinned baseline digest", number)

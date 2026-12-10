@@ -154,7 +154,7 @@ func (s *Store) updateIssue(ctx context.Context, tx *sql.Tx, edit issueEdit) (mo
 			return issue, err
 		}
 	}
-	if err := s.renewEditedIssue(ctx, tx, issue, action.IssueSession.ForActor(action.Actor)); err != nil {
+	if err := s.renewEditedIssue(ctx, tx, issue, action); err != nil {
 		return issue, err
 	}
 	action.ObserveIssueChange(previous, issue)
@@ -280,8 +280,8 @@ func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issu
 	}
 	return edit.action.CheckWorkHolder(&lock, s.options.Clock())
 }
-func (s *Store) renewEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, session model.IssueSession) error {
-	if issue.Lock == nil || !issue.Lock.HeldBy(session) {
+func (s *Store) renewEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, action stateport.Action) error {
+	if !action.CanRenewLease(issue.Lock) {
 		return nil
 	}
 	return s.renewIssueLease(ctx, tx, issue)

@@ -43,6 +43,7 @@ func messages() map[string]message {
 		"authbusy":           {publicerr.Unavailable, "Authentication is temporarily unavailable.", "Retry in one second."},
 		"forbidden":          {publicerr.Forbidden, "This operation requires more authority.", "Use an identity authorized for this operation."},
 		"unknown":            {publicerr.NotFound, "Tool or route is unknown.", "List the available tools or use a documented route."},
+		"leaseSessions":      {publicerr.Unavailable, "Bridge session limit reached.", "Close unused bridges or wait for their idle lease window to end."},
 		"capacity":           {publicerr.InvalidInput, "Agent sizing is invalid.", "Set --source-concurrent-runs from 1 to 100, then restart the server."},
 		"waitIdentity":       {publicerr.Unavailable, "Identity wait limit reached.", "Cancel this identity's unused HTTP wait; give each agent its own uplink identity."},
 		"waitInstallation":   {publicerr.Unavailable, "Server wait limit reached.", "Close unused HTTP waits; give each agent its own uplink identity."},

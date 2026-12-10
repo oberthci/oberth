@@ -197,7 +197,7 @@ func upstreamOf(repo string) string {
 
 func (s *Store) renewIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issue) error {
 	session := issue.Lock.Session()
-	_, err := tx.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.expires_at',?,'$.lease_session',?) WHERE released=0 AND observed=1 AND agent=? AND host=? AND json_extract(value,'$.owner')=? AND issue_id!=?`, issue.Lock.ExpiresAt.UTC().Format(time.RFC3339Nano), issue.Lock.SessionRef, session.Agent, session.Host, session.Owner, issue.ID)
+	_, err := tx.ExecContext(ctx, `UPDATE issue_leases SET value=json_set(value,'$.expires_at',?) WHERE released=0 AND observed=1 AND json_extract(value,'$.ended_at') IS NULL AND agent=? AND host=? AND json_extract(value,'$.owner')=? AND issue_id!=? AND coalesce(json_extract(value,'$.lease_session'),'')=?`, issue.Lock.ExpiresAt.UTC().Format(time.RFC3339Nano), session.Agent, session.Host, session.Owner, issue.ID, issue.Lock.SessionRef)
 	return databaseError(err)
 }
 

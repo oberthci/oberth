@@ -16,7 +16,7 @@ func TestIssueLeaseIdleSessionExpiresAndReclaimsCapacity(t *testing.T) {
 	var first string
 	for i := range presenceCredentialLimit {
 		req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(fmt.Sprintf(`{"_meta":{"io.oberth/leaseSession":"idle-bridge-%04d","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`, i))}
-		ref := p.session(req, c, now)
+		ref := p.testSession(t, req, c, now)
 		if ref == "" {
 			t.Fatal("session refused before cap")
 		}
@@ -46,9 +46,9 @@ func TestIssueLeaseReconnectKeepsReferenceAcrossRestart(t *testing.T) {
 	c := presenceCaller("holder", "origin")
 	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"restart-bridge-0001","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)}
 	original := agentPresence{started: now, now: func() time.Time { return now }}
-	ref := original.session(req, c, now)
-	restarted := agentPresence{started: now.Add(time.Minute), now: func() time.Time { return now.Add(time.Minute) }}
-	if next := restarted.session(req, c, now.Add(time.Minute)); next != ref {
+	ref := original.testSession(t, req, c, now)
+	restarted := agentPresence{sessions: original.sessions, started: now.Add(time.Minute), now: func() time.Time { return now.Add(time.Minute) }}
+	if next := restarted.testSession(t, req, c, now.Add(time.Minute)); next != ref {
 		t.Fatalf("reconnect replaced ref: %s != %s", next, ref)
 	}
 	lock := model.IssueLock{SessionRef: ref, ExpiresAt: now.Add(time.Hour)}
@@ -63,12 +63,12 @@ func TestIssueLeaseTrafficRefreshesOnlyItsSession(t *testing.T) {
 	p := agentPresence{started: now, now: func() time.Time { return now }}
 	c := presenceCaller("holder", "origin")
 	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"active-bridge-0001","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)}
-	active := p.session(req, c, now)
+	active := p.testSession(t, req, c, now)
 	req.Params = json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"silent-bridge-0001","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)
-	silent := p.session(req, c, now)
+	silent := p.testSession(t, req, c, now)
 	now = now.Add(30 * time.Minute)
 	req.Params = json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"active-bridge-0001","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)
-	if p.session(req, c, now) != active {
+	if p.testSession(t, req, c, now) != active {
 		t.Fatal("traffic replaced session ref")
 	}
 	now = now.Add(30 * time.Minute)
@@ -82,7 +82,8 @@ func TestIssueLeaseTrafficRefreshesOnlyItsSession(t *testing.T) {
 	if p.Ended(active) == nil {
 		t.Fatal("lease read did not end idle session")
 	}
-	if p.session(req, c, now) != active || p.Ended(active) == nil {
+	fresh := p.testSession(t, req, c, now)
+	if fresh == active || p.Ended(active) == nil || p.Ended(fresh) != nil {
 		t.Fatal("late call revived ended session")
 	}
 }

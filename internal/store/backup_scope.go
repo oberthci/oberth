@@ -21,6 +21,7 @@ func backupTables() map[string]bool {
 		"protocol":            true,  // Essential: server schema and identity.
 		"upstreams":           true,  // Essential: forge registrations.
 		"repositories":        true,  // Essential: repository registrations.
+		"issue_sessions":      true,  // Essential: bridge generations, including ended sessions.
 		"issue_leases":        true,  // Essential: current and last issue workers.
 		"issues":              true,  // Essential: issues, history and comments.
 		"keys":                true,  // Essential: accounts and SSH identities.

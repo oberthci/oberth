@@ -194,14 +194,14 @@ func TestIssueLeaseSessionLifecycleAndScope(t *testing.T) {
 	c := presenceCaller("holder", "origin")
 	c.AgentVendor = "claude"
 	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"bridge-session-0001","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)}
-	ref := p.session(req, c, now)
+	ref := p.testSession(t, req, c, now)
 	if ref == "" || p.Ended(ref) != nil || p.Online(c.Actor, now.Add(model.IssueLeaseDuration-time.Nanosecond)).Count != 1 {
 		t.Fatal("live session ended before lease window", ref)
 	}
 	// Same label is one agent, even with multiple live bridge connections.
 	other := req
 	other.Params = json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"bridge-session-0002","io.oberth/agent":"lane","io.oberth/clientHost":"node"}}`)
-	second := p.session(other, c, now)
+	second := p.testSession(t, other, c, now)
 	if second == ref || p.Online(c.Actor, now).Count != 1 {
 		t.Fatal("sessions not deduplicated by label")
 	}
@@ -211,29 +211,29 @@ func TestIssueLeaseSessionLifecycleAndScope(t *testing.T) {
 	}
 	req.Method = apicontract.SessionEndMethod
 	req.ID = nil
-	p.session(req, private, now.Add(time.Minute))
+	p.testSession(t, req, private, now.Add(time.Minute))
 	if p.Ended(ref) != nil {
 		t.Fatal("another credential ended the holder's session")
 	}
-	p.session(req, c, now.Add(time.Minute))
+	p.testSession(t, req, c, now.Add(time.Minute))
 	if ended := p.Ended(ref); ended == nil || !ended.Equal(now.Add(time.Minute)) {
 		t.Fatal("close notice not observed", ended)
 	}
 	other.Method = apicontract.SessionEndMethod
 	other.ID = nil
-	p.session(other, c, now.Add(time.Minute))
+	p.testSession(t, other, c, now.Add(time.Minute))
 	if p.Online(c.Actor, now).Count != 0 {
 		t.Fatal("ended sessions counted online")
 	}
-	checkEndedSessionDoesNotReopen(t, &p, req, c)
+	p.checkEndedSessionDoesNotReopen(t, req, c, ref)
 
 }
 
-func checkEndedSessionDoesNotReopen(t *testing.T, p *agentPresence, req rpcRequest, c apicontract.Caller) {
+func (p *agentPresence) checkEndedSessionDoesNotReopen(t *testing.T, req rpcRequest, c apicontract.Caller, old string) {
 	req.Method = "tools/call"
 	req.ID = json.RawMessage(`1`)
-	p.session(req, c, p.started.Add(2*time.Minute))
-	if p.Ended(p.session(req, c, p.started)) == nil {
+	fresh := p.testSession(t, req, c, p.started.Add(2*time.Minute))
+	if fresh == old || p.Ended(old) == nil || p.Ended(fresh) != nil {
 		t.Fatal("late RPC reopened ended session")
 	}
 }

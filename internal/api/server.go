@@ -17,8 +17,9 @@ import (
 // Config supplies transport dependencies. Source is returned only from the
 // separate SourceHandler; it is never mounted in the user listener.
 type Config struct {
-	Capacity *runtimeconfig.Capacity
-	Version  string
+	IssueSessions stateport.IssueSessions
+	Capacity      *runtimeconfig.Capacity
+	Version       string
 	// BrowserOrigins retain the primary-origin policy for every credential type.
 	BrowserOrigins []string
 	// BearerBrowserOrigins apply only to bearer-authenticated MCP and event requests.
@@ -85,6 +86,15 @@ func New(c Config) (*Server, error) {
 	c.Registry = &registry
 	shutdown, cancelShutdown := context.WithCancel(context.Background())
 	s := &Server{presence: agentPresence{started: c.Runtime.Now(), now: c.Runtime.Now}, config: c, mux: http.NewServeMux(), drain: make(chan struct{}), observers: shutdown, cancelObservers: cancelShutdown}
+
+	if c.IssueSessions != nil {
+		s.presence.storage = c.IssueSessions
+		s.presence.sessions, err = c.IssueSessions.LoadIssueSessions(shutdown)
+		if err != nil {
+			cancelShutdown()
+			return nil, err
+		}
+	}
 
 	s.ui, err = loadUI()
 	if err != nil {

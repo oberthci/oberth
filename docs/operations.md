@@ -84,18 +84,18 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 (1 if `active`): `server.runtime.issue_stale_after_seconds`,
 `server.runtime.issue_active_stale_after_seconds`.
 ## Issue work leases
-`OBERTH_AGENT` labels CLI/bridge agent; host is short. MCP uses `agent`/`host` (default: caller).
-Owner + agent/host key leases. Labels are reusable within an authenticated owner, not access grants.
-1h set leases renew on holder writes/claims. Live leases fence work status/close/delete to holders
-or admins with audit reasons. Appends label authors; review/waiting/close ends membership.
+`OBERTH_AGENT` labels CLI/bridges; short host. MCP uses `agent`/`host` (default: caller).
+Owner + agent/host key leases; labels reusable within an owner, not access grants.
+1h set leases renew per generation on holder writes/claims; review/waiting/close ends membership.
+Live leases fence work status/close/delete to holders; admins need reasons. Appends label authors.
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
-Holder pushes after acquisition on `fix/<n>[-<n>...]-slug` link leading IDs. Up to eight scoped
-`--repos`/`--branches` maps (`repo:branch` elsewhere). Queued/running/held/lock-waiting runs keep
-unended leases live. Idle bridges end after 1h; EOF/INT/TERM/HUP sends one best-effort close. After
-restart, bridge reconnect restores its session; until then it is ended. No DB expiry/session writes,
-timer or heartbeat. `issue.leased`/`issue.released`: leases; `issue.updated`: edits. Active is stale
->2h since end: `was <agent>, <age>`. `oberth issue list --working` / `issue_list {"working":true}`
-show agent/host, run/state/time left; header agents; milestones: `N moving · M agents`, Hide idle.
+Holder pushes after acquisition on `fix/<n>[-<n>...]-slug` link IDs; 8 scoped `--repos`/`--branches`
+maps (`repo:branch` elsewhere). Queued/running/held/lock-waiting runs keep unended leases live.
+Idle bridges end after 1h; EOF/INT/TERM/HUP sends one best-effort close. Bounded generations survive
+restart; work after an end gets a new generation. Ended leases stay ended. Calls persist activity.
+Reads never write expiry; no timer/heartbeat. `issue.leased`/`issue.released`: leases; `issue.updated`:
+edits. Active stale >2h since end: `was <agent>, <age>`. `oberth issue list --working` /
+`issue_list {"working":true}`: agent/host, run/state/time left; `N moving · M agents`, Hide idle.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.

@@ -113,7 +113,7 @@ func (m *runMemory) finishIssueEdit(v model.Issue, p model.IssuePatch, a statepo
 			a.RenewLease(&v, now)
 		}
 	}
-	if v.Lock != nil && v.Lock.HeldBy(a.IssueSession.ForActor(a.Actor)) {
+	if a.CanRenewLease(v.Lock) {
 		m.renewIssueLease(v.Lock.Session(), now, v.Lock.SessionRef)
 	}
 	return v, nil

@@ -1,6 +1,6 @@
 package store
 
-const Schema = 19
+const Schema = 20
 
 const archiveMigration = `
 ALTER TABLE runs ADD COLUMN archive_generation INTEGER NOT NULL DEFAULT 0;
@@ -50,4 +50,11 @@ CREATE INDEX issue_lease_observation ON issue_leases(issue_id) WHERE observed=1;
 CREATE INDEX issue_lease_session ON issue_leases(agent,host) WHERE released=0 AND observed=1;
 `
 
-const baseline = baseline18 + issueLeaseSchema
+const baseline19 = baseline18 + issueLeaseSchema
+
+const issueSessionSchema = `CREATE TABLE issue_sessions (
+ id TEXT PRIMARY KEY,
+ value TEXT NOT NULL
+);`
+
+const baseline = baseline19 + issueSessionSchema
