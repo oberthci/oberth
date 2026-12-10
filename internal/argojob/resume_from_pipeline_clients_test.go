@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"strconv"
 	"testing"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
 	jsonpatch "github.com/evanphx/json-patch/v5"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -110,5 +112,26 @@ func preparePipelineResume(t *testing.T, f *patchFixture, h model.LiveHold) (Hol
 	r.Admission.Plan = plan
 	f.runs.SeedRun(r)
 	f.runs.SeedNodes(r.ID, []stateport.Node{{NodeID: "setup", Status: stepmodel.StepPassed}, {NodeID: "other", Status: stepmodel.StepPassed}, {NodeID: "gen", Status: stepmodel.StepPassed}, {NodeID: "build", Status: stepmodel.StepPassed}})
-	return HoldResumeRequest{Binding: f.binding, Hold: h, FromStep: "gen", BeforeResume: func(context.Context) (string, error) { return "cycle-1", nil }, BeforeDispatch: func(context.Context) error { return nil }}, native
+	q := HoldResumeRequest{Binding: f.binding, Hold: h, BeforeResume: func(context.Context) (string, error) { return "cycle-1", nil }, BeforeDispatch: func(context.Context) error { return nil }}
+	// The identical native pipeline test also compiles on the release baseline.
+	if err := json.Unmarshal([]byte(`{"FromStep":"gen"}`), &q); err != nil {
+		t.Fatal(err)
+	}
+	return q, native
+}
+
+func upstreamGraph() (*wf.Workflow, admissioncontract.Plan, model.LiveHold) {
+	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "pipeline", UID: "native", ResourceVersion: "1"}, Spec: wf.WorkflowSpec{Entrypoint: "pipeline", Templates: []wf.Template{{Name: "pipeline", DAG: &wf.DAGTemplate{Tasks: []wf.DAGTask{{Name: "setup", Template: "leaf"}, {Name: "gen", Template: "leaf", Dependencies: []string{"setup"}}, {Name: "build", Template: "leaf", Dependencies: []string{"gen"}}, {Name: "test", Template: "leaf", Dependencies: []string{"build"}}, {Name: "other", Template: "leaf", Dependencies: []string{"setup"}}}}}, {Name: "leaf"}}}, Status: wf.WorkflowStatus{Phase: wf.WorkflowRunning, StartedAt: meta.NewTime(time.Unix(100, 0)), Nodes: wf.Nodes{
+		"pipeline": {ID: "pipeline", Name: "pipeline", TemplateName: "pipeline", Type: wf.NodeTypeDAG, Phase: wf.NodeRunning, Children: []string{"setup"}, StartedAt: meta.NewTime(time.Unix(100, 0))},
+		"setup":    {ID: "setup", Name: "pipeline.setup", TemplateName: "leaf", BoundaryID: "pipeline", Type: wf.NodeTypePod, Phase: wf.NodeSucceeded, Children: []string{"gen", "other"}},
+		"gen":      {ID: "gen", Name: "pipeline.gen", TemplateName: "leaf", BoundaryID: "pipeline", Type: wf.NodeTypePod, Phase: wf.NodeSucceeded, Children: []string{"build"}},
+		"build":    {ID: "build", Name: "pipeline.build", TemplateName: "leaf", BoundaryID: "pipeline", Type: wf.NodeTypePod, Phase: wf.NodeSucceeded, Children: []string{"test"}},
+		"test":     {ID: "test", Name: "pipeline.test", TemplateName: "leaf", BoundaryID: "pipeline", Type: wf.NodeTypePod, Phase: wf.NodeRunning},
+		"other":    {ID: "other", Name: "pipeline.other", TemplateName: "leaf", BoundaryID: "pipeline", Type: wf.NodeTypePod, Phase: wf.NodeSucceeded},
+	}}}
+	plan := admissioncontract.Plan{Exact: true}
+	for _, name := range []string{"setup", "gen", "build", "test", "other"} {
+		plan.Entries = append(plan.Entries, admissioncontract.PlanEntry{Path: name, Name: name, HoldArmed: true, HoldEligible: true})
+	}
+	return w, plan, model.LiveHold{HeldNotice: model.HeldNotice{Step: "test", NodeID: "test"}}
 }
