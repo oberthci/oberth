@@ -25,11 +25,6 @@ func (a Action) ObserveIssueChange(before, after model.Issue) {
 	}
 }
 
-// IssueHistoryKind reports whether an event kind can carry public issue history.
-func IssueHistoryKind(kind string) bool {
-	return kind == string(model.EventIssueUpdated) || leaseKind(kind)
-}
-
 func leaseKind(kind string) bool {
 	return kind == string(model.EventIssueLeased) || kind == string(model.EventIssueReleased)
 }
