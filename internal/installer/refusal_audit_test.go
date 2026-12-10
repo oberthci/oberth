@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 )
 
 func TestInstallerGenericClusterRefusalRetainsSafeCause(t *testing.T) {
@@ -30,6 +31,20 @@ func TestInstallerGenericClusterRefusalRetainsSafeCause(t *testing.T) {
 			if !strings.Contains(p.Detail, "reviewed operation:") || strings.Contains(p.Error(), "SENTINEL") || !strings.Contains(upgradeCause(p), tc.reason) || !strings.Contains(upgradeCause(p), known.Remedy()) {
 				t.Fatalf("nested installation lost safe cause or exposed private data: %v / %s", p, upgradeCause(p))
 			}
+		}
+	}
+}
+
+func TestInstallerRejectedFieldKeepsSelectorWithoutValues(t *testing.T) {
+	cause := apierrors.NewInvalid(schema.GroupKind{Kind: "Service"}, "private-SENTINEL", field.ErrorList{field.Invalid(field.NewPath("metadata", "name"), "private-SENTINEL", "private-SENTINEL")})
+	p := NewProblem("cluster", cause, "")
+	if !strings.Contains(p.Detail, "Field: metadata.name") || strings.Contains(p.Error(), "SENTINEL") {
+		t.Fatal("rejected field lost its selector or exposed its value", p)
+	}
+	for _, path := range []string{"private-SENTINEL", "metadata.name\nprivate-SENTINEL", "metadata.labels[\"private-SENTINEL\"]", strings.Repeat("spec.a", 50)} {
+		bad := apierrors.NewInvalid(schema.GroupKind{Kind: "Service"}, "private-SENTINEL", field.ErrorList{field.Invalid(field.NewPath(path), "private-SENTINEL", "private-SENTINEL")})
+		if got := NewProblem("cluster", bad, ""); strings.Contains(got.Detail, "Field:") || strings.Contains(got.Error(), "SENTINEL") {
+			t.Fatal("untrusted field selector was made public")
 		}
 	}
 }

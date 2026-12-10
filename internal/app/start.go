@@ -44,7 +44,10 @@ func (s *Submitter) failSubmission(ctx context.Context, run stateport.Run, code 
 		return errors.Join(stopped, refusal("submission", err))
 	}
 	e := refusal(code, err)
-	return errors.Join(e, s.d.Runs.FailUnbound(ctx, stateport.Action{Actor: run.Origin.Actor}, stateport.UnboundFailure{RunID: run.ID, Reason: e.Reason(), Detail: e.Detail}))
+	if e.Detail == "" {
+		e.Detail = publicerr.Classify(err).Error()
+	}
+	return errors.Join(e, s.d.Runs.FailUnbound(ctx, stateport.Action{Actor: run.Origin.Actor}, stateport.UnboundFailure{RunID: run.ID, Reason: messages()[code].reason, Detail: e.Detail}))
 }
 
 // Recover runs before submissions begin; it never posts Create.

@@ -70,11 +70,36 @@ func clusterCause(cause error) *publicerr.Error {
 	case apierrors.IsForbidden(cause), apierrors.IsUnauthorized(cause):
 		return publicerr.New(publicerr.Forbidden, "Cluster API access denied.", "Restore this account's cluster permissions before repeating the operation.", cause)
 	case apierrors.IsInvalid(cause), apierrors.IsBadRequest(cause):
-		return publicerr.New(publicerr.InvalidInput, "Cluster API rejected the request.", "Correct the selected release or native resource and cluster policy before repeating the operation.", cause)
+		err := publicerr.New(publicerr.InvalidInput, "Cluster API rejected the request.", "Correct the selected release or native resource and cluster policy before repeating the operation.", cause)
+		err.Detail = rejectedClusterFields(cause)
+		return err
 	case apierrors.IsNotFound(cause):
 		return publicerr.New(publicerr.NotFound, "Required cluster object is missing.", "Restore the required object in the selected context and namespace before repeating the operation.", cause)
 	}
 	return nil
+}
+
+func rejectedClusterFields(cause error) string {
+	var status apierrors.APIStatus
+	if !errors.As(cause, &status) || status.Status().Details == nil {
+		return ""
+	}
+	var fields []string
+	for _, item := range status.Status().Details.Causes {
+		if publicClusterField(item.Field) {
+			fields = append(fields, "Field: "+item.Field)
+		}
+	}
+	return strings.Join(fields, "\n")
+}
+
+func publicClusterField(path string) bool {
+	if len(path) > 253 || !strings.HasPrefix(path, "metadata.") && !strings.HasPrefix(path, "spec.") && !strings.HasPrefix(path, "status.") {
+		return false
+	}
+	return strings.IndexFunc(path, func(r rune) bool {
+		return !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._[]", r)
+	}) == -1
 }
 func problem(code string, cause error) error                  { return NewProblem(code, cause, "") }
 func described(code string, cause error, detail string) error { return NewProblem(code, cause, detail) }

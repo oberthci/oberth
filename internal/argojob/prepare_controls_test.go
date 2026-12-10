@@ -23,8 +23,12 @@ func TestAccountsRequireUIDAndNamePublicContext(t *testing.T) {
 		e := argojob.New(argojob.Config{Accounts: fake.Accounts{Names: names}})
 		w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{}}}}}
 		err := e.Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, admissioncontract.TransformInput{Mode: admissioncontract.ModeSubmit})
+		wantReason := "CI account for the step is missing"
+		if len(names) != 0 {
+			wantReason = "Step account identity is invalid"
+		}
 		var public *publicerr.Error
-		if !errors.As(err, &public) || public.Reason() != "CI account for the step is missing" || !strings.Contains(public.Detail, "build") || !strings.Contains(public.Detail, want) {
+		if !errors.As(err, &public) || public.Reason() != wantReason || !strings.Contains(public.Detail, "build") || !strings.Contains(public.Detail, want) {
 			t.Fatal("missing account details", err)
 		}
 	}

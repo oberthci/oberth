@@ -82,7 +82,7 @@ func accountProblem(ci bool, cause error) error {
 	}
 	var uid *accountUIDError
 	if errors.As(cause, &uid) {
-		return publicerr.New(publicerr.Unavailable, "Step account identity is invalid", "Ask the operator to repair the admitted ServiceAccount name and UID before submitting again.", cause)
+		return withDetail(publicerr.New(publicerr.Unavailable, "Step account identity is invalid", "Ask the operator to repair the admitted ServiceAccount name and UID before submitting again.", cause))
 	}
 	if apierrors.IsNotFound(cause) {
 		return accountMissing(ci, cause)

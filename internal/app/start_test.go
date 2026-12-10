@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
@@ -348,5 +349,18 @@ func acceptRecoveryRows(t *testing.T, f *fixture, s *app.Submitter) {
 		if _, err := f.runs.AcceptBatch(t.Context(), batch(p, "receive-"+id)); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestPermanentCreateWithoutDetailKeepsSafeCause(t *testing.T) {
+	f := newFixture(t)
+	cause := publicerr.New(publicerr.Forbidden, "Workflow policy denies creation.", "Ask the operator to repair the workflow policy before submitting again.", errors.New("private-SENTINEL"))
+	f.native.CreateFunc = func(context.Context, *admissioncontract.PreparedAdmission) (nativebinding.RunBinding, error) {
+		return nativebinding.RunBinding{}, cause
+	}
+	out, err := f.new(t).StartRun(t.Context(), startRequest("public-cause", request()))
+	row, readErr := f.runs.Run(t.Context(), "r1")
+	if err != nil || readErr != nil || out.State != "failed" || row.DisplayReason != stateport.ReasonCreateRefused || !strings.Contains(row.Detail, cause.Reason()) || !strings.Contains(row.Detail, cause.Remedy()) || strings.Contains(row.Detail, "private-SENTINEL") {
+		t.Fatal("permanent create lost its canonical state or safe cause", out, err, readErr, row.DisplayReason, row.Detail)
 	}
 }

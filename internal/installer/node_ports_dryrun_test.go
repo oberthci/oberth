@@ -162,11 +162,25 @@ func TestServiceDryRunRefusalExplainsCause(t *testing.T) {
 					_, err = f.engine.Prepare(t.Context(), f.release, f.choices)
 				}
 				var problem *installer.Problem
-				if !errors.As(err, &problem) || problem.Code != tc.code || !strings.Contains(problem.Detail, tc.cause.Error()) {
+				if !errors.As(err, &problem) || problem.Code != tc.code {
 					t.Fatal(err)
 				}
+			assertDryRunCause(t, problem, tc.cause, tc.name == "unrelated invalid field")
 				assertNoInstallWrites(t, f)
 			})
 		}
+	}
+}
+
+func assertDryRunCause(t *testing.T, problem *installer.Problem, cause error, sanitized bool) {
+	t.Helper()
+	if sanitized {
+		if !strings.Contains(problem.Detail, "Field: metadata.name") {
+			t.Fatal("field refusal lost its public selector", problem)
+		}
+		return
+	}
+	if !strings.Contains(problem.Detail, cause.Error()) {
+		t.Fatal("specific dry-run refusal lost its source", problem)
 	}
 }
