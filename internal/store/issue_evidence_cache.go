@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/oberthci/oberth/internal/model"
 )
 
 // evidenceAuditGap bounds the audit rows one refresh inspects; past it the
@@ -20,6 +22,7 @@ type repositoryEvidence struct {
 	since, head int64
 	loaded      map[string]bool
 	dates       map[string]map[string]deliveryDate
+	history     map[string]map[string][]model.IssueActivity
 }
 
 // evidenceState is the passed promotion graph and the delivery receipts of
@@ -51,6 +54,14 @@ type issueEvidence struct {
 }
 
 func (s *Store) snapshotEvidence(ctx context.Context, tx *sql.Tx, repos []string) (map[string]map[string]deliveryDate, error) {
+	v, err := s.snapshotRepositoryEvidence(ctx, tx, repos)
+	if v == nil {
+		return nil, err
+	}
+	return v.dates, err
+}
+
+func (s *Store) snapshotRepositoryEvidence(ctx context.Context, tx *sql.Tx, repos []string) (*repositoryEvidence, error) {
 	if len(repos) == 0 {
 		return nil, nil
 	}
@@ -67,13 +78,13 @@ func (s *Store) snapshotEvidence(ctx context.Context, tx *sql.Tx, repos []string
 			// A snapshot older than the cached evidence reads its own.
 			old := evidenceState{}
 			err := old.load(ctx, tx, nil, repos)
-			return deliveryDates(old.promotions, old.receipts), err
+			return old.projection(), err
 		}
 		if v.holds(repos) {
 			if current, err := c.current(ctx, tx, v, head); err != nil {
 				return nil, err
 			} else if current {
-				return v.dates, nil
+				return v, nil
 			}
 		}
 		run := s.refreshEvidence(repos) //nolint:contextcheck // The refresh outlives the reader that starts it.
@@ -118,7 +129,7 @@ func (c *issueEvidence) witness(v *repositoryEvidence, head int64) {
 	if c.state.head == v.head {
 		c.state.head = head
 	}
-	c.value = &repositoryEvidence{since: v.since, head: head, loaded: v.loaded, dates: v.dates}
+	c.value = &repositoryEvidence{since: v.since, head: head, loaded: v.loaded, dates: v.dates, history: v.history}
 }
 
 // refreshEvidence joins the running refresh or starts one. Repositories asked
@@ -201,7 +212,7 @@ func (s *Store) readEvidence(wanted []string) (*repositoryEvidence, error) {
 		return nil, err
 	}
 	st.head = head
-	return &repositoryEvidence{since: st.since, head: head, loaded: maps.Clone(st.loaded), dates: deliveryDates(st.promotions, st.receipts)}, nil
+	return st.projection(), nil
 }
 
 // besideEvidence opens a second snapshot at the same audit head, so that a

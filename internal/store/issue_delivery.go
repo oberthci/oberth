@@ -15,7 +15,11 @@ type deliveryPromotion struct {
 // deliveryReceipt is one delivered publication that can prove a landing, a
 // release or both: the landing of a promotion of its repository, by the ref
 // and the commit it delivered when that is its object, or a release of repo.
-type deliveryReceipt struct{ promotion, ref, commit, repo, release string }
+type deliveryReceipt struct {
+	promotion, ref, commit, repo, release string
+	actor, tag                            string
+	at                                    time.Time
+}
 
 // deliveryPromotions reads the passed promotions of repos; ids selects by key.
 func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (map[string]*deliveryPromotion, error) {
@@ -58,18 +62,35 @@ func deliveryReceipts(ctx context.Context, tx *sql.Tx, repos, ids []string) (map
 		filter, index = " AND d.id IN (SELECT value FROM json_each(?))", ""
 		args = append(args, encode(ids))
 	}
-	out, pending := map[string]deliveryReceipt{}, map[string][]string{}
 	rows, err := tx.QueryContext(ctx, `SELECT d.id,coalesce(p.id,json_extract(d.value,'$.promotion_id')),p.id IS NOT NULL,
  CASE WHEN p.id IS NOT NULL THEN coalesce(json_extract(d.value,'$.ref'),'') ELSE '' END,
- CASE WHEN p.id IS NOT NULL AND json_extract(d.value,'$.commit_sha')=json_extract(d.value,'$.object_sha') THEN json_extract(d.value,'$.commit_sha') ELSE '' END
+ CASE WHEN p.id IS NOT NULL AND json_extract(d.value,'$.commit_sha')=json_extract(d.value,'$.object_sha') THEN json_extract(d.value,'$.commit_sha') ELSE '' END,`+deliveryHistoryFields+`
  FROM publications d LEFT JOIN promotions p ON p.id=json_extract(d.value,'$.promotion_id') AND p.repo_id=d.repo_id
- WHERE d.status='delivered' AND d.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter, args...)
+ WHERE d.status='delivered' AND coalesce(json_extract(d.value,'$.promotion_id'),'')!='' AND d.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter, args...)
+	out, pending, err := promotionReceiptRows(rows, err)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	rows, err = tx.QueryContext(ctx, `SELECT d.id,(SELECT canonical FROM repositories WHERE id=d.repo_id),json_extract(d.value,'$.release.commit_sha'),`+deliveryHistoryFields+`
+ FROM publications d`+index+` WHERE d.status='delivered' AND json_extract(d.value,'$.release') IS NOT NULL
+ AND d.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter, args...)
+	return out, pending, releaseReceiptRows(rows, err, out)
+}
+
+func promotionReceiptRows(rows *sql.Rows, err error) (map[string]deliveryReceipt, map[string][]string, error) {
+	out, pending := map[string]deliveryReceipt{}, map[string][]string{}
 	err = deliveryRows(rows, err, func(rows *sql.Rows) error {
 		var id string
 		var promotion sql.NullString
 		var known bool
 		var v deliveryReceipt
-		if err := rows.Scan(&id, &promotion, &known, &v.ref, &v.commit); err != nil || promotion.String == "" {
+		var stamp string
+		if err := rows.Scan(&id, &promotion, &known, &v.ref, &v.commit, &stamp, &v.actor, &v.tag); err != nil || promotion.String == "" {
+			return err
+		}
+		v.at, err = time.Parse(time.RFC3339Nano, stamp)
+		if err != nil {
 			return err
 		}
 		if v.promotion = promotion.String; known {
@@ -79,24 +100,28 @@ func deliveryReceipts(ctx context.Context, tx *sql.Tx, repos, ids []string) (map
 		}
 		return nil
 	})
-	if err != nil {
-		return nil, nil, err
-	}
-	rows, err = tx.QueryContext(ctx, `SELECT d.id,(SELECT canonical FROM repositories WHERE id=d.repo_id),json_extract(d.value,'$.release.commit_sha')
- FROM publications d`+index+` WHERE d.status='delivered' AND json_extract(d.value,'$.release') IS NOT NULL
- AND d.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter, args...)
+	return out, pending, err
+}
+
+func releaseReceiptRows(rows *sql.Rows, err error, out map[string]deliveryReceipt) error {
 	err = deliveryRows(rows, err, func(rows *sql.Rows) error {
 		var id, repo string
 		var release sql.NullString
-		if err := rows.Scan(&id, &repo, &release); err != nil || release.String == "" {
+		var stamp, actor, tag string
+		if err := rows.Scan(&id, &repo, &release, &stamp, &actor, &tag); err != nil || release.String == "" {
 			return err
 		}
 		v := out[id]
 		v.repo, v.release = repo, release.String
+		v.at, err = time.Parse(time.RFC3339Nano, stamp)
+		if err != nil {
+			return err
+		}
+		v.actor, v.tag = actor, tag
 		out[id] = v
 		return nil
 	})
-	return out, pending, err
+	return err
 }
 
 // deliveryRows scans and closes the rows of a query.

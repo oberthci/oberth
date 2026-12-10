@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"slices"
 
@@ -50,44 +51,14 @@ func (s *Store) issueAllActivity(ctx context.Context, q stateport.IssueActivityQ
 }
 
 func (s *Store) issueDeliveryActivity(ctx context.Context, repo, ref string) ([]model.IssueActivity, error) {
-	promotions := []model.Promotion{}
-	publications := []model.Publication{}
-	rows, err := s.readers.QueryContext(ctx, `SELECT value FROM promotions WHERE repo_id=(SELECT id FROM repositories WHERE canonical=?) AND status='passed'`, repo)
+	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	for rows.Next() {
-		var raw string
-		var p model.Promotion
-		if err = rows.Scan(&raw); err == nil {
-			err = json.Unmarshal([]byte(raw), &p)
-		}
-		if err != nil {
-			_ = rows.Close()
-			return nil, databaseError(err)
-		}
-		promotions = append(promotions, p)
-	}
-	err = rows.Err()
-	_ = rows.Close()
+	defer func() { _ = tx.Rollback() }()
+	evidence, err := s.snapshotRepositoryEvidence(ctx, tx, []string{repo})
 	if err != nil {
-		return nil, databaseError(err)
+		return nil, err
 	}
-	rows, err = s.readers.QueryContext(ctx, `SELECT value FROM publications WHERE repo_id=(SELECT id FROM repositories WHERE canonical=?) AND status='delivered'`, repo)
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var raw string
-		var p model.Publication
-		if err = rows.Scan(&raw); err == nil {
-			err = json.Unmarshal([]byte(raw), &p)
-		}
-		if err != nil {
-			return nil, databaseError(err)
-		}
-		publications = append(publications, p)
-	}
-	return model.IssueDeliveryActivity(repo, ref, promotions, publications), databaseError(rows.Err())
+	return slices.Clone(evidence.history[repo][ref]), nil
 }

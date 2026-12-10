@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
@@ -44,5 +45,44 @@ func TestIssueAllActivityScopeAndDelivery(t *testing.T) {
 	q.Scope = stateport.IssueScope{Upstreams: []string{"private"}}
 	if _, err = s.IssueActivity(t.Context(), q); err == nil {
 		t.Fatal("foreign scoped reader received issue events")
+	}
+}
+
+func TestIssueAllActivityCachedHistoryUpdatesAndSnapshots(t *testing.T) {
+	s := testStore(t)
+	r := atomicRepository(t, s)
+	now := s.options.Clock().UTC()
+	p := model.Promotion{ID: "p-history-cache", Repo: r.Canonical, SourceRef: "topic", TargetRef: "main", ResultSHA: "first", Status: model.PromotionPassed}
+	seedIssuePromotion(t, s, p)
+	seedIssuePublication(t, s, model.Publication{ID: "land-cache", Repo: r.Canonical, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered, Actor: "merger", CreatedAt: now.Add(-time.Hour)})
+	read := func() []model.IssueActivity {
+		t.Helper()
+		rows, err := s.issueDeliveryActivity(t.Context(), r.Canonical, p.SourceRef)
+		requireOK(t, err)
+		return rows
+	}
+	rows := read()
+	if len(rows) != 1 || rows[0].Actor != "merger" || !rows[0].Time.Equal(now.Add(-time.Hour)) {
+		t.Fatal(rows)
+	}
+	rows[0].Summary = "changed by reader"
+	if read()[0].Summary != "Merged to main" {
+		t.Fatal("history cache aliases caller's slice")
+	}
+	old, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
+	requireOK(t, err)
+	defer func() { _ = old.Rollback() }()
+	_, err = s.snapshotRepositoryEvidence(t.Context(), old, []string{r.Canonical})
+	requireOK(t, err)
+	seedIssuePromotion(t, s, model.Promotion{ID: "next-cache", Repo: r.Canonical, SourceRef: "other-topic", ResultSHA: "second", BaseSHA: p.ResultSHA, Status: model.PromotionPassed})
+	seedIssuePublication(t, s, model.Publication{ID: "release-cache", Repo: r.Canonical, Status: model.PublicationDelivered, Actor: "publisher", UpdatedAt: now, Release: &model.ReleaseReceipt{Tag: "v9", CommitSHA: "second"}})
+	rows = read()
+	if len(rows) != 2 || rows[0].Status != "released" || rows[0].Actor != "publisher" || rows[0].Summary != "Published release v9" || !rows[0].Time.Equal(now) {
+		t.Fatal("audit refresh lost receipt metadata or ancestry", rows)
+	}
+	historical, err := s.snapshotRepositoryEvidence(t.Context(), old, []string{r.Canonical})
+	requireOK(t, err)
+	if len(historical.history[r.Canonical][p.SourceRef]) != 1 {
+		t.Fatal("old snapshot saw new history", historical.history)
 	}
 }

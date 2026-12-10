@@ -218,5 +218,5 @@ func (m *runMemory) issueHistoryActivity(q stateport.IssueActivityQuery) []model
 			out = append(out, stateport.IssueEventActivity(e)...)
 		}
 	}
-	return append(out, model.IssueDeliveryActivity(q.Repo, q.Ref, slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)))...)
+	return append(out, model.IssueDeliveryHistory(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)))[q.Repo][q.Ref]...)
 }

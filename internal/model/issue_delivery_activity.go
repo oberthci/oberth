@@ -1,66 +1,108 @@
 package model
 
-// IssueDeliveryActivity uses exact landing receipts and recorded promotion
-// ancestry, just like observed delivery. A passing promotion alone is not landing.
-func IssueDeliveryActivity(repo, ref string, promotions []Promotion, publications []Publication) []IssueActivity {
-	targets, landed := issueLandingPromotions(repo, ref, promotions, publications)
-	parents := map[string][]string{}
+import (
+	"slices"
+	"time"
+)
+
+type issueDeliveryCommit struct{ repo, sha string }
+
+// IssueDeliveryHistory projects the newest 50 delivery events per branch. It
+// retains the complete promotion graph while bounding each branch's rows.
+// Exact landing receipts and recorded ancestry are required; a pass alone is not landing.
+func IssueDeliveryHistory(promotions []Promotion, publications []Publication) map[string]map[string][]IssueActivity {
+	passed, parents := promotionHistoryGraph(promotions)
+	out := map[string]map[string][]IssueActivity{}
+	add := func(repo, ref string, row IssueActivity) {
+		if out[repo] == nil {
+			out[repo] = map[string][]IssueActivity{}
+		}
+		rows := append(out[repo][ref], row)
+		slices.SortStableFunc(rows, func(a, b IssueActivity) int { return b.Time.Compare(a.Time) })
+		out[repo][ref] = rows[:min(50, len(rows))]
+	}
+	landed := landingHistory(publications, passed, add)
+	releaseHistory(publications, parents, landed, add)
+	return out
+}
+
+func promotionHistoryGraph(promotions []Promotion) (map[string]Promotion, map[issueDeliveryCommit][]issueDeliveryCommit) {
+	passed, parents := map[string]Promotion{}, map[issueDeliveryCommit][]issueDeliveryCommit{}
 	for _, p := range promotions {
-		if p.Repo == repo && p.Status == PromotionPassed {
-			parents[p.ResultSHA] = append(parents[p.ResultSHA], p.BaseSHA, p.SourceSHA)
+		if p.Status != PromotionPassed {
+			continue
+		}
+		passed[p.ID] = p
+		for _, sha := range []string{p.BaseSHA, p.SourceSHA} {
+			if sha != "" {
+				key := issueDeliveryCommit{p.Repo, p.ResultSHA}
+				parents[key] = append(parents[key], issueDeliveryCommit{p.Repo, sha})
+			}
 		}
 	}
-	rows := []IssueActivity{}
+	return passed, parents
+}
+
+func landingHistory(publications []Publication, passed map[string]Promotion, add func(string, string, IssueActivity)) map[issueDeliveryCommit]map[string]bool {
+	landed := map[issueDeliveryCommit]map[string]bool{}
 	for _, d := range publications {
-		if d.Repo != repo || d.Status != PublicationDelivered {
+		p, ok := passed[d.PromotionID]
+		if !ok || !PublicationLandsPromotion(p, d) {
 			continue
+		}
+		key := issueDeliveryCommit{p.Repo, p.ResultSHA}
+		if landed[key] == nil {
+			landed[key] = map[string]bool{}
+		}
+		landed[key][p.SourceRef] = true
+		at := d.UpdatedAt
+		if at.IsZero() {
+			at = d.CreatedAt
+		}
+		add(p.Repo, p.SourceRef, IssueActivity{Time: at, Kind: "delivery", Summary: "Merged to main", Status: "landed", Actor: d.Actor, PromotionID: p.ID})
+	}
+	return landed
+}
+
+// Stop at a commit after 50 newer releases cover it; older receipts cannot
+// enter a branch's bounded history through that commit. Keep every graph edge.
+func releaseHistory(publications []Publication, parents map[issueDeliveryCommit][]issueDeliveryCommit, landed map[issueDeliveryCommit]map[string]bool, add func(string, string, IssueActivity)) {
+	releases := slices.Clone(publications)
+	stamp := func(d Publication) time.Time {
+		if d.UpdatedAt.IsZero() {
+			return d.CreatedAt
+		}
+		return d.UpdatedAt
+	}
+	slices.SortStableFunc(releases, func(a, b Publication) int { return stamp(b).Compare(stamp(a)) })
+	covered := map[issueDeliveryCommit]int{}
+	for _, d := range releases {
+		if d.Status != PublicationDelivered || d.Release == nil {
+			continue
+		}
+		seen, refs := map[issueDeliveryCommit]bool{}, map[string]bool{}
+		pending := []issueDeliveryCommit{{d.Repo, d.Release.CommitSHA}}
+		for len(pending) > 0 {
+			c := pending[len(pending)-1]
+			pending = pending[:len(pending)-1]
+			if seen[c] || covered[c] >= 50 {
+				continue
+			}
+			seen[c] = true
+			covered[c]++
+			for ref := range landed[c] {
+				refs[ref] = true
+			}
+			pending = append(pending, parents[c]...)
 		}
 		at := d.UpdatedAt
 		if at.IsZero() {
 			at = d.CreatedAt
 		}
-		if p, ok := targets[d.PromotionID]; ok && PublicationLandsPromotion(p, d) {
-			rows = append(rows, IssueActivity{Time: at, Kind: "delivery", Summary: "Merged to main", Status: "landed", Actor: d.Actor, PromotionID: p.ID})
-		}
-		if d.Release != nil && issueReleaseContains(d.Release.CommitSHA, landed, parents) {
-			rows = append(rows, IssueActivity{Time: at, Kind: "delivery", Summary: "Published release " + d.Release.Tag, Status: "released", Actor: d.Actor})
+		for ref := range refs {
+			add(d.Repo, ref, IssueActivity{Time: at, Kind: "delivery", Summary: "Published release " + d.Release.Tag, Status: "released", Actor: d.Actor})
 		}
 	}
-	return rows
-}
-
-func issueLandingPromotions(repo, ref string, promotions []Promotion, publications []Publication) (map[string]Promotion, map[string]bool) {
-	targets := map[string]Promotion{}
-	landed := map[string]bool{}
-	for _, p := range promotions {
-		if p.Repo == repo && p.SourceRef == ref && p.Status == PromotionPassed {
-			targets[p.ID] = p
-		}
-	}
-	for _, d := range publications {
-		if p, ok := targets[d.PromotionID]; ok && PublicationLandsPromotion(p, d) {
-			landed[p.ResultSHA] = true
-		}
-	}
-	return targets, landed
-}
-
-func issueReleaseContains(commit string, landed map[string]bool, parents map[string][]string) bool {
-	seen := map[string]bool{}
-	pending := []string{commit}
-	for len(pending) > 0 {
-		sha := pending[len(pending)-1]
-		pending = pending[:len(pending)-1]
-		if seen[sha] {
-			continue
-		}
-		seen[sha] = true
-		if landed[sha] {
-			return true
-		}
-		pending = append(pending, parents[sha]...)
-	}
-	return false
 }
 
 // PublicationLandsPromotion requires the delivered tested result at its target ref.
