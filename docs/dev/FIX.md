@@ -8,8 +8,8 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 2. Build only the requested change. Put other work under OPEN POINTS.
 3. Follow the [product rules](../../AGENTS.md). Security belongs at the boundary, in one layer.
 ## Change
-4. Before editing, list producers/callers of changed functions, queries and flags, including filters.
-   Pin unchanged behavior or brief-intended changes. Share rules, preserving each caller's scope.
+4. Before editing, list producers/callers of changed functions, queries and flag paths.
+   Pin detail/filter variants as unchanged or brief-intended; share rules preserving caller scope.
    Reset preflight must pin sealed definitions absent from native caches.
 5. For a regression, write the pinning test first: it must fail now and pass on the release tag.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
