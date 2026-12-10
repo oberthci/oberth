@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from tools.fixtures import writable_copytree
 from tools.gate_fixture import GateFixture
 from tools.gate_go import GoGateTests
 from tools.gate_vendor import VendorGateTests
@@ -488,13 +489,12 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
 
     def test_fixture_edits_its_copies_of_a_read_only_checkout(self):
         # A pipeline step receives the checkout with read-only files.
-        root = Path(__file__).resolve().parents[1]
         checkout = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.fixture.parent)))
-        for name in ["hack/test_gate.py", *self.git("ls-files", "-z").decode().split("\0")[:-1]]:
-            (checkout / name).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(root / name, checkout / name)
+        writable_copytree(self.fixture, checkout, dirs_exist_ok=True,
+                          ignore=shutil.ignore_patterns(".git", "bin", "__pycache__"))
         for path in [*checkout.rglob("*"), checkout]:
-            path.chmod(path.stat().st_mode & ~0o222)
+            source = self.fixture / path.relative_to(checkout)
+            path.chmod(source.stat().st_mode & ~0o222)
         tests = ("test_branch_policy_changes_use_target_and_request_branch_check",
                  "test_changed_tooling_uses_main_and_requests_selftest",
                  "test_make_check_rejects_broken_plans_before_go")

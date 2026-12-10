@@ -30,15 +30,16 @@ class ReadOnlySourceTests(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     (checkout / "write-probe").write_text("must fail")
                 suites = (
-                    ("plans", "test_*.py", ()),
-                    ("train", "test_train.py", ("test_digest_regenerated_and_plan_driver_used",
+                    ("plans", "hack/plans", "test_*.py", ()),
+                    ("train", "hack/train", "test_train.py", ("test_digest_regenerated_and_plan_driver_used",
                                                "test_manifest_formatting_and_stale_digest_normalize_together")),
-                    ("guards", "test_run.py", ("test_policy_error",)),
+                    ("guards", "hack/guards", "test_run.py", ("test_policy_error",)),
+                    ("gate", "hack", "test_gate.py", ("test_fixture_edits_its_copies_of_a_read_only_checkout",)),
                 )
-                for suite, pattern, selected in suites:
+                for suite, directory, pattern, selected in suites:
                     with self.subTest(suite=suite):
                         result = subprocess.run(
-                            [sys.executable, "-I", "-B", "-m", "unittest", "discover", "-s", "hack/" + suite, "-p", pattern,
+                            [sys.executable, "-I", "-B", "-m", "unittest", "discover", "-s", directory, "-p", pattern,
                              *(arg for name in selected for arg in ("-k", name))],
                             cwd=checkout, env={**os.environ, "TMPDIR": temporary},
                             text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
