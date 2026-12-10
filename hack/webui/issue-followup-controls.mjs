@@ -15,7 +15,7 @@ for(const c of [
  {name:'orphan-return-view',file:'issue-views.js',from:'if (!next.query) next.returnView = null;',to:'if (!next.query) next.returnView = choice.returnView;',failure:'true !== false'},
  {name:'group-page-count',file:'milestones.js',from:'number(rows.length) + " " + issueViewTitle(choice.view)',to:'number(scope ? page.total : rows.length) + " " + issueViewTitle(choice.view)',failure:'/1 in progress/'},
  {name:'group-count-label',file:'milestones.js',from:'" on this page"',to:'""',failure:'/on this page/'},
- {name:'agent-singular',file:'milestones.js',from:'agents.online === 1 ? " agent online" : " agents online"',to:'" agents online"',failure:'/1 agent online/'},
+ {name:'agent-singular',file:'milestones.js',from:'agents.online === 1 ? " agent" : " agents"',to:'" agents"',failure:'/1 agent online/'},
  {name:'dead-helper',file:'upstreams.js',from:'"use strict";',to:'"use strict"; function hasViewFilters() {}',failure:'doesNotMatch'},
 ]) {
  const dir=await mkdtemp(artifacts+'/'+c.name+'-');await mkdir(dir+'/hack/webui',{recursive:true});await mkdir(dir+'/internal/api',{recursive:true});
@@ -29,7 +29,7 @@ await runControls('issue-followup',[
  {name:'issue-runs-started',file:'status.css',from:' .issue-runs { grid-template-columns: max-content minmax(0, 1fr) minmax(min-content, 1.4fr); }\n .issue-runs .row > :nth-child(3) { display: none; }',to:'',failure:'Issue Runs tab scrolls sideways or cuts its reason with wider font metrics'},
  {name:'review-colour',file:'issues.css',from:'.segment-review { background: var(--review); }',to:'.segment-review { background: var(--running); }',failure:'review segment has its own token colour'},
  {name:'closed-column',file:'issues.css',from:'.ms-progress { display: none; }',to:'.ms-progress { display: inline; }',failure:'delivery figure hides before squeezing milestone names'},
- {name:'compact-agents',file:'issues.css',from:' .workspace .list-panel .lens-tabs[aria-label="Issue views"] .tab-agents { display: none; }',to:'',failure:'online agent count placement'},
+ {name:'compact-agents',file:'issues.css',from:' .lens-tabs[aria-label="Issue views"] .agent-noun { display: none; }',to:'',failure:'online agent count placement'},
  {name:'repo-enter',file:'jump.js',from:'add(repo.repo, "repo", "/runs?" + params({repo: repo.repo}), 2)',to:'add(repo.repo, "repo", pageName === "issues" ? issueViewURL(choice, {repo: repo.repo}) : "/runs?" + params({repo: repo.repo}), 2)',failure:'repository Enter opens runs'},
  {name:'jump-label',file:'jump.js',from:'Jump to a view, milestone, repository, label or issue',to:'Jump to a view, milestone, repo, label or issue',failure:'jump label matches available destinations'},
  {name:'desktop-header',file:'app.css',from:'header { gap: 8px; padding-inline: 12px; }',to:'header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; }',failure:'header must be one row at 1100'},

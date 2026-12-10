@@ -2,9 +2,9 @@
 // Views compose today's disjoint status streams, in the API's issue-ID order.
 const issueViewDefinitions = {
  all: {title: "All"},
- working: {title: "Working", statuses: ["active"]},
- review: {title: "Review", statuses: ["review"]},
- blocked: {title: "Blocked", statuses: ["waiting"]},
+ working: {title: "Working", short: "Work", statuses: ["active"]},
+ review: {title: "Review", short: "Rev", statuses: ["review"]},
+ blocked: {title: "Blocked", short: "Block", statuses: ["waiting"]},
  idle: {title: "Idle"},
  merged: {title: "Merged", statuses: ["landed"]},
  closed: {title: "Closed", state: "closed"}
@@ -39,7 +39,7 @@ function pageFact(label, value) {
  return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title: typeof value === "string" ? value : null}, value));
 }
 function issueViewTabs(page, choice) {
- const tabs = viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice)]), choice.view,
+ const tabs = viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice), null, issueViewDefinitions[view].short || title]), choice.view,
   view => issueViewURL(choice, {view, state: null, work_status: null, stale: null}), "Issue views");
  tabs.append(h("span", {class: "tab-agents"}, milestoneAgents(page.presence)));
  return tabs;
@@ -69,10 +69,10 @@ function issueViewColumns(view) {
 
 // Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.
 function viewTabs(definitions, current, url, label, disableEmpty = true) {
- return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone]) => {
+ return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short]) => {
   const disabled = disableEmpty && count === 0;
   const tab = h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
-   "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
+   "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, short ? h("span", {class: "tab-title", "data-short": short, title}, title) : title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
   if (key === "idle") { const info = statusInfo("idle"); if (info) tab.append(info); }
   return tab;
  }));

@@ -18,7 +18,7 @@ function milestoneProgress(counts) {
  return progress ? h("span", {class: "ms-progress"}, " · " + progress) : null;
 }
 function milestoneAgents(agents) {
- return agents ? h("a", {class: "workspace-stat", href: "/issues?view=working", title: Object.entries(agents.vendors).map(([vendor, count]) => vendorName[vendor] + " " + number(count)).join(" · ")}, number(agents.online) + (agents.online === 1 ? " agent online" : " agents online")) : null;
+ return agents ? h("a", {class: "workspace-stat", href: "/issues?view=working", title: Object.entries(agents.vendors).map(([vendor, count]) => vendorName[vendor] + " " + number(count)).join(" · ")}, h("span", {}, number(agents.online), h("span", {class: "agent-noun"}, agents.online === 1 ? " agent" : " agents"), " online")) : null;
 }
 function milestoneTitle(milestone, milestones) {
  const parent = milestones.find(item => item.id === milestone.milestone);

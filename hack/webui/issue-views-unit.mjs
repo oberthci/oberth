@@ -75,7 +75,7 @@ test('zero view counts are disabled text and positive tabs keep explicit view li
   if(zero){assert.equal(tab.attrs['aria-disabled'],'true');assert.equal(tab.attrs.href,null);}
   else assert.ok(new URL(tab.attrs.href,'http://test').searchParams.has('view'));
  }
- assert.equal(tabs[0].children[0],'All');assert.equal(tabs[1].attrs['aria-current'],'page');
+ assert.equal(tabs[0].children[0].children[0],'All');assert.equal(tabs[1].children[0].attrs['data-short'],'Work');assert.equal(tabs[1].children[0].children[0],'Working');assert.equal(tabs[1].attrs['aria-current'],'page');
 });
 
 test('working reads one working stream without status or stale probes',async()=>{

@@ -21,7 +21,7 @@ export async function issueFollowup(client) {
     const agents=[...document.querySelectorAll('.workspace-stat')].find(n=>n.checkVisibility()&&n.textContent==='1 agent online');
     const review=document.querySelector('.segment-review');
     return {header:rect(header),nav:rect(nav),jump:rect(jump),navLinks:[...nav.children].map(rect),placeholder:input.placeholder,label:input.getAttribute('aria-label'),
-     rowVisible:row?.checkVisibility(),nameFits:name&&name.scrollWidth<=name.clientWidth,nameOverflow:name&&getComputedStyle(name).textOverflow,closed:done&&rect(done),figureVisible:figure?.checkVisibility(),agents:agents&&rect(agents),
+     rowVisible:row?.checkVisibility(),nameFits:name&&name.scrollWidth<=name.clientWidth,nameOverflow:name&&getComputedStyle(name).textOverflow,closed:done&&rect(done),figureVisible:figure?.checkVisibility(),agents:agents&&rect(agents),agentsText:agents?.innerText,
      review:review&&getComputedStyle(review).backgroundColor,reviewToken:review&&getComputedStyle(document.documentElement).getPropertyValue('--review').trim(),
      overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};
    })()`);
@@ -30,7 +30,7 @@ export async function issueFollowup(client) {
    check(geometry.navLinks.every(r=>r.height>=30),'navigation remains tappable');
    check(!geometry.overflow,'header must fit viewport '+JSON.stringify({width,palette,path,...geometry}));
    if(path==='/issues?view=all'){
-    check((width<1100?!geometry.agents:!!geometry.agents&&geometry.agents.x>=0&&geometry.agents.right<=width),'online agent count placement '+JSON.stringify({width,palette,...geometry}));
+    check((!!geometry.agents&&geometry.agents.x>=0&&geometry.agents.right<=width&&geometry.agentsText===(width===400?'1 online':'1 agent online')),'online agent count placement '+JSON.stringify({width,palette,...geometry}));
     check(!geometry.rowVisible||(geometry.nameFits||geometry.nameOverflow==='ellipsis')&&geometry.closed.right<=width,'Closed column must preserve milestone name '+JSON.stringify({width,palette,...geometry}));
     check(!geometry.figureVisible,'delivery figure hides before squeezing milestone names');
     check(geometry.rows.every(h=>h===37),'issue and milestone rows stay one line');

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const source=async name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
 const node=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null),style:{},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;}});
+const textContent=n=>n&&typeof n==='object'?(n.children||[]).map(textContent).join(''):String(n??'');
 async function context(){const box={URLSearchParams,document:{createDocumentFragment:()=>node("fragment")},location:{search:'',pathname:'/issues'},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),vendorName:{other:'Other'},fullTime:String,time:String,empty:words=>node("p",{},...words),visibleIssue:()=>true};box.statusInfo=()=>null;vm.createContext(box);for(const file of ['issue-views.js','milestones.js','issues.js','jump.js'])vm.runInContext(await source(file),box);return box;}
 test('detail paints before milestone context, skips it without a milestone and survives rejection',async()=>{
  for(const milestone of [undefined,7])for(const fails of [false,true]){
@@ -34,7 +35,7 @@ test('group issue and agent counts consistently describe this page; presence is 
  const box=await context();box.issueViewRow=()=>node('row');
  const group=box.groupIssues({issues:[{id:1,milestone:7,lock:{owner:'one'}}],total:400,milestones:[{id:7,title:'Plan',state:'open',counts:{active:400}}]},0,{milestone:'7',view:'working'})[0];
  const text=JSON.stringify(group);assert.match(text,/1 working/);assert.match(text,/on this page/);assert.doesNotMatch(text,/400 working/);
- assert.match(JSON.stringify(box.milestoneAgents({online:1,vendors:{other:1}})),/1 agent online/);assert.doesNotMatch(JSON.stringify(box.milestoneAgents({online:1,vendors:{}})),/1 agents/);
+ assert.match(textContent(box.milestoneAgents({online:1,vendors:{other:1}})),/1 agent online/);assert.doesNotMatch(textContent(box.milestoneAgents({online:1,vendors:{}})),/1 agents/);
 });
 test('unused upstream helper functions have no surviving definitions',async()=>{
  const text=await source('upstreams.js');assert.doesNotMatch(text,/function (hasViewFilters|upstreamCounts)\(/);
