@@ -375,7 +375,7 @@ function reached(ok) {
  if (ok) { connection.notice?.remove(); connection.notice = null; }
  else if (topbar.hidden || server.dataset.state !== "normal") reconnecting();
  paintServer();
- if (ok && was !== "normal") readStatus();
+ if (ok && was !== "normal") { readStatus(); if (screen?.read) refresh(screen); }
 }
 // One Reconnecting notice carries connection trouble: it takes the place of a page read error and a read error never replaces it.
 function reconnecting() {
