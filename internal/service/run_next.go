@@ -15,15 +15,15 @@ const nextFullRun = "git push oberth HEAD -o oberth.run=1"
 
 // runNext uses scoped view facts without probing or mutating execution.
 // Admission and Argo still validate every explicitly requested retry.
-func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot) string {
+func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, permissions nextPermissions) string {
 	var command string
 	switch {
 	case !terminal(r.Status):
 		command = nextLive(r, live)
 	case r.Status == stepmodel.RunFailed:
-		command = nextFailure(r, v)
+		command = nextFailure(r, v, permissions)
 	case r.Status == stepmodel.RunPassed:
-		command = nextPassed(r, v)
+		command = nextPassed(r, v, permissions)
 	default:
 		command = "oberth log " + publicerr.ShellWord(r.ID)
 	}
@@ -51,8 +51,8 @@ func nextLive(r stateport.Run, live holdSnapshot) string {
 	return "oberth run wait " + publicerr.ShellWord(r.ID)
 }
 
-func nextFailure(r stateport.Run, v stepmodel.RunSummary) string {
-	if r.DisplayReason == "pipeline changed; push for a full run" {
+func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
+	if r.DisplayReason == "pipeline changed; push for a full run" && p.push {
 		return nextFullRun
 	}
 	if r.Failure == nil {
@@ -60,35 +60,50 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary) string {
 	}
 	switch r.Failure.Class {
 	case stepmodel.FailureInfrastructure:
-		return "oberth run rerun " + publicerr.ShellWord(r.ID)
+		if p.rerun {
+			return "oberth run rerun " + publicerr.ShellWord(r.ID)
+		}
 	case stepmodel.FailureAuthor:
-		if !nextResume(r) {
-			if nextBranch(r) {
-				return nextFullRun + " # fix and commit first"
-			}
-			return "oberth log " + publicerr.ShellWord(r.ID)
-		}
-		command := "git push oberth HEAD # run_resume " + publicerr.ShellWord(r.ID)
-		if v.Exact && v.Total > 0 && v.Passed < v.Total {
-			return boundedNext(command+fmt.Sprintf("; ~%d/%d steps", v.Total-v.Passed, v.Total), command)
-		}
-		return command
+		return nextAuthorFailure(r, v, p)
 	}
 	return "oberth log " + publicerr.ShellWord(r.ID)
+}
+
+func nextAuthorFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
+	if !nextResume(r) || !p.resume {
+		if p.push && p.patch {
+			return nextFullRun + " # fix and commit first"
+		}
+		return "oberth log " + publicerr.ShellWord(r.ID)
+	}
+	command := "git push oberth HEAD # run_resume " + publicerr.ShellWord(r.ID)
+	if v.Exact && v.Total > 0 && v.Passed < v.Total {
+		return boundedNext(command+fmt.Sprintf("; ~%d/%d steps", v.Total-v.Passed, v.Total), command)
+	}
+	return command
 }
 
 func nextResume(r stateport.Run) bool {
 	return resumableBranch(r) && nextBranch(r) && r.HasAdmission && r.Origin.NativeUID() != ""
 }
 
-func nextPassed(r stateport.Run, v stepmodel.RunSummary) string {
-	if r.Origin.Resumed() || r.Origin.HoldExcluded {
-		return nextFullRun
+func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
+	if r.Origin.Resumed() {
+		if p.rerun {
+			return "oberth run rerun " + publicerr.ShellWord(r.ID)
+		}
+		return "oberth log " + publicerr.ShellWord(r.ID)
 	}
-	if r.Origin.HasAssistance() || len(v.PassedBeforePatch) > 0 {
+	if r.Origin.HoldExcluded {
+		return "oberth log " + publicerr.ShellWord(r.ID)
+	}
+	if (r.Origin.HasAssistance() || len(v.PassedBeforePatch) > 0) && p.patch {
+		if !p.push {
+			return "oberth run patch " + publicerr.ShellWord(r.ID)
+		}
 		return boundedNext("oberth run patch "+publicerr.ShellWord(r.ID)+" #commit; push -o oberth.run=1", "oberth run patch "+publicerr.ShellWord(r.ID))
 	}
-	if nextPromotion(r) && v.DisplayReason == "" {
+	if p.promote && v.DisplayReason == "" {
 		return "oberth promote " + publicerr.ShellWord(*r.CommitSHA)
 	}
 	return "oberth log " + publicerr.ShellWord(r.ID)

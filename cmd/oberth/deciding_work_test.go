@@ -99,7 +99,7 @@ func TestDecidingLogDrainsAdvancingPages(t *testing.T) {
 	if code := app.run(t.Context(), []string{"log", "deadbeef", "build"}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
-	want := "== build ==\nalpha\nbeta\ngamma\nrun: deadbeef\nresult: passed\nnext:\noberth run get deadbeef\n"
+	want := "== build ==\nalpha\nbeta\ngamma\nrun: deadbeef\nresult: passed\n"
 	if out.String() != want || calls != 3 {
 		t.Fatalf("log drain=%q calls=%d want=%q", out.String(), calls, want)
 	}

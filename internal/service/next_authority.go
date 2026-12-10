@@ -1,0 +1,58 @@
+package service
+
+import (
+	"context"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+// Advice consumes permission facts; the action owners still enforce them at
+// execution. Unknown authority yields a scoped read, never an authorization probe.
+type nextPermissions struct{ push, resume, rerun, promote, patch bool }
+
+func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {
+	p := nextPermissions{patch: defaultHoldPolicy(a, r) == nil}
+	if !terminal(r.Status) {
+		return p
+	}
+	repo, err := s.resolveRepo(ctx, a, r.Repo)
+	if err != nil || repo.Archived {
+		return p
+	}
+	p.push = s.advicePush(ctx, a, r)
+	p.resume = p.push && resumePolicy(a, r) == nil && s.resumeBranchPolicy(ctx, r) == nil
+	p.rerun = s.adviceRerun(ctx, a, r)
+	if r.Status == stepmodel.RunPassed && !r.Origin.HasAssistance() && nextPromotion(r) {
+		head, _, err := s.callerPolicy(ctx, a, r.Repo, *r.CommitSHA)
+		p.promote = err == nil && head.CommitSHA != *r.CommitSHA
+	}
+	return p
+}
+
+func (s *Service) advicePush(ctx context.Context, a actor.Actor, r stateport.Run) bool {
+	if !nextBranch(r) {
+		return false
+	}
+	failure := r.Status == stepmodel.RunFailed && r.Failure != nil && r.Failure.Class == stepmodel.FailureAuthor
+	patch := r.Status == stepmodel.RunPassed && r.Origin.HasAssistance() && !r.Origin.Resumed()
+	if !failure && !patch {
+		return false
+	}
+	policy, err := s.c.Authority.KeyPolicy(ctx, a)
+	return err == nil && s.agentPushPolicy(ctx, policy, r.Repo, r.Ref) == nil
+}
+
+// Delegated release reruns need additional live grants and audit. Advice uses
+// the ordinary side-effect-free policy and stays read-only when those are unknown.
+func (s *Service) adviceRerun(ctx context.Context, a actor.Actor, r stateport.Run) bool {
+	if r.Status != stepmodel.RunPassed && (r.Failure == nil || r.Failure.Class != stepmodel.FailureInfrastructure) {
+		return false
+	}
+	if !rerunnable(r) || actionPolicy(a, r) != nil {
+		return false
+	}
+	ref, err := s.c.Git.ResolveRef(ctx, r.Repo, r.Ref)
+	return err == nil && ref.ObjectSHA == r.ObjectSHA
+}

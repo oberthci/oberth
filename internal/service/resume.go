@@ -48,12 +48,8 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 	if !resumableBranch(r) {
 		return out, runResumeRefusal(r, "run cannot resume")
 	}
-	branch, err := s.c.Source.DefaultBranch(ctx, r.Repo)
-	if err != nil {
+	if err = s.resumeBranchPolicy(ctx, r); err != nil {
 		return out, err
-	}
-	if branch == r.Ref {
-		return out, runResumeRefusal(r, "default branch cannot resume")
 	}
 	if r.Status != stepmodel.RunFailed {
 		return s.resumeHeld(ctx, a, r, q)
@@ -114,4 +110,16 @@ func resumePolicy(a actor.Actor, r stateport.Run) error {
 		return err
 	}
 	return defaultHoldPolicy(a, r)
+}
+
+// resumeBranchPolicy uses the current default ref, including for administrators.
+func (s *Service) resumeBranchPolicy(ctx context.Context, r stateport.Run) error {
+	branch, err := s.c.Source.DefaultBranch(ctx, r.Repo)
+	if err != nil {
+		return err
+	}
+	if branch == r.Ref {
+		return runResumeRefusal(r, "default branch cannot resume")
+	}
+	return nil
 }

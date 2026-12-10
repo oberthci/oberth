@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -39,8 +40,8 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 		{"passed schedule", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Trigger = model.TriggerSchedule; r.Origin.ScheduleEntry = "nightly" }, "oberth log " + runID},
 		{"passed tag", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Trigger = model.TriggerTag }, "oberth log " + runID},
 		{"assisted pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Assisted = true }, "oberth run patch " + runID + " #commit; push -o oberth.run=1"},
-		{"excluded pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.HoldExcluded = true }, "git push oberth HEAD -o oberth.run=1"},
-		{"resumed pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.ResumedFrom = resumedID }, "git push oberth HEAD -o oberth.run=1"},
+		{"excluded pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.HoldExcluded = true }, "oberth log " + runID},
+		{"resumed pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.ResumedFrom = resumedID }, "oberth run rerun " + runID},
 		{"assist unused", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.AssistRequested = true }, "oberth promote " + head},
 		{"default failure", stepmodel.RunFailed, func(r *stateport.Run) {
 			r.Ref = "refs/heads/main"
@@ -77,21 +78,31 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 
 func readNextViews(t *testing.T, f *fixture, r stateport.Run) []stepmodel.RunSummary {
 	t.Helper()
-	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Limit: 1})
+	return readNextViewsAs(t, f, r, caller())
+}
+
+func readNextViewsAs(t *testing.T, f *fixture, r stateport.Run, a actor.Actor) []stepmodel.RunSummary {
+	t.Helper()
+	got, err := f.s.RunGet(t.Context(), a, viewQuery{ID: r.ID, Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository})
+	page, err := f.s.RunList(t.Context(), a, viewQuery{Repo: repository})
 	if err != nil || len(page.Runs) != 1 {
 		t.Fatal(page, err)
 	}
-	status, err := f.s.Status(t.Context(), caller(), viewQuery{ID: r.ID})
+	status, err := f.s.Status(t.Context(), a, viewQuery{ID: r.ID})
 	if err != nil {
 		t.Fatal(err)
 	}
 	values := []stepmodel.RunSummary{got.RunSummary, page.Runs[0].RunSummary, status}
 	if r.Status != stepmodel.RunRunning && r.Status != stepmodel.RunQueued {
-		values = append(values, waitRun(t, f, apicontract.WaitArgs{ID: r.ID}))
+		call, err := f.s.Service.PrepareWait(t.Context(), apicontract.Caller{Actor: a}, apicontract.WaitArgs{ID: r.ID})
+		out, err := execute(t.Context(), call, err)
+		if err != nil || out.Run == nil {
+			t.Fatal("wait", err)
+		}
+		values = append(values, *out.Run)
 	}
 	for _, v := range values {
 		if v.Status != r.Status {

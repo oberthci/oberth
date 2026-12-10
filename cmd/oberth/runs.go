@@ -59,7 +59,7 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	if err := writeWrapped(out, "Run "+publicText(run["id"])+"  "+publicText(run["status"])); err != nil {
 		return err
 	}
-	if err := renderRunNext(out, run); err != nil {
+	if err := renderNext(out, publicText(run["next"])); err != nil {
 		return err
 	}
 	if err := renderRunFindings(out, run); err != nil {
@@ -92,8 +92,8 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	return writeWrapped(out, "Logs: oberth log "+publicText(run["id"]))
 }
 
-func renderRunNext(out io.Writer, run map[string]any) error {
-	if next := publicText(run["next"]); next != "" {
+func renderNext(out io.Writer, next string) error {
+	if next != "" {
 		if _, err := fmt.Fprintln(out, "next: "+strings.ReplaceAll(safeDisplay(next), "\n", " ")); err != nil {
 			return err
 		}

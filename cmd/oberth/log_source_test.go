@@ -79,7 +79,7 @@ func TestRetainedFollowerKeepsCursorWhenContainerMetadataEnds(t *testing.T) {
 	})
 	app, out, diagnostic := fixture(t, b)
 	app.config.Wait = func(context.Context, time.Duration) error { waits++; return nil }
-	if code := app.run(t.Context(), []string{"log", "run", "build"}); code != 0 || out.String() != "== build ==\ncontainer: main\nfirst\nlast\nrun: run\nresult: passed\nnext:\noberth run get run\n" {
+	if code := app.run(t.Context(), []string{"log", "run", "build"}); code != 0 || out.String() != "== build ==\ncontainer: main\nfirst\nlast\nrun: run\nresult: passed\n" {
 		t.Fatal("completion reset a retained cursor", code, out.String(), diagnostic.String())
 	}
 }
@@ -169,7 +169,7 @@ func TestWholeRunningTailReturnsAtHoldBeforePendingSibling(t *testing.T) {
 		if waits > 0 {
 			step = stepmodel.StepHeld
 		}
-		return apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning, Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: step}, {Path: "other", Name: "other", Status: stepmodel.StepPending}}}}, nil
+		return apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning, Next: "oberth log run build", Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: step}, {Path: "other", Name: "other", Status: stepmodel.StepPending}}}}, nil
 	}}
 	b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Value: apicontract.LogResult{Meta: logcontract.Meta{Follow: true}}}
 	app, out, diagnostic := fixture(t, b)
@@ -183,6 +183,7 @@ func TestWholeRunningTailReturnsAtHoldBeforePendingSibling(t *testing.T) {
 	if code := app.run(t.Context(), []string{"log", "run", "--tail"}); code != 0 || waits != 1 || strings.Contains(out.String(), "== other ==") || strings.Count(out.String(), "held for debugging") != 1 {
 		t.Fatal("whole-run follower waited beyond a hold", code, waits, out.String(), diagnostic.String())
 	}
+	requireServerNext(t, out.String(), "oberth log run build")
 }
 
 func TestHeldSourceFlushesFinalFragmentBeforeStopping(t *testing.T) {

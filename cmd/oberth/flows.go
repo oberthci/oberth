@@ -125,6 +125,12 @@ func (s *flowSession) fact(format string, args ...any) error {
 	}
 	return writeWrapped(s.app.out, fmt.Sprintf(format, args...))
 }
+func (s *flowSession) showNext(next string) error {
+	if s.options.json {
+		return nil
+	}
+	return renderNext(s.app.out, next)
+}
 func (s *flowSession) failed(err error) int {
 	var p usageProblems
 	if errors.As(err, &p) {

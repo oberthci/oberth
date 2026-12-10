@@ -70,11 +70,13 @@ func (s *flowSession) promotionCI(repo string, status apicontract.PromotionWaitR
 	if err = s.fact("CI run: %s\nresult: %s", run.ID, run.Status); err != nil {
 		return err
 	}
+	if err = s.showNext(run.Next); err != nil {
+		return err
+	}
 	if run.Status != stepmodel.RunPassed {
-		_ = s.fact("next: oberth log %s", run.ID)
 		return flowError("promotion_ci", nil)
 	}
-	return s.fact("next: oberth release <tag>")
+	return nil
 }
 
 func (s *flowSession) waitFor(args apicontract.WaitArgs) (*stepmodel.RunSummary, error) {
@@ -129,7 +131,14 @@ func release(s *flowSession, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err = s.fact("tagged %s at %s\nrelease run: %s\nresult: %s", tag, sha, run.ID, run.Status); err != nil {
+	return s.releaseResult(tag, sha, run)
+}
+
+func (s *flowSession) releaseResult(tag, sha string, run *stepmodel.RunSummary) error {
+	if err := s.fact("tagged %s at %s\nrelease run: %s\nresult: %s", tag, sha, run.ID, run.Status); err != nil {
+		return err
+	}
+	if err := s.showNext(run.Next); err != nil {
 		return err
 	}
 	if run.Status != stepmodel.RunPassed {
@@ -343,7 +352,7 @@ func (s *flowSession) releaseReceipt(run string) error {
 				return flowError("release", nil)
 			}
 			if event.Kind == string(model.EventReleasePublished) {
-				return s.fact("release.published: %d\nnext: oberth log %s", event.ID, run)
+				return s.fact("release.published: %d", event.ID)
 			}
 		}
 		after = result.NextAfterID

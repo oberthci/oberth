@@ -84,7 +84,7 @@ func promotionRefusalCase(t *testing.T, kind string) {
 		return apicontract.PromotionWaitResult{Promotion: &model.Promotion{ID: "promotion", Status: status, ResultSHA: sha, Reason: "conflicts with main"}, Publication: &model.Publication{ID: "publication:promotion", Status: model.PublicationDelivered}}, nil
 	}
 	b.PromoteStatus.Handler = h
-	run := &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "failed-ci", Status: stepmodel.RunFailed}}}
+	run := &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "failed-ci", Status: stepmodel.RunFailed, Next: "oberth log failed-ci"}}}
 	b.Wait.Handler = run
 	app, out, diagnostic := fixture(t, b)
 	app.git = func(context.Context, []string) (string, error) { return sha, nil }

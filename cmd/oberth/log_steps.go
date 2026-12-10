@@ -45,7 +45,7 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 	for {
 		step, found := nextLogStep(run.Steps, request.Step, selection.shown)
 		if !found && (selection.snapshot || logSelectionFinished(run, request)) {
-			return s.fact("run: %s\nresult: %s\nnext: oberth run get %s", run.ID, run.Status, run.ID)
+			return s.logSummary(run)
 		}
 		if found {
 			run, err = s.printLogStep(request, step, run, &selection)
@@ -56,9 +56,16 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 			return err
 		}
 		if !selection.snapshot && heldTailSnapshot(run, request) {
-			return s.fact("run: %s\nresult: %s\nnext: oberth run get %s", run.ID, run.Status, run.ID)
+			return s.logSummary(run)
 		}
 	}
+}
+
+func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
+	if err := s.fact("run: %s\nresult: %s", run.ID, run.Status); err != nil {
+		return err
+	}
+	return s.showNext(run.Next)
 }
 
 func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {

@@ -34,14 +34,8 @@ func (s *Service) Decide(ctx context.Context, e RefUpdate) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
-	if policy.Agent {
-		defaultRef, err := s.c.Source.DefaultBranch(ctx, repo.Canonical)
-		if err != nil {
-			return Decision{}, err
-		}
-		if e.Ref == defaultRef {
-			return Decision{}, refuse(promoteRequired)
-		}
+	if err := s.agentPushPolicy(ctx, policy, repo.Canonical, e.Ref); err != nil {
+		return Decision{}, err
 	}
 	d := Decision{Request: model.CIRequest{ReceiveID: e.ID, Repo: repo.Canonical, Ref: e.Ref, PreviousSHA: e.PreviousSHA, ObjectSHA: e.ObjectSHA, Actor: a, Trigger: model.TriggerBranch}, Action: "run", Message: reasonQueued}
 	if e.ID == "" {
@@ -134,4 +128,19 @@ func (s *Service) acceptance(a stateport.Acceptance) stateport.Acceptance {
 	r := stateport.Run{RunSummary: stepmodel.RunSummary{ID: id, Repo: a.Request.Repo, Ref: a.Request.Ref, ObjectSHA: a.Request.ObjectSHA, CommitSHA: a.Request.CommitSHA}}
 	a.Events = append(slices.Clone(a.Events), s.event(r, kind, message, "accept"))
 	return a
+}
+
+// agentPushPolicy is shared by receive and read-only action advice.
+func (s *Service) agentPushPolicy(ctx context.Context, policy KeyPolicy, repo, ref string) error {
+	if !policy.Agent {
+		return nil
+	}
+	defaultRef, err := s.c.Source.DefaultBranch(ctx, repo)
+	if err != nil {
+		return err
+	}
+	if ref == defaultRef {
+		return refuse(promoteRequired)
+	}
+	return nil
 }
