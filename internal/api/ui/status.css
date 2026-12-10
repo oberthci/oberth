@@ -8,11 +8,11 @@
 .pages-workspace { grid-template-columns: minmax(0, 1fr) 420px; }
 .pages-workspace > * { min-width: 0; }
 .pages-workspace .page-side { display: grid; grid-template-columns: minmax(0, 1fr) max-content; }
-.page-side .ms-title { height: 44px; }
+.page-side .ms-title { block-size: var(--bar); }
 .page-side .row > * { min-width: 0; white-space: nowrap; }
 .page-side .fact-value { text-align: right; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
 .page-side .fact-value > a { display: block; overflow: hidden; text-overflow: ellipsis; }
-.section-heading { display: flex; align-items: center; margin: 0; padding: 0 12px; height: 44px; border-bottom: 1px solid var(--line); background: var(--panel2); font-size: 12px; }
+.section-heading { display: flex; align-items: center; margin: 0; padding: 0 12px; block-size: var(--bar); border-bottom: 1px solid var(--line); background: var(--panel2); font-size: 12px; }
 .server-facts .page-fact { grid-template-columns: max-content minmax(0, 1fr); font-size: 12px; }
 .server-facts .fact-value { min-width: 0; height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-scope { font-size: 11px; margin: 10px 0; }
@@ -34,23 +34,20 @@
    sideways: names and the latest run shrink to what may never be cut (a key reason, the status chip and
    time), the branch column and its heading give way only when nothing else can, and the recent-run bars,
    decoration with a title on each bar, give up their oldest bars first. */
-.repository-workspace .repos { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content) minmax(min-content, 1.4fr) minmax(0, max-content) max-content; column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
+.repository-workspace .repos { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content) minmax(min-content, 1.4fr) max-content minmax(0, max-content) max-content; column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
 .repository-workspace .repos > .row { grid-column: 1 / -1; grid-template-columns: subgrid; font-size: 12px; }
 .repository-workspace .repos > .empty { grid-column: 1 / -1; }
 .repository-workspace .repos a.row > .branch { contain: inline-size; }
 .repository-workspace .repos .recent { overflow: hidden; }
 .repository-workspace .repos .row.head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .repository-workspace .repos .head { border-radius: 0; }
-.archive-choice { display: flex; align-items: center; gap: 6px; margin: 6px 12px; font-size: 11px; color: var(--muted); }
+.archive-choice { display: flex; flex: none; align-items: center; gap: 6px; margin: 0 10px 0 auto; font-size: 11px; color: var(--muted); }
 .repo-why { white-space: nowrap; }
 .issue-detail-workspace .issue-tab-body { min-width: 0; }
 .issue-tab-body > .empty { border: 0; }
-.issue-tab-body .activity-title { margin: 10px 12px; font-size: 11px; color: var(--muted); }
-.issue-tab-body .issue-activity { border: 0; border-radius: 0; box-shadow: none; }
 .issue-tab-body .issue-fields { border: 0; border-radius: 0; box-shadow: none; }
 .issue-tab-body .issue-body { border: 0; border-radius: 0; margin: 0; }
 .issue-tab-body .imported-source { padding: 0 12px; }
-.issue-detail-workspace .issue-activity { overflow-x: auto; grid-template-columns: max-content max-content minmax(180px, 1fr) max-content max-content; }
 .issue-runs { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(min-content, 1.4fr); column-gap: 12px; overflow-x: auto; font-size: 12px; }
 .issue-runs > .row { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .issue-runs > .empty { grid-column: 1 / -1; }
@@ -68,15 +65,13 @@
  .pages-workspace .page-side { position: static; }
 }
 @media (max-width: 999px) {
- .repository-workspace .repos { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 8px; }
+ .repository-workspace .repos { grid-template-columns: minmax(0, 1fr) max-content max-content max-content; column-gap: 8px; }
  .repository-workspace .repos > .row { gap: 8px; padding-inline: 8px; font-size: 11px; }
- .repository-workspace .repos .row > :nth-child(2), .repository-workspace .repos .row > :nth-child(4), .repository-workspace .repos .latest-ref, .repository-workspace .repos .latest-time { display: none; }
+ .repository-workspace .repos .row > :nth-child(2), .repository-workspace .repos .row > :nth-child(5), .repository-workspace .repos .latest-ref { display: none; }
  .repository-workspace .repos .row.head { display: none; }
  .repository-workspace .repos .repo-cell { min-width: 0; }
  .repository-workspace .repos .repo-name { max-width: 100%; }
  .repository-workspace .repos .latest { display: block; }
- .issue-detail-workspace .issue-activity .by { display: none; }
- .issue-detail-workspace .issue-activity { grid-template-columns: max-content max-content minmax(180px, 1fr) max-content; }
 }
 
 .effective-settings .setting-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -84,31 +79,44 @@
 .page-side { overflow-x: auto; }
 
 @media (max-width: 999px) {
- .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) max-content; }
+ .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) max-content max-content; }
  .repository-workspace .repos.needs-attention .row > :nth-child(3) { display: none; }
 }
 .page-side .fact-value { display: flex; align-items: center; justify-content: flex-end; height: 22px; }
 .page-side .fact-value > .agent { min-width: 0; max-width: 100%; height: 22px; }
 @media (min-width: 1000px) {
- .repository-workspace .repos .row > :nth-child(4) { display: flex; }
+ .repository-workspace .repos .row > :nth-child(5) { display: flex; }
 }
 
 @media (min-width: 1340px) and (max-width: 1439px) {
- .repository-workspace .repos { grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content) minmax(min-content, 1.4fr) max-content; }
- .repository-workspace .repos .row > :nth-child(4) { display: none; }
+ .repository-workspace .repos { grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content) minmax(min-content, 1.4fr) max-content max-content; }
+ .repository-workspace .repos .row > :nth-child(5) { display: none; }
 }
 .server-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
 .server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; }
 
 .issue-history { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); }
 .issue-history .activity-title { margin: 0; padding: 10px 12px; font-size: 11px; line-height: 22px; white-space: nowrap; }
-.issue-events .issue-event { grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 8px; padding-block: 0; block-size: 37px; font-size: 11px; }
+.issue-events .issue-event { grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 8px; padding-block: 0; block-size: var(--row); font-size: 11px; }
 .issue-event .activity-name { white-space: nowrap; }
 .activity-empty { margin: 0; padding: 8px 12px; font-size: 11px; white-space: nowrap; }
 
 @media (max-width: 599px) {
  .issue-events .issue-event { grid-template-columns: minmax(0, 1fr) max-content; }
  .issue-event > time { display: none; }
+}
+
+.archive-choice + .ltab.all { margin-left: 0; }
+.repository-workspace .repos .row > .repo-when { display: block; text-align: right; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (min-width: 1100px) and (max-width: 1339px) {
+ .repository-workspace { grid-template-columns: minmax(0, 1fr) 280px; }
+ .repository-workspace .repos { column-gap: 8px; }
+ .repository-workspace .repos .row { column-gap: 8px; padding-inline: 8px; }
+}
+
+@media (max-width: 599px) {
+ .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) max-content; }
+ .repository-workspace .repos.needs-attention .row > .repo-when { display: none; }
 }
 @media (min-width: 1100px) and (max-width: 1339px) {
  .issue-detail-workspace { grid-template-columns: minmax(0, 1fr) 420px; }

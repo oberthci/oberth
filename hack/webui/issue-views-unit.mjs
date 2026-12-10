@@ -80,12 +80,12 @@ test('All counts and reads include closed issues only with a milestone',async()=
 });
 
 test('zero view counts are disabled text and positive tabs keep explicit view links',()=>{
- box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat()});
+ box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(),append(...nodes){this.children.push(...nodes);}});
+ box.statusInfo=word=>box.h('button',{},word);
  box.number=value=>String(value||0);
  box.params=values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString();
- const controls=box.issueViewTabs({counts:{open:2,waiting:1}},{view:'moving'},0),tabs=controls.children[0].children;
- const hint=controls.children[1].children[0];assert.equal(hint.children[0],'Stuck also appears under its status');
- assert.equal(hint.attrs.class,'muted view-hint');
+ const controls=box.issueViewTabs({counts:{open:2,waiting:1}},{view:'moving'},0),tabs=controls.children.filter(n=>n.attrs?.class?.startsWith('ltab'));
+ assert.ok(tabs.find(n=>n.attrs.class.includes('stuck')).children.some(n=>n.tag==='button'),'Stuck has its glossary control');
  assert.equal(tabs.length,7);
  for(const tab of tabs){
   const zero=tab.children[1].children[0]==='0';

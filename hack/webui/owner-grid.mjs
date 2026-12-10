@@ -1,0 +1,36 @@
+import {writeFile} from 'node:fs/promises';
+import {check} from './cdp.mjs';
+import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+
+// Port of the approved prototype's guide overlay: compare every side row edge
+// within the main panel's height against the main row edges, within one pixel.
+export async function ownerGrid(client) {
+ const fixture=workspaceFixture();fixture.milestones[0].counts={open:21,closed:1992};
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
+const gridFetch=fetch;window.ownerGridReads=[];fetch=(path,options)=>{const url=new URL(path,location.href);if(url.pathname.startsWith("/api/")&&url.pathname!=="/api/events/wait")ownerGridReads.push(url.pathname);return gridFetch(path,options);};`}),results=[];
+ try {
+  for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const [path,selector] of [['/runs?view=all','.runs a.row'],['/repos?view=all','.repos a.row'],['/issues?view=all','.issues a.row']]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.loaded(path,selector);await client.evaluate(`theme(${JSON.stringify(palette)})`);
+   const metrics=await client.evaluate(`(()=>{
+    const layout=main.querySelector('.workspace'),panel=layout.querySelector('.list-panel'),side=layout.querySelector('aside'),top=layout.getBoundingClientRect().top;
+    const visible=n=>n.checkVisibility(),edges=el=>[...el.querySelectorAll('.lens-tabs,.row')].filter(visible).map(n=>n.getBoundingClientRect().bottom-top);
+    const mainEdges=edges(panel),sideEdges=edges(side),last=Math.max(...mainEdges),shared=sideEdges.filter(y=>y<=last+1),off=shared.filter(y=>!mainEdges.some(z=>Math.abs(z-y)<=1));
+    const panels=[panel,side].filter(visible),overflow=panels.flatMap(p=>[...p.querySelectorAll('.row > *')].filter(visible).map(n=>{const r=n.getBoundingClientRect(),b=p.getBoundingClientRect();return {text:n.textContent,left:r.left,right:r.right,panelLeft:b.left,panelRight:b.right,scroll:n.scrollWidth,client:n.clientWidth,clipped:getComputedStyle(n).overflowX==="hidden"};})).filter(c=>c.left<c.panelLeft-.5||c.right>c.panelRight+.5||!c.clipped&&c.scroll>c.client+1);
+    const when=[...panel.querySelectorAll('.repo-when')].filter(visible).map(n=>{const b=n.getBoundingClientRect();return {left:b.left,right:b.right,title:n.title,text:n.textContent};});
+    return {sideVisible:visible(side),mainEdges,sideEdges,off,overflow,when,pageWidth:document.documentElement.scrollWidth,heads:side.querySelectorAll('.row.head').length,rows:[...layout.querySelectorAll('.row')].filter(visible).map(n=>({text:n.textContent,height:n.getBoundingClientRect().height,head:n.classList.contains('head'),bar:n.classList.contains('ms-title')}))};
+   })()`);
+   check(width<1100||metrics.sideVisible,'side panel hidden at desktop '+JSON.stringify({width,path,metrics}));
+   check(width<1100||!metrics.off.length,'side row edges miss the main grid '+JSON.stringify({width,path,metrics}));
+   check(width<1100||metrics.heads===1,'side panel needs one column header');
+   check(!metrics.overflow.length&&metrics.pageWidth<=width,'cell content leaves its panel '+JSON.stringify({width,path,metrics}));
+   check(metrics.rows.every(r=>r.height===(r.head?38:r.bar?44:37)),'shared fixed row heights missing '+JSON.stringify({width,path,metrics}));
+   if(path.startsWith('/repos')&&width>=1100)check(metrics.when.length===4&&metrics.when.every(r=>r.title&&Math.abs(r.left-metrics.when[0].left)<=1&&Math.abs(r.right-metrics.when[0].right)<=1),'When column edges differ '+JSON.stringify(metrics.when));
+   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/grid-${path.split('?')[0].slice(1)}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+   const reads=await client.evaluate('ownerGridReads.length');
+   await client.loaded(path,selector);await client.evaluate('screen.reading');
+   const refreshed=await client.evaluate('ownerGridReads.length');check(refreshed===reads,'grid refresh changed read count '+JSON.stringify({path,width,reads,refreshed}));
+   results.push({width,palette,path,reads,refreshed,...metrics});
+  }
+  return results;
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+}

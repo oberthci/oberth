@@ -76,7 +76,7 @@ export async function columnAlignment(client,context) {
    if(!head.checkVisibility())continue;
    const list=head.parentElement,starts=row=>[...row.children].filter(cell=>cell.checkVisibility()&&cell.getBoundingClientRect().width).map(cell=>Math.round(cell.getBoundingClientRect().left));
    const expected=starts(head);
-   for(const row of list.querySelectorAll(':scope > a.row,:scope > .row:not(.head)')){
+   for(const row of list.querySelectorAll(':scope > a.row,:scope > .row:not(.head):not(.ms-title):not(.issue-group)')){
     if(!row.checkVisibility())continue;
     const actual=starts(row);
     if(actual.length!==expected.length||actual.some((left,i)=>Math.abs(left-expected[i])>1))found.push({list:list.className,header:expected,row:actual,text:row.textContent.slice(0,40)});

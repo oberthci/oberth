@@ -1,3 +1,4 @@
+import {ownerGrid} from './owner-grid.mjs';
 import {ownerIssues} from './owner-issues.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
@@ -6,6 +7,7 @@ import {strayText,cellOverlap,columnAlignment,widerDraw} from './layout-checks.m
 
 // Capture every tab in both themes and measure the rendered one-line rows.
 export async function pagesDesign(client) {
+ await ownerGrid(client);
  await ownerIssues(client);
  const results=[];
  const views=[['repos-attention','/repos','.repos a.row'],['repos-healthy','/repos?view=healthy','.repos a.row'],['repos-all','/repos?view=all','.repos a.row'],

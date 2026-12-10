@@ -63,7 +63,7 @@ export async function listRows(client) {
     const context=JSON.stringify({width,theme,path,...metrics});
     check(metrics.rows.length>0&&!metrics.overflow,'list fixture missing or page overflow '+context);
     if(width>=600)check(!metrics.tableOverflow,'list scrolls horizontally above phone widths '+context);
-    check(metrics.rows.every(row=>Math.abs(row.content-row.line)<1&&row.cells.every(cell=>cell.height<=row.line+1&&cell.space==='nowrap')),'list row is not one line '+context);
+    check(metrics.rows.every(row=>(path==='/status'?Math.abs(row.content-row.line)<1:row.height===37)&&row.cells.every(cell=>cell.height<=row.line+1&&cell.space==='nowrap')),'list row is not one line '+context);
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
     check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
     if(path==='/runs'){
@@ -74,7 +74,7 @@ export async function listRows(client) {
      check(metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.width>=10),'run prefix has no room for its ellipsis '+context);
     }
     if(path==='/repos'){
-     if(width<1000)check(metrics.rows.every(row=>row.cells.length===2&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
+     if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<600?2:3)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
      check(metrics.rows.every(row=>!row.text.includes('SHA256:')),'fingerprint still in repository row '+context);
      check(['SSH identity refused.','R'.repeat(40)].every(reason=>metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.whole&&fact.title.includes('Ask an administrator to inspect the repository key.')))),'SSH refusal reason hidden '+context);
      check(metrics.rows.filter(row=>['U','R'].includes(row.identity?.text)).every(row=>row.identity.legend===(row.identity.text==='U'?'upstream':'repository')),'identity source mark lacks its legend '+context);

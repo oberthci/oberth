@@ -2,6 +2,7 @@
    prefers dark, a cool light palette otherwise; cards, pills and a terminal
    log pane. Every colour comes from the ten paired tokens below. */
 :root {
+ --bar: 44px; --head: 38px; --row: 37px;
  color-scheme: light dark;
  --bg: light-dark(#f6f7fb, #282a36);
  --panel: light-dark(#ffffff, #21222c);
@@ -87,14 +88,14 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 
 /* tables: runs, repositories, issues */
 .runs:has(> .row), .repos:has(> .row), .issues:has(> .row) { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
-.row { display: grid; gap: 12px; align-items: center; padding: 7px 12px; line-height: 22px; white-space: nowrap; border-bottom: 1px solid var(--line); color: var(--fg); overflow-wrap: normal; }
+.row { block-size: var(--row); display: grid; gap: 12px; align-items: center; padding: 0 12px; line-height: 22px; white-space: nowrap; border-bottom: 1px solid var(--line); color: var(--fg); overflow-wrap: normal; }
 .row:last-child { border-bottom-color: transparent; border-radius: 0 0 8px 8px; }
 a.row:hover { background: var(--panel2); text-decoration: none; }
 a.row:focus-visible { outline-offset: -2px; }
-.row.head { padding-top: 8px; padding-bottom: 8px; background: var(--panel2); color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; border-radius: 8px 8px 0 0; }
+.row.head { block-size: var(--head); padding-block: 0; background: var(--panel2); color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; border-radius: 8px 8px 0 0; }
 /* Names may ellipsize; reserve the status, date, 40-character reason and prefix ellipsis. */
 .runs { font-family: var(--mono); display: grid; grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(0, 1.3fr) max-content minmax(min-content, 1.6fr); column-gap: 12px; }
-.runs .row { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 7px; line-height: 22px; overflow-wrap: normal; }
+.runs .row { grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 0; line-height: 22px; overflow-wrap: normal; }
 .runs .row > * { min-width: 0; white-space: nowrap; }
 .runs .row > .repo, .runs .row > .ref { overflow: hidden; text-overflow: ellipsis; }
 .runs .row > .message { display: flex; min-height: 1lh; min-inline-size: calc(40ch + 25px); white-space: nowrap; }
@@ -113,9 +114,9 @@ time { font-variant-numeric: tabular-nums; }
 .repos .row > * { min-width: 0; white-space: nowrap; }
 .repos .repo-cell, .repos .latest { display: grid; align-items: center; gap: 6px; }
 .repos .repo-cell { grid-template-columns: minmax(0, 1fr) max-content; }
-.repos .latest { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+.repos .latest { grid-template-columns: max-content minmax(0, 1fr); }
 .repos .repo-name, .repos .branch, .repos .latest-ref { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.repos .key-source, .repos .latest-time { flex: none; }
+.repos .key-source { flex: none; }
 .repos a.row > span:first-child { font-weight: 700; }
 /* The last 20 runs: a 5px bar each with a 2px gap fill the 138px column; the
    newest sits at the right edge so rows line up by recency. */
@@ -296,7 +297,7 @@ a.repo-group .chevron { visibility: hidden; }
 }
 @media (max-width: 899px) {
  .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(min-content, 1.6fr); }
- .runs .row > :nth-child(3), .repos .latest-time { display: none; }
+ .runs .row > :nth-child(3) { display: none; }
  .repos .row { grid-template-columns: minmax(min-content, 1fr) max-content; }
  .repos .row > :nth-child(2), .repos .latest-ref { display: none; }
  .repos .latest { grid-template-columns: max-content; }
@@ -451,10 +452,8 @@ header nav a:hover { background: var(--panel2); }
 }
 @media (max-width: 759px) { .server .reload { font-size: 0; } }
 
-.view-summary { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 6px 10px; font-size: 11px; border-bottom: 1px solid var(--line); }
 .issue-filter { overflow-wrap: anywhere; }
 
-.status-help { display: inline-flex; flex: none; align-items: center; }
 .status-info { display: inline-grid; place-items: center; inline-size: 12px; block-size: 12px; padding: 0; border: 1px solid currentColor; border-radius: 50%; background: none; color: inherit; font: bold 9px/1 var(--mono); cursor: help; }
 .status-tip { pointer-events: none; position: fixed; inset: auto; margin: 0; max-inline-size: min(36ch, calc(100vw - 16px)); padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); font: 12px/1.5 var(--mono); white-space: normal; box-shadow: 0 4px 16px var(--shadow); }
 .status-info::before { content: "i"; }

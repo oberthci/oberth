@@ -23,8 +23,8 @@ function h(tag,attrs={},...children){return {tag,attrs,setAttribute(key,value){t
 const box={h,params:()=>'',refName:x=>x,time:x=>x,state:()=>h('span'),notEvidence:()=>false};vm.createContext(box);vm.runInContext(%s,box);
 // Linked/resting, agent work, parallel/unfinished work, finished SDLC, fault, unreadable.
 for(const count of [1,3,32,1,0,null]){
- const row=box.repoRow({repo:'origin/team/widget',branch_count:count}),cell=row.children[4];
- if(row.children.length!==5||cell.textContent!==(count===null?'unknown':String(count)))throw Error('branch count cell lost its count or layout');
+ const row=box.repoRow({repo:'origin/team/widget',branch_count:count}),cell=row.children[5];
+ if(row.children.length!==6||cell.textContent!==(count===null?'unknown':String(count)))throw Error('branch count cell lost its count or layout');
  if(count===0){
   if(cell.attrs.class!=='running'||cell.attrs.title!=='fault: no branches synced'||cell.attrs.title.length>40)throw Error('zero branch count lacks warning or short reason');
  }else if(cell.attrs.class||cell.attrs.title)throw Error('nonzero or unknown branch count has fault warning');

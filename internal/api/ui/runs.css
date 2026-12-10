@@ -4,12 +4,9 @@
 .run-scope:not(:empty) { padding: 8px 12px; border-bottom: 1px solid var(--line); }
 /* The bar column is as wide as its bars (20 bars: 138px) plus the row padding; never capped. */
 .run-side { grid-template-columns: minmax(0, 1fr) max-content max-content; }
-.run-side details { grid-column: 1 / -1; min-width: 0; }
-.run-side summary { padding: 10px 14px; color: var(--muted); white-space: nowrap; }
-.run-side details .row { display: grid; grid-template-columns: minmax(0, 1fr) max-content 138px; gap: 12px; }
 /* Each fact is one 22px line whatever fonts the browser draws: the row and its cells have fixed heights,
    and a run in another font (the live duration) sits at the top of the line, not on its baseline. */
-.run-fact { display: flex; gap: 12px; justify-content: space-between; block-size: 37px; line-height: 22px; white-space: nowrap; }
+.run-fact { display: flex; gap: 12px; justify-content: space-between; block-size: var(--row); line-height: 22px; white-space: nowrap; }
 .run-fact > * { block-size: 22px; }
 .run-fact > * * { vertical-align: top; }
 .run-fact > :last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

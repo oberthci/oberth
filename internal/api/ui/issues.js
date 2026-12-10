@@ -56,10 +56,10 @@ function issuePager(page, choice, label) {
 function issuesScreen(view, id) {
  view.filter = null;
  if (id) return issueScreen(view, id);
- const signal = view.controller.signal, tabs = h("div"), bottom = h("div"), region = h("div", {class: "issues"});
+ const signal = view.controller.signal, tabs = h("div"), scope = h("div", {class: "issue-scope"}), bottom = h("div"), region = h("div", {class: "issues"});
  const sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
  const picker = h("select", {class: "milestone-picker", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
- main.append(h("div", {class: "workspace"}, h("div", {class: "issue-list list-panel"}, tabs, picker, region, bottom), sidebar));
+ main.append(scope, h("div", {class: "workspace"}, h("div", {class: "issue-list list-panel"}, tabs, picker, region, bottom), sidebar));
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
@@ -79,6 +79,8 @@ function issuesScreen(view, id) {
   if (signal.aborted) return;
   const now = Date.now();
   view.jumpData = {page, choice};
+  replace(scope, [page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
+   ...["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))].filter(Boolean));
   replace(tabs, [issueViewTabs(page, choice)]);
   replace(bottom, [issuePager(page, choice, "Pages")]);
   paintMilestones(sidebar, picker, page, choice);

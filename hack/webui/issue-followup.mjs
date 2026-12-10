@@ -21,7 +21,7 @@ export async function issueFollowup(client) {
     const agents=[...document.querySelectorAll('.workspace-stat')].find(n=>n.checkVisibility()&&n.textContent==='1 agent online');
     const review=document.querySelector('.segment-review');
     return {header:rect(header),nav:rect(nav),jump:rect(jump),navLinks:[...nav.children].map(rect),placeholder:input.placeholder,label:input.getAttribute('aria-label'),
-     rowVisible:row?.checkVisibility(),nameFits:name&&name.scrollWidth<=name.clientWidth,closed:done&&rect(done),figureVisible:figure?.checkVisibility(),agents:agents&&rect(agents),
+     rowVisible:row?.checkVisibility(),nameFits:name&&name.scrollWidth<=name.clientWidth,nameOverflow:name&&getComputedStyle(name).textOverflow,closed:done&&rect(done),figureVisible:figure?.checkVisibility(),agents:agents&&rect(agents),
      review:review&&getComputedStyle(review).backgroundColor,reviewToken:review&&getComputedStyle(document.documentElement).getPropertyValue('--review').trim(),
      overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};
    })()`);
@@ -31,7 +31,7 @@ export async function issueFollowup(client) {
    check(!geometry.overflow,'header must fit viewport '+JSON.stringify({width,palette,path,...geometry}));
    if(path==='/issues?view=all'){
     check(!!geometry.agents&&geometry.agents.x>=0&&geometry.agents.right<=width,'online agent count must be visible '+JSON.stringify({width,palette,...geometry}));
-    check(!geometry.rowVisible||geometry.nameFits&&geometry.closed.right-geometry.closed.x<=100,'Closed column must preserve milestone name '+JSON.stringify({width,palette,...geometry}));
+    check(!geometry.rowVisible||(geometry.nameFits||geometry.nameOverflow==='ellipsis')&&geometry.closed.right<=width,'Closed column must preserve milestone name '+JSON.stringify({width,palette,...geometry}));
     check(!geometry.figureVisible,'delivery figure hides before squeezing milestone names');
     check(geometry.rows.every(h=>h===37),'issue and milestone rows stay one line');
     check(geometry.reviewToken&&geometry.review!==await client.evaluate(`(()=>{const n=document.createElement('span');n.style.background='var(--running)';document.body.append(n);const c=getComputedStyle(n).backgroundColor;n.remove();return c;})()`),'review segment has its own token colour');

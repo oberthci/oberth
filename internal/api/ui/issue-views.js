@@ -40,12 +40,12 @@ function pageFact(label, value) {
  return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title: typeof value === "string" ? value : null}, value));
 }
 function issueViewTabs(page, choice) {
- return h("div", {}, viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice)]), choice.view,
-  view => issueViewURL(choice, {view, state: null, work_status: null, stale: null}), "Issue views"), h("div", {class: "view-summary"}, h("span", {class: "muted view-hint"}, "Stuck also appears under its status"),
-  h("span", {class: "tab-agents"}, milestoneAgents(page.presence)),
-  page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
-  ["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))));
+ const tabs = viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice)]), choice.view,
+  view => issueViewURL(choice, {view, state: null, work_status: null, stale: null}), "Issue views");
+ tabs.append(h("span", {class: "tab-agents"}, milestoneAgents(page.presence)));
+ return tabs;
 }
+
 function issuePageCursors(page) {
  return {...page, next_after: page.issues.length && page.offset > 0 ? page.issues[0].id : 0,
   next_before: page.issues.length && page.offset + page.issues.length < page.total ? page.issues.at(-1).id : 0};
@@ -81,7 +81,9 @@ function issueViewColumns(view) {
 function viewTabs(definitions, current, url, label, disableEmpty = true) {
  return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone]) => {
   const disabled = disableEmpty && count === 0;
-  return h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
+  const tab = h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
    "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
+  if (key === "stuck") { const info = statusInfo("stuck"); if (info) tab.append(info); }
+  return tab;
  }));
 }

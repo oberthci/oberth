@@ -20,10 +20,10 @@ export async function repositories(client){
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   const mark=client.requests.length;
   await client.loaded('/repos?view=all','.repos a.row');
-  const page=await client.evaluate(`({scroll:document.documentElement.scrollWidth,head:Array.from(document.querySelectorAll('.repos .head span')).map(node=>node.textContent),rows:Array.from(document.querySelectorAll('.repos a.row')).map(row=>({key:row.dataset.key,height:row.getBoundingClientRect().height,latest:row.children[2].textContent,latestTitle:row.children[2].title,latestKind:row.children[2].querySelector('.state')?.classList[1],hidden:row.children[3].getAttribute('aria-hidden'),branch:row.children[1].textContent,count:{text:row.children[4].textContent,title:row.children[4].title,kind:row.children[4].className,colour:getComputedStyle(row.children[4]).color},warningColour:getComputedStyle(document.querySelector('.bar.running')).color,cells:Array.from(row.children).map(cell=>cell.getBoundingClientRect().height),bars:Array.from(row.querySelectorAll('.bar')).map(bar=>({colour:bar.classList[1],href:bar.getAttribute('href'),title:bar.title,label:bar.getAttribute('aria-label'),tab:bar.tabIndex,left:bar.getBoundingClientRect().left,width:bar.getBoundingClientRect().width,height:bar.getBoundingClientRect().height}))}))})`);
+  const page=await client.evaluate(`({scroll:document.documentElement.scrollWidth,head:Array.from(document.querySelectorAll('.repos .head span')).map(node=>node.textContent),rows:Array.from(document.querySelectorAll('.repos a.row')).map(row=>({key:row.dataset.key,height:row.getBoundingClientRect().height,latest:row.children[2].textContent,latestTitle:row.children[2].title,latestKind:row.children[2].querySelector('.state')?.classList[1],when:row.children[3].textContent,hidden:row.children[4].getAttribute('aria-hidden'),branch:row.children[1].textContent,count:{text:row.children[5].textContent,title:row.children[5].title,kind:row.children[5].className,colour:getComputedStyle(row.children[5]).color},warningColour:getComputedStyle(document.querySelector('.bar.running')).color,cells:Array.from(row.children).map(cell=>cell.getBoundingClientRect().height),bars:Array.from(row.querySelectorAll('.bar')).map(bar=>({colour:bar.classList[1],href:bar.getAttribute('href'),title:bar.title,label:bar.getAttribute('aria-label'),tab:bar.tabIndex,left:bar.getBoundingClientRect().left,width:bar.getBoundingClientRect().width,height:bar.getBoundingClientRect().height}))}))})`);
   const reads=client.requests.slice(mark).filter(request=>request.path.startsWith('/api/repos')||request.path.startsWith('/api/runs'));
   check(reads.length===1&&new URL(reads[0].url).searchParams.get('recent_runs')==='true','the page did not read every strip with the repository list in one request '+JSON.stringify(reads));
-  check(page.scroll<=width&&JSON.stringify(page.head)==='["Repository","Default branch","Latest run","Last 20","Branches"]','repositories page overflowed or lost its head '+JSON.stringify(page));
+  check(page.scroll<=width&&JSON.stringify(page.head)==='["Repository","Default branch","Latest run","When","Last 20","Branches"]','repositories page overflowed or lost its head '+JSON.stringify(page));
   for(const row of page.rows){
    const letters=spelled[row.key],count=counts[row.key];
    check(row.count.text===String(count),'repository branch count cell wrong '+JSON.stringify(row));
@@ -41,9 +41,9 @@ export async function repositories(client){
   const api=page.rows.find(row=>row.key==='origin/team/api');
   // The example carries stored refs (refs/heads/...) and a latest run from an earlier day; the row
   // prints branch names as the run list does.
-  check(api.latest==='failed  · w5/own-m3 · 1d ago'&&api.branch==='main','latest run or default branch not shown as a branch name '+JSON.stringify(api));
+  check(api.latest==='failed  · w5/own-m3'&&api.when==='1d ago'&&api.branch==='main','latest run or default branch not shown as a branch name '+JSON.stringify(api));
   const web=page.rows.find(row=>row.key==='origin/team/web');
-  check(web.latest.startsWith('passed  · feature/search · ')&&web.latestTitle==='assisted; not evidence'&&web.latestKind==='other'&&api.latestTitle===''&&web.bars[2].title.endsWith(' · assisted; not evidence')&&!web.bars[1].title.includes('evidence'),'not-evidence pass not named '+JSON.stringify(web));
+  check(web.latest==='passed  · feature/search'&&web.latestTitle==='assisted; not evidence'&&web.latestKind==='other'&&api.latestTitle===''&&web.bars[2].title.endsWith(' · assisted; not evidence')&&!web.bars[1].title.includes('evidence'),'not-evidence pass not named '+JSON.stringify(web));
   check(api.bars[0].title.startsWith('passed · topic-0 · Sun Nov 15 2026 19:00:00 GMT+0100')&&api.bars[19].title.startsWith('passed · topic-19 · Mon Nov 16 2026 14:00:00 GMT+0100')&&api.bars[5].title.startsWith('cancelled · ')&&api.bars[17].title.startsWith('queued · '),'bar titles wrong '+JSON.stringify(api.bars.map(bar=>bar.title)));
   const capture=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(900,await client.evaluate('document.documentElement.scrollHeight')),scale:1}});
   await writeFile(`${client.artifacts}/repositories-strip-${width}-light.png`,Buffer.from(capture.data,'base64'));
@@ -136,12 +136,12 @@ async function repositoryBranchLifecycle(client){
    try {
     await client.loaded('/repos?view=all','.repos a.row');
     const row=await client.evaluate(`(()=>{
-     const row=document.querySelector('.repos a.row[data-key="origin/team/api"]'),cell=row.children[4];
+     const row=document.querySelector('.repos a.row[data-key="origin/team/api"]'),cell=row.children[5];
      return {count:cell.textContent,title:cell.title,kind:cell.className,visible:cell.checkVisibility(),height:row.getBoundingClientRect().height,cells:[...row.children].map(cell=>cell.getBoundingClientRect().height)};
     })()`);
     check(row.count===String(count)&&row.visible,'repository lifecycle count wrong '+JSON.stringify({phase,row}));
     check(row.kind===(count===0?'running':'')&&row.title===(count===0?'fault: no branches synced':''),'repository lifecycle fault warning wrong '+JSON.stringify({phase,row}));
-    check(row.cells.length===5&&row.cells.every(height=>height<=24)&&row.height<=44,'repository lifecycle row is not one line '+JSON.stringify({phase,row}));
+    check(row.cells.length===6&&row.cells.every(height=>height<=24)&&row.height<=44,'repository lifecycle row is not one line '+JSON.stringify({phase,row}));
     results.push({phase,...row});
    } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
   }

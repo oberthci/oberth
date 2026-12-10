@@ -12,8 +12,8 @@
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
 .issue-list { min-width: 0; }
 .issues { display: grid; grid-template-columns: max-content minmax(0, 1fr) repeat(5, max-content); column-gap: 10px; }
-.issues .row { column-gap: 10px; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 7px; line-height: 22px; }
-.issues .row > *, .issue-fields .row > *, .issue-activity .row > * { min-width: 0; white-space: nowrap; }
+.issues .row { column-gap: 10px; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 0; line-height: 22px; }
+.issues .row > *, .issue-fields .row > * { min-width: 0; white-space: nowrap; }
 .issues .row > * { text-align: left; }
 .issues .head > .column-heading { color: inherit; font: inherit; letter-spacing: inherit; }
 .issue-id, .issues .place, .account, .touched { color: var(--muted); }
@@ -45,9 +45,9 @@
 .group-page { margin-left: 4px; }
 .milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .milestone-parent { color: var(--muted); }
-.milestones, .issue-fields, .issue-activity { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
+.milestones, .issue-fields { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
 .milestones { position: sticky; top: 60px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
-.milestones .row, .issue-fields .row, .issue-activity .row { padding-block: 7px; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.milestones .row, .issue-fields .row { padding-block: 0; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .milestone-bar i, .done-bar i { display: block; min-width: 2px; height: 100%; flex: 0 1 auto; }
 .segment-closed { background: var(--passed); }
@@ -75,19 +75,11 @@
 .issue > .issue-body { margin: 12px 0; }
 .issue-meta { font-size: 11px; }
 .activity-title { margin: 16px 0 8px; }
-.issue-activity { grid-template-columns: max-content max-content minmax(0, 1fr) max-content max-content; column-gap: 14px; }
-.issue-activity .row { color: var(--fg); }
-.issue-activity .at { color: var(--muted); }
-.issue-activity .event { font-weight: 700; }
-.issue-activity .reason { color: var(--failed); }
-.issue-activity .state { height: 22px; }
-.issue-activity .result { display: flex; align-items: center; }
-.issue-activity .by { display: inline-flex; }
 @media (max-width: 1579px) {
  .issues { grid-template-columns: max-content minmax(0, 1fr) repeat(4, max-content); }
  .issues .account { display: none; }
 }
-@media (max-width: 1339px) {
+@media (max-width: 1099px) {
  .workspace { grid-template-columns: minmax(0, 1fr); }
  .milestones { display: none; }
  .milestone-picker { display: inline-block; }
@@ -100,8 +92,6 @@
 @media (max-width: 919px) {
  .milestone-parent { display: none; }
  .issues .place { max-width: 9ch; }
- .issue-activity { grid-template-columns: max-content max-content minmax(0, 1fr) max-content; }
- .issue-activity .by { display: none; }
 }
 @media (max-width: 819px) {
  .issues { grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content); }
@@ -111,9 +101,6 @@
  .issues .state { inline-size: auto; padding: 0; border: 0; background: none; gap: 0; }
  .issues .status-word { display: none; }
  .issues .state-heading { visibility: hidden; }
- .issue-activity .result .status-word { display: none; }
- .issue-activity .result .state { padding: 0; border: 0; background: none; gap: 0; }
- .issue-activity .head .result { visibility: hidden; }
  .issues { display: block; font-size: 11.5px; }
  .issues .row { display: flex; gap: 4px; padding-inline: 4px; }
  .issues .head, .issues .labels, .issues .agent.none, .issues .touched:not(.stale) { display: none; }
@@ -126,7 +113,6 @@
  .issue-fields .field-key { display: none; }
  .issue-head h1 { font-size: 13px; }
  .milestone-picker { flex: 1 1 45%; max-width: 55%; }
- .issue-activity { font-size: 11.5px; column-gap: 8px; }
 }
 @media (max-width: 519px) {
  .issues .is-stale .agent { display: none; }
@@ -139,7 +125,7 @@
 .list-panel { overflow: hidden; box-shadow: 0 10px 30px var(--shadow); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
 .list-panel .issues { border: 0; border-radius: 0; box-shadow: none; }
 .list-panel .issues .row.head { border-radius: 0; }
-.lens-tabs { display: flex; height: 44px; align-items: stretch; overflow-x: auto; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lens-tabs { display: flex; block-size: var(--bar); align-items: stretch; overflow-x: auto; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .ltab { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 10px; font-size: 12px; color: var(--muted); }
 .ltab b { color: var(--fg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .ltab[aria-current="page"] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
@@ -160,8 +146,8 @@
 .quiet-age { font-weight: 700; }
 .issues .issue-group.scoped { color: var(--fg); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .unscope { margin-left: 12px; font-size: 11px; }
-.milestones { grid-template-columns: minmax(0, 1fr) max-content 84px; column-gap: 12px; }
-.milestones .ms-title { display: flex; height: 44px; align-items: center; background: var(--panel2); font-size: 12px; font-weight: 700; }
+.milestones { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px; }
+.milestones .ms-title { display: flex; block-size: var(--bar); align-items: center; background: var(--panel2); font-size: 12px; font-weight: 700; }
 .milestones .head { letter-spacing: 0; font-size: 11px; }
 .ms-count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 .ms-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -174,7 +160,7 @@
 .ms-row.quiet, .ms-row.quiet .ms-count { color: var(--dim); }
 .ms-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .ms-row[aria-current="true"] .ms-name { font-weight: 700; }
-@media (max-width: 1339px) {
+@media (max-width: 1099px) {
  .list-panel .milestone-picker { display: block; margin: 8px 12px; max-width: calc(100% - 24px); }
 }
 @media (max-width: 760px) {
@@ -192,4 +178,19 @@
 .issues .group-count b { color: var(--fg); font-weight: 600; }
 
 .tab-agents { display: none; color: var(--muted); }
-@media (max-width: 1339px) { .tab-agents { display: inline-flex; margin-left: auto; } }
+@media (max-width: 1099px) { .tab-agents { display: inline-flex; margin-left: auto; } }
+
+@media (min-width: 1100px) and (max-width: 1339px) {
+ .workspace { grid-template-columns: minmax(0, 1fr) 280px; }
+ .issues .row { column-gap: 8px; padding-inline: 8px; }
+ .issues .row:not(.head) > .place { max-width: 6ch; }
+ .issues .host { max-width: 5ch; }
+ .issues.lens-moving { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, max-content); }
+}
+@media (max-width: 1099px) {
+ .lens-tabs .tab-agents { position: sticky; right: 0; z-index: 1; margin-left: auto; padding-inline: 8px; align-items: center; background: var(--panel); border-left: 1px solid var(--line); }
+}
+
+.issue-scope { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11px; color: var(--muted); }
+.issue-scope:not(:empty) { padding-block: 8px; }
+.issue-filter { display: inline-flex; gap: 4px; white-space: nowrap; }
