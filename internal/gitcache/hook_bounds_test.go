@@ -26,17 +26,18 @@ func TestReservedPatternAccepts255Refuses256(t *testing.T) {
 		}
 	}
 }
-func TestHookOptionsAcceptsThreeRefusesFour(t *testing.T) {
-	t.Setenv("GIT_PUSH_OPTION_0", "oberth.assist=1")
+func TestHookOptionsAcceptsFourRefusesFive(t *testing.T) {
+	t.Setenv("GIT_PUSH_OPTION_0", "oberth.assist=0")
 	t.Setenv("GIT_PUSH_OPTION_1", "oberth.run=1")
 	t.Setenv("GIT_PUSH_OPTION_2", "oberth.file=hack/walk-vm.yaml")
-	t.Setenv("GIT_PUSH_OPTION_COUNT", "3")
+	t.Setenv("GIT_PUSH_OPTION_3", "oberth.resume=1")
+	t.Setenv("GIT_PUSH_OPTION_COUNT", "4")
 	if _, err := hookOptions(); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("GIT_PUSH_OPTION_COUNT", "4")
+	t.Setenv("GIT_PUSH_OPTION_COUNT", "5")
 	if _, err := hookOptions(); err == nil || !strings.Contains(err.Error(), reasonOptionCount) {
-		t.Fatal("fourth option accepted")
+		t.Fatal("fifth option accepted")
 	}
 }
 
