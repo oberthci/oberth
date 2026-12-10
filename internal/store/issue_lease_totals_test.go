@@ -42,7 +42,7 @@ func TestIssueLeaseDeliveredFactExpiry(t *testing.T) {
 		want := model.IssueCounts{Open: 1, Released: 1, Working: working, Stale: stale}
 		wantWorkspace := want
 		if working > 0 {
-			wantWorkspace.AddAgent((model.IssueSession{Agent: a.Actor}).Key())
+			wantWorkspace.AddAgent((model.IssueSession{Owner: a.Actor, Agent: a.Actor}).Key())
 		}
 		if page.Total != 1 || !reflect.DeepEqual(page.Counts, want) || !reflect.DeepEqual(page.Workspace.Counts, wantWorkspace) || page.Issues[0].Stale != (stale == 1) {
 			t.Fatalf("delivered lease observation at %s: counts=%+v workspace=%+v rows=%+v", elapsed, page.Counts, page.Workspace.Counts, page.Issues)
