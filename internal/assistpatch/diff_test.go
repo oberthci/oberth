@@ -46,7 +46,7 @@ func TestDiffLocalizedHunksApplyExactly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			assertDiffShape(t, patch, tc.hunks, tc.added, tc.removed)
+			assertDiffShape(t, patch, diffShape{tc.hunks, tc.added, tc.removed})
 			if len(patch) == 0 {
 				return
 			}
@@ -64,7 +64,7 @@ func TestDiffLargeReplacementKeepsUnchangedEnds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertDiffShape(t, patch, 1, 300, 300)
+	assertDiffShape(t, patch, diffShape{1, 300, 300})
 	applyExactDiff(t, a, b, patch)
 }
 
@@ -81,7 +81,9 @@ func TestDiffThreeLinesOfContext(t *testing.T) {
 	}
 }
 
-func assertDiffShape(t *testing.T, patch []byte, hunks, added, removed int) {
+type diffShape struct{ hunks, added, removed int }
+
+func assertDiffShape(t *testing.T, patch []byte, want diffShape) {
 	t.Helper()
 	var gotHunks, gotAdded, gotRemoved int
 	for _, line := range strings.Split(string(patch), "\n") {
@@ -94,8 +96,8 @@ func assertDiffShape(t *testing.T, patch []byte, hunks, added, removed int) {
 			gotRemoved++
 		}
 	}
-	if gotHunks != hunks || gotAdded != added || gotRemoved != removed {
-		t.Fatalf("got %d hunks, -%d/+%d; want %d hunks, -%d/+%d\n%s", gotHunks, gotRemoved, gotAdded, hunks, removed, added, patch)
+	if gotHunks != want.hunks || gotAdded != want.added || gotRemoved != want.removed {
+		t.Fatalf("got %d hunks, -%d/+%d; want %d hunks, -%d/+%d\n%s", gotHunks, gotRemoved, gotAdded, want.hunks, want.removed, want.added, patch)
 	}
 }
 
