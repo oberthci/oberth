@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"errors"
 	core "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"reflect"
 	"slices"
 	"testing"
@@ -68,8 +69,19 @@ func TestAuthoredIdentityWithStoreAudienceKeepsItsOwnMount(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := prepared.View().Workflow.Spec.Templates[1]
-	if !reflect.DeepEqual(got.Volumes, leaf.Volumes) || !reflect.DeepEqual(got.Container.VolumeMounts, leaf.Container.VolumeMounts) {
+	wantVolumes := append(slices.Clone(leaf.Volumes),
+		core.Volume{Name: "oberth-hold-bin", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}},
+		core.Volume{Name: "oberth-hold-state", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{Medium: core.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}},
+	)
+	wantMounts := append(slices.Clone(leaf.Container.VolumeMounts),
+		core.VolumeMount{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin", ReadOnly: true},
+		core.VolumeMount{Name: "oberth-hold-state", MountPath: "/oberth-hold/state"},
+	)
+	if !reflect.DeepEqual(got.Volumes, wantVolumes) || !reflect.DeepEqual(got.Container.VolumeMounts, wantMounts) {
 		t.Fatal("authored identity projection or mount changed")
+	}
+	if !slices.ContainsFunc(got.Container.Env, func(v core.EnvVar) bool { return v.Name == "OBERTH_HOLD_PATCH_ONLY" && v.Value == "1" }) {
+		t.Fatal("authored identity lost restricted hold mode")
 	}
 	assertNoStoreInputs(t, got)
 	grant.Audience = "other-audience"

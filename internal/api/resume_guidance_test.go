@@ -116,7 +116,7 @@ func TestPatchOnlyGuidance(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.Join(strings.Fields(string(raw)), " ")
-	for _, phrase := range []string{"no exec or filesystem export", "Only submitted edits enter run_patch", "Pod/sidecars/mounts/run claims stay allocated", "CPU/memory/storage charges continue", "No extra claim/cache copy"} {
+	for _, phrase := range []string{"no exec or filesystem export", "Only submitted edits enter run_patch", "Pod/sidecars/mounts/run claims stay allocated", "CPU/memory/storage charges continue", "No extra claim/cache copy", "Max 1 MiB JSON-RPC request with escaping/metadata", "Overlay: 256 text files / 4 MiB"} {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("missing patch-only boundary or cost", phrase)
 		}

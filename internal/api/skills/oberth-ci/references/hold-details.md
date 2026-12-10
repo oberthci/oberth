@@ -30,8 +30,9 @@ prevent arming; literal outputs.result text does not. Downstream secret routes s
 assistance. Private input copies are digest-checked; edits refuse resume. Shared writers and
 secret readers arm patch-only: no exec or filesystem export. For "shared storage", mount it
 read-only (readOnly: true) or use a per-run claim. Other guards permitting, that enables exec.
-Patch-only resume takes a unified source diff in patch; omit for plain rerun. Only submitted
-edits enter run_patch. Pod/sidecars/mounts/run claims stay allocated; CPU/memory/storage charges
-continue. No extra claim/cache copy. Limits: 256 text files / 4 MiB; helper transfer 8 MiB.
+Patch-only: diff in patch; omit to rerun. Max 1 MiB JSON-RPC request with
+escaping/metadata. Only submitted edits enter run_patch. Pod/sidecars/mounts/run claims stay
+allocated; CPU/memory/storage charges continue. No extra claim/cache copy.
+Overlay: 256 text files / 4 MiB; helper 8 MiB.
 Outputs upload after main exits. Patches cover /work/src except declared outputs; Source input
 copies can be captured. Optional/overlapping/remountable/secret/unknown inputs refuse.

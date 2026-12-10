@@ -103,7 +103,7 @@ type PublicationListArgs struct {
 
 type RunResumeArgs struct {
 	FromStep       string `json:"from_step,omitempty" desc:"Select an armed upstream plan path for live resume." sensitive:"false" position:"0"`
-	Patch          string `json:"patch,omitempty" desc:"Patch-only source diff; omit to rerun. Max 4 MiB." sensitive:"true" position:"0"`
+	Patch          string `json:"patch,omitempty" desc:"Diff; omit to rerun. Max 1 MiB JSON-RPC request, including escaping." sensitive:"true" position:"0"`
 	Note           string `json:"note,omitempty" desc:"Operator note, max 200 characters; step log for all repository readers." sensitive:"false" position:"0"`
 	ID             string `json:"id,omitempty" required:"true" desc:"Select the failed run to resume." sensitive:"false" position:"1"`
 	Commit         string `json:"commit,omitempty" desc:"Terminal retry: full pushed fix commit at branch head." sensitive:"false" position:"2"`

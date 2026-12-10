@@ -25,12 +25,21 @@ func (e *Executor) submitHeldPatch(ctx context.Context, q HoldResumeRequest, r s
 	if q.Patch == "" {
 		return nil
 	}
+	c, err := e.captureSubmission(ctx, q, r, s)
+	if err != nil {
+		return err
+	}
+	return e.applyHeldPatch(ctx, q.Hold, c)
+}
+
+// captureSubmission uses only the delivered source and durable prior overlay.
+func (e *Executor) captureSubmission(ctx context.Context, q HoldResumeRequest, r stateport.Run, s assistpatch.State) (assistpatch.Capture, error) {
 	if !patchOnlyStep(r, q.Hold.Step) {
-		return assistpatch.Refuse("patch requires a patch-only hold")
+		return assistpatch.Capture{}, assistpatch.Refuse("patch requires a patch-only hold")
 	}
 	submission, err := assistpatch.ParseSubmission(ctx, q.Patch)
 	if err != nil {
-		return err
+		return assistpatch.Capture{}, err
 	}
 	wanted := patchPaths(s.Overlay)
 	for _, p := range submission.Paths {
@@ -38,25 +47,25 @@ func (e *Executor) submitHeldPatch(ctx context.Context, q HoldResumeRequest, r s
 	}
 	b, ok := mainBinding(r)
 	if !ok {
-		return assistpatch.Refuse("hold has no delivered source")
+		return assistpatch.Capture{}, assistpatch.Refuse("hold has no delivered source")
 	}
 	base, err := e.patchBase(ctx, b, wanted)
 	if err != nil {
-		return err
+		return assistpatch.Capture{}, err
 	}
 	c, err := submission.Capture(ctx, base.Files, s.Overlay)
 	if err != nil {
-		return err
+		return assistpatch.Capture{}, err
 	}
-	// Enforce the existing overlay/ignore/conflict limits before touching the Pod.
+	// Enforce the overlay/ignore/conflict limits before applying or matching source.
 	next, err := e.composeHeldPatch(ctx, r, s, heldCapture{capture: c})
 	if err != nil {
-		return err
+		return assistpatch.Capture{}, err
 	}
 	if !submittedMatchesFold(c, next, base.Files) {
-		return assistpatch.Refuse("patch includes ignored files")
+		return assistpatch.Capture{}, assistpatch.Refuse("patch includes ignored files")
 	}
-	return e.applyHeldPatch(ctx, q.Hold, c)
+	return c, nil
 }
 
 func (e *Executor) applyHeldPatch(ctx context.Context, h model.LiveHold, c assistpatch.Capture) error {
@@ -95,8 +104,22 @@ func (e *Executor) appliedPatchResult(ctx context.Context, h model.LiveHold, id 
 
 func (e *Executor) submittedCaptureCycle(ctx context.Context, q HoldResumeRequest, r stateport.Run, s assistpatch.State) (model.AssistCycle, error) {
 	cycle, err := e.patchCaptureCycle(ctx, q, r, s)
-	if err != nil || cycle.Patch.State == "sealed" {
+	if err != nil {
 		return cycle, err
+	}
+	if cycle.Patch.State == "sealed" {
+		if q.Patch == "" {
+			return cycle, nil
+		}
+		before, err := e.beforeSealedCapture(ctx, q, r, cycle)
+		if err != nil {
+			return cycle, err
+		}
+		capture, err := e.captureSubmission(ctx, q, r, before)
+		if err != nil {
+			return cycle, err
+		}
+		return cycle, e.matchSealedCapture(ctx, q, r, sealedCapture{cycle: cycle, capture: capture})
 	}
 	return cycle, e.submitHeldPatch(ctx, q, r, s)
 }
