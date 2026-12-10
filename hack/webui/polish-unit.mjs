@@ -6,6 +6,7 @@ import {test} from 'node:test';
 const source=async name=>readFile(process.env.POLISH_UI_DIR?resolve(process.env.POLISH_UI_DIR,name):new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
 const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(n=>n!=null),style:{setProperty(k,v){this[k]=v;}},append(n){this.children.push(n);},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:n).join('');},set textContent(value){this.children=[value];}});
 const box={h,Date,fullTime:at=>new Date(at).toString(),time:(at,attrs,now)=>h('time',{...attrs,datetime:at,title:new Date(at).toString()},'2h ago')};vm.createContext(box);
+box.params=values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString();
 const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function time('),app.indexOf('function refName(')),box);
 vm.runInContext(app.slice(app.indexOf('function state('),app.indexOf('setInterval(')),box);
 box.assistMark=()=>h('span');
@@ -47,7 +48,6 @@ test('status descriptions are short, plain and row pills contain no info buttons
  for(const word of ['held','cancelled','abandoned'])assert.ok(box.state(word).attrs.title.length>12);
 });
 test('milestone selections toggle independently, clear cursors and exclude overlapping parent scopes',()=>{
- box.params=values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString();
  const milestones=[{id:1,state:'open'},{id:2,milestone:1,state:'open'},{id:3,state:'open'}];
  const selected=ids=>new URL(box.milestoneSelection({view:'review',milestone:'2',before:42,repo:'origin/team/api'},ids,milestones),'http://test').searchParams;
  assert.equal(selected(['2','3']).get('milestones'),'2,3');assert.equal(selected(['1','2','3']).get('milestones'),'1,3');
@@ -72,4 +72,22 @@ test('multiple disjoint milestone pages keep totals, view counts and both paging
   assert.equal(Boolean(page.next_after),page.offset>0);assert.equal(Boolean(page.next_before),page.offset+page.issues.length<123);
   assert.equal(reads.length,2);assert.ok(reads.every(q=>q.limit===50&&!q.milestones));assert.equal(reads.filter(q=>q.workspace).length,1);
  }
+});
+
+test('clicking a child replaces its selected parent without overlapping counts',()=>{
+ const milestones=[{id:1,state:'open'},{id:2,milestone:1,state:'open'},{id:3,state:'open'}];
+ const query=new URL(box.milestoneSelection({view:'all',milestone:'1'},['1','2'],milestones),'http://test').searchParams;
+ assert.equal(query.get('milestone'),'2');assert.equal(query.has('milestones'),false);
+});
+test('selected milestone requests start together and share cancellation',async()=>{
+ const reads=[],releases=[],signals=[],signal={};
+ box.upstreamIssues=(q,s)=>{reads.push(q);signals.push(s);return new Promise(resolve=>releases.push(()=>resolve({issues:[],total:0,offset:0,counts:{}})));};
+ const pending=box.readIssuePage({milestones:'2,3',limit:50},signal,true);
+ try {assert.equal(reads.length,2,'both requests must start before either completes');assert.equal(reads.filter(q=>q.workspace).length,1);assert.ok(signals.every(s=>s===signal));}
+ finally {for(const release of releases)release();}
+ // A serial implementation has not started the second request yet; do not await it after a failed assertion.
+ await pending;
+});
+test('assisted help says its pass is not evidence',()=>{
+ assert.match(vm.runInContext('statusGlossary.assisted',box),/pass.*does not count as evidence/);
 });

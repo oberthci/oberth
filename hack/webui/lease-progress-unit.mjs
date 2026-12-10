@@ -18,7 +18,7 @@ function element(tag,attrs={}) {return {tag,attrs,children:[],style:{setProperty
 const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
 const screen={URLSearchParams,upstreamURL:path=>path,main:element('main'),document:{createElement:element},location:{search:'?view=working&hideIdle=false&returnView=all'},history:{replaceState(){}},
  params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),replace:(n,c)=>n.replaceChildren(...c),get:async()=>({}),empty:()=>element('empty')};
-screen.statusInfo=()=>null;vm.createContext(screen);
+screen.statusInfo=()=>null;screen.tabGlossary=()=>null;vm.createContext(screen);
 const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),screen);
 for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),screen);
 const requests=[];let finishMetadata;

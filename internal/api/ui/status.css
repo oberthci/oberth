@@ -109,7 +109,6 @@
 .archive-choice + .ltab.all { margin-left: 0; }
 .repository-workspace .repos .row > .repo-when { display: block; text-align: right; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (min-width: 1100px) and (max-width: 1339px) {
- .repository-workspace { grid-template-columns: minmax(0, 1fr) 280px; }
  .repository-workspace .repos { column-gap: 8px; }
  .repository-workspace .repos .row { column-gap: 8px; padding-inline: 8px; }
 }
@@ -120,4 +119,14 @@
 }
 @media (min-width: 1100px) and (max-width: 1339px) {
  .issue-detail-workspace { grid-template-columns: minmax(0, 1fr) 420px; }
+}
+
+/* Keep the common strip at the page edge, with the local filter below it on the left. */
+.pages-workspace.repository-workspace { grid-template-columns: minmax(0, 1fr); }
+.repository-body { grid-template-columns: 280px minmax(0, 1fr); gap: 0; }
+.repository-body > * { min-width: 0; }
+.repository-body .page-side { position: static; border: 0; border-right: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+@media (max-width: 1099px) {
+ .repository-body { grid-template-columns: minmax(0, 1fr); }
+ .repository-body .page-side { border-right: 0; border-bottom: 1px solid var(--line); }
 }

@@ -33,7 +33,9 @@ function selectedMilestones(choice) {
 function milestoneSelection(choice, ids, milestones) {
  if (ids.length === 1 && !selectedMilestones(choice).length) return milestoneURL(choice, ids[0], milestones.find(item => String(item.id) === ids[0]));
  // A parent includes its children. Keep only the outer selected scopes so counts stay disjoint.
- const selected = ids.filter(id => !ids.some(other => other !== id && milestones.find(m => String(m.id) === id)?.milestone === Number(other)));
+ const added = ids.filter(id => !selectedMilestones(choice).includes(id));
+ const scopes = ids.filter(id => !added.some(child => milestones.find(m => String(m.id) === child)?.milestone === Number(id)));
+ const selected = scopes.filter(id => !scopes.some(other => other !== id && milestones.find(m => String(m.id) === id)?.milestone === Number(other)));
  return issueViewURL(choice, {milestone: selected.length === 1 && selected[0] !== "none" ? selected[0] : null,
   unassigned: selected.length === 1 && selected[0] === "none" ? "true" : null, milestones: selected.length > 1 ? selected.join(",") : null});
 }
@@ -74,7 +76,7 @@ function groupIssues(page, now, choice) {
    if (id && !event.target.closest("a") && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) navigate(milestoneURL(choice, id, milestone));
   }}, h("span", {class: "group-title"}, h(id ? "a" : "span", {class: "group-name", title: milestone?.title, href: id ? milestoneURL(choice, id, milestone) : null}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
     progress ? h("span", {class: "issue-fit group-progress"}, h("span", {}, progress)) : null),
-   h("span", {class: "group-count"}, h("b", {}, number(rows.length) + " " + issueViewTitle(choice.view).toLowerCase()), choice.view === "working" ? ", " + number(agents) + (agents === 1 ? " agent" : " agents") : null, h("span", {class: "group-page"}, " on this page"),
+   h("span", {class: "group-count"}, h("b", {}, number(rows.length) + " " + issueViewTitle(choice.view).toLowerCase()), choice.view === "working" ? h("span", {class: "group-agents"}, ", " + number(agents) + (agents === 1 ? " agent" : " agents")) : null, h("span", {class: "group-page"}, " on this page"),
     scope ? h("a", {class: "unscope", href: issueViewURL(choice, {milestone: null, unassigned: null})}, "Show all milestones") : null),
    counts ? milestoneBar(counts, "done-bar") : h("span"), h("span", {class: "group-fraction"}, counts ? milestoneCount(counts) : ""));
   row.style.setProperty("--ms-fraction-width", fractionWidth);

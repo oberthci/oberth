@@ -27,7 +27,7 @@ func TestWebUIWithheldPassUsesNeutralStatusAndBar(t *testing.T) {
 	program := fmt.Sprintf(`const vm=require('node:vm');
 function element(){return {attrs:{},children:[],dataset:{},append(...children){this.children.push(...children)},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},querySelector(){return element()}}}
 const box={document:{createElement:element,querySelector:element,querySelectorAll(){return []},documentElement:element(),addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem(){return null},setItem(){}},setInterval(){}};
-box.URL=URL;box.URLSearchParams=URLSearchParams;box.location??={pathname:'/runs',search:'',href:'http://localhost/runs'};box.history??={replaceState(){},pushState(){}};box.statusGlossary={};box.statusInfo=()=>null;vm.createContext(box);
+box.URL=URL;box.URLSearchParams=URLSearchParams;box.location??={pathname:'/runs',search:'',href:'http://localhost/runs'};box.history??={replaceState(){},pushState(){}};box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);
 vm.runInContext(%s.replace(/\n(?:initUpstreams\(\);\s*)?route\(\);\s*$/,''),box);
 for(const reason of %s){
  const status=box.state('passed',reason);

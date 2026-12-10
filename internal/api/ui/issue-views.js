@@ -31,9 +31,9 @@ function milestoneURL(choice, id, milestone) {
  if (!id) return issueViewURL(choice, {milestone: null, milestones: null, unassigned: null, kind: null});
  return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestones: null, milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null, state: null, work_status: null, stale: null});
 }
-function pageSide(title, rows, summary = "") {
+function pageSide(title, rows, summary = "", action = null) {
  return h("aside", {class: "milestones page-side", "aria-label": title},
-  h("div", {class: "row ms-title"}, h("span", {}, title), h("span", {class: "muted"}, summary)), rows);
+  h("div", {class: "row ms-title"}, h("span", {}, title), h("span", {class: "muted"}, summary), action), rows);
 }
 function pageFact(label, value) {
  return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title: typeof value === "string" ? value : null}, value));
@@ -69,11 +69,12 @@ function issueViewColumns(view) {
 
 // Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.
 function viewTabs(definitions, current, url, label, disableEmpty = true) {
- return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short]) => {
+ return h("div", {class: "lens-tabs" + (definitions.length > 3 ? " has-overflow" : ""), role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short]) => {
   const disabled = disableEmpty && count === 0;
   const tab = h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
    "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, short ? h("span", {class: "tab-title", "data-short": short, title}, title) : title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
-  if (label === "Issue views") { const info = statusInfo(key); if (info) tab.append(info); }
   return tab;
- }));
+ }), definitions.length > 3 ? h("select", {class: "tab-more", "aria-label": "More " + label.toLowerCase(), onchange: event => { if (event.target.value) navigate(event.target.value); }},
+  h("option", {value: "", selected: "", disabled: ""}, "More"), definitions.map(([key, title, count]) => h("option", {value: url(key), disabled: disableEmpty && count === 0 ? "" : null}, title + (count === undefined ? "" : " " + (count === null ? "?" : number(count)))))) : null,
+ tabGlossary(definitions, label));
 }

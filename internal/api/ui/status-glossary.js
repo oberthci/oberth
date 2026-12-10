@@ -2,7 +2,7 @@
 // One meaning for every pill; execution verdicts that already explain themselves stay plain.
 const plainStatuses = ["running", "passed", "failed", "queued", "open", "closed", "online", "offline"];
 const statusGlossary = {
- all: "All open issues. Pick a tab to narrow the list.",
+ all: "Every item in this view. Pick a tab to narrow the list.",
  landed: "On main. It will ship in the next release.",
  released: "Shipped in a release. The issue can be closed.",
  review: "Ready for review. A reviewer needs to check the work.",
@@ -18,7 +18,7 @@ const statusGlossary = {
  closed: "Finished issues. Reopen an issue if more work is needed.",
  held: "Paused for a fix. An agent can repair it and resume the run.",
  "held for a fix": "Paused for a fix. An agent can repair it and resume the run.",
- assisted: "An agent helped this run. Check its changes before relying on it.",
+ assisted: "An agent helped this run. Its pass does not count as evidence.",
  fixed: "Execution resumed after a patch. Follow the run for its result.",
  "credential withheld: not default branch": "No credentials: not the default branch. Check the branch.",
  "credential withheld: default unverified": "No credentials: default branch not verified. Check the connection.",
@@ -36,8 +36,7 @@ const statusGlossary = {
 };
 const statusTips = new Map();
 let statusInfoID = 0, activeStatusTip;
-function statusInfo(word) {
- const meaning = Object.hasOwn(statusGlossary, word) ? statusGlossary[word] : null;
+function statusInfo(word, meaning = Object.hasOwn(statusGlossary, word) ? statusGlossary[word] : null) {
  if (!meaning) return null;
  if (!statusTips.has(word)) {
   const tip = h("span", {id: "status-meaning-" + ++statusInfoID, class: "status-tip", role: "tooltip", popover: "manual"}, meaning);
@@ -50,5 +49,23 @@ function statusInfo(word) {
   onmouseenter: show, onmouseleave: () => { if (document.activeElement !== button) hide(); }, onfocus: show, onblur: hide,
   onclick: event => { event.preventDefault(); event.stopPropagation(); show(); },
   onkeydown: event => { if (event.key === "Escape") { event.stopPropagation(); hide(); } }});
+ return button;
+}
+
+// One glossary per strip, using its existing tab labels.
+function tabGlossary(definitions, label) {
+ const meanings = {
+  running: "Execution has started. Follow the run for its result.",
+  failed: "Execution failed. Check its logs before trying again.",
+  passed: "Execution passed. Check any qualification before using it as evidence.",
+  attention: "A repository needs a check. Resolve the reason in its row.",
+  healthy: "No problems are shown. Keep following the latest runs.",
+  description: "Issue details and history. Check the notes before continuing.",
+  runs: "Runs linked to this issue. Open a run to see its result."
+ };
+ const content = h("span", {}, definitions.map(([key, title]) => h("span", {class: "legend-entry"}, h("b", {}, title),
+  h("span", {}, statusGlossary[key] || meanings[key]))));
+ const button = statusInfo(label + " glossary", content);
+ statusTips.get(label + " glossary").classList.add("status-legend");
  return button;
 }

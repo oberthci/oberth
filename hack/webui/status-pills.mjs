@@ -95,13 +95,13 @@ async function statusExplanations(client) {
  await client.loaded('/issues?view=all','.lens-tabs');
  const pill=await client.evaluate(`(()=>{const pill=workChip('landed');return {title:pill.title,info:pill.querySelectorAll('.status-info').length};})()`);
  check(pill.title==='On main. It will ship in the next release.'&&pill.info===0,'row pill lost its plain hover explanation');
- const key=await client.evaluate(`(()=>{const button=document.querySelector('.ltab.merged .status-info');button.scrollIntoView({block:'center'});return button.getAttribute('aria-describedby');})()`);
- const point=await client.evaluate(`(()=>{const r=document.querySelector('.ltab.merged button').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+ const key=await client.evaluate(`(()=>{const button=document.querySelector('.lens-tabs > .status-info');button.scrollIntoView({block:'center'});return button.getAttribute('aria-describedby');})()`);
+ const point=await client.evaluate(`(()=>{const r=document.querySelector('.lens-tabs > .status-info').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
  await client.cdp('Input.dispatchMouseEvent',{type:'mouseMoved',...point});
  check(await client.evaluate(`document.getElementById(${JSON.stringify(key)}).matches(':popover-open')`),'tab explanation missing on hover');
  await client.cdp('Input.dispatchMouseEvent',{type:'mouseMoved',x:0,y:0});
- await client.evaluate(`document.querySelector('.ltab.merged button').focus()`);
+ await client.evaluate(`document.querySelector('.lens-tabs > .status-info').focus()`);
  check(await client.evaluate(`document.getElementById(${JSON.stringify(key)}).matches(':popover-open')`),'tab explanation missing on keyboard focus');
- await client.evaluate(`document.querySelector('.ltab.merged button').blur();document.querySelector('.ltab.merged button').click()`);
+ await client.evaluate(`document.querySelector('.lens-tabs > .status-info').blur();document.querySelector('.lens-tabs > .status-info').click()`);
  check(await client.evaluate(`document.getElementById(${JSON.stringify(key)}).matches(':popover-open')`),'tab explanation missing on tap');
 }

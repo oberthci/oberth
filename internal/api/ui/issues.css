@@ -123,8 +123,8 @@
 .list-panel { overflow: hidden; box-shadow: 0 10px 30px var(--shadow); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
 .list-panel .issues { border: 0; border-radius: 0; box-shadow: none; }
 .list-panel .issues .row.head { border-radius: 0; }
-.lens-tabs { display: flex; block-size: var(--bar); align-items: stretch; overflow-x: hidden; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.ltab { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 10px; font-size: 12px; color: var(--muted); }
+.lens-tabs { display: flex; block-size: var(--bar); align-items: stretch; gap: 4px; overflow-x: hidden; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ltab { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 8px; font-size: 12px; color: var(--muted); }
 .ltab b { color: var(--fg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .ltab[aria-current="page"] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
 .ltab.none { color: var(--dim); }
@@ -157,7 +157,7 @@
 }
 @media (max-width: 760px) {
  .issues.lens-working, .issues.lens-idle { display: block; }
- .issues.lens-working .row, .issues.lens-idle .row { display: flex; }
+ .issues.lens-working .row:not(.issue-group), .issues.lens-idle .row:not(.issue-group) { display: flex; }
  .issues .place, .holder-host, .holder .vendor-glyph { display: none; }
  .holder { max-width: 12ch; font-size: 11px; flex: 0 1 auto; }
  .issues .issue-group { gap: 6px; }
@@ -194,7 +194,7 @@
 @media (max-width: 760px) {
  .issues.lens-blocked { display: block; }
  .issues.lens-blocked .head { display: none; }
- .issues.lens-blocked .row { display: flex; gap: 4px; padding-inline: 4px; }
+ .issues.lens-blocked .row:not(.issue-group) { display: flex; gap: 4px; padding-inline: 4px; }
  .lens-blocked .issue-title { flex: 1 1 0; }
  .blocked-reason { flex: none; font-size: clamp(8px, 2.2vw, 10px); }
 }
@@ -212,13 +212,20 @@
  .lens-tabs[aria-label="Issue views"] .ltab { padding-inline: 6px; gap: 4px; }
 }
 @container (max-width: 850px) {
- .lens-tabs .ltab { padding-inline: 6px; gap: 4px; font-size: 11px; }
+ .lens-tabs .ltab b { display: none; }
 }
-@container (max-width: 740px) {
- .lens-tabs .ltab b, .lens-tabs .status-info { display: none; }
+.tab-more { display: none; align-self: center; font-size: 12px; max-width: 100px; }
+.lens-tabs > .status-info { align-self: center; flex: none; margin-inline: 8px; }
+@container (max-width: 600px) {
+ .lens-tabs.has-overflow .ltab { display: none; }
+ .lens-tabs.has-overflow .ltab[aria-current="page"] { display: inline-flex; }
+ .lens-tabs.has-overflow .tab-more { display: block; }
+ .lens-tabs .archive-choice { display: none; }
 }
+.status-tip.status-legend { max-height: 65vh; overflow-y: auto; pointer-events: auto; }
+.legend-entry + .legend-entry { margin-top: 8px; }
+.legend-entry > b, .legend-entry > span { display: block; }
 
-/* Shared tracks keep counts, bars and fractions independent of text length. */
 .milestones:not(.run-side):not(.page-side) { grid-template-columns: minmax(0, 1fr) max-content 36px calc(var(--ms-fraction-width, 5ch) + 12px); font-family: var(--mono); }
 .milestones .row { column-gap: inherit; }
 .ms-done { display: contents; }
@@ -241,15 +248,7 @@
  .ms-title label { font-size: 10px; }
 }
 @media (max-width: 760px) {
- .issues .issue-group, .issues .issue-group.scoped { grid-template-columns: minmax(0, 1fr) 36px var(--ms-fraction-width, 5ch); }
- .issues .group-count { display: none; }
+ .issues .issue-group, .issues .issue-group.scoped { grid-template-columns: minmax(0, 1fr) max-content 36px var(--ms-fraction-width, 5ch); }
+ .issues .group-agents, .issues .group-count .unscope { display: none; }
 }
-@media (max-width: 1339px) { .issues .touched { display: none; } }
-
-@container (max-width: 420px) {
- .lens-tabs .ltab { padding-inline: 3px; gap: 0; font-size: 10px; }
-}
-@container (max-width: 360px) {
- .lens-tabs .ltab { padding-inline: .5px; gap: 0; font-size: 9px; }
- .lens-tabs .archive-choice { display: none; }
-}
+@media (max-width: 1099px) { .issues .touched { display: none; } }

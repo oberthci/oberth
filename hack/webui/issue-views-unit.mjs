@@ -15,13 +15,13 @@ test('viewTabs is the sole owner of tab strip rendering across UI assets',async(
  assert.match(box.viewTabs.toString(),/["']lens-tabs\b/);
 });
 test('shared tabs preserve zero, unknown, omitted counts, tones and reachable empty detail',()=>{
- const tabsBox={h:(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)}),number:String};
+ const tabsBox={h:(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)}),number:String,tabGlossary:()=>null};
  vm.createContext(tabsBox);vm.runInContext(box.viewTabs.toString(),tabsBox);
  const defs=[['empty','Empty',0,'idle'],['known','Known',12,'merged'],['unknown','Unknown',null],['description','Description']];
  for(const disableEmpty of [true,false]){
   const calls=[],tabs=tabsBox.viewTabs(defs,'empty',key=>{calls.push(key);return '/tabs?view='+key;},'Views',disableEmpty);
   assert.equal(tabs.attrs.role,'navigation');assert.equal(tabs.attrs['aria-label'],'Views');
-  for(const [index,tab] of tabs.children.entries()){
+  for(const [index,tab] of tabs.children.filter(n=>n.attrs.class?.startsWith('ltab')).entries()){
    const [key,,count,tone]=defs[index],disabled=disableEmpty&&count===0;
    assert.equal(tab.tag,disabled?'span':'a');assert.equal(tab.attrs.href,disabled?null:'/tabs?view='+key);
    assert.equal(tab.attrs['aria-disabled'],disabled?'true':null);assert.equal(tab.attrs['aria-current'],key==='empty'?'page':null);
@@ -29,7 +29,7 @@ test('shared tabs preserve zero, unknown, omitted counts, tones and reachable em
    assert.equal(tab.children.length,count===undefined?1:2);
    if(count!==undefined)assert.equal(tab.children[1].children[0],count===null?'?':String(count));
   }
-  assert.deepEqual(calls,disableEmpty?['known','unknown','description']:defs.map(([key])=>key));
+  assert.deepEqual([...new Set(calls)],disableEmpty?['known','unknown','description','empty']:defs.map(([key])=>key));
  }
 });
 function reader(rows) {
@@ -63,11 +63,12 @@ test('All always counts and reads open issues, including in a milestone',async()
 });
 test('zero view counts are disabled text and positive tabs keep explicit view links',()=>{
  box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(),append(...nodes){this.children.push(...nodes);}});
- box.statusInfo=word=>box.h('button',{},word);
+ box.tabGlossary=()=>box.h('button',{class:'status-info'});
  box.number=value=>String(value||0);
  box.params=values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString();
  const controls=box.issueViewTabs({counts:{open:2,waiting:1}},{view:'working'},0),tabs=controls.children.filter(n=>n.attrs?.class?.startsWith('ltab'));
- assert.ok(tabs.find(n=>n.attrs.class.includes('idle')).children.some(n=>n.tag==='button'),'Stuck has its glossary control');
+ assert.equal(controls.children.filter(n=>n?.attrs?.class==='status-info').length,1);
+ assert.ok(tabs.every(n=>!n.children.some(c=>c?.tag==='button')),'tabs have no individual glossary controls');
  assert.equal(tabs.length,7);
  for(const tab of tabs){
   const zero=tab.children[1].children[0]==='0';
