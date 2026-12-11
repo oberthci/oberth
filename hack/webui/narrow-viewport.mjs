@@ -3,7 +3,23 @@ import {check} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
 import {headerLabel} from './header-labels.mjs';
 
-export const narrowWidths=[...Array.from({length:68},(_,index)=>320+index*10),359,375,414,599,759,768,999,1100,1180,1199,1200,1210,1215,1219,1220,1221,1225,1240,1260,1279,1280,1281,1299,1300,1301,1440].sort((a,b)=>a-b);
+const pages=[['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
+const palettes=['auto','dark','light','mono','color'];
+const edges=[320,359,360,399,400,599,600,759,760,999];
+export const narrowWidths=[...new Set([...Array.from({length:17},(_,index)=>320+index*40),...edges,768,1000,1100,1180,1199,1200,1210,1215,1219,1220,1221,1225,1240,1260,1279,1280,1281,1299,1300,1301,1440])].sort((a,b)=>a-b);
+const fullWidths=new Set([...edges,1220,1300]);
+const matrix=palettes.flatMap(palette=>[15,17].map(gutter=>({palette,gutter})));
+const cases=[];
+const add=(page,width,variants)=>{const [,path,selector]=pages.find(([name])=>name===page);for(const variant of variants)cases.push({page,path,selector,width,...variant});};
+// Repositories makes the longest tab active. Other routes need route coverage,
+// not another copy of the complete shared-header palette/scrollbar matrix.
+for(const [index,width] of narrowWidths.entries())add('repos',width,fullWidths.has(width)?matrix:[{palette:width===1000?'auto':palettes[index%palettes.length],gutter:17}]);
+for(const width of [320,359,360,399,400,599,600,768,999,1440])add('status',width,palettes.map(palette=>({palette,gutter:17})));
+for(const width of [320,600])add('status',width,[{palette:'auto',gutter:15}]);
+for(const [index,[page]] of pages.entries())if(page!=='repos')for(const width of [320,999,1220,1440])add(page,width,[{palette:width===1220?'auto':palettes[index%palettes.length],gutter:17}]);
+export const viewportCases=[...new Map(cases.map(item=>[[item.page,item.width,item.gutter,item.palette].join('/'),item])).values()];
+const groups=new Map();
+for(const {palette,...item} of viewportCases){const key=[item.page,item.width,item.gutter].join('/');if(!groups.has(key))groups.set(key,{...item,palettes:[]});groups.get(key).palettes.push(palette);}
 
 // A nonzero measured gutter makes this independent of the host's scrollbar preference.
 export async function classicScrollbar(client,gutter=15) {
@@ -15,9 +31,9 @@ export async function classicScrollbar(client,gutter=15) {
 }
 
 export async function narrowViewport(client,{baseline=process.argv.includes('--baseline')}={}) {
- const results=[];
+ const results=[],started=performance.now();
  try {
-  for(const width of narrowWidths)for(const gutter of width<1000||(width>=1000&&width<=1301)?[15,17]:[15])for(const [page,path,selector] of [['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']]) {
+  for(const {page,path,selector,width,gutter,palettes:variants} of groups.values()) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,selector);await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
    // Exercise production-length releases and messages rather than the short example values.
@@ -25,7 +41,7 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
     for(const [index,text] of [[1,'Health reason '.repeat(10).trim()],[2,'0123456789abcdef'.repeat(8)],[5,'12,345 runs, 23,456 resumes, about 1234.5 h saved (partial)']]) {
      const value=document.querySelectorAll('.server-facts .fact-value')[index];if(value){value.textContent=text;value.title=text;}
     }`);
-   for(const palette of ['auto','dark','light','mono','color']) {
+   for(const palette of variants) {
     await client.evaluate(`theme(${JSON.stringify(palette)})`);await client.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
     const geometry=await client.evaluate(`(()=>{
      const root=document.documentElement,h=document.querySelector('header'),m=document.querySelector('main'),nav=h.querySelector('nav'),links=[...nav.querySelectorAll('a')],controls=[...h.querySelectorAll('button,input')].filter(n=>n.checkVisibility());
@@ -53,10 +69,11 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
     }
     const facts=page==='status'?await statusFacts(client,{width,gutter,palette},{baseline}):undefined;
     results.push({page,width,gutter,palette,...geometry,...(facts?{facts}:{})});
-    if(width===1220||(page==='status'&&[320,360,400,599,600,1440].includes(width))){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/R10-classic-${page}-${width}-${gutter}-${palette}.png`,Buffer.from(shot.data,'base64'));}
+    if((width===1220&&gutter===17&&palette==='auto')||(page==='status'&&[320,600].includes(width)&&gutter===17&&palette==='color')||(page==='repos'&&width===999&&gutter===17&&palette==='color')){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/R10-classic-${page}-${width}-${gutter}-${palette}.png`,Buffer.from(shot.data,'base64'));}
    }
   }
   // Sign-in uses the same body floor, with the authenticated header hidden.
+  await classicScrollbar(client,15);
   await client.evaluate("document.querySelector('header').hidden=true;document.querySelector('main').hidden=true;document.querySelector('#signin').hidden=false;");
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:800,deviceScaleFactor:1,mobile:false});
   for(const palette of ['auto','dark','light','mono','color']) {
@@ -73,5 +90,6 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
   const reset=await client.evaluate('({theme:document.documentElement.dataset.theme,saved:localStorage.getItem("oberth.theme"),width:innerWidth,nativeWidth:outerWidth})');
   check(reset.theme==='auto'&&reset.saved==='auto'&&reset.width===reset.nativeWidth,'narrow viewport must reset theme and device metrics '+JSON.stringify(reset));
   results.push({reset});
+  console.log('UI narrow-viewport: '+((performance.now()-started)/1000).toFixed(2)+'s ('+viewportCases.length+' cases)');
  }
 }

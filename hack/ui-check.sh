@@ -32,9 +32,9 @@ if ! timeout --signal=KILL 600s go test -c -p="${CHECK_P:-1}" -buildvcs=false -o
     exit 1
 fi
 printf 'launch browser' > "$OBERTH_UI_STEP_FILE"
-# One hang limit for the whole browser lane, not per group. Measured on a 12-core Linux host 2026-12-09: 231-269s before
-# the issue follow-up, All view and run message groups, which add about 35s; make check runs this lane beside
-# the race lane. 480s keeps headroom under that load and still kills a stalled run.
+# One hang limit for the full browser lane, not per group. The shared-header
+# matrix samples breakpoint edges and coarse interiors; route checks reuse it.
+ui_browser_started=$SECONDS
 if { timeout --signal=KILL "${OBERTH_UI_LIMIT:-480}s" node hack/webui/check.mjs "$@"; } 2> "$OBERTH_UI_ARTIFACTS/check-stderr"; then
     cat "$OBERTH_UI_ARTIFACTS/check-stderr" >&2
 else
@@ -46,4 +46,4 @@ else
     fi
     exit "$result"
 fi
-printf 'ui-browser: PASS\n'
+printf 'ui-browser: PASS (%ss)\n' "$((SECONDS-ui_browser_started))"

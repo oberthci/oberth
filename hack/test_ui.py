@@ -27,7 +27,9 @@ class BrowserGate(unittest.TestCase):
             executable = directory / name
             executable.write_text(source)
             executable.chmod(0o755)
-        environment = {**os.environ, 'PATH': str(directory), **(extra_env or {})}
+        environment = {**os.environ, 'PATH': str(directory)}
+        environment.pop('OBERTH_UI_LIMIT', None)
+        environment.update(extra_env or {})
         environment.pop('OBERTH_UI_ARTIFACTS', None)
         return subprocess.run(['/bin/bash', 'hack/ui-check.sh'], cwd=self.checkout,
                               env=environment,
@@ -75,6 +77,19 @@ exit 137
         self.assertEqual('stalled browser assertion',
                          (self.checkout / '.cache/webui/check-step').read_text())
 
+    def test_configured_browser_limit_is_honored(self):
+        result = self.run_gate(True, {
+            'node': '#!/bin/sh\necho 22\n',
+            'mkdir': '#!/bin/sh\nexec /bin/mkdir "$@"\n',
+            'cat': '#!/bin/sh\nexec /bin/cat "$@"\n',
+            'timeout': '''#!/bin/sh
+[ "$2" = 600s ] && [ "$3" = go ] && exit 0
+[ "$2" = 123s ] && [ "$3" = node ] || exit 2
+''',
+        }, {'OBERTH_UI_LIMIT': '123'})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('ui-browser: PASS', result.stdout)
+
     def test_node20_enables_websocket_and_preserves_existing_options(self):
         for major in (20, 22):
             with self.subTest(major=major):
@@ -90,7 +105,7 @@ exit 137
 ''',
                 }, {'NODE_OPTIONS': '--no-warnings', 'EXPECTED_NODE_OPTIONS': expected})
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn('ui-browser: PASS', result.stdout)
+                self.assertRegex(result.stdout, r'ui-browser: PASS \([0-9]+s\)')
 
 
 class IssueColumns(unittest.TestCase):
