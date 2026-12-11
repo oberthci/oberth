@@ -25,7 +25,8 @@ Reuse loaded references and evidence; no reference needs rereading on a wait or 
 After consent, request CI:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 Without oberth.run or oberth.resume the push is parked and creates no run.
-Follow the server's resume advice after a local fix and commit; otherwise use `-o oberth.run=1`.
+Fix/commit, then follow the server's resume advice for `-o oberth.resume=1`;
+otherwise use `-o oberth.run=1`.
 After pushing, resolve the receipt to its exact run ID. Before handling notices attach one run_wait
 with until finished: `run_wait {"id":"11111111","until":"finished"}`.
 For assistance-enabled runs attach holds with after_task naming the finished observer:
@@ -42,15 +43,14 @@ After a completed finished observation, read run_get; if cancelled, show who can
 without fixing code or rerunning. Read `run_get {"id":"11111111"}` once and reuse it; do not call
 status or run_get after each wait or hold notice.
 An assisted run is never promotion evidence.
-Terminal failures: terminal retry; live fixes: patch review.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence.
 Otherwise read failure.retry_hint.action:
 rerun: run_rerun once per code change, after consent: `run_rerun {"id":"11111111"}`.
 If it again asks for rerun, show the reason, then stop and tell the person.
 none: read run_logs for failed_step and retry_hint.detail:
 `run_logs {"id":"11111111","step":"test"}`; if the logs show a code fault, fix locally, obtain
-commit/push consent and follow the server's resume advice; otherwise push with `-o oberth.run=1`.
-For other faults show the reason, detail and log lines to the person and stop.
+commit/push consent and follow terminal retry. Otherwise show the reason, detail and log lines
+to the person and stop.
 wait (with after), retry_publication, or an unknown hint: show the reason and hint, then stop;
 do not take an automatic action.
 

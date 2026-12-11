@@ -3,7 +3,7 @@
 Fix locally and commit after consent. Follow the server's resume advice: push -o oberth.resume=1
 only for the latest non-default branch failure with resume available and push allowed; otherwise
 push -o oberth.run=1 for a full unassisted run, after consent. Default, superseded, expired or
-unknown eligibility takes that full-run route. Native validation still checks pipeline and grants.
+unknown eligibility takes that full-run route.
 A retry carries passed work/state in Assisted R2, mode:"retry".
 An assisted run is never promotion evidence.
 Observe R2's exact receipt independently. If R2 fails, fix and explicitly retry again.
