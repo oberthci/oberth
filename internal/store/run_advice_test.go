@@ -47,3 +47,60 @@ func TestRunAdviceMetadataUsesAdmittedFailureNameAndDefaultRef(t *testing.T) {
 		}
 	}
 }
+
+func TestRunAdviceUnreadableAdmissionKeepsHistory(t *testing.T) {
+	for _, admission := range []string{
+		`{`,
+		`{"plan":{"entries":"unreadable"}}`,
+		`{"source_bindings":"unreadable"}`,
+		`{"plan":{"entries":{"plan_path":"build","name":"wrong shape"}},"source_bindings":{}}`,
+	} {
+		t.Run(admission, func(t *testing.T) {
+			checkUnreadableAdviceHistory(t, admission)
+		})
+	}
+}
+
+func checkUnreadableAdviceHistory(t *testing.T, admission string) {
+	t.Helper()
+	s := testStore(t)
+	older, _ := accepted(t, s, "readable-history")
+	broken, _ := accepted(t, s, "unreadable-history")
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET admission=? WHERE id=?`, admission, broken.ID)
+	requireOK(t, err)
+	for _, filter := range []stateport.RunFilter{
+		{Limit: 10}, {Limit: 10, Latest: true}, {Limit: 10, LatestRepository: true},
+		{Limit: 10, Cursor: broken.ID},
+	} {
+		rows, err := s.Runs(t.Context(), filter)
+		requireOK(t, err)
+		want := []string{broken.ID, older.ID}
+		if filter.Latest || filter.LatestRepository {
+			want = want[:1]
+		}
+		if filter.Cursor != "" {
+			want = []string{older.ID}
+		}
+		requireUnreadableAdvicePage(t, rows, want)
+	}
+	lookup, err := s.LookupRun(t.Context(), nil, broken.ID)
+	requireOK(t, err)
+	if lookup.ID != broken.ID || len(lookup.Admission.Plan.Entries) != 0 || lookup.DefaultBranch() != "" {
+		t.Fatal(lookup)
+	}
+}
+
+func requireUnreadableAdvicePage(t *testing.T, rows []stateport.Run, want []string) {
+	t.Helper()
+	if len(rows) != len(want) {
+		t.Fatalf("rows=%+v want=%v", rows, want)
+	}
+	for i, row := range rows {
+		if row.ID != want[i] {
+			t.Fatalf("page order: got %s want %s", row.ID, want[i])
+		}
+		if row.ID == "unreadable-history" && (len(row.Admission.Plan.Entries) != 0 || row.DefaultBranch() != "") {
+			t.Fatalf("unreadable admission produced advice facts: %+v", row)
+		}
+	}
+}

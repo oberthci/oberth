@@ -1,18 +1,20 @@
 package store
 
-// Empty historical admission blobs have no advice facts.
-const runAdviceBody = `CASE WHEN length(runs.admission)>0 THEN runs.admission END`
+// Empty or unreadable historical admissions have no advice facts.
+const runAdviceBody = `CASE WHEN length(runs.admission)>0 AND json_valid(runs.admission) THEN runs.admission END`
 
 // Keep only the admitted failed-step identity for history readers. Assisted
 // detail reads additionally need the complete plan, never the Workflow body.
 const runAdviceAdmission = `json_object('plan',json_object('entries',json(coalesce(
  (SELECT json_group_array(json_object('plan_path',json_extract(value,'$.plan_path'),
- 'name',json_extract(value,'$.name'))) FROM json_each(` + runAdviceBody + `,'$.plan.entries')
+ 'name',json_extract(value,'$.name'))) FROM json_each(CASE WHEN json_type(` + runAdviceBody + `,'$.plan.entries')='array'
+ THEN json_extract(` + runAdviceBody + `,'$.plan.entries') END)
  WHERE json_extract(value,'$.plan_path')=json_extract(runs.summary,'$.failure.failed_step')),'[]'))))`
 
 // The frozen default head lives in a shared export payload. Extract just its
 // ref in the selected row's query; advice does not load or authorize a checkout.
 const runDefaultBranch = `coalesce((SELECT json_extract(payloads.value,'$.default_branch.ref')
- FROM json_each(` + runAdviceBody + `,'$.source_bindings') AS binding JOIN payloads
+ FROM json_each(CASE WHEN json_type(` + runAdviceBody + `,'$.source_bindings')='array'
+ THEN json_extract(` + runAdviceBody + `,'$.source_bindings') END) AS binding JOIN payloads
  ON payloads.digest=json_extract(binding.value,'$.export."$payload"')
  WHERE json_extract(binding.value,'$.descriptor.kind')='main' LIMIT 1),'')`
