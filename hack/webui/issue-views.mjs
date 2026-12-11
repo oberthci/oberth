@@ -32,7 +32,7 @@ export async function issueViews(client) {
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await load('/issues?view=working');check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].filter(r=>r.getAttribute('aria-current')!=='true').length>0`),'milestone work order wrong');const before=await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`);
-  await load('/issues?view=working&milestone=102');check(await client.evaluate(`document.querySelectorAll('.issue-group').length===1&&document.querySelector('.issue-group.scoped .unscope')&&document.querySelector('.ms-row[aria-current="true"]')`),'selected milestone scope missing');
+  await load('/issues?view=working&milestone=102');check(await client.evaluate(`document.querySelectorAll('.issue-group').length===1&&!document.querySelector('.issue-group.scoped .unscope')&&document.querySelector('.ms-row[aria-current="true"]')`),'selected milestone scope missing');
   check(JSON.stringify(before)===JSON.stringify(await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`)),'sidebar counts follow selected milestone');
   await load('/issues?view=all');
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'/',text:'/'});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'/'});

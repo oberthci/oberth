@@ -24,8 +24,18 @@ test('finished milestone defaults to Closed; explicit view wins and unrelated sc
  }
  assert.equal(new URLSearchParams((await screen('?milestone=7&view=all')).box.location.search).get('view'),'all');
 });
-test('list title is absent; selected scope is an accent group with a clear link, even when empty',async()=>{
- for(const open of [0,2]){const {nodes}=await screen('?milestone=7&view=all',{open});assert.equal(nodes(n=>n.tag==='h1').length,0);assert.equal(nodes(cls('scoped')).length,1);const clear=nodes(cls('unscope'))[0];assert.equal(clear.textContent,'Show all milestones');assert.equal(new URL(clear.attrs.href,'http://test').searchParams.has('milestone'),false);}
+test('milestone has one bar home and a plain page divider with Reset',async()=>{
+ for(const open of [0,2]){
+  const {nodes}=await screen('?milestone=7&view=all',{open});
+  assert.equal(nodes(n=>n.tag==='h1').length,0);
+  assert.equal(nodes(cls('scoped')).length,1);
+  const divider=nodes(cls('scoped'))[0];assert.equal(divider.textContent,'G11 <ready> · '+open+' on this page');
+  for(const name of ['done-bar','group-fraction','group-progress','unscope'])assert.equal(find(divider,cls(name)).length,0);
+  assert.equal(nodes(n=>n.tag==='button'&&n.textContent==='Reset').length,1);
+ }
+ const {nodes}=await screen('?view=working&hideIdle=false',{open:2});
+ assert.ok(!nodes(cls('milestones'))[0].textContent.includes('Hide idle'));
+ assert.equal(nodes(n=>n.tag==='input').length,0);
 });
 test('one milestone table sorts counts then naturally, dims zeros and puts unassigned last',async()=>{
  const {nodes}=await screen('?view=all',{open:0,closed:0});
@@ -38,7 +48,7 @@ test('milestone comparison counts ignore scope, selected row is marked, closed s
  assert.deepEqual(a.nodes(cls('ms-row')).map(n=>n.children[1].textContent),b.nodes(cls('ms-row')).map(n=>n.children[1].textContent));
  assert.equal(b.nodes(n=>cls('ms-row')(n)&&n.attrs['aria-current']==='true').length,1);
  const {nodes}=await screen('?milestone=7&view=closed',{state:'closed'});assert.equal(nodes(n=>cls('ms-row')(n)&&n.children[0].textContent==='G11 <ready>').length,0);
- assert.equal(nodes(n=>n.tag==='option'&&n.attrs.selected===''&&n.attrs.value)[0].textContent,'G11 <ready>');
+ assert.equal(nodes(n=>n.tag==='option'&&n.attrs.selected===''&&n.attrs.value)[0].textContent,'G11 <ready> 0/0');
 });
 test('all-open columns and detail milestone helpers retain their own scope',async()=>{
  const {box,nodes}=await screen('?view=all',{open:2});assert.equal(nodes(cls('issue-group')).length,1);
@@ -57,10 +67,10 @@ test('all-open pages retain one bounded metadata read when active and stale do n
 test('scoped group counts consistently describe the current page',async()=>{
  for(const scope of ['milestone=7','unassigned=true']){
   const {nodes}=await screen('?view=all&before=99&'+scope,{open:2,closed:0,total:247});
-  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 open on this page'));
+  assert.equal(nodes(cls('group-count'))[0].textContent,' · 2 on this page');
  }
  const {nodes}=await screen('?view=all',{open:2,closed:0,total:247});
- assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 open'));
+ assert.equal(nodes(cls('group-count'))[0].textContent,' · 2 on this page');
 });
 test('explicit filtered views start with one row of workspace metadata',async()=>{
  for(const view of ['working','idle','merged','blocked','review']){

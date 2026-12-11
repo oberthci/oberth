@@ -77,7 +77,7 @@ export async function oneLineRows(client) {
   for(const [query,count] of [['view=all&milestone=101',6],['view=all&milestone=102',2],['view=all&unassigned=true',2],['kind=milestone&view=closed',1],['view=merged',0],['view=all&query=Wrapper',2]]) {
    await client.loaded('/issues?'+query,count?'.issues a.row':'.issues .empty');
    check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);
-   if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('6 all on this page')`),'parent scope header did not count its child issues');
+   if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('6 on this page')`),'parent scope header did not count its child issues');
   }
   await client.loaded('/issues/12154','.issue-event');
   check(await client.evaluate(`document.querySelector('.issue-events .activity-name').textContent==='last call · 8 calls'&&document.querySelector('.issue-events time').dateTime==='2026-11-16T20:20:00Z'&&document.querySelector('.issue-events .online')`),'activity wire fields missing');

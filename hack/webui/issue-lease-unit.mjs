@@ -46,5 +46,5 @@ page.milestones[0].counts.landed=null;
 box.paintMilestones(side,picker,page,{view:'merged',milestone:'7'});
 assert.equal(side.children.find(row=>row.attrs['aria-current']==='true').children[1].textContent,'0');
 box.paintMilestones(side,picker,page,{view:'working',hideIdle:'false'});
-assert(side.textContent.includes('Idle')&&side.textContent.includes('No milestone'));
+assert(!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
 console.log('Lease worker: label, host, linked run, time and released holder passed.');
