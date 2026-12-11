@@ -14,7 +14,7 @@ func TestPatchOnlyHoldKeepsWithheldReason(t *testing.T) {
 	for _, unknown := range []bool{false, true} {
 		t.Run(map[bool]string{false: "known", true: "unknown"}[unknown], func(t *testing.T) {
 			f := heldFixture(t)
-			pickUpList(t, f)
+			pickUpLog(t, f)
 			r, err := f.store.Run(t.Context(), runID)
 			if err != nil {
 				t.Fatal(err)
