@@ -122,24 +122,17 @@ export async function runViews(client) {
   &&watched.chosen.tab.startsWith('Running')&&watched.chosen.rows===0&&watched.chosen.empty==='No step is running.','finished run kept an empty default tab '+JSON.stringify(watched));
  await client.loaded('/runs','.runs a.row');
  const behavior=await client.evaluate(`(async()=>{
-  const original=fetch;
-  try {
-   let scene='held';
-   window.fetch=async(path,options)=>{
-    const response=await original(path,options);if(!String(path).startsWith('/api/runs/counts?'))return response;
-    const data=await response.json(),query=new URL(path,location.href).searchParams;
-    data.queued=0;data.running=scene==='held'?1:0;
-    if(query.has('held'))data.held=scene==='held'?2:0;
-    return new Response(JSON.stringify(data));
-   };
-   await screen.read();const held=document.querySelector('[aria-label="Run views"] [aria-current="page"]').textContent;
-   const zero=document.querySelector('[aria-label="Run views"] .running');
-   scene='all';await screen.read();const all=document.querySelector('[aria-label="Run views"] [aria-current="page"]').textContent;
-   const suggestions=jumpSuggestions('fix-login',screen,'runs');
-   return {held,all,zeroTag:zero.tagName,disabled:zero.getAttribute('aria-disabled'),suggestions};
-  }finally{window.fetch=original;}
+  const original=fetch;let ended=false;
+  window.fetch=async(path,options)=>{
+   const response=await original(path,options),url=new URL(path,location.href);
+   if(url.pathname==='/api/runs/counts'&&ended){const data=await response.json();data.queued=0;data.running=0;for(const group of data.repositories||[]){group.counts.queued=0;group.counts.running=0;}return new Response(JSON.stringify(data));}
+   if(url.pathname==='/api/runs'&&ended&&url.searchParams.get('view')==='running'){const page=await response.json();page.runs=[];return new Response(JSON.stringify(page));}
+   return response;
+  };
+  const state=()=>({tab:document.querySelector('[aria-label="Run views"] [aria-current="page"]').textContent,url:location.search,rows:document.querySelectorAll('.runs a.row').length,empty:document.querySelector('.runs .empty')?.textContent});
+  try {const before=state();ended=true;await screen.read();const after=state();await route();return {before,after,reloaded:state()};}finally{window.fetch=original;}
  })()`);
- check(behavior.held.startsWith('Held for a fix')&&behavior.all.startsWith('All runs')&&behavior.zeroTag==='SPAN'&&behavior.disabled==='true','zero/default rule broken '+JSON.stringify(behavior));
+ check(behavior.before.tab.startsWith('Running')&&new URLSearchParams(behavior.before.url).get('view')==='running'&&behavior.after.tab.startsWith('Running')&&behavior.after.rows===0&&behavior.after.empty&&behavior.reloaded.tab.startsWith('Running')&&behavior.reloaded.empty===behavior.after.empty,'runs landing tab moved during live refresh '+JSON.stringify(behavior));
  // The live wait starts right after the list read, with no serial read in between, so no update is missed during the initial load.
  await client.loaded('/runs?view=all','.runs a.row');
  const liveStart=await deadline('runs live wait',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{const paths=uiFetches.map(request=>request.path),at=paths.indexOf('/api/events/wait');if(at<0)return setTimeout(test,5);resolve({before:paths[at-1],paths});};test();})`));

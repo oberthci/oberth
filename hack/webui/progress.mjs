@@ -7,15 +7,16 @@ export async function progress() {
   try {
    const selector=path==='/runs'?'.runs a.row .state':'.run-summary .state';
    await client.loaded(path,selector);
-   const state=()=>client.evaluate(`document.querySelector(${JSON.stringify(selector)}).textContent.trim()`);
+   const state=()=>client.evaluate(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim()||''`);
    check(await state()==='queued','progress page did not start before the first container');
    const seen=[];
    for(const phase of ['running','steps','passed']) {
     await deadline('commit native '+phase,()=>client.evaluate(`fetch('/example/progress?phase=${phase}',{method:'POST'}).then(async response=>{if(!response.ok)throw new Error(await response.text());})`));
-    const expected=phase==='passed'?'passed':'running';
+    const emptyRunning=path==='/runs'&&phase==='passed',expected=emptyRunning?'':phase==='passed'?'passed':'running';
     await deadline('observe native '+phase,()=>client.evaluate(`new Promise(resolve=>{
-     const test=()=>{const status=document.querySelector(${JSON.stringify(selector)})?.textContent.trim();if(status!==${JSON.stringify(expected)})return;
-      ${path==='/runs'?'':phase==='steps'?`if(document.querySelector('.steps [data-key="test"] .state')?.textContent.trim()!=='running')return;`:phase==='running'?`if(!document.querySelector('.terminal pre')?.textContent.includes('prepare live output'))return;`:''}
+     const test=()=>{const status=document.querySelector(${JSON.stringify(selector)})?.textContent.trim()||'';if(status!==${JSON.stringify(expected)})return;
+      ${emptyRunning?`if(!document.querySelector('.runs .empty')||!document.querySelector('[aria-label="Run views"] .running[aria-current="page"]')||new URLSearchParams(location.search).get('view')!=='running')return;`:''}
+     ${path==='/runs'?'':phase==='steps'?`if(document.querySelector('.steps [data-key="test"] .state')?.textContent.trim()!=='running')return;`:phase==='running'?`if(!document.querySelector('.terminal pre')?.textContent.includes('prepare live output'))return;`:''}
       observer.disconnect();resolve();};
      const observer=new MutationObserver(test);observer.observe(document.body,{subtree:true,childList:true,characterData:true});test();
     })`));

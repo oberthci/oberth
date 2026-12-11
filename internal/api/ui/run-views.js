@@ -54,6 +54,7 @@ async function runsScreen(view) {
   const executing = Math.max(0, runViewCount(scopedAll, "running") - runViewCount(scopedHeld, "running"));
   const key = query.get("view") || (executing ? "running" : scopedHeld.held ? "held" : "all");
   const current = runViews.some(([name]) => name === key) ? key : "all";
+  if (!query.has("view")) { query.set("view", current); history.replaceState(null, "", "/runs?" + query); }
   const counts = {...scopedAll, queued: 0, running: executing, failed: scopedFailures.failed, passed: scopedToday.passed, held: scopedHeld.held};
   let listError;
   const page = await upstreamRuns({limit: 50, repos: selected, ref: base.ref, before: query.get("before"),
