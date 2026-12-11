@@ -55,7 +55,10 @@ func TestVendorPresenceBrowserFixture(t *testing.T) {
 	if path == "" {
 		t.Skip("browser fixture output not requested")
 	}
-	raw, err := json.Marshal(declaredVendorMCPPages(t))
+	pages := declaredVendorMCPPages(t)
+	multiple := multiClaimVendorMCPPages(t)
+	pages = append(pages, multiple[len(multiple)-1])
+	raw, err := json.Marshal(pages)
 	if err != nil {
 		t.Fatal(err)
 	}

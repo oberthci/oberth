@@ -88,14 +88,14 @@ async function vendorPresenceFixture(client) {
   try {
    for(const palette of ['auto','light','dark','mono','color']) {
     await client.loaded('/issues?view=all','.issues a.row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-    const value=await client.evaluate(`(()=>{const row=document.querySelector('.issues a.row'),glyph=row.querySelector('.vendor-glyph path'),stats=document.querySelector('a.workspace-stat[href*="view=working"]'),vendor=workspaceData.issues[0].lock.vendor;return {
-     breakdown:stats?.title,online:stats?.textContent,glyph:glyph?.getAttribute('d')===vendorGlyph(vendor).querySelector('path').getAttribute('d'),expected:vendorName[vendor]+' 1',
+    const value=await client.evaluate(`(()=>{const row=document.querySelector('.issues a.row'),rows=[...document.querySelectorAll('.issues a.row')],stats=document.querySelector('a.workspace-stat[href*="view=working"]'),vendor=workspaceData.issues[0].lock.vendor;return {
+     breakdown:stats?.title,online:stats?.textContent,glyph:rows.length===workspaceData.issues.length&&rows.every(row=>{const record=workspaceData.issues.find(i=>i.id===Number(row.dataset.key));return row.querySelector('.vendor-glyph path')?.getAttribute('d')===vendorGlyph(record.lock.vendor).querySelector('path').getAttribute('d');}),expected:vendorName[vendor]+' 1',
      rowHeight:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth};})()`);
     check(value.breakdown===value.expected&&value.online==='1 agent online'&&value.glyph&&value.rowHeight===37&&!value.overflow,
      'declared worker must win over live MCP transport in row and workspace '+JSON.stringify({vendor,palette,...value}));
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
-    await writeFile(`${client.artifacts}/glyphs-presence-${vendor}-${palette}.png`,Buffer.from(shot.data,'base64'));
-    results.push({vendor,palette,...value});
+    await writeFile(`${client.artifacts}/glyphs-presence-${vendor}${page.issues.length>1?'-multi':''}-${palette}.png`,Buffer.from(shot.data,'base64'));
+    results.push({vendor,claims:page.issues.length,palette,...value});
    }
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  }

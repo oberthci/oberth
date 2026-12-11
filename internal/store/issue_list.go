@@ -109,7 +109,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	if err != nil {
 		return page, err
 	}
-	page.LeaseAgents = liveLeaseAgents(list.work, now)
+	page.LeaseAgents = model.LiveIssueLeaseAgents(list.work, now)
 	list.delivery = delivery
 	list.set, list.args = issueDeliverySet(scope, f, now, delivery)
 	list.set, list.args = list.workSet(list.set, list.args, now)
@@ -361,16 +361,6 @@ func (l issueList) finishPage(ctx context.Context, page *stateport.IssuePage, ca
 		}
 	}
 	return nil
-}
-
-func liveLeaseAgents(work map[int64]model.IssueLock, now time.Time) map[string]string {
-	out := map[string]string{}
-	for _, lock := range work {
-		if lock.Live(now) {
-			out[lock.Session().Key()] = lock.Vendor
-		}
-	}
-	return out
 }
 
 func validIssueFilterStatuses(f model.IssueFilter) bool {

@@ -36,6 +36,26 @@ func (l IssueLock) HeldBy(s IssueSession) bool { return l.Session() == s }
 func (l IssueLock) Live(now time.Time) bool {
 	return l.EndedAt == nil && (now.Before(l.ExpiresAt) || l.RunLive)
 }
+
+// LiveIssueLeaseAgents uses each session's most recently acquired live claim.
+// Higher issue IDs break timestamp ties, independently of map iteration order.
+func LiveIssueLeaseAgents(work map[int64]IssueLock, now time.Time) map[string]string {
+	out := map[string]string{}
+	chosen := map[string]int64{}
+	for id, lock := range work {
+		if !lock.Live(now) {
+			continue
+		}
+		key := lock.Session().Key()
+		previous, ok := chosen[key]
+		at := work[previous].AcquiredAt
+		if !ok || lock.AcquiredAt.After(at) || lock.AcquiredAt.Equal(at) && id > previous {
+			chosen[key], out[key] = id, lock.Vendor
+		}
+	}
+	return out
+}
+
 func (l IssueLock) Remaining(now time.Time) int64 {
 	if l.EndedAt != nil {
 		return 0

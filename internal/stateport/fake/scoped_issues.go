@@ -243,15 +243,15 @@ func (m *runMemory) workspaceMilestones(scope stateport.IssueScope, id int64) []
 }
 
 func (m *runMemory) leaseAgents(ctx context.Context, scope stateport.IssueScope, now time.Time) map[string]string {
-	out := map[string]string{}
+	work := map[int64]model.IssueLock{}
 	for _, v := range m.issues {
 		if !issueInScope(v, scope) {
 			continue
 		}
 		v = m.withIssueWork(ctx, v, scope, now)
-		if v.Lock != nil && v.Lock.Live(now) {
-			out[v.Lock.Session().Key()] = v.Lock.Vendor
+		if v.Lock != nil {
+			work[v.ID] = *v.Lock
 		}
 	}
-	return out
+	return model.LiveIssueLeaseAgents(work, now)
 }
