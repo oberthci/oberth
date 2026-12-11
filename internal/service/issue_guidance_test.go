@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -34,21 +35,24 @@ func TestIssueDeliveryRefusalsNameNextCall(t *testing.T) {
 		{"read only", "topic", "landed", "Delivery is read-only.", "issue_get", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			p := people(t)
-			issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "work", Repo: repository, Branch: test.branch})
-			if test.incomplete {
-				p.f.c.People.Issues = unavailableDeliveryStore{p.state}
-				p.f.restart(t)
-			}
-			call, err := p.f.s.Bindings().IssueUpdate.Handler.Prepare(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: issue.ID, WorkStatus: &test.status})
-			if call != nil {
-				t.Fatal("observed status became writable")
-			}
-			requireIssueNextCall(t, err, test.reason, test.next)
-			stored, err := p.state.Issue(t.Context(), issue.ID)
-			if err != nil || !reflect.DeepEqual(stored, issue) {
-				t.Fatal("refusal changed issue", stored, err)
-			}
+			// Evidence budgets observe logical time rather than host scheduling.
+			synctest.Test(t, func(t *testing.T) {
+				p := people(t)
+				issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "work", Repo: repository, Branch: test.branch})
+				if test.incomplete {
+					p.f.c.People.Issues = unavailableDeliveryStore{p.state}
+					p.f.restart(t)
+				}
+				call, err := p.f.s.Bindings().IssueUpdate.Handler.Prepare(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: issue.ID, WorkStatus: &test.status})
+				if call != nil {
+					t.Fatal("observed status became writable")
+				}
+				requireIssueNextCall(t, err, test.reason, test.next)
+				stored, err := p.state.Issue(t.Context(), issue.ID)
+				if err != nil || !reflect.DeepEqual(stored, issue) {
+					t.Fatal("refusal changed issue", stored, err)
+				}
+			})
 		})
 	}
 }
