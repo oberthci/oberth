@@ -2,24 +2,24 @@
 
 Held-step assistance is enabled for eligible branch runs by default under
 assist and secret-route guards; -o oberth.assist=0 opts out. Never print secrets, credential files
-or the environment during assistance. No observer, form, retry advice or inspection starts a rerun.
+or the environment during assistance. Observers, forms, retry advice and inspection never start
+reruns.
 
 ## Live repair
 
-Read run_hold_list for current availability: `run_hold_list {"id":"11111111"}`. Ended holds:
-history; blocked may show. Read actionable, detail, remedy. Held waits need resume readiness; see
-run_logs. Use names exactly as listed. Default offers: pusher/administrator. Accept refusal/remedy;
-never bypass through exec. Ask an operator to restore pods/exec access. Failed lookup is not an
-empty list.
+Read current availability: `run_hold_list {"id":"11111111"}`. Ended holds: history; blocked may
+show. Read actionable/detail/remedy. Held waits need resume readiness; see run_logs. Use names
+exactly as listed. Default offers: pusher/administrator. Accept refusal/remedy; never bypass through
+exec. Ask an operator to restore pods/exec access. Failed lookup is not an empty list.
 
-Read step/argv/timeout. Consent does not bind a displayed Pod UID. For Pod-only consent, refuse
-replacements; obtain a current-step decision. Exec may fix eligible held branch runs under current
-authority and secret-route guards. With consent:
-`run_hold_exec {"id":"11111111","step":"test","argv":["pwd"]}`. Read-only source: write a sibling
-temporary file, then mv it. Never change mount permissions. Generators: first run cat f > f.tmp &&
-mv f.tmp f. Exec: step identity/mounts. Secret-route exclusion does not mean secret-free. Check
-inspection exit_code: zero never resumes the original command or proves a fix. Lost replies/exits:
-unknown. Never replay an exec after an uncertain reply. Resolve uncertain resume by exact
+Read step/argv/timeout. Consent does not bind a previously displayed Pod UID. For Pod-only consent,
+do not dispatch against a replacement; obtain a current-step decision first. Exec may fix eligible
+held branch runs under current authority and secret-route guards. With consent:
+`run_hold_exec {"id":"11111111","step":"test","argv":["pwd"]}`. Read-only source: mv a sibling
+temporary file over it. Never change mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
+Exec: step identity/mounts. Secret-route exclusion does not mean secret-free. Check inspection
+exit_code: zero never resumes the original command or proves a fix. Lost replies/exits: unknown.
+Never replay an exec after an uncertain reply. Resolve uncertain resume by exact
 generation/operation receipt. Helper deadlines bound waiting, not collection/finalization; native
 results decide.
 

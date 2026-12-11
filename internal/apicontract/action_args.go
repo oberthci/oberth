@@ -102,14 +102,14 @@ type PublicationListArgs struct {
 }
 
 type RunResumeArgs struct {
-	FromStep       string `json:"from_step,omitempty" desc:"Armed upstream plan path." sensitive:"false" position:"0"`
-	Patch          string `json:"patch,omitempty" desc:"Diff; omit to rerun. Max 1 MiB JSON-RPC request, including escaping." sensitive:"true" position:"0"`
+	FromStep       string `json:"from_step,omitempty" desc:"An armed upstream plan path." sensitive:"false" position:"0"`
+	Patch          string `json:"patch,omitempty" desc:"Diff; omit to rerun. Max 1 MiB JSON-RPC request, with escaping." sensitive:"true" position:"0"`
 	Note           string `json:"note,omitempty" desc:"Note, max 200 characters; step log for all repository readers." sensitive:"false" position:"0"`
-	ID             string `json:"id,omitempty" required:"true" desc:"Failed run to resume." sensitive:"false" position:"1"`
+	ID             string `json:"id,omitempty" required:"true" desc:"Select the run to resume." sensitive:"false" position:"1"`
 	Commit         string `json:"commit,omitempty" desc:"Terminal retry: full pushed fix commit at branch head." sensitive:"false" position:"2"`
-	Step           string `json:"step,omitempty" desc:"Held step to rerun." sensitive:"false" position:"0"`
+	Step           string `json:"step,omitempty" desc:"Live held step to rerun." sensitive:"false" position:"0"`
 	PodUID         string `json:"pod_uid,omitempty" desc:"Live pod_uid returned by run_hold_list." sensitive:"false" position:"0"`
-	HoldGeneration int64  `json:"hold_generation,omitempty" desc:"Live hold generation returned by run_hold_list." min:"0" sensitive:"false" position:"0"`
+	HoldGeneration int64  `json:"hold_generation,omitempty" desc:"Live hold generation from run_hold_list." min:"0" sensitive:"false" position:"0"`
 }
 
 type ResumeResult struct {
