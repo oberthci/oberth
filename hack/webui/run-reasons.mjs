@@ -13,6 +13,9 @@ export async function runReasons(client) {
    run.assistance_header={reason:'hold state unknown',step:'test'};return new Response(JSON.stringify(run));};`});
  const results=[];
  try {
+  await client.loaded('/runs/22222222','.log-line');
+  const reasons=await client.evaluate(`['build failed: exit 2','build: exit 2','build-image failed','builder failed'].map(display_reason=>runNotice({display_reason,failure:{failed_step_name:'build'}}).textContent)`);
+  check(JSON.stringify(reasons)===JSON.stringify(['build failed: exit 2','build: exit 2','build · build-image failed','build · builder failed']),'run reason treats a partial step name as an exact prefix '+JSON.stringify(reasons));
   for(const width of [1440,1000,700,375,320])for(const theme of ['auto','dark','light','mono','color'])for(const scene of ['failed','running','held']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs/22222222','.log-line');

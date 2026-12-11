@@ -33,7 +33,7 @@ function holdHeader(run) {
 function runNotice(run) {
  const reason = [assistSummary(run), run.display_reason].filter(Boolean).join(" · ");
  const failed = reason && run.failure && (run.failure.failed_step_name || run.failure.failed_step);
- const summary = failed && !run.display_reason?.startsWith(failed) ? failed + " · " + reason : reason;
+ const summary = failed && ![failed + " ", failed + ":"].some(prefix => run.display_reason?.startsWith(prefix)) ? failed + " · " + reason : reason;
  const parts = [summary, run.next ? "next: " + run.next : "", run.advisory, ...(run.findings || []).filter(f => f.advisory).map(f => "Warning · " + f.path + " · " + f.reason + " · " + f.remedy), holdHeader(run)].filter(Boolean);
  return parts.length ? summaryLine(parts.join(" · "), "run-notice") : null;
 }
