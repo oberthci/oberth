@@ -51,7 +51,7 @@ function issueViewTabs(page, choice) {
 async function readIssueView(choice, view, signal) {
  return readIssuePage({...choice, view, state: issueViewState(view), work_status: null, stale: null, working: null, limit: 50}, signal);
 }
-function issueTitleCell(issue, now) {
+function issueTitleCell(issue) {
  const reason = releasedText(issue);
  return h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title),
   h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
