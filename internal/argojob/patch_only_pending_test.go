@@ -27,22 +27,8 @@ func TestPatchOnlyPendingSubmissionSurvivesRetry(t *testing.T) {
 
 func checkPendingSubmissionRetry(t *testing.T, failure, retry string) {
 	t.Helper()
-	f := newPatchFixture(t)
-	f.binding.RepositoryID, f.binding.Ref, f.binding.Trigger = 1, "refs/heads/work", "branch"
-	f.binding.Identity = sourcecontract.Digest([]byte("pipeline admission"))
-	f.binding.SpecSHA256 = sourcecontract.Digest([]byte("pipeline spec"))
-	f.e.config.PatchStore = assistpatch.NewCheckpoints(filepath.Join(t.TempDir(), "patches"))
-	h, root := f.hold(t, "a", f.base, nil)
-	o := f.pods.owners[h.PodName]
-	o.config.patchOnly = true
-	r, err := f.runs.Run(t.Context(), h.RunID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r.Admission.Plan.Entries[0].HoldPatchOnly = "shared storage"
-	f.runs.SeedRun(r)
-	q := HoldResumeRequest{Binding: f.binding, Hold: h, Patch: recoveryPatch}
-	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "leaf"}}}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{h.NodeID: {TemplateName: "leaf"}}}}
+	f, q, w := pendingSubmissionFixture(t)
+	o := f.pods.owners[q.Hold.PodName]
 	if failure == "workflow refresh" {
 		f.e.config.Workflows = unavailableSubmissionWorkflow{}
 	} else {
@@ -52,56 +38,15 @@ func checkPendingSubmissionRetry(t *testing.T, failure, retry string) {
 		t.Fatal("checkpoint failure missing")
 	}
 	assertSourceCaptured(t, o, false)
-	got, err := os.ReadFile(filepath.Join(root, "a"))
+	got, err := os.ReadFile(filepath.Join(o.sourceRoot(), "a"))
 	if err != nil || string(got) != "fixed\n" {
 		t.Fatal("fixture did not apply before checkpoint", err)
 	}
-	f.e.config.Runs = f.runs
-	f.e.config.Workflows = nil
-	if retry == "different" {
-		q.Patch = strings.NewReplacer("a/a", "a/b", "b/a", "b/b", "C a", "C b", "fixed", "other").Replace(recoveryPatch)
-	}
-	if retry == "omitted" {
-		q.Patch = ""
-	}
-	err = f.e.foldHeldPatch(t.Context(), q, w)
-	if retry == "different" {
-		if err == nil || publicerr.Classify(err).Reason() != "pending source changed" {
-			t.Fatal("different retry forgot pending source", err)
-		}
-		got, err := os.ReadFile(filepath.Join(root, "b"))
-		if err != nil || string(got) != "C b\n" {
-			t.Fatal("refused retry wrote source", err)
-		}
-		q.Patch = recoveryPatch
-		if err = f.e.foldHeldPatch(t.Context(), q, w); err != nil {
-			t.Fatal("exact recovery after refusal failed", err)
-		}
-	} else if err != nil {
-		t.Fatal(err)
-	}
+	f.retryPendingSubmission(t, q, w, retry)
 	if refusal := o.checkRerun(t.Context()); refusal != nil {
 		t.Fatal(refusal)
 	}
-	current, err := f.runs.Run(t.Context(), h.RunID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	current.Status = stepmodel.RunPassed
-	f.runs.SeedRun(current)
-	f.e.patches = assistpatch.NewMemory()
-	exported, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
-	if err != nil || !strings.Contains(exported.Patch, "+fixed\n") || strings.Contains(exported.Patch, "+other\n") {
-		t.Fatal("pending fix missing from exported patch", exported.Patch, err)
-	}
-	archive, _ := f.deliver(t, "fresh")
-	fresh := unpackPatchArchive(t, archive)
-	for name, want := range map[string]string{"a": "fixed\n", "b": "C b\n"} {
-		got, err := os.ReadFile(filepath.Join(fresh, name))
-		if err != nil || string(got) != want {
-			t.Fatal("fresh source differs from Pod", name, string(got), err)
-		}
-	}
+	checkPendingSubmissionExport(t, f, q.Hold.RunID)
 }
 
 type unavailableSubmissionWorkflow struct{ Workflows }
@@ -155,4 +100,71 @@ func TestPatchOnlyPendingSubmissionIdentity(t *testing.T) {
 	if err := o.applySubmission(t.Context(), &next); err != nil {
 		t.Fatal("accepted submission blocked next generation", err)
 	}
+}
+
+func pendingSubmissionFixture(t *testing.T) (*patchFixture, HoldResumeRequest, *wf.Workflow) {
+	t.Helper()
+	f := newPatchFixture(t)
+	f.binding.RepositoryID, f.binding.Ref, f.binding.Trigger = 1, "refs/heads/work", "branch"
+	f.binding.Identity = sourcecontract.Digest([]byte("pipeline admission"))
+	f.binding.SpecSHA256 = sourcecontract.Digest([]byte("pipeline spec"))
+	f.e.config.PatchStore = assistpatch.NewCheckpoints(filepath.Join(t.TempDir(), "patches"))
+	h, _ := f.hold(t, "a", f.base, nil)
+	o := f.pods.owners[h.PodName]
+	o.config.patchOnly = true
+	r, err := f.runs.Run(t.Context(), h.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Admission.Plan.Entries[0].HoldPatchOnly = "shared storage"
+	f.runs.SeedRun(r)
+	q := HoldResumeRequest{Binding: f.binding, Hold: h, Patch: recoveryPatch}
+	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "leaf"}}}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{h.NodeID: {TemplateName: "leaf"}}}}
+	return f, q, w
+}
+
+func (f *patchFixture) retryPendingSubmission(t *testing.T, q HoldResumeRequest, w *wf.Workflow, retry string) {
+	t.Helper()
+	f.e.config.Runs = f.runs
+	f.e.config.Workflows = nil
+	if retry == "different" {
+		q.Patch = strings.NewReplacer("a/a", "a/b", "b/a", "b/b", "C a", "C b", "fixed", "other").Replace(recoveryPatch)
+	}
+	if retry == "omitted" {
+		q.Patch = ""
+	}
+	err := f.e.foldHeldPatch(t.Context(), q, w)
+	if retry == "different" {
+		if err == nil || publicerr.Classify(err).Reason() != "pending source changed" {
+			t.Fatal("different retry forgot pending source", err)
+		}
+		got, err := os.ReadFile(filepath.Join(f.pods.owners[q.Hold.PodName].sourceRoot(), "b"))
+		if err != nil || string(got) != "C b\n" {
+			t.Fatal("refused retry wrote source", err)
+		}
+		q.Patch = recoveryPatch
+		if err = f.e.foldHeldPatch(t.Context(), q, w); err != nil {
+			t.Fatal("exact recovery after refusal failed", err)
+		}
+	} else if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkPendingSubmissionExport(t *testing.T, f *patchFixture, id string) {
+	t.Helper()
+	current, err := f.runs.Run(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current.Status = stepmodel.RunPassed
+	f.runs.SeedRun(current)
+	f.e.patches = assistpatch.NewMemory()
+	exported, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
+	if err != nil || !strings.Contains(exported.Patch, "+fixed\n") || strings.Contains(exported.Patch, "+other\n") {
+		t.Fatal("pending fix missing from exported patch", exported.Patch, err)
+	}
+	archive, _ := f.deliver(t, "fresh")
+	fresh := unpackPatchArchive(t, archive)
+	checkSubmittedFiles(t, fresh, map[string]string{"a": "fixed\n", "b": "C b\n"})
 }

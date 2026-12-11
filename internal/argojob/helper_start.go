@@ -164,13 +164,10 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	defer r.listener.Close()
 	r.server = &holdServer{}
 	go r.serve(ctx)
-	if c.patchOnly && r.env("OBERTH_HOLD_SOURCE") == "1" {
-		r.submittedRoot, err = assistpatch.OpenSubmittedRoot(r.sourceDirectory())
-		if err != nil {
-			return holdDiagnostic(streams.Err, 125, err)
-		}
-		defer r.submittedRoot.Close()
+	if err := r.prepareSubmittedRoot(c); err != nil {
+		return holdDiagnostic(streams.Err, 125, err)
 	}
+	defer r.closeSubmittedRoot()
 	r.cwd, _ = os.Getwd()
 	r.commandEnv = os.Environ()
 	cpuStart, cpuKnown := readCPUStat(r.cpuStatPath)
@@ -240,5 +237,20 @@ func (r holdRuntime) waitOriginal(ctx context.Context, cmd *exec.Cmd) (int, bool
 			canceled = true
 			_ = cmd.Process.Signal(syscall.SIGTERM)
 		}
+	}
+}
+
+func (r *holdRuntime) prepareSubmittedRoot(c holdConfig) error {
+	if !c.patchOnly || r.env("OBERTH_HOLD_SOURCE") != "1" {
+		return nil
+	}
+	var err error
+	r.submittedRoot, err = assistpatch.OpenSubmittedRoot(r.sourceDirectory())
+	return err
+}
+
+func (r holdRuntime) closeSubmittedRoot() {
+	if r.submittedRoot != nil {
+		_ = r.submittedRoot.Close()
 	}
 }

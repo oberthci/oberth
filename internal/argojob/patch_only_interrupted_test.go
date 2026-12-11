@@ -37,12 +37,7 @@ func TestPatchOnlyInterruptedSubmissionNeedsExactRetry(t *testing.T) {
 	if err := o.applySubmission(ctx, &c); err == nil {
 		t.Fatal("interrupted write succeeded")
 	}
-	for name, want := range map[string]string{"a": "fixed a\n", "b": "C b\n"} {
-		got, err := os.ReadFile(filepath.Join(o.sourceRoot(), name))
-		if err != nil || string(got) != want {
-			t.Fatal("interruption fixture wrong", name, string(got), err)
-		}
-	}
+	checkSubmittedFiles(t, o.sourceRoot(), map[string]string{"a": "fixed a\n", "b": "C b\n"})
 	for _, op := range []string{"preview", "capture"} {
 		if _, err := o.patchValue(t.Context(), op); err == nil {
 			t.Fatal("incomplete submission exported", op)
@@ -80,5 +75,15 @@ func TestPatchOnlyCanceledBeforeWriteLeavesPlainRerun(t *testing.T) {
 	}
 	if f := o.checkRerun(t.Context()); f != nil {
 		t.Fatal("canceled submission blocked plain rerun", f)
+	}
+}
+
+func checkSubmittedFiles(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, want := range files {
+		got, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil || string(got) != want {
+			t.Fatal("source contents differ", name, string(got), err)
+		}
 	}
 }

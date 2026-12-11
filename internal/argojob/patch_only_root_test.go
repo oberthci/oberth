@@ -11,25 +11,7 @@ import (
 )
 
 func TestPatchOnlyBindsSourceBeforeAuthoredCommand(t *testing.T) {
-	r, _ := testHoldRuntime(t)
-	source := filepath.Join(t.TempDir(), "source")
-	outside := t.TempDir()
-	if err := os.Mkdir(source, 0700); err != nil {
-		t.Fatal(err)
-	}
-	for _, dir := range []string{source, outside} {
-		if err := os.WriteFile(filepath.Join(dir, "a"), []byte("C a\n"), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	r.sourceRoot = source
-	previous := r.env
-	r.env = func(k string) string {
-		if k == "OBERTH_HOLD_SOURCE" || k == "OBERTH_HOLD_PATCH_ONLY" {
-			return "1"
-		}
-		return previous(k)
-	}
+	r, source, outside := swappedSourceRuntime(t)
 	sink := &holdReadyWriter{ready: make(chan struct{})}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -56,4 +38,29 @@ func TestPatchOnlyBindsSourceBeforeAuthoredCommand(t *testing.T) {
 	if f := finalHold(t, next); f.Type != "refused" || f.Refusal != "hold_source_changed" {
 		t.Fatal("rerun accepted replaced root", f)
 	}
+}
+
+func swappedSourceRuntime(t *testing.T) (holdRuntime, string, string) {
+	t.Helper()
+	r, _ := testHoldRuntime(t)
+	source := filepath.Join(t.TempDir(), "source")
+	outside := t.TempDir()
+	if err := os.Mkdir(source, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{source, outside} {
+		if err := os.WriteFile(filepath.Join(dir, "a"), []byte("C a\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.sourceRoot = source
+	previous := r.env
+	r.env = func(k string) string {
+		if k == "OBERTH_HOLD_SOURCE" || k == "OBERTH_HOLD_PATCH_ONLY" {
+			return "1"
+		}
+		return previous(k)
+	}
+
+	return r, source, outside
 }

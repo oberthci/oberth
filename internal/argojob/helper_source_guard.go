@@ -30,16 +30,7 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 		return nil
 	}
 	if o.patchOnly() {
-		if len(o.candidate.Changes) != 0 && !o.submissionComplete {
-			return sourceChangedRefusal(assistpatch.Refuse("patch apply incomplete"))
-		}
-		if err := assistpatch.CheckSubmittedRoot(o.runtime.submittedRoot); err != nil {
-			return sourceChangedRefusal(err)
-		}
-		if err := assistpatch.CheckSubmitted(ctx, o.runtime.submittedRoot, o.candidate); err != nil {
-			return sourceChangedRefusal(err)
-		}
-		return nil
+		return o.checkSubmittedRerun(ctx)
 	}
 	if err := o.gitIndex.Restore(ctx, o.sourceRoot()); err != nil {
 		return sourceChangedRefusal(err)
@@ -81,4 +72,17 @@ func sourceChangedRefusal(err error) *holdFrame {
 		reason = assistpatch.GitMetadataReason
 	}
 	return &holdFrame{Type: "refused", Refusal: "hold_source_changed", Reason: reason}
+}
+
+func (o *holdOwner) checkSubmittedRerun(ctx context.Context) *holdFrame {
+	if len(o.candidate.Changes) != 0 && !o.submissionComplete {
+		return sourceChangedRefusal(assistpatch.Refuse("patch apply incomplete"))
+	}
+	if err := assistpatch.CheckSubmittedRoot(o.runtime.submittedRoot); err != nil {
+		return sourceChangedRefusal(err)
+	}
+	if err := assistpatch.CheckSubmitted(ctx, o.runtime.submittedRoot, o.candidate); err != nil {
+		return sourceChangedRefusal(err)
+	}
+	return nil
 }
