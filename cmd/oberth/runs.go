@@ -52,6 +52,9 @@ func runTableRows(runs []any) ([][]string, error) {
 	return rows, nil
 }
 func renderRun(out io.Writer, run map[string]any, detail bool) error {
+	if detail {
+		run = runTimingDetailView(run)
+	}
 	if err := writeWrapped(out, "Run "+publicText(run["id"])+"  "+publicText(run["status"])); err != nil {
 		return err
 	}

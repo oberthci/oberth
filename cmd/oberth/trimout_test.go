@@ -79,9 +79,8 @@ func TestTrimIssueListTableAndDetail(t *testing.T) {
 	}
 
 	raw, _ := json.Marshal(page)
-	block, ok := Display("issue_list", raw)
-	if !ok || block != out.String() {
-		t.Fatal("MCP issue table differs", block)
+	if block, ok := Display("issue_list", raw); ok {
+		t.Fatal("issue list must keep its released machine envelope", block)
 	}
 	out.Reset()
 	if code := app.run(t.Context(), []string{"issue", "list", "--detail"}); code != 0 || !strings.Contains(out.String(), "body-SENTINEL") || !strings.Contains(out.String(), "issues[1] / lock / owner: owner") {

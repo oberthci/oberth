@@ -31,7 +31,7 @@ func (a application) mcpEntry(ctx context.Context, args []string) (int, bool) {
 // Display uses the concise CLI views; complete facts remain in the JSON block.
 func Display(tool string, structured json.RawMessage) (string, bool) {
 	switch tool {
-	case "run_list", "run_get", "run_wait", "wait", "issue_list":
+	case "run_list", "run_get", "run_wait", "wait":
 		var out bytes.Buffer
 		a := application{out: &out}
 		options := commonOptions{}
