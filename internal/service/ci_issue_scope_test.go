@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -172,15 +173,22 @@ func TestFailedFastForwardPublicationClosesNothing(t *testing.T) {
 	source := f.seed(stepmodel.RunPassed)
 	red := seedRedMainBase(f)
 	finishCI(t, f, red.ID, stepmodel.RunFailed)
+	failure := errors.New("forge refused the push")
 	f.moving.Push = func(context.Context, model.Publication) (gitport.PublicationReceipt, error) {
-		return gitport.PublicationReceipt{}, errors.New("forge refused the push")
+		return gitport.PublicationReceipt{}, failure
 	}
 	out := promote(t, f)
 	if out.RunID != source.ID {
 		t.Fatal("fast-forward promotion started a promotion run", out)
 	}
-	deliverPending(t, f)
-	if p, err := f.store.Publication(t.Context(), "publication:"+out.ID); err != nil || p.Status != model.PublicationFailed {
+	if !f.timers.Fire() {
+		t.Fatal("publication not armed")
+	}
+	if len(f.errors) != 1 || !errors.Is(<-f.errors, failure) {
+		t.Fatal("operator lost the native publication diagnostic")
+	}
+	workerOK(t, f)
+	if p, err := f.store.Publication(t.Context(), "publication:"+out.ID); err != nil || p.Status != model.PublicationFailed || p.Detail != publicerr.Classify(failure).Error() {
 		t.Fatal("publication did not fail", p, err)
 	}
 	if rows := ciIssues(t, f); len(rows) != 1 || rows[0].State != model.IssueOpen || rows[0].CIWorkID != red.ID {

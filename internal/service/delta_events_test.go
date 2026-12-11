@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"strings"
 	"testing"
@@ -80,9 +81,10 @@ func TestDeletionUsesPublicationFailureEventAndStableDedupe(t *testing.T) {
 	if err != nil || len(before.Events) != 0 {
 		t.Fatal("deletion created a separate event", before, err)
 	}
-	failure := strings.Repeat("deletion refused ", 2000)
+	failure := publicerr.New(publicerr.Conflict, "Deletion refused.", "Repair forge policy before retrying.", nil)
+	failure.Detail = strings.Repeat("deletion refused ", 2000)
 	f.moving.Push = func(context.Context, model.Publication) (gitport.PublicationReceipt, error) {
-		return gitport.PublicationReceipt{}, errors.New(failure)
+		return gitport.PublicationReceipt{}, failure
 	}
 	for range 2 {
 		if err = f.s.Deliver(t.Context(), d.Publication.ID); err != nil {
@@ -95,7 +97,7 @@ func TestDeletionUsesPublicationFailureEventAndStableDedupe(t *testing.T) {
 	}
 	assertDeletionPublicationFact(t, page.Events[0], d.Publication)
 	stored, err := f.store.Publication(t.Context(), d.Publication.ID)
-	if err != nil || stored.Detail != failure {
+	if err != nil || stored.Detail != failure.Error() {
 		t.Fatal("publication failure detail lost", stored, err)
 	}
 }
