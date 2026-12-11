@@ -40,7 +40,7 @@
 .issues .issue-group { display: flex; gap: 12px; background: var(--panel2); color: var(--muted); font-size: 12px; }
 .issues .issue-group:has(.group-name[href]) { cursor: pointer; }
 .group-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.group-count { display: inline-flex; align-items: center; flex: none; }
+.group-count { display: block; flex: none; }
 .milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .milestone-parent { color: var(--muted); }
 .milestones, .issue-fields { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
