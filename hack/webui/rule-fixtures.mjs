@@ -7,11 +7,12 @@ export async function ruleFixtures(client) {
  await client.cdp('Page.setDocumentContent',{frameId:frameTree.frame.id,html:`<!doctype html><style>
   *{box-sizing:border-box}body{margin:8px;font:13px monospace}.row{display:flex;align-items:center;gap:8px;height:37px;white-space:nowrap}
   .runs{width:200px;overflow:auto}.jump-list{width:180px}.page-fact span{display:inline-block}
- </style><main><div class="runs"><div class="row"><span>api</span><span>passed</span></div></div>
+ </style><main><div class="runs"><div class="row"><span>api</span><span class="state">passed</span></div></div>
  <div class="row page-fact"><span>Version</span><span>1</span></div><div class="jump-list">Open issue</div></main>`});
  const read=async()=>ruleFailures(await client.evaluate('('+ruleGeometry.toString()+')()'));
  check(!(await read()).length,'valid rule fixture must pass');
  for(const [rule,change,restore] of [
+  ['G3',`document.querySelector('.state').textContent='invented status'`,`document.querySelector('.state').textContent='passed'`],
   ['G1',`document.querySelector('.row').style.cssText='height:auto;display:block;white-space:normal';document.querySelector('.row span').innerHTML='api<br>extra'`,`document.querySelector('.row').removeAttribute('style');document.querySelector('.row span').textContent='api'`],
   ['G2',`document.querySelector('.runs .row').style.width='600px'`,`document.querySelector('.runs .row').style.width=''`],
   ['G2',`document.querySelector('.jump-list').style.width='2000px'`,`document.querySelector('.jump-list').style.width=''`],

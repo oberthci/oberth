@@ -27,5 +27,8 @@ export function ruleGeometry() {
   const box=node.getBoundingClientRect();
   regions.push({selector:node.id||node.className,client:node.clientWidth,scroll:node.scrollWidth,left:box.left,right:box.right});
  }
- return {rows,regions};
+ const words=[...document.querySelectorAll('.runs .state,.repos .state,.run-head .state,.steps .state,.log .state,.log .status-word,.runs .at-word,.runs .pill,.runs .badge,.run-head .pill,.run-head .badge')].filter(visible).map(node=>({
+  selector:node.className,text:node.textContent.trim(),step:!!node.closest('.steps,.log')
+ }));
+ return {rows,regions,words};
 }
