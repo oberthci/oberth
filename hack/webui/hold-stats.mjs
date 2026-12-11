@@ -27,7 +27,7 @@ export async function holdStats(client) {
    // Live refreshes reuse the statistics read when the screen opened; opening the disclosure reads them again.
    const reads=await client.evaluate(`(async()=>{
     window.uiStatsUnknown=${unknown};await screen.reading;
-    const panel=[...main.querySelectorAll('details')].find(panel=>panel.querySelector('summary')?.textContent==='Fix-resume details · last 24h');
+    const panel=main.querySelector('.stats-details');
     if(panel.open){const closed=new Promise(resolve=>panel.addEventListener('toggle',resolve,{once:true}));panel.open=false;await closed;}
     const opened=window.uiStatsReads;
     await refresh(screen);await refresh(screen);const live=window.uiStatsReads;

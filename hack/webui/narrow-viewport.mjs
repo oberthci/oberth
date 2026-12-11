@@ -42,7 +42,8 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,selector);await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
    // Exercise production-length releases and messages rather than the short example values.
-   await client.evaluate(`for(const [index,text] of [[1,'Health reason '.repeat(10).trim()],[2,'0123456789abcdef'.repeat(8)],[5,'12,345 runs, 23,456 resumes, about 1234.5 h saved (partial)']]) {
+   await client.evaluate(`document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
+    for(const [index,text] of [[0,'Version '.repeat(10).trim()],[1,'0123456789abcdef'.repeat(8)],[2,'12,345 runs, 23,456 resumes, about 1234.5 h saved (partial)']]) {
      const value=document.querySelectorAll('.server-facts .fact-value')[index];if(value){value.textContent=text;value.title=text;}
     }`);
    for(const palette of variants) {

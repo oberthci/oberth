@@ -461,3 +461,7 @@ header nav a:hover { background: var(--panel2); }
 .status-info::before { content: "i"; }
 
 .workspace.repository-workspace { grid-template-columns: minmax(0, 1fr); }
+
+.server { position: relative; }
+.server-home { position: absolute; inset: 0; z-index: 1; }
+.server .reload { position: relative; z-index: 2; }

@@ -36,12 +36,15 @@ function statusScreen(view) {
   if (signal.aborted) return;
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
   const velocity = number(totals.resumed_passed_runs) + " fixed, " + number(totals.reruns_avoided) + " reruns avoided";
-  const general = [["Version", status.version], ["Health", status.ready ? "all " + number(parts.length) + " parts ready" : status.display_reason || number(bad.length) + " parts not ready"],
-   ["Repositories", number(repositories.repositories.length) + " visible, " + number((repositories.upstreams || []).length) + " upstreams"],
-   ["Runs today", number(counts.total) + ", " + number(counts.failed) + " failed"], ["Agents online", presence.agents ? number(presence.agents.count) : "unknown"],
-   ["Fix-resume, last 24h", number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + velocity + (stats.partial ? " (partial)" : "")]];
+  const agents = milestoneAgents(workspaceAgents(presence.agents));
+  if (agents) agents.replaceChildren(number(presence.agents.count));
+  const general = [["Version", status.version],
+   ["Repositories", [h("a", {href: "/repos"}, number(repositories.repositories.length) + " visible"), ", " + number((repositories.upstreams || []).length) + " upstreams"]],
+   ["Runs today", [h("a", {href: "/runs?view=all"}, number(counts.total)), ", ", h("a", {href: "/runs?view=failed"}, number(counts.failed) + " failed")]],
+   ["Agents online", agents || "unknown"]];
+  const summary = number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + velocity + (stats.partial ? " (partial)" : "");
   view.serverDetail = detail(status.detail, view.serverDetail?.open);
-  details.replaceChildren(h("summary", {}, "Fix-resume details · last 24h"), ...holdStatsRows(stats));
+  details.replaceChildren(h("summary", {}, "Fix-resume · last 24h: " + summary), ...holdStatsRows(stats));
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
    h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value))), view.serverDetail),
     window.OberthStatus.settings(h, status), details),

@@ -185,7 +185,7 @@ async function redraw(view, spaced) {
   while (view.dirty && !signal.aborted) {
    if (signal.aborted || document.hidden) return false;
    const immediate = view.urgent; view.urgent = false; view.dirty = false;
-   try { await view.read(); } finally { fitTabs(main); }
+   try { await view.read(); } finally { fitTabs(main); updateReloadLinks(); }
    view.readSucceeded = true;
    view.readError?.remove(); view.liveError?.remove();
    if (spaced && !immediate && !view.urgent) {
@@ -206,6 +206,9 @@ async function redraw(view, spaced) {
   }
   return false;
  }
+}
+function updateReloadLinks() {
+ document.querySelectorAll("#server .reload, #upgrade a").forEach(link => { link.href = location.pathname + location.search + location.hash; });
 }
 function waitRetry(milliseconds, signal) {
  return new Promise(resolve => {
@@ -257,6 +260,7 @@ async function route() {
  const view = {controller: new AbortController(), filter: {}}; screen = view;
  main.replaceChildren(); notice.replaceChildren();
  readUpstreamURL();
+ updateReloadLinks();
  const parts = location.pathname.split("/").filter(Boolean);
  mountHeaderJump(view, parts[0]);
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });

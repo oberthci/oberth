@@ -84,7 +84,7 @@ func TestStatusOverviewPartsAndScope(t *testing.T) {
 		t.Skip("node unavailable")
 	}
 	source := ""
-	for _, file := range []string{"issue-views.js", "status.js"} {
+	for _, file := range []string{"issue-data.js", "milestones.js", "issue-views.js", "status.js"} {
 		source += uiRequest(setup(t, nil), "/assets/"+file).Body.String() + "\n"
 	}
 	encoded, _ := json.Marshal(source)
@@ -98,7 +98,7 @@ func TestStatusOverviewPartsAndScope(t *testing.T) {
  const all=nodes(box.main),side=all.find(node=>node.tag==='aside');assert.equal(side.attrs['aria-label'],'Server parts');assert.equal(side.children.length,3,'one header, one line per component and the remedy under a part that is not ready');
  const status=nodes(side).find(node=>node.attrs.class==='failed');assert.equal(status.textContent,reason);assert.ok(!status.attrs.title,'remedy is not hover-only');
  assert.equal(nodes(side).find(node=>node.attrs.class==='part-remedy')?.textContent,remedy);
- assert.equal(all.find(node=>node.tag==='details'&&node.children[0].textContent==='Detail')?.children[1].textContent,serverDetail);assert.match(box.main.textContent,/Agents online 3/);
+ assert.equal(all.find(node=>node.tag==='details'&&node.children[0].textContent==='Detail')?.children[1].textContent,serverDetail);assert.match(box.main.textContent,/Agents online 3/);assert.match(box.main.textContent,/0 upstreams/);
  assert.equal(all.filter(node=>['select','input','button'].includes(node.tag)).length,0);assert.equal(reads.length,6);assert.ok(reads.every(path=>!path.includes('upstream')));
  assert.equal(calls.length,1);assert.equal(calls[0].name,'run_hold_stats');assert.equal(JSON.stringify(calls[0].args),'{"since":"24h"}');
  await view.read();assert.equal(reads.length,12);assert.equal(calls.length,1,'a live refresh reuses the fix-resume statistics');
