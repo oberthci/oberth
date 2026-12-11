@@ -190,7 +190,10 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 func (r holdRuntime) finishOriginal(ctx context.Context, c holdConfig, result holdCommandResult, canceled bool) int {
 	code := result.code
 	if result.cleanupErr != nil {
-		return holdDiagnostic(r.streams.Err, code, result.cleanupErr)
+		diagnostics := newHoldDiagnostics(r.streams.Err)
+		defer close(diagnostics)
+		result.reportCleanup(diagnostics)
+		return code
 	}
 	if code == 0 || result.infrastructure || c.attempt != c.limit || canceled || r.canceled(ctx) {
 		return code

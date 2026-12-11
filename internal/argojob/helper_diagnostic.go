@@ -2,6 +2,12 @@ package argojob
 
 import "io"
 
+func (r holdCommandResult) reportCleanup(w io.Writer) {
+	if r.cleanupErr != nil {
+		holdDiagnostic(w, r.code, r.cleanupErr)
+	}
+}
+
 // Diagnostic backpressure must not reach the hold owner. One writer and one
 // pending message bound the work even when the sink stalls across many reruns.
 type holdDiagnostics chan []byte

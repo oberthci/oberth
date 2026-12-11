@@ -49,8 +49,8 @@ func checkHoldArmingPreservesDeadline(t *testing.T, kind string, seconds int) {
 	compositionOK(t, err)
 	if authored.ActiveDeadlineSeconds != nil {
 		found := holdCommandDeadline(*effective)
-		if found != authored.ActiveDeadlineSeconds.String() || effective.ActiveDeadlineSeconds != nil {
-			t.Fatal("command deadline was not transferred", found)
+		if found != authored.ActiveDeadlineSeconds.String() || !reflect.DeepEqual(effective.ActiveDeadlineSeconds, authored.ActiveDeadlineSeconds) {
+			t.Fatal("command or native deadline changed", found)
 		}
 	}
 	if !reflect.DeepEqual([]any{effective.Timeout, view.Workflow.Spec.ActiveDeadlineSeconds}, []any{authored.Timeout, w.Spec.ActiveDeadlineSeconds}) {

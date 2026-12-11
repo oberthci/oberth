@@ -161,7 +161,6 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	}
 	if result.cleanupErr != nil {
 		o.endReason = "timeout cleanup failed"
-		holdDiagnostic(o.runtime.streams.Err, result.code, result.cleanupErr)
 		o.closeLocked()
 		return true
 	}

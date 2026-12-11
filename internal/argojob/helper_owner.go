@@ -97,6 +97,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 		case request := <-o.dispatch:
 			o.startAuthored(ctx, request)
 		case result := <-o.completed:
+			result.reportCleanup(diagnostics)
 			if o.finishAuthored(ctx, result) {
 				holdCompletionDiagnostic(result, diagnostics)
 				return o.authoredExit()

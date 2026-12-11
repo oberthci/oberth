@@ -2,13 +2,76 @@ package argojob
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
+
+func TestTimeoutCleanupDiagnosticBackpressure(t *testing.T) {
+	for _, phase := range []string{"original", "rerun"} {
+		t.Run(phase, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { checkTimeoutCleanupDiagnostic(t, phase) })
+		})
+	}
+}
+
+func checkTimeoutCleanupDiagnostic(t *testing.T, phase string) {
+	t.Helper()
+	r, _ := portableTimeoutRuntime(t)
+	w := &blockedHoldDiagnostic{match: "cleanup stalled", started: make(chan struct{}), release: make(chan struct{}), initial: make(chan struct{}, 1)}
+	defer close(w.release)
+	r.streams = HoldIO{Out: io.Discard, Err: w}
+	c := holdConfig{uid: "uid", ttl: time.Minute, notice: time.Minute}
+	result := holdCommandResult{code: 124, timedOut: true, cleanupErr: errors.New("cleanup stalled"), request: fixRequest(1, "cleanup")}
+	ended := make(chan int, 1)
+	if phase == "original" {
+		go func() { ended <- r.finishOriginal(t.Context(), c, result, false) }()
+	} else {
+		r.server = &holdServer{}
+		r.after = func(time.Duration) <-chan time.Time { return nil }
+		go func() { ended <- r.hold(t.Context(), c, 7, w) }()
+		synctest.Wait()
+		r.server.owner.Load().completed <- result
+	}
+	synctest.Wait()
+	select {
+	case <-w.started:
+	default:
+		t.Error("cleanup diagnostic lost")
+	}
+	select {
+	case code := <-ended:
+		if code != 124 {
+			t.Error("cleanup lost timeout exit", code)
+		}
+	default:
+		t.Fatal("timeout cleanup completion waited for diagnostic sink")
+	}
+	if phase == "rerun" {
+		assertTimeoutCleanupReceipt(t, r)
+	}
+}
+
+func assertTimeoutCleanupReceipt(t *testing.T, r holdRuntime) {
+	t.Helper()
+	o := r.server.owner.Load()
+	o.mu.Lock()
+	if !o.closed || !o.scanStatus.Load().closed || o.endReason != "timeout cleanup failed" || o.results[1].ExitCode != 124 {
+		t.Error("terminal cleanup receipt lost", o.closed, o.endReason, o.results[1])
+	}
+	o.unlock()
+	body, err := os.ReadFile(filepath.Join(r.root, "result.json"))
+	var saved holdTerminalResult
+	if err != nil || json.Unmarshal(body, &saved) != nil || saved.Result == nil || saved.Result.ExitCode != 124 || saved.Reason != "timeout cleanup failed" {
+		t.Error("cleanup receipt was not saved before sink completion", string(body), err)
+	}
+}
 
 type blockedHoldDiagnostic struct {
 	match   string

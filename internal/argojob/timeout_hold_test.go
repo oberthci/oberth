@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -30,13 +29,14 @@ func timeoutHoldTemplate(t *testing.T) *wf.Template {
 		t.Fatal(err)
 	}
 	values := armedEnvironment(leaf.Container)
-	if leaf.ActiveDeadlineSeconds != nil || values["OBERTH_HOLD_DEADLINE_SECONDS"].Value != "60" {
-		t.Fatal("armed deadline still kills the helper", leaf.ActiveDeadlineSeconds)
+	if leaf.ActiveDeadlineSeconds == nil || leaf.ActiveDeadlineSeconds.String() != "60" || values["OBERTH_HOLD_DEADLINE_SECONDS"].Value != "60" {
+		t.Fatal("armed command or native deadline lost", leaf.ActiveDeadlineSeconds)
 	}
 	return leaf
 }
 
-// A real authored child exceeds ADS; timing assertions use the injected clock.
+// Exercise the helper command budget with a real child and an injected clock.
+// Native Pod expiry is independent and can preempt this helper-only flow.
 func TestTimeoutHoldNativePatchResume(t *testing.T) {
 	for _, resume := range []bool{false, true} {
 		t.Run(map[bool]string{false: "expires", true: "patch passes"}[resume], func(t *testing.T) {
@@ -162,15 +162,10 @@ func (f *timeoutHoldFixture) resume(t *testing.T) {
 }
 
 type timeoutHoldLog struct {
-	mu    sync.Mutex
-	text  strings.Builder
 	lines chan string
 }
 
 func (w *timeoutHoldLog) Write(p []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.text.Write(p)
 	w.lines <- string(p)
 	return len(p), nil
 }

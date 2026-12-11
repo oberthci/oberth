@@ -48,10 +48,9 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	if reason != "" {
 		return limited()
 	}
-	// The helper must survive the command deadline to offer a bounded fix window.
+	// Retain the native deadline: startup can stall before the helper exists.
 	if t.ActiveDeadlineSeconds != nil {
 		main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_DEADLINE_SECONDS", Value: t.ActiveDeadlineSeconds.String()})
-		t.ActiveDeadlineSeconds = nil
 	}
 	main.Command = append([]string{holdBinary, "run", "--"}, main.Command...)
 	addHoldResultOutput(t)
@@ -108,24 +107,5 @@ func holdMain(t *wf.Template) *core.Container {
 	if t.Script != nil {
 		return &t.Script.Container
 	}
-	return nil
-}
-
-// Materialize only this default before armed leaves move it into the helper.
-// Otherwise Argo would merge it back and kill the helper at command expiry.
-func materializeHoldDeadlines(w *wf.Workflow) error {
-	if w.Spec.TemplateDefaults == nil || w.Spec.TemplateDefaults.ActiveDeadlineSeconds == nil {
-		return nil
-	}
-	deadline := *w.Spec.TemplateDefaults.ActiveDeadlineSeconds
-	if err := eachTemplate(w, func(t *wf.Template, _ string) error {
-		if t.ActiveDeadlineSeconds == nil {
-			t.ActiveDeadlineSeconds = new(deadline)
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	w.Spec.TemplateDefaults.ActiveDeadlineSeconds = nil
 	return nil
 }
