@@ -11,7 +11,8 @@ func TestFailedTodayRequestsCurrentCountsAndList(t *testing.T) {
 	if err != nil {
 		t.Skip("node unavailable")
 	}
-	source := uiRequest(setup(t, nil), "/assets/run-views.js").Body.String()
+	source := uiRequest(setup(t, nil), "/assets/issue-views.js").Body.String() + "\n" +
+		uiRequest(setup(t, nil), "/assets/run-views.js").Body.String()
 	encoded, _ := json.Marshal(source)
 	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
  (async()=>{for(const view of ['failed','passed','all']){

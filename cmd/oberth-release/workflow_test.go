@@ -46,6 +46,12 @@ func ownRequest(document []byte, name string, trigger model.RunTrigger) admissio
 }
 func ownHooks(t *testing.T, request admissioncontract.PrepareRequest) admissioncontract.PrepareHooks {
 	return admissioncontract.PrepareHooks{
+		CheckReference: func(ctx context.Context, ref admissioncontract.ClusterReference) error {
+			if ref.Kind != "PriorityClass" || ref.Name != "oberth-run-oberth-qualification" && ref.Name != "oberth-run-oberth-release" {
+				t.Fatalf("uninstalled own-workflow fixture class: %+v", ref)
+			}
+			return ctx.Err()
+		},
 		ReleaseFacts: func(context.Context) (admissioncontract.ReleaseFacts, error) {
 			return admissioncontract.ReleaseFacts{Version: "v1.2.3", TestedCommit: request.CommitSHA, DefaultCommit: request.CommitSHA, BuildStatus: "passed"}, nil
 		},

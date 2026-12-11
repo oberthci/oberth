@@ -73,7 +73,7 @@ func TestCurrentRefReadsUseIndexedLivenessAtTwentyThousandReceives(t *testing.T)
 
 func requireCurrentRefPlan(t *testing.T, s *Store, query string, args []any) {
 	t.Helper()
-	plan := openHoldQueryPlan(t, s, query, args...)
+	plan := boundQueryPlan(t, s, query, args)
 	t.Log("current ref plan:", plan)
 	if strings.Contains(plan, "SCAN receives") || strings.Contains(query, "receives") || !strings.Contains(plan, "SEARCH ref_head USING INDEX") || !strings.Contains(plan, "run_ref") {
 		t.Fatal("current refs must use keyed liveness and run seeks", plan)
