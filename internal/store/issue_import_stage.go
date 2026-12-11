@@ -17,6 +17,7 @@ const issueImportBatchSize = 128
 // retains its single connection between batches; losing it safely fails import.
 // Publication rechecks every ID under the live writer, so intervening imports or
 // native creates can never turn an all-new set into a partial replay.
+// The caller owns cleanup of the returned table name even when staging fails.
 func (s *Store) stageImportedIssues(ctx context.Context, q stateport.IssueImport, source model.IssueImportSource) (string, error) {
 	// The identifier is generated locally from rand.Text's base32 alphabet.
 	stage := "temp.import_" + rand.Text()
@@ -25,26 +26,26 @@ func (s *Store) stageImportedIssues(ctx context.Context, q stateport.IssueImport
 		return databaseError(err)
 	})
 	if err != nil {
-		return "", err
+		return stage, err
 	}
 	for start := 0; start < len(q.Records); start += issueImportBatchSize {
 		end := min(start+issueImportBatchSize, len(q.Records))
 		err = s.stageImportedIssueBatch(ctx, stage, importedIssueBatch{q.Records[start:end], source, start})
 		if err != nil {
-			s.dropImportStage(context.WithoutCancel(ctx), stage)
-			return "", err
+			return stage, err
 		}
 	}
 	return stage, nil
 }
 
-func (s *Store) dropImportStage(ctx context.Context, stage string) {
-	// Cleanup has no live effects, including when cancellation discarded the
-	// connection (and therefore its TEMP tables).
-	_ = s.observe(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS `+stage)
-		return databaseError(err)
-	})
+func (s *Store) dropImportStage(ctx context.Context, stage string) error {
+	// Retain ownership until the current writer releases the connection, even
+	// after the import's deadline or BusyTimeout. TEMP-only autocommit cleanup
+	// needs no main-database write lock and must preserve other imports' stages.
+	s.writes <- struct{}{}
+	defer func() { <-s.writes }()
+	_, err := s.writer.ExecContext(context.WithoutCancel(ctx), `DROP TABLE IF EXISTS `+stage)
+	return databaseError(err)
 }
 
 type importedIssueLookup struct {

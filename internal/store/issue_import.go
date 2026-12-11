@@ -13,7 +13,7 @@ import (
 // ImportIssues stages bounded batches privately, then checks and publishes the
 // entire ID set in one writer transaction.
 // Dry runs and complete replays roll back without audit, events or sequence changes.
-func (s *Store) ImportIssues(ctx context.Context, a stateport.Action, q stateport.IssueImport) (stateport.IssueImportResult, error) {
+func (s *Store) ImportIssues(ctx context.Context, a stateport.Action, q stateport.IssueImport) (_ stateport.IssueImportResult, resultErr error) {
 	r := q.Result()
 	if !a.AllowsIssueImport() {
 		return r, stateport.ImportContext(refuse(forbidden, nil), 1, 0)
@@ -26,10 +26,10 @@ func (s *Store) ImportIssues(ctx context.Context, a stateport.Action, q statepor
 		return r, err
 	}
 	stage, err := s.stageImportedIssues(ctx, q, source)
+	defer func() { resultErr = errors.Join(resultErr, s.dropImportStage(ctx, stage)) }()
 	if err != nil {
 		return r, importOutcome(err)
 	}
-	defer s.dropImportStage(context.WithoutCancel(ctx), stage)
 	details := struct {
 		SHA256 string `json:"sha256"`
 		Count  int    `json:"count"`

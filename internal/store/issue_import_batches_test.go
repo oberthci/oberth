@@ -22,6 +22,8 @@ type importBatchProbe struct {
 	records, commits                             atomic.Int64
 	first, midpoint, resumeFirst, resumeMidpoint chan struct{}
 	fail                                         bool
+	afterCommit                                  func() error
+	cleanupError                                 error
 }
 type importBatchConnector struct {
 	driver driver.Driver
@@ -52,6 +54,9 @@ func (c importBatchConn) BeginTx(ctx context.Context, o driver.TxOptions) (drive
 }
 func (c importBatchConn) ExecContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Result, error) {
 	result, err := c.Conn.(driver.ExecerContext).ExecContext(ctx, q, args)
+	if strings.HasPrefix(q, "DROP TABLE IF EXISTS temp.import_") {
+		return result, errors.Join(err, c.probe.cleanupError)
+	}
 	record := strings.HasPrefix(q, "INSERT INTO temp.import_") || strings.HasPrefix(q, "INSERT INTO issues(") && strings.Contains(q, "VALUES(")
 	if err == nil && record {
 		switch c.probe.records.Add(1) {
@@ -85,6 +90,9 @@ func (tx importBatchTx) Commit() error {
 	err := tx.Tx.Commit()
 	if err == nil {
 		tx.probe.commits.Add(1)
+		if tx.probe.afterCommit != nil {
+			err = tx.probe.afterCommit()
+		}
 	}
 	return err
 }
