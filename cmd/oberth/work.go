@@ -458,8 +458,14 @@ func (s *flowSession) finishLogStep(logs apicontract.LogResult, cursor *logCurso
 			if reason == "" {
 				reason = "step " + string(step.Status)
 			}
-			if step.Detail != "" {
-				reason += "\n" + step.Detail
+			detail := step.Detail
+			if s.options.detail {
+				detail = trimTimingDetail(detail, &s.logTimingCaveats)
+			} else {
+				detail, _, _ = strings.Cut(detail, "\n"+nativeTimingHeading)
+			}
+			if detail != "" {
+				reason += "\n" + detail
 			}
 			return s.fact("%s", reason)
 		}

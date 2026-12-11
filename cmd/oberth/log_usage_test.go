@@ -140,6 +140,15 @@ func checkCLIWindow(t *testing.T, result apicontract.LogResult, gap bool) {
 
 func checkCLILogUsage(t *testing.T, id string, step stepmodel.RunStep, pages []apicontract.LogResult) {
 	t.Helper()
+	for _, detail := range []bool{false, true} {
+		t.Run(fmt.Sprintf("detail=%v", detail), func(t *testing.T) {
+			checkCLILogUsageMode(t, id, step, pages, detail)
+		})
+	}
+}
+
+func checkCLILogUsageMode(t *testing.T, id string, step stepmodel.RunStep, pages []apicontract.LogResult, detail bool) {
+	t.Helper()
 	b := fake.Bindings()
 	status := stepmodel.RunPassed
 	if step.Status == stepmodel.StepFailed {
@@ -149,7 +158,11 @@ func checkCLILogUsage(t *testing.T, id string, step stepmodel.RunStep, pages []a
 	logs := cliLogPages(t, pages)
 	b.RunLogs.Handler = logs
 	app, out, diagnostic := fixture(t, b)
-	if code := app.run(t.Context(), []string{"log", id, "build"}); code != 0 {
+	args := []string{"log", id, "build"}
+	if detail {
+		args = append(args, "--detail")
+	}
+	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	if _, _, calls := logs.Observed(); calls != len(pages) {
@@ -160,8 +173,13 @@ func checkCLILogUsage(t *testing.T, id string, step stepmodel.RunStep, pages []a
 	if strings.Contains(out.String(), "run log byte limit reached") != u.CaptureLimited || strings.Contains(out.String(), "capture incomplete") != u.Incomplete {
 		t.Fatal("capture loss hidden or confused with window truncation", out.String())
 	}
-	for _, text := range []string{result.Content, "Logs: physical run " + u.PhysicalRunID, fmt.Sprintf("Retained: %d body bytes, %d index bytes", u.Body.Logical, u.Index.Logical), fmt.Sprintf("Allocated: %d bytes", u.Body.Allocated+u.Index.Allocated), u.ProtectionReason, step.DisplayReason} {
+	for _, text := range []string{result.Content, step.DisplayReason} {
 		if !strings.Contains(out.String(), text) {
+			t.Fatalf("missing %q in %q", text, out.String())
+		}
+	}
+	for _, text := range []string{"Logs: physical run " + u.PhysicalRunID, fmt.Sprintf("Retained: %d body bytes, %d index bytes", u.Body.Logical, u.Index.Logical), fmt.Sprintf("Allocated: %d bytes", u.Body.Allocated+u.Index.Allocated), u.ProtectionReason} {
+		if text != "" && strings.Contains(out.String(), text) != detail {
 			t.Fatalf("missing %q in %q", text, out.String())
 		}
 	}

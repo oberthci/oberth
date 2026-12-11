@@ -6,8 +6,10 @@ func (s *flowSession) printLogUsage(usage *logcontract.Usage) error {
 	if usage == nil {
 		return nil
 	}
-	if err := s.fact("Logs: physical run %s\nRetained: %d body bytes, %d index bytes\nAllocated: %d bytes", usage.PhysicalRunID, usage.Body.Logical, usage.Index.Logical, usage.Body.Allocated+usage.Index.Allocated); err != nil {
-		return err
+	if s.options.detail {
+		if err := s.fact("Logs: physical run %s\nRetained: %d body bytes, %d index bytes\nAllocated: %d bytes", usage.PhysicalRunID, usage.Body.Logical, usage.Index.Logical, usage.Body.Allocated+usage.Index.Allocated); err != nil {
+			return err
+		}
 	}
 	for _, notice := range []struct {
 		show bool
@@ -16,10 +18,10 @@ func (s *flowSession) printLogUsage(usage *logcontract.Usage) error {
 		{usage.Trimmed, "log trimmed"},
 		{usage.CaptureLimited, usage.CaptureReason},
 		{usage.Incomplete, "capture incomplete"},
-		{!usage.AccountingComplete, "accounting incomplete"},
+		{s.options.detail && !usage.AccountingComplete, "accounting incomplete"},
 		{usage.PurgePending, "purge pending"},
 		{usage.PurgeCompleted, "logs purged"},
-		{usage.ProtectionReason != "", usage.ProtectionReason},
+		{s.options.detail && usage.ProtectionReason != "", usage.ProtectionReason},
 	} {
 		if notice.show {
 			if err := s.fact("%s", notice.text); err != nil {

@@ -62,6 +62,11 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 }
 
 func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
+	for _, caveat := range s.logTimingCaveats {
+		if err := s.fact("%s", caveat); err != nil {
+			return err
+		}
+	}
 	if err := s.fact("run: %s\nresult: %s", run.ID, run.Status); err != nil {
 		return err
 	}

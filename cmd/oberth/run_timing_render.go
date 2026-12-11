@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+const nativeTimingHeading = "Native timing (observation coverage may be incomplete):"
+
 // runTimingDetailView leaves the machine record intact and scopes explanations to one rendered run.
 func runTimingDetailView(run map[string]any) map[string]any {
 	steps, _ := run["steps"].([]any)
@@ -35,9 +37,8 @@ func runTimingDetailView(run map[string]any) map[string]any {
 }
 
 func trimTimingDetail(detail string, caveats *[]string) string {
-	const heading = "Native timing (observation coverage may be incomplete):"
 	replacements := map[string]string{
-		heading: "Native timing:",
+		nativeTimingHeading: "Native timing:",
 		"Native attempt clocks are inconsistent; elapsed time is unknown.":            "attempt clocks: inconsistent",
 		"Native container clocks are inconsistent; elapsed time is unknown.":          "container clocks: inconsistent",
 		"Observation gaps remain unknown; cause intervals are observed lower bounds.": "observation gaps: unknown",
@@ -46,7 +47,7 @@ func trimTimingDetail(detail string, caveats *[]string) string {
 	lines := strings.Split(detail, "\n")
 	timing := false
 	for i, line := range lines {
-		timing = timing || line == heading
+		timing = timing || line == nativeTimingHeading
 		if !timing {
 			continue
 		}
