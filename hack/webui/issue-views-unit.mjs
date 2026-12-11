@@ -126,11 +126,11 @@ test('workspace counts use plain digits and the glossary uses the owner names',a
  assert.equal(glossary.glossary['can close'],undefined);assert.equal(glossary.glossary.shipping,undefined);
 });
 
-test('Blocked rows preserve the complete reason and show the legacy fallback',()=>{
- box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});
+test('Blocked title preserves the complete reason and legacy fallback',()=>{
+ box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});box.issueLabels=()=>[];
  for(const reason of [undefined,'W'.repeat(40)]){
-  const row=box.issueViewRow({id:1,title:'Work',waiting_reason:reason},'',0,'blocked');
-  assert.equal(row.children.at(-1).children[0],reason||'no reason given');
+  const cell=box.issueTitleCell({title:'Work',work_status:'waiting',waiting_reason:reason});
+  assert.equal(cell.children.at(-1).children[0],reason||'no reason given');
  }
 });
 
@@ -159,4 +159,12 @@ test('Open and six disjoint open views include Backlog before Closed',async()=>{
  const source=await readFile(new URL('../../internal/api/ui/jump.js',import.meta.url),'utf8');
  box.location={search:''};vm.runInContext(source,box);
  assert.ok(box.jumpSuggestions('Backlog',{jumpData:{choice:{}}},'issues').some(n=>n.label==='Backlog'&&n.href.includes('view=backlog')));
+});
+
+test('every issue view shares columns with Status only on Open',()=>{
+ const common=[['#','issue-id'],['Issue','issue-title'],['Repo','place'],['Agent','agent'],['Last activity','touched']];
+ for(const [view] of vm.runInContext('issueViews',box)){
+  const expected=view==='all'?[...common.slice(0,3),['Status','state-heading'],...common.slice(3)]:common;
+  assert.deepEqual(plain(box.issueViewColumns(view)),expected,view);
+ }
 });

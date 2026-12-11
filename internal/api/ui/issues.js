@@ -8,7 +8,7 @@ function span(milliseconds, up) {
  if (seconds < 3600) return round(seconds / 60) + "m";
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
-const issueStatusName = {active: "Working", waiting: "Blocked", landed: "Merged", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog"};
+const issueStatusName = {active: "Working", waiting: "Blocked", landed: "Merged", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog", closed: "Closed"};
 function workChip(word) { const tone = {working:"active", blocked:"waiting", merged:"landed", backlog:"todo"}[word] || word; return h("span", {class: "state work " + tone, title: statusGlossary[{active:"working", waiting:"blocked", landed:"merged", released:"merged", todo:"backlog"}[word] || word] || issueStatusName[word] || word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
 function touched(issue, now) {
  return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);
@@ -40,13 +40,13 @@ function issueLabels(issue) {
  return [issue.kind === "ci" ? h("span", {class: "issue-label system"}, "CI") : null,
   ...(issue.labels || []).map(label => h("span", {class: "issue-label", title: label}, label))].filter(Boolean);
 }
-function issueRow(issue, back, now) {
+function issueRow(issue, back, now, view = "all") {
  const repo = issue.repo ? issue.repo.split("/").at(-1) : "—";
  return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
   h("span", {class: "issue-id"}, "#" + issue.id),
   issueTitleCell(issue),
-  h("span", {class: "place", title: issue.repo || "—"}, repo), workChip(issue.state === "closed" ? "closed" : issue.status),
-  (issue.last_worker ? h("span", {class: "agent"}, issueWorker(issue, now)) : agentCell(issue.assignment, "—")), h("span", {class: "account", title: issue.assignment?.mask || "—"}, issue.assignment?.mask || "—"), touched(issue, now));
+  h("span", {class: "place", title: issue.repo || "—"}, repo), view === "all" ? workChip(issue.state === "closed" ? "closed" : issue.status) : null,
+  (["working", "idle"].includes(view) || issue.last_worker ? h("span", {class: "agent"}, issueWorker(issue, now)) : agentCell(issue.assignment, "—")), touched(issue, now));
 }
 function issuePager(page, choice, label) {
  const link = (text, cursor, direction, key) => cursor ? h("a", {href: "/issues?" + params({...choice, before: null, after: null, [direction]: cursor}), "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);

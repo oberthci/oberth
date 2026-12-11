@@ -27,12 +27,10 @@ for (const repo of ['', 'github/team/widget']) for (const assigned of [false, tr
   state: 'open', work_status: 'todo', updated_at: '2026-11-16T20:20:00Z',
   ...(assigned ? {lock: {host: 'builder', vendor: 'chatgpt', account}} : {})});
  const row = box.issueRow(issue, '', Date.parse('2026-11-16T20:22:00Z'));
- assert.equal(row.children.length, 7, 'one cell per column');
- assert.deepEqual(row.children.map(cell => cell.textContent), ['#' + issue.id, 'Task', repo ? 'widget' : '—', 'todo', assigned ? 'builder' : '—', assigned && account ? account : '—', '2m ago']);
+ assert.equal(row.children.length, 6, 'one cell per column');
+ assert.deepEqual(row.children.map(cell => cell.textContent), ['#' + issue.id, 'Task', repo ? 'widget' : '—', 'todo', assigned ? 'builder' : '—', '2m ago']);
  assert.equal(row.children[2].attrs.title, repo || '—');
  assert.equal(row.children[2].children.length, 1, 'repo has no upstream prefix or new tags');
- assert.equal(row.children[5].attrs.class, 'account');
- assert.equal(row.children[5].attrs.title, assigned && account ? account : '—');
  issues.push(issue);
 }
 box.readIssuePage = async q => ({issues: q.stale ? [] : issues, counts: {}, milestones: [], total: q.stale ? 0 : issues.length, offset: 0});
@@ -40,7 +38,7 @@ const view = {controller: {signal: {aborted: false}}};
 box.issuesScreen(view); await view.read();
 const find = (node, name) => node.attrs?.class === name ? node : node.children?.map(child => typeof child === 'object' ? find(child, name) : null).find(Boolean);
 const table = find(box.main, 'issues'), header = table.children[0];
-assert.deepEqual(header.children.map(cell => cell.textContent), ['#', 'Issue', 'Repo', 'Status', 'Agent', 'Account', 'Last activity']);
+assert.deepEqual(header.children.map(cell => cell.textContent), ['#', 'Issue', 'Repo', 'Status', 'Agent', 'Last activity']);
 assert.ok(header.children.every(cell => cell.attrs.class.split(' ')[0] === 'column-heading'), 'uniform header class');
 for (const row of table.children.filter(node => node.tag === 'a')) assert.equal(row.children.length, header.children.length);
 // Shared helpers retain the detail/activity behavior and upstream fallback.

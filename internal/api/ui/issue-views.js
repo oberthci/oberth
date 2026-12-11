@@ -57,23 +57,11 @@ function issueTitleCell(issue) {
   h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
   issue.work_status === "waiting" ? h("span", {class: "blocked-reason"}, issue.waiting_reason || "no reason given") : null);
 }
-// #2216 work lease integration point: extend these view columns when linked runs exist.
-function issueViewRow(issue, back, now, view) {
- if (view === "blocked") return h("a", {class:"row",href:"/issues/" + issue.id + back,"data-key":String(issue.id)},
-  h("span",{class:"issue-id"},"#"+issue.id), h("span",{class:"issue-title"},h("span",{class:"title",title:issue.title},issue.title)),
-  h("span",{class:"blocked-reason"},issue.waiting_reason || "no reason given"));
- if (!["working", "idle"].includes(view)) return issueRow(issue, back, now);
- const who = issueWorker(issue, now);
- return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
-  h("span", {class: "issue-id"}, "#" + issue.id), h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title)),
-  h("span", {class: "place", title: issue.repo || "-"}, issue.repo?.split("/").at(-1) || "-"),
-  view === "idle" ? workChip("idle") : null, who,
-  touched(issue, now));
-}
+function issueViewRow(issue, back, now, view) { return issueRow(issue, back, now, view); }
 function issueViewColumns(view) {
- return {blocked: [["#", "issue-id"], ["Issue", "issue-title"], ["Reason", "blocked-reason"]], working: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Agent", "holder"], ["Last activity", "touched"]],
-  idle: [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Holder", "holder"], ["Last activity", "touched"]]}[view]
-  || [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"], ["Status", "state-heading"], ["Agent", "agent"], ["Account", "account"], ["Last activity", "touched"]];
+ const columns = [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"]];
+ if (view === "all") columns.push(["Status", "state-heading"]);
+ return [...columns, ["Agent", "agent"], ["Last activity", "touched"]];
 }
 
 // Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.

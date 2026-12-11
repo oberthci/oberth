@@ -25,7 +25,7 @@ export async function issueColumns(client) {
      return {header:cells(document.querySelector('.issues .head')), rows:[...document.querySelectorAll('.issues a.row')].map(row => ({cells:cells(row),height:row.getBoundingClientRect().height})),overflow:document.documentElement.scrollWidth>innerWidth};
     })()`);
     const context = JSON.stringify({width,theme,...metrics});
-    check(metrics.header.map(cell => cell.text).join('|') === '#|Issue|Repo|Status|Agent|Account|Last activity', 'issue headers wrong ' + context);
+    check(metrics.header.map(cell => cell.text).join('|') === '#|Issue|Repo|Status|Agent|Last activity', 'issue headers wrong ' + context);
     check(metrics.header.every(cell => cell.classes.split(' ')[0] === 'column-heading' && cell.color === metrics.header[0].color && cell.font === metrics.header[0].font && cell.spacing === metrics.header[0].spacing), 'issue header styles differ ' + context);
     check(metrics.rows.length === 8 && metrics.rows.every(row => row.cells.length === metrics.header.length), 'issue cells shifted ' + context);
     check(metrics.rows.every(row => row.height === 37 && row.cells.every(cell => cell.space === 'nowrap')), 'issue rows wrapped ' + context);
@@ -33,10 +33,10 @@ export async function issueColumns(client) {
     for (const row of metrics.rows) {
      // Grouping preserves this fixture's source order within its milestones.
      const id = Number(row.cells[0].text.slice(1)), index = fixture.issues.findIndex(issue => issue.id === id);
-     check(row.cells[2].text === (index & 4 ? 'widget' : '—') && row.cells[4].text === (index & 2 ? 'builder' : '—') && row.cells[5].text === ((index & 3) === 3 ? 'dev*@ex*.com' : '—'), 'issue empty value or repo wrong ' + context);
-     check(row.cells.every((cell, j) => cell.align === metrics.header[j].align && cell.align === (j === 6 ? 'right' : 'left')), 'issue text alignment differs ' + context);
+     check(row.cells[2].text === (index & 4 ? 'widget' : '—') && row.cells[4].text === (index & 2 ? 'builder' : '—'), 'issue empty value or repo wrong ' + context);
+     check(row.cells.every((cell, j) => cell.align === metrics.header[j].align && cell.align === (j === 5 ? 'right' : 'left')), 'issue text alignment differs ' + context);
      if (width >= 680) check(row.cells.every((cell, j) => cell.visible === metrics.header[j].visible && (!cell.visible || Math.abs(cell.left - metrics.header[j].left) < .5 && Math.abs(cell.right - metrics.header[j].right) < .5)), 'issue header/row columns differ ' + context);
-     check(row.cells[5].visible === (width >= 1580) && row.cells[2].visible === (width >= 820), 'issue responsive column hiding wrong ' + context);
+     check(row.cells[2].visible === (width >= 820), 'issue responsive column hiding wrong ' + context);
     }
     results.push({width,theme,rows:metrics.rows.length});
    }
