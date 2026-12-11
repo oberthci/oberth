@@ -9,17 +9,25 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-func (e *Executor) sealedPatchFormat(ctx context.Context, run string, cycle model.AssistCycle, head assistpatch.State) (assistpatch.PatchFormat, error) {
+func (e *Executor) sealedPatchFormats(ctx context.Context, run string, cycle model.AssistCycle, head assistpatch.State) ([]assistpatch.PatchFormat, error) {
 	if cycle.AfterDigest == head.Chain {
-		return head.PatchFormat, nil
+		return []assistpatch.PatchFormat{head.PatchFormat}, nil
 	}
 	if format, ok := head.SealedFormats[cycle.AfterDigest]; ok {
-		return format, nil
+		return []assistpatch.PatchFormat{format}, nil
 	}
-	if e.config.PatchStore == nil {
-		return 0, assistpatch.Unavailable()
+	if e.config.PatchStore != nil {
+		if format, err := e.config.PatchStore.Format(ctx, run, cycle.AfterDigest); err == nil {
+			return []assistpatch.PatchFormat{format}, nil
+		}
 	}
-	return e.config.PatchStore.Format(ctx, run, cycle.AfterDigest)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// Older writers could prune this cycle before format records existed.
+	// Only the two defined encodings may reconstruct its sealed identity;
+	// recorded formats above remain authoritative even when they do not match.
+	return []assistpatch.PatchFormat{assistpatch.PatchFormatWhole, assistpatch.PatchFormatUnified}, nil
 }
 
 // A committed save can lose its acknowledgment, causing the deferred unseal.
@@ -85,7 +93,7 @@ func (e *Executor) beforeSealedCapture(ctx context.Context, q HoldResumeRequest,
 }
 
 func (e *Executor) matchSealedCapture(ctx context.Context, q HoldResumeRequest, r stateport.Run, in sealedCapture) error {
-	format, err := e.sealedPatchFormat(ctx, r.ID, in.cycle, in.head)
+	formats, err := e.sealedPatchFormats(ctx, r.ID, in.cycle, in.head)
 	if err != nil {
 		return err
 	}
@@ -104,9 +112,11 @@ func (e *Executor) matchSealedCapture(ctx context.Context, q HoldResumeRequest, 
 	}
 	before.Base = base.Files
 	before.IgnoredTracked, before.Tracked = base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
-	next, err := before.FoldForFormat(in.cycle.Sequence, in.capture, base, format)
-	if err != nil || next.Chain != in.cycle.AfterDigest || sourcecontract.Digest(next.Patch) != in.cycle.Patch.Digest || int64(len(next.Patch)) != in.cycle.Patch.Size {
-		return assistpatch.Refuse("sealed source changed")
+	for _, format := range formats {
+		next, err := before.FoldForFormat(in.cycle.Sequence, in.capture, base, format)
+		if err == nil && next.Chain == in.cycle.AfterDigest && sourcecontract.Digest(next.Patch) == in.cycle.Patch.Digest && int64(len(next.Patch)) == in.cycle.Patch.Size {
+			return nil
+		}
 	}
-	return nil
+	return assistpatch.Refuse("sealed source changed")
 }

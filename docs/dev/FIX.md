@@ -13,7 +13,7 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
    Reset preflight must pin sealed definitions absent from native caches.
 5. For a regression, write the pinning test first: it must fail now and pass on the release tag.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
-6. Every behavior change needs a deciding test and a removal control: undo it, show failure, restore. Pin page order as well as presence. Persisted encodings need a released-format fixture; replay older seals after sibling advances and checkpoint pruning.
+6. Every behavior change needs a deciding test and a removal control: undo it, show failure, restore. Pin page order as well as presence. Persisted encodings need a released-format fixture; replay older seals after sibling advances, pruned before and after writer upgrades.
    For UI rows, measure browser geometry at desktop and phone widths with `hack/ui-check.sh`.
 7. Changed a message? Find and update tests asserting the old text:
    `git grep -n 'old text' -- '*_test.go'`. Run those whole packages too.
