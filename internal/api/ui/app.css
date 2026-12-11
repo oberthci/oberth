@@ -447,7 +447,7 @@ header nav a:hover { background: var(--panel2); }
  .jump input { padding-right: 8px; }
  .jump kbd { display: none; }
 }
-@media (max-width: 359px) { header { column-gap: 1px; } }
+@media (max-width: 359px) { header { column-gap: 1px; padding-inline: 4px; } }
 @media (max-width: 759px) { .server .reload { font-size: 0; } }
 
 .issue-filter { overflow-wrap: anywhere; }
