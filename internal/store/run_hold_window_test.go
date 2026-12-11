@@ -34,19 +34,28 @@ func checkHoldWindowQuery(t *testing.T, status stepmodel.RunStatus, end *time.Ti
 	if !r.WithinHoldWindow(cutoff) {
 		want = 0
 	}
-	f := stateport.RunFilter{HoldFinishedSince: &cutoff, Limit: 10}
-	rows, err := s.Runs(t.Context(), f)
-	requireOK(t, err)
-	if len(rows) != want {
-		t.Fatal("SQL/live window mismatch", rows, want)
+	for name, f := range map[string]stateport.RunFilter{
+		"history":            {},
+		"latest":             {Latest: true},
+		"latest_repository":  {LatestRepository: true},
+		"current_refs":       {CurrentRefs: true, Latest: true},
+		"current_repository": {CurrentRefs: true, LatestRepository: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.HoldFinishedSince, f.Limit = &cutoff, 10
+			rows, err := s.Runs(t.Context(), f)
+			requireOK(t, err)
+			if len(rows) != want {
+				t.Fatal("SQL/live window mismatch", rows, want)
+			}
+			groups, err := s.RunCountGroups(t.Context(), f)
+			requireOK(t, err)
+			if len(groups) != want || want == 1 && groups[0].Count != 1 {
+				t.Fatal(groups, want)
+			}
+		})
 	}
-	groups, err := s.RunCountGroups(t.Context(), f)
-	requireOK(t, err)
-	if len(groups) != want || want == 1 && groups[0].Count != 1 {
-		t.Fatal(groups, want)
-	}
-	f.HoldFinishedSince = nil
-	rows, err = s.Runs(t.Context(), f)
+	rows, err := s.Runs(t.Context(), stateport.RunFilter{Limit: 10})
 	requireOK(t, err)
 	if len(rows) != 1 {
 		t.Fatal("window contaminated unfiltered page cache", rows)
