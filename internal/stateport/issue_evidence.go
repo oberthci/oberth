@@ -45,23 +45,32 @@ func IssueLeaseRunState(status stepmodel.RunStatus, steps []stepmodel.RunStep, r
 	return string(status)
 }
 
-// IssueLeaseRunActivity selects a current held/running/waiting step in plan order.
-func IssueLeaseRunActivity(steps []stepmodel.RunStep, created time.Time) (string, time.Time) {
+// IssueLeaseRunActivity selects the first step matching the observed run state.
+func IssueLeaseRunActivity(steps []stepmodel.RunStep, created time.Time, state string) (string, time.Time) {
 	name := ""
-	held := false
 	for _, step := range steps {
 		for _, at := range []*time.Time{step.StartedAt, step.FinishedAt} {
 			if at != nil && at.After(created) {
 				created = *at
 			}
 		}
-		if step.Status == stepmodel.StepHeld && !held {
-			name = step.Name
-			held = true
-		}
-		if name == "" && (step.Status == stepmodel.StepRunning || step.DisplayReason == "waiting for a lock") {
+		if name == "" && issueLeaseStepMatches(state, step) {
 			name = step.Name
 		}
+
 	}
 	return name, created
+}
+
+func issueLeaseStepMatches(state string, step stepmodel.RunStep) bool {
+	switch state {
+	case "held":
+		return step.Status == stepmodel.StepHeld
+	case "lock_wait":
+		return step.DisplayReason == "waiting for a lock"
+	case "running", "queued":
+		return step.Status == stepmodel.StepRunning
+	default:
+		return false
+	}
 }

@@ -66,6 +66,6 @@ func observeIssueSession(ctx context.Context, v model.Issue) {
 }
 func issueLeaseEvidence(run stateport.Run) model.IssueLeaseRun {
 	r := model.IssueLeaseRun{ID: run.ID, Repo: run.Repo, Ref: run.Ref, Actor: run.Origin.Actor, Trigger: string(run.Origin.Trigger), CreatedAt: run.CreatedAt, State: stateport.IssueLeaseRunState(run.Status, run.Steps, run.DisplayReason)}
-	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(run.Steps, r.CreatedAt)
+	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(run.Steps, r.CreatedAt, r.State)
 	return r
 }

@@ -66,9 +66,29 @@ func TestIssueLeaseRunActivity(t *testing.T) {
 		{name: "finished", steps: []stepmodel.RunStep{{Name: "old", Status: stepmodel.StepPassed, FinishedAt: &later}}, at: later},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			name, seen := IssueLeaseRunActivity(tc.steps, at)
+			name, seen := IssueLeaseRunActivity(tc.steps, at, IssueLeaseRunState(stepmodel.RunRunning, tc.steps, ""))
 			if name != tc.want || !seen.Equal(tc.at) {
 				t.Fatal(name, seen)
+			}
+		})
+	}
+}
+
+func TestIssueLeaseRunActivityFollowsObservedState(t *testing.T) {
+	at := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, reason, want string
+		steps              []stepmodel.RunStep
+	}{
+		{name: "run-level lock wait", reason: "waiting for a lock", steps: []stepmodel.RunStep{{Name: "build", Status: stepmodel.StepRunning}}},
+		{name: "lock step", reason: "waiting for a lock", want: "publish", steps: []stepmodel.RunStep{{Name: "build", Status: stepmodel.StepRunning}, {Name: "publish", Status: stepmodel.StepQueued, DisplayReason: "waiting for a lock"}}},
+		{name: "held beats lock wait", reason: "waiting for a lock", want: "verify", steps: []stepmodel.RunStep{{Name: "build", Status: stepmodel.StepRunning}, {Name: "verify", Status: stepmodel.StepHeld}}},
+		{name: "step lock wait", want: "publish", steps: []stepmodel.RunStep{{Name: "build", Status: stepmodel.StepRunning}, {Name: "publish", Status: stepmodel.StepQueued, DisplayReason: "waiting for a lock"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name, _ := IssueLeaseRunActivity(tc.steps, at, IssueLeaseRunState(stepmodel.RunRunning, tc.steps, tc.reason))
+			if name != tc.want {
+				t.Fatalf("step must follow observed state %s: got %q want %q", IssueLeaseRunState(stepmodel.RunRunning, tc.steps, tc.reason), name, tc.want)
 			}
 		})
 	}

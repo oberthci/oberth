@@ -139,7 +139,7 @@ func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
 		return r, err
 	}
 	r.State = stateport.IssueLeaseRunState(status, projection, reason)
-	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(projection, r.CreatedAt)
+	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(projection, r.CreatedAt, r.State)
 	return r, nil
 }
 func liveLeaseRuns(members []model.Issue, runs []model.IssueLeaseRun, scope issueScope) map[string]model.IssueLeaseRun {
