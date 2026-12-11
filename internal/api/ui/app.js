@@ -337,6 +337,7 @@ const themes = ["auto", "light", "dark", "mono", "color"], themeButton = documen
 function theme(value) {
  document.documentElement.dataset.theme = value;
  themeButton.textContent = "Theme: " + value; storeValue("oberth.theme", value);
+ fitTabs(main);
 }
 theme(themes.includes(stored("oberth.theme")) ? stored("oberth.theme") : "auto");
 themeButton.addEventListener("click", () => theme(themes[(themes.indexOf(document.documentElement.dataset.theme) + 1) % themes.length]));

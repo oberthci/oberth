@@ -46,7 +46,7 @@
 .milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .milestone-parent { color: var(--muted); }
 .milestones, .issue-fields { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
-.milestones { position: sticky; top: 60px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
+.milestones { position: sticky; top: 48px; padding-top: 12px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
 .milestones .row, .issue-fields .row { padding-block: 0; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .milestone-bar i, .done-bar i { display: block; min-width: 2px; height: 100%; flex: 0 1 auto; }
