@@ -34,7 +34,7 @@ test('repository jump keeps Issues and search return view follows explicit navig
 test('group issue and agent counts consistently describe this page; presence is singular',async()=>{
  const box=await context();box.issueViewRow=()=>node('row');
  const group=box.groupIssues({issues:[{id:1,milestone:7,lock:{owner:'one'}}],total:400,milestones:[{id:7,title:'Plan',state:'open',counts:{active:400}}]},0,{milestone:'7',view:'working'})[0];
- const text=JSON.stringify(group);assert.match(text,/1 working/);assert.match(text,/on this page/);assert.doesNotMatch(text,/400 working/);
+ const text=JSON.stringify(group);assert.equal(group.children[1].children[1].children[0],'1');assert.match(text,/on this page/);assert.doesNotMatch(text,/400 working/);
  assert.match(textContent(box.milestoneAgents({online:1,vendors:{other:1}})),/1 agent online/);assert.doesNotMatch(textContent(box.milestoneAgents({online:1,vendors:{}})),/1 agents/);
 });
 test('unused upstream helper functions have no surviving definitions',async()=>{

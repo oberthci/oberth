@@ -28,7 +28,7 @@ export async function issueAll(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   let state=await load('/issues');
   pin(state.view==='all'&&state.ids.length===26&&state.closed===0,'default landing must show all open issues',state);
-  pin(state.tabs[0].key==='all'&&state.tabs[0].title==='All'&&state.tabs[1].key==='working'&&state.tabs[0].x<state.tabs[1].x&&Math.abs(state.tabs[0].x-state.tabStart)<1,'All must be the first leftmost tab',state);
+  pin(state.tabs[0].key==='all'&&state.tabs[0].title==='Open'&&state.tabs[1].key==='working'&&state.tabs[0].x<state.tabs[1].x&&Math.abs(state.tabs[0].x-state.tabStart)<1,'All must be the first leftmost tab',state);
   pin(state.sidebar.find(r=>r.name==='G1').count==='24','global All sidebar must count the open milestone',state);
   await load('/issues?view=working&before=999&work_status=active');
   state=await click(`[...document.querySelectorAll('.ms-row')].find(n=>n.querySelector('.ms-name').textContent==='G1').click()`);scoped(state);results.push(state);
@@ -52,10 +52,10 @@ export async function issueAll(client) {
   await client.evaluate(`document.querySelector('.group-name').focus()`);
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter'});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter'});await client.evaluate('screen.reading');scoped(await snapshot());
   await load('/issues?milestone=7&view=all');
-  state=await click(`document.querySelector('.issue-group .unscope').click()`);
+  state=await click(`document.querySelector('.milestones .repo-reset').click()`);
   pin(!state.milestone&&state.view==='all'&&state.ids.length===26&&state.closed===0,'clear milestone must return to global open All',state);
   await load('/issues?view=working');
-  state=await click(`const picker=document.querySelector('.milestone-picker');picker.value=[...picker.options].find(o=>o.textContent==='G1').value;picker.dispatchEvent(new Event('change',{bubbles:true}))`);scoped(state);
+  state=await click(`const picker=document.querySelector('.milestone-picker');picker.value=[...picker.options].find(o=>o.textContent.startsWith('G1 ')).value;picker.dispatchEvent(new Event('change',{bubbles:true}))`);scoped(state);
   await load('/issues?view=working');
   await client.evaluate(`const jump=document.querySelector('#header-jump input');jump.focus();jump.value='G1';jump.dispatchEvent(new Event('input',{bubbles:true}));`);
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter'});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter'});await client.evaluate('screen.reading');scoped(await snapshot());

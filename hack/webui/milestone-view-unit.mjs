@@ -7,13 +7,13 @@ const find=(node,p)=>[node,...(node.children||[]).filter(n=>typeof n==='object')
 const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c);
 const source=n=>readFile(new URL('../../internal/api/ui/'+n,import.meta.url),'utf8');
 async function screen(search='',{open=0,closed=2,state='open',total}={}) {
- const milestones=[{id:7,title:'G11 <ready>',state,...(state==='open'?{counts:{open,closed}}:{})},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
+ const milestones=[{id:7,title:'G11 <ready>',state,...(state==='open'?{counts:{open,closed,views:{backlog:open,closed}}}:{})},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
  const box={URL,URLSearchParams,main:element('main'),document:{createElement:element},location:{search,href:'http://example.test/issues'},upstreamURL:p=>p,fullTime:v=>v,get:async()=>({}),replace:(n,c)=>n.replaceChildren(...c),empty:words=>{const el=element('div');el.append(...words);return el;},
   params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),history:{replaceState(_s,_t,url){box.location.search=new URL(url,'http://example.test').search;}}};
  box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
 vm.runInContext(app.slice(app.indexOf('function time('), app.indexOf('function fullTimes(')), box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
- const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='all'?open+closed:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state==='all'?(i<open?'open':'closed'):q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed},allCounts:{open:3,closed},unassigned:{},total:total??issues.length,offset:0};};
+ const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='all'?open+closed:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state==='all'?(i<open?'open':'closed'):q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed,views:{backlog:open,closed}},allCounts:{open:3,closed},unassigned:{},total:total??issues.length,offset:0};};
  const view={controller:new AbortController()};box.issuesScreen(view);await view.read();return {box,view,reads,nodes:p=>find(box.main,p)};
 }
 test('finished milestone defaults to Closed; explicit view wins and unrelated scope survives',async()=>{
@@ -36,6 +36,7 @@ test('milestone has one bar home and a plain page divider with Reset',async()=>{
  const {nodes}=await screen('?view=working&hideIdle=false',{open:2});
  assert.ok(!nodes(cls('milestones'))[0].textContent.includes('Hide idle'));
  assert.equal(nodes(n=>n.tag==='input').length,0);
+ assert.equal(nodes(cls('ms-row')).length,0,'Working always hides milestones without working issues');
 });
 test('one milestone table sorts counts then naturally, dims zeros and puts unassigned last',async()=>{
  const {nodes}=await screen('?view=all',{open:0,closed:0});
@@ -48,7 +49,7 @@ test('milestone comparison counts ignore scope, selected row is marked, closed s
  assert.deepEqual(a.nodes(cls('ms-row')).map(n=>n.children[1].textContent),b.nodes(cls('ms-row')).map(n=>n.children[1].textContent));
  assert.equal(b.nodes(n=>cls('ms-row')(n)&&n.attrs['aria-current']==='true').length,1);
  const {nodes}=await screen('?milestone=7&view=closed',{state:'closed'});assert.equal(nodes(n=>cls('ms-row')(n)&&n.children[0].textContent==='G11 <ready>').length,0);
- assert.equal(nodes(n=>n.tag==='option'&&n.attrs.selected===''&&n.attrs.value)[0].textContent,'G11 <ready> 0/0');
+ assert.equal(nodes(n=>n.tag==='option'&&n.attrs.selected===''&&n.attrs.value)[0].textContent,'G11 <ready> 2/2');
 });
 test('all-open columns and detail milestone helpers retain their own scope',async()=>{
  const {box,nodes}=await screen('?view=all',{open:2});assert.equal(nodes(cls('issue-group')).length,1);
@@ -86,7 +87,7 @@ test('unused search rules and empty copy are removed',async()=>{
 test('explicit and cursored working snapshots select leases across statuses and retain one metadata read',async()=>{
  const {box,view,nodes}=await screen();box.vendorGlyph=()=>element('svg');
  const issues=[['review',false,7,true],['review',true,7,true],['active',false,8,false],['active',true,8,false]].map(([status,stale,milestone,working],i)=>({...box.workspaceIssue({id:40-i,title:'Work',state:'open',work_status:status,milestone,updated_at:'2026-11-16T20:20:00Z',lock:working?{owner:'worker',agent:'lane-'+i,host:'node',expires_at:'2026-11-16T21:20:00Z'}:null}),stale}));
- const counts={open:4,working:2,views:{working:2},active:2,review:2,stale:2},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,working:2,views:{working:2},agents:2,review:2,stale:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1}}];
+ const counts={open:4,working:2,views:{working:2},active:2,review:2,stale:2},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,working:2,views:{working:2},agents:1,review:2,stale:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1}}];
  const reads=[];
  box.readIssuePage=async q=>{
   reads.push(q);
@@ -118,4 +119,11 @@ test('multi-milestone screen keeps paging cursors while canonicalizing selected 
   const {reads}=await screen('?view=all&milestones=7,8&'+direction+'=42',{open:2});
   const selected=reads.find(q=>q.milestones==='7,8');assert.ok(selected);assert.equal(selected[direction],'42');
  }
+});
+
+test('narrow picker names each milestone with its workspace fraction',async()=>{
+ const {box}=await screen('?view=all'),side=element('aside'),picker=element('select');
+ box.paintMilestones(side,picker,{milestones:[{id:7,title:'Release',state:'open',counts:{open:37,views:{closed:30,merged:2,working:5}}}],unassigned:{}},{view:'all'});
+ assert.equal(picker.children[0].textContent,'All milestones');
+ assert.equal(picker.children[1].textContent,'Release 32/37');
 });

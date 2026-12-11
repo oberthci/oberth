@@ -16,23 +16,25 @@ export async function issueLease(client) {
    await client.loaded('/issues?view=working','.issues a.row');
    const metrics=await client.evaluate(`(()=>{const row=document.querySelector('.issues a.row'),worker=row.querySelector('.holder');return {width:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.getBoundingClientRect().height),text:worker.textContent,title:worker.title,clipped:[...worker.children].filter(n=>n.tagName==='SPAN').some(n=>n.scrollWidth>n.clientWidth),online:document.querySelector('.workspace-stat').getAttribute('href')};})()`);
    check(!metrics.overflow&&metrics.rows.every(h=>h===37),'lease rows wrapped '+JSON.stringify(metrics));
-   check(metrics.text.includes('lane-1@builder')&&metrics.title.includes('22222222abcdef')&&metrics.text.includes('held')&&metrics.text.includes('live run'),'lease fields missing '+JSON.stringify(metrics));
+   check(metrics.text.includes('lane-1@builder')&&metrics.title.includes('22222222abcdef')&&metrics.text.includes('live run'),'lease fields missing '+JSON.stringify(metrics));
    if(width>=1280)check(!metrics.clipped,'desktop lease fields clipped '+JSON.stringify(metrics));
    check(metrics.online.includes('agents=online'),'online link missing '+JSON.stringify(metrics));
    const filtered=await client.evaluate(`({rows:document.querySelectorAll('.issues a.row').length,sidebar:document.querySelector('.milestones').textContent,picker:document.querySelector('.milestone-picker').textContent,tab:document.querySelector('.ltab[aria-current="page"]')?.textContent,tabs:document.querySelectorAll('.ltab').length})`);
-   check(filtered.rows===1&&filtered.tab==='Working1'&&filtered.tabs===8&&filtered.sidebar.includes('Live work')&&filtered.sidebar.includes('1 agent')&&!filtered.sidebar.includes('1 · 1 agents')&&!filtered.sidebar.includes('Idle work')&&!filtered.picker.includes('Idle work'),'working view wrong '+JSON.stringify(filtered));
+   check(filtered.rows===1&&filtered.tab==='Working1'&&filtered.tabs===8&&filtered.sidebar.includes('Live work')&&filtered.sidebar.includes('Working')&&!filtered.sidebar.includes('1 · 1 agents')&&!filtered.sidebar.includes('Idle work')&&!filtered.picker.includes('Idle work'),'working view wrong '+JSON.stringify(filtered));
    if([1600,430].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/lease-'+width+'.png',Buffer.from(shot.data,'base64'));}
-   if(width>=1280){
-    await client.evaluate(`document.querySelector('.milestones input[type=checkbox]').click()`);
-    await client.evaluate(`screen.read()`);
-    const shown=await client.evaluate(`({sidebar:document.querySelector('.milestones').textContent,checked:document.querySelector('.milestones input[type=checkbox]').checked})`);
-    check(!shown.checked&&shown.sidebar.includes('Idle work'),'show idle toggle failed '+JSON.stringify(shown));
-   }
    await client.loaded('/issues/99','.issue h1');
-   check(await client.evaluate(`[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Holder').textContent.includes('was lane-2, 2m')`),'detail lost prior worker');
+   check(await client.evaluate(`document.querySelectorAll('.issue .holder').length===1&&document.querySelector('.issue .holder').textContent.includes('was lane-2, 2m')`),'detail lost prior worker');
    results.push({...metrics,filtered});
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+ for(const view of ['all','working']){
+  await client.loaded('/issues?view='+view+'&upstreams=*','.issues a.row');
+  const agent=await client.evaluate(`(()=>{const n=document.querySelector('.issues [data-key="71"] > .holder');return {text:n?.textContent,title:n?.title,visible:n?.checkVisibility()};})()`);
+  check(agent.visible&&agent.text==='agent-b@builder · 3m left'&&agent.title.includes('dev*@ex*.com'),'#71 must share the complete Agent identity on Open and Working '+JSON.stringify({view,agent}));
+ }
+ await client.loaded('/issues/71?upstreams=*','.issue h1');
+ check(await client.evaluate(`document.querySelectorAll('.issue .holder').length===1&&document.querySelector('.issue .holder').textContent==='agent-b@builder · 3m left'`),'#71 detail must draw Agent once');
  return {stuck,live:results};
 }
 
@@ -44,14 +46,14 @@ async function leaseMilestoneWidth(client) {
   for(const width of [1440,1600]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=working','.ms-row');await client.evaluate('screen.reading');
-   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ms-row')].map(row=>{const name=row.querySelector('.ms-name'),count=row.querySelector('.ms-count'),done=row.querySelector('.ms-done');return {name:name.textContent,available:name.clientWidth,needed:name.scrollWidth,height:row.getBoundingClientRect().height,space:getComputedStyle(count).whiteSpace,count:count.textContent,countFits:count.scrollWidth<=count.clientWidth,bar:!!row.querySelector('.done-bar .segment-landed')&&!!row.querySelector('.done-bar .segment-released'),tooltip:row.title,done:done.textContent};})})`);
+   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ms-row')].map(row=>{const name=row.querySelector('.ms-name'),count=row.querySelector('.ms-count'),done=row.querySelector('.ms-done');return {name:name.textContent,available:name.clientWidth,needed:name.scrollWidth,height:row.getBoundingClientRect().height,space:getComputedStyle(count).whiteSpace,count:count.textContent,countFits:count.scrollWidth<=count.clientWidth,bar:!!row.querySelector('.done-bar .segment-working')&&!!row.querySelector('.done-bar .segment-closed'),tooltip:row.title,done:done.textContent};})})`);
    results.push({width,...geometry});
    await writeFile(client.artifacts+'/lease-milestone-width.json',JSON.stringify(results,null,2)+'\n');
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/lease-milestone-'+width+'.png',Buffer.from(shot.data,'base64'));
    check(!geometry.overflow&&geometry.rows.every(r=>r.height===37&&r.space==='nowrap'&&r.countFits),'combined lease/delivery row must stay one line '+JSON.stringify(geometry));
    check(geometry.rows.filter(r=>/^G\d+$/.test(r.name)).every(r=>r.available>=r.needed),'even two/three-character milestone names must remain readable '+JSON.stringify(geometry));
    check(geometry.rows.every(r=>r.available>=r.needed),'lease column must leave fixture milestone names readable '+JSON.stringify(geometry));
-   check(geometry.rows.some(r=>r.bar&&r.tooltip.includes('landed')&&r.tooltip.includes('released')&&r.tooltip.includes('working')&&r.tooltip.includes('agents')),'combined lease/delivery counts and segments must survive');
+   check(geometry.rows.some(r=>r.bar&&r.tooltip.includes('Working')&&r.tooltip.includes('Closed')&&!r.tooltip.includes('agents')),'combined lease/delivery counts and segments must survive');
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }
@@ -91,7 +93,7 @@ async function stuckRowsFit(client) {
      pin(metrics.page&&metrics.rows.every(r=>r.height===37&&r.oneLine&&r.scroll<=r.client&&r.statusFits),'issue rows must fit one line',context);
      // The accepted Last activity header/cells share the 1100px breakpoint.
      if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100)&&r.holder===(width>760)),'Idle must hide holders and preserve responsive activity ages',context);
-     if(view==='working')pin(metrics.count==='1 agent','milestone must count and pluralise agents once',context);
+     if(view==='working')pin(metrics.count==='1','milestone must count working issues',context);
      // Record all failures before stopping, so the baseline proves every regression.
      try {await cellOverlap(client,{width,view,palette},'.issues a.row');} catch(error) {failures.push(error.message);}
      if(view==='idle') {
@@ -101,15 +103,15 @@ async function stuckRowsFit(client) {
     }
    }
    for(const id of [2267,2266,2265,2264]) {
-    await client.loaded('/issues/'+id,'.page-fact .holder');
+    await client.loaded('/issues/'+id,'.issue-fields .holder');
     for(const palette of ['dark','light','mono','color']) {
      await client.evaluate(`theme(${JSON.stringify(palette)})`);
-     const fact=await client.evaluate(`(()=>{const holder=document.querySelector('.page-fact .holder'),row=holder.closest('.row');return {text:holder.textContent,title:holder.title,
+     const fact=await client.evaluate(`(()=>{const holder=document.querySelector('.issue-fields .holder'),row=holder.closest('.row');return {text:holder.textContent,title:holder.title,
       page:document.documentElement.scrollWidth<=innerWidth,height:row.getBoundingClientRect().height,scroll:row.scrollWidth,client:row.clientWidth};})()`);
      const context={width,palette,id,...fact};results.push(context);
      pin(fact.page&&fact.height===37&&fact.scroll<=fact.client,'holder fact must stay one line',context);
      pin(fact.title&&(id===2265?fact.title.includes('lane-1@builder'):fact.title===fact.text),'holder fact must disclose full text on hover',context);
-     await cellOverlap(client,{width,palette,id},'.page-fact');
+     await cellOverlap(client,{width,palette,id},'.issue-fields .row');
     }
    }
   }

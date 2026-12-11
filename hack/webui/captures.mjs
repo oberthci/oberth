@@ -49,20 +49,20 @@ const results=[];
      check(metrics.runPieces.head==='All steps4'&&metrics.runPieces.failed==='test'&&metrics.runPieces.container==='Attempt'&&metrics.runPieces.select,'run page pieces missing '+JSON.stringify(metrics.runPieces));
      check(metrics.runPieces.gutter==='1\n2\n3\n4\n'&&metrics.runPieces.gutterLine===metrics.runPieces.preLine&&Math.abs(metrics.runPieces.gutterTop-metrics.runPieces.preTop)<0.5&&metrics.runPieces.selectable==='none','line numbers misaligned or selectable '+JSON.stringify(metrics.runPieces));
     }
-    // The issue workspace: seven counted chips, search, a pager above and below, and the run list's rows: one
-    // line of the run row's height at every width. Only the long title of #65 is
+    // The issue workspace: eight counted chips, search, a pager above and below, and the run list's rows: one
+    // line of the run row's height at every width. Titles yield to the complete reason; otherwise only #65 is
     // cut, and it keeps its whole text as its title.
     if(page==='runs')runRowHeight=metrics.rowHeights[0].height;
     if(page==='issues'){
-     metrics.issues=await evaluate(`({chips:document.querySelectorAll('.ltab b').length,pages:Array.from(document.querySelectorAll('.pages .position')).map(node=>node.textContent),search:Boolean(document.querySelector('#header-jump input')),rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>{const style=getComputedStyle(row),title=row.querySelector('.title');return {key:row.dataset.key,height:row.getBoundingClientRect().height,lines:Math.max(...Array.from(row.children).filter(cell=>cell.checkVisibility()).map(cell=>{const range=document.createRange();range.selectNodeContents(cell);return range.getBoundingClientRect().height/parseFloat(style.lineHeight);})),cut:title.scrollWidth>title.clientWidth,whole:title.title===title.textContent};})})`);
-     check(metrics.issues.chips===7&&JSON.stringify(metrics.issues.pages)==='["1-50 of 64"]'&&metrics.issues.search,'issue workspace pieces missing '+JSON.stringify(metrics.issues));
-     const wrong=metrics.issues.rows.filter(row=>!row.whole||(Math.abs(row.height-runRowHeight)>=0.5||row.lines>1.02));
+     metrics.issues=await evaluate(`({chips:document.querySelectorAll('.ltab b').length,pages:Array.from(document.querySelectorAll('.pages .position')).map(node=>node.textContent),search:Boolean(document.querySelector('#header-jump input')),rows:Array.from(document.querySelectorAll('.issues a.row')).map(row=>{const style=getComputedStyle(row),title=row.querySelector('.title'),reason=row.querySelector('.issue-reason,.blocked-reason');return {key:row.dataset.key,reason:reason?.textContent,reasonWhole:(()=>{if(!reason?.checkVisibility())return true;const r=reason.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(reason);return [...range.getClientRects()].filter(b=>b.width).every(b=>b.left>=r.left-.5&&b.right<=r.right+.5);})(),height:row.getBoundingClientRect().height,lines:Math.max(...Array.from(row.children).filter(cell=>cell.checkVisibility()).map(cell=>{const range=document.createRange();range.selectNodeContents(cell);return range.getBoundingClientRect().height/parseFloat(style.lineHeight);})),cut:title.scrollWidth>title.clientWidth,whole:title.title===title.textContent};})})`);
+     check(metrics.issues.chips===8&&JSON.stringify(metrics.issues.pages)==='["1-50 of 64"]'&&metrics.issues.search,'issue workspace pieces missing '+JSON.stringify(metrics.issues));
+     const wrong=metrics.issues.rows.filter(row=>!row.whole||!row.reasonWhole||(Math.abs(row.height-runRowHeight)>=0.5||row.lines>1.02));
      check(!wrong.length,'issue rows are not the run list rows '+JSON.stringify({width,runRowHeight,wrong}));
-     if(width===1280)check(JSON.stringify(metrics.issues.rows.filter(row=>row.cut).map(row=>row.key))==='["65"]','only the long title is cut '+JSON.stringify(metrics.issues.rows.filter(row=>row.cut)));
+     if(width===1280)check(JSON.stringify(metrics.issues.rows.filter(row=>row.cut&&!row.reason).map(row=>row.key))==='["65"]','only the long title is cut '+JSON.stringify(metrics.issues.rows.filter(row=>row.cut&&!row.reason)));
     }
     if(page==='issue'){
-     metrics.issue=await evaluate(`({back:document.querySelector('main > a.back')?.getAttribute('href'),facts:document.querySelector('[aria-label="This issue"]').textContent,tab:document.querySelector('.ltab[aria-current="page"]').textContent})`);
-     check(metrics.issue.back==='/issues?upstreams=*'&&metrics.issue.facts.includes('Working')&&metrics.issue.facts.includes('editor')&&metrics.issue.tab.startsWith('Description'),'issue page pieces missing '+JSON.stringify(metrics.issue));
+     metrics.issue=await evaluate(`({back:document.querySelector('main > a.back')?.getAttribute('href'),facts:document.querySelector('[aria-label="This issue"]').textContent,agent:document.querySelector('.issue-fields [title="Agent"]')?.textContent,agents:document.querySelectorAll('.issue .holder').length,tab:document.querySelector('.ltab[aria-current="page"]').textContent})`);
+     check(metrics.issue.back==='/issues?upstreams=*'&&metrics.issue.facts.includes('Working')&&metrics.issue.agent.includes('editor')&&metrics.issue.agents===1&&metrics.issue.tab.startsWith('Description'),'issue page pieces missing '+JSON.stringify(metrics.issue));
     }
     metrics.fonts=await evaluate(`({body:getComputedStyle(document.body).fontFamily,log:document.querySelector('.terminal > pre')?getComputedStyle(document.querySelector('.terminal > pre')).fontFamily:null})`);
     if(theme==='light'||theme==='dark'){

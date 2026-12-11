@@ -5,12 +5,12 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 function progressFixture() {
  const fixture=workspaceFixture(),base=fixture.issues[0];
  fixture.milestones=[{id:7,title:'G1',state:'open',kind:'milestone',counts:{open:25,closed:0,landed:3,released:0,review:5,active:4,waiting:6,todo:7,stale:0,stale_active:0}},{id:8,title:'Other work',state:'open',kind:'milestone',counts:{open:400,closed:0,active:340,todo:60,stale:340,stale_active:340}}];
- fixture.issues=['landed','landed','landed',...Array(5).fill('review'),...Array(4).fill('active'),...Array(6).fill('waiting'),...Array(7).fill('todo'), ...Array(340).fill('active'),...Array(60).fill('todo')].map((status,k)=>({...base,id:1000-k,title:'Delivery task '+k,milestone:k<25?7:8,work_status:['landed','released'].includes(status)?'todo':status,delivery:['landed','released'].includes(status)?status:'none',stale:k>=25&&k<365}));
+ fixture.issues=['landed','landed','landed',...Array(5).fill('review'),...Array(4).fill('active'),...Array(6).fill('waiting'),...Array(7).fill('todo'), ...Array(340).fill('active'),...Array(60).fill('todo')].map((status,k)=>({...base,id:1000-k,title:'Delivery task '+k,milestone:k<25?7:8,work_status:['landed','released'].includes(status)?'todo':status,delivery:['landed','released'].includes(status)?status:'none',stale:k>=25&&k<365,lock:status==='active'?base.lock:null}));
  for(const milestone of fixture.milestones){milestone.counts.working=milestone.counts.open;milestone.counts.agents=1;}
  fixture.counts={working:425,agents:1,open:425,closed:0,landed:3,released:0,review:5,active:344,waiting:6,todo:67,stale:340,stale_active:340};fixture.unassigned={};
  return fixture;
 }
-const breakdown='3 landed · 5 review · 4 active · 6 waiting · 7 todo';
+const breakdown='3 Merged · 5 Review · 4 Working · 6 Blocked · 7 Backlog';
 export async function issueRefresh(client) {
  step('issue refresh request and round-trip budgets');
  const fixture=progressFixture(),results=[];
@@ -61,7 +61,7 @@ export async function issueRefresh(client) {
   for(const result of cursors)check(result.workspace===1&&result.requests===2&&result.rounds<=1,'cursor refresh round-trip budget '+JSON.stringify(result));
   // Metadata disappears from row-only replies. Counts, sidebar and jump must retain the first read.
   await load('/issues?view=working','.ms-row');
-  check(await client.evaluate(`document.querySelector('.ms-row').firstChild.textContent==='Other work'&&document.querySelector('.ltab.all b').textContent==='425'&&document.querySelector('.ltab.working b').textContent==='425'`),'refresh lost initial workspace or counts');
+  check(await client.evaluate(`document.querySelector('.ms-row').firstChild.textContent==='Other work'&&document.querySelector('.ltab.all b').textContent==='425'&&document.querySelector('.ltab.working b').textContent==='344'`),'refresh lost initial workspace or counts');
   await load('/issues/1000','.issue h1');await client.evaluate('screen.reading');
   check(await client.evaluate(`issueReads.length===1&&issueReads[0].q.workspace==='true'&&document.querySelector('.issue-detail-workspace aside').textContent.includes('G1')`),'issue detail must retain its workspace read');
   for(const width of [1440,1100,400])for(const palette of ['dark','light']) {
@@ -81,10 +81,10 @@ export async function issueProgress(client) {
  try {
   for(const width of [1440,1100,400])for(const palette of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.loaded('/issues?view=all&milestone=7','.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-   const state=await client.evaluate(`(()=>{const row=[...document.querySelectorAll('.ms-row')].find(r=>r.firstChild.textContent==='G1'),group=[...document.querySelectorAll('.issue-group')].find(n=>n.querySelector('.group-name')?.textContent==='G1'),bar=(row.checkVisibility()?row:group).querySelector('.done-bar'),figure=row.querySelector('.ms-progress');return {title:row.title,group:group?.title,text:row.querySelector('.ms-done').textContent,segments:[...bar.children].map(n=>({name:n.className,width:n.getBoundingClientRect().width,percent:n.style.width,color:getComputedStyle(n).backgroundColor})),figure:figure?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
-   check(state.title.includes(breakdown)&&state.group===breakdown,'milestone full progress breakdown '+JSON.stringify(state));
-   check(state.text==='0/25'&&state.title.includes('3 landed')&&state.segments.some(s=>s.name==='segment-landed'&&s.width>0),'milestone landed progress '+JSON.stringify(state));
-   check(JSON.stringify(state.segments.map(s=>[s.name,s.percent]))===JSON.stringify([['segment-landed','12%'],['segment-review','20%'],['segment-active','16%']]),'milestone segment proportions '+JSON.stringify(state));
+   const state=await client.evaluate(`(()=>{const row=[...document.querySelectorAll('.ms-row')].find(r=>r.firstChild.textContent==='G1'),group=[...document.querySelectorAll('.issue-group')].find(n=>n.querySelector('.group-name')?.textContent==='G1'),bar=row.querySelector('.done-bar'),figure=row.querySelector('.ms-progress');return {title:row.title,group:group?.title,text:row.querySelector('.ms-done').textContent,segments:[...bar.children].map(n=>({name:n.className,width:n.getBoundingClientRect().width,percent:n.style.width,color:getComputedStyle(n).backgroundColor})),figure:figure?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
+   check(state.title.includes(breakdown)&&state.group==='','milestone full progress breakdown '+JSON.stringify(state));
+   check(state.text==='3/25'&&state.title.includes('3 Merged')&&state.segments.some(s=>s.name==='segment-merged'&&(width<1100||s.width>0)),'milestone landed progress '+JSON.stringify(state));
+   check(JSON.stringify(state.segments.map(s=>[s.name,s.percent]))===JSON.stringify([['segment-merged','12%'],['segment-review','20%'],['segment-working','16%'],['segment-blocked','24%'],['segment-backlog','28%']]),'milestone segment proportions '+JSON.stringify(state));
    check(!state.figure,'milestone responsive progress figure');
    check(!state.overflow&&state.rows.every(h=>h===37),'milestone progress rows wrap '+JSON.stringify({width,palette,...state}));
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/progress-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));results.push({width,palette,...state});

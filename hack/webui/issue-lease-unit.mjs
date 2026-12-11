@@ -10,41 +10,30 @@ const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.ur
 const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
 vm.runInContext(app.slice(app.indexOf('function time('),app.indexOf('function fullTimes(')),box);
 for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
-const now=Date.now(),lock={agent:'lane-1',host:'node',owner:'shared',expires_at:new Date(now-60000).toISOString(),run_live:true,run_id:'abcdef012345',run_state:'held'};
-const issue=box.workspaceIssue({id:1,title:'Task',state:'open',updated_at:new Date(now).toISOString(),lock});
-const worker=box.issueWorker(issue,now);
-assert(worker.textContent.includes('lane-1')&&worker.textContent.includes('node')&&worker.textContent.includes('abcdef01 held')&&worker.textContent.includes('live run'));
-assert(worker.attrs.title.includes('abcdef012345')&&worker.attrs.title.includes('unverified'));
-assert.equal(box.lockLine(issue,now).children[0].textContent,worker.textContent);
-for(const worker of [
- {last_worker:{agent:'previous',host:'builder',expires_at:new Date(now-120000).toISOString()}},
- {lock:{agent:'previous',host:'builder',ended_at:new Date(now-120000).toISOString()}},
-]) {
- const holder=box.issueWorker(worker,now);
- assert.equal(holder.textContent,'was previous@builder, 2m');
- assert.equal(holder.attrs.title,holder.textContent,'ended holders must disclose their full text');
- assert.equal(box.lockLine(worker,now).children[0].attrs.title,holder.textContent);
+const now=Date.parse('2026-11-16T20:22:00Z');
+const lock={agent:'agent-b',host:'builder',vendor:'chatgpt',owner:'shared',account:'dev*@ex*.com',expires_at:'2026-11-16T20:25:00Z'};
+const issue=box.workspaceIssue({id:71,title:'Task',state:'open',view:'working',updated_at:'2026-11-16T20:20:00Z',lock});
+const worker=box.holder(issue,now);
+assert.equal(worker.textContent,'agent-b@builder · 3m left');
+assert.ok(worker.attrs.title.includes('dev*@ex*.com'));
+for(const view of ['all','working','review','blocked','idle','merged','backlog','closed']){
+ const row=box.issueViewRow(issue,'',now,view);
+ assert.equal(row.children.at(-2).textContent,worker.textContent,view+' must use the same Agent');
+ assert.equal(row.children.at(-2).attrs.title,worker.attrs.title);
 }
-assert.equal(box.issueWorker({},now).textContent,'-');
-const prior=box.workspaceIssue({id:2,title:'Prior',state:'open',updated_at:new Date(now).toISOString(),last_worker:{agent:'previous',expires_at:new Date(now-120000).toISOString()}});
-assert.equal(box.issueRow(prior,'',now).children[4].textContent,'was previous, 2m');
-assert.equal(box.issueRow(prior,'',now).children[4].children[0].attrs.title,'was previous, 2m');
-const side=element('aside'),picker=element('select'),page={milestones:[{id:7,title:'Live',state:'open',counts:{working:1,views:{working:1},agents:1}},{id:8,title:'Idle',state:'open',counts:{working:0,agents:0}}],unassigned:{working:0,agents:0}};
-box.paintMilestones(side,picker,page,{view:'working'});
-assert(side.children[2].children[1].textContent==='1'&&!side.textContent.includes('1 · 1 agents')&&!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
-for(const agents of [0,1,2]) {
- page.milestones[0].counts={working:3,agents,open:4,views:{working:3,blocked:2,idle:1}};
- box.paintMilestones(side,picker,page,{view:'working'});
- assert.equal(side.children[2].children[1].textContent,'3');
- assert(!side.children[2].attrs.title.includes('agents'));
- for(const [view,count] of [['all','4'],['blocked','2'],['idle','1']]) {
-  box.paintMilestones(side,picker,page,{view});
-  assert.equal(side.children[2].children[1].textContent,count,'other milestone views retain issue counts');
- }
-}
-page.milestones[0].counts.landed=null;
-box.paintMilestones(side,picker,page,{view:'merged',milestone:'7'});
-assert.equal(side.children.find(row=>row.attrs['aria-current']==='true').children[1].textContent,'0');
-box.paintMilestones(side,picker,page,{view:'working',hideIdle:'false'});
-assert(!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
-console.log('Lease worker: label, host, linked run, time and released holder passed.');
+const fields=box.issueFields(issue,null,now);
+assert.equal(fields.children[2].children[0].textContent,'AGENT');
+assert.equal(fields.children[2].children[1].textContent,worker.textContent,'detail draws the agent once');
+for(const source of ['issues.js','issue-views.js'])assert.doesNotMatch(await readFile(new URL('../../internal/api/ui/'+source,import.meta.url),'utf8'),/"(?:Holder|Assignee|Account)"|function (?:agentCell|lockLine|issueWorker)\(/);
+for(const prior of [
+ {last_worker:{...lock,expires_at:'2026-11-16T17:22:00Z'}},
+ {lock:{...lock,ended_at:'2026-11-16T17:22:00Z'}},
+ {lock:{...lock,expires_at:'2026-11-16T17:22:00Z'}},
+])assert.equal(box.holder(prior,now).textContent,'was agent-b@builder, 3h');
+const priorIssue={...issue,lock:null,last_worker:{...lock,ended_at:'2026-11-16T17:22:00Z'}};
+const priorRow=box.issueViewRow(priorIssue,'',now,'idle');
+assert.ok(priorRow.children[1].textContent.includes('was agent-b@builder, 3h'),'prior Agent belongs in the title reason');
+assert.equal(priorRow.children.at(-2).textContent,'—','prior Agent has one home');
+assert.equal(box.holder({},now).textContent,'—');
+assert.equal(box.workChip('closed').textContent,'Closed');
+console.log('Shared Agent renderer: live, expired and ended leases, all tabs, account title and one detail fact passed.');

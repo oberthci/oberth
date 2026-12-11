@@ -7,7 +7,13 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function ownerGrid(client) {
  const fixture=workspaceFixture();fixture.milestones[0].counts={open:26,closed:2000};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
-const gridFetch=fetch;window.ownerGridReads=[];fetch=(path,options)=>{const url=new URL(path,location.href);if(url.pathname.startsWith("/api/")&&url.pathname!=="/api/events/wait")ownerGridReads.push(url.pathname);return gridFetch(path,options);};`}),results=[];
+const gridFetch=fetch;window.ownerGridReads=[];fetch=async(path,options)=>{
+ const url=new URL(path,location.href);if(url.pathname.startsWith("/api/")&&url.pathname!=="/api/events/wait")ownerGridReads.push(url.pathname);
+ const response=await gridFetch(path,options);
+ if(url.pathname!=="/api/issues")return response;
+ const page=await response.json();page.workspace.milestones[0].counts.views={closed:2000,backlog:26};
+ return new Response(JSON.stringify(page));
+};`}),results=[];
  try {
   for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const [path,selector] of [['/runs?view=all','.runs a.row'],['/repos?view=all','.repos a.row'],['/issues?view=all','.issues a.row']]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.loaded(path,selector);await client.evaluate(`theme(${JSON.stringify(palette)})`);

@@ -60,3 +60,14 @@ test('issue glossary has only workspace words',()=>{
  for(const status of ['active','waiting','landed','released','todo','stale'])assert.equal(box.glossary[status],undefined);
  for(const status of ['working','review','blocked','idle','merged','backlog','closed'])assert.ok(box.glossary[status]);
 });
+
+test('Open issue glossary preserves the shared All meaning for other pages',()=>{
+ assert.equal(box.glossary.open,'Every open issue. Pick a tab to narrow it.');
+ assert.equal(box.glossary.all,'Every item in this view. Pick a tab to narrow the list.');
+ box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat()});
+ box.statusInfo=(label,content)=>{vm.runInContext('statusTips',box).set(label,{classList:{add(){}}});return content;};
+ for(const [key,title,meaning] of [['all','Open',box.glossary.open],['all','All',box.glossary.all]]){
+  const content=box.tabGlossary([[key,title]],'Views');
+  assert.equal(content.children[0].children[1].children[0],meaning);
+ }
+});

@@ -173,7 +173,7 @@ export async function upstreams(client) {
   check(await evaluate(`Array.from(document.querySelectorAll('.issues a.row')).every(row=>!row.querySelector('.place').title.startsWith('mirror'))&&new URLSearchParams(location.search).get('upstreams')==='origin'`),'issue paging lost upstream filter');
   await evaluate(`document.querySelector('.pages a').click()`);await settled(`document.querySelector('.pages .position')?.textContent.startsWith('1-50')`);
   await evaluate(`document.querySelector('.ltab.closed').click()`);await settled(`document.querySelector('.ltab.closed')?.getAttribute('aria-current')==='page'&&!!document.querySelector('.issues a.row')`);
-  check(await evaluate(`Array.from(document.querySelectorAll('.issues a.row')).every(row=>row.querySelector('.state').textContent==='closed')&&new URLSearchParams(location.search).get('upstreams')==='origin'`),'closed issue chip lost upstream filter');
+  check(await evaluate(`Array.from(document.querySelectorAll('.issues a.row')).every(row=>Number(row.dataset.key)%9===3&&!row.querySelector('.state'))&&new URLSearchParams(location.search).get('upstreams')==='origin'`),'Closed issues lost upstream filter or regained redundant Status');
  });
  await test('details',async()=>{
   const mark=client.requests.length;

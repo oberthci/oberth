@@ -48,7 +48,6 @@ function paintMilestones(sidebar, picker, page, choice) {
  const url = id => milestoneURL(choice, id, page.milestones.find(item => String(item.id) === String(id)));
  sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + "ch");
  replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones", milestoneAgents(page.presence),
-
   selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(milestoneSelection(choice, [], page.milestones))}, "Reset") : null),
   h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Done")),
   ...entries.map(item => {
@@ -62,7 +61,7 @@ function paintMilestones(sidebar, picker, page, choice) {
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
   })]);
  const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);
- replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries, ...(selectedClosed ? [selectedClosed] : [])].map(item => h("option", {value: url(item.id), selected: String(item.id) === current ? "" : null}, item.title + (item.counts ? " " + milestoneCount(item.counts) : " 0/0"))));
+ replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries, ...(selectedClosed ? [{...selectedClosed, counts: selectedClosed.counts || page.counts}] : [])].map(item => h("option", {value: url(item.id), selected: String(item.id) === current ? "" : null}, item.title + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
 }
 function groupIssues(page, now, choice) {
  const groups = new Map();
@@ -77,6 +76,5 @@ function groupIssues(page, now, choice) {
   }}, h(id ? "a" : "span", {class: "group-name", title: milestone?.title, href: id ? milestoneURL(choice, id, milestone) : null}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
    h("span", {class: "group-count"}, " · ", h("b", {}, number(rows.length)), " on this page"));
  };
-
  return [...(scope ? [heading(Number(choice.milestone) || 0)] : []), ...order.flatMap(id => [...(scope ? [] : [heading(id)]), ...groups.get(id).map(issue => issueViewRow(issue, location.search, now, choice.view))])];
 }

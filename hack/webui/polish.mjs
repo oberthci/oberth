@@ -34,7 +34,7 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
      for(const kind of ['side','groups'])check(geometry[kind].every(b=>Math.abs(b.left-geometry[kind][0].left)<=1&&Math.abs(b.width-geometry[kind][0].width)<=1),'milestone bars do not align '+JSON.stringify({view,width,palette,kind,geometry}));
      for(const parts of [geometry.fractions,geometry.groupFractions,geometry.counts])check(parts.every(f=>f.whole&&f.align==='right'&&Math.abs(f.right-parts[0].right)<=1),'fractions or counts do not align');
      check(!geometry.overflow&&geometry.rows.every(r=>!r.scroll&&r.wrap==='nowrap'&&[37,38,44].includes(r.height)),'polish row overflow '+JSON.stringify({view,width,palette,geometry}));
-     check(geometry.headings.every(n=>n.display==='grid'&&n.count),'milestone heading lost count/bar/fraction grid '+JSON.stringify({view,width,headings:geometry.headings}));
+     check(geometry.headings.every(n=>n.display==='flex'&&n.count),'milestone divider lost its page count '+JSON.stringify({view,width,headings:geometry.headings}));
      if(view!=='blocked'&&view!=='runs')check(geometry.activity.length>1&&geometry.activity.every(visible=>visible===(width>=1100)),'Last activity header and cells must appear together from 1100px');
      check(geometry.info===0,'row info icons remain');
     }

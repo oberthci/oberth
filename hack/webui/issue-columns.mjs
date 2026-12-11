@@ -7,7 +7,7 @@ export async function issueColumns(client) {
  const fixture = workspaceFixture();
  fixture.issues = fixture.issues.slice(0, 8).map((issue, i) => ({...issue, state: 'open',
   repo: i & 4 ? 'github/team/widget' : '', upstream: 'github',
-  lock: i & 2 ? {...issue.lock, host: 'builder', account: i & 1 ? 'dev*@ex*.com' : ''} : null}));
+  lock: i & 2 ? {...issue.lock, agent:'agent-b',host: 'builder', account: i & 1 ? 'dev*@ex*.com' : ''} : null}));
  const injection = await client.cdp('Page.addScriptToEvaluateOnNewDocument', {source: workspaceInjection(fixture)});
  const results = [];
  try {
@@ -33,10 +33,10 @@ export async function issueColumns(client) {
     for (const row of metrics.rows) {
      // Grouping preserves this fixture's source order within its milestones.
      const id = Number(row.cells[0].text.slice(1)), index = fixture.issues.findIndex(issue => issue.id === id);
-     check(row.cells[2].text === (index & 4 ? 'widget' : '—') && row.cells[4].text === (index & 2 ? 'builder' : '—'), 'issue empty value or repo wrong ' + context);
+     check(row.cells[2].text === (index & 4 ? 'widget' : '—') && (index & 2 ? row.cells[4].text.startsWith('agent-b@builder · ') : row.cells[4].text === '—'), 'issue empty value or repo wrong ' + context);
      check(row.cells.every((cell, j) => cell.align === metrics.header[j].align && cell.align === (j === 5 ? 'right' : 'left')), 'issue text alignment differs ' + context);
      if (width >= 680) check(row.cells.every((cell, j) => cell.visible === metrics.header[j].visible && (!cell.visible || Math.abs(cell.left - metrics.header[j].left) < .5 && Math.abs(cell.right - metrics.header[j].right) < .5)), 'issue header/row columns differ ' + context);
-     check(row.cells[2].visible === (width >= 820), 'issue responsive column hiding wrong ' + context);
+     check(row.cells[2].visible === (width >= 1200), 'issue responsive column hiding wrong ' + context);
     }
     results.push({width,theme,rows:metrics.rows.length});
    }

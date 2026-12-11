@@ -32,6 +32,7 @@ export async function issueFollowup(client) {
  step('issue follow-up visibility and keyboard geometry');
  const fixture=workspaceFixture(),results=[];
  const milestone=fixture.milestones.find(m=>m.id===105);milestone.counts={open:25,closed:0,landed:3,released:2,review:5,active:4,todo:11};
+ fixture.issues[6].lock=null;fixture.issues[6].work_status='review';
  fixture.agents={count:1,by_vendor:{other:1}};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {

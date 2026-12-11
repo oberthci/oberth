@@ -50,7 +50,7 @@ export async function oneLineRows(client) {
        names:[...document.querySelectorAll('.title,.host,.account,.activity-name,.milestone-name')].filter(node=>visible(node)&&node.textContent&&!node.closest('.head')).map(node=>({text:node.textContent,title:node.title,cut:node.scrollWidth>node.clientWidth,overflow:getComputedStyle(node).textOverflow})),
        facts:[...document.querySelectorAll('.status-word,.reason,.issue-label')].filter(visible).map(node=>({text:node.textContent,whole:whole(node),overflow:getComputedStyle(node).textOverflow})),
        columns:[...document.querySelector('.issues a.row,.issue-event').children].map((node,i)=>visible(node)?i:null).filter(i=>i!==null),
-       titles:[...document.querySelectorAll('.issues .title')].map(node=>({width:node.clientWidth,textWidth:node.scrollWidth}))};
+       titles:[...document.querySelectorAll('.issues .issue-title:not(:has(.issue-reason,.blocked-reason)) .title')].map(node=>({width:node.clientWidth,textWidth:node.scrollWidth}))};
      })()`);
      const context=JSON.stringify({width,theme,path,...metrics});
      await noRowScrollbars(client,{width,theme,path});
@@ -68,6 +68,30 @@ export async function oneLineRows(client) {
    }
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ // Every workspace tab uses the same columns and keeps complete reasons on one line.
+ const allViews=workspaceFixture(),base=allViews.issues[0];
+ allViews.issues=['working','review','blocked','idle','merged','backlog','closed'].map((view,i)=>({...base,id:700-i,milestone:102,state:view==='closed'?'closed':'open',
+  work_status:view==='review'?'review':['blocked','merged'].includes(view)?'waiting':'todo',delivery:view==='merged'?'released':'none',released_in:view==='merged'?'refs/tags/v0.30.46':undefined,
+  waiting_reason:['blocked','merged'].includes(view)?'W'.repeat(40):undefined,lock:view==='working'?{agent:'agent-b',host:'builder',vendor:'chatgpt',expires_at:'2026-11-16T20:25:00Z'}:null,
+  last_worker:view==='idle'?{agent:'previous',host:'builder',ended_at:'2026-11-16T17:22:00Z'}:null}));
+ const viewsInjection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(allViews)});
+ try {
+  for(const view of ['all','working','review','blocked','idle','merged','backlog','closed'])for(const width of [320,375,700,1000,1440]){
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.loaded('/issues?view='+view,'.issues a.row');
+   for(const palette of ['auto','dark','light','mono','color']){
+    await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    const geometry=await client.evaluate(`(()=>{
+     const rows=[...document.querySelectorAll('.issues a.row')],heads=[...document.querySelectorAll('.column-heading')].map(n=>n.textContent);
+     const whole=n=>{const r=n.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(n);return [...range.getClientRects()].filter(b=>b.width).every(b=>b.left>=r.left-.5&&b.right<=r.right+.5);};
+     return {heads,overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(r=>({height:r.getBoundingClientRect().height,scroll:r.scrollWidth>r.clientWidth,cells:r.children.length})),reasons:[...document.querySelectorAll('.blocked-reason,.issue-reason')].filter(n=>n.checkVisibility()).map(n=>({text:n.textContent,whole:whole(n)}))};
+    })()`);
+    const expected=view==='all'?'#|Issue|Repo|Status|Agent|Last activity':'#|Issue|Repo|Agent|Last activity';
+    check(geometry.heads.join('|')===expected&&!geometry.overflow&&geometry.rows.every(r=>r.height===37&&!r.scroll&&r.cells===geometry.heads.length)&&geometry.reasons.every(r=>r.whole),'every issue tab must use one column set and whole reasons '+JSON.stringify({view,width,palette,geometry}));
+    if(['all','merged'].includes(view))check(geometry.reasons.some(r=>r.text==='released v0.30.46'),'released title reason must use the bare version');
+    results.push({view,width,palette,rows:geometry.rows.length});
+   }
+  }
+ }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:viewsInjection.identifier});}
  const scene=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(workspaceFixture())});
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
@@ -93,7 +117,7 @@ export async function oneLineRows(client) {
    const capture=await client.cdp('Page.captureScreenshot',{format:'png'});
    await writeFile(`${client.artifacts}/IWS-INT-${page}-${width}.png`,Buffer.from(capture.data,'base64'));
   }
-  check(await client.evaluate(`document.querySelector('[aria-label="This issue"]').textContent.includes('builder')&&document.querySelectorAll('.issue-events a').length===2&&!document.querySelector('main button:not(.status-info)')`),'detail evidence, links or read-only behavior wrong');
+  check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('builder')&&document.querySelectorAll('.issue-events a').length===2&&!document.querySelector('main button:not(.status-info)')`),'detail evidence, links or read-only behavior wrong');
   check(!client.requests.some(request=>request.path==='/mcp'&&/issue_(create|update|close|lock)/.test(request.body||'')),'workspace made a mutation');
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:scene.identifier});

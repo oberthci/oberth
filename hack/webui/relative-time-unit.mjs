@@ -96,10 +96,10 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
  assert.equal(stale.attrs.title, new Date(at).toString());
  assert.equal(box.runFacts({...run, started_at: null})[3].children[1].textContent, 'not started');
  assert.equal(timestamps(box.runActions({controller: {signal: {}}}, run, [], [{availability_unknown: true}])).length, 0);
- const locked = box.lockLine({lock: {owner: 'worker', expires_at: '2026-11-16T20:25:00Z'}}, now);
+ const locked = box.holder({lock: {owner: 'worker', expires_at: '2026-11-16T20:25:00Z'}}, now);
  assert.equal(locked.textContent, 'worker · 3m left');
  // The lease holder (v0.30.43) shows the time left, not an instant: its title ends with the same remaining time.
- assert.match(locked.children[0].attrs.title, /^worker · unverified · 3m left$/);
+ assert.match(locked.attrs.title, /^worker · unverified · 3m left$/);
  assert.equal(box.duration('2026-11-16T20:20:00Z', '2026-11-16T20:20:48Z'), '48s');
 });
 

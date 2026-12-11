@@ -8,33 +8,35 @@ function span(milliseconds, up) {
  if (seconds < 3600) return round(seconds / 60) + "m";
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
-const issueStatusName = {active: "Working", waiting: "Blocked", landed: "Merged", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog", closed: "Closed"};
+const issueStatusName = {active: "Working", waiting: "Blocked", landed: "Merged", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog", todo: "Backlog", released: "Merged", closed: "Closed"};
 function workChip(word) { const tone = {working:"active", blocked:"waiting", merged:"landed", backlog:"todo"}[word] || word; return h("span", {class: "state work " + tone, title: statusGlossary[{active:"working", waiting:"blocked", landed:"merged", released:"merged", todo:"backlog"}[word] || word] || issueStatusName[word] || word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
 function touched(issue, now) {
  return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);
 }
-function issueWorker(issue, now) {
- const lock = issue.lock || issue.last_worker;
- if (!lock) return h("span", {class: "holder none"}, "-");
- const label = (lock.agent || lock.owner) + (lock.host ? "@" + lock.host : "");
- if (!issue.lock || lock.ended_at) { const previous = "was " + label + ", " + span(now - Date.parse(lock.ended_at || lock.expires_at)); return h("span", {class: "holder muted", title: previous}, h("span", {class: "holder-name"}, previous)); }
- const run = lock.run_id ? lock.run_id.slice(0, 8) + " " + lock.run_state : "";
- const left = lock.run_live ? "live run" : span(Date.parse(lock.expires_at) - now, true) + " left";
- const title = [label, "unverified", lock.run_id, lock.run_state, left].filter(Boolean).join(" · ");
- return h("span", {class: "holder", title}, vendorGlyph(lock.vendor || "other"), h("span", {class: "holder-name"}, label), h("span", {class: "holder-host muted"}, " · " + [run, left].filter(Boolean).join(" · ")));
+function issueHolderLive(issue, now) {
+ const lock = issue.lock;
+ return !!lock && !lock.ended_at && (lock.run_live || Date.parse(lock.expires_at) > now);
 }
-function lockLine(issue, now) { return h("span", {class: "lock"}, issueWorker(issue, now)); }
+function issueAgentInTitle(issue, now) {
+ return !!(issue.lock || issue.last_worker) && !issueHolderLive(issue, now) && issue.work_status !== "waiting" && !(issue.delivery === "released" && issue.released_in);
+}
+function holder(issue, now) {
+ const lock = issue.lock || issue.last_worker;
+ if (!lock) return h("span", {class: "agent holder none"}, "—");
+ const name = lock.agent || lock.owner || lock.host || "—", label = name + (lock.host && (lock.agent || lock.owner) ? "@" + lock.host : "");
+ const live = issueHolderLive(issue, now);
+ const left = lock.run_live ? "live run" : Math.ceil(Math.max(0, Date.parse(lock.expires_at) - now) / 60000) + "m left";
+ const age = span(now - Date.parse(lock.ended_at || lock.expires_at));
+ const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state, left] : [])].filter(Boolean).join(" · ");
+ return h("span", {class: "agent holder" + (live ? "" : " muted"), title}, vendorGlyph(lock.vendor || "other"),
+  live ? null : "was ", h("span", {class: "holder-name"}, label), h("span", {class: "holder-age muted"}, live ? " · " + left : ", " + age));
+}
 const issuePlace = issue => issue.repo || (issue.upstream && issue.upstream !== "global" ? issue.upstream : "global");
 function vendorGlyph(vendor) {
  const svg = document.querySelector("#vendor-glyph").content.firstElementChild.cloneNode(true), path = svg.querySelector("path");
  // Simple geometric marks, with quiet interiors at the shared 14 px size.
  path.setAttribute("d", {claude: "M3 3l5 5-5 5M8 3l5 5-5 5", chatgpt: "M2 3h12v8H8l-4 3v-3H2Z", gemini: "M8 2l6 6-6 6-6-6Z", other: "M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0M5 8h6"}[vendor] || "");
  return svg;
-}
-function agentCell(agent, missing = "-") {
- if (!agent) return h("span", {class: "agent none"}, missing);
- const title = [vendorName[agent.vendor], agent.host, agent.name, agent.mask, agent.online === undefined ? "" : agent.online ? "online" : "offline"].filter(Boolean).join(" · ");
- return h("span", {class: "agent" + (agent.online === false ? " offline" : ""), title}, vendorGlyph(agent.vendor), h("span", {class: "host", title: agent.host}, agent.host));
 }
 function issueLabels(issue) {
  return [issue.kind === "ci" ? h("span", {class: "issue-label system"}, "CI") : null,
@@ -44,9 +46,9 @@ function issueRow(issue, back, now, view = "all") {
  const repo = issue.repo ? issue.repo.split("/").at(-1) : "—";
  return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
   h("span", {class: "issue-id"}, "#" + issue.id),
-  issueTitleCell(issue),
+  issueTitleCell(issue, now),
   h("span", {class: "place", title: issue.repo || "—"}, repo), view === "all" ? workChip(issue.state === "closed" ? "closed" : issue.status) : null,
-  (["working", "idle"].includes(view) || issue.last_worker ? h("span", {class: "agent"}, issueWorker(issue, now)) : agentCell(issue.assignment, "—")), touched(issue, now));
+  holder(issueAgentInTitle(issue, now) ? {} : issue, now), touched(issue, now));
 }
 function issuePager(page, choice, label) {
  const link = (text, cursor, direction, key) => cursor ? h("a", {href: "/issues?" + params({...choice, before: null, after: null, [direction]: cursor}), "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
@@ -136,10 +138,10 @@ function issueScreen(view, id) {
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
      pageFact("Milestone", milestoneValue),
      pageFact("Repository", h("a", {href: "/runs?" + params({repo: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
-     pageFact("Holder", issue.lock || issue.last_worker ? issueWorker(issue, now) : "none"),
+     tab === "runs" ? pageFact("Agent", holder(issue, now)) : null,
      pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at)), issueActivity(issue)])));
   painted = true;
-  const metadata = issue.milestone ? readIssuePage({limit: 1}, signal, true).then(workspace => {
+  const metadata = issue.milestone ? readIssuePage({view: "all", limit: 1}, signal, true).then(workspace => {
    if (signal.aborted) return;
    view.jumpData.page.milestones = workspace.milestones;
    context(workspace);
@@ -152,16 +154,16 @@ function issueScreen(view, id) {
 function issueFields(issue, workspace, now) {
  const field = (key, ...content) => h("div", {class: "row", title: key}, h("span", {class: "field-key"}, key.toUpperCase()), h("span", {class: "field-value"}, ...content));
  const text = (value, className = "field-main") => h("span", {class: className, title: value}, value);
- const milestone = workspace?.milestones.find(item => item.id === (issue.milestone || issue.id)), agent = issue.assignment, code = issue.code;
+ const milestone = workspace?.milestones.find(item => item.id === (issue.milestone || issue.id)), code = issue.code;
  return h("div", {class: "issue-fields"},
   field("Milestone", milestone ? [h("a", {class: "field-main", href: "/issues?milestone=" + milestone.id, title: milestoneTitle(milestone, workspace.milestones)}, milestoneName(milestone, workspace.milestones)), h("span", {class: "issue-fit"}, milestone.counts ? h("span", {}, milestoneBar(milestone.counts), " " + milestoneCount(milestone.counts) + " done") : null, milestone.due ? text("due " + milestone.due) : null)] : text("No milestone")),
   field("Code", text((code.repo || issuePlace(issue)) + (code.branch ? " · branch " + refName(code.branch) : "")), h("span", {class: issue.delivery === "released" && issue.released_in ? "release-version" : "issue-fit"}, code.delivery ? text("delivery " + code.delivery) : null)),
-  field("Assignee", agent ? [agentCell(agent), text(agent.mask), h("span", {class: "issue-fit"}, issue.lock ? lockLine(issue, now) : null)] : text("Unassigned")),
+  field("Agent", holder(issue, now)),
   field("Labels", h("span", {class: "issue-fit labels"}, issueLabels(issue).length ? issueLabels(issue) : text("-"))));
 }
 function issueActivity(issue) {
- return h("section", {class: "issue-history", "aria-label": "Activity: status changes, notes, holders, runs"},
-  h("h2", {class: "activity-title"}, "Activity: status changes, notes, holders, runs"),
+ return h("section", {class: "issue-history", "aria-label": "Activity: status changes, notes, agents, runs"},
+  h("h2", {class: "activity-title"}, "Activity: status changes, notes, agents, runs"),
   issue.activityRows.length ? h("div", {class: "issue-events"}, ...issue.activityRows.map(row => h(row.href ? "a" : "div", {class: "row issue-event", href: row.href,
    title: [fullTime(row.at), row.kind, row.what, row.agent?.name].filter(Boolean).join(" · ")},
    time(row.at), h("span", {class: "activity-name", title: row.what || row.kind}, (row.what || row.kind) + (row.calls !== null ? " · " + number(row.calls) + " calls" : "")), row.result ? workChip(row.result) : h("span")))) : h("p", {class: "activity-empty"}, "No activity recorded yet"));

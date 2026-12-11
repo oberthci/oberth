@@ -25,10 +25,10 @@ const issues = [];
 for (const repo of ['', 'github/team/widget']) for (const assigned of [false, true]) for (const account of ['', 'dev*@ex*.com']) {
  const issue = box.workspaceIssue({id: issues.length + 1, title: 'Task', repo, upstream: 'github',
   state: 'open', work_status: 'todo', updated_at: '2026-11-16T20:20:00Z',
-  ...(assigned ? {lock: {host: 'builder', vendor: 'chatgpt', account}} : {})});
+  ...(assigned ? {lock: {agent:'agent-b',host: 'builder', vendor: 'chatgpt', account,expires_at:'2026-11-16T20:25:00Z'}} : {})});
  const row = box.issueRow(issue, '', Date.parse('2026-11-16T20:22:00Z'));
  assert.equal(row.children.length, 6, 'one cell per column');
- assert.deepEqual(row.children.map(cell => cell.textContent), ['#' + issue.id, 'Task', repo ? 'widget' : '—', 'todo', assigned ? 'builder' : '—', '2m ago']);
+ assert.deepEqual(row.children.map(cell => cell.textContent), ['#' + issue.id, 'Task', repo ? 'widget' : '—', 'Backlog', assigned ? 'agent-b@builder · 3m left' : '—', '2m ago']);
  assert.equal(row.children[2].attrs.title, repo || '—');
  assert.equal(row.children[2].children.length, 1, 'repo has no upstream prefix or new tags');
  issues.push(issue);
@@ -42,13 +42,13 @@ assert.deepEqual(header.children.map(cell => cell.textContent), ['#', 'Issue', '
 assert.ok(header.children.every(cell => cell.attrs.class.split(' ')[0] === 'column-heading'), 'uniform header class');
 for (const row of table.children.filter(node => node.tag === 'a')) assert.equal(row.children.length, header.children.length);
 // Shared helpers retain the detail/activity behavior and upstream fallback.
-assert.equal(box.agentCell(null).textContent, '-');
-assert.equal(box.agentCell({host: 'builder', vendor: 'chatgpt', mask: 'dev*'}).textContent, 'builder');
+assert.equal(box.holder({},0).textContent, '—');
+assert.equal(box.holder({lock:{host:'builder',vendor:'chatgpt',account:'dev*',expires_at:'2026-11-16T20:25:00Z'}},Date.parse('2026-11-16T20:22:00Z')).textContent,'builder · 3m left');
 for (const [repo, upstream, expected] of [['', 'github', 'github'], ['', '', 'global'], ['github/team/widget', 'github', 'github/team/widget']]) {
  const issue = box.workspaceIssue({repo, upstream});
  assert.equal(box.issueFields(issue, null, 0).children[1].children[1].textContent, expected);
 }
-console.log('Issue column assertions passed: eight repo/agent/account combinations, seven cells, uniform headers, detail fallback.');
+console.log('Issue column assertions passed: eight repo/Agent combinations, six columns, uniform headers, detail fallback.');
 // A historical release accepted by an explicit link names its version in both places.
 box.refName = ref => ref.replace("refs/heads/", "");
 const shipped = box.workspaceIssue({repo:'origin/team/repo',branch:'refs/heads/topic',state:'closed',delivery:'released',released_in:'refs/tags/v1.2.3',activity:[{kind:'delivery',summary:'Released; issue closed',status:'released',actor:'system',release_tag:'refs/tags/v1.2.3'}]});
@@ -61,3 +61,13 @@ for(const delivery of ['landed','none','unknown',undefined]){
  assert.equal(issue.code.delivery,delivery==='landed'?'landed':null,'version requires observed release');
 }
 assert.equal(box.workspaceIssue({delivery:'released'}).code.delivery,'released');
+// Detail milestone progress must request the same view counts as the list.
+{
+ box.document.createDocumentFragment=()=>element('fragment');box.visibleIssue=()=>true;
+ const reads=[];
+ box.readWorkspaceIssue=async()=>box.workspaceIssue({id:71,title:'Detail progress',kind:'manual',state:'open',view:'backlog',repo:'origin/team/api',milestone:7,updated_at:'2026-11-16T20:20:00Z'});
+ box.readIssuePage=async q=>{reads.push(q);return {milestones:[{id:7,title:'Release',state:'open',counts:{views:{closed:2,backlog:3}}}]};};
+ const detail={controller:{signal:{aborted:false}}};box.issueScreen(detail,71);await detail.read();
+ assert.equal(reads.length,1,'detail retains one metadata read');
+ assert.equal(reads[0].view,'all','detail metadata must request workspace views for milestone progress');
+}

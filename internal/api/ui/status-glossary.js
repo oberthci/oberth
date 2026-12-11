@@ -2,7 +2,8 @@
 // One meaning for every pill; execution verdicts that already explain themselves stay plain.
 const plainStatuses = ["running", "passed", "failed", "queued", "open", "closed", "online", "offline"];
 const statusGlossary = {
- all: "Every open issue. Pick a tab to narrow it.",
+ all: "Every item in this view. Pick a tab to narrow the list.",
+ open: "Every open issue. Pick a tab to narrow it.",
  review: "Ready for review. A reviewer needs to check the work.",
  working: "Someone is working on this. Follow their progress here.",
  backlog: "No one is working on this. Someone needs to take it on.",
@@ -68,7 +69,7 @@ function tabGlossary(definitions, label) {
   runs: "Runs linked to this issue. Open a run to see its result."
  };
  const content = h("span", {}, definitions.map(([key, title]) => h("span", {class: "legend-entry"}, h("b", {}, title),
-  h("span", {}, statusGlossary[key] || meanings[key]))));
+  h("span", {}, statusGlossary[title.toLowerCase()] || statusGlossary[key] || meanings[key]))));
  const button = statusInfo(label + " glossary", content);
  statusTips.get(label + " glossary").classList.add("status-legend");
  return button;

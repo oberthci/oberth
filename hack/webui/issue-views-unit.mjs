@@ -127,7 +127,7 @@ test('workspace counts use plain digits and the glossary uses the owner names',a
 });
 
 test('Blocked title preserves the complete reason and legacy fallback',()=>{
- box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});box.issueLabels=()=>[];
+ box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});box.issueLabels=()=>[];box.issueAgentInTitle=()=>false;
  for(const reason of [undefined,'W'.repeat(40)]){
   const cell=box.issueTitleCell({title:'Work',work_status:'waiting',waiting_reason:reason});
   assert.equal(cell.children.at(-1).children[0],reason||'no reason given');
@@ -140,12 +140,14 @@ test('row pills use the server view even when authored active has no claim',asyn
  assert.equal(adapter.workspaceIssue({work_status:'review',view:'working'}).status,'working');
 });
 
-test('released title reason names the observed version without changing wire fields',()=>{
+test('released title reason names the observed version without changing wire fields',async()=>{
  box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});
- box.issueLabels=()=>[];box.refName=ref=>ref.replace('refs/tags/','');
- const issue={title:'Shipped',delivery:'released',released_in:'refs/tags/v0.30.46'};
+ box.issueLabels=()=>[];box.issueAgentInTitle=()=>false;const refs={};vm.createContext(refs);vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),refs);
+ box.releaseVersion=refs.releaseVersion;box.refName=ref=>'tag '+refs.releaseVersion(ref);
+ const issue={title:'Shipped',work_status:'waiting',waiting_reason:'W'.repeat(40),delivery:'released',released_in:'refs/tags/v0.30.46'};
  const cell=box.issueTitleCell(issue);
  assert.equal(cell.children.at(-1).children[0],'released v0.30.46');
+ assert.ok(!cell.children.some(n=>n.attrs?.class==='blocked-reason'),'release evidence wins over stale authored waiting status');
  assert.equal(issue.released_in,'refs/tags/v0.30.46');
  for(const delivery of ['landed','none',undefined])assert.ok(!box.issueTitleCell({...issue,delivery}).children.some(n=>n.attrs?.class==='issue-reason'));
 });

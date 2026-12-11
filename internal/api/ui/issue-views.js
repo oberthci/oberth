@@ -19,7 +19,7 @@ function issueViewCount(counts = {}, view) {
  if (view === "all" || view === "closed") return counts[view === "all" ? "open" : "closed"] || 0;
  return counts.views?.[view] || 0;
 }
-const issueViewTitle = view => issueViewDefinitions[view]?.title || view[0].toUpperCase() + view.slice(1);
+const issueViewTitle = view => issueViewDefinitions[view].title;
 function issueViewURL(choice, patch = {}) {
  const next = {...choice, before: null, after: null, ...patch};
  if (!next.query) next.returnView = null;
@@ -51,11 +51,11 @@ function issueViewTabs(page, choice) {
 async function readIssueView(choice, view, signal) {
  return readIssuePage({...choice, view, state: issueViewState(view), work_status: null, stale: null, working: null, limit: 50}, signal);
 }
-function issueTitleCell(issue) {
- const reason = issue.delivery === "released" && issue.released_in ? "released " + refName(issue.released_in) : null;
+function issueTitleCell(issue, now) {
+ const reason = issue.delivery === "released" && issue.released_in ? "released " + releaseVersion(issue.released_in) : null;
  return h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title),
-  h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
-  issue.work_status === "waiting" ? h("span", {class: "blocked-reason"}, issue.waiting_reason || "no reason given") : null);
+  issueAgentInTitle(issue, now) ? h("span", {class: "issue-reason previous-agent"}, holder(issue, now)) : h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
+  !reason && issue.work_status === "waiting" ? h("span", {class: "blocked-reason"}, issue.waiting_reason || "no reason given") : null);
 }
 function issueViewRow(issue, back, now, view) { return issueRow(issue, back, now, view); }
 function issueViewColumns(view) {

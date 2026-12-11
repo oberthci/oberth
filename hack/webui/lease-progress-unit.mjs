@@ -5,7 +5,7 @@ const reads=[],box={URLSearchParams,Math,readIssuePage:async q=>{reads.push(q);r
 vm.createContext(box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
 const tabs=JSON.parse(vm.runInContext('JSON.stringify(issueViews)',box));
-assert.deepEqual(tabs,[['all','All'],['working','Working'],['review','Review'],['blocked','Blocked'],['idle','Idle'],['merged','Merged'],['closed','Closed']]);
+assert.deepEqual(tabs,[['all','Open'],['working','Working'],['review','Review'],['blocked','Blocked'],['idle','Idle'],['merged','Merged'],['backlog','Backlog'],['closed','Closed']]);
 await box.readIssueView({view:'working'},'working',{aborted:false},0);
 assert.equal(reads.length,1,'In progress must use one bounded working read');
 assert.equal(reads[0].view,'working','In progress must select live leases');
@@ -32,5 +32,5 @@ assert(requests.every(q=>!Object.hasOwn(q,'hideIdle')&&!Object.hasOwn(q,'returnV
 finishMetadata({issues:[],total:0,offset:0,counts:{open:7,working:2},workspace:{milestones:[{id:7,title:'Idle retained',state:'open',counts:{}}]},agents:{count:3,by_vendor:{claude:3}}});
 await pending;
 assert.equal(view.jumpData.page.counts.working,2);assert.equal(view.jumpData.page.milestones[0]?.id,7);
-assert.equal(view.jumpData.page.presence.online,3);assert.equal(view.jumpData.choice.hideIdle,'false');
+assert.equal(view.jumpData.page.presence.online,3);assert.equal(view.jumpData.choice.hideIdle,undefined);
 console.log('lease refresh starts rows with metadata and retains workspace counts');
