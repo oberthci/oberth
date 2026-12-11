@@ -56,13 +56,8 @@ func (f *Runs) ImportIssues(ctx context.Context, a stateport.Action, q stateport
 }
 
 func (m *runMemory) closeImportedReleasedIssues(q stateport.IssueImport) error {
-	seen := map[string]bool{}
 	for _, v := range q.Records {
-		if v.State != model.IssueOpen || v.Repo == "" || v.Branch == "" || seen[v.Repo] {
-			continue
-		}
-		seen[v.Repo] = true
-		if err := m.closeReleasedIssues(v.Repo, "system"); err != nil {
+		if err := m.closeLinkedReleasedIssue(m.issues[v.ID], "system"); err != nil {
 			return err
 		}
 	}

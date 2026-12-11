@@ -10,7 +10,8 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// ImportIssues checks the entire ID set before inserts, under the writer transaction.
+// ImportIssues stages bounded batches privately, then checks and publishes the
+// entire ID set in one writer transaction.
 // Dry runs and complete replays roll back without audit, events or sequence changes.
 func (s *Store) ImportIssues(ctx context.Context, a stateport.Action, q stateport.IssueImport) (stateport.IssueImportResult, error) {
 	r := q.Result()
@@ -24,17 +25,23 @@ func (s *Store) ImportIssues(ctx context.Context, a stateport.Action, q statepor
 	if err != nil {
 		return r, err
 	}
+	stage, err := s.stageImportedIssues(ctx, q, source)
+	if err != nil {
+		return r, importOutcome(err)
+	}
+	defer s.dropImportStage(context.WithoutCancel(ctx), stage)
 	details := struct {
 		SHA256 string `json:"sha256"`
 		Count  int    `json:"count"`
 	}{q.FileSHA256, len(q.Records)}
 	err = s.change(ctx, mutation{a.Actor, "issue.import", "issue", "", details}, func(tx *sql.Tx) error {
+		existing, err := stagedImportIssues(ctx, tx, stage)
+		if err != nil {
+			return err
+		}
 		found, err := q.CheckReplay(source, func(id int64) (model.Issue, bool, error) {
-			issue, err := readIssue(ctx, tx, id)
-			if err != nil && publicerr.Classify(err).Code() == publicerr.NotFound {
-				return model.Issue{}, false, nil
-			}
-			return issue, err == nil, err
+			issue, ok := existing[id]
+			return issue.issue, ok, issue.err
 		})
 		if err != nil {
 			return err
@@ -43,7 +50,7 @@ func (s *Store) ImportIssues(ctx context.Context, a stateport.Action, q statepor
 		if found {
 			return unchanged{}
 		}
-		if err := s.insertImportedIssues(ctx, tx, q, source); err != nil {
+		if err := s.publishImportedIssues(ctx, tx, stage, q); err != nil {
 			return err
 		}
 
@@ -68,15 +75,24 @@ func importOutcome(err error) error {
 	return stateport.ImportContext(err, 1, 0)
 }
 
-func (s *Store) insertImportedIssues(ctx context.Context, tx *sql.Tx, q stateport.IssueImport, source model.IssueImportSource) error {
-	for i, v := range q.Records {
-		issue := v.Issue(source)
-		if err := s.saveAuthoredIssue(ctx, tx, &issue, true); err != nil {
-			return stateport.ImportContext(err, q.Line(i), v.ID)
-		}
+func (s *Store) publishImportedIssues(ctx context.Context, tx *sql.Tx, stage string, q stateport.IssueImport) error {
+	if err := s.insertStagedIssues(ctx, tx, stage, q); err != nil {
+		return err
+	}
+	for _, v := range q.Records {
+		s.noteIssueWrite(v.ID)
+		s.noteChange(stateport.Change{Repository: v.Repo, Upstream: v.Upstream})
 	}
 	if q.DryRun {
 		return nil
+	}
+	return s.closeImportedReleasedIssues(ctx, tx, q)
+}
+
+func (s *Store) closeImportedReleasedIssues(ctx context.Context, tx *sql.Tx, q stateport.IssueImport) error {
+	imported := make(map[int64]bool, len(q.Records))
+	for _, v := range q.Records {
+		imported[v.ID] = true
 	}
 	seen := map[string]bool{}
 	for i, v := range q.Records {
@@ -84,14 +100,35 @@ func (s *Store) insertImportedIssues(ctx context.Context, tx *sql.Tx, q statepor
 			continue
 		}
 		seen[v.Repo] = true
-		var released bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM publications p INDEXED BY released_tag JOIN repositories r ON r.id=p.repo_id WHERE r.canonical=? AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`, v.Repo).Scan(&released); err != nil {
-			return stateport.ImportContext(databaseError(err), q.Line(i), v.ID)
+		if err := s.closeImportedRepoIssues(ctx, tx, v.Repo, imported); err != nil {
+			return stateport.ImportContext(err, q.Line(i), v.ID)
 		}
-		if released {
-			if _, err := s.closeRepoReleasedIssues(ctx, tx, v.Repo, "system"); err != nil {
-				return stateport.ImportContext(err, q.Line(i), v.ID)
-			}
+	}
+	return nil
+}
+
+func (s *Store) closeImportedRepoIssues(ctx context.Context, tx *sql.Tx, repo string, imported map[int64]bool) error {
+	var released bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM publications p INDEXED BY released_tag JOIN repositories r ON r.id=p.repo_id WHERE r.canonical=? AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`, repo).Scan(&released); err != nil {
+		return databaseError(err)
+	}
+	if !released {
+		return nil
+	}
+	ids, err := releasedIssueIDs(ctx, tx, repo)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if !imported[id] {
+			continue
+		}
+		issue, err := readIssue(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := s.closeReleasedIssue(ctx, tx, issue, "system"); err != nil {
+			return err
 		}
 	}
 	return nil
