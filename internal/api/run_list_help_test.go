@@ -21,12 +21,12 @@ func TestRunListSchemaNamesViewsAndLiveHolds(t *testing.T) {
 		properties := tool.InputSchema["properties"].(apicontract.Schema)
 		view := properties["view"].(apicontract.Schema)
 		description := view["description"].(string)
-		for _, want := range []string{"all/history/running/held", "live holds"} {
+		for _, want := range []string{"all/history/running/held", "open cycles"} {
 			if !strings.Contains(description, want) {
 				t.Errorf("run_list view schema omits %q: %s", want, description)
 			}
 		}
-		if view["type"] != "string" || view["default"] != "all" || len(properties) != 13 {
+		if view["type"] != "string" || view["default"] != "all" || len(properties) != 14 {
 			t.Fatal("run_list input shape changed", tool.InputSchema)
 		}
 		return
