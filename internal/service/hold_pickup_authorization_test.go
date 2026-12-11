@@ -13,12 +13,14 @@ import (
 )
 
 func TestPickupRechecksExecAuthorizationBeforeWriting(t *testing.T) {
-	for _, change := range []string{"revoked", "scope", "default hold"} {
-		t.Run(change, func(t *testing.T) { checkPickupExecAuthority(t, change) })
+	for _, kind := range []string{"list", "log"} {
+		for _, change := range []string{"revoked", "scope", "default hold"} {
+			t.Run(kind+"/"+change, func(t *testing.T) { checkPickupExecAuthority(t, kind, change) })
+		}
 	}
 }
 
-func checkPickupExecAuthority(t *testing.T, change string) {
+func checkPickupExecAuthority(t *testing.T, kind, change string) {
 	t.Helper()
 	f, _ := pickupReadFixture(t)
 	pickups := 0
@@ -37,7 +39,7 @@ func checkPickupExecAuthority(t *testing.T, change string) {
 		return policy, err
 	}}
 	f.restart(t)
-	if err := readPickup(t, f, "log"); err != nil {
+	if err := readPickup(t, f, kind); err != nil {
 		t.Fatal("pickup authorization failed the visible read", err)
 	}
 	if kind == "list" {
