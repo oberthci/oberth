@@ -123,7 +123,7 @@ func checkCommonShapeCycle(t *testing.T, directory, shape string, view admission
 	}
 }
 
-func TestCommonShapesPreciseRefusals(t *testing.T) {
+func TestCommonShapesPreciseArming(t *testing.T) {
 	for _, shape := range []string{"sidecar", "container-build", "artifact-chain", "retry"} {
 		t.Run(shape, func(t *testing.T) {
 			w := commonShapeWorkflow(t, shape)
@@ -148,6 +148,10 @@ func TestCommonShapesPreciseRefusals(t *testing.T) {
 			request := armingRequest(t, document)
 			request.Grants = []admissioncontract.GrantEvidence{{Repository: request.Repository, File: request.SelectedFile, Step: "build", Kind: "cluster-secret", Path: "private", Revision: "approved", State: admissioncontract.StateVerified}}
 			view := prepareArmingRequest(t, request, argoworkflow.Policy{}).View()
+			if shape == "sidecar" {
+				checkCommonShapePatchOnly(t, view, reason)
+				return
+			}
 			checkCommonShapeRefusal(t, view, reason)
 		})
 	}
@@ -210,5 +214,21 @@ func checkCommonShapeRefusal(t *testing.T, view admissioncontract.PreparedView, 
 	entry := view.Plan.Entries[i]
 	if entry.HoldArmed || entry.HoldEligible || string(entry.HoldRefusal) != reason || entry.UnarmedReason() != "not armed: "+reason || len(entry.UnarmedReason()) > 40 || slices.Contains(view.Workflow.GetTemplateByName("build").Container.Command, "/oberth-hold/bin/oberth-hold") {
 		t.Fatalf("%+v want %q", entry, reason)
+	}
+}
+
+func checkCommonShapePatchOnly(t *testing.T, view admissioncontract.PreparedView, reason string) {
+	t.Helper()
+	i := slices.IndexFunc(view.Plan.Entries, func(e admissioncontract.PlanEntry) bool { return e.Name == "build" })
+	if i < 0 {
+		t.Fatal(view.Plan)
+	}
+	entry := view.Plan.Entries[i]
+	if !entry.HoldArmed || !entry.HoldEligible || entry.HoldRefusal != "" || string(entry.HoldPatchOnly) != reason {
+		t.Fatal("secret sidecar did not arm patch-only", entry)
+	}
+	main := view.Workflow.GetTemplateByName("build").Container
+	if !slices.Contains(main.Command, "/oberth-hold/bin/oberth-hold") || !slices.ContainsFunc(main.Env, func(v core.EnvVar) bool { return v.Name == "OBERTH_HOLD_PATCH_ONLY" && v.Value == "1" }) {
+		t.Fatal("secret sidecar lost restricted native helper")
 	}
 }

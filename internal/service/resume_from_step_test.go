@@ -17,13 +17,13 @@ func TestResumeFromStepForwardsAndAudits(t *testing.T) {
 	f := heldFixture(t)
 	h := fixtureHold(runID)
 	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, held model.LiveHold, q service.HoldResumption) error {
-		if held.PodUID != h.PodUID || q.FromStep != "gen" {
+		if held.PodUID != h.PodUID || q.FromStep != "gen" || q.Patch != "submitted" {
 			t.Fatal("selector lost", held, q.FromStep)
 		}
 		_, err := acceptHeldDispatch(ctx, q)
 		return err
 	}
-	q := apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, FromStep: "gen"}
+	q := apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation, FromStep: "gen", Patch: "submitted"}
 	call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), q)
 	if err != nil {
 		t.Fatal(err)

@@ -149,10 +149,10 @@ func (p *holdNativeProbe) PickupHold(_ context.Context, b nativebinding.RunBindi
 func TestPatchOnlyNativeAdapter(t *testing.T) {
 	p := newHoldProbe(t)
 	patch := "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-fail\n+pass\n"
-	if err := (heldRuns{p}).Resume(t.Context(), p.run, p.hold, service.HoldResumption{Patch: patch}); err != nil {
+	if err := (heldRuns{p}).Resume(t.Context(), p.run, p.hold, service.HoldResumption{Patch: patch, FromStep: "gen"}); err != nil {
 		t.Fatal(err)
 	}
-	if p.resumePatch != patch {
+	if p.resumePatch != patch || p.resumeRequest.FromStep != "gen" {
 		t.Fatal("adapter lost submitted patch")
 	}
 }

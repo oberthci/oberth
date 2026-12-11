@@ -76,7 +76,7 @@ func (h heldRuns) ContinueResume(ctx context.Context, r stateport.Run, q apicont
 	if err != nil {
 		return apicontract.ResumeResult{}, false, err
 	}
-	cycle, found, err := native.ContinueHoldResume(ctx, argojob.HoldResumeRequest{Binding: b, FromStep: q.FromStep, Hold: model.LiveHold{HeldNotice: model.HeldNotice{Step: q.Step, PodUID: q.PodUID, Generation: q.HoldGeneration}}})
+	cycle, found, err := native.ContinueHoldResume(ctx, argojob.HoldResumeRequest{Binding: b, Patch: q.Patch, FromStep: q.FromStep, Hold: model.LiveHold{HeldNotice: model.HeldNotice{Step: q.Step, PodUID: q.PodUID, Generation: q.HoldGeneration}}})
 	return apicontract.ResumeResult{Run: r.ID, Mode: "held", Cycle: cycle}, found, err
 }
 
