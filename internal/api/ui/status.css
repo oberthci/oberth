@@ -67,7 +67,7 @@
 @media (max-width: 999px) {
  .repository-workspace .repos { grid-template-columns: minmax(0, 1fr) max-content max-content max-content; column-gap: 8px; }
  .repository-workspace .repos > .row { gap: 8px; padding-inline: 8px; font-size: 11px; }
- .repository-workspace .repos .row > :nth-child(2), .repository-workspace .repos .row > :nth-child(5), .repository-workspace .repos .latest-ref { display: none; }
+ .repository-workspace .repos .row > :nth-child(2), .repository-workspace .repos .row > :nth-child(5) { display: none; }
  .repository-workspace .repos .row.head { display: none; }
  .repository-workspace .repos .repo-cell { min-width: 0; }
  .repository-workspace .repos .repo-name { max-width: 100%; }
