@@ -1,6 +1,11 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('narrow-viewport',[
- {name:'desktop-header-tracking',file:'app.css',from:':root[data-theme] header nav a { letter-spacing: 0; }',to:'',failure:'page must fit the usable width with a classic scrollbar'},
+ {name:'desktop-header-tracking',changes:[
+  {file:'app.css',from:':root[data-theme] header nav a { letter-spacing: 0; }',to:''},
+  {file:'app.css',from:':root:is([data-theme="mono"], [data-theme="color"]) header nav a { letter-spacing: clamp(0px, calc(1vw - 13px), .2em); }',to:''},
+ ],failure:'page must fit the usable width with a classic scrollbar'},
+ {name:'full-header-spare',file:'app.css',from:'padding: 0 10px; border: 0; border-radius: 0; font-size: 13px;',to:'padding: 0 14px; border: 0; border-radius: 0; font-size: 13px;',failure:'full desktop header must keep at least 24px spare'},
+ {name:'full-header-tracking-jump',file:'app.css',from:':root:is([data-theme="mono"], [data-theme="color"]) header nav a { letter-spacing: clamp(0px, calc(1vw - 13px), .2em); }',to:'',failure:'desktop nav tracking must stay continuous at 1300px'},
  {name:'status-facts-padding',file:'status.css',from:'white-space: normal; padding-block: 7px;',to:'white-space: normal;',failure:'Status facts must keep vertical padding when wrapped'},
  {"name":"header-midword-wrap","file":"app.css","from":"header nav a, :root[data-theme] header nav a { flex: 1 1 auto; min-height: 40px; height: auto; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: normal; }","to":"header nav a, :root[data-theme] header nav a { flex: 1 1 0; min-height: 40px; height: auto; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; }","failure":"narrow header labels must be readable whole"},
  {"name":"header-nav-basis","file":"app.css","from":"header nav a, :root[data-theme] header nav a { flex: 1 1 auto; min-height: 40px; height: auto; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: normal; }","to":"header nav a, :root[data-theme] header nav a { flex: 1 1 0; min-height: 40px; height: auto; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: normal; }","failure":"narrow header labels must be readable whole"},

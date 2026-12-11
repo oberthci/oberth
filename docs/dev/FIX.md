@@ -12,9 +12,9 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
    Reset preflight must pin sealed definitions absent from native caches.
 5. For a regression, write the pinning test first: it must fail now and pass on the release tag.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
-6. Pin supplied inputs through durable recovery. Every behavior change needs a deciding test and a removal control: undo it, show failure, restore. Pin page order as well as presence. Persisted encodings need a released-format fixture; replay older seals after sibling advances, pruned before and after writer upgrades.
+6. Pin inputs through durable recovery. Every behavior change needs a deciding test and removal control: undo it, show failure, restore. Pin page order and presence. Persisted encodings need a released-format fixture; replay older seals after sibling advances, pruned before and after writer upgrades.
    Observer fixes pin armed live-to-terminal lifecycles and failures before consumer recreation through real store/service tests.
-   For UI, use production-shaped fixtures and `hack/ui-check.sh`: edges, classic gutters and fonts. Pin release labels per read, scrollers with `page-overflow.mjs`, word breaks with `header-labels.mjs` and same-branch ages with `scoped-run-rows.mjs`.
+   UI production-shaped fixtures with `hack/ui-check.sh`: edges/interiors, classic gutters, fonts. Pin labels per read, header spare/tracking, overflow (`page-overflow.mjs`), word breaks (`header-labels.mjs`) and same-branch ages (`scoped-run-rows.mjs`).
 7. Changed a message? Find and update tests asserting the old text:
    `git grep -n 'old text' -- '*_test.go'`. Run those whole packages too.
    Validate printed recipes with their real parsers, including option dependencies. In docs, show an error code only inside a quoted message.

@@ -9,7 +9,7 @@ const palettes=['auto','dark','light','mono','color'];
 const edges=[320,359,360,399,400,599,600,759,760,999];
 const releaseWidths=[1000,1001,1039,1040,1066,1067,1099];
 export const narrowWidths=[...new Set([...Array.from({length:17},(_,index)=>320+index*40),...edges,768,...releaseWidths,1100,1180,1199,1200,1210,1215,1219,1220,1221,1225,1240,1260,1279,1280,1281,1299,1300,1301,1440])].sort((a,b)=>a-b);
-const fullWidths=new Set([...edges,...releaseWidths,1220,1300]);
+const fullWidths=new Set([...edges,...releaseWidths,1220,1299,1300,1301]);
 const matrix=palettes.flatMap(palette=>[15,17].map(gutter=>({palette,gutter})));
 const cases=[];
 const add=(page,width,variants)=>{const [,path,selector]=pages.find(([name])=>name===page);for(const variant of variants)cases.push({page,path,selector,width,...variant});};
@@ -35,7 +35,7 @@ export async function classicScrollbar(client,gutter=15) {
 }
 
 export async function narrowViewport(client,{baseline=process.argv.includes('--baseline')}={}) {
- const results=[],started=performance.now();
+ const results=[],tracking=new Map(),started=performance.now();
  try {
   for(const {page,path,selector,width,gutter,palettes:variants} of groups.values()) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
@@ -53,7 +53,11 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      const headerLabels=innerWidth<1000?[...h.querySelectorAll('nav a,button,.brand')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth)):[];
      const headerTextWhole=headerLabels.every(label=>label.whole&&!label.breaks.length);
      const whole=n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=root.clientWidth+.5;};
-     return {phoneOverflow:innerWidth<=360?(${pageOverflow.toString()})(document):[],headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
+     const jump=h.querySelector('.jump'),jumpRoom=jump?Math.max(0,jump.getBoundingClientRect().width-parseFloat(getComputedStyle(jump).minWidth)):0;
+     const lastRight=Math.max(0,...[...h.children].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().right));
+     const headerSpare=root.clientWidth-lastRight-parseFloat(getComputedStyle(h).paddingRight)+jumpRoom;
+     const navTracking=links.map(n=>parseFloat(getComputedStyle(n).letterSpacing)||0);
+     return {phoneOverflow:innerWidth<=360?(${pageOverflow.toString()})(document):[],headerSpare,navTracking,headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
     })()`);
     if(!baseline){
      if(width<=360)check(!geometry.phoneOverflow.length,'every page must fit at phone widths without horizontal scrolling outside log terminals '+JSON.stringify({page,width,gutter,palette,overflow:geometry.phoneOverflow}));
@@ -67,11 +71,17 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      check(!['hidden','clip'].includes(geometry.overflowX)&&!['hidden','clip'].includes(geometry.bodyOverflowX),'page overflow must be solved without clipping');
      if(width>=1220&&width<1300)check(geometry.headerGap==='8px'&&geometry.headerPadding==='12px','release header must keep compact spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
      if(width>=1300)check(geometry.headerGap==='18px'&&geometry.headerPadding==='18px','full desktop header spacing must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
+     if(width>=1300)check(geometry.headerSpare>=24,'full desktop header must keep at least 24px spare '+JSON.stringify({page,width,gutter,palette,geometry}));
+     if(page==='repos'&&[1300,1301].includes(width)){
+      const previous=tracking.get([page,gutter,palette].join('/'));
+      check(previous?.width===width-1&&geometry.navTracking.every((value,index)=>Math.abs(value-previous.values[index])<=.02),'desktop nav tracking must stay continuous at 1300px '+JSON.stringify({page,width,gutter,palette,previous,geometry}));
+     }
      if(width===320)check(geometry.headerGap==='1px'&&geometry.headerPadding==='4px','320px must keep compact header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
      if(width===360)check(geometry.headerGap==='3px'&&geometry.headerPadding==='8px','360px must use the wider header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
      const typographic=['mono','color'].includes(palette);
      check(geometry.topPadding===(typographic?40:width<760?12:16)&&(!typographic||geometry.bottomPadding===72),'intentional theme room must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
     }
+    tracking.set([page,gutter,palette].join('/'),{width,values:geometry.navTracking});
     const facts=page==='status'?await statusFacts(client,{width,gutter,palette},{baseline}):undefined;
     results.push({page,width,gutter,palette,...geometry,...(facts?{facts}:{})});
     if((width===1220&&gutter===17&&palette==='auto')||(page==='status'&&[320,600].includes(width)&&gutter===17&&palette==='color')||(page==='repos'&&width===999&&gutter===17&&palette==='color')){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/R10-classic-${page}-${width}-${gutter}-${palette}.png`,Buffer.from(shot.data,'base64'));}

@@ -404,7 +404,8 @@ a.repo-group .chevron { visibility: hidden; }
 /* Shared header controls fit one desktop row and two phone rows. */
 header { gap: 18px; }
 header nav { flex: none; align-self: stretch; gap: 2px; }
-header nav a { height: auto; min-width: 0; padding: 0 14px; border: 0; border-radius: 0; font-size: 13px; }
+header nav a { height: auto; min-width: 0; padding: 0 10px; border: 0; border-radius: 0; font-size: 13px; }
+:root:is([data-theme="mono"], [data-theme="color"]) header nav a { letter-spacing: clamp(0px, calc(1vw - 13px), .2em); }
 header nav a:hover { background: var(--panel2); }
 :root header nav a[aria-current="page"] { color: var(--fg); border: 0; font-weight: 700; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 -3px var(--accent); }
 .jump { position: relative; flex: 0 1 360px; min-width: 100px; margin-left: auto; }

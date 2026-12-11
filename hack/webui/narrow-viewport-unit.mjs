@@ -12,7 +12,7 @@ async function measurements() {
  const version={textContent:'1'},measurements=[];
  const rect=()=>({left:0,right:width-gutter,width:width-gutter});
  const nav={querySelectorAll:()=>[]};
- const header={querySelector:()=>nav,querySelectorAll:()=>[],getBoundingClientRect:rect};
+ const header={children:[],querySelector:selector=>selector==='nav'?nav:null,querySelectorAll:()=>[],getBoundingClientRect:rect};
  const root={get clientWidth(){return width-gutter;},get scrollWidth(){return width-gutter;}};
  const document={documentElement:root,body:{getBoundingClientRect:rect},querySelector:selector=>selector==='#server .ver'?version:header,querySelectorAll:()=>[]};
  const box={document,screen:{reading:null},getComputedStyle:()=>({}),get innerWidth(){return width;},requestAnimationFrame:fn=>fn()};
@@ -58,4 +58,12 @@ test('each header measurement restores the release label after a status poll',as
  const rows=await measurements();
  assert.ok(rows.length);
  assert.ok(rows.every(row=>row.version==='v0.30.100-rc.12'),'a poll must not shorten the measured release label');
+});
+
+test('full header edge covers adjacent widths in every theme and gutter',async()=>{
+ const rows=await measurements();
+ for(const width of [1299,1300,1301])for(const gutter of [15,17]){
+  const measured=rows.filter(row=>row.page==='/repos?view=all'&&row.width===width&&row.gutter===gutter);
+  assert.deepEqual(measured.map(row=>row.palette).sort(),['auto','color','dark','light','mono'],`full header matrix at ${width}/${gutter}`);
+ }
 });

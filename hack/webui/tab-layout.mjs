@@ -33,7 +33,7 @@ export async function tabLayout(client,{baseline=false}={}) {
     })()`);
  try {
   // Header spacing belongs to the shared header, including the two typographic themes.
-  for(const width of [320,400,768,1100,1440]) {
+  for(const width of [320,400,768,1100,1299,1300,1301,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=all','.lens-tabs');await client.evaluate('screen.reading');await classicScrollbar(client);
    for(const palette of ['auto','dark','light','mono','color']) {
@@ -42,7 +42,7 @@ export async function tabLayout(client,{baseline=false}={}) {
      const node=document.querySelector('header nav'),links=[...node.querySelectorAll('a')],boxes=links.map(n=>n.getBoundingClientRect()),text=links.map(n=>{const r=document.createRange();r.selectNodeContents(n);return r.getBoundingClientRect();});
      return {gutter:innerWidth-document.documentElement.clientWidth,gap:parseFloat(getComputedStyle(node).columnGap),padding:links.map(n=>[parseFloat(getComputedStyle(n).paddingLeft),parseFloat(getComputedStyle(n).paddingRight)]),gaps:boxes.slice(1).map((r,i)=>r.left-boxes[i].right),textGaps:text.slice(1).map((r,i)=>r.left-text[i].right),whole:boxes.every(r=>r.left>=0&&r.right<=document.documentElement.clientWidth)};
     })()`);
-    const padding=width<1000?5:width<1200?8:14;
+    const padding=width<1000?5:width<1300?8:10;
     if(!baseline)check(nav.gutter===15&&nav.whole&&nav.gap===2&&nav.padding.every(p=>p.every(n=>n===padding))&&nav.gaps.every(n=>Math.abs(n-2)<=.5)&&nav.textGaps.every(n=>n>=2*padding+1),'header nav must keep shared spacing in every theme '+JSON.stringify({width,palette,nav}));
     results.push({headerNav:true,width,palette,...nav});await shot(`R6-nav-${width}-${palette}`);
    }
