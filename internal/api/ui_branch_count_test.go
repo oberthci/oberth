@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestRepositoryBranchCountCell(t *testing.T) {
+func TestRepositoryAttentionReasonCell(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
@@ -23,13 +23,12 @@ function h(tag,attrs={},...children){return {tag,attrs,setAttribute(key,value){t
 const box={h,params:()=>'',refName:x=>x,time:x=>x,state:()=>h('span'),notEvidence:()=>false};vm.createContext(box);vm.runInContext(%s,box);
 // Linked/resting, agent work, parallel/unfinished work, finished SDLC, fault, unreadable.
 for(const count of [1,3,32,1,0,null]){
- const row=box.repoRow({repo:'origin/team/widget',branch_count:count}),cell=row.children[5];
- if(row.children.length!==6||cell.textContent!==(count===null?'unknown':String(count)))throw Error('branch count cell lost its count or layout');
- if(count===0){
-  if(cell.attrs.class!=='running'||cell.attrs.title!=='fault: no branches synced'||cell.attrs.title.length>40)throw Error('zero branch count lacks warning or short reason');
- }else if(cell.attrs.class||cell.attrs.title)throw Error('nonzero or unknown branch count has fault warning');
+ const repo={repo:'origin/team/widget',branch_count:count,latest_run:{status:'passed',ref:'refs/heads/main',created_at:new Date().toISOString()}};
+ const reason=box.repoAttention(repo,Date.now()),row=box.repoRow(repo,reason),cell=row.children[5];
+ if(row.children.length!==6||cell.textContent!==(count===0?'no branches synced':''))throw Error('repository reason cell lost its reason or layout');
+ if(cell.attrs.class!=='repo-why running'||cell.attrs.title!==reason||reason.length>40)throw Error('repository reason lacks its whole short title');
 }`, encoded)
 	if out, err := exec.CommandContext(t.Context(), node, "-e", program).CombinedOutput(); err != nil {
-		t.Fatalf("branch count cell: %v %s", err, out)
+		t.Fatalf("attention reason cell: %v %s", err, out)
 	}
 }

@@ -293,7 +293,7 @@ function chooseStep(view, step, path, pane, scroll) {
   const chosen = selectors[Number(selection.value)];
   loadLog(view, path, chosen ? {node_id: chosen.node_id, container: chosen.container} : args, {controls, status, output, gutter}, true);
  }}, h("option", {value: "-1"}, "All attempts"), selectors.map((item, index) => h("option", {value: index}, item.node_id + " · " + item.container)));
- controls.append(h("label", {}, "Container", selection));
+ controls.append(h("label", {}, "Attempt", selection));
  get(path + "/containers", view.logs.signal).then(page => {
   if (view.selected !== step.plan_path || view.controller.signal.aborted) return;
   for (const item of page.containers) {
@@ -402,7 +402,7 @@ function readStatus() {
  const timeout = setTimeout(() => { controller.expired = true; reached(false); }, 1000);
  const observe = ok => { if (ok || !controller.expired) reached(ok); };
  exchange("/api/status", {signal: controller.signal, observe}).then(response => response.json()).then(status => {
-  if (connection.reading === controller) { connection.ready = status.ready; server.querySelector(".ver").textContent = status.version; paintServer(); }
+  if (connection.reading === controller) { updateStatusGlossary(status); connection.ready = status.ready; server.querySelector(".ver").textContent = status.version; paintServer(); }
  }).catch(() => {}).finally(() => { clearTimeout(timeout); if (connection.reading === controller) connection.reading = null; });
 }
 // A bounded, single status read detects a silent server even during an idle event wait.

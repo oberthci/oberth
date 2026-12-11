@@ -14,7 +14,7 @@ const statusGlossary = {
  backlog: "No one is working on this. Someone needs to take it on.",
  blocked: "Work needs help. Resolve the reason shown to continue.",
  merged: "On main. It will ship in the next release.",
- idle: "The last worker left over 2h ago. Someone needs to take over.",
+ idle: "The last worker left. Someone needs to take over.",
  closed: "Finished issues. Reopen an issue if more work is needed.",
  held: "Paused for a fix. An agent can repair it and resume the run.",
  "held for a fix": "Paused for a fix. An agent can repair it and resume the run.",
@@ -34,6 +34,16 @@ const statusGlossary = {
  skipped: "This step did not run. Check its conditions if it was needed.",
  unknown: "No confirmed result yet. Check the run and its logs."
 };
+function updateStatusGlossary(status) {
+ const seconds = Number(status.settings?.find(setting => setting.name === "active issue stale seconds")?.value);
+ if (!Number.isFinite(seconds) || seconds <= 0) return;
+ const age = seconds % 3600 === 0 ? seconds / 3600 + "h" : seconds % 60 === 0 ? seconds / 60 + "m" : seconds + "s";
+ statusGlossary.idle = "The last worker left over " + age + " ago. Someone needs to take over.";
+ document.querySelectorAll(".state.work.idle").forEach(pill => { pill.title = statusGlossary.idle; });
+ statusTips.get("idle")?.replaceChildren(statusGlossary.idle);
+ const legend = statusTips.get("Issue views glossary");
+ if (legend) [...legend.querySelectorAll(".legend-entry")].find(entry => entry.firstElementChild.textContent === "Idle")?.lastElementChild.replaceChildren(statusGlossary.idle);
+}
 const statusTips = new Map();
 let statusInfoID = 0, activeStatusTip;
 function statusInfo(word, meaning = Object.hasOwn(statusGlossary, word) ? statusGlossary[word] : null) {

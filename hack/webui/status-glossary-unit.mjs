@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-const root=new URL('../../',import.meta.url),box={};vm.createContext(box);
+const root=new URL('../../',import.meta.url),box={document:{querySelectorAll:()=>[]}};vm.createContext(box);
 const source=await readFile(new URL('internal/api/ui/status-glossary.js',root),'utf8');
 vm.runInContext(source+';globalThis.glossary=statusGlossary;globalThis.plain=plainStatuses;',box);
 test('every renderable server status has a shared explanation or explicit plain entry',async()=>{
@@ -38,4 +38,19 @@ test('qualified passes explain the run cause instead of reader permissions',asyn
  assert.match(box.glossary['withheld detail'],/Your access.*private details/);
  assert.equal(pill.state('passed','').attrs.class,'state passed');
  assert.equal(pill.state('failed','credential withheld: not default branch').attrs.class,'state failed');
+});
+
+test('Idle glossary follows the active issue stale setting',()=>{
+ for(const [seconds,words] of [[1800,'30m'],[10800,'3h'],[90,'90s']]) {
+  box.updateStatusGlossary({settings:[{name:'active issue stale seconds',value:String(seconds)}]});
+  assert.equal(box.glossary.idle,'The last worker left over '+words+' ago. Someone needs to take over.');
+ }
+});
+
+test('unused workspace fields and branch cell are removed; logs select an Attempt',async()=>{
+ for(const path of ['internal/api/ui/issue-data.js','internal/api/ui/issues.js'])assert.doesNotMatch(await readFile(new URL(path,root),'utf8'),/\ballCounts\b|\bfinished\b/);
+ assert.doesNotMatch(await readFile(new URL('internal/api/ui/lists.js',root),'utf8'),/cells\[4\]/);
+ const app=await readFile(new URL('internal/api/ui/app.js',root),'utf8');
+ assert.match(app,/"Attempt", selection/);
+ assert.match(app,/updateStatusGlossary\(status\)/);
 });

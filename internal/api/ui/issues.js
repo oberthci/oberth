@@ -83,7 +83,7 @@ function issuesScreen(view, id) {
   history.replaceState(null, "", "/issues?" + query);
   let page = ["all", "closed"].includes(choice.view) ? initial : pendingPage;
   if (!requested && choice.view === "closed") page = await readIssueView(choice, "closed", signal);
-  page = {...page, milestones: initial.milestones, counts: initial.counts, allCounts: initial.allCounts, unassigned: initial.unassigned, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
+  page = {...page, milestones: initial.milestones, counts: initial.counts, unassigned: initial.unassigned, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
   if (signal.aborted) return;
   const now = Date.now();
   view.jumpData = {page, choice};

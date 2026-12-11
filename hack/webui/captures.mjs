@@ -46,7 +46,7 @@ const results=[];
     }
     if(page==='run'){
      metrics.runPieces=await evaluate(`(async()=>{for(let i=0;i<100&&!document.querySelector('.terminal .gutter')?.textContent;i++)await new Promise(resolve=>setTimeout(resolve,20));const gutter=document.querySelector('.terminal .gutter'),pre=document.querySelector('.terminal > pre');return {head:document.querySelector('[aria-label="Step views"] .ltab.all').textContent,failed:document.querySelector('.run-head .failed-step')?.textContent,container:document.querySelector('.log .toolbar label')?.firstChild.textContent,select:Boolean(document.querySelector('.log .toolbar label select')),gutter:gutter.textContent,gutterLine:getComputedStyle(gutter).lineHeight,preLine:getComputedStyle(pre).lineHeight,gutterTop:gutter.getBoundingClientRect().top,preTop:pre.getBoundingClientRect().top,selectable:getComputedStyle(gutter).userSelect};})()`);
-     check(metrics.runPieces.head==='All steps4'&&metrics.runPieces.failed==='test'&&metrics.runPieces.container==='Container'&&metrics.runPieces.select,'run page pieces missing '+JSON.stringify(metrics.runPieces));
+     check(metrics.runPieces.head==='All steps4'&&metrics.runPieces.failed==='test'&&metrics.runPieces.container==='Attempt'&&metrics.runPieces.select,'run page pieces missing '+JSON.stringify(metrics.runPieces));
      check(metrics.runPieces.gutter==='1\n2\n3\n4\n'&&metrics.runPieces.gutterLine===metrics.runPieces.preLine&&Math.abs(metrics.runPieces.gutterTop-metrics.runPieces.preTop)<0.5&&metrics.runPieces.selectable==='none','line numbers misaligned or selectable '+JSON.stringify(metrics.runPieces));
     }
     // The issue workspace: seven counted chips, search, a pager above and below, and the run list's rows: one

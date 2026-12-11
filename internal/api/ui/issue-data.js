@@ -22,8 +22,8 @@ function workspaceIssue(issue) {
 function workspacePage(page) {
  const workspace = page.workspace || {};
  return {...page, issues: (page.issues || []).map(workspaceIssue), counts: page.counts || {},
-  milestones: workspace.milestones || [], allCounts: workspace.counts || page.counts || {}, unassigned: workspace.unassigned,
-  finished: page.finished ? {count: page.finished.count, oldest: page.finished.oldest_at} : null, presence: workspaceAgents(page.agents)};
+  milestones: workspace.milestones || [], unassigned: workspace.unassigned,
+  presence: workspaceAgents(page.agents)};
 }
 function workspaceAgents(agents) {
  if (!agents) return null;
