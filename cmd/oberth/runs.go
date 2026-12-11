@@ -56,10 +56,7 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	if detail {
 		run = runTimingDetailView(run)
 	}
-	if err := writeWrapped(out, "Run "+publicText(run["id"])+"  "+publicText(run["status"])); err != nil {
-		return err
-	}
-	if err := renderNext(out, publicText(run["next"])); err != nil {
+	if err := renderRunHeading(out, run); err != nil {
 		return err
 	}
 	if err := renderRunFindings(out, run); err != nil {
@@ -90,6 +87,13 @@ func renderRun(out io.Writer, run map[string]any, detail bool) error {
 	}
 
 	return writeWrapped(out, "Logs: oberth log "+publicText(run["id"]))
+}
+
+func renderRunHeading(out io.Writer, run map[string]any) error {
+	if err := writeWrapped(out, "Run "+publicText(run["id"])+"  "+publicText(run["status"])); err != nil {
+		return err
+	}
+	return renderNext(out, publicText(run["next"]))
 }
 
 func renderNext(out io.Writer, next string) error {
