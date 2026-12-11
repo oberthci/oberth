@@ -8,11 +8,12 @@ export async function ruleFixtures(client) {
   *{box-sizing:border-box}body{margin:8px;font:13px monospace}.row{display:flex;align-items:center;gap:8px;height:37px;white-space:nowrap}
   .runs{width:200px;overflow:auto}.jump-list{width:180px}.page-fact span{display:inline-block}
  </style><main><div class="runs"><div class="row"><span>api</span><span class="state">passed</span></div></div>
- <div class="row page-fact"><span>Version</span><span>1</span></div><div class="jump-list">Open issue</div></main>`});
+ <div class="row page-fact"><span>Version</span><span>1</span></div><div class="jump-list">Open issue</div><p class="summary-text">Step failed: exit 2</p><p class="blocked-reason">Needs help</p><p class="holder-name">Agent</p><div id="notice">Request refused. Ask an administrator.</div></main>`});
  const read=async()=>ruleFailures(await client.evaluate('('+ruleGeometry.toString()+')()'));
  check(!(await read()).length,'valid rule fixture must pass');
  for(const [rule,change,restore] of [
   ['G3',`document.querySelector('.state').textContent='invented status'`,`document.querySelector('.state').textContent='passed'`],
+  ...['.summary-text','.blocked-reason','.holder-name','#notice'].map(selector=>['G4',`document.querySelector('${selector}').style.cssText='width:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'`,`document.querySelector('${selector}').removeAttribute('style')`]),
   ['G1',`document.querySelector('.row').style.cssText='height:auto;display:block;white-space:normal';document.querySelector('.row span').innerHTML='api<br>extra'`,`document.querySelector('.row').removeAttribute('style');document.querySelector('.row span').textContent='api'`],
   ['G2',`document.querySelector('.runs .row').style.width='600px'`,`document.querySelector('.runs .row').style.width=''`],
   ['G2',`document.querySelector('.jump-list').style.width='2000px'`,`document.querySelector('.jump-list').style.width=''`],

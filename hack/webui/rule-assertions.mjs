@@ -7,5 +7,6 @@ export function ruleFailures(facts) {
  for(const row of facts.rows)if(!row.oneLine||!row.beside)failures.push({rule:'G1',...row});
  for(const region of facts.regions)if(region.scroll>region.client+1||region.left<-.5||region.right>facts.regions[0].client+.5)failures.push({rule:'G2',...region});
  for(const word of facts.words)if(!(word.step?stepWords:runWords).includes(word.text))failures.push({rule:'G3',...word});
+ for(const message of facts.messages)if(message.ellipsis||!message.whole)failures.push({rule:'G4',...message});
  return failures;
 }

@@ -30,5 +30,16 @@ export function ruleGeometry() {
  const words=[...document.querySelectorAll('.runs .state,.repos .state,.run-head .state,.steps .state,.log .state,.log .status-word,.runs .at-word,.runs .pill,.runs .badge,.run-head .pill,.run-head .badge')].filter(visible).map(node=>({
   selector:node.className,text:node.textContent.trim(),step:!!node.closest('.steps,.log')
  }));
- return {rows,regions,words};
+ const messages=[...document.querySelectorAll('.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice')].filter(node=>visible(node)&&node.textContent.trim()).map(node=>{
+  const box=node.getBoundingClientRect();let left=Math.max(0,box.left),right=Math.min(root.clientWidth,box.right),top=box.top,bottom=box.bottom,ellipsis=false;
+  for(let parent=node;parent;parent=parent.parentElement){
+   const style=getComputedStyle(parent),edge=parent.getBoundingClientRect();
+   ellipsis ||= style.textOverflow==='ellipsis';
+   if(['hidden','clip','auto','scroll'].includes(style.overflowX)&&edge.width){left=Math.max(left,edge.left);right=Math.min(right,edge.right);}
+   if(['hidden','clip','auto','scroll'].includes(style.overflowY)&&edge.height){top=Math.max(top,edge.top);bottom=Math.min(bottom,edge.bottom);}
+  }
+  return {selector:node.id||node.className,text:node.textContent.trim(),ellipsis,
+   whole:rects(node).every(r=>r.left>=left-.5&&r.right<=right+.5&&r.top>=top-.5&&r.bottom<=bottom+.5)};
+ });
+ return {rows,regions,words,messages};
 }
