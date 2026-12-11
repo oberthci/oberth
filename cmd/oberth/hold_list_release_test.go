@@ -79,8 +79,7 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 	if !released.Actionable || !live.Actionable {
 		t.Fatal(initial)
 	}
-	// Freeze assistance on the released step through an explicit act; listing is passive.
-	heldStatusTool(t, server, "run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: released.Step, Argv: []string{"true"}})
+	inspectReleasedSibling(t, f, released)
 	cursor := releasedSiblingEventCursor(t, server, f.run.ID)
 	release := []string{"run", "hold", "release", "--id", f.run.ID, "--step", released.Step, "--category", "other"}
 	if _, diagnostic, code := runAgreementCLI(t, f, release); code != 0 {
@@ -101,6 +100,19 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 		if (code == 0) != (h.PodUID == live.PodUID) {
 			t.Error("exec disagrees with list", h, code, diagnostic)
 		}
+	}
+}
+
+// Establish frozen assistance evidence independently of passive listing.
+func inspectReleasedSibling(t *testing.T, f *heldStatusFixture, released model.LiveHold) {
+	t.Helper()
+	_, diagnostic, code := runAgreementCLI(t, f, []string{"run", "hold", "exec", "--id", f.run.ID, "--step", released.Step, "--argv", `["true"]`})
+	if code != 0 {
+		t.Fatal("could not inspect released sibling", code, diagnostic)
+	}
+	history, err := f.owner.c.store.AssistHistory(t.Context(), f.run.ID, 0, 50)
+	if err != nil || len(history.Cycles) != 1 || history.Count != 1 || history.Cycles[0].Step != released.Step || history.Cycles[0].Actor != f.caller().Actor.Identity {
+		t.Fatal("missing attributed released-sibling setup", history, err)
 	}
 }
 
