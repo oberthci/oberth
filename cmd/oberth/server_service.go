@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/app"
 	"github.com/oberthci/oberth/internal/clientcert"
 	"github.com/oberthci/oberth/internal/clientcert/issuer"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -36,7 +37,7 @@ func (o *serverOwners) servicePart(ctx context.Context) (Part, error) {
 	people := service.People{SourcePolicy: o.settings.SourcePolicy, IssueWindows: o.settings.issueWindows(), StateMetadata: db, SecretWriter: o.c.storeWriter, ReleaseRoutes: o.settings.Routes, Issues: db, Enrollment: serverPeopleStore{db, o}, Grants: db, Publication: authorityPublication{o}, Cluster: clusterPolicy{o}, Administration: serverAdministration{o}, Admin: serverPeopleStore{db, o}, Issuer: authority, Backup: o.c.backup, BackupOptions: stateport.Options{Protocol: o.c.config.Protocol, Schema: store.Schema, MaxBytes: o.c.config.Backup.MaxDatabaseBytes}, CAPin: clientcert.Pin(parsed), PublicURL: o.c.config.Public.URL, SSHURL: advertisedSSH(o.c.config), Random: rand.Reader, Schedules: serverSchedules{o}}
 	people.BackupAccount = backupAccountName(o.c.config.Namespace)
 	people.PendingGrants = o.pendingGrants
-	o.service, err = service.New(ctx, service.Config{People: people, Publications: db, Promotions: db, MovingGit: o.cache, HoldStore: db, Holds: heldRuns{o.native}, Runs: db, Timing: db, Authority: currentAuthority{o}, Catalog: db, Events: db, Git: o, Source: serviceSource{o.wiring, o.settings.DefaultBranch}, Exec: o, Starter: o.wiring, Logs: serverLogs{o}, ResourceAllocatable: o.native.ResourceAllocatable, Now: o.c.clock.Now, NewID: rand.Text, AfterFunc: func(d time.Duration, f func()) service.Timer { return time.AfterFunc(d, f) }, OnError: o.notice})
+	o.service, err = service.New(ctx, service.Config{People: people, Publications: db, Promotions: db, MovingGit: o.cache, HoldStore: db, Holds: heldRuns{o.native}, Runs: db, Timing: db, Authority: currentAuthority{o}, Catalog: db, Events: db, Git: serviceGit{o}, Source: serviceSource{o.wiring, o.settings.DefaultBranch}, Exec: o, Starter: o.wiring, Logs: serverLogs{o}, ResourceAllocatable: o.native.ResourceAllocatable, Now: o.c.clock.Now, NewID: rand.Text, AfterFunc: func(d time.Duration, f func()) service.Timer { return time.AfterFunc(d, f) }, OnError: o.notice})
 	if err != nil {
 		return Part{}, err
 	}
@@ -73,4 +74,12 @@ type serviceSource struct {
 
 func (s serviceSource) DefaultBranch(ctx context.Context, _ string) (string, error) {
 	return s.defaultBranch, ctx.Err()
+}
+
+// Repository lists inspect existing mirrors without starting a forge clone.
+// Explicit actions retain the owner's fresh ResolveRef and ReleaseTag paths.
+type serviceGit struct{ *serverOwners }
+
+func (g serviceGit) ListRefs(ctx context.Context, repo string) ([]gitport.Ref, error) {
+	return g.cache.ListRefs(ctx, repo)
 }

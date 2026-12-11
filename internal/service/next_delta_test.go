@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -40,7 +41,7 @@ func TestNextRejectedAdmissionRecovery(t *testing.T) {
 	}
 }
 
-func TestNextListSharesPromotionSnapshot(t *testing.T) {
+func TestNextListSkipsPromotionSnapshot(t *testing.T) {
 	f := setup(t)
 	r := f.seed(stepmodel.RunPassed)
 	nextSnapshot(&r)
@@ -59,7 +60,7 @@ func TestNextListSharesPromotionSnapshot(t *testing.T) {
 		t.Fatal(page, err)
 	}
 	t.Logf("rows=%d; repositories=1; fresh default/policy reads=%d", len(page.Runs), reads)
-	if reads != 1 {
+	if reads != 0 {
 		t.Fatal("one run list repeats a fresh upstream policy read for each run in the same repository")
 	}
 }
@@ -116,15 +117,17 @@ func TestNextPolicySnapshotFailuresAndRequestLifetime(t *testing.T) {
 				reads++
 				return nextPolicyReply(mode)
 			}
-			call, err := f.s.PrepareRunList(t.Context(), caller(), viewQuery{Repo: repository, Limit: 100})
+			call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
 			if err != nil {
 				t.Fatal(err)
 			}
-			requirePolicyPage(t, call, false)
+			requirePolicyRun(t, call, false)
 			mode = "allow"
-			requirePolicyPage(t, call, true)
+			requirePolicyRun(t, call, false)
+			f.offset.Add(int64(6 * time.Second))
+			requirePolicyRun(t, call, true)
 			if reads != 2 {
-				t.Fatalf("two requests, three rows each: source reads=%d want 2", reads)
+				t.Fatalf("three requests across TTL: source reads=%d want 2", reads)
 			}
 		})
 	}
@@ -184,7 +187,8 @@ func TestNextPolicySnapshotKeepsRepositoryAndCommitScope(t *testing.T) {
 		if row.Repo == repository && *row.CommitSHA != current {
 			want = "oberth promote " + *row.CommitSHA
 		}
-		requireNextAdvice(t, row.RunSummary, want)
+		requireNextAdvice(t, row.RunSummary, "oberth log "+row.ID)
+		requireNextAdvice(t, getNextRun(t, f, row.ID).RunSummary, want)
 	}
 	if len(reads) != 2 || reads[repository] != 1 || reads[other] != 1 {
 		t.Fatal("snapshot not shared per repository", reads)
@@ -208,11 +212,11 @@ func TestNextPolicySnapshotDoesNotAuthorizePromotion(t *testing.T) {
 		}
 		return gitport.Ref{Name: "refs/heads/main", ObjectSHA: strings.Repeat("b", 40), CommitSHA: strings.Repeat("b", 40)}, gitport.File{Bytes: []byte(content)}, nil
 	}
-	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository})
-	if err != nil || len(page.Runs) != 1 {
-		t.Fatal(page, err)
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+	if err != nil {
+		t.Fatal(err)
 	}
-	requireNextAdvice(t, page.Runs[0].RunSummary, "oberth promote "+head)
+	requireNextAdvice(t, got.RunSummary, "oberth promote "+head)
 	allow = false
 	_, err = f.s.PreparePromote(context.WithoutCancel(captured), workerCaller(), apicontract.PromoteArgs{Repo: repository, SHA: head})
 	requireCode(t, err, publicerr.Forbidden)
@@ -235,22 +239,20 @@ func nextPolicyReply(mode string) (gitport.Ref, gitport.File, error) {
 	return gitport.Ref{Name: "refs/heads/main", ObjectSHA: strings.Repeat("b", 40), CommitSHA: strings.Repeat("b", 40)}, gitport.File{Bytes: []byte(content)}, nil
 }
 
-func requirePolicyPage(t *testing.T, call apicontract.Call[apicontract.RunPage], allow bool) {
+func requirePolicyRun(t *testing.T, call apicontract.Call[apicontract.RunRecord], allow bool) {
 	t.Helper()
-	page, err := call(t.Context())
-	if err != nil || len(page.Runs) != 3 {
-		t.Fatal(page, err)
+	row, err := call(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, row := range page.Runs {
-		want := "oberth log " + row.ID
-		if allow {
-			want = "oberth promote " + head
-		}
-		requireNextAdvice(t, row.RunSummary, want)
+	want := "oberth log " + row.ID
+	if allow {
+		want = "oberth promote " + head
 	}
+	requireNextAdvice(t, row.RunSummary, want)
 }
 
-func TestNextMixedRowsShareDefaultAndPolicySnapshot(t *testing.T) {
+func TestNextMixedListsSkipDefaultAndPolicyAdvice(t *testing.T) {
 	f := setup(t)
 	seedNextPolicyRows(f, repository, 0)
 	r, err := f.store.native.Run(t.Context(), runID)
@@ -274,15 +276,11 @@ func TestNextMixedRowsShareDefaultAndPolicySnapshot(t *testing.T) {
 	if err != nil || len(page.Runs) != 6 {
 		t.Fatal(page, err)
 	}
-	if files != 1 || branches != 2 {
-		t.Fatalf("one repository snapshot: policy=%d default=%d want policy=1 and default=2 (one protected-ref lookup plus the policy fixture lookup)", files, branches)
+	if files != 0 || branches != 0 {
+		t.Fatalf("list advice read source: policy=%d default=%d want zero", files, branches)
 	}
 	for _, row := range page.Runs {
-		if row.Status == stepmodel.RunPassed {
-			requireNextAdvice(t, row.RunSummary, "oberth promote "+head)
-		} else if !strings.HasPrefix(row.Next, "git push oberth HEAD # run_resume "+row.ID) {
-			t.Fatal(row.Next)
-		}
+		requireNextAdvice(t, row.RunSummary, "oberth log "+row.ID)
 	}
 }
 

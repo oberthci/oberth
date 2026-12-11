@@ -95,7 +95,8 @@ func readNextViewsAs(t *testing.T, f *fixture, r stateport.Run, a actor.Actor) [
 	if err != nil {
 		t.Fatal(err)
 	}
-	values := []stepmodel.RunSummary{got.RunSummary, page.Runs[0].RunSummary, status}
+	requireNextListAdvice(t, r, page.Runs[0].RunSummary, got.RunSummary)
+	values := []stepmodel.RunSummary{got.RunSummary, status}
 	if r.Status != stepmodel.RunRunning && r.Status != stepmodel.RunQueued {
 		call, err := f.s.Service.PrepareWait(t.Context(), apicontract.Caller{Actor: a}, apicontract.WaitArgs{ID: r.ID})
 		out, err := execute(t.Context(), call, err)
@@ -251,4 +252,24 @@ func TestRunNextResumeUsesFlagIndependentManualRoute(t *testing.T) {
 	if err != nil || out.Mode != "retry" || spy.calls != 1 {
 		t.Fatal("manual terminal route failed", out, err, spy.calls)
 	}
+}
+
+func requireNextListAdvice(t *testing.T, r stateport.Run, listed, single stepmodel.RunSummary) {
+	t.Helper()
+	wantList := "oberth log " + r.ID
+	if r.Status == stepmodel.RunRunning || r.Status == stepmodel.RunQueued {
+		wantList = single.Next
+	} else if !r.HasAdmission && r.Origin.NativeUID() == "" {
+		wantList = "oberth run get " + r.ID + " --detail"
+	}
+	requireNextAdvice(t, listed, wantList)
+}
+
+func getNextRun(t *testing.T, f *fixture, id string) apicontract.RunRecord {
+	t.Helper()
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
 }

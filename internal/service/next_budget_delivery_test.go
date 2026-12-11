@@ -14,7 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestNextForgeBudgetSharedAcrossRepositories(t *testing.T) {
+func TestNextListsAvoidForgeBudgetAcrossRepositories(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := setup(t)
 		other := "origin/team/other"
@@ -52,10 +52,10 @@ func TestNextForgeBudgetSharedAcrossRepositories(t *testing.T) {
 		if err != nil || len(page.Runs) != 6 || ctx.Err() != nil {
 			t.Fatal(page, err, ctx.Err())
 		}
-		if elapsed := nextBudgetTime().Sub(start); elapsed != gitport.CachedHeadWait {
+		if elapsed := nextBudgetTime().Sub(start); elapsed != 0 {
 			t.Fatalf("budget repeated across rows/repositories: %s", elapsed)
 		}
-		if calls != 2 {
+		if calls != 0 {
 			t.Fatalf("started forge I/O after budget expired: calls=%d", calls)
 		}
 		for i, row := range page.Runs {

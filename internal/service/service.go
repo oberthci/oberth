@@ -43,6 +43,8 @@ type Config struct {
 }
 type Service struct {
 	sourcePolicy   workflowpolicy.SourcePolicy
+	nextPolicies   nextCache[promotionPolicySnapshot]
+	nextRefs       nextCache[nextRefSnapshot]
 	eventReads     readGroup[model.EventPage]
 	runReads       readGroup[stateport.RunState]
 	promotionReads readGroup[promotionSnapshot]

@@ -14,6 +14,7 @@ type nextReadKey struct{}
 type nextRead struct {
 	mu       sync.Mutex
 	deadline time.Time
+	single   bool
 	policies map[string]promotionPolicySnapshot
 	defaults map[string]defaultBranchSnapshot
 	refs     map[nextRefKey]nextRefSnapshot
@@ -21,14 +22,15 @@ type nextRead struct {
 
 // A fresh frame belongs to one authorized read, never to a prepared call,
 // service, or completed request. All advisory I/O shares one short budget.
-func withNextRead(ctx context.Context) context.Context {
+func withNextRead(ctx context.Context, action string) context.Context {
 	now := time.Now() //nolint:forbidigo // Forge I/O deadlines use wall time, independent of the domain clock.
 	budget := gitport.CachedHeadWait
 	// Leave time for the read and its final authority check on short requests.
 	if deadline, ok := ctx.Deadline(); ok {
 		budget = min(budget, deadline.Sub(now)/2)
 	}
-	return context.WithValue(ctx, nextReadKey{}, &nextRead{deadline: now.Add(budget)})
+	single := action == "run_get" || action == "status" || action == "run_wait" || action == "wait"
+	return context.WithValue(ctx, nextReadKey{}, &nextRead{deadline: now.Add(budget), single: single})
 }
 
 func (s *Service) advicePromotionPolicy(ctx context.Context, a actor.Actor, repo, sha string) (gitport.Ref, promotionPolicy, error) {
@@ -49,7 +51,13 @@ func (n *nextRead) policy(ctx context.Context, s *Service, repo string) promotio
 	defer cancel()
 	value := promotionPolicySnapshot{err: read.Err()}
 	if value.err == nil {
-		value = s.promotionSnapshot(read, repo)
+		cached, err := s.nextPolicies.load(read, s, "next-policy:"+repo, func() promotionPolicySnapshot {
+			return s.promotionSnapshot(read, repo)
+		})
+		value = cached
+		if err != nil {
+			value.err = err
+		}
 	}
 	n.policies[repo] = value
 	return value
@@ -103,7 +111,14 @@ func (s *Service) adviceRef(ctx context.Context, repo, ref string) (gitport.Ref,
 	defer cancel()
 	value := nextRefSnapshot{err: read.Err()}
 	if value.err == nil {
-		value.ref, value.err = s.c.Git.ResolveRef(read, repo, ref)
+		cached, err := s.nextRefs.load(read, s, "next-ref:"+repo+"\x00"+ref, func() nextRefSnapshot {
+			r, err := s.c.Git.ResolveRef(read, repo, ref)
+			return nextRefSnapshot{r, err}
+		})
+		value = cached
+		if err != nil {
+			value.err = err
+		}
 	}
 	frame.refs[key] = value
 	return value.ref, value.err

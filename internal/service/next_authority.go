@@ -16,8 +16,15 @@ type nextPermissions struct{ push, resume, rerun, promote, patch bool }
 func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {
 	// Synchronous wait snapshots also compute advice outside authorizedRead.
 	if _, ok := ctx.Value(nextReadKey{}).(*nextRead); !ok {
-		ctx = withNextRead(ctx)
+		ctx = withNextRead(ctx, "run_wait")
 	}
+	if !ctx.Value(nextReadKey{}).(*nextRead).single {
+		return nextPermissions{}
+	}
+	return s.actionAdvice(ctx, a, r)
+}
+
+func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {
 	p := nextPermissions{patch: defaultHoldPolicy(a, r) == nil}
 	if !terminal(r.Status) {
 		return p

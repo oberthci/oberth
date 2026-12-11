@@ -152,7 +152,7 @@ func (s *Service) authorizeObservation(ctx context.Context, a actor.Actor, v sta
 }
 
 func (s *Service) ReadTask(ctx context.Context, c apicontract.Caller, id string, cancel bool) (apicontract.Task, error) {
-	ctx = withNextRead(ctx)
+	ctx = withNextRead(ctx, "run_wait")
 	for range 8 {
 		v, state, err := s.loadObservation(ctx, c, id)
 		if err != nil {

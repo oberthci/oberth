@@ -52,9 +52,9 @@ func TestNextPushOnlyPageAvoidsUpstreamPolicyRead(t *testing.T) {
 		t.Fatal(page, err)
 	}
 	for _, row := range page.Runs {
-		requireNextAdvice(t, row.RunSummary, "git push oberth HEAD -o oberth.run=1 # fix and commit first")
+		requireNextAdvice(t, row.RunSummary, "oberth run get "+row.ID+" --detail")
 	}
-	if branches != 1 || files != 0 {
+	if branches != 0 || files != 0 {
 		t.Fatal("push-only page fetched upstream policy or repeated configuration", branches, files)
 	}
 }

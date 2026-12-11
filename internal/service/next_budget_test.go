@@ -44,19 +44,14 @@ func checkNextForgeRead(t *testing.T, lookup, mode, reader string) {
 	if elapsed > gitport.CachedHeadWait+100*time.Millisecond || ctx.Err() != nil {
 		t.Fatalf("advice consumed read budget: elapsed=%s request=%v", elapsed, ctx.Err())
 	}
-	if reader == "run_list" {
-		want := []string{fmt.Sprintf("%032x", 3), fmt.Sprintf("%032x", 2), runID}
-		if len(rows) != len(want) {
-			t.Fatal("lost page rows", rows)
-		}
-		for i, row := range rows {
-			if row.ID != want[i] {
-				t.Fatal("unexpected page order", rows)
-			}
-		}
+	requireNextPageOrder(t, reader, rows)
+	wantReads := 1
+	if reader == "run_list" || reader == "latest" || reader == "repo_list" {
+		wantReads = 0
+		mode = "offline"
 	}
 	requireNextBudgetAdvice(t, rows, lookup, mode)
-	if *reads != 1 {
+	if *reads != wantReads {
 		t.Fatalf("one repository/ref lookup per read: got %d", *reads)
 	}
 	t.Logf("rows=%d forge_calls=%d elapsed=%s request_alive=%t", len(rows), *reads, elapsed, ctx.Err() == nil)
@@ -190,7 +185,7 @@ func TestNextForgeBudgetReservesShortRequest(t *testing.T) {
 	})
 }
 
-func TestNextRerunCacheKeepsRepositoryRefAndRequestScope(t *testing.T) {
+func TestNextRerunCacheKeepsRepositoryAndRefScope(t *testing.T) {
 	f, other := nextRerunScopeFixture(t)
 	calls := map[string]int{}
 	f.git.Resolve = func(_ context.Context, repo, ref string) (gitport.Ref, error) {
@@ -211,10 +206,10 @@ func TestNextRerunCacheKeepsRepositoryRefAndRequestScope(t *testing.T) {
 			if strings.HasSuffix(row.Ref, "/other") || row.Repo == other {
 				want = "oberth log " + row.ID
 			}
-			requireNextAdvice(t, row.RunSummary, want)
+			requireNextAdvice(t, getNextRun(t, f, row.ID).RunSummary, want)
 		}
 	}
-	if calls[repository+" refs/heads/topic"] != 2 || calls[repository+" refs/heads/other"] != 2 || calls[other+" refs/heads/topic"] != 2 {
+	if calls[repository+" refs/heads/topic"] != 1 || calls[repository+" refs/heads/other"] != 1 || calls[other+" refs/heads/topic"] != 1 {
 		t.Fatal("cache crossed repository, ref or request scope", calls)
 	}
 }
@@ -240,4 +235,19 @@ func nextRerunScopeFixture(t *testing.T) (*fixture, string) {
 	r.ID, r.Repo, r.Ref, r.Origin.ResumedFrom = strings.Repeat("d", 32), other, "refs/heads/topic", resumedID
 	f.store.native.SeedRun(r)
 	return f, other
+}
+
+func requireNextPageOrder(t *testing.T, reader string, rows []stepmodel.RunSummary) {
+	t.Helper()
+	if reader == "run_list" {
+		want := []string{fmt.Sprintf("%032x", 3), fmt.Sprintf("%032x", 2), runID}
+		if len(rows) != len(want) {
+			t.Fatal("lost page rows", rows)
+		}
+		for i, row := range rows {
+			if row.ID != want[i] {
+				t.Fatal("unexpected page order", rows)
+			}
+		}
+	}
 }
