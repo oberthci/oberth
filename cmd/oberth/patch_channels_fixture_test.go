@@ -185,14 +185,19 @@ func configurePatchChannels(t *testing.T, config *argojob.Config, w *wf.Workflow
 		Labels:          map[string]string{"workflows.argoproj.io/workflow": w.Name},
 		Annotations:     map[string]string{"workflows.argoproj.io/node-id": "node", "workflows.argoproj.io/node-name": w.Name},
 		OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: w.Name, UID: w.UID, Controller: &controller}}},
+		Spec:   core.PodSpec{Containers: []core.Container{{Name: "main"}}},
 		Status: core.PodStatus{Phase: core.PodRunning, ContainerStatuses: []core.ContainerStatus{{Name: "main", Ready: true, State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
 	config.Pods = &argofake.Pods{Object: pod, ExecFunc: func(_ context.Context, q argojob.ExecRequest) error {
-		if q.Command[1] == "status" {
+		if q.Command[1] == "status" || q.Command[1] == "pickup" {
 			_, err := fmt.Fprintf(q.Err, "oberth-hold: ")
 			if err != nil {
 				return err
 			}
-			return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": now(), "ttl": 1200, "remaining_ms": 60000})
+			status := map[string]any{"t": "held", "generation": 1, "original_exit": 7, "heldSince": now(), "ttl": 1200, "remaining_ms": 60000}
+			if q.Command[1] == "pickup" {
+				status["operation_id"] = "logs"
+			}
+			return json.NewEncoder(q.Err).Encode(status)
 		}
 		if q.Command[1] != "preview" {
 			return fmt.Errorf("unexpected patch operation: %s", q.Command[1])

@@ -17,8 +17,13 @@ func CheckAssistCycleOpen(c model.AssistCycle) error {
 	return nil
 }
 
+// NeedsAssistPickup reports whether an open cycle still lacks its first actor.
+func NeedsAssistPickup(c model.AssistCycle) bool {
+	return c.Actor == "" && CheckAssistCycleOpen(c) == nil
+}
+
 // AssistCycleChange is a generation-bound internal write, not a native command.
-// Pickup, exec and resume attribute cycles; reserve waits for dispatch.
+// Pickup, exec and resume attribute cycles; reserve alone leaves them unclaimed.
 type AssistCycleChange struct {
 	Operation, NativeUID, Outcome string
 	Generation                    int64

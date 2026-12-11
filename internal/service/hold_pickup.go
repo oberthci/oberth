@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -23,6 +24,9 @@ func (s *Service) agentHoldReader(ctx context.Context, a actor.Actor, r statepor
 	}
 	if err != nil {
 		return false, err
+	}
+	if strings.HasPrefix(request.actor.Fingerprint, "bearer:") {
+		return false, nil
 	}
 	policy, err := s.c.Authority.KeyPolicy(ctx, request.actor)
 	return policy.Agent, err
@@ -79,16 +83,18 @@ func (s *Service) pickupReadHolds(ctx context.Context, a actor.Actor, r statepor
 	return nil
 }
 
-// The native read supplies the generation. Existing cycles need no write gate.
+// The native read supplies the generation. Attributed or closed cycles need no write gate.
 func (s *Service) recordHoldPickups(ctx context.Context, a actor.Actor, r stateport.Run, holds []model.LiveHold) error {
 	for _, h := range holds {
 		if !pickupHoldBinding(r, h) {
 			continue
 		}
 		intent := holdCycleIntent(r, h, "pickup")
-		if _, err := s.c.HoldStore.AssistCycle(ctx, intent); err == nil {
+		cycle, err := s.c.HoldStore.AssistCycle(ctx, intent)
+		if err == nil && !stateport.NeedsAssistPickup(cycle) {
 			continue
-		} else if !isMissing(err) {
+		}
+		if err != nil && !isMissing(err) {
 			return err
 		}
 		if err := s.recordHoldPickup(ctx, a, r, h); err != nil {
@@ -105,9 +111,11 @@ func (s *Service) recordHoldPickup(ctx context.Context, a actor.Actor, r statepo
 	}
 	defer release()
 	intent := holdCycleIntent(r, h, "pickup")
-	if _, err := s.c.HoldStore.AssistCycle(ctx, intent); err == nil {
+	cycle, err := s.c.HoldStore.AssistCycle(ctx, intent)
+	if err == nil && !stateport.NeedsAssistPickup(cycle) {
 		return nil
-	} else if !isMissing(err) {
+	}
+	if err != nil && !isMissing(err) {
 		return err
 	}
 	if err := s.ReconcileHold(ctx, h); err != nil {

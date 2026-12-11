@@ -11,7 +11,7 @@ import (
 func applyAssistCycle(r *stateport.Run, actor string, q stateport.HoldAction, at time.Time) error {
 	c := q.Cycle
 	index := memoryHoldCycle(r, q)
-	if c.Operation == "pickup" && index >= 0 {
+	if c.Operation == "pickup" && index >= 0 && !stateport.NeedsAssistPickup(r.Assistance.Cycles[index]) {
 		return noRunChange{}
 	}
 	if c.Operation == "abandon" && index < 0 {

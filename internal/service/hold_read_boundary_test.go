@@ -15,7 +15,7 @@ import (
 
 func TestHoldReadPickupBoundary(t *testing.T) {
 	for _, kind := range []string{"get", "list", "log", "logs"} {
-		for _, role := range []string{"viewer", "admin viewer", "agent", "default owner", "default other"} {
+		for _, role := range []string{"viewer", "admin viewer", "agent", "SSH-bound bearer", "default owner", "default other"} {
 			t.Run(kind+"/"+role, func(t *testing.T) {
 				checkHoldReadBoundary(t, kind, role)
 			})
@@ -26,7 +26,7 @@ func TestHoldReadPickupBoundary(t *testing.T) {
 func checkHoldReadBoundary(t *testing.T, kind, role string) {
 	t.Helper()
 	f, h := pickupReadFixture(t)
-	configurePickupReader(t, f, role)
+	c := configurePickupReader(t, f, role)
 	r := mustFixtureRun(t, f)
 	pickups := 0
 	holds := f.c.Holds.(ports.HoldExecFuncs)
@@ -39,9 +39,9 @@ func checkHoldReadBoundary(t *testing.T, kind, role string) {
 	}
 	f.c.Holds = holds
 	f.restart(t)
-	readHeldRun(t, f, kind, h.Step)
+	readHeldRun(t, f, c, kind)
 	want := 0
-	if (kind == "log" || kind == "logs") && (role == "agent" || role == "default owner") {
+	if (kind == "log" || kind == "logs") && (role == "agent" || role == "SSH-bound bearer" || role == "default owner") {
 		want = 1
 	}
 	after := mustFixtureRun(t, f)
@@ -50,13 +50,19 @@ func checkHoldReadBoundary(t *testing.T, kind, role string) {
 	}
 }
 
-func configurePickupReader(t *testing.T, f *fixture, role string) {
+func configurePickupReader(t *testing.T, f *fixture, role string) apicontract.Caller {
 	t.Helper()
 	a := caller()
 	a.Admin = role == "admin viewer"
 	a.Scope = nil // Internal authority represents all repositories with nil scope.
+	switch role {
+	case "viewer", "admin viewer":
+		a.AuthMethod, a.Fingerprint = "bearer", "bearer:"+digestText("browser-reader")
+	case "SSH-bound bearer":
+		a.AuthMethod = "bearer"
+	}
 	f.store.Actors[a.Fingerprint] = a
-	f.store.Policies[a.Fingerprint] = service.KeyPolicy{Agent: role != "viewer" && role != "admin viewer"}
+	f.store.Policies[a.Fingerprint] = service.KeyPolicy{Agent: true}
 	r := mustFixtureRun(t, f)
 	if role == "default owner" || role == "default other" {
 		r.Origin.AssistDefault = true
@@ -65,27 +71,38 @@ func configurePickupReader(t *testing.T, f *fixture, role string) {
 		}
 		f.store.native.SeedRun(r)
 	}
+	return apicontract.Caller{Actor: a}
 }
 
-func readHeldRun(t *testing.T, f *fixture, kind, step string) {
+func readHeldRun(t *testing.T, f *fixture, c apicontract.Caller, kind string) {
 	t.Helper()
+	step := fixtureHold(runID).Step
 	switch kind {
 	case "get":
-		call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
+		call, err := f.s.PrepareRunGet(t.Context(), c, apicontract.RunGetArgs{ID: runID})
 		out, err := execute(t.Context(), call, err)
 		if err != nil || len(out.Holds) != 1 {
 			t.Fatal("run viewer lost hold", out, err)
 		}
-	case "logs":
-		call, err := f.s.Service.PrepareLogs(t.Context(), workerCaller(), apicontract.LogsArgs{Repo: repository, SHA: head, Step: step})
+		return
+	case "list":
+		call, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
 		out, err := execute(t.Context(), call, err)
-		if err != nil || out.Content != "readable log" {
-			t.Fatal("commit log read lost content", out, err)
+		if err != nil || len(out.Holds) != 1 {
+			t.Fatal("hold viewer lost rows", out, err)
 		}
-	default:
-		if err := readPickup(t, f, kind); err != nil {
-			t.Fatal(err)
-		}
+		return
+	}
+	var call apicontract.Call[apicontract.LogResult]
+	var err error
+	if kind == "logs" {
+		call, err = f.s.Service.PrepareLogs(t.Context(), c, apicontract.LogsArgs{Repo: repository, SHA: head, Step: step})
+	} else {
+		call, err = f.s.PrepareRunLogs(t.Context(), c, apicontract.RunLogsArgs{ID: runID, Step: step})
+	}
+	out, err := execute(t.Context(), call, err)
+	if err != nil || out.Content != "readable log" {
+		t.Fatal("log read lost content", out, err)
 	}
 }
 

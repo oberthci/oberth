@@ -13,7 +13,7 @@ import (
 type recordedPickupStore struct{ HoldStore }
 
 func (recordedPickupStore) AssistCycle(context.Context, stateport.HoldAction) (model.AssistCycle, error) {
-	return model.AssistCycle{Sequence: 1}, nil
+	return model.AssistCycle{Sequence: 1, Actor: "reader", Outcome: "open"}, nil
 }
 
 func TestPickupRepeatReadBypassesBusyGate(t *testing.T) {

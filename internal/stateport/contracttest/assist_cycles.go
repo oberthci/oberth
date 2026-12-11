@@ -23,6 +23,8 @@ func assistCycleSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"banner_offer_window":   checkBannerOfferWindow,
 		"count_and_actors":      checkCycleCountAndActors,
 		"pickup_actor":          checkPickupActor,
+		"pickup_after_reserve":  checkPickupAfterReserve,
+		"pickup_closed_reserve": checkPickupClosedReservation,
 		"superseded_open_offer": checkSupersededOpenOffer,
 		"cancel_open_offers":    checkCancelOpenOffers,
 		"native_offers":         checkNativeOffers,

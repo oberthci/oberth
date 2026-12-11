@@ -306,10 +306,10 @@ makes no claim about transformed, encoded or undeclared values.
 Run views read cycle metadata from C7: exact count, steps in first-cycle order,
 current digest-chain metadata and bounded sequence pages with actors and fixed
 causes. Each returned step has assist_count and assist_state from complete per-step facts,
-independent of the cycle-page cursor. Hold listings only read. The first successful held-step log read by an exec-authorized agent
+independent of the cycle-page cursor. Hold listings only read. The first successful held-step log read by an exec-authorized SSH-bound agent
 records pickup once, after the final authorization check. Pickup is best-effort: failures
-are logged without failing the read; existing cycles bypass the write gate. Exec and resume
-join that generation; its first pickup, exec or resume actor remains the operator. Default holds attribute pickup
+are logged without failing the read; attributed or closed cycles bypass the write gate. Exec and resume
+join that generation; its first pickup, exec or resume actor remains the operator. Browser-only bindings never auto-pick up. Default holds attribute pickup
 only to an agent allowed by the same pusher/admin policy as live hold actions. Re-holds stay picked-up until
 passed, abandoned, expired or finally failed. Grey requires a currently held or running
 step in an active run; every other unfinished fix ends red. Untouched abandon or expiry

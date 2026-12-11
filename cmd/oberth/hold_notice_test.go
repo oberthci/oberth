@@ -25,21 +25,17 @@ func checkNoticeReadPickup(t *testing.T, transport string, want int) {
 	t.Helper()
 
 	f, pods, caller := heldLogReader(t)
-	pickups := 0
-	previous := pods.ExecFunc
-	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
-		if len(q.Command) > 1 && q.Command[1] == "pickup" {
-			pickups++
-			_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"logs","heldSince":"2026-11-18T01:00:00Z","ttl":1800,"remaining_ms":1800000}`)
-			return err
-		}
-		return previous(ctx, q)
-	}
+	pickups := trackLogPickups(pods)
 	server := liveLogAPI(t, f.svc.Bindings())
 	// Ordinary run observation must leave the notice clock alone.
 	heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID})
-	if pickups != 0 {
+	if *pickups != 0 {
 		t.Fatal("run observation picked up hold")
+	}
+	// Hold listing is passive too.
+	heldStatusTool(t, server, "run_hold_list", apicontract.RunHoldListArgs{ID: f.run.ID})
+	if *pickups != 0 {
+		t.Fatal("listing picked up hold")
 	}
 	switch transport {
 	case "agent list":
@@ -65,7 +61,21 @@ func checkNoticeReadPickup(t *testing.T, transport string, want int) {
 			t.Fatal(reply.Code, reply.Body.String())
 		}
 	}
-	if pickups != want {
-		t.Fatalf("%s read sent %d native pickups, want %d; diagnostics=%s", transport, pickups, want, f.errors.String())
+	if *pickups != want {
+		t.Fatalf("%s read sent %d native pickups, want %d; diagnostics=%s", transport, *pickups, want, f.errors.String())
 	}
+}
+
+func trackLogPickups(pods *heldReadPods) *int {
+	pickups := 0
+	previous := pods.ExecFunc
+	pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		if len(q.Command) > 1 && q.Command[1] == "pickup" {
+			pickups++
+			_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"logs","heldSince":"2026-11-18T01:00:00Z","ttl":1800,"remaining_ms":1800000}`)
+			return err
+		}
+		return previous(ctx, q)
+	}
+	return &pickups
 }
