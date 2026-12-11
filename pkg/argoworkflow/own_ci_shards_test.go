@@ -36,7 +36,7 @@ func TestOwnCIShardsFitProductionAndStayArmed(t *testing.T) {
 		delete(want, task.Name)
 		assertCIShardCall(t, w, task)
 	}
-	assertCIShardsArmed(t, w, raw, len(group.DAG.Tasks))
+	assertCIShardsArmed(t, w, raw)
 }
 
 func ciShardNames(t *testing.T) map[string]bool {
@@ -116,7 +116,7 @@ func assertCIShardEnvironment(t *testing.T, leaf *wf.Template) {
 	}
 }
 
-func assertCIShardsArmed(t *testing.T, w *wf.Workflow, raw []byte, shards int) {
+func assertCIShardsArmed(t *testing.T, w *wf.Workflow, raw []byte) {
 	t.Helper()
 	r := documentationDocument(requestFor(t, w), raw)
 	r.Defaults = installationPriorityDefaults(t, "oberth")
@@ -127,16 +127,33 @@ func assertCIShardsArmed(t *testing.T, w *wf.Workflow, raw []byte, shards int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	armed := 0
-	for _, entry := range prepared.View().Plan.Entries {
-		if entry.Template == "go-shard" && !entry.HoldEligible {
-			t.Fatal("test shard lost holds", entry.Name, entry.HoldRefusal)
-		}
-		if entry.HoldEligible {
-			armed++
-		}
+	// Patch-only holds add the seed writers and secret step; shards stay ordinary.
+	want := map[string]string{
+		"cache-warm":           "shared storage",
+		"cache-save":           "shared storage",
+		"lint-and-guards-pass": "reads a secret",
+		"prepare-base":         "",
+		"store-check":          "",
+		"release-bytes-build":  "",
 	}
-	if armed != shards+3 {
-		t.Fatalf("shards must remain armed alongside build, store and prepare: %d", armed)
+	shards := ciShardNames(t)
+	for name := range shards {
+		want[name] = ""
+	}
+	for _, entry := range prepared.View().Plan.Entries {
+		mode, ok := want[entry.Name]
+		if !ok {
+			t.Fatal("unexpected or duplicate CI leaf", entry.Name)
+		}
+		if !entry.HoldEligible || entry.HoldRefusal != "" || string(entry.HoldPatchOnly) != mode {
+			t.Fatal("CI leaf lost its hold mode", entry.Name, entry.HoldEligible, entry.HoldRefusal, entry.HoldPatchOnly)
+		}
+		if entry.SecretRoute != (mode == "reads a secret") || (shards[entry.Name] && entry.Template != "go-shard") {
+			t.Fatal("CI leaf changed secret route or shard template", entry.Name)
+		}
+		delete(want, entry.Name)
+	}
+	if len(want) != 0 {
+		t.Fatal("CI leaves missing holds", want)
 	}
 }
