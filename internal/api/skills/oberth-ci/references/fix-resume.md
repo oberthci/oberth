@@ -37,7 +37,7 @@ An assisted run is never promotion evidence. Fix live in the held step; resume t
 fix works; then commit the fix and push unassisted. Even on land/* or if a sibling passed. Before
 final resume, open [patch review](patch.md). Never replace input artifacts.
 
-## Statistics
+## Stats
 
 `oberth run hold stats --since 7d --repo origin/a/b --detail` Totals/repos:
 `run_hold_stats {"since":"7d"}`. Captures: sealed patches; missing: unknown. Partial: row cap.
