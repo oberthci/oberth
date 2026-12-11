@@ -3,6 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const box={URLSearchParams,milestoneAgents:()=>null};vm.createContext(box);
+vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
 const plain=v=>JSON.parse(JSON.stringify(v));
 test('viewTabs is the sole owner of tab strip rendering across UI assets',async()=>{
@@ -170,3 +171,14 @@ test('every issue view shares columns with Status only on Open',()=>{
   assert.deepEqual(plain(box.issueViewColumns(view)),expected,view);
  }
 });
+
+ test('release text has one producer for the title and detail code',async()=>{
+  const issue={delivery:'released',released_in:'refs/tags/v0.30.46'};
+  assert.equal(box.releasedText(issue),'released v0.30.46');
+  assert.equal(box.workspaceIssue(issue).code.delivery,box.releasedText(issue));
+  for(const delivery of ['landed','none',undefined])assert.equal(box.releasedText({...issue,delivery}),null);
+  assert.equal(box.releasedText({delivery:'released'}),null);
+  assert.equal(box.workspaceIssue({delivery:'released'}).code.delivery,'released');
+  const views=await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8');
+  assert.doesNotMatch(views,/['"]released ['"]|releaseVersion\(/,'title must reuse the detail release text producer');
+ });

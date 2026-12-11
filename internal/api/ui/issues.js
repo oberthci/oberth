@@ -157,7 +157,7 @@ function issueFields(issue, workspace, now) {
  const milestone = workspace?.milestones.find(item => item.id === (issue.milestone || issue.id)), code = issue.code;
  return h("div", {class: "issue-fields"},
   field("Milestone", milestone ? [h("a", {class: "field-main", href: "/issues?milestone=" + milestone.id, title: milestoneTitle(milestone, workspace.milestones)}, milestoneName(milestone, workspace.milestones)), h("span", {class: "issue-fit"}, milestone.counts ? h("span", {}, milestoneBar(milestone.counts), " " + milestoneCount(milestone.counts) + " done") : null, milestone.due ? text("due " + milestone.due) : null)] : text("No milestone")),
-  field("Code", text((code.repo || issuePlace(issue)) + (code.branch ? " · branch " + refName(code.branch) : "")), h("span", {class: issue.delivery === "released" && issue.released_in ? "release-version" : "issue-fit"}, code.delivery ? text("delivery " + code.delivery) : null)),
+  field("Code", text((code.repo || issuePlace(issue)) + (code.branch ? " · branch " + refName(code.branch) : "")), h("span", {class: releasedText(issue) ? "release-version" : "issue-fit"}, code.delivery ? text("delivery " + code.delivery) : null)),
   field("Agent", holder(issue, now)),
   field("Labels", h("span", {class: "issue-fit labels"}, issueLabels(issue).length ? issueLabels(issue) : text("-"))));
 }

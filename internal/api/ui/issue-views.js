@@ -52,7 +52,7 @@ async function readIssueView(choice, view, signal) {
  return readIssuePage({...choice, view, state: issueViewState(view), work_status: null, stale: null, working: null, limit: 50}, signal);
 }
 function issueTitleCell(issue, now) {
- const reason = issue.delivery === "released" && issue.released_in ? "released " + releaseVersion(issue.released_in) : null;
+ const reason = releasedText(issue);
  return h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title),
   issueAgentInTitle(issue, now) ? h("span", {class: "issue-reason previous-agent"}, holder(issue, now)) : h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
   !reason && issue.work_status === "waiting" ? h("span", {class: "blocked-reason"}, issue.waiting_reason || "no reason given") : null);

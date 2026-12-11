@@ -8,12 +8,13 @@ function workspaceAgent(value) {
  return {vendor: vendorName[vendor] ? vendor : "other", host: value.host || value.owner || "-", name: value.owner || "", mask: value.account || "", online: value.online};
 }
 function releaseVersion(tag) { return tag.replace(/^refs\/tags\//, ""); }
+function releasedText(issue) { return issue.delivery === "released" && issue.released_in ? "released " + releaseVersion(issue.released_in) : null; }
 function workspaceIssue(issue) {
  const activity = (issue.activity || []).slice(0, 50), presence = activity.find(row => row.kind === "mcp" && row.actor === issue.lock?.owner);
  const assignment = workspaceAgent(issue.lock);
  if (assignment && presence) assignment.online = presence.status === "online";
  return {...issue, assignment, stale: issue.view ? issue.view === "idle" : issue.stale,
-  code: {repo: issue.repo, branch: issue.branch, delivery: ["landed", "released"].includes(issue.delivery) ? issue.delivery + (issue.delivery === "released" && issue.released_in ? " " + releaseVersion(issue.released_in) : "") : null},
+  code: {repo: issue.repo, branch: issue.branch, delivery: ["landed", "released"].includes(issue.delivery) ? releasedText(issue) || issue.delivery : null},
   status: issue.view || (["landed", "released"].includes(issue.delivery) ? issue.delivery : issue.work_status || "todo"),
   activityRows: activity.map(row => ({at: row.time, kind: row.kind, what: row.kind === "mcp" ? "last call" : row.summary + (row.release_tag && row.summary === "Released; issue closed" ? " · " + releaseVersion(row.release_tag) : ""), result: row.status,
    agent: row.actor ? row.actor === issue.lock?.owner ? assignment : workspaceAgent({owner: row.actor}) : null,
