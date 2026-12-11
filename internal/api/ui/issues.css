@@ -111,6 +111,7 @@
 .ltab.none { color: var(--dim); }
 .ltab.working b, .ms-count.working { color: var(--accent); }
 .ltab.idle b, .ms-count.idle { color: var(--running); }
+.ltab.blocked b, .ms-count.blocked { color: var(--failed); }
 .ltab.merged b, .ms-count.merged { color: var(--landed); }
 .list-panel .pages { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); }
 .issues .head { font-size: 11px; letter-spacing: 0; }
@@ -216,8 +217,8 @@
  .agents-list .row > :nth-child(3) { display: none; }
 }
 .agent-issues a, .agent-doing a { padding-inline: 0; }
-.segment-blocked { background: var(--running); }
-.segment-idle { background: var(--dim); }
+.segment-blocked { background: var(--failed); }
+.segment-idle { background: var(--running); }
 .segment-backlog { background: var(--line); }
 
 .issue-reason { flex: none; margin-left: 8px; color: var(--muted); }

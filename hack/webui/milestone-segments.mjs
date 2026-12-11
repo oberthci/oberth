@@ -3,6 +3,7 @@ import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
 export async function milestoneSegments(client) {
+ await milestoneTones(client);
  step('minimum milestone segment visibility in detail and sidebar');
  const results=[];
  for(const [name,distribution] of [['detail-regression',{landed:99,active:1}],['small-final',{closed:1,released:1,landed:996,review:1,active:1}],['small-leading',{closed:1,released:1,landed:1,review:1,active:996}]]) {
@@ -30,4 +31,18 @@ export async function milestoneSegments(client) {
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await writeFile(client.artifacts+'/milestone-segments.json',JSON.stringify(results,null,2)+'\n');
  return results;
+}
+
+async function milestoneTones(client) {
+ const fixture=workspaceFixture();fixture.issues[0].work_status='waiting';fixture.issues[0].lock=null;fixture.issues[11].milestone=102;
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
+ try {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
+  for(const palette of ['auto','dark','light','mono','color']) {
+   const tones=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});return ['blocked','idle'].map(view=>({view,bar:getComputedStyle(document.querySelector('.segment-'+view)).backgroundColor,tab:getComputedStyle(document.querySelector('.ltab.'+view+' b')).color}));})()`);
+   check(tones.every(t=>t.bar===t.tab),'milestone segment must share its view tab tone '+JSON.stringify({palette,tones}));
+   if(palette!=='mono')check(tones[0].bar!==tones[1].bar,'Blocked and Idle need distinct tones '+JSON.stringify({palette,tones}));
+  }
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }
