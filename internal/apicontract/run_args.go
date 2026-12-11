@@ -29,7 +29,7 @@ type RunListArgs struct {
 	Repo      string   `json:"repo,omitempty" desc:"Visible bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	Status    string   `json:"status,omitempty" desc:"Run state; a pass does not prove delivery." sensitive:"false" position:"0"`
 	Upstreams []string `json:"upstreams,omitempty" desc:"Visible upstreams before paging; omit for all." maxItems:"32" sensitive:"false" position:"0"`
-	View      string   `json:"view,omitempty" desc:"all/history/running/held; held selects recorded open holds." default:"all" sensitive:"false" position:"0"`
+	View      string   `json:"view,omitempty" desc:"all/history; running excludes open cycles, held includes them." default:"all" sensitive:"false" position:"0"`
 }
 
 type RunLogsArgs struct {

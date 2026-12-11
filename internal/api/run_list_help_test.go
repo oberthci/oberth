@@ -9,7 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-func TestRunListSchemaNamesViewsAndRecordedHolds(t *testing.T) {
+func TestRunListSchemaNamesViewsAndLiveHolds(t *testing.T) {
 	registry, err := api.Builtin(fake.Bindings())
 	if err != nil {
 		t.Fatal(err)
@@ -21,7 +21,7 @@ func TestRunListSchemaNamesViewsAndRecordedHolds(t *testing.T) {
 		properties := tool.InputSchema["properties"].(apicontract.Schema)
 		view := properties["view"].(apicontract.Schema)
 		description := view["description"].(string)
-		for _, want := range []string{"all/history/running/held", "recorded open holds"} {
+		for _, want := range []string{"all/history/running/held", "live holds"} {
 			if !strings.Contains(description, want) {
 				t.Errorf("run_list view schema omits %q: %s", want, description)
 			}
