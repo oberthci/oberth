@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api"
@@ -69,5 +70,61 @@ func TestCancelSupersedingPushMCP(t *testing.T) {
 	}
 	if inputs[0].SupersededBy != "abcdef12" {
 		t.Fatal("superseding run lost", inputs)
+	}
+}
+
+func TestHoldStatsVelocityWireAndSchema(t *testing.T) {
+	c := model.AssistStatsCounts{Resumes: 2, RerunsAvoided: 1, MedianRunMinutes: new(6.0)}
+	value := model.AssistStats{Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/repo", AssistStatsCounts: c}}}
+	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
+		b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: value}}
+	})
+	for _, response := range []string{
+		request(f, "GET", "/api/runs/hold-stats", nil).Body.String(),
+		rpc(f, "run_hold_stats", map[string]any{}).Body.String(),
+	} {
+		if !strings.Contains(response, "reruns_avoided") || !strings.Contains(response, "median_run_minutes") {
+			t.Fatal("missing velocity result", response)
+		}
+		assertNoRemovedStatsFields(t, response)
+	}
+	router, err := api.Builtin(f.bindings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listTools(t, router, admin()) {
+		if tool.Name != "run_hold_stats" {
+			continue
+		}
+		raw, err := json.Marshal(tool.OutputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertNoRemovedStatsFields(t, string(raw))
+		properties := tool.OutputSchema["properties"].(apicontract.Schema)
+		for _, counts := range []apicontract.Schema{
+			properties["totals"].(apicontract.Schema)["properties"].(apicontract.Schema),
+			properties["repositories"].(apicontract.Schema)["items"].(apicontract.Schema)["properties"].(apicontract.Schema),
+		} {
+			for _, name := range []string{"reruns_avoided", "median_run_minutes", "failed_steps", "resumes"} {
+				if counts[name] == nil {
+					t.Fatal("missing velocity schema", name)
+				}
+			}
+		}
+		return
+	}
+	t.Fatal("MCP stats tool missing")
+}
+
+func assertNoRemovedStatsFields(t *testing.T, raw string) {
+	t.Helper()
+	for _, suffix := range []string{"seconds", "resumes", "unknown", "methods", "unknown_reasons"} {
+		if strings.Contains(raw, "time_"+"saved_"+suffix) {
+			t.Fatal("removed duration estimate still public", raw)
+		}
+	}
+	if strings.Contains(raw, "median_"+"time_"+"saved_seconds") {
+		t.Fatal("removed median still public", raw)
 	}
 }

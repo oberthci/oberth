@@ -40,7 +40,9 @@ final resume, open [patch review](patch.md). Never replace input artifacts.
 
 ## Stats
 
-`oberth run hold stats --since 7d --repo origin/a/b --detail` Totals/repos:
-`run_hold_stats {"since":"7d"}`. Captures: sealed patches; missing: unknown. Partial: row cap.
-Detail: unrecorded holds, abandon categories, from_step resumes, unknown savings. Repeats within 60
-s per run/actor/reason/step count once.
+`oberth run hold stats --since 7d --repo origin/a/b --detail`
+Totals/repos: `run_hold_stats {"since":"7d"}`.
+Captures: sealed patches; missing facts: unknown. Partial: row cap.
+Counts: failures, offers, pickups, fixed runs, reruns avoided; median run minutes.
+Detail: unrecorded holds, abandon reasons, from_step resumes, unknown waits.
+Repeats within 60 s per run/actor/reason/step count once.

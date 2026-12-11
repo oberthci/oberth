@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func (f *Runs) AssistStats(ctx context.Context, q stateport.AssistStatsFilter) (model.AssistStats, error) {
@@ -37,27 +39,30 @@ func (f *Runs) AssistStats(ctx context.Context, q stateport.AssistStatsFilter) (
 		return out, err
 	}
 	claims := f.statsClaims(ctx, q)
-	out.Claims = &claims
+	out.Claims = claims
 	out.Totals, out.Repositories = aggregate.Result()
 	return out, ctx.Err()
 }
 
-func (f *Runs) statsClaims(ctx context.Context, q stateport.AssistStatsFilter) model.ClaimStats {
+func (f *Runs) statsClaims(ctx context.Context, q stateport.AssistStatsFilter) *model.ClaimStats {
 	claims := stateport.NewClaimStats()
 	upstreams := []string{}
 	for _, repo := range q.Repositories {
 		upstreams = append(upstreams, strings.SplitN(repo, "/", 2)[0])
 	}
 	scope := stateport.IssueScope{Upstreams: q.Repositories}
+	ends := f.statsClaimRunEnds(ctx, q.Until)
 	for _, issue := range f.data.issues {
 		visible := issueInScope(issue, scope) || issue.Repo == "" && slices.Contains(upstreams, issue.Upstream)
 		if issue.State != model.IssueOpen || issue.Lock == nil || !visible {
 			continue
 		}
 		observed := f.data.withIssueWork(ctx, issue, scope, q.Until)
-		stateport.ObserveClaimStats(&claims, *observed.Lock, q.Until)
+		if !stateport.ObserveClaimStats(&claims, *observed.Lock, q.Until, ends) {
+			return nil
+		}
 	}
-	return claims
+	return &claims
 }
 
 func (f *Runs) statsFacts(q stateport.AssistStatsFilter) []stateport.AssistStatsRun {
@@ -129,4 +134,26 @@ func statsCycleNodes(nodes []stateport.Node, cycles []model.AssistCycle) []state
 		}
 	}
 	return out
+}
+
+func (f *Runs) statsClaimRunEnds(ctx context.Context, now time.Time) map[model.IssueSession]time.Time {
+	members := []model.Issue{}
+	for _, issue := range f.data.issues {
+		if issue.State == model.IssueOpen && issue.Lock != nil {
+			member := issue.Clone()
+			observeIssueSession(ctx, member)
+			members = append(members, member)
+		}
+	}
+	ends := map[model.IssueSession]time.Time{}
+	for _, run := range f.data.runs {
+		if run.Status != stepmodel.RunPassed && run.Status != stepmodel.RunFailed && run.Status != stepmodel.RunCancelled {
+			continue
+		}
+		if run.FinishedAt != nil && run.FinishedAt.After(now) {
+			continue
+		}
+		stateport.ObserveClaimRunEnd(ends, members, issueLeaseEvidence(run), run.FinishedAt)
+	}
+	return ends
 }

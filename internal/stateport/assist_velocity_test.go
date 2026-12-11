@@ -58,6 +58,7 @@ func TestAssistVelocityTerminalResumeAndRunMedian(t *testing.T) {
 	f.Audits = nil
 	f.Nodes = nil
 	f.Run.Origin.ResumedFrom = "prior"
+	f.Run.Steps = []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepPassed, StartedAt: f.Run.StartedAt}}
 	f.Run.FinishedAt = new(f.Run.StartedAt.Add(2 * time.Minute))
 	baseline := f
 	baseline.Run.ID = "baseline"
@@ -105,6 +106,7 @@ func TestAssistVelocityOtherReasonRetainedOnce(t *testing.T) {
 func TestAssistVelocityLiveTriesAndTerminalPass(t *testing.T) {
 	f := savedStatsEvidence()
 	f.Run.Origin.ResumedFrom = "prior"
+	f.Run.Steps = []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepPassed, StartedAt: f.Run.StartedAt}}
 	first := f.Cycles[0]
 	first.Generation = 2
 	first.Outcome = "failed"
@@ -150,5 +152,35 @@ func TestAssistVelocityContinuationEvidence(t *testing.T) {
 				t.Fatalf("outcome=%q status=%s: %v", outcome, status, j)
 			}
 		}
+	}
+}
+
+func TestAssistVelocityTerminalResumeRequiresExecution(t *testing.T) {
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		status stepmodel.RunStatus
+		step   stepmodel.StepStatus
+		start  *time.Time
+		want   int
+	}{
+		{"accepted", stepmodel.RunQueued, stepmodel.StepPending, nil, 0},
+		{"failed-before-start", stepmodel.RunFailed, stepmodel.StepPending, nil, 0},
+		{"cancelled-before-start", stepmodel.RunCancelled, stepmodel.StepPending, nil, 0},
+		{"ownership-only", stepmodel.RunRunning, stepmodel.StepQueued, nil, 0},
+		{"carried-pass", stepmodel.RunRunning, stepmodel.StepPassed, new(at.Add(-time.Hour)), 0},
+		{"waiting-with-timestamp", stepmodel.RunQueued, stepmodel.StepQueued, new(at), 0},
+		{"running", stepmodel.RunRunning, stepmodel.StepRunning, new(at), 1},
+		{"failed-after-start", stepmodel.RunFailed, stepmodel.StepFailed, new(at.Add(time.Minute)), 1},
+		{"cancelled-after-start", stepmodel.RunCancelled, stepmodel.StepRunning, new(at.Add(time.Minute)), 1},
+		{"passed", stepmodel.RunPassed, stepmodel.StepPassed, new(at.Add(time.Minute)), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := AssistStatsRun{Run: Run{RunSummary: stepmodel.RunSummary{ID: "successor", Repo: "origin/team/repo", CreatedAt: at, Status: tc.status, StartedAt: new(at.Add(-time.Hour)), Steps: []stepmodel.RunStep{{Path: "build", Status: tc.step, StartedAt: tc.start}}}, Origin: model.RunOrigin{ResumedFrom: "prior", ResumeUID: "native"}}}
+			c, repos := aggregateStats(t, []AssistStatsRun{f})
+			if c.Resumes != 1 || c.RerunsAvoided != tc.want || len(repos) != 1 || repos[0].RerunsAvoided != tc.want {
+				t.Fatalf("intent must remain counted, execution alone avoids a rerun: %+v %+v", c, repos)
+			}
+		})
 	}
 }

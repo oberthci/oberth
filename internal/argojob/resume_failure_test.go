@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -29,4 +31,33 @@ func TestResumeStartFailureSettlesAcceptedRun(t *testing.T) {
 	if native.Patches != 0 || pods.Deletes != 0 {
 		t.Fatal("failed native read changed the Workflow or Pods")
 	}
+	stats, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Repositories: []string{r.Repo}, Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
+	compositionOK(t, err)
+	if stats.Totals.Resumes != 1 || stats.Totals.RerunsAvoided != 0 {
+		t.Fatalf("resume never started: resumes=%d reruns avoided=%d", stats.Totals.Resumes, stats.Totals.RerunsAvoided)
+	}
+}
+
+func TestTerminalResumeStatsWaitForStepExecution(t *testing.T) {
+	t.Parallel()
+	s, in, native, pods := resumeRecoveryFixture(t)
+	r, err := s.Run(t.Context(), in.RunID)
+	compositionOK(t, err)
+	q := stateport.AssistStatsFilter{Repositories: []string{r.Repo}, Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(24 * time.Hour)}
+	check := func(want int) {
+		t.Helper()
+		stats, err := s.AssistStats(t.Context(), q)
+		compositionOK(t, err)
+		if stats.Totals.Resumes != 1 || stats.Totals.RerunsAvoided != want || len(stats.Repositories) != 1 || stats.Repositories[0].RerunsAvoided != want {
+			t.Fatalf("want %d executed continuations: %+v", want, stats)
+		}
+	}
+	check(0)
+	compositionOK(t, argojob.New(resumeRecoveryConfig(s, native, pods)).ApplyResume(t.Context(), in.RunID))
+	check(0)
+	// The predecessor's successful steps do not prove a resumed step executed.
+	compositionOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: "a", Status: stepmodel.StepPassed, StartedAt: new(r.CreatedAt.Add(-time.Hour))}, {Path: "b", Status: stepmodel.StepQueued}}}))
+	check(0)
+	compositionOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: "a", Status: stepmodel.StepPassed, StartedAt: new(r.CreatedAt.Add(-time.Hour))}, {Path: "b", Status: stepmodel.StepRunning, StartedAt: new(r.CreatedAt.Add(time.Minute))}}}))
+	check(1)
 }

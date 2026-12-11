@@ -136,7 +136,9 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 	resumed := len(resumes) > 0 || f.Run.Origin.Resumed()
 	if f.Run.Origin.Resumed() {
 		a.counts.Resumes++
-		a.counts.RerunsAvoided++
+		if terminalResumeRan(f.Run) {
+			a.counts.RerunsAvoided++
+		}
 	}
 	failedAgain, err := a.resumedCycles(ctx, f, resumes)
 	if err != nil {
@@ -170,6 +172,17 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 		a.resumedCycle(c, v)
 	}
 	return failedAgain, nil
+}
+
+// Carried predecessor steps retain their original starts. Ownership and the
+// run start alone cannot establish that a successor executed a resumed step.
+func terminalResumeRan(r Run) bool {
+	for _, step := range r.Steps {
+		if step.Started() && step.StartedAt != nil && !step.StartedAt.Before(r.CreatedAt) {
+			return true
+		}
+	}
+	return false
 }
 
 func observedContinuation(status stepmodel.RunStatus, c model.AssistCycle) bool {

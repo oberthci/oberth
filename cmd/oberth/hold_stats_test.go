@@ -85,7 +85,7 @@ func assertHoldStatsJSON(t *testing.T, text string) {
 	assertHoldStatsMetadata(t, got)
 }
 
-func TestHoldStatsUnknownSavingsDetail(t *testing.T) {
+func TestHoldStatsReasonBreakdowns(t *testing.T) {
 	for _, mode := range []string{"summary", "detail"} {
 		t.Run(mode, func(t *testing.T) { checkHoldStatsBreakdowns(t, mode == "detail") })
 	}

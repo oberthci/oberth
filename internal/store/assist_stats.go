@@ -96,7 +96,7 @@ func (r *statsRead) result(parent, ctx context.Context, f stateport.AssistStatsF
 func (r *statsRead) claims(ctx context.Context, f stateport.AssistStatsFilter) error {
 	claims, err := statsClaims(ctx, r.tx, f)
 	if err == nil {
-		r.out.Claims = &claims
+		r.out.Claims = claims
 		return nil
 	}
 	if ctx.Err() == nil {

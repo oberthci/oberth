@@ -96,7 +96,7 @@ function holdStatsRows(stats) {
  return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
   ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),
   h("p", {}, "Totals and repository counts cover loaded assisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
-  h("p", {}, "Reruns avoided count observed live continuations and accepted terminal resumes. A final unassisted run is still required; saved minutes are not inferred."),
+  h("p", {}, "Reruns avoided count observed live continuations and terminal resumes whose steps ran. A final unassisted run is still required; saved minutes are not inferred."),
   h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),
   ...(stats.partial ? [h("p", {}, "partial: " + stats.partial_reason)] : []),
   h("p", {}, "Refusal reasons recorded since ", time(stats.refusals_since) || "unknown", ". Earlier input refusal history: unknown.")];

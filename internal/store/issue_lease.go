@@ -107,19 +107,7 @@ func queryLeaseMembers(ctx context.Context, tx *sql.Tx, from string, args []any)
 	return out, err
 }
 func readLeaseRuns(ctx context.Context, tx *sql.Tx, members []model.Issue) ([]model.IssueLeaseRun, error) {
-	repos := []string{}
-	for _, v := range members {
-		for _, repo := range append([]string{v.Repo}, v.Lock.Repos...) {
-			if repo != "" && !slices.Contains(repos, repo) {
-				repos = append(repos, repo)
-			}
-		}
-		for _, branch := range v.Lock.Branches {
-			if repo, _, ok := strings.Cut(branch, ":"); ok && !slices.Contains(repos, repo) {
-				repos = append(repos, repo)
-			}
-		}
-	}
+	repos := leaseRunRepositories(members)
 	rows, err := tx.QueryContext(ctx, `SELECT r.id,p.canonical,r.ref,json_extract(r.origin,'$.actor'),json_extract(r.origin,'$.trigger'),json_extract(r.summary,'$.created_at'),r.status,coalesce(n.value,'[]'),coalesce(json_extract(r.summary,'$.display_reason'),'') FROM runs r JOIN repositories p ON p.id=r.repo_id LEFT JOIN native_steps n ON n.run_id=r.id WHERE r.status IN ('queued','running') AND p.canonical IN (SELECT value FROM json_each(?)) ORDER BY r.sequence DESC`, encode(repos))
 	if err != nil {
 		return nil, databaseError(err)
@@ -212,4 +200,21 @@ func (l issueList) workSet(set string, args []any, now time.Time) (string, []any
  SELECT i.id,i.value,i.state,i.work_status,CASE WHEN json_extract(i.value,'$.work_status')='active' AND w.id IS NOT NULL THEN i.state='open' AND w.stale ELSE i.stale END stale,coalesce(w.live,0) working,w.agent lease_agent
  FROM (` + set + `) i LEFT JOIN work w ON w.id=i.id`
 	return l.viewSet(query, append([]any{encode(observations)}, args...))
+}
+
+func leaseRunRepositories(members []model.Issue) []string {
+	repos := []string{}
+	for _, v := range members {
+		for _, repo := range append([]string{v.Repo}, v.Lock.Repos...) {
+			if repo != "" && !slices.Contains(repos, repo) {
+				repos = append(repos, repo)
+			}
+		}
+		for _, branch := range v.Lock.Branches {
+			if repo, _, ok := strings.Cut(branch, ":"); ok && !slices.Contains(repos, repo) {
+				repos = append(repos, repo)
+			}
+		}
+	}
+	return repos
 }

@@ -164,7 +164,7 @@ func TestAssistStatsTerminalResumeHasNoHoldIntent(t *testing.T) {
 	r.Admission.Plan.Entries[0].HoldArmed = true
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET admission=json_set(admission,'$.plan',json(?)) WHERE id=?`, encode(r.Admission.Plan), r.ID)
 	requireOK(t, err)
-	requireOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: path, Status: stepmodel.StepFailed}}}))
+	requireOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: path, Status: stepmodel.StepFailed, StartedAt: new(r.CreatedAt)}}}))
 	r, err = s.Run(t.Context(), r.ID)
 	requireOK(t, err)
 	requireOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
