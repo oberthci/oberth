@@ -61,7 +61,7 @@ export async function tabLayout(client,{baseline=false}={}) {
     }
     results.push({page,width,palette,...geometry});
     if([360,380,600,700,1100,1440].includes(width))await shot(`R4-tabs-${page}-${width}-${palette}`);
-    if([1100,1440].includes(width)) {
+    if([1100,1440].includes(width)&&page!=='repos') {
      const alignment=await client.evaluate(`(()=>{const side=document.querySelector('aside.milestones');return {scroll:scrollY,top:side.getBoundingClientRect().top,title:side.querySelector('.ms-title').getBoundingClientRect().top,head:document.querySelector('.filter-results .row.head').getBoundingClientRect().top};})()`);
      if(!baseline)check(alignment.scroll===0&&Math.abs(alignment.title-alignment.head)<=1,'filter title must align with the list header at rest '+JSON.stringify({page,width,palette,alignment}));
      results.push({page,width,palette,alignment});await shot(`R6-rest-${page}-${width}-${palette}`);

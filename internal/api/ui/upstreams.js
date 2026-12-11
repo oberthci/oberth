@@ -1,5 +1,5 @@
 "use strict";
-let upstreamSelection = null, upstreamNames = null;
+let upstreamSelection = null, upstreamNames = null, upstreamCounts = new Map();
 const upstreamToggle = document.querySelector("#upstream-toggle"), upstreamOptions = document.querySelector("#upstream-options");
 const upstreamOf = repo => repo.split("/")[0];
 const visibleRepo = repo => upstreamSelection === null || upstreamSelection.includes(upstreamOf(repo));
@@ -12,6 +12,8 @@ function upstreamURL(path) {
 }
 function readUpstreamURL() {
  const query = new URLSearchParams(location.search);
+ document.querySelector("#upstream-picker").hidden = location.pathname === "/status";
+ if (location.pathname === "/status") closeUpstreams();
  upstreamSelection = parseUpstreams(query.get("upstreams") ?? "*");
  query.set("upstreams", upstreamSelection === null ? "*" : upstreamSelection.join(","));
  history.replaceState(null, "", location.pathname + "?" + query + location.hash);
@@ -24,6 +26,7 @@ function readUpstreamURL() {
 function discoverUpstreams(page, complete) {
  if (complete) jumpRepos = page.repositories || [];
  upstreamNames = [...new Set((page.upstreams || []).map(item => item.name))].sort();
+ upstreamCounts = new Map(upstreamNames.map(name => [name, (page.repositories || []).filter(repo => upstreamOf(repo.repo) === name).length]));
  paintUpstreams();
 }
 function paintUpstreams() {
@@ -31,7 +34,7 @@ function paintUpstreams() {
  if (upstreamNames === null) return;
  const inputs = [...upstreamOptions.querySelectorAll("input")];
  if (upstreamOptions.childNodes.length && JSON.stringify(inputs.map(input => input.dataset.key)) === JSON.stringify(upstreamNames)) {
-  inputs.forEach(input => { input.checked = upstreamSelection === null || upstreamSelection.includes(input.dataset.key); }); return;
+  inputs.forEach(input => { input.checked = upstreamSelection === null || upstreamSelection.includes(input.dataset.key); input.parentElement.lastChild.textContent = input.dataset.key + " " + number(upstreamCounts.get(input.dataset.key)); }); return;
  }
  const focused = upstreamOptions.contains(document.activeElement) ? document.activeElement.dataset.key : null;
  upstreamOptions.replaceChildren(h("div", {class: "upstream-actions"}, h("button", {type: "button", "data-key": "*", onclick: () => chooseUpstreams(null)}, "All"), h("button", {type: "button", "data-key": "", onclick: () => chooseUpstreams([])}, "None")),
@@ -39,7 +42,7 @@ function paintUpstreams() {
    const selected = new Set(upstreamSelection === null ? upstreamNames : upstreamSelection);
    if (event.target.checked) selected.add(name); else selected.delete(name);
    chooseUpstreams([...selected].sort());
-  }}), name)));
+  }}), name + " " + number(upstreamCounts.get(name)))));
  if (focused !== undefined && focused !== null) [...upstreamOptions.querySelectorAll("[data-key]")].find(input => input.dataset.key === focused)?.focus();
 }
 function chooseUpstreams(selection) {

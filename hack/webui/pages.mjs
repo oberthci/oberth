@@ -42,9 +42,9 @@ export async function pagesDesign(client) {
   })()`);
   check(metrics.pageWidth<=width,'page overflow '+JSON.stringify({view,width,theme,...metrics}));
   check(metrics.rows.every(row=>row.height<=44&&row.cells.every(cell=>cell.oneLine&&cell.height<=44)),'a row wrapped '+JSON.stringify({view,width,theme,rows:metrics.rows}));
-  check(metrics.side.length===1&&metrics.side[0].visible,'side column missing '+view);
+  if(!view.startsWith('repos'))check(metrics.side.length===1&&metrics.side[0].visible,'side column missing '+view);
   if(view.startsWith('repos')) {
-   check(!metrics.headings.length&&metrics.tabs.length===3&&metrics.side[0].label==='Upstreams','repository panels missing');
+   check(!metrics.headings.length&&metrics.tabs.length===3&&metrics.side.length===0,'repository panels missing');
    if(view==='repos-default')check(metrics.tabs[0].text.startsWith('All')&&metrics.tabs[0].current==='page'&&metrics.repoKeys.includes('origin/team/web')&&metrics.repoKeys.includes('origin/team/api'),'All must be first and default '+JSON.stringify(metrics.tabs));
    if(view==='repos-attention')check(metrics.text.includes('Why')&&metrics.text.includes('last run failed')&&!metrics.repoKeys.includes('origin/team/web'),'attention default or reason wrong');
    if(view==='repos-healthy')check(metrics.repoKeys.includes('origin/team/web')&&!metrics.repoKeys.includes('origin/team/api'),'healthy split wrong');

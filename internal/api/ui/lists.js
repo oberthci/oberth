@@ -29,35 +29,26 @@ function repoAttention(repo, now) {
  return "";
 }
 function reposScreen(view) {
- const query = new URLSearchParams(location.search), panel = h("div"), tabs = h("div"), sidebar = h("div");
+ const query = new URLSearchParams(location.search), panel = h("div"), tabs = h("div");
  const url = patch => "/repos?" + params({...Object.fromEntries(query), ...patch});
- main.append(filterWorkspace(tabs, panel, sidebar, "pages-workspace repository-workspace"));
+ main.append(h("div", {class: "workspace repository-workspace"}, h("section", {class: "issue-list list-panel"}, tabs, panel)));
  view.read = async () => {
   const page = await get("/api/repos?" + params({archived: query.get("archived"), recent_runs: true}), view.controller.signal);
   if (view.controller.signal.aborted) return;
   const repos = page.repositories.filter(item => visibleRepo(item.repo)), now = Date.now();
   const reasons = new Map(repos.map(repo => [repo.repo, repoAttention(repo, now)]));
   const current = ["attention", "healthy", "all"].includes(query.get("view")) ? query.get("view") : "all";
-  const upstream = [...new Set((query.get("upstream") || "").split(",").filter(Boolean))];
-  const scoped = repos.filter(repo => !upstream.length || upstream.includes(upstreamOf(repo.repo)));
-  const count = scoped.filter(repo => reasons.get(repo.repo)).length;
-  const selected = scoped.filter(repo => current === "all" || Boolean(reasons.get(repo.repo)) === (current === "attention"));
+  const count = repos.filter(repo => reasons.get(repo.repo)).length;
+  const selected = repos.filter(repo => current === "all" || Boolean(reasons.get(repo.repo)) === (current === "attention"));
   const archived = h("label", {class: "archive-choice"}, h("input", {type: "checkbox", checked: query.get("archived") === "include" ? "" : null, onchange: event => navigate(url({archived: event.target.checked ? "include" : null}))}), "Show archived");
-  const strip = viewTabs([["all", "All", scoped.length], ["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", scoped.length - count, "close"]], current, key => url({view: key}), "Repository views", true, [archived]);
+  const strip = viewTabs([["all", "All", repos.length], ["attention", "Needs attention", count, "stuck"], ["healthy", "Healthy", repos.length - count, "close"]], current, key => url({view: key}), "Repository views", true, [archived]);
   const labels = shortNames(repos.map(repo => repo.repo));
   const rows = selected.map(repo => repoRow(repo, reasons.get(repo.repo), labels.get(repo.repo)));
   tabs.replaceChildren(strip);
   panel.replaceChildren(h("div", {class: "repos needs-attention"},
    h("div", {class: "row head"}, ["Repository", "Default branch", "Latest run", "When", "Last 20", "Why"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
    rows.length ? rows : empty(copy.emptyRepos)));
-  const upstreams = [...new Set([...(page.upstreams || []).map(up => up.name), ...repos.map(repo => upstreamOf(repo.repo))])].filter(up => visibleRepo(up + "/"));
-  const toggle = up => navigate(url({upstream: (upstream.includes(up) ? upstream.filter(name => name !== up) : [...upstream, up]).join(",") || null}));
-  sidebar.replaceChildren(pageSide("Upstreams", [h("div", {class: "row head"}, h("span", {}, "Upstream"), h("span", {class: "ms-count"}, "Repos")), ...upstreams.sort().map(up => h("div", {
-   class: "row ms-row repo-toggle" + (upstream.length && !upstream.includes(up) ? " repo-dimmed" : ""), role: "button", tabindex: "0", "data-upstream": up,
-   "aria-pressed": String(!upstream.length || upstream.includes(up)),
-   onclick: () => toggle(up), onkeydown: event => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); toggle(up); } }},
-   h("span", {class: "ms-name", title: up}, up), h("span", {class: "ms-count"}, number(repos.filter(repo => upstreamOf(repo.repo) === up).length))))], "",
-   upstream.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(url({upstream: null}))}, "Reset") : null));
+
  };
 }
 // A repository row links to its run list. Its name is its text cells: the bars

@@ -15,7 +15,19 @@ export async function upstreams(client) {
  await test('discovery',async()=>{
   await ready('/runs','.runs a.row');
   const names=await evaluate(`Array.from(document.querySelectorAll('#upstream-options label')).map(label=>label.textContent)`);
-  check(JSON.stringify(names)==='["empty","mirror","origin"]','upstream names did not come from server discovery, including the upstream without repositories '+JSON.stringify(names));
+  check(JSON.stringify(names)==='["empty 0","mirror 1","origin 2"]','upstream names did not come from server discovery, including the upstream without repositories '+JSON.stringify(names));
+ });
+ await test('single-filter',async()=>{
+  await ready('/repos?view=all&upstreams=*','.repos a.row');
+  check(await evaluate(`!document.querySelector('.repository-workspace aside')&&document.querySelector('.repos').getBoundingClientRect().width>=document.querySelector('.repository-workspace').getBoundingClientRect().width-4`),'Repositories still has a side filter');
+  const counts=await evaluate(`Array.from(document.querySelectorAll('#upstream-options label')).map(label=>({text:label.textContent,key:label.querySelector('input').dataset.key}))`);
+  for(const item of counts) {
+   await ready('/repos?view=all&upstreams='+item.key,'.repos');
+   check(await evaluate(`document.querySelectorAll('.repos a.row').length`)===Number(item.text.split(' ').at(-1)),'picker count differs from Repositories '+JSON.stringify(item));
+  }
+  await ready('/status','.server-facts');
+  check(await evaluate(`!document.querySelector('#upstream-picker').checkVisibility()&&!document.querySelector('main').textContent.includes('All authorized repositories')`),'Status shows a filter or scope note');
+  check(await evaluate(`(()=>{const fact=[...document.querySelectorAll('.server-facts .row')].find(row=>row.firstElementChild.textContent==='Repositories').textContent;const setting=[...document.querySelectorAll('.setting-row')].find(row=>row.firstElementChild.textContent==='registered upstreams').children[1].textContent;return fact.endsWith(setting+' upstreams');})()`),'Status upstream count differs from configuration');
  });
  await test('global',async()=>{
   const selected=async expected=>{
@@ -45,7 +57,7 @@ export async function upstreams(client) {
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===1&&document.querySelector('.repos a.row').dataset.key==='mirror/tools/cli'`),'repository page lost the global choice');
   await visit('/issues','.issues a.row');await selected('mirror');await issuesMatch('mirror');
   await visit('/status','.server-facts');await selected('mirror');
-  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 2 upstreams')`),'server overview followed the upstream picker');
+  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 3 upstreams')`),'server overview followed the upstream picker');
   await visit('/issues','.issues a.row');
   await evaluate(`document.querySelector('#upstream-toggle').click();document.querySelector('#upstream-options input[data-key="origin"]').click()`);
   await settled(`!!document.querySelector('.issues a.row')`);
@@ -66,7 +78,7 @@ export async function upstreams(client) {
   await visit('/repos?view=all','.repos a.row');await selected('origin');
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===2&&Array.from(document.querySelectorAll('.repos a.row')).every(node=>node.dataset.key.startsWith('origin/'))`),'choice made on Issues did not filter Repositories');
   await visit('/status','.server-facts');await selected('origin');
-  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 2 upstreams')`),'server overview followed the Issues picker');
+  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 3 upstreams')`),'server overview followed the Issues picker');
   await client.loaded('/issues','.issues a.row');await selected('origin');await issuesMatch('origin');
   await client.loaded('/repos?view=all&upstreams=mirror','.repos a.row');await selected('mirror');
   await visit('/runs','.runs a.row');await selected('mirror');
@@ -170,7 +182,7 @@ export async function upstreams(client) {
  await test('counts',async()=>{
   await ready('/status?upstreams=mirror','.server-facts');
   const values=await evaluate(`Array.from(document.querySelectorAll('.server-facts .row')).map(node=>node.textContent)`);
-  check(values.includes('Repositories3 visible, 2 upstreams'),'server overview omitted authorized repositories '+JSON.stringify(values));
+  check(values.includes('Repositories3 visible, 3 upstreams'),'server overview omitted authorized repositories '+JSON.stringify(values));
  });
  await test('persistence',async()=>{
   await ready('/runs','.runs a.row');
@@ -276,7 +288,7 @@ export async function upstreams(client) {
   await ready('/issues?upstreams=','.issues a.row');
   check(await evaluate(`(()=>{const rows=Array.from(document.querySelectorAll('.issues a.row'));return rows.length>0&&rows.every(row=>Number(row.dataset.key)%5===4&&row.querySelector('.place').textContent==='—'&&row.querySelector('.place').title==='—');})()`),'empty selection showed upstream issues');
   await ready('/status?upstreams=','.server-facts');
-  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 2 upstreams')`),'empty picker changed the server overview');
+  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 3 upstreams')`),'empty picker changed the server overview');
  });
  await test('storage',async()=>{
   await ready('/runs','.runs a.row');
@@ -299,13 +311,13 @@ export async function upstreams(client) {
   };
   await click('#upstream-toggle');
   check(await evaluate(`!document.querySelector('#upstream-options').hidden`),'mouse did not open the picker');
-  const row=`Array.from(document.querySelectorAll('#upstream-options label')).find(label=>label.textContent==='mirror')`;
+  const row=`Array.from(document.querySelectorAll('#upstream-options label')).find(label=>label.querySelector('input').dataset.key==='mirror')`;
   await evaluate(`${row}.id='row-mirror'`);
   await click('#row-mirror');
   await settled(`document.querySelectorAll('.runs a.row').length===3`);
   check(await evaluate(`!document.querySelector('#upstream-options').hidden`),'clicking a row closed the picker');
   check(await evaluate(`!document.querySelector('#upstream-options input[data-key="mirror"]').checked`),'clicking the row away from its checkbox did not toggle it');
-  await evaluate(`Array.from(document.querySelectorAll('#upstream-options label')).find(label=>label.textContent==='mirror').id='row-mirror'`);
+  await evaluate(`Array.from(document.querySelectorAll('#upstream-options label')).find(label=>label.querySelector('input').dataset.key==='mirror').id='row-mirror'`);
   await click('#row-mirror');
   await settled(`document.querySelector('#upstream-options input[data-key="mirror"]').checked`);
   check(await evaluate(`!document.querySelector('#upstream-options').hidden`),'second row click closed the picker');
@@ -330,7 +342,7 @@ export async function upstreams(client) {
   await client.cdp('Accessibility.enable');
   await evaluate(`document.querySelector('#upstream-toggle').click()`);
   const tree=await client.cdp('Accessibility.getFullAXTree');
-  check(tree.nodes.some(node=>node.role?.value==='button'&&node.name?.value==='Select upstreams')&&['empty','mirror','origin'].every(name=>tree.nodes.some(node=>node.role?.value==='checkbox'&&node.name?.value===name)),'selector missing accessible button or checkbox labels '+JSON.stringify(tree.nodes.filter(node=>['button','checkbox'].includes(node.role?.value)).map(node=>({role:node.role.value,name:node.name?.value}))));
+  check(tree.nodes.some(node=>node.role?.value==='button'&&node.name?.value==='Select upstreams')&&['empty 0','mirror 1','origin 2'].every(name=>tree.nodes.some(node=>node.role?.value==='checkbox'&&node.name?.value===name)),'selector missing accessible button or checkbox labels '+JSON.stringify(tree.nodes.filter(node=>['button','checkbox'].includes(node.role?.value)).map(node=>({role:node.role.value,name:node.name?.value}))));
   for(const width of [320,360,760,1024,1280]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    check(await evaluate(`document.documentElement.scrollWidth<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().right<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().left>=0`),'upstream menu overflowed at '+width);
