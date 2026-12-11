@@ -2,10 +2,10 @@
 
 Held-step assistance is enabled for eligible branch runs by default
 under assist and secret-route guards; -o oberth.assist=0 opts out.
-Never print secrets, credential files or the environment.
+Never print secrets, credential files or the environment during assistance.
 No observer, form, retry advice or inspection starts a rerun.
 
-## Live repair
+## Repair
 
 Read run_hold_list for current availability: `run_hold_list {"id":"11111111"}`.
 Ended holds: history; blocked may show. Read actionable, detail, remedy.
@@ -52,7 +52,7 @@ Even on land/* or if a sibling passed.
 Before final resume, open [patch review](patch.md); SKILL.md covers RF.
 Never replace downloaded input artifacts.
 
-## Statistics
+## Stats
 
 `oberth run hold stats --since 7d --repo origin/a/b --detail`
 Totals/repos: `run_hold_stats {"since":"7d"}`.
