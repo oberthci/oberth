@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql/driver"
+	"errors"
 	"io"
 	"reflect"
 	"testing"
@@ -14,20 +15,25 @@ import (
 func TestOpenHoldSQLExaminedRowsAtFiftyThousandRuns(t *testing.T) {
 	s, r := fiftyThousandHoldRuns(t)
 	f := stateport.RunFilter{HoldFinishedSince: &r.CreatedAt, Repositories: []string{r.Repo}, Limit: 7}
-	for _, kind := range []string{"count", "list", "latest", "cursor", "empty scope"} {
-		t.Run(kind, func(t *testing.T) {
-			filter := f
-			filter.Latest = kind == "latest"
-			before := int64(0)
-			if kind == "cursor" {
-				before = 12
-			}
-			if kind == "empty scope" {
-				filter.Repositories = []string{}
-			}
-			q, args := runListQuery(filter, before)
-			if kind == "count" {
-				q, args = runCountGroupsQuery(filter)
+	latest, empty := f, f
+	latest.Latest = true
+	empty.Repositories = []string{}
+	for _, tc := range []struct {
+		name   string
+		filter stateport.RunFilter
+		before int64
+		count  bool
+	}{
+		{"count", f, 0, true},
+		{"list", f, 0, false},
+		{"latest", latest, 0, false},
+		{"cursor", f, 12, false},
+		{"empty scope", empty, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q, args := runListQuery(tc.filter, tc.before)
+			if tc.count {
+				q, args = runCountGroupsQuery(tc.filter)
 			}
 			rows, examined, steps := holdSQLWork(t, s, q, args)
 			t.Logf("returned=%d sequential rows examined=%d VM steps=%d", rows, examined, steps)
@@ -87,7 +93,7 @@ func holdSQLWork(t *testing.T, s *Store, query string, args []any) (returned, ex
 		values := make([]driver.Value, len(rows.Columns()))
 		for {
 			err := rows.Next(values)
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				break
 			}
 			requireOK(t, err)
@@ -99,5 +105,5 @@ func holdSQLWork(t *testing.T, s *Store, query string, args []any) (returned, ex
 		steps = int(sqlite3.Xsqlite3_stmt_status(tls, uintptr(handle), sqlite3.SQLITE_STMTSTATUS_VM_STEP, 0))
 		return nil
 	}))
-	return
+	return returned, examined, steps
 }
