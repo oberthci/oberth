@@ -112,7 +112,7 @@ func TestPushResumeTagAndDefaultBranchUseFullRun(t *testing.T) {
 func TestFailedBranchViewAdvisesOnePushWithoutEffects(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
-	r := f.seed(stepmodel.RunFailed)
+	r := seedResumeAdvice(f)
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
 	if err != nil || !strings.Contains(got.Advisory, "-o oberth.resume=1") || !strings.Contains(got.Advisory, "full unassisted run") || len(got.Advisory) > 120 {
 		t.Fatal(got, err)

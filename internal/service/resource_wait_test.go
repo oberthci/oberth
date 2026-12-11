@@ -151,7 +151,7 @@ func TestResourceWaitRejectsInvalidAndStaleFacts(t *testing.T) {
 			get, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
 			wantAdvice := ""
 			if mode == "failed" {
-				wantAdvice = "Fix locally; push with -o oberth.resume=1 to try failed steps. Assisted; finish with a full unassisted run."
+				wantAdvice = "Rerun for a full unassisted run."
 			}
 			if err != nil || strings.Contains(get.Detail, "Waiting ") || get.Advisory != wantAdvice {
 				t.Fatal("invalid/stale wait shown", get, err)
