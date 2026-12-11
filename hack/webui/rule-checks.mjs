@@ -1,3 +1,4 @@
+import {destinationCount} from './rule-counts.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {ruleGeometry} from './rule-geometry.mjs';
@@ -23,6 +24,7 @@ export async function ruleChecks(client) {
  try {
   for(const [path,selector] of ruleViews){
    await client.loaded(path,selector);await client.evaluate('screen.reading');
+   const totalRows=await destinationCount(client,path,selector);
    await client.evaluate(`(()=>{
     const style=document.createElement('style');style.id='rule-matrix-style';document.head.append(style);
     // Replace generic host fonts in the served styles, retaining all other typography.
@@ -43,10 +45,10 @@ export async function ruleChecks(client) {
       await document.fonts.ready;
       // Let the production resize handler fit labels and tabs to the actual font and gutter.
       dispatchEvent(new Event('resize'));await new Promise(r=>requestAnimationFrame(r));
-      const closed=(${ruleGeometry.toString()})();
+      const closed=(${ruleGeometry.toString()})(${JSON.stringify(totalRows)??'undefined'});
       const input=document.querySelector('#header-jump input');
       if(input){input.value='42';input.dispatchEvent(new Event('input',{bubbles:true}));}
-      const open=(${ruleGeometry.toString()})();
+      const open=(${ruleGeometry.toString()})(${JSON.stringify(totalRows)??'undefined'});
       const menu=document.querySelector('.jump-list');
       results.push({palette,font:sans,gutter,closed,open,menu:!!menu&&menu.checkVisibility(),actualGutter:innerWidth-document.documentElement.clientWidth});
       if(input){input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));input.value='';}

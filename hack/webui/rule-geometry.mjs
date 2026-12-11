@@ -1,5 +1,5 @@
 // Self-contained: the matrix and its browser fixtures execute exactly this probe.
-export function ruleGeometry() {
+export function ruleGeometry(totalRows) {
  const visible=node=>node.checkVisibility()&&getComputedStyle(node).fontSize!=='0px';
  const rects=node=>{
   const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),out=[];
@@ -41,5 +41,8 @@ export function ruleGeometry() {
   return {selector:node.id||node.className,text:node.textContent.trim(),ellipsis,
    whole:rects(node).every(r=>r.left>=left-.5&&r.right<=right+.5&&r.top>=top-.5&&r.bottom<=bottom+.5)};
  });
- return {rows,regions,words,messages};
+ const counts=[...document.querySelectorAll('[aria-label="Run views"] .ltab[aria-current="page"],[aria-label="Repository views"] .ltab[aria-current="page"]')].map(tab=>({
+  text:tab.textContent,count:Number(tab.querySelector('b').textContent.replaceAll(',','')),rows:totalRows??document.querySelectorAll('.runs a.row,.repos a.row').length
+ }));
+ return {rows,regions,words,messages,counts};
 }
