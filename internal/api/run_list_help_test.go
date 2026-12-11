@@ -1,0 +1,35 @@
+package api_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/api"
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+)
+
+func TestRunListSchemaNamesViewsAndRecordedHolds(t *testing.T) {
+	registry, err := api.Builtin(fake.Bindings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listTools(t, registry, admin()) {
+		if tool.Name != "run_list" {
+			continue
+		}
+		properties := tool.InputSchema["properties"].(apicontract.Schema)
+		view := properties["view"].(apicontract.Schema)
+		description := view["description"].(string)
+		for _, want := range []string{"all/history/running/held", "recorded open holds"} {
+			if !strings.Contains(description, want) {
+				t.Errorf("run_list view schema omits %q: %s", want, description)
+			}
+		}
+		if view["type"] != "string" || view["default"] != "all" || len(properties) != 13 {
+			t.Fatal("run_list input shape changed", tool.InputSchema)
+		}
+		return
+	}
+	t.Fatal("run_list missing from MCP tools")
+}
