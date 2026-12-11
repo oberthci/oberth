@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
+import {classicScrollbar} from './narrow-viewport.mjs';
 
 export async function holdStats(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
@@ -18,9 +19,10 @@ export async function holdStats(client) {
   };`});
  const results=[];
  try {
-  for(const width of [1280,360])for(const unknown of [false,true]) {
+  for(const width of [320,375,700,1000,1440])for(const palette of ['auto','dark','light','mono','color'])for(const gutter of [15,17])for(const unknown of [false,true]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});
    await client.loaded('/status','.setting-row');
+   await classicScrollbar(client,gutter);await client.evaluate(`theme(${JSON.stringify(palette)})`);
    // Live refreshes reuse the statistics read when the screen opened; opening the disclosure reads them again.
    const reads=await client.evaluate(`(async()=>{
     window.uiStatsUnknown=${unknown};await screen.reading;const opened=window.uiStatsReads;
@@ -40,38 +42,35 @@ export async function holdStats(client) {
      const style=getComputedStyle(row),cells=[...row.children].map(cell=>{
       const box=cell.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(cell);
       const rects=[...range.getClientRects()].filter(rect=>rect.width);
-      return {text:cell.textContent,whole:rects.every(rect=>rect.left>=box.left-.5&&rect.right<=box.right+.5),
+      return {text:cell.textContent,title:cell.title,identifier:cell.classList.contains('stats-repo'),whole:rects.every(rect=>rect.left>=box.left-.5&&rect.right<=box.right+.5),
        oneLine:rects.every(rect=>Math.abs(rect.top-rects[0].top)<1),ellipsis:getComputedStyle(cell).textOverflow==='ellipsis'};
      });
-     return {cells,nowrap:style.whiteSpace==='nowrap',height:row.getBoundingClientRect().height};
+     return {cells,nowrap:style.whiteSpace==='nowrap',height:row.getBoundingClientRect().height,scroll:row.scrollWidth,client:row.clientWidth};
     });
     const links=[...region.querySelectorAll('a')].map(link=>({text:link.textContent,title:link.title,path:new URL(link.href).pathname}));
-    region.scrollLeft=region.scrollWidth;
-    const edge=region.getBoundingClientRect(),last=region.querySelector('.setting-row:last-child > span:last-child').getBoundingClientRect();
-    const scrollReachable=last.right<=edge.right+1;
-    region.scrollLeft=0;region.scrollIntoView({block:'center'});
+    region.scrollIntoView({block:'center'});
     const headings=['Top exec runs (up to 5)','Top hold runs (up to 5)'].map(label=>rows.filter(row=>row.cells[0].text===label).length);
-    return {times,extraReads,rows,links,headings,text:region.textContent,pageWidth:document.documentElement.scrollWidth,regionWidth:region.clientWidth,
-     scrollReachable,settingsColumns:getComputedStyle(document.querySelector('.effective-settings .settings-table')).gridTemplateColumns.split(' ').length};
+    return {times,extraReads,rows,links,headings,text:region.closest('details').textContent,titles:[...region.querySelectorAll('[title]')].map(node=>node.title).join(' | '),pageWidth:document.documentElement.scrollWidth,pageClient:document.documentElement.clientWidth,regionWidth:region.clientWidth,
+     regionScroll:region.scrollWidth,regionOverflow:getComputedStyle(region).overflowX,settingsColumns:getComputedStyle(document.querySelector('.effective-settings .settings-table')).gridTemplateColumns.split(' ').length};
    })()`);
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
-   await writeFile(client.artifacts+'/hold-stats-'+width+'-'+(unknown?'unknown':'known')+'.png',Buffer.from(shot.data,'base64'));
-   results.push({width,unknown,reads,...metrics});
-  }
-  await writeFile(client.artifacts+'/hold-stats-metrics.json',JSON.stringify(results,null,2)+'\n');
-  for(const result of results) {
+   await writeFile(client.artifacts+'/hold-stats-'+width+'-'+palette+'-'+gutter+'-'+(unknown?'unknown':'known')+'.png',Buffer.from(shot.data,'base64'));
+   const result={width,palette,gutter,unknown,reads,...metrics};results.push(result);
    const context=JSON.stringify(result);
    check(result.times.length===4&&result.times.every(time=>/ago$/.test(time.text)&&/GMT\+0100/.test(time.title))&&result.times[1].text==='1m ago'&&result.extraReads===0,'stats timestamps missed shared local refresh '+context);
    check(result.headings.every(count=>count===1),'stats heading repeated on contribution rows '+context);
-   check(result.rows.length===20&&result.rows.every(row=>row.nowrap&&row.height<36&&row.cells.every(cell=>cell.whole&&cell.oneLine&&!cell.ellipsis)),'stats rows overlap, wrap or clip '+context);
-   check(result.pageWidth<=result.width&&result.regionWidth<=result.width&&result.scrollReachable,'stats overflow outside their scroll region '+context);
+   check(result.pageClient===result.width-result.gutter&&result.pageWidth<=result.pageClient&&result.regionWidth<=result.pageClient&&result.regionScroll<=result.regionWidth&&!['auto','scroll'].includes(result.regionOverflow),'stats region must fit without sideways scrolling '+context);
+   check(result.rows.every(row=>row.nowrap&&row.height<36&&row.scroll<=row.client&&row.cells.every(cell=>cell.oneLine&&(cell.identifier?cell.title===cell.text:cell.whole&&!cell.ellipsis))),'stats rows overlap, wrap or clip '+context);
    check(result.rows.every(row=>row.cells.length===2)&&result.settingsColumns===3,'stats columns changed effective settings '+context);
-   check(['Superseded while held1','Holds picked up6','Holds not picked up4','Expired holds3','Cancelled while held2','Not picked up: expired2','Not picked up: run cancelled2','one run exceeds 25% of activity','12 total; 1 median/run','origin/team/widget','83.3%','90.0%',result.unknown?'unknown total; unknown median':'7200s total; 3600s median'].every(text=>result.text.includes(text)),'stats values missing '+context);
+   check(result.rows.length===29&&['one run exceeds 25% of activity','Totals4 runs','Superseded while held1','Holds picked up6','Holds not picked up4','Expired holds3','Cancelled while held2','expired2','run cancelled2','Exec sessions12','Median execs/run1','Holds offered10','Median holds/run0.5','Resumes4','Median resumes/run0.5','origin/team/widget4 runs','83.3%','90.0%','Time saved resumes2','Time saved unknown1','Median pickup to resume'+(result.unknown?'unknown':'60s'),'Pickup to resume samples2','Pickup to resume unknown1','Estimated time saved'+(result.unknown?'unknown':'7200s'),'Median time saved'+(result.unknown?'unknown':'3600s')].every(text=>result.text.includes(text)),'stats values missing '+context);
+   check(['execs 12 (1 median/run); holds 10 (0.5 median/run); resumes 4 (0.5 median/run)','origin/team/widget'].every(text=>result.titles.includes(text)),'stats repository activity or skew detail missing '+context);
    check(result.links.length===4&&result.links.every(link=>link.title.length===32&&link.path==='/runs/'+link.title&&link.text===link.title.slice(0,12)),'short stats IDs lack full hover or link targets '+context);
   }
+  await writeFile(client.artifacts+'/hold-stats-metrics.json',JSON.stringify(results,null,2)+'\n');
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.evaluate('theme("auto")');
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
 }

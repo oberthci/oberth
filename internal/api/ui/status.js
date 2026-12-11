@@ -53,26 +53,33 @@ function statusScreen(view) {
 function holdStatsRows(stats) {
  const number = value => value == null ? "unknown" : String(value);
  const seconds = value => value == null ? "unknown" : value + "s";
- const row = (label, value, extra = "") => h("div", {class: "setting-row"}, h("span", {}, label), h("span", {}, value, extra ? " | " + extra : null));
- const table = rows => h("div", {class: "settings-scroll", tabindex: "0", role: "region", "aria-label": "Fix-resume statistics"}, h("div", {class: "settings-table hold-stats-table"}, rows));
+ const row = (label, value, extra = "", identifier = false) => h("div", {class: "setting-row"}, h("span", {class: identifier ? "stats-repo" : null, title: identifier ? label : null}, label), h("span", {title: extra || null}, value));
+ const table = rows => h("div", {class: "stats-region", role: "region", "aria-label": "Fix-resume statistics"}, h("div", {class: "hold-stats-table"}, rows));
  const c = stats.totals;
  const activity = value => "execs " + value.exec_sessions + " (" + number(value.median_exec_sessions_per_run) + " median/run); holds " + value.holds_offered + " (" + number(value.median_holds_offered_per_run) + " median/run); resumes " + value.resumes + " (" + number(value.median_resumes_per_run) + " median/run)";
- const rows = [row("Totals", c.run_count + " loaded assisted runs", c.skew_note),
-  ...[["Exec sessions", c.exec_sessions, c.median_exec_sessions_per_run], ["Holds offered", c.holds_offered, c.median_holds_offered_per_run], ["Resumes", c.resumes, c.median_resumes_per_run]].map(([label, total, median]) => row(label, total + " total; " + number(median) + " median/run")),
+ const rows = [row("Totals", c.run_count + " runs"),
+  ...[["Exec sessions", "Median execs/run", c.exec_sessions, c.median_exec_sessions_per_run], ["Holds offered", "Median holds/run", c.holds_offered, c.median_holds_offered_per_run], ["Resumes", "Median resumes/run", c.resumes, c.median_resumes_per_run]].flatMap(([label, medianLabel, total, median]) => [row(label, total), row(medianLabel, number(median))]),
   row("Holds picked up", c.holds_picked_up),
   row("Holds not picked up", c.holds_not_picked_up),
-  ...(c.not_picked_up_reasons || []).map(reason => row("Not picked up: " + reason.reason, reason.count)),
+  row("Not picked up reasons", c.not_picked_up_reasons?.length ? "" : "none"),
+  ...(c.not_picked_up_reasons || []).map(reason => row(reason.reason, reason.count)),
   row("Expired holds", c.expired_holds),
   row("Cancelled while held", c.cancelled_while_held),
   row("Superseded while held", c.superseded_while_held, "of cancelled"),
-  row("Estimated time saved", seconds(c.time_saved_seconds) + " total; " + seconds(c.median_time_saved_seconds) + " median", c.time_saved_resumes + " resumes; " + c.time_saved_unknown + " unknown"),
-  row("Median pickup to resume", seconds(c.hold_to_resume_seconds), c.hold_to_resume_samples + " resumes; " + c.hold_to_resume_unknown + " unknown"),
-  ...(stats.repositories || []).map(repo => row(repo.repo, repo.run_count + " runs", activity(repo)))];
+  row("Estimated time saved", seconds(c.time_saved_seconds)),
+  row("Median time saved", seconds(c.median_time_saved_seconds)),
+  row("Time saved resumes", c.time_saved_resumes),
+  row("Time saved unknown", c.time_saved_unknown),
+  row("Median pickup to resume", seconds(c.hold_to_resume_seconds)),
+  row("Pickup to resume samples", c.hold_to_resume_samples),
+  row("Pickup to resume unknown", c.hold_to_resume_unknown),
+  ...(stats.repositories || []).map(repo => row(repo.repo, repo.run_count + " runs", activity(repo), true))];
  for (const [label, runs] of [["Top exec runs (up to 5)", c.top_exec_runs], ["Top hold runs (up to 5)", c.top_hold_runs]]) {
   rows.push(row(label, runs?.length ? "" : "none"));
-  for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.repo + " | " + run.count + " (" + run.share_percent.toFixed(1) + "%)"));
+  for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.count + " (" + run.share_percent.toFixed(1) + "%)", run.repo));
  }
  return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
+  ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),
   h("p", {}, "Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
   h("p", {}, "Time saved is an estimate. Missing duration samples are unknown and excluded."),
   h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),

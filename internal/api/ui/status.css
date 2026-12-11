@@ -1,7 +1,6 @@
 .effective-settings { margin-top: 1.5rem; min-width: 0; }
 .settings-scroll { overflow-x: auto; max-width: 100%; }
 .settings-table { display: grid; grid-template-columns: minmax(12rem, max-content) 5rem minmax(16rem, 1fr); width: max-content; min-width: 100%; }
-.hold-stats-table { grid-template-columns: minmax(12rem, max-content) minmax(16rem, 1fr); }
 .setting-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; white-space: nowrap; }
 .setting-row > span { padding: .4rem .7rem; border-bottom: 1px solid var(--line); }
 /* All page panels reuse the Issues workspace, tabs, row and side styles. */
@@ -26,7 +25,9 @@
 .stats-details { margin-top: 16px; }
 .stats-details > summary { padding: 8px 0; }
 .stats-details p { font-size: 11px; color: var(--muted); }
-.stats-details .hold-stats-table { width: max-content; grid-template-columns: minmax(12rem, max-content) minmax(16rem, 1fr); }
+.stats-region { max-width: 100%; }
+.hold-stats-table { display: grid; width: 100%; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); font-size: 12px; }
+.hold-stats-table .stats-repo { max-width: 20ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Repositories: the header and every row share one grid (rows are subgrids),
    so each column starts at the same place on every row and every tab. Branch
    names do not size their column: the "Default branch" header does, and the

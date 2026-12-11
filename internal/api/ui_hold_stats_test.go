@@ -68,10 +68,12 @@ func TestUIHoldStatsSummaryAndCoverage(t *testing.T) {
  stats.totals.top_exec_runs.push({...stats.totals.top_exec_runs[0],id:'exec-two'});
  stats.totals.top_hold_runs.push({...stats.totals.top_hold_runs[0],id:'hold-two'});
  const panel=h('div',{},...holdStatsRows(stats)),rows=nodes(panel).filter(n=>n.attrs.class==='setting-row');
- assert(rows.length>=10&&rows.every(n=>!/[\r\n]/.test(text(n))),'stats rows must remain on one line');
+ assert(rows.length===30&&rows.every(n=>!/[\r\n]/.test(text(n))),'stats rows must remain on one line');
  for(const label of ['Top exec runs (up to 5)','Top hold runs (up to 5)'])assert(rows.filter(n=>text(n.children[0])===label).length===1,'stats heading must appear once: '+label);
  const words=holdStatsRows(stats).map(text).join(' ');
- for(const value of ['Superseded while held 1','Holds picked up 6','Holds not picked up 4','Expired holds 3','Cancelled while held 2','Not picked up: expired 2','Not picked up: run cancelled 2','one run exceeds 25% of activity','12 total; 1 median/run','10 total; 0.5 median/run','4 total; 0.5 median/run','origin/team/a','origin/team/b','exec-run','hold-run','83.3%','90.0%','unknown total; unknown median'])assert(words.includes(value),'missing stats row: '+value+' '+words);
+ for(const value of ['Superseded while held 1','Holds picked up 6','Holds not picked up 4','Expired holds 3','Cancelled while held 2','one run exceeds 25% of activity','Not picked up reasons','expired 2','run cancelled 2','Exec sessions 12','Median execs/run 1','Holds offered 10','Median holds/run 0.5','Resumes 4','Median resumes/run 0.5','origin/team/a','origin/team/b','exec-run','hold-run','83.3%','90.0%','Estimated time saved unknown','Median time saved unknown'])assert(words.includes(value),'missing stats row: '+value+' '+words);
+ const titles=nodes(panel).map(node=>node.attrs.title||'').join(' ');
+ for(const value of ['execs 12 (1 median/run); holds 10 (0.5 median/run); resumes 4 (0.5 median/run)','origin/team/a','origin/team/b'])assert(titles.includes(value),'missing stats detail: '+value);
  stats.partial=true;stats.partial_reason='time budget reached';stats.covered_sequence=42;
  const partial=holdStatsRows(stats).map(text).join(' ');assert(partial.includes('partial: time budget reached')&&partial.includes('42'),'partial coverage missing');
  stats.totals.top_exec_runs=[];stats.totals.top_hold_runs=[];
