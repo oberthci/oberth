@@ -43,6 +43,9 @@ func (e *Executor) resumeCollection(ctx context.Context, name string) bool {
 	if err == nil && !terminalChild(r) {
 		return false
 	}
+	if err == nil && e.recoverResumeAvailability(ctx, r, w) {
+		return true
+	}
 	if err == nil {
 		err = e.restoreCollection(ctx, r, w)
 	}
@@ -86,7 +89,7 @@ func (e *Executor) collectionCandidate(w *wf.Workflow) bool {
 			return false
 		}
 	}
-	return w.Annotations[collectionIncompleteAnnotation] == "" && terminalWorkflow(w) && w.Labels[nativebinding.EngineLabel] == nativebinding.EngineValue && (w.Spec.TTLStrategy == nil || slices.Contains(w.Finalizers, nativebinding.RecordFinalizer))
+	return w.Annotations[collectionIncompleteAnnotation] == "" && terminalWorkflow(w) && w.Labels[nativebinding.EngineLabel] == nativebinding.EngineValue && (w.Spec.TTLStrategy == nil || slices.Contains(w.Finalizers, nativebinding.RecordFinalizer) || pendingResumeAvailability(w))
 }
 
 func (e *Executor) restoreCollection(ctx context.Context, r stateport.Run, w *wf.Workflow) error {
@@ -152,6 +155,9 @@ func (e *Executor) releaseCollectedAttempt(ctx context.Context, b nativebinding.
 	}
 	if live.Spec.TTLStrategy == nil {
 		patch = append(patch, map[string]any{"op": "add", "path": "/spec/ttlStrategy", "value": &wf.TTLStrategy{SecondsAfterCompletion: new(workflowRetentionSeconds)}})
+	}
+	if e.config.Progress != nil && (live.Status.Phase == wf.WorkflowFailed || live.Status.Phase == wf.WorkflowError) {
+		patch = append(patch, map[string]any{"op": "add", "path": "/metadata/annotations/oberth.ci~1resume-observation-pending", "value": b.RunID})
 	}
 	body, _ := json.Marshal(patch)
 	live, err = e.config.Workflows.Patch(ctx, PatchRequest{Name: live.Name, Body: body})

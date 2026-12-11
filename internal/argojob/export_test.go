@@ -18,6 +18,14 @@ func ReleaseCollected(e *Executor, ctx context.Context, b nativebinding.RunBindi
 	return e.releaseCollected(ctx, b, w)
 }
 
+// RecoverCollectedAvailability exercises startup and native watch discovery.
+func RecoverCollectedAvailability(e *Executor, ctx context.Context, name string) (bool, error) {
+	if err := e.recover(ctx); err != nil {
+		return false, err
+	}
+	return e.collector.resumeCollection(ctx, name), nil
+}
+
 func ReviewArchivePasses(e *Executor, ctx context.Context, b nativebinding.RunBinding) (bool, int, error) {
 	t := &tracking{binding: b, archiveOnly: true, completed: true, captures: map[string]bool{}}
 	e.tracked[b.Workflow.Name] = t

@@ -120,7 +120,7 @@ func resumeWindow(w *wf.Workflow, pods []*core.Pod, now time.Time) error {
 	}
 	if ttl, ok := workflowTTL(w); ok {
 		left := w.Status.FinishedAt.Add(ttl).Sub(now)
-		if w.Status.FinishedAt.IsZero() || now.After(resumeDeadline(w)) {
+		if w.Status.FinishedAt.IsZero() || left < ResumeMargin {
 			return resumeRefusal(ReasonResumeWindow, fmt.Sprintf("native TTL leaves %s", left.Truncate(time.Second)))
 		}
 	}
