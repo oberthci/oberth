@@ -305,8 +305,7 @@ a.repo-group .chevron { visibility: hidden; }
 @media (max-width: 759px) {
 }
 @media (max-width: 599px) {
- /* The required status and reason scroll together on the smallest screens. */
- .runs { grid-template-columns: calc(13ch + 12px) minmax(calc(40ch + 25px), 1fr); overflow-x: auto; }
+ .runs { grid-template-columns: calc(13ch + 12px) minmax(calc(40ch + 25px), 1fr); }
  .runs .row > :nth-child(2), .runs .row.head { display: none; }
  .repos { overflow-x: auto; }
 }

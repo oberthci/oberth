@@ -1,6 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {widerDraw} from './layout-checks.mjs';
+import {classicScrollbar} from './narrow-viewport.mjs';
 import {noRowScrollbars,tallerDraw} from './one-line-rows.mjs';
 
 // Exercise the real screens and served styles with names beyond their columns.
@@ -32,11 +33,12 @@ export async function listRows(client) {
   };`});
  const results=[];
  try {
-  for(const width of [1280,1440,1920,1279,1024,900,899,760,600,360])for(const theme of ['light','dark','mono','color']) {
+  for(const width of [1280,1440,1920,1279,1024,900,899,760,600,400,399,360,320])for(const theme of ['light','dark','mono','color']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
    for(const [path,selector] of [['/repos','.repos a.row'],['/runs','.runs a.row'],['/issues','.issues a.row'],['/status','.setting-row']]) {
     await client.loaded(path,selector);
+    if(path==='/runs'&&width<=400)await classicScrollbar(client,17);
     await noRowScrollbars(client,{width,theme,path});
     await tallerDraw(client,{width,theme,path});
     if(width===1280&&theme==='light'&&['/repos','/runs'].includes(path)) {
@@ -62,16 +64,17 @@ export async function listRows(client) {
     })()`);
     const context=JSON.stringify({width,theme,path,...metrics});
     check(metrics.rows.length>0&&!metrics.overflow,'list fixture missing or page overflow '+context);
-    if(width>=600)check(!metrics.tableOverflow,'list scrolls horizontally above phone widths '+context);
+    if(path==='/runs'||width>=600)check(!metrics.tableOverflow,'list must not scroll horizontally '+context);
     check(metrics.rows.every(row=>(path==='/status'?Math.abs(row.content-row.line)<1:row.height===37)&&row.cells.every(cell=>cell.height<=row.line+1&&cell.space==='nowrap')),'list row is not one line '+context);
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
     check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
     if(path==='/runs'){
-     check(metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · '+'R'.repeat(40)))&&metrics.rows.every(row=>row.facts.length===(width<600?1:2)),'40-character reason hidden '+context);
+     if(width<400)check(metrics.rows.every(row=>row.cells.length===2&&row.names.length===1&&row.facts.length===0),'phone Runs rows keep only status and repository '+context);
+     check((width<400||metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · '+'R'.repeat(40))))&&metrics.rows.every(row=>row.facts.length===(width<400?0:width<600?1:2)),'40-character reason hidden '+context);
      // The assist count shows whole from 900px up and gives way to the status and reason below.
      check(metrics.rows.some(row=>row.assist)&&metrics.rows.filter(row=>row.assist).every(row=>row.assist.text===' · assisted ×3'&&(width<900?!row.assist.shown:row.assist.shown&&row.assist.whole)),'assist count cut or shown on a phone '+context);
      check(metrics.rows.some(row=>row.prefix)&&metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.title==='.oberth/release-pipeline.yaml selected'&&row.prefix.overflow==='ellipsis'),'selected workflow prefix lacks ellipsis or full title '+context);
-     check(metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.width>=10),'run prefix has no room for its ellipsis '+context);
+     check(metrics.rows.filter(row=>row.prefix).every(row=>(width<400?row.prefix.width===0:row.prefix.width>=10)),'run prefix has no room for its ellipsis '+context);
     }
     if(path==='/repos'){
      if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<600?2:3)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);

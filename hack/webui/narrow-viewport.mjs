@@ -2,6 +2,7 @@ import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
 import {headerLabel} from './header-labels.mjs';
+import {pageOverflow} from './page-overflow.mjs';
 
 const pages=[['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
 const palettes=['auto','dark','light','mono','color'];
@@ -50,9 +51,10 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      const headerLabels=innerWidth<1000?[...h.querySelectorAll('nav a,button,.brand')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth)):[];
      const headerTextWhole=headerLabels.every(label=>label.whole&&!label.breaks.length);
      const whole=n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=root.clientWidth+.5;};
-     return {headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
+     return {phoneOverflow:innerWidth===320?(${pageOverflow.toString()})(document):[],headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
     })()`);
     if(!baseline){
+     if(width===320)check(!geometry.phoneOverflow.length,'every page must fit at 320px without horizontal list or tab scrolling '+JSON.stringify({page,width,gutter,palette,overflow:geometry.phoneOverflow}));
      check(geometry.version==='v0.30.100-rc.12','viewport check must use the release label');
      check(geometry.viewport-geometry.client===gutter,'classic scrollbar must reserve the requested gutter '+JSON.stringify({page,width,gutter,palette,geometry}));
      if(width>=1000&&width<1220)check(geometry.headerGap==='8px'&&geometry.headerPadding==='12px','compact desktop header spacing must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
