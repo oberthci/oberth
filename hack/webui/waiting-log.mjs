@@ -18,12 +18,12 @@ export async function waitingLog() {
    const post=url=>client.evaluate(`fetch(${JSON.stringify(url)},{method:'POST'}).then(response=>{if(!response.ok)throw new Error('fixture refused');})`);
    await post('/example/progress?phase=running');
    await deadline('running log reaches waiting',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(screen.logBusy&&waitLog.logs>0&&document.querySelector('.log').textContent.includes('waiting for output'))resolve();else setTimeout(test,10);};test();})`));
-   const before=await client.evaluate(`(()=>{screen.logHeader.querySelector('details').open=true;return {...waitLog,projection:JSON.stringify(screen.logStep)};})()`);
+   const before=await client.evaluate(`(()=>{return {...waitLog,projection:JSON.stringify(screen.logStep)};})()`);
    await post(finish?'/example/progress?phase=passed':'/example/log-ready');
    await deadline(finish?'terminal log stops waiting':'late log appears without a projection',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy&&${finish?"screen.runStatus==='passed'":"document.querySelector('.terminal pre').textContent.includes('prepare live output')"})resolve();else setTimeout(test,10);};test();})`));
-   const inspect=()=>client.evaluate(`(()=>{const output=document.querySelector('.terminal pre'),box=output.getBoundingClientRect();return {...waitLog,projection:JSON.stringify(screen.logStep),open:screen.logHeader.querySelector('details').open,text:output.textContent,width:box.width,height:box.height,notice:document.querySelector('#notice').textContent};})()`);
+   const inspect=()=>client.evaluate(`(()=>{const output=document.querySelector('.terminal pre'),box=output.getBoundingClientRect();return {...waitLog,projection:JSON.stringify(screen.logStep),text:output.textContent,width:box.width,height:box.height,notice:document.querySelector('#notice').textContent};})()`);
    const after=await inspect();
-   check(after.notice===''&&after.open&&after.logs>before.logs,'waiting log lost panel state or failed to reread '+JSON.stringify({finish,before,after}));
+   check(after.notice===''&&after.logs>before.logs,'waiting log lost panel state or failed to reread '+JSON.stringify({finish,before,after}));
    if(!finish)check(after.projection===before.projection&&after.runs===before.runs&&after.width>0&&after.height>0&&after.text.includes('prepare live output'),'late log needed a step projection change '+JSON.stringify({before,after}));
    await pause(600);
    const settled=await inspect();

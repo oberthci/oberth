@@ -3,6 +3,7 @@ package api_test
 import (
 	"encoding/json"
 	"os/exec"
+	"strings"
 	"testing"
 )
 
@@ -56,15 +57,17 @@ func TestIssueDetailTabsAndRunScope(t *testing.T) {
 	for _, file := range []string{"issue-data.js", "issue-views.js", "issues.js"} {
 		source += uiRequest(setup(t, nil), "/assets/"+file).Body.String() + "\n"
 	}
+	common := uiRequest(setup(t, nil), "/assets/app.js").Body.String()
+	source += common[strings.Index(common, "function pager("):strings.Index(common, "function params(")]
 	encoded, _ := json.Marshal(source)
 	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
  const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(Infinity).filter(x=>x!=null),append(...nodes){this.children.push(...nodes.flat(Infinity).filter(x=>x!=null))},replaceChildren(...nodes){this.children=nodes.flat(Infinity).filter(x=>x!=null)},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ')}});
- const box={h,statusGlossary:{},statusInfo:()=>null,tabGlossary:()=>null,URLSearchParams,Date,main:h('main'),location:{search:''},params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null)).toString(),fullTime:x=>x,time:x=>x,refName:x=>x,visibleIssue:()=>true,empty:words=>h('p',{},words),document:{createDocumentFragment:()=>h('fragment')}};
+ const box={h,number:String,statusGlossary:{},statusInfo:()=>null,tabGlossary:()=>null,URLSearchParams,Date,main:h('main'),location:{search:''},params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null)).toString(),fullTime:x=>x,time:x=>x,refName:x=>x,visibleIssue:()=>true,empty:words=>h('p',{},words),document:{createDocumentFragment:()=>h('fragment')}};
  vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
  const find=(node,cls)=>node.attrs?.class===cls?node:node.children?.map(child=>typeof child==='object'?find(child,cls):null).find(Boolean);
  const issue=box.workspaceIssue({id:42,title:'Task',body:'The complete description',kind:'manual',state:'open',work_status:'active',repo:'origin/team/api',branch:'fix/42',occurrences:1});
  box.readWorkspaceIssue=async()=>issue;box.readIssuePage=async()=>({milestones:[]});
- let reads=[];box.get=async(path)=>{reads.push(path);return {runs:[],next_cursor:'older'}};
+ let reads=[];box.get=async(path)=>{reads.push(path);return {runs:[],total:0,offset:0,next_cursor:'older'}};
  (async()=>{
  for(const [query,current] of [['','Description'],['?tab=description','Description'],['?tab=runs&run_before=previous','Runs']]) {
   box.location.search=query;box.main.children=[];const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();

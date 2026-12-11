@@ -5,6 +5,8 @@ import {test} from 'node:test';
 const box={URLSearchParams,milestoneAgents:()=>null};vm.createContext(box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
+const common=await readFile(new URL('../../internal/api/ui/app.js',import.meta.url),'utf8');
+vm.runInContext(common.slice(common.indexOf('function pager('),common.indexOf('function params(')),box);
 const plain=v=>JSON.parse(JSON.stringify(v));
 test('viewTabs is the sole owner of tab strip rendering across UI assets',async()=>{
  const root=new URL('../../internal/api/ui/',import.meta.url),owners=[];

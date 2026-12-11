@@ -20,17 +20,16 @@ export async function panelState() {
   };
   await advance('steps');
   await client.evaluate(`(()=>{
-   screen.logHeader.querySelector('summary').click();
    const range=document.createRange();range.selectNodeContents(document.querySelector('.terminal pre'));
    getSelection().removeAllRanges();getSelection().addRange(range);
    window.panelSelection=getSelection().toString();
   })()`);
   const inspect=()=>client.evaluate(`(()=>{
-   const more=screen.logHeader.querySelector('details'),selection=getSelection(),range=selection.rangeCount?selection.getRangeAt(0):null;
+   const more=screen.logHeader.querySelector('.step-reason'),selection=getSelection(),range=selection.rangeCount?selection.getRangeAt(0):null;
    const rect=range?.getBoundingClientRect();
-   return {open:more.open,detail:more.querySelector('pre').textContent,detailHeight:more.querySelector('pre').getBoundingClientRect().height,selection:selection.toString(),expected:panelSelection,selectionWidth:rect?.width||0,selectionHeight:rect?.height||0,logs:panelReads.logs};
+   return {detail:more.textContent,detailHeight:more.getBoundingClientRect().height,selection:selection.toString(),expected:panelSelection,selectionWidth:rect?.width||0,selectionHeight:rect?.height||0,logs:panelReads.logs};
   })()`);
-  const preserved=result=>check(result.open&&result.detailHeight>0&&result.selection===result.expected&&result.selection.length>0&&result.selectionWidth>0&&result.selectionHeight>0,'live update lost open Detail or visible log selection '+JSON.stringify(result));
+  const preserved=result=>check(result.detailHeight>0&&result.selection===result.expected&&result.selection.length>0&&result.selectionWidth>0&&result.selectionHeight>0,'live update lost the reason block or visible log selection '+JSON.stringify(result));
   const before=await inspect();preserved(before);
   check(before.logs===1,'finished step was not fetched once '+JSON.stringify(before));
   for(const phase of ['other-1','other-2','other-3'])await advance(phase);
@@ -38,7 +37,7 @@ export async function panelState() {
   check(other.logs===1,'other steps re-read a finished log '+JSON.stringify(other));
   await advance('detail');
   const changed=await inspect();preserved(changed);
-  check(changed.detail==='A required secret could not be delivered to this admitted step.'&&changed.logs===2,'selected step did not refresh its own changed projection '+JSON.stringify(changed));
+  check(changed.detail.includes('A required secret could not be delivered to this admitted step.')&&changed.logs===2,'selected step did not refresh its own changed projection '+JSON.stringify(changed));
   return {before,other,changed};
  } finally {await client.close();}
 }

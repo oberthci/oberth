@@ -20,7 +20,8 @@ const screen={URLSearchParams,upstreamURL:path=>path,main:element('main'),docume
  params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),replace:(n,c)=>n.replaceChildren(...c),get:async()=>({}),empty:()=>element('empty')};
 screen.statusInfo=()=>null;screen.tabGlossary=()=>null;vm.createContext(screen);
 const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),screen);
-for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),screen);
+vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),screen);
+ for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),screen);
 const requests=[];let finishMetadata;
 const metadata=new Promise(resolve=>{finishMetadata=resolve});
 screen.upstreamIssues=async q=>{requests.push(q);return q.workspace?metadata:{issues:[],total:0,offset:0,counts:{}}};

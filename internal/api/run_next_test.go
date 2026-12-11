@@ -42,10 +42,10 @@ func TestRunNextWebHeaderUsesServerTextWithoutChangingListMessage(t *testing.T) 
  const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v;
  ` + source + `
- runOrigin=()=>'';runDetail=()=>null;runReason=()=>null;
+ runFacts=()=>null;
  summaryLine=(text,kind)=>({text,kind});
  const run={id:'12345678',repo:'org/app',ref:'topic',status:'failed',display_reason:'test failed',next:'oberth log 12345678 test'};
- process.stdout.write(JSON.stringify({header:runHeader(run,false).find(x=>x.kind==='run-next'),list:runMessage(run)}));`
+ process.stdout.write(JSON.stringify({header:runHeader(run,false).find(x=>x.kind==='run-notice'),list:runMessage(run)}));`
 	data, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput()
 	if err != nil {
 		t.Fatal(string(data), err)
@@ -54,7 +54,7 @@ func TestRunNextWebHeaderUsesServerTextWithoutChangingListMessage(t *testing.T) 
 		Header struct{ Text, Kind string }
 		List   string
 	}
-	if err := json.Unmarshal(data, &got); err != nil || got.Header.Text != "next: oberth log 12345678 test" || got.List != "test failed" {
+	if err := json.Unmarshal(data, &got); err != nil || got.Header.Text != "test failed · next: oberth log 12345678 test" || got.List != "test failed" {
 		t.Fatal(string(data), err)
 	}
 }

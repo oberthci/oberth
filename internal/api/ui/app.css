@@ -78,7 +78,7 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 
 /* status pill with its CSS mark */
 .state { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, currentColor 12%, transparent); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: middle; }
-.runs .state, .repos .state, .run-summary .state { inline-size: 13ch; justify-content: center; flex: none; padding-inline: 6px; font-family: var(--mono); font-size: 12px; }
+.runs .state, .repos .state { inline-size: 13ch; justify-content: center; flex: none; padding-inline: 6px; font-family: var(--mono); font-size: 12px; }
 .mark { display: inline-block; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; flex: none; }
 .mark.passed, .mark.failed, .mark.running, .mark.held { background: currentColor; }
 .passed { color: var(--passed); }
@@ -128,74 +128,20 @@ time { font-variant-numeric: tabular-nums; }
 /* one run: header band, step list, terminal log */
 .back { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 11px; }
 .back:hover { color: var(--fg); border-color: var(--edge); text-decoration: none; }
-.run-head { padding: 8px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 22px; }
-.run-summary { margin: 0; font-size: inherit; font-weight: 400; line-height: inherit; display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; align-items: center; gap: 0 10px; white-space: nowrap; }
-.run-summary:has(> .duration) { grid-template-columns: max-content max-content minmax(0, 1fr) auto; }
-.run-summary:not(:has(> button)) { grid-template-columns: max-content minmax(0, 1fr); }
-.run-summary:has(> .duration):not(:has(> button)) { grid-template-columns: max-content max-content minmax(0, 1fr); }
-.run-summary > h1 { margin: 0; font: inherit; }
-.run-summary .state { padding: 0; border: 0; background: none; line-height: inherit; }
-.run-summary button { grid-column: -2; grid-row: 1; height: 22px; padding: 0 8px; }
-.run-counts { min-width: 0; display: flex; flex-wrap: wrap; column-gap: 6px; }
-.run-counts > span { white-space: nowrap; }
-.wrap-counts .run-counts { grid-column: 1 / -1; grid-row: 2; }
-.run-summary .duration { font-size: inherit; }
-.run-summary > .duration:not(:empty)::before, .run-counts > span:first-child::before { content: "· "; }
 .summary-line { min-width: 0; margin: 0; }
-.run-reason { min-height: 22px; }
 .summary-text { display: block; width: 100%; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .summary-text:hover { color: inherit; }
-.summary-text .failed-step { margin: 0; }
 .summary-tip, .summary-popup { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(36rem, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); color: var(--fg); font: 12px/22px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 6px 20px var(--shadow); }
 .summary-tip { pointer-events: none; }
 .summary-popup:popover-open { display: flex; align-items: flex-start; gap: 8px; }
 .summary-popup > span { min-width: 0; }
 .summary-popup > button { flex: none; height: 22px; padding: 0 6px; }
-.run-meta { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; font-size: 11px; }
-.run-metadata, .identity { display: flex; align-items: center; white-space: nowrap; }
-.run-metadata { min-width: 0; column-gap: 6px; flex-wrap: wrap; white-space: normal; }
-.run-metadata > * { flex-shrink: 0; }
-.run-metadata > .identity.same-line::before { content: "·"; }
-.run-metadata > .identity:not(.same-line) { flex-basis: 100%; }
-.run-metadata .run-ref { max-width: 100%; overflow-wrap: anywhere; }
-.identity { gap: 6px; margin: 0; font-size: inherit; color: var(--muted); }
-.run-meta details { display: contents; }
-.run-meta summary { grid-column: 2; font-size: inherit; line-height: inherit; }
-.run-meta details > :not(summary) { grid-column: 1 / -1; white-space: pre-wrap; overflow-wrap: anywhere; }
-.run-head + .toolbar { margin-top: 8px; gap: 8px; font-size: 12px; line-height: 22px; }
-.run-head + .toolbar:empty { display: none; }
-.run-layout { display: grid; grid-template-columns: 22rem minmax(0, 1fr); gap: 16px; margin-top: 14px; }
-.steps { padding: 6px 0 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
-.steps-head { margin: 0; padding: 7px 14px 8px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-.parallel-steps { position: relative; margin-left: 5px; padding-left: 1px; }
-.parallel-rail { position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--muted); pointer-events: none; }
-.steps .parallel-steps .row { padding-left: 5px; }
-.steps .parallel-steps .row:last-child { border-radius: 0; }
-/* Each step is one line as high as a run row; a name too long for its column
-   ends in an ellipsis and keeps the whole name as its title. */
-.steps .row { grid-template-columns: 9ch 11px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 7px 14px 7px 11px; border-bottom: 1px solid transparent; border-left: 3px solid transparent; color: var(--muted); font-size: 12px; line-height: 22px; white-space: nowrap; }
-.steps .step-name { overflow: hidden; text-overflow: ellipsis; }
-.steps .row .state { height: auto; padding: 0; border: 0; background: none; font-size: inherit; font-weight: 600; line-height: inherit; }
-.steps [aria-current="step"] { background: var(--panel2); color: var(--fg); font-weight: 600; border-left-color: var(--accent); }
-.steps .duration { color: var(--muted); text-align: right; }
-.steps > button { margin: 8px 14px 0; }
-.step-marks { display: inline-flex; align-items: center; gap: 4px; }
-.step-assist { display: inline-flex; width: 11px; }
 .assist-mark { display: inline-flex; color: var(--assist); }
 .assist-mark.picked-up { color: var(--muted); }
 .assist-mark.fixed { color: var(--assist); }
 .assist-mark.gave-up { color: var(--failed); }
 .assist-mark svg { width: 11px; height: 11px; fill: currentColor; }
 .secret { padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 10px; font-weight: 400; line-height: 14px; letter-spacing: .04em; }
-.log { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.log h2 { font-size: 13px; }
-.log p { margin: 0; font-size: 12px; }
-.log .toolbar { margin: 4px 0 0; }
-.terminal { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; min-height: max(240px, calc(100vh - 470px)); margin: 4px 0 0; border: 1px solid var(--tline); border-radius: 8px; background: var(--tbg); color: var(--tfg); font-size: 12px; line-height: 1.65; box-shadow: 0 12px 34px var(--shadow); }
-.terminal > pre { margin: 0; padding: 0 14px 12px 0; font: inherit; white-space: pre; overflow-wrap: normal; overflow-x: auto; }
-.gutter { padding: 0 12px 12px 14px; color: color-mix(in srgb, var(--tfg) 45%, var(--tbg)); text-align: right; white-space: pre; user-select: none; }
-.terminal::before { content: ""; grid-column: 1 / -1; height: 34px; margin: 0 0 12px; border-bottom: 1px solid var(--tline); border-radius: 8px 8px 0 0; background: radial-gradient(circle at 16px 50%, var(--failed) 4px, transparent 4.5px), radial-gradient(circle at 30px 50%, var(--running) 4px, transparent 4.5px), radial-gradient(circle at 44px 50%, var(--passed) 4px, transparent 4.5px), var(--tbar); }
-
 /* runs page: repository list on the left, status chips above the table */
 main:has(> .repo-side) { display: grid; grid-template-columns: 208px minmax(0, 1fr); grid-template-areas: "head head" ". filters" "side runs" "side foot"; grid-template-rows: auto auto auto 1fr; column-gap: 14px; align-items: start; }
 main:has(> .repo-side) > h1 { grid-area: head; }
@@ -224,8 +170,6 @@ a.repo-group .chevron { visibility: hidden; }
 .chip[aria-current="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .runs .ref { color: var(--muted); }
 .runs-foot { grid-area: foot; margin: 10px 0 0; color: var(--muted); font-size: 11px; }
-.failed-step { margin-right: 1ch; color: var(--failed); }
-.log .toolbar label { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
 .server { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .server .mark:not(.passed, .failed, .running) { color: var(--muted); }
 /* The version and the reload link share one slot, so the header never moves. */
@@ -278,12 +222,6 @@ a.repo-group .chevron { visibility: hidden; }
  .server .ver { display: none; }
  .server .reload { color: transparent; }
  .chips { gap: 6px; }
- .run-head { padding: 6px 8px; }
- .run-summary { column-gap: 6px; }
- .run-summary .run-counts { grid-column: 1 / -1; grid-row: 2; }
- .run-layout { display: block; }
- .log { margin-top: 14px; }
- .terminal { min-height: 200px; }
  .repos .head { display: none; }
 }
 /* Narrow lists shed columns while keeping every visible row on one line. */
@@ -302,26 +240,19 @@ a.repo-group .chevron { visibility: hidden; }
  .repos .row > :nth-child(2) { display: none; }
  .repos .latest { grid-template-columns: max-content; }
 }
-@media (max-width: 759px) {
-}
+
 @media (max-width: 599px) {
  .runs { grid-template-columns: calc(13ch + 12px) minmax(calc(40ch + 25px), 1fr); }
  .runs .row > :nth-child(2), .runs .row.head { display: none; }
  .repos { overflow-x: auto; }
 }
 /* The default themes use a 1440px list, lowercase tabs, 22px status chips,
-   and a full-width run view. */
+   and shared status chips. */
 :root:not([data-theme="mono"], [data-theme="color"]) {
  main { max-width: 1440px; }
- main:has(> .run-layout) { max-width: none; position: relative; }
  nav a { text-transform: lowercase; }
  .runs .state, .repos .state, .issues .state { height: 22px; }
- .run-head { border-width: 0 0 1px; border-radius: 0; }
- @media (min-width: 760px) {
-  .run-layout { gap: 0; margin-top: 0; }
-  .steps { border-width: 0 1px 0 0; border-radius: 0 0 8px 8px; }
-  .log { padding: 12px 18px 0; }
- }
+
  @media (max-width: 759px) {
   main { padding-inline: 8px; }
   .runs .row { padding-inline: 6px; }
@@ -379,8 +310,6 @@ a.repo-group .chevron { visibility: hidden; }
  .runs a.row:has(.failed) { box-shadow: inset 2px 0 var(--failed); }
  /* surfaces: frames, no fills, no bar on the log */
  .row.head { background: none; font-family: system-ui, sans-serif; }
- .terminal { padding-top: 12px; }
- .terminal::before { content: none; }
  /* room */
  main { padding-block: 40px 72px; }
  main > h1 { margin-bottom: 28px; }

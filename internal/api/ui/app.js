@@ -87,6 +87,12 @@ signin.querySelector("form").addEventListener("submit", event => {
  event.preventDefault(); storeValue("oberth.token", signin.querySelector("input").value); location.reload();
 });
 document.querySelector("#signout").addEventListener("click", () => { storeValue("oberth.token", null); location.reload(); });
+function pager(position, newerHref, olderHref, label = "Pages", words = ["Newer", "Older"]) {
+ const link = (text, href, key) => href ? h("a", {href, "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
+ return h("div", {class: "pages", role: "group", "aria-label": label}, h("span", {class: "position"}, position), link("< " + words[0], newerHref, "ArrowLeft"), link(words[1] + " >", olderHref, "ArrowRight"));
+}
+function pagePosition(page, length, exact = true) { return (length ? number((page.offset || 0) + 1) + "-" + number((page.offset || 0) + length) : "0") + " of " + (exact ? "" : ">=") + number(page.total); }
+
 function params(values) { return new URLSearchParams(Object.entries(values).filter(([,v]) => v !== undefined && v !== null && v !== "")).toString(); }
 function time(value, attrs = {}, now = Date.now()) {
  return value ? h("time", {...attrs, datetime: value, title: fullTime(value)}, relativeAge(value, now, attrs["data-compact"])) : null;
@@ -282,36 +288,44 @@ async function route() {
  }
 }
 function chooseStep(view, step, path, pane, scroll) {
- view.logStep = step;
+ view.logStep = step; view.logUsage = null; view.logSources = null; view.logNotice = ""; view.logAttempt = undefined;
  view.selected = step.plan_path; view.logs?.abort(); view.logs = new AbortController();
  const stop = () => view.logs?.abort();
  view.controller.signal.addEventListener("abort", stop, {once: true});
  view.logs.signal.addEventListener("abort", () => view.controller.signal.removeEventListener("abort", stop), {once: true});
- view.logHeader = h("div", {}, stepHeader(step));
+ view.logHeader = h("div", {class: "loghead"}, stepHeader(step, view));
  pane.replaceChildren(view.logHeader);
- const controls = h("div", {class: "toolbar"}), status = h("div"), output = h("pre", {tabindex: "0"}), gutter = h("div", {class: "gutter", "aria-hidden": "true"}, "");
- pane.append(controls, status, h("div", {class: "terminal"}, gutter, output));
+ const controls = h("div", {class: "log-controls"}), status = h("div", {class: "log-status"}), output = h("pre", {tabindex: "0"}), gutter = h("div", {class: "gutter", "aria-hidden": "true"}, "");
+ const terminal = h("div", {class: "terminal"}, gutter, output);
+ pane.append(status, terminal, controls);
+ const regions = {controls, status, output, gutter, decorate: true, update: result => {
+  view.logUsage = result.usage; view.logSources = result.containers; view.logNotice = result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0]); replace(view.logHeader, stepHeader(view.logStep, view));
+ }};
+ view.logRegions = regions;
+ view.logResizeStop?.();
+ const observer = new ResizeObserver(() => decorateLog(regions)), stopResize = () => { observer.disconnect(); view.controller.signal.removeEventListener("abort", stopResize); };
+ view.logResizeStop = stopResize; observer.observe(output);
+ view.controller.signal.addEventListener("abort", stopResize, {once: true});
  const args = {step: step.plan_path, tail: true, limit: 500};
- const selectors = [...(step.logs || [])];
- const selection = h("select", {"aria-label": "Attempt or container", onchange: () => {
-  const chosen = selectors[Number(selection.value)];
-  loadLog(view, path, chosen ? {node_id: chosen.node_id, container: chosen.container} : args, {controls, status, output, gutter}, true);
- }}, h("option", {value: "-1"}, "All attempts"), selectors.map((item, index) => h("option", {value: index}, item.node_id + " · " + item.container)));
- controls.append(h("label", {}, "Attempt", selection));
- get(path + "/containers", view.logs.signal).then(page => {
-  if (view.selected !== step.plan_path || view.controller.signal.aborted) return;
-  for (const item of page.containers) {
-   if (!step.attempts?.some(attempt => attempt.node_id === item.node_id) || selectors.some(existing => existing.node_id === item.node_id && existing.container === item.container)) continue;
-   selectors.push(item); selection.append(h("option", {value: selectors.length - 1}, item.node_id + " · " + item.container));
-  }
- }).catch(error => { if (!view.controller.signal.aborted && !trouble(error)) showError(error); });
- loadLog(view, path, args, {controls, status, output, gutter}, false);
+ view.selectAttempt = index => {
+  const chosen = view.logStep.attempts?.[index], source = view.logStep.logs?.find(item => item.node_id === chosen?.node_id);
+  view.logAttempt = index; view.logUsage = null; view.logSources = null; view.logNotice = "";
+  resetLog(regions, "");
+  replace(view.logHeader, stepHeader(view.logStep, view));
+  loadLog(view, path, chosen ? {node_id: chosen.node_id, container: source?.container || "main"} : args, regions, true);
+ };
+ view.logReload = () => {
+  const selected = view.logStep;
+  terminal.hidden = selected.status === "skipped" || !selected.started_at && !selected.attempts?.length && ["pending", "queued"].includes(selected.status);
+  if (!terminal.hidden) loadLog(view, path, args, regions, false);
+ };
+ view.logReload();
  document.querySelectorAll(".steps [data-key]").forEach(node => { if (node.dataset.key === step.plan_path) node.setAttribute("aria-current", "step"); else node.removeAttribute("aria-current"); });
- if (scroll && matchMedia("(max-width: 759px)").matches) pane.scrollIntoView({behavior: "instant"});
+ if (scroll && matchMedia("(max-width: 699px)").matches) pane.scrollIntoView({behavior: "instant"});
 }
 function releaseActions(view) {
  view.actionPending = false; view.actionAccepted = false;
- for (const node of view.actionButtons || []) node.disabled = false;
+ for (const node of view.actionButtons || []) node.disabled = Boolean(node.unavailable);
 }
 function action(label, task, view, options = {}) {
  const node = button(label, async () => {

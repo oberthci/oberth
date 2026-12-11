@@ -25,6 +25,7 @@ import {captures} from './captures.mjs';
 import {runMessages} from './run-messages.mjs';
 import {runViews} from './run-views.mjs';
 import {runHeader} from './run-header.mjs';
+import {runDesignA} from './run-design-a.mjs';
 import {busy} from './busy.mjs';
 import {statusSettings} from './status-settings.mjs';
 import {holdStats} from './hold-stats.mjs';
@@ -35,7 +36,6 @@ import {startingRun} from './starting-run.mjs';
 import {progress} from './progress.mjs';
 import {listRows} from './list-rows.mjs';
 import {runRows} from './run-rows.mjs';
-import {containersFit} from './containers.mjs';
 import {eventReads} from './event-reads.mjs';
 import {liveEvents} from './live-events.mjs';
 import {panelState} from './panel-state.mjs';
@@ -66,7 +66,6 @@ try {
   'agents-list',
   'agents-list-status',
   'assisted-steps',
-  'containers',
   'event-reads',
   'held-log',
   'hold-release',
@@ -95,6 +94,7 @@ try {
   'progress',
   'relative-times',
   'repositories',
+  'run-design-a',
   'run-header',
   'run-messages',
   'run-rows',
@@ -114,6 +114,7 @@ try {
  if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',()=>vendorGlyphs(client));
  if(!only||only==='agents-list-status')result.agentsListStatus=await checked('agentsListStatus',()=>agentsListStatus(client));
  if(!only||only==='agents-list')result.agentsList=await checked('agentsList',()=>agentsList(client));
+ if(!only||only==='run-design-a')result.runDesignA=await checked('runDesignA',()=>runDesignA(client));
  if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',()=>narrowViewport(client));
  if(!only||only==='shared-tabs')result.sharedTabs=await checked('sharedTabs',()=>sharedTabs(client));
  if(!only||only==='polish')result.polish=await checked('polish',()=>polish(client));
@@ -155,11 +156,10 @@ try {
  if(!only||only==='waiting-pace')result.waitingPace=await checked("waitingPace", () => waitingPace());
  if(!only||only==='liveness')result.liveness=await checked("liveness", () => liveness(client));
  if(only==='run-header')result.runHeader=await checked("runHeader", () => runHeader(client));
- if(!only||only==='containers')result.containers=await checked("containersFit", () => containersFit(client));
  if(!only||only==='run-rows')result.runRows=await checked("runRows", () => runRows(client));
  if(!only)result.behavior=await checked("behavior", () => behavior(client));
  if(!only){step('selected workflow views');result.selectedWorkflow=await checked("selectedWorkflow", () => selectedWorkflow(client));}
- if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await checked("statusSettings", () => statusSettings(client));step('compact run header');result.runHeader=await checked("runHeader", () => runHeader(client));step('parallel step groups');result.parallel=await checked("parallel", () => parallel(client));step('browser captures and assertions');result.captures=await checked("captures", () => captures(client));step('repository strips');result.repositories=await checked("repositories", () => repositories(client));}
+ if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await checked("statusSettings", () => statusSettings(client));step('compact run header');result.runHeader=await checked("runHeader", () => runHeader(client));step('parallel plan groups');result.parallel=await checked("parallel", () => parallel(client));step('browser captures and assertions');result.captures=await checked("captures", () => captures(client));step('repository strips');result.repositories=await checked("repositories", () => repositories(client));}
  if(!only)result.upstreams=await checked("upstreams", () => upstreams(client));
  client.checkFatal();
  await client.close();

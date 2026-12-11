@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -43,7 +42,7 @@ const run={id:'12345678',repo:'repo',ref:'refs/heads/work',assist_count:3,assist
 const h=(tag,attrs,...children)=>({tag,attrs,children});
 const params=x=>new URLSearchParams(x).toString();
 const logUsage=()=>null;const fullTimes=()=>'';const time=()=>'';
-process.stdout.write(JSON.stringify({summary:assistSummary(run),root:assistSummary({...run,assist_steps:['']}),detail:runDetail(run,false,''),zero:assistSummary({...run,assist_count:0}),message:runMessage(run)}));`
+process.stdout.write(JSON.stringify({summary:assistSummary(run),root:assistSummary({...run,assist_steps:['']}),zero:assistSummary({...run,assist_count:0}),message:runMessage(run)}));`
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	cmd := exec.CommandContext(ctx, node, "-e", script)
@@ -53,12 +52,11 @@ process.stdout.write(JSON.stringify({summary:assistSummary(run),root:assistSumma
 	}
 	var got struct {
 		Summary, Zero, Message, Root string
-		Detail                       json.RawMessage
 	}
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Summary != "assisted ×3" || got.Zero != "" || got.Root != "assisted ×3" || !strings.Contains(got.Message, got.Summary) || !bytes.Contains(got.Detail, []byte("one")) || !bytes.Contains(got.Detail, []byte("two")) {
+	if got.Summary != "assisted ×3" || got.Zero != "" || got.Root != "assisted ×3" || !strings.Contains(got.Message, got.Summary) {
 		t.Fatal("browser hid count, steps or actors", string(raw))
 	}
 }

@@ -80,7 +80,7 @@ export async function repoFilters(client,{baseline=false}={}) {
 }
 
 async function detailTabsAndOverflow(client) {
- for(const width of [320,768,1440])for(const path of ['/issues/12154','/runs/'+'2'.repeat(32)]) {
+ for(const width of [320,768,1440])for(const path of ['/issues/12154']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded(path,'.lens-tabs');await client.evaluate('screen.reading');
   const geometry=await client.evaluate(`(()=>{const strip=document.querySelector('.lens-tabs'),tabs=[...strip.querySelectorAll('.ltab')];return {info:document.querySelectorAll('main .status-info').length,scroll:strip.scrollWidth>strip.clientWidth,fonts:tabs.map(n=>parseFloat(getComputedStyle(n).fontSize))};})()`);

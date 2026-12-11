@@ -74,9 +74,8 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
  const issue = {updated_at: at, created_at: at, imported: true, source_closed_at: at, history: [{at}],
   activityRows: [{at, kind: 'hold', what: 'Waiting for a fix', calls: null}]};
  const scenes = [ ['run list', box.when(run), 1], ['Runs When', box.runWhen(run), 1],
-  ['queued', box.runWhen({...run, started_at: null}), 1], ['run facts', h('div', {}, ...box.runFacts(run)), 1],
-  ['run detail', box.runDetail(run), 0], ['repository', box.repoRow({repo: run.repo, latest_run: run, recent_runs: []}), 1],
-  ['hold list', box.runActions({controller: {signal: {}}}, run, [], [{step: 'build', held_since: at, remaining_ms: 10000}]), 1],
+  ['queued', box.runWhen({...run, started_at: null}), 1], ['run facts', box.runFacts(run), 1],
+  ['repository', box.repoRow({repo: run.repo, latest_run: run, recent_runs: []}), 1],
   ['issue list', box.touched(issue, now), 1], ['stale issue', box.touched({...issue, stale: true}, now), 1],
   ['idle issue', box.issueRow({...issue, id: 1}, '', now, 'idle'), 1],
   ['activity', h('div', {}, box.issueActivity(issue)), 1], ['imported source', box.importedSource(issue), 3] ];
@@ -94,8 +93,7 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
  const stale = box.touched({...issue, stale: true}, now, true);
  assert.match(stale.textContent, /^\d+[smhd] ago$/);
  assert.equal(stale.attrs.title, new Date(at).toString());
- assert.equal(box.runFacts({...run, started_at: null})[3].children[1].textContent, 'not started · -');
- assert.equal(timestamps(box.runActions({controller: {signal: {}}}, run, [], [{availability_unknown: true}])).length, 0);
+ assert.ok(box.runFacts({...run, started_at: null}).textContent.includes('not started'));
  const locked = box.holder({lock: {owner: 'worker', expires_at: '2026-11-16T20:25:00Z'}}, now);
  assert.equal(locked.textContent, 'worker · 3m left');
  // The lease holder (v0.30.43) shows the time left, not an instant: its title ends with the same remaining time.

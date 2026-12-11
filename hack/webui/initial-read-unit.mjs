@@ -12,6 +12,7 @@ async function context() {
  box.reconnecting=()=>{if(box.connection.notice?.isConnected)return;box.connection.notice={isConnected:true,remove(){this.isConnected=false;}};box.reconnects.push(box.connection.notice);};
  box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);
  const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function refresh('),app.indexOf('function chooseStep(')),box);
+ vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);
  for(const name of ['issue-views.js','issues.js','run-views.js'])vm.runInContext(await source(name),box);
  box.fitTabs=()=>{};
  return box;

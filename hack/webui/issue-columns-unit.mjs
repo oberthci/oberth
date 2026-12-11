@@ -19,7 +19,8 @@ const source = name => readFile(new URL('../../internal/api/ui/' + name, import.
 const app = await source('app.js');
 vm.runInContext(app.slice(app.indexOf('function h('), app.indexOf('\nfunction detail(')), box);
 vm.runInContext(app.slice(app.indexOf('function time('), app.indexOf('function fullTimes(')), box);
-for (const name of ['issue-data.js', 'issue-views.js', 'issues.js', 'milestones.js']) vm.runInContext(await source(name), box);
+vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);
+ for (const name of ['issue-data.js', 'issue-views.js', 'issues.js', 'milestones.js']) vm.runInContext(await source(name), box);
 box.paintMilestones = () => {};
 const issues = [];
 for (const repo of ['', 'github/team/widget']) for (const assigned of [false, true]) for (const account of ['', 'dev*@ex*.com']) {

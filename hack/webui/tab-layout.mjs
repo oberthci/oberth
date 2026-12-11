@@ -96,7 +96,7 @@ export async function tabLayout(client,{baseline=false}={}) {
    }
   }
   // Floating cards share .milestones, but must retain their released title inset.
-  for(const [page,path,selector] of [['run-detail','/runs/22222222','.run-side'],['status','/status','aside.milestones']])for(const palette of ['dark','light','mono','color']) {
+  for(const [page,path,selector] of [['status','/status','aside.milestones']])for(const palette of ['dark','light','mono','color']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:800,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,selector);await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);await settle();
    const panel=await client.evaluate(`(()=>{const side=document.querySelector(${JSON.stringify(selector)}),s=getComputedStyle(side);return {top:s.top,padding:parseFloat(s.paddingTop),inset:side.querySelector('.ms-title').getBoundingClientRect().top-side.getBoundingClientRect().top,border:parseFloat(s.borderTopWidth)};})()`);

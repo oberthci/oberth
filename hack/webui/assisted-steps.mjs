@@ -5,44 +5,6 @@ import {tallerDraw} from './one-line-rows.mjs';
 export async function assistedSteps(client) {
  await client.loaded('/runs/22222222', '.steps .row');
  const results=[];
- for(const width of [320,360,760,1024,1280]) {
-  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-  for(const theme of ['light','dark','mono','color']) {
-   const rows=await client.evaluate(`(()=>{
-    document.documentElement.dataset.theme=${JSON.stringify(theme)};
-    const states=['picked-up','fixed','gave-up',''];
-    const steps=states.map((assist_state,i)=>({plan_path:['build','','build/child','plain'][i],name:'step-with-a-long-name-that-needs-ellipsis',status:['running','passed','failed','passed'][i],credential_intent:true,assist_count:3,assist_state,parallel_group:i>1?1:0}));
-    const probe=h('div',{class:'steps'});probe.style.cssText='width:min(22rem,100%);box-sizing:border-box';probe.append(...stepRows({},steps,'',null));
-    const live=document.querySelector('.steps');live.replaceWith(probe);
-    const value=Array.from(probe.querySelectorAll('.row')).map(row=>{
-     const slot=row.children[1],name=row.querySelector('.step-name'),mark=slot.querySelector('.assist-mark'),svg=mark?.querySelector('svg'),path=svg?.querySelector('path');
-     return {key:row.dataset.key,columns:row.children.length,height:row.getBoundingClientRect().height,slotX:slot.getBoundingClientRect().x,slotWidth:slot.getBoundingClientRect().width,
-      nameX:name.getBoundingClientRect().x,nameWidth:name.getBoundingClientRect().width,nameOverflow:getComputedStyle(name).textOverflow,
-      label:mark?.getAttribute('aria-label')||'',title:mark?.title||'',secret:Boolean(row.children[3].querySelector('.secret')),
-      colour:mark?getComputedStyle(mark).color:null,
-      fill:path?getComputedStyle(path).fill:null,size:svg?[svg.getBoundingClientRect().width,svg.getBoundingClientRect().height]:null,
-      glyphs:row.querySelectorAll('.assist-mark').length};
-    });
-    return {rows:value,overflow:document.documentElement.scrollWidth>innerWidth};
-   })()`);
-   const values=rows.rows;
-   check(values.map(row=>row.key).join('|')==='build||build/child|plain','root or child step lost its identity '+JSON.stringify({width,theme,rows}));
-   check(!rows.overflow&&values.every(row=>row.columns===5&&row.height===37&&row.slotWidth===11&&row.secret&&row.nameWidth>0&&row.nameOverflow==='ellipsis'),'wrench columns do not fit '+JSON.stringify({width,theme,rows}));
-   await tallerDraw(client,{width,theme,page:'assisted-steps'});
-   check(values.every(row=>Math.abs(row.slotX-values[0].slotX)<.5&&Math.abs(row.nameX-values[0].nameX)<.5),'step columns are misaligned '+JSON.stringify({width,theme,rows}));
-   check(values.map(row=>row.label).join('|')==='assist: picked up|assist: fixed|assist: gave up|'&&values.map(row=>row.glyphs).join('|')==='1|1|1|0','wrong four wrench states '+JSON.stringify({width,theme,rows}));
-   for(const row of values.filter(row=>row.glyphs))check(row.title===row.label&&row.fill===row.colour&&row.size.every(size=>size===11),'wrench is not tiny and labelled '+JSON.stringify({width,theme,row}));
-   check(new Set(values.filter(row=>row.glyphs).map(row=>row.colour)).size===3,'wrench states have indistinguishable colours '+JSON.stringify({width,theme,rows}));
-   // Resolve the theme tokens through the browser, including light-dark().
-   const colours=await client.evaluate(`(()=>{const probe=document.createElement('span');document.body.append(probe);const out=['--muted','--assist','--failed'].map(token=>{probe.style.color='var('+token+')';return getComputedStyle(probe).color;});probe.remove();return out;})()`);
-   check(values.slice(0,3).every((row,i)=>row.colour===colours[i]),'wrong grey/yellow/red colours '+JSON.stringify({width,theme,rows,colours}));
-   if(theme==='light') {
-    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
-    await writeFile(client.artifacts+'/wrench-'+width+'.png',Buffer.from(shot.data,'base64'));
-   }
-   results.push({width,theme,...rows});
-  }
- }
  await client.cdp('Emulation.clearDeviceMetricsOverride');
  await client.loaded('/runs/22222222','.steps .row');
  const logs=await client.evaluate(`(async()=>{

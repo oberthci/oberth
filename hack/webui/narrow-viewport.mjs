@@ -100,7 +100,8 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      if(width===320)check(geometry.headerGap==='1px'&&geometry.headerPadding==='4px','320px must keep compact header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
      if(width===360)check(geometry.headerGap==='3px'&&geometry.headerPadding==='8px','360px must use the wider header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
      const typographic=['mono','color'].includes(palette);
-     check(geometry.topPadding===(typographic?40:width<760?12:16)&&(!typographic||geometry.bottomPadding===72),'intentional theme room must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
+     if(page==='run-detail')check(geometry.topPadding===(width<700?12:18)&&geometry.bottomPadding===geometry.topPadding,'design A page frame differs '+JSON.stringify({page,width,gutter,palette,geometry}));
+     else check(geometry.topPadding===(typographic?40:width<760?12:16)&&(!typographic||geometry.bottomPadding===72),'intentional theme room must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
     }
     tracking.set([page,gutter,palette].join('/'),{width,values:geometry.navTracking});
     results.push({page,width,gutter,palette,...geometry,...(facts?{facts}:{}),...(fonts?{fonts}:{})});

@@ -35,8 +35,8 @@ export async function runMessages(client) {
       textWidth,expectedWidth:context.measureText(shown).width,reasonRight:reason.getBoundingClientRect().right,state:row.querySelector('.state').className};
     });
     const list=document.querySelector('.runs'),listBox=list.getBoundingClientRect();
-    const before=screen.jumpData.runs.find(run=>run.id==='message-before'),detail=runDetail(before,true,'');
-    return {rows,detail:detail.textContent,overflow:document.documentElement.scrollWidth>innerWidth,listScroll:list.scrollWidth-list.clientWidth,listRight:Math.min(listBox.right,innerWidth)};
+    const before=screen.jumpData.runs.find(run=>run.id==='message-before');
+    return {rows,overflow:document.documentElement.scrollWidth>innerWidth,listScroll:list.scrollWidth-list.clientWidth,listRight:Math.min(listBox.right,innerWidth)};
    })()`);
    const context=JSON.stringify({width,theme,...metrics});
    check(!metrics.overflow&&metrics.rows.length===fixtures.length,'run message fixture or frame invalid '+context);
@@ -51,7 +51,6 @@ export async function runMessages(client) {
     check((row.text.match(/assisted/g)||[]).length===Number(!fixture.held)&&!row.text.includes('before patch'),'run message repeats a word or before-patch state '+context);
     check(row.state==='state '+(fixture.status==='passed'?'other':'failed'),'run message lost evidence or failure state '+context);
    }
-   check(metrics.detail.includes('Steps passed before patch: build.'),'before-patch history missing from detail '+context);
    const unchanged=await client.evaluate(`({held:runMessage({held:true,selected_file:'a.yaml',assist_count:1,display_reason:'test failed: exit 2'}),plain:runMessage({display_reason:'step failed'}),selected:runMessage({selected_file:'hack/walk-vm.yaml',display_reason:'step failed'}),unused:assistSummary({assist_requested:true}),zero:runMessage({assist_count:0,display_reason:'assisted; not evidence'}),short:runMessage({assist_count:1,display_reason:'passed before patch'})})`);
    check(unchanged.held==='held for a fix · test failed: exit 2 · a.yaml selected · assisted ×1'&&unchanged.plain==='step failed'&&unchanged.selected==='hack/walk-vm.yaml selected · step failed'&&unchanged.unused==='assist available (unused)'&&unchanged.zero==='assisted; not evidence'&&unchanged.short==='assisted ×1 · not evidence','unrelated composer changed '+JSON.stringify(unchanged));
    const selected=await client.evaluate(`(()=>{

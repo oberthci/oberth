@@ -21,7 +21,7 @@ export async function heldLog() {
    await client.loaded('/runs/'+'d'.repeat(32),'.terminal pre');
    const wait=condition=>deadline('held log output',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(${condition})resolve();else setTimeout(test,10);};test();})`));
    await wait(`document.querySelector('.terminal pre').textContent.includes('stats.go: invalid format')&&document.querySelector('.terminal pre').textContent.includes('oberth-hold')`);
-   check(await client.evaluate(`document.querySelector('.steps [aria-current="step"][data-key="[1].vet"] .state')?.textContent.trim()==='held'&&document.querySelector('h2')?.textContent==='vet · held'`),'selected failed step did not read held');
+   check(await client.evaluate(`document.querySelector('.steps [aria-current="step"][data-key="[1].vet"] .step-icon')?.getAttribute('aria-label')==='held'&&document.querySelector('.log-line h2')?.textContent==='vet'`),'selected failed step did not read held');
    const before=await client.evaluate(`(()=>{
     const output=document.querySelector('.terminal pre'),range=document.createRange();
     window.heldNode=output.firstChild;range.setStart(heldNode,0);range.setEnd(heldNode,8);

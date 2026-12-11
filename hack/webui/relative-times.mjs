@@ -11,14 +11,14 @@ export async function relativeTimes(client) {
   for (const width of [1440, 1340, 1100, 400]) {
    await client.cdp('Emulation.setDeviceMetricsOverride', {width, height: 1000, deviceScaleFactor: 1, mobile: false});
    for (const [page, path, selector] of [['runs', '/runs?view=all', '.runs a.row'],
-    ['run', '/runs/22222222', '.run-fact time'], ['issues', '/issues?view=all', '.issues a.row'],
+    ['run', '/runs/22222222', '.run-facts time'], ['issues', '/issues?view=all', '.issues a.row'],
     ['idle', '/issues?view=idle', '.issues a.row'], ['activity', '/issues/12154', '.issue-events time']]) {
     await client.loaded(path, selector);
     for (const theme of ['dark', 'light']) {
      const metrics = await client.evaluate(`(() => {
       document.documentElement.dataset.theme = ${JSON.stringify(theme)};
       const times = [...document.querySelectorAll('main time[datetime]')];
-      const rows = [...document.querySelectorAll('.runs a.row, .issues a.row, .issue-event, .run-fact')].filter(row => row.checkVisibility());
+      const rows = [...document.querySelectorAll('.runs a.row, .issues a.row, .issue-event')].filter(row => row.checkVisibility());
       const whole = node => {const range = document.createRange(); range.selectNodeContents(node); const box = node.getBoundingClientRect(); return range.getBoundingClientRect().width <= box.width + .5;};
       return {overflow: document.documentElement.scrollWidth > innerWidth,
        times: times.map(node => ({text: node.textContent, at: node.dateTime, title: node.title, whole: !node.checkVisibility() || whole(node)})),

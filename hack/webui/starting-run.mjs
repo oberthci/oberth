@@ -24,17 +24,17 @@ export async function startingRun(client,planPath='prepare') {
   };`});
  try {
   await client.loaded('/runs/33333333','.steps a.row');
-  const queued=await client.evaluate(`({status:document.querySelector('.run-summary h1').textContent,notice:notice.textContent,logs:uiStarting.logs})`);
+  const queued=await client.evaluate(`({status:document.querySelector('.run-identity .state').textContent,notice:notice.textContent,logs:uiStarting.logs})`);
   check(queued.status.trim()==='queued'&&queued.notice===''&&queued.logs.length===0,'queued step read absent containers or raised a banner '+JSON.stringify(queued));
   for(const phase of [1,2]) {
    await deadline('starting run receives event wait',()=>client.evaluate(`new Promise(resolve=>{const test=()=>uiStarting.next?resolve():setTimeout(test,10);test();})`));
    await client.evaluate(`uiStarting.phase=${phase};uiStarting.next();uiStarting.next=null`);
    await deadline('starting run reaches '+['queued','running','passed'][phase],()=>client.evaluate(`new Promise(resolve=>{
-    const test=()=>{if(document.querySelector('.run-summary h1').textContent.trim()!==${JSON.stringify(['queued','running','passed'][phase])})return;observer.disconnect();resolve();};
+    const test=()=>{if(document.querySelector('.run-identity .state').textContent.trim()!==${JSON.stringify(['queued','running','passed'][phase])})return;observer.disconnect();resolve();};
     const observer=new MutationObserver(test);observer.observe(main,{subtree:true,childList:true});test();
    })`));
   }
-  const passed=await client.evaluate(`({status:document.querySelector('.steps .state').textContent.trim(),notice:notice.textContent,logError:document.querySelector('.log').textContent,logs:uiStarting.logs,reads:uiStarting.reads})`);
+  const passed=await client.evaluate(`({status:document.querySelector('.steps .step-icon').getAttribute('aria-label'),notice:notice.textContent,logError:document.querySelector('.log').textContent,logs:uiStarting.logs,reads:uiStarting.reads})`);
   check(passed.status==='passed'&&passed.notice===''&&passed.logs.includes(1)&&passed.logError.includes('Log read refused.'),'failed log read stopped live updates or became a page error '+JSON.stringify(passed));
   return {queued,passed};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}

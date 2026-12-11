@@ -14,18 +14,18 @@ type stepMarkRow struct {
 	Secret  bool
 }
 
-func TestUIStepAssistanceMarks(t *testing.T) {
+func TestUIStepRailAssistanceMarks(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("browser script runtime unavailable; run at the UI gate")
 	}
 	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat().filter(c=>c!==null&&c!==undefined)});
-const state=s=>h('span',{class:'state'},s),clock=()=>h('time',{},'1s');
+const notEvidence=()=>false,clock=()=>h('time',{},'1s');
 const document={querySelector:s=>({content:{cloneNode:()=>({tag:'svg'})}})};
 ` + source + `
 const steps=['picked-up','fixed','gave-up',''].map((assist_state,i)=>({plan_path:['build','','build/child','plain'][i],name:'build',status:'running',assist_count:3,assist_state,credential_intent:true}));
-process.stdout.write(JSON.stringify(stepRows({},steps,'',null).map(row=>({columns:row.children.length,marks:row.children[1].children.map(mark=>mark.attrs),secret:row.children[3].children[0].attrs.class==='secret'}))));`
+process.stdout.write(JSON.stringify(stepRows({},steps,'',null).map(row=>({columns:row.children.length,marks:row.children[1].children.filter(mark=>(mark.attrs?.class||'').startsWith('assist-mark')).map(mark=>mark.attrs),secret:row.children[1].children.some(mark=>mark.attrs?.class==='secret')}))));`
 	raw, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput()
 	if err != nil {
 		t.Fatal(string(raw), err)
@@ -41,7 +41,7 @@ process.stdout.write(JSON.stringify(stepRows({},steps,'',null).map(row=>({column
 
 func checkStepAssistanceMark(t *testing.T, row stepMarkRow, want string) {
 	t.Helper()
-	if row.Columns != 5 || !row.Secret {
+	if row.Columns != 3 || !row.Secret {
 		t.Fatal("step columns or secret mark changed", row)
 	}
 	if want == "" {
@@ -94,14 +94,14 @@ func TestUIStepPassedBeforePatchState(t *testing.T) {
 	}
 	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat().filter(c=>c!==null&&c!==undefined)});
-const state=(status,reason)=>({status,reason}),clock=()=>h('time',{},'1s');
+const notEvidence=reason=>reason==='passed before patch',clock=()=>h('time',{},'1s');
 ` + source + `
 const step={plan_path:'contracts',name:'contracts',status:'passed',display_reason:'passed before patch'};
 const row=stepRow({},step,'',null);
-if(row.children.length!==5||row.children[0].reason!==step.display_reason)throw Error('step state lost stale qualification');
-if(row.children[2].children.length!==1)throw Error('stale step gained a label');
+if(row.children.length!==3||row.children[0].attrs.title!==step.display_reason||!row.children[0].attrs.class.includes('other'))throw Error('step state lost stale qualification');
+if(row.children[1].children.length!==1)throw Error('stale step gained a label');
 const plain=stepRow({},{...step,display_reason:''},'',null);
-if(plain.children[0].reason!=='')throw Error('ordinary step gained stale state');`
+if(plain.children[0].attrs.title!=='passed'||plain.children[0].attrs.class.includes('other'))throw Error('ordinary step gained stale state');`
 	if raw, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
 		t.Fatal(string(raw), err)
 	}

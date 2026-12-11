@@ -6,8 +6,8 @@ func TestUIHoldReleaseOtherReason(t *testing.T) {
 	runUIActionContract(t, `
 for(const reason of [null,'needs a source change']) {
  const view=reset();answer=['other',reason];
- const region=runActions(view,run,[],[{step:'build',remaining_ms:1000}]);
- await region.children.find(node=>node.label==='Release').click();
+ const region=regionFor(view,{step:'build',remaining_ms:1000});
+ await all(region).find(node=>node.label==='Release').click();
  assert(prompts.length===2&&prompts[1].includes('40'),'other must collect a short reason');
  assert(confirms.length===0&&errors.length===0,'reason input acquired an extra confirmation or error');
  if(reason===null) {

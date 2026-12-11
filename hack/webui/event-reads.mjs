@@ -10,7 +10,7 @@ export async function eventReads(client) {
 async function viewEvents(client,path) {
  // The reason container also contains tooltip/popover copies and a Close button.
  // Observe the visible summary text so hidden disclosure content cannot mask an update.
- const list=path==="/runs",selector=list?".runs a.row":".run-head",message=list?'.message':'.run-reason .summary-text';
+ const list=path==="/runs",selector=list?".runs a.row":".run-head",message=list?'.message':'.run-trigger';
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const eventFetch=fetch;
   const eventReply=value=>new Response(JSON.stringify(value));
@@ -27,7 +27,7 @@ async function viewEvents(client,path) {
    if(url.pathname===${JSON.stringify('/api'+path)}){
     state.page||=await (await eventFetch(path,options)).json();
     const page=structuredClone(state.page);
-    Object.assign(${list?"page.runs[0]":"page"},{status:state.status,display_reason:state.message});
+    Object.assign(${list?"page.runs[0]":"page"},{status:state.status,display_reason:state.message,actor:state.message});
     state.reads.push({at:performance.now(),status:state.status,message:state.message});
     const response=eventReply(page);
     if(state.hold)return new Promise(resolve=>state.pending.push(()=>resolve(response)));

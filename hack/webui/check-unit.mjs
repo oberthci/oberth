@@ -12,7 +12,6 @@ const selections={
  'agents-list':['agentsList'],
  'agents-list-status':['agentsListStatus'],
  'assisted-steps':['assistedSteps'],
- 'containers':['containersFit'],
  'event-reads':['eventReads'],
  'held-log':['heldLog'],
  'hold-release':['holdRelease'],
@@ -40,6 +39,7 @@ const selections={
  'progress':['progress'],
  'relative-times':['relativeTimes'],
  'repositories':['repositories'],
+ 'run-design-a':['runDesignA'],
  'run-header':['runHeader'],
  'run-messages':['runMessages'],
  'run-rows':['runRows'],
@@ -59,6 +59,7 @@ const full=[
  'vendorGlyphs',
  'agentsListStatus',
  'agentsList',
+ 'runDesignA',
  'narrowViewport',
  'sharedTabs',
  'polish',
@@ -99,7 +100,6 @@ const full=[
  'waitingLog',
  'waitingPace',
  'liveness',
- 'containersFit',
  'runRows',
  'behavior',
  'selectedWorkflow',
@@ -205,7 +205,7 @@ test('two branches adding different checks merge cleanly and both names dispatch
   git('add','.');git('commit','-qm','Base browser checks');const base=git('rev-parse','HEAD');
   const branches=[];
   for(const [anchor,name,fn,importLine] of [
-   ['event-reads','containers-extra','containersExtra',"import {containersFit} from './containers.mjs';"],
+   ['event-reads','containers-extra','containersExtra',"import {eventReads} from './event-reads.mjs';"],
    ['waiting-log','waiting-extra','waitingExtra',"import {waitingLog} from './waiting-log.mjs';"],
   ]){
    git('checkout','-q','--detach',base);

@@ -123,7 +123,7 @@ export async function upstreams(client) {
   await settled(`new URLSearchParams(location.search).get('query')==='cache'&&!!document.querySelector('.issues a.row')&&Array.from(document.querySelectorAll('.issues .title')).every(node=>node.textContent.toLowerCase().includes('cache'))`);await audit();
   await client.loaded('/status?upstreams=origin','.server-facts');await audit();
   await client.loaded('/runs/33333333?upstreams=origin','.terminal pre');await audit();
-  check(await evaluate(`!!document.querySelector('.log select[aria-label="Attempt or container"]')`),'container selector was removed');
+  check(await evaluate(`!!document.querySelector('.step-attempt select[aria-label="Attempt"]')`),'attempt selector missing');
   await client.loaded('/issues/41?upstreams=origin','.issue h1');await audit();
  });
  await test('runs',async()=>{
@@ -178,7 +178,7 @@ export async function upstreams(client) {
  await test('details',async()=>{
   const mark=client.requests.length;
   await ready('/runs/33333333?upstreams=mirror','.run-head .empty');
-  check(await evaluate(`!document.querySelector('.steps a.row,.terminal,.run-head .run-summary,main .toolbar button')`),'hidden run kept steps, logs or hold controls');
+  check(await evaluate(`!document.querySelector('.steps a.row,.terminal,.run-head .run-identity,.log-tools button')`),'hidden run kept steps, logs or hold controls');
   check(!client.requests.slice(mark).some(request=>{const value=request.body&&JSON.parse(request.body);return value?.params?.name==='run_hold_list';}),'hidden run read hold details');
   await ready('/issues/47?upstreams=origin','.issue .empty');
   check(await evaluate(`!document.querySelector('.issue h1,.issue-body')`),'direct hidden issue displayed its body');
@@ -228,7 +228,7 @@ export async function upstreams(client) {
   check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='mirror'&&document.querySelectorAll('.repos a.row').length===1`),'unqualified entry did not resolve the saved choice');
   for(const path of [copied.page,...copied.links.filter(path=>/^\/(runs|repos|issues|status)\?/.test(path)),copied.run]) {
    await evaluate(`localStorage.setItem('oberth.upstreams','mirror')`);
-   await client.loaded(path,path.startsWith('/runs/')?'.run-head .run-summary':path.startsWith('/runs?')?'.runs a.row':path.startsWith('/repos?')?'.repos a.row':path.startsWith('/issues')?'.issues a.row':'.server-facts');
+   await client.loaded(path,path.startsWith('/runs/')?'.run-head .run-identity':path.startsWith('/runs?')?'.runs a.row':path.startsWith('/repos?')?'.repos a.row':path.startsWith('/issues')?'.issues a.row':'.server-facts');
    await settled(`document.querySelector('#upstream-toggle').textContent==='Upstreams: all'`);
    check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='*'&&localStorage.getItem('oberth.upstreams')==='*'&&Array.from(document.querySelectorAll('#upstream-options input')).every(input=>input.checked)`),'copied All link replayed a later saved subset '+path);
   }

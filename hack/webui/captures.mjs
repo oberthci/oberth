@@ -9,21 +9,12 @@ const results=[];
   await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   for(const theme of ['light','dark','mono','color']){
    await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme==='light'?'light':'dark'},{name:'prefers-reduced-motion',value:'reduce'}]});
-   for(const [page,path,selector] of [['runs','/runs?view=all','.runs a.row'],['run','/runs/22222222?view=all','.steps a.row'],['issues','/issues?view=all','.issues a.row'],['issue','/issues/42','.issue h1']]){
+   for(const [page,path,selector] of [['runs','/runs?view=all','.runs a.row'],['issues','/issues?view=all','.issues a.row'],['issue','/issues/42','.issue h1']]){
     await loaded(path,selector);
     await evaluate(`document.getAnimations().forEach(animation=>animation.cancel());document.documentElement.dataset.theme=${JSON.stringify(theme)};`);
     const metrics=await evaluate(`({width:innerWidth,scroll:document.documentElement.scrollWidth,errors:document.querySelector('#notice').textContent,rows:document.querySelectorAll(${JSON.stringify(selector)}).length,secret:document.querySelectorAll('.secret').length,steps:Array.from(document.querySelectorAll('.steps .row')).map(node=>node.dataset.key),reason:Array.from(document.querySelectorAll('.message')).find(node=>node.textContent.length===40)?(()=>{const node=Array.from(document.querySelectorAll('.message')).find(node=>node.textContent.length===40);const range=document.createRange();range.selectNodeContents(node);return {length:node.textContent.length,height:range.getBoundingClientRect().height,lineHeight:getComputedStyle(node).lineHeight,width:range.getBoundingClientRect().width}})():null})`);
     check(metrics.width===width && metrics.scroll<=width,'horizontal overflow '+JSON.stringify(metrics));
     check(!metrics.errors,'page error '+metrics.errors);
-    if(page==='run'){check(metrics.secret===1,'missing secret tag');check(metrics.steps.join(',')==='z-checkout,y-build,x-test,w-publish','plan order changed');}
-    // One line per step, every row as high as a run row (37px); a long name is cut with an
-    // ellipsis and keeps its whole text as the title; the chosen step keeps its accent bar.
-    if(page==='run'){
-     metrics.stepRows=await evaluate(`Array.from(document.querySelectorAll('.steps .row')).map(row=>{const name=row.querySelector('.step-name'),style=getComputedStyle(name),bottom=node=>{const range=document.createRange();range.selectNodeContents(node);return range.getBoundingClientRect().bottom;};return {level:[row.querySelector('.state').lastChild,name.firstChild,row.querySelector('.duration').firstChild].filter(node=>node&&node.textContent.trim()).map(bottom),height:row.getBoundingClientRect().height,text:name.textContent,title:name.title,cut:name.scrollWidth>name.clientWidth&&style.textOverflow==='ellipsis',current:row.getAttribute('aria-current'),bar:getComputedStyle(row).borderLeftColor!=='rgba(0, 0, 0, 0)'};})`);
-     const long=metrics.stepRows.find(row=>row.text==='install-release-support-and-golangci-lint');
-     check(metrics.stepRows.every(row=>Math.abs(row.height-37)<0.5)&&long&&long.title===long.text&&metrics.stepRows.filter(row=>row.cut).length===(width===360?1:0)&&metrics.stepRows.every(row=>Math.max(...row.level)-Math.min(...row.level)<1),'step rows not one 37px line each, or the long name not cut with its title '+JSON.stringify({width,theme,rows:metrics.stepRows}));
-     check(metrics.stepRows.filter(row=>row.current==='step').length===1&&metrics.stepRows.find(row=>row.current==='step').text==='test'&&metrics.stepRows.every(row=>row.bar===(row.current==='step')),'the failed step is not the chosen one '+JSON.stringify(metrics.stepRows));
-    }
     if(page==='runs'&&width===360){check(metrics.reason&&metrics.reason.height<=parseFloat(metrics.reason.lineHeight),'40-character reason wrapped '+JSON.stringify(metrics));}
     metrics.rowHeights=await evaluate(`Array.from(document.querySelectorAll('.runs a.row')).map(row=>{const style=getComputedStyle(row),height=row.getBoundingClientRect().height;const lineHeight=parseFloat(style.lineHeight);return {height,lineHeight,content:height-parseFloat(style.paddingTop)-parseFloat(style.paddingBottom)-parseFloat(style.borderBottomWidth)-parseFloat(style.borderTopWidth),when:Array.from(row.querySelector('.when').children).map(node=>node.textContent).join('|'),title:row.querySelector('.when').title,message:Boolean(row.querySelector('.message').textContent),cells:Array.from(row.children).filter(cell=>!cell.matches('.state')&&cell.checkVisibility()).map(cell=>{const walker=document.createTreeWalker(cell,NodeFilter.SHOW_TEXT,{acceptNode:node=>node.textContent.trim()&&node.parentElement.checkVisibility()?NodeFilter.FILTER_ACCEPT:NodeFilter.FILTER_SKIP}),text=walker.nextNode(),range=document.createRange();if(text)range.selectNodeContents(text);const box=text?range.getBoundingClientRect():{bottom:0,height:0},all=document.createRange();all.selectNodeContents(cell);return {name:cell.className,size:getComputedStyle(cell).fontSize,bottom:box.bottom,height:all.getBoundingClientRect().height,cut:cell.scrollWidth>cell.clientWidth+0.5};})};})`);
     // One line per run on a wide screen, every visible cell at one size on one baseline;
@@ -43,11 +34,6 @@ const results=[];
      else check(metrics.columns.positions.every(row=>row.every((left,index)=>Math.abs(left-metrics.columns.positions[0][index])<0.5)),'run columns are misaligned');
      metrics.pieces=await evaluate(`({side:getComputedStyle(document.querySelector('.run-side')).display,views:document.querySelectorAll('[aria-label="Run views"] .ltab').length,repos:[...document.querySelectorAll('.run-side .ms-row')].map(row=>row.title),title:!!document.querySelector('main > h1'),selects:document.querySelectorAll('main select:not(.tab-more)').length,more:document.querySelectorAll('.lens-tabs .tab-more').length})`);
      check(metrics.pieces.views===5&&metrics.pieces.repos.length===4&&!metrics.pieces.title&&metrics.pieces.selects===0&&metrics.pieces.more===1,'run workspace pieces missing '+JSON.stringify(metrics.pieces));
-    }
-    if(page==='run'){
-     metrics.runPieces=await evaluate(`(async()=>{for(let i=0;i<100&&!document.querySelector('.terminal .gutter')?.textContent;i++)await new Promise(resolve=>setTimeout(resolve,20));const gutter=document.querySelector('.terminal .gutter'),pre=document.querySelector('.terminal > pre');return {head:document.querySelector('[aria-label="Step views"] .ltab.all').textContent,failed:document.querySelector('.run-head .failed-step')?.textContent,container:document.querySelector('.log .toolbar label')?.firstChild.textContent,select:Boolean(document.querySelector('.log .toolbar label select')),gutter:gutter.textContent,gutterLine:getComputedStyle(gutter).lineHeight,preLine:getComputedStyle(pre).lineHeight,gutterTop:gutter.getBoundingClientRect().top,preTop:pre.getBoundingClientRect().top,selectable:getComputedStyle(gutter).userSelect};})()`);
-     check(metrics.runPieces.head==='All steps4'&&metrics.runPieces.failed==='test'&&metrics.runPieces.container==='Attempt'&&metrics.runPieces.select,'run page pieces missing '+JSON.stringify(metrics.runPieces));
-     check(metrics.runPieces.gutter==='1\n2\n3\n4\n'&&metrics.runPieces.gutterLine===metrics.runPieces.preLine&&Math.abs(metrics.runPieces.gutterTop-metrics.runPieces.preTop)<0.5&&metrics.runPieces.selectable==='none','line numbers misaligned or selectable '+JSON.stringify(metrics.runPieces));
     }
     // The issue workspace: eight counted chips, search, a pager above and below, and the run list's rows: one
     // line of the run row's height at every width. Titles yield to the complete reason; otherwise only #65 is
@@ -74,13 +60,6 @@ const results=[];
     check(!metrics.textCharacters.length,'unlisted page character '+JSON.stringify(metrics.textCharacters));
     metrics.marks=await evaluate(`Array.from(document.querySelectorAll('a.row .state > .mark,a.row .state > .status-info')).map(mark=>{const style=getComputedStyle(mark),box=mark.getBoundingClientRect();return {info:mark.classList.contains('status-info'),text:mark.textContent,width:box.width,height:box.height,radius:style.borderRadius,border:style.borderTopStyle};})`);
     check(metrics.marks.length===({runs:4,run:4,issues:50,issue:1})[page]&&metrics.marks.every(mark=>!mark.text&&mark.width===(mark.info?12:7)&&mark.height===(mark.info?12:7)&&mark.radius===(mark.info&&['mono','color'].includes(theme)?'0px':'50%')&&mark.border==='solid'),'status marks/help controls missing '+JSON.stringify({page,width,theme,marks:metrics.marks}));
-    if(page==='run'){
-     metrics.identifiers=await evaluate(`(()=>{const fact=name=>[...document.querySelectorAll('.run-fact')].find(row=>row.firstElementChild.textContent===name)?.lastElementChild,commit=fact('Commit');return {commit:commit.textContent,title:commit.title,started:fact('Started · Duration').querySelector('time').textContent,detail:document.querySelector('.run-meta').textContent,repeatedTimes:document.querySelectorAll('.run-meta time').length,times:[...document.querySelectorAll('.run-fact time')].map(node=>({text:node.textContent,title:node.title}))};})()`);
-     check(metrics.identifiers.commit==='1234567890ab'&&metrics.identifiers.title==='1234567890abcdef1234567890abcdef12345678'&&metrics.identifiers.started==='6h 22m ago','side identifiers missing or wrong '+JSON.stringify(metrics.identifiers));
-     check(!metrics.identifiers.detail.includes('Run ID:')&&metrics.identifiers.detail.includes('Object ID: 1234567890abcdef1234567890abcdef12345678')&&!metrics.identifiers.detail.includes('Commit ID:')&&metrics.identifiers.repeatedTimes===0&&metrics.identifiers.times.length===1&&metrics.identifiers.times.every(t=>t.text.endsWith('ago')&&t.title.includes('GMT+0100')),'run facts repeated or identifiers missing');
-     metrics.origin=await evaluate(`(()=>{const node=[...document.querySelectorAll('.run-fact')].find(row=>row.firstElementChild.textContent==='Trigger')?.lastElementChild;return node&&{text:node.textContent,elements:node.childElementCount,height:node.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(node).lineHeight)};})()`);
-     check(metrics.origin&&metrics.origin.text==='branch · by worker'&&metrics.origin.elements===0&&metrics.origin.height<=metrics.origin.lineHeight+0.5,'run origin line missing, wrapped or not plain text '+JSON.stringify(metrics.origin));
-    }
     const clip=await evaluate(`({x:0,y:0,width:innerWidth,height:Math.max(innerHeight,document.documentElement.scrollHeight),scale:1})`);
     const capture=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip});
     await writeFile(`${shots}/${page}-${width}-${theme}.png`,Buffer.from(capture.data,'base64'));
@@ -171,7 +150,7 @@ const results=[];
   const observer = new MutationObserver(()=>{if(document.querySelector('#notice').textContent.includes('This run cannot be cancelled.')){observer.disconnect();wait();}});
   observer.observe(document.querySelector('#notice'),{childList:true,subtree:true});
   window.confirm = () => true;
-  Array.from(document.querySelectorAll('main button')).find(node=>node.textContent==='Cancel').click();
+  const cancel=action('Cancel',()=>call('run_cancel',{id:'33333333',reason:'web UI'},screen.controller.signal),screen,{question:copy.cancel[0]});main.append(cancel);cancel.click();cancel.remove();
   await changed;
   const refusal = document.querySelector('#notice').textContent;
   window.fetch = original;
@@ -217,7 +196,7 @@ const results=[];
    return {unicode,reads,content:regions.output.textContent,source:regions.status.textContent,copyReads,copyContent:copied.output.textContent};
   }finally{view.logs.abort();window.fetch=original;}
  })()`);
- check(logEdges.unicode.bytes<=1048576&&!logEdges.unicode.replacement&&logEdges.reads===2&&logEdges.content==='fresh'&&logEdges.source.includes('Container: init-artifact-oberth')&&logEdges.source.includes('Container: main')&&logEdges.copyReads===3&&logEdges.copyContent==='copied','live log edge check failed '+JSON.stringify(logEdges));
+ check(logEdges.unicode.bytes<=1048576&&!logEdges.unicode.replacement&&logEdges.reads===2&&logEdges.content==='fresh'&&logEdges.copyReads===3&&logEdges.copyContent==='copied','live log edge check failed '+JSON.stringify(logEdges));
  
  await evaluate(`localStorage.setItem('oberth.token','invalid')`);
  await loaded('/runs','#signin:not([hidden])');

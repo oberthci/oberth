@@ -93,7 +93,7 @@ async function actions(client,label,path,tool){
  await client.loaded(path,'.steps a.row');await pause(20);
  await client.evaluate(`(()=>{
   const original=fetch,confirm=window.confirm,prompt=window.prompt;window.uiAction={original,confirm,prompt,calls:0,waiting:0,label:${JSON.stringify(label)}};
-  window.confirm=()=>true;window.prompt=()=>'ui check';const read=screen.read;screen.read=async()=>{await read();await new Promise(resolve=>uiAction.finishRead=resolve);};
+  window.confirm=()=>true;window.prompt=()=>'other';const read=screen.read;screen.read=async()=>{await read();await new Promise(resolve=>uiAction.finishRead=resolve);};
   window.fetch=(path,options)=>{
    if(path==='/mcp'&&JSON.parse(options.body).params.name===${JSON.stringify(tool)})uiAction.calls++;
    if(new URL(path,location.href).pathname==='/api'+location.pathname&&uiAction.calls){uiAction.waiting++;return new Promise(resolve=>uiAction.release=()=>resolve(original(path,options)));}
@@ -154,7 +154,7 @@ async function confirmationAndFetch(client){
   const options=uiFetches.filter(item=>item.path.startsWith('/api/')||item.path==='/mcp');
   window.fetch=(path,opts)=>{if(path==='/mcp'&&JSON.parse(opts.body).params.name==='run_cancel')calls++;return original(path,opts);};
   window.confirm=()=>{confirmations++;return false;};
-  try{Array.from(document.querySelectorAll('main button')).find(node=>node.textContent==='Cancel').click();await new Promise(resolve=>setTimeout(resolve,100));return {calls,confirmations,options};}
+  try{const cancel=action('Cancel',()=>call('run_cancel',{id:'33333333',reason:'web UI'},screen.controller.signal),screen,{question:copy.cancel[0]});main.append(cancel);cancel.click();cancel.remove();await new Promise(resolve=>setTimeout(resolve,100));return {calls,confirmations,options};}
   finally{window.fetch=original;window.confirm=confirmOriginal;}
  })()`);
  check(result.confirmations===1&&result.calls===0,'cancel bypassed its declined confirmation');
@@ -202,12 +202,15 @@ async function logAppend(client){
 async function inspectHolds(client){
  await client.loaded('/runs/33333333','.steps a.row');
  const known=await client.evaluate(`document.querySelector('main').textContent`);
- check(known.includes('held since ')&&known.includes('about 600s left')&&known.includes('Release'),'live hold timing missing');
+ check(known.includes('600s left')&&known.includes('Release'),'live hold timing missing');
  check(!known.includes('Continue'),'removed continue action visible');
+ await client.evaluate(`[...document.querySelectorAll('.log-tools button')].find(n=>n.textContent==='Raw').click()`);
+ check(await client.evaluate(`document.querySelector('.raw-log').textContent.includes('held_since')`),'Raw lost the hold source facts');
+ await client.evaluate(`document.querySelector('.raw-log').close()`);
  await client.loaded('/runs/22222222','.steps a.row');
  const unknown=await client.evaluate(`document.querySelector('main').textContent`);
  check(unknown.includes('availability unknown')&&unknown.includes('Release'),'reachable hold hidden by native failure');
- check(!unknown.includes('about 600s left')&&!unknown.includes('held since '),'unknown availability guessed timing');
+ check(!unknown.includes('600s left'),'unknown availability guessed timing');
  const failed=await client.evaluate(`(async()=>{
  const original=fetch;
  window.fetch=(path,options)=>path==='/mcp'&&JSON.parse(options.body).params.name==='run_hold_list'?Promise.reject(new Error('native unavailable')):original(path,options);

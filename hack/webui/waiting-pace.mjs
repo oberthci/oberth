@@ -13,7 +13,6 @@ export async function waitingPace() {
   const times=await reads(7,'observe waiting backoff',20000),gaps=times.slice(1).map((at,index)=>at-times[index]);
   const expected=[250,500,1000,2000,4000,5000];
   check(gaps.length===6&&gaps.every((gap,index)=>gap>=expected[index]*.75&&gap<=expected[index]*1.3+100),'waiting log did not back off to its cap '+JSON.stringify(gaps));
-  await client.evaluate(`screen.logHeader.querySelector('details').open=true`);
   const progressAt=await client.evaluate('performance.now()');
   await post('/example/progress?phase=running-progress');
   const resumed=await reads(9,'waiting log resets after progress',1500);
@@ -25,8 +24,8 @@ export async function waitingPace() {
   await reads(hidden+1,'visible waiting log resumes',1500);
   await post('/example/log-ready');
   await deadline('paced waiting log receives output',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy&&document.querySelector('.terminal pre').textContent.includes('prepare live output'))resolve();else setTimeout(test,10);};test();})`),7000);
-  const after=await client.evaluate(`({count:waitPace.times.length,open:screen.logHeader.querySelector('details').open,notice:document.querySelector('#notice').textContent,detail:screen.logStep.detail})`);
-  check(after.open&&after.notice===''&&after.detail==='Source delivery did not complete for this admitted step.','paced waiting log lost its panel '+JSON.stringify(after));
+  const after=await client.evaluate(`({count:waitPace.times.length,notice:document.querySelector('#notice').textContent,detail:screen.logStep.detail})`);
+  check(after.notice===''&&after.detail==='Source delivery did not complete for this admitted step.','paced waiting log lost its panel '+JSON.stringify(after));
   await pause(600);check(await client.evaluate('waitPace.times.length')===after.count,'resolved paced log kept polling');
   client.checkFatal();return {gaps,progressAt,resumed,hidden,after};
  } finally {await client.close();}

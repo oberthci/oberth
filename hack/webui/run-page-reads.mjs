@@ -20,23 +20,19 @@ export async function runPageReads(client) {
    const next=document.querySelector('.steps .pages a[aria-keyshortcuts="ArrowRight"]');
    if(next){screen.offset=100;await screen.read();}
    const navigated=document.querySelector('.steps a.row')?.dataset.key;
-   history.replaceState(null,'','?view=failed');const beforeFailed=reads;await route();
-   const failed={failedReads:reads-beforeFailed,failed:document.querySelector('.steps a.row')?.dataset.key,log:document.querySelector('.steps .log')?.isConnected,failedCount:document.querySelector('[aria-label="Step views"] .failed b')?.textContent};
-   history.replaceState(null,'','?');const beforeDefault=reads;await route();
-   return {initial,refresh,rows,paintedAtSecond,navigated,offsets,...failed,defaultReads:reads-beforeDefault,defaultStep:document.querySelector('.steps a.row')?.dataset.key};
+   return {initial,refresh,rows,paintedAtSecond,navigated,offsets,log:!!document.querySelector('.run-workspace > .log'),total:document.querySelector('.run-facts .run-progress').textContent};
   } finally {window.fetch=original;}
  })()`);
  check(result.initial===1&&result.refresh===1&&result.rows===100&&result.paintedAtSecond===100,'run reads undisplayed step pages '+JSON.stringify(result));
- check(result.navigated==='step-100'&&result.failedReads===1&&result.failed==='step-199'&&result.log&&result.failedCount==='102','filtered paging lost later failures or complete totals '+JSON.stringify(result));
- check(result.defaultReads===1&&result.defaultStep==='step-199','default view read undisplayed steps '+JSON.stringify(result));
+ check(result.navigated==='step-100'&&result.log&&result.total==='199/301 steps passed','plan paging lost order or complete totals '+JSON.stringify(result));
  return result;
 }
 
 export async function runDurationClock(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`const interval=window.setInterval;window.setInterval=(callback,delay,...args)=>{if(delay===30000)window.runClockTick=()=>callback(...args);return interval(callback,delay,...args);};`});
  try {
-  await client.loaded('/runs/33333333?view=all','.run-fact');
-  const result=await client.evaluate(`(()=>{screen.controller.abort();const fact=[...document.querySelectorAll('.run-fact')].find(row=>row.firstChild.textContent==='Started · Duration'),before=fact.lastChild.textContent;const now=Date.now();Date.now=()=>now+60000;runClockTick();return {before,after:fact.lastChild.textContent,clock:Boolean(fact.querySelector('[data-start]'))};})()`);
+  await client.loaded('/runs/33333333?view=all','.run-facts');
+  const result=await client.evaluate(`(()=>{screen.controller.abort();const fact=document.querySelector('.run-duration'),before=fact.textContent;const now=Date.now();Date.now=()=>now+60000;runClockTick();return {before,after:fact.textContent,clock:Boolean(fact.querySelector('[data-start]'))};})()`);
   check(result.clock&&result.before!==result.after,'running duration stopped ticking '+JSON.stringify(result));
   return result;
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}

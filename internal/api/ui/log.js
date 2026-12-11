@@ -40,8 +40,9 @@ async function loadLog(view, path, args, regions, restart) {
     const content = result.content || "", shown = regions.output.textContent;
     const markOffset = shown.startsWith(content) ? 0 : shown.lastIndexOf(content);
     if (!following && markOffset >= 0 && (result.meta.assist_lines?.length || regions.output.querySelector(".assist-banner"))) markLog(regions, content, result.meta.assist_lines || [], markOffset);
-    const open = regions.status.querySelector("details")?.open;
-    const status = [...(result.containers || []).map(item => h("p", {}, "Container: " + item.container)), h("p", {}, result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0])), logUsage(result.usage), detail(result.detail || result.meta.detail, open)].filter(Boolean);
+    regions.update?.(result);
+    const message = result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0]);
+    const status = !regions.update && message ? [h("p", {}, message)] : [];
     if (regions.status.childNodes.length !== status.length || status.some((node, index) => !node.isEqualNode(regions.status.childNodes[index]))) regions.status.replaceChildren(...status);
     const earlier = regions.controls.querySelector("button");
     if (!result.meta.has_more || earlier?.byteOffset !== result.meta.next_byte_offset) earlier?.remove();
@@ -71,10 +72,6 @@ async function loadLog(view, path, args, regions, restart) {
    if (view.logDirty && !signal.aborted) view.logReload();
   }
  }
-}
-function logUsage(usage) {
- if (!usage) return null;
- return h("p", {class: "muted"}, "Retained logs: " + usage.body.logical + " body bytes, " + usage.index.logical + " index bytes · " + (usage.body.allocated + usage.index.allocated) + " allocated bytes · physical run " + usage.physical_run_id + (usage.trimmed ? " · log trimmed" : "") + (usage.capture_limited ? " · " + usage.capture_reason : "") + (usage.incomplete ? " · capture incomplete" : "") + (usage.accounting_complete ? "" : " · accounting incomplete") + (usage.purge_completed ? " · purged" : usage.purge_pending ? " · purge pending" : "") + " · " + usage.protection_reason);
 }
 async function visibleLog(signal) {
  if (!document.hidden || signal.aborted) return;
@@ -349,6 +346,7 @@ function numbersLength(count) {
  return length;
 }
 function numberLines(regions) {
+ if (regions.decorate) { decorateLog(regions); return; }
  const gutter = regions.gutter;
  if (!gutter) return;
  gutter.lines ??= 0;
@@ -400,4 +398,37 @@ function appendLive(regions, text, before = null) {
   }
  }
  numberLines(regions);
+}
+
+// Highlight ranges leave raw text, stream checkpoints and trusted assist spans intact.
+function decorateLog(regions) {
+ if (regions.paintPending) return;
+ regions.paintPending = true;
+ requestAnimationFrame(() => {
+  regions.paintPending = false;
+  if (!regions.output.isConnected) return;
+  const text = regions.output.textContent, walker = document.createTreeWalker(regions.output, NodeFilter.SHOW_TEXT), nodes = [];
+  let node, offset = 0;
+  while ((node = walker.nextNode())) { nodes.push({node, start: offset, end: offset + node.length}); offset += node.length; }
+  if (!nodes.length) { regions.gutter.replaceChildren(); return; }
+  let index = 0, at = 0;
+  const point = offset => { while (index < nodes.length - 1 && nodes[index].end < offset) index++; return [nodes[index].node, offset - nodes[index].start]; };
+  const commands = new Highlight(), errors = new Highlight(), numbers = [], style = getComputedStyle(regions.output), height = parseFloat(style.lineHeight);
+  const short = Math.floor(regions.output.clientWidth / (parseFloat(style.fontSize) * 2));
+  for (const [i, line] of (text.match(/[^\n]*\n|[^\n]+$/g) || []).entries()) {
+   const command = /^\s*[$>]\s/.test(line), error = /\b(?:FAIL(?:ED)?|ERROR|error:|exit status [1-9]|exited with code [1-9])/.test(line);
+   let lines = 1;
+   if (command || error || line.replace(/\t/g, "        ").length > short) {
+    const range = document.createRange(), start = point(at), end = point(at + line.replace(/\n$/, "").length);
+    range.setStart(...start); range.setEnd(...end);
+    lines = Math.max(1, Math.ceil(range.getBoundingClientRect().height / height));
+    if (command) commands.add(range);
+    if (error) errors.add(range);
+   }
+   numbers.push((i + 1) + "\n" + "\n".repeat(lines - 1));
+   at += line.length;
+  }
+  regions.gutter.textContent = numbers.join("");
+  CSS.highlights.set("log-command", commands); CSS.highlights.set("log-error", errors);
+ });
 }

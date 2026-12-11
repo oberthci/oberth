@@ -86,84 +86,41 @@ async function runsScreen(view) {
   if (listError) throw listError;
  };
 }
-function runFacts(run, actions) {
- const runner = [...new Set((run.native_timing?.attempts || []).map(attempt => attempt.assigned_node).filter(Boolean))].join(", ") || "unknown";
- const facts = [["Trigger", runOrigin(run) || "unknown"], ["Commit", run.commit_sha ? run.commit_sha.slice(0, 12) : "unknown", run.commit_sha],
-  ["Started · Duration", [run.started_at ? time(run.started_at) : "not started", " · ", run.started_at ? clock(run) : "-"]], ["Runner", runner], ...(run.issues || []).map(issue => ["Issue", h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issue.title)])];
- return [h("div", {class: "row ms-title"}, "This run"), ...facts.map(([name, value, title]) => h("div", {class: "row run-fact"}, h("span", {class: "muted"}, name), h("span", {title: title || (typeof value === "string" ? value : null)}, value))), actions];
+function runFacts(run) {
+ return h("div", {class: "run-facts"},
+  h("span", {class: "run-commit"}, "commit ", h("b", {title: run.commit_sha}, run.commit_sha?.slice(0, 12) || "unknown")),
+  h("span", {class: "run-duration"}, clock(run)),
+  h("span", {class: "run-started"}, "started ", run.started_at ? time(run.started_at) : "not started"),
+  h("span", {class: "run-trigger"}, runOrigin(run)),
+  run.selected_file ? h("span", {class: "run-workflow", title: run.selected_file}, "Workflow: " + run.selected_file) : null,
+  h("span", {class: "run-progress"}, run.passed || 0, "/", run.steps_planned_exact ? run.step_count : ">=" + run.step_count, " steps passed"),
+  ...(run.issues || []).map(issue => h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issue.title)));
 }
 function runScreen(view, id) {
  const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id), query = new URLSearchParams(location.search);
  view.filter = {run_ids: [id]};
  view.offset = Math.max(0, Number(query.get("step_offset")) || 0);
- const header = h("section", {class: "run-head"}), tabs = h("div"), steps = h("div", {class: "steps"});
- const pane = h("section", {class: "log", id: "log", "aria-label": "Step log"}), side = h("aside", {class: "milestones run-side", "aria-label": "This run"});
- main.append(header, h("div", {class: "workspace run-workspace"}, h("section", {class: "list-panel"}, tabs, steps), side));
+ const header = h("section", {class: "run-head"}), steps = h("nav", {class: "steps", "aria-label": "Steps"});
+ const pane = h("section", {class: "log", id: "log", "aria-label": "Step log"});
+ main.append(header, h("div", {class: "run-workspace"}, steps, pane));
  view.read = async () => {
-  // A tab in the URL is the reader's choice and stays. Without one the first
-  // read asks the server's "steps" view (Failed, Running or All, as the run is
-  // then) and the page keeps that tab while the run is active; when the run
-  // ends it chooses again, so a watched run never ends on an empty tab.
-  const requested = query.get("view");
-  const readPage = key => get(path + "?" + params({view: ["failed", "running"].includes(key) ? key : key ? "dashboard" : "steps", step_limit: 100, step_offset: view.offset, assist_after: query.get("assist_after")}), signal);
-  let run = await readPage(requested || view.autoView);
+  const run = await get(path + "?" + params({view: "dashboard", step_limit: 100, step_offset: view.offset}), signal);
   if (signal.aborted) return;
-  if (!visibleRepo(run.repo)) { view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); side.replaceChildren(); return; }
-  const ended = !["queued", "running"].includes(run.status);
-  if (!requested && (!view.autoView || ended && !view.autoEnded)) {
-   const auto = run.failed ? "failed" : run.running ? "running" : "all";
-   if (view.autoView && auto !== view.autoView) {
-    view.offset = 0;
-    run = await readPage(auto);
-    if (signal.aborted) return;
-   }
-   view.autoView = auto; view.autoEnded = ended;
-  }
-  const current = requested || view.autoView;
+  if (!visibleRepo(run.repo)) { view.logs?.abort(); header.replaceChildren(empty(copy.filteredRuns)); steps.replaceChildren(); pane.replaceChildren(); return; }
   view.repositories ||= get("/api/repos?" + params({repo: run.repo}), signal).catch(error => {view.repositories = null; throw error;});
   const [repositories, holds] = await Promise.all([view.repositories, call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}))]);
   if (signal.aborted) return;
-  const actions = runActions(view, run, repositories.repositories, holds.holds), open = header.querySelector("details")?.open;
-  replace(header, runHeader(run, open));
-  if (holds.unknown) actions.append(h("p", {class: "muted"}, "hold availability unknown"));
-  replace(side, runFacts(run, actions));
-  const definitions = [["failed", "Failed", run.failed, "fail"], ["running", "Running", run.running, "moving"], ["all", "All steps", run.steps_planned_exact ? run.step_count : null]];
-  replace(tabs, [viewTabs(definitions, current, key => "/runs/" + encodeURIComponent(id) + "?" + params({view: key}), "Step views")]);
-  const shown = (run.steps || []).filter(step => current === "all" || step.status === current || current === "running" && step.status === "held"), visible = shown;
-  const selected = visible.find(step => step.plan_path === view.selected) || visible.find(step => step.status === "failed") || visible[0];
-  const nodes = visible.length ? stepRows(view, visible, path, pane) : [empty(current === "failed" ? copy.noFailedSteps : current === "running" ? copy.noRunningSteps : copy.emptySteps)];
-  if (selected?.plan_path === view.selected && pane.isConnected) paintStepRows(steps, nodes, pane, selected.plan_path);
-  else replace(steps, nodes);
-  const total = current === "failed" ? run.failed : current === "running" ? run.running : run.step_count;
-  const stepURL = offset => "/runs/" + encodeURIComponent(id) + "?" + params({...Object.fromEntries(query), view: current, step_offset: offset});
-  const position = "Steps " + pagePosition({offset: view.offset, total}, visible.length, current !== "all" || run.steps_planned_exact);
-  steps.append(pager(position, view.offset ? stepURL(Math.max(0, view.offset - 100)) : null, run.next_step_offset !== undefined ? stepURL(run.next_step_offset) : null, "Step pages", ["Earlier", "Later"]));
-  view.runStatus = run.status;
-  view.jumpData = {runs: [run]};
+  view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown;
+  replace(header, runHeader(run, runActions(view, run, repositories.repositories)));
+  const visible = run.steps || [];
+  const selected = visible.find(step => step.plan_path === view.selected) || visible.find(step => ["failed", "held"].includes(step.status)) || visible.findLast(step => step.started_at || step.attempts?.length || ["running", "passed"].includes(step.status)) || visible[0];
+  replace(steps, [h("div", {class: "steps-head"}, "Steps"), ...stepRows(view, visible, path, pane)]);
+  const stepURL = offset => "/runs/" + encodeURIComponent(id) + "?" + params({step_offset: offset});
+  if (view.offset || run.next_step_offset !== undefined) steps.append(pager("Steps " + pagePosition({offset: view.offset, total: run.step_count}, visible.length, run.steps_planned_exact), view.offset ? stepURL(Math.max(0, view.offset - 100)) : null, run.next_step_offset !== undefined ? stepURL(run.next_step_offset) : null, "Step pages", ["Earlier", "Later"]));
+  view.runStatus = run.status; view.jumpData = {runs: [run]};
   if (selected) {
-   const row = steps.querySelector('[data-key="' + CSS.escape(selected.plan_path) + '"]');
-   if (row.nextSibling !== pane) row.after(pane);
    if (view.selected !== selected.plan_path || !pane.childNodes.length) chooseStep(view, selected, path, pane, false);
    else updateSelectedStep(view, selected);
-  } else { view.logs?.abort(); pane.remove(); view.selected = undefined; }
+  } else { view.logs?.abort(); pane.replaceChildren(empty(copy.emptySteps)); view.selected = undefined; }
  };
-}
-
-// Refresh sibling rows without detaching the log: browser text selections and
-// the live stream belong to the same connected nodes across refreshes.
-function paintStepRows(region, nodes, pane, selected) {
- const anchor = [...region.children].find(node => node === pane || node.contains(pane));
- if (!anchor) { replace(region, nodes); return; }
- if (anchor !== pane) {
-  const index = nodes.findIndex(node => node.querySelector('[data-key="' + CSS.escape(selected) + '"]'));
-  if (index < 0) { replace(region, nodes); return; }
-  paintStepRows(anchor, [...nodes[index].children], pane, selected);
-  nodes[index] = anchor;
- } else {
-  const index = nodes.findIndex(node => node.dataset.key === selected);
-  nodes.splice(index + 1, 0, pane);
- }
- const index = nodes.indexOf(anchor);
- for (const node of [...region.childNodes]) if (node !== anchor) node.remove();
- nodes.forEach((node, at) => { if (node !== anchor) { if (at < index) region.insertBefore(node, anchor); else region.append(node); } });
 }

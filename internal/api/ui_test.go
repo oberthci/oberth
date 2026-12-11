@@ -127,7 +127,7 @@ func TestUINoHTMLSinks(t *testing.T) {
 }
 func TestUICallsDeclaredOperations(t *testing.T) {
 	_, js, _ := uiSources(t)
-	allowed := map[string]bool{"events_wait": true, "run_hold_list": true, "run_hold_stats": true, "run_hold_abandon": true, "run_cancel": true, "run_rerun": true, "promote": true}
+	allowed := map[string]bool{"events_wait": true, "run_hold_list": true, "run_hold_stats": true, "run_hold_abandon": true, "run_resume": true, "run_cancel": true, "run_rerun": true, "promote": true}
 	for _, match := range regexp.MustCompile(`call\("([a-z_]+)"`).FindAllStringSubmatch(js, -1) {
 		if !allowed[match[1]] {
 			t.Fatal("undeclared or credential operation", match[1])
