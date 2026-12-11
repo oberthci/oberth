@@ -16,10 +16,9 @@ function issueFilterView(choice) {
 function issueViewState(view) { return issueViewDefinitions[view].state || "open"; }
 function issueViewCount(counts = {}, view) {
  if (view === "all" || view === "closed") return counts[view === "all" ? "open" : "closed"] || 0;
- if (view === "merged" && counts.landed === null) return null;
  return counts.views?.[view] || 0;
 }
-const issueViewTitle = view => issueViewDefinitions[view].title;
+const issueViewTitle = view => issueViewDefinitions[view]?.title || view[0].toUpperCase() + view.slice(1);
 function issueViewURL(choice, patch = {}) {
  const next = {...choice, before: null, after: null, ...patch};
  if (!next.query) next.returnView = null;

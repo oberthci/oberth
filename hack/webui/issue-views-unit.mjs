@@ -52,7 +52,7 @@ test('each view delegates one stream and preserves paging in both directions',as
 });
 test('All always counts and reads open issues, including in a milestone',async()=>{
  assert.equal(box.issueViewCount({views:{working:4}},'working'),4);
- assert.equal(box.issueViewCount({landed:null},'merged'),null);
+ assert.equal(box.issueViewCount({landed:null,views:{merged:2}},'merged'),2);
  for(const choice of [{},{milestone:'7'},{unassigned:'true'}]){
   assert.equal(box.issueViewState('all',choice),'open');
   assert.equal(box.issueViewCount({open:24,closed:3},'all',choice),24);

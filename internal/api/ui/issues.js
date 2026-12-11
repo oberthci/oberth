@@ -9,7 +9,7 @@ function span(milliseconds, up) {
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
 const issueStatusName = {active: "Working", waiting: "Blocked", landed: "Merged", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog"};
-function workChip(word) { const tone = {working:"active", blocked:"waiting", merged:"landed", backlog:"todo"}[word] || word; return h("span", {class: "state work " + tone, title: statusGlossary[word] || issueStatusName[word] || word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
+function workChip(word) { const tone = {working:"active", blocked:"waiting", merged:"landed", backlog:"todo"}[word] || word; return h("span", {class: "state work " + tone, title: statusGlossary[{active:"working", waiting:"blocked", landed:"merged", released:"merged", todo:"backlog"}[word] || word] || issueStatusName[word] || word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
 function touched(issue, now) {
  return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);
 }

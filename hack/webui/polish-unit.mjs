@@ -13,14 +13,14 @@ box.assistMark=()=>h('span');
 for(const name of ['issues.js','milestones.js','status-glossary.js','issue-views.js'])vm.runInContext(await source(name),box);
 test('all shared counts use plain digits, including fractions and tab badges',()=>{
  for(const n of [0,5,2056,12345,1234567,1000000000])assert.equal(vm.runInContext(`number(${n})`,box),String(n));
- assert.equal(box.milestoneCount({open:2046,closed:10,released:2007}),'2017/2056');
+ assert.equal(box.milestoneCount({views:{closed:10,merged:2007,backlog:39}}),'2017/2056');
 });
-test('done counts released and closed once; breakdown omits zeros and empty text',()=>{
- assert.equal(box.milestoneCount({open:27,closed:0,released:2,landed:3}),'2/27');
- assert.equal(box.milestoneBreakdown({closed:1,released:2,landed:3,todo:0}),'3 landed · 2 released · 1 closed');
+test('done and breakdown use disjoint workspace counts',()=>{
+ assert.equal(box.milestoneCount({views:{merged:5,backlog:22}}),'5/27');
+ assert.equal(box.milestoneBreakdown({views:{closed:1,merged:5}}),'1 Closed · 5 Merged');
  assert.equal(box.milestoneBreakdown({}), '');
- assert.equal(box.milestoneCount({open:27,released:null,landed:null}),'?/27');
- assert.deepEqual(box.milestoneBar({open:27,closed:1,released:2,landed:3,review:4,active:5}).children.map(n=>n.attrs.class),['segment-closed','segment-released','segment-landed','segment-review','segment-active']);
+ assert.equal(box.milestoneCount({open:27,released:null,landed:null}),'0/0');
+ assert.deepEqual(box.milestoneBar({views:{closed:1,merged:5,review:4,working:5}}).children.map(n=>n.attrs.class),['segment-closed','segment-merged','segment-review','segment-working']);
 });
 test('last activity is neutral, compact and local with an offset for every issue',()=>{
  const now=Date.parse('2026-11-16T20:22:00Z');

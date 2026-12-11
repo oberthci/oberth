@@ -51,10 +51,9 @@
 .milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .milestone-bar i, .done-bar i { display: block; min-width: 2px; height: 100%; flex: 0 1 auto; }
 .segment-closed { background: var(--passed); }
-.segment-released { background: var(--passed); opacity: .65; }
-.segment-landed { background: var(--landed); }
+.segment-merged { background: var(--landed); }
 .segment-review { background: var(--review); }
-.segment-active { background: var(--accent); }
+.segment-working { background: var(--accent); }
 .issue-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; white-space: nowrap; }
 .issue-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 30px; overflow: hidden; text-overflow: ellipsis; }
 .issue-states { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
@@ -277,3 +276,6 @@
  .agents-list .row > :nth-child(3) { display: none; }
 }
 .agent-issues a, .agent-doing a { padding-inline: 0; }
+.segment-blocked { background: var(--running); }
+.segment-idle { background: var(--dim); }
+.segment-backlog { background: var(--line); }

@@ -3,13 +3,7 @@
 const plainStatuses = ["running", "passed", "failed", "queued", "open", "closed", "online", "offline"];
 const statusGlossary = {
  all: "Every item in this view. Pick a tab to narrow the list.",
- landed: "On main. It will ship in the next release.",
- released: "Shipped in a release. The issue can be closed.",
  review: "Ready for review. A reviewer needs to check the work.",
- waiting: "Work needs help. Resolve the reason shown to continue.",
- stale: "No recent activity. Check whether work can continue.",
- active: "Someone is working on this. Follow their progress here.",
- todo: "Work has not started. Someone needs to take it on.",
  working: "Someone is working on this. Follow their progress here.",
  backlog: "No one is working on this. Someone needs to take it on.",
  blocked: "Work needs help. Resolve the reason shown to continue.",

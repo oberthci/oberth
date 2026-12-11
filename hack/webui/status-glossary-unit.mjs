@@ -6,11 +6,12 @@ const root=new URL('../../',import.meta.url),box={document:{querySelectorAll:()=
 const source=await readFile(new URL('internal/api/ui/status-glossary.js',root),'utf8');
 vm.runInContext(source+';globalThis.glossary=statusGlossary;globalThis.plain=plainStatuses;',box);
 test('every renderable server status has a shared explanation or explicit plain entry',async()=>{
- const statuses=new Set(['landed','released','held for a fix','online','offline','requested','delivered','stale','working','blocked','merged','idle','assisted','fixed','withheld detail','expired']);
+ const statuses=new Set(['held for a fix','online','offline','requested','delivered','working','blocked','merged','idle','assisted','fixed','withheld detail','expired']);
  for(const path of ['internal/stepmodel/enums.go','internal/model/enums.go','internal/model/issue.go']){
   const text=await readFile(new URL(path,root),'utf8');
   for(const match of text.matchAll(/\b(?:RunStatus|StepStatus|IssueState|IssueWorkStatus|PublicationStatus|PromotionStatus)\s*=\s*"([^"]+)"/g))statuses.add(match[1]);
  }
+ for(const status of ['active','waiting','todo'])statuses.delete(status);
  for(const status of statuses)assert.ok(box.glossary[status]||box.plain.includes(status),'missing status: '+status);
  assert.equal(box.glossary['invented status'],undefined);
  for(const status of ['running','passed','failed','queued'])assert.ok(box.plain.includes(status)&&!box.glossary[status]);
@@ -53,4 +54,9 @@ test('unused workspace fields and branch cell are removed; logs select an Attemp
  const app=await readFile(new URL('internal/api/ui/app.js',root),'utf8');
  assert.match(app,/"Attempt", selection/);
  assert.match(app,/updateStatusGlossary\(status\)/);
+});
+
+test('issue glossary has only workspace words',()=>{
+ for(const status of ['active','waiting','landed','released','todo','stale'])assert.equal(box.glossary[status],undefined);
+ for(const status of ['working','review','blocked','idle','merged','backlog','closed'])assert.ok(box.glossary[status]);
 });

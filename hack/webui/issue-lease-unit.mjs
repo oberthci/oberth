@@ -31,12 +31,12 @@ assert.equal(box.issueRow(prior,'',now).children[4].textContent,'was previous, 2
 assert.equal(box.issueRow(prior,'',now).children[4].children[0].attrs.title,'was previous, 2m');
 const side=element('aside'),picker=element('select'),page={milestones:[{id:7,title:'Live',state:'open',counts:{working:1,views:{working:1},agents:1}},{id:8,title:'Idle',state:'open',counts:{working:0,agents:0}}],unassigned:{working:0,agents:0}};
 box.paintMilestones(side,picker,page,{view:'working'});
-assert(side.textContent.includes('1 agent')&&!side.textContent.includes('1 · 1 agents')&&!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
+assert(side.children[2].children[1].textContent==='1'&&!side.textContent.includes('1 · 1 agents')&&!side.textContent.includes('Idle')&&!side.textContent.includes('No milestone'));
 for(const agents of [0,1,2]) {
  page.milestones[0].counts={working:3,agents,open:4,views:{working:3,blocked:2,idle:1}};
  box.paintMilestones(side,picker,page,{view:'working'});
- assert.equal(side.children[2].children[1].textContent,agents+(agents===1?' agent':' agents'));
- assert(side.children[2].attrs.title.endsWith(agents+(agents===1?' agent':' agents')));
+ assert.equal(side.children[2].children[1].textContent,'3');
+ assert(!side.children[2].attrs.title.includes('agents'));
  for(const [view,count] of [['all','4'],['blocked','2'],['idle','1']]) {
   box.paintMilestones(side,picker,page,{view});
   assert.equal(side.children[2].children[1].textContent,count,'other milestone views retain issue counts');
@@ -44,7 +44,7 @@ for(const agents of [0,1,2]) {
 }
 page.milestones[0].counts.landed=null;
 box.paintMilestones(side,picker,page,{view:'merged',milestone:'7'});
-assert.equal(side.children.find(row=>row.attrs['aria-current']==='true').children[1].textContent,'?');
+assert.equal(side.children.find(row=>row.attrs['aria-current']==='true').children[1].textContent,'0');
 box.paintMilestones(side,picker,page,{view:'working',hideIdle:'false'});
 assert(side.textContent.includes('Idle')&&side.textContent.includes('No milestone'));
 console.log('Lease worker: label, host, linked run, time and released holder passed.');
