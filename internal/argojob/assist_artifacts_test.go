@@ -46,7 +46,7 @@ func TestArtifactInputRetainedAcrossHeldRerun(t *testing.T) {
 	if frame := next(); frame.Type != "rerunning" {
 		t.Fatal(frame)
 	}
-	owner.startAuthored(<-owner.dispatch)
+	owner.startAuthored(t.Context(), <-owner.dispatch)
 	if !owner.finishAuthored(t.Context(), <-owner.completed) || owner.authoredExit() != 0 {
 		t.Fatal("artifact-consuming command did not pass")
 	}

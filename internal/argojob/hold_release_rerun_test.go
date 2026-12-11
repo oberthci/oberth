@@ -25,7 +25,7 @@ func TestAssistAbandonQueuedRerun(t *testing.T) {
 	}
 	_, next = sendHold(t, socket, releaseRequest(1))
 	assertReleaseFrame(t, next())
-	o.startAuthored(<-o.dispatch)
+	o.startAuthored(t.Context(), <-o.dispatch)
 	o.mu.Lock()
 	active := o.active
 	receipt := o.results[1]
@@ -53,7 +53,7 @@ func TestAssistAbandonActiveRerun(t *testing.T) {
 	if f := next(); f.Type != "rerunning" {
 		t.Fatal(f)
 	}
-	o.startAuthored(<-o.dispatch)
+	o.startAuthored(t.Context(), <-o.dispatch)
 	t.Cleanup(func() {
 		o.mu.Lock()
 		active := o.active

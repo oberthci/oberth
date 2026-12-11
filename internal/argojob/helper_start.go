@@ -45,11 +45,13 @@ type holdRuntime struct {
 	cwd             string
 	commandEnv      []string
 	commandDuration time.Duration
+	commandTimeout  time.Duration
 	cpu             *stepmodel.CPUUsage
 	cpuStatPath     string
 }
 type holdConfig struct {
 	patchOnly      bool
+	commandTimeout time.Duration
 	attempt, limit int64
 	ttl, notice    time.Duration
 	uid            string
@@ -106,6 +108,10 @@ func (r holdRuntime) configuration() (holdConfig, error) {
 		return c, fmt.Errorf("invalid configuration")
 	}
 	c.patchOnly = r.env("OBERTH_HOLD_PATCH_ONLY") == "1"
+	c.commandTimeout, err = holdCommandTimeout(r.env("OBERTH_HOLD_DEADLINE_SECONDS"))
+	if err != nil {
+		return c, err
+	}
 	return c, nil
 }
 func (r holdRuntime) holdTTL(key string) (time.Duration, error) {
@@ -172,29 +178,43 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	r.commandEnv = os.Environ()
 	cpuStart, cpuKnown := readCPUStat(r.cpuStatPath)
 	started := r.now()
-	code, canceled, launched := r.runOriginal(ctx, argv, streams)
+	r.command, r.streams = argv, streams
+	r.commandTimeout = c.commandTimeout
+	result, canceled, launched := r.runOriginal(ctx, argv, streams)
 	r.commandDuration = max(0, r.now().Sub(started))
 	r.finishCPUUsage(cpuStart, cpuKnown && launched, canceled, c.uid)
-	if code == 0 || !launched || c.attempt != c.limit || canceled || r.canceled(ctx) {
-		return code
-	}
-	r.command, r.streams = argv, streams
-	return r.hold(ctx, c, code, streams.Err)
+	result.infrastructure = !launched
+	return r.finishOriginal(ctx, c, result, canceled)
 }
 
-func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams HoldIO) (int, bool, bool) {
+func (r holdRuntime) finishOriginal(ctx context.Context, c holdConfig, result holdCommandResult, canceled bool) int {
+	code := result.code
+	if result.cleanupErr != nil {
+		return holdDiagnostic(r.streams.Err, code, result.cleanupErr)
+	}
+	if code == 0 || result.infrastructure || c.attempt != c.limit || canceled || r.canceled(ctx) {
+		return code
+	}
+	c.patchOnly = c.patchOnly || result.timedOut
+	return r.hold(ctx, c, code, r.streams.Err)
+}
+
+func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams HoldIO) (holdCommandResult, bool, bool) {
 	cmd, receipt, err := r.authoredCommand(argv)
 	if err != nil {
-		return holdDiagnostic(streams.Err, 127, err), false, false
+		return holdCommandResult{code: holdDiagnostic(streams.Err, 127, err)}, false, false
 	}
 	defer receipt.close()
+	if r.commandTimeout > 0 {
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
 	if err := cmd.Start(); err != nil {
-		return holdDiagnostic(streams.Err, 127, err), false, false
+		return holdCommandResult{code: holdDiagnostic(streams.Err, 127, err)}, false, false
 	}
 	receipt.parentStarted()
-	code, canceled := r.waitOriginal(ctx, cmd)
-	return code, canceled, receipt.started()
+	result, canceled := r.waitOriginal(ctx, cmd)
+	return result, canceled, receipt.started()
 }
 func routineHoldSignal(s os.Signal) bool {
 	switch s {
@@ -217,15 +237,14 @@ func (r holdRuntime) canceled(ctx context.Context) bool {
 		}
 	}
 }
-func (r holdRuntime) waitOriginal(ctx context.Context, cmd *exec.Cmd) (int, bool) {
-	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+func (r holdRuntime) waitOriginal(ctx context.Context, cmd *exec.Cmd) (holdCommandResult, bool) {
+	done := r.commandResult(ctx, cmd)
 	canceled := false
 	canceledContext := ctx.Done()
 	for {
 		select {
-		case err := <-done:
-			return commandStatus(err), canceled
+		case result := <-done:
+			return result, canceled
 		case s := <-r.signals:
 			if routineHoldSignal(s) {
 				continue
@@ -241,7 +260,7 @@ func (r holdRuntime) waitOriginal(ctx context.Context, cmd *exec.Cmd) (int, bool
 }
 
 func (r *holdRuntime) prepareSubmittedRoot(c holdConfig) error {
-	if !c.patchOnly || r.env("OBERTH_HOLD_SOURCE") != "1" {
+	if (!c.patchOnly && c.commandTimeout == 0) || r.env("OBERTH_HOLD_SOURCE") != "1" {
 		return nil
 	}
 	var err error

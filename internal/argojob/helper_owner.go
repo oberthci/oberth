@@ -48,6 +48,7 @@ type holdOwner struct {
 	runtime         holdRuntime
 	config          holdConfig
 	since, deadline time.Time
+	nativeDeadline  time.Time
 	pickedUp        bool
 	pausedAt        time.Time
 	deadlineChanged chan struct{}
@@ -61,11 +62,13 @@ type holdCommandResult struct {
 	code           int
 	duration       time.Duration
 	infrastructure bool
+	timedOut       bool
+	cleanupErr     error
 }
 
 func newHoldOwner(ctx context.Context, r holdRuntime, c holdConfig, code int) *holdOwner {
 	since := r.now()
-	o := &holdOwner{deadlineChanged: make(chan struct{}, 1), runtime: r, config: c, commandDuration: r.commandDuration, originalExit: code, generation: 1, since: since, deadline: since.Add(min(c.ttl, c.notice)), children: map[int]*inspection{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
+	o := &holdOwner{deadlineChanged: make(chan struct{}, 1), runtime: r, config: c, commandDuration: r.commandDuration, originalExit: code, generation: 1, since: since, nativeDeadline: r.nativeDeadline(ctx), deadline: since.Add(min(c.ttl, c.notice)), children: map[int]*inspection{}, stopped: make(chan struct{}), done: make(chan struct{}), dispatch: make(chan holdRequest, 1), completed: make(chan holdCommandResult, 1), results: map[int64]model.HoldResult{}}
 	o.saveResult()
 	o.captureEntry(ctx)
 	o.publishStatusLocked(false)
@@ -73,7 +76,7 @@ func newHoldOwner(ctx context.Context, r holdRuntime, c holdConfig, code int) *h
 }
 
 func (r holdRuntime) hold(ctx context.Context, c holdConfig, code int, diagnostic io.Writer) int {
-	if deadline := r.nativeDeadline(); !deadline.IsZero() && deadline.Sub(r.now()) < time.Minute {
+	if deadline := r.nativeDeadline(context.WithoutCancel(ctx)); !deadline.IsZero() && deadline.Sub(r.now()) < time.Minute {
 		return code
 	}
 	r.streams.Err = diagnostic
@@ -92,7 +95,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 	for {
 		select {
 		case request := <-o.dispatch:
-			o.startAuthored(request)
+			o.startAuthored(ctx, request)
 		case result := <-o.completed:
 			if o.finishAuthored(ctx, result) {
 				holdCompletionDiagnostic(result, diagnostics)

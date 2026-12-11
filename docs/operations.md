@@ -40,10 +40,10 @@ Hold logs: `oberth-hold: command exited N`, idle UTC deadline and release guidan
 audit record. Opt out: -o oberth.assist=0. `oberth run hold list <run>`: exact steps/eligibility.
 `run wait --until held`: actionable. Sources read-only: write a sibling temporary file; mv. Release:
 `oberth run hold release <run> --step <step> --category outside-container`. Idle holds use Pod/run
-capacity until TTL. Pauses cap at 4h from first failure. Reruns obey native deadlines; failures
-after TTL end assistance. Native time caps holds. Deadlines allow arming; refusal: `native deadline
-too soon`. Outside templates, use sealed `{{workflow.parameters.x}}`. With consent, use `run hold
-exec`; run_resume reruns current hold_generation; repeat in the same run and Pod while siblings run.
+capacity until TTL. Pauses cap at 4h from first failure; native deadlines cap holds and reruns.
+Armed `activeDeadlineSeconds` resets per command; timeouts hold patch-only (no exec). Refusal:
+`native deadline too soon`. Outside templates: sealed `{{workflow.parameters.x}}`. Consent:
+`run hold exec`; run_resume reruns current hold_generation, same run/Pod, while siblings run.
 Never commit or push between live fixes. Fix live in the held step; resume to learn whether the fix
 works; then commit the fix and push unassisted. At the last hold before final resume, save the
 complete combined patch with run_patch. Check sha256 against the final run_get patch_digest; apply

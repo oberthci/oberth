@@ -86,7 +86,7 @@ func TestNoticePickupAt150ResumeAt400(t *testing.T) {
 	if frame.Type != "rerunning" {
 		t.Fatal("resume refused", frame)
 	}
-	o.startAuthored(<-o.dispatch)
+	o.startAuthored(t.Context(), <-o.dispatch)
 	result := <-o.completed
 	if !o.finishAuthored(t.Context(), result) || o.authoredExit() != 0 {
 		t.Fatal("resume did not pass", result)

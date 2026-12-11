@@ -136,7 +136,7 @@ func TestHoldRerunReportsOwnDuration(t *testing.T) {
 	if frame.Type != "rerunning" {
 		t.Fatal(frame)
 	}
-	o.startAuthored(<-o.dispatch)
+	o.startAuthored(t.Context(), <-o.dispatch)
 	if _, err := io.ReadFull(output, make([]byte, 1)); err != nil {
 		t.Fatal(err)
 	}

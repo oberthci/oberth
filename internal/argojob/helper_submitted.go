@@ -9,6 +9,8 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
+const patchOnlyHoldReason = "patch-only hold"
+
 func (o *holdOwner) patchOnly() bool { return o.config.patchOnly }
 
 func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture) error {

@@ -25,28 +25,39 @@ import (
 func TestHoldArmingPreservesNativeDeadlines(t *testing.T) {
 	for _, kind := range []string{"container", "script", "inherited", "workflow", "timeout", "inherited timeout"} {
 		for _, seconds := range []int{1, 600, 900, 2400, 86400} {
-			w := deadlineHoldWorkflow(kind, seconds)
-			p := prepareDeadlineHold(t, w)
-			view := p.View()
-			entry := view.Plan.Entries[0]
-			if !entry.HoldEligible || !entry.HoldArmed || entry.HoldRefusal != "" || entry.UnarmedReason() != "" {
-				t.Fatalf("%s/%d: native deadline prevented arming: %+v", kind, seconds, entry)
-			}
-			effective, err := defaults.Template(view.Workflow.Spec.TemplateDefaults, &view.Workflow.Spec.Templates[0])
-			compositionOK(t, err)
-			authored, err := defaults.Template(w.Spec.TemplateDefaults, &w.Spec.Templates[0])
-			compositionOK(t, err)
-			if !reflect.DeepEqual([]any{effective.ActiveDeadlineSeconds, effective.Timeout, view.Workflow.Spec.ActiveDeadlineSeconds}, []any{authored.ActiveDeadlineSeconds, authored.Timeout, w.Spec.ActiveDeadlineSeconds}) {
-				t.Fatal("arming changed authored deadline")
-			}
-			if !strings.Contains(strings.Join(holdCommand(view.Workflow.Spec.Templates[0]), " "), "oberth-hold") {
-				t.Fatal("armed step was not wrapped")
-			}
+			checkHoldArmingPreservesDeadline(t, kind, seconds)
 		}
 	}
 	control, _, _ := fixture(t, nativebinding.Preparation{Assist: true, HoldTTL: 20 * time.Minute, HelperImage: "oberth.ci/helper:1"})
 	if !control.View().Plan.Entries[0].HoldArmed {
 		t.Fatal("unbounded Pod no longer arms")
+	}
+}
+
+func checkHoldArmingPreservesDeadline(t *testing.T, kind string, seconds int) {
+	t.Helper()
+	w := deadlineHoldWorkflow(kind, seconds)
+	p := prepareDeadlineHold(t, w)
+	view := p.View()
+	entry := view.Plan.Entries[0]
+	if !entry.HoldEligible || !entry.HoldArmed || entry.HoldRefusal != "" || entry.UnarmedReason() != "" {
+		t.Fatalf("%s/%d: native deadline prevented arming: %+v", kind, seconds, entry)
+	}
+	effective, err := defaults.Template(view.Workflow.Spec.TemplateDefaults, &view.Workflow.Spec.Templates[0])
+	compositionOK(t, err)
+	authored, err := defaults.Template(w.Spec.TemplateDefaults, &w.Spec.Templates[0])
+	compositionOK(t, err)
+	if authored.ActiveDeadlineSeconds != nil {
+		found := holdCommandDeadline(*effective)
+		if found != authored.ActiveDeadlineSeconds.String() || effective.ActiveDeadlineSeconds != nil {
+			t.Fatal("command deadline was not transferred", found)
+		}
+	}
+	if !reflect.DeepEqual([]any{effective.Timeout, view.Workflow.Spec.ActiveDeadlineSeconds}, []any{authored.Timeout, w.Spec.ActiveDeadlineSeconds}) {
+		t.Fatal("arming changed authored deadline")
+	}
+	if !strings.Contains(strings.Join(holdCommand(view.Workflow.Spec.Templates[0]), " "), "oberth-hold") {
+		t.Fatal("armed step was not wrapped")
 	}
 }
 
@@ -199,4 +210,17 @@ func prepareArmingRequest(t *testing.T, r admissioncontract.PrepareRequest, poli
 	p, err := argoworkflow.Prepare(t.Context(), r, policy, hooks)
 	compositionOK(t, err)
 	return p
+}
+
+func holdCommandDeadline(t wf.Template) string {
+	main := t.Container
+	if main == nil {
+		main = &t.Script.Container
+	}
+	for _, v := range main.Env {
+		if v.Name == "OBERTH_HOLD_DEADLINE_SECONDS" {
+			return v.Value
+		}
+	}
+	return ""
 }

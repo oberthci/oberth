@@ -25,7 +25,7 @@ func checkRerunStartFailure(t *testing.T, patchOnly bool, mode string) {
 	configureRerunStartFailure(t, &o.runtime, mode)
 	request := fixRequest(1, "start-failure")
 	o.rerun = &request
-	o.startAuthored(request)
+	o.startAuthored(t.Context(), request)
 	result := <-o.completed
 	if !result.infrastructure {
 		t.Fatal("fixture unexpectedly started user command", result)

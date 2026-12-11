@@ -53,7 +53,7 @@ func checkPatchOnlyNativeRerun(t *testing.T, reason admissioncontract.HoldRefusa
 	if frame.Type != "rerunning" {
 		t.Fatal(frame)
 	}
-	o.startAuthored(<-o.dispatch)
+	o.startAuthored(t.Context(), <-o.dispatch)
 	result := <-o.completed
 	if result.code != 0 || !o.finishAuthored(t.Context(), result) || o.config.uid != podUID {
 		t.Fatal("patch rerun did not pass in original Pod", result)

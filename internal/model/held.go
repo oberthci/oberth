@@ -32,6 +32,7 @@ type LiveHold struct {
 	// RestartCycle and NativeUID bind a replacement to its accepted upstream retry.
 	RestartCycle        int64        `json:"-"`
 	NativeUID           string       `json:"-"`
+	PatchOnly           bool         `json:"-"`
 	CommandDurationMS   int64        `json:"-"`
 	OriginalExit        int          `json:"-"`
 	State               string       `json:"-"`

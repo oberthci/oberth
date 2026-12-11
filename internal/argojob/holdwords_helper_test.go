@@ -75,7 +75,7 @@ func checkHoldReceiptRerun(t *testing.T, code int) {
 	if frame.Type != "rerunning" {
 		t.Fatal(frame)
 	}
-	o.startAuthored(<-o.dispatch)
+	o.startAuthored(t.Context(), <-o.dispatch)
 	_, during := readSavedHoldReceipt(t, o)
 	if during["original_exit"] != nil {
 		t.Fatal("in-flight rerun retained a stale failure", during)

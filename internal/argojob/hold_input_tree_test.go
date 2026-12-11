@@ -69,7 +69,7 @@ func TestHoldInputBaselineRefreshesAfterAuthoredFailure(t *testing.T) {
 	if frame := next(); frame.Type != "rerunning" {
 		t.Fatal("first-attempt input writes blocked rerun", frame)
 	}
-	o.startAuthored(<-o.dispatch)
+	o.startAuthored(t.Context(), <-o.dispatch)
 	if o.finishAuthored(t.Context(), <-o.completed) || o.generation != 2 {
 		t.Fatal("rerun did not hold again")
 	}

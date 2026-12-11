@@ -24,7 +24,7 @@ func checkHoldCompletionClockBoundary(t *testing.T) {
 			request := fixRequest(1, "boundary")
 			o.runtime.command = []string{"sh", "-c", "exit 1"}
 			o.rerun = &request
-			o.startAuthored(request)
+			o.startAuthored(t.Context(), request)
 			t.Cleanup(o.awaitAuthored)
 			completion := <-o.completed
 			// Install only after Wait has finished reading the runtime clock.
@@ -68,7 +68,7 @@ func checkHoldClosingTransition(t *testing.T, cause string) {
 		// closing transition and its completion are both available.
 		o.runtime.command = []string{"sh", "-c", "exec sleep 60"}
 		o.rerun = &request
-		o.startAuthored(request)
+		o.startAuthored(t.Context(), request)
 		if o.active == nil {
 			t.Fatal("authored command did not start")
 		}

@@ -6,8 +6,8 @@ import (
 	"os"
 	"slices"
 	"syscall"
-	"time"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 )
 
@@ -43,6 +43,9 @@ func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
 }
 func (o *holdOwner) statusFrame(id string) holdFrame {
 	f := holdFrame{Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.remainingLocked().Milliseconds()), TTLPaused: !o.pausedAt.IsZero(), OriginalExit: o.originalExit, CommandDurationMS: o.commandDuration.Milliseconds()}
+	if o.patchOnly() {
+		f.Reason = patchOnlyHoldReason
+	}
 	f.ClockReason = "notice window"
 	if o.pickedUp {
 		f.ClockReason = "assist window"
@@ -57,6 +60,9 @@ func (o *holdOwner) statusFrame(id string) holdFrame {
 	}
 	if o.remainingAtLocked(wall) < o.deadline.Sub(idleNow) {
 		f.ClockReason = "4h hold cap"
+		if !o.nativeDeadline.IsZero() && o.nativeDeadline.Before(o.since.Add(admissioncontract.MaxHoldTTL)) {
+			f.ClockReason = "native deadline"
+		}
 	}
 	f.Checking = o.pendingRerun != nil && o.pendingRerun.OperationID == id && o.pendingRerun.Generation == o.generation
 	for _, result := range o.results {
@@ -91,7 +97,7 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 	case "status", "pickup":
 		f.Type = "held"
 		if len(o.results) > 0 {
-			f.Reason = "fix command failed"
+			f.Reason = cmp.Or(f.Reason, "fix command failed")
 		}
 		if o.closing && o.rerunRefusal != nil {
 			f.Refusal, f.Reason, f.Detail = o.rerunRefusal.Refusal, o.rerunRefusal.Reason, o.rerunRefusal.Detail
@@ -100,7 +106,7 @@ func (o *holdOwner) heldReply(r holdRequest, f holdFrame) holdFrame {
 	}
 	return f
 }
-func (o *holdOwner) startAuthored(request holdRequest) {
+func (o *holdOwner) startAuthored(ctx context.Context, request holdRequest) {
 	o.mu.Lock()
 	defer o.unlock()
 	if o.closed {
@@ -115,7 +121,6 @@ func (o *holdOwner) startAuthored(request holdRequest) {
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = o.runtime.streams.In, o.runtime.streams.Out, o.runtime.streams.Err
-	started := o.runtime.now()
 	if err := cmd.Start(); err != nil {
 		receipt.close()
 		o.completed <- holdCommandResult{request: request, code: 127, infrastructure: true}
@@ -125,12 +130,13 @@ func (o *holdOwner) startAuthored(request holdRequest) {
 	o.active = cmd
 	done := make(chan struct{})
 	o.activeDone = done
+	completion := o.runtime.commandResult(ctx, cmd)
 	go func() {
 		defer receipt.close()
-		code := commandStatus(cmd.Wait())
-		duration := max(time.Duration(0), o.runtime.now().Sub(started))
+		result := <-completion
+		result.request, result.infrastructure = request, !receipt.started()
 		close(done)
-		o.completed <- holdCommandResult{request: request, code: code, duration: duration, infrastructure: !receipt.started()}
+		o.completed <- result
 	}()
 }
 func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult) bool {
@@ -148,9 +154,16 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	o.active, o.rerun = nil, nil
 	o.originalExit = result.code
 	o.commandDuration = result.duration
+	o.config.patchOnly = o.config.patchOnly || result.timedOut
 	expired := result.code != 0 && !o.closed && o.remainingLocked() <= 0
 	if expired {
 		o.endReason, o.outcome = "hold expired", "expired"
+	}
+	if result.cleanupErr != nil {
+		o.endReason = "timeout cleanup failed"
+		holdDiagnostic(o.runtime.streams.Err, result.code, result.cleanupErr)
+		o.closeLocked()
+		return true
 	}
 	if result.code == 0 || result.infrastructure || o.closed || expired {
 		o.closeLocked()

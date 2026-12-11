@@ -61,7 +61,7 @@ func checkAcceptedRerunExpiry(t *testing.T, queued bool) {
 	if queued {
 		clock.advance(20 * time.Minute)
 	}
-	o.startAuthored(<-o.dispatch)
+	o.startAuthored(t.Context(), <-o.dispatch)
 	t.Cleanup(func() {
 		o.mu.Lock()
 		active := o.active

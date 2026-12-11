@@ -205,7 +205,7 @@ func (e *Executor) checkHoldExec(ctx context.Context, r HoldExecRequest) error {
 	if err != nil {
 		return err
 	}
-	if patchOnlyStep(run, r.Hold.Step) {
+	if r.Hold.PatchOnly || patchOnlyStep(run, r.Hold.Step) {
 		return assistpatch.Refuse("patch-only hold: exec disabled")
 	}
 	return nil

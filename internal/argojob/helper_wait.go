@@ -27,7 +27,11 @@ func (o *holdOwner) remainingAtLocked(wall time.Time) time.Duration {
 	if !o.pausedAt.IsZero() {
 		now = o.pausedAt
 	}
-	return min(o.deadline.Sub(now), o.since.Add(admissioncontract.MaxHoldTTL).Sub(wall))
+	return min(o.deadline.Sub(now), o.holdLimitAtLocked(wall))
+}
+
+func (o *holdOwner) holdLimitAtLocked(wall time.Time) time.Duration {
+	return earlierDeadline(o.since.Add(admissioncontract.MaxHoldTTL), o.nativeDeadline).Sub(wall)
 }
 
 // Native deadlines keep counting. An owner context bound takes precedence over
@@ -37,19 +41,26 @@ func (o *holdOwner) effectiveDeadline(ctx context.Context) time.Time {
 	defer o.unlock()
 	now := o.runtime.now()
 	deadline := now.Add(o.remainingAtLocked(now))
-	if native := o.runtime.nativeDeadline(); !native.IsZero() && native.Before(deadline) {
-		deadline = native
-	}
-	if bound, ok := ctx.Deadline(); ok && bound.Before(deadline) {
-		deadline = bound
-	}
-	return deadline
+	return earlierDeadline(deadline, o.runtime.nativeDeadline(ctx))
 }
 
-func (r holdRuntime) nativeDeadline() time.Time {
-	deadline, _ := time.Parse(time.RFC3339Nano, r.env("ARGO_DEADLINE"))
-	if pod := r.podDeadline(); !pod.IsZero() && (deadline.IsZero() || pod.Before(deadline)) {
-		deadline = pod
+func earlierDeadline(a, b time.Time) time.Time {
+	if a.IsZero() || !b.IsZero() && b.Before(a) {
+		return b
+	}
+	return a
+}
+
+func (r holdRuntime) nativeDeadline(ctx context.Context) time.Time {
+	var deadline time.Time
+	if r.env != nil {
+		if native, err := time.Parse(time.RFC3339Nano, r.env("ARGO_DEADLINE")); err == nil {
+			deadline = earlierDeadline(deadline, native)
+		}
+	}
+	deadline = earlierDeadline(deadline, r.podDeadline())
+	if bound, ok := ctx.Deadline(); ok {
+		deadline = earlierDeadline(deadline, bound)
 	}
 	return deadline
 }
@@ -100,7 +111,7 @@ func (o *holdOwner) expiryTimer() <-chan time.Time {
 	}
 	remaining := o.remainingLocked()
 	if !o.pausedAt.IsZero() {
-		remaining = o.since.Add(admissioncontract.MaxHoldTTL).Sub(o.runtime.now())
+		remaining = o.holdLimitAtLocked(o.runtime.now())
 	}
 	return o.runtime.after(max(0, remaining))
 }
