@@ -16,7 +16,8 @@ class BrowserGate(unittest.TestCase):
         # The gate writes ignored output into its checkout; a pipeline step's checkout may be read-only.
         self.checkout = directory / 'checkout'
         (self.checkout / 'hack').mkdir(parents=True)
-        for name in ('ui-check.sh', 'gate-tools.sh', 'gate-pins'):
+        for name in ('ui-check.sh', 'webui/suite-budget.sh', 'gate-tools.sh', 'gate-pins'):
+            (self.checkout / 'hack' / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / 'hack' / name, self.checkout / 'hack' / name)
         (directory / 'dirname').symlink_to(shutil.which('dirname'))
         if browser:

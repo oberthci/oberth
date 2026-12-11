@@ -10,7 +10,7 @@ if ! command -v node >/dev/null; then
     exit 1
 fi
 source hack/gate-tools.sh
-source hack/ui-budget.sh
+source hack/webui/suite-budget.sh
 gate_tools go || exit 1
 node_major=$(node -p 'process.versions.node.split(".")[0]')
 if ((node_major < 22)); then
