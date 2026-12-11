@@ -34,6 +34,7 @@
 .issue-fit { display: flex; flex-wrap: wrap; align-content: flex-start; flex: 1 1 0; min-width: 0; height: 22px; overflow: hidden; }
 .issue-fit::before { content: ""; width: 0; height: 22px; }
 .issue-fit > * { flex: none; white-space: nowrap; }
+.release-version { display: flex; flex: none; min-width: 0; max-width: 70%; }
 .issue-fit.labels { justify-content: flex-end; }
 .issue-label { display: inline-flex; align-items: center; height: 18px; margin: 2px 0 2px 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 10.5px; line-height: 1; }
 .issue-label.system { border-color: var(--edge); color: var(--fg); }

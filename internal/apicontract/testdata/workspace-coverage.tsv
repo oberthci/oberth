@@ -11,7 +11,7 @@ issue	Issue	occurrences ci_origin ci_work_id stale	issue_get	-	issue get	-	deriv
 history	IssueHistory	kind at author text state	issue_get	issue_import	issue get	issue import	immutable source history
 import	IssueImportSource	set_sha256 count	issue_get	-	issue get	-	derived from complete import
 claim	IssueLock	agent owner acquired_at expires_at vendor host account	issue_get	issue_lock	issue get	issue lock	unverified session label and display; owner is the authenticated caller; CLI/bridge mask account locally
-activity	IssueActivity	time kind summary status actor run_id promotion_id calls	issue_get	-	issue get	-	observed run/promotion/publication and scoped MCP activity; use --activity 6h
+activity	IssueActivity	time kind summary status actor run_id promotion_id calls release_tag	issue_get	-	issue get	-	observed run/promotion/publication and scoped MCP activity; use --activity 6h
 presence	AgentsOnline	count by_vendor	issue_list	-	issue list	-	distinct scoped live lease labels or explicitly open sessions; recent traffic is activity only
 workspace	IssuePage	workspace counts issues total offset next_before next_after finished agents delivery_incomplete	issue_list	-	issue list	-	workspace=true includes milestone progress; unknown counts are null
 milestone	IssueWorkspace	milestones counts unassigned	issue_list	-	issue list	-	workspace=true; workspace_milestone selects one milestone; unassigned filters rows
@@ -29,3 +29,4 @@ session reference	IssueLock	lease_session	issue_get	-	issue get	-	private persis
 view	Issue	view	issue_get	-	issue get	-	read-only workspace view over status, delivery and claims
 blocked	Issue	waiting_reason waiting_detail	issue_get	issue_update	issue get	issue update	authored compact reason and separate detail; reason required when setting waiting
 migration	IssueLock	migrated	issue_get	-	issue get	-	legacy lock history; excluded from Idle until a new explicit claim
+release association	Issue	released_in	issue_get	issue_update	issue get	issue update	accepted delivered release on an explicit repo/branch link; cleared by reopen or a different code association

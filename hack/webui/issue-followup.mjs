@@ -12,9 +12,10 @@ async function releasedLink(client) {
    await client.loaded('/issues/12154','.issue h1');await client.evaluate('screen.reading');
    const geometry=await client.evaluate(`(()=>{
     const code=document.querySelector('.issue-fields [title="Code"]'),row=document.querySelector('.issue-event');
-    const version=[...code.querySelectorAll('span')].find(n=>n.textContent==='delivery released v0.30.45');
+    const version=[...code.querySelectorAll('span')].find(n=>n.textContent==='delivery released v0.30.45'&&!n.children.length);
+    const v=version.getBoundingClientRect(),clip=version.parentElement.getBoundingClientRect();
     return {code:code.textContent,activity:row.textContent,activityTitle:row.title,rows:document.querySelectorAll('.issue-event').length,
-     versionVisible:version.checkVisibility(),versionFits:version.scrollWidth<=version.clientWidth,
+     versionVisible:version.checkVisibility()&&v.top>=clip.top&&v.bottom<=clip.bottom,versionFits:version.scrollWidth<=version.clientWidth&&v.left>=clip.left&&v.right<=clip.right,
      rowHeight:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
    check(geometry.versionVisible&&geometry.versionFits,'released version visible at '+width+' '+JSON.stringify(geometry));
