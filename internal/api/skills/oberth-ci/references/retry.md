@@ -2,6 +2,7 @@
 
 For next naming run_resume: fix/commit, push parked; call run_resume with id and pushed SHA.
 
+Alternatively:
 Fix locally and commit after consent. Follow the server's resume advice: push -o oberth.resume=1
 only for the latest non-default branch failure with resume available and push allowed; otherwise
 push -o oberth.run=1 for a full unassisted run, after consent. Default, superseded, expired or
