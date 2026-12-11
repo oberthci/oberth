@@ -1,3 +1,4 @@
+import {narrowViewport} from './narrow-viewport.mjs';
 import {sharedTabs} from './shared-tabs.mjs';
 import {polish} from './polish.mjs';
 import {issueTabs} from './issue-tabs.mjs';
@@ -80,6 +81,7 @@ try {
   'milestone-picker',
   'milestone-segments',
   'milestone-view',
+  'narrow-viewport',
   'notice-hold',
   'one-line-rows',
   'pages',
@@ -103,6 +105,7 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',()=>narrowViewport(client));
  if(!only||only==='shared-tabs')result.sharedTabs=await checked('sharedTabs',()=>sharedTabs(client));
  if(!only||only==='polish')result.polish=await checked('polish',()=>polish(client));
  if(!only||only==='notice-hold')result.noticeHold=await checked('noticeHold',()=>noticeHold());

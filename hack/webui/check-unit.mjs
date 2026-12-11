@@ -42,6 +42,7 @@ const selections={
  'run-rows':['runRows'],
  'run-views':['runViews'],
  'shared-tabs':['sharedTabs'],
+ 'narrow-viewport':['narrowViewport'],
  'stable-header':['stableHeader'],
  'starting-run':['startingRun','startingRun'],
  'status-pills':['statusPills'],
@@ -52,6 +53,7 @@ const selections={
  'waiting-pace':['waitingPace'],
 };
 const full=[
+ 'narrowViewport',
  'sharedTabs',
  'polish',
  'noticeHold',
