@@ -53,6 +53,8 @@ type Capture struct {
 type Recovery struct {
 	Manifest Manifest
 	Files    map[string]File
+	// SealedFormats retains canonical encodings after full checkpoints are pruned.
+	SealedFormats map[string]PatchFormat `json:"SealedFormats,omitempty"`
 }
 
 func (r Recovery) Valid() bool {

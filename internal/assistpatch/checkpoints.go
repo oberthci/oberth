@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -44,6 +45,32 @@ func (c *Checkpoints) Load(ctx context.Context, run, chain string) (Recovery, er
 		}
 	}
 	return Recovery{}, Unavailable()
+}
+
+// Format selects only the target chain's recorded encoding. Its caller must
+// still reproduce and verify the sealed chain, patch digest and size.
+func (c *Checkpoints) Format(ctx context.Context, run, chain string) (PatchFormat, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	records, err := c.read(ctx, run)
+	if err != nil {
+		return 0, Unavailable()
+	}
+	for _, r := range records {
+		if r.Manifest.Run != run {
+			continue
+		}
+		if r.Manifest.Chain == chain {
+			return r.Manifest.PatchFormat, nil
+		}
+		if format, ok := r.SealedFormats[chain]; ok {
+			return format, nil
+		}
+	}
+	return 0, Unavailable()
 }
 
 func (c *Checkpoints) Save(ctx context.Context, before string, r Recovery) error {
@@ -212,9 +239,18 @@ func (c *Checkpoints) candidate(ctx context.Context, before string, r Recovery) 
 		return nil, Unavailable()
 	}
 	next := []Recovery{}
+	// Only the durable predecessor may carry history into the candidate. A failed
+	// write-ahead candidate cannot donate formats or accumulate extra records.
+	r.SealedFormats = nil
 	for _, old := range records {
-		if old.Manifest.Chain == before && before != r.Manifest.Chain {
-			next = append(next, old)
+		if old.Manifest.Chain == before {
+			if before != r.Manifest.Chain {
+				next = append(next, old)
+			}
+			r.SealedFormats = checkpointFormats(records, old)
+			if before != r.Manifest.Chain {
+				r.SealedFormats = recordFormat(r.SealedFormats, old.Manifest.Chain, old.Manifest.PatchFormat)
+			}
 		}
 	}
 	next = append(next, r)
@@ -223,4 +259,25 @@ func (c *Checkpoints) candidate(ctx context.Context, before string, r Recovery) 
 		return nil, Unavailable()
 	}
 	return body, nil
+}
+
+// A pre-index checkpoint may still retain its predecessor's full record.
+// Preserve that format only when the committed head proves the chain link.
+func checkpointFormats(records []Recovery, head Recovery) map[string]PatchFormat {
+	formats := head.SealedFormats
+	for _, prior := range records {
+		if foldChain(prior.Manifest.Chain, head.Manifest.Version, head.Manifest.Patch) == head.Manifest.Chain {
+			formats = recordFormat(formats, prior.Manifest.Chain, prior.Manifest.PatchFormat)
+		}
+	}
+	return formats
+}
+
+func recordFormat(prior map[string]PatchFormat, chain string, format PatchFormat) map[string]PatchFormat {
+	formats := maps.Clone(prior)
+	if formats == nil {
+		formats = map[string]PatchFormat{}
+	}
+	formats[chain] = format
+	return formats
 }

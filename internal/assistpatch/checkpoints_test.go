@@ -35,6 +35,9 @@ func TestCheckpointsWriteAheadAndRestart(t *testing.T) {
 	c = NewCheckpoints(directory)
 	for _, r := range []Recovery{first, third} {
 		got, err := c.Load(t.Context(), "run", r.Manifest.Chain)
+		if r.Manifest.Chain != first.Manifest.Chain {
+			r.SealedFormats = map[string]PatchFormat{first.Manifest.Chain: first.Manifest.PatchFormat}
+		}
 		if err != nil || !reflect.DeepEqual(got, r) {
 			t.Fatal("restart lost a bounded checkpoint", got, err)
 		}

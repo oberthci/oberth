@@ -183,7 +183,7 @@ func (e *Executor) rebuildPatch(ctx context.Context, r stateport.Run, rec assist
 	if err != nil || head.AfterDigest != rec.Manifest.Chain {
 		return assistpatch.State{}, assistpatch.Unavailable()
 	}
-	return assistpatch.State{Overlay: rec.Files, Base: base.Files, Patch: patch, PatchFormat: rec.Manifest.PatchFormat, Metadata: p, Chain: rec.Manifest.Chain, Ignores: base.Ignores, IgnoredTracked: base.IgnoredTracked, Tracked: holdTrackedOutputs(r.Admission.Workflow, base.Tracked)}, nil
+	return assistpatch.State{Overlay: rec.Files, Base: base.Files, Patch: patch, PatchFormat: rec.Manifest.PatchFormat, SealedFormats: rec.SealedFormats, Metadata: p, Chain: rec.Manifest.Chain, Ignores: base.Ignores, IgnoredTracked: base.IgnoredTracked, Tracked: holdTrackedOutputs(r.Admission.Workflow, base.Tracked)}, nil
 }
 func patchPaths(files map[string]assistpatch.File) map[string]bool {
 	wanted := map[string]bool{}
@@ -219,7 +219,7 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return err
 	}
 	if cycle.Patch.State == "sealed" {
-		return e.ensureSealedCapture(ctx, q, r, sealedCapture{cycle: cycle, format: s.PatchFormat})
+		return e.ensureSealedCapture(ctx, q, r, sealedCapture{cycle: cycle, head: *s})
 	}
 	var capture assistpatch.Capture
 	prepared := false

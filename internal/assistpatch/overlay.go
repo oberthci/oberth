@@ -16,6 +16,7 @@ type State struct {
 	Overlay, Base  map[string]File
 	Patch          []byte
 	PatchFormat    PatchFormat
+	SealedFormats  map[string]PatchFormat
 	Metadata       model.AssistPatch
 	Chain          string
 	Ignores        map[string][]byte
@@ -37,6 +38,9 @@ func (s State) Manifest(run, commit, native, pod string) Manifest {
 }
 func (s State) Size() int {
 	n := len(s.Patch) + 4096
+	for chain := range s.SealedFormats {
+		n += len(chain) + 128
+	}
 	for _, paths := range [][]string{s.IgnoredTracked, s.Tracked} {
 		for _, p := range paths {
 			n += len(p) + 16
@@ -77,6 +81,10 @@ func (s State) FoldForFormat(seq int64, c Capture, base Base, format PatchFormat
 
 func (s State) foldFiles(c Capture, base Base) (State, error) {
 	out := Empty()
+	out.SealedFormats = s.SealedFormats
+	if s.Metadata.State == "sealed" {
+		out.SealedFormats = recordFormat(s.SealedFormats, s.Chain, s.PatchFormat)
+	}
 	out.Ignores = base.Ignores
 	out.IgnoredTracked = s.IgnoredTracked
 	out.Tracked = s.Tracked

@@ -9,6 +9,19 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+func (e *Executor) sealedPatchFormat(ctx context.Context, run string, cycle model.AssistCycle, head assistpatch.State) (assistpatch.PatchFormat, error) {
+	if cycle.AfterDigest == head.Chain {
+		return head.PatchFormat, nil
+	}
+	if format, ok := head.SealedFormats[cycle.AfterDigest]; ok {
+		return format, nil
+	}
+	if e.config.PatchStore == nil {
+		return 0, assistpatch.Unavailable()
+	}
+	return e.config.PatchStore.Format(ctx, run, cycle.AfterDigest)
+}
+
 // A committed save can lose its acknowledgment, causing the deferred unseal.
 // Re-establish the helper's freeze only if folding the new capture from the
 // durable preimage reproduces this exact sealed cycle, without advancing it.
@@ -53,7 +66,7 @@ func (e *Executor) ensureSealedCapture(ctx context.Context, q HoldResumeRequest,
 type sealedCapture struct {
 	cycle   model.AssistCycle
 	capture assistpatch.Capture
-	format  assistpatch.PatchFormat
+	head    assistpatch.State
 }
 
 func (e *Executor) beforeSealedCapture(ctx context.Context, q HoldResumeRequest, r stateport.Run, cycle model.AssistCycle) (assistpatch.State, error) {
@@ -72,6 +85,10 @@ func (e *Executor) beforeSealedCapture(ctx context.Context, q HoldResumeRequest,
 }
 
 func (e *Executor) matchSealedCapture(ctx context.Context, q HoldResumeRequest, r stateport.Run, in sealedCapture) error {
+	format, err := e.sealedPatchFormat(ctx, r.ID, in.cycle, in.head)
+	if err != nil {
+		return err
+	}
 	before, err := e.beforeSealedCapture(ctx, q, r, in.cycle)
 	if err != nil {
 		return err
@@ -87,7 +104,7 @@ func (e *Executor) matchSealedCapture(ctx context.Context, q HoldResumeRequest, 
 	}
 	before.Base = base.Files
 	before.IgnoredTracked, before.Tracked = base.IgnoredTracked, holdTrackedOutputs(r.Admission.Workflow, base.Tracked)
-	next, err := before.FoldForFormat(in.cycle.Sequence, in.capture, base, in.format)
+	next, err := before.FoldForFormat(in.cycle.Sequence, in.capture, base, format)
 	if err != nil || next.Chain != in.cycle.AfterDigest || sourcecontract.Digest(next.Patch) != in.cycle.Patch.Digest || int64(len(next.Patch)) != in.cycle.Patch.Size {
 		return assistpatch.Refuse("sealed source changed")
 	}
