@@ -1,6 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {tabLayout} from './tab-layout.mjs';
 
 export async function sharedTabs(client,{baseline=process.argv.includes('--baseline')}={}) {
  const source=workspaceInjection(workspaceFixture())+`
@@ -55,6 +56,7 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
    if(!baseline&&width>=1100)check(pages.every(p=>Math.abs(p.filter.width-pages[0].filter.width)<=1),'filter columns must have the same width');
    if(!baseline)check(pages.every(p=>Math.abs(p.left-pages[0].left)<=1&&Math.abs(p.top-pages[0].top)<=1&&p.height===pages[0].height&&JSON.stringify(p.style)===JSON.stringify(pages[0].style)),'primary tab strips must share position, height and style '+JSON.stringify({width,palette,pages}));
   }
+  results.push({layout:await tabLayout(client,{baseline})});
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  if(!baseline){results.push({narrowRepos:await narrowRepositoryViews(client)});await detailTabsAndOverflow(client);}
  results.push({repoFilters:await repoFilters(client,{baseline})});
@@ -139,8 +141,8 @@ async function narrowRepositoryViews(client) {
  for(const width of [361,380,400,600])for(const palette of ['dark','light','mono','color'])for(const view of ['all','attention','healthy']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/repos?view='+view,'.lens-tabs');await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-  const geometry=await client.evaluate(`(()=>{const strip=document.querySelector('.lens-tabs'),archive=strip.querySelector('.archive-choice'),r=strip.getBoundingClientRect();return {width:r.width,menuWidth:strip.querySelector('.tab-more')?.getBoundingClientRect().width,scroll:strip.scrollWidth>strip.clientWidth,archive:archive.checkVisibility(),whole:archive.getBoundingClientRect().right<=r.right+1,pieces:[...strip.children].filter(n=>n.checkVisibility()).map(n=>({text:n.textContent.slice(0,20),width:n.getBoundingClientRect().width}))};})()`);
-  check(geometry.archive&&geometry.whole&&!geometry.scroll&&geometry.menuWidth>=72,'narrow repository views must keep archive reachable '+JSON.stringify({width,palette,view,geometry}));
+  const geometry=await client.evaluate(`(()=>{const strip=document.querySelector('.lens-tabs'),archive=strip.querySelector('.archive-choice'),r=strip.getBoundingClientRect();return {width:r.width,menu:!!strip.querySelector('.tab-more')?.checkVisibility(),menuWidth:strip.querySelector('.tab-more')?.getBoundingClientRect().width,scroll:strip.scrollWidth>strip.clientWidth,archive:archive.checkVisibility(),whole:archive.getBoundingClientRect().right<=r.right+1,pieces:[...strip.children].filter(n=>n.checkVisibility()).map(n=>({text:n.textContent.slice(0,20),width:n.getBoundingClientRect().width}))};})()`);
+  check(geometry.archive&&geometry.whole&&!geometry.scroll&&(!geometry.menu||geometry.menuWidth>=72),'narrow repository views must keep archive reachable '+JSON.stringify({width,palette,view,geometry}));
   results.push({width,palette,view,...geometry});
   if(width===361&&palette==='mono'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/archive-${view}-361-mono.png`,Buffer.from(shot.data,'base64'));}
  }

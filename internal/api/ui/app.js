@@ -169,6 +169,7 @@ document.addEventListener("click", event => {
  event.preventDefault(); navigate(link.pathname + link.search);
 });
 window.addEventListener("popstate", route);
+window.addEventListener("resize", () => fitTabs(main));
 function refresh(view, spaced = false) {
  view.dirty = true; view.urgent ||= !spaced;
  if (!spaced) view.readPause?.abort();
@@ -184,7 +185,8 @@ async function redraw(view, spaced) {
   while (view.dirty && !signal.aborted) {
    if (signal.aborted || document.hidden) return false;
    const immediate = view.urgent; view.urgent = false; view.dirty = false;
-   await view.read(); view.readSucceeded = true;
+   try { await view.read(); } finally { fitTabs(main); }
+   view.readSucceeded = true;
    view.readError?.remove(); view.liveError?.remove();
    if (spaced && !immediate && !view.urgent) {
     const pause = view.readPause = new AbortController(), stop = () => pause.abort();

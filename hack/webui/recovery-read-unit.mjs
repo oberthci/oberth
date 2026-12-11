@@ -8,7 +8,7 @@ function context() {
  vm.createContext(box);
  vm.runInContext(app.slice(app.indexOf('function refresh('),app.indexOf('function chooseStep(')),box);
  vm.runInContext(app.slice(app.indexOf('function reached('),app.indexOf('// One Reconnecting notice')),box);
- return box;
+ box.fitTabs=()=>{};box.main={};return box;
 }
 test('recovery re-reads the current empty or previously painted screen exactly once without an event',async()=>{
  for(const state of ['reconnecting','unreachable']) for(const succeeded of [false,true]) {

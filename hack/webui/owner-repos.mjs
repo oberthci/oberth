@@ -4,8 +4,8 @@ export async function ownerRepos(client) {
  for(const width of [1440,1100,400])for(const palette of ['dark','light']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/runs?view=all','.runs a.row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-  const picker=await client.evaluate(`({bars:main.querySelectorAll('.run-side .recent,.run-side .bar').length,headers:[...main.querySelectorAll('.run-side .head span')].map(n=>n.textContent),link:main.querySelector('.run-side .ms-title a')?.getAttribute('href')})`);
-  check(!picker.bars&&picker.headers.join()==='Repository,Runs'&&picker.link?.startsWith('/repos'),'repository picker repeats history or misses history link '+JSON.stringify(picker));
+  const picker=await client.evaluate(`({bars:main.querySelectorAll('.run-side .recent,.run-side .bar').length,headers:[...main.querySelectorAll('.run-side .head span')].map(n=>n.textContent),title:main.querySelector('.run-side .ms-title > span')?.textContent,titleLink:!!main.querySelector('.run-side .ms-title a'),history:document.querySelector('nav a[href^="/repos"]')?.getAttribute('href')})`);
+  check(!picker.bars&&picker.headers.join()==='Repository,Runs'&&picker.title==='Repositories'&&!picker.titleLink&&picker.history?.startsWith('/repos'),'repository picker needs a plain title and navbar history link '+JSON.stringify(picker));
   const initial=await client.evaluate(`({order:[...main.querySelectorAll('.repo-toggle')].map(n=>n.dataset.repo),reads:uiFetches.filter(r=>r.path!='/api/events/wait').length})`);
   check(initial.order.length>=3,'repository toggle lines missing');
   const select=async repo=>{await client.evaluate(`main.querySelector('[data-repo="${repo}"]').click()`);await client.evaluate('screen.reading');};

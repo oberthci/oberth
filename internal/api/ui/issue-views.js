@@ -72,13 +72,28 @@ function issueViewColumns(view) {
 
 // Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.
 function viewTabs(definitions, current, url, label, disableEmpty = true, controls = []) {
- const overflow = definitions.length + controls.length > 3;
- return h("div", {class: "lens-tabs" + (overflow ? " has-overflow" : ""), role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short]) => {
+ const more = definitions.length > 3 || controls.length > 0;
+ return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short]) => {
   const disabled = disableEmpty && count === 0;
   const tab = h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
    "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, short ? h("span", {class: "tab-title", "data-short": short, title}, title) : title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
   return tab;
- }), overflow ? h("select", {class: "tab-more", "aria-label": "More " + label.toLowerCase(), onchange: event => { if (event.target.value) navigate(event.target.value); }},
+ }), more ? h("select", {class: "tab-more", "aria-label": "More " + label.toLowerCase(), onchange: event => { if (event.target.value) navigate(event.target.value); }},
   h("option", {value: "", selected: "", disabled: ""}, "More"), definitions.map(([key, title, count]) => h("option", {value: url(key), disabled: disableEmpty && count === 0 ? "" : null}, title + (count === undefined ? "" : " " + (count === null ? "?" : number(count)))))) : null,
  tabGlossary(definitions, label), controls);
+}
+
+// Measure full labels and only rendered controls after a paint or viewport resize.
+function fitTabs(root) {
+ for (const strip of root.querySelectorAll(".lens-tabs")) {
+  if (!strip.querySelector(".tab-more")) continue;
+  strip.classList.remove("tabs-folded");
+  const children = [...strip.children].filter(node => node.getClientRects().length);
+  const gap = parseFloat(getComputedStyle(strip).columnGap) || 0;
+  const width = children.reduce((sum, node) => {
+   const style = getComputedStyle(node);
+   return sum + node.getBoundingClientRect().width + (parseFloat(style.marginLeft) || 0) + (parseFloat(style.marginRight) || 0);
+  }, gap * (children.length - 1));
+  strip.classList.toggle("tabs-folded", width > strip.clientWidth + .5);
+ }
 }

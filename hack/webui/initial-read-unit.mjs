@@ -13,6 +13,7 @@ async function context() {
  box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);
  const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function refresh('),app.indexOf('function chooseStep(')),box);
  for(const name of ['issue-views.js','issues.js','run-views.js'])vm.runInContext(await source(name),box);
+ box.fitTabs=()=>{};
  return box;
 }
 const view=()=>({controller:new AbortController()});

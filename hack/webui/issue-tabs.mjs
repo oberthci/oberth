@@ -21,6 +21,7 @@ export async function issueTabs(client) {
    await client.loaded('/issues?view='+view,'.lens-tabs');await client.evaluate('screen.reading');
    for(const width of [1100,1200,320,360,400,480,600,760,1024,1099,1101,1339,1340,1440])for(const palette of ['dark','light']) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    await client.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     const geometry=await client.evaluate(`(()=>{
      const strip=document.querySelector('[aria-label="Issue views"]'),presence=[...document.querySelectorAll('.workspace-stat')].find(n=>n.textContent==='12345 agents online'&&n.checkVisibility()),box=strip.getBoundingClientRect(),tabs=[...strip.querySelectorAll('.ltab')].filter(n=>n.checkVisibility()),agents=strip.querySelector('.tab-agents'),agentBox=agents?.checkVisibility()?agents.getBoundingClientRect():null;
      return {labels:tabs.every(n=>{const title=n.querySelector('.tab-title');return !!title&&title.getBoundingClientRect().width>0&&(getComputedStyle(title).fontSize!=='0px'||getComputedStyle(title,'::after').content.includes(JSON.stringify(title.dataset.short)));}),presence:presence?.innerText,presenceWhole:!!presence&&presence.scrollWidth<=presence.clientWidth,container:getComputedStyle(strip.closest('.issue-list')).containerType,font:getComputedStyle(tabs[0]).fontSize,agentDisplay:agents&&getComputedStyle(agents).display,panelWidth:box.width,scrollWidth:strip.scrollWidth,agentWidth:agentBox?.width,scroll:strip.scrollWidth>strip.clientWidth,wrap:getComputedStyle(strip).flexWrap,tabs:tabs.length,choices:strip.querySelector('.tab-more').checkVisibility()?strip.querySelectorAll('.tab-more option:not([disabled])').length:0,whole:tabs.every(n=>{const r=n.getBoundingClientRect();return r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top&&r.bottom<=box.bottom&&n.scrollWidth<=n.clientWidth&&(!agentBox||r.right<=agentBox.left);}),pageOverflow:document.documentElement.scrollWidth>innerWidth};
@@ -41,10 +42,11 @@ export async function issueTabs(client) {
      panel.style.minWidth='0';panel.style.maxWidth='none';
      for(let width=286;width<=1440;width++) {
       panel.style.width=width+'px';
+      fitTabs(panel);
       const box=strip.getBoundingClientRect(),agents=strip.querySelector('.tab-agents'),agentBox=agents?.checkVisibility()?agents.getBoundingClientRect():null;
       if(strip.scrollWidth>strip.clientWidth||[...strip.querySelectorAll('.ltab')].filter(n=>n.checkVisibility()).some(n=>{const r=n.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1||n.scrollWidth>n.clientWidth||(agentBox&&r.right>agentBox.left);})) { failure={width,scroll:strip.scrollWidth,client:strip.clientWidth};break; }
      }
-    } finally {panel.style.cssText=previous;}
+    } finally {panel.style.cssText=previous;fitTabs(panel);}
     return failure;
    })()`);
    check(!sweep,'issue tab panel width sweep '+JSON.stringify({view,...sweep}));
