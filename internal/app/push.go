@@ -90,72 +90,88 @@ func (s *Submitter) preparePush(ctx context.Context, r Receive, replay bool) (ac
 	a := acceptance{BatchAcceptance: stateport.BatchAcceptance{ReceiveID: r.ID}}
 	a.Repository, a.Actor = r.Updates[0].Request.Repository, r.Updates[0].Request.Actor.Clone()
 	problems := &PushRefusal{}
+	p := pushPreparation{Submitter: s, Receive: r, replay: replay}
 	for _, u := range r.Updates {
-		d, problem := s.decidePush(ctx, r.ID, u, replay)
-		if problem != nil {
-			problem.Ref = u.Request.Ref.Name
-			if err := a.problem(problems, u.Request, problem, replay); err != nil {
-				return a, err
-			}
-			continue
+		if err := p.update(ctx, &a, u, problems); err != nil {
+			return a, err
 		}
-		request := u.Request
-		a.Received = append(a.Received, d.Request.Clone())
-		request.Actor, request.Trigger, request.Release = d.Request.Actor.Clone(), d.Request.Trigger, d.Release
-		request.ReleaseHead = d.ReleaseHead
-		a.Actor = request.Actor.Clone()
-		out := Outcome{Repo: u.Request.Repository, Ref: u.Request.Ref.Name, State: d.Action}
-		if d.Action != "run" {
-			a.skip(d)
-			continue
-		}
-		run, err := s.admit(ctx, request, r.Source, r.admissionOptions(replay))
-		var e *Refusal
-		if errors.As(err, &e) && absentOptionalBuild(e, request) {
-			out.State, out.File = "absent", e.File
-			a.Result.Outcomes = append(a.Result.Outcomes, out)
-			continue
-		}
-		if err != nil {
-			if !errors.As(err, &e) {
-				e = refusal("unavailable", err)
-			}
-			e.Ref = out.Ref
-			if err := a.problem(problems, request, e, replay); err != nil {
-				return a, err
-			}
-			continue
-		}
-		out.Reason = d.ResumeReason
-		if d.Resume != nil {
-			candidate := run
-			var resumeErr error
-			assist := run.Request.Assist != nil && *run.Request.Assist
-			if request.Assist == nil && run.Prepared.View().SelectedFile == d.Resume.Admission.SelectedFile && (assist != d.Resume.Origin.AssistRequested || run.Request.AssistDefault != d.Resume.Origin.AssistDefault) {
-				request.Original, request.Assist = d.Resume, new(d.Resume.Origin.AssistRequested)
-				candidate, resumeErr = s.admit(ctx, request, r.Source, r.admissionOptions(replay))
-			}
-			var resumed stateport.Acceptance
-			if resumeErr == nil {
-				resumed, _, resumeErr = s.prepareResume(ctx, *d.Resume, candidate)
-			}
-			if resumeErr == nil {
-				run = resumed
-				out.Reason = "resumed; not evidence"
-			} else {
-				out.Reason = resumeFallback(resumeErr)
-			}
-		}
-		if run.Resume == nil {
-			run.Request.ResumeFallback = out.Reason
-		}
-		run.Request.ReceiveID, run.Request.PreviousSHA = r.ID, u.PreviousSHA
-		a.acceptRun(run, out, s.d.PublicURL)
 	}
 	if len(problems.Problems) > 0 {
 		return a, problems
 	}
 	return a, nil
+}
+
+type pushPreparation struct {
+	*Submitter
+	Receive
+	replay bool
+}
+
+func (p pushPreparation) update(ctx context.Context, a *acceptance, u RefUpdate, problems *PushRefusal) error {
+	d, problem := p.decidePush(ctx, p.ID, u, p.replay)
+	if problem != nil {
+		problem.Ref = u.Request.Ref.Name
+		if err := a.problem(problems, u.Request, problem, p.replay); err != nil {
+			return err
+		}
+		return nil
+	}
+	request := u.Request
+	a.Received = append(a.Received, d.Request.Clone())
+	request.Actor, request.Trigger, request.Release = d.Request.Actor.Clone(), d.Request.Trigger, d.Release
+	request.ReleaseHead = d.ReleaseHead
+	a.Actor = request.Actor.Clone()
+	out := Outcome{Repo: u.Request.Repository, Ref: u.Request.Ref.Name, State: d.Action}
+	if d.Action != "run" {
+		a.skip(d)
+		return nil
+	}
+	run, err := p.admit(ctx, request, p.Source, p.admissionOptions(p.replay))
+	var e *Refusal
+	if errors.As(err, &e) && absentOptionalBuild(e, request) {
+		out.State, out.File = "absent", e.File
+		a.Result.Outcomes = append(a.Result.Outcomes, out)
+		return nil
+	}
+	if err != nil {
+		if !errors.As(err, &e) {
+			e = refusal("unavailable", err)
+		}
+		e.Ref = out.Ref
+		if err := a.problem(problems, request, e, p.replay); err != nil {
+			return err
+		}
+		return nil
+	}
+	run, out.Reason = p.preparePushResume(ctx, d, request, run)
+	if run.Resume == nil {
+		run.Request.ResumeFallback = out.Reason
+	}
+	run.Request.ReceiveID, run.Request.PreviousSHA = p.ID, u.PreviousSHA
+	a.acceptRun(run, out, p.d.PublicURL)
+	return nil
+}
+
+func (p pushPreparation) preparePushResume(ctx context.Context, d service.Decision, request Request, run stateport.Acceptance) (stateport.Acceptance, string) {
+	if d.Resume == nil {
+		return run, d.ResumeReason
+	}
+	candidate := run
+	var resumeErr error
+	assist := run.Request.Assist != nil && *run.Request.Assist
+	if request.Assist == nil && run.Prepared.View().SelectedFile == d.Resume.Admission.SelectedFile && (assist != d.Resume.Origin.AssistRequested || run.Request.AssistDefault != d.Resume.Origin.AssistDefault) {
+		request.Original, request.Assist = d.Resume, new(d.Resume.Origin.AssistRequested)
+		candidate, resumeErr = p.admit(ctx, request, p.Source, p.admissionOptions(p.replay))
+	}
+	var resumed stateport.Acceptance
+	if resumeErr == nil {
+		resumed, _, resumeErr = p.prepareResume(ctx, *d.Resume, candidate)
+	}
+	if resumeErr == nil {
+		return resumed, "resumed; not evidence"
+	}
+	return run, resumeFallback(resumeErr)
 }
 
 func (r Receive) admissionOptions(replay bool) admitOptions {

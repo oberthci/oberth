@@ -57,6 +57,12 @@ func TestComposedOnePushResumesThroughArgo(t *testing.T) {
 	if err != nil || !strings.Contains(output, "resumed; not evidence") {
 		t.Fatal("one-push resume receipt", output, err)
 	}
+	checkComposedPushSuccessor(t, f, old, commit)
+}
+
+func checkComposedPushSuccessor(t *testing.T, f *composedFixture, old stateport.Run, commit string) {
+	t.Helper()
+	client := f.argo.ArgoprojV1alpha1().Workflows(f.config.PipelineNamespace)
 	next := f.waitMatchingRun(t, func(r stateport.Run) bool { return r.Origin.ResumedFrom == old.ID })
 	if !next.Origin.Assisted || next.Admission.CommitSHA != commit || next.Origin.NativeUID() != old.Origin.NativeUID() {
 		t.Fatal("successor lost assisted identity", next.Origin)

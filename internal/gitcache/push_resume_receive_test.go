@@ -25,15 +25,9 @@ func TestReceiveResumeWithAllPushOptions(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := gittest.New(t)
 			gates, deliveries := 0, 0
-			checkOptions := func(e gitcache.ReceiveEvent) {
-				t.Helper()
-				if !e.Options.Run || !e.Options.Resume || e.Options.Assist == nil || *e.Options.Assist || e.Options.File != ".oberth/build.yaml" {
-					t.Errorf("receive lost options: %+v", e.Options)
-				}
-			}
 			c := receiveCache(t, f, func(_ context.Context, e gitcache.ReceiveEvent, _ *gitcache.ReceiveSource) error {
 				gates++
-				checkOptions(e)
+				checkResumeReceiveOptions(t, e)
 				return nil
 			})
 			r := gateReceive(f)
@@ -42,7 +36,7 @@ func TestReceiveResumeWithAllPushOptions(t *testing.T) {
 			r.Input = receiveBatchInput(t, f, []gitcache.RefUpdate{{Ref: "refs/heads/fix", NewSHA: f.Commit}}, tc.options)
 			r.Deliver = func(_ context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 				deliveries++
-				checkOptions(e)
+				checkResumeReceiveOptions(t, e)
 				return gitcache.ReceiveFeedback{}, nil
 			}
 			err := c.Receive(t.Context(), r)
@@ -56,5 +50,12 @@ func TestReceiveResumeWithAllPushOptions(t *testing.T) {
 				t.Fatalf("supported options refused: err=%v gates=%d deliveries=%d diagnostics=%q wire=%q", err, gates, deliveries, diagnostics.String(), wire.String())
 			}
 		})
+	}
+}
+
+func checkResumeReceiveOptions(t *testing.T, e gitcache.ReceiveEvent) {
+	t.Helper()
+	if !e.Options.Run || !e.Options.Resume || e.Options.Assist == nil || *e.Options.Assist || e.Options.File != ".oberth/build.yaml" {
+		t.Errorf("receive lost options: %+v", e.Options)
 	}
 }

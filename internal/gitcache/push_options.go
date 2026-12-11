@@ -21,25 +21,8 @@ func ParsePushOptions(options []string) (PushOptions, error) {
 			return result, refuseOptions()
 		}
 		seen[k] = true
-		if k == "oberth.file" {
-			if workflowpolicy.ValidateFile(v) != nil {
-				return result, refuseOptions()
-			}
-			result.File = v
-			continue
-		}
-		if v != "0" && v != "1" {
-			return result, refuseOptions()
-		}
-		switch k {
-		case "oberth.assist":
-			result.Assist = new(v == "1")
-		case "oberth.run":
-			result.Run = v == "1"
-		case "oberth.resume":
-			result.Resume = v == "1"
-		default:
-			return result, refuseOptions()
+		if err := result.parseOption(k, v); err != nil {
+			return result, err
 		}
 	}
 	if result.Resume {
@@ -53,6 +36,30 @@ func ParsePushOptions(options []string) (PushOptions, error) {
 	}
 	return result, nil
 }
+func (result *PushOptions) parseOption(k, v string) error {
+	if k == "oberth.file" {
+		if workflowpolicy.ValidateFile(v) != nil {
+			return refuseOptions()
+		}
+		result.File = v
+		return nil
+	}
+	if v != "0" && v != "1" {
+		return refuseOptions()
+	}
+	switch k {
+	case "oberth.assist":
+		result.Assist = new(v == "1")
+	case "oberth.run":
+		result.Run = v == "1"
+	case "oberth.resume":
+		result.Resume = v == "1"
+	default:
+		return refuseOptions()
+	}
+	return nil
+}
+
 func refuseOptions() error { return &OptionsError{} }
 
 type OptionsError struct{}

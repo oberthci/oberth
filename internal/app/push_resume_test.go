@@ -76,10 +76,7 @@ func TestPushResumeUsesTerminalPathAfterDelivery(t *testing.T) {
 	if err != nil || n.plans != 1 || n.applies != 1 || f.creates.Load() != 1 {
 		t.Fatal(out, err, n.plans, n.applies, f.creates.Load())
 	}
-	next, err := f.runs.Run(t.Context(), "r2")
-	if err != nil || !next.Origin.Assisted || next.Origin.ResumedFrom != old.ID || next.Origin.NativeUID() != old.Origin.NativeUID() || next.Admission.CommitSHA != strings.Repeat("f", 40) {
-		t.Fatal(next, err)
-	}
+	next := checkPushResumeSuccessor(t, f, old)
 	if !strings.Contains(strings.Join(out.Lines(), "\n"), "resumed; not evidence") {
 		t.Fatal(out.Lines())
 	}
@@ -88,12 +85,26 @@ func TestPushResumeUsesTerminalPathAfterDelivery(t *testing.T) {
 	if string(before) != string(body) {
 		t.Fatal("predecessor changed")
 	}
+	checkPushResumeReplay(t, s, r, n)
+	checkResumedFullRerun(t, f, s, next)
+}
+func checkPushResumeSuccessor(t *testing.T, f *fixture, old stateport.Run) stateport.Run {
+	t.Helper()
+	next, err := f.runs.Run(t.Context(), "r2")
+	if err != nil || !next.Origin.Assisted || next.Origin.ResumedFrom != old.ID || next.Origin.NativeUID() != old.Origin.NativeUID() || next.Admission.CommitSHA != strings.Repeat("f", 40) {
+		t.Fatal(next, err)
+	}
+	return next
+}
+
+func checkPushResumeReplay(t *testing.T, s *app.Submitter, r app.Receive, n *pushResumeNative) {
+	t.Helper()
 	replay, err := s.Deliver(t.Context(), r)
 	if err != nil || n.applies != 1 || n.plans != 1 || len(replay.Outcomes) != 1 || replay.Outcomes[0].RunID != "r2" || !strings.Contains(strings.Join(replay.Lines(), "\n"), "resumed; not evidence") {
 		t.Fatal("receive replay retried", replay, err)
 	}
-	checkResumedFullRerun(t, f, s, next)
 }
+
 func TestPushResumeFallsBackBeforeAcceptance(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, reason, want string }{
@@ -104,40 +115,50 @@ func TestPushResumeFallsBackBeforeAcceptance(t *testing.T) {
 		{"native unavailable", "native unavailable", "resume unavailable; full run"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			f, s, n, _, r := pushResumeFixture(t)
-			if tc.name == "pipeline" {
-				w := workflow()
-				w.Spec.Templates[0].Container.Command = []string{"false"}
-				f.setDocument(w)
-				r.Source = f.source
-				f.d.Source = f.source
-				var err error
-				s, err = app.New(f.d)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer func() { _ = s.Close(context.Background()) }()
-			} else {
-				n.planErr = publicerr.New(publicerr.InvalidTransition, tc.reason, "Push a full run.", nil)
-			}
-			if _, err := s.Gate(t.Context(), r); err != nil {
-				t.Fatal(err)
-			}
-			out, err := s.Deliver(t.Context(), r)
-			if err != nil || n.applies != 0 || f.creates.Load() != 2 || len(out.Outcomes) != 1 || out.Outcomes[0].Reason != tc.want || len(tc.want) > 40 {
-				t.Fatal(out, err, n.applies, f.creates.Load())
-			}
-			run, err := f.runs.Run(t.Context(), "r2")
-			replay, replayErr := s.Deliver(t.Context(), r)
-			if replayErr != nil || replay.Outcomes[0].Reason != tc.want {
-				t.Fatal("fallback replay lost reason", replay, replayErr)
-			}
-			if err != nil || run.Origin.Resumed() || run.Origin.Assisted {
-				t.Fatal("fallback is not a full ordinary run", run, err)
-			}
+			checkPushResumeFallback(t, tc.name, tc.reason, tc.want)
 		})
 	}
 }
+func checkPushResumeFallback(t *testing.T, name, reason, want string) {
+	t.Helper()
+	f, s, n, _, r := pushResumeFixture(t)
+	if name == "pipeline" {
+		w := workflow()
+		w.Spec.Templates[0].Container.Command = []string{"false"}
+		f.setDocument(w)
+		r.Source = f.source
+		f.d.Source = f.source
+		var err error
+		s, err = app.New(f.d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = s.Close(context.Background()) }()
+	} else {
+		n.planErr = publicerr.New(publicerr.InvalidTransition, reason, "Push a full run.", nil)
+	}
+	if _, err := s.Gate(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Deliver(t.Context(), r)
+	if err != nil || n.applies != 0 || f.creates.Load() != 2 || len(out.Outcomes) != 1 || out.Outcomes[0].Reason != want || len(want) > 40 {
+		t.Fatal(out, err, n.applies, f.creates.Load())
+	}
+	f.checkPushFallbackReceipt(t, s, r, want)
+}
+
+func (f *fixture) checkPushFallbackReceipt(t *testing.T, s *app.Submitter, r app.Receive, want string) {
+	t.Helper()
+	run, err := f.runs.Run(t.Context(), "r2")
+	replay, replayErr := s.Deliver(t.Context(), r)
+	if replayErr != nil || replay.Outcomes[0].Reason != want {
+		t.Fatal("fallback replay lost reason", replay, replayErr)
+	}
+	if err != nil || run.Origin.Resumed() || run.Origin.Assisted {
+		t.Fatal("fallback is not a full ordinary run", run, err)
+	}
+}
+
 func TestPushResumeDispatchFailureNeverStartsFullRun(t *testing.T) {
 	t.Parallel()
 	f, s, n, _, r := pushResumeFixture(t)
