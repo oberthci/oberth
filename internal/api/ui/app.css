@@ -449,7 +449,10 @@ header nav a:hover { background: var(--panel2); }
  .jump kbd { display: none; }
 }
 @media (max-width: 359px) { header { column-gap: 1px; padding-inline: 4px; } }
-@media (max-width: 759px) { .server .reload { font-size: 0; } }
+@media (max-width: 759px) {
+ .server .reload { font-size: 0; }
+ .jump-list { position: fixed; top: auto; left: 8px; right: 8px; width: auto; min-width: 0; margin-top: 6px; }
+}
 
 .issue-filter { overflow-wrap: anywhere; }
 
