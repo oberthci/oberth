@@ -14,10 +14,11 @@ func TestCPUAdvisoryRendersOnRunPage(t *testing.T) {
 	}
 	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
+ const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v,fullTimes=()=>'',time=()=>'';
  const ResizeObserver=class{observe(){}};
  ` + source + `
- runOrigin=()=>'';runIdentity=()=>null;runDetail=()=>null;runReason=()=>null;
+ runOrigin=()=>'';runDetail=()=>null;runReason=()=>null;
  summaryLine=(text,kind)=>({text,kind});
  const run={id:'run',repo:'origin/team/api',ref:'main',status:'passed',findings:[{advisory:true,path:'build',code:'cpu_request',reason:'CPU request exceeds typical use',remedy:'CPU request 1000m; typical use 80m'}]};
  run.findings.push({...run.findings[0]});

@@ -12,21 +12,16 @@ function runMessageCause(run) {
 }
 function runMessageReason(run) { return [runMessageAssist(run), runMessageCause(run)].filter(Boolean).join(" · "); }
 function runMessage(run) { return [runMessagePrefix(run), runMessageReason(run)].filter(Boolean).join(" · "); }
-function runIdentity(run) {
- return h("p", {class: "identity", "aria-label": "Run and commit"}, h("span", {title: "Run ID"}, "run " + run.id.slice(0, 8)), h("span", {class: "commit"}, " · ", h("span", {title: "Commit ID"}, "commit " + (run.commit_sha ? run.commit_sha.slice(0, 12) : "unknown"))));
-}
 function runOrigin(run) {
  const parts = [run.trigger && run.trigger + (run.schedule_entry ? " " + run.schedule_entry : ""), run.rerun_of && "rerun of " + run.rerun_of.slice(0, 8), run.actor && "by " + run.actor].filter(Boolean);
  return parts.join(" · ");
 }
-function runDetail(run, open, origin) {
- return h("details", {class: "run-meta", open: open ? "" : null}, h("summary", {}, "Detail"), runIdentity(run), time(run.started_at || run.created_at), run.detail ? h("pre", {}, run.detail) : null,
+function runDetail(run, open) {
+ return h("details", {class: "run-meta", open: open ? "" : null}, h("summary", {}, "Detail"), run.detail ? h("pre", {}, run.detail) : null,
   ...(run.assist_cycles || []).map(c => h("pre", {}, [c.sequence, assistStep(c.step), c.actor, c.outcome, c.cause].filter(v => v !== undefined && v !== "").join(" · "))),
   run.next_assist_after ? h("a", {href: "?" + params({assist_after: run.next_assist_after})}, "More assistance cycles") : null,
-  h("pre", {class: "mono"}, ["Run ID: " + run.id, "Object ID: " + run.object_sha, "Commit ID: " + (run.commit_sha || "unknown"), run.repo + " · " + run.ref, origin].filter(Boolean).join("\n"), "\n",
-   [["Created", run.created_at], ["Started", run.started_at], ["Finished", run.finished_at]].filter(([, at]) => at).map(([label, at]) => h("span", {}, label + ": ", time(at), "\n"))), logUsage(run.log_usage), otherRuns(run));
+  h("pre", {class: "mono"}, "Object ID: " + run.object_sha), logUsage(run.log_usage));
 }
-function otherRuns(run) { return h("a", {href: "/runs?" + params({repo: run.repo, ref: run.ref})}, "Other runs of this ref"); }
 function summaryLine(text, kind, ...content) {
  const line = h("p", {class: "summary-line " + kind, "data-key": kind});
  if (!text) return line;
@@ -58,19 +53,22 @@ function holdHeader(run) {
  return cause ? summaryLine(cause.reason + " · " + assistStep(cause.step), "run-exclusion") : null;
 }
 function runHeader(run, open) {
- return [h("div", {class: "run-identity run-summary"}, h("b", {class: "run-repo", title: run.repo}, run.repo.split("/").at(-1)),
-  h("span", {class: "run-branch muted", title: run.ref}, refName(run.ref)), h("h1", {}, state(run.status, run.display_reason))),
+ return [h("div", {class: "run-identity run-summary"}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repo: run.repo})}, run.repo.split("/").at(-1)),
+  h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repo: run.repo, ref: run.ref})}, refName(run.ref)), h("h1", {}, state(run.status, run.display_reason))),
   run.selected_file ? summaryLine("Workflow: " + run.selected_file, "run-file") : null,
   run.next ? summaryLine("next: " + run.next, "run-next") : null,
   runReason(run),
   ...(run.findings || []).filter(f => f.advisory).map((f, index) => summaryLine("Warning · " + f.path + " · " + f.reason + " · " + f.remedy, "run-warning-" + index)),
   holdHeader(run),
-  runDetail(run, open, runOrigin(run))].filter(Boolean);
+  runDetail(run, open)].filter(Boolean);
 }
 function runReason(run) {
- const reason = [assistSummary(run), run.display_reason].filter(Boolean).join(" · ");
+ const assist = assistSummary(run), reason = [assist, run.display_reason].filter(Boolean).join(" · ");
  const failed = reason && run.failure && (run.failure.failed_step_name || run.failure.failed_step);
- return summaryLine([failed, reason].filter(Boolean).join(" · "), "run-reason", failed ? h("b", {class: "failed-step"}, failed) : null, failed ? " · " : null, reason);
+ const repeated = failed && run.display_reason?.startsWith(failed);
+ return summaryLine(repeated ? reason : [failed, reason].filter(Boolean).join(" · "), "run-reason",
+  repeated && assist ? assist + " · " : null, failed ? h("b", {class: "failed-step"}, failed) : null,
+  failed && !repeated ? " · " : null, repeated ? run.display_reason.slice(failed.length) : reason);
 }
 function updateSelectedStep(view, selected) {
  if (!selected || JSON.stringify(selected) === JSON.stringify(view.logStep)) return;

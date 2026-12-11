@@ -71,10 +71,11 @@ func TestAssistanceExclusionWebDetailAndList(t *testing.T) {
 	}
 	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
+ const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v,fullTimes=()=>'',time=()=>'';
  const ResizeObserver=class{observe(){}};
  ` + source + `
- runOrigin=()=>'';runIdentity=()=>null;runDetail=()=>null;runReason=()=>null;
+ runOrigin=()=>'';runDetail=()=>null;runReason=()=>null;
  summaryLine=(text,kind)=>({text,kind});
  const causes=['held','hold expired','pod replaced','hold state unknown','resumed'];
  const base={id:'run',repo:'origin/team/api',ref:'main',status:'passed',assist_requested:true,assist_count:0,display_reason:'assisted; not evidence'};

@@ -39,6 +39,7 @@ func TestRunNextWebHeaderUsesServerTextWithoutChangingListMessage(t *testing.T) 
 	}
 	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});
+ const params=v=>new URLSearchParams(v).toString();
  const state=()=>null,refName=v=>v;
  ` + source + `
  runOrigin=()=>'';runDetail=()=>null;runReason=()=>null;

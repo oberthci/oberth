@@ -87,9 +87,9 @@ async function runsScreen(view) {
 }
 function runFacts(run, actions) {
  const runner = [...new Set((run.native_timing?.attempts || []).map(attempt => attempt.assigned_node).filter(Boolean))].join(", ") || "unknown";
- const facts = [["Trigger", runOrigin(run) || "unknown"], ["Commit", run.commit_sha || "unknown"], ["Started", run.started_at ? time(run.started_at) : "not started"],
-  ["Duration", run.started_at ? clock(run) : "-"], ["Runner", runner], ["Steps", run.passed + "/" + (run.steps_planned_exact ? "" : ">=") + run.step_count + " passed · " + run.failed + " failed"]];
- return [h("div", {class: "row ms-title"}, "This run"), ...facts.map(([name, value]) => h("div", {class: "row run-fact"}, h("span", {class: "muted"}, name), h("span", {title: typeof value === "string" ? value : null}, value))), actions];
+ const facts = [["Trigger", runOrigin(run) || "unknown"], ["Commit", run.commit_sha ? run.commit_sha.slice(0, 12) : "unknown", run.commit_sha],
+  ["Started · Duration", [run.started_at ? time(run.started_at) : "not started", " · ", run.started_at ? clock(run) : "-"]], ["Runner", runner]];
+ return [h("div", {class: "row ms-title"}, "This run"), ...facts.map(([name, value, title]) => h("div", {class: "row run-fact"}, h("span", {class: "muted"}, name), h("span", {title: title || (typeof value === "string" ? value : null)}, value))), actions];
 }
 function runScreen(view, id) {
  const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id), query = new URLSearchParams(location.search);
