@@ -63,3 +63,12 @@ test('Status titles describe scalar and node facts without stringifying array fa
   assert.equal(value.attrs.title,value.textContent,name+' title must match its visible value');
  }
 });
+
+import {statusFacts} from './status-facts.mjs';
+const fact={text:'1',title:'1',visible:true,ellipsis:false,whole:true,client:100,scroll:10,height:22,scrollHeight:22,rowHeight:37,beside:true,stacked:false,titleRequired:true,font:12,line:22,textHeight:14,labelWhole:true};
+test('Status fact title must retain the whole displayed value',async()=>{
+ for(const title of ['', 'different'])await assert.rejects(statusFacts({evaluate:async()=>Array.from({length:4},()=>({...fact,title}))},{width:320}),/readable whole/);
+});
+test('whole one-line Status facts retain matching titles',async()=>{
+ const facts=await statusFacts({evaluate:async()=>Array.from({length:4},()=>({...fact}))},{width:320});assert.equal(facts[0].title,facts[0].text);
+});
