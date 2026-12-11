@@ -30,6 +30,70 @@ func TestEndedHoldKeepsCommandFailure(t *testing.T) {
 	}
 }
 
+func TestLateHoldReceiptKeepsCommandFailure(t *testing.T) {
+	for _, ending := range []string{"workflow deadline", "hold expired", "hold released", "cancelled"} {
+		t.Run(ending, func(t *testing.T) {
+			in := endedHoldInput(t, ending)
+			n := in.Workflow.Status.Nodes["held"]
+			receipt := n.Outputs
+			n.Outputs = nil
+			in.Workflow.Status.Nodes[n.ID] = n
+			in.Workflow.Status.Phase = wf.WorkflowRunning
+			before := project(t, in)
+			if ending == "workflow deadline" && (before.Steps[0].DisplayReason != "step timed out" || before.Steps[0].FailureClass != stepmodel.FailureDeadline) {
+				t.Fatal("missing provisional deadline diagnosis", before.Steps[0])
+			}
+			in.Previous, in.PreviousNodes = before.Steps, before.Nodes
+			n.Outputs = receipt
+			in.Workflow.Status.Nodes[n.ID] = n
+			in.Workflow.Status.Phase = wf.WorkflowFailed
+			after := project(t, in)
+			checkHeldCommandFailure(t, after, ending)
+			// Later collection must retain both the command and its hold ending,
+			// even when neither the Pod nor the output is present in the snapshot.
+			in.Previous, in.PreviousNodes, in.Pods = after.Steps, after.Nodes, nil
+			n.Outputs = nil
+			in.Workflow.Status.Nodes[n.ID] = n
+			collected := project(t, in)
+			checkHeldCommandFailure(t, collected, ending)
+		})
+	}
+}
+
+func TestHeldCommandFailureDoesNotCrossRetry(t *testing.T) {
+	for _, exit := range []int{0, 9} {
+		t.Run(fmt.Sprint(exit), func(t *testing.T) {
+			in := endedHoldInput(t, "workflow deadline")
+			before := project(t, in)
+			checkHeldCommandFailure(t, before, "workflow deadline")
+			in.Previous, in.PreviousNodes = before.Steps, before.Nodes
+			n := in.Workflow.Status.Nodes["held"]
+			n.ID, n.Message, n.Outputs = "retry", "", &wf.Outputs{ExitCode: new(fmt.Sprint(exit))}
+			n.StartedAt.Time = n.FinishedAt.Add(time.Second)
+			n.FinishedAt.Time = n.StartedAt.Add(time.Second)
+			if exit == 0 {
+				n.Phase, in.Workflow.Status.Phase = wf.NodeSucceeded, wf.WorkflowSucceeded
+			}
+			in.Workflow.Status.Nodes = wf.Nodes{n.ID: n}
+			in.Pods = []*core.Pod{nativePod(in.Workflow, n, int32(exit))}
+			after := project(t, in)
+			got := after.Steps[0]
+			want := fmt.Sprintf("exited with code %d", exit)
+			if exit == 0 {
+				want = "passed"
+			}
+			if got.AttemptCount != 2 || got.DisplayReason != want || strings.Contains(got.Detail, "hold ended:") {
+				t.Fatal("hold diagnosis crossed retry", got)
+			}
+			for _, fact := range got.Diagnostic.FailureFacts {
+				if fact.IsHoldEnding() {
+					t.Fatal("hold fact crossed retry", fact)
+				}
+			}
+		})
+	}
+}
+
 func endedHoldInput(t *testing.T, ending string) argojob.Projection {
 	t.Helper()
 	c, workflows, pods, b := inspectFixture(t)
@@ -71,6 +135,21 @@ func checkHeldCommandFailure(t *testing.T, out argojob.Observation, ending strin
 	}
 	if ending != "cancelled" && (out.Reason != "exited with code 2" || out.Failure == nil || out.Failure.Class != stepmodel.FailureAuthor) {
 		t.Errorf("run lost failure: %+v", out)
+	}
+	if got.Diagnostic == nil {
+		t.Fatal("missing held command diagnostic")
+	}
+	found := false
+	for _, fact := range got.Diagnostic.FailureFacts {
+		if fact.IsHoldEnding() {
+			found = true
+			if fact.Reason != ending || fact.ExitCode == nil || *fact.ExitCode != 2 {
+				t.Errorf("wrong hold ending: %+v", fact)
+			}
+		}
+	}
+	if !found || !strings.Contains(out.Nodes[0].Message, "hold ended: "+ending) {
+		t.Error("hold ending missing from retained evidence", got.Diagnostic, out.Nodes[0])
 	}
 }
 

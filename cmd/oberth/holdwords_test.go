@@ -21,7 +21,16 @@ import (
 )
 
 func TestTerminalHoldFailurePublicSurfaces(t *testing.T) {
-	f := terminalHeldStatusFixture(t)
+	checkTerminalHoldPublicSurfaces(t, false)
+}
+
+func TestLateHoldFailurePublicSurfaces(t *testing.T) {
+	checkTerminalHoldPublicSurfaces(t, true)
+}
+
+func checkTerminalHoldPublicSurfaces(t *testing.T, lateReceipt bool) {
+	t.Helper()
+	f := terminalHeldStatusFixture(t, lateReceipt)
 	server := liveLogAPI(t, f.svc.Bindings())
 	for _, tool := range []struct {
 		name string
@@ -77,7 +86,7 @@ func checkTerminalHoldWords(t *testing.T, raw []byte) {
 	}
 }
 
-func terminalHeldStatusFixture(t *testing.T) *heldStatusFixture {
+func terminalHeldStatusFixture(t *testing.T, lateReceipt bool) *heldStatusFixture {
 	t.Helper()
 	f := newHeldStatusFixture(t)
 	f.observe(t)
@@ -95,11 +104,33 @@ func terminalHeldStatusFixture(t *testing.T) *heldStatusFixture {
 	n.Phase, n.Message, n.FinishedAt = wf.NodeFailed, "Step exceeded its deadline", meta.NewTime(f.owner.c.clock.Now())
 	w.Spec.ActiveDeadlineSeconds = new(int64(60))
 	w.Status.StartedAt = meta.NewTime(n.FinishedAt.Add(-time.Minute))
-	n = terminalHoldOutput(t, w, n, h)
-	w.Status.Nodes[n.ID], w.Status.Phase = n, wf.WorkflowFailed
 	p.Status.Phase, p.Status.Reason = core.PodFailed, "DeadlineExceeded"
 	p.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: 2}}
-	out, err := argojob.Project(t.Context(), argojob.Projection{Plan: f.run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}})
+	in := argojob.Projection{Plan: f.run.Admission.Plan, Workflow: w, Pods: []*core.Pod{p}}
+	if lateReceipt {
+		w.Status.Nodes[n.ID], w.Status.Phase = n, wf.WorkflowRunning
+		before, err := argojob.Project(t.Context(), in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if before.Steps[0].DisplayReason != "step timed out" || before.Steps[0].FailureClass != stepmodel.FailureDeadline {
+			t.Fatal("missing provisional deadline diagnosis", before.Steps[0])
+		}
+		if err = f.owner.c.store.SaveProgress(t.Context(), f.run.ID, stateport.Progress{Steps: before.Steps}); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := f.owner.c.store.Steps(t.Context(), f.run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(saved) != 1 || saved[0].FailureClass != stepmodel.FailureDeadline {
+			t.Fatal("provisional deadline was not persisted", saved)
+		}
+		in.Previous, in.PreviousNodes = saved, before.Nodes
+	}
+	n = terminalHoldOutput(t, w, n, h)
+	w.Status.Nodes[n.ID], w.Status.Phase = n, wf.WorkflowFailed
+	out, err := argojob.Project(t.Context(), in)
 	if err != nil {
 		t.Fatal(err)
 	}

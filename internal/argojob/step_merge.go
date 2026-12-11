@@ -134,6 +134,11 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 	if !terminalStep(old.Status) {
 		return false
 	}
+	// A validated hold receipt records the command before the hold ended.
+	// It supersedes provisional native diagnoses and survives later collection.
+	if oldHold, currentHold := holdCommandFailure(old), holdCommandFailure(current); oldHold || currentHold {
+		return oldHold
+	}
 	if retainEviction(old, current) {
 		return true
 	}
@@ -146,6 +151,13 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 		staleStartupAfterExit(old, current) ||
 		slices.Contains([]string{reasonFailed, reasonUnknown, reasonStopped}, current.DisplayReason) ||
 		old.FailureClass != "" && old.FailureClass != stepmodel.FailureUnknown && strings.HasPrefix(current.DisplayReason, "exited with code ")
+}
+
+func holdCommandFailure(step stepmodel.RunStep) bool {
+	return step.FailureClass == stepmodel.FailureAuthor && step.Diagnostic != nil &&
+		slices.ContainsFunc(step.Diagnostic.FailureFacts, func(fact stepmodel.FailureFact) bool {
+			return fact.IsHoldEnding()
+		})
 }
 
 func staleStartupAfterExit(old, current stepmodel.RunStep) bool {
