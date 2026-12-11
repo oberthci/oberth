@@ -17,7 +17,7 @@ const worker=box.holder(issue,now);
 assert.equal(worker.textContent,'agent-b@builder · 3m left');
 assert.ok(worker.attrs.title.includes('dev*@ex*.com'));
 for(const view of ['all','working','review','blocked','idle','merged','backlog','closed']){
- const row=box.issueViewRow(issue,'',now,view);
+ const row=box.issueRow(issue,'',now,view);
  assert.equal(row.children.at(-2).textContent,worker.textContent,view+' must use the same Agent');
  assert.equal(row.children.at(-2).attrs.title,worker.attrs.title);
 }
@@ -31,9 +31,11 @@ for(const prior of [
  {lock:{...lock,expires_at:'2026-11-16T17:22:00Z'}},
 ])assert.equal(box.holder(prior,now).textContent,'was agent-b@builder, 3h');
 const priorIssue={...issue,lock:null,last_worker:{...lock,ended_at:'2026-11-16T17:22:00Z'}};
-const priorRow=box.issueViewRow(priorIssue,'',now,'idle');
-assert.ok(priorRow.children[1].textContent.includes('was agent-b@builder, 3h'),'prior Agent belongs in the title reason');
-assert.equal(priorRow.children.at(-2).textContent,'—','prior Agent has one home');
+for(const view of ['all','working','review','blocked','idle','merged','backlog','closed']) {
+ const priorRow=box.issueRow({...priorIssue,work_status:view==='blocked'?'waiting':'todo',delivery:view==='merged'?'released':'none',released_in:'refs/tags/v0.30.46'},'',now,view);
+ assert.ok(!priorRow.children[1].textContent.includes('was agent-b@builder'),'prior Agent must stay out of the title');
+ assert.equal(priorRow.children.at(-2).textContent,'was agent-b@builder, 3h',view+' prior Agent belongs in the Agent cell');
+}
 assert.equal(box.holder({},now).textContent,'—');
 assert.equal(box.workChip('closed').textContent,'Closed');
 console.log('Shared Agent renderer: live, expired and ended leases, all tabs, account title and one detail fact passed.');

@@ -76,5 +76,5 @@ function groupIssues(page, now, choice) {
   }}, h(id ? "a" : "span", {class: "group-name", title: milestone?.title, href: id ? milestoneURL(choice, id, milestone) : null}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
    h("span", {class: "group-count"}, " · ", h("b", {}, number(rows.length)), " on this page"));
  };
- return [...(scope ? [heading(Number(choice.milestone) || 0)] : []), ...order.flatMap(id => [...(scope ? [] : [heading(id)]), ...groups.get(id).map(issue => issueViewRow(issue, location.search, now, choice.view))])];
+ return [...(scope ? [heading(Number(choice.milestone) || 0)] : []), ...order.flatMap(id => [...(scope ? [] : [heading(id)]), ...groups.get(id).map(issue => issueRow(issue, location.search, now, choice.view))])];
 }

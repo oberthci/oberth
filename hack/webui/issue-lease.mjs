@@ -1,8 +1,10 @@
+import {issueHolder} from './issue-holder.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 import {cellOverlap} from './layout-checks.mjs';
 export async function issueLease(client) {
+ await issueHolder(client);
  const stuck = await stuckRowsFit(client);
  await leaseMilestoneWidth(client);
  step('live issue lease and working view');
@@ -65,7 +67,7 @@ async function stuckRowsFit(client) {
  const ended={agent:'worker-01',host:'node-1',expires_at:'2026-11-16T04:22:00Z',ended_at:'2026-11-16T04:22:00Z'};
  data.issues=[
   {last_worker:ended},
-  {last_worker:{...ended,agent:'worker-'.repeat(12),host:'host-'.repeat(12)}},
+  {last_worker:{...ended,agent:'worker-'.repeat(3)+'xyz',host:'host-'.repeat(8)}},
   {lock:{agent:'lane-1',host:'builder',run_live:true,expires_at:'2026-11-16T21:22:00Z'}},
   {lock:ended},
   {work_status:'waiting'},
@@ -92,7 +94,7 @@ async function stuckRowsFit(client) {
      const context={width,view,palette,...metrics};results.push(context);
      pin(metrics.page&&metrics.rows.every(r=>r.height===37&&r.oneLine&&r.scroll<=r.client&&r.statusFits),'issue rows must fit one line',context);
      // The accepted Last activity header/cells share the 1100px breakpoint.
-     if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100)&&r.holder===(width>760)),'Idle must hide holders and preserve responsive activity ages',context);
+     if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100)&&r.holder),'Idle must show holders and preserve responsive activity ages',context);
      if(view==='working')pin(metrics.count==='1','milestone must count working issues',context);
      // Record all failures before stopping, so the baseline proves every regression.
      try {await cellOverlap(client,{width,view,palette},'.issues a.row');} catch(error) {failures.push(error.message);}

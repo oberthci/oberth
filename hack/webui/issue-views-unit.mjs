@@ -128,7 +128,7 @@ test('workspace counts use plain digits and the glossary uses the owner names',a
 });
 
 test('Blocked title preserves the complete reason and legacy fallback',()=>{
- box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});box.issueLabels=()=>[];box.issueAgentInTitle=()=>false;
+ box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});box.issueLabels=()=>[];
  for(const reason of [undefined,'W'.repeat(40)]){
   const cell=box.issueTitleCell({title:'Work',work_status:'waiting',waiting_reason:reason});
   assert.equal(cell.children.at(-1).children[0],reason||'no reason given');
@@ -143,7 +143,7 @@ test('row pills use the server view even when authored active has no claim',asyn
 
 test('released title reason names the observed version without changing wire fields',async()=>{
  box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});
- box.issueLabels=()=>[];box.issueAgentInTitle=()=>false;const refs={};vm.createContext(refs);vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),refs);
+ box.issueLabels=()=>[];const refs={};vm.createContext(refs);vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),refs);
  box.releaseVersion=refs.releaseVersion;box.refName=ref=>'tag '+refs.releaseVersion(ref);
  const issue={title:'Shipped',work_status:'waiting',waiting_reason:'W'.repeat(40),delivery:'released',released_in:'refs/tags/v0.30.46'};
  const cell=box.issueTitleCell(issue);

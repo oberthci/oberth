@@ -17,9 +17,6 @@ function issueHolderLive(issue, now) {
  const lock = issue.lock;
  return !!lock && !lock.ended_at && (lock.run_live || Date.parse(lock.expires_at) > now);
 }
-function issueAgentInTitle(issue, now) {
- return !!(issue.lock || issue.last_worker) && !issueHolderLive(issue, now) && issue.work_status !== "waiting" && !(issue.delivery === "released" && issue.released_in);
-}
 function holder(issue, now) {
  const lock = issue.lock || issue.last_worker;
  if (!lock) return h("span", {class: "agent holder none"}, "—");
@@ -28,8 +25,10 @@ function holder(issue, now) {
  const left = lock.run_live ? "live run" : Math.ceil(Math.max(0, Date.parse(lock.expires_at) - now) / 60000) + "m left";
  const age = span(now - Date.parse(lock.ended_at || lock.expires_at));
  const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state, left] : [])].filter(Boolean).join(" · ");
- return h("span", {class: "agent holder" + (live ? "" : " muted"), title}, vendorGlyph(lock.vendor || "other"),
-  live ? null : "was ", h("span", {class: "holder-name"}, label), h("span", {class: "holder-age muted"}, live ? " · " + left : ", " + age));
+ const cell = h("span", {class: "agent holder" + (live ? "" : " muted"), title}, vendorGlyph(lock.vendor || "other"),
+  h("span", {class: "holder-name"}, (live ? "" : "was ") + label), h("span", {class: "holder-age muted"}, live ? " · " + left : ", " + age));
+ if (label.length > 32) cell.style.setProperty("--holder-chars", label.length + (live ? left.length + 3 : age.length + 6));
+ return cell;
 }
 const issuePlace = issue => issue.repo || (issue.upstream && issue.upstream !== "global" ? issue.upstream : "global");
 function vendorGlyph(vendor) {
@@ -48,7 +47,7 @@ function issueRow(issue, back, now, view = "all") {
   h("span", {class: "issue-id"}, "#" + issue.id),
   issueTitleCell(issue, now),
   h("span", {class: "place", title: issue.repo || "—"}, repo), view === "all" ? workChip(issue.state === "closed" ? "closed" : issue.status) : null,
-  holder(issueAgentInTitle(issue, now) ? {} : issue, now), touched(issue, now));
+  holder(issue, now), touched(issue, now));
 }
 function issuePager(page, choice, label) {
  const link = (text, cursor, direction, key) => cursor ? h("a", {href: "/issues?" + params({...choice, before: null, after: null, [direction]: cursor}), "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);

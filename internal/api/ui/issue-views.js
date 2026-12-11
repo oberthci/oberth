@@ -54,10 +54,9 @@ async function readIssueView(choice, view, signal) {
 function issueTitleCell(issue, now) {
  const reason = releasedText(issue);
  return h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title),
-  issueAgentInTitle(issue, now) ? h("span", {class: "issue-reason previous-agent"}, holder(issue, now)) : h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
+  h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
   !reason && issue.work_status === "waiting" ? h("span", {class: "blocked-reason"}, issue.waiting_reason || "no reason given") : null);
 }
-function issueViewRow(issue, back, now, view) { return issueRow(issue, back, now, view); }
 function issueViewColumns(view) {
  const columns = [["#", "issue-id"], ["Issue", "issue-title"], ["Repo", "place"]];
  if (view === "all") columns.push(["Status", "state-heading"]);

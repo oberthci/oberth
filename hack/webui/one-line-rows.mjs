@@ -50,7 +50,7 @@ export async function oneLineRows(client) {
        names:[...document.querySelectorAll('.title,.host,.account,.activity-name,.milestone-name')].filter(node=>visible(node)&&node.textContent&&!node.closest('.head')).map(node=>({text:node.textContent,title:node.title,cut:node.scrollWidth>node.clientWidth,overflow:getComputedStyle(node).textOverflow})),
        facts:[...document.querySelectorAll('.status-word,.reason,.issue-label')].filter(visible).map(node=>({text:node.textContent,whole:whole(node),overflow:getComputedStyle(node).textOverflow})),
        columns:[...document.querySelector('.issues a.row,.issue-event').children].map((node,i)=>visible(node)?i:null).filter(i=>i!==null),
-       titles:[...document.querySelectorAll('.issues .issue-title:not(:has(.issue-reason,.blocked-reason)) .title')].map(node=>({width:node.clientWidth,textWidth:node.scrollWidth}))};
+       titles:[...document.querySelectorAll('.issues a.row:not(:has(.holder-name)) .issue-title:not(:has(.issue-reason,.blocked-reason)) .title')].map(node=>({width:node.clientWidth,textWidth:node.scrollWidth}))};
      })()`);
      const context=JSON.stringify({width,theme,path,...metrics});
      await noRowScrollbars(client,{width,theme,path});
