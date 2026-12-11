@@ -27,7 +27,6 @@ Request CI with consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 Without oberth.run or oberth.resume the push is parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
-Request live repair: -o oberth.assist=1.
 Fix/commit, then follow the server's resume advice for `-o oberth.resume=1`;
 otherwise use `-o oberth.run=1`.
 After pushing, resolve the receipt to its exact run ID. Before handling notices attach one run_wait

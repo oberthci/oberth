@@ -491,7 +491,7 @@ class DocumentationCommands(unittest.TestCase):
             "input field": '`run_get {"id":"11111111","invented":true}`',
             "foreign input field": '`run_get {"id":"11111111","max_bytes":10}`',
             "qualified output": "Read `run_patch.holds_drained`.",
-            "single tool output": "Read `status.invented`.",
+            "single tool output": "Read `promote.invented`.",
             "nested output": "Read `run_get.failure.documentation_drift`.",
             "flattened output": "Read `run_get.action`.",
             "nested field prose": "Read `failure.retry_hint.invented`.",
