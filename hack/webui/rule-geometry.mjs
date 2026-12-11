@@ -1,0 +1,31 @@
+// Self-contained: the matrix and its browser fixtures execute exactly this probe.
+export function ruleGeometry() {
+ const visible=node=>node.checkVisibility()&&getComputedStyle(node).fontSize!=='0px';
+ const rects=node=>{
+  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),out=[];
+  let text;
+  while((text=walker.nextNode()))if(text.textContent.trim()&&visible(text.parentElement)){
+   const range=document.createRange();range.selectNodeContents(text);
+   out.push(...[...range.getClientRects()].filter(r=>r.width&&r.height));
+  }
+  return out;
+ };
+ const rows=[...document.querySelectorAll('.row:not(.head)')].filter(visible).map(node=>{
+  const lines=rects(node),box=node.getBoundingClientRect();
+  return {selector:node.className,text:node.textContent.trim(),height:box.height,
+   oneLine:!lines.length||Math.max(...lines.map(r=>r.top))-Math.min(...lines.map(r=>r.top))<8,
+   beside:!node.matches('.page-fact')||node.children.length<2||node.children[1].getBoundingClientRect().left>=node.children[0].getBoundingClientRect().right-.5};
+ });
+ const root=document.documentElement;
+ const regions=[{selector:'document',client:root.clientWidth,scroll:root.scrollWidth}];
+ for(const node of document.querySelectorAll('body *')){
+  if(!visible(node))continue;
+  const style=getComputedStyle(node);
+  if(!node.matches('.runs,.repos,.settings-scroll,.page-side,.issue-runs,.jump-list')&&!['auto','scroll'].includes(style.overflowX))continue;
+  // Only the desktop log body has permission to scroll horizontally (G2).
+  if(innerWidth>=1000&&node.matches('.terminal,.terminal pre'))continue;
+  const box=node.getBoundingClientRect();
+  regions.push({selector:node.id||node.className,client:node.clientWidth,scroll:node.scrollWidth,left:box.left,right:box.right});
+ }
+ return {rows,regions};
+}

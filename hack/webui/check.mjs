@@ -1,3 +1,4 @@
+import {ruleChecks} from './rule-checks.mjs';
 import {vendorGlyphs} from './vendor-glyphs.mjs';
 import {agentsListStatus} from './agents-list-status.mjs';
 import {agentsList} from './agents-list.mjs';
@@ -96,6 +97,7 @@ try {
   'progress',
   'relative-times',
   'repositories',
+  'rule-checks',
   'run-design-a',
   'run-header',
   'run-messages',
@@ -115,6 +117,7 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='rule-checks')result.ruleChecks=await checked('ruleChecks',()=>ruleChecks(client));
  if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',()=>vendorGlyphs(client));
  if(!only||only==='agents-list-status')result.agentsListStatus=await checked('agentsListStatus',()=>agentsListStatus(client));
  if(!only||only==='agents-list')result.agentsList=await checked('agentsList',()=>agentsList(client));

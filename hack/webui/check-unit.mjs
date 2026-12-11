@@ -39,6 +39,7 @@ const selections={
  'progress':['progress'],
  'relative-times':['relativeTimes'],
  'repositories':['repositories'],
+ 'rule-checks':['ruleChecks'],
  'run-design-a':['runDesignA'],
  'run-header':['runHeader'],
  'run-messages':['runMessages'],
@@ -58,6 +59,7 @@ const selections={
  'waiting-pace':['waitingPace'],
 };
 const full=[
+ 'ruleChecks',
  'vendorGlyphs',
  'agentsListStatus',
  'agentsList',
