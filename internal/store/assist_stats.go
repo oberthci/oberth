@@ -133,7 +133,7 @@ func (r *statsRead) children(ctx context.Context, facts []stateport.AssistStatsR
 		if !facts[i].Run.Origin.AssistRequested && !facts[i].Run.Origin.HasAssistance() {
 			continue
 		}
-		for _, load := range []func(context.Context, *stateport.AssistStatsRun) error{r.cycles, r.nodes, r.audits} {
+		for _, load := range []func(context.Context, *stateport.AssistStatsRun) error{r.cycles, r.nodes, r.audits, r.resumeTiming} {
 			if err := load(ctx, &facts[i]); err != nil {
 				return facts[:i], err
 			}

@@ -7,12 +7,12 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 2. Build only the requested change. Put other work under OPEN POINTS.
 3. Follow the [product rules](../../AGENTS.md). Security belongs at the boundary, in one layer.
 ## Change
-4. Trace changed functions, queries, flags, adapter I/O and setup callers, including enrollment.
-   Pin detail/filter variants, JSON/MCP producers and adapter failures as unchanged or intended; share rules preserving scope. Control real-adapter commands and over-capacity caches.
+4. Trace functions, queries, flags, adapter I/O and setup/enrollment callers.
+   Pin detail/filter variants, JSON/MCP producers and adapter failures as unchanged/intended; share scoped rules. Control real-adapter commands and over-capacity caches.
    Reset preflight must pin sealed definitions absent from native caches.
 5. Test regressions first: fail now, pass on release; check UI shadow boxes with `header-labels.mjs`.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
-6. Pin inputs through durable recovery. Every behavior change needs a deciding test and removal control: undo it, show failure, restore. Pin page order and presence. Persisted encodings need a released-format fixture; replay older seals after sibling advances, pruned before and after writer upgrades.
+6. Pin inputs through durable recovery. Every behavior change needs a deciding test with real producer facts and removal control: undo it, show failure, restore. Pin page order and presence. Persisted encodings need a released-format fixture; replay older seals after sibling advances, pruned before and after writer upgrades.
    Observer fixes pin armed live-to-terminal lifecycles and failures before consumer recreation through real store/service tests.
    UI production-shaped fixtures with `hack/ui-check.sh`: edges/interiors, classic gutters, fonts. Pin labels per read, header spare/tracking, overflow (`page-overflow.mjs`), word breaks (`header-labels.mjs`) and same-branch ages (`scoped-run-rows.mjs`).
 7. Changed a message? Find and update tests asserting the old text:

@@ -168,5 +168,8 @@ func TestAssistStatsTerminalResumeHasNoHoldIntent(t *testing.T) {
 	r, err = s.Run(t.Context(), r.ID)
 	requireOK(t, err)
 	requireOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
+	timing := stepmodel.NativeTiming{WorkflowUID: r.Origin.NativeUID(), Process: "observed", Sequence: 1,
+		Attempts: []stepmodel.NativeAttemptTiming{{Containers: []stepmodel.NativeContainerTiming{{Name: "main", Started: new(r.CreatedAt)}}}}}
+	requireOK(t, s.SaveNativeTiming(t.Context(), stateport.NativeTimingBatch{RunID: r.ID, Workflow: timing, Steps: map[string]stepmodel.NativeTiming{path: timing}}))
 	assertUnrecordedStats(t, s, r, "armed hold not recorded")
 }

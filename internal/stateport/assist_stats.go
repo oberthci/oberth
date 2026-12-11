@@ -174,12 +174,24 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 	return failedAgain, nil
 }
 
-// Carried predecessor steps retain their original starts. Ownership and the
-// run start alone cannot establish that a successor executed a resumed step.
+// A controller node can start even when its authored container never does.
+// Timing receipts retain container starts separately; carried receipts predate
+// this successor and cannot prove that a resumed step executed.
 func terminalResumeRan(r Run) bool {
 	for _, step := range r.Steps {
-		if step.Started() && step.StartedAt != nil && !step.StartedAt.Before(r.CreatedAt) {
-			return true
+		timing := step.Timing
+		if timing == nil || timing.WorkflowUID == "" || timing.WorkflowUID != r.Origin.NativeUID() {
+			continue
+		}
+		for _, attempt := range timing.Attempts {
+			if attempt.Inconsistent {
+				continue
+			}
+			for _, container := range attempt.Containers {
+				if !container.Inconsistent && container.Started != nil && !container.Started.IsZero() && !container.Started.Before(r.CreatedAt) {
+					return true
+				}
+			}
 		}
 	}
 	return false

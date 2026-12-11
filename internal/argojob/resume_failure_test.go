@@ -59,5 +59,9 @@ func TestTerminalResumeStatsWaitForStepExecution(t *testing.T) {
 	compositionOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: "a", Status: stepmodel.StepPassed, StartedAt: new(r.CreatedAt.Add(-time.Hour))}, {Path: "b", Status: stepmodel.StepQueued}}}))
 	check(0)
 	compositionOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: "a", Status: stepmodel.StepPassed, StartedAt: new(r.CreatedAt.Add(-time.Hour))}, {Path: "b", Status: stepmodel.StepRunning, StartedAt: new(r.CreatedAt.Add(time.Minute))}}}))
+	check(0) // A running node timestamp still is not container evidence.
+	timing := stepmodel.NativeTiming{WorkflowUID: r.Origin.NativeUID(), Process: "observed", Sequence: 1,
+		Attempts: []stepmodel.NativeAttemptTiming{{Containers: []stepmodel.NativeContainerTiming{{Name: "main", Started: new(r.CreatedAt.Add(time.Minute))}}}}}
+	compositionOK(t, s.SaveNativeTiming(t.Context(), stateport.NativeTimingBatch{RunID: r.ID, Workflow: timing, Steps: map[string]stepmodel.NativeTiming{"b": timing}}))
 	check(1)
 }
