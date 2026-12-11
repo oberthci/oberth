@@ -148,14 +148,14 @@ func TestRunningLiveFilterPagesAfterHeldCandidates(t *testing.T) {
 	f := heldFixture(t)
 	seedRunningPageCandidates(t, f)
 	var cursor string
-	for _, id := range []string{fmt.Sprintf("%032x", 2), fmt.Sprintf("%032x", 1), ""} {
+	for index, id := range []string{fmt.Sprintf("%032x", 2), fmt.Sprintf("%032x", 1), ""} {
 		call, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{View: "running", Ref: "refs/heads/topic", RefGlob: "refs/heads/*", Own: true, Status: "running", Limit: 1, Before: cursor})
 		page, err := execute(t.Context(), call, err)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if id == "" {
-			if len(page.Runs) != 0 {
+			if len(page.Runs) != 0 || page.NextCursor != "" {
 				t.Fatal(page)
 			}
 			continue
@@ -163,6 +163,14 @@ func TestRunningLiveFilterPagesAfterHeldCandidates(t *testing.T) {
 		if len(page.Runs) != 1 || page.Runs[0].ID != id {
 			t.Fatal("Running pagination lost its live filter or scope", page, id)
 		}
+		expected := ""
+		if index == 0 {
+			expected = id
+		}
+		if page.NextCursor != expected {
+			t.Fatalf("next_cursor=%q want %q", page.NextCursor, expected)
+		}
+		// Ask for the explicit empty page too, even though the last cursor is empty.
 		cursor = page.Runs[0].ID
 	}
 }
