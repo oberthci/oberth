@@ -6,7 +6,7 @@ Regenerate: python3 hack/plans/parity.py --reference /path/to/old-checkout --rew
 Only extracted REWRITE.md §4 issue-table cells are hashed; unrelated prose/line numbers are not inputs. SHA256 a894a915ff94061a92cc88abdf96f9a76b292cf1e899d3cf96f62a1fa31d64e0.
 Spec input: docs/plans/dispositions.json (override --dispositions); SHA256 175606248a24dd6b027240899667d3ae90cf15df587ac699105079898f65661f; 111 marked Delta locations.
 Sweep input: docs/plans/sweeps.json (override --sweeps, --sweep-dir); SHA256 9491f4c23060f639f680275de382e69e7a25f79de60c40fd611d9bc58b03941e; 32 findings.
-Dependency input: docs/plans/dependencies.json; SHA256 6bcfc4372869907be390579acaa283f1c389170b5fa74e64c07a237db4fb24d1. JSON consumer permissions, recorded reference ownership and intended package acyclicity are checked on every run.
+Dependency input: docs/plans/dependencies.json; SHA256 1598d885b721e7029c11d1fc0eb53000489063cd9a8ef6fa8d9675e97bd2b86f. JSON consumer permissions, recorded reference ownership and intended package acyclicity are checked on every run.
 
 KEEP preserves observable behaviour even when implementation is rebuilt. Implementation Deltas only annotate rows. CHANGE names a specific observable difference and cites its actual Delta. RETIRED cites a spec or sweep absence decision. NEW names its approval state. No generic wave sentence licenses a behaviour change.
 The source registry has 92 tools; additions/retirements are explicit. All tracked source registrations, chart expressions, schema history, metrics/events, installer functions and own-pipeline declarations remain inventoried. VM product-bearing identifiers use neutral aliases; exact safe source locations remain evidence.
