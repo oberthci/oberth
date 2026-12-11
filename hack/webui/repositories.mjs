@@ -96,7 +96,7 @@ export async function repositories(client){
  })()`);
  const keyTree=await client.cdp('Accessibility.getFullAXTree');
  const keyNames=keyTree.nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
- check(keyNames.some(name=>name.startsWith('key ')&&name.includes('repository · SHA256:public'))&&keyNames.some(name=>name.startsWith('refused ')&&name.includes('SSH identity refused. Ask an administrator.')),'repository key disclosure lost from accessible name '+JSON.stringify(keyNames));
+ check(keyNames.some(name=>name.startsWith('key ')&&name.includes('repository')&&!name.includes('SHA256:'))&&keyNames.some(name=>name.startsWith('refused ')&&name.includes('SSH identity refused. Ask an administrator.')),'repository key disclosure lost from accessible name '+JSON.stringify(keyNames));
  await client.evaluate(`document.querySelector('#ui-key-names').remove()`);
  results.push({keyNames:keyNames.filter(name=>name.startsWith('key ')||name.startsWith('refused '))});
  // A bar opens its own run, not the row's run list.

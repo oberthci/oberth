@@ -155,7 +155,7 @@ test('MCP activity has one browser-computed age after a shared 30s tick', () => 
  assert.equal((content.textContent.match(/ago/g) || []).length, 2, 'one age per activity row');
  assert.equal(stamps[0].dateTime, wire.activity[0].time);
 });
-test('repository accessible names follow the visible age and keep keys, reasons and bar exclusion', () => {
+test('repository accessible names follow the visible age and keep key sources, reasons and bar exclusion', () => {
  const ids = new Set();
  for (const [repo, why] of [['origin/team/api', null], ['origin/team/web', 'last run failed'], ['mirror/tools/cli', 'SSH identity refused.']]) {
   const identity = repo.endsWith('cli') ? {display_reason: why, remedy: 'Ask an administrator.'} : {source: 'repository', fingerprint: 'SHA256:public'};
@@ -164,7 +164,8 @@ test('repository accessible names follow the visible age and keep keys, reasons 
    recent_runs: [{created_at: '2026-11-15T14:00:00Z', ref: 'topic-0', status: 'failed', id: 'bar-run'}]}, why, repo.split('/').at(-1));
   const stamp = timestamps(row)[0], before = accessibleName(row);
   assert.ok(before.includes('1d ago'));
-  assert.ok(before.includes(identity.fingerprint || identity.remedy));
+  assert.ok(before.includes(identity.source || identity.remedy));
+  assert.ok(!before.includes('SHA256:'));
   assert.ok(!before.includes('topic-0'));
   if (why) assert.ok(before.includes(why));
   nodes.push(stamp);
