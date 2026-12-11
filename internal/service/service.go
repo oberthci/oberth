@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
@@ -33,11 +34,15 @@ type Config struct {
 	Catalog      CatalogStore
 	Events       EventStore
 	Git          Git
-	Source       Source
-	Exec         Exec
-	Starter      Starter
-	Logs         Logs
-	Now          func() time.Time
+	// AdviceFile and AdviceRef read facts without cloning or fetching. If absent,
+	// advice keeps the scoped read command; actions use Source and Git.
+	AdviceFile func(context.Context, string, string) (gitport.Ref, gitport.File, error)
+	AdviceRef  func(context.Context, string, string) (gitport.Ref, error)
+	Source     Source
+	Exec       Exec
+	Starter    Starter
+	Logs       Logs
+	Now        func() time.Time
 	// ResourceAllocatable reads only the existing native observation cache.
 	ResourceAllocatable func() (cpuMillis, memoryBytes int64)
 }

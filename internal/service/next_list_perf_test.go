@@ -248,3 +248,23 @@ func TestNextSingleCacheWaiterRespectsAdviceBudget(t *testing.T) {
 		}
 	})
 }
+
+func TestNextMissingLocalFactsNeverUseActionSource(t *testing.T) {
+	for _, lookup := range []string{"promotion", "rerun"} {
+		t.Run(lookup, func(t *testing.T) {
+			f := nextForgeFixture(t, lookup)
+			calls := installNextForge(f, lookup, "fast")
+			f.c.AdviceFile = nil
+			f.c.AdviceRef = nil
+			f.restart(t)
+			got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			requireNextAdvice(t, got.RunSummary, "oberth log "+runID)
+			if *calls != 0 {
+				t.Fatalf("unknown local facts fell through to action source: calls=%d", *calls)
+			}
+		})
+	}
+}

@@ -76,7 +76,7 @@ func setup(t *testing.T) *fixture {
 	f.starter = &testStarter{Start: func(context.Context, service.StartRequest) (apicontract.Receipt, error) {
 		return apicontract.Receipt{ID: "new-run", State: "running"}, nil
 	}}
-	f.c = service.Config{Runs: f.store, Authority: f.store, Catalog: f.store, Events: f.store, Git: f.git, Source: f.source, Exec: f.exec, Starter: f.starter, Logs: f.logs, Now: at}
+	f.c = service.Config{Runs: f.store, Authority: f.store, Catalog: f.store, Events: f.store, Git: f.git, Source: f.source, AdviceFile: f.source.DefaultFile, AdviceRef: f.git.ResolveRef, Exec: f.exec, Starter: f.starter, Logs: f.logs, Now: at}
 	f.c.Authority = ports.AuthorityFuncs{CurrentFunc: f.store.Current, KeyPolicyFunc: f.store.KeyPolicy}
 	f.c.Git = ports.GitFuncs{ResolveRefFunc: f.git.ResolveRef, ListRefsFunc: f.git.ListRefs, ReleaseTagFunc: f.git.ReleaseTag}
 	f.c.Exec = ports.ExecFuncs{CancelFunc: f.exec.Cancel, InspectFunc: f.exec.Inspect, LocksFunc: f.exec.Locks}

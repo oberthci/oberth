@@ -52,7 +52,11 @@ func (n *nextRead) policy(ctx context.Context, s *Service, repo string) promotio
 	value := promotionPolicySnapshot{err: read.Err()}
 	if value.err == nil {
 		cached, err := s.nextPolicies.load(read, s, "next-policy:"+repo, func() promotionPolicySnapshot {
-			return s.promotionSnapshot(read, repo)
+			if s.c.AdviceFile == nil {
+				return promotionPolicySnapshot{err: refuse(unavailable)}
+			}
+			head, policy, invalid, err := decodePromotionPolicy(s.c.AdviceFile(read, repo, ".oberth/promotion.yaml"))
+			return promotionPolicySnapshot{head, policy, invalid, err}
 		})
 		value = cached
 		if err != nil {
@@ -112,7 +116,10 @@ func (s *Service) adviceRef(ctx context.Context, repo, ref string) (gitport.Ref,
 	value := nextRefSnapshot{err: read.Err()}
 	if value.err == nil {
 		cached, err := s.nextRefs.load(read, s, "next-ref:"+repo+"\x00"+ref, func() nextRefSnapshot {
-			r, err := s.c.Git.ResolveRef(read, repo, ref)
+			if s.c.AdviceRef == nil {
+				return nextRefSnapshot{err: refuse(unavailable)}
+			}
+			r, err := s.c.AdviceRef(read, repo, ref)
 			return nextRefSnapshot{r, err}
 		})
 		value = cached

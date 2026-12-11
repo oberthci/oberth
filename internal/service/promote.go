@@ -39,7 +39,10 @@ type promotionDecision struct {
 // does not decode reports invalid with the zero policy, the most restrictive
 // one: no field of such a file is ever read, so it can never widen promotion.
 func (s *Service) promotionPolicy(ctx context.Context, repo string) (gitport.Ref, promotionPolicy, bool, error) {
-	head, file, err := s.c.Source.DefaultFile(ctx, repo, ".oberth/promotion.yaml")
+	return decodePromotionPolicy(s.c.Source.DefaultFile(ctx, repo, ".oberth/promotion.yaml"))
+}
+
+func decodePromotionPolicy(head gitport.Ref, file gitport.File, err error) (gitport.Ref, promotionPolicy, bool, error) {
 	var absent *gitport.AbsentError
 	missing := errors.As(err, &absent) && absent.Path == ".oberth/promotion.yaml"
 	if err != nil && !missing {
