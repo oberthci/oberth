@@ -58,8 +58,8 @@ func installTakeoverCommand(t *testing.T, yes, ports bool) {
 	if code := a.run(t.Context(), args); code != 1 || !strings.Contains(diagnostic.String(), "does not own") || strings.Contains(out.String(), "Apply?") {
 		t.Fatal("takeover command was reviewed/applied", code, out.String(), diagnostic.String())
 	}
-	if !strings.Contains(strings.Join(strings.Fields(diagnostic.String()), " "), "choose another --namespace and unused --https-node-port and --ssh-node-port") {
-		t.Fatal("takeover remedy repeats supplied flags instead of changing values", diagnostic.String())
+	if !strings.Contains(strings.Join(strings.Fields(diagnostic.String()), " "), "owning administrator profile with --profile") {
+		t.Fatal("takeover remedy omits the owning administrator profile", diagnostic.String())
 	}
 	if _, err := os.Stat(home); !os.IsNotExist(err) {
 		t.Fatal("takeover refusal created HOME/profile/key", err)
