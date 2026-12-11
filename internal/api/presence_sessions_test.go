@@ -48,63 +48,75 @@ func TestIssueLeasePersistenceDoesNotHoldObservationLock(t *testing.T) {
 	}
 }
 
+type sessionBoundaryFixture struct {
+	p      agentPresence
+	caller apicontract.Caller
+	req    rpcRequest
+	now    time.Time
+	writes int
+	fail   bool
+}
+
 func TestIssueSessionPersistsGenerationBoundaries(t *testing.T) {
-	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	p := agentPresence{started: now, now: func() time.Time { return now }}
-	writes := 0
-	fail := false
-	p.storage = observationLockStore{check: func() error {
-		writes++
-		if fail {
+	f := sessionBoundaryFixture{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	f.p = agentPresence{started: f.now, now: func() time.Time { return f.now }}
+	f.p.storage = observationLockStore{check: func() error {
+		f.writes++
+		if f.fail {
 			return errors.New("storage unavailable")
 		}
 		return nil
 	}}
-	c := presenceCaller("holder", "origin")
-	req := rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"ordinary-bridge-0001"}}`)}
-	ref := p.testSession(t, req, c, now)
-	if writes != 1 {
-		t.Fatalf("generation start writes = %d, want 1", writes)
+	f.caller = presenceCaller("holder", "origin")
+	f.req = rpcRequest{Method: "tools/call", ID: json.RawMessage(`1`), Params: json.RawMessage(`{"_meta":{"io.oberth/leaseSession":"ordinary-bridge-0001"}}`)}
+	ref := f.p.testSession(t, f.req, f.caller, f.now)
+	if f.writes != 1 {
+		t.Fatalf("generation start writes = %d, want 1", f.writes)
 	}
-	fail = true
-	now = now.Add(30 * time.Minute)
-	next, err := p.session(t.Context(), req, c, now)
-	if err != nil || next != ref || writes != 1 {
-		t.Fatalf("live call persisted session: ref=%q same=%v writes=%d err=%v", next, next == ref, writes, err)
+	f.fail = true
+	f.now = f.now.Add(30 * time.Minute)
+	next, err := f.p.session(t.Context(), f.req, f.caller, f.now)
+	if err != nil || next != ref || f.writes != 1 {
+		t.Fatalf("live call persisted session: ref=%q same=%v writes=%d err=%v", next, next == ref, f.writes, err)
 	}
-	now = now.Add(30 * time.Minute)
-	if p.Ended(ref) != nil {
+	f.now = f.now.Add(30 * time.Minute)
+	if f.p.Ended(ref) != nil {
 		t.Fatal("memory activity did not refresh idle deadline")
 	}
-	req.Method, req.ID = apicontract.SessionEndMethod, nil
-	if _, err := p.session(t.Context(), req, c, now); err == nil || p.Ended(ref) != nil {
+	f.req.Method, f.req.ID = apicontract.SessionEndMethod, nil
+	if _, err := f.p.session(t.Context(), f.req, f.caller, f.now); err == nil || f.p.Ended(ref) != nil {
 		t.Fatal("failed durable close ended generation", err)
 	}
-	fail = false
-	if p.testSession(t, req, c, now) != ref || writes != 3 {
-		t.Fatal("close did not persist same generation", writes)
+	f.fail = false
+	f.checkGenerationEnds(t, ref)
+}
+
+func (f *sessionBoundaryFixture) checkGenerationEnds(t *testing.T, ref string) {
+	t.Helper()
+	if f.p.testSession(t, f.req, f.caller, f.now) != ref || f.writes != 3 {
+		t.Fatal("close did not persist same generation", f.writes)
 	}
-	if end := p.Ended(ref); end == nil || !end.Equal(now) {
+	if end := f.p.Ended(ref); end == nil || !end.Equal(f.now) {
 		t.Fatal("close lost exact end", end)
 	}
-	now = now.Add(time.Minute)
-	p.testSession(t, req, c, now)
-	if writes != 4 || !p.Ended(ref).Equal(now.Add(-time.Minute)) {
-		t.Fatal("duplicate close changed generation end", writes)
+	f.now = f.now.Add(time.Minute)
+	f.p.testSession(t, f.req, f.caller, f.now)
+	if f.writes != 4 || !f.p.Ended(ref).Equal(f.now.Add(-time.Minute)) {
+		t.Fatal("duplicate close changed generation end", f.writes)
 	}
-	req.Method, req.ID = "tools/call", json.RawMessage(`1`)
-	fresh := p.testSession(t, req, c, now)
-	if fresh == ref || writes != 5 || p.Ended(fresh) != nil || p.Ended(ref) == nil {
-		t.Fatal("new generation boundaries changed", writes)
+	f.req.Method, f.req.ID = "tools/call", json.RawMessage(`1`)
+	fresh := f.p.testSession(t, f.req, f.caller, f.now)
+	if fresh == ref || f.writes != 5 || f.p.Ended(fresh) != nil {
+		t.Fatal("new generation boundaries changed", f.writes)
 	}
-	now = now.Add(time.Hour)
-	if p.Ended(fresh) == nil {
+	f.now = f.now.Add(time.Hour)
+	if f.p.Ended(fresh) == nil {
 		t.Fatal("idle generation did not end")
 	}
-	req.Method, req.ID = apicontract.SessionEndMethod, nil
-	p.testSession(t, req, c, now)
-	if writes != 6 {
-		t.Fatal("EOF did not persist an observed idle end", writes)
+	f.req.Method, f.req.ID = apicontract.SessionEndMethod, nil
+	f.p.testSession(t, f.req, f.caller, f.now)
+	if f.writes != 6 {
+		t.Fatal("EOF did not persist an observed idle end", f.writes)
 	}
 }
 

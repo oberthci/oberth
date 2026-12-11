@@ -57,11 +57,17 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 	p.expireSessions(now)
 	v, ok := p.sessions[key]
 	closing := req.Method == apicontract.SessionEndMethod && len(req.ID) == 0
-	if closing && !ok {
-		return sessionWrite{}, nil
+	if closing {
+		if !ok {
+			return sessionWrite{}, nil
+		}
+		if v.Ended == nil {
+			v.Ended, v.Last = &now, now
+		}
+		return sessionWrite{key: key, value: v, persist: true}, nil
 	}
-	write := sessionWrite{key: key, persist: closing}
-	if !ok || v.Ended != nil && !closing {
+	write := sessionWrite{key: key}
+	if !ok || v.Ended != nil {
 		var err error
 		write.forgotten, err = p.sessionRemovals(c.CredentialID, now)
 		if err != nil {
@@ -69,17 +75,12 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 		}
 		v = leaseConnection{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}
 		write.persist = true
-	} else if !closing {
+	} else {
 		// Traffic refreshes only memory; durable writes mark generation boundaries.
 		v.Last = now
 		p.sessions[key] = v
 	}
-	if !closing {
-		v.Actor, v.Last = c.Actor.Clone(), now
-	}
-	if closing && v.Ended == nil {
-		v.Ended, v.Last = &now, now
-	}
+	v.Actor, v.Last = c.Actor.Clone(), now
 	write.value = v
 	return write, nil
 }

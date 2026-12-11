@@ -12,26 +12,8 @@ import (
 func TestIssueAgentsCountOnlyLiveClaims(t *testing.T) {
 	p := people(t)
 	m := newLeaseMCP(t, p)
-	check := func(want int) {
-		t.Helper()
-		for _, q := range []apicontract.IssueListArgs{{}, {Limit: 1, Working: true}, {Workspace: true}} {
-			var page apicontract.IssuePage
-			if err := json.Unmarshal(m.call("issue_list", q), &page); err != nil {
-				t.Fatal(err)
-			}
-			if page.Agents == nil || page.Agents.Count != want || (want > 0 && page.Agents.ByVendor["other"] != want) {
-				t.Errorf("agents for %+v = %+v, want %d live claimants", q, page.Agents, want)
-			}
-		}
-		var hidden apicontract.IssuePage
-		if err := json.Unmarshal(m.call("issue_list", map[string]any{"upstreams": []string{}}), &hidden); err != nil {
-			t.Fatal(err)
-		}
-		if hidden.Agents == nil || hidden.Agents.Count != 0 || len(hidden.Agents.ByVendor) != 0 {
-			t.Fatal("empty upstream selection exposed agents", hidden.Agents)
-		}
-	}
-	check(0)
+
+	checkIssueClaimCount(t, m, 0)
 	first := createTask(t, p, "origin", "CLI claim")
 	cli := workerCaller()
 	cli.CredentialID = "lease-credential"
@@ -39,18 +21,38 @@ func TestIssueAgentsCountOnlyLiveClaims(t *testing.T) {
 	if _, err := execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
-	check(1) // The same worker's unclaimed bridge must not add another agent.
+	checkIssueClaimCount(t, m, 1) // The same worker's unclaimed bridge must not add another agent.
 	second := createTask(t, p, "origin", "bridge claim")
 	third := createTask(t, p, "origin", "same bridge claimant")
 	m.claim(second.ID)
 	m.claim(third.ID)
-	check(2) // Several claims by one session count once.
+	checkIssueClaimCount(t, m, 2) // Several claims by one session count once.
 	for _, id := range []int64{second.ID, third.ID} {
 		m.call("issue_lock", apicontract.IssueLockArgs{ID: id, Agent: "lane", Host: "node", Release: true})
 	}
-	check(1)
+	checkIssueClaimCount(t, m, 1)
 	p.f.offset.Add(int64(model.IssueLeaseDuration + time.Minute))
-	check(0) // The list call starts a new bridge generation, but claims stay expired.
+	checkIssueClaimCount(t, m, 0) // The list call starts a new bridge generation, but claims stay expired.
+}
+
+func checkIssueClaimCount(t *testing.T, m *leaseMCP, want int) {
+	t.Helper()
+	for _, q := range []apicontract.IssueListArgs{{}, {Limit: 1, Working: true}, {Workspace: true}} {
+		var page apicontract.IssuePage
+		if err := json.Unmarshal(m.call("issue_list", q), &page); err != nil {
+			t.Fatal(err)
+		}
+		if page.Agents == nil || page.Agents.Count != want || (want > 0 && page.Agents.ByVendor["other"] != want) {
+			t.Errorf("agents for %+v = %+v, want %d live claimants", q, page.Agents, want)
+		}
+	}
+	var hidden apicontract.IssuePage
+	if err := json.Unmarshal(m.call("issue_list", map[string]any{"upstreams": []string{}}), &hidden); err != nil {
+		t.Fatal(err)
+	}
+	if hidden.Agents == nil || hidden.Agents.Count != 0 || len(hidden.Agents.ByVendor) != 0 {
+		t.Fatal("empty upstream selection exposed agents", hidden.Agents)
+	}
 }
 
 func TestBridgeEOFReleaseDurableWithoutPresence(t *testing.T) {
