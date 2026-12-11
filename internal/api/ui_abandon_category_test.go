@@ -32,7 +32,7 @@ let calls=[], prompts=[], confirms=[], refreshed=0, navigated=[], errors=[], ans
 const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(),append(...nodes){this.children.push(...nodes)}});
 const button=(label,click)=>({label,click,disabled:false});
 const time=()=>'',refName=s=>s.replace('refs/heads/',''),empty=()=>null;
-const prompt=question=>{prompts.push(question);return answer},confirm=question=>{confirms.push(question);return approved};
+const prompt=question=>{prompts.push(question);return Array.isArray(answer)?answer.shift():answer},confirm=question=>{confirms.push(question);return approved};
 const call=async(name,args,signal)=>{calls.push({name,args,signal});return {id:'receipt'}};
 const notice={replaceChildren(){}},refresh=async()=>{refreshed++},navigate=path=>navigated.push(path),showError=error=>errors.push(String(error));
 function reset(){calls=[];prompts=[];confirms=[];refreshed=0;navigated=[];errors=[];answer=null;approved=true;return {controller:{signal:{aborted:false}}}}
@@ -48,15 +48,15 @@ function assert(value,message){if(!value)throw Error(message)}
 func TestUIHoldReleaseCategoryFlow(t *testing.T) {
 	runUIActionContract(t, `
 for(const category of [null,'','outside-container','logs','refused','deadline','guidance','infra','other']){
- const view=reset();answer=category;
+ const view=reset();answer=category==='other'?[category,'source change']:category;
  const region=runActions(view,run,[],[{step:'build',remaining_ms:1000}]);
  const release=region.children.find(node=>node.label==='Release');
  await release.click();
- assert(prompts.length===1&&confirms.length===0,'release must ask for a category in its existing confirmation step');
+ assert(prompts.length===(category==='other'?2:1)&&confirms.length===0,'release must ask for a category in its existing confirmation step');
  assert(['outside-container','logs','refused','deadline','guidance','infra','other'].every(value=>prompts[0].includes(value)),'category choices missing');
  if(!category){assert(calls.length===0&&!view.actionPending&&view.actionButtons.every(node=>!node.disabled),'cancelled category dispatched or locked actions');continue}
  assert(calls.length===1&&calls[0].name==='run_hold_abandon','release must make one request');
- assert(JSON.stringify(calls[0].args)===JSON.stringify({id:run.id,reason:'web UI',step:'build',category}),'release category or identity lost');
+ assert(JSON.stringify(calls[0].args)===JSON.stringify({id:run.id,reason:category==='other'?'source change':'web UI',step:'build',category}),'release category or identity lost');
  assert(calls[0].signal===view.controller.signal&&refreshed===1&&view.actionAccepted,'accepted release lost observation');
  assert(errors.length===0,'release raised an error');
 }`)

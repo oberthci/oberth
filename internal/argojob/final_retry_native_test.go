@@ -72,7 +72,7 @@ func TestFinalRetryRefusalStats(t *testing.T) {
 	f.Run.Steps = []stepmodel.RunStep{{Path: entry.Path, Status: stepmodel.StepFailed}}
 	counts := assistStatsCounts(t, f)
 	want := []model.AssistReasonCount{{Reason: "not armed: retries on failure", Count: 1}}
-	if counts.HoldsNotOffered != 1 || !reflect.DeepEqual(counts.NotOfferedReasons, want) || !reflect.DeepEqual(counts.Refusals, want) || counts.HoldsOffered != 0 {
+	if counts.HoldsNotOffered != 1 || !reflect.DeepEqual(counts.NotOfferedReasons, want) || len(counts.Refusals) != 0 || counts.HoldsOffered != 0 {
 		t.Fatal("production refusal bucket changed", counts)
 	}
 }
@@ -83,7 +83,7 @@ func TestFinalRetryHistoricalStatsBucket(t *testing.T) {
 	f.Run.Steps = []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepFailed}}
 	counts := assistStatsCounts(t, f)
 	want := []model.AssistReasonCount{{Reason: "not armed: has unsupported retry policy", Count: 1}}
-	if counts.HoldsNotOffered != 1 || !reflect.DeepEqual(counts.NotOfferedReasons, want) || !reflect.DeepEqual(counts.Refusals, want) {
+	if counts.HoldsNotOffered != 1 || !reflect.DeepEqual(counts.NotOfferedReasons, want) || len(counts.Refusals) != 0 {
 		t.Fatal("historical production reason bucket changed", counts)
 	}
 }

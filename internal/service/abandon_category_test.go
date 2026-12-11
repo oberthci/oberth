@@ -66,7 +66,11 @@ func TestAbandonCategoriesAuditedAndCounted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := []model.AssistReasonCount{{Reason: category, Count: 1}}
+			bucket := category
+			if category == "other" {
+				bucket += ": " + reason
+			}
+			want := []model.AssistReasonCount{{Reason: bucket, Count: 1}}
 			if !reflect.DeepEqual(got.Totals.AbandonReasons, want) || !reflect.DeepEqual(got.Repositories[0].AbandonReasons, want) {
 				t.Fatal("abandon stats missing", got)
 			}

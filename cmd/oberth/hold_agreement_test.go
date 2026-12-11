@@ -169,7 +169,7 @@ func TestPublicPendingHoldReleaseReadActionAgreement(t *testing.T) {
 		_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"closed","generation":1,"operation_id":"abandon"}`)
 		return err
 	}
-	release := []string{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other"}
+	release := []string{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other", "--reason", "source change"}
 	if _, diagnostic, code := runAgreementCLI(t, f, release); code != 1 || len(releases) != 1 {
 		t.Fatal("helper failure not exercised", code, releases, diagnostic)
 	}
@@ -317,7 +317,7 @@ func checkPublicClosedHoldStage(t *testing.T, f *heldStatusFixture, h model.Live
 	for i, words := range [][]string{
 		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},
 		{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"},
-		{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other"},
+		{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other", "--reason", "source change"},
 	} {
 		reason, remedy := closedStageRefusal(stage, i == 1)
 		out, diagnostic, code := runAgreementCLI(t, f, words)
@@ -329,7 +329,7 @@ func checkPublicClosedHoldStage(t *testing.T, f *heldStatusFixture, h model.Live
 	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: h.Step, Argv: []string{"true"}}, reason, remedy})
 	resumeReason, resumeRemedy := closedStageRefusal(stage, true)
 	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_resume", apicontract.RunResumeArgs{ID: f.run.ID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: 1}, resumeReason, resumeRemedy})
-	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: h.Step, Category: "other"}, reason, remedy})
+	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: h.Step, Category: "other", Reason: "source change"}, reason, remedy})
 }
 
 func checkPublicTerminalHoldView(t *testing.T, f *heldStatusFixture) {
@@ -402,7 +402,7 @@ func checkPublicReleasedHoldActions(t *testing.T, f *heldStatusFixture, h model.
 	for _, words := range [][]string{
 		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},
 		{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"},
-		{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other"},
+		{"run", "hold", "release", "--id", f.run.ID, "--step", h.Step, "--category", "other", "--reason", "source change"},
 	} {
 		_, diagnostic, code := runAgreementCLI(t, f, words)
 		if code != 1 || !strings.Contains(diagnostic, model.HoldReleasedReason) || !strings.Contains(diagnostic, row.Remedy) {
@@ -412,7 +412,7 @@ func checkPublicReleasedHoldActions(t *testing.T, f *heldStatusFixture, h model.
 	for _, q := range []holdRefusalCase{
 		{"run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: h.Step, Argv: []string{"true"}}, row.Reason, row.Remedy},
 		{"run_resume", apicontract.RunResumeArgs{ID: f.run.ID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: 1}, row.Reason, row.Remedy},
-		{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: h.Step, Category: "other"}, row.Reason, row.Remedy},
+		{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: h.Step, Category: "other", Reason: "source change"}, row.Reason, row.Remedy},
 	} {
 		checkHoldRefusalMCP(t, server, q)
 	}

@@ -21,7 +21,7 @@ export async function holdRelease() {
     window.holdRefreshes=[];window.holdReads=0;window.holdPrompts=[];
     const original=fetch;
     window.fetch=(path,options)=>{if(new URL(path,location.href).pathname==='/api/runs/'+ 'e'.repeat(32))holdReads++;return original(path,options);};
-    window.prompt=question=>{holdPrompts.push(question);return 'other';};
+    window.prompt=question=>{holdPrompts.push(question);return question.startsWith('Category:')?'other':'source change';};
     window.holdObserver=new MutationObserver(()=>holdRefreshes.push(holdSnapshot()));
     holdObserver.observe(main,{subtree:true,childList:true,characterData:true});
     return holdSnapshot();
@@ -51,15 +51,15 @@ export async function holdRelease() {
     check(after.holds.length===1&&after.holds[0].startsWith('Step [1].still-held:')&&!after.holds[0].includes('unknown'),'released hold remained listed '+JSON.stringify(after));
    } else check(!after.reason.includes('held')&&after.step===(phase==='step'?'failed':'running')&&after.log==='release-cli · '+(phase==='step'?'failed':'running')&&after.exclusion==='held · [0].release-cli','header and step did not drop held together '+JSON.stringify(after));
    if(phase!=='sibling')check(after.refreshes.every(value=>value.step==='held'?value.reason.endsWith('held for debugging'):!value.reason.includes('held')),'refresh exposed conflicting hold states '+JSON.stringify(after));
-   check(external?after.prompts.length===0:after.prompts.length===1&&after.prompts[0].startsWith('Category:'),'release category prompt not stubbed '+JSON.stringify(after.prompts));
+   check(external?after.prompts.length===0:after.prompts.length===2&&after.prompts[0].startsWith('Category:')&&after.prompts[1].startsWith('Reason'),'release category prompt not stubbed '+JSON.stringify(after.prompts));
    const requests=client.requests.slice(mark).filter(request=>request.path==='/mcp').map(request=>JSON.parse(request.body).params).filter(params=>params.name==='run_hold_abandon');
-   check(requests.length===1&&requests[0].arguments.category==='other'&&requests[0].arguments.step==='[0].release-cli','release did not send category and exact step');
+   check(requests.length===1&&requests[0].arguments.category==='other'&&requests[0].arguments.step==='[0].release-cli'&&requests[0].arguments.reason===(external?'external release':'source change'),'release did not send category and exact step');
    for(const snapshot of [before,after])check(!snapshot.overflow&&snapshot.rows.every(row=>row.height===37&&row.cells.every(height=>height<=22)),'release wrapped a step row '+JSON.stringify({width,snapshot}));
    await tallerDraw(client,{phase,width,page:'hold-release'});
    const second=await client.evaluate(`(async()=>{
     const refusals=[];
     for(const name of ['run_hold_exec','run_resume','run_hold_abandon']){
-     const args={id:'e'.repeat(32),step:'[0].release-cli',...(name==='run_hold_exec'?{argv:['true']}:name==='run_resume'?{pod_uid:'pod-uid',hold_generation:1}:{category:'other'})};
+     const args={id:'e'.repeat(32),step:'[0].release-cli',...(name==='run_hold_exec'?{argv:['true']}:name==='run_resume'?{pod_uid:'pod-uid',hold_generation:1}:{category:'other',reason:'source change'})};
      try{await call(name,args);refusals.push({accepted:true});}
      catch(error){refusals.push({reason:error.reason,remedy:error.remedy});}
     }

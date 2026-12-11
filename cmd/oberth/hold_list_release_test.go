@@ -81,7 +81,7 @@ func TestPublicTwoHoldsOneReleased(t *testing.T) {
 	}
 	inspectReleasedSibling(t, f, released)
 	cursor := releasedSiblingEventCursor(t, server, f.run.ID)
-	release := []string{"run", "hold", "release", "--id", f.run.ID, "--step", released.Step, "--category", "other"}
+	release := []string{"run", "hold", "release", "--id", f.run.ID, "--step", released.Step, "--category", "other", "--reason", "source change"}
 	if _, diagnostic, code := runAgreementCLI(t, f, release); code != 0 {
 		t.Fatal(code, diagnostic)
 	}
