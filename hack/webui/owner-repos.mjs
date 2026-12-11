@@ -45,8 +45,8 @@ export async function ownerRepos(client) {
   }
   results.push({width,palette,one,two,removed,reset,refresh,parity});
  }
- // Legacy bare-name URLs use the server's canonical selector for all UI state.
- for(const selector of ['repo=api','repo=origin%2Fteam%2Fapi']) {
+ // Bare names in the canonical repos parameter resolve through the server.
+ for(const selector of ['repos=api','repos=origin%2Fteam%2Fapi']) {
   await client.loaded('/runs?view=all&'+selector,'.runs a.row');
   const resolved=await client.evaluate(`({pressed:[...main.querySelectorAll('.repo-toggle[aria-pressed="true"]')].map(n=>n.dataset.repo),count:Number(main.querySelector('.ltab.all b').textContent),repos:screen.jumpData.runs.map(r=>r.repo),chip:main.querySelector('.repo-chip')?.getAttribute('aria-label')})`);
   check(resolved.pressed.join()==='origin/team/api'&&resolved.count===2&&resolved.repos.every(r=>r==='origin/team/api')&&resolved.chip==='Remove origin/team/api','bare/canonical selector changes counts or picker '+JSON.stringify(resolved));

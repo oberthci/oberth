@@ -87,11 +87,14 @@ test('working reads one working stream without status or stale probes',async()=>
  await box.readIssueView({},'working');await box.readIssueView({before:4},'working');
  assert.equal(calls.length,2);assert.ok(calls.every(q=>q.view==='working'&&!q.work_status&&!q.stale&&!q.workspace));
 });
-test('work status links select the corresponding disjoint view',()=>{
- for(const [status,view] of [['active','working'],['landed','merged'],['review','review'],['waiting','blocked']])assert.equal(box.issueFilterView({work_status:status}),view);
- assert.equal(box.issueFilterView({work_status:'todo'}),undefined);
- assert.equal(box.issueFilterView({work_status:'released'}),'merged');
- assert.equal(box.issueFilterView({state:'closed',stale:'true'}),'closed');
+test('issue choices ignore deleted status URL keys',async()=>{
+ const source=await readFile(new URL('../../internal/api/ui/issues.js',import.meta.url),'utf8');
+ const choices={URLSearchParams};vm.createContext(choices);
+ vm.runInContext(source.slice(0,source.indexOf('const number'))+';globalThis.choice = issueChoice;',choices);
+ const choice=choices.choice(new URLSearchParams('state=closed&work_status=waiting&stale=true&view=review'));
+ assert.equal(choice.view,'review');
+ for(const key of ['state','work_status','stale'])assert.ok(!Object.hasOwn(choice,key),'deleted key '+key+' is still read');
+ assert.equal(typeof box.issueFilterView,'undefined','filter translation shim still exists');
 });
 test('workspace adapter lets count-only reads avoid the workspace payload',async()=>{
  const calls=[],adapter={upstreamIssues:async choice=>{calls.push(choice);return {issues:[],counts:{open:3}};}};vm.createContext(adapter);
@@ -104,15 +107,15 @@ test('working rows start without waiting for workspace metadata',async()=>{
  let finish;const calls=[];
  box.readIssuePage=q=>{calls.push(q);return new Promise(resolve=>{finish=()=>resolve({issues:[],total:4,offset:0,counts:{}});});};
  const pending=box.readIssueView({},'working');
- assert.equal(calls.length,1);assert.equal(calls[0].view,'working');assert.equal(calls[0].work_status,null);
+ assert.equal(calls.length,1);assert.equal(calls[0].view,'working');assert.equal(Object.hasOwn(calls[0],"work_status"),false);
  finish();assert.equal((await pending).total,4);
 });
 
 test('milestone navigation clears status and cursors while retaining visible scope',()=>{
- const choice={view:'working',before:9,after:10,state:'closed',work_status:'active',stale:'true',kind:'manual',milestone:8,unassigned:'true',query:'term',returnView:'working',repo:'origin/team/api',label:'ready'};
+ const choice={view:'working',before:9,after:10,kind:'manual',milestone:8,unassigned:'true',query:'term',returnView:'working',repo:'origin/team/api',label:'ready'};
  const q=new URL(box.milestoneURL(choice,7),'http://test').searchParams;
  assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'7');assert.equal(q.get('returnView'),'all');
- for(const key of ['before','after','state','work_status','stale','kind','unassigned'])assert.equal(q.has(key),false,key);
+ for(const key of ['before','after','kind','unassigned'])assert.equal(q.has(key),false,key);
  for(const key of ['repo','label','query'])assert.equal(q.get(key),choice[key]);
  const clear=new URL(box.milestoneURL(choice,''),'http://test').searchParams;
  assert.equal(clear.get('view'),'working');assert.equal(clear.has('milestone'),false);assert.equal(clear.has('unassigned'),false);

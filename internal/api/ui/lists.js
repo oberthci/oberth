@@ -72,7 +72,7 @@ function repoRow(repo, why = "", label = repo.repo) {
   h("span", {id: cellID(1), class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
   h("span", {id: cellID(2), class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? latestState : repoMissingRun(repo)),
   repo.latest_run ? time(repo.latest_run.created_at, {id: cellID(3), class: "repo-when"}) : h("time", {id: cellID(3), class: "repo-when", title: repoMissingRun(repo)}, "—")];
- return h("a", {class: "row", href: "/runs?" + params({repo: repo.repo}), "data-key": repo.repo, "aria-labelledby": [0, 1, ...(repo.latest_run ? ["status"] : [2]), 3, 4].map(cellID).join(" ")},
+ return h("a", {class: "row", href: "/runs?" + params({repos: repo.repo}), "data-key": repo.repo, "aria-labelledby": [0, 1, ...(repo.latest_run ? ["status"] : [2]), 3, 4].map(cellID).join(" ")},
   cells.slice(0, 4), recentRuns(repo.recent_runs || []), h("span", {id: cellID(4), "aria-label": why === identity?.display_reason ? key : null, class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
 }
 // A repository's last runs as bars, oldest left: green passed, red failed, yellow

@@ -1,6 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChoice = query => Object.fromEntries(["view", "returnView", "state", "work_status", "stale", "query", "before", "after", "milestone", "milestones", "unassigned", "kind", "label", "repo"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["view", "returnView", "query", "before", "after", "milestone", "milestones", "unassigned", "kind", "label", "repo"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US", {useGrouping: false});
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
@@ -87,20 +87,18 @@ function issuesScreen(view, id) {
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const query = new URLSearchParams(location.search), choice = issueChoice(query);
-  const filteredView = issueFilterView(choice);
   if (choice.milestones) {
    const metadata = await readIssuePage({...choice, milestones: null, milestone: null, unassigned: null, limit: 1}, signal, true);
    const canonical = new URL(milestoneSelection(choice, selectedMilestones(choice), metadata.milestones), location.href);
    Object.assign(choice, issueChoice(canonical.searchParams), {before: choice.before, after: choice.after});
    for (const key of ["milestones", "milestone", "unassigned"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
   }
-  const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : filteredView, initialState = issueViewState(requested || "all", choice);
-  const initialRead = readIssuePage({...choice, view: "all", state: initialState, work_status: null, stale: null, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal, true);
+  const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : null, initialState = issueViewState(requested || "all", choice);
+  const initialRead = readIssuePage({...choice, view: "all", state: initialState, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal, true);
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, signal) : null;
   const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
   if (signal.aborted) return;
   choice.view = requested || milestoneDefaultView(initial.milestones?.find(item => String(item.id) === choice.milestone));
-  for (const key of ["state", "work_status", "stale"]) { choice[key] = null; query.delete(key); }
   query.set("view", choice.view);
   if (!choice.query) { choice.returnView = null; query.delete("returnView"); }
   history.replaceState(null, "", "/issues?" + query);
@@ -157,7 +155,7 @@ function issueScreen(view, id) {
     pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
      pageFact("Milestone", milestoneValue),
-     pageFact("Repository", h("a", {href: "/runs?" + params({repo: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
+     pageFact("Repository", h("a", {href: "/runs?" + params({repos: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
      tab === "runs" ? pageFact("Agent", holder(issue, now)) : null,
      pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at)), issueActivity(issue)])));
   painted = true;

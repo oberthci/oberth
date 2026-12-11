@@ -50,7 +50,10 @@ function chooseUpstreams(selection) {
  const url = new URL(location.href);
  url.searchParams.set("upstreams", selection === null ? "*" : selection.join(","));
  url.searchParams.delete("before"); url.searchParams.delete("after");
- if (url.searchParams.get("repo") && !visibleRepo(url.searchParams.get("repo"))) url.searchParams.delete("repo");
+ if (url.pathname === "/runs") {
+  const repos = selectedRunRepos(url.searchParams).filter(visibleRepo);
+  if (repos.length) url.searchParams.set("repos", repos.join(",")); else url.searchParams.delete("repos");
+ } else if (url.searchParams.get("repo") && !visibleRepo(url.searchParams.get("repo"))) url.searchParams.delete("repo");
  history.pushState(null, "", url.pathname + url.search); route();
 }
 function closeUpstreams() { upstreamOptions.hidden = true; upstreamToggle.setAttribute("aria-expanded", "false"); }
@@ -71,7 +74,7 @@ function initUpstreams() {
 async function upstreamRuns(query, signal) {
  if (upstreamSelection !== null) {
   const selected = upstreamSelection.filter(name => upstreamNames?.includes(name));
-  if (!selected.length || (query.repo && !visibleRepo(query.repo))) return {runs: []};
+  if (!selected.length) return {runs: []};
   if (selected.length <= 32) query = {...query, upstreams: selected.join(",")};
  }
  const selectedRepos = query.repos || [];

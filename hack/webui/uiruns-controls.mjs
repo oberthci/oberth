@@ -1,6 +1,6 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('run-header',[
- {name:'run-header-links',file:'run.js',from:'href: "/runs?" + params({repo: run.repo, ref: run.ref})',to:'href: "/runs"',failure:'run header links lost scope'},
+ {name:'run-header-links',file:'run.js',from:'href: "/runs?" + params({repos: run.repo, ref: run.ref})',to:'href: "/runs"',failure:'run header links lost scope'},
  {name:'run-facts-commit',file:'run-views.js',from:'run.commit_sha?.slice(0, 12)',to:'run.commit_sha',failure:'run facts lost their one home'},
 ]);
 await runControls('run-views',[

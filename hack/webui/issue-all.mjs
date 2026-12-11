@@ -30,7 +30,9 @@ export async function issueAll(client) {
   pin(state.view==='all'&&state.ids.length===26&&state.closed===0,'default landing must show all open issues',state);
   pin(state.tabs[0].key==='all'&&state.tabs[0].title==='Open'&&state.tabs[1].key==='working'&&state.tabs[0].x<state.tabs[1].x&&Math.abs(state.tabs[0].x-state.tabStart)<1,'All must be the first leftmost tab',state);
   pin(state.sidebar.find(r=>r.name==='G1').count==='24','global All sidebar must count the open milestone',state);
-  await load('/issues?view=working&before=999&work_status=active');
+  state=await load('/issues?work_status=waiting&state=closed&stale=true');
+  pin(state.view==='all'&&state.ids.length===26&&state.closed===0,'deleted issue URL filters must be ignored',state);
+  await load('/issues?view=working&before=999');
   state=await click(`[...document.querySelectorAll('.ms-row')].find(n=>n.querySelector('.ms-name').textContent==='G1').click()`);scoped(state);results.push(state);
   pin(state.sidebar.find(r=>r.name==='G1').count==='24','sidebar All count must include only open issues',state);
   const share=state.url;state=await load(share);scoped(state);

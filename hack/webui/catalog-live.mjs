@@ -44,7 +44,7 @@ export async function catalogLive(client) {
  const results=[];
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-  for(const selection of ['', '&repo=api']) {
+  for(const selection of ['', '&repos=api']) {
    await client.loaded('/runs?view=all'+selection,'.runs a.row');await settled();
    const before=await snapshot(),repo='origin/team/new-repo';
    check(before.picker.includes('origin/team/zero-runs'),'picker lost repository with zero runs');

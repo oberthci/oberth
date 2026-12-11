@@ -129,8 +129,8 @@ export async function oneLineRows(client) {
   await client.evaluate(`theme('auto')`);
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
- await client.loaded('/issues?work_status=landed','.issues .empty');
- check(await client.evaluate(`!document.querySelector('#notice').textContent&&!document.querySelector('.issues a.row')`),'absent delivery fields broke the empty landed filter');
+ await client.loaded('/issues?view=merged','.issues .empty');
+ check(await client.evaluate(`!document.querySelector('#notice').textContent&&!document.querySelector('.issues a.row')`),'absent delivery fields broke the empty Merged view');
  await client.loaded('/issues/70','.issue h1');
  check(await client.evaluate(`!document.querySelector('.issue-events')&&document.querySelector('.issue-history').textContent.includes('No activity recorded yet')`),'absent activity did not show its empty state');
  return {columns,rows:results};

@@ -17,12 +17,12 @@ test('Enter opens the issue and one ArrowDown reaches the numeric branch on Runs
  for(const pathname of ['/runs','/runs/abcdef123456'])for(const branch of [false,true]){
   const region=element('div');let destination;
   box.h=element;box.document={querySelector:selector=>selector==='#header-jump input'?null:region,fonts:{ready:Promise.resolve()}};
-  box.ResizeObserver=class {observe(){} disconnect(){}};view.controller=new AbortController();box.navigate=href=>{destination=href;};box.location={pathname,search:'?repo=origin%2Fteam%2Fapi'};
+  box.ResizeObserver=class {observe(){} disconnect(){}};view.controller=new AbortController();box.navigate=href=>{destination=href;};box.location={pathname,search:'?repos=origin%2Fteam%2Fapi'};
   box.mountHeaderJump(view,'runs');
   const input=region.children[0];input.value='2232';input.attrs.oninput();
   assert.equal(input.attrs['aria-activedescendant'],'jump-option-0');
   if(branch)input.attrs.onkeydown({key:'ArrowDown',preventDefault(){}});
   input.attrs.onkeydown({key:'Enter',preventDefault(){}});
-  assert.equal(destination,branch?'/runs?repo=origin%2Fteam%2Fapi&ref=refs%2Fheads%2F2232&view=all':'/issues/2232'+box.location.search);
+  assert.equal(destination,branch?'/runs?repos=origin%2Fteam%2Fapi&ref=refs%2Fheads%2F2232&view=all':'/issues/2232'+box.location.search);
  }
 });

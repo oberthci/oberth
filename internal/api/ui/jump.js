@@ -7,22 +7,22 @@ function jumpSuggestions(text, view, pageName) {
  const rank = label => { const name = label.toLowerCase(); return name.startsWith(q) ? 0 : name.split(/[\s/-]+/).some(word => word.startsWith(q)) ? 1 : q.length >= 3 && name.includes(q) ? 2 : 9; };
  const result = [], add = (label, kind, href, order) => { const score = rank(label); if (score < 9) result.push({label, kind, href, score, order}); };
  if (pageName === "issues") {
-  for (const [key, title] of issueViews) add(title, "view", issueViewURL(choice, {view: key, state: null, work_status: null, stale: null}), 0);
+  for (const [key, title] of issueViews) add(title, "view", issueViewURL(choice, {view: key}), 0);
   for (const milestone of page?.milestones || []) add(milestone.title, "milestone", milestoneURL(choice, milestone.id, milestone), 1);
   for (const label of new Set((page?.issues || []).flatMap(issue => issue.labels || []))) add(label, "label", issueViewURL(choice, {label}), 3);
  }
  if (/^\d+$/.test(q)) result.push({label: "issue #" + q, kind: "issue", href: "/issues/" + q + location.search, score: 0, order: -1});
  if (pageName === "runs") {
   if (/^[a-f0-9]{8,}$/i.test(q)) add(q, "run", "/runs/" + encodeURIComponent(q), 0);
-  if (q.length > 1) result.push({label: "Branch " + text.trim(), kind: "branch", href: "/runs?" + params({repo: new URLSearchParams(location.search).get("repo"), ref: text.trim().startsWith("refs/") ? text.trim() : "refs/heads/" + text.trim(), view: "all"}), score: 3, order: 5});
+  if (q.length > 1) result.push({label: "Branch " + text.trim(), kind: "branch", href: "/runs?" + params({repos: new URLSearchParams(location.search).get("repos"), ref: text.trim().startsWith("refs/") ? text.trim() : "refs/heads/" + text.trim(), view: "all"}), score: 3, order: 5});
   for (const run of view.jumpData?.runs || []) {
-   add(refName(run.ref), "branch", "/runs?" + params({repo: run.repo, ref: run.ref, view: "all"}), 1);
+   add(refName(run.ref), "branch", "/runs?" + params({repos: run.repo, ref: run.ref, view: "all"}), 1);
    add(run.id, "run", "/runs/" + encodeURIComponent(run.id), 0);
   }
  }
- for (const repo of (jumpRepos || []).filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", pageName === "issues" ? issueViewURL(choice, {repo: repo.repo}) : "/runs?" + params({repo: repo.repo}), 2);
+ for (const repo of (jumpRepos || []).filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", "/runs?" + params({repos: repo.repo}), 2);
  result.sort((a, b) => a.score - b.score || a.order - b.order || a.label.localeCompare(b.label, "en", {numeric: true}));
- const search = pageName === "issues" ? {label: "Search titles and bodies for \"" + text.trim() + "\"", kind: "search", href: issueViewURL(choice, {view: "all", state: null, work_status: null, stale: null, query: text.trim(), returnView: choice.query ? choice.returnView : choice.view})} : null;
+ const search = pageName === "issues" ? {label: "Search titles and bodies for \"" + text.trim() + "\"", kind: "search", href: issueViewURL(choice, {view: "all", query: text.trim(), returnView: choice.query ? choice.returnView : choice.view})} : null;
  return [...result.slice(0, 7), ...(search ? [search] : [])];
 }
 function fitHeaderJump() {

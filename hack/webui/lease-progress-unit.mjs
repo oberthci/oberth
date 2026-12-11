@@ -9,7 +9,7 @@ assert.deepEqual(tabs,[['all','Open'],['working','Working'],['review','Review'],
 await box.readIssueView({view:'working'},'working',{aborted:false},0);
 assert.equal(reads.length,1,'In progress must use one bounded working read');
 assert.equal(reads[0].view,'working','In progress must select live leases');
-assert.equal(reads[0].work_status,null,'working leases need not have active work_status');
+assert.equal(Object.hasOwn(reads[0],'work_status'),false,'working leases need not have active work_status');
 assert.equal(box.issueViewCount({working:2,views:{working:2},active:0},'working',0),2);
 console.log('shipped issue tabs retain lease-backed In progress');
 
@@ -28,7 +28,7 @@ screen.upstreamIssues=async q=>{requests.push(q);return q.workspace?metadata:{is
 const view={controller:new AbortController()};screen.issuesScreen(view);const pending=view.read();
 assert.equal(requests.length,2,'lease rows must start before workspace metadata resolves');
 assert.equal(requests.filter(q=>q.workspace).length,1,'one workspace aggregate per refresh');
-assert.equal(requests[1].view,'working');assert.equal(requests[1].work_status,null);
+assert.equal(requests[1].view,'working');assert.equal(Object.hasOwn(requests[1],'work_status'),false);
 assert(requests.every(q=>!Object.hasOwn(q,'hideIdle')&&!Object.hasOwn(q,'returnView')),'UI-only filters must not reach the API');
 finishMetadata({issues:[],total:0,offset:0,counts:{open:7,working:2},workspace:{milestones:[{id:7,title:'Idle retained',state:'open',counts:{}}]},agents:{count:3,by_vendor:{claude:3}}});
 await pending;

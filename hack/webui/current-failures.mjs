@@ -18,7 +18,7 @@ export async function currentFailures(client) {
   };`});
  const results=[];
  try {
-  for(const scope of ['', '&repo=api']) {
+  for(const scope of ['', '&repos=api']) {
    await client.loaded('/runs?view=failed'+scope,'.runs a.row');
    const value=await client.evaluate(`({tab:Number(main.querySelector('.ltab.failed b').textContent),side:[...main.querySelectorAll('.run-side .ms-count')].reduce((n,cell)=>n+(Number(cell.textContent)||0),0),rows:main.querySelectorAll('.runs a.row').length,ref:main.querySelector('.runs a.row .ref')?.textContent})`);
    check(value.tab===1&&value.side===value.tab&&value.rows===1&&value.ref==='tag v1','current failure counts disagree '+JSON.stringify(value));

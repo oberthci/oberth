@@ -69,7 +69,7 @@ export async function issueFollowup(client) {
    await deadline('repository discovery on '+path,()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(jumpRepos!==null)resolve();else requestAnimationFrame(test);};test();})`));
    await client.evaluate(`(()=>{const n=document.querySelector('#header-jump input');n.focus();n.value='origin/team/api';n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
    await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await client.evaluate('screen.reading');
-   check(await client.evaluate(`location.pathname===${JSON.stringify(path.startsWith('/issues')?'/issues':'/runs')}&&new URLSearchParams(location.search).get('repo')==='origin/team/api'`),'repository Enter stays on the page on '+path);
+   check(await client.evaluate(`location.pathname==='/runs'&&new URLSearchParams(location.search).get('repos')==='origin/team/api'`),'repository Enter opens runs on '+path);
    results.push({width,palette,path,...geometry});
    if(path==='/issues?view=all'){
     await client.loaded(path,'.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);

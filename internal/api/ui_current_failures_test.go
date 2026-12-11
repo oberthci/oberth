@@ -17,7 +17,7 @@ func TestFailedTodayRequestsCurrentCountsAndList(t *testing.T) {
 	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
  (async()=>{for(const view of ['failed','passed','all']){
   const reads=[],signal={aborted:false};let selected;
-  const box={Date,URLSearchParams,Set,location:{search:'?view='+view+'&ref=refs/heads/topic&repo=origin/team/widget'},
+  const box={Date,URLSearchParams,Set,location:{search:'?view='+view+'&ref=refs/heads/topic&repos=origin/team/widget'},
    h:()=>({}),main:{append(){}},params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null)).toString(),
    upstreamParams:values=>new URLSearchParams(values).toString(),
    get:async path=>{reads.push(path);return path.startsWith('/api/repos')?{repositories:[{repo:'origin/team/widget'}]}:{server_time:'2026-12-09T12:00:00Z',failed:59,passed:4,repositories:[]}},

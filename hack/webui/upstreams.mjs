@@ -134,6 +134,9 @@ export async function upstreams(client) {
   check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('upstreams')==='origin'),'run list did not filter on the server');
   await ready('/runs?upstreams=mirror','.runs a.row');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===1&&document.querySelector('.runs a.row .repo').title==='mirror/tools/cli'`),'reverse upstream selection did not filter runs');
+  await ready('/runs?upstreams=*&repos=origin/team/api,mirror/tools/cli','.runs a.row');
+  await evaluate(`chooseUpstreams(['mirror'])`);await settled(`document.querySelectorAll('.runs a.row').length===1`);
+  check(await evaluate(`new URLSearchParams(location.search).get('repos')==='mirror/tools/cli'&&document.querySelector('.runs .repo').title==='mirror/tools/cli'`),'upstream change retained a hidden canonical repository');
  });
  await test('paging',async()=>{
   const names=Array.from({length:33},(_,index)=>'source'+index);
@@ -147,10 +150,10 @@ export async function upstreams(client) {
   };`});
   try {
    const mark=client.requests.length;
-   await ready('/runs?upstreams='+names.join(','),'.runs .pages a[aria-keyshortcuts="ArrowRight"]');
+   await ready('/runs?upstreams='+names.join(','),'.run-pages .pages a[aria-keyshortcuts="ArrowRight"]');
    check(await evaluate(`!!document.querySelector('.runs .empty')&&!document.querySelector('.runs a.row')`),'empty filtered page included hidden runs');
    check(client.requests.slice(mark).filter(request=>request.path==='/api/runs').every(request=>!new URL(request.url).searchParams.has('upstreams')),'large selection exceeded the API upstream limit');
-   await evaluate(`document.querySelector('.runs .pages a[aria-keyshortcuts="ArrowRight"]').click()`);await settled(`!!document.querySelector('.runs a.row')`);
+   await evaluate(`document.querySelector('.run-pages .pages a[aria-keyshortcuts="ArrowRight"]').click()`);await settled(`!!document.querySelector('.runs a.row')`);
    check(await evaluate(`document.querySelector('.runs .repo').title==='source0/team/api'&&new URLSearchParams(location.search).get('upstreams').split(',').length===33`),'empty-page cursor lost the selected upstreams');
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  });

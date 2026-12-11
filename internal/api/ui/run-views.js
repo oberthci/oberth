@@ -1,6 +1,6 @@
 "use strict";
 const runViews = [["all", "All runs"], ["running", "Running", "moving"], ["held", "Held for a fix", "stuck"], ["failed", "Failed today", "fail"], ["passed", "Passed today"]];
-const selectedRunRepos = query => [...new Set((query.get("repo") || query.get("repos") || "").split(",").filter(Boolean))];
+const selectedRunRepos = query => [...new Set((query.get("repos") || "").split(",").filter(Boolean))];
 async function resolveRunRepos(query, signal) {
  const names = await Promise.all(selectedRunRepos(query).map(async repo => {
   if (repo.split("/").length === 3) return repo;
@@ -64,7 +64,7 @@ async function runsScreen(view) {
   if (signal.aborted) return;
   // After the first paint, a failed read keeps tabs, rows and side together.
   replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? scopedAll : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);
-  const toggleRepo = repo => { const next = selected.includes(repo) ? selected.filter(name => name !== repo) : [...selected, repo]; navigate(runViewURL(query, {repo: null, repos: next.join(",")})); };
+  const toggleRepo = repo => { const next = selected.includes(repo) ? selected.filter(name => name !== repo) : [...selected, repo]; navigate(runViewURL(query, {repos: next.join(",")})); };
   replace(scope, [...selected.map(repo => h("button", {type: "button", class: "repo-chip", onclick: () => toggleRepo(repo), "aria-label": "Remove " + repo}, repo.split("/").at(-1) + " ×")),
    ...["ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all")))]);
   view.jumpData = {runs: page?.runs || []};
@@ -81,7 +81,7 @@ async function runsScreen(view) {
    onclick: event => { if (!event.target.closest("a")) toggleRepo(repo.repo); }, onkeydown: event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); toggleRepo(repo.repo); } }},
    h("span", {class: "ms-name"}, labels.get(repo.repo)),
    h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)));
-  replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(runViewURL(query, {repo: null, repos: null}))}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
+  replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(runViewURL(query, {repos: null}))}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
   painted = true;
   if (listError) throw listError;
  };

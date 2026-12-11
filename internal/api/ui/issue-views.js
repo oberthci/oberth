@@ -11,9 +11,6 @@ const issueViewDefinitions = {
  closed: {title: "Closed", state: "closed"}
 };
 const issueViews = Object.entries(issueViewDefinitions).map(([key, spec]) => [key, spec.title]);
-function issueFilterView(choice) {
- return choice.state === "closed" ? "closed" : choice.stale === "true" ? "idle" : issueViews.find(([key]) => issueViewDefinitions[key].statuses?.includes(choice.work_status))?.[0];
-}
 function issueViewState(view) { return issueViewDefinitions[view].state || "open"; }
 function issueViewCount(counts = {}, view) {
  if (view === "all" || view === "closed") return counts[view === "all" ? "open" : "closed"] || 0;
@@ -29,7 +26,7 @@ function issueViewURL(choice, patch = {}) {
 function milestoneDefaultView(milestone) { return milestone && (milestone.state === "closed" || milestone.counts?.open === 0) ? "closed" : "all"; }
 function milestoneURL(choice, id, milestone) {
  if (!id) return issueViewURL(choice, {milestone: null, milestones: null, unassigned: null, kind: null});
- return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestones: null, milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null, state: null, work_status: null, stale: null});
+ return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestones: null, milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null});
 }
 function pageSide(title, rows, summary = "", action = null) {
  return h("aside", {class: "milestones page-side", "aria-label": title},
@@ -44,12 +41,12 @@ function pageFact(label, value, title = typeof value === "string" ? value : null
 }
 function issueViewTabs(page, choice) {
  return viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice), null, issueViewDefinitions[view].short || title]), choice.view,
-  view => issueViewURL(choice, {view, state: null, work_status: null, stale: null}), "Issue views", true,
+  view => issueViewURL(choice, {view}), "Issue views", true,
   [h("span", {class: "tab-agents"}, milestoneAgents(page.presence))]);
 }
 
 async function readIssueView(choice, view, signal) {
- return readIssuePage({...choice, view, state: issueViewState(view), work_status: null, stale: null, working: null, limit: 50}, signal);
+ return readIssuePage({...choice, view, state: issueViewState(view), limit: 50}, signal);
 }
 function issueTitleCell(issue) {
  const reason = releasedText(issue);

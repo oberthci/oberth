@@ -21,8 +21,8 @@ function summaryLine(text, kind) {
  return text ? h("p", {class: "summary-line " + kind, "data-key": kind}, text) : null;
 }
 function runHeader(run, actions) {
- return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repo: run.repo})}, run.repo.split("/").at(-1))),
-  h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repo: run.repo, ref: run.ref})}, refName(run.ref)), state(run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held") ? "held" : run.status, run.display_reason), actions),
+ return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repos: run.repo})}, run.repo.split("/").at(-1))),
+  h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), state(run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held") ? "held" : run.status, run.display_reason), actions),
   runFacts(run),
   runNotice(run)].filter(Boolean);
 }
