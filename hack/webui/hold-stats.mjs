@@ -11,10 +11,10 @@ export async function holdStats(client) {
    const counts={superseded_while_held:1,holds_picked_up:6,holds_not_picked_up:4,expired_holds:3,cancelled_while_held:2,not_picked_up_reasons:[{reason:'expired',count:2},{reason:'run cancelled',count:2}],run_count:4,exec_sessions:12,holds_offered:10,resumes:4,median_exec_sessions_per_run:1,median_holds_offered_per_run:.5,median_resumes_per_run:.5,
     skew_note:'one run exceeds 25% of activity',time_saved_seconds:7200,median_time_saved_seconds:3600,time_saved_resumes:2,time_saved_unknown:1,
     hold_to_resume_seconds:60,hold_to_resume_samples:2,hold_to_resume_unknown:1,
-    top_exec_runs:[{id:'0123456789abcdef0123456789abcdef',repo:'origin/team/widget',count:10,share_percent:83.333},{id:'11111111111111111111111111111111',repo:'origin/team/widget',count:2,share_percent:16.667}],
-    top_hold_runs:[{id:'abcdef0123456789abcdef0123456789',repo:'origin/team/widget',count:9,share_percent:90},{id:'22222222222222222222222222222222',repo:'origin/team/widget',count:1,share_percent:10}]};
+    top_exec_runs:[{id:'0123456789abcdef0123456789abcdef',repo:'github/oberthci/oberth-ui-repository',count:10,share_percent:83.333},{id:'11111111111111111111111111111111',repo:'github/oberthci/oberth-ui-repository',count:2,share_percent:16.667}],
+    top_hold_runs:[{id:'abcdef0123456789abcdef0123456789',repo:'github/oberthci/oberth-ui-repository',count:9,share_percent:90},{id:'22222222222222222222222222222222',repo:'github/oberthci/oberth-ui-repository',count:1,share_percent:10}]};
    if(window.uiStatsUnknown)for(const key of ['time_saved_seconds','median_time_saved_seconds','hold_to_resume_seconds'])counts[key]=null;
-   return Promise.resolve(new Response(JSON.stringify({jsonrpc:'2.0',id:JSON.parse(options.body).id,result:{structuredContent:{totals:counts,repositories:[{...counts,repo:'origin/team/widget'}],
+   return Promise.resolve(new Response(JSON.stringify({jsonrpc:'2.0',id:JSON.parse(options.body).id,result:{structuredContent:{totals:counts,repositories:[{...counts,repo:'github/oberthci/oberth-ui-repository',exec_sessions:9,holds_offered:8,resumes:3,median_exec_sessions_per_run:2,median_holds_offered_per_run:1.5,median_resumes_per_run:1},{...counts,repo:'github/oberthci/'+ 'a'.repeat(100),run_count:1,exec_sessions:1,holds_offered:0,resumes:0,median_exec_sessions_per_run:1,median_holds_offered_per_run:0,median_resumes_per_run:0}],
     since:'2026-11-15T20:22:00Z',until:'2026-11-16T20:22:00Z',covered_through:'2026-11-16T20:20:00Z',refusals_since:'2026-11-16T19:22:00Z',covered_sequence:42}}})));
   };`});
  const results=[];
@@ -40,9 +40,9 @@ export async function holdStats(client) {
     const extraReads=uiStatsReads-reads;
     const rows=[...region.querySelectorAll('.setting-row')].map(row=>{
      const style=getComputedStyle(row),cells=[...row.children].map(cell=>{
-      const box=cell.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(cell);
-      const rects=[...range.getClientRects()].filter(rect=>rect.width);
-      return {text:cell.textContent,title:cell.title,identifier:cell.classList.contains('stats-repo'),whole:rects.every(rect=>rect.left>=box.left-.5&&rect.right<=box.right+.5),
+      const box=cell.getBoundingClientRect(),walker=document.createTreeWalker(cell,NodeFilter.SHOW_TEXT),rects=[];
+      let text;while((text=walker.nextNode())){const range=document.createRange();range.selectNodeContents(text);rects.push(...[...range.getClientRects()].filter(rect=>rect.width));}
+      return {width:box.width,text:cell.textContent,title:cell.title,identifier:cell.classList.contains('stats-repo'),whole:rects.every(rect=>rect.left>=box.left-.5&&rect.right<=box.right+.5),
        oneLine:rects.every(rect=>Math.abs(rect.top-rects[0].top)<1),ellipsis:getComputedStyle(cell).textOverflow==='ellipsis'};
      });
      return {cells,nowrap:style.whiteSpace==='nowrap',height:row.getBoundingClientRect().height,scroll:row.scrollWidth,client:row.clientWidth};
@@ -57,13 +57,18 @@ export async function holdStats(client) {
    await writeFile(client.artifacts+'/hold-stats-'+width+'-'+palette+'-'+gutter+'-'+(unknown?'unknown':'known')+'.png',Buffer.from(shot.data,'base64'));
    const result={width,palette,gutter,unknown,reads,...metrics};results.push(result);
    const context=JSON.stringify(result);
+   const repoIndex=result.rows.findIndex(row=>row.cells[0].text==='github/oberthci/oberth-ui-repository');
+   check(JSON.stringify(result.rows.slice(repoIndex+1,repoIndex+7).map(row=>row.cells.map(cell=>cell.text)))===JSON.stringify([['Exec sessions','9'],['Median execs/run','2'],['Holds offered','8'],['Median holds/run','1.5'],['Resumes','3'],['Median resumes/run','1']]),'stats repository values missing from visible rows '+context);
+   const longRepoIndex=result.rows.findIndex(row=>row.cells[0].text==='github/oberthci/'+ 'a'.repeat(100));
+   check(JSON.stringify(result.rows.slice(longRepoIndex+1,longRepoIndex+7).map(row=>row.cells.map(cell=>cell.text)))===JSON.stringify([['Exec sessions','1'],['Median execs/run','1'],['Holds offered','0'],['Median holds/run','0'],['Resumes','0'],['Median resumes/run','0']]),'stats long repository values missing from visible rows '+context);
    check(result.times.length===4&&result.times.every(time=>/ago$/.test(time.text)&&/GMT\+0100/.test(time.title))&&result.times[1].text==='1m ago'&&result.extraReads===0,'stats timestamps missed shared local refresh '+context);
    check(result.headings.every(count=>count===1),'stats heading repeated on contribution rows '+context);
    check(result.pageClient===result.width-result.gutter&&result.pageWidth<=result.pageClient&&result.regionWidth<=result.pageClient&&result.regionScroll<=result.regionWidth&&!['auto','scroll'].includes(result.regionOverflow),'stats region must fit without sideways scrolling '+context);
+   check(result.rows.filter(row=>row.cells[0].identifier).every(row=>row.cells[0].width===result.rows[0].cells[0].width&&(width<700||row.cells[0].text!=='github/oberthci/oberth-ui-repository'||row.cells[0].whole)),'stats repository identifiers or row borders clipped '+context);
    check(result.rows.every(row=>row.nowrap&&row.height<36&&row.scroll<=row.client&&row.cells.every(cell=>cell.oneLine&&(cell.identifier?cell.title===cell.text:cell.whole&&!cell.ellipsis))),'stats rows overlap, wrap or clip '+context);
    check(result.rows.every(row=>row.cells.length===2)&&result.settingsColumns===3,'stats columns changed effective settings '+context);
-   check(result.rows.length===29&&['one run exceeds 25% of activity','Totals4 runs','Superseded while held1','Holds picked up6','Holds not picked up4','Expired holds3','Cancelled while held2','expired2','run cancelled2','Exec sessions12','Median execs/run1','Holds offered10','Median holds/run0.5','Resumes4','Median resumes/run0.5','origin/team/widget4 runs','83.3%','90.0%','Time saved resumes2','Time saved unknown1','Median pickup to resume'+(result.unknown?'unknown':'60s'),'Pickup to resume samples2','Pickup to resume unknown1','Estimated time saved'+(result.unknown?'unknown':'7200s'),'Median time saved'+(result.unknown?'unknown':'3600s')].every(text=>result.text.includes(text)),'stats values missing '+context);
-   check(['execs 12 (1 median/run); holds 10 (0.5 median/run); resumes 4 (0.5 median/run)','origin/team/widget'].every(text=>result.titles.includes(text)),'stats repository activity or skew detail missing '+context);
+   check(result.rows.length===42&&['one run exceeds 25% of activity','Totals4 runs','Superseded while held1','Holds picked up6','Holds not picked up4','Expired holds3','Cancelled while held2','expired2','run cancelled2','Exec sessions12','Median execs/run1','Holds offered10','Median holds/run0.5','Resumes4','Median resumes/run0.5','github/oberthci/oberth-ui-repository4 runs','83.3%','90.0%','Time saved resumes2','Time saved unknown1','Median pickup to resume'+(result.unknown?'unknown':'60s'),'Pickup to resume samples2','Pickup to resume unknown1','Estimated time saved'+(result.unknown?'unknown':'7200s'),'Median time saved'+(result.unknown?'unknown':'3600s')].every(text=>result.text.includes(text)),'stats values missing '+context);
+   check(['execs 9 (2 median/run); holds 8 (1.5 median/run); resumes 3 (1 median/run)','github/oberthci/oberth-ui-repository'].every(text=>result.titles.includes(text)),'stats repository activity or skew detail missing '+context);
    check(result.links.length===4&&result.links.every(link=>link.title.length===32&&link.path==='/runs/'+link.title&&link.text===link.title.slice(0,12)),'short stats IDs lack full hover or link targets '+context);
   }
   await writeFile(client.artifacts+'/hold-stats-metrics.json',JSON.stringify(results,null,2)+'\n');

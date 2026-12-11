@@ -26,8 +26,8 @@
 .stats-details > summary { padding: 8px 0; }
 .stats-details p { font-size: 11px; color: var(--muted); }
 .stats-region { max-width: 100%; }
-.hold-stats-table { display: grid; width: 100%; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); font-size: 12px; }
-.hold-stats-table .stats-repo { max-width: 20ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hold-stats-table { display: grid; width: 100%; grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); font-size: 12px; }
+.hold-stats-table .stats-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* Repositories: the header and every row share one grid (rows are subgrids),
    so each column starts at the same place on every row and every tab. Branch
    names do not size their column: the "Default branch" header does, and the

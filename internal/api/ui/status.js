@@ -57,8 +57,9 @@ function holdStatsRows(stats) {
  const table = rows => h("div", {class: "stats-region", role: "region", "aria-label": "Fix-resume statistics"}, h("div", {class: "hold-stats-table"}, rows));
  const c = stats.totals;
  const activity = value => "execs " + value.exec_sessions + " (" + number(value.median_exec_sessions_per_run) + " median/run); holds " + value.holds_offered + " (" + number(value.median_holds_offered_per_run) + " median/run); resumes " + value.resumes + " (" + number(value.median_resumes_per_run) + " median/run)";
+ const activityRows = value => [["Exec sessions", "Median execs/run", value.exec_sessions, value.median_exec_sessions_per_run], ["Holds offered", "Median holds/run", value.holds_offered, value.median_holds_offered_per_run], ["Resumes", "Median resumes/run", value.resumes, value.median_resumes_per_run]].flatMap(([label, medianLabel, total, median]) => [row(label, total), row(medianLabel, number(median))]);
  const rows = [row("Totals", c.run_count + " runs"),
-  ...[["Exec sessions", "Median execs/run", c.exec_sessions, c.median_exec_sessions_per_run], ["Holds offered", "Median holds/run", c.holds_offered, c.median_holds_offered_per_run], ["Resumes", "Median resumes/run", c.resumes, c.median_resumes_per_run]].flatMap(([label, medianLabel, total, median]) => [row(label, total), row(medianLabel, number(median))]),
+  ...activityRows(c),
   row("Holds picked up", c.holds_picked_up),
   row("Holds not picked up", c.holds_not_picked_up),
   row("Not picked up reasons", c.not_picked_up_reasons?.length ? "" : "none"),
@@ -73,7 +74,7 @@ function holdStatsRows(stats) {
   row("Median pickup to resume", seconds(c.hold_to_resume_seconds)),
   row("Pickup to resume samples", c.hold_to_resume_samples),
   row("Pickup to resume unknown", c.hold_to_resume_unknown),
-  ...(stats.repositories || []).map(repo => row(repo.repo, repo.run_count + " runs", activity(repo), true))];
+  ...(stats.repositories || []).flatMap(repo => [row(repo.repo, repo.run_count + " runs", activity(repo), true), ...activityRows(repo)])];
  for (const [label, runs] of [["Top exec runs (up to 5)", c.top_exec_runs], ["Top hold runs (up to 5)", c.top_hold_runs]]) {
   rows.push(row(label, runs?.length ? "" : "none"));
   for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.count + " (" + run.share_percent.toFixed(1) + "%)", run.repo));
