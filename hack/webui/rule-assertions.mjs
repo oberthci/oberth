@@ -8,8 +8,9 @@ export function ruleFailures(facts) {
  for(const region of facts.regions)if(region.scroll>region.client+1||region.left<-.5||region.right>facts.regions[0].client+.5)failures.push({rule:'G2',...region});
  for(const word of facts.words)if(!(word.step?stepWords:runWords).includes(word.text))failures.push({rule:'G3',...word});
  for(const message of facts.messages)if(message.ellipsis||!message.whole)failures.push({rule:'G4',...message});
- failures.push(...vocabularyFailures({messages:facts.messages.map(message=>message.text).join('\n')},{rendered:true}));
- if(facts.vocabulary?.issues)failures.push(...vocabularyFailures({labels:facts.vocabulary.labels},{issues:true,rendered:true}));
+ const vocabulary=vocabularyFailures({messages:facts.messages.map(message=>message.text).join('\n')},{rendered:true});
+ if(facts.vocabulary?.issues)vocabulary.push(...vocabularyFailures({labels:facts.vocabulary.labels},{issues:true,rendered:true}));
+ for(const {path:source,...finding} of vocabulary)failures.push({...finding,source});
  for(const count of facts.counts)if(!Number.isInteger(count.count)||count.count!==count.rows||!count.destination)failures.push({rule:'G6',...count});
  for(const exposure of facts.exposures)failures.push({rule:'G8',...exposure});
  for(const label of facts.labels)if(!label.whole||label.breaks.length)failures.push({rule:'G10',...label});
@@ -51,9 +52,9 @@ export function ruleCoverage(facts,view) {
   if(exact?actual!==minimum:actual<minimum)missing.push({rule:'coverage',view,measurement,minimum,actual});
  };
  floor('G8 elements',facts.scanned?.elements||0,1);floor('G8 attributes',facts.scanned?.attributes||0,1);floor('G8 text scans',facts.scanned?.text?1:0,1);
- floor('rows',facts.rows.length,1);floor('regions',facts.regions.length,1);floor('labels',facts.labels.length,5);
+ floor('rows',facts.targets?.rows||0,1);floor('regions',facts.regions.length,1);floor('labels',facts.labels.length,5);
  if(['/runs','/repos'].includes(path)){
-  floor('counts',facts.counts.length,1,true);floor('run words',facts.words.filter(word=>!word.step).length,1);
+  floor('counts',facts.counts.length,1,true);floor('run words',facts.targets?.words||0,1);
  }
  if(path==='/status')floor('setting sources',facts.targets?.settings||0,1);
  if(path.startsWith('/runs/')){

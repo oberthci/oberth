@@ -13,7 +13,8 @@ export function ruleGeometry(totalRows,headerLabel) {
   }
   return out;
  };
- const rows=[...document.querySelectorAll('.row:not(.head),.setting-row:not(.head)')].filter(visible).map(node=>{
+ const rowNodes=document.querySelectorAll('.row:not(.head),.setting-row:not(.head)');
+ const rows=[...rowNodes].filter(visible).map(node=>{
   const lines=rects(node),box=node.getBoundingClientRect();
   const container=node.closest('.runs,.repos,.settings-scroll,.page-side,.issue-runs');
   const sideways=!!container&&['auto','scroll'].includes(getComputedStyle(container).overflowX)&&container.scrollWidth>container.clientWidth+1;
@@ -33,10 +34,11 @@ export function ruleGeometry(totalRows,headerLabel) {
   const box=node.getBoundingClientRect();
   regions.push({selector:describe(node),client:node.clientWidth,scroll:node.scrollWidth,left:box.left,right:box.right});
  }
- const words=[...document.querySelectorAll('.runs .state,.repos .state,.run-head .state,.steps .state,.log .state,.log .status-word,.runs .at-word,.runs .pill,.runs .badge,.run-head .pill,.run-head .badge,.steps .step-icon,.log .step-status')].filter(node=>node.checkVisibility()).map(node=>({
+ const wordNodes=document.querySelectorAll('.runs .state,.repos .state,.run-head .state,.steps .state,.log .state,.log .status-word,.runs .at-word,.runs .pill,.runs .badge,.run-head .pill,.run-head .badge,.steps .step-icon,.log .step-status');
+ const words=[...wordNodes].filter(node=>node.checkVisibility()).map(node=>({
   selector:describe(node),text:clean((node.matches('.step-icon')?node.getAttribute('aria-label'):node.matches('.step-status')?[...node.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join(''):node.textContent).trim().replace(/^not run$/,'skipped')),step:!!node.closest('.steps,.log')
  }));
- const targets={triggers:0,settings:0};
+ const targets={rows:rowNodes.length,words:wordNodes.length,triggers:0,settings:0};
  const messageKind=node=>node.matches('.effective-settings .muted')?'setting-source':node.matches('.run-trigger,.run-fact > :last-child')?'run-trigger':node.matches('.summary-text,.reason,.run-notice,.step-reason')?'run-reason':'message';
  const messages=[...document.querySelectorAll('.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice,.server-facts .fact-value,.run-notice,.step-reason,.effective-settings .muted,.run-trigger,.run-fact > :last-child')]
  .filter(node=>!node.matches('.run-fact > :last-child')||node.parentElement.firstElementChild.textContent.trim()==='Trigger')

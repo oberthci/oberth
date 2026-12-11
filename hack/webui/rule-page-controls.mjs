@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {launch} from './cdp.mjs';
 import {ruleGeometry} from './rule-geometry.mjs';
-import {ruleFailures} from './rule-assertions.mjs';
+import {ruleFailures,ruleCoverage} from './rule-assertions.mjs';
 import {headerLabel} from './header-labels.mjs';
 
 const client=await launch();
@@ -44,5 +44,30 @@ try {
   assert.ok(ruleFailures(await read()).some(f=>f.rule==='G5'&&f.canonical==='Agent'));
   await client.evaluate(`for(const node of document.querySelectorAll('.issue .field-key,.issue .page-fact > :first-child,.issue .activity-title'))node.textContent=node.textContent.replace(/\\b(?:holders?|assignees?|accounts?)\\b/gi,word=>word.toLowerCase().endsWith('s')?'Agents':'Agent')`);
   assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G5'&&f.canonical==='Agent'),'canonical labels clear their finding');
+ });
+ for(const [name,path,change] of [
+  ['rows','/issues/42',`for(const n of document.querySelectorAll('.row'))n.classList.remove('row')`],
+  ['run words','/runs/22222222?view=all',`document.querySelector('.run-head .state').classList.remove('state')`],
+  ['step words','/runs/22222222?view=all',`for(const n of document.querySelectorAll('.steps,.log')){n.classList.remove('steps');n.classList.remove('log');}`],
+  ['run reasons','/runs/22222222?view=all',`for(const n of document.querySelectorAll('.summary-text,.reason,.run-notice,.step-reason'))n.className='renamed-reason'`],
+  ['labels','/runs/22222222?view=all',`document.querySelector('header').replaceChildren()`],
+  ['counts','/runs?view=all',`document.querySelector('[aria-label="Run views"]').setAttribute('aria-label','Renamed views')`],
+  ['setting sources','/status',`for(const n of document.querySelectorAll('.effective-settings .muted'))n.classList.remove('muted')`],
+ ])await test('coverage class-removal control: '+name,async()=>{
+  await client.loaded(path,'#main');await client.evaluate('screen.reading');
+  assert.deepEqual(ruleCoverage(await read(),path),[],'unmodified view has real measurements');
+  await client.evaluate('(()=>{'+change+'})()');
+  assert.ok(ruleCoverage(await read(),path).some(f=>f.measurement===name&&f.view===path));
+ });
+ await test('design A step icons and text status preserve step measurements',async()=>{
+  const path='/runs/22222222?view=all';await client.loaded(path,'.run-head');await client.evaluate('screen.reading');
+  await client.evaluate(`for(const node of document.querySelectorAll('.steps .state')){const icon=document.createElement('span');icon.className='step-icon';icon.setAttribute('aria-label',node.textContent.trim());icon.style.cssText='display:inline-block;width:14px;height:14px';node.replaceWith(icon);}
+   const status=document.createElement('span');status.className='step-status';status.append('not run ',Object.assign(document.createElement('span'),{className:'duration',textContent:'48s'}));document.querySelector('.log').append(status);`);
+  const facts=await read();assert.deepEqual(ruleCoverage(facts,path),[]);assert.ok(facts.words.some(w=>w.step&&w.text==='skipped'));assert.equal(ruleFailures(facts).filter(f=>f.rule==='G3').length,0);
+ });
+ await test('hidden design A trigger facts remain explicit measured targets',async()=>{
+  const path='/runs/22222222?view=all';await client.loaded(path,'.run-head');await client.evaluate('screen.reading');
+  await client.evaluate(`for(const row of document.querySelectorAll('.run-fact'))if(row.firstElementChild.textContent==='Trigger')row.remove();const trigger=document.createElement('span');trigger.className='run-trigger';trigger.hidden=true;trigger.textContent='branch';main.append(trigger)`);
+  const facts=await read();assert.equal(facts.targets.triggers,1);assert.deepEqual(ruleCoverage(facts,path),[]);
  });
 } finally {await client.close();}
