@@ -2,7 +2,10 @@ package model
 
 import (
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
 type issueDeliveryCommit struct{ repo, sha string }
@@ -73,12 +76,30 @@ func orderedPublications(publications []Publication, oldestFirst bool) []Publica
 		return d.UpdatedAt
 	}
 	slices.SortStableFunc(releases, func(a, b Publication) int {
-		if oldestFirst {
-			return stamp(a).Compare(stamp(b))
+		order := stamp(a).Compare(stamp(b))
+		if order == 0 {
+			order = comparePublicationReleaseTags(a, b)
 		}
-		return stamp(b).Compare(stamp(a))
+		if !oldestFirst {
+			return -order
+		}
+		return order
 	})
 	return releases
+}
+
+func comparePublicationReleaseTags(a, b Publication) int {
+	tag := func(d Publication) string {
+		if d.Release == nil {
+			return ""
+		}
+		return d.Release.Tag
+	}
+	tagA, tagB := tag(a), tag(b)
+	if order := workflowpolicy.CompareReleaseVersions(strings.TrimPrefix(tagA, "refs/tags/"), strings.TrimPrefix(tagB, "refs/tags/")); order != 0 {
+		return order
+	}
+	return strings.Compare(tagA, tagB)
 }
 
 // Keep every graph edge, but visit each commit for at most 50 releases in the

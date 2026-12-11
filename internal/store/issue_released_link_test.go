@@ -99,6 +99,61 @@ func TestIssueExplicitLinkNamesFirstContainingRelease(t *testing.T) {
 	assertEarlierReleaseActivity(t, fresh, issue.ID)
 }
 
+func TestIssueExplicitLinkTimestampTiesSurviveRecovery(t *testing.T) {
+	for _, stamps := range []string{"updated", "created", "missing"} {
+		t.Run(stamps, func(t *testing.T) { checkExplicitLinkTimestampTies(t, stamps) })
+	}
+}
+
+func checkExplicitLinkTimestampTies(t *testing.T, stamps string) {
+	t.Helper()
+	s := testStore(t)
+	run := deliveryRun(t, s, issueDeliveryRun{"tied-releases", "sha", stepmodel.RunPassed})
+	p := model.Promotion{ID: "p", Repo: run.Repo, SourceRunID: run.ID, SourceRef: run.Ref, SourceSHA: *run.CommitSHA, TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed}
+	seedIssuePromotion(t, s, p)
+	seedIssuePublication(t, s, model.Publication{ID: "land", Repo: p.Repo, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered})
+	for i, tag := range []string{"refs/tags/v1.10.0", "refs/tags/v1.9.0"} {
+		d := model.Publication{ID: fmt.Sprint("release-", i), Repo: p.Repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{Tag: tag, CommitSHA: p.ResultSHA}}
+		switch stamps {
+		case "updated":
+			d.CreatedAt, d.UpdatedAt = time.Unix(int64(i), 0), time.Unix(100, 0)
+		case "created":
+			d.CreatedAt = time.Unix(100, 0)
+		}
+		seedIssuePublication(t, s, d)
+	}
+	a := stateport.Action{Actor: "operator"}
+	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "tied releases", Upstream: "origin"})
+	requireOK(t, err)
+	linked, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, Repo: &run.Repo, Branch: &run.Ref})
+	requireOK(t, err)
+	if linked.State != model.IssueClosed || linked.ReleasedIn != "refs/tags/v1.9.0" {
+		t.Fatalf("linked state=%s released_in=%q; want closed, refs/tags/v1.9.0", linked.State, linked.ReleasedIn)
+	}
+	fresh, err := Open(t.Context(), s.path, s.options)
+	requireOK(t, err)
+	defer func() { requireOK(t, fresh.Close()) }()
+	stored, err := fresh.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if stored.ReleasedIn != linked.ReleasedIn {
+		t.Fatal("first release association lost after reopening store", stored)
+	}
+	rows, err := fresh.IssueActivity(t.Context(), stateport.IssueActivityQuery{All: true, Scope: stateport.IssueScope{Global: true}, IssueBranch: stateport.IssueBranch{IssueID: issue.ID}})
+	requireOK(t, err)
+	closures := 0
+	for _, row := range rows {
+		if row.Summary == "Released; issue closed" {
+			closures++
+			if row.ReleaseTag != linked.ReleasedIn {
+				t.Fatal("closure names a different release", row)
+			}
+		}
+	}
+	if closures != 1 {
+		t.Fatal("closure count", closures)
+	}
+}
+
 func checkExplicitLinkLifecycle(t *testing.T, s *Store, linked model.Issue, move model.IssuePatch) {
 	t.Helper()
 	b := stateport.IssueBranch{IssueID: linked.ID, Repo: linked.Repo, Ref: linked.Branch}

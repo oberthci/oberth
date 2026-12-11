@@ -1613,7 +1613,6 @@
       "internal/gitoid",
       "internal/publicerr",
       "internal/runtimeconfig",
-      "internal/model",
       "internal/reponame"
     ],
     "internal/runtimeconfig": [],
@@ -1650,7 +1649,8 @@
     ],
     "internal/model": [
       "internal/actor",
-      "internal/publicerr"
+      "internal/publicerr",
+      "internal/workflowpolicy"
     ],
     "internal/gitoid": [],
     "internal/boundedio": [],
