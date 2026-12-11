@@ -27,7 +27,7 @@ test('working rows use one server selection for arbitrary stale stretches and cu
 });
 test('repository jump keeps Issues and search return view follows explicit navigation',async()=>{
  const box=await context();box.visibleRepo=()=>true;vm.runInContext('jumpRepos=[{repo:"origin/team/api"}]',box);
- for(const page of ['issues','runs','repos','status']){const result=box.jumpSuggestions('api',{jumpData:{choice:{view:'working'}}},page).find(o=>o.kind==='repo');assert.equal(result.href,(page==='issues'?'/issues?':'/runs?')+'repo=origin%2Fteam%2Fapi');}
+ for(const page of ['issues','runs','repos','status']){const result=box.jumpSuggestions('api',{jumpData:{choice:{view:'working'}}},page).find(o=>o.kind==='repo');const url=new URL(result.href,'http://test');assert.equal(url.pathname,page==='issues'?'/issues':'/runs');assert.equal(url.searchParams.get('repo'),'origin/team/api');if(page==='issues')assert.equal(url.searchParams.get('view'),'working');}
  let url=new URL(box.issueViewURL({view:'all',query:'test',returnView:'working'},{view:'blocked'}),'http://test');assert.equal(url.searchParams.get('returnView'),'blocked');
  url=new URL(box.issueViewURL({view:'blocked',query:null,returnView:'working'}),'http://test');assert.equal(url.searchParams.has('returnView'),false);
 });

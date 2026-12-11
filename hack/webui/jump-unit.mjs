@@ -83,6 +83,7 @@ test('nonnumeric branch and run suggestions keep their scope and destinations',(
 test('repository jump stays in Issues and opens Runs elsewhere',()=>{
  for(const page of ['issues','runs','repos','status']) {
   const found=box.jumpSuggestions('api',view,page).find(o=>o.kind==='repo');
-  assert.equal(found.href,(page==='issues'?'/issues?':'/runs?')+'repo=origin%2Fteam%2Fapi');
+  const url=new URL(found.href,'http://test');assert.equal(url.pathname,page==='issues'?'/issues':'/runs');assert.equal(url.searchParams.get('repo'),'origin/team/api');
+  if(page==='issues'){assert.equal(url.searchParams.get('view'),'all');assert.equal(url.searchParams.get('milestone'),'5');assert.equal(url.searchParams.get('label'),'ready');assert.equal(url.searchParams.has('before'),false);}
  }
 });
