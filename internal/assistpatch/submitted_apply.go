@@ -19,12 +19,13 @@ func ApplySubmitted(ctx context.Context, root *os.Root, c Capture) (started bool
 	}
 	for _, p := range Paths(c.Changes) {
 		if err := ctx.Err(); err != nil {
-			return true, err
+			return started, err
 		}
 		if err := submissionParents(root, p); err != nil {
-			return true, err
+			return started, err
 		}
 		parent := filepath.Dir(p)
+		started = true
 		if err := root.MkdirAll(parent, 0700); err != nil {
 			return true, Refuse("patch path outside source")
 		}
@@ -38,7 +39,7 @@ func ApplySubmitted(ctx context.Context, root *os.Root, c Capture) (started bool
 			return true, err
 		}
 	}
-	return len(c.Changes) != 0, nil
+	return started, nil
 }
 
 func replaceSubmitted(root *os.Root, name string, value File) error {

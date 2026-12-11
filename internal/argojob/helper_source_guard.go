@@ -58,7 +58,7 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 		return sourceChangedRefusal(err)
 	}
 	current := value.(assistpatch.Capture)
-	if !maps.EqualFunc(o.candidate.Changes, current.Changes, func(a, b assistpatch.Change) bool { return a.Before == b.Before && a.File.Stamp() == b.File.Stamp() }) {
+	if !sameCaptureChanges(o.candidate, current) {
 		return sourceChangedRefusal(nil)
 	}
 	return nil

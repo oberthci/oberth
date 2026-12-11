@@ -12,12 +12,12 @@ import (
 // Cancel at the second replacement, after both preimages and the first write.
 type interruptedSubmissionContext struct {
 	context.Context
-	calls int
+	calls, stopAfter int
 }
 
 func (c *interruptedSubmissionContext) Err() error {
 	c.calls++
-	if c.calls >= 4 {
+	if c.calls >= c.stopAfter {
 		return context.Canceled
 	}
 	return c.Context.Err()
@@ -33,7 +33,7 @@ func TestPatchOnlyInterruptedSubmissionNeedsExactRetry(t *testing.T) {
 	for _, p := range []string{"a", "b"} {
 		c.Changes[p] = assistpatch.Change{Before: assistpatch.File{Data: []byte("C " + p + "\n")}.Stamp(), File: assistpatch.File{Data: []byte("fixed " + p + "\n")}}
 	}
-	ctx := &interruptedSubmissionContext{Context: t.Context()}
+	ctx := &interruptedSubmissionContext{Context: t.Context(), stopAfter: 4}
 	if err := o.applySubmission(ctx, &c); err == nil {
 		t.Fatal("interrupted write succeeded")
 	}
@@ -52,6 +52,10 @@ func TestPatchOnlyInterruptedSubmissionNeedsExactRetry(t *testing.T) {
 		t.Fatal("incomplete submission dispatched")
 	}
 	o.unseal()
+	different := assistpatch.Capture{Changes: map[string]assistpatch.Change{"new": {File: assistpatch.File{Data: []byte("other\n")}}}}
+	if err := o.applySubmission(t.Context(), &different); err == nil {
+		t.Fatal("different retry forgot interrupted writes")
+	}
 	if err := o.applySubmission(t.Context(), &c); err != nil {
 		t.Fatal("exact retry failed", err)
 	}
@@ -60,5 +64,21 @@ func TestPatchOnlyInterruptedSubmissionNeedsExactRetry(t *testing.T) {
 	}
 	if f := o.checkRerun(t.Context()); f != nil {
 		t.Fatal("completed retry refused", f)
+	}
+}
+
+func TestPatchOnlyCanceledBeforeWriteLeavesPlainRerun(t *testing.T) {
+	o := patchOnlyOwner(t)
+	defer o.close()
+	c := assistpatch.Capture{Changes: map[string]assistpatch.Change{"a": {Before: assistpatch.File{Data: []byte("C a\n")}.Stamp(), File: assistpatch.File{Data: []byte("fixed\n")}}}}
+	ctx := &interruptedSubmissionContext{Context: t.Context(), stopAfter: 2}
+	if err := o.applySubmission(ctx, &c); err == nil {
+		t.Fatal("cancellation ignored")
+	}
+	if value, err := o.patchValue(t.Context(), "capture"); err != nil || len(value.(assistpatch.Capture).Changes) != 0 {
+		t.Fatal("canceled submission became pending", err)
+	}
+	if f := o.checkRerun(t.Context()); f != nil {
+		t.Fatal("canceled submission blocked plain rerun", f)
 	}
 }
