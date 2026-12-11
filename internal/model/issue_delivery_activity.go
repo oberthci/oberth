@@ -22,7 +22,7 @@ func IssueDeliveryHistory(promotions []Promotion, publications []Publication) ma
 		out[repo][ref] = rows[:min(50, len(rows))]
 	}
 	landed := landingHistory(publications, passed, add)
-	releaseHistory(publications, parents, landed, false, add)
+	releaseHistory(orderedPublications(publications, false), parents, landed, add)
 	return out
 }
 
@@ -64,9 +64,7 @@ func landingHistory(publications []Publication, passed map[string]Promotion, add
 	return landed
 }
 
-// Keep every graph edge, but visit each commit for at most 50 releases in the
-// requested order: newest for activity, oldest for an explicit link's first release.
-func releaseHistory(publications []Publication, parents map[issueDeliveryCommit][]issueDeliveryCommit, landed map[issueDeliveryCommit]map[string]bool, oldestFirst bool, add func(string, string, IssueActivity)) {
+func orderedPublications(publications []Publication, oldestFirst bool) []Publication {
 	releases := slices.Clone(publications)
 	stamp := func(d Publication) time.Time {
 		if d.UpdatedAt.IsZero() {
@@ -80,6 +78,12 @@ func releaseHistory(publications []Publication, parents map[issueDeliveryCommit]
 		}
 		return stamp(b).Compare(stamp(a))
 	})
+	return releases
+}
+
+// Keep every graph edge, but visit each commit for at most 50 releases in the
+// requested order: newest for activity, oldest for an explicit link's first release.
+func releaseHistory(releases []Publication, parents map[issueDeliveryCommit][]issueDeliveryCommit, landed map[issueDeliveryCommit]map[string]bool, add func(string, string, IssueActivity)) {
 	covered := map[issueDeliveryCommit]int{}
 	for _, d := range releases {
 		if d.Status != PublicationDelivered || d.Release == nil {
@@ -124,7 +128,7 @@ func IssueReleaseTag(promotions []Promotion, publications []Publication, issue I
 	_, parents := promotionHistoryGraph(promotions)
 	landed := map[issueDeliveryCommit]map[string]bool{{issue.Repo, head}: {issue.Branch: true}}
 	tag, found := "", false
-	releaseHistory(publications, parents, landed, true, func(_ string, _ string, row IssueActivity) {
+	releaseHistory(orderedPublications(publications, true), parents, landed, func(_ string, _ string, row IssueActivity) {
 		if !found {
 			tag, found = row.ReleaseTag, true
 		}
