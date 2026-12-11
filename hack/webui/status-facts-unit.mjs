@@ -1,0 +1,41 @@
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+class Node {
+ constructor(tag){this.tag=tag;this.attrs={};this.children=[];}
+ setAttribute(key,value){this.attrs[key]=value;}
+ getAttribute(key){return this.attrs[key];}
+ get href(){return this.attrs.href;}
+ set href(value){this.attrs.href=value;}
+ addEventListener(){}
+ append(...nodes){this.children.push(...nodes.flat(Infinity));}
+ replaceChildren(...nodes){this.children=[];this.append(...nodes);}
+ get textContent(){return this.children.map(node=>typeof node==='object'?node.textContent:String(node)).join('');}
+}
+const source=async name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
+async function facts(shared=false){
+ const main=new Node('main'),signal={aborted:false};
+ const box={URL,URLSearchParams,Date,window:{},number:String,time:String,detail:()=>null,refresh(){},location:{href:'http://test/status?upstreams=mirror'},document:{querySelector:selector=>selector==='#main'?main:new Node('div'),createElement:tag=>new Node(tag)},get:async path=>path.startsWith('/api/status')?{version:'1',settings:[]}:path.startsWith('/api/repos')?{repositories:[{},{}],upstreams:[]}:path.startsWith('/api/issues')?{agents:{count:7}}:{server_time:'2026-12-09T12:00:00Z',passed:4,failed:1,queued:0,running:0,cancelled:0},call:async()=>({totals:{run_count:0,resumes:0,time_saved_seconds:0}})};
+ vm.createContext(box);
+ const app=await source('app.js');vm.runInContext(app.slice(0,app.indexOf('function button(')),box);
+ for(const name of ['upstreams.js','issue-data.js','milestones.js','issue-views.js','status.js'])vm.runInContext(await source(name),box);
+ vm.runInContext('upstreamSelection=["mirror"]',box);
+ if(shared)vm.runInContext('milestoneAgents=agents=>h("a",{href:"/agents?view=online"},String(agents.online-1)+" active agents")',box);
+ const view={controller:{signal}};box.statusScreen(view);await view.read();
+ const nodes=node=>node instanceof Node?[node,...node.children.flatMap(nodes)]:[];
+ return nodes(main).filter(node=>node.attrs.class?.split(' ').includes('page-fact'));
+}
+test('Status fact homes explicitly select every upstream despite a hidden selection',async()=>{
+ for(const fact of await facts())for(const link of fact.children[1].children.filter(node=>node?.tag==='a'))assert.equal(new URL(link.href,'http://test').searchParams.get('upstreams'),'*',fact.textContent);
+});
+test('Runs today total stays unlinked while the matching failed count links home',async()=>{
+ const fact=(await facts()).find(node=>node.children[0].textContent==='Runs today');
+ const links=fact.children[1].children.filter(node=>node?.tag==='a');
+ assert.equal(links.length,1);assert.equal(new URL(links[0].href,'http://test').searchParams.get('view'),'failed');assert.equal(links[0].textContent,'1 failed');assert.equal(fact.children[1].textContent,'5, 1 failed');
+});
+test('Status preserves the shared agents renderer count and wording',async()=>{
+ const fact=(await facts(true)).find(node=>node.children[0].textContent==='Agents online');
+ assert.equal(fact.children[1].textContent,'6 active agents');
+ assert.equal(new URL(fact.children[1].children[0].href,'http://test').pathname,'/agents');
+});

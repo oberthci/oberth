@@ -16,9 +16,9 @@ export async function statusSettings(client) {
     const homes=await client.evaluate(`({facts:[...document.querySelectorAll('.server-facts .page-fact')].map(row=>({name:row.firstElementChild.textContent,links:[...row.querySelectorAll('a')].map(a=>a.pathname+a.search)})),summary:document.querySelector('.stats-details summary').textContent,server:document.querySelector('#server a.server-home')?.pathname,reloads:[...document.querySelectorAll('#server .reload,#upgrade a')].map(a=>a.pathname+a.search)})`);
     check(homes.facts.length===4&&!homes.facts.some(f=>['Health','Fix-resume, last 24h'].includes(f.name)),'duplicate Status facts remain '+JSON.stringify(homes));
     const home=name=>homes.facts.find(f=>f.name===name)?.links||[];
-    check(home('Repositories').some(h=>h.startsWith('/repos?'))&&home('Runs today').some(h=>h.includes('view=all'))&&home('Runs today').some(h=>h.includes('view=failed'))&&home('Agents online').length===1,'Status facts lack home links '+JSON.stringify(homes));
-    const agents=await client.evaluate(`milestoneAgents(workspaceAgents({count:1,by_vendor:{}})).getAttribute('href')`);
-    check(home('Agents online')[0]===await client.evaluate(`upstreamURL(${JSON.stringify(agents)})`),'Status agents home differs from Issues');
+    check(home('Repositories').some(h=>h.startsWith('/repos?'))&&home('Runs today').length===1&&home('Runs today').some(h=>h.includes('view=failed'))&&home('Agents online').length===1,'Status facts lack home links '+JSON.stringify(homes));
+    const agents=await client.evaluate(`(()=>{const url=new URL(milestoneAgents(workspaceAgents({count:1,by_vendor:{}})).href,location.href);url.searchParams.set('upstreams','*');return url.pathname+url.search;})()`);
+    check(home('Agents online')[0]===agents,'Status agents home differs from Issues');
     const currentPage=await client.evaluate('location.pathname+location.search');
     check(homes.server==='/status'&&homes.reloads.every(h=>h===currentPage),'header server/reload links have wrong targets '+JSON.stringify(homes));
     check(homes.summary.includes('last 24h')&&homes.summary.includes('resumes'),'fix-resume summary missing statistics');
@@ -59,12 +59,14 @@ export async function statusSettings(client) {
   for(const width of [320,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`(async()=>{navigate('/repos?view=all');await screen.reading;})()`);
-   const point=await client.evaluate(`(()=>{const box=document.querySelector('#server .server-home').getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2};})()`);
-   await client.cdp('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',clickCount:1});
-   await client.cdp('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',clickCount:1});
+   const point=await client.evaluate(`(()=>{const box=document.querySelector('#server .server-home').getBoundingClientRect();return {x:box.x+box.width/2,y:box.y+box.height/2,width:box.width,height:box.height};})()`);
+   check(point.width>=24&&point.height>=8&&(width>=760||point.height>=24),'server pill needs a usable hit target '+JSON.stringify({width,point}));
+   await client.cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:point.x,y:point.y,button:'left',clickCount:1});
+   await client.cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:point.x,y:point.y,button:'left',clickCount:1});
    await client.evaluate('screen.reading');
    check(await client.evaluate(`location.pathname==='/status'&&!!document.querySelector('.server-facts')`),'server pill click must open Status at '+width);
   }
+  results.push({factHomes:await statusFactHomes(client)});
   return results;
  } finally {
   await client.evaluate(`theme(${JSON.stringify(originalTheme)})`);
@@ -75,4 +77,33 @@ if (process.argv.includes('--standalone')) {
  let client;
  try { client=await launch(); console.log(JSON.stringify(await statusSettings(client))); client.checkFatal(); }
  finally { await client?.close(); }
+}
+
+// Status is global even when an earlier page saved a narrower upstream selection.
+async function statusFactHomes(client) {
+ const results=[];
+ for(const source of ['/status?upstreams=mirror','/status']) {
+  await client.evaluate(`localStorage.setItem('oberth.upstreams','mirror')`);
+  await client.loaded(source,'.server-facts');
+  const facts=await client.evaluate(`(async()=>{
+   const presence=await get('/api/issues?limit=1',screen.controller.signal),shared=milestoneAgents(workspaceAgents(presence.agents));
+   return [...document.querySelectorAll('.server-facts .page-fact')].map(row=>({name:row.firstElementChild.textContent,text:row.querySelector('.fact-value').textContent,shared:shared.textContent,links:[...row.querySelectorAll('a')].map(a=>({href:a.pathname+a.search,text:a.textContent}))}));
+  })()`);
+  const total=facts.find(f=>f.name==='Runs today');
+  check(total.links.length===1&&total.links[0].text.endsWith(' failed'),'today total must stay plain text '+JSON.stringify(total));
+  const agents=facts.find(f=>f.name==='Agents online');
+  check(agents.text===agents.shared,'Status must keep shared agent count and wording '+JSON.stringify(agents));
+  for(const fact of facts)for(const link of fact.links) {
+   const url=new URL(link.href,'http://test');
+   check(url.searchParams.get('upstreams')==='*','global Status fact kept hidden scope '+JSON.stringify({fact,link}));
+   const selector=fact.name==='Repositories'?'.repos':fact.name==='Runs today'?'.runs':'.issues';
+   await client.loaded(link.href,selector);
+   await client.evaluate('screen.reading');
+   const target=await client.evaluate(`({upstreams:new URLSearchParams(location.search).get('upstreams'),count:Number(document.querySelector('.ltab[aria-current="page"] b')?.textContent),rows:document.querySelectorAll(${JSON.stringify(selector+' a.row')}).length})`);
+   check(target.upstreams==='*','Status link restored a hidden upstream selection');
+   if(fact.name!=='Agents online')check(target.count===Number.parseInt(link.text,10)&&target.rows===target.count,'Status count does not equal its target '+JSON.stringify({fact,link,target}));
+   results.push({source,name:fact.name,link,target});
+  }
+ }
+ return results;
 }

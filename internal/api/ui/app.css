@@ -465,3 +465,5 @@ header nav a:hover { background: var(--panel2); }
 .server { position: relative; }
 .server-home { position: absolute; inset: 0; z-index: 1; }
 .server .reload { position: relative; z-index: 2; }
+
+@media (max-width: 759px) { .server-home { inset: -8px; min-inline-size: 24px; min-block-size: 24px; } }

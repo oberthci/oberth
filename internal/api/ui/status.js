@@ -37,10 +37,10 @@ function statusScreen(view) {
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
   const velocity = number(totals.resumed_passed_runs) + " fixed, " + number(totals.reruns_avoided) + " reruns avoided";
   const agents = milestoneAgents(workspaceAgents(presence.agents));
-  if (agents) agents.replaceChildren(number(presence.agents.count));
+  if (agents) { const url = new URL(agents.href, location.href); url.searchParams.set("upstreams", "*"); agents.href = url.pathname + url.search + url.hash; }
   const general = [["Version", status.version],
-   ["Repositories", [h("a", {href: "/repos"}, number(repositories.repositories.length) + " visible"), ", " + number((repositories.upstreams || []).length) + " upstreams"]],
-   ["Runs today", [h("a", {href: "/runs?view=all"}, number(counts.total)), ", ", h("a", {href: "/runs?view=failed"}, number(counts.failed) + " failed")]],
+   ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length) + " visible"), ", " + number((repositories.upstreams || []).length) + " upstreams"]],
+   ["Runs today", [number(counts.total), ", ", h("a", {href: "/runs?view=failed&upstreams=*"}, number(counts.failed) + " failed")]],
    ["Agents online", agents || "unknown"]];
   const summary = number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + velocity + (stats.partial ? " (partial)" : "");
   view.serverDetail = detail(status.detail, view.serverDetail?.open);
