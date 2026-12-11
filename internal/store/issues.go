@@ -170,7 +170,7 @@ func (s *Store) saveEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Iss
 		return issue, err
 	}
 	if edit.patch.Repo != nil || edit.patch.Branch != nil {
-		if err := s.closeLinkedReleasedIssue(ctx, tx, &issue, edit.action.Actor); err != nil {
+		if err := s.closeExplicitlyLinkedIssue(ctx, tx, &issue); err != nil {
 			return issue, err
 		}
 	}
@@ -178,6 +178,15 @@ func (s *Store) saveEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Iss
 }
 
 func (s *Store) saveUnchangedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) (model.Issue, error) {
+	state := issue.State
+	if edit.patch.Repo != nil || edit.patch.Branch != nil {
+		if err := s.closeExplicitlyLinkedIssue(ctx, tx, &issue); err != nil {
+			return issue, err
+		}
+		if issue.State != state {
+			return issue, nil
+		}
+	}
 	action := edit.action
 	kind := model.EventIssueLeased
 	if edit.patch.ReleasesLease() && issue.Release(s.options.Clock()) {
@@ -343,6 +352,7 @@ func (s *Store) ReopenIssue(ctx context.Context, action stateport.Action, reques
 		}
 		issue.State = model.IssueOpen
 		issue.ReopenedAt = &now
+		issue.ReleasedIn = ""
 		issue.ClosedAt = nil
 		issue.UpdatedAt = now
 		issue.Revision++

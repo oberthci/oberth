@@ -45,7 +45,8 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, ok,
  CASE WHEN ok THEN julianday(json_extract(value,'$.updated_at')) END,
  CASE WHEN ok THEN json_extract(value,'$.branch') END,
  CASE WHEN ok THEN json_extract(value,'$.updated_at') END,
- CASE WHEN ok THEN max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) END
+ CASE WHEN ok THEN CASE WHEN state='closed' AND coalesce(json_extract(value,'$.released_in'),'')!='' THEN 0
+ ELSE max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) END END
 FROM (SELECT id, revision, upstream, repo, state, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 

@@ -100,7 +100,7 @@ func releaseHistory(publications []Publication, parents map[issueDeliveryCommit]
 			at = d.CreatedAt
 		}
 		for ref := range refs {
-			add(d.Repo, ref, IssueActivity{Time: at, Kind: "delivery", Summary: "Published release " + d.Release.Tag, Status: "released", Actor: d.Actor})
+			add(d.Repo, ref, IssueActivity{Time: at, Kind: "delivery", Summary: "Published release " + d.Release.Tag, Status: "released", Actor: d.Actor, ReleaseTag: d.Release.Tag})
 		}
 	}
 }
@@ -108,4 +108,25 @@ func releaseHistory(publications []Publication, parents map[issueDeliveryCommit]
 // PublicationLandsPromotion requires the delivered tested result at its target ref.
 func PublicationLandsPromotion(p Promotion, d Publication) bool {
 	return p.Status == PromotionPassed && d.Repo == p.Repo && d.PromotionID == p.ID && d.Status == PublicationDelivered && d.Ref == p.TargetRef && d.ObjectSHA == p.ResultSHA && d.CommitSHA != nil && *d.CommitSHA == p.ResultSHA
+}
+
+// IssueReleaseTag names a delivered release containing the recorded branch
+// head. It shares receipt and ancestry checks with delivery history.
+func IssueReleaseTag(promotions []Promotion, publications []Publication, issue Issue, head string) (string, bool) {
+	passed, parents := promotionHistoryGraph(promotions)
+	landings := []Publication{}
+	for _, d := range publications {
+		p := passed[d.PromotionID]
+		if p.Repo == issue.Repo && p.SourceRef == issue.Branch && p.SourceSHA == head && head != "" {
+			landings = append(landings, d)
+		}
+	}
+	landed := landingHistory(landings, passed, func(string, string, IssueActivity) {})
+	tag, found := "", false
+	releaseHistory(publications, parents, landed, func(_ string, _ string, row IssueActivity) {
+		if !found {
+			tag, found = row.ReleaseTag, true
+		}
+	})
+	return tag, found
 }

@@ -49,6 +49,8 @@ func (v IssueWorkStatus) ValidFilter() bool {
 // Issue is the public issue record. Stale, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
+	// ReleasedIn records the release accepted by an explicit code link.
+	ReleasedIn    string          `json:"released_in,omitempty"`
 	View          string          `json:"view,omitempty"`
 	WaitingReason string          `json:"waiting_reason,omitempty"`
 	WaitingDetail string          `json:"waiting_detail,omitempty"`

@@ -163,7 +163,7 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 			return err
 		}
 		if p.Repo != nil || p.Branch != nil {
-			if err := m.closeReleasedIssues(v.Repo, a.Actor); err != nil {
+			if err := m.closeExplicitlyLinkedIssue(v); err != nil {
 				return err
 			}
 			v = m.issues[v.ID]
@@ -350,6 +350,7 @@ func (m *runMemory) transitionIssue(v model.Issue, a stateport.Action, action st
 		v.State = model.IssueOpen
 		v.ClosedAt = nil
 		v.ReopenedAt = new(m.now)
+		v.ReleasedIn = ""
 	}
 	v.Revision++
 	v.UpdatedAt = m.now

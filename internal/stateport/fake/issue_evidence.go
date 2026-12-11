@@ -3,6 +3,7 @@ package fake
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -175,6 +176,9 @@ func (m *runMemory) issueAfterFloor(b stateport.IssueBranch, p model.Promotion) 
 	if issue.Kind != model.IssueManual {
 		return false
 	}
+	if issue.State == model.IssueClosed && issue.ReleasedIn != "" {
+		return true
+	}
 	floor := issue.CreatedAt
 	if issue.ReopenedAt != nil && issue.ReopenedAt.After(floor) {
 		floor = *issue.ReopenedAt
@@ -230,25 +234,65 @@ func (m *runMemory) closeReleasedIssues(repo, actor string) error {
 		if m.issueDelivery(stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo, Ref: v.Branch}) != "released" {
 			continue
 		}
-		previous := v.Clone()
-		v.State = model.IssueClosed
-		v.ClosedAt = new(m.now)
-		v.UpdatedAt = m.now
-		v.Revision++
-		released := v.Release(m.now)
-		if err := m.saveIssue(v); err != nil {
-			return err
-		}
-		data, _ := json.Marshal([]model.IssueActivity{{Time: m.now, Kind: "delivery", Summary: "Released; issue closed", Status: "released", Actor: actor}})
-		events := []stateport.EventWrite{{Event: model.AgentEvent{Kind: string(model.EventIssueUpdated), At: m.now, IssueID: v.ID, Repo: v.Repo, Upstream: v.Upstream, Summary: "Released; issue closed", Data: data}}}
-		if released {
-			lease := stateport.Action{Actor: actor, Events: (stateport.Action{Events: events}).LeaseEvent(v, model.EventIssueReleased)}
-			lease.ObserveIssueChange(previous, v)
-			events = append(events, lease.Events...)
-		}
-		if err := m.appendEvents(events); err != nil {
+		if err := m.closeReleasedIssue(v, actor); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (m *runMemory) closeReleasedIssue(v model.Issue, actor string) error {
+	previous := v.Clone()
+	v.State = model.IssueClosed
+	v.ClosedAt = new(m.now)
+	v.UpdatedAt = m.now
+	v.Revision++
+	released := v.Release(m.now)
+	if err := m.saveIssue(v); err != nil {
+		return err
+	}
+	data, _ := json.Marshal([]model.IssueActivity{{Time: m.now, Kind: "delivery", Summary: "Released; issue closed", Status: "released", Actor: actor, ReleaseTag: v.ReleasedIn}})
+	events := []stateport.EventWrite{{Dedupe: fmt.Sprintf("issue-release:%d:%d", v.ID, v.Revision), Event: model.AgentEvent{Kind: string(model.EventIssueUpdated), At: m.now, IssueID: v.ID, Repo: v.Repo, Upstream: v.Upstream, Summary: "Released; issue closed", Data: data}}}
+	if released {
+		lease := stateport.Action{Actor: actor, Events: (stateport.Action{Events: events}).LeaseEvent(v, model.EventIssueReleased)}
+		lease.ObserveIssueChange(previous, v)
+		events = append(events, lease.Events...)
+	}
+	if err := m.appendEvents(events); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue) error {
+	if v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
+		return nil
+	}
+	head := stateport.Run{}
+	for _, r := range m.runs {
+		if r.Repo == v.Repo && r.Ref == v.Branch && r.Sequence > head.Sequence {
+			head = r
+		}
+	}
+	if head.CommitSHA == nil {
+		return nil
+	}
+	tag, found := model.IssueReleaseTag(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)), v, *head.CommitSHA)
+	if !found {
+		return nil
+	}
+	v.ReleasedIn = tag
+	return m.closeReleasedIssue(v, "system")
+}
+
+func (m *runMemory) closeUnchangedIssueLink(v model.Issue, p model.IssuePatch) (model.Issue, error) {
+	if p.Repo != nil || p.Branch != nil {
+		if err := m.closeExplicitlyLinkedIssue(v); err != nil {
+			return v, err
+		}
+		if closed := m.issues[v.ID]; closed.State != v.State {
+			return closed.Clone(), nil
+		}
+	}
+	return v, noRunChange{}
 }

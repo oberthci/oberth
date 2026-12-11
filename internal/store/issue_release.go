@@ -111,7 +111,7 @@ func (s *Store) closeReleasedIssue(ctx context.Context, tx *sql.Tx, issue model.
 	if err := s.saveIssue(ctx, tx, &issue, false); err != nil {
 		return err
 	}
-	activity := []model.IssueActivity{{Time: now, Kind: "delivery", Summary: "Released; issue closed", Status: "released", Actor: actor}}
+	activity := []model.IssueActivity{{Time: now, Kind: "delivery", Summary: "Released; issue closed", Status: "released", Actor: actor, ReleaseTag: issue.ReleasedIn}}
 	data, err := json.Marshal(activity)
 	if err != nil {
 		return err

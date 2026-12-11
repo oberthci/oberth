@@ -8,6 +8,7 @@ import (
 
 // IssueActivity is a read-time observation, never part of a stored issue.
 type IssueActivity struct {
+	ReleaseTag  string    `json:"release_tag,omitempty"`
 	Time        time.Time `json:"time"`
 	Kind        string    `json:"kind"`
 	Summary     string    `json:"summary"`

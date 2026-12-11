@@ -2,7 +2,32 @@ import {writeFile} from 'node:fs/promises';
 import {check,deadline,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
+async function releasedLink(client) {
+ const fixture=workspaceFixture(),issue=fixture.issues[0];
+ Object.assign(issue,{state:'closed',lock:null,delivery:'released',released_in:'v0.30.45',activity:[{time:issue.updated_at,kind:'delivery',summary:'Released; issue closed',status:'released',actor:'system',release_tag:'v0.30.45'}]});
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
+ try {
+  for(const width of [1440,400]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/issues/12154','.issue h1');await client.evaluate('screen.reading');
+   const geometry=await client.evaluate(`(()=>{
+    const code=document.querySelector('.issue-fields [title="Code"]'),row=document.querySelector('.issue-event');
+    const version=[...code.querySelectorAll('span')].find(n=>n.textContent==='delivery released v0.30.45');
+    return {code:code.textContent,activity:row.textContent,activityTitle:row.title,rows:document.querySelectorAll('.issue-event').length,
+     versionVisible:version.checkVisibility(),versionFits:version.scrollWidth<=version.clientWidth,
+     rowHeight:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth};
+   })()`);
+   check(geometry.versionVisible&&geometry.versionFits,'released version visible at '+width+' '+JSON.stringify(geometry));
+   check(geometry.rows===1&&geometry.activity.includes('Released; issue closed · v0.30.45')&&geometry.activityTitle.includes('system'),'single named system closure at '+width+' '+JSON.stringify(geometry));
+   check(!geometry.overflow&&geometry.rowHeight<=37,'released link fits one row at '+width+' '+JSON.stringify(geometry));
+   await writeFile(client.artifacts+'/released-link-'+width+'.json',JSON.stringify(geometry,null,2)+'\n');
+  }
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+}
+
 export async function issueFollowup(client) {
+ step('released link version and closure geometry');
+ await releasedLink(client);
  step('issue follow-up visibility and keyboard geometry');
  const fixture=workspaceFixture(),results=[];
  const milestone=fixture.milestones.find(m=>m.id===105);milestone.counts={open:25,closed:0,landed:3,released:2,review:5,active:4,todo:11};

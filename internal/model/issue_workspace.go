@@ -118,9 +118,15 @@ func (v IssuePatch) applyCode(issue Issue) (Issue, error) {
 		issue.Upstream = *v.Upstream
 	}
 	if v.Repo != nil {
+		if issue.Repo != *v.Repo {
+			issue.ReleasedIn = ""
+		}
 		issue.Repo = *v.Repo
 	}
 	if v.Branch != nil {
+		if strings.TrimPrefix(issue.Branch, "refs/heads/") != strings.TrimPrefix(*v.Branch, "refs/heads/") {
+			issue.ReleasedIn = ""
+		}
 		issue.Branch = *v.Branch
 	}
 	if v.Upstream != nil && issue.outsideUpstream() {
