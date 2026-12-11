@@ -182,16 +182,16 @@ function onlineAgentRow(agent, now) {
  const links = ids.length > 3 ? [number(ids.length) + " issues"] : ids.map(id => h("a", {href: "/issues/" + id}, "#" + id));
  const doing = agent.run_id ? h("a", {href: "/runs/" + encodeURIComponent(agent.run_id)}, agent.run_id.slice(0, 8) + " · " + agent.run_state + (agent.step ? " · " + agent.step : "")) : "idle for " + span(now - Date.parse(agent.last_seen));
  return h("div", {class: "row online-agent"},
-  h("span", {class: "agent-identity", title: label}, vendorGlyph(agent.vendor), h("span", {}, label)),
+  h("span", {class: "agent-identity", title: label + " · Last seen " + fullTime(agent.last_seen)}, vendorGlyph(agent.vendor), h("span", {}, label)),
   h("span", {class: "agent-issues", title: ids.map(id => "#" + id).join(", ")}, links),
   h("span", {class: "agent-doing", title: agent.run_id ? [agent.run_id, agent.run_state, agent.step].filter(Boolean).join(" · ") : doing}, doing),
-  h("span", {class: "agent-seen"}, time(agent.last_seen, {"data-compact": "true"}, now)));
+  h("span", {class: "agent-seen"}, agent.run_id ? time(agent.last_seen, {"data-compact": "true"}, now) : null));
 }
 function agentsScreen(view) {
  const signal = view.controller.signal, heading = h("h1", {class: "agents-heading"}), list = h("div", {class: "agents-list"});
  main.append(h("a", {class: "back", href: "/issues"}, "< Issues"), h("section", {class: "list-panel agents-panel"}, heading, list));
  view.read = async () => {
-  const page = await readIssuePage({limit: 1}, signal);
+  const page = await readIssuePage({limit: 1}, signal, true);
   if (signal.aborted) return;
   heading.replaceChildren(milestoneAgents(page.presence));
   list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Current activity", "Last seen"].map(word => h("span", {}, word))),

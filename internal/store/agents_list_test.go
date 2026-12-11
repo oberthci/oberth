@@ -33,7 +33,7 @@ func TestAgentsOnlineRunStepAndScope(t *testing.T) {
 	before := independentHead(t, s.readers)
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "idle", Limit: 1})
 	requireOK(t, err)
-	online := model.OnlineAgents(page.LeaseAgents)
+	online := model.OnlineAgents(page.LeaseAgents, true)
 	if online.Count != 1 || len(online.Rows) != 1 {
 		t.Fatal(online)
 	}
@@ -46,7 +46,7 @@ func TestAgentsOnlineRunStepAndScope(t *testing.T) {
 	requireOK(t, err)
 	page, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"private"}}, model.IssueFilter{Limit: 1})
 	requireOK(t, err)
-	online = model.OnlineAgents(page.LeaseAgents)
+	online = model.OnlineAgents(page.LeaseAgents, true)
 	want.Issues = []int64{two.ID}
 	want.RunID, want.RunState, want.Step = "", "", ""
 	want.LastSeen = firstSeen

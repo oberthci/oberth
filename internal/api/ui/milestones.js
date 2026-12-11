@@ -12,8 +12,8 @@ function milestoneBar(counts = {}, className = "milestone-bar") {
  }
  return bar;
 }
-function milestoneAgents(agents) {
- return agents ? h("a", {class: "workspace-stat", href: "/issues?agents=online", title: Object.entries(agents.vendors).map(([vendor, count]) => vendorName[vendor] + " " + number(count)).join(" · ")}, h("span", {}, number(agents.online), h("span", {class: "agent-noun"}, agents.online === 1 ? " agent" : " agents"), " online")) : null;
+function milestoneAgents(agents, all = false) {
+ return agents ? h("a", {class: "workspace-stat", href: "/issues?agents=online" + (all ? "&upstreams=*" : ""), title: Object.entries(agents.vendors).map(([vendor, count]) => vendorName[vendor] + " " + number(count)).join(" · ")}, h("span", {}, number(agents.online), h("span", {class: "agent-noun"}, agents.online === 1 ? " agent" : " agents"), " online")) : null;
 }
 function milestoneTitle(milestone, milestones) {
  const parent = milestones.find(item => item.id === milestone.milestone);

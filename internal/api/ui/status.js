@@ -36,8 +36,7 @@ function statusScreen(view) {
   if (signal.aborted) return;
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
   const velocity = number(totals.resumed_passed_runs) + " fixed, " + number(totals.reruns_avoided) + " reruns avoided";
-  const agents = milestoneAgents(workspaceAgents(presence.agents));
-  if (agents) { const url = new URL(agents.href, location.href); url.searchParams.set("upstreams", "*"); agents.href = url.pathname + url.search + url.hash; }
+  const agents = milestoneAgents(workspaceAgents(presence.agents), true);
   const general = [["Version", status.version],
    ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length)), ", " + number((repositories.upstreams || []).length) + " upstreams"]],
    ["Runs today", [number(counts.total), ", ", h("a", {href: "/runs?view=failed&upstreams=*"}, number(counts.failed) + " failed")]],
@@ -46,7 +45,7 @@ function statusScreen(view) {
   view.serverDetail = detail(status.detail, view.serverDetail?.open);
   details.replaceChildren(h("summary", {}, "Fix-resume · last 24h: " + summary), ...holdStatsRows(stats));
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
-   h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value))), view.serverDetail),
+   h("div", {class: "server-facts"}, general.map(([name, value]) => pageFact(name, value, typeof value === "string" ? value : value?.textContent))), view.serverDetail),
     window.OberthStatus.settings(h, status), details),
    pageSide("Server parts", parts.flatMap(part => [h("div", {class: "row ms-row" + (!part.ready && part.remedy ? " has-remedy" : "")}, h("span", {class: "ms-name", title: part.name}, part.name), h("span", {class: part.ready ? "passed" : "failed"}, part.ready ? "ready" : part.display_reason || "not ready")),
     // What to do stays on screen under the part's one-line row, not in a hover title.

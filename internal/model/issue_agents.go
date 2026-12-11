@@ -55,11 +55,13 @@ func IssueAgents(work map[int64]IssueLock, now time.Time) map[string]OnlineAgent
 	return out
 }
 
-// OnlineAgents derives the displayed count and vendor totals from these rows.
-func OnlineAgents(agents map[string]OnlineAgent) AgentsOnline {
-	out := AgentsOnline{ByVendor: map[string]int{}, Rows: make([]OnlineAgent, 0, len(agents))}
+// OnlineAgents derives summaries and optional workspace rows from one cohort.
+func OnlineAgents(agents map[string]OnlineAgent, includeRows bool) AgentsOnline {
+	out := AgentsOnline{Count: len(agents), ByVendor: map[string]int{}}
 	for _, row := range agents {
-		out.Rows = append(out.Rows, row)
+		if includeRows {
+			out.Rows = append(out.Rows, row)
+		}
 		out.ByVendor[row.Vendor]++
 	}
 	slices.SortFunc(out.Rows, func(a, b OnlineAgent) int {
@@ -74,12 +76,11 @@ func OnlineAgents(agents map[string]OnlineAgent) AgentsOnline {
 		}
 		return cmp.Compare(b.Issues[0], a.Issues[0])
 	})
-	out.Count = len(out.Rows)
 	return out
 }
 
 func agentLastSeen(last time.Time, lock IssueLock) time.Time {
-	seen := lock.ExpiresAt.Add(-IssueLeaseDuration)
+	seen := lock.RenewedAt()
 	if seen.Before(lock.AcquiredAt) {
 		seen = lock.AcquiredAt
 	}

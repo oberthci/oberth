@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 )
@@ -25,13 +26,10 @@ func renderIssues(out io.Writer, page map[string]any, detail bool) error {
 			return err
 		}
 	}
-	for _, key := range []string{"agents", "finished"} {
-		if values, ok := page[key].(map[string]any); ok {
-			if err := renderFacts(out, key, values, detail); err != nil {
-				return err
-			}
-		}
+	if err := renderIssueListFacts(out, page, detail); err != nil {
+		return err
 	}
+
 	issues, _ := page["issues"].([]any)
 	if len(issues) > 0 {
 		offset, _ := strconv.Atoi(pageNumber(page["offset"]))
@@ -152,4 +150,19 @@ func issueHolder(issue map[string]any) string {
 		holder = "was " + holder
 	}
 	return holder
+}
+
+func renderIssueListFacts(out io.Writer, page map[string]any, detail bool) error {
+	for _, key := range []string{"agents", "finished"} {
+		if values, ok := page[key].(map[string]any); ok {
+			if key == "agents" {
+				values = maps.Clone(values)
+				delete(values, "rows")
+			}
+			if err := renderFacts(out, key, values, detail); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

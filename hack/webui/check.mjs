@@ -1,4 +1,5 @@
 import {vendorGlyphs} from './vendor-glyphs.mjs';
+import {agentsListStatus} from './agents-list-status.mjs';
 import {agentsList} from './agents-list.mjs';
 import {narrowViewport} from './narrow-viewport.mjs';
 import {sharedTabs} from './shared-tabs.mjs';
@@ -63,6 +64,7 @@ try {
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
  if(only)check([
   'agents-list',
+  'agents-list-status',
   'assisted-steps',
   'containers',
   'event-reads',
@@ -110,6 +112,7 @@ try {
  ].includes(only),'unknown browser check '+only);
  const result={};
  if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',()=>vendorGlyphs(client));
+ if(!only||only==='agents-list-status')result.agentsListStatus=await checked('agentsListStatus',()=>agentsListStatus(client));
  if(!only||only==='agents-list')result.agentsList=await checked('agentsList',()=>agentsList(client));
  if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',()=>narrowViewport(client));
  if(!only||only==='shared-tabs')result.sharedTabs=await checked('sharedTabs',()=>sharedTabs(client));

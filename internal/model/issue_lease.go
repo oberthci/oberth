@@ -32,6 +32,10 @@ func (s IssueSession) Key() string { return s.Owner + "\x00" + s.Agent + "\x00" 
 func (l IssueLock) Session() IssueSession {
 	return IssueSession{Owner: l.Owner, Agent: l.Agent, Host: l.Host}
 }
+
+// RenewedAt derives the last base-lease renewal from its fixed duration.
+func (l IssueLock) RenewedAt() time.Time { return l.ExpiresAt.Add(-IssueLeaseDuration) }
+
 func (l IssueLock) HeldBy(s IssueSession) bool { return l.Session() == s }
 func (l IssueLock) Live(now time.Time) bool {
 	return l.EndedAt == nil && (now.Before(l.ExpiresAt) || l.RunLive)

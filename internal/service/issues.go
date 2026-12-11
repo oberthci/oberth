@@ -153,7 +153,9 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
 			scope := selectedIssueScope(a, selected)
-			page, err := s.issuePage(ctx, scope, f, a)
+			reader := c
+			reader.Actor = a
+			page, err := s.issuePage(ctx, scope, f, reader)
 			return page, err
 		})
 	}), nil
@@ -176,20 +178,20 @@ func selectedIssueScope(a actor.Actor, selected []string) stateport.IssueScope {
 
 // issuePage returns metadata rows with their totals; each cursor is offered
 // only when issues lie beyond the page in its direction.
-func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter, a actor.Actor) (apicontract.IssuePage, error) {
+func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f model.IssueFilter, c apicontract.Caller) (apicontract.IssuePage, error) {
 	page, err := s.c.People.Issues.ScopedIssues(ctx, scope, f)
 	out := apicontract.IssuePage{Issues: []model.Issue{}, Counts: page.Counts, Total: page.Total, Offset: page.Offset, Finished: page.Finished, Workspace: page.Workspace, DeliveryIncomplete: page.DeliveryIncomplete}
 	if err != nil {
 		return out, err
 	}
 	now := s.c.Now()
-	online := model.OnlineAgents(page.LeaseAgents)
+	online := model.OnlineAgents(page.LeaseAgents, f.Workspace && c.PassiveRead)
 	out.Agents = &online
 	for _, v := range page.Issues {
 		v.Body = ""
 		v.WaitingDetail = ""
 		v.History = nil
-		out.Issues = append(out.Issues, withoutExpiredLock(publicIssueLease(v, a), now))
+		out.Issues = append(out.Issues, withoutExpiredLock(publicIssueLease(v, c.Actor), now))
 	}
 	if n := len(out.Issues); n > 0 {
 		if page.Offset > 0 {

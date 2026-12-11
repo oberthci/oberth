@@ -53,6 +53,6 @@ export function workspaceInjection(fixture) {
   rows.sort((a,b)=>b.id-a.id);rows=q.has('after')?rows.slice(-Number(q.get('limit')||50)):rows.slice(0,Number(q.get('limit')||50));
   const boundary=rows[0]?.id||Number(q.get('after')||q.get('before')||0);
   const offset=selected.filter(issue=>issue.id>boundary).length;
-  return new Response(JSON.stringify({issues:rows,counts,agents:data.agents,total,offset,next_after:rows.length&&offset?rows[0].id:0,next_before:rows.length&&offset+rows.length<total?rows.at(-1).id:0,workspace:{milestones:data.milestones,counts:data.counts,unassigned:data.unassigned},finished:{count:3,oldest_at:'2026-11-16T18:00:00Z'}}));
+  return new Response(JSON.stringify({issues:rows,counts,agents:{...data.agents,rows:q.get('workspace')==='true'?data.agents.rows:undefined},total,offset,next_after:rows.length&&offset?rows[0].id:0,next_before:rows.length&&offset+rows.length<total?rows.at(-1).id:0,workspace:{milestones:data.milestones,counts:data.counts,unassigned:data.unassigned},finished:{count:3,oldest_at:'2026-11-16T18:00:00Z'}}));
  };`;
 }

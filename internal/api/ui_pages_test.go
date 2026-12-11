@@ -102,6 +102,7 @@ func TestStatusOverviewPartsAndScope(t *testing.T) {
  const status=nodes(side).find(node=>node.attrs.class==='failed');assert.equal(status.textContent,reason);assert.ok(!status.attrs.title,'remedy is not hover-only');
  assert.equal(nodes(side).find(node=>node.attrs.class==='part-remedy')?.textContent,remedy);
  assert.equal(all.find(node=>node.tag==='details'&&node.children[0].textContent==='Detail')?.children[1].textContent,serverDetail);assert.match(box.main.textContent,/Agents 3/);assert.match(box.main.textContent,/0 upstreams/);
+ const agentLink=all.find(node=>node.tag==='a'&&node.attrs.class==='workspace-stat');assert.ok(agentLink.attrs.href.endsWith('&upstreams=*'));assert.match(agentLink.textContent,/3.*agents.*online/);
  assert.equal(all.filter(node=>['select','input','button'].includes(node.tag)).length,0);assert.equal(reads.length,6);assert.ok(reads.every(path=>!path.includes('upstream')));
  assert.equal(calls.length,1);assert.equal(calls[0].name,'run_hold_stats');assert.equal(JSON.stringify(calls[0].args),'{"since":"24h"}');
  await view.read();assert.equal(reads.length,12);assert.equal(calls.length,1,'a live refresh reuses the fix-resume statistics');

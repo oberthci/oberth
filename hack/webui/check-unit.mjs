@@ -10,6 +10,7 @@ const source=await readFile(new URL('./check.mjs',import.meta.url),'utf8');
 const selections={
  'vendor-glyphs':['vendorGlyphs'],
  'agents-list':['agentsList'],
+ 'agents-list-status':['agentsListStatus'],
  'assisted-steps':['assistedSteps'],
  'containers':['containersFit'],
  'event-reads':['eventReads'],
@@ -56,6 +57,7 @@ const selections={
 };
 const full=[
  'vendorGlyphs',
+ 'agentsListStatus',
  'agentsList',
  'narrowViewport',
  'sharedTabs',

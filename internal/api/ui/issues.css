@@ -269,14 +269,11 @@
 .agent-issues { display: flex; gap: 8px; }
 .agent-seen { text-align: right; }
 @media (max-width: 1000px) {
- .agents-list .row { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) max-content; }
- .agents-list .row > :nth-child(3) { display: none; }
-}
-@media (max-width: 600px) {
- .agents-list .row { grid-template-columns: minmax(0, 1fr) max-content; }
- .agents-list .row > :nth-child(2) { display: none; }
-}
-@media (max-width: 380px) {
- .agents-list .row { grid-template-columns: minmax(0, 1fr); }
+ .agents-list .row { grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1.5fr); }
  .agents-list .row > :nth-child(4) { display: none; }
 }
+@media (max-width: 760px) {
+ .agents-list .row { grid-template-columns: minmax(0, 1fr) max-content; }
+ .agents-list .row > :nth-child(3) { display: none; }
+}
+.agent-issues a, .agent-doing a { padding-inline: 0; }

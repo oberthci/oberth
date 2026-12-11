@@ -19,7 +19,7 @@ export async function agentsList(client) {
   await client.evaluate('screen.reading');
   const opened=await client.evaluate(`({agents:document.querySelectorAll('.online-agent').length,issues:document.querySelectorAll('.issues a.row').length})`);
   check(opened.agents===expected,'online link count must equal agent rows '+JSON.stringify({expected,...opened}));
-  for(const width of [320,360,400,519,680,760,820,1100,1440,1920]) {
+  for(const width of [320,375,380,381,600,601,700,760,761,1000,1001,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
    for(const palette of ['auto','dark','light','mono','color']) {
     await client.evaluate(`theme(${JSON.stringify(palette)})`);await classicScrollbar(client);
@@ -34,9 +34,9 @@ export async function agentsList(client) {
       issues:[...rows[0].querySelectorAll('.agent-issues a')].map(n=>new URL(n.href).pathname),
       many:rows[1].querySelector('.agent-issues').textContent,manyTitle:rows[1].querySelector('.agent-issues').title,
       doing:rows[0].querySelector('.agent-doing').textContent,idle:rows[1].querySelector('.agent-doing').textContent,
-      last:rows[0].querySelector('time')?.dateTime};
+      issueCells:rows.every(r=>r.querySelector('.agent-issues').checkVisibility()),lastInTitle:rows.every(r=>r.querySelector('.agent-identity').title.includes('Last seen')),idleSeen:rows[1].querySelector('.agent-seen').textContent,seen:rows[0].querySelector('.agent-seen').checkVisibility(),last:rows[0].querySelector('time')?.dateTime};
     })()`);
-    check(geometry.count===expected&&geometry.rows===expected&&!geometry.overflow&&geometry.oneLine&&geometry.whole&&geometry.headers.every(n=>n.whole&&!n.breaks.length)&&geometry.columns===(width<=380?1:width<=600?2:width<=1000?3:4),'agent rows must fit every width '+JSON.stringify({width,palette,...geometry}));
+    check(geometry.count===expected&&geometry.rows===expected&&!geometry.overflow&&geometry.oneLine&&geometry.whole&&geometry.headers.every(n=>n.whole&&!n.breaks.length)&&geometry.columns===(width<=760?2:width<=1000?3:4)&&geometry.issueCells&&geometry.lastInTitle&&geometry.idleSeen===''&&geometry.seen===(width>1000),'agent rows must fit every width '+JSON.stringify({width,palette,...geometry}));
     check(geometry.glyphs&&geometry.names.join(',')==='runner@build-host,lane-2@test-host,lane-3@local','agent identities and activity order');
     check(geometry.issues.join(',')==='/issues/12154,/issues/12153'&&geometry.many==='5 issues'&&geometry.manyTitle.includes('#12152')&&geometry.manyTitle.includes('#12148'),'agent issue links and count title '+JSON.stringify(geometry));
     check(geometry.doing.includes('22222222')&&geometry.doing.includes('held')&&geometry.doing.includes('verify')&&geometry.idle==='idle for 12m'&&geometry.last==='2026-11-16T20:21:00Z','agent current activity and last seen '+JSON.stringify(geometry));

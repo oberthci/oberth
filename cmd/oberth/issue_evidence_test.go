@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +37,25 @@ func TestIssueDeliveryActivityAndPresenceInCLI(t *testing.T) {
 	for _, want := range []string{"released", "agents / count: 1", "agents / by vendor / other: 1", "finished / count: 1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(want, out.String())
+		}
+	}
+}
+
+func TestIssueListAgentFactsStayCompact(t *testing.T) {
+	for _, rows := range []any{nil, []any{}, []any{map[string]any{"agent": "lane-1", "host": "node", "issues": []any{json.Number("2323")}, "last_seen": "2026-12-11T12:00:00Z"}}} {
+		page := map[string]any{"agents": map[string]any{"count": json.Number("1"), "by_vendor": map[string]any{"other": json.Number("1")}, "rows": rows}}
+		for _, detail := range []bool{false, true} {
+			var out bytes.Buffer
+			if err := renderIssues(&out, page, detail); err != nil {
+				t.Fatal(err)
+			}
+			text := out.String()
+			if strings.Contains(text, "agents / rows") || strings.Contains(text, "agents.rows") || strings.Contains(text, "lane-1") {
+				t.Fatal("agent roster leaked into issue list text", text)
+			}
+			if !strings.Contains(text, "agents / count: 1") || !strings.Contains(text, "agents / by vendor / other: 1") {
+				t.Fatal("agent summary missing", text)
+			}
 		}
 	}
 }

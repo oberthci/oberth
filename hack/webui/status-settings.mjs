@@ -100,7 +100,7 @@ async function statusFactHomes(client) {
   for(const fact of facts)for(const link of fact.links) {
    const url=new URL(link.href,'http://test');
    check(url.searchParams.get('upstreams')==='*','global Status fact kept hidden scope '+JSON.stringify({fact,link}));
-   const selector=fact.name==='Repositories'?'.repos':fact.name==='Runs today'?'.runs':'.issues';
+   const selector=fact.name==='Repositories'?'.repos':fact.name==='Runs today'?'.runs':'.agents-list';
    await client.loaded(link.href,selector);
    await client.evaluate('screen.reading');
    const target=await client.evaluate(`({upstreams:new URLSearchParams(location.search).get('upstreams'),count:Number(document.querySelector('.ltab[aria-current="page"] b')?.textContent),rows:document.querySelectorAll(${JSON.stringify(selector+' a.row')}).length})`);

@@ -162,7 +162,7 @@ func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 					work[issue.ID] = *issue.Lock
 				}
 			}
-			online := model.OnlineAgents(model.IssueAgents(work, browserNow()))
+			online := model.OnlineAgents(model.IssueAgents(work, browserNow()), q.Workspace && who.PassiveRead)
 			page.Agents = &online
 			return page, err
 		}, nil

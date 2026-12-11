@@ -39,8 +39,8 @@ function filterWorkspace(tabs, content, sidebar, classes = "") {
  return h("div", {class: "workspace filter-workspace " + classes}, h("section", {class: "issue-list list-panel"}, tabs,
   h("div", {class: "workspace filter-body"}, sidebar, h("div", {class: "filter-results"}, content))));
 }
-function pageFact(label, value) {
- return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title: typeof value === "string" ? value : null}, value));
+function pageFact(label, value, title = typeof value === "string" ? value : null) {
+ return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title}, value));
 }
 function issueViewTabs(page, choice) {
  return viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice), null, issueViewDefinitions[view].short || title]), choice.view,

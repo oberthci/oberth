@@ -78,7 +78,7 @@ func (s *Store) recoverIssueSessionActivity(ctx context.Context, sessions map[st
 		}
 		for _, key := range refs[ref] {
 			v := sessions[key]
-			if renewed := expires.Add(-model.IssueLeaseDuration); renewed.After(v.Last) {
+			if renewed := (model.IssueLock{ExpiresAt: expires}).RenewedAt(); renewed.After(v.Last) {
 				v.Last = renewed
 				sessions[key] = v
 			}
