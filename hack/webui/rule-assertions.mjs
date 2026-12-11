@@ -10,3 +10,11 @@ export function ruleFailures(facts) {
  for(const message of facts.messages)if(message.ellipsis||!message.whole)failures.push({rule:'G4',...message});
  return failures;
 }
+
+export function heldVocabulary(sources) {
+ const failures=[];
+ for(const [path,text] of Object.entries(sources)){
+  if(/held for debugging|live debugging hold/.test(text))failures.push({rule:'G5',path,reason:'use held for a fix consistently'});
+ }
+ return failures;
+}
