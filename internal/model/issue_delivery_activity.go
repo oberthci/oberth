@@ -22,7 +22,7 @@ func IssueDeliveryHistory(promotions []Promotion, publications []Publication) ma
 		out[repo][ref] = rows[:min(50, len(rows))]
 	}
 	landed := landingHistory(publications, passed, add)
-	releaseHistory(publications, parents, landed, add)
+	releaseHistory(publications, parents, landed, false, add)
 	return out
 }
 
@@ -64,9 +64,9 @@ func landingHistory(publications []Publication, passed map[string]Promotion, add
 	return landed
 }
 
-// Stop at a commit after 50 newer releases cover it; older receipts cannot
-// enter a branch's bounded history through that commit. Keep every graph edge.
-func releaseHistory(publications []Publication, parents map[issueDeliveryCommit][]issueDeliveryCommit, landed map[issueDeliveryCommit]map[string]bool, add func(string, string, IssueActivity)) {
+// Keep every graph edge, but visit each commit for at most 50 releases in the
+// requested order: newest for activity, oldest for an explicit link's first release.
+func releaseHistory(publications []Publication, parents map[issueDeliveryCommit][]issueDeliveryCommit, landed map[issueDeliveryCommit]map[string]bool, oldestFirst bool, add func(string, string, IssueActivity)) {
 	releases := slices.Clone(publications)
 	stamp := func(d Publication) time.Time {
 		if d.UpdatedAt.IsZero() {
@@ -74,7 +74,12 @@ func releaseHistory(publications []Publication, parents map[issueDeliveryCommit]
 		}
 		return d.UpdatedAt
 	}
-	slices.SortStableFunc(releases, func(a, b Publication) int { return stamp(b).Compare(stamp(a)) })
+	slices.SortStableFunc(releases, func(a, b Publication) int {
+		if oldestFirst {
+			return stamp(a).Compare(stamp(b))
+		}
+		return stamp(b).Compare(stamp(a))
+	})
 	covered := map[issueDeliveryCommit]int{}
 	for _, d := range releases {
 		if d.Status != PublicationDelivered || d.Release == nil {
@@ -110,7 +115,7 @@ func PublicationLandsPromotion(p Promotion, d Publication) bool {
 	return p.Status == PromotionPassed && d.Repo == p.Repo && d.PromotionID == p.ID && d.Status == PublicationDelivered && d.Ref == p.TargetRef && d.ObjectSHA == p.ResultSHA && d.CommitSHA != nil && *d.CommitSHA == p.ResultSHA
 }
 
-// IssueReleaseTag names a delivered release containing the recorded branch
+// IssueReleaseTag names the first delivered release containing the recorded branch
 // head. It shares receipt and ancestry checks with delivery history.
 func IssueReleaseTag(promotions []Promotion, publications []Publication, issue Issue, head string) (string, bool) {
 	if head == "" {
@@ -119,7 +124,7 @@ func IssueReleaseTag(promotions []Promotion, publications []Publication, issue I
 	_, parents := promotionHistoryGraph(promotions)
 	landed := map[issueDeliveryCommit]map[string]bool{{issue.Repo, head}: {issue.Branch: true}}
 	tag, found := "", false
-	releaseHistory(publications, parents, landed, func(_ string, _ string, row IssueActivity) {
+	releaseHistory(publications, parents, landed, true, func(_ string, _ string, row IssueActivity) {
 		if !found {
 			tag, found = row.ReleaseTag, true
 		}

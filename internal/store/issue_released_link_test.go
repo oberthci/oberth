@@ -70,6 +70,35 @@ func TestIssueExplicitLinkToEarlierRelease(t *testing.T) {
 	}
 }
 
+func TestIssueExplicitLinkNamesFirstContainingRelease(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock()
+	s.options.Clock = func() time.Time { return now }
+	run := deliveryRun(t, s, issueDeliveryRun{"earlier", "sha", stepmodel.RunPassed})
+	deliverIssueRun(t, s, run)
+	now = now.Add(time.Hour)
+	seedIssuePublication(t, s, model.Publication{ID: "release-later", Repo: run.Repo, Status: model.PublicationDelivered, UpdatedAt: now, Release: &model.ReleaseReceipt{Tag: "v-later", CommitSHA: "result-" + run.ID}})
+	now = now.Add(time.Hour)
+	a := stateport.Action{Actor: "operator"}
+	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "first release", Upstream: "origin"})
+	requireOK(t, err)
+	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
+	linked, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, Repo: &run.Repo, Branch: &run.Ref})
+	requireOK(t, err)
+	if linked.State != model.IssueClosed || linked.ReleasedIn != "v-earlier" {
+		t.Fatalf("linked state=%s released_in=%q; want closed, v-earlier", linked.State, linked.ReleasedIn)
+	}
+	fresh, err := Open(t.Context(), s.path, s.options)
+	requireOK(t, err)
+	defer func() { requireOK(t, fresh.Close()) }()
+	stored, err := fresh.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if stored.ReleasedIn != linked.ReleasedIn {
+		t.Fatal("first release association lost after reopening store", stored)
+	}
+	assertEarlierReleaseActivity(t, fresh, issue.ID)
+}
+
 func checkExplicitLinkLifecycle(t *testing.T, s *Store, linked model.Issue, move model.IssuePatch) {
 	t.Helper()
 	b := stateport.IssueBranch{IssueID: linked.ID, Repo: linked.Repo, Ref: linked.Branch}

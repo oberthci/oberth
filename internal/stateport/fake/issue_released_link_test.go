@@ -29,6 +29,8 @@ func checkFakeEarlierLink(t *testing.T, same bool) {
 	f.data.publications["land"] = model.Publication{ID: "land", Repo: repo, PromotionID: "p", Ref: "refs/heads/main", ObjectSHA: "result", CommitSHA: new("result"), Status: model.PublicationDelivered}
 	f.data.publications["release"] = model.Publication{ID: "release", Repo: repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{Tag: "v1", CommitSHA: "result"}}
 	now = now.Add(time.Hour)
+	f.data.publications["release-later"] = model.Publication{ID: "release-later", Repo: repo, Status: model.PublicationDelivered, UpdatedAt: now, Release: &model.ReleaseReceipt{Tag: "v2", CommitSHA: "result"}}
+	now = now.Add(time.Hour)
 	a := stateport.Action{Actor: "worker"}
 	v := model.Issue{Title: "earlier release", Kind: model.IssueManual, Upstream: "origin", Repo: repo}
 	if same {

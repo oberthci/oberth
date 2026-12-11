@@ -2,8 +2,10 @@ package model
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestIssueDeliveryActivityReleaseVersion(t *testing.T) {
@@ -70,6 +72,26 @@ func TestIssueReleaseTagStartsAtLinkedCommit(t *testing.T) {
 			tag, ok := IssueReleaseTag(nil, []Publication{release}, issue, "released")
 			if !ok || tag != release.Release.Tag {
 				t.Fatal("exact delivered commit ignored", tag, ok)
+			}
+		})
+	}
+}
+
+func TestIssueReleaseTagNamesFirstContainingRelease(t *testing.T) {
+	const repo = "origin/team/app"
+	p := Promotion{Repo: repo, SourceSHA: "branch", ResultSHA: "released", Status: PromotionPassed}
+	for _, count := range []int{2, 70} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			var publications []Publication
+			for i := count; i > 0; i-- {
+				publications = append(publications, Publication{Repo: repo, Status: PublicationDelivered, CreatedAt: time.Unix(int64(i), 0), Release: &ReleaseReceipt{Tag: fmt.Sprint("v", i), CommitSHA: p.ResultSHA}})
+			}
+			// An older receipt updated later is a later delivery.
+			publications[0].CreatedAt = time.Unix(0, 0)
+			publications[0].UpdatedAt = time.Unix(int64(count), 0)
+			tag, ok := IssueReleaseTag([]Promotion{p}, publications, Issue{Repo: repo, Branch: "refs/heads/topic"}, p.SourceSHA)
+			if !ok || tag != "v1" {
+				t.Fatalf("first containing release = %q, %v; want v1, true", tag, ok)
 			}
 		})
 	}
