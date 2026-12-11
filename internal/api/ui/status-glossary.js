@@ -2,7 +2,7 @@
 // One meaning for every pill; execution verdicts that already explain themselves stay plain.
 const plainStatuses = ["running", "passed", "failed", "queued", "open", "closed", "online", "offline"];
 const statusGlossary = {
- all: "Every item in this view. Pick a tab to narrow the list.",
+ all: "Every open issue. Pick a tab to narrow it.",
  review: "Ready for review. A reviewer needs to check the work.",
  working: "Someone is working on this. Follow their progress here.",
  backlog: "No one is working on this. Someone needs to take it on.",

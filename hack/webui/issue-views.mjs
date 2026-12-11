@@ -15,10 +15,10 @@ export async function issueViews(client) {
  const settle=expression=>deadline('issue view update',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(${expression}){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`));
  try {
   await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&!!document.querySelector('.issues .is-stale')&&!document.querySelector('main h1')`),'All default or stale inclusion failed');
-  for(const key of ['working','review','blocked','idle','merged','all','closed']) {
+  for(const key of ['working','review','blocked','idle','merged','backlog','all','closed']) {
    await load('/issues?view='+key);const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.dataset.key),tabs:document.querySelectorAll('.ltab').length,zero:[...document.querySelectorAll('.ltab.none')].every(t=>t.tagName==='SPAN'),head:[...document.querySelectorAll('.column-heading')].map(c=>c.textContent)})`);
-   check(state.view===key&&state.tabs===7&&state.zero,'view address or zero links wrong');
-   const selector={working:'working',idle:'idle',merged:'merged',blocked:'blocked',review:'review',closed:'closed'}[key];
+   check(state.view===key&&state.tabs===8&&state.zero,'view address or zero links wrong');
+   const selector={working:'working',idle:'idle',merged:'merged',blocked:'blocked',review:'review',backlog:'backlog',closed:'closed'}[key];
    const expected=fixture.issues.filter(i=>key==='all'?i.state==='open':fixtureIssueView(i)===selector).map(i=>String(i.id)).sort();
    check(JSON.stringify([...state.rows].sort())===JSON.stringify(expected),'view rows wrong '+key+' '+JSON.stringify(state));
    check(!state.head.includes('Run'),'premature run column');results.push(state);

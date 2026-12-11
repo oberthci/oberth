@@ -56,6 +56,7 @@ export async function tabLayout(client,{baseline=false}={}) {
      check(!geometry.fits||!geometry.more&&geometry.visible===geometry.total,'tabs that fit must not fold into More '+JSON.stringify({page,width,palette,geometry}));
      check(geometry.fits||geometry.more&&geometry.choices===geometry.total,'overflow must retain every tab in More '+JSON.stringify({page,width,palette,geometry}));
      check(geometry.whole&&!geometry.scroll,'measured tab layout must keep controls whole '+JSON.stringify({page,width,palette,geometry}));
+     if(page==='issues')check(geometry.total===8&&geometry.choices===8,'Open and all workspace views stay available');
      if(page==='repos')check(geometry.archive===(width>360),'only the rendered archive control consumes space');
      if(page==='runs')check(geometry.title==='Repositories'&&!geometry.titleLink,'Runs filter title must be plain text');
     }

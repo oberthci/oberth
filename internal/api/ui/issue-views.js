@@ -1,12 +1,13 @@
 "use strict";
 // Views compose today's disjoint status streams, in the API's issue-ID order.
 const issueViewDefinitions = {
- all: {title: "All"},
+ all: {title: "Open"},
  working: {title: "Working", short: "Work", statuses: ["active"]},
  review: {title: "Review", short: "Rev", statuses: ["review"]},
  blocked: {title: "Blocked", short: "Block", statuses: ["waiting"]},
  idle: {title: "Idle"},
  merged: {title: "Merged", statuses: ["landed", "released"]},
+ backlog: {title: "Backlog"},
  closed: {title: "Closed", state: "closed"}
 };
 const issueViews = Object.entries(issueViewDefinitions).map(([key, spec]) => [key, spec.title]);

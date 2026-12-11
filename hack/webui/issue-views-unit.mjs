@@ -69,14 +69,14 @@ test('zero view counts are disabled text and positive tabs keep explicit view li
  const controls=box.issueViewTabs({counts:{open:2,waiting:1}},{view:'working'},0),tabs=controls.children.filter(n=>n.attrs?.class?.startsWith('ltab'));
  assert.equal(controls.children.filter(n=>n?.attrs?.class==='status-info').length,1);
  assert.ok(tabs.every(n=>!n.children.some(c=>c?.tag==='button')),'tabs have no individual glossary controls');
- assert.equal(tabs.length,7);
+ assert.equal(tabs.length,8);
  for(const tab of tabs){
   const zero=tab.children[1].children[0]==='0';
   assert.equal(tab.tag,zero?'span':'a');
   if(zero){assert.equal(tab.attrs['aria-disabled'],'true');assert.equal(tab.attrs.href,null);}
   else assert.ok(new URL(tab.attrs.href,'http://test').searchParams.has('view'));
  }
- assert.equal(tabs[0].children[0].children[0],'All');assert.equal(tabs[1].children[0].attrs['data-short'],'Work');assert.equal(tabs[1].children[0].children[0],'Working');assert.equal(tabs[1].attrs['aria-current'],'page');
+ assert.equal(tabs[0].children[0].children[0],'Open');assert.equal(tabs[1].children[0].attrs['data-short'],'Work');assert.equal(tabs[1].children[0].children[0],'Working');assert.equal(tabs[1].attrs['aria-current'],'page');
 });
 
 test('working reads one working stream without status or stale probes',async()=>{
@@ -150,3 +150,13 @@ test('released title reason names the observed version without changing wire fie
  for(const delivery of ['landed','none',undefined])assert.ok(!box.issueTitleCell({...issue,delivery}).children.some(n=>n.attrs?.class==='issue-reason'));
 });
 
+test('Open and six disjoint open views include Backlog before Closed',async()=>{
+ const defs=vm.runInContext('issueViews',box);
+ assert.deepEqual(plain(defs),[['all','Open'],['working','Working'],['review','Review'],['blocked','Blocked'],['idle','Idle'],['merged','Merged'],['backlog','Backlog'],['closed','Closed']]);
+ const counts={open:64,closed:3,views:{working:5,review:4,blocked:3,idle:2,merged:10,backlog:40}};
+ assert.equal(defs.filter(([k])=>!['all','closed'].includes(k)).reduce((n,[k])=>n+box.issueViewCount(counts,k),0),box.issueViewCount(counts,'all'));
+ const calls=[];box.readIssuePage=async q=>{calls.push(q);return {};};await box.readIssueView({},'backlog');assert.equal(calls[0].view,'backlog');
+ const source=await readFile(new URL('../../internal/api/ui/jump.js',import.meta.url),'utf8');
+ box.location={search:''};vm.runInContext(source,box);
+ assert.ok(box.jumpSuggestions('Backlog',{jumpData:{choice:{}}},'issues').some(n=>n.label==='Backlog'&&n.href.includes('view=backlog')));
+});

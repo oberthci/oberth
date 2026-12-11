@@ -30,7 +30,7 @@ test('list title is absent; selected scope is an accent group with a clear link,
 test('one milestone table sorts counts then naturally, dims zeros and puts unassigned last',async()=>{
  const {nodes}=await screen('?view=all',{open:0,closed:0});
  assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[0].textContent),['G1','G2','G11 <ready>','No milestone']);
- assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneAllDone');
+ assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneOpenDone');
  const zero=nodes(cls('ms-row'))[2];assert.ok(cls('quiet')(zero));assert.equal(zero.children[1].textContent,'0');assert.equal(zero.children[2].textContent,'0/0');
 });
 test('milestone comparison counts ignore scope, selected row is marked, closed scope stays in picker only',async()=>{
@@ -57,10 +57,10 @@ test('all-open pages retain one bounded metadata read when active and stale do n
 test('scoped group counts consistently describe the current page',async()=>{
  for(const scope of ['milestone=7','unassigned=true']){
   const {nodes}=await screen('?view=all&before=99&'+scope,{open:2,closed:0,total:247});
-  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all on this page'));
+  assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 open on this page'));
  }
  const {nodes}=await screen('?view=all',{open:2,closed:0,total:247});
- assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 all'));
+ assert.ok(nodes(cls('group-count'))[0].textContent.startsWith('2 open'));
 });
 test('explicit filtered views start with one row of workspace metadata',async()=>{
  for(const view of ['working','idle','merged','blocked','review']){
