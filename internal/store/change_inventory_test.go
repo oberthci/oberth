@@ -25,7 +25,10 @@ BeginEvidence OpenNodeAttempts Cancel RotateCredential BeginPurge BeginArchivePu
 	// MarkArchiveUnknown changes retained-evidence availability and publishes a
 	// scoped hint; BeginArchivePurge uses the existing purge audit classifier.
 	// Session activity has no issue event or scoped wake; API observations read it directly.
-	silent := strings.Fields(`SaveIssueSession RetainSchedule PublishSchedule ForgetSchedule PruneSchedules InsertObservation SaveObservation ReopenArchive CommitArchive BeginArchiveTrim RecordArchiveRemoval saveArchiveRemoval SaveNativeTiming SaveNativeTimings pruneNativeTiming`)
+	// Import staging owns connection-private TEMP rows, with no live dependent
+	// readers. TestIssueImportWriterBetweenBatches pins silent staging/cleanup and
+	// the single scoped wake from ImportIssues publication.
+	silent := strings.Fields(`stageImportedIssues stageImportedIssueBatch dropImportStage SaveIssueSession RetainSchedule PublishSchedule ForgetSchedule PruneSchedules InsertObservation SaveObservation ReopenArchive CommitArchive BeginArchiveTrim RecordArchiveRemoval saveArchiveRemoval SaveNativeTiming SaveNativeTimings pruneNativeTiming`)
 	known := make(map[string]bool)
 	for _, name := range append(public, silent...) {
 		known[name] = true

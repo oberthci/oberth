@@ -113,6 +113,8 @@ func TestIssueImportWriterBetweenBatches(t *testing.T) {
 	defer cancel()
 	imported := make(chan error, 1)
 	q := importReleaseBatch(2000)
+	watch := s.Subscribe(stateport.ChangeScope{Repositories: []string{"origin/team/repo"}, Upstreams: []string{"origin"}})
+	defer watch.Close()
 	go func() { _, err := s.ImportIssues(ctx, a, q); imported <- err }()
 	var firstOnce, midpointOnce sync.Once
 	resumeFirst := func() { firstOnce.Do(func() { close(probe.resumeFirst) }) }
@@ -147,6 +149,7 @@ func TestIssueImportWriterBetweenBatches(t *testing.T) {
 	updateErr, closeErr := <-updated, <-closed
 	commits := probe.commits.Load()
 	n, _, seq := issueImportRows(t, s)
+	assertHint(t, watch, false)
 	resumeMidpoint()
 	importErr := <-imported
 	if updateErr != nil || closeErr != nil {
@@ -156,7 +159,9 @@ func TestIssueImportWriterBetweenBatches(t *testing.T) {
 	if commits < 3 || n != 2 || seq != 2 {
 		t.Fatalf("partial publication: commits=%d issues=%d sequence=%d", commits, n, seq)
 	}
+	assertHint(t, watch, true)
 	assertImportConcurrentChanges(t, s, q, [2]int64{edit.ID, closeMe.ID})
+	assertHint(t, watch, false)
 	t.Logf("midpoint: records=1000 committed_transactions=%d; concurrent update and close finished; imported issues invisible", commits)
 }
 
