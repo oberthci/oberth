@@ -106,7 +106,7 @@ func TestRealStoreNativeHeldStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := call(t.Context())
-	if err != nil || got.Steps[0].Status != stepmodel.StepRunning || got.DisplayReason == "held for debugging" {
+	if err != nil || got.Steps[0].Status != stepmodel.StepRunning || got.DisplayReason == "held for a fix" {
 		t.Fatal("removed hold still projects held", got, err)
 	}
 	var page apicontract.RunPage
@@ -196,7 +196,7 @@ func (f *heldStatusFixture) pickUp(t *testing.T) {
 func (f *heldStatusFixture) assertHeldPage(t *testing.T, raw []byte) {
 	t.Helper()
 	var page apicontract.RunPage
-	if err := json.Unmarshal(raw, &page); err != nil || len(page.Runs) != 1 || page.Runs[0].ID != f.run.ID || page.Runs[0].DisplayReason != "held for debugging" {
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Runs) != 1 || page.Runs[0].ID != f.run.ID || page.Runs[0].DisplayReason != "held for a fix" {
 		t.Fatal("MCP run_list --held lost native hold", string(raw), err)
 	}
 }
@@ -204,7 +204,7 @@ func (f *heldStatusFixture) assertHeldPage(t *testing.T, raw []byte) {
 func assertHeldGet(t *testing.T, raw []byte) {
 	t.Helper()
 	var got apicontract.RunRecord
-	if err := json.Unmarshal(raw, &got); err != nil || len(got.Steps) != 1 || got.Steps[0].Status != stepmodel.StepHeld || got.Steps[0].AssistState != "picked-up" || got.DisplayReason != "held for debugging" {
+	if err := json.Unmarshal(raw, &got); err != nil || len(got.Steps) != 1 || got.Steps[0].Status != stepmodel.StepHeld || got.Steps[0].AssistState != "picked-up" || got.DisplayReason != "held for a fix" {
 		t.Fatal("MCP run_get lost native hold", string(raw), err)
 	}
 

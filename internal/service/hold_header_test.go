@@ -56,7 +56,7 @@ func checkHoldHeaderBoundSteps(t *testing.T, offset int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.DisplayReason != "held for debugging" || len(got.Holds) != 1 || got.Holds[0].Step != "test" {
+	if got.DisplayReason != "held for a fix" || len(got.Holds) != 1 || got.Holds[0].Step != "test" {
 		t.Fatalf("header holds must match bound steps: reason=%q holds=%+v", got.DisplayReason, got.Holds)
 	}
 	checkServerAssistanceHeader(t, got, model.AssistanceExclusion{Reason: "held", Step: "test"})

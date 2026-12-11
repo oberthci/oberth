@@ -6,7 +6,7 @@ export async function runReasons(client) {
   window.reasonScene='failed';const reasonFetch=fetch;
   window.fetch=async(path,options)=>{const response=await reasonFetch(path,options);if(new URL(path,location.href).pathname!=='/api/runs/22222222')return response;
    const run=await response.json();run.status=reasonScene==='failed'?'failed':'running';run.held=reasonScene==='held';run.assist_requested=false;
-   run.display_reason=reasonScene==='failed'?'test failed: exit 2':reasonScene==='held'?'held for debugging':'waiting for an available build node soon';
+   run.display_reason=reasonScene==='failed'?'test failed: exit 2':reasonScene==='held'?'held for a fix':'waiting for an available build node soon';
    run.next='Read the complete step output and check the authored command before trying this run again.';
    run.advisory='Fix locally; push with -o oberth.resume=1 to try failed steps. Assisted; finish with a full unassisted run.';
    run.findings=[{advisory:true,path:'.oberth/build.yaml',reason:'CPU request exceeds typical use',remedy:'Check the measured use, then adjust the authored request.'}];

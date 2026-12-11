@@ -89,7 +89,7 @@ func checkReleasedSiblingRunPage(t *testing.T, raw []byte, live model.LiveHold) 
 		t.Fatal("run list lost fixture", string(raw))
 	}
 	run := page.Runs[i]
-	if run.ID != live.RunID || run.DisplayReason != "held for debugging" || run.AssistanceHeader != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: live.Step}) {
+	if run.ID != live.RunID || run.DisplayReason != "held for a fix" || run.AssistanceHeader != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: live.Step}) {
 		t.Error("run list lost live sibling header", string(raw))
 	}
 	if run.AssistanceExclusion != (model.AssistanceExclusion{}) {

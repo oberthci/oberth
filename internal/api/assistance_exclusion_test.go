@@ -73,7 +73,7 @@ func TestLiveHoldHeaderPreservesFrozenWireCause(t *testing.T) {
 	script := source + `
  summaryLine=(text,kind)=>({text,kind});
  const cause={reason:'held',step:'build'};
- const run={display_reason:'held for debugging',assistance_header:{reason:'held',step:'test'},assistance_exclusion:cause,steps:[],holds:[{step:'wrong',actionable:true}]};
+ const run={display_reason:'held for a fix',assistance_header:{reason:'held',step:'test'},assistance_exclusion:cause,steps:[],holds:[{step:'wrong',actionable:true}]};
  const header=holdHeader(run);
  if(header!=='held · test'||JSON.stringify(cause)!=='{"reason":"held","step":"build"}')throw Error(JSON.stringify({header,cause}));
  run.assistance_header=cause;run.holds=[{step:'test',actionable:false,availability_unknown:true}];

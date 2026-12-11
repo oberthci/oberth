@@ -52,7 +52,7 @@ func TestCLILiveHoldWithCompletionCleanup(t *testing.T) {
 				t.Fatal("live cleanup policy refused the hold", page, err)
 			}
 			var waited apicontract.WaitResult
-			if err := json.Unmarshal([]byte(runCLI("run", "wait", f.run.ID, "--until", "held", "--json")), &waited); err != nil || waited.TimedOut || waited.Run == nil || waited.Run.DisplayReason != "held for debugging" {
+			if err := json.Unmarshal([]byte(runCLI("run", "wait", f.run.ID, "--until", "held", "--json")), &waited); err != nil || waited.TimedOut || waited.Run == nil || waited.Run.DisplayReason != "held for a fix" {
 				t.Fatal("wait disagreed with hold list", waited, err)
 			}
 			h := page.Holds[0]

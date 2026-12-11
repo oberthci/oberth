@@ -158,7 +158,7 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 }
 
 func assistanceHeader(record apicontract.RunRecord) model.AssistanceExclusion {
-	if !terminal(record.Status) && record.DisplayReason == "held for debugging" {
+	if !terminal(record.Status) && record.DisplayReason == stepmodel.ReasonHeld {
 		for _, hold := range record.Holds {
 			if hold.Actionable && !hold.AvailabilityUnknown {
 				return model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: hold.Step}

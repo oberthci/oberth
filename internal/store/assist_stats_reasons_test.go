@@ -31,7 +31,7 @@ func TestAssistStatsUnrecordedHoldReasons(t *testing.T) {
 		{"startup", "failed before starting", "before hold: failed before starting"},
 		{"cancelled", "stopped", "cancelled; hold not recorded"},
 		{"held-cancelled", "stopped", "hold observed without cycle"},
-		{"held-active", "held for debugging", "hold observed without cycle"},
+		{"held-active", "held for a fix", "hold observed without cycle"},
 		{"unavailable", "step failed", "hold report unavailable"},
 		{"replacement", "step failed", "pod replaced; hold not recorded"},
 		{"root", "step failed", "armed hold not recorded"},

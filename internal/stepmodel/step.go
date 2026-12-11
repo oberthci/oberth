@@ -5,6 +5,9 @@ import "time"
 // StepStatus is pending, queued, running, held, passed, failed, skipped or unknown.
 type StepStatus string
 
+// ReasonHeld names a verified live hold in every public run and step projection.
+const ReasonHeld = "held for a fix"
+
 type StepAttempt struct {
 	NodeID  string     `json:"node_id"`
 	PodName string     `json:"pod_name"`

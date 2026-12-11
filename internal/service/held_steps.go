@@ -25,8 +25,8 @@ func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, l
 	}
 	projectHeldSteps(view, steps, live.holds)
 	if verified {
-		view.DisplayReason = "held for debugging"
-		view.Detail = "An admitted Pod is in a verified live debugging hold."
+		view.DisplayReason = stepmodel.ReasonHeld
+		view.Detail = "An admitted Pod is held for a fix."
 	} else if blocked != nil {
 		view.DisplayReason = blocked.Reason
 		view.Detail = strings.TrimSpace(blocked.Detail + " " + blocked.Remedy)
@@ -92,7 +92,7 @@ func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, hol
 				continue
 			}
 			view.Steps[i].Status = stepmodel.StepHeld
-			view.Steps[i].DisplayReason = "held for debugging"
+			view.Steps[i].DisplayReason = stepmodel.ReasonHeld
 			if hold.Reason != "" {
 				view.Steps[i].DisplayReason = hold.Reason
 				view.Steps[i].Detail = strings.TrimSpace(hold.Detail + " " + hold.Remedy)

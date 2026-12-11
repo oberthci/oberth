@@ -4,7 +4,7 @@ import { boxRows, duration, notEvidence, table } from './model'
 
 test('all native reasons survive metadata fitting and physical minimum widths', async () => {
   const now = Date.parse('2026-11-18T00:01:00Z')
-  for (const reason of ['waiting for a run slot', 'waiting for a node', 'image pull failed', 'held for debugging', 'node memory pressure', 'waiting for quota']) {
+  for (const reason of ['waiting for a run slot', 'waiting for a node', 'image pull failed', 'held for a fix', 'node memory pressure', 'waiting for quota']) {
     const run: Run = { id: 'cad7d9ec000000000000000000000000', repo: 'origin/team/long-repository', ref: 'refs/heads/long-topic',
       status: 'running', display_reason: reason, created_at: '2026-11-18T00:00:00Z', started_at: '2026-11-18T00:00:00Z', finished_at: null,
       step_count: 2, steps_planned_exact: true, passed: 0, failed: 0, skipped: 0, selected_file: '.oberth/check.yaml' }

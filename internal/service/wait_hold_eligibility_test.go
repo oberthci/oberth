@@ -45,7 +45,7 @@ func TestWaitHeldUsesOneSnapshotForReadinessAndSummary(t *testing.T) {
 			return []model.LiveHold{h}, nil
 		}
 		result, err := f.s.Wait(t.Context(), caller(), viewQuery{ID: runID, Until: "held"}, time.Second)
-		if err != nil || result.TimedOut || reads != 1 || result.Run == nil || result.Run.DisplayReason != "held for debugging" {
+		if err != nil || result.TimedOut || reads != 1 || result.Run == nil || result.Run.DisplayReason != "held for a fix" {
 			t.Fatal("wait mixed eligibility snapshots", result, reads, err)
 		}
 	})

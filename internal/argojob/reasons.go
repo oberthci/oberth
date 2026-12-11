@@ -34,7 +34,7 @@ const (
 	reasonImage                = "image pull failed"
 	reasonStarting             = "starting containers"
 	reasonBeforeStart          = "failed before starting"
-	reasonHeld                 = "held for debugging"
+	reasonHeld                 = stepmodel.ReasonHeld
 	reasonOOM                  = "out of memory"
 	reasonDeadline             = "step timed out"
 	reasonSource               = "source delivery failed"

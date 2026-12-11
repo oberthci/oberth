@@ -9,7 +9,7 @@ function runMessageAssist(run) { return run.assist_count > 0 ? assistSummary(run
 function runMessageCause(run) {
  const reason = run.display_reason || "";
  const cause = ["passed before patch", "passed before patch; not predictive"].includes(reason) || (run.assist_count > 0 && reason === "assisted; not evidence") ? "not evidence" : reason;
- return [run.held ? "held for a fix" : "", cause].filter(Boolean).join(" · ");
+ return [run.held && cause !== "held for a fix" ? "held for a fix" : "", cause].filter(Boolean).join(" · ");
 }
 function runMessageReason(run) { return [runMessageAssist(run), runMessageCause(run)].filter(Boolean).join(" · "); }
 function runMessage(run) { return (run.held ? [runMessageCause(run), runMessagePrefix(run), runMessageAssist(run)] : [runMessagePrefix(run), runMessageReason(run)]).filter(Boolean).join(" · "); }

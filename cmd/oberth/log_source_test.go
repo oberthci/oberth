@@ -128,7 +128,7 @@ func TestMCPSourceCursorStopsAtHold(t *testing.T) {
 	q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceOffset: new(int64(0))}
 	payload := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_logs", q)
 	var page apicontract.LogResult
-	if err := json.Unmarshal(payload, &page); err != nil || page.Meta.Follow || page.Meta.Reason != "held for debugging" {
+	if err := json.Unmarshal(payload, &page); err != nil || page.Meta.Follow || page.Meta.Reason != "held for a fix" {
 		t.Fatal("MCP kept following a verified live hold", string(payload), err)
 	}
 }
@@ -180,7 +180,7 @@ func TestWholeRunningTailReturnsAtHoldBeforePendingSibling(t *testing.T) {
 		}
 		return nil
 	}
-	if code := app.run(t.Context(), []string{"log", "run", "--tail"}); code != 0 || waits != 1 || strings.Contains(out.String(), "== other ==") || strings.Count(out.String(), "held for debugging") != 1 {
+	if code := app.run(t.Context(), []string{"log", "run", "--tail"}); code != 0 || waits != 1 || strings.Contains(out.String(), "== other ==") || strings.Count(out.String(), "held for a fix") != 1 {
 		t.Fatal("whole-run follower waited beyond a hold", code, waits, out.String(), diagnostic.String())
 	}
 	requireServerNext(t, out.String(), "oberth log run build")

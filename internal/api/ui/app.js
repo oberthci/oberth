@@ -143,7 +143,7 @@ function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice
 function state(status, reason) {
  const kind = status === "passed" && notEvidence(reason) ? "other" : status;
  const mark = kind === "other" && reason === "assisted; not evidence" ? assistMark("assisted: not evidence") : h("span", {class: "mark " + kind, "aria-hidden": "true"});
- return h("span", {class: "state " + kind, title: kind === "other" ? statusGlossary[qualifiedPassMeanings[reason]] || reason : statusGlossary[reason === "held for debugging" ? "held" : status] || status}, mark, status + " ");
+ return h("span", {class: "state " + kind, title: kind === "other" ? statusGlossary[qualifiedPassMeanings[reason]] || reason : statusGlossary[reason === "held for a fix" ? "held" : status] || status}, mark, status + " ");
 }
 // Qualified passes keep their reason and use the neutral colour.
 const qualifiedPassMeanings = {

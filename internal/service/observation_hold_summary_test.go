@@ -38,7 +38,7 @@ func TestTaskHoldSummaryKeepsLiveObservation(t *testing.T) {
 				f.offset.Store(int64(time.Second))
 			}
 			out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, task.TaskID))
-			if out.Run == nil || out.Run.DisplayReason != "held for debugging" || len(out.Run.Steps) != 0 {
+			if out.Run == nil || out.Run.DisplayReason != "held for a fix" || len(out.Run.Steps) != 0 {
 				t.Fatalf("observation summary lost its live hold: %+v", out.Run)
 			}
 			requireNextAdvice(t, *out.Run, "oberth log "+runID+" "+h.Step)

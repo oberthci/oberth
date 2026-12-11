@@ -39,7 +39,7 @@ func checkReleasedHoldView(t *testing.T, phase stepmodel.RunStatus) {
 	}
 	checkClosedHoldView(t, got)
 	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Held: true})
-	if err != nil || len(page.Runs) != 1 || page.Runs[0].DisplayReason == "held for debugging" {
+	if err != nil || len(page.Runs) != 1 || page.Runs[0].DisplayReason == "held for a fix" {
 		t.Fatal("held-filter summary ignored phase or cycle", page, err)
 	}
 	stored, err := f.store.Run(t.Context(), runID)
@@ -50,7 +50,7 @@ func checkReleasedHoldView(t *testing.T, phase stepmodel.RunStatus) {
 
 func checkClosedHoldView(t *testing.T, got apicontract.RunRecord) {
 	t.Helper()
-	if got.DisplayReason == "held for debugging" || got.Steps[0].Status == stepmodel.StepHeld || got.Steps[0].Attempts[0].Status == stepmodel.StepHeld || got.AssistanceExclusion.Reason != model.AssistanceHeld || got.Steps[0].AssistState != "gave-up" {
+	if got.DisplayReason == "held for a fix" || got.Steps[0].Status == stepmodel.StepHeld || got.Steps[0].Attempts[0].Status == stepmodel.StepHeld || got.AssistanceExclusion.Reason != model.AssistanceHeld || got.Steps[0].AssistState != "gave-up" {
 		t.Fatal("closed cycle still displayed as held", got)
 	}
 }
@@ -66,7 +66,7 @@ func TestHoldViewNewGenerationIsIndependentOfClosedCycle(t *testing.T) {
 	h.Generation++
 	f.holds.setLive(runID, []model.LiveHold{h})
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
-	if err != nil || got.DisplayReason != "held for debugging" || got.Steps[0].Status != stepmodel.StepHeld || got.AssistanceExclusion.Reason != model.AssistanceHeld {
+	if err != nil || got.DisplayReason != "held for a fix" || got.Steps[0].Status != stepmodel.StepHeld || got.AssistanceExclusion.Reason != model.AssistanceHeld {
 		t.Fatal("old cycle hid new generation", got, err)
 	}
 }
@@ -142,7 +142,7 @@ func checkClosedHoldSibling(t *testing.T, offset int) {
 	f.store.native.SeedSteps(runID, steps)
 	f.holds.setLive(runID, []model.LiveHold{fixtureHold(runID), sibling})
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: offset, Limit: 1})
-	if err != nil || got.DisplayReason != "held for debugging" || got.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"}) || len(got.Holds) != 1 || got.Holds[0].Step != sibling.Step || got.Steps[0].Status != []stepmodel.StepStatus{stepmodel.StepRunning, stepmodel.StepHeld}[offset] {
+	if err != nil || got.DisplayReason != "held for a fix" || got.AssistanceExclusion != (model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: "build"}) || len(got.Holds) != 1 || got.Holds[0].Step != sibling.Step || got.Steps[0].Status != []stepmodel.StepStatus{stepmodel.StepRunning, stepmodel.StepHeld}[offset] {
 		t.Fatal("header did not follow live sibling", got, err)
 	}
 	checkServerAssistanceHeader(t, got, model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: sibling.Step})
@@ -192,7 +192,7 @@ func TestCurrentHoldRowsFollowAttemptWithLiveSibling(t *testing.T) {
 	f.store.native.SeedSteps(runID, steps)
 	f.holds.setLive(runID, []model.LiveHold{old, live})
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Limit: 1})
-	if err != nil || got.DisplayReason != "held for debugging" || len(got.Holds) != 1 || got.Holds[0].Step != live.Step || got.Steps[0].Status != stepmodel.StepRunning {
+	if err != nil || got.DisplayReason != "held for a fix" || len(got.Holds) != 1 || got.Holds[0].Step != live.Step || got.Steps[0].Status != stepmodel.StepRunning {
 		t.Fatal("header rows retained a previous attempt", got, err)
 	}
 }

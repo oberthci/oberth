@@ -227,7 +227,7 @@ func (f *productionChain) listAndWait(t *testing.T, generation int64) model.Live
 		t.Fatal("wrong attempt selected from captured graph", h)
 	}
 	var waited apicontract.WaitResult
-	if err := json.Unmarshal(f.run(t, 0, "run", "wait", f.status.run.ID, "--until", "held", "--json"), &waited); err != nil || waited.TimedOut || waited.Run == nil || waited.Run.DisplayReason != "held for debugging" {
+	if err := json.Unmarshal(f.run(t, 0, "run", "wait", f.status.run.ID, "--until", "held", "--json"), &waited); err != nil || waited.TimedOut || waited.Run == nil || waited.Run.DisplayReason != "held for a fix" {
 		t.Fatal("hold list and wait disagree", waited, err)
 	}
 	return h

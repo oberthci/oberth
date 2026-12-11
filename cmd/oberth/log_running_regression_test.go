@@ -50,7 +50,7 @@ func TestRunningTailReturnsWhenStepHolds(t *testing.T) {
 		return nil
 	}
 	f.follow(t, &waits, 1)
-	if strings.Count(f.out.String(), "held for debugging\n") != 1 {
+	if strings.Count(f.out.String(), "held for a fix\n") != 1 {
 		t.Fatal("hold did not print its stop reason", f.out.String())
 	}
 }

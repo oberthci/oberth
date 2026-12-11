@@ -4,6 +4,7 @@ import {noRowScrollbars} from './one-line-rows.mjs';
 
 export async function runMessages(client) {
  const fixtures=[
+  {id:'message-held-reason',status:'running',held:true,display_reason:'held for a fix',message:'held for a fix'},
   {id:'message-held',status:'failed',held:true,assist_count:0,display_reason:'test failed: exit 2',message:'held for a fix · test failed: exit 2'},
   {id:'message-pass',status:'passed',assist_count:1,display_reason:'assisted; not evidence',message:'assisted ×1 · not evidence'},
   {id:'message-fail',status:'failed',assist_count:2,display_reason:'exited with code 1',message:'assisted ×2 · exited with code 1'},
@@ -49,7 +50,7 @@ export async function runMessages(client) {
     check(row.shown===(width<900?fixture.message.replace(/^assisted ×\d+ · /,''):fixture.message),'assisted run message shown wrong at this width '+context);
     check(row.height===37&&row.whole&&Math.abs(row.textWidth-row.expectedWidth)<1,'run message is clipped or separator spaces collapsed '+context);
     check((row.text.match(/assisted/g)||[]).length===Number(!fixture.held)&&!row.text.includes('before patch'),'run message repeats a word or before-patch state '+context);
-    check(row.state==='state '+(fixture.status==='passed'?'other':'failed'),'run message lost evidence or failure state '+context);
+    check(row.state==='state '+(fixture.status==='passed'?'other':fixture.status),'run message lost evidence or failure state '+context);
    }
    const unchanged=await client.evaluate(`({held:runMessage({held:true,selected_file:'a.yaml',assist_count:1,display_reason:'test failed: exit 2'}),plain:runMessage({display_reason:'step failed'}),selected:runMessage({selected_file:'hack/walk-vm.yaml',display_reason:'step failed'}),unused:assistSummary({assist_requested:true}),zero:runMessage({assist_count:0,display_reason:'assisted; not evidence'}),short:runMessage({assist_count:1,display_reason:'passed before patch'})})`);
    check(unchanged.held==='held for a fix · test failed: exit 2 · a.yaml selected · assisted ×1'&&unchanged.plain==='step failed'&&unchanged.selected==='hack/walk-vm.yaml selected · step failed'&&unchanged.unused==='assist available (unused)'&&unchanged.zero==='assisted; not evidence'&&unchanged.short==='assisted ×1 · not evidence','unrelated composer changed '+JSON.stringify(unchanged));

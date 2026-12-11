@@ -77,7 +77,7 @@ func publicAgreementHold(t *testing.T, raw []byte, uid string) model.LiveHold {
 
 func checkPublicAgreementViews(t *testing.T, f *heldStatusFixture, h model.LiveHold) {
 	t.Helper()
-	want := "held for debugging"
+	want := "held for a fix"
 	if !h.Actionable {
 		want = "run is still finishing"
 		if h.Detail != "sibling hold status unavailable" {

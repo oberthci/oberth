@@ -48,7 +48,7 @@ func logHeldReason(run stepmodel.RunSummary, path string) string {
 			return step.DisplayReason
 		}
 	}
-	return "held for debugging"
+	return stepmodel.ReasonHeld
 }
 
 func (s *flowSession) followLogStatus(request *apicontract.RunLogsArgs, logs apicontract.LogResult, cursor *logCursor, path string) (stepmodel.RunSummary, error) {

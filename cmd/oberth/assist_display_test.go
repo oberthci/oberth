@@ -137,7 +137,7 @@ func TestUnarmedAssistanceExclusionDecodedCLI(t *testing.T) {
 }
 
 func TestCurrentHoldHeaderWithoutRecordedExclusion(t *testing.T) {
-	raw := []byte(`{"id":"run","status":"running","ref":"refs/heads/topic","display_reason":"held for debugging","assistance_header":{"reason":"held","step":"test"},"holds":[{"step":"wrong","actionable":true}]}`)
+	raw := []byte(`{"id":"run","status":"running","ref":"refs/heads/topic","display_reason":"held for a fix","assistance_header":{"reason":"held","step":"test"},"holds":[{"step":"wrong","actionable":true}]}`)
 	shown, ok := Display("run_get", raw)
 	if !ok || !strings.Contains(shown, "held · test\n") {
 		t.Fatal("current hold before pickup lacks header", shown)
@@ -146,7 +146,7 @@ func TestCurrentHoldHeaderWithoutRecordedExclusion(t *testing.T) {
 
 func TestAssistanceHeaderCLIOnlyRendersServerChoice(t *testing.T) {
 	for _, step := range []string{"test", ""} {
-		raw, err := json.Marshal(map[string]any{"id": "run", "status": "running", "ref": "main", "display_reason": "held for debugging",
+		raw, err := json.Marshal(map[string]any{"id": "run", "status": "running", "ref": "main", "display_reason": "held for a fix",
 			"assistance_header":    map[string]string{"reason": "held", "step": step},
 			"assistance_exclusion": map[string]string{"reason": "held", "step": "frozen"},
 			"holds":                []map[string]any{{"step": "wrong", "actionable": true}}})
