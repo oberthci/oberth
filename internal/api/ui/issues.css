@@ -258,4 +258,3 @@
  .issues .group-agents, .issues .group-count .unscope { display: none; }
 }
 @media (max-width: 1099px) { .issues .touched { display: none; } }
-.issues.lens-idle .touched { display: block; }

@@ -89,7 +89,8 @@ async function stuckRowsFit(client) {
      }),count:document.querySelector('.ms-count.working')?.textContent})`);
      const context={width,view,palette,...metrics};results.push(context);
      pin(metrics.page&&metrics.rows.every(r=>r.height===37&&r.oneLine&&r.scroll<=r.client&&r.statusFits),'issue rows must fit one line',context);
-     if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet&&r.holder===(width>760)),'Idle must hide holders at narrow widths and keep quiet ages',context);
+     // The accepted Last activity header/cells share the 1100px breakpoint.
+     if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100)&&r.holder===(width>760)),'Idle must hide holders and preserve responsive activity ages',context);
      if(view==='working')pin(metrics.count==='1 agent','milestone must count and pluralise agents once',context);
      // Record all failures before stopping, so the baseline proves every regression.
      try {await cellOverlap(client,{width,view,palette},'.issues a.row');} catch(error) {failures.push(error.message);}
