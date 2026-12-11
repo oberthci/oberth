@@ -30,7 +30,10 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 		return nil
 	}
 	if o.patchOnly() {
-		if err := assistpatch.CheckSubmitted(ctx, o.sourceRoot(), o.candidate); err != nil {
+		if err := assistpatch.CheckSubmittedRoot(o.runtime.submittedRoot); err != nil {
+			return sourceChangedRefusal(err)
+		}
+		if err := assistpatch.CheckSubmitted(ctx, o.runtime.submittedRoot, o.candidate); err != nil {
 			return sourceChangedRefusal(err)
 		}
 		return nil

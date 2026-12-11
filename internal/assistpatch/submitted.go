@@ -98,8 +98,13 @@ func (s Submission) Capture(ctx context.Context, base, overlay map[string]File) 
 	if _, err := s.git(ctx, dir); err != nil {
 		return c, Refuse("patch does not match source")
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return c, Unavailable()
+	}
+	defer root.Close()
 	for _, p := range s.Paths {
-		f, err := submittedFile(ctx, dir, p)
+		f, err := submittedFile(ctx, root, p)
 		if err != nil {
 			return c, err
 		}
@@ -110,15 +115,10 @@ func (s Submission) Capture(ctx context.Context, base, overlay map[string]File) 
 	return c, validateSubmission(c)
 }
 
-func submittedFile(ctx context.Context, dir, p string) (File, error) {
+func submittedFile(ctx context.Context, root *os.Root, p string) (File, error) {
 	if err := ctx.Err(); err != nil {
 		return File{}, err
 	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return File{}, Unavailable()
-	}
-	defer root.Close()
 	if err := submissionParents(root, p); err != nil {
 		return File{}, err
 	}

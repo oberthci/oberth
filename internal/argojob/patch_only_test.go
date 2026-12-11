@@ -25,6 +25,7 @@ func patchOnlyOwner(t *testing.T) *holdOwner {
 		}
 		return ""
 	}, now: c.Now, after: c.After, streams: HoldIO{In: strings.NewReader(""), Out: io.Discard, Err: io.Discard}}
+	r.submittedRoot = submittedTestRoot(t, root)
 	return newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 20 * time.Minute, notice: 20 * time.Minute, patchOnly: true}, 7)
 }
 
@@ -155,4 +156,14 @@ func TestPatchOnlyConfigurationSurvivesStatusSnapshot(t *testing.T) {
 	if frame.Type != "refused" || frame.Reason != "patch-only hold: exec disabled" {
 		t.Fatal("snapshot lost restricted mode", frame)
 	}
+}
+
+func submittedTestRoot(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	root, err := assistpatch.OpenSubmittedRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return root
 }

@@ -23,13 +23,16 @@ func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture)
 	if o.captured {
 		return assistpatch.Refuse("source already captured")
 	}
+	if err := assistpatch.CheckSubmittedRoot(o.runtime.submittedRoot); err != nil {
+		return err
+	}
 	// Quiesce authored descendants before changing source. The transport process
 	// may be killed; a later capture returns only this submitted candidate.
 	if err := o.quiesce(ctx); err != nil {
 		return err
 	}
 	o.candidate = *c
-	if err := assistpatch.ApplySubmitted(ctx, o.sourceRoot(), *c); err != nil {
+	if err := assistpatch.ApplySubmitted(ctx, o.runtime.submittedRoot, *c); err != nil {
 		return err
 	}
 	return nil

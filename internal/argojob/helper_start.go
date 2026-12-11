@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"k8s.io/utils/clock"
 )
@@ -32,6 +33,7 @@ type holdRuntime struct {
 	listen          func(context.Context, string) (net.Listener, error)
 	listener        net.Listener
 	server          *holdServer
+	submittedRoot   *os.Root
 	sourceRoot      string
 	env             func(string) string
 	now             func() time.Time
@@ -162,6 +164,13 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	defer r.listener.Close()
 	r.server = &holdServer{}
 	go r.serve(ctx)
+	if c.patchOnly && r.env("OBERTH_HOLD_SOURCE") == "1" {
+		r.submittedRoot, err = assistpatch.OpenSubmittedRoot(r.sourceDirectory())
+		if err != nil {
+			return holdDiagnostic(streams.Err, 125, err)
+		}
+		defer r.submittedRoot.Close()
+	}
 	r.cwd, _ = os.Getwd()
 	r.commandEnv = os.Environ()
 	cpuStart, cpuKnown := readCPUStat(r.cpuStatPath)

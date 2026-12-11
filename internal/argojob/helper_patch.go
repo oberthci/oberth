@@ -15,9 +15,10 @@ import (
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
-func (o *holdOwner) sourceRoot() string {
-	if o.runtime.sourceRoot != "" {
-		return o.runtime.sourceRoot
+func (o *holdOwner) sourceRoot() string { return o.runtime.sourceDirectory() }
+func (r holdRuntime) sourceDirectory() string {
+	if r.sourceRoot != "" {
+		return r.sourceRoot
 	}
 	return "/work/src"
 }

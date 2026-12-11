@@ -8,19 +8,14 @@ import (
 )
 
 // ApplySubmitted replaces regular source files; it never edits through links.
-// Opening an os.Root keeps path traversal confined even during rename races.
-func ApplySubmitted(ctx context.Context, dir string, c Capture) error {
+// The caller retains the verified delivered root across validation and writes.
+func ApplySubmitted(ctx context.Context, root *os.Root, c Capture) error {
 	if err := validateSubmission(c); err != nil {
 		return err
 	}
-	if err := checkSubmissionPreimages(ctx, dir, c); err != nil {
+	if err := checkSubmissionPreimages(ctx, root, c); err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return Unavailable()
-	}
-	defer root.Close()
 	for _, p := range Paths(c.Changes) {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -74,12 +69,12 @@ func replaceSubmitted(root *os.Root, name string, value File) error {
 }
 
 // CheckSubmitted returns no bodies or digests to the caller.
-func CheckSubmitted(ctx context.Context, dir string, c Capture) error {
+func CheckSubmitted(ctx context.Context, root *os.Root, c Capture) error {
 	if err := validateSubmission(c); err != nil {
 		return err
 	}
 	for p, change := range c.Changes {
-		f, err := submittedFile(ctx, dir, p)
+		f, err := submittedFile(ctx, root, p)
 		if err != nil || f.Stamp() != change.File.Stamp() {
 			return Refuse("captured source changed")
 		}
@@ -87,9 +82,9 @@ func CheckSubmitted(ctx context.Context, dir string, c Capture) error {
 	return nil
 }
 
-func checkSubmissionPreimages(ctx context.Context, dir string, c Capture) error {
+func checkSubmissionPreimages(ctx context.Context, root *os.Root, c Capture) error {
 	for _, p := range Paths(c.Changes) {
-		current, err := submittedFile(ctx, dir, p)
+		current, err := submittedFile(ctx, root, p)
 		if err != nil {
 			return err
 		}

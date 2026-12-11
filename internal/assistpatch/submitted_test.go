@@ -23,14 +23,15 @@ func TestSubmittedPatchUsesTrustedSource(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte("C a\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := ApplySubmitted(t.Context(), root, c); err != nil {
+	handle := submittedTestRoot(t, root)
+	if err := ApplySubmitted(t.Context(), handle, c); err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckSubmitted(t.Context(), root, c); err != nil {
+	if err := CheckSubmitted(t.Context(), handle, c); err != nil {
 		t.Fatal(err)
 	}
 	// An already applied submission is safe to repeat after a lost reply.
-	if err := ApplySubmitted(t.Context(), root, c); err != nil {
+	if err := ApplySubmitted(t.Context(), handle, c); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -69,7 +70,8 @@ func TestSubmittedPatchCannotReadOrWriteLinks(t *testing.T) {
 				before = File{Data: []byte("private cache contents\n")}.Stamp()
 			}
 			c := Capture{Changes: map[string]Change{p: {Before: before, File: File{Data: []byte("fixed\n")}}}}
-			err := ApplySubmitted(t.Context(), root, c)
+			handle := submittedTestRoot(t, root)
+			err := ApplySubmitted(t.Context(), handle, c)
 			if shape == "hardlink" && err != nil || shape != "hardlink" && err == nil {
 				t.Fatal(shape, err)
 			}
@@ -151,5 +153,85 @@ func TestSubmittedPatchRoundTripsFileChanges(t *testing.T) {
 	c, err := submission.Capture(t.Context(), base, nil)
 	if err != nil || !c.Changes["a"].File.Deleted {
 		t.Fatal(c, err)
+	}
+}
+
+func TestSubmittedPatchRetainsRootDuringApply(t *testing.T) {
+	parent, outside := t.TempDir(), t.TempDir()
+	root := filepath.Join(parent, "source")
+	moved := filepath.Join(parent, "delivered")
+	if err := os.Mkdir(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{root, outside} {
+		if err := os.WriteFile(filepath.Join(dir, "a"), []byte("C a\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := Capture{Changes: map[string]Change{"a": {Before: File{Data: []byte("C a\n")}.Stamp(), File: File{Data: []byte("fixed\n")}}}}
+	handle := submittedTestRoot(t, root)
+	if err := checkSubmissionPreimages(t.Context(), handle, c); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(root, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, root); err != nil {
+		t.Fatal(err)
+	}
+	err := ApplySubmitted(t.Context(), handle, c)
+	got, readErr := os.ReadFile(filepath.Join(outside, "a"))
+	if readErr != nil || string(got) != "C a\n" {
+		t.Fatal("wrote outside delivered source", string(got), readErr)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, readErr = os.ReadFile(filepath.Join(moved, "a"))
+	if readErr != nil || string(got) != "fixed\n" {
+		t.Fatal("lost delivered directory", string(got), readErr)
+	}
+}
+
+func submittedTestRoot(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	root, err := OpenSubmittedRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return root
+}
+
+func TestSubmittedRootRefusesChangedIdentity(t *testing.T) {
+	parent, outside := t.TempDir(), t.TempDir()
+	name := filepath.Join(parent, "source")
+	if err := os.Mkdir(name, 0700); err != nil {
+		t.Fatal(err)
+	}
+	root := submittedTestRoot(t, name)
+	if err := os.Rename(name, name+"-delivered"); err != nil {
+		t.Fatal(err)
+	}
+	for _, symlink := range []bool{false, true} {
+		if symlink {
+			if err := os.Symlink(outside, name); err != nil {
+				t.Fatal(err)
+			}
+		} else if err := os.Mkdir(name, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := CheckSubmittedRoot(root); err == nil {
+			t.Fatal("changed root identity accepted", symlink)
+		}
+		if symlink {
+			if other, err := OpenSubmittedRoot(name); err == nil {
+				other.Close()
+				t.Fatal("symlink root opened")
+			}
+		}
+		if err := os.Remove(name); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

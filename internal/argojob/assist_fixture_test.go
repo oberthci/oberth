@@ -142,6 +142,7 @@ func (f *patchFixture) hold(t *testing.T, name string, archive []byte, manifest 
 	var err error
 	r, _ := testHoldRuntime(t)
 	r.sourceRoot = root
+	r.submittedRoot = submittedTestRoot(t, root)
 	old := r.env
 	r.env = func(k string) string {
 		if k == "OBERTH_HOLD_SOURCE" {
