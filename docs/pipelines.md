@@ -97,6 +97,10 @@ separate release-tier claim for release bytes. For workflow-scoped storage, use
 `volumeClaimTemplates`; pass outputs between steps on that volume, with Argo dependencies making the
 writer finish first. This differs from the existing shared cache claim above.
 
+A patch-only hold retains its writable shared-cache claim until the held Pod exits. With
+ReadWriteOnce storage, another run's Pod on a different node can wait for that claim throughout
+the hold. Release the hold or use per-run claims to avoid that wait.
+
 ## Secrets and identity
 
 Declarations request authority; only an administrator grants it for an exact repo/file/step. Branch

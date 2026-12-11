@@ -55,7 +55,7 @@ func heldTailSnapshot(run stepmodel.RunSummary, request apicontract.RunLogsArgs)
 }
 
 func heldTailStep(step stepmodel.RunStep) bool {
-	return step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepUnknown && step.DisplayReason == "hold state unknown"
+	return step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepUnknown
 }
 
 func advanceLogCursor(logs apicontract.LogResult, cursor *logCursor) error {

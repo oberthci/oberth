@@ -91,6 +91,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 			o.startAuthored(request)
 		case result := <-o.completed:
 			if o.finishAuthored(ctx, result) {
+				holdCompletionDiagnostic(result, diagnostics)
 				return o.authoredExit()
 			}
 			timer = o.resumeExpiryTimer(timer)
@@ -116,6 +117,12 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 			_, _ = fmt.Fprintln(diagnostics, "oberth-hold: hold released")
 			return o.end(syscall.SIGTERM, "hold released")
 		}
+	}
+}
+
+func holdCompletionDiagnostic(result holdCommandResult, w io.Writer) {
+	if result.infrastructure {
+		_, _ = fmt.Fprintln(w, "oberth-hold: command could not start")
 	}
 }
 
