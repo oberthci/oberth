@@ -143,3 +143,35 @@ func retiredSessionHistory(t *testing.T, s *Store, id int64) string {
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit`).Scan(&audit))
 	return encode([]any{issue, events, audit})
 }
+
+func TestIssueSessionEndDurablyReleasesMatchingLeases(t *testing.T) {
+	f := newRetiredSessionFixture(t, false)
+	f.wantEnd = f.old.Last.Add(time.Minute)
+	ended := f.old
+	ended.Ended, ended.Last = &f.wantEnd, f.wantEnd
+	before := retiredSessionHistory(t, f.s, f.ids[0])
+	watch := f.s.Subscribe(stateport.ChangeScope{All: true})
+	defer watch.Close()
+	f.checkRollback(t, "bridge", ended, nil)
+	requireOK(t, f.s.SaveIssueSession(t.Context(), "bridge", ended, nil))
+	assertHint(t, watch, false)
+	f.checkLeases(t)
+	if after := retiredSessionHistory(t, f.s, f.ids[0]); after != before {
+		t.Fatal("session end authored issue history", before, after)
+	}
+	records, err := f.s.LoadIssueSessions(t.Context())
+	requireOK(t, err)
+	if got := records["bridge"]; got.Ref != ended.Ref || got.Ended == nil || !got.Ended.Equal(f.wantEnd) {
+		t.Fatal("generation end was not durable", got)
+	}
+}
+
+func TestIssueSessionRetirementUsesObservedIdleEnd(t *testing.T) {
+	f := newRetiredSessionFixture(t, false)
+	// Traffic advances only memory, so storage still holds the generation start.
+	f.wantEnd = f.wantEnd.Add(30 * time.Minute)
+	ctx := stateport.WithSessionEnds(t.Context(), leaseSessionEnd{f.wantEnd})
+	next := stateport.IssueSessionRecord{Ref: "fresh-generation", Last: f.wantEnd.Add(time.Minute)}
+	requireOK(t, f.s.SaveIssueSession(ctx, "bridge", next, nil))
+	f.checkLeases(t)
+}

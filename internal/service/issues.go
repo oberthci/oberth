@@ -184,19 +184,6 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 	}
 	now := s.c.Now()
 	agents := page.LeaseAgents
-	if agents == nil {
-		agents = map[string]string{}
-	}
-	presence := apicontract.Presence(ctx)
-	if sessions, ok := presence.(interface {
-		LiveAgents(actor.Actor, time.Time) map[string]string
-	}); ok {
-		for key, vendor := range sessions.LiveAgents(a, now) {
-			if agents[key] == "" {
-				agents[key] = vendor
-			}
-		}
-	}
 	online := model.AgentsOnline{ByVendor: map[string]int{}}
 	for _, vendor := range agents {
 		online.Count++

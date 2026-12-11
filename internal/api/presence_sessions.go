@@ -21,6 +21,7 @@ type sessionWrite struct {
 	key       string
 	value     leaseConnection
 	forgotten []string
+	persist   bool
 }
 
 // The optional lifecycle extension is credential bound; its labels confer no authority.
@@ -32,7 +33,7 @@ func (p *agentPresence) session(ctx context.Context, req rpcRequest, c apicontra
 		return "", err
 	}
 	// Store transactions observe leases through Ended; never hold p.mu over I/O.
-	if p.storage != nil {
+	if p.storage != nil && write.persist {
 		if err := p.storage.SaveIssueSession(ctx, write.key, write.value, write.forgotten); err != nil {
 			return "", err
 		}
@@ -56,7 +57,10 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 	p.expireSessions(now)
 	v, ok := p.sessions[key]
 	closing := req.Method == apicontract.SessionEndMethod && len(req.ID) == 0
-	write := sessionWrite{key: key}
+	if closing && !ok {
+		return sessionWrite{}, nil
+	}
+	write := sessionWrite{key: key, persist: closing}
 	if !ok || v.Ended != nil && !closing {
 		var err error
 		write.forgotten, err = p.sessionRemovals(c.CredentialID, now)
@@ -64,14 +68,17 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 			return sessionWrite{}, err
 		}
 		v = leaseConnection{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}
+		write.persist = true
 	} else if !closing {
-		// Traffic refreshes a live generation while its persistence waits for the writer.
+		// Traffic refreshes only memory; durable writes mark generation boundaries.
 		v.Last = now
 		p.sessions[key] = v
 	}
-	v.Actor, v.Last = c.Actor.Clone(), now
+	if !closing {
+		v.Actor, v.Last = c.Actor.Clone(), now
+	}
 	if closing && v.Ended == nil {
-		v.Ended = &now
+		v.Ended, v.Last = &now, now
 	}
 	write.value = v
 	return write, nil

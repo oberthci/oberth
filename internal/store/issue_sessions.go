@@ -42,7 +42,7 @@ func (s *Store) SaveIssueSession(ctx context.Context, key string, v stateport.Is
 		return refuse(invalid, nil)
 	}
 	return s.observe(ctx, func(tx *sql.Tx) error {
-		if err := retainRetiredSessionEnds(ctx, tx, append(forgotten, key), v.Ref); err != nil {
+		if err := retainSessionEnds(ctx, tx, append(forgotten, key), v); err != nil {
 			return err
 		}
 		for _, old := range forgotten {
@@ -64,14 +64,17 @@ func (s *Store) SaveIssueSession(ctx context.Context, key string, v stateport.Is
 	})
 }
 
-// Keep known ends on the leases that need them before bounded session records
-// disappear. This changes neither authored issue facts nor lease event history.
-func retainRetiredSessionEnds(ctx context.Context, tx *sql.Tx, keys []string, ref string) error {
-	rows, err := tx.QueryContext(ctx, `SELECT value FROM issue_sessions WHERE id IN (SELECT value FROM json_each(?)) AND json_extract(value,'$.Ref')!=?`, encode(keys), ref)
+// Keep closed and retired generation ends on their leases. This changes neither
+// authored issue facts nor lease event history.
+func retainSessionEnds(ctx context.Context, tx *sql.Tx, keys []string, current stateport.IssueSessionRecord) error {
+	rows, err := tx.QueryContext(ctx, `SELECT value FROM issue_sessions WHERE id IN (SELECT value FROM json_each(?)) AND json_extract(value,'$.Ref')!=?`, encode(keys), current.Ref)
 	if err != nil {
 		return databaseError(err)
 	}
 	ends := map[string]string{}
+	if current.Ended != nil {
+		ends[current.Ref] = current.Ended.UTC().Format(time.RFC3339Nano)
+	}
 	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
 		var raw string
 		var old stateport.IssueSessionRecord
@@ -81,9 +84,11 @@ func retainRetiredSessionEnds(ctx context.Context, tx *sql.Tx, keys []string, re
 		if err := json.Unmarshal([]byte(raw), &old); err != nil {
 			return databaseError(err)
 		}
+		lock := model.IssueLock{SessionRef: old.Ref, EndedAt: old.Ended}
+		stateport.ObserveIssueSession(ctx, &lock)
 		end := old.Last.Add(model.IssueLeaseDuration)
-		if old.Ended != nil {
-			end = *old.Ended
+		if lock.EndedAt != nil {
+			end = *lock.EndedAt
 		}
 		ends[old.Ref] = end.UTC().Format(time.RFC3339Nano)
 		return nil

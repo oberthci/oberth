@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -347,5 +348,48 @@ func TestBridgeFooterQueuedTime(t *testing.T) {
 	run.Status, run.StartedAt, run.FinishedAt = stepmodel.RunRunning, &started, nil
 	if text := string(footerRows(page, nil, now)); !strings.Contains(text, "▶ running 0/≥3 18s 1m") {
 		t.Fatalf("running footer lost execution time: %s", text)
+	}
+}
+
+func TestBridgeFooterPollOmitsLeaseSession(t *testing.T) {
+	t.Setenv("OBERTH_AGENT", "lane")
+	bindings := fake.Bindings()
+	clock := fake.NewClock()
+	bindings.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: footerPage(clock.Now())}
+	h := server(t, bindings)
+	var seen []rpcRequest
+	cfg := bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+		seen = append(seen, readBridgeRequest(r))
+		return handlerTransport(h).RoundTrip(r)
+	}))
+	cfg.Config.Now = clock.Now
+	remote, err := bridgeClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(remote.Close)
+	remote.leaseSession = "ordinary-bridge-0001"
+	b := &bridge{ctx: t.Context(), backgroundCtx: t.Context(), client: remote}
+	for range 2 {
+		b.refreshFooter(t.Context())
+		clock.Advance(footerRefresh)
+	}
+	var page apicontract.RunPage
+	if err := remote.Invoke(t.Context(), footerTool, apicontract.RunListArgs{Limit: 1}, &page); err != nil {
+		t.Fatal(err)
+	}
+	remote.endLease(t.Context())
+	if len(seen) != 4 {
+		t.Fatal("unexpected requests", len(seen))
+	}
+	for i, req := range seen {
+		var session string
+		_ = json.Unmarshal(req.Metadata().Meta[apicontract.LeaseSessionMeta], &session)
+		if i < 2 && session != "" {
+			t.Errorf("footer poll %d carried lease session %q", i, session)
+		}
+		if i >= 2 && session != remote.leaseSession {
+			t.Errorf("ordinary request %d lost bridge session", i)
+		}
 	}
 }

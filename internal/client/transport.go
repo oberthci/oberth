@@ -69,7 +69,8 @@ func (c *Client) request(ctx context.Context, body []byte) (*http.Response, erro
 }
 
 func (c *Client) send(ctx context.Context, method string, body []byte, headers http.Header) (*http.Response, error) {
-	if c.leaseSession != "" && method == http.MethodPost {
+	// Background footer reads do not refresh a bridge's issue lease generation.
+	if c.leaseSession != "" && method == http.MethodPost && ctx.Value(footerPollKey{}) != true {
 		var wire apicontract.MCPRequest
 		if err := json.Unmarshal(body, &wire); err != nil {
 			return nil, err

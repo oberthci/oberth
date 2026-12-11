@@ -33,6 +33,8 @@ type footer struct {
 	pending bool
 }
 
+type footerPollKey struct{}
+
 func isFooterRead(req rpcRequest) bool {
 	var params struct {
 		URI string `json:"uri"`
@@ -66,6 +68,7 @@ func (b *bridge) footerTree() json.RawMessage {
 func (b *bridge) refreshFooter(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	ctx = context.WithValue(ctx, footerPollKey{}, true)
 	var page apicontract.RunPage
 	err := b.client.Invoke(ctx, footerTool, apicontract.RunListArgs{Limit: footerRuns}, &page)
 	now := b.client.now()
