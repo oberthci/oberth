@@ -74,16 +74,16 @@ type IssueListArgs struct {
 }
 
 type IssueLockArgs struct {
-	Vendor   string   `json:"vendor,omitempty" desc:"Worker: claude/chatgpt/gemini/other." sensitive:"false" position:"0"`
-	Release  bool     `json:"release,omitempty" desc:"Release; admin breaks need takeover." sensitive:"false" position:"0"`
-	Repos    []string `json:"repos,omitempty" desc:"Lease repositories." sensitive:"false" position:"0"`
-	Branches []string `json:"branches,omitempty" desc:"Cross-repo branches: canonical-repo:branch." sensitive:"false" position:"0"`
-	Agent    string   `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
-	Takeover bool     `json:"takeover,omitempty" desc:"Admin takeover with an audit reason." sensitive:"false" position:"0"`
+	Vendor   string   `json:"vendor,omitempty" desc:"claude chatgpt gemini or other" sensitive:"false" position:"0"`
+	Release  bool     `json:"release,omitempty" desc:"Release; use takeover for admin." sensitive:"false" position:"0"`
+	Repos    []string `json:"repos,omitempty" desc:"Repos that keep this lease." sensitive:"false" position:"0"`
+	Branches []string `json:"branches,omitempty" desc:"Extra branches; use repo:branch outside." sensitive:"false" position:"0"`
+	Agent    string   `json:"agent,omitempty" desc:"Unverified tag; 24 ASCII max" sensitive:"false" position:"0"`
+	Takeover bool     `json:"takeover,omitempty" desc:"Admin takeover needs a reason." sensitive:"false" position:"0"`
 	Host     string   `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 	Account  string   `json:"account,omitempty" schema:"-" desc:"Display-only lowercase account mask, unverified: at most 24 characters with a 2–10 letter ending. CLI and bridge mask locally; direct calls send a mask." sensitive:"false" position:"0"`
-	ID       int64    `json:"id,omitempty" desc:"Integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Reason   string   `json:"reason,omitempty" desc:"Audit reason." sensitive:"false" position:"0"`
+	ID       int64    `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
+	Reason   string   `json:"reason,omitempty" desc:"Why we did the edit." sensitive:"false" position:"0"`
 }
 
 type IssueReopenArgs struct {
@@ -92,23 +92,23 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
-	Vendor        string  `json:"vendor,omitempty" desc:"Worker: claude/chatgpt/gemini/other." sensitive:"false" position:"0"`
+	Vendor        string  `json:"vendor,omitempty" desc:"claude chatgpt gemini or other" sensitive:"false" position:"0"`
 	WaitingReason *string `json:"waiting_reason,omitempty" desc:"Waiting: one line, 1-40 chars." sensitive:"false" position:"0"`
-	WaitingDetail *string `json:"waiting_detail,omitempty" desc:"More waiting detail." sensitive:"false" position:"0"`
-	Agent         string  `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`
+	WaitingDetail *string `json:"waiting_detail,omitempty" desc:"More on why we wait." sensitive:"false" position:"0"`
+	Agent         string  `json:"agent,omitempty" desc:"Unverified tag; 24 ASCII max" sensitive:"false" position:"0"`
 	Host          string  `json:"host,omitempty" desc:"Unverified host; 40 ASCII max" sensitive:"false" position:"0"`
 
-	Repo      *string  `json:"repo,omitempty" desc:"Visible repository; empty clears." format:"repo" sensitive:"false" position:"0"`
-	Branch    *string  `json:"branch,omitempty" desc:"Repository branch; empty clears." sensitive:"false" position:"0"`
-	Labels    []string `json:"labels,omitempty" desc:"Replace labels; six, 20 chars each." maxItems:"6" sensitive:"false" position:"0"`
-	Milestone *int64   `json:"milestone,omitempty" desc:"Milestone ID or parent; zero clears." min:"0" sensitive:"false" position:"0"`
-	Due       *string  `json:"due,omitempty" desc:"Due YYYY-MM-DD; empty clears." sensitive:"false" position:"0"`
+	Repo      *string  `json:"repo,omitempty" desc:"Repo; blank will clear it." format:"repo" sensitive:"false" position:"0"`
+	Branch    *string  `json:"branch,omitempty" desc:"Branch; blank will clear it." sensitive:"false" position:"0"`
+	Labels    []string `json:"labels,omitempty" desc:"Labels max six; 20 chars." maxItems:"6" sensitive:"false" position:"0"`
+	Milestone *int64   `json:"milestone,omitempty" desc:"Milestone ID; 0 clears it." min:"0" sensitive:"false" position:"0"`
+	Due       *string  `json:"due,omitempty" desc:"Due YYYY-MM-DD; blank clears it." sensitive:"false" position:"0"`
 
-	Body             *string `json:"body,omitempty" desc:"Full issue body." sensitive:"false" position:"0"`
-	ExpectedRevision *int64  `json:"expected_revision,omitempty" desc:"Required revision; absent: any." min:"1" sensitive:"false" position:"0"`
-	ID               int64   `json:"id,omitempty" desc:"Integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	Title            *string `json:"title,omitempty" desc:"Issue title." sensitive:"false" position:"0"`
-	Upstream         *string `json:"upstream,omitempty" desc:"Owning upstream." sensitive:"false" position:"0"`
-	WorkStatus       *string `json:"work_status,omitempty" desc:"todo/active/waiting/review." sensitive:"false" position:"0"`
-	Reason           string  `json:"reason,omitempty" desc:"Audit reason." sensitive:"false" position:"0"`
+	Body             *string `json:"body,omitempty" desc:"Issue body kept in full." sensitive:"false" position:"0"`
+	ExpectedRevision *int64  `json:"expected_revision,omitempty" desc:"Match rev; omit for any." min:"1" sensitive:"false" position:"0"`
+	ID               int64   `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
+	Title            *string `json:"title,omitempty" desc:"Set a new issue title." sensitive:"false" position:"0"`
+	Upstream         *string `json:"upstream,omitempty" desc:"The upstream for this issue." sensitive:"false" position:"0"`
+	WorkStatus       *string `json:"work_status,omitempty" desc:"Use todo active waiting review" sensitive:"false" position:"0"`
+	Reason           string  `json:"reason,omitempty" desc:"Why we did the edit." sensitive:"false" position:"0"`
 }

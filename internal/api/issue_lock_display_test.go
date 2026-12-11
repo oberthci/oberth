@@ -18,8 +18,13 @@ func TestIssueLockAccountIsAbsentFromToolSchema(t *testing.T) {
 			continue
 		}
 		properties := tool.InputSchema["properties"].(apicontract.Schema)
-		if len(properties) != 8 || properties["agent"] == nil || properties["host"] == nil || properties["takeover"] == nil || properties["account"] != nil || properties["release"] == nil || properties["repos"] == nil || properties["branches"] == nil {
-			t.Fatal("issue lock exposes display identity arguments", properties)
+		if len(properties) != 9 || properties["account"] != nil {
+			t.Fatal("issue lock must hide account and expose worker vendor", properties)
+		}
+		for _, name := range []string{"agent", "host", "takeover", "release", "repos", "branches", "id", "reason", "vendor"} {
+			if properties[name] == nil {
+				t.Fatal("issue lock input missing", name)
+			}
 		}
 		return
 	}
