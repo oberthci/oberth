@@ -21,6 +21,12 @@ export async function upstreams(client) {
   await ready('/repos?view=all&upstreams=*','.repos a.row');
   check(await evaluate(`!document.querySelector('.repository-workspace aside')&&document.querySelector('.repos').getBoundingClientRect().width>=document.querySelector('.repository-workspace').getBoundingClientRect().width-4`),'Repositories still has a side filter');
   const counts=await evaluate(`Array.from(document.querySelectorAll('#upstream-options label')).map(label=>({text:label.textContent,key:label.querySelector('input').dataset.key}))`);
+  for(const path of ['/runs?view=all&upstreams=*','/issues?view=all&upstreams=*','/repos?view=all&archived=include&upstreams=*']) {
+   await ready(path,'#main .row');
+   const current=await evaluate(`Array.from(document.querySelectorAll('#upstream-options label')).map(label=>({text:label.textContent,key:label.querySelector('input').dataset.key}))`);
+   check(JSON.stringify(current)===JSON.stringify(counts),'picker counts must exclude archived repositories on every page '+JSON.stringify({path,current,counts}));
+  }
+  check(await evaluate(`(async()=>{const page=await get('/api/repos?names_only=true&archived=include',screen.controller.signal);return page.repositories.some(repo=>repo.archived);})()`),'example must include an archived repository');
   for(const item of counts) {
    await ready('/repos?view=all&upstreams='+item.key,'.repos');
    check(await evaluate(`document.querySelectorAll('.repos a.row').length`)===Number(item.text.split(' ').at(-1)),'picker count differs from Repositories '+JSON.stringify(item));
@@ -97,7 +103,7 @@ export async function upstreams(client) {
   };
   await ready('/runs?upstreams=origin&ref=refs%2Fheads%2Ffix-login','.runs a.row');await audit();
   const before=await evaluate(`document.querySelectorAll('.runs a.row').length`);
-  check(await evaluate(`document.querySelectorAll('.repo-toggle').length===2&&document.querySelectorAll('.runs a.row').length===${before}`),'repository lines changed run data');await audit();
+  check(await evaluate(`document.querySelectorAll('.repo-toggle').length===3&&document.querySelectorAll('.runs a.row').length===${before}`),'repository lines changed run data');await audit();
   await evaluate(`document.querySelector('.ltab.failed').click()`);
   await settled(`new URLSearchParams(location.search).get('view')==='failed'&&!!document.querySelector('.runs a.row')`);
   await audit();
@@ -124,7 +130,7 @@ export async function upstreams(client) {
   const mark=client.requests.length;
   await ready('/runs?upstreams=origin','.runs a.row');
   const rows=await evaluate(`({runs:Array.from(document.querySelectorAll('.runs a.row .repo')).map(node=>node.title),repos:Array.from(document.querySelectorAll('.run-side .repo-toggle')).map(node=>node.title)})`);
-  check(rows.runs.length===3&&rows.runs.every(repo=>repo.startsWith('origin/'))&&rows.repos.length===2,'hidden upstream remained in runs or repository filters '+JSON.stringify(rows));
+  check(rows.runs.length===3&&rows.runs.every(repo=>repo.startsWith('origin/'))&&rows.repos.length===3,'hidden upstream remained in runs or repository filters '+JSON.stringify(rows));
   check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('upstreams')==='origin'),'run list did not filter on the server');
   await ready('/runs?upstreams=mirror','.runs a.row');
   check(await evaluate(`document.querySelectorAll('.runs a.row').length===1&&document.querySelector('.runs a.row .repo').title==='mirror/tools/cli'`),'reverse upstream selection did not filter runs');

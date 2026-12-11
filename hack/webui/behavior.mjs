@@ -341,7 +341,7 @@ async function repositoryListAndChips(client){
 async function sideGroups(client){
  await client.loaded('/runs?view=running','.runs a.row');
  const result=await client.evaluate(`({repos:[...document.querySelectorAll('.repo-toggle')].map(n=>({name:n.title,visible:n.checkVisibility()})),folds:document.querySelectorAll('.run-side details').length})`);
- check(result.repos.length===3&&result.repos.every(r=>r.visible)&&result.folds===0,'repository lines must remain visible '+JSON.stringify(result));
+ check(result.repos.length===4&&result.repos.some(r=>r.name==='origin/team/archived')&&result.repos.every(r=>r.visible)&&result.folds===0,'repository lines must remain visible '+JSON.stringify(result));
  return result;
 }
 

@@ -2,10 +2,12 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/signal"
 	"slices"
@@ -93,6 +95,9 @@ func uiExample(t *testing.T) *fixture {
 		b.RepoList.Handler = apicontract.HandlerFunc[apicontract.RepoListArgs, apicontract.RepoPage](func(_ context.Context, _ apicontract.Caller, q apicontract.RepoListArgs) (apicontract.Call[apicontract.RepoPage], error) {
 			return func(context.Context) (apicontract.RepoPage, error) {
 				rows := exampleRepositories(runs, at)
+				rows = slices.DeleteFunc(rows, func(r apicontract.Repository) bool {
+					return (q.Archived != "include" && q.Archived != "only" && r.Archived) || (q.Archived == "only" && !r.Archived)
+				})
 				if q.Repo != "" {
 					rows = slices.DeleteFunc(rows, func(r apicontract.Repository) bool {
 						return r.Repo != q.Repo && (strings.Contains(q.Repo, "/") || !strings.HasSuffix(r.Repo, "/"+q.Repo))
@@ -146,6 +151,7 @@ func exampleRepositories(runs []apicontract.RunRecord, at time.Time) []apicontra
 		{Repo: runs[0].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(3), LatestRun: &api, RecentRuns: exampleMarks(at, "pfpppcfppppfrppppqfp")},
 		{Repo: runs[2].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(1), LatestRun: &web, RecentRuns: exampleMarks(at, "ppapr")},
 		{Repo: runs[3].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(0)},
+		{Repo: "origin/team/archived", Archived: true, DefaultBranch: "refs/heads/main", BranchCount: new(1)},
 	}
 }
 
@@ -273,5 +279,30 @@ func exampleImportedIssue(issue model.Issue, listed []model.Issue) apicontract.H
 		}
 		v.View = v.WorkspaceView(browserNow())
 		return func(context.Context) (model.Issue, error) { return v, nil }, nil
+	}
+}
+
+func TestUIExampleRepositoryArchiveDiscovery(t *testing.T) {
+	f := uiExample(t)
+	for _, q := range []struct {
+		query string
+		count int
+	}{{"", 3}, {"&archived=include", 4}, {"&archived=only", 1}} {
+		request := httptest.NewRequest("GET", "/api/repos?names_only=true"+q.query, nil)
+		request.Header.Set("Authorization", "Bearer valid")
+		response := httptest.NewRecorder()
+		f.server.Handler().ServeHTTP(response, modernRequest(request))
+		var page apicontract.RepoPage
+		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+			t.Fatal(err, response.Body.String())
+		}
+		if response.Code != 200 || len(page.Repositories) != q.count {
+			t.Fatal(q, response.Code, page)
+		}
+		for _, repo := range page.Repositories {
+			if q.query == "&archived=only" && !repo.Archived {
+				t.Fatal(repo)
+			}
+		}
 	}
 }

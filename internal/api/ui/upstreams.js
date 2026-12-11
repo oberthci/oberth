@@ -26,7 +26,7 @@ function readUpstreamURL() {
 function discoverUpstreams(page, complete) {
  if (complete) jumpRepos = page.repositories || [];
  upstreamNames = [...new Set((page.upstreams || []).map(item => item.name))].sort();
- upstreamCounts = new Map(upstreamNames.map(name => [name, (page.repositories || []).filter(repo => upstreamOf(repo.repo) === name).length]));
+ upstreamCounts = new Map(upstreamNames.map(name => [name, (page.repositories || []).filter(repo => !repo.archived && upstreamOf(repo.repo) === name).length]));
  paintUpstreams();
 }
 function paintUpstreams() {

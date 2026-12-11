@@ -74,7 +74,7 @@ export async function runViews(client) {
  }
  await client.loaded('/runs','.runs a.row');
  const metadata=await client.evaluate(`(async()=>{const original=fetch;window.fetch=async(path,options)=>{const response=await original(path,options);if(!String(path).startsWith('/api/runs?'))return response;const page=await response.json();page.runs=page.runs.slice(0,1);return new Response(JSON.stringify(page));};try{await screen.read();return {rows:document.querySelectorAll('.runs a.row').length,count:document.querySelector('.ltab.running b').textContent,repos:document.querySelectorAll('.run-side > .ms-row').length};}finally{window.fetch=original;}})()`);
- check(metadata.rows===1&&metadata.count==='2'&&metadata.repos===3,'whole-view metadata came from one page '+JSON.stringify(metadata));
+ check(metadata.rows===1&&metadata.count==='2'&&metadata.repos===4,'whole-view metadata came from one page '+JSON.stringify(metadata));
  // A refused list read leaves the last whole paint: new counts never go over old rows.
  await client.loaded('/runs?view=all','.runs a.row');
  const refused=await client.evaluate(`(async()=>{
