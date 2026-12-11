@@ -2,7 +2,7 @@
 
 Held-step assistance is enabled for eligible branch runs by default
 under assist and secret-route guards; -o oberth.assist=0 opts out.
-Never print secrets, credential files or the environment during assistance.
+Never print secrets, credential files or the environment.
 No observer, form, retry advice or inspection starts a rerun.
 
 ## Live repair
