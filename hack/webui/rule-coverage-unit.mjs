@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import * as rules from './rule-assertions.mjs';
 
-const facts=()=>({rows:[{}],regions:[{}],labels:Array.from({length:5},()=>({})),counts:[],
+const facts=()=>({rows:[{}],regions:[{}],labels:Array.from({length:5},()=>({})),counts:[],scanned:{elements:1,attributes:1,text:true},
  words:[{text:'failed',step:false},{text:'passed',step:true}],messages:[{kind:'run-reason'}]});
 test('every matrix view has explicit nonempty measurement floors',()=>{
  assert.equal(typeof rules.ruleCoverage,'function');
@@ -15,6 +15,7 @@ test('every matrix view has explicit nonempty measurement floors',()=>{
 test('renamed row, region, header, run, step and reason classes fail with the view',()=>{
  const path='/runs/22222222?view=all';
  for(const [measurement,change] of [
+  ['G8 elements',f=>{f.scanned.elements=0;}],['G8 attributes',f=>{f.scanned.attributes=0;}],['G8 text scans',f=>{f.scanned.text=false;}],
   ['rows',f=>{f.rows=[];}],['regions',f=>{f.regions=[];}],['labels',f=>{f.labels=f.labels.slice(0,4);}],
   ['run words',f=>{f.words=f.words.filter(w=>w.step);}],['step words',f=>{f.words=f.words.filter(w=>!w.step);}],
   ['run reasons',f=>{f.messages=[{kind:'message',text:'failed'},{kind:'notice',text:'Request refused'}];}],

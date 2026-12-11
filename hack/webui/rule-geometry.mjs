@@ -1,5 +1,8 @@
 // Self-contained: the matrix and its browser fixtures execute exactly this probe.
 export function ruleGeometry(totalRows,headerLabel) {
+ let token='';try{token=localStorage.getItem('oberth.token')||'';}catch{}
+ const clean=text=>token?text.replaceAll(token,'[credential]'):text;
+ const describe=node=>clean(node.id||node.getAttribute('class')||[node.parentElement?.localName+'.'+[...(node.parentElement?.classList||[])].join('.'),node.localName].join('>'));
  const visible=node=>node.checkVisibility()&&getComputedStyle(node).fontSize!=='0px';
  const rects=node=>{
   const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),out=[];
@@ -14,23 +17,24 @@ export function ruleGeometry(totalRows,headerLabel) {
   const lines=rects(node),box=node.getBoundingClientRect();
   const container=node.closest('.runs,.repos,.settings-scroll,.page-side,.issue-runs');
   const sideways=!!container&&['auto','scroll'].includes(getComputedStyle(container).overflowX)&&container.scrollWidth>container.clientWidth+1;
-  return {selector:node.className,text:node.textContent.trim(),height:box.height,sideways,
+  return {selector:describe(node),text:clean(node.textContent.trim()),height:box.height,sideways,
    oneLine:!lines.length||Math.max(...lines.map(r=>r.top))-Math.min(...lines.map(r=>r.top))<8,
    beside:!node.matches('.page-fact')||node.children.length<2||node.children[1].getBoundingClientRect().left>=node.children[0].getBoundingClientRect().right-.5};
  });
  const root=document.documentElement;
  const regions=[{selector:'document',client:root.clientWidth,scroll:root.scrollWidth}];
- for(const node of document.querySelectorAll('body *')){
+ const elements=document.querySelectorAll('body *');
+ for(const node of elements){
   if(!visible(node))continue;
   const style=getComputedStyle(node);
   if(!node.matches('.runs,.repos,.settings-scroll,.page-side,.issue-runs,.jump-list')&&!['auto','scroll'].includes(style.overflowX))continue;
   // Only the desktop log body has permission to scroll horizontally (G2).
   if(innerWidth>=1000&&node.matches('.terminal,.terminal pre'))continue;
   const box=node.getBoundingClientRect();
-  regions.push({selector:node.id||node.className,client:node.clientWidth,scroll:node.scrollWidth,left:box.left,right:box.right});
+  regions.push({selector:describe(node),client:node.clientWidth,scroll:node.scrollWidth,left:box.left,right:box.right});
  }
  const words=[...document.querySelectorAll('.runs .state,.repos .state,.run-head .state,.steps .state,.log .state,.log .status-word,.runs .at-word,.runs .pill,.runs .badge,.run-head .pill,.run-head .badge,.steps .step-icon,.log .step-status')].filter(node=>node.checkVisibility()).map(node=>({
-  selector:node.className,text:(node.matches('.step-icon')?node.getAttribute('aria-label'):node.matches('.step-status')?[...node.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join(''):node.textContent).trim().replace(/^not run$/,'skipped'),step:!!node.closest('.steps,.log')
+  selector:describe(node),text:clean((node.matches('.step-icon')?node.getAttribute('aria-label'):node.matches('.step-status')?[...node.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join(''):node.textContent).trim().replace(/^not run$/,'skipped')),step:!!node.closest('.steps,.log')
  }));
  const messages=[...document.querySelectorAll('.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice,.server-facts .fact-value,.run-notice,.step-reason')].filter(node=>visible(node)&&node.textContent.trim()).map(node=>{
   const box=node.getBoundingClientRect();let left=Math.max(0,box.left),right=Math.min(root.clientWidth,box.right),top=-Infinity,bottom=Infinity,ellipsis=getComputedStyle(node).textOverflow==='ellipsis';
@@ -39,23 +43,28 @@ export function ruleGeometry(totalRows,headerLabel) {
    if(['hidden','clip','auto','scroll'].includes(style.overflowX)&&edge.width){left=Math.max(left,edge.left);right=Math.min(right,edge.right);}
    if(['hidden','clip','auto','scroll'].includes(style.overflowY)&&edge.height){top=Math.max(top,edge.top);bottom=Math.min(bottom,edge.bottom);}
   }
-  return {selector:node.id||node.className,text:node.textContent.trim(),kind:node.matches('.summary-text,.reason,.run-notice,.step-reason')?'run-reason':'message',ellipsis,
+  return {selector:describe(node),text:clean(node.textContent.trim()),kind:node.matches('.summary-text,.reason,.run-notice,.step-reason')?'run-reason':'message',ellipsis,
    whole:rects(node).every(r=>r.left>=left-.5&&r.right<=right+.5&&r.top>=top-.5&&r.bottom<=bottom+.5)};
  });
  const counts=[...document.querySelectorAll('[aria-label="Run views"] .ltab[aria-current="page"],[aria-label="Repository views"] .ltab[aria-current="page"]')].map(tab=>{
   const target=new URL(tab.getAttribute('href')||location.href,location.href),current=new URL(location.href);
   for(const url of [target,current]){url.searchParams.delete('before');url.searchParams.sort();}
-  return {text:tab.textContent,count:Number(tab.querySelector('b').textContent.replaceAll(',','')),rows:totalRows??document.querySelectorAll('.runs a.row,.repos a.row').length,destination:target.pathname+target.search===current.pathname+current.search};
+  return {text:clean(tab.textContent),count:Number(tab.querySelector('b').textContent.replaceAll(',','')),rows:totalRows??document.querySelectorAll('.runs a.row,.repos a.row').length,destination:target.pathname+target.search===current.pathname+current.search};
  });
  const exposures=[];
  const sensitive=/SHA256:|ssh-(?:rsa|ed25519)\s|ecdsa-sha2-|-----BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+[A-Za-z0-9._-]+/;
- for(const row of document.querySelectorAll('.runs .row,.repos .row')){
-  if(sensitive.test(row.textContent))exposures.push({selector:row.className,attribute:'text'});
-  for(const node of [row,...row.querySelectorAll('[title],[aria-label]')])for(const attribute of ['title','aria-label']){
-   if(sensitive.test(node.getAttribute(attribute)||''))exposures.push({selector:node.className,attribute});
-  }
+ const body=document.body,text=body.innerText,attributes=[body,...body.querySelectorAll('[title],[aria-label]')];
+ if(sensitive.test(text))exposures.push({selector:'body',attribute:'text'});
+ let attributeCount=0;
+ for(const node of attributes)for(const attribute of ['title','aria-label']){
+  if(node.hasAttribute(attribute))attributeCount++;
+  if(sensitive.test(node.getAttribute(attribute)||''))exposures.push({selector:describe(node),attribute});
  }
+ // Serialization includes hidden text, comments and every attribute, without logging any credential.
+ if(token&&body.outerHTML.includes(token))exposures.push({selector:'body',attribute:'DOM',kind:'session'});
+ if(token)for(const node of body.querySelectorAll('input,textarea,select'))if(node.value.includes(token))exposures.push({selector:describe(node),attribute:'value',kind:'session'});
+ const scanned={elements:elements.length+1,attributes:attributeCount,text:true};
  const header=document.querySelector('header');
- const labels=header?[...header.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(visible).map(node=>headerLabel(node,header,root.clientWidth)):[];
- return {rows,regions,words,messages,counts,exposures,labels};
+ const labels=header?[...header.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(visible).map(node=>{const label=headerLabel(node,header,root.clientWidth);label.text=clean(label.text);return label;}):[];
+ return {rows,regions,words,messages,counts,exposures,labels,scanned};
 }

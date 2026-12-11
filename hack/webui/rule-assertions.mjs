@@ -38,6 +38,7 @@ export function ruleCoverage(facts,view) {
  const floor=(measurement,actual,minimum,exact=false)=>{
   if(exact?actual!==minimum:actual<minimum)missing.push({rule:'coverage',view,measurement,minimum,actual});
  };
+ floor('G8 elements',facts.scanned?.elements||0,1);floor('G8 attributes',facts.scanned?.attributes||0,1);floor('G8 text scans',facts.scanned?.text?1:0,1);
  floor('rows',facts.rows.length,1);floor('regions',facts.regions.length,1);floor('labels',facts.labels.length,5);
  if(['/runs','/repos'].includes(path)){
   floor('counts',facts.counts.length,1,true);floor('run words',facts.words.filter(word=>!word.step).length,1);
