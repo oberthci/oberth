@@ -14,12 +14,9 @@ func (s *Store) closeExplicitlyLinkedIssue(ctx context.Context, tx *sql.Tx, issu
 	if issue.State != model.IssueOpen || issue.Kind != model.IssueManual || issue.Repo == "" || issue.Branch == "" {
 		return nil
 	}
-	if err := ensureReceivedIndex(ctx, tx); err != nil {
-		return err
-	}
 	var head string
-	err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT object_sha FROM temp.receive_heads
- WHERE repo_id=(SELECT id FROM repositories WHERE canonical=?) AND ref=?),'')`, issue.Repo, issue.Branch).Scan(&head)
+	err := tx.QueryRowContext(ctx, `SELECT coalesce((SELECT object_sha FROM receive_heads
+ WHERE repo_id=(SELECT id FROM repositories WHERE canonical=?) AND ref=? AND deleted=0),'')`, issue.Repo, issue.Branch).Scan(&head)
 	if err != nil {
 		return databaseError(err)
 	}
