@@ -35,42 +35,44 @@ func TestLogAccountingRequiresDetail(t *testing.T) {
 }
 
 func TestLogTimingRequiresDetailAndCaveatsOnce(t *testing.T) {
-	for _, selection := range []string{"", "first"} {
-		for _, detail := range []bool{false, true} {
+	for _, tc := range []struct {
+		name        string
+		args        []string
+		timingSteps int
+		second      bool
+	}{
+		{"plain", []string{"log", "run"}, 0, true},
+		{"detail", []string{"log", "run", "--detail"}, 2, true},
+		{"selected tail", []string{"log", "run", "first", "--tail", "--pattern", "output"}, 0, false},
+		{"selected tail detail", []string{"log", "run", "first", "--tail", "--pattern", "output", "--detail"}, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			app, out, diagnostic := fixture(t, logDetailBindings())
-			args := []string{"log", "run"}
-			if selection != "" {
-				args = append(args, selection, "--tail", "--pattern", "output")
-			}
-			if detail {
-				args = append(args, "--detail")
-			}
-			if code := app.run(t.Context(), args); code != 0 {
+			if code := app.run(t.Context(), tc.args); code != 0 {
 				t.Fatal(code, diagnostic.String())
 			}
-			for _, caveat := range []string{"observation coverage may be incomplete", "Native attempt clocks are inconsistent", "Native container clocks are inconsistent", "Observation gaps remain unknown", "Some native timing evidence was not retained"} {
-				want := 0
-				if detail {
-					want = 1
-				}
-				if strings.Count(out.String(), caveat) != want {
-					t.Fatalf("selection=%q detail=%v caveat %q count != %d: %s", selection, detail, caveat, want, out.String())
-				}
+			text := out.String()
+			checkLogTimingOutput(t, text, tc.timingSteps)
+			if !strings.Contains(text, "first diagnostic") || strings.Contains(text, "second diagnostic") != tc.second || !strings.Contains(text, "oberth run get run") {
+				t.Fatal("failure evidence, selection or next line changed", text)
 			}
-			want := 0
-			if detail {
-				want = 2
-				if selection != "" {
-					want = 1
-				}
-			}
-			if strings.Count(out.String(), "queued observed: unknown") != want {
-				t.Fatalf("selection=%q detail=%v timing facts: %s", selection, detail, out.String())
-			}
-			if !strings.Contains(out.String(), "first diagnostic") || strings.Contains(out.String(), "second diagnostic") != (selection == "") || !strings.Contains(out.String(), "oberth run get run") {
-				t.Fatal("failure evidence, selection or next line changed", out.String())
-			}
+		})
+	}
+}
+
+func checkLogTimingOutput(t *testing.T, text string, steps int) {
+	t.Helper()
+	caveats := 0
+	if steps > 0 {
+		caveats = 1
+	}
+	for _, caveat := range []string{"observation coverage may be incomplete", "Native attempt clocks are inconsistent", "Native container clocks are inconsistent", "Observation gaps remain unknown", "Some native timing evidence was not retained"} {
+		if strings.Count(text, caveat) != caveats {
+			t.Fatalf("caveat %q count != %d: %s", caveat, caveats, text)
 		}
+	}
+	if strings.Count(text, "queued observed: unknown") != steps {
+		t.Fatalf("timing facts count != %d: %s", steps, text)
 	}
 }
 

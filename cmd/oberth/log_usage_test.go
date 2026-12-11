@@ -140,25 +140,25 @@ func checkCLIWindow(t *testing.T, result apicontract.LogResult, gap bool) {
 
 func checkCLILogUsage(t *testing.T, id string, step stepmodel.RunStep, pages []apicontract.LogResult) {
 	t.Helper()
+	run := stepmodel.RunSummary{ID: id, Status: stepmodel.RunPassed, Steps: []stepmodel.RunStep{step}}
+	if step.Status == stepmodel.StepFailed {
+		run.Status = stepmodel.RunFailed
+	}
 	for _, detail := range []bool{false, true} {
 		t.Run(fmt.Sprintf("detail=%v", detail), func(t *testing.T) {
-			checkCLILogUsageMode(t, id, step, pages, detail)
+			checkCLILogUsageMode(t, run, pages, detail)
 		})
 	}
 }
 
-func checkCLILogUsageMode(t *testing.T, id string, step stepmodel.RunStep, pages []apicontract.LogResult, detail bool) {
+func checkCLILogUsageMode(t *testing.T, run stepmodel.RunSummary, pages []apicontract.LogResult, detail bool) {
 	t.Helper()
 	b := fake.Bindings()
-	status := stepmodel.RunPassed
-	if step.Status == stepmodel.StepFailed {
-		status = stepmodel.RunFailed
-	}
-	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: id, Status: status, Steps: []stepmodel.RunStep{step}}}}
+	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: run}}
 	logs := cliLogPages(t, pages)
 	b.RunLogs.Handler = logs
 	app, out, diagnostic := fixture(t, b)
-	args := []string{"log", id, "build"}
+	args := []string{"log", run.ID, "build"}
 	if detail {
 		args = append(args, "--detail")
 	}
@@ -173,7 +173,7 @@ func checkCLILogUsageMode(t *testing.T, id string, step stepmodel.RunStep, pages
 	if strings.Contains(out.String(), "run log byte limit reached") != u.CaptureLimited || strings.Contains(out.String(), "capture incomplete") != u.Incomplete {
 		t.Fatal("capture loss hidden or confused with window truncation", out.String())
 	}
-	for _, text := range []string{result.Content, step.DisplayReason} {
+	for _, text := range []string{result.Content, run.Steps[0].DisplayReason} {
 		if !strings.Contains(out.String(), text) {
 			t.Fatalf("missing %q in %q", text, out.String())
 		}
