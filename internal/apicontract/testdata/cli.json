@@ -1029,6 +1029,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "vendor",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "release",
         "Sensitive": false,
         "Position": 0
@@ -1103,6 +1108,11 @@
     "Command": "issue update",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "vendor",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "waiting_reason",
         "Sensitive": false,

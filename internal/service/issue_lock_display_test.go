@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"testing"
@@ -58,7 +59,7 @@ func assertIssueDisplayReads(t *testing.T, p *peopleFixture, before model.Issue,
 	}
 	list, err := p.f.s.PrepareIssueList(t.Context(), workerCaller(), apicontract.IssueListArgs{})
 	page, err := execute(t.Context(), list, err)
-	if err != nil || len(page.Issues) != 1 || page.Issues[0].Lock == nil || !reflect.DeepEqual(*page.Issues[0].Lock, lock) {
+	if err != nil || len(page.Issues) != 1 || page.Issues[0].Lock == nil || !reflect.DeepEqual(*page.Issues[0].Lock, lock) || page.Agents.Count != 1 || page.Agents.ByVendor[lock.Vendor] != 1 {
 		t.Fatal("list lost display", page, err)
 	}
 }
@@ -103,6 +104,124 @@ func TestIssueLockRefusesUnmaskedAccountBeforeStorage(t *testing.T) {
 			got, err := execute(t.Context(), read, err)
 			if err != nil || got.Lock != nil || got.Revision != v.Revision {
 				t.Fatal("invalid mask changed issue", got, err)
+			}
+		})
+	}
+}
+
+func TestIssueDeclaredVendorRoundTrip(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		for _, vendor := range []string{"claude", "chatgpt", "gemini", "other"} {
+			t.Run(fmt.Sprint(real)+"/"+vendor, func(t *testing.T) {
+				p := people(t)
+				if !real {
+					p.f.c.People.Issues = p.f.store.native
+					p.f.restart(t)
+				}
+				v := createTask(t, p, "origin", "body")
+				caller := workerCaller()
+				caller.AgentVendor = "claude"
+				var q apicontract.IssueLockArgs
+				json.Unmarshal([]byte(fmt.Sprintf(`{"id":%d,"vendor":%q,"agent":"lane","host":"node"}`, v.ID, vendor)), &q)
+				call, err := p.f.s.PrepareIssueLock(t.Context(), caller, q)
+				lock, err := execute(t.Context(), call, err)
+				if err != nil || lock.Vendor != vendor {
+					t.Fatalf("declared vendor lost to transport: %+v %v", lock, err)
+				}
+				assertIssueDisplayReads(t, p, v, lock)
+				// Update the same lease without advancing time or changing authored facts.
+				var update apicontract.IssueUpdateArgs
+				json.Unmarshal([]byte(fmt.Sprintf(`{"id":%d,"vendor":"gemini","agent":"lane","host":"node"}`, v.ID)), &update)
+				edit, err := p.f.s.PrepareIssueUpdate(t.Context(), caller, update)
+				result, err := execute(t.Context(), edit, err)
+				if err != nil || result.Issue.Lock.Vendor != "gemini" || result.Issue.Revision != v.Revision {
+					t.Fatalf("vendor-only update: %+v %v", result, err)
+				}
+				// A later ordinary update must retain the declaration.
+				update = apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node", Title: new("updated")}
+				edit, err = p.f.s.PrepareIssueUpdate(t.Context(), caller, update)
+				result, err = execute(t.Context(), edit, err)
+				if err != nil || result.Issue.Lock.Vendor != "gemini" {
+					t.Fatalf("ordinary update replaced declaration: %+v %v", result, err)
+				}
+				read := leaseRead(t, p, caller, v.ID)
+				if read.Lock == nil || read.Lock.Vendor != "gemini" {
+					t.Fatalf("vendor update not persisted: %+v", read)
+				}
+				assertIssueDisplayReads(t, p, read, *read.Lock)
+				if real {
+					restartSecretDatabase(t, p)
+					read = leaseRead(t, p, caller, v.ID)
+					if read.Lock == nil || read.Lock.Vendor != "gemini" {
+						t.Fatal("restart lost vendor", read)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestIssueDeclaredVendorRejectsUnknown(t *testing.T) {
+	p := people(t)
+	v := createTask(t, p, "origin", "body")
+	for _, vendor := range []string{"codex", "Claude", "admin", "claude ", "unknown"} {
+		raw := []byte(fmt.Sprintf(`{"id":%d,"vendor":%q}`, v.ID, vendor))
+		var lock apicontract.IssueLockArgs
+		json.Unmarshal(raw, &lock)
+		_, err := p.f.s.PrepareIssueLock(t.Context(), workerCaller(), lock)
+		requireCode(t, err, publicerr.InvalidInput)
+		var update apicontract.IssueUpdateArgs
+		json.Unmarshal(raw, &update)
+		_, err = p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), update)
+		requireCode(t, err, publicerr.InvalidInput)
+	}
+}
+
+func TestIssueDeclaredVendorKeepsHolderBoundary(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := people(t)
+			if !real {
+				p.f.c.People.Issues = p.f.store.native
+				p.f.restart(t)
+			}
+			v := createTask(t, p, "origin", "body")
+			holder := workerCaller()
+			holder.AgentVendor = "claude"
+			holder.LeaseSession = "original"
+			leaseClaim(t, p, holder, apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node"})
+			// Reasoned administrators may edit content without changing another session's display.
+			admin := adminCaller()
+			var update apicontract.IssueUpdateArgs
+			json.Unmarshal([]byte(fmt.Sprintf(`{"id":%d,"vendor":"gemini","agent":"lane","host":"node","title":"reviewed","reason":"review"}`, v.ID)), &update)
+			call, err := p.f.s.PrepareIssueUpdate(t.Context(), admin, update)
+			_, err = execute(t.Context(), call, err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read := leaseRead(t, p, holder, v.ID)
+			if read.Lock == nil || read.Lock.Vendor != "claude" || read.Lock.Owner != holder.Actor.Identity {
+				t.Fatal("display changed holder boundary", read)
+			}
+			holder.LeaseSession = "new-generation"
+			call, err = p.f.s.PrepareIssueUpdate(t.Context(), holder, update)
+			_, err = execute(t.Context(), call, err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			read = leaseRead(t, p, holder, v.ID)
+			if read.Lock == nil || read.Lock.Vendor != "claude" {
+				t.Fatal("another generation changed vendor", read)
+			}
+			unclaimed := createTask(t, p, "origin", "body")
+			update.ID = unclaimed.ID
+			call, err = p.f.s.PrepareIssueUpdate(t.Context(), holder, update)
+			_, err = execute(t.Context(), call, err)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if read = leaseRead(t, p, holder, unclaimed.ID); read.Lock != nil {
+				t.Fatal("display declaration acquired a lease", read)
 			}
 		})
 	}

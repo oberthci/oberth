@@ -53,9 +53,9 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 			cfg.Config.IssueAccount = account
 			p := newBridgePeer(t, cfg)
 			for i, input := range []string{
-				`{"id":1,"account":"ceo@bigcorp.com","host":"prod-db"}`,
-				`{"id":1,"ACCOUNT":"ceo@bigcorp.com","HOST":"prod-db"}`,
-				`{"id":1,"account":"invalid","host":"/tmp/forged"}`,
+				`{"id":1,"account":"ceo@bigcorp.com","host":"prod-db","vendor":"chatgpt"}`,
+				`{"id":1,"ACCOUNT":"ceo@bigcorp.com","HOST":"prod-db","VENDOR":"chatgpt"}`,
+				`{"id":1,"account":"invalid","host":"/tmp/forged","vendor":"chatgpt"}`,
 			} {
 				requestID, _ := json.Marshal(i + 1)
 				p.send(i+1, "tools/call", map[string]any{"name": "issue_lock", "arguments": json.RawMessage(input),
@@ -70,7 +70,10 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got.Account != mask || got.Host != shortIssueHost(host) {
+				raw, _ := json.Marshal(got)
+				var fields map[string]any
+				json.Unmarshal(raw, &fields)
+				if got.Account != mask || got.Host != shortIssueHost(host) || fields["vendor"] != "chatgpt" {
 					t.Fatal("tool arguments overrode bridge identity", got)
 				}
 			}

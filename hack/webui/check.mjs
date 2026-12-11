@@ -1,3 +1,4 @@
+import {vendorGlyphs} from './vendor-glyphs.mjs';
 import {narrowViewport} from './narrow-viewport.mjs';
 import {sharedTabs} from './shared-tabs.mjs';
 import {polish} from './polish.mjs';
@@ -101,10 +102,12 @@ try {
   'ui-nits',
   'upgrade',
   'upstreams',
+  'vendor-glyphs',
   'waiting-log',
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',()=>vendorGlyphs(client));
  if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',()=>narrowViewport(client));
  if(!only||only==='shared-tabs')result.sharedTabs=await checked('sharedTabs',()=>sharedTabs(client));
  if(!only||only==='polish')result.polish=await checked('polish',()=>polish(client));

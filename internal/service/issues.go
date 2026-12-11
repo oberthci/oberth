@@ -268,6 +268,9 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 	if e != nil {
 		return nil, e
 	}
+	if !(model.IssueLockDisplay{Vendor: q.Vendor}).Valid() {
+		return nil, bad("lock display identity")
+	}
 	issue, e := s.issue(ctx, a, q.ID)
 	if e != nil {
 		return nil, e
@@ -298,6 +301,7 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 		}
 		fact := s.issueSessionAction(a, model.IssueSession{Agent: q.Agent, Host: q.Host}, q.Reason, "")
 		fact.LeaseSession = c.LeaseSession
+		fact.IssueVendor = q.Vendor
 		fact.IssueHead = s.issueLinkHead(ctx, issue, p)
 		v, err := s.c.People.Issues.UpdateIssue(ctx, fact, p)
 		return issueResult(v, a), err
@@ -407,7 +411,11 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 	if e != nil {
 		return nil, e
 	}
-	display := model.IssueLockDisplay{Vendor: c.AgentVendor, Host: q.Host, Account: q.Account}
+	vendor := q.Vendor
+	if vendor == "" {
+		vendor = c.AgentVendor
+	}
+	display := model.IssueLockDisplay{Vendor: vendor, Host: q.Host, Account: q.Account}
 	if !display.Valid() {
 		return nil, bad("lock display identity")
 	}

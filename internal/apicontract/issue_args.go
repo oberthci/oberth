@@ -74,6 +74,7 @@ type IssueListArgs struct {
 }
 
 type IssueLockArgs struct {
+	Vendor   string   `json:"vendor,omitempty" desc:"Unverified worker vendor: claude/chatgpt/gemini/other." sensitive:"false" position:"0"`
 	Release  bool     `json:"release,omitempty" desc:"Release; admin breaks need takeover." sensitive:"false" position:"0"`
 	Repos    []string `json:"repos,omitempty" desc:"Extra repositories sustaining this lease." sensitive:"false" position:"0"`
 	Branches []string `json:"branches,omitempty" desc:"Extra branches; elsewhere use canonical-repository:branch." sensitive:"false" position:"0"`
@@ -91,6 +92,7 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
+	Vendor        string  `json:"vendor,omitempty" desc:"Unverified worker vendor: claude/chatgpt/gemini/other." sensitive:"false" position:"0"`
 	WaitingReason *string `json:"waiting_reason,omitempty" desc:"Waiting: one line, 1-40 chars." sensitive:"false" position:"0"`
 	WaitingDetail *string `json:"waiting_detail,omitempty" desc:"More text beyond the reason." sensitive:"false" position:"0"`
 	Agent         string  `json:"agent,omitempty" desc:"Unverified label; 24 ASCII max" sensitive:"false" position:"0"`

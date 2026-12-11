@@ -75,6 +75,7 @@ type Action struct {
 	Actor        string
 	IssueSession model.IssueSession
 	LeaseSession string
+	IssueVendor  string
 	// Caller is the authenticated decision snapshot for scoped manual actions.
 	// Internal fact writers omit it; storage never refreshes authority after a seal.
 	Caller actor.Actor
@@ -185,6 +186,10 @@ func (a Action) RenewLease(v *model.Issue, now time.Time) bool {
 	}
 	expires := now.Add(model.IssueLeaseDuration)
 	changed := !v.Lock.ExpiresAt.Equal(expires)
+	if a.IssueVendor != "" && v.Lock.Vendor != a.IssueVendor {
+		v.Lock.Vendor = a.IssueVendor
+		changed = true
+	}
 	v.Lock.ExpiresAt = expires
 	return changed
 }

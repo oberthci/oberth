@@ -48,3 +48,31 @@ func TestMCPAccountKeepsCheckoutProfileAndMasks(t *testing.T) {
 		t.Fatal("bridge account flag did not reach claim", string(reply), inputs)
 	}
 }
+
+func TestIssueCLIDeclaredVendor(t *testing.T) {
+	for _, tool := range []string{"lock", "update"} {
+		for _, vendor := range []string{"claude", "chatgpt", "gemini", "other"} {
+			t.Run(tool+"/"+vendor, func(t *testing.T) {
+				b := fake.Bindings()
+				a, _, diag := fixture(t, b)
+				if code := a.run(t.Context(), []string{"issue", tool, "1", "--agent", "lane", "--host", "node", "--vendor", vendor}); code != 0 {
+					t.Fatal(code, diag.String())
+				}
+				var input any
+				if tool == "lock" {
+					inputs, _, _ := b.IssueLock.Handler.(*fake.Handler[apicontract.IssueLockArgs, model.IssueLock]).Observed()
+					input = inputs[0]
+				} else {
+					inputs, _, _ := b.IssueUpdate.Handler.(*fake.Handler[apicontract.IssueUpdateArgs, apicontract.IssueResult]).Observed()
+					input = inputs[0]
+				}
+				raw, _ := json.Marshal(input)
+				var fields map[string]any
+				json.Unmarshal(raw, &fields)
+				if fields["vendor"] != vendor {
+					t.Fatalf("vendor lost: %s", raw)
+				}
+			})
+		}
+	}
+}

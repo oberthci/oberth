@@ -27,7 +27,8 @@ function lockLine(issue, now) { return h("span", {class: "lock"}, issueWorker(is
 const issuePlace = issue => issue.repo || (issue.upstream && issue.upstream !== "global" ? issue.upstream : "global");
 function vendorGlyph(vendor) {
  const svg = document.querySelector("#vendor-glyph").content.firstElementChild.cloneNode(true), path = svg.querySelector("path");
- path.setAttribute("d", {claude: "M8 1v14M1 8h14M3 3l10 10M3 13 13 3M5 1l6 14M1 5l14 6", chatgpt: "M8 1l6 3.5v7L8 15l-6-3.5v-7zM11 8a3 3 0 1 1-6 0 3 3 0 1 1 6 0", gemini: "M8 1Q9 7 15 8Q9 9 8 15Q7 9 1 8Q7 7 8 1Z", other: "M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0"}[vendor] || "");
+ // Simple geometric marks, with quiet interiors at the shared 14 px size.
+ path.setAttribute("d", {claude: "M3 3l5 5-5 5M8 3l5 5-5 5", chatgpt: "M2 3h12v8H8l-4 3v-3H2Z", gemini: "M8 2l6 6-6 6-6-6Z", other: "M14 8a6 6 0 1 1-12 0 6 6 0 1 1 12 0M5 8h6"}[vendor] || "");
  return svg;
 }
 function agentCell(agent, missing = "-") {
