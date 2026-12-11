@@ -14,6 +14,7 @@ import (
 // RunRecord is one run as run_get and run_list return it: the run projection
 // and the recorded cause of the run, both visible only inside the caller's scope.
 type RunRecord struct {
+	Held bool `json:"held,omitempty"`
 	// AssistanceHeader is the server-selected display cause; frozen evidence stays separate.
 	AssistanceHeader    model.AssistanceExclusion `json:"assistance_header,omitzero"`
 	Holds               []model.LiveHold          `json:"holds,omitempty"`

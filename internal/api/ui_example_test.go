@@ -207,6 +207,7 @@ func exampleRunList(runs []apicontract.RunRecord) apicontract.HandlerFunc[apicon
 			}
 			for _, run := range selected {
 				if exampleRunMatches(run, q) {
+					run.Held = exampleRunHeld(run)
 					page.Runs = append(page.Runs, run)
 				}
 			}

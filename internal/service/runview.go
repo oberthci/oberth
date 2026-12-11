@@ -130,7 +130,7 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
-	record := apicontract.RunRecord{Holds: slices.DeleteFunc(live.holds, func(h model.LiveHold) bool {
+	record := apicontract.RunRecord{Held: live.present(), Holds: slices.DeleteFunc(live.holds, func(h model.LiveHold) bool {
 		return omittedReleasedHold(h) || !holdSummaryBinding(r.ID, r.Steps, h)
 	}), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}
 	if r.Status == stepmodel.RunFailed {
@@ -251,7 +251,8 @@ func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery)
 			for _, r := range rows {
 				r.Steps = nil
 				r.NextStepOffset = nil
-				record, err := s.record(ctx, a, r, runRecordOptions{})
+				live := s.listedHolds(ctx, r)
+				record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
 				if err != nil {
 					return apicontract.RunPage{}, err
 				}

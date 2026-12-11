@@ -14,6 +14,7 @@ function shortNames(repos) {
 // and the Run page keep it. Hiding it leaves the separators right: "prefix · reason" or "reason".
 function runMessageCell(run) {
  const prefix = runMessagePrefix(run), assist = runMessageAssist(run), reason = runMessageCause(run);
+ if (run.held) return h("span", {class: "message held-message", title: runMessage(run)}, h("span", {class: "message-reason"}, reason), prefix ? h("span", {class: "message-prefix", title: prefix}, " · " + prefix) : null, assist ? h("span", {class: "message-assist"}, " · " + assist) : null);
  return h("span", {class: "message", title: runMessage(run) || null},
   prefix ? h("span", {class: "message-prefix", title: prefix}, prefix) : null,
   assist ? h("span", {class: "message-assist"}, prefix ? " · " + assist : assist + (reason ? " · " : "")) : null,
