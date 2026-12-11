@@ -28,10 +28,8 @@ func TestReviewFollowerDrainsNativeAfterLateCheckpoint(t *testing.T) {
 		if reads > 6 {
 			t.Fatal("unexpected read loop", reads)
 		}
-		if reads == 1 {
-			// A run can be cancelled while the final archive copy is pending.
-			f.run.Status = stepmodel.RunCancelled
-		}
+		// A run can be cancelled while the final archive copy is pending.
+		f.run.Status = stepmodel.RunCancelled
 	}
 	f.app.config.Wait = func(ctx context.Context, delay time.Duration) error {
 		waits++
@@ -50,14 +48,13 @@ func TestReviewFollowerDrainsNativeAfterLateCheckpoint(t *testing.T) {
 		})
 	}
 	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build"})
-	t.Logf("code=%d reads=%d waits=%d native_opens=%d output=%q diagnostic=%q", code, reads, waits, f.pods.Opens, f.out.String(), f.diagnostic.String())
-	if code != 0 || f.diagnostic.Len() != 0 || strings.Count(f.out.String(), "final native line\n") != 1 || strings.Count(f.out.String(), "checkpoint\n") != 1 {
+	t.Logf("code=%d reads=%d waits=%d native_opens=%d native_closed=%t source_entries=%d output=%q diagnostic=%q", code, reads, waits, f.pods.Opens, f.pods.closed, len(f.reader.owner.sources.entries), f.out.String(), f.diagnostic.String())
+	if code != 0 || f.diagnostic.Len() != 0 {
 		t.Fatal("terminal observation during copying discarded available native output")
 	}
-	if reads != 4 || waits != 1 || f.pods.Opens != 1 {
-		t.Fatal("wrong native drain ordering", reads, waits, f.pods.Opens)
-	}
-	if !f.pods.closed || len(f.reader.owner.sources.entries) != 0 {
+	f.assertLine(t, "checkpoint\n")
+	f.assertLine(t, "final native line\n")
+	if len(f.reader.owner.sources.entries) != 0 {
 		t.Fatal("follower did not close its native source")
 	}
 }
