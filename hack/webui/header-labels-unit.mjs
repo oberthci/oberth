@@ -45,5 +45,7 @@ test('viewport plan bounds repeated matrices and preserves route and fact covera
  for(const width of [320,359,360,399,400,599,600,759,760,999,1220,1300])assert.equal(viewportCases.filter(c=>c.page==='repos'&&c.width===width).length,10,String(width));
  for(const page of ['issues','status','runs','repos','issue-detail','run-detail'])for(const width of [320,999,1220,1440])assert.ok(viewportCases.some(c=>c.page===page&&c.width===width),`${page}/${width}`);
  for(const width of [320,599,600,1440])for(const palette of ['auto','dark','light','mono','color'])assert.ok(viewportCases.some(c=>c.page==='status'&&c.width===width&&c.palette===palette&&c.gutter===17),`${width}/${palette}`);
- for(const row of viewportCases)if(!['repos','status'].includes(row.page))assert.equal(viewportCases.filter(c=>c.page===row.page&&c.width===row.width).length,1);
+ const issuePhone=viewportCases.filter(c=>c.page==='issues'&&c.width===320);
+ assert.deepEqual(issuePhone.map(c=>[c.palette,c.gutter]).sort(),['auto','dark','light','mono','color'].map(palette=>[palette,17]).sort(),'original #2321 Issues repro stays covered in every theme');
+ for(const row of viewportCases)if(!['repos','status'].includes(row.page)&&!(row.page==='issues'&&row.width===320))assert.equal(viewportCases.filter(c=>c.page===row.page&&c.width===row.width).length,1);
 });

@@ -17,6 +17,7 @@ for(const [index,width] of narrowWidths.entries())add('repos',width,fullWidths.h
 for(const width of [320,359,360,399,400,599,600,768,999,1440])add('status',width,palettes.map(palette=>({palette,gutter:17})));
 for(const width of [320,600])add('status',width,[{palette:'auto',gutter:15}]);
 for(const [index,[page]] of pages.entries())if(page!=='repos')for(const width of [320,999,1220,1440])add(page,width,[{palette:width===1220?'auto':palettes[index%palettes.length],gutter:17}]);
+add('issues',320,palettes.map(palette=>({palette,gutter:17})));
 export const viewportCases=[...new Map(cases.map(item=>[[item.page,item.width,item.gutter,item.palette].join('/'),item])).values()];
 const groups=new Map();
 for(const {palette,...item} of viewportCases){const key=[item.page,item.width,item.gutter].join('/');if(!groups.has(key))groups.set(key,{...item,palettes:[]});groups.get(key).palettes.push(palette);}

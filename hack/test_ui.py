@@ -64,7 +64,7 @@ class BrowserGate(unittest.TestCase):
             'timeout': '''#!/bin/sh
 [ "$1" = --signal=KILL ] || exit 2
 [ "$2" = 600s ] && [ "$3" = go ] && exit 0
-[ "$2" = 480s ] && [ "$3" = node ] || exit 2
+[ "$2" = 720s ] && [ "$3" = node ] || exit 2
 [ "$OBERTH_UI_ARTIFACTS" = "$PWD/.cache/webui" ] || exit 3
 printf 'stalled browser assertion' > "$OBERTH_UI_STEP_FILE"
 exit 137
@@ -72,7 +72,7 @@ exit 137
         })
         self.assertEqual(result.returncode, 137, result.stdout + result.stderr)
         self.assertEqual(result.stderr,
-                         'ui-browser: FAIL (480s limit: stalled browser assertion)\n')
+                         'ui-browser: FAIL (720s limit: stalled browser assertion)\n')
         self.assertNotIn('ui-browser: PASS', result.stdout)
         self.assertEqual('stalled browser assertion',
                          (self.checkout / '.cache/webui/check-step').read_text())
@@ -100,7 +100,7 @@ exit 137
                     'cat': '#!/bin/sh\nexec /bin/cat "$@"\n',
                     'timeout': '''#!/bin/sh
 [ "$2" = 600s ] && [ "$3" = go ] && exit 0
-[ "$2" = 480s ] && [ "$3" = node ] || exit 2
+[ "$2" = 720s ] && [ "$3" = node ] || exit 2
 [ "$NODE_OPTIONS" = "$EXPECTED_NODE_OPTIONS" ] || exit 3
 ''',
                 }, {'NODE_OPTIONS': '--no-warnings', 'EXPECTED_NODE_OPTIONS': expected})
