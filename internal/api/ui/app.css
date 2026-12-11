@@ -128,14 +128,7 @@ time { font-variant-numeric: tabular-nums; }
 /* one run: header band, step list, terminal log */
 .back { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 11px; }
 .back:hover { color: var(--fg); border-color: var(--edge); text-decoration: none; }
-.summary-line { min-width: 0; margin: 0; }
-.summary-text { display: block; width: 100%; height: auto; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.summary-text:hover { color: inherit; }
-.summary-tip, .summary-popup { position: fixed; inset: auto; margin: 0; width: max-content; max-width: min(36rem, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--panel); color: var(--fg); font: 12px/22px var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 6px 20px var(--shadow); }
-.summary-tip { pointer-events: none; }
-.summary-popup:popover-open { display: flex; align-items: flex-start; gap: 8px; }
-.summary-popup > span { min-width: 0; }
-.summary-popup > button { flex: none; height: 22px; padding: 0 6px; }
+.summary-line { min-width: 0; margin: 6px 0 0; white-space: normal; overflow-wrap: anywhere; font: 12px/1.65 var(--mono); }
 .assist-mark { display: inline-flex; color: var(--assist); }
 .assist-mark.picked-up { color: var(--muted); }
 .assist-mark.fixed { color: var(--assist); }

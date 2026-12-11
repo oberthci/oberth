@@ -48,7 +48,7 @@ function statusInfo(word, meaning = Object.hasOwn(statusGlossary, word) ? status
   document.body.append(tip); statusTips.set(word, tip);
  }
  const tip = statusTips.get(word);
- const show = () => { if (activeStatusTip && activeStatusTip !== tip) activeStatusTip.hidePopover(); activeStatusTip = tip; tip.showPopover(); placeSummary(tip, button); };
+ const show = () => { if (activeStatusTip && activeStatusTip !== tip) activeStatusTip.hidePopover(); activeStatusTip = tip; tip.showPopover(); placePopover(tip, button); };
  const hide = () => { tip.hidePopover(); if (activeStatusTip === tip) activeStatusTip = null; };
  const button = h("button", {type: "button", class: "status-info", "aria-label": "About " + word, "aria-describedby": tip.id,
   onmouseenter: show, onmouseleave: () => { if (document.activeElement !== button) hide(); }, onfocus: show, onblur: hide,

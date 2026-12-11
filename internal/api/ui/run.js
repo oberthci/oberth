@@ -17,31 +17,8 @@ function runOrigin(run) {
  const parts = [run.trigger && run.trigger + (run.schedule_entry ? " " + run.schedule_entry : ""), run.rerun_of && "rerun of " + run.rerun_of.slice(0, 8), run.actor && "by " + run.actor].filter(Boolean);
  return parts.join(" · ");
 }
-function summaryLine(text, kind, ...content) {
- const line = h("p", {class: "summary-line " + kind, "data-key": kind});
- if (!text) return line;
- const tip = h("span", {class: "summary-tip", popover: "manual", role: "tooltip"}, text);
- const popup = h("span", {id: "summary-" + kind, class: "summary-popup", popover: "auto", role: "dialog", "aria-label": text});
- const close = h("button", {type: "button", "aria-label": "Close", popovertarget: popup.id, popovertargetaction: "hide"}, "×");
- const trigger = h("button", {type: "button", class: "summary-text", "data-key": kind, "aria-label": text, "aria-haspopup": "dialog", popovertarget: popup.id,
-  onmouseenter: () => { if (!popup.matches(":popover-open")) { tip.showPopover(); placeSummary(tip, trigger); } },
-  onmouseleave: () => tip.hidePopover(),
-  onclick: () => tip.hidePopover(),
- }, ...(content.length ? content : [text]));
- popup.addEventListener("beforetoggle", event => {
-  if (event.newState !== "open") return;
-  // Measure the closed popover before its first paint.
-  popup.style.display = "flex";
-  placeSummary(popup, trigger);
-  popup.style.display = "";
- });
- popup.append(h("span", {}, text), close); line.append(trigger, tip, popup);
- return line;
-}
-function placeSummary(popup, trigger) {
- const box = trigger.getBoundingClientRect(), size = popup.getBoundingClientRect();
- popup.style.left = Math.max(8, Math.min(box.left, innerWidth - size.width - 8)) + "px";
- popup.style.top = Math.max(8, Math.min(box.bottom + 4, innerHeight - size.height - 8)) + "px";
+function summaryLine(text, kind) {
+ return text ? h("p", {class: "summary-line " + kind, "data-key": kind}, text) : null;
 }
 function runHeader(run, actions) {
  return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repo: run.repo})}, run.repo.split("/").at(-1))),

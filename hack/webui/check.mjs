@@ -24,6 +24,7 @@ import {parallel} from './parallel.mjs';
 import {captures} from './captures.mjs';
 import {runMessages} from './run-messages.mjs';
 import {runViews} from './run-views.mjs';
+import {runReasons} from './run-reasons.mjs';
 import {runHeader} from './run-header.mjs';
 import {runDesignA} from './run-design-a.mjs';
 import {busy} from './busy.mjs';
@@ -97,6 +98,7 @@ try {
   'run-design-a',
   'run-header',
   'run-messages',
+  'run-reasons',
   'run-rows',
   'run-views',
   'shared-tabs',
@@ -114,6 +116,7 @@ try {
  if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',()=>vendorGlyphs(client));
  if(!only||only==='agents-list-status')result.agentsListStatus=await checked('agentsListStatus',()=>agentsListStatus(client));
  if(!only||only==='agents-list')result.agentsList=await checked('agentsList',()=>agentsList(client));
+ if(!only||only==='run-reasons')result.runReasons=await checked('runReasons',()=>runReasons(client));
  if(!only||only==='run-design-a')result.runDesignA=await checked('runDesignA',()=>runDesignA(client));
  if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',()=>narrowViewport(client));
  if(!only||only==='shared-tabs')result.sharedTabs=await checked('sharedTabs',()=>sharedTabs(client));

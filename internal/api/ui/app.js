@@ -93,6 +93,11 @@ function pager(position, newerHref, olderHref, label = "Pages", words = ["Newer"
 }
 function pagePosition(page, length, exact = true) { return (length ? number((page.offset || 0) + 1) + "-" + number((page.offset || 0) + length) : "0") + " of " + (exact ? "" : ">=") + number(page.total); }
 
+function placePopover(popup, trigger) {
+ const box = trigger.getBoundingClientRect(), size = popup.getBoundingClientRect();
+ popup.style.left = Math.max(8, Math.min(box.left, innerWidth - size.width - 8)) + "px";
+ popup.style.top = Math.max(8, Math.min(box.bottom + 4, innerHeight - size.height - 8)) + "px";
+}
 function params(values) { return new URLSearchParams(Object.entries(values).filter(([,v]) => v !== undefined && v !== null && v !== "")).toString(); }
 function time(value, attrs = {}, now = Date.now()) {
  return value ? h("time", {...attrs, datetime: value, title: fullTime(value)}, relativeAge(value, now, attrs["data-compact"])) : null;
@@ -154,20 +159,11 @@ function notEvidence(reason) { return notEvidenceReasons.includes(reason); }
 setInterval(refreshTimes, 30000);
 function replace(region, nodes) {
  const key = region.contains(document.activeElement) ? document.activeElement.dataset.key : null;
- const expanded = region.querySelector(".summary-popup:popover-open");
- const focusPopup = expanded?.contains(document.activeElement);
- const expandedKey = expanded?.parentElement.dataset.key;
  region.replaceChildren(...nodes);
- const keyed = Array.from(region.querySelectorAll("[data-key]"));
- const retained = keyed.find(node => node.dataset.key === expandedKey), focused = keyed.find(node => node.dataset.key === key);
- const trigger = retained?.querySelector(".summary-text"), popup = retained?.querySelector(".summary-popup");
- if (focused) (focused.querySelector(".summary-text") || focused).focus({preventScroll: true});
- if (expandedKey && popup) {
-  if (focusPopup) trigger.focus({preventScroll: true});
-  popup.showPopover(); placeSummary(popup, trigger);
-  if (focusPopup) popup.querySelector("button").focus({preventScroll: true});
- }
+ const focused = [...region.querySelectorAll("[data-key]")].find(node => node.dataset.key === key);
+ focused?.focus({preventScroll: true});
 }
+
 function navigate(path) { history.pushState(null, "", upstreamURL(path)); route(); }
 document.addEventListener("click", event => {
  const link = event.target.closest("a");
@@ -370,9 +366,8 @@ function escapeTarget() {
  return "/runs" + (query.size ? "?" + query : "");
 }
 document.addEventListener("keydown", event => {
- const popup = document.querySelector(".summary-popup:popover-open");
- if (event.key === "Escape" && popup) { event.preventDefault(); popup.hidePopover(); return; }
- if (event.target.closest(".summary-popup")) return;
+ const raw = document.querySelector("dialog.raw-log[open]");
+ if (raw) { if (event.key === "Escape") { event.preventDefault(); raw.close(); } return; }
  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.target.closest("input,textarea,select,[contenteditable]")) return;
  const paths = ["/runs", "/repos", "/issues", "/status"];
  if (event.key === "/") { event.preventDefault(); document.querySelector("#header-jump input").focus(); }

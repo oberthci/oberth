@@ -170,3 +170,5 @@
 
 .log-line:has(.log-tools > :nth-child(4)) { gap: 8px; }
 .log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 6px; font-size: 11px; }
+
+.step-reason p { margin: 0; }

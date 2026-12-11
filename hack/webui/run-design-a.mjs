@@ -90,17 +90,17 @@ async function logActions(client) {
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.designCopied=text;}}});
    [...document.querySelectorAll('.log-tools button')].find(button=>button.textContent==='Copy').click();
    [...document.querySelectorAll('.log-tools button')].find(button=>button.textContent==='Raw').click();
-   const raw=document.querySelector('dialog.raw-log').textContent;document.querySelector('dialog.raw-log button').click();
+   const raw=document.querySelector('dialog.raw-log').textContent;document.querySelector('dialog.raw-log').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));const stayed=!document.querySelector('dialog.raw-log[open]')&&location.pathname==='/runs/22222222';if(!stayed)throw Error('Raw Escape left the run');
    window.designActionPhase='resume';document.querySelector('.log-tools .primary').click();
    await new Promise(resolve=>{const test=()=>{if(calls.length&&!screen.reading&&!screen.actionPending)resolve();else requestAnimationFrame(test);};test();});
    window.designActionPhase='release';window.prompt=()=> 'other';[...document.querySelectorAll('.log-tools button')].find(button=>button.textContent==='Release').click();
    await new Promise(resolve=>{const test=()=>{if(calls.length===2&&!screen.reading&&!screen.actionPending)resolve();else requestAnimationFrame(test);};test();});
    window.designActionPhase='not-run';document.querySelector('.steps [data-key="docs"]').click();
-   return {initial,retained,pod,cleared,reads,raw,copied:window.designCopied,output,calls,notRun:document.querySelector('.step-reason').textContent,hidden:document.querySelector('.terminal').hidden,headers:document.querySelectorAll('.log-line').length};
+   return {initial,retained,pod,cleared,stayed,reads,raw,copied:window.designCopied,output,calls,notRun:document.querySelector('.step-reason').textContent,hidden:document.querySelector('.terminal').hidden,headers:document.querySelectorAll('.log-line').length};
   } finally {window.fetch=original;}
  })()`),10000).catch(async error=>{error.message+=' '+JSON.stringify(await client.evaluate(`({phase:window.designActionPhase,calls:window.designActionCalls,reading:!!screen.reading,pending:screen.actionPending,notice:notice.textContent})`));throw error;});
  check(result.cleared&&result.initial==='1'&&result.retained==='0'&&result.pod==='pod first-pod'&&result.reads.join(',')==='contrast-one','attempt selection lost source or live selection '+JSON.stringify(result));
- check(result.raw.includes('init-artifact-oberth')&&result.raw.includes('earlier attempt output')&&result.copied===result.output&&result.headers===1,'Raw/Copy lost failure source or raw text '+JSON.stringify(result));
+ check(result.stayed&&result.raw.includes('init-artifact-oberth')&&result.raw.includes('earlier attempt output')&&result.copied===result.output&&result.headers===1,'Raw/Copy lost failure source or raw text '+JSON.stringify(result));
  check(result.calls[0].name==='run_resume'&&JSON.stringify(result.calls[0].arguments)===JSON.stringify({id:'22222222222222222222222222222222',step:'contrast',pod_uid:'contrast-uid',hold_generation:7}),'resume lost its live hold identity '+JSON.stringify(result.calls));
  check(result.calls[1].name==='run_hold_abandon'&&result.calls[1].arguments.category==='other'&&result.calls[1].arguments.step==='contrast','release lost category or selected step '+JSON.stringify(result.calls));
  check(result.hidden&&result.notRun.includes('Not run: it needs contrast.'),'not-run step opened a log or lost its cause '+JSON.stringify(result));
