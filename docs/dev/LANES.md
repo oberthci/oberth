@@ -22,9 +22,9 @@ at most 24 ASCII letters, digits, dots, hyphens or underscores; use the host's r
 profile for CLI calls and its SSH key for pushes. The remote launcher must set this on
 the destination host. Supply this brief after those credentials are installed:
 
-> Work on `fix/<id>-slug`. Push it to the configured Oberth remote after the first commit
-> and on every fix. Request CI explicitly with `-o oberth.run=1`; an ordinary agent push
-> parks. Read the returned run ID and observe it with `oberth run wait <run>` and
-> `oberth log <run> <step>`. To retry a failed branch after a committed fix, push with
-> `-o oberth.resume=1`; use `-o oberth.run=1` for the final full unassisted evidence run.
-> Surface refusals for operator action. Keep the host identity and lane label distinct.
+Work on `fix/<id>-slug`. Push it to the configured Oberth remote after the first commit
+and on every fix. Request CI explicitly with `-o oberth.run=1`; an ordinary agent push
+parks. Read the returned run ID and observe it with `oberth run wait <run>` and
+`oberth log <run> <step>`. To retry a failed branch after a committed fix, push with
+`-o oberth.resume=1`; use `-o oberth.run=1` for the final full unassisted evidence run.
+Surface refusals for operator action. Keep the host identity and lane label distinct.
