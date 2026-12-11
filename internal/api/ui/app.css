@@ -372,9 +372,6 @@ a.repo-group .chevron { visibility: hidden; }
  /* group names are identifiers and keep their case */
  .repo-group { font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
  h1, h2, h3, .brand, .repos a.row > span:first-child, .issues .title, .issue-id b { font-weight: 400; }
- /* tabs: a word and one hairline */
- nav { align-self: stretch; gap: 0; }
- nav a { min-width: 0; padding: 0; }
  /* status: a mark and the word; active and failed states light the word */
  .state { padding: 0; border: 0; background: none; font-weight: 600; }
  .state:not(.failed, .running, .held) { color: var(--muted); }
