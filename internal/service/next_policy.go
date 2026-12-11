@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/gitport"
@@ -12,21 +13,26 @@ type nextReadKey struct{}
 
 type nextRead struct {
 	mu       sync.Mutex
+	deadline time.Time
 	policies map[string]promotionPolicySnapshot
 	defaults map[string]defaultBranchSnapshot
+	refs     map[nextRefKey]nextRefSnapshot
 }
 
 // A fresh frame belongs to one authorized read, never to a prepared call,
-// service, or completed request. It shares raw facts, including read failures.
+// service, or completed request. All advisory I/O shares one short budget.
 func withNextRead(ctx context.Context) context.Context {
-	return context.WithValue(ctx, nextReadKey{}, &nextRead{})
+	now := time.Now() //nolint:forbidigo // Forge I/O deadlines use wall time, independent of the domain clock.
+	budget := gitport.CachedHeadWait
+	// Leave time for the read and its final authority check on short requests.
+	if deadline, ok := ctx.Deadline(); ok {
+		budget = min(budget, deadline.Sub(now)/2)
+	}
+	return context.WithValue(ctx, nextReadKey{}, &nextRead{deadline: now.Add(budget)})
 }
 
 func (s *Service) advicePromotionPolicy(ctx context.Context, a actor.Actor, repo, sha string) (gitport.Ref, promotionPolicy, error) {
-	frame, _ := ctx.Value(nextReadKey{}).(*nextRead)
-	if frame == nil {
-		return s.callerPolicy(ctx, a, repo, sha)
-	}
+	frame := ctx.Value(nextReadKey{}).(*nextRead)
 	return frame.policy(ctx, s, repo).caller(a, repo, sha)
 }
 
@@ -39,7 +45,12 @@ func (n *nextRead) policy(ctx context.Context, s *Service, repo string) promotio
 	if value, ok := n.policies[repo]; ok {
 		return value
 	}
-	value := s.promotionSnapshot(ctx, repo)
+	read, cancel := context.WithDeadline(ctx, n.deadline)
+	defer cancel()
+	value := promotionPolicySnapshot{err: read.Err()}
+	if value.err == nil {
+		value = s.promotionSnapshot(read, repo)
+	}
 	n.policies[repo] = value
 	return value
 }
@@ -52,10 +63,7 @@ type defaultBranchSnapshot struct {
 }
 
 func (s *Service) adviceDefaultBranch(ctx context.Context, repo string) (string, error) {
-	frame, _ := ctx.Value(nextReadKey{}).(*nextRead)
-	if frame == nil {
-		return s.c.Source.DefaultBranch(ctx, repo)
-	}
+	frame := ctx.Value(nextReadKey{}).(*nextRead)
 	frame.mu.Lock()
 	defer frame.mu.Unlock()
 	if frame.defaults == nil {
@@ -64,7 +72,39 @@ func (s *Service) adviceDefaultBranch(ctx context.Context, repo string) (string,
 	if value, ok := frame.defaults[repo]; ok {
 		return value.name, value.err
 	}
-	name, err := s.c.Source.DefaultBranch(ctx, repo)
-	frame.defaults[repo] = defaultBranchSnapshot{name, err}
-	return name, err
+	read, cancel := context.WithDeadline(ctx, frame.deadline)
+	defer cancel()
+	value := defaultBranchSnapshot{err: read.Err()}
+	if value.err == nil {
+		value.name, value.err = s.c.Source.DefaultBranch(read, repo)
+	}
+	frame.defaults[repo] = value
+	return value.name, value.err
+}
+
+type nextRefKey struct{ repo, ref string }
+type nextRefSnapshot struct {
+	ref gitport.Ref
+	err error
+}
+
+func (s *Service) adviceRef(ctx context.Context, repo, ref string) (gitport.Ref, error) {
+	frame := ctx.Value(nextReadKey{}).(*nextRead)
+	frame.mu.Lock()
+	defer frame.mu.Unlock()
+	if frame.refs == nil {
+		frame.refs = make(map[nextRefKey]nextRefSnapshot)
+	}
+	key := nextRefKey{repo, ref}
+	if value, ok := frame.refs[key]; ok {
+		return value.ref, value.err
+	}
+	read, cancel := context.WithDeadline(ctx, frame.deadline)
+	defer cancel()
+	value := nextRefSnapshot{err: read.Err()}
+	if value.err == nil {
+		value.ref, value.err = s.c.Git.ResolveRef(read, repo, ref)
+	}
+	frame.refs[key] = value
+	return value.ref, value.err
 }

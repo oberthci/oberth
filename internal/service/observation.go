@@ -152,6 +152,7 @@ func (s *Service) authorizeObservation(ctx context.Context, a actor.Actor, v sta
 }
 
 func (s *Service) ReadTask(ctx context.Context, c apicontract.Caller, id string, cancel bool) (apicontract.Task, error) {
+	ctx = withNextRead(ctx)
 	for range 8 {
 		v, state, err := s.loadObservation(ctx, c, id)
 		if err != nil {
@@ -190,7 +191,8 @@ func (s *Service) deliverObservation(ctx context.Context, c apicontract.Caller, 
 	if v.Status != "completed" || state.RunResult == nil {
 		return observationTask(v, s.c.Now()), nil
 	}
-	return authorizedRead(ctx, s, readAuthority{c.Actor, v.Tool}, func(ctx context.Context, a actor.Actor) (apicontract.Task, error) {
+	// Retain the task read's advice frame across evaluation and delivery.
+	return authorizedRead(ctx, s, readAuthority{c.Actor, v.Tool}, func(_ context.Context, a actor.Actor) (apicontract.Task, error) {
 		if err := s.authorizeObservation(ctx, a, v, state); err != nil {
 			return apicontract.Task{}, err
 		}

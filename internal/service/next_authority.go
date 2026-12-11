@@ -14,6 +14,10 @@ import (
 type nextPermissions struct{ push, resume, rerun, promote, patch bool }
 
 func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {
+	// Synchronous wait snapshots also compute advice outside authorizedRead.
+	if _, ok := ctx.Value(nextReadKey{}).(*nextRead); !ok {
+		ctx = withNextRead(ctx)
+	}
 	p := nextPermissions{patch: defaultHoldPolicy(a, r) == nil}
 	if !terminal(r.Status) {
 		return p
@@ -58,6 +62,6 @@ func (s *Service) adviceRerun(ctx context.Context, a actor.Actor, r stateport.Ru
 	if !rerunnable(r) || actionPolicy(a, r) != nil {
 		return false
 	}
-	ref, err := s.c.Git.ResolveRef(ctx, r.Repo, r.Ref)
+	ref, err := s.adviceRef(ctx, r.Repo, r.Ref)
 	return err == nil && ref.ObjectSHA == r.ObjectSHA
 }
