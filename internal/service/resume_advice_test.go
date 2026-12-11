@@ -24,7 +24,7 @@ func seedResumeAdvice(f *fixture) stateport.Run {
 	return r
 }
 
-func requireResumeAdvice(t *testing.T, f *fixture, a actor.Actor, r stateport.Run, want string) {
+func (f *fixture) requireResumeAdvice(t *testing.T, a actor.Actor, r stateport.Run, want string) {
 	t.Helper()
 	before := f.store.Calls()
 	page, err := f.s.RunList(t.Context(), a, viewQuery{Repo: r.Repo, Ref: r.Ref, Limit: 1})
@@ -63,7 +63,7 @@ func TestFailedRunResumeAdviceDefaultBranch(t *testing.T) {
 					f.store.native.SeedRun(r)
 					f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
 				}
-				requireResumeAdvice(t, f, a, r, plainRerunAdvice)
+				f.requireResumeAdvice(t, a, r, plainRerunAdvice)
 			})
 		}
 	}
@@ -81,7 +81,7 @@ func TestFailedRunResumeAdviceLatestBranchRun(t *testing.T) {
 			f.store.native.SeedRun(other)
 			other.ID, other.Sequence, other.Ref, other.Repo = "other-repo", 4, r.Ref, "origin/other/repo"
 			f.store.native.SeedRun(other)
-			requireResumeAdvice(t, f, caller(), r, pushResumeAdvice)
+			f.requireResumeAdvice(t, caller(), r, pushResumeAdvice)
 			latest := r
 			latest.ID, latest.Sequence, latest.Status = "abcdef02000000000000000000000002", 2, status
 			latest.Origin.ResumedFrom, latest.Origin.Assisted = r.ID, true
@@ -106,9 +106,9 @@ func TestFailedRunResumeAdviceNeedsFailedStep(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			f := setup(t)
 			r := seedResumeAdvice(f)
-			requireResumeAdvice(t, f, caller(), r, pushResumeAdvice)
+			f.requireResumeAdvice(t, caller(), r, pushResumeAdvice)
 			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Status: status}})
-			requireResumeAdvice(t, f, caller(), r, plainRerunAdvice)
+			f.requireResumeAdvice(t, caller(), r, plainRerunAdvice)
 		})
 	}
 	for _, change := range []string{"no admission", "no workflow", "schedule", "release", "no commit", "tag", "default unavailable"} {
@@ -133,7 +133,7 @@ func TestFailedRunResumeAdviceNeedsFailedStep(t *testing.T) {
 			}
 			f.store.native.SeedRun(r)
 			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
-			requireResumeAdvice(t, f, caller(), r, plainRerunAdvice)
+			f.requireResumeAdvice(t, caller(), r, plainRerunAdvice)
 		})
 	}
 }

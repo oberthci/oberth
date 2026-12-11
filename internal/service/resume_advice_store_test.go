@@ -37,25 +37,30 @@ func TestFailedRunResumeAdviceRealStore(t *testing.T) {
 			f.restart(t)
 			want = plainRerunAdvice
 		}
-		// A failed-only list excludes the queued successor, but advice still
-		// considers that newer run. The durable summary supplies failed counts.
-		page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository, Status: stepmodel.RunFailed})
-		if err != nil || len(page.Runs) != 1 || page.Runs[0].ID != runID {
-			t.Fatal(page, err)
-		}
-		got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+		requireStoredResumeAdvice(t, f, want)
+	}
+}
+
+func requireStoredResumeAdvice(t *testing.T, f *fixture, want string) {
+	t.Helper()
+	// A failed-only list excludes the queued successor, but advice still
+	// considers that newer run. The durable summary supplies failed counts.
+	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: repository, Status: stepmodel.RunFailed})
+	if err != nil || len(page.Runs) != 1 || page.Runs[0].ID != runID {
+		t.Fatal(page, err)
+	}
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range []apicontract.RunRecord{got, page.Runs[0]} {
+		wire, err := json.Marshal(record)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, record := range []apicontract.RunRecord{got, page.Runs[0]} {
-			wire, err := json.Marshal(record)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var reply apicontract.RunRecord
-			if err = json.Unmarshal(wire, &reply); err != nil || reply.Advisory != want || reply.Status != stepmodel.RunFailed || reply.Failed != 1 {
-				t.Fatalf("superseded=%t reply=%s want=%q err=%v", superseded, wire, want, err)
-			}
+		var reply apicontract.RunRecord
+		if err = json.Unmarshal(wire, &reply); err != nil || reply.Advisory != want || reply.Status != stepmodel.RunFailed || reply.Failed != 1 {
+			t.Fatalf("reply=%s want=%q err=%v", wire, want, err)
 		}
 	}
 }
