@@ -84,12 +84,31 @@ export async function runViews(client) {
   try {const before=state();ended=true;await screen.read();const after=state();await route();return {before,after,reloaded:state()};}finally{window.fetch=original;}
  })()`);
  check(behavior.before.tab.startsWith('Running')&&new URLSearchParams(behavior.before.url).get('view')==='running'&&behavior.after.tab.startsWith('Running')&&behavior.after.rows===0&&behavior.after.empty&&behavior.reloaded.tab.startsWith('Running')&&behavior.reloaded.empty===behavior.after.empty,'runs landing tab moved during live refresh '+JSON.stringify(behavior));
+ // The bare landing route chooses Held when nothing executes, otherwise All.
+ const defaults=[];
+ for(const expected of ['held','all']) {
+  const injected=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`const landingFetch=fetch;window.fetch=async(path,options)=>{
+   const response=await landingFetch(path,options),u=new URL(path,location.href);if(!['/api/runs','/api/runs/counts'].includes(u.pathname))return response;
+   const page=await response.json(),held=${JSON.stringify(expected)}==='held';
+   if(u.pathname==='/api/runs')page.runs=page.runs.filter(run=>held?run.held:run.status==='passed').slice(0,1);
+   else {
+    const counts={queued:0,running:0,failed:held?1:0,passed:held?0:1,cancelled:0},visible=u.searchParams.has('held')?(held?counts:{queued:0,running:0,failed:0,passed:0,cancelled:0}):counts;
+    Object.assign(page,visible,{held:u.searchParams.has('held')&&held?1:0,repositories:[{repo:'origin/team/api',counts:visible}]});
+   }
+   return new Response(JSON.stringify(page));
+  };`});
+  try {
+   await client.loaded('/runs','.runs a.row');
+   const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),tab:document.querySelector('[aria-label="Run views"] [aria-current="page"]').classList.contains(${JSON.stringify(expected)}),rows:document.querySelectorAll('.runs a.row').length})`);
+   check(state.view===expected&&state.tab&&state.rows===1,'bare runs default tab rule broken '+JSON.stringify({expected,state}));defaults.push(state);
+  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injected.identifier});}
+ }
  // The live wait starts right after the list read, with no serial read in between, so no update is missed during the initial load.
  await client.loaded('/runs?view=all','.runs a.row');
  const liveStart=await deadline('runs live wait',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{const paths=uiFetches.map(request=>request.path),at=paths.indexOf('/api/events/wait');if(at<0)return setTimeout(test,5);resolve({before:paths[at-1],paths});};test();})`));
  check(liveStart.before==='/api/runs','runs live wait starts after a serial read '+JSON.stringify(liveStart));
  const reads=await runPageReads(client),clock=await runDurationClock(client);
- return {results,behavior,refused,reads,clock,liveStart};
+ return {results,behavior,defaults,refused,reads,clock,liveStart};
 }
 
 async function captureView(client) {

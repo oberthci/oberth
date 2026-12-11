@@ -4,6 +4,7 @@ await runControls('run-header',[
  {name:'run-facts-commit',file:'run-views.js',from:'run.commit_sha?.slice(0, 12)',to:'run.commit_sha',failure:'run facts lost their one home'},
 ]);
 await runControls('run-views',[
+ {name:'bare-held-default',file:'run-views.js',from:'scopedHeld.held ? "held" : "all"',to:'"all"',failure:'bare runs default tab rule broken'},
  {name:'landing-tab-stays',file:'run-views.js',from:'if (!query.has("view")) { query.set("view", current); history.replaceState(null, "", "/runs?" + query); }',to:'',failure:'runs landing tab moved during live refresh'},
 ]);
 await runControls('run-messages',[
