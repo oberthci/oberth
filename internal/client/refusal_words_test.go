@@ -36,14 +36,15 @@ func TestCAMismatchExplainsHowToBypassImplicitProfile(t *testing.T) {
 	if err := WritePrivate(token, []byte("standalone-bearer")); err != nil {
 		t.Fatal(err)
 	}
-	options, err := Resolve(Options{URL: f.address, CAFile: f.override, TokenFile: token}, f.base, func(string) string { return "" })
-	if err != nil || options.TokenFile != token || options.ClientCert != "" || options.ClientKey != "" {
+	want := Options{URL: f.address, CAFile: f.override, TokenFile: token}
+	options, err := Resolve(want, f.base, func(string) string { return "" })
+	if err != nil || options != want {
 		t.Fatal("documented exit inherited profile identity", options, err)
 	}
 	options, err = Resolve(Options{}, f.base, func(name string) string {
 		return map[string]string{"OBERTH_URL": f.address, "OBERTH_CA_FILE": f.override, "OBERTH_TOKEN_FILE": token}[name]
 	})
-	if err != nil || options.URL != f.address || options.CAFile != f.override || options.TokenFile != token || options.ClientCert != "" || options.ClientKey != "" {
+	if err != nil || options != want {
 		t.Fatal("documented environment exit inherited profile identity", options, err)
 	}
 }

@@ -20,23 +20,28 @@ func TestSharedClientRemediesParseForEveryConsumer(t *testing.T) {
 	for _, command := range []string{"mcp", "secret put", "backup", "upgrade", "rollback", "repo list"} {
 		for name, err := range refusals {
 			t.Run(command+"/"+name, func(t *testing.T) {
-				refusal := errorRefusal(err)
-				if publicerr.CheckMessage(refusal.Remedy, 120) != nil {
-					t.Fatal("remedy is not complete and bounded", refusal.Remedy)
-				}
-				for _, flag := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(refusal.Remedy, -1) {
-					assertClientRemedyFlagParses(t, command, flag)
-				}
-				if _, suggested, ok := strings.Cut(refusal.Remedy, "oberth "); ok {
-					args := strings.Fields(strings.TrimSuffix(suggested, "."))
-					if args[0] != "join" {
-						t.Fatal("unverified remedy command", refusal.Remedy)
-					}
-					if _, err := parseFlow(flowFlags(args[0]), args[1:]); err != nil {
-						t.Fatal("suggested join command does not parse", err)
-					}
-				}
+				assertSharedClientRemedyParses(t, command, err)
 			})
+		}
+	}
+}
+
+func assertSharedClientRemedyParses(t *testing.T, command string, err error) {
+	t.Helper()
+	refusal := errorRefusal(err)
+	if publicerr.CheckMessage(refusal.Remedy, 120) != nil {
+		t.Fatal("remedy is not complete and bounded", refusal.Remedy)
+	}
+	for _, flag := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(refusal.Remedy, -1) {
+		assertClientRemedyFlagParses(t, command, flag)
+	}
+	if _, suggested, ok := strings.Cut(refusal.Remedy, "oberth "); ok {
+		args := strings.Fields(strings.TrimSuffix(suggested, "."))
+		if len(args) == 0 || args[0] != "join" {
+			t.Fatal("unverified remedy command", refusal.Remedy)
+		}
+		if _, err := parseFlow(flowFlags(args[0]), args[1:]); err != nil {
+			t.Fatal("suggested join command does not parse", err)
 		}
 	}
 }
