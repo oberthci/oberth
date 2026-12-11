@@ -18,6 +18,8 @@ import (
 )
 
 // Give the admitted helper its private state mount without changing the host.
+// The delivered source is bind-mounted at /work/src, where the native Pod's
+// source artifact is mounted, so the helper binds that real directory.
 func TestComposedWrappedSecretProcess(t *testing.T) {
 	root := os.Getenv("OBERTH_COMPOSE_HOLD_ROOT")
 	if root == "" {
@@ -37,10 +39,13 @@ func TestComposedWrappedSecretProcess(t *testing.T) {
 	if err := syscall.Mount("/", filepath.Join(root, "host"), "", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
 		t.Fatal(err)
 	}
+	if err := syscall.Mount(cwd, filepath.Join(root, "work/src"), "", syscall.MS_BIND, ""); err != nil {
+		t.Fatal(err)
+	}
 	if err := syscall.Chroot(root); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Chdir(cwd); err != nil {
+	if err := os.Chdir("/work/src"); err != nil {
 		t.Fatal(err)
 	}
 	env := slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "OBERTH_COMPOSE_HOLD_") })
@@ -116,7 +121,7 @@ func TestComposedSecretRootPreservesSharedExecutable(t *testing.T) {
 func composedSecretRoot(t *testing.T, binary string) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, dir := range []string{"host", "oberth-hold/bin", "run/oberth/bin", "oberth-hold/state"} {
+	for _, dir := range []string{"host", "oberth-hold/bin", "run/oberth/bin", "oberth-hold/state", "work/src"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -131,7 +136,7 @@ func composedSecretRoot(t *testing.T, binary string) string {
 		t.Fatal(err)
 	}
 	for _, e := range entries {
-		if e.Name() != "host" && e.Name() != "run" && e.Name() != "oberth-hold" {
+		if e.Name() != "host" && e.Name() != "run" && e.Name() != "oberth-hold" && e.Name() != "work" {
 			if err := os.Symlink("host/"+e.Name(), filepath.Join(root, e.Name())); err != nil {
 				t.Fatal(err)
 			}

@@ -157,7 +157,8 @@ func (f *composedFixture) executeSecretStep(t *testing.T, r stateport.Run, sourc
 	command.WaitDelay = 5 * time.Second
 	output, err := command.CombinedOutput()
 	if outage {
-		if err == nil || ctx.Err() != nil || strings.Contains(string(output), "oberth-hold: command exited") {
+		// The outage must come from secretstore exec, not from a helper refusal.
+		if err == nil || ctx.Err() != nil || strings.Contains(string(output), "oberth-hold:") {
 			t.Fatal("secret outage entered a hold or ran the user command", err, string(output))
 		}
 		entries, readErr := os.ReadDir(parent)
@@ -182,6 +183,10 @@ func TestComposedSecretChildProcess(t *testing.T) {
 	secret, err := os.ReadFile(filepath.Join(dir, "registry", "key"))
 	if err != nil || string(secret) != "fixture-secret" {
 		t.Fatal("step did not receive written secret")
+	}
+	cwd, err := os.Getwd()
+	if err != nil || cwd != "/work/src" {
+		t.Fatal("step did not run in the delivered source directory", cwd, err)
 	}
 	source, err := os.ReadFile("file.txt")
 	if err != nil || string(source) != "exact source\n" {
