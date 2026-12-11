@@ -20,6 +20,17 @@ function runMessageCell(run) {
   assist ? h("span", {class: "message-assist"}, prefix ? " · " + assist : assist + (reason ? " · " : "")) : null,
   h("span", {class: "message-reason"}, (prefix && reason ? " · " : "") + reason));
 }
+// Keep row type uniform. Only a held message that exceeds its measured cell gives way.
+function fitRunMessages(root) {
+ for (const cell of root.querySelectorAll(".runs-workspace .held-message")) {
+  cell.style.removeProperty("font-size");
+  const size = parseFloat(getComputedStyle(cell).fontSize), room = cell.clientWidth;
+  const parts = [...cell.children].filter(node => node.checkVisibility());
+  const needed = parts.reduce((width, node) => width + (node.matches(".message-prefix") ? 10 : node.getBoundingClientRect().width), 0);
+  const fixed = parts.reduce((width, node) => width + (node.matches(".message-prefix") ? 10 : node.textContent.length * (parseFloat(getComputedStyle(node).letterSpacing) || 0)), 0);
+  if (needed > room + .5 && room > fixed) cell.style.fontSize = Math.floor(size * (room - fixed) / (needed - fixed) * 100) / 100 + "px";
+ }
+}
 function repoMissingRun(repo) {
  if (!repo.default_branch) return "default branch unknown";
  const reason = "no run on " + refName(repo.default_branch);

@@ -5,6 +5,7 @@ import {noRowScrollbars} from './one-line-rows.mjs';
 export async function runMessages(client) {
  const fixtures=[
   {id:'message-held-reason',status:'running',held:true,display_reason:'held for a fix',message:'held for a fix'},
+  {id:'message-held-long',status:'failed',held:true,display_reason:'R'.repeat(40),message:'held for a fix · '+'R'.repeat(40)},
   {id:'message-held',status:'failed',held:true,assist_count:0,display_reason:'test failed: exit 2',message:'held for a fix · test failed: exit 2'},
   {id:'message-pass',status:'passed',assist_count:1,display_reason:'assisted; not evidence',message:'assisted ×1 · not evidence'},
   {id:'message-fail',status:'failed',assist_count:2,display_reason:'exited with code 1',message:'assisted ×2 · exited with code 1'},
@@ -22,7 +23,7 @@ export async function runMessages(client) {
   };`});
  const results=[];
  try {
-  for(const width of [1440,1100,400])for(const theme of ['light','dark','mono','color']) {
+  for(const width of [1440,1000,700,600,400])for(const theme of ['light','dark','mono','color']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs?view=all','.runs a.row');
    const metrics=await client.evaluate(`(()=>{
@@ -33,7 +34,7 @@ export async function runMessages(client) {
      const text=message.textContent,shown=parts.map(node=>node.textContent).join(''),textWidth=parts.reduce((sum,node)=>{const range=document.createRange();range.selectNodeContents(node);return sum+range.getBoundingClientRect().width;},0);
      const canvas=document.createElement('canvas'),context=canvas.getContext('2d');context.font=getComputedStyle(message).font;
      return {id:row.dataset.key,text,shown,title:message.title,aria:row.getAttribute('aria-label'),height:row.getBoundingClientRect().height,whole:whole(message)&&[...message.children].every(whole),
-      textWidth,expectedWidth:context.measureText(shown).width,reasonRight:reason.getBoundingClientRect().right,state:row.querySelector('.state').className};
+      textWidth,expectedWidth:context.measureText(shown).width,reasonRight:reason.getBoundingClientRect().right,state:row.querySelector('.state').className,font:parseFloat(getComputedStyle(row).fontSize),messageFont:parseFloat(getComputedStyle(message).fontSize),room:message.clientWidth};
     });
     const list=document.querySelector('.runs'),listBox=list.getBoundingClientRect();
     const before=screen.jumpData.runs.find(run=>run.id==='message-before');
@@ -44,6 +45,8 @@ export async function runMessages(client) {
    check(metrics.listScroll<=0,'run list scrolls sideways '+context);
    for(const fixture of fixtures) {
     const row=metrics.rows.find(row=>row.id===fixture.id);
+    check(row.font===metrics.rows.find(r=>r.id==='message-fail').font,'held row changes uniform typography '+context);
+    if(fixture.held){const natural=row.expectedWidth*row.font/row.messageFont;check(natural>row.room+.5||row.messageFont===row.font,'held message shrinks despite fitting '+context);}
     check(row.text===fixture.message&&row.title===row.text&&row.aria.endsWith(row.text),'run message repeats state or assistance '+context);
     // Below 900px the assist count gives way (title, row name and Run page keep it); the reason stays whole on screen.
     check(row.reasonRight<=metrics.listRight+.5,'assisted run reason leaves the screen '+context);

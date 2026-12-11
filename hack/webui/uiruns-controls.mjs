@@ -9,6 +9,7 @@ await runControls('run-views',[
 await runControls('run-messages',[
  {name:'held-message-prefix',file:'run.js',from:'run.held && cause !== "held for a fix" ? "held for a fix" : ""',to:'""',failure:'run message repeats state or assistance'},
 ]);
-await runControls('list-rows',[
- {name:'held-message-room',file:'runs.css',from:'.runs-workspace .runs .row:has(.held-message) { font-size: 11px; }',to:'',failure:'list scrolls sideways or cuts a reason with wider font metrics'},
+await runControls('run-messages',[
+ {name:'uniform-held-rows',file:'runs.css',from:'/* Runs reuse',to:'.runs-workspace .runs .row:has(.held-message) {font-size:11px;} /* Runs reuse',failure:'held row changes uniform typography'},
+ {name:'held-message-fit',file:'lists.js',from:'if (needed > room + .5 && room > fixed)',to:'if (false)',failure:'run list scrolls sideways'},
 ]);

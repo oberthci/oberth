@@ -48,11 +48,7 @@
  }
 }
 
-/* Keep held rows aligned while fitting the prefix, assistance and complete cause. */
-.runs-workspace .runs .row:has(.held-message) { font-size: 11px; }
-@media (min-width: 600px) and (max-width: 679px) {
- .runs-workspace .runs .row:has(.held-message) { font-size: 10px; }
-}
+.runs-workspace .held-message { contain: inline-size; }
 
 .runs-workspace .runs > .pages { grid-column: 1 / -1; }
 
