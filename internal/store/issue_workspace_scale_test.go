@@ -146,6 +146,7 @@ func seedReviewScale(exec func(string, ...any), repo stateport.Repository, now t
 // A read may then report unknown, but the refresh it started finishes, so the
 // next read is complete: after a restart and after a promotion alike.
 func TestIssueDeliveryRecoversAtSixTimesReviewScale(t *testing.T) {
+	t.Parallel()
 	s := reviewScaleStore(t, 6)
 	f := model.IssueFilter{State: "open", Limit: 20}
 	readReviewPage(t, s, f)

@@ -8,6 +8,7 @@ import (
 )
 
 func TestReleaseBuildPagesSeekCommitIndexInLargeHistory(t *testing.T) {
+	t.Parallel()
 	s := testStore(t)
 	r, _ := accepted(t, s, "build-seed")
 	_, err := s.writer.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS(VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<50000)

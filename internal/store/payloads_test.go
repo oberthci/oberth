@@ -240,6 +240,7 @@ SELECT ?,repo_id,ref,status,release,origin,json_set(summary,'$.id',?),?,step_cou
 }
 
 func TestPayloadMigrationManyRunsSizeAndResume(t *testing.T) {
+	t.Parallel()
 	path, _ := migrationFixturePath(t, 17)
 	seedDenseLegacy(t, path, 48)
 	before, err := os.Stat(path)

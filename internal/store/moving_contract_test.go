@@ -5,4 +5,7 @@ import (
 	"testing"
 )
 
-func TestMovingStateContract(t *testing.T) { contracttest.MovingSuite(t, serviceFixture) }
+func TestMovingStateContract(t *testing.T) {
+	t.Parallel()
+	contracttest.MovingSuite(t, serviceFixture)
+}

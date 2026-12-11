@@ -30,6 +30,7 @@ func budgetObservation(s *Store, owner string, i int) stateport.ObservationRecor
 }
 
 func TestObservationFleetBudgets(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{4, 30, 100} {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
 			s := sizedObservationStore(t, n)
@@ -60,6 +61,7 @@ func TestObservationGlobalOrphansDoNotPinOtherAgents(t *testing.T) {
 }
 
 func TestObservationRetainedBudgets(t *testing.T) {
+	t.Parallel()
 	s := sizedObservationStore(t, 3)
 	for i := range 3 {
 		owner := fmt.Sprintf("agent-%d", i)

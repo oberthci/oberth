@@ -11,6 +11,7 @@ import (
 )
 
 func TestIssueLeaseIndexedHistoryAndMigrationScale(t *testing.T) {
+	t.Parallel()
 	s, upstream := leaseHistoryStore(t)
 	tx, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
 	requireOK(t, err)
