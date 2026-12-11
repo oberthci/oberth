@@ -9,7 +9,6 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -92,7 +91,9 @@ func (noticeReadTimer) Stop() bool { return true }
 type noticeReadLogs struct{ service.Logs }
 
 func (noticeReadLogs) Read(context.Context, stateport.Run, apicontract.RunLogsArgs) (apicontract.LogResult, error) {
-	return apicontract.LogResult{Content: "original failure", Selection: logcontract.Selector{Step: "build", StepSet: true}}, nil
+	result := apicontract.LogResult{Content: "original failure"}
+	result.Selection.Step, result.Selection.StepSet = "build", true
+	return result, nil
 }
 
 func TestDeliberateHeldLogPicksUpAssistWindow(t *testing.T) {
