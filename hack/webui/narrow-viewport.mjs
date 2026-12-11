@@ -14,7 +14,7 @@ export async function classicScrollbar(client,gutter=15) {
 export async function narrowViewport(client,{baseline=process.argv.includes('--baseline')}={}) {
  const results=[];
  try {
-  for(const width of [320,360,400,599,600,768,1100,1180,1199,1200,1210,1215,1219,1220,1221,1225,1240,1260,1279,1280,1281,1299,1300,1301,1440])for(const gutter of width===320||(width>=1000&&width<=1301)?[15,17]:[15])for(const [page,path,selector] of [['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']]) {
+  for(const width of [320,360,400,599,600,768,1100,1180,1199,1200,1210,1215,1219,1220,1221,1225,1240,1260,1279,1280,1281,1299,1300,1301,1440])for(const gutter of [320,360,400].includes(width)||(width>=1000&&width<=1301)?[15,17]:[15])for(const [page,path,selector] of [['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,selector);await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
    // Exercise production-length releases and messages rather than the short example values.
@@ -27,8 +27,10 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
     const geometry=await client.evaluate(`(()=>{
      const root=document.documentElement,h=document.querySelector('header'),m=document.querySelector('main'),nav=h.querySelector('nav'),links=[...nav.querySelectorAll('a')],controls=[...h.querySelectorAll('button,input')].filter(n=>n.checkVisibility());
      const listRows=[...document.querySelectorAll('.issues a.row,.runs a.row,.repos a.row')].map(row=>({height:row.getBoundingClientRect().height,oneLine:[...row.children].filter(n=>n.checkVisibility()).every(n=>{const range=document.createRange();range.selectNodeContents(n);const rects=[...range.getClientRects()].filter(r=>r.width&&r.height);return rects.every(r=>Math.abs(r.top-rects[0].top)<8);})}));
+     const textWhole=n=>{const box=n.getBoundingClientRect(),edge=h.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(n);return [...range.getClientRects()].filter(r=>r.width&&r.height).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5&&r.top>=edge.top-.5&&r.bottom<=edge.bottom+.5);};
+     const headerTextWhole=[...h.querySelectorAll('nav a,button,.brand')].filter(n=>n.checkVisibility()).every(textWhole);
      const whole=n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=root.clientWidth+.5;};
-     return {version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
+     return {headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
     })()`);
     if(!baseline){
      check(geometry.version==='v0.30.100-rc.12','viewport check must use the release label');
@@ -36,10 +38,12 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      if(width>=1000&&width<1220)check(geometry.headerGap==='8px'&&geometry.headerPadding==='12px','compact desktop header spacing must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
      check(geometry.scroll<=geometry.client&&geometry.body<=geometry.client+.5,'page must fit the usable width with a classic scrollbar '+JSON.stringify({page,width,gutter,palette,geometry}));
      check(geometry.headerWhole&&geometry.navWhole&&geometry.controlsWhole,'header must fit the usable width with a classic scrollbar '+JSON.stringify({page,width,gutter,palette,geometry}));
+     if(width<=400)check(geometry.headerTextWhole,'narrow header labels must be readable whole '+JSON.stringify({page,width,gutter,palette,geometry}));
      check(geometry.listRows.every(row=>row.height===37&&row.oneLine),'list rows must stay single-line '+JSON.stringify({page,width,gutter,palette,geometry}));
      check(!['hidden','clip'].includes(geometry.overflowX)&&!['hidden','clip'].includes(geometry.bodyOverflowX),'page overflow must be solved without clipping');
      if(width>=1220&&width<1300)check(geometry.headerGap==='8px'&&geometry.headerPadding==='12px','release header must keep compact spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
      if(width>=1300)check(geometry.headerGap==='18px'&&geometry.headerPadding==='18px','full desktop header spacing must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
+     if(width===320)check(geometry.headerGap==='1px'&&geometry.headerPadding==='4px','320px must keep compact header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
      if(width===360)check(geometry.headerGap==='3px'&&geometry.headerPadding==='8px','360px must use the wider header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
      const typographic=['mono','color'].includes(palette);
      check(geometry.topPadding===(typographic?40:width<760?12:16)&&(!typographic||geometry.bottomPadding===72),'intentional theme room must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));

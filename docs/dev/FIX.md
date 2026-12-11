@@ -14,7 +14,7 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
 6. Pin supplied inputs through durable recovery. Every behavior change needs a deciding test and a removal control: undo it, show failure, restore. Pin page order as well as presence. Persisted encodings need a released-format fixture; replay older seals after sibling advances, pruned before and after writer upgrades.
    Observer fixes pin armed live-to-terminal lifecycles and failures before consumer recreation through real store/service tests.
-   For UI rows, use production-shaped fixtures and measure text geometry at desktop and phone widths with `hack/ui-check.sh`; pin `clientWidth` with a classic scrollbar.
+   For UI rows, use production-shaped fixtures and `hack/ui-check.sh` for desktop/phone text geometry; pin `clientWidth` with 15/17px classic scrollbars and multiple fonts.
 7. Changed a message? Find and update tests asserting the old text:
    `git grep -n 'old text' -- '*_test.go'`. Run those whole packages too.
    Validate printed recipes with their real parsers, including option dependencies. In docs, show an error code only inside a quoted message.
