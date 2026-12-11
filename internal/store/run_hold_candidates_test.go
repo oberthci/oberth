@@ -1,12 +1,26 @@
 package store
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
+
+func TestRunningHoldWindowKeepsStatusSeek(t *testing.T) {
+	cutoff := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	f := stateport.RunFilter{Active: true, Repositories: []string{"origin/team/repo"}, Limit: 10}
+	list, listArgs := runListQuery(f, 0)
+	count, countArgs := runCountGroupsQuery(f)
+	f.HoldFinishedSince = &cutoff
+	windowList, windowListArgs := runListQuery(f, 0)
+	windowCount, windowCountArgs := runCountGroupsQuery(f)
+	if list != windowList || count != windowCount || !reflect.DeepEqual(listArgs, windowListArgs) || !reflect.DeepEqual(countArgs, windowCountArgs) {
+		t.Fatal("an active read must retain its ordinary status seek")
+	}
+}
 
 func TestHoldCandidatesKeepSequencePagingAndLatest(t *testing.T) {
 	s := testStore(t)
@@ -45,26 +59,31 @@ SELECT ?,repo_id,ref,?,release,'{}',json_set(summary,'$.id',?,'$.status',?,'$.fi
 		t.Fatal("candidate pagination changed", ids, want)
 	}
 	f.Cursor, f.Latest = "", true
+	assertHoldCandidateIDs(t, s, f, []string{want[0]})
+	f.Cursor = want[0]
+	assertHoldCandidateIDs(t, s, f, nil)
+	f.Cursor, f.CurrentRefs = "", true
+	assertHoldCandidateIDs(t, s, f, nil)
+	assertHoldCandidateIDs(t, s, stateport.RunFilter{Repositories: f.Repositories, Limit: 10},
+		[]string{"old-history", "past-window", "unknown-finish", "active-old-finish", "closed-live", "unpicked", "long-run"})
+	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,step_count,steps_planned_exact,steps_pending)
+SELECT 'other-ref',repo_id,'refs/heads/other','running',release,'{}',json_set(summary,'$.id','other-ref','$.status','running','$.ref','refs/heads/other','$.finished_at',NULL),step_count,steps_planned_exact,steps_pending FROM runs WHERE id='long-run'`)
+	requireOK(t, err)
+	f.CurrentRefs, f.Limit = false, 10
+	assertHoldCandidateIDs(t, s, f, []string{"other-ref", "unknown-finish"})
+	f.Cursor = "other-ref"
+	assertHoldCandidateIDs(t, s, f, []string{"unknown-finish"})
+}
+
+func assertHoldCandidateIDs(t *testing.T, s *Store, f stateport.RunFilter, want []string) {
+	t.Helper()
 	rows, err := s.Runs(t.Context(), f)
 	requireOK(t, err)
-	if len(rows) != 1 || rows[0].ID != want[0] {
-		t.Fatal("latest must apply inside the hold window", rows)
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
 	}
-	f.Cursor = rows[0].ID
-	rows, err = s.Runs(t.Context(), f)
-	requireOK(t, err)
-	if len(rows) != 0 {
-		t.Fatal("cursor replaced the latest candidate with an older run", rows)
-	}
-	f.Cursor, f.CurrentRefs = "", true
-	rows, err = s.Runs(t.Context(), f)
-	requireOK(t, err)
-	if len(rows) != 0 {
-		t.Fatal("current refs must retain the latest received/history selection", rows)
-	}
-	rows, err = s.Runs(t.Context(), stateport.RunFilter{Repositories: f.Repositories, Limit: 10})
-	requireOK(t, err)
-	if len(rows) != 7 || rows[0].ID != "old-history" {
-		t.Fatal("candidate window contaminated ordinary history", rows)
+	if !slices.Equal(ids, want) {
+		t.Fatal("candidate order or membership changed", ids, want)
 	}
 }

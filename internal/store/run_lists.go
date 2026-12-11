@@ -74,14 +74,25 @@ WHERE `+predicate+` AND runs.id=?`, append(args, filter.Cursor)...).Scan(&sequen
 }
 
 func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
-	if f.LatestRepository || f.Latest && !f.CurrentRefs {
+	latest := f.LatestRepository || f.Latest && !f.CurrentRefs
+	if latest && (f.HoldFinishedSince == nil || f.Active) {
 		return latestRunQuery(f, before)
 	}
 	predicate, args := runPredicate(f)
+	source, sourceArgs := runReadSource(f)
+	args = append(sourceArgs, args...)
+	group, projection := "repo_id", ""
+	if latest && !f.LatestRepository {
+		group += ",group_ref"
+		projection = ",runs.ref AS group_ref"
+	}
 	query := `WITH filtered AS(SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + ` AS summary,runs.origin,runs.release,runs.step_count,
 runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
-runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL AS has_admission,` + runAdviceAdmission + ` AS advice_admission,` + runDefaultBranch + ` AS default_branch_ref
-FROM ` + runReadSource(f) + ` WHERE ` + predicate + `) SELECT ` + historyColumns + ` FROM filtered WHERE 1`
+runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL AS has_admission,` + runAdviceAdmission + ` AS advice_admission,` + runDefaultBranch + ` AS default_branch_ref` + projection + `
+FROM ` + source + ` WHERE ` + predicate + `) SELECT ` + historyColumns + ` FROM filtered WHERE 1`
+	if latest {
+		query += " AND sequence IN (SELECT max(sequence) FROM filtered GROUP BY " + group + ")"
+	}
 	if before > 0 {
 		query += ` AND sequence<?`
 		args = append(args, before)
@@ -148,10 +159,6 @@ func runPredicateFor(f stateport.RunFilter, table string) (string, []any) {
 		predicate += " AND " + created + "<?"
 		args = append(args, strings.TrimSuffix(f.Until.UTC().Format(time.RFC3339Nano), "Z"))
 	}
-	if f.HoldFinishedSince != nil {
-		predicate += ` AND (` + table + `.status IN ('queued','running') OR json_extract(` + table + `.summary,'$.finished_at') IS NULL OR rtrim(json_extract(` + table + `.summary,'$.finished_at'),'Z')>=?)`
-		args = append(args, strings.TrimSuffix(f.HoldFinishedSince.UTC().Format(time.RFC3339Nano), "Z"))
-	}
 	if f.Active {
 		predicate += ` AND ` + table + `.status IN ('queued','running')`
 	}
@@ -204,14 +211,17 @@ func unresumed(table string) string {
 	return "coalesce(json_extract(" + table + ".origin,'$.resumed_from'),'')=''"
 }
 
-// Creation can cross sequence and start-clock order. Scope seeks use the
-// existing repository/history index; creation bounds apply before aggregation.
-func runReadSource(f stateport.RunFilter) string {
+// Current candidates lead their run lookups so grouping cannot walk old history.
+// Other reads retain their status and repository/history seeks.
+func runReadSource(f stateport.RunFilter) (string, []any) {
+	if source, args := holdCandidateSource(f); source != "" {
+		return source, args
+	}
 	indexed := ""
 	if !f.Since.IsZero() || f.Until != nil {
 		indexed = " INDEXED BY run_history"
 	} else if f.Active {
 		indexed = " INDEXED BY run_status"
 	}
-	return "runs" + indexed + " JOIN repositories ON repositories.id=runs.repo_id"
+	return "runs" + indexed + " JOIN repositories ON repositories.id=runs.repo_id", nil
 }

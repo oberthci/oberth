@@ -26,6 +26,10 @@ directory and its parent's schema fixtures, including fixtures outside the
 current migration range. Missing objects or metadata/database pairs fail.
 Git replacement objects cannot substitute a different source for the pin.
 
+Schema 21-to-22 adds the live-hold candidate index. Active and unfinished runs
+remain eligible; terminal runs seek by finish time. The frozen schema-21 image
+and rollback test preserve run, cycle, receive, observation and audit records.
+
 Schema 6 advances through the unchanged observation migration to schema 7.
 Schema 7 adds archive ownership and receipts in the separate 7-to-8 step.
 Its previous-code fixture preserves working/completed/failed observations,

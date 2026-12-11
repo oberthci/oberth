@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/oberthci/oberth/internal/stateport"
 	"modernc.org/libc"
@@ -30,11 +29,12 @@ func init() {
 func TestOpenHoldSQLExaminedRowsAtFiftyThousandRuns(t *testing.T) {
 	s, r := fiftyThousandHoldRuns(t)
 	f := stateport.RunFilter{HoldFinishedSince: &r.CreatedAt, Repositories: []string{r.Repo}, Limit: 7}
-	latest, empty, latestRepo, current, counts := f, f, f, f, f
+	latest, empty, latestRepo, current, counts, running := f, f, f, f, f, f
 	latest.Latest = true
 	latestRepo.LatestRepository = true
 	current.CurrentRefs, current.Latest = true, true
 	counts.Limit = stateport.RunPageLimit
+	running.Active = true
 	empty.Repositories = []string{}
 	for _, tc := range []struct {
 		name   string
@@ -44,6 +44,7 @@ func TestOpenHoldSQLExaminedRowsAtFiftyThousandRuns(t *testing.T) {
 	}{
 		{"count", f, 0, true},
 		{"list", f, 0, false},
+		{"running", running, 0, false},
 		{"count candidates", counts, 0, false},
 		{"latest repository", latestRepo, 0, false},
 		{"current refs", current, 0, false},
@@ -56,7 +57,7 @@ func TestOpenHoldSQLExaminedRowsAtFiftyThousandRuns(t *testing.T) {
 			if tc.count {
 				q, args = runCountGroupsQuery(tc.filter)
 			}
-			assertHoldSQLCost(t, s, tc.filter, q, args)
+			(holdSQLMeter{s: s, filter: tc.filter}).assertCost(t, q, args)
 		})
 	}
 	// This equivalent membership query deliberately walks all runs. Check that
@@ -71,7 +72,7 @@ func TestOpenHoldSQLExaminedRowsAtFiftyThousandRuns(t *testing.T) {
 	execute(t, s.writer, `UPDATE runs SET status='passed',summary=json_set(summary,'$.status','passed','$.finished_at','2020-01-01T00:00:00Z')`)
 	for _, build := range []func(stateport.RunFilter) (string, []any){runCountGroupsQuery, func(f stateport.RunFilter) (string, []any) { return runListQuery(f, 0) }} {
 		q, args := build(f)
-		if rows := assertHoldSQLCost(t, s, f, q, args); rows != 0 {
+		if rows := (holdSQLMeter{s: s, filter: f}).assertCost(t, q, args); rows != 0 {
 			t.Fatal("empty candidate window returned history", rows)
 		}
 	}
@@ -124,26 +125,32 @@ func holdSQLWork(t *testing.T, s *Store, query string, args []any) (returned, ex
 // Add a non-deterministic true predicate before each outer run predicate. SQLite
 // still applies indexed constraints first; residual filtering follows the visit.
 // VM counters above use the original SQL, so instrumentation cannot hide work.
-func holdSQLExaminedRows(t *testing.T, s *Store, f stateport.RunFilter, query string, args []any) int64 {
+func (m holdSQLMeter) examinedRows(t *testing.T, query string, args []any) int64 {
 	t.Helper()
 	for _, table := range []string{"runs", "candidate"} {
-		predicate, _ := runPredicateFor(f, table)
+		if table == "candidate" && !strings.Contains(query, "FROM runs AS candidate") {
+			continue
+		}
+		predicate, _ := runPredicateFor(m.filter, table)
 		query = strings.ReplaceAll(query, predicate, "oberth_test_holdsql_visit("+table+".sequence) AND ("+predicate+")")
 	}
 	holdSQLVisits.Store(0)
-	holdSQLWork(t, s, query, args)
+	holdSQLWork(t, m.s, query, args)
 	return holdSQLVisits.Load()
 }
 
-func assertHoldSQLCost(t *testing.T, s *Store, f stateport.RunFilter, query string, args []any) int {
+func (m holdSQLMeter) assertCost(t *testing.T, query string, args []any) int {
 	t.Helper()
-	started := time.Now()
-	rows, fullscan, steps := holdSQLWork(t, s, query, args)
-	t.Logf("SQL elapsed=%s", time.Since(started))
-	visited := holdSQLExaminedRows(t, s, f, query, args)
+	rows, fullscan, steps := holdSQLWork(t, m.s, query, args)
+	visited := m.examinedRows(t, query, args)
 	t.Logf("returned=%d rows examined=%d fullscan steps=%d VM steps=%d", rows, visited, fullscan, steps)
 	if visited > 100 || fullscan > 100 || steps > 10000 {
 		t.Fatal("held SQL examined unrelated history", visited, fullscan, steps)
 	}
 	return rows
+}
+
+type holdSQLMeter struct {
+	s      *Store
+	filter stateport.RunFilter
 }
