@@ -20,7 +20,6 @@ Only cancellations with no failed steps or adverse retained evidence may be skip
 newest admission's build-file, shared-template and defaults versions. Missing/unknown evidence,
 newer failures and active builds block. Scan limit: 400. Direct default-branch pushes refuse.
 Blocked cancellations name run/status; assistance refusals retain their cause.
-
 ## Maintainer release preparation
 `vX.Y.Z`, packaging `-rN` and prerelease `-rc.N` release (N ≥ 1; no leading zeros or suffix mixes):
 
@@ -36,7 +35,6 @@ after upgrade; no release was published. [Tag routing](pipelines.md#build-tags-a
 `release-config.origin`: `https://github.com/oberthci/oberth/releases/download`; tag assets only.
 [Canonical address](../internal/releaseverify/origin.go); scripts refuse other addresses.
 Signatures are checked only against the committed pinned key; no public log is used.
-
 ## Release Oberth through Oberth
 Push green CI, promote, wait for the promotion to deliver, then release strictly above `latest`.
 The release pipeline prepares the base and signer, builds, signs, pushes both images to the

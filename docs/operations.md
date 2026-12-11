@@ -28,9 +28,8 @@ settings](../charts/oberth/values.yaml). All bodies count; protected ones stay. 
 days after finish during daily maintenance. Passing and publication are separate; check publication
 if a tag has not reached the forge.
 ## Wait, retry and assist
-For a terminal failure, fix locally and push the fix commit with `-o oberth.resume=1`.
-It tries the latest failed branch run through Argo retry; the receipt explains any full-run fallback.
-An assisted run still needs a final full unassisted run before promotion.
+Fix locally; push `-o oberth.resume=1` for Argo retry of the latest failed branch run.
+Receipts explain full-run fallback. Assisted runs need a final full unassisted run before promotion.
 Wait: `oberth run wait <run>`; rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits; CLI
 adds 30s for summary. MCP callers call again. Timeout leaves work running: exit 0;
 failed/cancelled/refused: 1. Caller interruption wins. Reruns create runs; moved refs may need push.
