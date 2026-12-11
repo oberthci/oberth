@@ -21,3 +21,14 @@ export function heldVocabulary(sources) {
  }
  return failures;
 }
+
+export function legacyURLs(sources) {
+ const failures=[];
+ for(const [path,text] of Object.entries(sources)){
+  const legacyIssues=/\bissueFilterView\b|const\s+issueChoice\s*=[^;]*["'](?:state|work_status|stale)["']/;
+  const aliasRunLink=/["']\/runs\?["']\s*\+\s*params\(\{\s*repo\s*[:,}]|["']\/runs\?repo=/;
+  const aliasRunRead=/(?:get|has|delete)\(["']repo["']\)/;
+  if(legacyIssues.test(text)||aliasRunLink.test(text)||(/(?:run-views|app)\.js$/.test(path)&&aliasRunRead.test(text)))failures.push({rule:'G11',path});
+ }
+ return failures;
+}
