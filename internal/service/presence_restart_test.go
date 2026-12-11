@@ -182,3 +182,26 @@ func TestPresenceEndedGenerationNeverRevives(t *testing.T) {
 	assertPresenceWorking(t, m, 0)
 	assertDurablePresenceEnd(t, m, issue.ID, wantEnd)
 }
+
+func TestPresenceRestartRecoversDifferentClaimLabels(t *testing.T) {
+	for _, labels := range []model.IssueSession{{Agent: "explicit-lane", Host: "explicit-node"}, {}} {
+		t.Run(labels.Agent+"/"+labels.Host, func(t *testing.T) {
+			p := people(t)
+			m := newLeaseMCP(t, p)
+			issue := createTask(t, p, "origin", "claim labels independent of transport labels")
+			args := apicontract.IssueLockArgs{ID: issue.ID, Agent: labels.Agent, Host: labels.Host}
+			m.call("issue_lock", args)
+			p.f.offset.Add(int64(40 * time.Minute))
+			m.call("issue_get", apicontract.IssueGetArgs{ID: issue.ID})
+			p.f.offset.Add(int64(40 * time.Minute))
+			m.call("issue_lock", args)
+			p.f.offset.Add(int64(time.Minute))
+			assertPresenceWorking(t, m, 1)
+			m = restartPresenceBridge(m)
+			assertPresenceWorking(t, m, 1)
+			wantEnd := p.f.c.Now()
+			m.call(apicontract.SessionEndMethod, nil)
+			assertDurablePresenceEnd(t, m, issue.ID, wantEnd)
+		})
+	}
+}

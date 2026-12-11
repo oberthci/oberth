@@ -48,33 +48,40 @@ func (s *Store) LoadIssueSessions(ctx context.Context) (map[string]stateport.Iss
 // After recovery, the idle bound is max(saved Last, latest renewal) + one hour;
 // unknown later reads cannot keep a run-backed claim alive beyond that bound.
 func (s *Store) recoverIssueSessionActivity(ctx context.Context, sessions map[string]stateport.IssueSessionRecord) error {
-	if len(sessions) == 0 {
+	refs := map[string][]string{}
+	for key, v := range sessions {
+		if v.Ended == nil {
+			refs[v.Ref] = append(refs[v.Ref], key)
+		}
+	}
+	if len(refs) == 0 {
 		return nil
 	}
-	// The bounded session map supplies the indexed label lookups. Stream matching
-	// lease timestamps so recovery memory stays bounded even for large claim sets.
-	rows, err := s.readers.QueryContext(ctx, `SELECT k.key,json_extract(l.value,'$.expires_at')
- FROM json_each(?) k CROSS JOIN issue_leases l INDEXED BY issue_lease_session
- ON l.agent=json_extract(k.value,'$.Label.Agent') AND l.host=json_extract(k.value,'$.Label.Host') AND l.released=0 AND l.observed=1
- WHERE json_extract(k.value,'$.Ended') IS NULL AND json_extract(l.value,'$.ended_at') IS NULL
- AND json_extract(l.value,'$.owner')=json_extract(k.value,'$.Label.Owner')
- AND json_extract(l.value,'$.lease_session')=json_extract(k.value,'$.Ref')`, encode(sessions))
+	// Claim labels can differ from transport labels. Match the credential-bound
+	// Ref alone, streaming timestamps from the existing observation index so
+	// recovery memory stays bounded even for large claim sets.
+	rows, err := s.readers.QueryContext(ctx, `SELECT json_extract(value,'$.lease_session'),json_extract(value,'$.expires_at')
+ FROM issue_leases INDEXED BY issue_lease_observation WHERE observed=1 AND released=0
+ AND json_extract(value,'$.ended_at') IS NULL
+ AND json_extract(value,'$.lease_session') IN (SELECT key FROM json_each(?))`, encode(refs))
 	if err != nil {
 		return databaseError(err)
 	}
 	return deliveryRows(rows, nil, func(rows *sql.Rows) error {
-		var key, raw string
-		if err := rows.Scan(&key, &raw); err != nil {
+		var ref, raw string
+		if err := rows.Scan(&ref, &raw); err != nil {
 			return databaseError(err)
 		}
 		expires, err := time.Parse(time.RFC3339Nano, raw)
 		if err != nil {
 			return databaseError(err)
 		}
-		v := sessions[key]
-		if renewed := expires.Add(-model.IssueLeaseDuration); renewed.After(v.Last) {
-			v.Last = renewed
-			sessions[key] = v
+		for _, key := range refs[ref] {
+			v := sessions[key]
+			if renewed := expires.Add(-model.IssueLeaseDuration); renewed.After(v.Last) {
+				v.Last = renewed
+				sessions[key] = v
+			}
 		}
 		return nil
 	})

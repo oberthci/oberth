@@ -45,22 +45,19 @@ func checkSessionRenewalRecovery(t *testing.T, mode string) {
 func insertRecoveryClaims(t *testing.T, s *Store, v stateport.IssueSessionRecord) {
 	t.Helper()
 	now := s.options.Clock()
-	for _, kind := range []string{"earlier", "latest", "ended", "released", "other-ref", "other-label", "other-owner"} {
+	for _, kind := range []string{"earlier", "latest", "ended", "released", "other-ref"} {
 		issue := manualIssue(t, s)
 		lock := model.IssueLock{SessionRef: v.Ref, Owner: "holder", Agent: "lane", Host: "node", ExpiresAt: now.Add(4 * time.Hour)}
 		switch kind {
 		case "earlier":
 			lock.ExpiresAt = now.Add(80*time.Minute + model.IssueLeaseDuration)
 		case "latest":
+			lock.Agent, lock.Host = "explicit-lane", "explicit-node"
 			lock.ExpiresAt = now.Add(81*time.Minute + time.Nanosecond + model.IssueLeaseDuration)
 		case "ended":
 			lock.EndedAt = &now
 		case "other-ref":
 			lock.SessionRef = "unrelated-generation"
-		case "other-label":
-			lock.Agent = "unrelated-lane"
-		case "other-owner":
-			lock.Owner = "unrelated-owner"
 		}
 		_, err := s.writer.ExecContext(t.Context(), `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,1)`, issue.ID, encode(lock), kind == "released")
 		requireOK(t, err)
