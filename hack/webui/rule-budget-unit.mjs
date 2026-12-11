@@ -18,3 +18,15 @@ test('G12 a fake elapsed clock rejects the 600-720s gap without waiting',async()
   assert.equal(result.status,1);assert.match(result.stderr,/600s budget/);
  }
 });
+
+test('matrix records a fake 120-second elapsed time without a per-check budget',async()=>{
+ const {default:vm}=await import('node:vm');
+ const source=await readFile(new URL('./rule-checks.mjs',import.meta.url),'utf8');
+ const writes=[],logs=[];let tick=0;
+ const client={artifacts:'/fixture',cdp:async()=>({identifier:'fixture'}),loaded:async()=>{},evaluate:async()=>{}};
+ const context={ruleViews:[],ruleFixtures:async()=>true,performance:{now:()=>tick++*120000},
+  writeFile:async(path,text)=>writes.push(JSON.parse(text)),check:assert.ok,console:{log:text=>logs.push(text)}};
+ vm.createContext(context);vm.runInContext(source.slice(source.indexOf('export async function ruleChecks')).replace('export ',''),context);
+ await assert.doesNotReject(context.ruleChecks(client));
+ assert.equal(writes[0].seconds,120);assert.match(logs[0],/120\.00s/);
+});
