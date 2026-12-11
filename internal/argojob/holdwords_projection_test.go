@@ -60,6 +60,27 @@ func TestLateHoldReceiptKeepsCommandFailure(t *testing.T) {
 	}
 }
 
+func TestLateHoldReceiptAfterPodCollection(t *testing.T) {
+	in := endedHoldInput(t, "workflow deadline")
+	n := in.Workflow.Status.Nodes["held"]
+	receipt := n.Outputs
+	n.Outputs = nil
+	in.Workflow.Status.Nodes[n.ID] = n
+	before := project(t, in)
+	if before.Steps[0].DisplayReason != "step timed out" {
+		t.Fatal("missing provisional deadline", before.Steps[0])
+	}
+	podUID := string(in.Pods[0].UID)
+	in.Previous, in.PreviousNodes, in.Pods = before.Steps, before.Nodes, nil
+	n.Outputs = receipt
+	in.Workflow.Status.Nodes[n.ID] = n
+	after := project(t, in)
+	checkHeldCommandFailure(t, after, "workflow deadline")
+	if after.Steps[0].Diagnostic.NativeUID != podUID {
+		t.Fatal("late receipt lost its physical Pod identity", after.Steps[0].Diagnostic)
+	}
+}
+
 func TestHeldCommandFailureDoesNotCrossRetry(t *testing.T) {
 	for _, exit := range []int{0, 9} {
 		t.Run(fmt.Sprint(exit), func(t *testing.T) {

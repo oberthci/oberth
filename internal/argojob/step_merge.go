@@ -155,8 +155,10 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 
 func holdCommandFailure(step stepmodel.RunStep) bool {
 	return step.FailureClass == stepmodel.FailureAuthor && step.Diagnostic != nil &&
+		step.Diagnostic.NativeUID != "" &&
 		slices.ContainsFunc(step.Diagnostic.FailureFacts, func(fact stepmodel.FailureFact) bool {
-			return fact.IsHoldEnding()
+			// Historical facts survive retries that reuse a native node ID.
+			return fact.IsHoldEnding() && fact.UID == step.Diagnostic.NativeUID
 		})
 }
 

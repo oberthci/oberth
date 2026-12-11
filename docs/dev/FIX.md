@@ -12,8 +12,8 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
    Reset preflight pins sealed definitions absent from native caches.
 5. Test regressions first: fail now, pass on release; check UI shadow boxes with `header-labels.mjs`.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
-6. Pin durable input recovery. Behavior changes need real-producer deciding tests and removal controls: undo, fail, restore. Pin page order and presence. Persisted encodings need a released-format fixture; replay older seals after sibling advances, pruned before and after writer upgrades.
-   Observer fixes pin armed live-to-terminal lifecycles and failures, including late saved-snapshot evidence, before consumer recreation through real store/service tests.
+6. Pin durable input recovery. Behavior changes need real-producer deciding tests and removal controls: undo, fail, restore. Pin page order and presence. Persisted encodings need release fixtures; replay older seals after sibling advances, pruned before/after writer upgrades.
+   Observer tests pin armed live-to-terminal lifecycles, failures, saved late evidence and same-node retry history before consumer recreation via real store/service.
    UI production fixtures with `hack/ui-check.sh`: edges/interiors, classic gutters, fonts. Pin labels per read, header spare/tracking, overflow (`page-overflow.mjs`), word breaks (`header-labels.mjs`) and same-branch ages (`scoped-run-rows.mjs`).
 7. Changed a message? Find and update tests asserting the old text:
    `git grep -n 'old text' -- '*_test.go'`; run whole packages and TestUICopyCatalogue for client copy; pin field removals with TestAssistStatsRemovedFieldsHaveNoConsumers.

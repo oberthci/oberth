@@ -30,7 +30,8 @@ func heldCommandDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatus, pod 
 	if pod != nil {
 		source = "pod"
 	}
-	d.fact = &stepmodel.NativeDiagnostic{Source: source, FailureFacts: []stepmodel.FailureFact{fact}}
+	// The validated receipt keeps its Pod identity even after Pod collection.
+	d.fact = &stepmodel.NativeDiagnostic{Source: source, NativeUID: retainedUID(result.PodUID), FailureFacts: []stepmodel.FailureFact{fact}}
 	return d
 }
 
