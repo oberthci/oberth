@@ -3,7 +3,7 @@ package main
 import (
 	"encoding/json"
 	"flag"
-	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/stateport"
 	"reflect"
 	"slices"
@@ -127,7 +127,7 @@ func commandGroup(name string) string {
 		return "Getting started"
 	}
 	for _, row := range commands() {
-		if row.definition.Command == name && row.definition.Access != apicontract.Read {
+		if row.definition.Command == name && !row.definition.Access.Allows(actor.Actor{}) {
 			return "Administration"
 		}
 	}

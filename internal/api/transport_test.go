@@ -361,7 +361,7 @@ func TestNonAdminRegistryVisibility(t *testing.T) {
 	caller := admin()
 	caller.Actor.Admin = false
 	for _, m := range listTools(t, r, caller) {
-		if m.Access != apicontract.Read {
+		if m.Access != apicontract.Read && m.Access != apicontract.Push {
 			t.Fatal("administrator-only tool was visible")
 		}
 	}

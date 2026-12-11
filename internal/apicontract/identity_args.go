@@ -126,7 +126,7 @@ type UplinkAddArgs struct {
 	BearerDigest string   `json:"bearer_digest,omitempty" desc:"Activate the SHA256 digest of a bearer already generated and retained by the caller." sensitive:"false" position:"0"`
 	CSR          string   `json:"csr,omitempty" desc:"Supply a public certificate request generated with the matching local private key." sensitive:"false" position:"0"`
 	Identity     string   `json:"identity,omitempty" desc:"Approved uplink identity, not a local file path." required:"true" sensitive:"false" position:"0"`
-	Scope        []string `json:"scope,omitempty" desc:"Required upstreams or exact repositories; [\":push\",\"upstream/organization/name\"] limits to push and CI reads; [\"*\"] grants all repositories." maxItems:"128" sensitive:"false" position:"0"`
+	Scope        []string `json:"scope,omitempty" desc:"Required upstreams or repositories; [\":push\",\"upstream/org/repo\"] allows only push and CI reads; [\"*\"] grants all." maxItems:"128" sensitive:"false" position:"0"`
 	SshPublicKey string   `json:"ssh_public_key,omitempty" desc:"Supply a public SSH key for Git pushes; omit it for a browser-only bearer." sensitive:"false" position:"0"`
 	TTL          string   `json:"ttl,omitempty" desc:"Select the requested credential lifetime within the issuer policy." sensitive:"false" position:"0"`
 	Reason       string   `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
@@ -143,7 +143,7 @@ type UplinkCertArgs struct {
 type UplinkInviteArgs struct {
 	Expires      string   `json:"expires,omitempty" desc:"Select the requested expiry within the configured policy lifetime." sensitive:"false" position:"0"`
 	Identity     string   `json:"identity,omitempty" desc:"Approved uplink identity, not a local file path." required:"true" sensitive:"false" position:"0"`
-	Scope        []string `json:"scope,omitempty" desc:"Required upstreams or exact repositories; [\":push\",\"upstream/organization/name\"] limits to push and CI reads; [\"*\"] grants all repositories." sensitive:"false" position:"0"`
+	Scope        []string `json:"scope,omitempty" desc:"Required upstreams or repositories; [\":push\",\"upstream/org/repo\"] allows only push and CI reads; [\"*\"] grants all." sensitive:"false" position:"0"`
 	SecretDigest string   `json:"secret_digest,omitempty" desc:"Supply the digest of the random invitation secret generated and retained locally." required:"true" sensitive:"false" position:"0"`
 	ServerURL    string   `json:"server_url,omitempty" desc:"Bind the invitation to the public HTTPS MCP endpoint the recipient will use." required:"true" sensitive:"false" position:"0"`
 	Reason       string   `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
@@ -168,7 +168,7 @@ type UplinkRotateArgs struct {
 type UplinkScopeArgs struct {
 	Fingerprint string     `json:"fingerprint,omitempty" desc:"Exact registered SSH key fingerprint." sensitive:"false" position:"0"`
 	Identity    string     `json:"identity,omitempty" desc:"Approved uplink identity, not a local file path." required:"true" sensitive:"false" position:"0"`
-	Scope       *[]*string `json:"scope,omitempty" desc:"Required upstreams or exact repositories; [\":push\",\"upstream/organization/name\"] limits to push and CI reads; [\"*\"] grants all repositories." required:"true" maxItems:"128" sensitive:"false" position:"0"`
+	Scope       *[]*string `json:"scope,omitempty" desc:"Required upstreams or repositories; [\":push\",\"upstream/org/repo\"] allows only push and CI reads; [\"*\"] grants all." required:"true" maxItems:"128" sensitive:"false" position:"0"`
 	Reason      string     `json:"reason,omitempty" desc:"Audit reason for this action." sensitive:"false" position:"0"`
 }
 
