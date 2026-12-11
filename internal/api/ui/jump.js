@@ -30,9 +30,9 @@ function fitHeaderJump() {
  if (!input) return;
  const style = getComputedStyle(input), context = document.createElement("canvas").getContext("2d");
  context.font = getComputedStyle(input, "::placeholder").font;
- const width = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+ const width = input.getBoundingClientRect().width - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth) - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
  const fits = text => context.measureText(text).width + text.length * (parseFloat(style.letterSpacing) || 0) <= width;
- input.placeholder = [input.dataset.hint, "Jump"].find(fits) || "";
+ input.placeholder = [input.dataset.hint, input.dataset.shortHint, "Jump"].find(fits) || "";
 }
 function mountHeaderJump(view, pageName) {
  const appliedQuery = pageName === "issues" ? new URLSearchParams(location.search).get("query") || "" : "";
@@ -47,8 +47,9 @@ function mountHeaderJump(view, pageName) {
   if (options.length) input.setAttribute("aria-activedescendant", "jump-option-" + selected); else input.removeAttribute("aria-activedescendant");
  };
  const hint = {issues: "Jump or search", runs: "Jump to a repository, branch or run", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository";
+ const shortHint = {issues: "Search", runs: "Jump to a run"}[pageName] || "Jump to a repo";
  const input = h("input", {type: "search", role: "combobox", "aria-label": pageName === "issues" ? "Jump to a view, milestone, repository, label or issue" : hint, "aria-controls": "jump-list", "aria-autocomplete": "list", "aria-expanded": "false",
-  "data-hint": hint, placeholder: hint,
+  "data-hint": hint, "data-short-hint": shortHint, placeholder: hint,
   value: appliedQuery,
   oninput: () => {
    if (location.pathname === "/issues" && appliedQuery && !input.value.trim()) { close(); const choice = issueChoice(new URLSearchParams(location.search)); navigate(issueViewURL(choice, {query: null, view: choice.returnView || choice.view, returnView: null})); document.querySelector("#header-jump input").focus(); return; }

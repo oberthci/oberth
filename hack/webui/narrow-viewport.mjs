@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
-import {headerLabel,jumpPlaceholder} from './header-labels.mjs';
+import {headerLabel,renderedJumpPlaceholder} from './header-labels.mjs';
 import {pageOverflow} from './page-overflow.mjs';
 
 const pages=[['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
@@ -118,15 +118,16 @@ export async function headerJumpLabels(client) {
    for(const palette of palettes) {
     await client.evaluate(`theme(${JSON.stringify(palette)})`);
     // Change the width on the mounted input: this also pins the resize path.
-    for(const width of [1440,1000,700,375,320,360,1100]) {
+    for(const width of [1440,1000,700,375,320,360,1100,1299,1300,1301]) {
      await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
      await client.evaluate('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
      const hint=page.startsWith('issue')?'Jump or search':page.startsWith('run')?'Jump to a repository, branch or run':'Jump to a repository';
-     const measured=await client.evaluate(`(${jumpPlaceholder.toString()})(document.querySelector('#header-jump input'),${JSON.stringify(hint)})`);
-     const expected=measured.fullWidth<=measured.content?hint:measured.shortWidth<=measured.content?'Jump':'';
+     const middle=page.startsWith('issue')?'Search':page.startsWith('run')?'Jump to a run':'Jump to a repo';
+     const measured=await renderedJumpPlaceholder(client,hint,middle);
+     const expected=measured.fullWidth<=measured.content?hint:measured.middleWidth<=measured.content?middle:measured.shortWidth<=measured.content?'Jump':'';
      const result={page,viewportWidth:width,gutter,palette,expected,...measured};results.push(result);
-     if(measured.width>measured.content||measured.text!==expected)await writeFile(client.artifacts+'/header-jump-failure.json',JSON.stringify(result,null,2)+'\n');
-     check((!measured.text||measured.width<=measured.content)&&measured.text===expected,'jump placeholder must fit as whole words '+JSON.stringify(result));
+     if(measured.width>measured.renderedWidth||measured.text!==expected)await writeFile(client.artifacts+'/header-jump-failure.json',JSON.stringify(result,null,2)+'\n');
+     check((!measured.text||measured.width<=measured.renderedWidth)&&measured.text===expected,'jump placeholder must fit as whole words '+JSON.stringify(result));
      check(measured.aria===(page.startsWith('issue')?'Jump to a view, milestone, repository, label or issue':hint),'jump accessible label changed '+JSON.stringify(result));
     }
    }
@@ -145,7 +146,7 @@ export async function openJumpList(client) {
    await client.loaded('/issues?view=all','.issues');await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
    for(const palette of palettes) {
     await client.evaluate(`theme(${JSON.stringify(palette)})`);
-    for(const width of [375,320,360])for(const query of ['flaky','42']) {
+    for(const width of [375,320,360,700,759,760,1000,1299,1300,1301,1440])for(const query of ['flaky','42']) {
      await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
      await client.evaluate(`(()=>{const input=document.querySelector('#header-jump input');input.value='';input.focus();})()`);
      await client.cdp('Input.insertText',{text:query});

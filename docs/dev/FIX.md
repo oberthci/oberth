@@ -10,7 +10,7 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 4. Trace changed functions, queries, flags, adapter I/O and setup callers, including enrollment.
    Pin detail/filter variants, JSON/MCP producers and adapter failures as unchanged or intended; share rules preserving scope. Count upstream commands via real adapters; fill caches past capacity and prove both with controls.
    Reset preflight must pin sealed definitions absent from native caches.
-5. For a regression, write the pinning test first: it must fail now and pass on the release tag.
+5. Test regressions first: fail now, pass on release; check UI shadow boxes with `header-labels.mjs`.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
 6. Pin inputs through durable recovery. Every behavior change needs a deciding test and removal control: undo it, show failure, restore. Pin page order and presence. Persisted encodings need a released-format fixture; replay older seals after sibling advances, pruned before and after writer upgrades.
    Observer fixes pin armed live-to-terminal lifecycles and failures before consumer recreation through real store/service tests.
