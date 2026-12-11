@@ -66,6 +66,9 @@ func stepAssistState(step stepmodel.RunStep, outcome string, active bool) string
 }
 
 func liveAssistStep(step stepmodel.RunStep) bool {
+	if (step.Status == stepmodel.StepPending || step.Status == stepmodel.StepQueued) && len(step.Attempts) > 0 && step.Attempts[len(step.Attempts)-1].Attempt > 1 {
+		return true
+	}
 	return step.Status == stepmodel.StepHeld || step.Status == stepmodel.StepRunning || step.Status == stepmodel.StepUnknown && step.DisplayReason == "hold state unknown"
 }
 

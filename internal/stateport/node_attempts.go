@@ -9,6 +9,11 @@ import (
 // NextNodeAttempt opens an empty attempt and retains the complete prior receipt.
 // History is flat: each entry owns only that attempt's evidence.
 func NextNodeAttempt(old Node, attempt int, cycle int64) Node {
+	// The explicit reset can replace the live held Pod only after its command
+	// failed. Finalize that receipt as it enters history, never before dispatch.
+	if old.Status == stepmodel.StepRunning {
+		old.Status, old.Message = stepmodel.StepFailed, "failed (held)"
+	}
 	history := append([]Node(nil), old.History...)
 	old.History = nil
 	history = append(history, old)

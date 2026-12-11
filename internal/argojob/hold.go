@@ -260,7 +260,7 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 	return nil
 }
 func (e *Executor) reportHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) (bool, error) {
-	if !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
+	if w.Annotations[upstreamAttemptsAnnotation] == "" && !slices.ContainsFunc(t.plan.Entries, func(entry admissioncontract.PlanEntry) bool { return entry.HoldArmed }) {
 		return true, nil
 	}
 	// Retain the initial backlog across receipt cooldown and failed hydration,
@@ -297,6 +297,10 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 			}
 		}
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
+	}
+	if err := e.reportUpstreamCycles(ctx, t, w, holds); err != nil {
+		e.logError(ctx, t.binding.RunID, err)
+		return e.holdReportRetry(t, err), err
 	}
 	liveErr := e.reportLiveHolds(ctx, t, holds)
 	pending, endedErr := e.reportEndedHolds(ctx, t, w, pods)

@@ -36,7 +36,7 @@ Failure holds again: inspect, fix, explicitly resume and repeat in the
 same run and native identity. Never commit or push between live fixes.
 Add `"from_step":"gen"` for an armed upstream plan path.
 Rerun it and dependants in fresh Pods with the combined patch; unrelated passes stay.
-If paused, repeat from_step, pod_uid and hold_generation; no retry starts on its own.
+Cleanup waits up to 5s. If paused, repeat the same request; no retry starts on its own.
 Live holds refuse commit. Do not abandon before resuming.
 Abandon only when the fix needs a change outside the container; release with run_hold_abandon:
 `run_hold_abandon {"id":"11111111","step":"test","category":"outside-container"}`.

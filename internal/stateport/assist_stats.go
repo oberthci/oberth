@@ -216,6 +216,12 @@ func (a *assistAccumulator) resumedRun(status stepmodel.RunStatus, failedAgain b
 }
 
 func (a *assistAccumulator) addSaved(f AssistStatsRun, c model.AssistCycle, n Node, method string) {
+	for _, old := range n.History {
+		if heldAttemptMatches(c, old) {
+			n = old
+			break
+		}
+	}
 	if reason := savedUnknownReason(f.Run, c, n); reason != "" {
 		a.unknownSaved(reason)
 		return
@@ -229,13 +235,17 @@ func (a *assistAccumulator) unknownSaved(reason string) {
 	a.savedUnknown[reason]++
 }
 
+func heldAttemptMatches(c model.AssistCycle, n Node) bool {
+	return n.NodeID == c.NodeID && n.Path == c.Step && n.PodUID == c.PodUID
+}
+
 func savedUnknownReason(r Run, c model.AssistCycle, n Node) string {
 	switch {
 	case r.StartedAt == nil:
 		return "run start missing"
 	case n.NodeID == "":
 		return "held attempt missing"
-	case n.NodeID != c.NodeID || n.Path != c.Step || n.PodUID != c.PodUID:
+	case !heldAttemptMatches(c, n):
 		return "held attempt identity changed"
 	case n.PodReplaced:
 		return "held Pod replaced"

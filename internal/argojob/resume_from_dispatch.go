@@ -15,12 +15,13 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/wait"
 )
 
 const upstreamRetryAnnotation = "oberth.ci/upstream-retry"
 
-// A native pause fences Pod replacement. This bounded receipt lets only another
-// explicit, identically scoped request finish an interrupted dispatch.
+// A native pause fences Pod replacement. This receipt also lets an identically
+// scoped request finish cleanup interrupted by a transport or server failure.
 type upstreamRetry struct {
 	FromStep, Operation string
 	Hold                model.HeldNotice
@@ -119,19 +120,24 @@ func (e *Executor) cleanupUpstreamPods(ctx context.Context, w *wf.Workflow, oldP
 	if err := e.deleteResumePods(ctx, ResumePlan{Pods: oldPods}); err != nil {
 		return pendingUpstream(err)
 	}
-	// Kubernetes deletion is asynchronous. Leave the native pause in place until
-	// the old physical Pods are absent; a subsequent explicit request may finish.
+	// Wait within this accepted call; never submit another native retry.
 	client := e.config.Pods.(resumePodsClient)
-	pods, err := client.List(ctx, meta.ListOptions{LabelSelector: "workflows.argoproj.io/workflow=" + w.Name})
-	if err != nil {
-		return pendingUpstream(err)
-	}
-	for _, p := range pods.Items {
-		for _, old := range oldPods {
-			if p.Name == old.Name {
-				return pendingUpstream(nil)
+	err := wait.PollUntilContextTimeout(ctx, 250*time.Millisecond, 5*time.Second, true, func(ctx context.Context) (bool, error) {
+		pods, err := client.List(ctx, meta.ListOptions{LabelSelector: "workflows.argoproj.io/workflow=" + w.Name})
+		if err != nil {
+			return false, err
+		}
+		for _, p := range pods.Items {
+			for _, old := range oldPods {
+				if p.Name == old.Name {
+					return false, nil
+				}
 			}
 		}
+		return true, nil
+	})
+	if err != nil {
+		return pendingUpstream(err)
 	}
 	return nil
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/clock"
 )
 
 type asynchronousUpstreamPods struct {
@@ -20,11 +21,11 @@ type asynchronousUpstreamPods struct {
 
 func (p *asynchronousUpstreamPods) Delete(context.Context, string, meta.DeleteOptions) error {
 	p.Deletes++
-	p.deletedAt = time.Now()
+	p.deletedAt = (clock.RealClock{}).Now()
 	return nil
 }
 func (p *asynchronousUpstreamPods) List(ctx context.Context, o meta.ListOptions) (*core.PodList, error) {
-	if !p.deletedAt.IsZero() && time.Since(p.deletedAt) >= p.delay {
+	if !p.deletedAt.IsZero() && (clock.RealClock{}).Since(p.deletedAt) >= p.delay {
 		p.Object = nil
 	}
 	return p.Pods.List(ctx, o)
@@ -61,12 +62,12 @@ func TestFromStepPodWaitBoundAndCancellation(t *testing.T) {
 					ctx, cancel = context.WithTimeout(ctx, time.Second)
 					defer cancel()
 				}
-				started := time.Now()
+				started := (clock.RealClock{}).Now()
 				if err := e.HoldResume(ctx, f.request); err == nil {
 					t.Fatal("pending deletion reported success")
 				}
-				elapsed := time.Since(started)
-				if elapsed == 0 || elapsed > 35*time.Second || cancelEarly && elapsed != time.Second {
+				elapsed := (clock.RealClock{}).Since(started)
+				if elapsed == 0 || elapsed > 5*time.Second || cancelEarly && elapsed != time.Second {
 					t.Fatal("cleanup did not honor wait bound", elapsed)
 				}
 				w := f.config.Workflows.(*fake.Workflows).Object

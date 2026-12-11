@@ -103,7 +103,7 @@ func TestResumeFromStepGuidance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, phrase := range []string{"from_step", "armed upstream plan path", "fresh Pods", "combined patch", "unrelated passes stay", "no retry starts on its own"} {
+	for _, phrase := range []string{"from_step", "armed upstream plan path", "fresh Pods", "combined patch", "unrelated passes stay", "Cleanup waits up to 5s", "no retry starts on its own"} {
 		if !strings.Contains(string(raw), phrase) {
 			t.Error("upstream guidance omitted", phrase)
 		}
