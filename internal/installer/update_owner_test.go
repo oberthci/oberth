@@ -162,7 +162,7 @@ func requireOwnerRefusal(t *testing.T, err error) {
 	if err == nil {
 		t.Fatal("another profile took over the installation")
 	}
-	for _, word := range []string{"oberth/oberth", "profile", "--namespace", "--https-node-port", "--ssh-node-port"} {
+	for _, word := range []string{"oberth/oberth", "owning administrator profile", "--profile"} {
 		if !strings.Contains(err.Error(), word) {
 			t.Fatal("takeover refusal omits recovery choice", word, err)
 		}

@@ -22,7 +22,7 @@ func TestEarlierInstallationNamespaceRefusalBeforeWrites(t *testing.T) {
 	unchanged := unchangedInstallation(t, f, store, kc)
 	_, err := f.engine.Prepare(t.Context(), f.release, installer.Choices{Context: f.choices.Context})
 	var refusal *installer.Problem
-	if !errors.As(err, &refusal) || refusal.Code != "namespace-installation" || refusal.Reason != "This namespace holds another installation." || refusal.Remedy != "Choose another --namespace and unused --https-node-port and --ssh-node-port." {
+	if !errors.As(err, &refusal) || refusal.Code != "namespace-installation" || refusal.Reason != "This namespace holds another installation." || refusal.Remedy != "Choose a new namespace and unused ports: oberth install --namespace NAME --https-node-port PORT --ssh-node-port PORT." {
 		t.Fatal("another installation was described as damage", err)
 	}
 	unchanged()

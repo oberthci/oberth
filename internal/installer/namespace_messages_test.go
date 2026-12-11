@@ -61,8 +61,8 @@ func TestMembershipAndAnswerMessageBudgets(t *testing.T) {
 		if p.Reason == "" || utf8.RuneCountInString(p.Reason) > 80 || p.Remedy == "" || utf8.RuneCountInString(p.Remedy) > 120 || strings.Contains(p.Reason+p.Remedy, "…") {
 			t.Fatal("message budget", code, p)
 		}
-		if (code == "administrator-retained" || code == "installation-owner") && !strings.Contains(p.Remedy, "choose another --namespace and unused --https-node-port and --ssh-node-port") {
-			t.Fatal("ownership remedy must change the namespace and port values", code, p)
+		if (code == "administrator-retained" || code == "installation-owner") && !strings.Contains(p.Remedy, "owning administrator profile with --profile") {
+			t.Fatal("ownership remedy must select the owning administrator profile", code, p)
 		}
 		t.Logf("%s: refusal %d, remedy %d: %s / %s", code, utf8.RuneCountInString(p.Reason), utf8.RuneCountInString(p.Remedy), p.Reason, p.Remedy)
 	}

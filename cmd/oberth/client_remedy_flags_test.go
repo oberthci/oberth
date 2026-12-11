@@ -20,35 +20,51 @@ func TestSharedClientRemediesParseForEveryConsumer(t *testing.T) {
 	for _, command := range []string{"mcp", "secret put", "backup", "upgrade", "rollback", "repo list"} {
 		for name, err := range refusals {
 			t.Run(command+"/"+name, func(t *testing.T) {
-				assertSharedClientRemedyParses(t, command, err)
+				assertSharedRemedyParses(t, command, err)
 			})
 		}
 	}
 }
 
-func assertSharedClientRemedyParses(t *testing.T, command string, err error) {
+func assertSharedRemedyParses(t *testing.T, command string, err error) {
 	t.Helper()
 	refusal := errorRefusal(err)
 	if publicerr.CheckMessage(refusal.Remedy, 120) != nil {
 		t.Fatal("remedy is not complete and bounded", refusal.Remedy)
 	}
-	for _, flag := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(refusal.Remedy, -1) {
-		assertClientRemedyFlagParses(t, command, flag)
+	implicit, suggested, explicit := strings.Cut(refusal.Remedy, "oberth ")
+	for _, flag := range regexp.MustCompile(`--[a-z][a-z-]*`).FindAllString(implicit, -1) {
+		assertRemedyFlagParses(t, command, flag)
 	}
-	if _, suggested, ok := strings.Cut(refusal.Remedy, "oberth "); ok {
-		args := strings.Fields(strings.TrimSuffix(suggested, "."))
-		if len(args) == 0 || args[0] != "join" {
-			t.Fatal("unverified remedy command", refusal.Remedy)
-		}
-		if _, err := parseFlow(flowFlags(args[0]), args[1:]); err != nil {
-			t.Fatal("suggested join command does not parse", err)
-		}
+	if explicit {
+		assertSharedRemedyCommandParses(t, suggested)
 	}
 }
 
-func assertClientRemedyFlagParses(t *testing.T, command, flag string) {
+func assertSharedRemedyCommandParses(t *testing.T, suggested string) {
 	t.Helper()
-	args := []string{flag, "value"}
+	// Substitute a typed example for the documented port placeholder. Leave
+	// flag names untouched so a parser rename invalidates the remedy.
+	args := strings.Fields(strings.ReplaceAll(strings.TrimSuffix(suggested, "."), "PORT", "31443"))
+	if len(args) > 0 && args[0] == "join" {
+		if _, err := parseFlow(flowFlags(args[0]), args[1:]); err != nil {
+			t.Fatal("suggested join command does not parse", err)
+		}
+		return
+	}
+	row, ok := installationCommandFor(args)
+	if !ok {
+		t.Fatal("unverified remedy command", suggested)
+	}
+	rest, err := installationArgs(row, installationFlags(row.name), args[len(strings.Fields(row.name)):])
+	if err != nil || len(rest) < row.minArgs || len(rest) > row.maxArgs {
+		t.Fatal("suggested installation command does not parse", suggested, rest, err)
+	}
+}
+
+func assertRemedyFlagParses(t *testing.T, command, flag string) {
+	t.Helper()
+	args := []string{flag, "1"}
 	switch command {
 	case "mcp":
 		if err := mcpFlags().Parse(args); err != nil {
