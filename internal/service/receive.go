@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -27,14 +28,8 @@ func (s *Service) Decide(ctx context.Context, e RefUpdate) (Decision, error) {
 	if err != nil {
 		return Decision{}, err
 	}
-	if repo.Archived {
-		return Decision{}, archivedRepository(repo.Canonical)
-	}
-	policy, err := s.c.Authority.KeyPolicy(ctx, a)
+	policy, err := s.pushPolicy(ctx, a, repo, pushRef{e.Ref, func() (string, error) { return s.c.Source.DefaultBranch(ctx, repo.Canonical) }})
 	if err != nil {
-		return Decision{}, err
-	}
-	if err := s.agentPushPolicy(ctx, policy, repo.Canonical, e.Ref); err != nil {
 		return Decision{}, err
 	}
 	d := Decision{Request: model.CIRequest{ReceiveID: e.ID, Repo: repo.Canonical, Ref: e.Ref, PreviousSHA: e.PreviousSHA, ObjectSHA: e.ObjectSHA, Actor: a, Trigger: model.TriggerBranch}, Action: "run", Message: reasonQueued}
@@ -130,9 +125,30 @@ func (s *Service) acceptance(a stateport.Acceptance) stateport.Acceptance {
 	return a
 }
 
-// agentPushPolicy is shared by receive and read-only action advice.
-func (s *Service) agentPushPolicy(ctx context.Context, policy KeyPolicy, repo, ref string) error {
-	return checkAgentPush(policy, ref, func() (string, error) { return s.c.Source.DefaultBranch(ctx, repo) })
+// pushPolicy is the common side-effect-free permission check for receive and advice.
+type pushRef struct {
+	ref            string
+	currentDefault func() (string, error)
+}
+
+func (s *Service) pushPolicy(ctx context.Context, a actor.Actor, repo stateport.Repository, target pushRef) (KeyPolicy, error) {
+	if repo.Archived {
+		return KeyPolicy{}, archivedRepository(repo.Canonical)
+	}
+	policy, err := s.c.Authority.KeyPolicy(ctx, a)
+	if err == nil {
+		err = checkAgentPush(policy, target.ref, target.currentDefault)
+	}
+	return policy, err
+}
+
+func (s *Service) pushAllowed(ctx context.Context, a actor.Actor, run stateport.Run) bool {
+	repo, err := s.resolveRepo(ctx, a, run.Repo)
+	if err != nil {
+		return false
+	}
+	_, err = s.pushPolicy(ctx, a, repo, pushRef{run.Ref, func() (string, error) { return s.adviceDefaultBranch(ctx, run.Repo) }})
+	return err == nil
 }
 
 func checkAgentPush(policy KeyPolicy, ref string, currentDefault func() (string, error)) error {

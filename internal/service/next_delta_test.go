@@ -61,7 +61,10 @@ func TestNextListSkipsPromotionSnapshot(t *testing.T) {
 	}
 	t.Logf("rows=%d; repositories=1; fresh default/policy reads=%d", len(page.Runs), reads)
 	if reads != 0 {
-		t.Fatal("one run list repeats a fresh upstream policy read for each run in the same repository")
+		t.Fatal("run list read upstream policy", reads)
+	}
+	for _, row := range page.Runs {
+		requireNextAdvice(t, row.RunSummary, "oberth log "+row.ID)
 	}
 }
 
@@ -184,11 +187,15 @@ func TestNextPolicySnapshotKeepsRepositoryAndCommitScope(t *testing.T) {
 	}
 	for _, row := range page.Runs {
 		want := "oberth log " + row.ID
+		requireNextAdvice(t, row.RunSummary, want)
+		got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: row.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
 		if row.Repo == repository && *row.CommitSHA != current {
 			want = "oberth promote " + *row.CommitSHA
 		}
-		requireNextAdvice(t, row.RunSummary, "oberth log "+row.ID)
-		requireNextAdvice(t, getNextRun(t, f, row.ID).RunSummary, want)
+		requireNextAdvice(t, got.RunSummary, want)
 	}
 	if len(reads) != 2 || reads[repository] != 1 || reads[other] != 1 {
 		t.Fatal("snapshot not shared per repository", reads)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -13,6 +14,12 @@ import (
 // SaveProgress persists the native projector's complete result without a control revision.
 func (s *Store) SaveProgress(ctx context.Context, id string, p stateport.Progress) error {
 	return s.observe(ctx, func(tx *sql.Tx) error {
+		if p.Resume != nil {
+			if p.Steps != nil {
+				return refuse(invalid, nil)
+			}
+			return s.saveResumeAvailability(ctx, tx, id, *p.Resume)
+		}
 		return s.saveNativeProgress(ctx, tx, id, p)
 	})
 }
@@ -188,4 +195,23 @@ func retainsProgressAttempts(body string, steps []stepmodel.RunStep) error {
 		return refuse(nodeBinding, nil)
 	}
 	return nil
+}
+
+func (s *Store) saveResumeAvailability(ctx context.Context, tx *sql.Tx, id string, fact model.ResumeAvailability) error {
+	r, err := readRun(ctx, tx, id, false)
+	if err != nil {
+		return err
+	}
+	if !r.HasAdmission || fact.UID == "" || fact.UID != r.Origin.NativeUID() {
+		return refuse(nodeBinding, nil)
+	}
+	if r.Origin.ResumeAvailability == fact {
+		return unchanged{}
+	}
+	r.Origin.ResumeAvailability = fact
+	if err = s.runChange(ctx, tx, id); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE runs SET origin=? WHERE id=?`, encode(r.Origin), id)
+	return databaseError(err)
 }

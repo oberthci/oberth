@@ -304,6 +304,8 @@ func (e *Executor) settleArchive(ctx context.Context, t *tracking, w *wf.Workflo
 		if err := e.releaseCollected(ctx, t.binding, w); err != nil {
 			return err
 		}
+	} else if err := e.recordResumeAvailability(ctx, t.binding, w); err != nil {
+		return err
 	}
 	t.settled = true
 	return nil

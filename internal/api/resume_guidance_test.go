@@ -122,3 +122,32 @@ func TestPatchOnlyGuidance(t *testing.T) {
 		}
 	}
 }
+
+func TestResumeGuidanceFollowsEligibility(t *testing.T) {
+	for _, path := range []string{"skills/oberth-ci/SKILL.md", "skills/oberth-ci/references/retry.md"} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(strings.Fields(string(raw)), " ")
+		for _, phrase := range []string{"server's resume advice", "otherwise", "oberth.run=1"} {
+			if !strings.Contains(text, phrase) {
+				t.Errorf("%s omits %q", path, phrase)
+			}
+		}
+		for _, old := range []string{"Fix failures locally; commit and push with", "commit/push consent and push with", "For a terminal failed run, fix, commit and after consent push with"} {
+			if strings.Contains(text, old) {
+				t.Errorf("%s retains unconditional resume instruction %q", path, old)
+			}
+		}
+	}
+	raw, err := os.ReadFile("skills/oberth-ci/references/retry.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phrase := range []string{"latest", "non-default", "available", "allowed", "unknown", "expired", "superseded", "run_resume"} {
+		if !strings.Contains(string(raw), phrase) {
+			t.Error("retry guidance omits", phrase)
+		}
+	}
+}

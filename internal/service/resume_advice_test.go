@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -19,6 +20,7 @@ func seedResumeAdvice(f *fixture) stateport.Run {
 	r := f.seed(stepmodel.RunFailed)
 	nextSnapshot(&r)
 	r.Sequence = 1
+	r.Origin.ResumeAvailability = model.ResumeAvailability{UID: r.Origin.NativeUID(), Available: true, Until: at().Add(time.Hour)}
 	f.store.native.SeedRun(r)
 	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepPassed}, {Path: "test", Status: stepmodel.StepFailed}})
 	return r

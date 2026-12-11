@@ -63,8 +63,12 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 			f.store.native.SeedRun(r)
 			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed}, {Path: "test", Name: "test", Status: stepmodel.StepFailed}})
 			before := f.store.Calls()
-			for _, v := range readNextViews(t, f, r) {
-				requireNextAdvice(t, v, tc.want)
+			for i, v := range readNextViews(t, f, r) {
+				want := tc.want
+				if i == 1 && (strings.HasPrefix(want, "oberth promote ") || strings.HasPrefix(want, "oberth run rerun ")) {
+					want = "oberth log " + r.ID
+				}
+				requireNextAdvice(t, v, want)
 			}
 			after := f.store.Calls()
 			for _, key := range []string{"Assist", "Accept", "Mutate", "Audit"} {

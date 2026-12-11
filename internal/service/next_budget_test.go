@@ -202,15 +202,36 @@ func TestNextRerunCacheKeepsRepositoryAndRefScope(t *testing.T) {
 			t.Fatal(page, err)
 		}
 		for _, row := range page.Runs {
+			want := "oberth log " + row.ID
+			requireNextAdvice(t, row.RunSummary, want)
+		}
+	}
+	if len(calls) != 0 {
+		t.Fatal("list read forge", calls)
+	}
+	checkNextRerunDetailScope(t, f, other, calls)
+}
+
+func checkNextRerunDetailScope(t *testing.T, f *fixture, other string, calls map[string]int) {
+	rows, err := f.store.native.Runs(t.Context(), stateport.RunFilter{Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		for _, row := range rows {
+			got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: row.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
 			want := "oberth run rerun " + row.ID
 			if strings.HasSuffix(row.Ref, "/other") || row.Repo == other {
 				want = "oberth log " + row.ID
 			}
-			requireNextAdvice(t, getNextRun(t, f, row.ID).RunSummary, want)
+			requireNextAdvice(t, got.RunSummary, want)
 		}
 	}
 	if calls[repository+" refs/heads/topic"] != 1 || calls[repository+" refs/heads/other"] != 1 || calls[other+" refs/heads/topic"] != 1 {
-		t.Fatal("cache crossed repository, ref or request scope", calls)
+		t.Fatal("cache crossed repository or ref scope", calls)
 	}
 }
 

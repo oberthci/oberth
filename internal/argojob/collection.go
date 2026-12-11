@@ -139,7 +139,7 @@ func (e *Executor) releaseCollectedAttempt(ctx context.Context, b nativebinding.
 		return err
 	}
 	if !collectionAllowed(live, historical) {
-		return nil
+		return e.recordResumeAvailability(ctx, b, live)
 	}
 	if err := e.deleteCollectedPods(ctx, b, live); err != nil {
 		return err
@@ -154,8 +154,11 @@ func (e *Executor) releaseCollectedAttempt(ctx context.Context, b nativebinding.
 		patch = append(patch, map[string]any{"op": "add", "path": "/spec/ttlStrategy", "value": &wf.TTLStrategy{SecondsAfterCompletion: new(workflowRetentionSeconds)}})
 	}
 	body, _ := json.Marshal(patch)
-	_, err = e.config.Workflows.Patch(ctx, PatchRequest{Name: live.Name, Body: body})
-	return err
+	live, err = e.config.Workflows.Patch(ctx, PatchRequest{Name: live.Name, Body: body})
+	if err != nil {
+		return err
+	}
+	return e.recordResumeAvailability(ctx, b, live)
 }
 
 func prepareCollection(w *wf.Workflow) {

@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -55,6 +56,12 @@ func (f *Runs) BindWorkflow(ctx context.Context, a stateport.Action, b nativebin
 
 // SaveProgress retains the native component's single projection without a control revision.
 func (f *Runs) SaveProgress(ctx context.Context, id string, p stateport.Progress) error {
+	if p.Resume != nil {
+		if p.Steps != nil {
+			return runProblem(publicerr.InvalidInput)
+		}
+		return f.saveResumeAvailability(ctx, id, *p.Resume)
+	}
 	steps := p.Steps
 	return f.transact(ctx, nil, func(m *runMemory) error {
 		r, ok := m.runs[id]
@@ -215,4 +222,22 @@ func validateNativeBatch(plan admissioncontract.Plan, previous, batch []statepor
 		ids[n.NodeID] = true
 	}
 	return nil
+}
+
+func (f *Runs) saveResumeAvailability(ctx context.Context, id string, fact model.ResumeAvailability) error {
+	return f.transact(ctx, nil, func(m *runMemory) error {
+		r, ok := m.runs[id]
+		if !ok {
+			return runProblem(publicerr.NotFound)
+		}
+		if !r.HasAdmission || fact.UID == "" || fact.UID != r.Origin.NativeUID() {
+			return runProblem(publicerr.Conflict)
+		}
+		if r.Origin.ResumeAvailability == fact {
+			return noRunChange{}
+		}
+		r.Origin.ResumeAvailability = fact
+		m.runs[id] = r
+		return nil
+	})
 }

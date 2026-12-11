@@ -3,6 +3,7 @@ package service_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -14,7 +15,7 @@ func TestPushResumeSelectsLatestInRepositoryAndBranch(t *testing.T) {
 	for _, newestStatus := range []stepmodel.RunStatus{stepmodel.RunFailed, stepmodel.RunPassed, stepmodel.RunRunning, stepmodel.RunQueued, stepmodel.RunCancelled} {
 		t.Run(string(newestStatus), func(t *testing.T) {
 			f := setup(t)
-			r := f.seed(stepmodel.RunFailed)
+			r := seedResumeAdvice(f)
 			r.CommitSHA, r.ObjectSHA = new(strings.Repeat("b", 40)), strings.Repeat("b", 40)
 			r.Sequence = 1
 			f.store.native.SeedRun(r)
@@ -24,7 +25,10 @@ func TestPushResumeSelectsLatestInRepositoryAndBranch(t *testing.T) {
 			latest.Status = newestStatus
 			latest.Origin.ResumedFrom = r.ID
 			latest.Origin.Assisted = true
+			latest.Origin.ResumeUID = latest.Origin.WorkflowUID
+			latest.Origin.ResumeAvailability = model.ResumeAvailability{UID: latest.Origin.NativeUID(), Available: true, Until: at().Add(time.Hour)}
 			f.store.native.SeedRun(latest)
+			f.store.native.SeedSteps(latest.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
 			other := latest
 			other.ID = "other-repo"
 			other.Repo = "origin/other/repo"

@@ -235,6 +235,7 @@ func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery)
 	}
 	return bounded(func(ctx context.Context) (apicontract.RunPage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "run_list"}, func(ctx context.Context, a actor.Actor) (apicontract.RunPage, error) {
+			ctx.Value(nextReadKey{}).(*nextRead).durableOnly = true
 			f, err := s.listFilter(ctx, a, q)
 			if err != nil {
 				return apicontract.RunPage{}, err

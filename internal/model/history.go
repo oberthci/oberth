@@ -24,6 +24,8 @@ type RunCause struct {
 // RunOrigin holds attribution and execution identity alongside stepmodel.RunSummary.
 // C7 persists assist availability, intervention and hold exclusion separately from verdict.
 type RunOrigin struct {
+	// ResumeAvailability is the native owner's durable observation, never wire advice.
+	ResumeAvailability ResumeAvailability `json:"resume_availability,omitzero"`
 	RunCause
 	// ResumeFallback retains the full-run reason in a receive receipt.
 	ResumeFallback string `json:"resume_fallback,omitempty"`

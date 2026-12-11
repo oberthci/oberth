@@ -12,12 +12,14 @@ import (
 type nextReadKey struct{}
 
 type nextRead struct {
-	mu       sync.Mutex
-	deadline time.Time
-	single   bool
-	policies map[string]promotionPolicySnapshot
-	defaults map[string]defaultBranchSnapshot
-	refs     map[nextRefKey]nextRefSnapshot
+	mu          sync.Mutex
+	deadline    time.Time
+	policies    map[string]promotionPolicySnapshot
+	defaults    map[string]defaultBranchSnapshot
+	refs        map[nextRefKey]nextRefSnapshot
+	latest      map[nextRefKey]string
+	durableOnly bool
+	single      bool
 }
 
 // A fresh frame belongs to one authorized read, never to a prepared call,
@@ -35,6 +37,9 @@ func withNextRead(ctx context.Context, action string) context.Context {
 
 func (s *Service) advicePromotionPolicy(ctx context.Context, a actor.Actor, repo, sha string) (gitport.Ref, promotionPolicy, error) {
 	frame := ctx.Value(nextReadKey{}).(*nextRead)
+	if frame.durableOnly {
+		return gitport.Ref{}, promotionPolicy{}, refuse(unavailable)
+	}
 	return frame.policy(ctx, s, repo).caller(a, repo, sha)
 }
 
@@ -102,6 +107,9 @@ type nextRefSnapshot struct {
 
 func (s *Service) adviceRef(ctx context.Context, repo, ref string) (gitport.Ref, error) {
 	frame := ctx.Value(nextReadKey{}).(*nextRead)
+	if frame.durableOnly {
+		return gitport.Ref{}, refuse(unavailable)
+	}
 	frame.mu.Lock()
 	defer frame.mu.Unlock()
 	if frame.refs == nil {

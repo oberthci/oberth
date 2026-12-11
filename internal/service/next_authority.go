@@ -54,10 +54,7 @@ func (s *Service) advicePush(ctx context.Context, a actor.Actor, r stateport.Run
 	if !failure && !patch {
 		return false
 	}
-	policy, err := s.c.Authority.KeyPolicy(ctx, a)
-	return err == nil && checkAgentPush(policy, r.Ref, func() (string, error) {
-		return s.adviceDefaultBranch(ctx, r.Repo)
-	}) == nil
+	return s.pushAllowed(ctx, a, r)
 }
 
 // Delegated release reruns need additional live grants and audit. Advice uses

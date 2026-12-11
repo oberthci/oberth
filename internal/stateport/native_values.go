@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -45,6 +46,8 @@ type Node struct {
 // steps has started gives for what it waits. The store derives the run's
 // queued or running status from them with stepmodel.Progress.
 type Progress struct {
+	// Resume is a private native observation; it requires nil Steps.
+	Resume     *model.ResumeAvailability
 	Steps      []stepmodel.RunStep
 	Waiting    string
 	Diagnostic *stepmodel.NativeDiagnostic

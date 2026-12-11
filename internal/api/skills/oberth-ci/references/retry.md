@@ -1,8 +1,9 @@
 # Terminal failed-run retry
 
-For a terminal failed run, fix, commit and after consent push with -o oberth.resume=1.
-It requests CI: the latest failed branch run resumes through Argo retry when the pipeline,
-grants and native window allow it. Otherwise the receipt says why it started a full run.
+Fix locally and commit after consent. Follow the server's resume advice: push -o oberth.resume=1
+only for the latest non-default branch failure with resume available and push allowed; otherwise
+push -o oberth.run=1 for a full unassisted run, after consent. Default, superseded, expired or
+unknown eligibility takes that full-run route. Native validation still checks pipeline and grants.
 A retry carries passed work/state in Assisted R2, mode:"retry".
 An assisted run is never promotion evidence.
 Observe R2's exact receipt independently. If R2 fails, fix and explicitly retry again.

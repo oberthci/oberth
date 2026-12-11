@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"strings"
+	"time"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -33,11 +35,17 @@ func (s *Service) pushResume(ctx context.Context, q model.CIRequest) (*stateport
 	if err != nil {
 		return nil, "resume unavailable; full run"
 	}
-	if !resumableBranch(r) || resumePolicy(q.Actor, r) != nil {
+	if !pushResumable(q.Actor, r, s.c.Now()) {
 		return nil, "run cannot resume; full run"
 	}
 	if s.resumeHead(ctx, r, *q.CommitSHA) != nil {
 		return nil, "fix cannot resume; full run"
 	}
 	return &r, ""
+}
+
+// Push selection adds latest/default-ref checks around the same durable
+// eligibility used by advice. Explicit run_resume retains its run-ID scope.
+func pushResumable(a actor.Actor, r stateport.Run, now time.Time) bool {
+	return resumableBranch(r) && r.HasAdmission && r.Failed > 0 && resumePolicy(a, r) == nil && r.Origin.ResumeAvailability.Allows(r.Origin.NativeUID(), now)
 }

@@ -8,16 +8,33 @@ import (
 )
 
 func (s *Service) pushResumeAdvice(ctx context.Context, a actor.Actor, r stateport.Run) bool {
-	if !resumableBranch(r) || !r.HasAdmission || r.Origin.NativeUID() == "" || r.Failed == 0 || resumePolicy(a, r) != nil {
+	if !pushResumable(a, r, s.c.Now()) || !s.pushAllowed(ctx, a, r) {
 		return false
 	}
-	if checkResumeBranch(r, func() (string, error) {
-		return s.adviceDefaultBranch(ctx, r.Repo)
-	}) != nil {
+	if checkResumeBranch(r, func() (string, error) { return s.adviceDefaultBranch(ctx, r.Repo) }) != nil {
 		return false
 	}
-	// Like pushResume, include assisted successors and ignore the view's
-	// history cursor and status filters when selecting the branch's latest run.
-	rows, err := s.c.Runs.Runs(ctx, stateport.RunFilter{Repositories: []string{r.Repo}, Ref: r.Ref, Limit: 1})
-	return err == nil && len(rows) == 1 && rows[0].ID == r.ID
+	return s.adviceLatestRun(ctx, r.Repo, r.Ref) == r.ID
+}
+
+// Latest selection is independent of page cursors/status and includes assisted
+// successors. Both successful reads and failures belong to this read's frame.
+func (s *Service) adviceLatestRun(ctx context.Context, repo, ref string) string {
+	frame := ctx.Value(nextReadKey{}).(*nextRead)
+	frame.mu.Lock()
+	defer frame.mu.Unlock()
+	if frame.latest == nil {
+		frame.latest = make(map[nextRefKey]string)
+	}
+	key := nextRefKey{repo, ref}
+	if id, ok := frame.latest[key]; ok {
+		return id
+	}
+	rows, err := s.c.Runs.Runs(ctx, stateport.RunFilter{Repositories: []string{repo}, Ref: ref, Limit: 1})
+	id := ""
+	if err == nil && len(rows) == 1 {
+		id = rows[0].ID
+	}
+	frame.latest[key] = id
+	return id
 }

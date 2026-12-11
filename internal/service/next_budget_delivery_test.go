@@ -58,10 +58,8 @@ func TestNextListsAvoidForgeBudgetAcrossRepositories(t *testing.T) {
 		if calls != 0 {
 			t.Fatalf("started forge I/O after budget expired: calls=%d", calls)
 		}
-		for i, row := range page.Runs {
-			if i > 0 {
-				requireNextAdvice(t, row.RunSummary, "oberth log "+row.ID)
-			}
+		for _, row := range page.Runs {
+			requireNextAdvice(t, row.RunSummary, "oberth log "+row.ID)
 		}
 		t.Logf("rows=%d repositories=2 forge_calls=%d total=%s", len(page.Runs), calls, nextBudgetTime().Sub(start))
 	})

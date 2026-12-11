@@ -2,9 +2,12 @@ package service_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -22,6 +25,27 @@ func TestFailedRunResumeAdviceRealStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err = f.s.Finished(t.Context(), service.FinishedRun{RunID: runID, Status: stepmodel.RunFailed}); err != nil {
+		t.Fatal(err)
+	}
+	r, err = db.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireStoredResumeAdvice(t, f, plainRerunAdvice)
+	fact := model.ResumeAvailability{UID: r.Origin.NativeUID(), Available: true, Until: at().Add(time.Hour)}
+	if err = db.SaveProgress(t.Context(), runID, stateport.Progress{Resume: &fact}); err != nil {
+		t.Fatal(err)
+	}
+	f.restart(t)
+	requireStoredResumeAdvice(t, f, pushResumeAdvice)
+	fact.Until = at().Add(-time.Hour)
+	if err = db.SaveProgress(t.Context(), runID, stateport.Progress{Resume: &fact}); err != nil {
+		t.Fatal(err)
+	}
+	f.restart(t)
+	requireStoredResumeAdvice(t, f, plainRerunAdvice)
+	fact.Until = at().Add(time.Hour)
+	if err = db.SaveProgress(t.Context(), runID, stateport.Progress{Resume: &fact}); err != nil {
 		t.Fatal(err)
 	}
 	for _, superseded := range []bool{false, true} {
@@ -57,6 +81,9 @@ func requireStoredResumeAdvice(t *testing.T, f *fixture, want string) {
 		wire, err := json.Marshal(record)
 		if err != nil {
 			t.Fatal(err)
+		}
+		if strings.Contains(string(wire), "resume_availability") {
+			t.Fatal("private observation leaked", string(wire))
 		}
 		var reply apicontract.RunRecord
 		if err = json.Unmarshal(wire, &reply); err != nil || reply.Advisory != want || reply.Status != stepmodel.RunFailed || reply.Failed != 1 {
