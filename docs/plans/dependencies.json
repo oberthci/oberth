@@ -1672,6 +1672,7 @@
       "internal/logcontract",
       "internal/model",
       "internal/publicerr",
+      "internal/reponame",
       "internal/stepmodel",
       "internal/stateport"
     ],
