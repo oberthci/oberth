@@ -2,15 +2,13 @@
 
 Held-step assistance is enabled for eligible branch runs by default under
 assist and secret-route guards; -o oberth.assist=0 opts out. Never print secrets, credential files
-or the environment during assistance. Observers, forms, retry advice and inspection never start
-reruns.
+or the environment during assistance. No observer, form, retry advice or inspection starts a rerun.
 
-## Live repair
-
-Read current availability: `run_hold_list {"id":"11111111"}`. Ended holds: history; blocked may
-show. Read actionable/detail/remedy. Held waits need resume readiness; see run_logs. Use names
-exactly as listed. Default offers: pusher/administrator. Accept refusal/remedy; never bypass through
-exec. Ask an operator to restore pods/exec access. Failed lookup is not an empty list.
+Read run_hold_list for current availability: `run_hold_list {"id":"11111111"}`. Ended holds:
+history; blocked may show. Read actionable/detail/remedy. Held waits need resume readiness; see
+run_logs. Use names exactly as listed. Default offers: pusher/administrator. Accept refusal/remedy;
+never bypass through exec. Ask an operator to restore pods/exec access. Failed lookup is not an
+empty list.
 
 Read step/argv/timeout. Consent does not bind a previously displayed Pod UID. For Pod-only consent,
 do not dispatch against a replacement; obtain a current-step decision first. Exec may fix eligible
