@@ -147,10 +147,10 @@ export async function upstreams(client) {
   };`});
   try {
    const mark=client.requests.length;
-   await ready('/runs?upstreams='+names.join(','),'.runs .pager');
+   await ready('/runs?upstreams='+names.join(','),'.runs .pages a[aria-keyshortcuts="ArrowRight"]');
    check(await evaluate(`!!document.querySelector('.runs .empty')&&!document.querySelector('.runs a.row')`),'empty filtered page included hidden runs');
    check(client.requests.slice(mark).filter(request=>request.path==='/api/runs').every(request=>!new URL(request.url).searchParams.has('upstreams')),'large selection exceeded the API upstream limit');
-   await evaluate(`document.querySelector('.runs .pager').click()`);await settled(`!!document.querySelector('.runs a.row')`);
+   await evaluate(`document.querySelector('.runs .pages a[aria-keyshortcuts="ArrowRight"]').click()`);await settled(`!!document.querySelector('.runs a.row')`);
    check(await evaluate(`document.querySelector('.runs .repo').title==='source0/team/api'&&new URLSearchParams(location.search).get('upstreams').split(',').length===33`),'empty-page cursor lost the selected upstreams');
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  });

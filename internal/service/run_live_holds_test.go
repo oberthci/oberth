@@ -163,7 +163,7 @@ func TestRunningLiveFilterPagesAfterHeldCandidates(t *testing.T) {
 		if len(page.Runs) != 1 || page.Runs[0].ID != id {
 			t.Fatal("Running pagination lost its live filter or scope", page, id)
 		}
-		cursor = page.NextCursor
+		cursor = page.Runs[0].ID
 	}
 }
 

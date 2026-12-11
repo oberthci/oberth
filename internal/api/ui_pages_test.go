@@ -73,7 +73,7 @@ func TestIssueDetailTabsAndRunScope(t *testing.T) {
   assert.equal(!!find(box.main,'issue-body'),current==='Description');
  }
  assert.equal(reads.length,1);const q=new URL(reads[0],'http://example.test').searchParams;assert.equal(q.get('repo'),'origin/team/api');assert.equal(q.get('ref'),'fix/42');assert.equal(q.get('before'),'previous');assert.equal(q.get('limit'),'50');
- assert.match(box.main.textContent,/Older runs/);
+ assert.match(box.main.textContent,/Older >/);
  const snapshot=box.main.textContent;const view={controller:{signal:{aborted:true}}};box.issueScreen(view,42);const before=box.main.textContent;await view.read();assert.equal(box.main.textContent,before);
  })().catch(error=>{console.error(error);process.exitCode=1});`
 	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {

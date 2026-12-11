@@ -17,7 +17,7 @@ export async function runPageReads(client) {
   };
   try {
    await route();const initial=reads;await screen.read();const refresh=reads-initial,rows=document.querySelectorAll('.steps a.row').length;
-   const next=[...document.querySelectorAll('.steps button')].find(button=>button.textContent==='Next 100 steps');
+   const next=document.querySelector('.steps .pages a[aria-keyshortcuts="ArrowRight"]');
    if(next){screen.offset=100;await screen.read();}
    const navigated=document.querySelector('.steps a.row')?.dataset.key;
    history.replaceState(null,'','?view=failed');const beforeFailed=reads;await route();

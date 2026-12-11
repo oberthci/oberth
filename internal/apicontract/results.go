@@ -11,13 +11,13 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-// RunRecord is one run as run_get and run_list return it: the run projection
-// and the recorded cause of the run, both visible only inside the caller's scope.
 type RunIssue struct {
 	ID    int64  `json:"id"`
 	Title string `json:"title"`
 }
 
+// RunRecord is one run as run_get and run_list return it: the run projection
+// and the recorded cause of the run, both visible only inside the caller's scope.
 type RunRecord struct {
 	Issues []RunIssue `json:"issues,omitempty"`
 	Held   bool       `json:"held,omitempty"`
@@ -38,6 +38,9 @@ type RunRecord struct {
 }
 
 type RunPage struct {
+	NextAfter  string      `json:"next_after,omitempty"`
+	Total      int         `json:"total"`
+	Offset     int         `json:"offset"`
 	Runs       []RunRecord `json:"runs"`
 	NextCursor string      `json:"next_cursor,omitempty"`
 	// ServerTime is the server's clock when it read the page, so a reader ages the runs

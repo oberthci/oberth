@@ -91,3 +91,9 @@ function fitTabs(root) {
   strip.classList.toggle("tabs-folded", width > strip.clientWidth + .5);
  }
 }
+
+function pager(position, newerHref, olderHref, label = "Pages", words = ["Newer", "Older"]) {
+ const link = (text, href, key) => href ? h("a", {href, "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
+ return h("div", {class: "pages", role: "group", "aria-label": label}, h("span", {class: "position"}, position), link("< " + words[0], newerHref, "ArrowLeft"), link(words[1] + " >", olderHref, "ArrowRight"));
+}
+function pagePosition(page, length, exact = true) { return (length ? number((page.offset || 0) + 1) + "-" + number((page.offset || 0) + length) : "0") + " of " + (exact ? "" : ">=") + number(page.total); }

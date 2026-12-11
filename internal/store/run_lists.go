@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -62,6 +63,9 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 		result = append(result, r)
 		size += bytes
 	}
+	if filter.Newer {
+		slices.Reverse(result)
+	}
 	return result, size + cap(result)*int(reflect.TypeFor[stateport.Run]().Size()), databaseError(rows.Err())
 }
 
@@ -93,12 +97,8 @@ FROM ` + source + ` WHERE ` + predicate + `) SELECT ` + historyColumns + ` FROM 
 	if latest {
 		query += " AND sequence IN (SELECT max(sequence) FROM filtered GROUP BY " + group + ")"
 	}
-	if before > 0 {
-		query += ` AND sequence<?`
-		args = append(args, before)
-	}
-	query += ` ORDER BY sequence DESC LIMIT ?`
-	return query, append(args, f.Limit)
+	f.Before = before
+	return runPageQuery(query, args, f, "sequence")
 }
 
 // Seek one matching sequence per repository or ref before loading any payload.
@@ -118,11 +118,20 @@ runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running
 runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL,` + runAdviceAdmission + `,` + runDefaultBranch + `
 FROM repositories` + groups + ` JOIN runs ON runs.sequence=(SELECT candidate.sequence FROM runs AS candidate
 WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER BY candidate.sequence DESC LIMIT 1) WHERE 1`
-	if before > 0 {
-		query += ` AND runs.sequence<?`
-		args = append(args, before)
+	f.Before = before
+	return runPageQuery(query, args, f, "runs.sequence")
+}
+
+func runPageQuery(query string, args []any, f stateport.RunFilter, column string) (string, []any) {
+	order, comparison := " DESC", "<?"
+	if f.Newer {
+		order, comparison = " ASC", ">?"
 	}
-	return query + ` ORDER BY runs.sequence DESC LIMIT ?`, append(args, f.Limit)
+	if f.Before > 0 {
+		query += " AND " + column + comparison
+		args = append(args, f.Before)
+	}
+	return query + " ORDER BY " + column + order + " LIMIT ?", append(args, f.Limit)
 }
 
 func runPredicate(f stateport.RunFilter) (string, []any) { return runPredicateFor(f, "runs") }
@@ -158,6 +167,10 @@ func runPredicateFor(f stateport.RunFilter, table string) (string, []any) {
 	if f.Until != nil {
 		predicate += " AND " + created + "<?"
 		args = append(args, strings.TrimSuffix(f.Until.UTC().Format(time.RFC3339Nano), "Z"))
+	}
+	if f.AfterSequence > 0 {
+		predicate += " AND " + table + ".sequence>?"
+		args = append(args, f.AfterSequence)
 	}
 	if f.Active {
 		predicate += ` AND ` + table + `.status IN ('queued','running')`

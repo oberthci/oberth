@@ -211,6 +211,7 @@ func exampleRunList(runs []apicontract.RunRecord) apicontract.HandlerFunc[apicon
 					page.Runs = append(page.Runs, run)
 				}
 			}
+			page.Total = len(page.Runs)
 			return page, nil
 		}, nil
 	}

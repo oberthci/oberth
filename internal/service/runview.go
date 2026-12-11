@@ -24,7 +24,7 @@ type runQuery struct {
 	Offset, Limit              int
 	Helpers                    bool
 	View                       bool
-	Before, RefGlob            string
+	Before, After, RefGlob     string
 	Status                     stepmodel.RunStatus
 	Latest, Own, Held          bool
 	Until                      string
@@ -182,8 +182,8 @@ func advisoryFindings(findings []admissioncontract.Finding) []apicontract.Findin
 }
 
 func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (stateport.RunFilter, error) {
-	if q.Before != "" && !validRunID(q.Before) {
-		return stateport.RunFilter{}, bad("before")
+	if err := runPageSelectors(q); err != nil {
+		return stateport.RunFilter{}, err
 	}
 	if q.Status != "" && !q.Status.Valid() {
 		return stateport.RunFilter{}, bad("status")
@@ -200,6 +200,10 @@ func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (st
 		return stateport.RunFilter{}, err
 	}
 	f := stateport.RunFilter{CurrentRefs: q.Latest, Since: since, Active: q.Active, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
+	if q.After != "" {
+		f.Cursor = q.After
+		f.Newer = true
+	}
 	if q.Own {
 		f.Actor = a.Identity
 	}
@@ -257,22 +261,7 @@ func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery)
 			if q.Held || q.Active {
 				return s.liveRunPage(ctx, a, f, q.Held)
 			}
-			rows, err := s.c.Runs.Runs(ctx, f)
-			page := apicontract.RunPage{Runs: []apicontract.RunRecord{}, ServerTime: s.c.Now()}
-			for _, r := range rows {
-				r.Steps = nil
-				r.NextStepOffset = nil
-				live := s.listedHolds(ctx, r)
-				record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
-				if err != nil {
-					return apicontract.RunPage{}, err
-				}
-				page.Runs = append(page.Runs, record)
-			}
-			if len(rows) == f.Limit {
-				page.NextCursor = rows[len(rows)-1].ID
-			}
-			return page, err
+			return s.runListPage(ctx, a, f)
 		})
 	}), nil
 }

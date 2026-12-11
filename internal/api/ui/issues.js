@@ -73,10 +73,8 @@ function issueRow(issue, back, now, view = "all") {
   agent, touched(issue, now));
 }
 function issuePager(page, choice, label) {
- const link = (text, cursor, direction, key) => cursor ? h("a", {href: "/issues?" + params({...choice, before: null, after: null, [direction]: cursor}), "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
- const shown = page.issues.length ? number(page.offset + 1) + "-" + number(page.offset + page.issues.length) : "0";
- return h("div", {class: "pages", role: "group", "aria-label": label}, h("span", {class: "position"}, shown + " of " + number(page.total)),
-  link("< Newer", page.next_after, "after", "ArrowLeft"), link("Older >", page.next_before, "before", "ArrowRight"));
+ const href = (cursor, direction) => cursor ? "/issues?" + params({...choice, before: null, after: null, [direction]: cursor}) : null;
+ return pager(pagePosition(page, page.issues.length), href(page.next_after, "after"), href(page.next_before, "before"), label);
 }
 function issuesScreen(view, id) {
  view.filter = null;
@@ -133,7 +131,7 @@ function issueScreen(view, id) {
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "runs"].includes(query.get("tab")) ? query.get("tab") : "description";
   let runsError;
-  const runsPage = tab === "runs" && issue.repo && issue.branch ? await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before")}), signal).catch(error => { if (painted) throw error; runsError = error; return null; }) : null;
+  const runsPage = tab === "runs" && issue.repo && issue.branch ? await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before"), after: query.get("run_after")}), signal).catch(error => { if (painted) throw error; runsError = error; return null; }) : null;
   if (signal.aborted) return;
   view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: []}};
   const milestoneValue = h("span", {}, issue.milestone ? h("a", {href: "/issues?milestone=" + issue.milestone}, "Milestone #" + issue.milestone) : "none");
@@ -153,7 +151,7 @@ function issueScreen(view, id) {
   else body.append(h("div", {class: "issue-runs"}, h("div", {class: "row head"}, ["Status", "Branch", "Started", "Message"].map(word => h("span", {}, word))),
    runsPage.runs.length ? runsPage.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id)}, state(run.status, run.display_reason),
     h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), h("span", {class: "run-reason"}, run.display_reason))) : empty(["No runs for this issue's branch."])),
-   ...(runsPage.next_cursor ? [h("a", {class: "pager", href: "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "runs", run_before: runsPage.next_cursor})}, "Older runs")] : []));
+   pager(pagePosition(runsPage, runsPage.runs.length), runsPage.next_after ? "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "runs", run_before: null, run_after: runsPage.next_after}) : null, runsPage.next_cursor ? "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "runs", run_after: null, run_before: runsPage.next_cursor}) : null));
   region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
    h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
     pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),

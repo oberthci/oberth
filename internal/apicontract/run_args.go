@@ -17,18 +17,19 @@ type RunGetArgs struct {
 }
 
 type RunListArgs struct {
-	Repos     []string `json:"repos,omitempty" desc:"Select a set of authorized repos." maxItems:"32" sensitive:"false" position:"0"`
-	Since     string   `json:"since,omitempty" desc:"Runs created since this RFC3339 instant." sensitive:"false" position:"0"`
-	Before    string   `json:"before,omitempty" desc:"Page older records with this cursor." sensitive:"false" position:"0"`
-	Held      bool     `json:"held,omitempty" desc:"Select runs with a live assistance hold." sensitive:"false" position:"0"`
-	Latest    bool     `json:"latest,omitempty" desc:"Latest run per branch or tag." sensitive:"false" position:"0"`
-	Limit     int      `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"0" max:"100" default:"50" sensitive:"false" position:"0"`
-	Own       bool     `json:"own,omitempty" desc:"Only observations made by this identity." sensitive:"false" position:"0"`
-	Ref       string   `json:"ref,omitempty" desc:"Authorized branch, tag or exact revision." sensitive:"false" position:"0"`
-	RefGlob   string   `json:"ref_glob,omitempty" desc:"Shell-pattern ref filter before paging." sensitive:"false" position:"0"`
+	After     string   `json:"after,omitempty" desc:"Newer runs after this cursor." sensitive:"false" position:"0"`
+	Repos     []string `json:"repos,omitempty" desc:"Select repos you may read." maxItems:"32" sensitive:"false" position:"0"`
+	Since     string   `json:"since,omitempty" desc:"Created since this RFC3339 instant." sensitive:"false" position:"0"`
+	Before    string   `json:"before,omitempty" desc:"Older runs before this cursor." sensitive:"false" position:"0"`
+	Held      bool     `json:"held,omitempty" desc:"Runs with live assistance holds." sensitive:"false" position:"0"`
+	Latest    bool     `json:"latest,omitempty" desc:"Latest run for each ref." sensitive:"false" position:"0"`
+	Limit     int      `json:"limit,omitempty" desc:"Runs per page; follow cursors." min:"0" max:"100" default:"50" sensitive:"false" position:"0"`
+	Own       bool     `json:"own,omitempty" desc:"Only runs from this identity." sensitive:"false" position:"0"`
+	Ref       string   `json:"ref,omitempty" desc:"Branch, tag or exact revision." sensitive:"false" position:"0"`
+	RefGlob   string   `json:"ref_glob,omitempty" desc:"Match refs using shell patterns." sensitive:"false" position:"0"`
 	Repo      string   `json:"repo,omitempty" desc:"Visible bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	Status    string   `json:"status,omitempty" desc:"Run state; a pass does not prove delivery." sensitive:"false" position:"0"`
-	Upstreams []string `json:"upstreams,omitempty" desc:"Visible upstreams before paging; omit for all." maxItems:"32" sensitive:"false" position:"0"`
+	Upstreams []string `json:"upstreams,omitempty" desc:"Upstreams to show; omit for all." maxItems:"32" sensitive:"false" position:"0"`
 	View      string   `json:"view,omitempty" desc:"all/history/running/held; running excludes live holds." default:"all" sensitive:"false" position:"0"`
 }
 

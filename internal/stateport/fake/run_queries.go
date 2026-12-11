@@ -186,7 +186,13 @@ func (f *Runs) Runs(ctx context.Context, q stateport.RunFilter) ([]stateport.Run
 		}
 		return 0
 	})
+	if q.Newer {
+		slices.Reverse(out)
+	}
 	out = pageRuns(out, q, cursor)
+	if q.Newer {
+		slices.Reverse(out)
+	}
 	for i := range out {
 		out[i].Assistance = stateport.Run{}.Assistance
 		out[i].RunSummary = runSummary(out[i])
@@ -267,7 +273,7 @@ func pageRuns(rows []stateport.Run, q stateport.RunFilter, cursor int64) []state
 			continue
 		}
 		seen[key] = true
-		if cursor > 0 && r.Sequence >= cursor {
+		if cursor > 0 && (!q.Newer && r.Sequence >= cursor || q.Newer && r.Sequence <= cursor) {
 			continue
 		}
 		out = append(out, r)

@@ -31,6 +31,10 @@ type Run struct {
 
 // RunFilter applies repository scope before history cursors and metadata decoding.
 type RunFilter struct {
+	// Newer seeks the nearest newer cursor page, still returned newest first.
+	Newer bool
+	// AfterSequence counts records newer than a selected page.
+	AfterSequence int64
 	// CurrentRefs selects the latest run of each branch or tag not recorded deleted.
 	CurrentRefs bool
 	Since       time.Time

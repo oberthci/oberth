@@ -1,13 +1,14 @@
 import {ownerGrid} from './owner-grid.mjs';
 import {ownerIssues} from './owner-issues.mjs';
 import {writeFile} from 'node:fs/promises';
-import {check} from './cdp.mjs';
+import {check,deadline} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
 import {noRowScrollbars,tallerDraw} from './one-line-rows.mjs';
 import {strayText,cellOverlap,columnAlignment,widerDraw} from './layout-checks.mjs';
 
 // Capture every tab in both themes and measure the rendered one-line rows.
 export async function pagesDesign(client) {
+ await listPagers(client);
  await ownerGrid(client);
  await ownerIssues(client);
  const results=[];
@@ -107,4 +108,39 @@ export async function pagesDesign(client) {
  await client.evaluate(`theme('auto')`);
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  return {captures:results.length,rows:results.reduce((n,r)=>n+r.rows.length,0),notReady,scope};
+}
+
+async function listPagers(client) {
+ const injected=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`const pagerFetch=fetch;window.fetch=async(path,options)=>{
+  const response=await pagerFetch(path,options),url=new URL(path,location.href),q=url.searchParams;
+  if(url.pathname==='/api/runs'){
+   const page=await response.json(),offset=q.has('after')?Math.max(0,Number(q.get('after'))-50):Number(q.get('before')||0),template=page.runs[0];
+   Object.assign(page,{runs:Array.from({length:Math.min(50,120-offset)},(_,i)=>({...template,id:'pager-'+(offset+i)})),offset,total:120,next_cursor:offset+50<120?String(offset+50):'',next_after:offset?String(offset):''});return new Response(JSON.stringify(page));
+  }
+  if(url.pathname==='/api/runs/22222222'){
+   const run=await response.json(),offset=Number(q.get('step_offset')||0),template=run.steps[0];
+   Object.assign(run,{status:'passed',failed:0,running:0,passed:340,step_count:340,steps_planned_exact:true,steps:Array.from({length:Math.min(100,340-offset)},(_,i)=>({...template,plan_path:'pager-step-'+(offset+i),name:'step '+(offset+i),status:'passed'}))});
+   if(offset+100<340)run.next_step_offset=offset+100;else delete run.next_step_offset;return new Response(JSON.stringify(run));
+  }
+  return response;
+ };`});
+ const key=async name=>{await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:name,code:name});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:name,code:name});};
+ const position=()=>client.evaluate(`document.querySelector('.pages .position')?.textContent`);
+ const wait=async text=>deadline('pager '+text,()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector('.pages .position')?.textContent===${JSON.stringify(text)})resolve();else requestAnimationFrame(test);};test();})`));
+ try {
+  for(const [path,selector,first,second] of [['/runs?view=all','.runs a.row','1-50 of 120','51-100 of 120'],['/runs/22222222?view=all','.steps a.row','Steps 1-100 of 340','Steps 101-200 of 340'],['/issues/42?tab=runs','.issue-runs','1-50 of 120','51-100 of 120']]){
+   await client.loaded(path,selector);
+   check(await position()===first,'shared list pager missing '+path+' '+await position());
+   const placement=await client.evaluate(`(()=>{const pager=document.querySelector('.pages'),buttons=[...pager.querySelectorAll('a,[aria-disabled]')],box=pager.getBoundingClientRect();return {width:box.width,parent:pager.parentElement.clientWidth,tops:buttons.map(node=>node.getBoundingClientRect().top)};})()`);
+   check(placement.width>=placement.parent-2&&placement.tops.every(top=>Math.abs(top-placement.tops[0])<1),'shared pager does not span the list '+JSON.stringify({path,placement}));
+   await key('ArrowRight');await wait(second);await key('ArrowLeft');await wait(first);
+   if(path.startsWith('/runs/')){await key('ArrowRight');await wait(second);await client.loaded('/runs/22222222'+await client.evaluate('location.search'),'.steps a.row');check(await position()===second,'step position lost on reload');}
+  }
+  check(await client.evaluate(`pagePosition({offset:0,total:340},100,false)`)==='1-100 of >=340','inexact step total lost its lower bound');
+  await client.loaded('/issues?view=all','.issues a.row');
+  check(await client.evaluate(`!!document.querySelector('.pages .position')&&!!document.querySelector('.pages a[aria-keyshortcuts="ArrowRight"]')`),'issue shared pager missing');
+  const issueFirst=await position();
+  await key('ArrowRight');await deadline('issue older page',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(new URLSearchParams(location.search).has('before')&&document.querySelector('.pages .position')?.textContent!==${JSON.stringify(issueFirst)}&&document.querySelector('.pages a[aria-keyshortcuts="ArrowLeft"]'))resolve();else requestAnimationFrame(test);};test();})`));
+  await key('ArrowLeft');await deadline('issue newer page',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(new URLSearchParams(location.search).has('after')&&document.querySelector('.pages .position')?.textContent===${JSON.stringify(issueFirst)})resolve();else requestAnimationFrame(test);};test();})`));
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injected.identifier});}
 }

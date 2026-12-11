@@ -40,25 +40,79 @@ func (s *Service) liveRunPage(ctx context.Context, a actor.Actor, f stateport.Ru
 	if held && f.Active {
 		return page, nil
 	}
-	want := f.Limit
+	want, newer := f.Limit, f.Newer
+	var boundary int64
+	if f.Cursor != "" {
+		r, err := s.c.Runs.LookupRun(ctx, f.Repositories, f.Cursor)
+		if err != nil {
+			return page, err
+		}
+		boundary = r.Sequence
+	}
+	f.Cursor = ""
+	f.Newer = false
+	selected := []liveRunCandidate{}
+	above := 0
 	err := s.walkLiveRuns(ctx, f, func(r stateport.Run, live holdSnapshot) (bool, error) {
 		if live.present() != held {
 			return false, nil
 		}
-		if !held {
-			r.Steps = nil
-			r.NextStepOffset = nil
+		page.Total++
+		if livePagePrecedes(r.Sequence, boundary, newer) {
+			above++
 		}
-		record, err := s.record(ctx, a, r, runRecordOptions{holds: &live})
-		if err != nil {
-			return false, err
-		}
-		page.Runs = append(page.Runs, record)
-		if len(page.Runs) == want {
-			page.NextCursor = r.ID
-			return true, nil
+		if livePageContains(r.Sequence, boundary, newer) {
+			selected = keepLivePage(selected, liveRunCandidate{r, live}, want, newer)
 		}
 		return false, nil
 	})
+	if err != nil {
+		return page, err
+	}
+	if newer {
+		page.Offset = above - len(selected)
+	} else {
+		page.Offset = above
+	}
+	page.Runs, err = s.livePageRecords(ctx, a, selected)
+	runPageCursors(&page)
 	return page, err
+}
+
+type liveRunCandidate struct {
+	run  stateport.Run
+	live holdSnapshot
+}
+
+func (s *Service) livePageRecords(ctx context.Context, a actor.Actor, selected []liveRunCandidate) ([]apicontract.RunRecord, error) {
+	records := []apicontract.RunRecord{}
+	for _, c := range selected {
+		r := c.run
+		if !c.live.present() {
+			r.Steps = nil
+			r.NextStepOffset = nil
+		}
+		record, err := s.record(ctx, a, r, runRecordOptions{holds: &c.live})
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, record)
+	}
+	return records, nil
+}
+
+func livePagePrecedes(sequence, boundary int64, newer bool) bool {
+	return boundary > 0 && (sequence > boundary || !newer && sequence == boundary)
+}
+func livePageContains(sequence, boundary int64, newer bool) bool {
+	return boundary == 0 || !newer && sequence < boundary || newer && sequence > boundary
+}
+func keepLivePage(selected []liveRunCandidate, candidate liveRunCandidate, want int, newer bool) []liveRunCandidate {
+	if newer || len(selected) < want {
+		selected = append(selected, candidate)
+	}
+	if len(selected) > want {
+		selected = selected[1:]
+	}
+	return selected
 }

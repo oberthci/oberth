@@ -12,7 +12,7 @@ async function resolveRunRepos(query, signal) {
 const selectedRunCounts = (counts, selected) => !selected.length ? counts : (counts.repositories || []).filter(group => selected.includes(group.repo)).reduce((sum, group) => { for (const [status, count] of Object.entries(group.counts)) sum[status] = (sum[status] || 0) + count; sum.held = countRuns(sum); return sum; }, {});
 const countRuns = counts => ["queued", "running", "failed", "passed", "cancelled"].reduce((n, key) => n + (counts[key] || 0), 0);
 const runViewCount = (counts, key) => key === "running" ? (counts.queued || 0) + (counts.running || 0) : key === "held" ? counts.held || 0 : key === "all" ? countRuns(counts) : counts[key] || 0;
-function runViewURL(query, patch = {}) { return "/runs?" + params({...Object.fromEntries(query), before: null, ...patch}); }
+function runViewURL(query, patch = {}) { return "/runs?" + params({...Object.fromEntries(query), before: null, after: null, ...patch}); }
 async function runsScreen(view) {
  let painted = false;
  const query = new URLSearchParams(location.search), signal = view.controller.signal;
@@ -57,7 +57,7 @@ async function runsScreen(view) {
   if (!query.has("view")) { query.set("view", current); history.replaceState(null, "", "/runs?" + query); }
   const counts = {...scopedAll, queued: 0, running: executing, failed: scopedFailures.failed, passed: scopedToday.passed, held: scopedHeld.held};
   let listError;
-  const page = await upstreamRuns({limit: 50, repos: selected, ref: base.ref, before: query.get("before"),
+  const page = await upstreamRuns({limit: 50, repos: selected, ref: base.ref, before: query.get("before"), after: query.get("after"),
    view: ["running", "held"].includes(current) ? current : null,
    status: ["failed", "passed"].includes(current) ? current : null, latest: current === "failed" ? true : null,
    since: ["failed", "passed"].includes(current) ? since : null}, signal).catch(error => { if (painted) throw error; listError = error; return null; });
@@ -72,7 +72,7 @@ async function runsScreen(view) {
   replace(rows, !page ? [] : page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "BRANCH", "STARTED", "MESSAGE"].map(word => h("span", {}, word))),
    ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id, "aria-label": [run.status, run.repo, refName(run.ref), runMessage(run)].filter(Boolean).join(" · ")}, state(run.status, run.display_reason),
     h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo), h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run)))] : [empty(copy.filteredRuns)]);
-  if (page?.next_cursor) rows.append(h("a", {class: "pager", href: runViewURL(query, {view: current, before: page.next_cursor})}, "Older runs"));
+  if (page) rows.append(pager(pagePosition(page, page.runs.length), page.next_after ? runViewURL(query, {view: current, after: page.next_after}) : null, page.next_cursor ? runViewURL(query, {view: current, before: page.next_cursor}) : null));
   const groups = current === "held" ? held.repositories : current === "failed" ? failures.repositories : current === "passed" ? today.repositories : all.repositories;
   const heldByRepo = new Map((held.repositories || []).map(group => [group.repo, group.counts]));
   const hits = new Map((groups || []).map(group => [group.repo, current === "held" ? countRuns(group.counts) : Math.max(0, runViewCount(group.counts, current) - (current === "running" ? runViewCount(heldByRepo.get(group.repo) || {}, "running") : 0))]));
@@ -95,6 +95,7 @@ function runFacts(run, actions) {
 function runScreen(view, id) {
  const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id), query = new URLSearchParams(location.search);
  view.filter = {run_ids: [id]};
+ view.offset = Math.max(0, Number(query.get("step_offset")) || 0);
  const header = h("section", {class: "run-head"}), tabs = h("div"), steps = h("div", {class: "steps"});
  const pane = h("section", {class: "log", id: "log", "aria-label": "Step log"}), side = h("aside", {class: "milestones run-side", "aria-label": "This run"});
  main.append(header, h("div", {class: "workspace run-workspace"}, h("section", {class: "list-panel"}, tabs, steps), side));
@@ -133,8 +134,10 @@ function runScreen(view, id) {
   const nodes = visible.length ? stepRows(view, visible, path, pane) : [empty(current === "failed" ? copy.noFailedSteps : current === "running" ? copy.noRunningSteps : copy.emptySteps)];
   if (selected?.plan_path === view.selected && pane.isConnected) paintStepRows(steps, nodes, pane, selected.plan_path);
   else replace(steps, nodes);
-  if (run.next_step_offset !== undefined) steps.append(button("Next 100 steps", () => { view.offset = run.next_step_offset; refresh(view); }));
-  if (view.offset) steps.append(button("First steps", () => {view.offset = 0; refresh(view);}));
+  const total = current === "failed" ? run.failed : current === "running" ? run.running : run.step_count;
+  const stepURL = offset => "/runs/" + encodeURIComponent(id) + "?" + params({...Object.fromEntries(query), view: current, step_offset: offset});
+  const position = "Steps " + pagePosition({offset: view.offset, total}, visible.length, current !== "all" || run.steps_planned_exact);
+  steps.append(pager(position, view.offset ? stepURL(Math.max(0, view.offset - 100)) : null, run.next_step_offset !== undefined ? stepURL(run.next_step_offset) : null, "Step pages", ["Earlier", "Later"]));
   view.runStatus = run.status;
   view.jumpData = {runs: [run]};
   if (selected) {

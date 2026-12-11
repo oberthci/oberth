@@ -36,7 +36,7 @@ func (f *Runs) RunCountGroups(ctx context.Context, q stateport.RunFilter) ([]sta
 		current = f.data.currentRefIDs()
 	}
 	for _, r := range f.data.runs {
-		if !selectedRun(r, q) || q.CurrentRefs && !current[r.ID] {
+		if !countedRun(r, q) || q.CurrentRefs && !current[r.ID] {
 			continue
 		}
 		if counts[r.Repo] == nil {
@@ -57,4 +57,8 @@ func (f *Runs) RunCountGroups(ctx context.Context, q stateport.RunFilter) ([]sta
 		return cmp.Compare(a.Status, b.Status)
 	})
 	return out, nil
+}
+
+func countedRun(r stateport.Run, q stateport.RunFilter) bool {
+	return (q.AfterSequence == 0 || r.Sequence > q.AfterSequence) && selectedRun(r, q)
 }
