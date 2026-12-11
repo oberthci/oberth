@@ -428,11 +428,11 @@ header nav a:hover { background: var(--panel2); }
  .server-name { display: none; }
 }
 @media (max-width: 999px) {
- header { display: grid; grid-template-columns: minmax(44px, 1fr) 8px repeat(3, minmax(0, max-content)); gap: 4px 3px; padding: 4px 8px 8px; }
- header .brand { grid-column: 1; grid-row: 1; font-size: 13px; margin-right: 0; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+ header { display: grid; grid-template-columns: minmax(min-content, 1fr) 8px repeat(3, minmax(0, max-content)); gap: 4px 3px; padding: 4px 8px 8px; }
+ header .brand { grid-column: 1; grid-row: 1; font-size: 13px; margin-right: 0; min-width: 0; white-space: normal; }
  header .brand .logo { display: none; }
  header nav { grid-column: 2 / -1; grid-row: 1; order: 0; min-width: 0; }
- header nav a, :root[data-theme] header nav a { flex: 1 1 0; min-height: 40px; height: auto; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; }
+ header nav a, :root[data-theme] header nav a { flex: 1 1 auto; min-height: 40px; height: auto; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: normal; }
  #header-jump { grid-column: 1; grid-row: 2; min-width: 0; margin: 0; }
  #server { grid-column: 2; grid-row: 2; position: relative; }
  #server .server-name, #server .ver { display: none; }
@@ -441,7 +441,7 @@ header nav a:hover { background: var(--panel2); }
  #upstream-picker { grid-column: 3; grid-row: 2; min-width: 0; }
  #theme { grid-column: 4; grid-row: 2; }
  #signout { grid-column: 5; grid-row: 2; }
- #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px 5px; font-size: 10px; line-height: 1.2; letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; }
+ #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px 5px; font-size: 10px; line-height: 1.2; letter-spacing: 0; white-space: normal; }
  #upstream-options { left: 0; right: auto; width: 180px; }
  .jump-list { min-width: min(360px, calc(100vw - 16px)); }
  .jump input { padding-right: 8px; }
