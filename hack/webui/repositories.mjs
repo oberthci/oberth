@@ -88,7 +88,7 @@ export async function repositories(client){
  const expected=rowText.find(text=>text.startsWith('api ')).replace('1d ago','3d ago');
  check(tick.visible==='3d ago'&&tick.sameRow&&tick.newReads===0&&refreshedNames.includes(expected)&&!refreshedNames.some(name=>name.includes(' · topic-')),'repository accessible name did not advance with visible age '+JSON.stringify({tick,expected,refreshedNames}));
  results.push({accessibleTick:{...tick,name:expected}});
- // Keep the full SSH-key disclosure in the real name, including the attention reason cell.
+ // Keep source and refusal reasons in the real name, without key fingerprints.
  await client.evaluate(`(()=>{
   const panel=document.createElement('div');panel.id='ui-key-names';main.append(panel);
   for(const [suffix,identity,why] of [['key',{source:'repository',fingerprint:'SHA256:public'},null],['refused',{display_reason:'SSH identity refused.',remedy:'Ask an administrator.'},'SSH identity refused.']])
@@ -96,7 +96,7 @@ export async function repositories(client){
  })()`);
  const keyTree=await client.cdp('Accessibility.getFullAXTree');
  const keyNames=keyTree.nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
- check(keyNames.some(name=>name.startsWith('key ')&&name.includes('repository')&&!name.includes('SHA256:'))&&keyNames.some(name=>name.startsWith('refused ')&&name.includes('SSH identity refused. Ask an administrator.')),'repository key disclosure lost from accessible name '+JSON.stringify(keyNames));
+ check(keyNames.some(name=>name.startsWith('key ')&&name.includes('repository')&&!name.includes('SHA256:'))&&keyNames.some(name=>name.startsWith('refused ')&&name.includes('SSH identity refused. Ask an administrator.')),'repository source/refusal accessible name is wrong '+JSON.stringify(keyNames));
  await client.evaluate(`document.querySelector('#ui-key-names').remove()`);
  results.push({keyNames:keyNames.filter(name=>name.startsWith('key ')||name.startsWith('refused '))});
  // A bar opens its own run, not the row's run list.

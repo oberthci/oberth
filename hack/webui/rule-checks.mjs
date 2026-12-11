@@ -21,6 +21,15 @@ export const ruleViews=[
 export async function ruleChecks(client) {
  const started=performance.now(),results=[];
  await ruleFixtures(client);
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+  const ruleFetch=fetch;
+  window.fetch=async(path,options)=>{
+   const response=await ruleFetch(path,options);
+   if(new URL(path,location.href).pathname!=='/api/repos'||!response.ok)return response;
+   const page=await response.json();
+   for(const repo of page.repositories)repo.ssh_identity||={source:'upstream',fingerprint:'SHA256:'+'k'.repeat(43)};
+   return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
+  };`});
  try {
   for(const [path,selector] of ruleViews){
    await client.loaded(path,selector);await client.evaluate('screen.reading');
@@ -64,6 +73,7 @@ export async function ruleChecks(client) {
    }
   }
  } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
   await client.cdp('Emulation.clearDeviceMetricsOverride');
   await client.loaded('/runs','#main');await client.evaluate('theme("auto")');
  }

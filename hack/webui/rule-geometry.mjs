@@ -44,5 +44,13 @@ export function ruleGeometry(totalRows) {
  const counts=[...document.querySelectorAll('[aria-label="Run views"] .ltab[aria-current="page"],[aria-label="Repository views"] .ltab[aria-current="page"]')].map(tab=>({
   text:tab.textContent,count:Number(tab.querySelector('b').textContent.replaceAll(',','')),rows:totalRows??document.querySelectorAll('.runs a.row,.repos a.row').length
  }));
- return {rows,regions,words,messages,counts};
+ const exposures=[];
+ const sensitive=/SHA256:|ssh-(?:rsa|ed25519)\s|ecdsa-sha2-|-----BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+[A-Za-z0-9._-]+/;
+ for(const row of document.querySelectorAll('.runs .row,.repos .row')){
+  if(sensitive.test(row.textContent))exposures.push({selector:row.className,attribute:'text'});
+  for(const node of [row,...row.querySelectorAll('[title],[aria-label]')])for(const attribute of ['title','aria-label']){
+   if(sensitive.test(node.getAttribute(attribute)||''))exposures.push({selector:node.className,attribute});
+  }
+ }
+ return {rows,regions,words,messages,counts,exposures};
 }

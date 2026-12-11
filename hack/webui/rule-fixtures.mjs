@@ -15,6 +15,7 @@ export async function ruleFixtures(client) {
   ['G3',`document.querySelector('.state').textContent='invented status'`,`document.querySelector('.state').textContent='passed'`],
   ...['.summary-text','.blocked-reason','.holder-name','#notice'].map(selector=>['G4',`document.querySelector('${selector}').style.cssText='width:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'`,`document.querySelector('${selector}').removeAttribute('style')`]),
   ['G6',`document.querySelector('.ltab b').textContent='2'`,`document.querySelector('.ltab b').textContent='1'`],
+  ...['title','aria-label'].map(attribute=>['G8',`document.querySelector('.runs .row').setAttribute('${attribute}','upstream · SHA256:fixture')`,`document.querySelector('.runs .row').removeAttribute('${attribute}')`]),
   ['G1',`document.querySelector('.row').style.cssText='height:auto;display:block;white-space:normal';document.querySelector('.row span').innerHTML='api<br>extra'`,`document.querySelector('.row').removeAttribute('style');document.querySelector('.row span').textContent='api'`],
   ['G2',`document.querySelector('.runs .row').style.width='600px'`,`document.querySelector('.runs .row').style.width=''`],
   ['G2',`document.querySelector('.jump-list').style.width='2000px'`,`document.querySelector('.jump-list').style.width=''`],

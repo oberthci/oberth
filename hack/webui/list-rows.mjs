@@ -81,7 +81,7 @@ export async function listRows(client) {
     }
     if(path==='/repos'){
      if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<600?2:3)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
-     check(metrics.rows.every(row=>!row.text.includes('SHA256:')&&row.attributes.every(value=>!value.includes('SHA256:'))),'fingerprint still in repository row '+context);
+     check(metrics.rows.every(row=>![row.text,...row.attributes].some(text=>text.includes('SHA256:'))),'fingerprint still in repository row '+context);
      check(['SSH identity refused.','R'.repeat(40)].every(reason=>metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.whole&&fact.title.includes('Ask an administrator to inspect the repository key.')))),'SSH refusal reason hidden '+context);
      check(metrics.rows.filter(row=>['U','R'].includes(row.identity?.text)).every(row=>[row.identity.legend,row.identity.title,row.identity.label].every(value=>value===(row.identity.text==='U'?'upstream':'repository'))),'identity source mark lacks its legend '+context);
     }
