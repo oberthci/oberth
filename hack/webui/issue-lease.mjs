@@ -81,7 +81,7 @@ async function stuckRowsFit(client) {
     for(const palette of ['dark','light','mono','color']) {
      await client.evaluate(`theme(${JSON.stringify(palette)})`);
      const metrics=await client.evaluate(`({page:document.documentElement.scrollWidth<=innerWidth,rows:[...document.querySelectorAll('.issues a.row')].map(row=>{
-      const box=row.getBoundingClientRect(),state=row.querySelector('.state'),quiet=row.querySelector('.quiet-age'),holder=row.querySelector('.holder');
+      const box=row.getBoundingClientRect(),state=row.querySelector('.state'),quiet=row.querySelector('.touched'),holder=row.querySelector('.holder');
       return {id:row.dataset.key,height:box.height,scroll:row.scrollWidth,client:row.clientWidth,
        oneLine:[...row.children].filter(c=>c.checkVisibility()).every(c=>getComputedStyle(c).whiteSpace==='nowrap'&&c.getBoundingClientRect().height<=22),
        holder:holder?.checkVisibility()||false,quiet:quiet?.checkVisibility()||false,
