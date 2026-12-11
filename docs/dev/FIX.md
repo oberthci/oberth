@@ -16,8 +16,8 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
    Observer fixes pin armed live-to-terminal lifecycles and failures before consumer recreation through real store/service tests.
    UI production-shaped fixtures with `hack/ui-check.sh`: edges/interiors, classic gutters, fonts. Pin labels per read, header spare/tracking, overflow (`page-overflow.mjs`), word breaks (`header-labels.mjs`) and same-branch ages (`scoped-run-rows.mjs`).
 7. Changed a message? Find and update tests asserting the old text:
-   `git grep -n 'old text' -- '*_test.go'`. Run those whole packages too.
-   Validate printed recipes with their real parsers, including option dependencies. In docs, show an error code only inside a quoted message.
+   `git grep -n 'old text' -- '*_test.go'`; run whole packages and TestUICopyCatalogue for client copy.
+   Parse printed recipes with real parsers, including option dependencies; docs quote error codes.
 8. Keep skill/docs byte and line budgets and phrases required by tests; run docs tests and budgets.
    AGENTS.md is an index of at most 40 lines; each docs/dev Markdown file is at most 60 lines and
    4500 bytes. Keep all development guidance free of private paths, hosts, accounts and identities.
