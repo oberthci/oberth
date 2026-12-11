@@ -25,9 +25,9 @@ test('working rows use one server selection for arbitrary stale stretches and cu
  const box=await context(),calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[{id:1,stale:false}],total:1,offset:50};};
  for(const choice of [{},{before:10},{after:1}]){calls.length=0;const page=await box.readIssueView(choice,'working');assert.equal(calls.length,1);assert.equal(calls[0].view,'working');assert.equal(calls[0].work_status,null);assert.equal(calls[0].stale,null);assert.equal(page.total,1);assert.equal(page.offset,50);}
 });
-test('repository jump opens runs on every page and search return view follows explicit navigation',async()=>{
+test('repository jump keeps Issues and search return view follows explicit navigation',async()=>{
  const box=await context();box.visibleRepo=()=>true;vm.runInContext('jumpRepos=[{repo:"origin/team/api"}]',box);
- for(const page of ['issues','runs','repos','status']){const result=box.jumpSuggestions('api',{jumpData:{choice:{view:'working'}}},page).find(o=>o.kind==='repo');assert.equal(result.href,'/runs?repo=origin%2Fteam%2Fapi');}
+ for(const page of ['issues','runs','repos','status']){const result=box.jumpSuggestions('api',{jumpData:{choice:{view:'working'}}},page).find(o=>o.kind==='repo');assert.equal(result.href,(page==='issues'?'/issues?':'/runs?')+'repo=origin%2Fteam%2Fapi');}
  let url=new URL(box.issueViewURL({view:'all',query:'test',returnView:'working'},{view:'blocked'}),'http://test');assert.equal(url.searchParams.get('returnView'),'blocked');
  url=new URL(box.issueViewURL({view:'blocked',query:null,returnView:'working'}),'http://test');assert.equal(url.searchParams.has('returnView'),false);
 });

@@ -63,7 +63,7 @@ test('jump milestone resets an active view and keeps filters',()=>{
 test('numeric issue jump offers the same exact destination on every page, including detail pages',()=>{
  for(const query of [' #2232 ',' 2232 '])for(const page of ['issues','runs','repos','status',undefined]) {
   const found=JSON.parse(JSON.stringify(box.jumpSuggestions(query,view,page)));
-  assert.deepEqual(found[0],{label:'#2232 open issue',kind:'issue',href:'/issues/2232'+box.location.search,score:0,order:-1},'numeric issue jump on '+page);
+  assert.deepEqual(found[0],{label:'issue #2232',kind:'issue',href:'/issues/2232'+box.location.search,score:0,order:-1},'numeric issue jump on '+page);
  }
  for(const query of ['#','#abc','#12x','##12'])for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions(query,view,page).some(o=>o.kind==='issue'),false);
 });
@@ -78,4 +78,11 @@ test('nonnumeric branch and run suggestions keep their scope and destinations',(
  }
  assert.equal(box.jumpSuggestions('abcdef123456',runs,'runs')[0].href,'/runs/abcdef123456');
  for(const page of ['issues','repos','status'])assert.equal(box.jumpSuggestions('abcdef123456',runs,page).some(o=>o.kind==='run'||o.kind==='branch'),false);
+});
+
+test('repository jump stays in Issues and opens Runs elsewhere',()=>{
+ for(const page of ['issues','runs','repos','status']) {
+  const found=box.jumpSuggestions('api',view,page).find(o=>o.kind==='repo');
+  assert.equal(found.href,(page==='issues'?'/issues?':'/runs?')+'repo=origin%2Fteam%2Fapi');
+ }
 });
