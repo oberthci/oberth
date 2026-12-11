@@ -24,14 +24,14 @@ func TestSubmittedPatchUsesTrustedSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	handle := submittedTestRoot(t, root)
-	if err := ApplySubmitted(t.Context(), handle, c); err != nil {
+	if _, err := ApplySubmitted(t.Context(), handle, c); err != nil {
 		t.Fatal(err)
 	}
 	if err := CheckSubmitted(t.Context(), handle, c); err != nil {
 		t.Fatal(err)
 	}
 	// An already applied submission is safe to repeat after a lost reply.
-	if err := ApplySubmitted(t.Context(), handle, c); err != nil {
+	if _, err := ApplySubmitted(t.Context(), handle, c); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -71,7 +71,7 @@ func TestSubmittedPatchCannotReadOrWriteLinks(t *testing.T) {
 			}
 			c := Capture{Changes: map[string]Change{p: {Before: before, File: File{Data: []byte("fixed\n")}}}}
 			handle := submittedTestRoot(t, root)
-			err := ApplySubmitted(t.Context(), handle, c)
+			_, err := ApplySubmitted(t.Context(), handle, c)
 			if shape == "hardlink" && err != nil || shape != "hardlink" && err == nil {
 				t.Fatal(shape, err)
 			}
@@ -179,7 +179,7 @@ func TestSubmittedPatchRetainsRootDuringApply(t *testing.T) {
 	if err := os.Symlink(outside, root); err != nil {
 		t.Fatal(err)
 	}
-	err := ApplySubmitted(t.Context(), handle, c)
+	_, err := ApplySubmitted(t.Context(), handle, c)
 	got, readErr := os.ReadFile(filepath.Join(outside, "a"))
 	if readErr != nil || string(got) != "C a\n" {
 		t.Fatal("wrote outside delivered source", string(got), readErr)

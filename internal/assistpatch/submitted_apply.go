@@ -8,36 +8,37 @@ import (
 )
 
 // ApplySubmitted replaces regular source files; it never edits through links.
+// started distinguishes validation refusals from potentially interrupted writes.
 // The caller retains the verified delivered root across validation and writes.
-func ApplySubmitted(ctx context.Context, root *os.Root, c Capture) error {
+func ApplySubmitted(ctx context.Context, root *os.Root, c Capture) (started bool, err error) {
 	if err := validateSubmission(c); err != nil {
-		return err
+		return false, err
 	}
 	if err := checkSubmissionPreimages(ctx, root, c); err != nil {
-		return err
+		return false, err
 	}
 	for _, p := range Paths(c.Changes) {
 		if err := ctx.Err(); err != nil {
-			return err
+			return true, err
 		}
 		if err := submissionParents(root, p); err != nil {
-			return err
+			return true, err
 		}
 		parent := filepath.Dir(p)
 		if err := root.MkdirAll(parent, 0700); err != nil {
-			return Refuse("patch path outside source")
+			return true, Refuse("patch path outside source")
 		}
 		d, err := root.OpenRoot(parent)
 		if err != nil {
-			return Refuse("patch path outside source")
+			return true, Refuse("patch path outside source")
 		}
 		err = replaceSubmitted(d, filepath.Base(p), c.Changes[p].File)
 		_ = d.Close()
 		if err != nil {
-			return err
+			return true, err
 		}
 	}
-	return nil
+	return len(c.Changes) != 0, nil
 }
 
 func replaceSubmitted(root *os.Root, name string, value File) error {

@@ -85,7 +85,7 @@ func patchRPCFailure(f holdFrame, ok bool) error {
 			return assistpatch.CaptureUnavailable()
 		case "hold processes remain", "hold scan unavailable; retry resume":
 			return holdProcessReply(f)
-		case "patch path outside source", "patch write refused", "patch does not match source", "source already captured", "hold has no delivered source", "patch requires a patch-only hold", "invalid source patch", "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved":
+		case "patch apply incomplete", "patch path outside source", "patch write refused", "patch does not match source", "source already captured", "hold has no delivered source", "patch requires a patch-only hold", "invalid source patch", "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved":
 			return assistpatch.Refuse(f.Reason)
 		}
 	}

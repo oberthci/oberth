@@ -30,6 +30,9 @@ func (o *holdOwner) checkRerun(ctx context.Context) *holdFrame {
 		return nil
 	}
 	if o.patchOnly() {
+		if len(o.candidate.Changes) != 0 && !o.submissionComplete {
+			return sourceChangedRefusal(assistpatch.Refuse("patch apply incomplete"))
+		}
 		if err := assistpatch.CheckSubmittedRoot(o.runtime.submittedRoot); err != nil {
 			return sourceChangedRefusal(err)
 		}

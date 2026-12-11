@@ -52,6 +52,8 @@ type holdOwner struct {
 	pausedAt        time.Time
 	deadlineChanged chan struct{}
 	stopped, done   chan struct{}
+
+	submissionComplete bool
 }
 
 type holdCommandResult struct {

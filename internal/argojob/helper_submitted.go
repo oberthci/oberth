@@ -31,16 +31,20 @@ func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture)
 	if err := o.quiesce(ctx); err != nil {
 		return err
 	}
-	o.candidate = *c
-	if err := assistpatch.ApplySubmitted(ctx, o.runtime.submittedRoot, *c); err != nil {
-		return err
+	started, err := assistpatch.ApplySubmitted(ctx, o.runtime.submittedRoot, *c)
+	if started {
+		o.candidate = *c
+		o.submissionComplete = err == nil
 	}
-	return nil
+	return err
 }
 
 func (o *holdOwner) submittedValue(op string) (any, error) {
 	if op == "rehydrate" {
 		return nil, assistpatch.Refuse("patch-only hold: exec disabled")
+	}
+	if len(o.candidate.Changes) != 0 && !o.submissionComplete {
+		return nil, assistpatch.Refuse("patch apply incomplete")
 	}
 	if op == "capture" {
 		o.captured = true

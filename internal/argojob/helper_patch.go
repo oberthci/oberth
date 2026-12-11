@@ -83,6 +83,7 @@ func (o *holdOwner) acceptCapture() {
 		o.delivered[p] = c.File.Stamp()
 	}
 	o.candidate = assistpatch.Capture{}
+	o.submissionComplete = false
 	o.captured = false
 	o.captureReply = nil
 }
