@@ -49,7 +49,7 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 	f.restart(t)
 	pickUpLog(t, f)
 	r, _ := f.store.Run(t.Context(), runID)
-	if r.Assistance.Count != 0 || r.Assistance.Cycles[0].Actor != "" {
+	if r.Assistance.Count != 1 || r.Assistance.Cycles[0].Actor != caller().Identity {
 		t.Fatal("pickup was not durable and idempotent", r.Assistance)
 	}
 	failThenPass(f, &h)
@@ -144,7 +144,11 @@ func checkAssistEnding(t *testing.T, ending string, pickup bool) {
 	}
 	assistState(t, f, want)
 	r, err := f.store.Run(t.Context(), runID)
-	if err != nil || r.Origin.Assisted != pickup || r.Assistance.Count != 0 {
+	wantCount := int64(0)
+	if pickup {
+		wantCount = 1
+	}
+	if err != nil || r.Origin.Assisted != pickup || r.Assistance.Count != wantCount {
 		t.Fatal("untouched ending invented assistance", r, err)
 	}
 }

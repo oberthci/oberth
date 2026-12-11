@@ -18,7 +18,7 @@ func CheckAssistCycleOpen(c model.AssistCycle) error {
 }
 
 // AssistCycleChange is a generation-bound internal write, not a native command.
-// Pickup and reserve open uncounted cycles; exec and resume claim interventions.
+// Pickup, exec and resume attribute cycles; reserve waits for dispatch.
 type AssistCycleChange struct {
 	Operation, NativeUID, Outcome string
 	Generation                    int64
@@ -156,9 +156,9 @@ func (q AssistCycleChange) HoldOutcome() string {
 	return ""
 }
 
-// Operator keeps pickup attribution in audit and claims only the first exec/resume.
+// Operator attributes a cycle to its first pickup, exec or resume.
 func (q AssistCycleChange) Operator(current, actor string) string {
-	if current == "" && (q.Operation == "exec" || q.Operation == "resume") {
+	if current == "" && (q.Operation == "pickup" || q.Operation == "exec" || q.Operation == "resume") {
 		return actor
 	}
 	return current

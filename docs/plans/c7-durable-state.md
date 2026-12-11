@@ -291,9 +291,9 @@ Archive generations, native handoff identities and sticky completion uncertainty
 
 Assistance history returns per-step counts and latest outcomes with its ordered step summary.
 The grouped query computes them over all cycles, independently of cycle paging; these are
-derived metadata, not durable columns. Pickup opens one generation-bound cycle with an empty
-operator; the audit records who picked it up and when. The first exec or resume claims the
-operator. Repeated reads use a plain cycle lookup and preserve audit head and revision.
+derived metadata, not durable columns. Pickup opens one generation-bound cycle attributed to
+the reader; audit records the same actor and time. The first pickup, exec or resume claims the
+operator and counts as assistance. Reservations wait for dispatch. Repeated reads use a plain cycle lookup and preserve audit head and revision.
 Untouched abandon/expiry creates no cycle, count or Assisted flag. A separate hold_excluded
 origin fact preserves the existing evidence exclusion at finish. Schema 10-to-11 permits
 an empty operator and repairs pickup attribution from existing audits without rewriting them.

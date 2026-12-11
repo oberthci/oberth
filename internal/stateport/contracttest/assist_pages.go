@@ -21,13 +21,13 @@ func checkPickupWithoutFix(t *testing.T, f RunFixture) {
 			q = cycleResult(q, ending)
 		}
 		r = writeCycle(t, f, "observer", q)
-		if r.Assistance.Count != 0 || !r.Origin.HasAssistance() || len(r.Assistance.Cycles) != i+1 {
-			t.Fatal("pickup without a fix counted or lost exclusion/history", r.Assistance, r.Origin)
+		if r.Assistance.Count != int64(i+1) || !r.Origin.HasAssistance() || len(r.Assistance.Cycles) != i+1 {
+			t.Fatal("pickup without a fix lost count or exclusion/history", r.Assistance, r.Origin)
 		}
 		for _, after := range []int64{0, int64(i + 1)} {
 			h, err := reader.AssistHistory(t.Context(), r.ID, after, 1)
 			mustRun(t, err)
-			if h.Count != 0 || h.StepCounts["build"] != 0 || h.StepOutcomes["build"] != ending {
+			if h.Count != int64(i+1) || h.StepCounts["build"] != int64(i+1) || h.StepOutcomes["build"] != ending {
 				t.Fatal("pickup-only summary depends on the page", h)
 			}
 		}
@@ -38,7 +38,7 @@ func checkPickupWithoutFix(t *testing.T, f RunFixture) {
 	q.Cycle.Operation, q.Argv, q.TimeoutS = "checkpoint", nil, 0
 	q.Cycle.Cause = "dispatch_unknown"
 	r = writeCycle(t, f, "fixer", q)
-	if r.Assistance.Count != 1 || r.Assistance.StepCounts["build"] != 1 {
+	if r.Assistance.Count != 4 || r.Assistance.StepCounts["build"] != 4 {
 		t.Fatal("unknown dispatch lost its intervention count", r.Assistance)
 	}
 }
@@ -52,7 +52,7 @@ func checkAssistCyclePages(t *testing.T, f RunFixture) {
 		}
 		q := cycleIntent(r, step, int64(i))
 		if i > 200 {
-			q.Cycle.Operation, q.Argv, q.TimeoutS = "pickup", nil, 0
+			q.Cycle.Operation, q.Argv, q.TimeoutS = "reserve", nil, 0
 		}
 		r = writeCycle(t, f, "actor", q)
 	}

@@ -28,23 +28,13 @@ func (s *Service) agentHoldReader(ctx context.Context, a actor.Actor, r statepor
 	return policy.Agent, err
 }
 
-func (s *Service) pickUpHolds(ctx context.Context, a actor.Actor, r stateport.Run, holds []model.LiveHold) error {
-	if len(holds) == 0 {
+func (s *Service) pickUpLogHolds(ctx context.Context, a actor.Actor, r stateport.Run, q logcontract.Selector) error {
+	if q.NodeID == "" && !q.StepSet {
 		return nil
 	}
 	agent, err := s.agentHoldReader(ctx, a, r)
 	if err != nil || !agent {
 		return err
-	}
-	if err := s.recordHoldPickups(ctx, a, r, holds); err != nil {
-		return err
-	}
-	return s.pickupReadHolds(ctx, a, r, holds)
-}
-
-func (s *Service) pickUpLogHolds(ctx context.Context, a actor.Actor, r stateport.Run, q logcontract.Selector) error {
-	if q.NodeID == "" && !q.StepSet || !r.Origin.AssistRequested || terminal(r.Status) {
-		return nil
 	}
 	holds, err := s.liveHolds(ctx, r)
 	if err != nil {
@@ -54,7 +44,10 @@ func (s *Service) pickUpLogHolds(ctx context.Context, a actor.Actor, r stateport
 	if len(selected) == 0 {
 		return nil
 	}
-	return s.pickUpHolds(ctx, a, r, selected)
+	if err := s.recordHoldPickups(ctx, a, r, selected); err != nil {
+		return err
+	}
+	return s.pickupReadHolds(ctx, a, r, selected)
 }
 
 func selectedLogHolds(r stateport.Run, holds []model.LiveHold, q logcontract.Selector) []model.LiveHold {

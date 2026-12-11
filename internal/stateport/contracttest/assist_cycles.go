@@ -284,8 +284,8 @@ func checkPickupActor(t *testing.T, f RunFixture) {
 		q := cycleIntent(r, "build", int64(i+1))
 		q.Cycle.Operation, q.Argv, q.TimeoutS = "pickup", nil, 0
 		r = writeCycle(t, f, "reader", q)
-		if r.Assistance.Count != int64(i) || r.Assistance.Cycles[i].Actor != "" {
-			t.Fatal("pickup counted an intervention or claimed the operator", r.Assistance)
+		if r.Assistance.Count != int64(i+1) || r.Assistance.Cycles[i].Actor != "reader" {
+			t.Fatal("pickup lost count or reader", r.Assistance)
 		}
 		q.Cycle.Operation = op
 		if op == "exec" {
@@ -293,7 +293,7 @@ func checkPickupActor(t *testing.T, f RunFixture) {
 		}
 		r = writeCycle(t, f, "fixer", q)
 		r = writeCycle(t, f, "other", q)
-		if r.Assistance.Count != int64(i+1) || r.Assistance.Cycles[i].Actor != "fixer" {
+		if r.Assistance.Count != int64(i+1) || r.Assistance.Cycles[i].Actor != "reader" {
 			t.Fatal("first operator attribution changed", r.Assistance)
 		}
 		r = writeCycle(t, f, "native", cycleResult(q, "failed"))

@@ -45,7 +45,7 @@ func checkPickupPurge(t *testing.T, f RunFixture) {
 	writeCycle(t, f, "reader", q)
 	q.Cycle.Operation = "abandon"
 	r = writeCycle(t, f, "reader", q)
-	if r.Assistance.Count != 0 || len(r.Assistance.Cycles) != 1 {
+	if r.Assistance.Count != 1 || len(r.Assistance.Cycles) != 1 {
 		t.Fatal("expected pickup-only history", r.Assistance)
 	}
 	a := stateport.Action{Actor: "operator"}

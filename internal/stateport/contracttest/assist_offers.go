@@ -31,7 +31,7 @@ func checkNativeOffers(t *testing.T, f RunFixture) {
 	pickup := cycleIntent(r, "build", 1)
 	pickup.Cycle.Operation, pickup.Argv, pickup.TimeoutS = "pickup", nil, 0
 	r = writeCycle(t, f, "reader", pickup)
-	if len(r.Assistance.Cycles) != 1 || r.Assistance.Count != 0 {
+	if len(r.Assistance.Cycles) != 1 || r.Assistance.Count != 1 {
 		t.Fatal("pickup lost its cycle", r.Assistance)
 	}
 	checkLateOfferAfterCancellation(t, f, r, q)

@@ -18,7 +18,7 @@ func TestAssistPickupDurableAndIdempotent(t *testing.T) {
 	requireOK(t, s.Assist(t.Context(), stateport.Action{Actor: "second-agent"}, q))
 	got, err := s.Run(t.Context(), r.ID)
 	requireOK(t, err)
-	if got.Revision != r.Revision || got.Assistance.Count != 0 || got.Assistance.Cycles[0].Actor != "" || independentHead(t, s.readers) != head {
+	if got.Revision != r.Revision || got.Assistance.Count != 1 || got.Assistance.Cycles[0].Actor != "first-agent" || independentHead(t, s.readers) != head {
 		t.Fatal("repeat read changed pickup", got.Assistance)
 	}
 	if !got.Origin.Assisted {
@@ -85,10 +85,10 @@ func TestAssistPickupKeepsBannerAudit(t *testing.T) {
 	cycleWriteForTest(t, s, "resumer", resume)
 	cycle, banner, err := s.AssistBanner(t.Context(), resume)
 	requireOK(t, err)
-	if cycle.Sequence != 1 || cycle.Actor != "pusher" || cycle.Outcome != "open" {
+	if cycle.Sequence != 1 || cycle.Actor != "log-reader" || cycle.Outcome != "open" {
 		t.Fatal("pickup split the live fix cycle", cycle)
 	}
-	for _, fact := range []string{"assist cycle 1 (operator pusher)", "- failed: exit 7", fmt.Sprintf("audit %d] -> exit 0", assistExecAuditID(t, s, exec)), "operator note: reviewed live fix", "resuming step\n"} {
+	for _, fact := range []string{"assist cycle 1 (operator log-reader)", "- failed: exit 7", fmt.Sprintf("audit %d] -> exit 0", assistExecAuditID(t, s, exec)), "operator note: reviewed live fix", "resuming step\n"} {
 		if !strings.Contains(banner, fact) {
 			t.Fatal("pickup lost audited banner detail", fact, banner)
 		}

@@ -9,7 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func TestRefusedFixAfterPickupDoesNotCount(t *testing.T) {
+func TestRefusedFixAfterPickupKeepsCount(t *testing.T) {
 	f, _ := pickupReadFixture(t)
 	pickUpLog(t, f)
 	refusal := publicerr.New(publicerr.InvalidTransition, "fix refused", "Push for a full run.", nil)
@@ -25,15 +25,15 @@ func TestRefusedFixAfterPickupDoesNotCount(t *testing.T) {
 	f.restart(t)
 	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
 	out, err := execute(t.Context(), get, err)
-	if err != nil || out.AssistCount != 0 || len(out.AssistCycles) != 1 || out.AssistCycles[0].Actor != "" || out.AssistCycles[0].Outcome != "abandoned" {
+	if err != nil || out.AssistCount != 1 || len(out.AssistCycles) != 1 || out.AssistCycles[0].Actor != caller().Identity || out.AssistCycles[0].Outcome != "abandoned" {
 		t.Fatal("refused fix counted or lost pickup history", out, err)
 	}
-	if out.Steps[0].AssistCount != 0 || out.Steps[0].AssistState != "gave-up" || out.AssistanceExclusion.Reason == "" {
-		t.Fatal("zero interventions lost the wrench or evidence exclusion", out)
+	if out.Steps[0].AssistCount != 1 || out.Steps[0].AssistState != "gave-up" || out.AssistanceExclusion.Reason == "" {
+		t.Fatal("pickup lost the wrench or evidence exclusion", out)
 	}
 }
 
-func TestPickupPagesUseSequenceInsteadOfInterventionCount(t *testing.T) {
+func TestPickupPagesUseSequence(t *testing.T) {
 	f, h := pickupReadFixture(t)
 	for generation := int64(1); generation <= 3; generation++ {
 		h.Generation = generation
@@ -47,8 +47,8 @@ func TestPickupPagesUseSequenceInsteadOfInterventionCount(t *testing.T) {
 	for after := int64(0); after < 3; after++ {
 		get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, AssistAfter: after, AssistLimit: 1})
 		out, err := execute(t.Context(), get, err)
-		if err != nil || out.AssistCount != 0 || len(out.AssistCycles) != 1 || out.AssistCycles[0].Sequence != after+1 {
-			t.Fatal("pickup page lost history or invented interventions", out, err)
+		if err != nil || out.AssistCount != 3 || len(out.AssistCycles) != 1 || out.AssistCycles[0].Sequence != after+1 {
+			t.Fatal("pickup page lost history or count", out, err)
 		}
 		if (out.NextAssistAfter != nil) != (after < 2) {
 			t.Fatal("pickup page cursor used the intervention count", out)
