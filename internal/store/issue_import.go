@@ -74,8 +74,24 @@ func (s *Store) insertImportedIssues(ctx context.Context, tx *sql.Tx, q statepor
 		if err := s.saveAuthoredIssue(ctx, tx, &issue, true); err != nil {
 			return stateport.ImportContext(err, q.Line(i), v.ID)
 		}
-		if err := s.closeLinkedReleasedIssue(ctx, tx, &issue, "system"); err != nil {
-			return stateport.ImportContext(err, q.Line(i), v.ID)
+	}
+	if q.DryRun {
+		return nil
+	}
+	seen := map[string]bool{}
+	for i, v := range q.Records {
+		if v.State != model.IssueOpen || v.Repo == "" || v.Branch == "" || seen[v.Repo] {
+			continue
+		}
+		seen[v.Repo] = true
+		var released bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM publications p INDEXED BY released_tag JOIN repositories r ON r.id=p.repo_id WHERE r.canonical=? AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`, v.Repo).Scan(&released); err != nil {
+			return stateport.ImportContext(databaseError(err), q.Line(i), v.ID)
+		}
+		if released {
+			if _, err := s.closeRepoReleasedIssues(ctx, tx, v.Repo, "system"); err != nil {
+				return stateport.ImportContext(err, q.Line(i), v.ID)
+			}
 		}
 	}
 	return nil

@@ -225,17 +225,23 @@ func (m *runMemory) issueHistoryActivity(q stateport.IssueActivityQuery) []model
 
 func (m *runMemory) closeReleasedIssues(repo, actor string) error {
 	for _, v := range m.issues {
-		if v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo != repo || v.Branch == "" {
-			continue
-		}
-		if m.issueDelivery(stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo, Ref: v.Branch}) != "released" {
-			continue
-		}
-		if err := m.closeReleasedIssue(v, actor); err != nil {
-			return err
+		if v.Repo == repo {
+			if err := m.closeLinkedReleasedIssue(v, actor); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
+}
+
+func (m *runMemory) closeLinkedReleasedIssue(v model.Issue, actor string) error {
+	if v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
+		return nil
+	}
+	if m.issueDelivery(stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo, Ref: v.Branch}) != "released" {
+		return nil
+	}
+	return m.closeReleasedIssue(v, actor)
 }
 
 func (m *runMemory) closeReleasedIssue(v model.Issue, actor string) error {

@@ -39,13 +39,11 @@ func (f *Runs) ImportIssues(ctx context.Context, a stateport.Action, q stateport
 			}
 			m.issueID = max(m.issueID, v.ID)
 		}
-		for _, v := range q.Records {
-			if err := m.closeReleasedIssues(v.Repo, a.Actor); err != nil {
-				return err
-			}
-		}
 		if q.DryRun {
 			return noRunChange{}
+		}
+		if err := m.closeImportedReleasedIssues(q); err != nil {
+			return err
 		}
 		details, _ := json.Marshal(struct {
 			SHA256 string `json:"sha256"`
@@ -55,4 +53,18 @@ func (f *Runs) ImportIssues(ctx context.Context, a stateport.Action, q stateport
 		return nil
 	})
 	return r, stateport.ImportContext(err, 1, 0)
+}
+
+func (m *runMemory) closeImportedReleasedIssues(q stateport.IssueImport) error {
+	seen := map[string]bool{}
+	for _, v := range q.Records {
+		if v.State != model.IssueOpen || v.Repo == "" || v.Branch == "" || seen[v.Repo] {
+			continue
+		}
+		seen[v.Repo] = true
+		if err := m.closeReleasedIssues(v.Repo, "system"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
