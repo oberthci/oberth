@@ -49,3 +49,7 @@ test('viewport plan bounds repeated matrices and preserves route and fact covera
  assert.deepEqual(issuePhone.map(c=>[c.palette,c.gutter]).sort(),['auto','dark','light','mono','color'].map(palette=>[palette,17]).sort(),'original #2321 Issues repro stays covered in every theme');
  for(const row of viewportCases)if(!['repos','status'].includes(row.page)&&!(row.page==='issues'&&row.width===320))assert.equal(viewportCases.filter(c=>c.page===row.page&&c.width===row.width).length,1);
 });
+
+test('issue detail checks the narrow panel and its breakpoint in the affected theme',()=>{
+ for(const width of [320,340,360])assert.ok(viewportCases.some(row=>row.page==='issue-detail'&&row.width===width&&row.palette==='light'&&row.gutter===17),String(width));
+});

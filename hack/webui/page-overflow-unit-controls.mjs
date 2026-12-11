@@ -1,0 +1,20 @@
+import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import assert from 'node:assert/strict';
+
+const source=new URL('./page-overflow.mjs',import.meta.url),original=await readFile(source,'utf8');
+const from="||['auto','scroll'].includes(document.defaultView.getComputedStyle(node).overflowX)";
+assert.equal(original.split(from).length,2,'scroller detection target');
+const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','page-overflow-unit-control');
+await mkdir(root,{recursive:true});
+await copyFile(new URL('./page-overflow-unit.mjs',import.meta.url),resolve(root,'page-overflow-unit.mjs'));
+await writeFile(resolve(root,'page-overflow.mjs'),original.replace(from,''));
+const name='page overflow catches arbitrary visible scrollers inside main';
+const result=spawnSync(process.execPath,['--test','--test-name-pattern='+name,resolve(root,'page-overflow-unit.mjs')],{encoding:'utf8'});
+await writeFile(resolve(root,'check.log'),result.stdout+result.stderr);
+assert.equal(result.status,1,'removing generic detection must fail');
+assert.ok(result.stdout.split('\n').some(line=>line.startsWith('not ok')&&line.includes(name)),'deciding assertion');
+assert.equal(await readFile(source,'utf8'),original,'source unchanged');
+await writeFile(resolve(root,'results.json'),JSON.stringify({name:'generic-scrollers',exit:result.status,assertion:name,sourceUnchanged:true},null,2)+'\n');
+console.log('Removal control passed: generic-scrollers');

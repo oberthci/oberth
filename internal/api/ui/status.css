@@ -139,3 +139,7 @@
  .workspace.filter-body { grid-template-columns: minmax(0, 1fr); }
  .filter-body .page-side { border-right: 0; border-bottom: 1px solid var(--line); }
 }
+
+@media (max-width: 359px) {
+ .issue-detail-workspace .activity-title { white-space: normal; }
+}

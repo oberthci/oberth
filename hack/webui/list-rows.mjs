@@ -1,4 +1,5 @@
 import {writeFile} from 'node:fs/promises';
+import {scopedRunRows} from './scoped-run-rows.mjs';
 import {check} from './cdp.mjs';
 import {widerDraw} from './layout-checks.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
@@ -7,6 +8,7 @@ import {noRowScrollbars,tallerDraw} from './one-line-rows.mjs';
 // Exercise the real screens and served styles with names beyond their columns.
 // This also catches nested secondary lines: nowrap on the outer row is insufficient.
 export async function listRows(client) {
+ const scoped=await scopedRunRows(client);
  await client.loaded('/runs','#main');
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const listFetch=fetch, longRepo='upstream-'.repeat(5)+'/team/'+'r'.repeat(60), longRef='refs/heads/'+'branch-'.repeat(16);
@@ -31,7 +33,7 @@ export async function listRows(client) {
    if(route==='/api/status'&&page.settings?.length)page.settings[0].value='long-value-'.repeat(16);
    return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
   };`});
- const results=[];
+ const results=[...scoped];
  try {
   for(const width of [1280,1440,1920,1279,1024,900,899,760,600,400,399,360,320])for(const theme of ['light','dark','mono','color']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});

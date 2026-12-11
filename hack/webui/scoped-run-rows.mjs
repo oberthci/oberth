@@ -1,0 +1,35 @@
+import {check} from './cdp.mjs';
+import {classicScrollbar} from './narrow-viewport.mjs';
+
+export async function scopedRunRows(client) {
+ await client.loaded('/runs?view=all','.runs a.row');await client.evaluate('screen.reading');
+ const repos=await client.evaluate(`[...new Set(screen.jumpData.runs.map(run=>run.repo))]`);
+ check(repos.length>=2,'scoped row fixture needs two repositories');
+ const results=[];
+ for(const width of [320,399,400,1280])for(const palette of ['light','mono']) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  let allColumns;
+  for(const [scope,query] of [['all',''],['single','&repo='+encodeURIComponent(repos[0])],['multiple','&repos='+encodeURIComponent(repos.slice(0,2).join(','))]]) {
+   const path='/runs?view=all'+query;
+   await client.loaded(path,'.runs a.row');await client.evaluate('screen.reading');await classicScrollbar(client,17);await client.evaluate(`theme(${JSON.stringify(palette)})`);
+   const metrics=await client.evaluate(`(()=>{
+    const list=document.querySelector('.runs'),root=document.documentElement;
+    return {client:root.clientWidth,scroll:root.scrollWidth,listClient:list.clientWidth,listScroll:list.scrollWidth,chips:document.querySelectorAll('.run-scope .repo-chip').length,rows:[...list.querySelectorAll('a.row')].map(row=>({
+     height:row.getBoundingClientRect().height,href:row.getAttribute('href'),aria:row.getAttribute('aria-label'),columns:[...row.children].filter(n=>n.checkVisibility()).map(n=>n.classList[0]),
+     name:[...row.querySelectorAll('.repo,.ref')].filter(n=>n.checkVisibility()).map(n=>({text:n.textContent,title:n.title,cut:n.scrollWidth>n.clientWidth,overflow:getComputedStyle(n).textOverflow,space:getComputedStyle(n).whiteSpace}))
+    }))};
+   })()`);
+   const context=JSON.stringify({scope,width,palette,metrics});
+   check(metrics.scroll<=metrics.client&&metrics.listScroll<=metrics.listClient,'list must not scroll horizontally '+context);
+   check(metrics.rows.length&&metrics.rows.every(row=>row.height===37&&row.href.startsWith('/runs/')&&row.aria&&row.name.every(n=>n.title&&n.space==='nowrap'&&(!n.cut||n.overflow==='ellipsis'))),'scoped run rows must retain one-line names and links '+context);
+   if(scope==='all')allColumns=metrics.rows[0].columns;
+   if(width<400) {
+    const expected=['state',scope==='single'?'ref':'repo'];
+    check(metrics.rows.every(row=>JSON.stringify(row.columns)===JSON.stringify(expected)),'repo-scoped phone rows must show their ref '+context);
+    check(metrics.chips===(scope==='all'?0:scope==='single'?1:2),'scope chips must identify selected repositories '+context);
+   } else check(metrics.rows.every(row=>JSON.stringify(row.columns)===JSON.stringify(allColumns)),'wider scoped rows must retain the unscoped columns '+context);
+   results.push({scope,width,palette,path,...metrics});
+  }
+ }
+ return results;
+}

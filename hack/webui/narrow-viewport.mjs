@@ -17,8 +17,9 @@ const add=(page,width,variants)=>{const [,path,selector]=pages.find(([name])=>na
 for(const [index,width] of narrowWidths.entries())add('repos',width,fullWidths.has(width)?matrix:[{palette:width===1000?'auto':palettes[index%palettes.length],gutter:17}]);
 for(const width of [320,359,360,399,400,599,600,768,999,1440])add('status',width,palettes.map(palette=>({palette,gutter:17})));
 for(const width of [320,600])add('status',width,[{palette:'auto',gutter:15}]);
-for(const [index,[page]] of pages.entries())if(page!=='repos')for(const width of [320,999,1220,1440])add(page,width,[{palette:width===1220?'auto':palettes[index%palettes.length],gutter:17}]);
+for(const [index,[page]] of pages.entries())if(page!=='repos')for(const width of [320,999,1220,1440])add(page,width,[{palette:width===1220?'auto':page==='issue-detail'&&width===320?'light':palettes[index%palettes.length],gutter:17}]);
 add('issues',320,palettes.map(palette=>({palette,gutter:17})));
+for(const width of [340,360])add('issue-detail',width,[{palette:'light',gutter:17}]);
 export const viewportCases=[...new Map(cases.map(item=>[[item.page,item.width,item.gutter,item.palette].join('/'),item])).values()];
 const groups=new Map();
 for(const {palette,...item} of viewportCases){const key=[item.page,item.width,item.gutter].join('/');if(!groups.has(key))groups.set(key,{...item,palettes:[]});groups.get(key).palettes.push(palette);}
@@ -51,10 +52,10 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      const headerLabels=innerWidth<1000?[...h.querySelectorAll('nav a,button,.brand')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth)):[];
      const headerTextWhole=headerLabels.every(label=>label.whole&&!label.breaks.length);
      const whole=n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=root.clientWidth+.5;};
-     return {phoneOverflow:innerWidth===320?(${pageOverflow.toString()})(document):[],headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
+     return {phoneOverflow:innerWidth<=360?(${pageOverflow.toString()})(document):[],headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
     })()`);
     if(!baseline){
-     if(width===320)check(!geometry.phoneOverflow.length,'every page must fit at 320px without horizontal list or tab scrolling '+JSON.stringify({page,width,gutter,palette,overflow:geometry.phoneOverflow}));
+     if(width<=360)check(!geometry.phoneOverflow.length,'every page must fit at phone widths without horizontal scrolling outside log terminals '+JSON.stringify({page,width,gutter,palette,overflow:geometry.phoneOverflow}));
      check(geometry.version==='v0.30.100-rc.12','viewport check must use the release label');
      check(geometry.viewport-geometry.client===gutter,'classic scrollbar must reserve the requested gutter '+JSON.stringify({page,width,gutter,palette,geometry}));
      if(width>=1000&&width<1220)check(geometry.headerGap==='8px'&&geometry.headerPadding==='12px','compact desktop header spacing must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
