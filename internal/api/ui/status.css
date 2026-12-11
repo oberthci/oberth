@@ -12,8 +12,6 @@
 .page-side .fact-value { text-align: right; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
 .page-side .fact-value > a { display: block; overflow: hidden; text-overflow: ellipsis; }
 .section-heading { display: flex; align-items: center; margin: 0; padding: 0 12px; block-size: var(--bar); border-bottom: 1px solid var(--line); background: var(--panel2); font-size: 12px; }
-.server-facts .page-fact { grid-template-columns: max-content minmax(0, 1fr); font-size: 12px; }
-.server-facts .fact-value { min-width: 0; height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-workspace .list-panel > details { padding: 8px 12px; font-size: 12px; }
 .server-workspace .list-panel > details > pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .page-side .has-remedy { border-bottom-color: transparent; }
@@ -95,11 +93,10 @@
  .repository-workspace .repos .row > :nth-child(5) { display: none; }
 }
 .server-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
-.server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; block-size: auto; min-block-size: var(--row); white-space: normal; padding-block: 7px; }
-.server-facts .fact-value { height: auto; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; block-size: var(--row); white-space: nowrap; font-size: 12px; }
+.server-facts .fact-value { min-width: 0; height: 22px; overflow: visible; text-overflow: clip; white-space: nowrap; }
 @media (max-width: 599px) {
- .server-facts { grid-template-columns: minmax(0, 1fr); }
- .server-facts .page-fact { gap: 0; padding-block: 6px; }
+ .server-facts .page-fact { column-gap: 8px; padding-inline: 8px; }
 }
 
 .issue-history { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); }
