@@ -40,6 +40,7 @@
 .repository-workspace .repos > .empty { grid-column: 1 / -1; }
 .repository-workspace .repos a.row > .branch { contain: inline-size; }
 .repository-workspace .repos .recent { overflow: hidden; }
+.repository-workspace .repos .row.head > :nth-child(3) { contain: inline-size; }
 .repository-workspace .repos .row.head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .repository-workspace .repos .head { border-radius: 0; }
 .archive-choice { display: flex; flex: none; align-items: center; gap: 6px; margin: 0 10px 0 auto; font-size: 11px; color: var(--muted); }

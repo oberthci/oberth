@@ -316,7 +316,25 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 	if len(repos) == 0 {
 		return []apicontract.Repository{}, nil
 	}
-	out, err := s.runFacts(ctx, a, repos, options.RecentRuns)
+	out := make([]apicontract.Repository, len(repos))
+	for i, r := range repos {
+		out[i] = apicontract.Repository{Repo: r.Canonical, Archived: r.Archived}
+	}
+
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, 8)
+	for i := range out {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+			wg.Wait()
+			return nil, ctx.Err()
+		}
+		wg.Add(1)
+		go func() { defer wg.Done(); defer func() { <-slots }(); s.branchCount(ctx, &out[i]) }()
+	}
+	wg.Wait()
+	out, err := s.runFacts(ctx, a, out, options.RecentRuns)
 	if err != nil {
 		return nil, err
 	}
@@ -335,32 +353,22 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 			out[i].SSHIdentity = &apicontract.RepositoryIdentity{Source: identity.Source, Fingerprint: identity.Fingerprint}
 		}
 	}
-	var wg sync.WaitGroup
-	slots := make(chan struct{}, 8)
-	for i := range out {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-			wg.Wait()
-			return nil, ctx.Err()
-		}
-		wg.Add(1)
-		go func() { defer wg.Done(); defer func() { <-slots }(); s.branchCount(ctx, &out[i]) }()
-	}
-	wg.Wait()
+
 	return out, nil
 }
 
-// runFacts gives each repository its latest current run and, when asked,
-// its recent runs: one store read for the whole page, under the names already
+// runFacts gives each repository its latest default-branch run and, when asked,
+// its recent runs: one strip read for the whole page, under the names already
 // narrowed to the caller's scope, as for the run list. Asked for, a repository
 // without runs carries an empty list, so every reader can say "no runs".
-func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []stateport.Repository, wanted bool) ([]apicontract.Repository, error) {
+func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []apicontract.Repository, wanted bool) ([]apicontract.Repository, error) {
 	scope := make([]string, len(repos))
 	for i, r := range repos {
-		scope[i] = r.Canonical
+		scope[i] = r.Repo
 	}
-	latest, err := s.c.Runs.Runs(ctx, stateport.RunFilter{Repositories: scope, CurrentRefs: true, LatestRepository: true, Limit: stateport.RunPageLimit})
+	out := repos
+
+	latest, err := s.defaultRuns(ctx, repos)
 	if err != nil {
 		return nil, err
 	}
@@ -370,14 +378,14 @@ func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []stateport
 			return nil, err
 		}
 	}
-	out := []apicontract.Repository{}
-	for _, r := range repos {
-		v := apicontract.Repository{Repo: r.Canonical, Archived: r.Archived, RecentRuns: markReasons(recent[r.Canonical])}
+	for i, r := range repos {
+		v := &out[i]
+		v.RecentRuns = markReasons(recent[r.Repo])
 		if wanted && v.RecentRuns == nil {
 			v.RecentRuns = []stateport.RunMark{}
 		}
 		for _, run := range latest {
-			if run.Repo == r.Canonical {
+			if run.Repo == r.Repo {
 				latest, err := s.view(ctx, a, run)
 				if err != nil {
 					return nil, err
@@ -386,9 +394,27 @@ func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []stateport
 				break
 			}
 		}
-		out = append(out, v)
 	}
 	return out, nil
+}
+
+// defaultRuns groups equal default refs into bounded store reads.
+func (s *Service) defaultRuns(ctx context.Context, repos []apicontract.Repository) ([]stateport.Run, error) {
+	defaults := map[string][]string{}
+	for _, r := range repos {
+		if r.DefaultBranch != "" {
+			defaults[r.DefaultBranch] = append(defaults[r.DefaultBranch], r.Repo)
+		}
+	}
+	var latest []stateport.Run
+	for ref, names := range defaults {
+		rows, err := s.c.Runs.Runs(ctx, stateport.RunFilter{Repositories: names, Ref: ref, CurrentRefs: true, LatestRepository: true, Limit: stateport.RunPageLimit})
+		if err != nil {
+			return nil, err
+		}
+		latest = append(latest, rows...)
+	}
+	return latest, nil
 }
 
 // markReasons keeps the qualifications that distinguish a pass in a strip.

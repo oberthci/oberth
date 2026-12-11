@@ -46,8 +46,8 @@ export async function pagesDesign(client) {
   if(view.startsWith('repos')) {
    check(!metrics.headings.length&&metrics.tabs.length===3&&metrics.side.length===0,'repository panels missing');
    if(view==='repos-default')check(metrics.tabs[0].text.startsWith('All')&&metrics.tabs[0].current==='page'&&metrics.repoKeys.includes('origin/team/web')&&metrics.repoKeys.includes('origin/team/api'),'All must be first and default '+JSON.stringify(metrics.tabs));
-   if(view==='repos-attention')check(metrics.text.includes('Why')&&metrics.text.includes('last run failed')&&!metrics.repoKeys.includes('origin/team/web'),'attention default or reason wrong');
-   if(view==='repos-healthy')check(metrics.repoKeys.includes('origin/team/web')&&!metrics.repoKeys.includes('origin/team/api'),'healthy split wrong');
+   if(view==='repos-attention')check(metrics.text.includes('Why')&&metrics.text.includes('no branches synced')&&!metrics.repoKeys.includes('origin/team/web'),'attention default or reason wrong');
+   if(view==='repos-healthy')check(metrics.repoKeys.includes('origin/team/web')&&metrics.repoKeys.includes('origin/team/api'),'healthy split wrong');
    if(view==='repos-all')check(metrics.repoKeys.includes('origin/team/api')&&metrics.repoKeys.includes('origin/team/web')&&metrics.repoKeys.includes('mirror/tools/cli'),'All omits repositories');
   } else if(view==='status') {
    await widerDraw(client,{view,width,theme},'.server-facts');

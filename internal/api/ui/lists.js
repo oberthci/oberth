@@ -23,7 +23,7 @@ function repoMissingRun(repo) { return repo.recent_runs?.length ? "no current ru
 function repoAttention(repo, now) {
  if (repo.ssh_identity?.display_reason) return repo.ssh_identity.display_reason;
  if (repo.branch_count === 0) return "no branches synced";
- if (repo.latest_run?.status === "failed") return "last run failed";
+ if (repo.latest_run?.status === "failed") return "default branch failed";
  if (!repo.latest_run) return repoMissingRun(repo);
  if (now - Date.parse(repo.latest_run.created_at) >= 7 * 86400000) return "no runs 7d";
  return "";
@@ -45,8 +45,10 @@ function reposScreen(view) {
   const labels = shortNames(repos.map(repo => repo.repo));
   const rows = selected.map(repo => repoRow(repo, reasons.get(repo.repo), labels.get(repo.repo)));
   tabs.replaceChildren(strip);
+  const branches = [...new Set(selected.map(repo => refName(repo.default_branch || "")))].filter(Boolean);
+  const latestTitle = "Latest on " + (branches.length === 1 ? branches[0] : "default branch");
   panel.replaceChildren(h("div", {class: "repos needs-attention"},
-   h("div", {class: "row head"}, ["Repository", "Default branch", "Latest run", "When", "Last 20", "Why"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
+   h("div", {class: "row head"}, ["Repository", "Default branch", latestTitle, "When", "Last 20", "Why"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
    rows.length ? rows : empty(copy.emptyRepos)));
 
  };

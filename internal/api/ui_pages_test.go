@@ -20,7 +20,7 @@ func TestPagesDesignDataAndTabs(t *testing.T) {
  const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null),get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ')}});
  const box={h,tabGlossary:()=>null,window:{},number:String,Date,URLSearchParams,params:()=>'',console};vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
  const now=Date.parse('2026-12-09T12:00:00Z'),run=(status,age=0)=>({status,created_at:new Date(now-age).toISOString()});
- assert.equal(box.repoAttention({latest_run:run('failed')},now),'last run failed');
+ assert.equal(box.repoAttention({latest_run:run('failed')},now),'default branch failed');
  assert.equal(box.repoAttention({branch_count:0,latest_run:run('passed')},now),'no branches synced');
  assert.equal(box.repoAttention({latest_run:run('passed',8*86400000)},now),'no runs 7d');
  assert.equal(box.repoAttention({latest_run:run('running')},now),'');

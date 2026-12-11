@@ -51,6 +51,7 @@ func checkWithheldRunViews(t *testing.T, f *fixture, reason string) {
 	if got := waitRun(t, f, apicontract.WaitArgs{ID: runID}); got.Status != stepmodel.RunPassed || got.DisplayReason != reason {
 		t.Fatal("wait lost withheld pass qualification", got)
 	}
+	repoDefaultTopic(f)
 	page := listRepos(t, f, workerCaller(), true)
 	if len(page.Repositories) != 1 || page.Repositories[0].LatestRun.DisplayReason != reason || len(page.Repositories[0].RecentRuns) != 1 || page.Repositories[0].RecentRuns[0].DisplayReason != reason {
 		t.Fatal("repository summary or strip lost withheld pass qualification", page)

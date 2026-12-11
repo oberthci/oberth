@@ -205,6 +205,7 @@ func TestLegacyAssistedPassShowsReason(t *testing.T) {
 // checkRepositoryReason: repo_list's latest run and recent-run mark both say why.
 func checkRepositoryReason(t *testing.T, f *fixture, want string) {
 	t.Helper()
+	repoDefaultTopic(f)
 	call, err := f.s.PrepareRepoList(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RepoListArgs{RecentRuns: true})
 	out, err := execute(t.Context(), call, err)
 	if err != nil || len(out.Repositories) != 1 {

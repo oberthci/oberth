@@ -140,8 +140,8 @@ func uiExample(t *testing.T) *fixture {
 // an empty mirror without runs.
 func exampleRepositories(runs []apicontract.RunRecord, at time.Time) []apicontract.Repository {
 	api, web := runs[1].RunSummary, runs[2].RunSummary
-	api.Ref, api.CreatedAt = "refs/heads/w5/own-m3", at.Add(-24*time.Hour)
-	web.Ref, web.Status, web.DisplayReason = "refs/heads/feature/search", stepmodel.RunPassed, "assisted; not evidence"
+	api.Ref, api.Status, api.CreatedAt = "refs/heads/main", stepmodel.RunPassed, at.Add(-24*time.Hour)
+	web.Ref, web.Status, web.DisplayReason = "refs/heads/main", stepmodel.RunPassed, "assisted; not evidence"
 	return []apicontract.Repository{
 		{Repo: runs[0].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(3), LatestRun: &api, RecentRuns: exampleMarks(at, "pfpppcfppppfrppppqfp")},
 		{Repo: runs[2].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(1), LatestRun: &web, RecentRuns: exampleMarks(at, "ppapr")},

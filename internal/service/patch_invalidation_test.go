@@ -82,6 +82,7 @@ func TestPatchHistorySummaryCallers(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertPatchPrediction(t, summary)
+	repoDefaultTopic(f)
 	list, err := f.s.PrepareRepoList(t.Context(), workerCaller(), apicontract.RepoListArgs{Repo: repository, RecentRuns: true})
 	page, err := execute(t.Context(), list, err)
 	if err != nil || len(page.Repositories) != 1 || page.Repositories[0].LatestRun == nil {

@@ -93,7 +93,7 @@ func checkCurrentFailureCounts(t *testing.T, f *fixture, since string) {
 
 func checkCurrentFailureRepository(t *testing.T, f *fixture) {
 	page := listRepos(t, f, workerCaller(), true)
-	if len(page.Repositories) != 1 || page.Repositories[0].LatestRun == nil || page.Repositories[0].LatestRun.ID != fmt.Sprintf("%032x", 4) || len(page.Repositories[0].RecentRuns) != 5 {
+	if len(page.Repositories) != 1 || page.Repositories[0].LatestRun != nil || len(page.Repositories[0].RecentRuns) != 5 {
 		t.Fatal(page)
 	}
 }

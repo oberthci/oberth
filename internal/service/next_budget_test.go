@@ -31,6 +31,9 @@ func TestNextForgeBudgetAcrossReads(t *testing.T) {
 func checkNextForgeRead(t *testing.T, lookup, mode, reader string) {
 	t.Helper()
 	f := nextForgeFixture(t, lookup)
+	if reader == "repo_list" {
+		repoDefaultTopic(f)
+	}
 	reads := installNextForge(f, lookup, mode)
 	// A stalled forge outlives the advice budget, but must not consume this request.
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)

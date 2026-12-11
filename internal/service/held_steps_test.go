@@ -72,6 +72,7 @@ func TestHoldSummaryOnlyReadsKeepLiveObservation(t *testing.T) {
 	if err != nil || len(page.Runs) != 1 || page.Runs[0].DisplayReason != "held for debugging" {
 		t.Fatal("held list lost its live hold", page, err)
 	}
+	repoDefaultTopic(f)
 	call, err := f.s.PrepareRepoList(t.Context(), workerCaller(), apicontract.RepoListArgs{})
 	repos, err := execute(t.Context(), call, err)
 	if err != nil || len(repos.Repositories) != 1 || repos.Repositories[0].LatestRun == nil || repos.Repositories[0].LatestRun.DisplayReason != "held for debugging" {

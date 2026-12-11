@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -119,4 +121,32 @@ func checkStrip(t *testing.T, got, want []stateport.RunMark) {
 			t.Fatal("strip not oldest first or changed", i, got[i], want[i])
 		}
 	}
+}
+
+func TestRepoLatestRunUsesDefaultBranchAndKeepsAllRefBars(t *testing.T) {
+	f := setup(t)
+	f.git.Refs = []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/heads/feature"}}
+	for i, status := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed} {
+		ref := "refs/heads/main"
+		if i == 1 {
+			ref = "refs/heads/feature"
+		}
+		f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: fmt.Sprintf("%032x", i+1), Repo: repository, Ref: ref, Status: status, CreatedAt: at().Add(time.Duration(i) * time.Minute)}})
+	}
+	page := listRepos(t, f, workerCaller(), true)
+	repo := page.Repositories[0]
+	if repo.BranchCount == nil || *repo.BranchCount != 2 {
+		t.Fatal("healthy fixture lost its synced branches", repo.BranchCount)
+	}
+	if repo.LatestRun == nil || repo.LatestRun.Ref != repo.DefaultBranch || repo.LatestRun.Status != stepmodel.RunPassed {
+		t.Fatalf("feature failure changed default-branch health: %+v", repo.LatestRun)
+	}
+	if len(repo.RecentRuns) != 2 || repo.RecentRuns[1].Status != stepmodel.RunFailed {
+		t.Fatal("all-ref bars lost", repo.RecentRuns)
+	}
+}
+
+// Summary qualification fixtures use topic as their repository's default.
+func repoDefaultTopic(f *fixture) {
+	f.source.Default = func(context.Context, string) (string, error) { return "refs/heads/topic", nil }
 }

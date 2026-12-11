@@ -178,6 +178,7 @@ func TestRunNextBoundsNativeChildAndLongHexIDs(t *testing.T) {
 
 func TestRunNextRepositorySummary(t *testing.T) {
 	f := heldFixture(t)
+	repoDefaultTopic(f)
 	call, err := f.s.PrepareRepoList(t.Context(), workerCaller(), apicontract.RepoListArgs{})
 	out, err := execute(t.Context(), call, err)
 	if err != nil || len(out.Repositories) != 1 || out.Repositories[0].LatestRun == nil {

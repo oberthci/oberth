@@ -120,6 +120,7 @@ func failureReadViews(t *testing.T, f *fixture, reader actor.Actor) []stepmodel.
 	if err != nil {
 		t.Fatal(err)
 	}
+	repoDefaultTopic(f)
 	repos := listRepos(t, f, apicontract.Caller{Actor: reader}, true)
 	return []stepmodel.RunSummary{get.RunSummary, list.Runs[0].RunSummary, status, *wait.Run, *repos.Repositories[0].LatestRun}
 }
