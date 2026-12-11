@@ -57,8 +57,9 @@ func checkPublicFrozenExclusion(t *testing.T, phase stepmodel.RunStatus) {
 	t.Run("CLI JSON", func(t *testing.T) { checkFrozenPublicRun(t, []byte(out)) })
 	out, diagnostic, code = runAgreementCLI(t, f, []string{"run", "get", r.ID})
 	t.Run("CLI text", func(t *testing.T) {
-		if code != 0 || !strings.Contains(out, "held · root") {
-			t.Fatal("CLI lost frozen cause", code, out, diagnostic)
+		wantHeader := phase == stepmodel.RunRunning
+		if code != 0 || strings.Contains(out, "held · root") != wantHeader {
+			t.Fatal("CLI held header disagrees with run status", code, out, diagnostic)
 		}
 	})
 }
@@ -68,6 +69,13 @@ func checkFrozenPublicRun(t *testing.T, raw []byte) {
 	var r apicontract.RunRecord
 	if err := json.Unmarshal(raw, &r); err != nil || r.AssistanceExclusion != (model.AssistanceExclusion{Reason: "held", Step: ""}) {
 		t.Fatal("wire changed frozen exclusion", string(raw), err)
+	}
+	wantHeader := model.AssistanceExclusion{}
+	if r.Status == stepmodel.RunRunning {
+		wantHeader = r.AssistanceExclusion
+	}
+	if r.AssistanceHeader != wantHeader {
+		t.Fatal("display header changed frozen evidence or retained terminal hold", string(raw))
 	}
 	if r.Status == stepmodel.RunRunning && (r.DisplayReason != model.HoldClosedReason || r.Steps[0].DisplayReason != model.HoldClosedReason) {
 		t.Fatal("current hold state missing from display reasons", string(raw))

@@ -345,12 +345,12 @@ func checkPublicTerminalHoldView(t *testing.T, f *heldStatusFixture) {
 	}
 	raw := heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: r.ID})
 	var shown apicontract.RunRecord
-	if err := json.Unmarshal(raw, &shown); err != nil || shown.AssistanceExclusion.Reason != model.AssistanceHeld {
-		t.Fatal("terminal header lost frozen cause", string(raw), err)
+	if err := json.Unmarshal(raw, &shown); err != nil || shown.AssistanceExclusion.Reason != model.AssistanceHeld || shown.AssistanceHeader.Reason != "" {
+		t.Fatal("terminal view lost frozen evidence or retained held header", string(raw), err)
 	}
 	out, diagnostic, code := runAgreementCLI(t, f, []string{"run", "get", r.ID})
-	if code != 0 || !strings.Contains(out, "held · root") {
-		t.Fatal("CLI terminal header lost frozen cause", code, out, diagnostic)
+	if code != 0 || strings.Contains(out, "held · root") {
+		t.Fatal("CLI terminal view retained held header", code, out, diagnostic)
 	}
 
 }
