@@ -34,7 +34,50 @@ func (s *Store) LoadIssueSessions(ctx context.Context) (map[string]stateport.Iss
 	if len(out) > stateport.IssueSessionLimit {
 		return nil, refuse(invalid, nil)
 	}
+	if err := rows.Close(); err != nil {
+		return nil, databaseError(err)
+	}
+	if err := s.recoverIssueSessionActivity(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// Boundary-only persistence loses read-only traffic at a crash. Recover only
+// durable renewal evidence, never a startup grace period or live-run heartbeat.
+// After recovery, the idle bound is max(saved Last, latest renewal) + one hour;
+// unknown later reads cannot keep a run-backed claim alive beyond that bound.
+func (s *Store) recoverIssueSessionActivity(ctx context.Context, sessions map[string]stateport.IssueSessionRecord) error {
+	if len(sessions) == 0 {
+		return nil
+	}
+	// The bounded session map supplies the indexed label lookups. Stream matching
+	// lease timestamps so recovery memory stays bounded even for large claim sets.
+	rows, err := s.readers.QueryContext(ctx, `SELECT k.key,json_extract(l.value,'$.expires_at')
+ FROM json_each(?) k CROSS JOIN issue_leases l INDEXED BY issue_lease_session
+ ON l.agent=json_extract(k.value,'$.Label.Agent') AND l.host=json_extract(k.value,'$.Label.Host') AND l.released=0 AND l.observed=1
+ WHERE json_extract(k.value,'$.Ended') IS NULL AND json_extract(l.value,'$.ended_at') IS NULL
+ AND json_extract(l.value,'$.owner')=json_extract(k.value,'$.Label.Owner')
+ AND json_extract(l.value,'$.lease_session')=json_extract(k.value,'$.Ref')`, encode(sessions))
+	if err != nil {
+		return databaseError(err)
+	}
+	return deliveryRows(rows, nil, func(rows *sql.Rows) error {
+		var key, raw string
+		if err := rows.Scan(&key, &raw); err != nil {
+			return databaseError(err)
+		}
+		expires, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			return databaseError(err)
+		}
+		v := sessions[key]
+		if renewed := expires.Add(-model.IssueLeaseDuration); renewed.After(v.Last) {
+			v.Last = renewed
+			sessions[key] = v
+		}
+		return nil
+	})
 }
 
 func (s *Store) SaveIssueSession(ctx context.Context, key string, v stateport.IssueSessionRecord, forgotten []string) error {
