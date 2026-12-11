@@ -9,8 +9,8 @@ export function headerLabel(node,header,clientWidth) {
   const text=placeholder.textTransform==='uppercase'?node.placeholder.toUpperCase():placeholder.textTransform==='lowercase'?node.placeholder.toLowerCase():node.placeholder;
   const width=context.measureText(text).width+text.length*(parseFloat(placeholder.letterSpacing)||0);
   const available=node.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
-  const clipped=width>available+.5;
-  return {text,placeholder:true,width,available,clipped,breaks:[],whole:!clipped&&box.left>=0&&box.right<=clientWidth+.5&&box.top>=edge.top-.5&&box.bottom<=edge.bottom+.5};
+  const clipped=!!text&&width>available+.5;
+  return {text,placeholder:true,textWidth:width,available,clipped,breaks:[],whole:!clipped&&box.left>=0&&box.right<=clientWidth+.5&&box.top>=edge.top-.5&&box.bottom<=edge.bottom+.5};
  }
  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
  let text;

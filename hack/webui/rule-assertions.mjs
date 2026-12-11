@@ -4,11 +4,11 @@ export const stepWords=['pending','queued','running','held','passed','failed','s
 // Each rule consumes the same geometry; no rule gets its own page reload.
 export function ruleFailures(facts) {
  const failures=[];
- for(const row of facts.rows)if(!row.oneLine||!row.beside)failures.push({rule:'G1',...row});
+ for(const row of facts.rows)if(!row.oneLine||!row.beside||row.sideways)failures.push({rule:'G1',...row});
  for(const region of facts.regions)if(region.scroll>region.client+1||region.left<-.5||region.right>facts.regions[0].client+.5)failures.push({rule:'G2',...region});
  for(const word of facts.words)if(!(word.step?stepWords:runWords).includes(word.text))failures.push({rule:'G3',...word});
  for(const message of facts.messages)if(message.ellipsis||!message.whole)failures.push({rule:'G4',...message});
- for(const count of facts.counts)if(!Number.isInteger(count.count)||count.count!==count.rows)failures.push({rule:'G6',...count});
+ for(const count of facts.counts)if(!Number.isInteger(count.count)||count.count!==count.rows||!count.destination)failures.push({rule:'G6',...count});
  for(const exposure of facts.exposures)failures.push({rule:'G8',...exposure});
  for(const label of facts.labels)if(!label.whole||label.breaks.length)failures.push({rule:'G10',...label});
  return failures;

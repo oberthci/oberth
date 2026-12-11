@@ -2,6 +2,7 @@ import {check} from './cdp.mjs';
 
 // Follow the same row links and pager the reader sees, retaining filters and scope.
 export async function destinationCount(client,path,selector) {
+ if(!['/runs','/repos'].includes(new URL(path,'http://fixture').pathname))return undefined;
  const seenPages=new Set([path]),keys=new Set();let paged=false,expected;
  try {
   for(;;){

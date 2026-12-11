@@ -17,3 +17,7 @@ test('G6 duplicate pages, rows and changing counts fail instead of hiding a mism
   await assert.rejects(destinationCount(client,start,'.runs'),/G6/);assert.equal(client.calls.at(-1),start);
  }
 });
+test('G6 issue-linked run lists retain their own scope',async()=>{
+ const client={evaluate:()=>{throw Error('issue tab is not a top-level count link');}};
+ assert.equal(await destinationCount(client,'/issues/42?tab=runs','.issue'),undefined);
+});

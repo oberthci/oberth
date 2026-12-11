@@ -15,3 +15,13 @@ test('G3 each new pill or row label fails while reason text remains unrestricted
   facts.words[0].text='passed';assert.deepEqual(ruleFailures(facts),[]);
  }
 });
+
+test('rule matrix covers every declared view at every font, theme, gutter and width',async()=>{
+ const {ruleWidths,ruleThemes,ruleFonts,ruleGutters,ruleViews}=await import('./rule-checks.mjs');
+ assert.deepEqual(ruleWidths,[320,375,700,1000,1440]);
+ assert.deepEqual(ruleThemes,['auto','dark','light','mono','color']);
+ assert.deepEqual(ruleFonts,[['Nimbus Sans','Noto Mono'],['Liberation Sans','Liberation Mono']]);
+ assert.deepEqual(ruleGutters,[15,17]);
+ assert.equal(ruleViews.length,31);assert.equal(new Set(ruleViews.map(([path])=>path)).size,31);
+ assert.equal(ruleViews.length*ruleWidths.length*ruleThemes.length*ruleFonts.length*ruleGutters.length,3100);
+});

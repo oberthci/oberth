@@ -1,7 +1,7 @@
 import {headerLabel} from './header-labels.mjs';
 import {destinationCount} from './rule-counts.mjs';
 import {writeFile} from 'node:fs/promises';
-import {check} from './cdp.mjs';
+import {check,step} from './cdp.mjs';
 import {ruleGeometry} from './rule-geometry.mjs';
 import {ruleFailures} from './rule-assertions.mjs';
 import {ruleFixtures} from './rule-fixtures.mjs';
@@ -21,7 +21,7 @@ export const ruleViews=[
 
 export async function ruleChecks(client) {
  const started=performance.now(),results=[];
- await ruleFixtures(client);
+ const fixtures=await ruleFixtures(client);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const ruleFetch=fetch;
   window.fetch=async(path,options)=>{
@@ -33,10 +33,15 @@ export async function ruleChecks(client) {
   };`});
  try {
   for(const [path,selector] of ruleViews){
+   step('UI rules '+path);
    await client.loaded(path,selector);await client.evaluate('screen.reading');
    const totalRows=await destinationCount(client,path,selector);
-   await client.evaluate(`(()=>{
-    const style=document.createElement('style');style.id='rule-matrix-style';document.head.append(style);
+   await client.evaluate(`(async()=>{
+    window.ruleSheet=new CSSStyleSheet();document.adoptedStyleSheets=[ruleSheet];
+    // Missing font installations must fail rather than silently using host fallbacks.
+    for(const family of ${JSON.stringify(ruleFonts.flat())}){
+     const face=new FontFace(family,'local("'+family+'")');await face.load();document.fonts.add(face);
+    }
     // Replace generic host fonts in the served styles, retaining all other typography.
     for(const sheet of document.styleSheets)for(const rule of sheet.cssRules){
      const replace=rules=>{for(const r of rules){if(r.cssRules)replace(r.cssRules);if(r.style?.fontFamily)r.style.fontFamily=r.style.fontFamily.replace(/system-ui|sans-serif/g,'var(--rule-sans)').replace(/ui-monospace|(?<!-)monospace/g,'var(--rule-mono)');}};
@@ -48,13 +53,13 @@ export async function ruleChecks(client) {
    for(const width of ruleWidths){
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
     const cases=await client.evaluate(`(async()=>{
-     const results=[],style=document.querySelector('#rule-matrix-style');
+     const results=[];
      for(const [sans,mono] of ${JSON.stringify(ruleFonts)})for(const gutter of ${JSON.stringify(ruleGutters)})for(const palette of ${JSON.stringify(ruleThemes)}){
       document.documentElement.dataset.theme=palette;
-      style.textContent=':root{--rule-sans:"'+sans+'";--rule-mono:"'+mono+'";--mono:"'+mono+'" !important;overflow-y:scroll !important;scrollbar-gutter:stable !important}html::-webkit-scrollbar{width:'+gutter+'px;height:'+gutter+'px}';
+      ruleSheet.replaceSync(':root{--rule-sans:"'+sans+'";--rule-mono:"'+mono+'";--mono:"'+mono+'" !important;overflow-y:scroll !important;scrollbar-gutter:stable !important}html::-webkit-scrollbar{width:'+gutter+'px;height:'+gutter+'px}');
       await document.fonts.ready;
       // Let the production resize handler fit labels and tabs to the actual font and gutter.
-      dispatchEvent(new Event('resize'));await new Promise(r=>requestAnimationFrame(r));
+      dispatchEvent(new Event('resize'));
       const closed=(${ruleGeometry.toString()})(${JSON.stringify(totalRows)??'undefined'},${headerLabel.toString()});
       const input=document.querySelector('#header-jump input');
       if(input){input.value='42';input.dispatchEvent(new Event('input',{bubbles:true}));}
@@ -79,7 +84,7 @@ export async function ruleChecks(client) {
   await client.loaded('/runs','#main');await client.evaluate('theme("auto")');
  }
  const seconds=(performance.now()-started)/1000;
- await writeFile(client.artifacts+'/rule-checks.json',JSON.stringify({seconds,results},null,2)+'\n');
+ await writeFile(client.artifacts+'/rule-checks.json',JSON.stringify({seconds,fixtures,results},null,2)+'\n');
  const failures=results.flatMap(({failures,...context})=>failures.map(f=>({...context,...f})));
  console.log('UI rule matrix: '+seconds.toFixed(2)+'s ('+results.length+' cases, '+failures.length+' findings)');
  check(seconds<60,'shared rule matrix added 60 seconds or more: '+seconds);

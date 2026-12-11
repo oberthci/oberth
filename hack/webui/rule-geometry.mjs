@@ -10,9 +10,11 @@ export function ruleGeometry(totalRows,headerLabel) {
   }
   return out;
  };
- const rows=[...document.querySelectorAll('.row:not(.head)')].filter(visible).map(node=>{
+ const rows=[...document.querySelectorAll('.row:not(.head),.setting-row:not(.head)')].filter(visible).map(node=>{
   const lines=rects(node),box=node.getBoundingClientRect();
-  return {selector:node.className,text:node.textContent.trim(),height:box.height,
+  const container=node.closest('.runs,.repos,.settings-scroll,.page-side,.issue-runs');
+  const sideways=!!container&&['auto','scroll'].includes(getComputedStyle(container).overflowX)&&container.scrollWidth>container.clientWidth+1;
+  return {selector:node.className,text:node.textContent.trim(),height:box.height,sideways,
    oneLine:!lines.length||Math.max(...lines.map(r=>r.top))-Math.min(...lines.map(r=>r.top))<8,
    beside:!node.matches('.page-fact')||node.children.length<2||node.children[1].getBoundingClientRect().left>=node.children[0].getBoundingClientRect().right-.5};
  });
@@ -30,20 +32,21 @@ export function ruleGeometry(totalRows,headerLabel) {
  const words=[...document.querySelectorAll('.runs .state,.repos .state,.run-head .state,.steps .state,.log .state,.log .status-word,.runs .at-word,.runs .pill,.runs .badge,.run-head .pill,.run-head .badge')].filter(visible).map(node=>({
   selector:node.className,text:node.textContent.trim(),step:!!node.closest('.steps,.log')
  }));
- const messages=[...document.querySelectorAll('.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice')].filter(node=>visible(node)&&node.textContent.trim()).map(node=>{
-  const box=node.getBoundingClientRect();let left=Math.max(0,box.left),right=Math.min(root.clientWidth,box.right),top=box.top,bottom=box.bottom,ellipsis=false;
+ const messages=[...document.querySelectorAll('.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice,.server-facts .fact-value')].filter(node=>visible(node)&&node.textContent.trim()).map(node=>{
+  const box=node.getBoundingClientRect();let left=Math.max(0,box.left),right=Math.min(root.clientWidth,box.right),top=-Infinity,bottom=Infinity,ellipsis=getComputedStyle(node).textOverflow==='ellipsis';
   for(let parent=node;parent;parent=parent.parentElement){
    const style=getComputedStyle(parent),edge=parent.getBoundingClientRect();
-   ellipsis ||= style.textOverflow==='ellipsis';
    if(['hidden','clip','auto','scroll'].includes(style.overflowX)&&edge.width){left=Math.max(left,edge.left);right=Math.min(right,edge.right);}
    if(['hidden','clip','auto','scroll'].includes(style.overflowY)&&edge.height){top=Math.max(top,edge.top);bottom=Math.min(bottom,edge.bottom);}
   }
   return {selector:node.id||node.className,text:node.textContent.trim(),ellipsis,
    whole:rects(node).every(r=>r.left>=left-.5&&r.right<=right+.5&&r.top>=top-.5&&r.bottom<=bottom+.5)};
  });
- const counts=[...document.querySelectorAll('[aria-label="Run views"] .ltab[aria-current="page"],[aria-label="Repository views"] .ltab[aria-current="page"]')].map(tab=>({
-  text:tab.textContent,count:Number(tab.querySelector('b').textContent.replaceAll(',','')),rows:totalRows??document.querySelectorAll('.runs a.row,.repos a.row').length
- }));
+ const counts=[...document.querySelectorAll('[aria-label="Run views"] .ltab[aria-current="page"],[aria-label="Repository views"] .ltab[aria-current="page"]')].map(tab=>{
+  const target=new URL(tab.getAttribute('href')||location.href,location.href),current=new URL(location.href);
+  for(const url of [target,current]){url.searchParams.delete('before');url.searchParams.sort();}
+  return {text:tab.textContent,count:Number(tab.querySelector('b').textContent.replaceAll(',','')),rows:totalRows??document.querySelectorAll('.runs a.row,.repos a.row').length,destination:target.pathname+target.search===current.pathname+current.search};
+ });
  const exposures=[];
  const sensitive=/SHA256:|ssh-(?:rsa|ed25519)\s|ecdsa-sha2-|-----BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+[A-Za-z0-9._-]+/;
  for(const row of document.querySelectorAll('.runs .row,.repos .row')){
