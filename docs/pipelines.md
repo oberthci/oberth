@@ -85,21 +85,17 @@ The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.m
 one; they never preempt. `podPriorityClassName: oberth-run-<tier>` resolves per installation.
 ## Cache and outputs
 
-A cache is an existing administrator-granted claim. The example's `build-cache` must match it;
-admission refuses an unapproved claim even if present. Copy the refusal's exact command:
+Even existing claims such as `build-cache` need an administrator grant. Copy the refusal's command:
 
 ```sh
 oberth access allow --kind pvc --tier ci 'forge/team/app' 'build-cache'
 ```
 
-Mount it away from source and point build tools there. Branch code can poison shared caches: use a
-separate release-tier claim for release bytes. For workflow-scoped storage, use
-`volumeClaimTemplates`; pass outputs between steps on that volume, with Argo dependencies making the
-writer finish first. This differs from the existing shared cache claim above.
-
-A patch-only hold retains its writable shared-cache claim until the held Pod exits. With
-ReadWriteOnce storage, another run's Pod on a different node can wait for that claim throughout
-the hold. Release the hold or use per-run claims to avoid that wait.
+Mount caches away from source and point tools there; branch code can poison them, so use separate
+release claims. Use `volumeClaimTemplates` for per-run storage and dependencies so output writers
+finish first. Patch-only holds retain writable shared-cache claims until their Pods exit. With
+ReadWriteOnce storage, other runs' Pods on different nodes can wait throughout the hold. Release the
+hold or use per-run claims to avoid that wait.
 
 ## Secrets and identity
 
