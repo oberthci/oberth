@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"io"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -172,13 +173,13 @@ func TestPublicPendingHoldReleaseReadActionAgreement(t *testing.T) {
 	if _, diagnostic, code := runAgreementCLI(t, f, release); code != 1 || len(releases) != 1 {
 		t.Fatal("helper failure not exercised", code, releases, diagnostic)
 	}
-	checkPendingPublicRelease(t, f, server, h)
-	checkPublicReleaseRetry(t, f, release, &releases)
+	retry := checkPendingPublicRelease(t, f, server, h)
+	checkPublicReleaseRetry(t, f, retry, &releases)
 	checkPublicReleasedHoldActions(t, f, h)
 
 }
 
-func checkPendingPublicRelease(t *testing.T, f *heldStatusFixture, server *api.Server, h model.LiveHold) {
+func checkPendingPublicRelease(t *testing.T, f *heldStatusFixture, server *api.Server, h model.LiveHold) []string {
 	t.Helper()
 	// An unacknowledged release stays visible with an explicit retry remedy.
 	f.observe(t)
@@ -188,32 +189,49 @@ func checkPendingPublicRelease(t *testing.T, f *heldStatusFixture, server *api.S
 		t.Fatal("pending release advertised as actionable", h)
 	}
 	checkAgreementRunView(t, heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID}), "hold release pending")
-	checkPendingReleaseCLIList(t, f, h)
+	retry := checkPendingReleaseCLIList(t, f, h)
 	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_hold_exec", apicontract.RunHoldExecArgs{ID: f.run.ID, Step: h.Step, Argv: []string{"true"}}, h.Reason, h.Remedy})
 	checkHoldRefusalMCP(t, server, holdRefusalCase{"run_resume", apicontract.RunResumeArgs{ID: f.run.ID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: 1}, h.Reason, h.Remedy})
 	for _, words := range [][]string{
 		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},
 		{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"},
 	} {
-		out, diagnostic, code := runAgreementCLI(t, f, words)
-		if code != 1 || !strings.Contains(diagnostic, h.Reason) || !strings.Contains(diagnostic, "Retry run hold release for this step to finish releasing the hold.") || strings.Contains(diagnostic, "run_hold_abandon") {
-			t.Error("pending release refusal lost its CLI remedy", words, code, out, diagnostic)
-		}
-		out, diagnostic, code = runAgreementCLI(t, f, append(words, "--json"))
-		if code != 1 || !strings.Contains(out, h.Remedy) || diagnostic != "" {
-			t.Error("CLI JSON refusal changed the wire remedy", words, code, out, diagnostic)
+		if got := checkPendingReleaseCLIRefusal(t, f, h, words); !slices.Equal(got, retry) {
+			t.Fatal("list and refusal remedies select different retries", got, retry)
 		}
 	}
 
+	return retry
 }
 
-func checkPendingReleaseCLIList(t *testing.T, f *heldStatusFixture, h model.LiveHold) {
+func checkPendingReleaseCLIRefusal(t *testing.T, f *heldStatusFixture, h model.LiveHold, words []string) []string {
+	t.Helper()
+	out, diagnostic, code := runAgreementCLI(t, f, words)
+	if code != 1 || !strings.Contains(diagnostic, h.Reason) || strings.Contains(diagnostic, "run_hold_abandon") {
+		t.Error("pending release refusal lost its CLI remedy", words, code, out, diagnostic)
+	}
+	if strings.Contains(diagnostic, "<id>") || strings.Contains(diagnostic, "<step>") {
+		t.Fatal("refusal remedy omitted submitted selectors", diagnostic)
+	}
+	retry := pendingReleaseRetry(t, diagnostic, f.run.ID, h.Step)
+	out, diagnostic, code = runAgreementCLI(t, f, append(words, "--json"))
+	if code != 1 || !strings.Contains(out, h.Remedy) || diagnostic != "" {
+		t.Error("CLI JSON refusal changed the wire remedy", words, code, out, diagnostic)
+	}
+	return retry
+}
+
+func checkPendingReleaseCLIList(t *testing.T, f *heldStatusFixture, h model.LiveHold) []string {
 	t.Helper()
 	words := []string{"run", "hold", "list", f.run.ID}
 	out, diagnostic, code := runAgreementCLI(t, f, words)
-	if code != 0 || !strings.Contains(out, h.Reason) || !strings.Contains(out, "Retry run hold release for this step to finish releasing the hold.") || strings.Contains(out, "run_hold_abandon") {
+	if code != 0 || !strings.Contains(out, h.Reason) || strings.Contains(out, "run_hold_abandon") {
 		t.Error("pending hold list lost its CLI remedy", code, out, diagnostic)
 	}
+	if strings.Contains(out, "<id>") || strings.Contains(out, "<step>") {
+		t.Fatal("hold-list remedy omitted known selectors", out)
+	}
+	retry := pendingReleaseRetry(t, out, f.run.ID, h.Step)
 	out, diagnostic, code = runAgreementCLI(t, f, append(words, "--json"))
 	if code != 0 || diagnostic != "" {
 		t.Fatal("CLI JSON hold list failed", code, out, diagnostic)
@@ -221,6 +239,7 @@ func checkPendingReleaseCLIList(t *testing.T, f *heldStatusFixture, h model.Live
 	if row := publicAgreementHold(t, []byte(out), h.PodUID); row.Remedy != h.Remedy || row.Reason != h.Reason || row.Actionable != h.Actionable {
 		t.Fatal("CLI JSON hold list changed the wire hold", row, h)
 	}
+	return retry
 }
 
 func checkPublicReleaseRetry(t *testing.T, f *heldStatusFixture, release []string, releases *[]string) {
