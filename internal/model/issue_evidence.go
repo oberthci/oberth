@@ -28,7 +28,8 @@ func IssueActivityText(text string) string {
 	return string(runes)
 }
 
-// AgentsOnline counts distinct live lease labels or explicitly open sessions.
+// AgentsOnline counts distinct authorized live claimants.
+// Recent traffic is reported separately as activity.
 type AgentsOnline struct {
 	Count    int            `json:"count"`
 	ByVendor map[string]int `json:"by_vendor"`

@@ -86,3 +86,15 @@ func TestDeclaredMutationHasExactlyOneReadTool(t *testing.T) {
 		t.Fatal("mutating tools are missing", want)
 	}
 }
+
+func TestIssuePresenceGuidanceCountsClaimants(t *testing.T) {
+	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
+		if d.Name == "issue_list" {
+			if !strings.Contains(d.Description, "distinct authorized live claimants") || !strings.Contains(d.Description, "Recent traffic is activity") {
+				t.Fatal("issue_list must distinguish live claimants from recent activity", d.Description)
+			}
+			return
+		}
+	}
+	t.Fatal("issue_list definition missing")
+}
