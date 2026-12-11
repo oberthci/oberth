@@ -82,7 +82,7 @@ func (s *flowSession) promotionCI(repo string, status apicontract.PromotionWaitR
 func (s *flowSession) waitFor(args apicontract.WaitArgs) (*stepmodel.RunSummary, error) {
 	for {
 		var result apicontract.WaitResult
-		if err := s.invoke("wait", args, &result); err != nil {
+		if err := s.invoke("commit_wait", args, &result); err != nil {
 			return nil, err
 		}
 		if result.Run == nil && !result.TimedOut {

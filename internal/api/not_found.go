@@ -34,7 +34,7 @@ func withLookupTool(ctx context.Context, name string) context.Context {
 	if !ok {
 		return ctx
 	}
-	scope.enabled = strings.HasPrefix(name, "run_") || strings.HasPrefix(name, "issue_") || name == "wait" || name == "logs" || name == "status"
+	scope.enabled = strings.HasPrefix(name, "run_") || strings.HasPrefix(name, "issue_") || name == "commit_wait" || name == "commit_status"
 	return context.WithValue(ctx, lookupKey{}, scope)
 }
 

@@ -117,7 +117,7 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 		}
 		return runQuery{ID: q.ID}, q.Until, q.AfterTask, q.TimeoutS, err
 	}
-	if name != "wait" {
+	if name != "commit_wait" {
 		return runQuery{}, "", "", 0, bad("tool")
 	}
 	var q apicontract.WaitArgs

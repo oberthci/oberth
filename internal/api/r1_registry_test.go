@@ -109,7 +109,7 @@ func TestServiceOwnsCombinationsAndCompleteResults(t *testing.T) {
 		name string
 		args any
 	}{
-		{"wait", map[string]any{"id": "12345678", "sha": "abcd", "ref": "main"}},
+		{"commit_wait", map[string]any{"id": "12345678", "sha": "abcd", "ref": "main"}},
 		{"promote", map[string]any{"branch": "main", "sha": "abcd"}},
 		{"run_list", map[string]any{"held": true, "latest": true}},
 		{"run_check", map[string]any{"repo": "widget", "files": []any{map[string]string{"path": "file.txt", "content": "contents"}}}},

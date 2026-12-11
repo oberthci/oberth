@@ -27,7 +27,7 @@ func TestDecidingPromotionRequiresResultCommitAndRun(t *testing.T) {
 			b.Promote.Handler = &fake.Handler[apicontract.PromoteArgs, apicontract.PromoteResult]{Value: apicontract.PromoteResult{ID: "promotion", TestedRunID: "tested"}}
 			b.PromoteStatus.Handler = &fake.Handler[apicontract.PromoteStatusArgs, apicontract.PromotionWaitResult]{Value: apicontract.PromotionWaitResult{Promotion: promotion, Publication: &model.Publication{ID: "publication:promotion", Status: model.PublicationDelivered}}}
 			waited := &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: run}}
-			b.Wait.Handler = waited
+			b.CommitWait.Handler = waited
 			app, out, diagnostic := fixture(t, b)
 			app.git = func(context.Context, []string) (string, error) { return sha, nil }
 			if code := app.run(t.Context(), []string{"promote", "--repo", "source/team/widget"}); code != 1 {
@@ -54,7 +54,7 @@ func TestDecidingPromotionDefaultsToCheckoutHead(t *testing.T) {
 	promoted := &fake.Handler[apicontract.PromoteArgs, apicontract.PromoteResult]{Value: apicontract.PromoteResult{ID: "promotion", TestedRunID: "tested"}}
 	b.Promote.Handler = promoted
 	b.PromoteStatus.Handler = &fake.Handler[apicontract.PromoteStatusArgs, apicontract.PromotionWaitResult]{Value: apicontract.PromotionWaitResult{Promotion: &model.Promotion{ID: "promotion", Status: model.PromotionPassed, ResultSHA: sha}, Publication: &model.Publication{ID: "publication:promotion", Status: model.PublicationDelivered}}}
-	b.Wait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunPassed}}}
+	b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunPassed}}}
 	app, _, diagnostic := fixture(t, b)
 	app.git = func(_ context.Context, args []string) (string, error) {
 		if args[len(args)-1] == "HEAD^{commit}" {

@@ -215,8 +215,8 @@ func assertSourceCursorStopped(t *testing.T, session *sourceSession, read source
 	}
 }
 
-func TestBothLogToolsCloseCursorWithoutOffset(t *testing.T) {
-	for _, tool := range []string{"run_logs", "logs"} {
+func TestRunLogsSelectorsCloseCursorWithoutOffset(t *testing.T) {
+	for _, tool := range []string{"id", "sha"} {
 		t.Run(tool, func(t *testing.T) {
 			f, _, _ := heldLogReader(t)
 			server := liveLogAPI(t, f.svc.Bindings())
@@ -229,10 +229,10 @@ func TestBothLogToolsCloseCursorWithoutOffset(t *testing.T) {
 				t.Fatal("fixture did not create source cursor")
 			}
 			var args any = apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceUID: first.Meta.SourceUID, SourceClose: true}
-			if tool == "logs" {
-				args = apicontract.LogsArgs{SHA: *f.run.CommitSHA, Repo: f.run.Repo, NodeID: "node", Container: "main", SourceUID: first.Meta.SourceUID, SourceClose: true}
+			if tool == "sha" {
+				args = apicontract.RunLogsArgs{SHA: *f.run.CommitSHA, Repo: f.run.Repo, NodeID: "node", Container: "main", SourceUID: first.Meta.SourceUID, SourceClose: true}
 			}
-			heldStatusTool(t, server, tool, args)
+			heldStatusTool(t, server, "run_logs", args)
 			if len(f.owner.sources.entries) != 0 {
 				t.Fatal("MCP close did not reach cursor owner", tool)
 			}

@@ -30,7 +30,7 @@ func TestUnarmedReasonsAreDeclaredAndTransported(t *testing.T) {
 	for _, tool := range listTools(t, r, admin()) {
 		properties := tool.OutputSchema["properties"].(apicontract.Schema)
 		switch tool.Name {
-		case "run_get", "run_wait", "wait":
+		case "run_get", "run_wait", "commit_wait":
 			if properties["unarmed_steps"] == nil {
 				t.Fatalf("%s omits unarmed_steps", tool.Name)
 			}

@@ -114,7 +114,7 @@ func taskRequest(req rpcRequest) bool {
 		return true
 	case "tools/call":
 		name, _ := req.RoutingName()
-		return name == "run_wait" || name == "wait" || name == "events_wait" || name == "promote_status"
+		return name == "run_wait" || name == "commit_wait" || name == "events_wait" || name == "promote_status"
 	}
 	return false
 }

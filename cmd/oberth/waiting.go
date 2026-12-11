@@ -23,7 +23,7 @@ func waitingFor(d apicontract.Definition, input json.RawMessage) string {
 			state = "finished"
 		}
 		target += " to reach " + state
-	} else if d.Name == "wait" {
+	} else if d.Name == "commit_wait" {
 		switch {
 		case publicText(args["sha"]) != "":
 			target = "CI at " + publicText(args["sha"])

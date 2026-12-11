@@ -13,7 +13,7 @@ import (
 )
 
 func TestForegroundWaitRecoveryRetainsNoTask(t *testing.T) {
-	for _, name := range []string{"run_wait", "wait", "promote_status", "events_wait"} {
+	for _, name := range []string{"run_wait", "commit_wait", "promote_status", "events_wait"} {
 		t.Run(name, func(t *testing.T) {
 			calls, retries := 0, 0
 			transport := roundTrip(func(r *http.Request) (*http.Response, error) {

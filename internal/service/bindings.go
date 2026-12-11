@@ -21,7 +21,6 @@ func (s *Service) Bindings() apicontract.Bindings {
 func (s *Service) bindRunsTools() apicontract.RunsTools {
 	return apicontract.RunsTools{
 		RunNext:        bindTool(s.PrepareRunNext),
-		Logs:           bindTool(s.PrepareLogs),
 		RunCancel:      bindTool(s.PrepareRunCancel),
 		RunCheck:       bindTool(s.PrepareRunCheck),
 		RunGet:         bindTool(s.PrepareRunGet),
@@ -36,8 +35,8 @@ func (s *Service) bindRunsTools() apicontract.RunsTools {
 		RunResume:      bindTool(s.PrepareRunResume),
 		RunRerun:       bindTool(s.PrepareRunRerun),
 		RunWait:        bindTool(s.PrepareRunWait),
-		Status:         bindTool(s.PrepareStatus),
-		Wait:           bindTool(s.PrepareWait),
+		CommitStatus:   bindTool(s.PrepareStatus),
+		CommitWait:     bindTool(s.PrepareWait),
 	}
 }
 

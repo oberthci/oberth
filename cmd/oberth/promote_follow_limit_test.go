@@ -34,7 +34,7 @@ func checkPromoteObservationLimit(t *testing.T, reason, mode string) {
 		}
 		return apicontract.WaitResult{}, problem
 	}
-	b.Wait.Handler = wait
+	b.CommitWait.Handler = wait
 	app, out, diagnostic := fixture(t, b)
 	args := []string{"promote", strings.Repeat("b", 40), "--repo", "project"}
 	if mode == "json" {
@@ -103,7 +103,7 @@ func TestPromoteFollowNoticeDoesNotHideOtherFailures(t *testing.T) {
 			case "promote_status":
 				b.PromoteStatus.Handler = &fake.Handler[apicontract.PromoteStatusArgs, apicontract.PromotionWaitResult]{Error: problem}
 			default:
-				b.Wait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Error: problem}
+				b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Error: problem}
 			}
 			app, out, diagnostic := fixture(t, b)
 			if got := app.run(t.Context(), []string{"promote", strings.Repeat("b", 40), "--repo", "project"}); got != 1 || strings.Contains(out.String(), "Promoted;") || !strings.Contains(diagnostic.String(), reason) {

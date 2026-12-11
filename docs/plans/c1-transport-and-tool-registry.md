@@ -64,7 +64,7 @@ The tool registry exposes these operation families:
 
 | Family | Surface |
 | --- | --- |
-| Run observation and evidence | `status`, `wait`, `logs`, `run_list`, `run_get`, `run_logs`, `run_next`, `system_status` |
+| Run observation and evidence | `commit_status`, `commit_wait`, `run_list`, `run_get`, `run_logs`, `run_next`, `system_status` |
 | Run actions and assistance | `run_check`, `run_cancel`, `run_rerun`, `run_resume`, `run_purge`, `run_hold_list`, `run_hold_stats`, `run_hold_exec`, `run_hold_abandon`, `run_patch` |
 | Publication and promotion | `sync`, `promote`, `promotion_list`, `promote_status`, `promote_retry`, `publish_retry`, `publication_abandon` |
 | Issues | `issue_create`, `issue_get`, `issue_get_many`, `issue_list`, `issue_update`, `issue_append`, `issue_close`, `issue_reopen`, `issue_delete`, `issue_lock`, `issue_import` |
@@ -143,7 +143,7 @@ immediately. Unreached entries display pending, without adding a run status. Ret
 fold into their plan entry while retaining native attempt/node/container identities for
 logs. Literal loops expand in the plan; dynamic loops and recursion expand their
 placeholder in place and show `≥N` until exact. Structural nodes are not steps. The
-affected tools are `run_get`, `run_list`, `status`, `wait` and `run_wait`; the UI run
+affected tools are `run_get`, `run_list`, `commit_status`, `commit_wait` and `run_wait`; the UI run
 list and run detail use the same projection. One step has one UI log part with its
 attempts. Failed steps retain their typed `failure_class` with their reason. C1 does not compute a second plan. Public run fields are `object_sha`
 (accepted object) and `commit_sha` (tested checkout), without a `sha` output alias.
@@ -154,7 +154,7 @@ Run display states remain `queued`, `running`, `passed`, `failed`, `cancelled`. 
 unknown evidence, assistance and retry advice come from C2/C5, not UI message parsing.
 **Delta:** remove the run-success `delivered` alias; publication delivery remains a
 separate fact. These display-state changes affect `run_get`, `run_list`, `run_wait` and
-`status`. Commit identity, source SHA and tested SHA are shown according to C2's typed
+`commit_status`. Commit identity, source SHA and tested SHA are shown according to C2's typed
 record; a tag object is not silently relabeled as a commit.
 
 Retained log reads preserve filter, byte cursor, completeness and truncation metadata

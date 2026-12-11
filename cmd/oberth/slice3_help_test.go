@@ -96,7 +96,7 @@ func TestMCPDiagnosticsNeverEnterProtocolOutput(t *testing.T) {
 }
 func TestFlowWaitLinesNameTheirSubjects(t *testing.T) {
 	rows := commands()
-	cases := map[string]any{"wait": apicontract.WaitArgs{Repo: "project", SHA: "abc123"}, "events_wait": apicontract.EventsWaitArgs{Kinds: []string{"release.published"}, RunIDs: []string{"run1"}}, "promote_status": apicontract.PromoteStatusArgs{ID: "promotion1"}}
+	cases := map[string]any{"commit_wait": apicontract.WaitArgs{Repo: "project", SHA: "abc123"}, "events_wait": apicontract.EventsWaitArgs{Kinds: []string{"release.published"}, RunIDs: []string{"run1"}}, "promote_status": apicontract.PromoteStatusArgs{ID: "promotion1"}}
 	for name, args := range cases {
 		for _, row := range rows {
 			if row.definition.Name != name {
@@ -128,7 +128,7 @@ func TestCatalogueIncludesRulingPaths(t *testing.T) {
 func TestStatusPositionalRefUsesCICommand(t *testing.T) {
 	b := fake.Bindings()
 	h := &fake.Handler[apicontract.StatusArgs, stepmodel.RunSummary]{Value: stepmodel.RunSummary{ID: "run1", Status: stepmodel.RunPassed}}
-	b.Status.Handler = h
+	b.CommitStatus.Handler = h
 	app, _, diagnostic := fixture(t, b)
 	if app.run(t.Context(), []string{"commit", "status", "abc123"}) != 0 {
 		t.Fatal("status ref refused", diagnostic.String())

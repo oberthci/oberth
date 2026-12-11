@@ -2,23 +2,25 @@
 
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
-Use the verified absolute CLI and joined uplink profile from setup; no checkout is needed.
-Reuse consent for the same concrete action.
+Use the verified absolute CLI and joined profile from setup.
+An assisted push is consent for exec and resume in that run.
+Ask again before commit, push or promote; reuse consent for the same concrete action.
 Keep `oberth run wait <run>` active in a background shell; use `oberth log <run>` for live logs.
-Waits block on observations. Do not replace them with repeated run snapshots. A timeout ends only
-the wait; read the state and wait again if unfinished. Exit 1 includes failed/cancelled runs.
+Observe without repeated snapshots. A timeout ends only the wait; reattach if unfinished.
+Exit 1 includes failed/cancelled runs.
 
 For live repair:
-`git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
+`git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
+Assistance is on for eligible branch runs by default; -o oberth.assist=0 opts out.
 Without oberth.run or oberth.resume the push is parked. Use the receipt's exact run ID.
-Keep finished observation independent; also use `oberth run wait <run> --until held` for holds.
+Keep finished observation; also use `oberth run wait <run> --until held` for holds.
 Read `oberth run hold list <run>` for actionable, detail and remedy; blocked holds may stay visible.
 Wait-until-held requires resume readiness. Holds can resume while siblings run. Follow current
 refusals and remedies. Use step names exactly as listed, never templates.
-Read the original failure with `oberth log <run> <step> --tail --pattern <pattern>` first.
-Default offers permit the pusher or an administrator; accept ownership refusals and remedies.
+Read the failure: `oberth log <run> <step> --tail --pattern <pattern>`.
+Default offers: pusher or administrator. Accept refusals and remedies.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
-After consent, review the current step, argv and timeout:
+Reuse assisted push consent; review the current step, argv and timeout:
 `oberth run hold exec --id <run> --step <step> --argv '["pwd"]'`.
 Exec has no stdin; use shell argv for redirection. Source files are read-only: write a
 sibling temporary file, then mv it over the source. Never change mount permissions or replay an
@@ -26,7 +28,7 @@ uncertain exec. Commands use step identity and mounts; they can change outputs.
 Never print secrets, credential files or the environment during assistance; accept all refusals.
 Resume saved command:
 `oberth run resume <run> --step <step> --pod-uid <pod> --hold-generation <generation>`.
-Read a fresh hold list after each rerun; take pod_uid and hold_generation from that hold.
+Read a fresh hold list after each rerun for pod_uid and hold_generation.
 Failure reholds in the same run and Pod.
 Never commit or push between live fixes.
 Capture/resume stop all held-container processes, including exec sessions, restore the delivered
@@ -47,8 +49,8 @@ Under 60s left skips the offer. Resume needs command duration plus 1s.
 Lists cap remaining time by the earliest native deadline; short budgets refuse with
 "native deadline too soon". Accepted reruns finish under native deadlines; failures after expiry
 end assistance.
-Final native receipts must still settle. Resume explicitly; fixes and restarts never renew
-TTL or the cap. Resolve uncertain resume replies by generation and receipt.
+Native receipts must settle. Resume explicitly; fixes/restarts never renew TTL or the cap.
+Resolve uncertain resume by generation and receipt.
 
 At the last hold before final resume, keep the complete combined patch inline:
 `oberth run patch <run> --json`.
@@ -69,4 +71,4 @@ Assist opt-in with all steps passing and no interventions stays ordinary evidenc
 Resumed runs never promote; zero assist_count alone is insufficient.
 Uplink promotion requires uplinks_may_promote: true in default-branch
 .oberth/promotion.yaml. Ask an administrator to promote the refused commit or enable that policy.
-Use the printed command; never bypass policy. A pass alone is not delivery; confirm publication.
+Use the printed command; never bypass policy. Confirm publication.

@@ -14,100 +14,6 @@
     "SensitiveResult": null
   },
   {
-    "Name": "logs",
-    "Summary": "Read retained logs for a native object.",
-    "Command": "log",
-    "CommandFlow": true,
-    "Arguments": [
-      {
-        "Name": "source_close",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "source_uid",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "source_generation",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "source_offset",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "byte_offset",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "container",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "containers",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "context",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "limit",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "node_id",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "offset",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "pattern",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "raw",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "repo",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "sha",
-        "Sensitive": false,
-        "Position": 1
-      },
-      {
-        "Name": "step",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "tail",
-        "Sensitive": false,
-        "Position": 0
-      }
-    ],
-    "SensitiveResult": null
-  },
-  {
     "Name": "run_cancel",
     "Summary": "Cancel a run.",
     "Command": "run cancel",
@@ -415,6 +321,16 @@
     "CommandFlow": true,
     "Arguments": [
       {
+        "Name": "repo",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "sha",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "source_close",
         "Sensitive": false,
         "Position": 0
@@ -624,7 +540,7 @@
     "SensitiveResult": null
   },
   {
-    "Name": "status",
+    "Name": "commit_status",
     "Summary": "Show a commit's visible run state.",
     "Command": "commit status",
     "CommandFlow": false,
@@ -643,7 +559,7 @@
     "SensitiveResult": null
   },
   {
-    "Name": "wait",
+    "Name": "commit_wait",
     "Summary": "Wait for a commit or reference to change.",
     "Command": "commit wait",
     "CommandFlow": false,

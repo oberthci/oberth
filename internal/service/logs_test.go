@@ -239,7 +239,7 @@ func TestSourceCursorPreservedByBothLogTools(t *testing.T) {
 	if _, err := first(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	second, err := f.s.Service.PrepareLogs(t.Context(), c, apicontract.LogsArgs{SHA: head, SourceOffset: new(int64(23)), SourceUID: "physical-pod", SourceGeneration: new(int64(2))})
+	second, err := f.s.PrepareRunLogs(t.Context(), c, apicontract.RunLogsArgs{SHA: head, SourceOffset: new(int64(23)), SourceUID: "physical-pod", SourceGeneration: new(int64(2))})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -136,7 +136,7 @@ func checkBridgeIncompatibleDiscovery(t *testing.T, method, version string) {
 	if data := p.frame(); !bytes.Contains(data, []byte(`"code":-32022`)) || !bytes.Contains(data, []byte("fetch-oberth")) {
 		t.Fatal("incompatible discovery was accepted", string(data))
 	}
-	for _, name := range []string{"run_wait", "wait", "events_wait", "promote_status"} {
+	for _, name := range []string{"run_wait", "commit_wait", "events_wait", "promote_status"} {
 		p.tool(name, name, map[string]any{}, nil)
 		if data := p.frame(); !bytes.Contains(data, []byte(`"code":-32022`)) || bytes.Contains(data, []byte(`"resultType":"task"`)) {
 			t.Fatal("incompatible bridge created a Task", string(data))

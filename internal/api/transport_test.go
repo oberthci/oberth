@@ -100,7 +100,7 @@ func TestToolRegistryAndDecodeContract(t *testing.T) {
 	}
 	request(f, "POST", "/mcp", []byte(`{"jsonrpc":"2.0","id":1,"method":"server/discover"}`))
 	tools := listTools(t, r, admin())
-	if len(tools) != 81 {
+	if len(tools) != 80 {
 		t.Fatalf("incomplete inventory: %d", len(tools))
 	}
 	for _, tool := range tools {
@@ -134,7 +134,7 @@ func toolArgs(m apicontract.Metadata) map[string]any {
 	switch m.Name {
 	case "promote":
 		args["sha"] = "12345678"
-	case "wait", "promote_status", "run_wait":
+	case "commit_wait", "promote_status", "run_wait":
 		delete(args, "repo")
 		args["id"] = "12345678"
 	case "run_resume":
@@ -395,7 +395,7 @@ func assertBindingReached(t *testing.T, b apicontract.Bindings, name string) {
 	result := method.Call(nil)
 	calls := int64(1)
 	switch name {
-	case "run_wait", "wait", "events_wait", "promote_status":
+	case "run_wait", "commit_wait", "events_wait", "promote_status":
 		calls = 0
 	}
 	if result[0].Len() != 1 || result[2].Int() != calls {
@@ -406,9 +406,9 @@ func assertBindingReached(t *testing.T, b apicontract.Bindings, name string) {
 func TestWaitPreservesSelectorsForServiceResolution(t *testing.T) {
 	f := setup(t, nil)
 	for _, args := range []map[string]any{{"sha": "12345678", "repo": "origin/team/widget", "trigger": "tag"}, {"ref": "main"}, {"id": "12345678"}} {
-		assertSuccess(t, rpc(f, "wait", args))
+		assertSuccess(t, rpc(f, "commit_wait", args))
 	}
-	h := f.bindings.Wait.Handler.(*fake.Handler[apicontract.WaitArgs, apicontract.WaitResult])
+	h := f.bindings.CommitWait.Handler.(*fake.Handler[apicontract.WaitArgs, apicontract.WaitResult])
 	inputs, _, _ := h.Observed()
 	if len(inputs) != 3 || inputs[0].SHA != "12345678" || inputs[0].Trigger != "tag" {
 		t.Fatal("wait identity was rewritten")

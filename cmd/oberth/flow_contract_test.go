@@ -68,7 +68,7 @@ func TestPromoteReportsRunMainAndCI(t *testing.T) {
 	b.Promote.Handler = &fake.Handler[apicontract.PromoteArgs, apicontract.PromoteResult]{Value: apicontract.PromoteResult{ID: "promotion", TestedRunID: "tested-run"}}
 	b.PromoteStatus.Handler = &fake.Handler[apicontract.PromoteStatusArgs, apicontract.PromotionWaitResult]{Value: apicontract.PromotionWaitResult{Promotion: &model.Promotion{ID: "promotion", Status: model.PromotionPassed, ResultSHA: mainSHA}, Publication: &model.Publication{ID: "publication:promotion", Status: model.PublicationDelivered}}}
 	wait := &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "ci-run", Status: stepmodel.RunPassed, Next: "oberth log ci-run"}}}
-	b.Wait.Handler = wait
+	b.CommitWait.Handler = wait
 	app, out, diagnostic := fixture(t, b)
 	app.git = func(context.Context, []string) (string, error) { return strings.Repeat("b", 40), nil }
 	if code := app.run(context.Background(), []string{"promote", strings.Repeat("b", 40), "--repo", "project"}); code != 0 {
@@ -154,7 +154,7 @@ func TestPromoteSaysAPassedRetestIsPublishing(t *testing.T) {
 		return apicontract.PromotionWaitResult{Promotion: passed, Publication: &model.Publication{ID: "publication:retest", Status: model.PublicationDelivered}}, nil
 	}
 	b.PromoteStatus.Handler = status
-	b.Wait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "ci-run", Status: stepmodel.RunPassed, Next: "oberth log ci-run"}}}
+	b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "ci-run", Status: stepmodel.RunPassed, Next: "oberth log ci-run"}}}
 	app, out, diagnostic := fixture(t, b)
 	app.git = func(context.Context, []string) (string, error) { return strings.Repeat("b", 40), nil }
 	if code := app.run(context.Background(), []string{"promote", strings.Repeat("b", 40), "--repo", "project"}); code != 0 {
@@ -171,7 +171,7 @@ func checkFollowedRetest(t *testing.T, result apicontract.PromotionWaitResult, w
 	b.Promote.Handler = &fake.Handler[apicontract.PromoteArgs, apicontract.PromoteResult]{Value: apicontract.PromoteResult{ID: "promotion", TestedRunID: "tested-run"}}
 	status := &fake.Handler[apicontract.PromoteStatusArgs, apicontract.PromotionWaitResult]{Value: result}
 	b.PromoteStatus.Handler = status
-	b.Wait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "ci-run", Status: stepmodel.RunPassed, Next: "oberth log ci-run"}}}
+	b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "ci-run", Status: stepmodel.RunPassed, Next: "oberth log ci-run"}}}
 	app, out, diagnostic := fixture(t, b)
 	app.git = func(context.Context, []string) (string, error) { return strings.Repeat("b", 40), nil }
 	code := app.run(context.Background(), []string{"promote", strings.Repeat("b", 40), "--repo", "project"})
@@ -252,7 +252,7 @@ func TestReleaseTagsPushesAndWaits(t *testing.T) {
 	t.Parallel()
 	b := fake.Bindings()
 	b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "project", DefaultBranch: "main"}}}}
-	b.Wait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed}}}
+	b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed}}}
 	b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 42, Kind: string(model.EventReleasePublished), RunID: "release-run"}}}}}
 	app, out, diagnostic := fixture(t, b)
 	app.directory = t.TempDir()
@@ -265,7 +265,7 @@ func TestReleaseTagsPushesAndWaits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.Wait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed, CommitSHA: &sha, Next: "oberth log release-run"}}}
+	b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed, CommitSHA: &sha, Next: "oberth log release-run"}}}
 	b.RunCheck.Handler = &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true, ReleaseTag: "v0.1.0", CommitSHA: &sha}}
 	// fixture captured the binding values; rebuild its transport for these results.
 	fresh, _, _ := fixture(t, b)
@@ -395,7 +395,7 @@ func TestFailedReleaseStopsBeforePublicationWait(t *testing.T) {
 		}
 		return apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "failed-release", Status: state, CommitSHA: ptrReleaseSHA()}}, nil
 	}
-	b.Wait.Handler = wait
+	b.CommitWait.Handler = wait
 	b.RunCheck.Handler = &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true, ReleaseTag: "v0.1.0", CommitSHA: ptrReleaseSHA()}}
 	b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{PrepareError: publicerr.New(publicerr.InvalidInput, "Unexpected publication wait.", "Stop before waiting for publication.", nil)}
 	app, _, diagnostic := fixture(t, b)

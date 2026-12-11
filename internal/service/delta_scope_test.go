@@ -45,7 +45,7 @@ func TestCommitScopeHidesStatusWaitAndLogs(t *testing.T) {
 	requireCode(t, err, publicerr.NotFound)
 	_, err = f.s.Service.PrepareWait(t.Context(), c, apicontract.WaitArgs{SHA: prefix})
 	requireCode(t, err, publicerr.NotFound)
-	_, err = f.s.Service.PrepareLogs(t.Context(), c, apicontract.LogsArgs{SHA: prefix})
+	_, err = f.s.PrepareRunLogs(t.Context(), c, apicontract.RunLogsArgs{SHA: prefix})
 	requireCode(t, err, publicerr.NotFound)
 }
 func TestDecideRefusesEmptyReceiveIdentity(t *testing.T) {

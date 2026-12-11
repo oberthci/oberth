@@ -41,7 +41,7 @@ func TestBusyIdentityPollsAndPromotesWithoutRetainedTasks(t *testing.T) {
 	if !status.TimedOut || status.Promotion == nil || status.Promotion.ID != result.ID || status.Promotion.Status != model.PromotionPassed {
 		t.Fatal("busy promotion wait lost durable state", status)
 	}
-	wait := quotaCall[apicontract.WaitResult](t, remote, "wait", apicontract.WaitArgs{Repo: repository, SHA: head})
+	wait := quotaCall[apicontract.WaitResult](t, remote, "commit_wait", apicontract.WaitArgs{Repo: repository, SHA: head})
 	if wait.Run == nil || wait.Run.ID != runID || wait.TimedOut {
 		t.Fatal("foreground CI wait lost result", wait)
 	}

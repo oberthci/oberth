@@ -20,7 +20,7 @@ func TestTaskHoldSummaryKeepsLiveObservation(t *testing.T) {
 	}{
 		{"run_wait held", "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"}, false},
 		{"run_wait finished", "run_wait", apicontract.RunWaitArgs{ID: runID, TimeoutS: 1}, true},
-		{"wait", "wait", apicontract.WaitArgs{ID: runID, TimeoutS: 1}, true},
+		{"commit_wait", "commit_wait", apicontract.WaitArgs{ID: runID, TimeoutS: 1}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, db, _, h := realNoticeFixture(t)

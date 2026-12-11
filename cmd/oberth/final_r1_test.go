@@ -75,7 +75,7 @@ func TestHumanActionsHaveOneNameAndKeepRawRoutes(t *testing.T) {
 			t.Errorf("missing kept name: %s", name)
 		}
 	}
-	for _, name := range []string{"logs", "run_logs", "run_check", "audit_list", "uplink_invite", "client_renew", "run_hold_abandon", "status", "wait", "sync_status"} {
+	for _, name := range []string{"run_logs", "run_check", "audit_list", "uplink_invite", "client_renew", "run_hold_abandon", "commit_status", "commit_wait", "sync_status"} {
 		row, _, found := findCommand(commands(), []string{"tool", name})
 		if !found || !row.raw || row.definition.Name != name {
 			t.Errorf("raw route lost: %s", name)

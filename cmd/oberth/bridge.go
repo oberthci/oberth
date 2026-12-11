@@ -31,7 +31,7 @@ func (a application) mcpEntry(ctx context.Context, args []string) (int, bool) {
 // Display uses the concise CLI views; complete facts remain in the JSON block.
 func Display(tool string, structured json.RawMessage) (string, bool) {
 	switch tool {
-	case "run_list", "run_get", "run_wait", "wait":
+	case "run_list", "run_get", "run_wait", "commit_wait":
 		var out bytes.Buffer
 		a := application{out: &out}
 		options := commonOptions{}
@@ -45,7 +45,7 @@ func Display(tool string, structured json.RawMessage) (string, bool) {
 			return "", false
 		}
 		display := out.String()
-		if tool == "run_wait" || tool == "wait" {
+		if tool == "run_wait" || tool == "commit_wait" {
 			var result apicontract.WaitResult
 			if json.Unmarshal(structured, &result) == nil && result.TimedOut {
 				display = strings.Replace(display, "Wait timed out.", "server wait limit reached; call again", 1)

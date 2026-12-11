@@ -11,7 +11,7 @@ import (
 )
 
 func observationTool(req apicontract.MCPRequest, name string) bool {
-	return req.SupportsTasks() && (name == "run_wait" || name == "wait" || name == "events_wait" || name == "promote_status")
+	return req.SupportsTasks() && (name == "run_wait" || name == "commit_wait" || name == "events_wait" || name == "promote_status")
 }
 
 func (s *Server) taskCapability(w http.ResponseWriter, r *http.Request, x rpcExchange) bool {
@@ -74,7 +74,7 @@ func observationArguments(p callParams, limit int) (json.RawMessage, error) {
 	switch p.Name {
 	case "run_wait":
 		input = &apicontract.RunWaitArgs{}
-	case "wait":
+	case "commit_wait":
 		input = &apicontract.WaitArgs{}
 	case "events_wait":
 		input = &apicontract.EventsWaitArgs{}

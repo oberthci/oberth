@@ -284,8 +284,8 @@ func assertRepositoryScopeRefusals(t *testing.T, p *peopleFixture, server *api.S
 		{"run_get", `{"id":"` + hidden + `"}`}, {"run_logs", `{"id":"` + hidden + `"}`},
 		{"run_cancel", `{"id":"` + hidden + `"}`}, {"run_rerun", `{"id":"` + hidden + `"}`},
 		{"run_list", `{"repo":"` + neighboringRepository + `"}`}, {"repo_list", `{"repo":"` + neighboringRepository + `"}`},
-		{"logs", `{"sha":"` + head + `","repo":"` + neighboringRepository + `"}`},
-		{"status", `{"ref":"topic","repo":"` + neighboringRepository + `"}`},
+		{"run_logs", `{"sha":"` + head + `","repo":"` + neighboringRepository + `"}`},
+		{"commit_status", `{"ref":"topic","repo":"` + neighboringRepository + `"}`},
 	} {
 		response := scopedMCPRequest(server, tool.name, tool.args)
 		if !strings.Contains(scopeMCPBody(t, response), `"code":"not_found"`) {

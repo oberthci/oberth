@@ -15,7 +15,7 @@ func TestWaitHandlersUseTheirOwnAuthorityRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for method, want := range map[string]string{"PrepareWait": "wait", "PrepareRunWait": "run_wait"} {
+	for method, want := range map[string]string{"PrepareWait": "commit_wait", "PrepareRunWait": "run_wait"} {
 		got := handlerAction(f, method)
 		if got != want {
 			t.Fatalf("%s authority row %q, want %q", method, got, want)

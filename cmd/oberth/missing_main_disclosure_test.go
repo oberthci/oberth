@@ -112,7 +112,7 @@ func (v missingMainViews) check(t *testing.T, captured bool) {
 		checkMissingMainResult(t, webLogs, captured, "web")
 		checkMissingMainResult(t, v.mcp(t, query.args), captured, "MCP")
 	}
-	read, err := v.svc.PrepareLogs(t.Context(), v.caller, apicontract.LogsArgs{Repo: v.run.Repo, SHA: *v.run.CommitSHA, Step: "build"})
+	read, err := v.svc.PrepareRunLogs(t.Context(), v.caller, apicontract.RunLogsArgs{Repo: v.run.Repo, SHA: *v.run.CommitSHA, Step: "build"})
 	if err != nil {
 		t.Fatal(err)
 	}

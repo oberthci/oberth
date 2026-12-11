@@ -95,7 +95,7 @@ func (s *Service) PrepareRunWait(ctx context.Context, c apicontract.Caller, q ap
 func (s *Service) PrepareWait(ctx context.Context, c apicontract.Caller, q apicontract.WaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
 	timeout := toolTimeout(q.TimeoutS)
 
-	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, SHA: q.SHA, Ref: q.Ref, Repo: q.Repo, Trigger: model.RunTrigger(q.Trigger), Action: "wait"}, timeout)
+	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, SHA: q.SHA, Ref: q.Ref, Repo: q.Repo, Trigger: model.RunTrigger(q.Trigger), Action: "commit_wait"}, timeout)
 	return call, err
 }
 func (s *Service) PrepareEventsWait(ctx context.Context, c apicontract.Caller, q apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {

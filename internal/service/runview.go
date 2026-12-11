@@ -266,7 +266,7 @@ func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery)
 }
 
 func (s *Service) prepareStatus(ctx context.Context, a actor.Actor, q runQuery) (func(context.Context) (stepmodel.RunSummary, error), error) {
-	a, err := s.allow(ctx, a, "status")
+	a, err := s.allow(ctx, a, "commit_status")
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +275,7 @@ func (s *Service) prepareStatus(ctx context.Context, a actor.Actor, q runQuery) 
 		return nil, err
 	}
 	return bounded(func(ctx context.Context) (stepmodel.RunSummary, error) {
-		return authorizedRead(ctx, s, readAuthority{a, "status"}, func(ctx context.Context, a actor.Actor) (stepmodel.RunSummary, error) {
+		return authorizedRead(ctx, s, readAuthority{a, "commit_status"}, func(ctx context.Context, a actor.Actor) (stepmodel.RunSummary, error) {
 			r, err := s.resolveRun(ctx, a, q)
 			if err != nil {
 				return stepmodel.RunSummary{}, err

@@ -104,7 +104,7 @@ func (r taskReadRuns) Run(ctx context.Context, id string) (stateport.Run, error)
 
 // Completed Tasks keep completion facts and a run reference, never rendered runs.
 func TestFailureEvidenceTaskRendersEachReaderWithoutStoredProjection(t *testing.T) {
-	for _, tool := range []string{"run_wait", "wait"} {
+	for _, tool := range []string{"run_wait", "commit_wait"} {
 		for _, firstAdmin := range []bool{true, false} {
 			t.Run(tool+"/"+map[bool]string{true: "admin_then_scoped", false: "scoped_then_admin"}[firstAdmin], func(t *testing.T) {
 				checkCompletedTaskReaders(t, tool, firstAdmin)
@@ -118,7 +118,7 @@ func checkCompletedTaskReaders(t *testing.T, tool string, firstAdmin bool) {
 	f, db, path, _ := realNoticeFixture(t)
 	setTaskReaderRole(f, firstAdmin)
 	var args any = apicontract.RunWaitArgs{ID: runID, TimeoutS: 10}
-	if tool == "wait" {
+	if tool == "commit_wait" {
 		args = apicontract.WaitArgs{ID: runID, TimeoutS: 10}
 	}
 	task := createObservation(t, f, tool, args)

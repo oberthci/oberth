@@ -43,8 +43,8 @@ func (o *Observations) prepare(ctx context.Context, c apicontract.Caller, name s
 	switch name {
 	case "run_wait":
 		return prepareObservation(ctx, c, o.bindings.RunWait.Handler, raw)
-	case "wait":
-		return prepareObservation(ctx, c, o.bindings.Wait.Handler, raw)
+	case "commit_wait":
+		return prepareObservation(ctx, c, o.bindings.CommitWait.Handler, raw)
 	case "events_wait":
 		return prepareObservation(ctx, c, o.bindings.EventsWait.Handler, raw)
 	case "promote_status":

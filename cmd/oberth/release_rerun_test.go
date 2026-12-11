@@ -28,9 +28,9 @@ func failedRelease(t *testing.T, status stepmodel.RunStatus) string {
 		}
 		return apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: status, CommitSHA: ptrReleaseSHA()}}, nil
 	}
-	b.Wait.Handler = wait
+	b.CommitWait.Handler = wait
 	if status == "" {
-		b.Wait.Handler = missingReleaseWait{wait}
+		b.CommitWait.Handler = missingReleaseWait{wait}
 	}
 	b.RunCheck.Handler = &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true, ReleaseTag: "v0.1.0", CommitSHA: ptrReleaseSHA()}}
 	app, _, diagnostic := fixture(t, b)

@@ -89,7 +89,7 @@ func (s *Service) inheritObservation(ctx context.Context, a actor.Actor, v state
 }
 
 func sameObservationRun(old, current stateport.ObservationRecord) bool {
-	return old.Target == current.Target && old.Repo == current.Repo && (old.Tool == "run_wait" || old.Tool == "wait")
+	return old.Target == current.Target && old.Repo == current.Repo && (old.Tool == "run_wait" || old.Tool == "commit_wait")
 }
 
 func mergeSavedHolds(state *observationState, previous observationState) {

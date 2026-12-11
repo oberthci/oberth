@@ -148,7 +148,7 @@ func (s *testService) PrepareLogs(ctx context.Context, a actor.Actor, q logReque
 	if sha == "" {
 		sha = q.Ref
 	}
-	return s.Service.PrepareLogs(ctx, c, apicontract.LogsArgs{SHA: sha, Repo: q.Repo, Step: step, Context: q.Context, Offset: q.Offset, Limit: q.Limit, Tail: q.Tail, ByteOffset: q.ByteOffset, NodeID: q.Selector.NodeID, Container: q.Selector.Container, Containers: q.Containers, Raw: q.Raw, Pattern: args.Pattern})
+	return s.PrepareRunLogs(ctx, c, apicontract.RunLogsArgs{SHA: sha, Repo: q.Repo, Step: step, Context: q.Context, Offset: q.Offset, Limit: q.Limit, Tail: q.Tail, ByteOffset: q.ByteOffset, NodeID: q.Selector.NodeID, Container: q.Selector.Container, Containers: q.Containers, Raw: q.Raw, Pattern: args.Pattern})
 }
 func (s *testService) RunLogs(ctx context.Context, a actor.Actor, q logRequest) (apicontract.LogResult, error) {
 	call, err := s.PrepareLogs(ctx, a, q)

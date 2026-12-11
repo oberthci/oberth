@@ -8,26 +8,12 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-type logRead struct {
-	query  runQuery
-	args   apicontract.RunLogsArgs
-	action string
-}
-
 func (s *Service) PrepareRunLogs(ctx context.Context, c apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
-	return s.prepareLogs(ctx, c, logRead{runQuery{ID: q.ID}, q, "run_logs"})
-}
-func (s *Service) PrepareLogs(ctx context.Context, c apicontract.Caller, q apicontract.LogsArgs) (apicontract.Call[apicontract.LogResult], error) {
-	input := apicontract.RunLogsArgs{SourceClose: q.SourceClose, SourceUID: q.SourceUID, SourceGeneration: q.SourceGeneration, SourceOffset: q.SourceOffset, ByteOffset: q.ByteOffset, Container: q.Container, Containers: q.Containers, Context: q.Context, Limit: q.Limit, NodeID: q.NodeID, Offset: q.Offset, Pattern: q.Pattern, Raw: q.Raw, Step: q.Step, Tail: q.Tail}
-	return s.prepareLogs(ctx, c, logRead{runQuery{SHA: q.SHA, Repo: q.Repo}, input, "logs"})
-}
-func (s *Service) prepareLogs(ctx context.Context, c apicontract.Caller, input logRead) (apicontract.Call[apicontract.LogResult], error) {
-	a, err := s.allow(ctx, c.Actor, input.action)
+	a, err := s.allow(ctx, c.Actor, "run_logs")
 	if err != nil {
 		return nil, err
 	}
-	q := input.args
-	r, err := s.resolveRun(ctx, a, input.query)
+	r, err := s.resolveRun(ctx, a, runQuery{ID: q.ID, SHA: q.SHA, Repo: q.Repo})
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +27,7 @@ func (s *Service) prepareLogs(ctx context.Context, c apicontract.Caller, input l
 			defer release()
 		}
 		var reader actor.Actor
-		out, err := authorizedRead(ctx, s, readAuthority{a, input.action}, func(ctx context.Context, current actor.Actor) (apicontract.LogResult, error) {
+		out, err := authorizedRead(ctx, s, readAuthority{a, "run_logs"}, func(ctx context.Context, current actor.Actor) (apicontract.LogResult, error) {
 			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
 				return apicontract.LogResult{}, err
 			}
