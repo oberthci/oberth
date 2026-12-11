@@ -1886,7 +1886,7 @@
   },
   {
     "Name": "repo_list",
-    "Summary": "List registered repositories and their latest runs.",
+    "Summary": "List repositories and their latest default-branch runs.",
     "Command": "repo list",
     "CommandFlow": false,
     "Arguments": [

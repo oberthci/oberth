@@ -67,7 +67,7 @@ func TestRunLabelsAndRepositoryLatestRunStayReadable(t *testing.T) {
 	if err := app.render(data, false, commonOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "latest run: 12345678  failed  image pull failed") || strings.Contains(out.String(), "Run 12345678") {
+	if !strings.Contains(out.String(), "latest default-branch run: 12345678  failed  image pull failed") || strings.Contains(out.String(), "Run 12345678") {
 		t.Fatalf("unlabelled nested run: %s", out.String())
 	}
 }

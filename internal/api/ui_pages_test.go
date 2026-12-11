@@ -18,11 +18,14 @@ func TestPagesDesignDataAndTabs(t *testing.T) {
 	encoded, _ := json.Marshal(source)
 	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
  const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null),get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ')}});
- const box={h,tabGlossary:()=>null,window:{},number:String,Date,URLSearchParams,params:()=>'',console};vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
+ const box={h,tabGlossary:()=>null,window:{},refName:ref=>ref.replace('refs/heads/',''),number:String,Date,URLSearchParams,params:()=>'',console};vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
  const now=Date.parse('2026-12-09T12:00:00Z'),run=(status,age=0)=>({status,created_at:new Date(now-age).toISOString()});
  assert.equal(box.repoAttention({latest_run:run('failed')},now),'default branch failed');
  assert.equal(box.repoAttention({branch_count:0,latest_run:run('passed')},now),'no branches synced');
- assert.equal(box.repoAttention({latest_run:run('passed',8*86400000)},now),'no runs 7d');
+ assert.equal(box.repoAttention({default_branch:'refs/heads/main',latest_run:run('passed',8*86400000),recent_runs:[run('passed')]},now),'default branch idle 7d');
+ for(const [repo,reason] of [[{default_branch:'refs/heads/main',recent_runs:[{...run('failed'),ref:'refs/heads/feature'}]},'no run on main'],[{default_branch:'',recent_runs:[{...run('passed'),ref:'refs/heads/main'}]},'default branch unknown'],[{default_branch:'refs/heads/main'},'no run on main'],[{default_branch:'refs/heads/'+ 'long'.repeat(20)},'no default branch run']]) {
+  assert.equal(box.repoAttention(repo,now),reason);assert.equal(box.repoMissingRun(repo),reason);assert.ok(reason.length<=40);
+ }
  assert.equal(box.repoAttention({latest_run:run('running')},now),'');
  assert.equal(box.repoAttention({latest_run:run('passed'),ssh_identity:{display_reason:'SSH key unavailable'}},now),'SSH key unavailable');
  assert.equal(box.repoAttention({latest_run:run('passed'),branch_count:null},now),'');

@@ -115,7 +115,7 @@ time { font-variant-numeric: tabular-nums; }
 .repos .repo-cell, .repos .latest { display: grid; align-items: center; gap: 6px; }
 .repos .repo-cell { grid-template-columns: minmax(0, 1fr) max-content; }
 .repos .latest { grid-template-columns: max-content minmax(0, 1fr); }
-.repos .repo-name, .repos .branch, .repos .latest-ref { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.repos .repo-name, .repos .branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .repos .key-source { flex: none; }
 .repos a.row > span:first-child { font-weight: 700; }
 /* The last 20 runs: a 5px bar each with a 2px gap fill the 138px column; the
@@ -299,7 +299,7 @@ a.repo-group .chevron { visibility: hidden; }
  .runs { grid-template-columns: calc(13ch + 12px) minmax(0, 1fr) minmax(min-content, 1.6fr); }
  .runs .row > :nth-child(3) { display: none; }
  .repos .row { grid-template-columns: minmax(min-content, 1fr) max-content; }
- .repos .row > :nth-child(2), .repos .latest-ref { display: none; }
+ .repos .row > :nth-child(2) { display: none; }
  .repos .latest { grid-template-columns: max-content; }
 }
 @media (max-width: 759px) {

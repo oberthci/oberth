@@ -45,7 +45,7 @@ export async function currentFailures(client) {
    try {theme(${JSON.stringify(palette)});await screen.read();const row=main.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent,why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,height:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth};}
    finally {window.fetch=original;}
   })()`);
-  check(value.latest==='no current runs'&&value.why===value.latest&&value.bars===20&&value.height===37&&!value.overflow,'deleted history row disagrees or wraps '+JSON.stringify({width,palette,value}));
+  check(value.latest==='no run on main'&&value.why===value.latest&&value.bars===20&&value.height===37&&!value.overflow,'deleted history row disagrees or wraps '+JSON.stringify({width,palette,value}));
   results.push(value);
  }
  return results;

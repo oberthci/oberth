@@ -38,10 +38,10 @@ func renderLatestRun(out io.Writer, path string, run map[string]any) error {
 	if reason := publicText(run["display_reason"]); reason != "" {
 		text += "  " + reason
 	}
-	return writeWrapped(out, factLabel(path)+": "+text)
+	return writeWrapped(out, strings.ReplaceAll(factLabel(path), "latest run", "latest default-branch run")+": "+text)
 }
 
-// renderRepositoryRuns prints a repository's latest run and its recent runs on
+// renderRepositoryRuns prints a repository's latest default-branch run and its recent runs on
 // one line each instead of as nested run views.
 func renderRepositoryRuns(out io.Writer, path, key string, value any) (bool, error) {
 	if run, ok := value.(map[string]any); key == "latest_run" && ok {

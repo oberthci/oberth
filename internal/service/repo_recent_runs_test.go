@@ -150,3 +150,22 @@ func TestRepoLatestRunUsesDefaultBranchAndKeepsAllRefBars(t *testing.T) {
 func repoDefaultTopic(f *fixture) {
 	f.source.Default = func(context.Context, string) (string, error) { return "refs/heads/topic", nil }
 }
+
+func TestRepoDefaultBranchMissingRunFacts(t *testing.T) {
+	for _, unknown := range []bool{false, true} {
+		t.Run(fmt.Sprint(unknown), func(t *testing.T) {
+			f := setup(t)
+			f.git.Refs = []gitport.Ref{{Name: "refs/heads/main"}, {Name: "refs/heads/feature"}}
+			ref := "refs/heads/feature"
+			if unknown {
+				ref = "refs/heads/main"
+				f.source.Default = func(context.Context, string) (string, error) { return "", fixtureProblem() }
+			}
+			f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: fmt.Sprintf("%032x", 1), Repo: repository, Ref: ref, Status: stepmodel.RunPassed, CreatedAt: at()}})
+			repo := listRepos(t, f, workerCaller(), true).Repositories[0]
+			if repo.LatestRun != nil || len(repo.RecentRuns) != 1 || (repo.DefaultBranch == "") != unknown {
+				t.Fatalf("default selection must distinguish unknown from no default run: %+v", repo)
+			}
+		})
+	}
+}

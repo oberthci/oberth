@@ -353,7 +353,6 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 			out[i].SSHIdentity = &apicontract.RepositoryIdentity{Source: identity.Source, Fingerprint: identity.Fingerprint}
 		}
 	}
-
 	return out, nil
 }
 
@@ -366,8 +365,6 @@ func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []apicontra
 	for i, r := range repos {
 		scope[i] = r.Repo
 	}
-	out := repos
-
 	latest, err := s.defaultRuns(ctx, repos)
 	if err != nil {
 		return nil, err
@@ -379,7 +376,7 @@ func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []apicontra
 		}
 	}
 	for i, r := range repos {
-		v := &out[i]
+		v := &repos[i]
 		v.RecentRuns = markReasons(recent[r.Repo])
 		if wanted && v.RecentRuns == nil {
 			v.RecentRuns = []stateport.RunMark{}
@@ -395,7 +392,7 @@ func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []apicontra
 			}
 		}
 	}
-	return out, nil
+	return repos, nil
 }
 
 // defaultRuns groups equal default refs into bounded store reads.

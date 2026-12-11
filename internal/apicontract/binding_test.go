@@ -81,3 +81,15 @@ func TestDeclaredObservationTimeoutValues(t *testing.T) {
 		t.Fatal("event timeout lost the caller cursor", result)
 	}
 }
+
+func TestRepoListDescribesDefaultBranchLatest(t *testing.T) {
+	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
+		if d.Name == "repo_list" {
+			if d.Summary != "List repositories and their latest default-branch runs." {
+				t.Fatal(d.Summary)
+			}
+			return
+		}
+	}
+	t.Fatal("repo_list missing")
+}

@@ -20,7 +20,7 @@ export async function repositories(client){
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   const mark=client.requests.length;
   await client.loaded('/repos?view=all','.repos a.row');
-  const page=await client.evaluate(`({scroll:document.documentElement.scrollWidth,head:Array.from(document.querySelectorAll('.repos .head span')).map(node=>node.textContent),rows:Array.from(document.querySelectorAll('.repos a.row')).map(row=>({key:row.dataset.key,height:row.getBoundingClientRect().height,latest:row.children[2].textContent,latestTitle:row.children[2].title,latestKind:row.children[2].querySelector('.state')?.classList[1],when:row.children[3].textContent,hidden:row.children[4].getAttribute('aria-hidden'),branch:row.children[1].textContent,count:{text:row.children[5].textContent,title:row.children[5].title,kind:row.children[5].className,colour:getComputedStyle(row.children[5]).color},warningColour:getComputedStyle(document.querySelector('.bar.running')).color,cells:Array.from(row.children).map(cell=>cell.getBoundingClientRect().height),bars:Array.from(row.querySelectorAll('.bar')).map(bar=>({colour:bar.classList[1],href:bar.getAttribute('href'),title:bar.title,label:bar.getAttribute('aria-label'),tab:bar.tabIndex,left:bar.getBoundingClientRect().left,width:bar.getBoundingClientRect().width,height:bar.getBoundingClientRect().height}))}))})`);
+  const page=await client.evaluate(`({scroll:document.documentElement.scrollWidth,head:Array.from(document.querySelectorAll('.repos .head span')).map(node=>node.textContent),rows:Array.from(document.querySelectorAll('.repos a.row')).map(row=>({key:row.dataset.key,height:row.getBoundingClientRect().height,latest:row.children[2].textContent.trim(),latestTitle:row.children[2].title,latestKind:row.children[2].querySelector('.state')?.classList[1],when:row.children[3].textContent,hidden:row.children[4].getAttribute('aria-hidden'),branch:row.children[1].textContent,count:{text:row.children[5].textContent,title:row.children[5].title,kind:row.children[5].className,colour:getComputedStyle(row.children[5]).color},warningColour:getComputedStyle(document.querySelector('.bar.running')).color,cells:Array.from(row.children).map(cell=>cell.getBoundingClientRect().height),bars:Array.from(row.querySelectorAll('.bar')).map(bar=>({colour:bar.classList[1],href:bar.getAttribute('href'),title:bar.title,label:bar.getAttribute('aria-label'),tab:bar.tabIndex,left:bar.getBoundingClientRect().left,width:bar.getBoundingClientRect().width,height:bar.getBoundingClientRect().height}))}))})`);
   const reads=client.requests.slice(mark).filter(request=>request.path.startsWith('/api/repos')||request.path.startsWith('/api/runs'));
   check(reads.length===1&&new URL(reads[0].url).searchParams.get('recent_runs')==='true','the page did not read every strip with the repository list in one request '+JSON.stringify(reads));
   check(page.scroll<=width&&JSON.stringify(page.head)==='["Repository","Default branch","Latest on main","When","Last 20","Why"]','repositories page overflowed or lost its head '+JSON.stringify(page));
@@ -32,22 +32,23 @@ export async function repositories(client){
    // The bars live inside the row's link: the strip is hidden from the accessibility tree, so the
    // bars are no separate nodes in it (the row's name is checked below).
    check(row.hidden==='true','bar strip exposed inside the row link '+JSON.stringify(row));
-   if(!letters)check(row.latest==='no runs'&&!row.bars.length,'repository without runs not marked '+JSON.stringify(row));
+   if(!letters)check(row.latest==='no run on main'&&!row.bars.length,'repository without runs not marked '+JSON.stringify(row));
    // Every visible cell stays within one line, including on a phone.
    check(row.cells.every(height=>height<=24)&&row.height<=44,'repository row is not one line '+JSON.stringify({width,row}));
   }
   const api=page.rows.find(row=>row.key==='origin/team/api');
   // The example carries stored refs (refs/heads/...) and a latest run from an earlier day; the row
   // prints branch names as the run list does.
-  check(api.latest==='passed  · main'&&api.when==='1d ago'&&api.branch==='main','latest run or default branch not shown as a branch name '+JSON.stringify(api));
+  check(api.latest==='passed'&&api.when==='1d ago'&&api.branch==='main','latest run or default branch not shown as a branch name '+JSON.stringify(api));
   const web=page.rows.find(row=>row.key==='origin/team/web');
-  check(web.latest==='passed  · main'&&web.latestTitle==='assisted; not evidence'&&web.latestKind==='other'&&api.latestTitle===''&&web.bars[2].title.endsWith(' · assisted; not evidence')&&!web.bars[1].title.includes('evidence'),'not-evidence pass not named '+JSON.stringify(web));
+  check(web.latest==='passed'&&web.latestTitle==='assisted; not evidence'&&web.latestKind==='other'&&api.latestTitle===''&&web.bars[2].title.endsWith(' · assisted; not evidence')&&!web.bars[1].title.includes('evidence'),'not-evidence pass not named '+JSON.stringify(web));
   check(api.bars[0].title.startsWith('passed · topic-0 · Sun Nov 15 2026 19:00:00 GMT+0100')&&api.bars[19].title.startsWith('passed · topic-19 · Mon Nov 16 2026 14:00:00 GMT+0100')&&api.bars[5].title.startsWith('cancelled · ')&&api.bars[17].title.startsWith('queued · '),'bar titles wrong '+JSON.stringify(api.bars.map(bar=>bar.title)));
   const capture=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(900,await client.evaluate('document.documentElement.scrollHeight')),scale:1}});
   await writeFile(`${client.artifacts}/repositories-strip-${width}-light.png`,Buffer.from(capture.data,'base64'));
   results.push({width,...page});
  }
  results.push({lifecycle:await repositoryBranchLifecycle(client)});
+ results.push({defaultReasons:await repositoryDefaultReasons(client)});
  // The four colours are drawn: one bar of each kind has its own visible fill.
  const light=await barLooks(client,'light');
  check(new Set(light.map(bar=>bar.fill)).size===4&&light.every(bar=>bar.fill!=='rgba(0, 0, 0, 0)'),'bar colours not four visible fills '+JSON.stringify(light));
@@ -73,7 +74,7 @@ export async function repositories(client){
  const names=nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
  const rowText=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>Array.from(row.children).filter(cell=>!cell.matches('.recent')).map(cell=>cell.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' '))`);
  const labels=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>row.getAttribute('aria-labelledby')?.split(' ').map(id=>document.getElementById(id).textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' ') || row.getAttribute('aria-label'))`);
- check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no runs — no branches synced')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · topic-')),'row link names are not their text cells '+JSON.stringify({rowText,names}));
+ check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no run on main — no branches synced')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · topic-')),'row link names are not their text cells '+JSON.stringify({rowText,names}));
  results.push({rowNames:rowText});
  // Advance the same connected rows without a read; the real accessibility tree must follow.
  const tick=await client.evaluate(`(()=>{
@@ -147,5 +148,34 @@ async function repositoryBranchLifecycle(client){
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:360,height:900,deviceScaleFactor:1,mobile:false});
   await client.loaded('/repos?view=all','.repos .bar');
  }
+ return results;
+}
+
+async function repositoryDefaultReasons(client) {
+ const results=[];
+ for(const width of [1280,360])for(const scenario of ['feature-only','default-unknown','default-idle']) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+   const defaultFetch=fetch;
+   window.fetch=async(path,options)=>{
+    const response=await defaultFetch(path,options);
+    if(new URL(path,location.href).pathname!=='/api/repos'||!response.ok)return response;
+    const page=await response.json(),repo=page.repositories[0];
+    repo.default_branch=${JSON.stringify(scenario==='default-unknown'?'':'refs/heads/main')};
+    repo.branch_count=${scenario==='default-unknown'?'null':'2'};
+    repo.recent_runs=[{id:'feature',ref:'refs/heads/feature',status:'failed',created_at:'2026-11-16T14:00:00Z'}];
+    repo.latest_run=${scenario==='default-idle'?"{...repo.latest_run,created_at:'2026-11-08T14:00:00Z'}":'null'};
+    page.repositories=[repo];return new Response(JSON.stringify(page));
+   };`});
+  try {
+   await client.loaded('/repos?view=attention&upstreams=*','.repos a.row');
+   const row=await client.evaluate(`(()=>{const row=document.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent.trim(),why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,height:row.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth};})()`);
+   const reason=scenario==='feature-only'?'no run on main':scenario==='default-unknown'?'default branch unknown':'default branch idle 7d';
+   check(row.why===reason&&(scenario==='default-idle'?row.latest==='passed':row.latest===reason),'repository default-branch reason is false '+JSON.stringify({scenario,row}));
+   check(row.bars===1&&row.height<=44&&row.scroll<=width&&reason.length<=40,'default-branch reason lost history or whole words '+JSON.stringify({width,scenario,row}));
+   results.push({width,scenario,...row});
+  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ }
+ await client.loaded('/repos?view=all&upstreams=*','.repos .bar');
  return results;
 }
