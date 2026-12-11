@@ -109,7 +109,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	if err != nil {
 		return page, err
 	}
-	page.LeaseAgents = model.LiveIssueLeaseAgents(list.work, now)
+	page.LeaseAgents = model.IssueAgents(list.work, now)
 	list.delivery = delivery
 	list.set, list.args = issueDeliverySet(scope, f, now, delivery)
 	list.set, list.args = list.workSet(list.set, list.args, now)

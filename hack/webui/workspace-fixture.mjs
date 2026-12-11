@@ -23,7 +23,7 @@ export function workspaceFixture(long = false) {
  const inMilestone=(issue,id)=>issue.milestone===id||milestones.find(m=>m.id===issue.milestone)?.milestone===id;
  const counts=rows=>rows.reduce((c,issue)=>{if(issue.state==='closed')c.closed++;else{c.open++;c[['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status]++;if(issue.lock&&!issue.lock.ended_at){c.working++;c.agents++;}if(issue.stale){c.stale++;if(issue.work_status==='active'&&!['landed','released'].includes(issue.delivery))c.stale_active++;}}return c;},{working:0,agents:0,open:0,closed:0,todo:0,active:0,landed:0,released:0,stale:0,stale_active:0,waiting:0,review:0});
  for(const milestone of milestones)milestone.counts=counts(issues.filter(issue=>inMilestone(issue,milestone.id)));
- return {issues,milestones,counts:counts(issues),unassigned:counts(issues.filter(issue=>!issue.milestone)),agents:{count:3,by_vendor:{chatgpt:1,claude:1,gemini:1}}};
+ return {issues,milestones,counts:counts(issues),unassigned:counts(issues.filter(issue=>!issue.milestone)),agents:{count:3,by_vendor:{chatgpt:1,claude:1,gemini:1},rows:agents.slice(0,3).map((agent,i)=>({agent:agent.owner,host:agent.host,vendor:agent.vendor,issues:[issues[i].id],last_seen:at}))}};
 }
 
 export function workspaceInjection(fixture) {

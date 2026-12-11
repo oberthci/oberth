@@ -9,6 +9,7 @@ import {test} from 'node:test';
 const source=await readFile(new URL('./check.mjs',import.meta.url),'utf8');
 const selections={
  'vendor-glyphs':['vendorGlyphs'],
+ 'agents-list':['agentsList'],
  'assisted-steps':['assistedSteps'],
  'containers':['containersFit'],
  'event-reads':['eventReads'],
@@ -55,6 +56,7 @@ const selections={
 };
 const full=[
  'vendorGlyphs',
+ 'agentsList',
  'narrowViewport',
  'sharedTabs',
  'polish',

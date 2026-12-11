@@ -42,7 +42,7 @@ func checkIssueClaimCount(t *testing.T, m *leaseMCP, want int) {
 		if err := json.Unmarshal(m.call("issue_list", q), &page); err != nil {
 			t.Fatal(err)
 		}
-		if page.Agents == nil || page.Agents.Count != want || (want > 0 && page.Agents.ByVendor["other"] != want) {
+		if page.Agents == nil || page.Agents.Count != want || len(page.Agents.Rows) != want || (want > 0 && page.Agents.ByVendor["other"] != want) {
 			t.Errorf("agents for %+v = %+v, want %d live claimants", q, page.Agents, want)
 		}
 	}

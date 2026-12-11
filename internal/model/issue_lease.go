@@ -84,8 +84,9 @@ func (l IssueLock) Conflict(now time.Time) error {
 
 // IssueLeaseRun is only the evidence needed for lease liveness, not a new run status.
 type IssueLeaseRun struct {
-	ID, Repo, Ref, Actor, Trigger, State string
-	CreatedAt                            time.Time
+	ID, Repo, Ref, Actor, Trigger, State, Step string
+	ActivityAt                                 time.Time
+	CreatedAt                                  time.Time
 }
 
 func (r IssueLeaseRun) Keeps(v Issue) bool {

@@ -183,15 +183,7 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 		return out, err
 	}
 	now := s.c.Now()
-	agents := page.LeaseAgents
-	online := model.AgentsOnline{ByVendor: map[string]int{}}
-	for _, vendor := range agents {
-		online.Count++
-		if vendor == "" {
-			vendor = "other"
-		}
-		online.ByVendor[vendor]++
-	}
+	online := model.OnlineAgents(page.LeaseAgents)
 	out.Agents = &online
 	for _, v := range page.Issues {
 		v.Body = ""

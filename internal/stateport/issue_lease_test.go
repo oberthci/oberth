@@ -4,6 +4,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestIssueLeaseRunState(t *testing.T) {
@@ -46,5 +47,29 @@ func TestIssueLeaseRunReasonSharesHeldPrecedence(t *testing.T) {
 		if got := IssueLeaseRunState(tc.status, tc.steps, "waiting for a lock"); got != tc.want {
 			t.Fatal(got, tc.want)
 		}
+	}
+}
+
+func TestIssueLeaseRunActivity(t *testing.T) {
+	at := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	later := at.Add(time.Minute)
+	for _, tc := range []struct {
+		name  string
+		steps []stepmodel.RunStep
+		want  string
+		at    time.Time
+	}{
+		{name: "idle", at: at},
+		{name: "running", steps: []stepmodel.RunStep{{Name: "test", Status: stepmodel.StepRunning, StartedAt: &later}}, want: "test", at: later},
+		{name: "gate", steps: []stepmodel.RunStep{{Name: "build", Status: stepmodel.StepRunning}, {Name: "verify", Status: stepmodel.StepHeld, StartedAt: &later}}, want: "verify", at: later},
+		{name: "lock", steps: []stepmodel.RunStep{{Name: "publish", Status: stepmodel.StepQueued, DisplayReason: "waiting for a lock"}}, want: "publish", at: at},
+		{name: "finished", steps: []stepmodel.RunStep{{Name: "old", Status: stepmodel.StepPassed, FinishedAt: &later}}, at: later},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			name, seen := IssueLeaseRunActivity(tc.steps, at)
+			if name != tc.want || !seen.Equal(tc.at) {
+				t.Fatal(name, seen)
+			}
+		})
 	}
 }

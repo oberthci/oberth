@@ -57,6 +57,7 @@ function issuePager(page, choice, label) {
 function issuesScreen(view, id) {
  view.filter = null;
  if (id) return issueScreen(view, id);
+ if (new URLSearchParams(location.search).get("agents") === "online") return agentsScreen(view);
  const signal = view.controller.signal, tabs = h("div"), scope = h("div", {class: "issue-scope"}), bottom = h("div"), region = h("div", {class: "issues"});
  const sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
  const picker = h("select", {class: "milestone-picker", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
@@ -174,4 +175,26 @@ function importedSource(issue) {
   h("h4", {}, "Source history"), h("ol", {}, (issue.history || []).map(entry => h("li", {},
    h("p", {}, entry.kind + " · " + (entry.author || "unknown") + " · ", time(entry.at)),
    entry.state ? h("p", {}, entry.state) : null, entry.text ? h("pre", {}, entry.text) : null))));
+}
+
+function onlineAgentRow(agent, now) {
+ const label = agent.agent + (agent.host ? "@" + agent.host : ""), ids = agent.issues || [];
+ const links = ids.length > 3 ? [number(ids.length) + " issues"] : ids.map(id => h("a", {href: "/issues/" + id}, "#" + id));
+ const doing = agent.run_id ? h("a", {href: "/runs/" + encodeURIComponent(agent.run_id)}, agent.run_id.slice(0, 8) + " · " + agent.run_state + (agent.step ? " · " + agent.step : "")) : "idle for " + span(now - Date.parse(agent.last_seen));
+ return h("div", {class: "row online-agent"},
+  h("span", {class: "agent-identity", title: label}, vendorGlyph(agent.vendor), h("span", {}, label)),
+  h("span", {class: "agent-issues", title: ids.map(id => "#" + id).join(", ")}, links),
+  h("span", {class: "agent-doing", title: agent.run_id ? [agent.run_id, agent.run_state, agent.step].filter(Boolean).join(" · ") : doing}, doing),
+  h("span", {class: "agent-seen"}, time(agent.last_seen, {"data-compact": "true"}, now)));
+}
+function agentsScreen(view) {
+ const signal = view.controller.signal, heading = h("h1", {class: "agents-heading"}), list = h("div", {class: "agents-list"});
+ main.append(h("a", {class: "back", href: "/issues"}, "< Issues"), h("section", {class: "list-panel agents-panel"}, heading, list));
+ view.read = async () => {
+  const page = await readIssuePage({limit: 1}, signal);
+  if (signal.aborted) return;
+  heading.replaceChildren(milestoneAgents(page.presence));
+  list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Current activity", "Last seen"].map(word => h("span", {}, word))),
+   ...(page.agents?.rows || []).map(agent => onlineAgentRow(agent, Date.now())));
+ };
 }

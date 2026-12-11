@@ -31,6 +31,7 @@ func (m *runMemory) withIssueWork(ctx context.Context, v model.Issue, scope stat
 			if issueInScope(code, scope) && (v.Lock.RunID == "" || run.Sequence > newest) {
 				v.Lock.RunID = r.ID
 				v.Lock.RunState = r.State
+				v.Lock.RunStep, v.Lock.RunActivity = r.Step, r.ActivityAt
 				newest = run.Sequence
 			}
 		}
@@ -65,5 +66,6 @@ func observeIssueSession(ctx context.Context, v model.Issue) {
 }
 func issueLeaseEvidence(run stateport.Run) model.IssueLeaseRun {
 	r := model.IssueLeaseRun{ID: run.ID, Repo: run.Repo, Ref: run.Ref, Actor: run.Origin.Actor, Trigger: string(run.Origin.Trigger), CreatedAt: run.CreatedAt, State: stateport.IssueLeaseRunState(run.Status, run.Steps, run.DisplayReason)}
+	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(run.Steps, r.CreatedAt)
 	return r
 }

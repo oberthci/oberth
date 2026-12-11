@@ -104,6 +104,8 @@ func (v Issue) Clone() Issue {
 
 // IssueLock is an explicitly acquired coordination lock.
 type IssueLock struct {
+	RunStep     string     `json:"-"`
+	RunActivity time.Time  `json:"-"`
 	Migrated    bool       `json:"migrated,omitempty"`
 	SessionRef  string     `json:"lease_session,omitempty" schema:"-"`
 	EndedAt     *time.Time `json:"ended_at,omitempty"`

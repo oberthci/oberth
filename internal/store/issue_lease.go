@@ -139,6 +139,7 @@ func scanLeaseRun(rows *sql.Rows) (model.IssueLeaseRun, error) {
 		return r, err
 	}
 	r.State = stateport.IssueLeaseRunState(status, projection, reason)
+	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(projection, r.CreatedAt)
 	return r, nil
 }
 func liveLeaseRuns(members []model.Issue, runs []model.IssueLeaseRun, scope issueScope) map[string]model.IssueLeaseRun {
@@ -161,6 +162,8 @@ func rememberLeaseRun(live map[string]model.IssueLeaseRun, key string, r model.I
 	if !visible {
 		r.ID = ""
 		r.State = ""
+		r.Step = ""
+		r.ActivityAt = time.Time{}
 	}
 	live[key] = r
 }
@@ -169,6 +172,7 @@ func observedIssueLock(lock model.IssueLock, live map[string]model.IssueLeaseRun
 		lock.RunLive = true
 		lock.RunID = r.ID
 		lock.RunState = r.State
+		lock.RunStep, lock.RunActivity = r.Step, r.ActivityAt
 	}
 	lock.SecondsLeft = lock.Remaining(now)
 	return lock

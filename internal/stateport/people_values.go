@@ -68,7 +68,7 @@ type IssueScope struct {
 // filter; Offset those of Total newer than the page's newest issue, or than
 // its cursor when the page is empty.
 type IssuePage struct {
-	LeaseAgents        map[string]string
+	LeaseAgents        map[string]model.OnlineAgent
 	DeliveryIncomplete bool
 	Finished           *model.IssueFinished
 	Workspace          *model.IssueWorkspace

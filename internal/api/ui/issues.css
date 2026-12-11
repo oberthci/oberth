@@ -255,6 +255,28 @@
 }
 @media (max-width: 760px) {
  .issues .issue-group, .issues .issue-group.scoped { grid-template-columns: minmax(0, 1fr) max-content 36px var(--ms-fraction-width, 5ch); }
- .issues .group-agents, .issues .group-count .unscope { display: none; }
+ .issues .group-count .unscope { display: none; }
 }
 @media (max-width: 1099px) { .issues .touched { display: none; } }
+
+.agents-panel { min-width: 0; }
+.agents-heading { margin: 0; padding: 12px; font-size: inherit; }
+.agents-heading .workspace-stat { font-size: inherit; }
+.agents-list .row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1.8fr) max-content; align-items: center; gap: 12px; }
+.agents-list .row > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agents-list .agent-identity { display: flex; align-items: center; gap: 6px; }
+.agent-identity > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.agent-issues { display: flex; gap: 8px; }
+.agent-seen { text-align: right; }
+@media (max-width: 1000px) {
+ .agents-list .row { grid-template-columns: minmax(0, 1fr) minmax(0, .7fr) max-content; }
+ .agents-list .row > :nth-child(3) { display: none; }
+}
+@media (max-width: 600px) {
+ .agents-list .row { grid-template-columns: minmax(0, 1fr) max-content; }
+ .agents-list .row > :nth-child(2) { display: none; }
+}
+@media (max-width: 380px) {
+ .agents-list .row { grid-template-columns: minmax(0, 1fr); }
+ .agents-list .row > :nth-child(4) { display: none; }
+}

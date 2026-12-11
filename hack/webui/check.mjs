@@ -1,4 +1,5 @@
 import {vendorGlyphs} from './vendor-glyphs.mjs';
+import {agentsList} from './agents-list.mjs';
 import {narrowViewport} from './narrow-viewport.mjs';
 import {sharedTabs} from './shared-tabs.mjs';
 import {polish} from './polish.mjs';
@@ -61,6 +62,7 @@ try {
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
  if(only)check([
+  'agents-list',
   'assisted-steps',
   'containers',
   'event-reads',
@@ -108,6 +110,7 @@ try {
  ].includes(only),'unknown browser check '+only);
  const result={};
  if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',()=>vendorGlyphs(client));
+ if(!only||only==='agents-list')result.agentsList=await checked('agentsList',()=>agentsList(client));
  if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',()=>narrowViewport(client));
  if(!only||only==='shared-tabs')result.sharedTabs=await checked('sharedTabs',()=>sharedTabs(client));
  if(!only||only==='polish')result.polish=await checked('polish',()=>polish(client));

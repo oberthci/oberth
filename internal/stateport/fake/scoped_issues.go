@@ -242,16 +242,16 @@ func (m *runMemory) workspaceMilestones(scope stateport.IssueScope, id int64) []
 	return out.Milestones
 }
 
-func (m *runMemory) leaseAgents(ctx context.Context, scope stateport.IssueScope, now time.Time) map[string]string {
+func (m *runMemory) leaseAgents(ctx context.Context, scope stateport.IssueScope, now time.Time) map[string]model.OnlineAgent {
 	work := map[int64]model.IssueLock{}
 	for _, v := range m.issues {
 		if !issueInScope(v, scope) {
 			continue
 		}
 		v = m.withIssueWork(ctx, v, scope, now)
-		if v.Lock != nil {
+		if v.Lock != nil && v.Lock.Live(now) {
 			work[v.ID] = *v.Lock
 		}
 	}
-	return model.LiveIssueLeaseAgents(work, now)
+	return model.IssueAgents(work, now)
 }

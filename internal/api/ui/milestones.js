@@ -13,7 +13,7 @@ function milestoneBar(counts = {}, className = "milestone-bar") {
  return bar;
 }
 function milestoneAgents(agents) {
- return agents ? h("a", {class: "workspace-stat", href: "/issues?view=working", title: Object.entries(agents.vendors).map(([vendor, count]) => vendorName[vendor] + " " + number(count)).join(" · ")}, h("span", {}, number(agents.online), h("span", {class: "agent-noun"}, agents.online === 1 ? " agent" : " agents"), " online")) : null;
+ return agents ? h("a", {class: "workspace-stat", href: "/issues?agents=online", title: Object.entries(agents.vendors).map(([vendor, count]) => vendorName[vendor] + " " + number(count)).join(" · ")}, h("span", {}, number(agents.online), h("span", {class: "agent-noun"}, agents.online === 1 ? " agent" : " agents"), " online")) : null;
 }
 function milestoneTitle(milestone, milestones) {
  const parent = milestones.find(item => item.id === milestone.milestone);
@@ -71,13 +71,13 @@ function groupIssues(page, now, choice) {
  const fractionWidth = Math.max(4, ...fractions.map(value => value.length)) + "ch";
  const scope = choice.milestone || choice.unassigned === "true";
  const heading = id => {
-  const milestone = page.milestones.find(item => item.id === id), rows = scope ? page.issues : groups.get(id) || [], agents = new Set(rows.filter(i => i.lock).map(i => (i.lock.agent || i.lock.owner) + "@" + (i.lock.host || ""))).size;
+  const milestone = page.milestones.find(item => item.id === id), rows = scope ? page.issues : groups.get(id) || [];
   const counts = milestone?.counts || (id === 0 ? page.unassigned : null), progress = counts ? milestoneBreakdown(counts) : null;
   const row = h("div", {class: "row issue-group" + (scope ? " scoped" : ""), title: progress, onclick: event => {
    if (id && !event.target.closest("a") && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) navigate(milestoneURL(choice, id, milestone));
   }}, h("span", {class: "group-title"}, h(id ? "a" : "span", {class: "group-name", title: milestone?.title, href: id ? milestoneURL(choice, id, milestone) : null}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
     progress ? h("span", {class: "issue-fit group-progress"}, h("span", {}, progress)) : null),
-   h("span", {class: "group-count"}, h("b", {}, number(rows.length) + " " + issueViewTitle(choice.view).toLowerCase()), choice.view === "working" ? h("span", {class: "group-agents"}, ", " + number(agents) + (agents === 1 ? " agent" : " agents")) : null, h("span", {class: "group-page"}, " on this page"),
+   h("span", {class: "group-count"}, h("b", {}, number(rows.length) + " " + issueViewTitle(choice.view).toLowerCase()), h("span", {class: "group-page"}, " on this page"),
     scope ? h("a", {class: "unscope", href: issueViewURL(choice, {milestone: null, unassigned: null})}, "Show all milestones") : null),
    counts ? milestoneBar(counts, "done-bar") : h("span"), h("span", {class: "group-fraction"}, counts ? milestoneCount(counts) : ""));
   row.style.setProperty("--ms-fraction-width", fractionWidth);

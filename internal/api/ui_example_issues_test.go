@@ -156,7 +156,14 @@ func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 		}
 		return func(ctx context.Context) (apicontract.IssuePage, error) {
 			page, err := read(ctx)
-			page.Agents = &model.AgentsOnline{Count: 2, ByVendor: map[string]int{"chatgpt": 2}}
+			work := map[int64]model.IssueLock{}
+			for _, issue := range selected {
+				if issue.Lock != nil {
+					work[issue.ID] = *issue.Lock
+				}
+			}
+			online := model.OnlineAgents(model.IssueAgents(work, browserNow()))
+			page.Agents = &online
 			return page, err
 		}, nil
 	}

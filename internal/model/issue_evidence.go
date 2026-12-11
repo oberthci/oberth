@@ -31,6 +31,7 @@ func IssueActivityText(text string) string {
 // AgentsOnline counts distinct authorized live claimants.
 // Recent traffic is reported separately as activity.
 type AgentsOnline struct {
+	Rows     []OnlineAgent  `json:"rows"`
 	Count    int            `json:"count"`
 	ByVendor map[string]int `json:"by_vendor"`
 }
