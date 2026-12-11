@@ -1,5 +1,5 @@
 // Self-contained: the matrix and its browser fixtures execute exactly this probe.
-export function ruleGeometry(totalRows) {
+export function ruleGeometry(totalRows,headerLabel) {
  const visible=node=>node.checkVisibility()&&getComputedStyle(node).fontSize!=='0px';
  const rects=node=>{
   const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),out=[];
@@ -52,5 +52,7 @@ export function ruleGeometry(totalRows) {
    if(sensitive.test(node.getAttribute(attribute)||''))exposures.push({selector:node.className,attribute});
   }
  }
- return {rows,regions,words,messages,counts,exposures};
+ const header=document.querySelector('header');
+ const labels=header?[...header.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(visible).map(node=>headerLabel(node,header,root.clientWidth)):[];
+ return {rows,regions,words,messages,counts,exposures,labels};
 }

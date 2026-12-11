@@ -68,7 +68,7 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
      const root=document.documentElement,h=document.querySelector('header'),m=document.querySelector('main'),nav=h.querySelector('nav'),links=[...nav.querySelectorAll('a')],controls=[...h.querySelectorAll('button,input')].filter(n=>n.checkVisibility());
      const listRows=[...document.querySelectorAll('.issues a.row,.runs a.row,.repos a.row')].map(row=>({height:row.getBoundingClientRect().height,oneLine:[...row.children].filter(n=>n.checkVisibility()).every(n=>{const range=document.createRange();range.selectNodeContents(n);const rects=[...range.getClientRects()].filter(r=>r.width&&r.height);return rects.every(r=>Math.abs(r.top-rects[0].top)<8);})}));
-     const headerLabels=innerWidth<1000?[...h.querySelectorAll('nav a,button,.brand')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth)):[];
+     const headerLabels=innerWidth<1000?[...h.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth)):[];
      const headerTextWhole=headerLabels.every(label=>label.whole&&!label.breaks.length);
      const whole=n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=root.clientWidth+.5;};
      const jump=h.querySelector('.jump'),jumpRoom=jump?Math.max(0,jump.getBoundingClientRect().width-parseFloat(getComputedStyle(jump).minWidth)):0;

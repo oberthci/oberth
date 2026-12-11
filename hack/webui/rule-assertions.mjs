@@ -10,6 +10,7 @@ export function ruleFailures(facts) {
  for(const message of facts.messages)if(message.ellipsis||!message.whole)failures.push({rule:'G4',...message});
  for(const count of facts.counts)if(!Number.isInteger(count.count)||count.count!==count.rows)failures.push({rule:'G6',...count});
  for(const exposure of facts.exposures)failures.push({rule:'G8',...exposure});
+ for(const label of facts.labels)if(!label.whole||label.breaks.length)failures.push({rule:'G10',...label});
  return failures;
 }
 

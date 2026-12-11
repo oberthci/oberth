@@ -3,6 +3,15 @@ import {ok as check} from 'node:assert/strict';
 // Self-contained so the browser check can evaluate this same function in the page.
 export function headerLabel(node,header,clientWidth) {
  const box=node.getBoundingClientRect(),edge=header.getBoundingClientRect(),chars=[];
+ if(node.tagName==='INPUT'){
+  const style=getComputedStyle(node),placeholder=getComputedStyle(node,'::placeholder'),canvas=document.createElement('canvas'),context=canvas.getContext('2d');
+  context.font=[placeholder.fontStyle,placeholder.fontWeight,placeholder.fontSize,placeholder.fontFamily].join(' ');
+  const text=placeholder.textTransform==='uppercase'?node.placeholder.toUpperCase():placeholder.textTransform==='lowercase'?node.placeholder.toLowerCase():node.placeholder;
+  const width=context.measureText(text).width+text.length*(parseFloat(placeholder.letterSpacing)||0);
+  const available=node.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  const clipped=width>available+.5;
+  return {text,placeholder:true,width,available,clipped,breaks:[],whole:!clipped&&box.left>=0&&box.right<=clientWidth+.5&&box.top>=edge.top-.5&&box.bottom<=edge.bottom+.5};
+ }
  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
  let text;
  while((text=walker.nextNode())) {
