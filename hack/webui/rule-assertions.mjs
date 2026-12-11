@@ -43,7 +43,9 @@ export function ruleCoverage(facts,view) {
  if(['/runs','/repos'].includes(path)){
   floor('counts',facts.counts.length,1,true);floor('run words',facts.words.filter(word=>!word.step).length,1);
  }
+ if(path==='/status')floor('setting sources',facts.targets?.settings||0,1);
  if(path.startsWith('/runs/')){
+  floor('run trigger targets',facts.targets?.triggers||0,1);
   floor('run words',facts.words.filter(word=>!word.step).length,1);
   floor('step words',facts.words.filter(word=>word.step).length,1);
   if(facts.words.some(word=>!word.step&&['failed','held'].includes(word.text)))floor('run reasons',facts.messages.filter(message=>message.kind==='run-reason').length,1);

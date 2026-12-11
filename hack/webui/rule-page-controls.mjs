@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {launch} from './cdp.mjs';
 import {ruleGeometry} from './rule-geometry.mjs';
+import {ruleFailures} from './rule-assertions.mjs';
 import {headerLabel} from './header-labels.mjs';
 
 const client=await launch();
@@ -25,5 +26,17 @@ try {
   await client.loaded('/status','.server-facts');await client.evaluate('screen.reading');
   await client.evaluate(`document.querySelector('.fact-value').title='image sha256:abcdef'`);
   assert.equal((await read()).exposures.length,0);
+ });
+ await test('G4 observes the real Status From cell',async()=>{
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:800,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/status','.effective-settings');await client.evaluate('screen.reading');
+  const facts=await read();assert.ok(facts.messages.some(m=>m.kind==='setting-source'&&m.text==='observed'));
+  assert.ok(ruleFailures(facts).some(f=>f.rule==='G4'&&f.kind==='setting-source'&&f.text==='observed'));
+ });
+ await test('G4 observes real run trigger facts',async()=>{
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:800,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/runs/33333333?view=all','.run-head');await client.evaluate('screen.reading');
+  const facts=await read();assert.ok(facts.messages.some(m=>m.kind==='run-trigger'&&m.text.includes('schedule nightly')));
+  assert.ok(ruleFailures(facts).some(f=>f.rule==='G4'&&f.kind==='run-trigger'));
  });
 } finally {await client.close();}

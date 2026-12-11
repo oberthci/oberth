@@ -36,14 +36,21 @@ export function ruleGeometry(totalRows,headerLabel) {
  const words=[...document.querySelectorAll('.runs .state,.repos .state,.run-head .state,.steps .state,.log .state,.log .status-word,.runs .at-word,.runs .pill,.runs .badge,.run-head .pill,.run-head .badge,.steps .step-icon,.log .step-status')].filter(node=>node.checkVisibility()).map(node=>({
   selector:describe(node),text:clean((node.matches('.step-icon')?node.getAttribute('aria-label'):node.matches('.step-status')?[...node.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join(''):node.textContent).trim().replace(/^not run$/,'skipped')),step:!!node.closest('.steps,.log')
  }));
- const messages=[...document.querySelectorAll('.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice,.server-facts .fact-value,.run-notice,.step-reason')].filter(node=>visible(node)&&node.textContent.trim()).map(node=>{
+ const targets={triggers:0,settings:0};
+ const messageKind=node=>node.matches('.effective-settings .muted')?'setting-source':node.matches('.run-trigger,.run-fact > :last-child')?'run-trigger':node.matches('.summary-text,.reason,.run-notice,.step-reason')?'run-reason':'message';
+ const messages=[...document.querySelectorAll('.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice,.server-facts .fact-value,.run-notice,.step-reason,.effective-settings .muted,.run-trigger,.run-fact > :last-child')]
+ .filter(node=>!node.matches('.run-fact > :last-child')||node.parentElement.firstElementChild.textContent.trim()==='Trigger')
+ .map(node=>({node,kind:messageKind(node)})).filter(({node,kind})=>{
+  if(kind==='run-trigger')targets.triggers++;if(kind==='setting-source')targets.settings++;
+  return visible(node)&&node.textContent.trim();
+ }).map(({node,kind})=>{
   const box=node.getBoundingClientRect();let left=Math.max(0,box.left),right=Math.min(root.clientWidth,box.right),top=-Infinity,bottom=Infinity,ellipsis=getComputedStyle(node).textOverflow==='ellipsis';
   for(let parent=node;parent;parent=parent.parentElement){
    const style=getComputedStyle(parent),edge=parent.getBoundingClientRect();
    if(['hidden','clip','auto','scroll'].includes(style.overflowX)&&edge.width){left=Math.max(left,edge.left);right=Math.min(right,edge.right);}
    if(['hidden','clip','auto','scroll'].includes(style.overflowY)&&edge.height){top=Math.max(top,edge.top);bottom=Math.min(bottom,edge.bottom);}
   }
-  return {selector:describe(node),text:clean(node.textContent.trim()),kind:node.matches('.summary-text,.reason,.run-notice,.step-reason')?'run-reason':'message',ellipsis,
+  return {selector:describe(node),text:clean(node.textContent.trim()),kind,ellipsis,
    whole:rects(node).every(r=>r.left>=left-.5&&r.right<=right+.5&&r.top>=top-.5&&r.bottom<=bottom+.5)};
  });
  const counts=[...document.querySelectorAll('[aria-label="Run views"] .ltab[aria-current="page"],[aria-label="Repository views"] .ltab[aria-current="page"]')].map(tab=>{
@@ -66,5 +73,5 @@ export function ruleGeometry(totalRows,headerLabel) {
  const scanned={elements:elements.length+1,attributes:attributeCount,text:true};
  const header=document.querySelector('header');
  const labels=header?[...header.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(visible).map(node=>{const label=headerLabel(node,header,root.clientWidth);label.text=clean(label.text);return label;}):[];
- return {rows,regions,words,messages,counts,exposures,labels,scanned};
+ return {rows,regions,words,messages,counts,exposures,labels,scanned,targets};
 }
