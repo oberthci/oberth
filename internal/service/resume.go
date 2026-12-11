@@ -114,7 +114,11 @@ func resumePolicy(a actor.Actor, r stateport.Run) error {
 
 // resumeBranchPolicy uses the current default ref, including for administrators.
 func (s *Service) resumeBranchPolicy(ctx context.Context, r stateport.Run) error {
-	branch, err := s.c.Source.DefaultBranch(ctx, r.Repo)
+	return checkResumeBranch(r, func() (string, error) { return s.c.Source.DefaultBranch(ctx, r.Repo) })
+}
+
+func checkResumeBranch(r stateport.Run, currentDefault func() (string, error)) error {
+	branch, err := currentDefault()
 	if err != nil {
 		return err
 	}

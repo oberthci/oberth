@@ -96,18 +96,33 @@ func (s *Service) decidePromotion(ctx context.Context, a actor.Actor, q apicontr
 // An administrator promotes under the zero policy when the file is invalid,
 // branch CI required, so the tested commit that corrects it can land.
 func (s *Service) callerPolicy(ctx context.Context, a actor.Actor, repo, sha string) (gitport.Ref, promotionPolicy, error) {
+	return s.promotionSnapshot(ctx, repo).caller(a, repo, sha)
+}
+
+type promotionPolicySnapshot struct {
+	head    gitport.Ref
+	policy  promotionPolicy
+	invalid bool
+	err     error
+}
+
+func (s *Service) promotionSnapshot(ctx context.Context, repo string) promotionPolicySnapshot {
 	head, policy, invalid, err := s.promotionPolicy(ctx, repo)
+	return promotionPolicySnapshot{head, policy, invalid, err}
+}
+
+func (p promotionPolicySnapshot) caller(a actor.Actor, repo, sha string) (gitport.Ref, promotionPolicy, error) {
 	switch {
-	case err != nil:
-		return head, policy, err
+	case p.err != nil:
+		return p.head, p.policy, p.err
 	case a.Admin:
-		return head, policy, nil
-	case invalid:
-		return head, policy, invalidPromotionPolicy(repo, sha)
-	case !policy.UplinksMayPromote:
-		return head, policy, uplinkPromotion(repo, sha)
+		return p.head, p.policy, nil
+	case p.invalid:
+		return p.head, p.policy, invalidPromotionPolicy(repo, sha)
+	case !p.policy.UplinksMayPromote:
+		return p.head, p.policy, uplinkPromotion(repo, sha)
 	}
-	return head, policy, nil
+	return p.head, p.policy, nil
 }
 func (s *Service) promotionSource(ctx context.Context, repo, sha string, allowUntested bool) (stateport.Run, error) {
 	if !validID(sha) {

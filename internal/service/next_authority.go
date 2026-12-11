@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -22,17 +23,19 @@ func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.
 		return p
 	}
 	p.push = s.advicePush(ctx, a, r)
-	p.resume = p.push && resumePolicy(a, r) == nil && s.resumeBranchPolicy(ctx, r) == nil
+	p.resume = p.push && nextResume(r) && resumePolicy(a, r) == nil && checkResumeBranch(r, func() (string, error) {
+		return s.adviceDefaultBranch(ctx, r.Repo)
+	}) == nil
 	p.rerun = s.adviceRerun(ctx, a, r)
 	if r.Status == stepmodel.RunPassed && !r.Origin.HasAssistance() && nextPromotion(r) {
-		head, _, err := s.callerPolicy(ctx, a, r.Repo, *r.CommitSHA)
+		head, _, err := s.advicePromotionPolicy(ctx, a, r.Repo, *r.CommitSHA)
 		p.promote = err == nil && head.CommitSHA != *r.CommitSHA
 	}
 	return p
 }
 
 func (s *Service) advicePush(ctx context.Context, a actor.Actor, r stateport.Run) bool {
-	if !nextBranch(r) {
+	if !strings.HasPrefix(r.Ref, "refs/heads/") {
 		return false
 	}
 	failure := r.Status == stepmodel.RunFailed && r.Failure != nil && r.Failure.Class == stepmodel.FailureAuthor
@@ -41,7 +44,9 @@ func (s *Service) advicePush(ctx context.Context, a actor.Actor, r stateport.Run
 		return false
 	}
 	policy, err := s.c.Authority.KeyPolicy(ctx, a)
-	return err == nil && s.agentPushPolicy(ctx, policy, r.Repo, r.Ref) == nil
+	return err == nil && checkAgentPush(policy, r.Ref, func() (string, error) {
+		return s.adviceDefaultBranch(ctx, r.Repo)
+	}) == nil
 }
 
 // Delegated release reruns need additional live grants and audit. Advice uses

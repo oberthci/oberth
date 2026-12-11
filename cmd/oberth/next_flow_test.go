@@ -105,3 +105,27 @@ func TestNextReleaseFlowAndGreenValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestNextRejectedAdmissionWithoutSteps(t *testing.T) {
+	for _, next := range []string{"git push oberth HEAD -o oberth.run=1 # fix and commit first", "oberth run get deadbeef --detail"} {
+		t.Run(next, func(t *testing.T) {
+			b := fake.Bindings()
+			b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunFailed, Next: next, Detail: "Pipeline admission refused; fix the pipeline."}}}
+			app, out, diagnostic := fixture(t, b)
+			if code := app.run(t.Context(), []string{"log", "deadbeef"}); code != 0 {
+				t.Fatal(code, diagnostic.String())
+			}
+			requireServerNext(t, out.String(), next)
+			if strings.Contains(out.String(), "next: oberth log deadbeef") {
+				t.Fatal("rejected run loops back to nonexistent logs", out.String())
+			}
+			if _, _, calls := b.RunLogs.Handler.(*fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]).Observed(); calls != 0 {
+				t.Fatal("no-step refusal read native logs", calls)
+			}
+			out.Reset()
+			if code := app.run(t.Context(), []string{"run", "get", "deadbeef", "--detail"}); code != 0 || !strings.Contains(out.String(), "Pipeline admission refused") {
+				t.Fatal("refusal-detail command is not useful", code, out.String(), diagnostic.String())
+			}
+		})
+	}
+}

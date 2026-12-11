@@ -132,10 +132,14 @@ func (s *Service) acceptance(a stateport.Acceptance) stateport.Acceptance {
 
 // agentPushPolicy is shared by receive and read-only action advice.
 func (s *Service) agentPushPolicy(ctx context.Context, policy KeyPolicy, repo, ref string) error {
+	return checkAgentPush(policy, ref, func() (string, error) { return s.c.Source.DefaultBranch(ctx, repo) })
+}
+
+func checkAgentPush(policy KeyPolicy, ref string, currentDefault func() (string, error)) error {
 	if !policy.Agent {
 		return nil
 	}
-	defaultRef, err := s.c.Source.DefaultBranch(ctx, repo)
+	defaultRef, err := currentDefault()
 	if err != nil {
 		return err
 	}

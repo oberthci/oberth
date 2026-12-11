@@ -20,7 +20,7 @@ func authorizedRead[T any](ctx context.Context, s *Service, authority readAuthor
 	if err != nil {
 		return zero, err
 	}
-	value, err := read(ctx, a)
+	value, err := read(withNextRead(ctx), a)
 	if err != nil {
 		return zero, err
 	}

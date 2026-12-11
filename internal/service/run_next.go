@@ -25,9 +25,9 @@ func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, permiss
 	case r.Status == stepmodel.RunPassed:
 		command = nextPassed(r, v, permissions)
 	default:
-		command = "oberth log " + publicerr.ShellWord(r.ID)
+		command = nextReadCommand(r)
 	}
-	return boundedNext(command, boundedNext("oberth log "+publicerr.ShellWord(r.ID), "oberth run list"))
+	return boundedNext(command, boundedNext(nextReadCommand(r), "oberth run list"))
 }
 
 func nextLive(r stateport.Run, live holdSnapshot) string {
@@ -56,7 +56,7 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) str
 		return nextFullRun
 	}
 	if r.Failure == nil {
-		return "oberth log " + publicerr.ShellWord(r.ID)
+		return nextReadCommand(r)
 	}
 	switch r.Failure.Class {
 	case stepmodel.FailureInfrastructure:
@@ -66,7 +66,7 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) str
 	case stepmodel.FailureAuthor:
 		return nextAuthorFailure(r, v, p)
 	}
-	return "oberth log " + publicerr.ShellWord(r.ID)
+	return nextReadCommand(r)
 }
 
 func nextAuthorFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
@@ -74,7 +74,7 @@ func nextAuthorFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermission
 		if p.push && p.patch {
 			return nextFullRun + " # fix and commit first"
 		}
-		return "oberth log " + publicerr.ShellWord(r.ID)
+		return nextReadCommand(r)
 	}
 	command := "git push oberth HEAD # run_resume " + publicerr.ShellWord(r.ID)
 	if v.Exact && v.Total > 0 && v.Passed < v.Total {
@@ -92,10 +92,10 @@ func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) stri
 		if p.rerun {
 			return "oberth run rerun " + publicerr.ShellWord(r.ID)
 		}
-		return "oberth log " + publicerr.ShellWord(r.ID)
+		return nextReadCommand(r)
 	}
 	if r.Origin.HoldExcluded {
-		return "oberth log " + publicerr.ShellWord(r.ID)
+		return nextReadCommand(r)
 	}
 	if (r.Origin.HasAssistance() || len(v.PassedBeforePatch) > 0) && p.patch {
 		if !p.push {
@@ -106,7 +106,7 @@ func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) stri
 	if p.promote && v.DisplayReason == "" {
 		return "oberth promote " + publicerr.ShellWord(*r.CommitSHA)
 	}
-	return "oberth log " + publicerr.ShellWord(r.ID)
+	return nextReadCommand(r)
 }
 
 func nextPromotion(r stateport.Run) bool {
@@ -124,4 +124,12 @@ func boundedNext(command, fallback string) string {
 		return command
 	}
 	return fallback
+}
+
+// A run that never reached a workflow has refusal details, not workflow logs.
+func nextReadCommand(r stateport.Run) string {
+	if !r.HasAdmission && r.Origin.NativeUID() == "" {
+		return "oberth run get " + publicerr.ShellWord(r.ID) + " --detail"
+	}
+	return "oberth log " + publicerr.ShellWord(r.ID)
 }
