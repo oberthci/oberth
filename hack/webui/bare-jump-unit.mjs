@@ -16,7 +16,8 @@ test('Enter opens the issue and one ArrowDown reaches the numeric branch on Runs
  const element=(tag,attrs={},...children)=>({tag,attrs,children,value:attrs.value,setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];},replaceChildren(...nodes){this.children=nodes;}});
  for(const pathname of ['/runs','/runs/abcdef123456'])for(const branch of [false,true]){
   const region=element('div');let destination;
-  box.h=element;box.document={querySelector:()=>region};box.navigate=href=>{destination=href;};box.location={pathname,search:'?repo=origin%2Fteam%2Fapi'};
+  box.h=element;box.document={querySelector:selector=>selector==='#header-jump input'?null:region,fonts:{ready:Promise.resolve()}};
+  box.ResizeObserver=class {observe(){} disconnect(){}};view.controller=new AbortController();box.navigate=href=>{destination=href;};box.location={pathname,search:'?repo=origin%2Fteam%2Fapi'};
   box.mountHeaderJump(view,'runs');
   const input=region.children[0];input.value='2232';input.attrs.oninput();
   assert.equal(input.attrs['aria-activedescendant'],'jump-option-0');

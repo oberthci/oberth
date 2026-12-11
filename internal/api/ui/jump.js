@@ -25,6 +25,15 @@ function jumpSuggestions(text, view, pageName) {
  const search = pageName === "issues" ? {label: "Search titles and bodies for \"" + text.trim() + "\"", kind: "search", href: issueViewURL(choice, {view: "all", state: null, work_status: null, stale: null, query: text.trim(), returnView: choice.query ? choice.returnView : choice.view})} : null;
  return [...result.slice(0, 7), ...(search ? [search] : [])];
 }
+function fitHeaderJump() {
+ const input = document.querySelector("#header-jump input");
+ if (!input) return;
+ const style = getComputedStyle(input), context = document.createElement("canvas").getContext("2d");
+ context.font = getComputedStyle(input, "::placeholder").font;
+ const width = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+ const fits = text => context.measureText(text).width + text.length * (parseFloat(style.letterSpacing) || 0) <= width;
+ input.placeholder = [input.dataset.hint, "Jump"].find(fits) || "";
+}
 function mountHeaderJump(view, pageName) {
  const appliedQuery = pageName === "issues" ? new URLSearchParams(location.search).get("query") || "" : "";
  const region = document.querySelector("#header-jump"), list = h("div", {class: "jump-list", id: "jump-list", role: "listbox", hidden: ""});
@@ -39,7 +48,7 @@ function mountHeaderJump(view, pageName) {
  };
  const hint = {issues: "Jump or search", runs: "Jump to a repository, branch or run", repos: "Jump to a repository", status: "Jump to a repository"}[pageName] || "Jump to a repository";
  const input = h("input", {type: "search", role: "combobox", "aria-label": pageName === "issues" ? "Jump to a view, milestone, repository, label or issue" : hint, "aria-controls": "jump-list", "aria-autocomplete": "list", "aria-expanded": "false",
-  placeholder: hint,
+  "data-hint": hint, placeholder: hint,
   value: appliedQuery,
   oninput: () => {
    if (location.pathname === "/issues" && appliedQuery && !input.value.trim()) { close(); const choice = issueChoice(new URLSearchParams(location.search)); navigate(issueViewURL(choice, {query: null, view: choice.returnView || choice.view, returnView: null})); document.querySelector("#header-jump input").focus(); return; }
@@ -51,6 +60,10 @@ function mountHeaderJump(view, pageName) {
    else if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); input.value = appliedQuery; close(); input.blur(); }
   }});
  region.replaceChildren(input, h("kbd", {}, "/"), list);
+ fitHeaderJump();
+ const size = new ResizeObserver(fitHeaderJump); size.observe(input);
+ view.controller.signal.addEventListener("abort", () => size.disconnect(), {once: true});
+ document.fonts.ready.then(fitHeaderJump);
 }
 function jumpLabel(label, text) {
  const q = text.trim().replace(/^#/, ""), start = label.toLowerCase().indexOf(q.toLowerCase());

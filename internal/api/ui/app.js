@@ -169,7 +169,7 @@ document.addEventListener("click", event => {
  event.preventDefault(); navigate(link.pathname + link.search);
 });
 window.addEventListener("popstate", route);
-window.addEventListener("resize", () => fitTabs(main));
+window.addEventListener("resize", () => { fitTabs(main); fitHeaderJump(); });
 function refresh(view, spaced = false) {
  view.dirty = true; view.urgent ||= !spaced;
  if (!spaced) view.readPause?.abort();
@@ -337,7 +337,7 @@ const themes = ["auto", "light", "dark", "mono", "color"], themeButton = documen
 function theme(value) {
  document.documentElement.dataset.theme = value;
  themeButton.textContent = "Theme: " + value; storeValue("oberth.theme", value);
- fitTabs(main);
+ fitTabs(main); fitHeaderJump();
 }
 theme(themes.includes(stored("oberth.theme")) ? stored("oberth.theme") : "auto");
 themeButton.addEventListener("click", () => theme(themes[(themes.indexOf(document.documentElement.dataset.theme) + 1) % themes.length]));

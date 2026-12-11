@@ -21,3 +21,15 @@ export function headerLabel(node,header,clientWidth) {
  const whole=!clipped&&chars.filter(c=>/\S/.test(c.char)&&c.rect).every(({rect:r})=>r.left>=box.left-.5&&r.right<=box.right+.5&&r.top>=edge.top-.5&&r.bottom<=edge.bottom+.5&&r.left>=0&&r.right<=clientWidth+.5);
  return {text:chars.map(c=>c.char).join(''),whole,clipped,breaks};
 }
+
+// Inputs paint placeholders outside the text-node tree.
+export function jumpPlaceholder(input,hint) {
+ const style=getComputedStyle(input),probe=document.createElement('span');
+ Object.assign(probe.style,{position:'fixed',visibility:'hidden',whiteSpace:'pre',font:getComputedStyle(input,'::placeholder').font,letterSpacing:style.letterSpacing});
+ document.body.append(probe);
+ const content=input.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+ const measure=text=>{probe.textContent=text;return probe.getBoundingClientRect().width;};
+ try {
+  return {text:input.placeholder,content,width:measure(input.placeholder),fullWidth:measure(hint),shortWidth:measure('Jump'),aria:input.getAttribute('aria-label')};
+ } finally {probe.remove();}
+}

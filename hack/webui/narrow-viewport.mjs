@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
-import {headerLabel} from './header-labels.mjs';
+import {headerLabel,jumpPlaceholder} from './header-labels.mjs';
 import {pageOverflow} from './page-overflow.mjs';
 
 const pages=[['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
@@ -36,6 +36,7 @@ export async function classicScrollbar(client,gutter=15) {
 
 export async function narrowViewport(client,{baseline=process.argv.includes('--baseline')}={}) {
  const results=[],tracking=new Map(),started=performance.now();
+ if(!baseline)await headerJumpLabels(client);
  try {
   for(const {page,path,selector,width,gutter,palettes:variants} of groups.values()) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
@@ -106,5 +107,33 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
   check(reset.theme==='auto'&&reset.saved==='auto'&&reset.width===reset.nativeWidth,'narrow viewport must reset theme and device metrics '+JSON.stringify(reset));
   results.push({reset});
   console.log('UI narrow-viewport: '+((performance.now()-started)/1000).toFixed(2)+'s ('+viewportCases.length+' cases)');
+ }
+}
+
+export async function headerJumpLabels(client) {
+ const results=[];
+ try {
+  for(const [page,path,selector] of pages)for(const gutter of [15,17]) {
+   await client.loaded(path,selector);await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
+   for(const palette of palettes) {
+    await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    // Change the width on the mounted input: this also pins the resize path.
+    for(const width of [1440,1000,700,375,320,360,1100]) {
+     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+     await client.evaluate('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
+     const hint=page.startsWith('issue')?'Jump or search':page.startsWith('run')?'Jump to a repository, branch or run':'Jump to a repository';
+     const measured=await client.evaluate(`(${jumpPlaceholder.toString()})(document.querySelector('#header-jump input'),${JSON.stringify(hint)})`);
+     const expected=measured.fullWidth<=measured.content?hint:measured.shortWidth<=measured.content?'Jump':'';
+     const result={page,viewportWidth:width,gutter,palette,expected,...measured};results.push(result);
+     if(measured.width>measured.content||measured.text!==expected)await writeFile(client.artifacts+'/header-jump-failure.json',JSON.stringify(result,null,2)+'\n');
+     check((!measured.text||measured.width<=measured.content)&&measured.text===expected,'jump placeholder must fit as whole words '+JSON.stringify(result));
+     check(measured.aria===(page.startsWith('issue')?'Jump to a view, milestone, repository, label or issue':hint),'jump accessible label changed '+JSON.stringify(result));
+    }
+   }
+  }
+  await writeFile(client.artifacts+'/header-jump-metrics.json',JSON.stringify(results,null,2)+'\n');
+  return results;
+ } finally {
+  await client.evaluate('theme("auto")');await client.cdp('Emulation.clearDeviceMetricsOverride');
  }
 }
