@@ -62,6 +62,7 @@ func TestBImmutableHeldEventRealStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := heldEvent(t, state)
+	checkHeldEventClockNames(t, first.Data, h.TTLSeconds)
 	f.offset.Store(int64(2 * time.Hour))
 	if err = f.s.Held(t.Context(), h); err != nil {
 		t.Fatal("replay at another server clock refused", err)
@@ -160,5 +161,16 @@ func TestHeldNoticeAcceptsZeroCappedTTL(t *testing.T) {
 	}
 	if value, ok := payload["ttl_seconds"]; !ok || value != float64(0) {
 		t.Fatal("zero capped TTL was lost", payload)
+	}
+}
+
+func checkHeldEventClockNames(t *testing.T, data []byte, ttl int64) {
+	t.Helper()
+	var wire map[string]any
+	if err := json.Unmarshal(data, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire["ttl_seconds"] != float64(ttl) || wire["remaining_seconds"] != nil {
+		t.Fatal("notice changed configured TTL meaning", wire)
 	}
 }

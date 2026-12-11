@@ -39,11 +39,11 @@ Release ends assistance and never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
 Idle holds occupy their Pod and run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds); default offers use
-assist.default_ttl_seconds (shipped as 1800 seconds). Read the hold list for remaining time
-and expiry.
+assist.default_ttl_seconds (shipped as 1800 seconds). remaining_seconds is remaining time;
+ttl_seconds is configured. Read expiry.
 Pending or running siblings permit live resume; pre-patch checkouts are qualified if they pass.
 Both offer types pause idle TTL during sibling activity, capped at four hours from first failure.
-Native deadlines allow arming. Holds need one second plus the observed command duration remaining.
+Under 60s left skips the offer. Resume needs command duration plus 1s.
 Lists cap remaining time by the earliest native deadline; short budgets refuse with
 "native deadline too soon". Accepted reruns finish under native deadlines; failures after expiry
 end assistance.

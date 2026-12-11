@@ -292,7 +292,6 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 			h.ClockReason = "native deadline"
 		}
 		h.RemainingMS = min(h.RemainingMS, left)
-		h.TTLSeconds = min(h.TTLSeconds, left/1000)
 	}
 	if err = heldResumeEligibility(ctx, in, *h); err != nil {
 		return nil, err

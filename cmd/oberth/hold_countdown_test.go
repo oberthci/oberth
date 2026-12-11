@@ -67,7 +67,7 @@ func checkPublicHoldWindow(t *testing.T, seconds int64, reason string) {
 		checkHoldCountdown(t, []byte(out), remaining, reason)
 	}
 	out, diagnostic, code := runAgreementCLI(t, f, []string{"run", "hold", "list", f.run.ID})
-	if code != 0 || !strings.Contains(out, fmt.Sprintf("ttl seconds: %d", (remaining+999)/1000)) {
+	if code != 0 || !strings.Contains(out, fmt.Sprintf("remaining seconds: %d", (remaining+999)/1000)) {
 		t.Fatal("CLI countdown differs", code, out, diagnostic)
 	}
 	// Public serialization must not replace the configured TTL used internally.
@@ -116,9 +116,33 @@ func checkHoldCountdown(t *testing.T, raw []byte, remaining int64, reason string
 	}
 	h := value.Holds[0]
 	want := (remaining + 999) / 1000
-	if h.TTLSeconds != want || h.RemainingMS != remaining || h.ClockReason != reason {
+	if h.TTLSeconds != 1800 || h.RemainingMS != remaining || h.ClockReason != reason {
 		t.Errorf("countdown disagrees: %+v; want %ds", h, want)
 	}
+	var wire any
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		t.Fatal(err)
+	}
+	checkHoldClockNames(t, wire, want)
 	checkHoldListReason(t, h.Reason)
 	checkHoldListReason(t, value.DisplayReason)
+}
+
+func checkHoldClockNames(t *testing.T, value any, remaining int64) {
+	t.Helper()
+	switch v := value.(type) {
+	case map[string]any:
+		if _, ok := v["remaining_ms"]; ok {
+			if v["ttl_seconds"] != float64(1800) || v["remaining_seconds"] != float64(remaining) {
+				t.Errorf("clock names: %+v", v)
+			}
+		}
+		for _, child := range v {
+			checkHoldClockNames(t, child, remaining)
+		}
+	case []any:
+		for _, child := range v {
+			checkHoldClockNames(t, child, remaining)
+		}
+	}
 }

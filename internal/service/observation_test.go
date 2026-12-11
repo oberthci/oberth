@@ -98,7 +98,7 @@ func checkTaskHoldPhase(t *testing.T, terminal bool) {
 	v := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
 	first := readObservation(t, f, v.TaskID)
 	out := observationPayload[apicontract.WaitResult](t, first)
-	if len(out.HeldNotices) != 1 || out.HeldNotices[0].PodUID != h.PodUID || out.HoldsDrained != terminal {
+	if len(out.HeldNotices) != 1 || out.HeldNotices[0] != h || out.HoldsDrained != terminal {
 		t.Fatal(out)
 	}
 	next := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: v.TaskID})

@@ -53,13 +53,13 @@ func TestHoldSecondFixBudgetExcludesIdle(t *testing.T) {
 	}
 }
 
-func TestHoldNoticeTTLCappedByNativeDeadline(t *testing.T) {
+func TestHoldNoticeKeepsConfiguredTTLWithNativeDeadline(t *testing.T) {
 	f := nativeDeadlineResume(t)
 	var notice model.HeldNotice
 	f.config.Reporter.(*reportSpy).HeldFunc = func(_ context.Context, h model.HeldNotice) error { notice = h; return nil }
 	compositionOK(t, argojob.New(f.config).ObserveHoldsForTest(t.Context(), f.request.Binding))
-	if notice.TTLSeconds != 10 {
-		t.Fatal("notice TTL exceeds native deadline", notice)
+	if notice.TTLSeconds != 1200 {
+		t.Fatal("notice lost the configured TTL", notice)
 	}
 }
 

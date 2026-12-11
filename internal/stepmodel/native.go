@@ -41,6 +41,18 @@ type FailureFact struct {
 	ExitCode *int32    `json:"exit_code,omitempty"`
 }
 
+// IsHoldEnding identifies the fixed facts that explain an ended hold.
+func (f FailureFact) IsHoldEnding() bool {
+	if f.Kind != "Hold" {
+		return false
+	}
+	switch f.Reason {
+	case "workflow deadline", "native deadline", "cancelled", "hold expired", "hold released", "interrupted":
+		return true
+	}
+	return false
+}
+
 func (d *NativeDiagnostic) Clone() *NativeDiagnostic {
 	if d == nil {
 		return nil

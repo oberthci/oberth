@@ -107,6 +107,7 @@ func (o *holdOwner) startAuthored(request holdRequest) {
 		o.closeLocked()
 		return
 	}
+	saveTerminalResult(o.runtime.root, o.terminalResultLocked())
 	cmd, receipt, err := o.runtime.authoredCommand(o.runtime.command)
 	if err != nil {
 		o.completed <- holdCommandResult{request: request, code: 127, infrastructure: true}
@@ -156,6 +157,7 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 		return true
 	}
 	o.generation++
+	saveTerminalResult(o.runtime.root, o.terminalResultLocked())
 	o.publishStatusLocked(true)
 	o.captureEntry(ctx)
 	o.closing = false

@@ -13,7 +13,7 @@ causes. Assist opt-in with all steps passing and no interventions stays ordinary
 rely on zero assist_count alone. Read run_get assistance_exclusion's frozen reason and step;
 promotion refusals identify both. Upgrades freeze known causes; missing facts show hold state
 unknown and (unknown) step. Native receipts decide outcomes; missing stays unknown. Only a
-recorded expired outcome proves hold expired. Receipt errors leave a hold-report warning in
+recorded expired outcome proves hold expired, never finalization or reader time. Receipt errors leave a hold-report warning in
 run_get detail; evidence settling and patch cleanup continue.
 
 Pending/running siblings allow resume; native receipts must settle. Sibling activity pauses idle
@@ -23,7 +23,7 @@ Resume needs one second plus command duration before the earliest deadline or re
 Notice: assist.notice_ttl_seconds (300s, max TTL). First exec/held logs/run_patch/resume grants
 assist.default_ttl_seconds (shipped as 1800 seconds) to default offers, assist.ttl_seconds
 (default 1800 seconds) to -o oberth.assist=1. No further TTL/cap renewal. run_hold_list:
-remaining time, expiry and clock reason. Refusal stats: "hold processes remain" means a complete
+remaining_seconds is remaining; ttl_seconds is configured. Read expiry/clock reason. Refusal stats: "hold processes remain" means a complete
 nonempty scan; retry after exit or abandon. "hold scan unavailable; retry resume" means an
 incomplete scan; retry, check procfs if persistent. Consumed outputs.result, unresolved output
 paths and unsupported globals prevent arming; literal outputs.result text does not. Downstream

@@ -151,6 +151,11 @@ func projectFailureDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic,
 	evidence := "detail withheld: admin only\nask the operator for the raw evidence"
 	if access.admin {
 		evidence = diagnostic.Evidence
+		for _, fact := range scopedFailureFacts(diagnostic.FailureFacts) {
+			if fact.IsHoldEnding() {
+				evidence += failureFactsDetail([]stepmodel.FailureFact{fact})
+			}
+		}
 	} else {
 		var facts []stepmodel.FailureFact
 		if access.workflowUID != "" && diagnostic.WorkflowUID == access.workflowUID {
@@ -173,6 +178,10 @@ func projectFailureDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic,
 func failureFactsDetail(facts []stepmodel.FailureFact) string {
 	var detail strings.Builder
 	for _, fact := range facts {
+		if fact.IsHoldEnding() {
+			detail.WriteString("\nhold ended: " + fact.Reason)
+			continue
+		}
 		detail.WriteString("\n" + fact.Kind)
 		if fact.Reason != "" && (fact.Reason != "Error" || fact.ExitCode == nil) {
 			detail.WriteString(" " + fact.Reason)
@@ -189,6 +198,10 @@ func failureFactsDetail(facts []stepmodel.FailureFact) string {
 func scopedFailureFacts(captured []stepmodel.FailureFact) []stepmodel.FailureFact {
 	var facts []stepmodel.FailureFact
 	for _, fact := range captured[:min(64, len(captured))] {
+		if fact.IsHoldEnding() {
+			facts = append(facts, fact)
+			continue
+		}
 		if fact.Kind != "Pod" && fact.Kind != "Workflow" {
 			continue
 		}

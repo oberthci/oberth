@@ -18,12 +18,13 @@ const holdResultPath = holdState + "/result.json"
 // A native output preserves the final receipt after the helper socket closes,
 // without replacing the authored command's termination message or outputs.
 type holdTerminalResult struct {
-	CPU        *stepmodel.CPUUsage `json:"cpu,omitempty"`
-	PodUID     string              `json:"pod_uid"`
-	Generation int64               `json:"generation"`
-	Outcome    string              `json:"outcome"`
-	Reason     string              `json:"reason,omitempty"`
-	Result     *model.HoldResult   `json:"result,omitempty"`
+	OriginalExit int                 `json:"original_exit,omitempty"`
+	CPU          *stepmodel.CPUUsage `json:"cpu,omitempty"`
+	PodUID       string              `json:"pod_uid"`
+	Generation   int64               `json:"generation"`
+	Outcome      string              `json:"outcome"`
+	Reason       string              `json:"reason,omitempty"`
+	Result       *model.HoldResult   `json:"result,omitempty"`
 }
 
 func addHoldResultOutput(t *wf.Template) {
@@ -36,7 +37,13 @@ func addHoldResultOutput(t *wf.Template) {
 
 func (o *holdOwner) saveResult() {
 	o.mu.Lock()
-	result := holdTerminalResult{PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome, Reason: o.endReason, CPU: o.runtime.cpu}
+	result := o.terminalResultLocked()
+	o.mu.Unlock()
+	saveTerminalResult(o.runtime.root, result)
+}
+
+func (o *holdOwner) terminalResultLocked() holdTerminalResult {
+	result := holdTerminalResult{OriginalExit: o.originalExit, PodUID: o.config.uid, Generation: o.generation, Outcome: o.outcome, Reason: o.endReason, CPU: o.runtime.cpu}
 	if receipt, ok := o.results[o.generation]; ok {
 		result.Result = &receipt
 		if receipt.Outcome == "passed" {
@@ -45,8 +52,10 @@ func (o *holdOwner) saveResult() {
 	} else if receipt, ok := o.results[o.generation-1]; ok {
 		result.Result = &receipt
 	}
-	o.mu.Unlock()
-	saveTerminalResult(o.runtime.root, result)
+	if o.rerun != nil {
+		result.OriginalExit = 0
+	}
+	return result
 }
 
 func saveTerminalResult(root string, result holdTerminalResult) {
@@ -71,13 +80,11 @@ func saveTerminalResult(root string, result holdTerminalResult) {
 }
 
 func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveHold) {
-	t := nodeTemplate(w, n, admissioncontract.MaxNestingDepth)
-	if t == nil || n.Outputs == nil || n.FailedPodRestarts > 0 || timingRestart(p, "main") > 0 {
+	if timingRestart(p, "main") != 0 {
 		return
 	}
-	body := holdResultValue(t, n.Outputs)
-	var result holdTerminalResult
-	if len(body) > 4096 || json.Unmarshal([]byte(body), &result) != nil || !result.valid(string(p.UID)) {
+	result := nativeHoldResult(w, n, string(p.UID))
+	if result == nil {
 		return
 	}
 	h.Generation = result.Generation
@@ -87,6 +94,19 @@ func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveH
 	if result.Result != nil {
 		h.Results = []model.HoldResult{*result.Result}
 	}
+}
+
+func nativeHoldResult(w *wf.Workflow, n wf.NodeStatus, uid string) *holdTerminalResult {
+	t := nodeTemplate(w, n, admissioncontract.MaxNestingDepth)
+	if t == nil || n.Outputs == nil || n.FailedPodRestarts > 0 || uid == "" {
+		return nil
+	}
+	body := holdResultValue(t, n.Outputs)
+	var result holdTerminalResult
+	if len(body) > 4096 || json.Unmarshal([]byte(body), &result) != nil || !result.valid(uid) {
+		return nil
+	}
+	return &result
 }
 
 func holdResultValue(t *wf.Template, outputs *wf.Outputs) string {

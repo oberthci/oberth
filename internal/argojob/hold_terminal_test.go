@@ -16,6 +16,9 @@ import (
 func TestHoldReceiptOccupiedPathCannotDelayExpiry(t *testing.T) {
 	f := fixLoopFixture(t)
 	path := filepath.Join(f.runtime.root, "result.json")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
 	if err := syscall.Mkfifo(path, 0600); err != nil {
 		t.Fatal(err)
 	}

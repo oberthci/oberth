@@ -37,14 +37,19 @@ func (o *holdOwner) effectiveDeadline(ctx context.Context) time.Time {
 	defer o.unlock()
 	now := o.runtime.now()
 	deadline := now.Add(o.remainingAtLocked(now))
-	if native, err := time.Parse(time.RFC3339Nano, o.runtime.env("ARGO_DEADLINE")); err == nil && !native.IsZero() && native.Before(deadline) {
-		deadline = native
-	}
-	if native := o.runtime.podDeadline(); !native.IsZero() && native.Before(deadline) {
+	if native := o.runtime.nativeDeadline(); !native.IsZero() && native.Before(deadline) {
 		deadline = native
 	}
 	if bound, ok := ctx.Deadline(); ok && bound.Before(deadline) {
 		deadline = bound
+	}
+	return deadline
+}
+
+func (r holdRuntime) nativeDeadline() time.Time {
+	deadline, _ := time.Parse(time.RFC3339Nano, r.env("ARGO_DEADLINE"))
+	if pod := r.podDeadline(); !pod.IsZero() && (deadline.IsZero() || pod.Before(deadline)) {
+		deadline = pod
 	}
 	return deadline
 }

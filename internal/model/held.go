@@ -39,6 +39,7 @@ type LiveHold struct {
 	Results             []HoldResult `json:"-"`
 	PodName             string       `json:"pod_name"`
 	ClockReason         string       `json:"clock_reason,omitempty"`
+	RemainingSeconds    int64        `json:"remaining_seconds"`
 	RemainingMS         int64        `json:"remaining_ms,omitempty"`
 	AvailabilityUnknown bool         `json:"availability_unknown,omitempty"`
 	Actionable          bool         `json:"actionable"`
@@ -48,14 +49,22 @@ type LiveHold struct {
 	TTLPaused           bool         `json:"ttl_paused,omitempty"`
 }
 
-// MarshalJSON reports the live countdown as ttl_seconds, rounded up to whole
-// seconds. The embedded notice keeps its configured TTL for recorded evidence.
+// MarshalJSON keeps the configured window and live countdown distinct.
 func (h LiveHold) MarshalJSON() ([]byte, error) {
 	type liveHold LiveHold
-	return json.Marshal(struct {
-		liveHold
-		TTLSeconds int64 `json:"ttl_seconds"`
-	}{liveHold(h), (max(0, h.RemainingMS) + 999) / 1000})
+	h.RemainingSeconds = (max(0, h.RemainingMS) + 999) / 1000
+	return json.Marshal(liveHold(h))
+}
+
+// UnmarshalJSON restores the configured TTL and precise millisecond countdown.
+func (h *LiveHold) UnmarshalJSON(body []byte) error {
+	type liveHold LiveHold
+	var decoded liveHold
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		return err
+	}
+	*h = LiveHold(decoded)
+	return nil
 }
 
 // HoldResult is the helper's receipt for one explicit authored-command rerun.

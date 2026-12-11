@@ -30,6 +30,13 @@ func captureFailureEvidence(out *Observation, in Projection) {
 		}
 		step.Detail = limitFailureEvidence(step.Detail)
 		evidence := previousFailureEvidence(in.Previous, step.Path, id, string(w.UID))
+		if step.Diagnostic != nil && step.Diagnostic.WorkflowUID == string(w.UID) {
+			for _, fact := range step.Diagnostic.FailureFacts {
+				if fact.IsHoldEnding() {
+					evidence.fact(fact)
+				}
+			}
+		}
 		evidence.add("Workflow node", n.Message)
 		if p != nil {
 			evidence.pod(n, p, in)

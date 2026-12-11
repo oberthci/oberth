@@ -102,7 +102,7 @@ for(const label of ['Rerun','Promote']){
 func TestUIHoldCountdownExplainsClock(t *testing.T) {
 	runUIActionContract(t, `
 for(const reason of ['notice window','assist window','sibling wait; 4h cap','4h hold cap','native deadline']){
- const view=reset(),region=runActions(view,run,[],[{step:'build',ttl_seconds:151,remaining_ms:150001,clock_reason:reason}]);
+ const view=reset(),region=runActions(view,run,[],[{step:'build',remaining_seconds:151,remaining_ms:150001,clock_reason:reason}]);
  const text=region.children.find(node=>node.tag==='span').children.join('');
  assert(text.includes('151s left')&&text.includes(reason),'countdown lost its clock: '+text);
  assert(calls.length===0,'listing picked up hold');
@@ -112,13 +112,13 @@ for(const reason of ['notice window','assist window','sibling wait; 4h cap','4h 
 func TestUIHoldCountdownWindows(t *testing.T) {
 	runUIActionContract(t, `
 for(const hold of [
- {step:'build',ttl_seconds:293,clock_reason:'notice window'},
- {step:'build',ttl_seconds:1793,clock_reason:'assist window'},
- {step:'build',ttl_seconds:0,clock_reason:'native deadline'}
+ {step:'build',remaining_seconds:293,clock_reason:'notice window'},
+ {step:'build',remaining_seconds:1793,clock_reason:'assist window'},
+ {step:'build',remaining_seconds:0,clock_reason:'native deadline'}
 ]) {
  const view=reset(),region=runActions(view,run,[],[hold]);
  const text=region.children.find(node=>node.tag==='span').children.join('');
- assert(text.includes(hold.ttl_seconds+'s left')&&text.includes(hold.clock_reason),'web countdown differs: '+text);
+ assert(text.includes(hold.remaining_seconds+'s left')&&text.includes(hold.clock_reason),'web countdown differs: '+text);
  assert(calls.length===0,'listing picked up hold');
 }
 `)

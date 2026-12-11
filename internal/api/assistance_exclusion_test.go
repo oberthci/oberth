@@ -49,9 +49,7 @@ func checkAssistanceExclusionMCPAndWebWire(t *testing.T, reason string) {
 		t.Fatal(err)
 	}
 	for _, data := range []map[string]json.RawMessage{reply.Result.StructuredContent, shown} {
-		if string(data["assistance_header"]) != string(data["assistance_exclusion"]) {
-			t.Fatal("ordinary header differs from frozen cause", string(data["assistance_header"]), string(data["assistance_exclusion"]))
-		}
+		checkTerminalHeaderWire(t, data, reason)
 		raw, present := data["assistance_exclusion"]
 		if present != (reason != "") {
 			t.Fatal("cause presence differs", reason, string(raw), mcp.Body.String())
@@ -134,5 +132,16 @@ func TestLiveHoldHeaderPreservesFrozenWireCause(t *testing.T) {
  `
 	if raw, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
 		t.Fatal(string(raw), err)
+	}
+}
+
+func checkTerminalHeaderWire(t *testing.T, data map[string]json.RawMessage, reason string) {
+	t.Helper()
+	want := data["assistance_exclusion"]
+	if reason == model.AssistanceHeld {
+		want = nil
+	}
+	if string(data["assistance_header"]) != string(want) {
+		t.Fatal("terminal header differs from its display cause", string(data["assistance_header"]), string(want))
 	}
 }

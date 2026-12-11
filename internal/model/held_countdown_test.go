@@ -1,6 +1,7 @@
 package model
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -8,7 +9,7 @@ import (
 	"time"
 )
 
-func TestLiveHoldTTLReportsRemainingSeconds(t *testing.T) {
+func TestLiveHoldClockNamesAndRoundTrip(t *testing.T) {
 	for _, remaining := range []int64{292000, 1792500, 10000, 1, 0} {
 		h := LiveHold{HeldNotice: HeldNotice{RunID: "run", Step: "build", Generation: 1, HeldSince: time.Unix(100, 0), TTLSeconds: 1800}, RemainingMS: remaining, ClockReason: "notice window", TTLPaused: true, Actionable: true}
 		raw, err := json.Marshal(h)
@@ -20,12 +21,13 @@ func TestLiveHoldTTLReportsRemainingSeconds(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := (remaining + 999) / 1000
-		if got.TTLSeconds != want {
-			t.Errorf("remaining %dms: ttl_seconds = %d, want %d", remaining, got.TTLSeconds, want)
+		checkLiveHoldClockNames(t, raw, h.TTLSeconds, want)
+		if got.TTLSeconds != h.TTLSeconds {
+			t.Errorf("remaining %dms: ttl_seconds = %d, want %d", remaining, got.TTLSeconds, h.TTLSeconds)
 		}
-		got.TTLSeconds = h.TTLSeconds
-		if !reflect.DeepEqual(got, h) {
-			t.Errorf("countdown changed other public fields: %+v", got)
+		again, err := json.Marshal(got)
+		if err != nil || !bytes.Equal(raw, again) {
+			t.Errorf("round trip changed public fields: %s / %s: %v", raw, again, err)
 		}
 		notice, err := json.Marshal(h.HeldNotice)
 		if err != nil {
@@ -53,5 +55,16 @@ func TestLiveHoldRestartAssociationIsInternal(t *testing.T) {
 	}
 	if strings.Contains(string(encoded), "native-only") || strings.Contains(string(encoded), "RestartCycle") {
 		t.Fatal("internal association is public", string(encoded))
+	}
+}
+
+func checkLiveHoldClockNames(t *testing.T, raw []byte, ttl, remaining int64) {
+	t.Helper()
+	var wire map[string]any
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire["remaining_seconds"] != float64(remaining) || wire["ttl_seconds"] != float64(ttl) {
+		t.Errorf("hold clock names disagree: %s", raw)
 	}
 }

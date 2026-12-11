@@ -120,7 +120,7 @@ function runActions(view, run, repositories, holds) {
  if (run.status === "failed" && run.advisory) region.append(h("span", {class: "muted"}, run.advisory));
  const repository = repositories.find(repo => repo.repo === run.repo);
  if (run.status === "passed" && run.commit_sha && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
- for (const hold of holds) region.append(h("span", {}, "Step " + (hold.step || "main") + ": ", hold.availability_unknown ? "availability unknown" : ["held since ", time(hold.held_since), " · about " + hold.ttl_seconds + "s left" + (hold.clock_reason ? " · " + hold.clock_reason : "")], (hold.reason ? " · " + hold.reason : "") + (hold.detail ? " · " + hold.detail : "") + (hold.remedy ? " · " + hold.remedy : "")),
+ for (const hold of holds) region.append(h("span", {}, "Step " + (hold.step || "main") + ": ", hold.availability_unknown ? "availability unknown" : ["held since ", time(hold.held_since), " · about " + hold.remaining_seconds + "s left" + (hold.clock_reason ? " · " + hold.clock_reason : "")], (hold.reason ? " · " + hold.reason : "") + (hold.detail ? " · " + hold.detail : "") + (hold.remedy ? " · " + hold.remedy : "")),
   action("Release", input => call("run_hold_abandon", {...args, step: hold.step, ...input}, signal), view, {input: () => {
    const category = prompt(copy.abandon[0]);
    if (!category) return null;
