@@ -73,5 +73,7 @@ export function ruleGeometry(totalRows,headerLabel) {
  const scanned={elements:elements.length+1,attributes:attributeCount,text:true};
  const header=document.querySelector('header');
  const labels=header?[...header.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(visible).map(node=>{const label=headerLabel(node,header,root.clientWidth);label.text=clean(label.text);return label;}):[];
- return {rows,regions,words,messages,counts,exposures,labels,scanned,targets};
+ const issues=location.pathname.startsWith('/issues')||!!document.querySelector('.issue,.issues');
+ const vocabulary={issues,labels:issues?[...document.querySelectorAll('.issues .row.head span,.issue .field-key,.issue .page-fact > :first-child,.issue .activity-title')].filter(visible).map(node=>clean(node.innerText)).join('\n'):''};
+ return {rows,regions,words,messages,counts,exposures,labels,scanned,targets,vocabulary};
 }

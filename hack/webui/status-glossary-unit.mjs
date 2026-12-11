@@ -1,4 +1,4 @@
-import {heldVocabulary} from './rule-assertions.mjs';
+import {vocabularyFailures} from './rule-assertions.mjs';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -79,11 +79,11 @@ test('G5 held reason uses the same vocabulary on the server and in the UI',async
  const paths=['internal/argojob/reasons.go','internal/service/held_steps.go','internal/service/runview.go',
   'internal/stepmodel/native.go','internal/service/native_detail.go','internal/api/ui/app.js'];
  const sources=Object.fromEntries(await Promise.all(paths.map(async path=>[path,await readFile(new URL(path,root),'utf8')])));
- assert.deepEqual(heldVocabulary(sources),[]);
+ assert.deepEqual(vocabularyFailures(sources),[]);
  assert.match(sources['internal/argojob/reasons.go'],/reasonHeld\s*=\s*"held for a fix"/);
  assert.equal(box.glossary.held,box.glossary['held for a fix']);
 });
 test('G5 vocabulary fixture passes and removing the rename fails',()=>{
- assert.deepEqual(heldVocabulary({'server.go':'reasonHeld = "held for a fix"','ui.js':'"held for a fix"'}),[]);
- for(const text of ['held for debugging','verified live debugging hold'])assert.equal(heldVocabulary({'removed.go':text})[0].rule,'G5');
+ assert.deepEqual(vocabularyFailures({'server.go':'reasonHeld = "held for a fix"','ui.js':'"held for a fix"'}),[]);
+ for(const text of ['held for debugging','verified live debugging hold'])assert.equal(vocabularyFailures({'removed.go':text})[0].rule,'G5');
 });

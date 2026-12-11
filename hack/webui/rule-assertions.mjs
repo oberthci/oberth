@@ -8,16 +8,28 @@ export function ruleFailures(facts) {
  for(const region of facts.regions)if(region.scroll>region.client+1||region.left<-.5||region.right>facts.regions[0].client+.5)failures.push({rule:'G2',...region});
  for(const word of facts.words)if(!(word.step?stepWords:runWords).includes(word.text))failures.push({rule:'G3',...word});
  for(const message of facts.messages)if(message.ellipsis||!message.whole)failures.push({rule:'G4',...message});
+ failures.push(...vocabularyFailures({messages:facts.messages.map(message=>message.text).join('\n')},{rendered:true}));
+ if(facts.vocabulary?.issues)failures.push(...vocabularyFailures({labels:facts.vocabulary.labels},{issues:true,rendered:true}));
  for(const count of facts.counts)if(!Number.isInteger(count.count)||count.count!==count.rows||!count.destination)failures.push({rule:'G6',...count});
  for(const exposure of facts.exposures)failures.push({rule:'G8',...exposure});
  for(const label of facts.labels)if(!label.whole||label.breaks.length)failures.push({rule:'G10',...label});
  return failures;
 }
 
-export function heldVocabulary(sources) {
+export const canonicalVocabulary=[
+ {canonical:'held for a fix',synonyms:['held for debugging','debugging hold']},
+ {canonical:'Agent',synonyms:['Holder','Assignee','Account'],issues:true}
+];
+
+export function vocabularyFailures(sources,{issues=false,rendered=false}={}) {
  const failures=[];
- for(const [path,text] of Object.entries(sources)){
-  if(/held for debugging|live debugging hold/.test(text))failures.push({rule:'G5',path,reason:'use held for a fix consistently'});
+ for(const [path,text] of Object.entries(sources))for(const entry of canonicalVocabulary){
+  if(entry.issues&&!issues)continue;
+  for(const word of entry.synonyms){
+   const variants=entry.issues&&!rendered?word+'|'+word.toUpperCase():word;
+   const pattern=new RegExp('\\b(?:'+variants+')'+(entry.issues?'s?':'')+'\\b',rendered||!entry.issues?'i':'');
+   if(pattern.test(text))failures.push({rule:'G5',path,canonical:entry.canonical,word});
+  }
  }
  return failures;
 }
