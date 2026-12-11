@@ -150,7 +150,7 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 	return mergeStatus(old.Status, current.Status) != current.Status ||
 		staleStartupAfterExit(old, current) ||
 		slices.Contains([]string{reasonFailed, reasonUnknown, reasonStopped}, current.DisplayReason) ||
-		old.FailureClass != "" && old.FailureClass != stepmodel.FailureUnknown && strings.HasPrefix(current.DisplayReason, "exited with code ")
+		!slices.Contains([]stepmodel.FailureClass{"", stepmodel.FailureUnknown}, old.FailureClass) && strings.HasPrefix(current.DisplayReason, "exited with code ")
 }
 
 func holdCommandFailure(step stepmodel.RunStep) bool {

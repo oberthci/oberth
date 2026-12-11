@@ -30,7 +30,7 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 12. Run `hack/rw-gate.sh <worktree> <base-sha>` on the committed final tree.
     It runs whole packages with -race -count=1, lint, guards, docs, parity, guidance, budgets and
     attribution. Use `hack/rw-gate.sh --dry-run <worktree> <base-sha>` to inspect the plan.
-    Collect and inspect every started focused check's full result before the final gate.
+    Run lint and inspect every started focused check's full result before the final gate.
 13. Report platform gaps: on macOS, Linux-only tests do not run; landing must rerun them on Linux.
 14. Follow the project's commit identity; no AI attribution lines.
     Set RW_GATE_IDENTITY to that identity for the gate's author and committer check.

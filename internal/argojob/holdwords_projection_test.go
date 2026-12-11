@@ -136,6 +136,12 @@ func checkHeldCommandFailure(t *testing.T, out argojob.Observation, ending strin
 	if ending != "cancelled" && (out.Reason != "exited with code 2" || out.Failure == nil || out.Failure.Class != stepmodel.FailureAuthor) {
 		t.Errorf("run lost failure: %+v", out)
 	}
+	checkHoldEndingEvidence(t, out, ending)
+}
+
+func checkHoldEndingEvidence(t *testing.T, out argojob.Observation, ending string) {
+	t.Helper()
+	got := out.Steps[0]
 	if got.Diagnostic == nil {
 		t.Fatal("missing held command diagnostic")
 	}
