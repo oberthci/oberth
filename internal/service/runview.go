@@ -84,6 +84,17 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	if err != nil {
 		return record, err
 	}
+	if s.c.People.Issues != nil && strings.HasPrefix(r.Ref, "refs/heads/") {
+		if reader, err := s.peopleAllow(ctx, a, "issue_get"); err == nil {
+			issues, err := s.c.People.Issues.RunIssues(ctx, issueReadScope(reader), stateport.IssueBranch{Repo: r.Repo, Ref: r.Ref})
+			if err != nil {
+				return record, err
+			}
+			for _, issue := range issues {
+				record.Issues = append(record.Issues, apicontract.RunIssue{ID: issue.ID, Title: issue.Title})
+			}
+		}
+	}
 	record.UnarmedSteps = unarmedSteps(r)
 	record.LogUsage = &usage
 	return record, nil

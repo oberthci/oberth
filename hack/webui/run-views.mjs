@@ -9,6 +9,7 @@ import {strayText,cellOverlap,columnAlignment} from './layout-checks.mjs';
 import {tallerDraw} from './one-line-rows.mjs';
 
 export async function runViews(client) {
+ await runIssueLink(client);
  await currentFailures(client);
  await catalogLive(client);
  await ownerRepos(client);
@@ -145,4 +146,14 @@ async function captureView(client) {
  const {cssContentSize}=await client.cdp('Page.getLayoutMetrics');
  const width=await client.evaluate('innerWidth');
  return client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.ceil(cssContentSize.height),scale:1}});
+}
+
+async function runIssueLink(client) {
+ const injected=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`const issueRunFetch=fetch;window.fetch=async(path,options)=>{const response=await issueRunFetch(path,options);if(new URL(path,location.href).pathname!=='/api/runs/22222222')return response;const run=await response.json();run.issues=[{id:42,title:'Flaky test in pkg/check'}];return new Response(JSON.stringify(run));};`});
+ try {
+  await client.loaded('/runs/22222222','.run-fact');
+  const link=await client.evaluate(`(()=>{const link=document.querySelector('.run-side a[href^="/issues/42"]');const text=link?.textContent;if(link)link.click();return text;})()`);
+  check(link==='#42 Flaky test in pkg/check','run has no link to its issue '+JSON.stringify(link));
+  await deadline('run to issue',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector('.issue-head h1')?.textContent==='#42 Flaky test in pkg/check')resolve();else requestAnimationFrame(test);};test();})`));
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injected.identifier});}
 }

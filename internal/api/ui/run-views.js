@@ -89,7 +89,7 @@ async function runsScreen(view) {
 function runFacts(run, actions) {
  const runner = [...new Set((run.native_timing?.attempts || []).map(attempt => attempt.assigned_node).filter(Boolean))].join(", ") || "unknown";
  const facts = [["Trigger", runOrigin(run) || "unknown"], ["Commit", run.commit_sha ? run.commit_sha.slice(0, 12) : "unknown", run.commit_sha],
-  ["Started · Duration", [run.started_at ? time(run.started_at) : "not started", " · ", run.started_at ? clock(run) : "-"]], ["Runner", runner]];
+  ["Started · Duration", [run.started_at ? time(run.started_at) : "not started", " · ", run.started_at ? clock(run) : "-"]], ["Runner", runner], ...(run.issues || []).map(issue => ["Issue", h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issue.title)])];
  return [h("div", {class: "row ms-title"}, "This run"), ...facts.map(([name, value, title]) => h("div", {class: "row run-fact"}, h("span", {class: "muted"}, name), h("span", {title: title || (typeof value === "string" ? value : null)}, value))), actions];
 }
 function runScreen(view, id) {

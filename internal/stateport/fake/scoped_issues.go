@@ -255,3 +255,22 @@ func (m *runMemory) leaseAgents(ctx context.Context, scope stateport.IssueScope,
 	}
 	return model.IssueAgents(work, now)
 }
+
+func (f *Runs) RunIssues(ctx context.Context, scope stateport.IssueScope, branch stateport.IssueBranch) ([]model.Issue, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.before(ctx, "RunIssues", false); err != nil {
+		return nil, err
+	}
+	out := []model.Issue{}
+	for _, issue := range f.data.issues {
+		if issueInScope(issue, scope) && issue.State == model.IssueOpen && issue.Repo == branch.Repo && issue.Branch == branch.Ref {
+			out = append(out, model.Issue{ID: issue.ID, Title: issue.Title})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })
+	if len(out) > 50 {
+		out = out[:50]
+	}
+	return out, nil
+}

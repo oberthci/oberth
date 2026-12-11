@@ -80,3 +80,22 @@ func (s *Store) IssueDelivery(ctx context.Context, scope stateport.IssueScope, i
 	}
 	return delivery, nil
 }
+
+// RunIssues returns at most 50 open issue references, scoped before matching a branch.
+func (s *Store) RunIssues(ctx context.Context, scope stateport.IssueScope, branch stateport.IssueBranch) ([]model.Issue, error) {
+	predicate, args := scopedIssuePredicate(scope)
+	rows, err := s.readers.QueryContext(ctx, `SELECT id,json_extract(value,'$.title') FROM issues WHERE `+predicate+` AND repo=? AND json_extract(value,'$.branch')=? AND state='open' ORDER BY id DESC LIMIT 50`, append(args, branch.Repo, branch.Ref)...)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer rows.Close()
+	out := []model.Issue{}
+	for rows.Next() {
+		var issue model.Issue
+		if err := rows.Scan(&issue.ID, &issue.Title); err != nil {
+			return nil, databaseError(err)
+		}
+		out = append(out, issue)
+	}
+	return out, databaseError(rows.Err())
+}
