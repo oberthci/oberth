@@ -32,3 +32,20 @@ export function legacyURLs(sources) {
  }
  return failures;
 }
+
+export function ruleCoverage(facts,view) {
+ const missing=[],path=new URL(view,'http://fixture').pathname;
+ const floor=(measurement,actual,minimum,exact=false)=>{
+  if(exact?actual!==minimum:actual<minimum)missing.push({rule:'coverage',view,measurement,minimum,actual});
+ };
+ floor('rows',facts.rows.length,1);floor('regions',facts.regions.length,1);floor('labels',facts.labels.length,5);
+ if(['/runs','/repos'].includes(path)){
+  floor('counts',facts.counts.length,1,true);floor('run words',facts.words.filter(word=>!word.step).length,1);
+ }
+ if(path.startsWith('/runs/')){
+  floor('run words',facts.words.filter(word=>!word.step).length,1);
+  floor('step words',facts.words.filter(word=>word.step).length,1);
+  if(facts.words.some(word=>!word.step&&['failed','held'].includes(word.text)))floor('run reasons',facts.messages.filter(message=>message.kind==='run-reason').length,1);
+ }
+ return missing;
+}

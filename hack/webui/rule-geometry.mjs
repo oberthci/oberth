@@ -29,17 +29,17 @@ export function ruleGeometry(totalRows,headerLabel) {
   const box=node.getBoundingClientRect();
   regions.push({selector:node.id||node.className,client:node.clientWidth,scroll:node.scrollWidth,left:box.left,right:box.right});
  }
- const words=[...document.querySelectorAll('.runs .state,.repos .state,.run-head .state,.steps .state,.log .state,.log .status-word,.runs .at-word,.runs .pill,.runs .badge,.run-head .pill,.run-head .badge')].filter(visible).map(node=>({
-  selector:node.className,text:node.textContent.trim(),step:!!node.closest('.steps,.log')
+ const words=[...document.querySelectorAll('.runs .state,.repos .state,.run-head .state,.steps .state,.log .state,.log .status-word,.runs .at-word,.runs .pill,.runs .badge,.run-head .pill,.run-head .badge,.steps .step-icon,.log .step-status')].filter(node=>node.checkVisibility()).map(node=>({
+  selector:node.className,text:(node.matches('.step-icon')?node.getAttribute('aria-label'):node.matches('.step-status')?[...node.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join(''):node.textContent).trim().replace(/^not run$/,'skipped'),step:!!node.closest('.steps,.log')
  }));
- const messages=[...document.querySelectorAll('.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice,.server-facts .fact-value')].filter(node=>visible(node)&&node.textContent.trim()).map(node=>{
+ const messages=[...document.querySelectorAll('.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice,.server-facts .fact-value,.run-notice,.step-reason')].filter(node=>visible(node)&&node.textContent.trim()).map(node=>{
   const box=node.getBoundingClientRect();let left=Math.max(0,box.left),right=Math.min(root.clientWidth,box.right),top=-Infinity,bottom=Infinity,ellipsis=getComputedStyle(node).textOverflow==='ellipsis';
   for(let parent=node;parent;parent=parent.parentElement){
    const style=getComputedStyle(parent),edge=parent.getBoundingClientRect();
    if(['hidden','clip','auto','scroll'].includes(style.overflowX)&&edge.width){left=Math.max(left,edge.left);right=Math.min(right,edge.right);}
    if(['hidden','clip','auto','scroll'].includes(style.overflowY)&&edge.height){top=Math.max(top,edge.top);bottom=Math.min(bottom,edge.bottom);}
   }
-  return {selector:node.id||node.className,text:node.textContent.trim(),ellipsis,
+  return {selector:node.id||node.className,text:node.textContent.trim(),kind:node.matches('.summary-text,.reason,.run-notice,.step-reason')?'run-reason':'message',ellipsis,
    whole:rects(node).every(r=>r.left>=left-.5&&r.right<=right+.5&&r.top>=top-.5&&r.bottom<=bottom+.5)};
  });
  const counts=[...document.querySelectorAll('[aria-label="Run views"] .ltab[aria-current="page"],[aria-label="Repository views"] .ltab[aria-current="page"]')].map(tab=>{
