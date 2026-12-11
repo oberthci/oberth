@@ -129,3 +129,11 @@ func (f *Runs) Release(id string) (model.ReleaseReceipt, bool) {
 	}
 	return *p.Release, true
 }
+
+// SeedIssue supplies an already stored record, including imported scope metadata.
+func (f *Runs) SeedIssue(issue model.Issue) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.data.issues[issue.ID] = issue.Clone()
+	f.data.issueID = max(f.data.issueID, issue.ID)
+}
