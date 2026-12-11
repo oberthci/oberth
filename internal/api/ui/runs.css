@@ -50,7 +50,8 @@
 
 .runs-workspace .held-message { contain: inline-size; }
 
-.runs-workspace .runs > .pages { grid-column: 1 / -1; }
+.run-workspace .steps .pages { margin: 0; padding: 8px 6px; gap: 4px; font-size: 11px; }
+.run-workspace .steps .pages > :not(.position) { padding-inline: 4px; font: inherit; letter-spacing: normal; text-transform: none; }
 
 /* Owner design A: one plan rail and one log, with one home for each fact. */
 :root main:has(> .run-workspace) { max-width: 1240px; padding: 18px; }

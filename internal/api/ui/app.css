@@ -179,9 +179,9 @@ a.repo-group .chevron { visibility: hidden; }
 
 .chip .count { margin-left: 4px; color: var(--fg); font-weight: 700; }
 .chip[aria-current="true"] .count { color: inherit; }
-.pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 0; font-size: 12px; }
-.pages .position { margin-right: auto; color: var(--muted); }
-.pages > a, .pages > [aria-disabled] { display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); }
+.pages { display: flex; min-width: 0; max-width: 100%; white-space: nowrap; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 8px; margin: 10px 0; font-size: 12px; }
+.pages .position { min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; line-height: 30px; color: var(--muted); }
+.pages > a, .pages > [aria-disabled] { display: inline-flex; flex: none; align-items: center; height: 30px; padding: 0 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--fg); }
 .pages > a:hover { border-color: var(--edge); text-decoration: none; }
 .pages > [aria-disabled] { color: var(--muted); opacity: .48; }
 

@@ -131,8 +131,13 @@ async function listPagers(client) {
   for(const [path,selector,first,second] of [['/runs?view=all','.runs a.row','1-50 of 120','51-100 of 120'],['/runs/22222222?view=all','.steps a.row','Steps 1-100 of 340','Steps 101-200 of 340'],['/issues/42?tab=runs','.issue-runs','1-50 of 120','51-100 of 120']]){
    await client.loaded(path,selector);
    check(await position()===first,'shared list pager missing '+path+' '+await position());
-   const placement=await client.evaluate(`(()=>{const pager=document.querySelector('.pages'),buttons=[...pager.querySelectorAll('a,[aria-disabled]')],box=pager.getBoundingClientRect();return {width:box.width,parent:pager.parentElement.clientWidth,tops:buttons.map(node=>node.getBoundingClientRect().top)};})()`);
-   check(placement.width>=placement.parent-2&&placement.tops.every(top=>Math.abs(top-placement.tops[0])<1),'shared pager does not span the list '+JSON.stringify({path,placement}));
+   for(const width of [1440,1000,700,375,320])for(const theme of ['auto','light','dark','mono','color']) {
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(theme)})`);
+    const measure=()=>client.evaluate(`(()=>{const pager=document.querySelector('.pages');pager.scrollIntoView({block:'center'});const box=pager.getBoundingClientRect(),parent=pager.parentElement.getBoundingClientRect(),buttons=[...pager.querySelectorAll('a,[aria-disabled]')];return {width:box.width,parent:pager.parentElement.clientWidth,left:box.left,right:box.right,parentLeft:parent.left,parentRight:parent.right,viewport:document.documentElement.clientWidth,insideRows:pager.parentElement.matches('.runs'),position:pager.querySelector('.position').textContent,title:pager.querySelector('.position').title,buttons:buttons.map(node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,hit:node.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2))};})};})()`);
+    const pin=async()=>{const placement=await measure();check(placement.title===placement.position&&!!placement.title&&!placement.insideRows&&placement.width>=placement.parent-2&&placement.left>=placement.parentLeft-.5&&placement.right<=Math.min(placement.parentRight,placement.viewport)+.5&&placement.buttons.every(b=>b.left>=placement.left-.5&&b.right<=placement.right+.5&&b.hit&&Math.abs(b.top-placement.buttons[0].top)<1),'shared pager is clipped or wraps '+JSON.stringify({path,width,theme,placement}));return placement;};
+    const click=async button=>{await client.cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:button.x,y:button.y,button:'left',clickCount:1});await client.cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:button.x,y:button.y,button:'left',clickCount:1});};
+    let placement=await pin();await click(placement.buttons[1]);await wait(second);placement=await pin();await click(placement.buttons[0]);await wait(first);
+   }
    await key('ArrowRight');await wait(second);await key('ArrowLeft');await wait(first);
    if(path.startsWith('/runs/')){await key('ArrowRight');await wait(second);await client.loaded('/runs/22222222'+await client.evaluate('location.search'),'.steps a.row');check(await position()===second,'step position lost on reload');}
   }
@@ -142,5 +147,5 @@ async function listPagers(client) {
   const issueFirst=await position();
   await key('ArrowRight');await deadline('issue older page',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(new URLSearchParams(location.search).has('before')&&document.querySelector('.pages .position')?.textContent!==${JSON.stringify(issueFirst)}&&document.querySelector('.pages a[aria-keyshortcuts="ArrowLeft"]'))resolve();else requestAnimationFrame(test);};test();})`));
   await key('ArrowLeft');await deadline('issue newer page',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(new URLSearchParams(location.search).has('after')&&document.querySelector('.pages .position')?.textContent===${JSON.stringify(issueFirst)})resolve();else requestAnimationFrame(test);};test();})`));
- } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injected.identifier});}
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injected.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme('auto')`);}
 }

@@ -205,12 +205,12 @@ func TestUITruncationKeepsDisclosure(t *testing.T) {
 	}
 }
 
-// Names and run prefixes retain their title; summary buttons disclose the full text on hover and
-// activation. Only their scrollable disclosures may have a bounded height.
+// Names, run prefixes and pager positions retain their full title.
+// Only scrollable disclosures may have a bounded height.
 func clippingOutsideDisclosures(css string) string {
 	// The repository list's recent-run bars are decoration, not text: each bar keeps its title, and a narrow
 	// column drops the oldest bars first. Its column headings keep their words as titles.
-	names := map[string]bool{".repository-workspace .repos .recent": true, ".repository-workspace .repos .row.head > span": true, ".jump-label": true, ".runs .row > .repo": true, ".runs .row > .ref": true, ".message-prefix": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".repos .repo-name": true, ".repos .branch": true, ".repos .latest-ref": true, ".issues .place": true, ".issues .lock-owner": true}
+	names := map[string]bool{".pages .position": true, ".repository-workspace .repos .recent": true, ".repository-workspace .repos .row.head > span": true, ".jump-label": true, ".runs .row > .repo": true, ".runs .row > .ref": true, ".message-prefix": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".repos .repo-name": true, ".repos .branch": true, ".repos .latest-ref": true, ".issues .place": true, ".issues .lock-owner": true}
 	rules := regexp.MustCompile(`/\*[\s\S]*?\*/`).ReplaceAllString(css, "")
 	clips := regexp.MustCompile(`(?i)text-overflow|overflow(?:-[xy])?\s*:\s*(?:clip|hidden)\b`)
 	bounded := regexp.MustCompile(`(?i)max-height\s*:`)

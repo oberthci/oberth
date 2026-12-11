@@ -16,10 +16,10 @@ function runViewURL(query, patch = {}) { return "/runs?" + params({...Object.fro
 async function runsScreen(view) {
  let painted = false;
  const query = new URLSearchParams(location.search), signal = view.controller.signal;
- const tabs = h("div"), rows = h("div", {class: "runs"}), scope = h("div", {class: "run-scope"});
+ const tabs = h("div"), rows = h("div", {class: "runs"}), pages = h("div", {class: "run-pages"}), scope = h("div", {class: "run-scope"});
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
  const seenRepos = new Set();
- main.append(scope, filterWorkspace(tabs, rows, side, "runs-workspace"));
+ main.append(scope, filterWorkspace(tabs, [rows, pages], side, "runs-workspace"));
  // Discover repository names alongside the first reads, so route() starts the live wait without one more serial read.
  const discover = () => {
   const pending = view.discovery ||= Promise.all([get("/api/repos?names_only=true&archived=include", signal), resolveRunRepos(query, signal)]);
@@ -72,7 +72,7 @@ async function runsScreen(view) {
   replace(rows, !page ? [] : page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["STATUS", "REPOSITORY", "BRANCH", "STARTED", "MESSAGE"].map(word => h("span", {}, word))),
    ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id, "aria-label": [run.status, run.repo, refName(run.ref), runMessage(run)].filter(Boolean).join(" · ")}, state(run.status, run.display_reason),
     h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo), h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run)))] : [empty(copy.filteredRuns)]);
-  if (page) rows.append(pager(pagePosition(page, page.runs.length), page.next_after ? runViewURL(query, {view: current, after: page.next_after}) : null, page.next_cursor ? runViewURL(query, {view: current, before: page.next_cursor}) : null));
+  replace(pages, page ? [pager(pagePosition(page, page.runs.length), page.next_after ? runViewURL(query, {view: current, after: page.next_after}) : null, page.next_cursor ? runViewURL(query, {view: current, before: page.next_cursor}) : null)] : []);
   const groups = current === "held" ? held.repositories : current === "failed" ? failures.repositories : current === "passed" ? today.repositories : all.repositories;
   const heldByRepo = new Map((held.repositories || []).map(group => [group.repo, group.counts]));
   const hits = new Map((groups || []).map(group => [group.repo, current === "held" ? countRuns(group.counts) : Math.max(0, runViewCount(group.counts, current) - (current === "running" ? runViewCount(heldByRepo.get(group.repo) || {}, "running") : 0))]));
