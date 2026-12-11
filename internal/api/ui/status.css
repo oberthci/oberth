@@ -93,7 +93,7 @@
  .repository-workspace .repos .row > :nth-child(5) { display: none; }
 }
 .server-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
-.server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; block-size: auto; min-block-size: var(--row); white-space: normal; }
+.server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; block-size: auto; min-block-size: var(--row); white-space: normal; padding-block: 7px; }
 .server-facts .fact-value { height: auto; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 599px) {
  .server-facts { grid-template-columns: minmax(0, 1fr); }

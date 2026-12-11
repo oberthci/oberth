@@ -7,8 +7,9 @@ import {pageOverflow} from './page-overflow.mjs';
 const pages=[['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
 const palettes=['auto','dark','light','mono','color'];
 const edges=[320,359,360,399,400,599,600,759,760,999];
-export const narrowWidths=[...new Set([...Array.from({length:17},(_,index)=>320+index*40),...edges,768,1000,1100,1180,1199,1200,1210,1215,1219,1220,1221,1225,1240,1260,1279,1280,1281,1299,1300,1301,1440])].sort((a,b)=>a-b);
-const fullWidths=new Set([...edges,1220,1300]);
+const releaseWidths=[1000,1001,1039,1040,1066,1067,1099];
+export const narrowWidths=[...new Set([...Array.from({length:17},(_,index)=>320+index*40),...edges,768,...releaseWidths,1100,1180,1199,1200,1210,1215,1219,1220,1221,1225,1240,1260,1279,1280,1281,1299,1300,1301,1440])].sort((a,b)=>a-b);
+const fullWidths=new Set([...edges,...releaseWidths,1220,1300]);
 const matrix=palettes.flatMap(palette=>[15,17].map(gutter=>({palette,gutter})));
 const cases=[];
 const add=(page,width,variants)=>{const [,path,selector]=pages.find(([name])=>name===page);for(const variant of variants)cases.push({page,path,selector,width,...variant});};
@@ -17,7 +18,7 @@ const add=(page,width,variants)=>{const [,path,selector]=pages.find(([name])=>na
 for(const [index,width] of narrowWidths.entries())add('repos',width,fullWidths.has(width)?matrix:[{palette:width===1000?'auto':palettes[index%palettes.length],gutter:17}]);
 for(const width of [320,359,360,399,400,599,600,768,999,1440])add('status',width,palettes.map(palette=>({palette,gutter:17})));
 for(const width of [320,600])add('status',width,[{palette:'auto',gutter:15}]);
-for(const [index,[page]] of pages.entries())if(page!=='repos')for(const width of [320,999,1220,1440])add(page,width,[{palette:width===1220?'auto':page==='issue-detail'&&width===320?'light':palettes[index%palettes.length],gutter:17}]);
+for(const [index,[page]] of pages.entries())if(page!=='repos')for(const width of [320,999,1000,1099,1220,1440])add(page,width,[{palette:width===1220?'auto':page==='issue-detail'&&width===320?'light':palettes[index%palettes.length],gutter:17}]);
 add('issues',320,palettes.map(palette=>({palette,gutter:17})));
 for(const width of [340,360])add('issue-detail',width,[{palette:'light',gutter:17}]);
 export const viewportCases=[...new Map(cases.map(item=>[[item.page,item.width,item.gutter,item.palette].join('/'),item])).values()];
@@ -40,13 +41,13 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,selector);await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
    // Exercise production-length releases and messages rather than the short example values.
-   await client.evaluate(`document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
-    for(const [index,text] of [[1,'Health reason '.repeat(10).trim()],[2,'0123456789abcdef'.repeat(8)],[5,'12,345 runs, 23,456 resumes, about 1234.5 h saved (partial)']]) {
+   await client.evaluate(`for(const [index,text] of [[1,'Health reason '.repeat(10).trim()],[2,'0123456789abcdef'.repeat(8)],[5,'12,345 runs, 23,456 resumes, about 1234.5 h saved (partial)']]) {
      const value=document.querySelectorAll('.server-facts .fact-value')[index];if(value){value.textContent=text;value.title=text;}
     }`);
    for(const palette of variants) {
     await client.evaluate(`theme(${JSON.stringify(palette)})`);await client.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
     const geometry=await client.evaluate(`(()=>{
+     document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
      const root=document.documentElement,h=document.querySelector('header'),m=document.querySelector('main'),nav=h.querySelector('nav'),links=[...nav.querySelectorAll('a')],controls=[...h.querySelectorAll('button,input')].filter(n=>n.checkVisibility());
      const listRows=[...document.querySelectorAll('.issues a.row,.runs a.row,.repos a.row')].map(row=>({height:row.getBoundingClientRect().height,oneLine:[...row.children].filter(n=>n.checkVisibility()).every(n=>{const range=document.createRange();range.selectNodeContents(n);const rects=[...range.getClientRects()].filter(r=>r.width&&r.height);return rects.every(r=>Math.abs(r.top-rects[0].top)<8);})}));
      const headerLabels=innerWidth<1000?[...h.querySelectorAll('nav a,button,.brand')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth)):[];

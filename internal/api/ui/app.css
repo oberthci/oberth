@@ -423,6 +423,7 @@ header nav a:hover { background: var(--panel2); }
  header { gap: 8px; padding-inline: 12px; }
  :root:not([data-theme="mono"], [data-theme="color"]) header .brand { flex: 0 0 auto; }
  header nav a { padding-inline: 8px; font-size: 12px; }
+ :root[data-theme] header nav a { letter-spacing: 0; }
  header > button, #upstream-toggle { padding-inline: 6px; }
  .server-name { display: none; }
 }
