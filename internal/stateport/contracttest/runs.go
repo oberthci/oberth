@@ -83,6 +83,7 @@ func RunSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"purge":                 checkRunPurge,
 		"acceptance":            checkRunAcceptance,
 		"queries":               checkRunQueries,
+		"latest_newer":          checkLatestNewer,
 		"latest_cursor":         checkLatestCursor,
 		"latest_repository":     checkLatestRepository,
 		"latest_filtered":       checkLatestFiltered,

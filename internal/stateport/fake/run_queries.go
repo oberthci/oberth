@@ -263,16 +263,7 @@ func skippedResumed(r stateport.Run, q stateport.RunFilter) bool {
 
 func pageRuns(rows []stateport.Run, q stateport.RunFilter, cursor int64) []stateport.Run {
 	out := make([]stateport.Run, 0)
-	seen := map[string]bool{}
 	for _, r := range rows {
-		key := r.Repo + "\x00" + r.Ref
-		if q.LatestRepository {
-			key = r.Repo
-		}
-		if (q.Latest || q.LatestRepository) && seen[key] {
-			continue
-		}
-		seen[key] = true
 		if cursor > 0 && (!q.Newer && r.Sequence >= cursor || q.Newer && r.Sequence <= cursor) {
 			continue
 		}

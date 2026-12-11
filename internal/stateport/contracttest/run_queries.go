@@ -77,6 +77,36 @@ func checkLatestCursor(t *testing.T, f RunFixture) {
 	runCode(t, err, publicerr.NotFound)
 }
 
+func checkLatestNewer(t *testing.T, f RunFixture) {
+	cursor := acceptOneRun(t, f, RunCase{ID: "cursor", Ref: "refs/heads/cursor"})
+	acceptOneRun(t, f, RunCase{ID: "b-old", Ref: "refs/heads/b"})
+	acceptOneRun(t, f, RunCase{ID: "a-old", Ref: "refs/heads/a"})
+	b := acceptOneRun(t, f, RunCase{ID: "b-new", Ref: "refs/heads/b"})
+	a := acceptOneRun(t, f, RunCase{ID: "a-new", Ref: "refs/heads/a"})
+	q := stateport.RunFilter{Latest: true, Newer: true, Cursor: cursor.ID, Limit: 1}
+	for _, want := range []string{b.ID, a.ID} {
+		rows, err := f.Port.Runs(t.Context(), q)
+		mustRun(t, err)
+		if len(rows) != 1 || rows[0].ID != want {
+			t.Fatal("newer page must group latest before reversing", rows, want)
+		}
+		q.Cursor = rows[0].ID
+	}
+	rows, err := f.Port.Runs(t.Context(), q)
+	mustRun(t, err)
+	if len(rows) != 0 {
+		t.Fatal(rows)
+	}
+	q.Latest = false
+	q.LatestRepository = true
+	q.Cursor = cursor.ID
+	rows, err = f.Port.Runs(t.Context(), q)
+	mustRun(t, err)
+	if len(rows) != 1 || rows[0].ID != a.ID {
+		t.Fatal("newer latest-repository page chose an old run", rows)
+	}
+}
+
 func checkLatestRepository(t *testing.T, f RunFixture) {
 	f.Repository(t, "origin/team/other")
 	acceptOneRun(t, f, RunCase{ID: "other", Repo: "origin/team/other"})

@@ -16,8 +16,12 @@ import (
 func TestRunPagerRoundTripAndScope(t *testing.T) {
 	for _, real := range []bool{false, true} {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
-			p := seedRunPager(t, real)
-			checkRunPager(t, p.f)
+			for _, latest := range []bool{false, true} {
+				t.Run(fmt.Sprint(latest), func(t *testing.T) {
+					p := seedRunPager(t, real, latest)
+					checkRunPager(t, p.f, latest)
+				})
+			}
 		})
 	}
 }
@@ -54,7 +58,7 @@ func TestRunPagerRejectsHiddenOrConflictingCursors(t *testing.T) {
 	}
 }
 
-func seedRunPager(t *testing.T, real bool) *peopleFixture {
+func seedRunPager(t *testing.T, real, latest bool) *peopleFixture {
 	t.Helper()
 	p := people(t)
 	f := p.f
@@ -66,11 +70,25 @@ func seedRunPager(t *testing.T, real bool) *peopleFixture {
 	for i := 1; i <= 6; i++ {
 		id := fmt.Sprintf("%032x", i)
 		if real {
-			seedRepositoryScopeRun(t, p, repository, id)
+			b := batch(t)
+			b.ReceiveID = id
+			r := &b.Runs[0]
+			r.Request.ReceiveID = id
+			if latest {
+				r.Request.Ref = fmt.Sprintf("refs/heads/page-%d", i)
+			}
+			r.Prepared = landedAdmission(t, id, r.Request)
+			r.Events[0].Event.RunID, r.Events[0].Dedupe = id, id
+			if _, err := p.state.AcceptBatch(t.Context(), b); err != nil {
+				t.Fatal(err)
+			}
 		} else {
 			r := f.seed(stepmodel.RunQueued)
 			r.ID = id
 			r.Sequence = int64(i)
+			if latest {
+				r.Ref = fmt.Sprintf("refs/heads/page-%d", i)
+			}
 			f.store.native.SeedRun(r)
 		}
 	}
@@ -83,12 +101,15 @@ func seedRunPager(t *testing.T, real bool) *peopleFixture {
 	return p
 }
 
-func checkRunPager(t *testing.T, f *fixture) {
+func checkRunPager(t *testing.T, f *fixture, latest bool) {
 	t.Helper()
 	who := workerCaller()
 	who.CredentialID = "test-credential"
 	server := serviceHTTPServer(t, f, apifake.NewAuth(who))
 	base := "/api/runs?limit=2&repo=" + url.QueryEscape(repository) + "&ref=refs%2Fheads%2Ftopic"
+	if latest {
+		base = "/api/runs?limit=2&repo=" + url.QueryEscape(repository) + "&ref_glob=refs%2Fheads%2Fpage-*&latest=true"
+	}
 	var first, second, back, last apicontract.RunPage
 	readRunJSON(t, server.Handler(), base, &first)
 	assertRunPagePosition(t, first, 0, 6)
