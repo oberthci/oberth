@@ -26,7 +26,8 @@ reruns use a fresh hold list; match pod_uid/hold_generation. Failure holds again
 inspect/fix/resume in the same run/native identity. Never commit or push between live fixes. Add
 `"from_step":"gen"` for an armed upstream plan path. Rerun it and dependants in fresh Pods with the
 combined patch; unrelated passes stay. Cleanup waits up to 5s.
-If paused, repeat from_step, pod_uid and hold_generation; no retry starts on its own. Live holds refuse commit. Do not abandon before resuming. Patch-only
+If paused, repeat from_step, pod_uid and hold_generation; no retry starts on its own.
+Live holds refuse commit. Do not abandon before resuming. Patch-only
 holds refuse exec. Submit a reviewed /work/src diff in run_resume.patch; omit to rerun. Normal
 mounts remain. Abandon only when the fix needs a change outside the container; release with
 run_hold_abandon: `run_hold_abandon {"id":"11111111","step":"test","category":"outside-container"}`.
