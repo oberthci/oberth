@@ -26,8 +26,7 @@ func TestAssistStatsSharedStorageBuckets(t *testing.T) {
 	if !reflect.DeepEqual(c.NotOfferedReasons, want) || c.HoldsNotOffered != 3 || c.AssistedFailedRuns != 1 {
 		t.Fatal("not-offered buckets changed counts or split shared storage", c)
 	}
-	want = append([]model.AssistReasonCount{{Reason: "native deadline too soon", Count: 1}}, want...)
-	want = append(want, model.AssistReasonCount{Reason: "shared storage", Count: 2})
+	want = []model.AssistReasonCount{{Reason: "native deadline too soon", Count: 1}, {Reason: "shared storage", Count: 2}}
 	if !reflect.DeepEqual(c.Refusals, want) || len(repos) != 1 || !reflect.DeepEqual(repos[0].AssistStatsCounts, c) {
 		t.Fatal("refusal buckets changed counts or split shared storage", c, repos)
 	}
@@ -39,10 +38,10 @@ func TestAssistStatsMissingCycleLeavesResumeDurationsUnknown(t *testing.T) {
 	// cycle row cap. Absence of the cycle proves neither a zero delay nor savings.
 	facts := []AssistStatsRun{{Run: r, Audits: []AssistStatsAudit{{HoldAudit: HoldAudit{NodeID: "build", PodUID: "pod", Cycle: &AssistCycleChange{Operation: "resume", NativeUID: "native", Generation: 1}}}}}}
 	c, _ := aggregateStats(t, facts)
-	if c.Resumes != 1 || c.HoldToResumeUnknown != 1 || c.TimeSavedUnknown != 1 || c.TimeSavedResumes != 0 {
+	if c.Resumes != 1 || c.HoldToResumeUnknown != 1 {
 		t.Fatal("missing cycle lost unknown duration samples", c)
 	}
-	if c.HoldToResumeSeconds != nil || c.TimeSavedSeconds != nil || c.MedianTimeSavedSeconds != nil {
+	if c.HoldToResumeSeconds != nil {
 		t.Fatal("missing cycle invented a duration", c)
 	}
 }

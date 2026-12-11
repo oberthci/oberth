@@ -80,7 +80,7 @@ func TestImplicitHoldActionIgnoresReleasedSibling(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			f := heldFixture(t)
 			pickUpLog(t, f)
-			call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other"})
+			call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 			if _, err = execute(t.Context(), call, err); err != nil {
 				t.Fatal(err)
 			}
@@ -108,7 +108,7 @@ func TestImplicitHoldActionIgnoresReleasedSibling(t *testing.T) {
 				call, e := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: runID, PodUID: live.PodUID, HoldGeneration: live.Generation})
 				_, err = execute(t.Context(), call, e)
 			default:
-				call, e := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Category: "other"})
+				call, e := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Category: "other", Reason: "source change"})
 				_, err = execute(t.Context(), call, e)
 			}
 			if err != nil || !selected {

@@ -40,7 +40,7 @@ func TestHoldStatsAbandonCategories(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, want := range []string{"Abandon outside-container: 1\n", "Abandon unknown: 1\n"} {
-			if strings.Contains(out.String(), want) != detail {
+			if !strings.Contains(out.String(), want) {
 				t.Fatal("abandon breakdown disclosure", out.String())
 			}
 		}

@@ -54,12 +54,18 @@ func assertUnrecordedStats(t *testing.T, s *Store, r stateport.Run, reason strin
 	c := fresh.Totals
 	want := model.AssistStatsCounts{
 		RunCount: 1, MedianExecSessionsPerRun: new(0.0), MedianHoldsOfferedPerRun: new(0.0), MedianResumesPerRun: new(0.0), TopExecRuns: []model.AssistRunContribution{}, TopHoldRuns: []model.AssistRunContribution{},
-		AssistedFailedRuns: 1, FailedStepsWithoutRecordedHold: 1,
+		AssistedFailedRuns: 1, FailedSteps: 1, FailedStepsWithoutRecordedHold: 1,
 		UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: reason, Count: 1}},
 		NotPickedUpReasons:    []model.AssistReasonCount{},
 		NotOfferedReasons:     []model.AssistReasonCount{}, Refusals: []model.AssistReasonCount{},
-		AbandonReasons:          []model.AssistReasonCount{},
-		TimeSavedUnknownReasons: []model.AssistReasonCount{},
+		AbandonReasons: []model.AssistReasonCount{},
+	}
+	if r.Origin.Resumed() {
+		want.Resumes = 1
+		want.RerunsAvoided = 1
+		want.ResumedFailedRuns = 1
+		want.MedianResumesPerRun = new(1.0)
+		want.SkewNote = "one run exceeds 25% of activity"
 	}
 	if !reflect.DeepEqual(c, want) {
 		t.Fatalf("unrecorded failure lost its reason or invented an offer: %s", raw)

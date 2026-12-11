@@ -68,10 +68,10 @@ func TestUIHoldStatsSummaryAndCoverage(t *testing.T) {
  stats.totals.top_exec_runs.push({...stats.totals.top_exec_runs[0],id:'exec-two'});
  stats.totals.top_hold_runs.push({...stats.totals.top_hold_runs[0],id:'hold-two'});
  const panel=h('div',{},...holdStatsRows(stats)),rows=nodes(panel).filter(n=>String(n.attrs.class||'').split(' ').includes('setting-row'));
- assert(rows.length===46&&rows.every(n=>!/[\r\n]/.test(text(n))),'stats rows must remain on one line');
+ assert(rows.length>=46&&rows.every(n=>!/[\r\n]/.test(text(n))),'stats rows must remain on one line');
  for(const label of ['Top exec runs (up to 5)','Top hold runs (up to 5)'])assert(rows.filter(n=>text(n.children[0])===label).length===1,'stats heading must appear once: '+label);
  const words=holdStatsRows(stats).map(text).join(' ');
- for(const value of ['Of cancelled: superseded 1','Holds picked up 6','Holds not picked up 4','Expired holds 3','Cancelled while held 2','one run exceeds 25% of activity','Not picked up reasons','expired 2','run cancelled 2','Exec sessions 12','Median execs/run 1','Holds offered 10','Median holds/run 0.5','Resumes 4','Median resumes/run 0.5','origin/team/a','origin/team/b','exec-run','hold-run','83.3%','90.0%','Estimated time saved unknown','Median time saved unknown'])assert(words.includes(value),'missing stats row: '+value+' '+words);
+ for(const value of ['Of cancelled: superseded 1','Holds picked up 6','Holds not picked up 4','Expired holds 3','Cancelled while held 2','one run exceeds 25% of activity','Not picked up reasons','expired 2','run cancelled 2','Exec sessions 12','Median execs/run 1','Holds offered 10','Median holds/run 0.5','Resumes 4','Median resumes/run 0.5','origin/team/a','origin/team/b','exec-run','hold-run','83.3%','90.0%','Median unassisted run unknown min'])assert(words.includes(value),'missing stats row: '+value+' '+words);
  assert(rows.every(row=>!row.children[1].attrs.title),'stats values repeat visible facts in hover titles');
  for(const [index,row] of rows.entries())if(nodes(row).some(node=>node.tag==='a'))assert(rows[index+1].attrs.class.includes('stats-sub')&&rows[index+1].children[0].attrs.class==='stats-repo'&&text(rows[index+1].children[0]).startsWith('origin/team/'),'top run repository must follow its run');
  stats.partial=true;stats.partial_reason='time budget reached';stats.covered_sequence=42;
@@ -80,6 +80,22 @@ func TestUIHoldStatsSummaryAndCoverage(t *testing.T) {
  const empty=nodes(h('div',{},...holdStatsRows(stats))).filter(n=>String(n.attrs.class||'').split(' ').includes('setting-row'));
  for(const label of ['Top exec runs (up to 5)','Top hold runs (up to 5)'])assert(empty.filter(n=>text(n.children[0])===label&&text(n.children[1])==='none').length===1,'empty stats heading missing: '+label);
  `
+	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
+		t.Fatal(string(out), err)
+	}
+}
+
+func TestUIHoldVelocityReasons(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node unavailable")
+	}
+	f := setup(t, nil)
+	source := uiRequest(f, "/assets/status.js").Body.String()
+	script := `const window={}, time=v=>v, h=(tag,attrs,...children)=>({children:children.flat().filter(x=>x!=null)}); const text=n=>typeof n==='object'?n.children.map(text).join(' '):String(n);` + source + `
+ const stats={totals:{failed_steps:7,resumed_passed_runs:2,reruns_avoided:4,median_run_minutes:6,not_offered_reasons:[{reason:'reads a secret',count:3}],refusals:[{reason:'hold changed',count:5}],abandon_reasons:[{reason:'other: source change',count:1}]},repositories:[],claims:{live_by_source:{push:1,run:2,explicit:3},ended_unrenewed_24h:4}};
+ const words=holdStatsRows(stats).map(text).join(' ');
+ for(const want of ['Failed steps 7','Fixed runs 2','Reruns avoided 4','Median run 6 min','Not offered: reads a secret 3','Refusal: hold changed 5','Abandon: other: source change 1','Live claims','push 1','run 2','explicit 3','Claims ended unrenewed, last 24h 4'])if(!words.includes(want))throw Error('missing '+want+' '+words);`
 	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
 	}

@@ -19,6 +19,11 @@ func TestAssistStatsPickupOutcomes(t *testing.T) {
 		f.Audits = append(f.Audits, a, a) // Duplicate observations never inflate outcomes.
 		if i >= 4 {
 			f.Cycles = append(f.Cycles, c)
+			pickup := a
+			cycle := *a.Cycle
+			cycle.Operation = "pickup"
+			pickup.Cycle = &cycle
+			f.Audits = append(f.Audits, pickup)
 		}
 	}
 	counts, repos := aggregateStats(t, []AssistStatsRun{f})

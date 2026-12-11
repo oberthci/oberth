@@ -39,7 +39,7 @@ func TestAssistStatsEveryRowAndDurableRead(t *testing.T) {
 		}
 	}
 
-	if !reflect.DeepEqual(c.NotOfferedReasons, []model.AssistReasonCount{{Reason: "not armed: reads a secret", Count: 1}}) || len(c.Refusals) != 2 || got.RefusalsSince == nil {
+	if !reflect.DeepEqual(c.NotOfferedReasons, []model.AssistReasonCount{{Reason: "not armed: reads a secret", Count: 1}}) || len(c.Refusals) != 1 || got.RefusalsSince == nil {
 		t.Fatal("reason rows or coverage", c, got.RefusalsSince)
 	}
 	assertStatsFixtureDurations(t, c)
@@ -59,7 +59,7 @@ func TestAssistStatsEveryRowAndDurableRead(t *testing.T) {
 
 func assertStatsFixtureDurations(t *testing.T, c model.AssistStatsCounts) {
 	t.Helper()
-	if c.HoldToResumeSamples != 3 || c.TimeSavedResumes != 3 {
+	if c.HoldToResumeSamples != 3 || c.RerunsAvoided != 3 {
 		t.Fatal("duration sample counts", c)
 	}
 	for _, row := range []struct {
@@ -67,7 +67,7 @@ func assertStatsFixtureDurations(t *testing.T, c model.AssistStatsCounts) {
 		got  *float64
 		want float64
 	}{
-		{"hold median", c.HoldToResumeSeconds, 300}, {"saved total", c.TimeSavedSeconds, 9000}, {"saved median", c.MedianTimeSavedSeconds, 1800},
+		{"hold median", c.HoldToResumeSeconds, 300},
 	} {
 		if row.got == nil || *row.got != row.want {
 			t.Fatalf("%s: %v want %v", row.name, row.got, row.want)
@@ -137,7 +137,7 @@ func TestAssistStatsWindowScopeAndUnknown(t *testing.T) {
 	} {
 		got, err := s.AssistStats(t.Context(), q)
 		requireOK(t, err)
-		if got.Totals.HoldsOffered != 0 || got.Totals.TimeSavedSeconds != nil || len(got.Repositories) != 0 {
+		if got.Totals.HoldsOffered != 0 || got.Totals.MedianRunMinutes != nil || len(got.Repositories) != 0 {
 			t.Fatal("scope/window leak or invented zero duration", got)
 		}
 	}
@@ -145,14 +145,14 @@ func TestAssistStatsWindowScopeAndUnknown(t *testing.T) {
 	requireOK(t, err)
 	got, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: now.Add(-3 * time.Hour), Until: now})
 	requireOK(t, err)
-	if got.Totals.ResumedPassedRuns != 0 || got.Totals.ResumedFailedRuns != 1 || got.Totals.TimeSavedSeconds != nil {
+	if got.Totals.ResumedPassedRuns != 0 || got.Totals.ResumedFailedRuns != 1 || got.Totals.MedianRunMinutes != nil {
 		t.Fatal(got)
 	}
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.status','passed'),status='passed' WHERE id=?`, r.ID)
 	requireOK(t, err)
 	got, err = s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: now.Add(-3 * time.Hour), Until: now})
 	requireOK(t, err)
-	if got.Totals.TimeSavedUnknown != 3 || got.Totals.TimeSavedSeconds != nil {
+	if got.Totals.RerunsAvoided != 3 || got.Totals.MedianRunMinutes != nil {
 		t.Fatal("missing timestamps counted as zero", got)
 	}
 }

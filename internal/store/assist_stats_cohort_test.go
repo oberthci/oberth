@@ -20,7 +20,7 @@ func TestAssistStatsAuditBudgetAcrossRuns(t *testing.T) {
 	requireOK(t, err)
 	got, err := frozenAssistStats(t, s, stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
 	requireOK(t, err)
-	if got.Partial || got.Totals.HoldsOffered != 5 || !reflect.DeepEqual(got.Totals.Refusals, []model.AssistReasonCount{{Reason: "hold generation changed", Count: 1}, {Reason: "newer refusal", Count: 1500}, {Reason: "not armed: reads a secret", Count: 51}}) {
+	if got.Partial || got.Totals.HoldsOffered != 5 || !reflect.DeepEqual(got.Totals.Refusals, []model.AssistReasonCount{{Reason: "hold generation changed", Count: 1}, {Reason: "newer refusal", Count: 1500}}) {
 		t.Fatal("audits in complete runs consumed another run's budget", got)
 	}
 }

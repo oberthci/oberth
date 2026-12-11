@@ -82,9 +82,7 @@ func statsRunQueries(f stateport.AssistStatsFilter, cursor statsCursor) []statsP
 	}
 	query += ` FROM runs INDEXED BY assist_stats_window JOIN repositories ON repositories.id=runs.repo_id
  LEFT JOIN native_steps ON native_steps.run_id=runs.id
- WHERE ` + assistStatsTime + `>=julianday(?) AND ` + assistStatsTime + `<julianday(?) AND ` + scope + `
- AND (json_extract(runs.origin,'$.assist_requested')=1 OR json_extract(runs.origin,'$.assisted')=1
- OR json_extract(runs.origin,'$.hold_excluded')=1 OR coalesce(json_extract(runs.origin,'$.resumed_from'),'')<>'')`
+ WHERE ` + assistStatsTime + `>=julianday(?) AND ` + assistStatsTime + `<julianday(?) AND ` + scope
 	// Widen SQLite's millisecond precision bounds and filter exact timestamps below.
 	args = append([]any{f.Since.Add(-time.Second).Format(timestampFormat), f.Until.Add(time.Second).Format(timestampFormat)}, args...)
 	order := " ORDER BY 1 DESC,2 DESC"

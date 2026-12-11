@@ -16,11 +16,12 @@ func (a *assistAccumulator) failures(ctx context.Context, f AssistStatsRun, hold
 	if len(failed) > 0 {
 		a.counts.AssistedFailedRuns++
 	}
-	armed, err := a.planFailures(ctx, r, failed)
+	a.counts.FailedSteps += len(failed)
+	recorded, err := statsRecordedPaths(ctx, r, holds, failed)
 	if err != nil {
 		return err
 	}
-	recorded, err := statsRecordedPaths(ctx, r, holds, failed)
+	armed, err := a.planFailures(ctx, r, failed, recorded)
 	if err != nil {
 		return err
 	}
@@ -40,7 +41,7 @@ func (a *assistAccumulator) failures(ctx context.Context, f AssistStatsRun, hold
 
 // Index per-run evidence once. Duplicate paths retain the first nonempty
 // native reason, and any armed entry, as the original ordered scans did.
-func (a *assistAccumulator) planFailures(ctx context.Context, r Run, failed map[string]bool) (map[string]bool, error) {
+func (a *assistAccumulator) planFailures(ctx context.Context, r Run, failed, recorded map[string]bool) (map[string]bool, error) {
 	armed := map[string]bool{}
 	for _, e := range r.Admission.Plan.Entries {
 		if err := ctx.Err(); err != nil {
@@ -48,8 +49,7 @@ func (a *assistAccumulator) planFailures(ctx context.Context, r Run, failed map[
 		}
 		armed[e.Path] = armed[e.Path] || e.HoldArmed
 		if reason := e.UnarmedReason(); reason != "" {
-			a.refusals[reason]++
-			if failed[e.Path] {
+			if failed[e.Path] && !recorded[e.Path] {
 				a.counts.HoldsNotOffered++
 				a.notOffered[reason]++
 				delete(failed, e.Path)

@@ -35,11 +35,11 @@ function statusScreen(view) {
    get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), view.stats]);
   if (signal.aborted) return;
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
-  const saved = totals.time_saved_seconds == null ? "time saved unknown" : "about " + (totals.time_saved_seconds / 3600).toFixed(1) + " h saved";
+  const velocity = number(totals.resumed_passed_runs) + " fixed, " + number(totals.reruns_avoided) + " reruns avoided";
   const general = [["Version", status.version], ["Health", status.ready ? "all " + number(parts.length) + " parts ready" : status.display_reason || number(bad.length) + " parts not ready"],
    ["Repositories", number(repositories.repositories.length) + " visible, " + number(new Set(repositories.repositories.map(repo => upstreamOf(repo.repo))).size) + " upstreams"],
    ["Runs today", number(counts.total) + ", " + number(counts.failed) + " failed"], ["Agents online", presence.agents ? number(presence.agents.count) : "unknown"],
-   ["Fix-resume, last 24h", number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + saved + (stats.partial ? " (partial)" : "")]];
+   ["Fix-resume, last 24h", number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + velocity + (stats.partial ? " (partial)" : "")]];
   view.serverDetail = detail(status.detail, view.serverDetail?.open);
   details.replaceChildren(h("summary", {}, "Fix-resume details · last 24h"), h("p", {}, "All authorized repositories; independent of the upstream picker."), ...holdStatsRows(stats));
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
@@ -57,31 +57,46 @@ function holdStatsRows(stats) {
  const table = rows => h("div", {class: "stats-region", role: "region", "aria-label": "Fix-resume statistics"}, h("div", {class: "hold-stats-table"}, rows));
  const c = stats.totals;
  const activityRows = (value, sub = false) => [["Exec sessions", "Median execs/run", value.exec_sessions, value.median_exec_sessions_per_run], ["Holds offered", "Median holds/run", value.holds_offered, value.median_holds_offered_per_run], ["Resumes", "Median resumes/run", value.resumes, value.median_resumes_per_run]].flatMap(([label, medianLabel, total, median]) => [row(label, total, false, sub), row(medianLabel, number(median), false, sub)]);
- const rows = [row("Totals", c.run_count + " runs"),
-  ...activityRows(c),
-  row("Holds picked up", c.holds_picked_up),
-  row("Holds not picked up", c.holds_not_picked_up),
-  row("Not picked up reasons", c.not_picked_up_reasons?.length ? "" : "none"),
-  ...(c.not_picked_up_reasons || []).map(reason => row(reason.reason, reason.count)),
-  row("Expired holds", c.expired_holds),
-  row("Cancelled while held", c.cancelled_while_held),
-  row("Of cancelled: superseded", c.superseded_while_held),
-  row("Estimated time saved", seconds(c.time_saved_seconds)),
-  row("Median time saved", seconds(c.median_time_saved_seconds)),
-  row("Time saved resumes", c.time_saved_resumes),
-  row("Time saved unknown", c.time_saved_unknown),
-  row("Median pickup to resume", seconds(c.hold_to_resume_seconds)),
-  row("Pickup to resume samples", c.hold_to_resume_samples),
-  row("Pickup to resume unknown", c.hold_to_resume_unknown),
-  ...(stats.repositories || []).flatMap(repo => [row(repo.repo, repo.run_count + " runs", true), ...activityRows(repo, true)])];
+ const reasonRows = (label, values, sub) => [row(label, values?.length ? "" : "none", false, sub), ...(values || []).map(reason => row(reason.reason, reason.count, false, sub))];
+ const countRows = (c, sub = false) => [
+  ...activityRows(c, sub),
+  row("Failed steps", c.failed_steps, false, sub),
+  row("Assisted failed runs", c.assisted_failed_runs, false, sub),
+  row("Holds not offered", c.holds_not_offered, false, sub),
+  ...reasonRows("Not offered reasons", c.not_offered_reasons, sub),
+  row("Hold offer unknown", c.failed_steps_without_recorded_hold, false, sub),
+  ...reasonRows("Offer unknown reasons", c.unrecorded_hold_reasons, sub),
+  row("Holds picked up", c.holds_picked_up, false, sub),
+  row("Holds not picked up", c.holds_not_picked_up, false, sub),
+  ...reasonRows("Not picked up reasons", c.not_picked_up_reasons, sub),
+  row("Expired holds", c.expired_holds, false, sub),
+  row("Cancelled while held", c.cancelled_while_held, false, sub),
+  row("Of cancelled: superseded", c.superseded_while_held, false, sub),
+  row("Fixed runs", c.resumed_passed_runs, false, sub),
+  row("Resumed failed runs", c.resumed_failed_runs, false, sub),
+  row("Resumed unknown runs", c.resumed_unknown_runs, false, sub),
+  row("Reruns avoided", c.reruns_avoided, false, sub),
+  row("Median unassisted run", number(c.median_run_minutes) + " min", false, sub),
+  row("Released holds", c.released_holds, false, sub),
+  ...reasonRows("Abandon reasons", c.abandon_reasons, sub),
+  row("Action refusals", (c.refusals || []).reduce((n, r) => n + r.count, 0), false, sub),
+  ...reasonRows("Refusal reasons", c.refusals, sub),
+  row("Patches captured", c.patches_captured, false, sub),
+  row("Median pickup to resume", seconds(c.hold_to_resume_seconds), false, sub),
+  row("Pickup to resume samples", c.hold_to_resume_samples, false, sub),
+  row("Pickup to resume unknown", c.hold_to_resume_unknown, false, sub),
+ ];
+ const rows = [row("Totals", c.run_count + " runs"), ...countRows(c),
+  ...(stats.claims ? [...["push", "run", "explicit"].map(source => row("Live " + source + " claims", number(stats.claims.live_by_source[source]))), row("Unrenewed claims (24h)", stats.claims.ended_unrenewed_24h)] : [row("Live claims", "unknown")]),
+  ...(stats.repositories || []).flatMap(repo => [row(repo.repo, repo.run_count + " runs", true), ...countRows(repo, true)])];
  for (const [label, runs] of [["Top exec runs (up to 5)", c.top_exec_runs], ["Top hold runs (up to 5)", c.top_hold_runs]]) {
   rows.push(row(label, runs?.length ? "" : "none"));
   for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.count + " (" + run.share_percent.toFixed(1) + "%)"), row(run.repo, "", true, true));
  }
  return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
   ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),
-  h("p", {}, "Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
-  h("p", {}, "Time saved is an estimate. Missing duration samples are unknown and excluded."),
+  h("p", {}, "Totals and repository counts cover loaded assisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
+  h("p", {}, "Reruns avoided count observed live continuations and accepted terminal resumes. A final unassisted run is still required; saved minutes are not inferred."),
   h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),
   ...(stats.partial ? [h("p", {}, "partial: " + stats.partial_reason)] : []),
   h("p", {}, "Refusal reasons recorded since ", time(stats.refusals_since) || "unknown", ". Earlier input refusal history: unknown.")];

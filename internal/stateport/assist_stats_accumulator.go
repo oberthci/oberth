@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // AssistStatsAccumulator retains exact duration samples without run evidence.
@@ -25,19 +26,12 @@ func (a *AssistStatsAccumulator) Add(ctx context.Context, runs []AssistStatsRun)
 		if err := ctx.Err(); err != nil {
 			return i, err
 		}
-		delta := newAssistAccumulator()
-		if r.Run.Origin.AssistRequested || r.Run.Origin.HasAssistance() {
-			holds, err := r.recordedHolds(ctx)
-			if err != nil {
-				return i, err
-			}
-			if err = delta.failures(ctx, r, holds); err != nil {
-				return i, err
-			}
-			if err = delta.cycles(ctx, r, holds); err != nil {
-				return i, err
-			}
-			delta.activity(r.Run)
+		delta, err := assistContribution(ctx, r)
+		if err != nil {
+			return i, err
+		}
+		if delta == nil {
+			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return i, err
@@ -51,6 +45,41 @@ func (a *AssistStatsAccumulator) Add(ctx context.Context, runs []AssistStatsRun)
 		repo.merge(delta)
 	}
 	return len(runs), ctx.Err()
+}
+
+func assistContribution(ctx context.Context, r AssistStatsRun) (*assistAccumulator, error) {
+	delta := newAssistAccumulator()
+	if len(r.Cycles) == 0 {
+		delta.runDuration(r.Run)
+	}
+	if !r.Run.Origin.AssistRequested && !r.Run.Origin.HasAssistance() {
+		if len(delta.runMinutes) == 0 {
+			return nil, nil
+		}
+		return delta, nil
+	}
+	holds, err := r.recordedHolds(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err = delta.failures(ctx, r, holds); err != nil {
+		return nil, err
+	}
+	if err = delta.cycles(ctx, r, holds); err != nil {
+		return nil, err
+	}
+	delta.activity(r.Run)
+	return delta, nil
+}
+
+func (a *assistAccumulator) runDuration(r Run) {
+	if r.Origin.HasAssistance() || r.Status != stepmodel.RunPassed && r.Status != stepmodel.RunFailed {
+		return
+	}
+	if r.StartedAt == nil || r.FinishedAt == nil || r.FinishedAt.Before(*r.StartedAt) {
+		return
+	}
+	a.runMinutes = append(a.runMinutes, r.FinishedAt.Sub(*r.StartedAt).Minutes())
 }
 
 func (a *assistAccumulator) merge(v *assistAccumulator) {
@@ -71,15 +100,16 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.ReleasedHolds += v.counts.ReleasedHolds
 	a.counts.ExpiredHolds += v.counts.ExpiredHolds
 	a.counts.HoldToResumeUnknown += v.counts.HoldToResumeUnknown
-	a.counts.TimeSavedUnknown += v.counts.TimeSavedUnknown
-	for _, pair := range [][2]map[string]int{{a.notPickedUp, v.notPickedUp}, {a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.savedUnknown, v.savedUnknown}, {a.savedMethods, v.savedMethods}, {a.abandonReasons, v.abandonReasons}, {a.fromSteps, v.fromSteps}} {
+	a.counts.FailedSteps += v.counts.FailedSteps
+	a.counts.RerunsAvoided += v.counts.RerunsAvoided
+	for _, pair := range [][2]map[string]int{{a.notPickedUp, v.notPickedUp}, {a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.abandonReasons, v.abandonReasons}, {a.fromSteps, v.fromSteps}} {
 		for reason, count := range pair[1] {
 			pair[0][reason] += count
 		}
 	}
 	a.mergeActivity(v)
 	a.waits = append(a.waits, v.waits...)
-	a.saved = append(a.saved, v.saved...)
+	a.runMinutes = append(a.runMinutes, v.runMinutes...)
 }
 
 // Result returns the same exact medians as aggregating all pages together.

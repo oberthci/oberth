@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -132,7 +131,7 @@ func TestAssistStatsRunCompletionWithoutHelperOutcome(t *testing.T) {
 	defer reopened.Close()
 	got, err := reopened.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
 	requireOK(t, err)
-	if got.Totals.TimeSavedSeconds == nil || *got.Totals.TimeSavedSeconds != 1800 || got.Totals.TimeSavedResumes != 1 || got.Totals.TimeSavedUnknown != 0 || !reflect.DeepEqual(got.Totals.TimeSavedMethods, []model.AssistReasonCount{{Reason: "run verdict", Count: 1}}) {
+	if got.Totals.RerunsAvoided != 1 || got.Totals.ResumedPassedRuns != 1 {
 		t.Fatal("completion fallback lost provenance", got)
 	}
 }

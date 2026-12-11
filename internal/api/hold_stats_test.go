@@ -16,7 +16,7 @@ func TestHoldStatsReadOnlyHTTPAndMCPContract(t *testing.T) {
 	w := request(f, "GET", "/api/runs/hold-stats?since=30d&repo=origin/team/widget", nil)
 	assertSuccess(t, w)
 	var got apicontract.RunHoldStats
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.RowCap != 1000 || got.Totals.TimeSavedSeconds != nil {
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.RowCap != 1000 || got.Totals.MedianRunMinutes != nil {
 		t.Fatal(w.Body.String(), err)
 	}
 	assertSuccess(t, rpc(f, "run_hold_stats", map[string]any{"since": "7d", "repo": "origin/team/widget"}))

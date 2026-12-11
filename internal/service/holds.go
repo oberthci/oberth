@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
@@ -253,7 +254,7 @@ func (s *Service) PrepareRunHoldAbandon(ctx context.Context, c apicontract.Calle
 	default:
 		return nil, bad("category")
 	}
-	if publicerr.CheckMessage(q.Reason, 40) != nil {
+	if publicerr.CheckMessage(q.Reason, 40) != nil || q.Category == "other" && strings.TrimSpace(q.Reason) == "" {
 		return nil, bad("reason")
 	}
 	r.step, r.reason, r.kind = q.Step, q.Reason, "abandon"

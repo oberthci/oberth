@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -21,16 +22,42 @@ func (f *Runs) AssistStats(ctx context.Context, q stateport.AssistStatsFilter) (
 	if err != nil {
 		return out, err
 	}
-	out.CoveredThrough, out.RefusalsSince = stateport.AssistStatsCoverage(facts)
-	if len(facts) > 0 {
-		out.CoveredSequence = facts[len(facts)-1].Run.Sequence
+	var assisted []stateport.AssistStatsRun
+	for _, f := range facts {
+		if f.Run.Origin.AssistRequested || f.Run.Origin.HasAssistance() {
+			assisted = append(assisted, f)
+		}
+	}
+	out.CoveredThrough, out.RefusalsSince = stateport.AssistStatsCoverage(assisted)
+	if len(assisted) > 0 {
+		out.CoveredSequence = assisted[len(assisted)-1].Run.Sequence
 	}
 	var aggregate stateport.AssistStatsAccumulator
 	if _, err := aggregate.Add(ctx, facts); err != nil {
 		return out, err
 	}
+	claims := f.statsClaims(ctx, q)
+	out.Claims = &claims
 	out.Totals, out.Repositories = aggregate.Result()
 	return out, ctx.Err()
+}
+
+func (f *Runs) statsClaims(ctx context.Context, q stateport.AssistStatsFilter) model.ClaimStats {
+	claims := stateport.NewClaimStats()
+	upstreams := []string{}
+	for _, repo := range q.Repositories {
+		upstreams = append(upstreams, strings.SplitN(repo, "/", 2)[0])
+	}
+	scope := stateport.IssueScope{Upstreams: q.Repositories}
+	for _, issue := range f.data.issues {
+		visible := issueInScope(issue, scope) || issue.Repo == "" && slices.Contains(upstreams, issue.Upstream)
+		if issue.State != model.IssueOpen || issue.Lock == nil || !visible {
+			continue
+		}
+		observed := f.data.withIssueWork(ctx, issue, scope, q.Until)
+		stateport.ObserveClaimStats(&claims, *observed.Lock, q.Until)
+	}
+	return claims
 }
 
 func (f *Runs) statsFacts(q stateport.AssistStatsFilter) []stateport.AssistStatsRun {
@@ -40,7 +67,7 @@ func (f *Runs) statsFacts(q stateport.AssistStatsFilter) []stateport.AssistStats
 		if r.StartedAt != nil {
 			at = *r.StartedAt
 		}
-		if (!r.Origin.AssistRequested && !r.Origin.HasAssistance()) || !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) {
+		if !visibleRun(q.Repositories, r.Repo) || at.Before(q.Since) || !at.Before(q.Until) {
 			continue
 		}
 		facts = append(facts, stateport.AssistStatsRun{Run: r.Clone(), Cycles: r.Assistance.Clone().Cycles, Nodes: statsCycleNodes(f.data.native[r.ID].Stored, r.Assistance.Cycles)})

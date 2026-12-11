@@ -47,7 +47,7 @@ func checkHoldStatsResume(t *testing.T, gap bool) {
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowRunning, wf.Nodes{n.ID: n}
 	pod := nativePod(w, n, 0)
 	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock().Add(-time.Minute), TTLSeconds: 1200}, PodName: pod.Name}
-	// The logical step can include earlier work; savings use this exact native attempt.
+	// The logical step can include earlier work; continuation accounting uses the held generation.
 	compositionOK(t, s.SaveProgress(t.Context(), h.RunID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: "", Status: stepmodel.StepRunning, StartedAt: &start}}}))
 	seq, err := s.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: h.RunID, Nodes: 1})
 	compositionOK(t, err)
@@ -94,8 +94,8 @@ func checkHoldStatsResume(t *testing.T, gap bool) {
 
 func assertKnownHoldSavings(t *testing.T, got model.AssistStatsCounts) {
 	t.Helper()
-	if got.ExecSessions != 1 || got.PatchesCaptured != 1 || got.Resumes != 1 || got.TimeSavedUnknown != 0 || got.TimeSavedResumes != 1 || got.TimeSavedSeconds == nil || *got.TimeSavedSeconds != 57 {
-		t.Fatalf("hold/exec/patch/resume/pass lost known saved_i=57: %+v", got)
+	if got.ExecSessions != 1 || got.PatchesCaptured != 1 || got.Resumes != 1 || got.RerunsAvoided != 1 || got.ResumedPassedRuns != 1 {
+		t.Fatalf("hold/exec/patch/resume/pass lost recorded continuation: %+v", got)
 	}
-	t.Logf("saved_i=%.0f seconds; known=%d; unknown=%d", *got.TimeSavedSeconds, got.TimeSavedResumes, got.TimeSavedUnknown)
+	t.Logf("recorded continuations=%d; fixed runs=%d", got.RerunsAvoided, got.ResumedPassedRuns)
 }

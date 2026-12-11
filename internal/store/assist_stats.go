@@ -74,7 +74,16 @@ func (r *statsRead) collect(parent, ctx context.Context, f stateport.AssistStats
 		}
 		cursor = page.cursor
 	}
+	return r.result(parent, ctx, f)
+}
+
+func (r *statsRead) result(parent, ctx context.Context, f stateport.AssistStatsFilter) (model.AssistStats, error) {
 	r.out.Totals, r.out.Repositories = r.aggregate.Result()
+	if !r.out.Partial {
+		if err := r.claims(ctx, f); err != nil {
+			return r.out, err
+		}
+	}
 	if parent.Err() != nil {
 		return r.out, parent.Err()
 	}
@@ -84,9 +93,29 @@ func (r *statsRead) collect(parent, ctx context.Context, f stateport.AssistStats
 	return r.out, nil
 }
 
+func (r *statsRead) claims(ctx context.Context, f stateport.AssistStatsFilter) error {
+	claims, err := statsClaims(ctx, r.tx, f)
+	if err == nil {
+		r.out.Claims = &claims
+		return nil
+	}
+	if ctx.Err() == nil {
+		return err
+	}
+	r.out.Partial, r.out.PartialReason = true, "time budget reached"
+	return nil
+}
+
 func (r *statsRead) add(ctx context.Context, facts []stateport.AssistStatsRun) error {
 	n, err := r.aggregate.Add(ctx, facts)
 	facts = facts[:n]
+	assisted := facts[:0]
+	for _, f := range facts {
+		if f.Run.Origin.AssistRequested || f.Run.Origin.HasAssistance() {
+			assisted = append(assisted, f)
+		}
+	}
+	facts = assisted
 	if len(facts) == 0 {
 		return err
 	}
@@ -101,6 +130,9 @@ func (r *statsRead) add(ctx context.Context, facts []stateport.AssistStatsRun) e
 
 func (r *statsRead) children(ctx context.Context, facts []stateport.AssistStatsRun) ([]stateport.AssistStatsRun, error) {
 	for i := range facts {
+		if !facts[i].Run.Origin.AssistRequested && !facts[i].Run.Origin.HasAssistance() {
+			continue
+		}
 		for _, load := range []func(context.Context, *stateport.AssistStatsRun) error{r.cycles, r.nodes, r.audits} {
 			if err := load(ctx, &facts[i]); err != nil {
 				return facts[:i], err

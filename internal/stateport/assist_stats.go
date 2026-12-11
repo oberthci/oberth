@@ -32,18 +32,18 @@ type AssistStatsAudit struct {
 }
 
 type assistAccumulator struct {
-	execs, holds, resumes                                        []float64
-	topExec, topHold                                             []model.AssistRunContribution
-	maxResumes                                                   int
-	counts                                                       model.AssistStatsCounts
-	notOffered, unrecorded, refusals, savedUnknown, savedMethods map[string]int
-	waits, saved                                                 []float64
-	abandonReasons                                               map[string]int
-	notPickedUp, fromSteps                                       map[string]int
+	execs, holds, resumes            []float64
+	topExec, topHold                 []model.AssistRunContribution
+	maxResumes                       int
+	counts                           model.AssistStatsCounts
+	notOffered, unrecorded, refusals map[string]int
+	waits, runMinutes                []float64
+	abandonReasons                   map[string]int
+	notPickedUp, fromSteps           map[string]int
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, savedUnknown: map[string]int{}, savedMethods: map[string]int{}, abandonReasons: map[string]int{}}
+	return &assistAccumulator{fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, abandonReasons: map[string]int{}}
 }
 
 type statsCycleKey struct {
@@ -79,6 +79,7 @@ func (a *assistAccumulator) cycleAudits(ctx context.Context, f AssistStatsRun) (
 func (a *assistAccumulator) cycleAudit(v AssistStatsAudit, resumes, released map[statsCycleKey]AssistStatsAudit) {
 	if v.RefusalReason != "" {
 		a.refusals[v.RefusalReason]++
+		return
 	}
 	if v.Cycle == nil {
 		return
@@ -116,6 +117,9 @@ func (a *assistAccumulator) abandonedHolds(ctx context.Context, cycles []model.A
 		if category == "" {
 			category = "unknown"
 		}
+		if category == "other" && v.Reason != "" {
+			category += ": " + v.Reason
+		}
 		a.abandonReasons[category]++
 	}
 	return nil
@@ -129,34 +133,23 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 	if err := a.offers(ctx, f, holds); err != nil {
 		return err
 	}
-	nodes := map[string]Node{}
-	for _, n := range f.Nodes {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		nodes[n.NodeID] = n
+	resumed := len(resumes) > 0 || f.Run.Origin.Resumed()
+	if f.Run.Origin.Resumed() {
+		a.counts.Resumes++
+		a.counts.RerunsAvoided++
 	}
-	resumed := len(resumes) > 0
-	failedAgain, err := a.resumedCycles(ctx, f, resumes, nodes)
+	failedAgain, err := a.resumedCycles(ctx, f, resumes)
 	if err != nil {
 		return err
 	}
 	a.counts.HoldToResumeUnknown += len(resumes)
-	if f.Run.Status == stepmodel.RunPassed {
-		for range resumes {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			a.unknownSaved("hold cycle identity unmatched")
-		}
-	}
 	if resumed {
 		a.resumedRun(f.Run.Status, failedAgain)
 	}
 	return nil
 }
 
-func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit, nodes map[string]Node) (bool, error) {
+func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun, resumes map[statsCycleKey]AssistStatsAudit) (bool, error) {
 	failedAgain := false
 	for _, c := range f.Cycles {
 		if err := ctx.Err(); err != nil {
@@ -171,35 +164,30 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 		}
 		delete(resumes, statsKey(c))
 		failedAgain = failedAgain || c.Outcome == "failed"
-		a.resumedCycle(f, c, v, nodes[c.NodeID])
+		if observedContinuation(f.Run.Status, c) {
+			a.counts.RerunsAvoided++
+		}
+		a.resumedCycle(c, v)
 	}
 	return failedAgain, nil
 }
 
-func (a *assistAccumulator) resumedCycle(f AssistStatsRun, c model.AssistCycle, v AssistStatsAudit, n Node) {
+func observedContinuation(status stepmodel.RunStatus, c model.AssistCycle) bool {
+	switch c.Outcome {
+	case "passed", "failed":
+		return true
+	case "", "open", "unknown", "lost":
+		return status == stepmodel.RunPassed && c.Cause != "generation_advanced"
+	default:
+		return false
+	}
+}
+
+func (a *assistAccumulator) resumedCycle(c model.AssistCycle, v AssistStatsAudit) {
 	if !c.StartedAt.IsZero() && !v.At.Before(c.StartedAt) {
 		a.waits = append(a.waits, v.At.Sub(c.StartedAt).Seconds())
 	} else {
 		a.counts.HoldToResumeUnknown++
-	}
-	if f.Run.Status != stepmodel.RunPassed {
-		return
-	}
-	switch c.Outcome {
-	case "passed", "failed":
-		a.addSaved(f, c, n, "helper outcome")
-	case "", "open", "unknown", "lost":
-		if c.Cause != "generation_advanced" {
-			a.addSaved(f, c, n, "run verdict")
-			return
-		}
-		a.unknownSaved("hold generation advanced")
-	default:
-		reason := "hold outcome " + c.Outcome
-		if c.Cause == "generation_advanced" {
-			reason = "hold generation advanced"
-		}
-		a.unknownSaved(reason)
 	}
 }
 
@@ -215,73 +203,19 @@ func (a *assistAccumulator) resumedRun(status stepmodel.RunStatus, failedAgain b
 	}
 }
 
-func (a *assistAccumulator) addSaved(f AssistStatsRun, c model.AssistCycle, n Node, method string) {
-	for _, old := range n.History {
-		if heldAttemptMatches(c, old) {
-			n = old
-			break
-		}
-	}
-	if reason := savedUnknownReason(f.Run, c, n); reason != "" {
-		a.unknownSaved(reason)
-		return
-	}
-	a.saved = append(a.saved, n.StartedAt.Sub(*f.Run.StartedAt).Seconds())
-	a.savedMethods[method]++
-}
-
-func (a *assistAccumulator) unknownSaved(reason string) {
-	a.counts.TimeSavedUnknown++
-	a.savedUnknown[reason]++
-}
-
-func heldAttemptMatches(c model.AssistCycle, n Node) bool {
-	return n.NodeID == c.NodeID && n.Path == c.Step && n.PodUID == c.PodUID
-}
-
-func savedUnknownReason(r Run, c model.AssistCycle, n Node) string {
-	switch {
-	case r.StartedAt == nil:
-		return "run start missing"
-	case n.NodeID == "":
-		return "held attempt missing"
-	case !heldAttemptMatches(c, n):
-		return "held attempt identity changed"
-	case n.PodReplaced:
-		return "held Pod replaced"
-	case n.StartedAt == nil:
-		return "held attempt start missing"
-	case n.StartedAt.Before(*r.StartedAt):
-		return "held attempt started before run"
-	case n.StartedAt.After(c.StartedAt):
-		return "held attempt started after hold"
-	}
-	return ""
-}
-
 func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c := a.counts
 	a.activityResult(&c)
 	c.NotOfferedReasons, c.Refusals = reasonCounts(a.notOffered), reasonCounts(a.refusals)
 	c.UnrecordedHoldReasons = reasonCounts(a.unrecorded)
-	c.TimeSavedUnknownReasons = reasonCounts(a.savedUnknown)
 	c.AbandonReasons = reasonCounts(a.abandonReasons)
 	c.NotPickedUpReasons = reasonCounts(a.notPickedUp)
 	if len(a.fromSteps) > 0 {
 		c.ResumesByFromStep = maps.Clone(a.fromSteps)
 	}
-	if len(a.savedMethods) > 0 {
-		c.TimeSavedMethods = reasonCounts(a.savedMethods)
-	}
-	c.HoldToResumeSamples, c.TimeSavedResumes = len(a.waits), len(a.saved)
-	c.HoldToResumeSeconds, c.MedianTimeSavedSeconds = statsMedian(a.waits), statsMedian(a.saved)
-	if len(a.saved) > 0 {
-		sum := 0.0
-		for _, v := range a.saved {
-			sum += v
-		}
-		c.TimeSavedSeconds = &sum
-	}
+	c.HoldToResumeSamples = len(a.waits)
+	c.HoldToResumeSeconds = statsMedian(a.waits)
+	c.MedianRunMinutes = statsMedian(a.runMinutes)
 	return c
 }
 

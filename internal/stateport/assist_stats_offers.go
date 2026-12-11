@@ -40,12 +40,9 @@ func (f AssistStatsRun) recordedHolds(ctx context.Context) ([]model.AssistCycle,
 }
 
 func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
-	picked := map[statsCycleKey]bool{}
-	for _, c := range f.Cycles {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		picked[statsKey(c)] = true
+	picked, err := statsPickedUp(ctx, f.Audits)
+	if err != nil {
+		return err
 	}
 	cancelled, err := f.cancelledHolds(ctx)
 	if err != nil {
@@ -77,6 +74,19 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 		}
 	}
 	return nil
+}
+
+func statsPickedUp(ctx context.Context, audits []AssistStatsAudit) (map[statsCycleKey]bool, error) {
+	picked := map[statsCycleKey]bool{}
+	for _, v := range audits {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if v.RefusalReason == "" && v.Cycle != nil && v.Cycle.Operation == "pickup" {
+			picked[statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}] = true
+		}
+	}
+	return picked, nil
 }
 
 func (f AssistStatsRun) cancelledHolds(ctx context.Context) (map[statsCycleKey]string, error) {

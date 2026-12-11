@@ -14,6 +14,7 @@ type AssistStats struct {
 	Partial         bool              `json:"partial"`
 	CoveredThrough  *time.Time        `json:"covered_through"`
 	RefusalsSince   *time.Time        `json:"refusals_since"`
+	Claims          *ClaimStats       `json:"claims"`
 	Totals          AssistStatsCounts `json:"totals"`
 	Repositories    []AssistRepoStats `json:"repositories"`
 }
@@ -78,10 +79,17 @@ type AssistStatsCounts struct {
 	HoldToResumeSeconds            *float64            `json:"hold_to_resume_seconds"`
 	HoldToResumeSamples            int                 `json:"hold_to_resume_samples"`
 	HoldToResumeUnknown            int                 `json:"hold_to_resume_unknown"`
-	TimeSavedSeconds               *float64            `json:"time_saved_seconds"`
-	MedianTimeSavedSeconds         *float64            `json:"median_time_saved_seconds"`
-	TimeSavedResumes               int                 `json:"time_saved_resumes"`
-	TimeSavedUnknown               int                 `json:"time_saved_unknown"`
-	TimeSavedMethods               []AssistReasonCount `json:"time_saved_methods,omitempty"`
-	TimeSavedUnknownReasons        []AssistReasonCount `json:"time_saved_unknown_reasons"`
+	// RerunsAvoided counts observed live continuations and accepted terminal resumes.
+	// It does not imply a full run saved or replace the final unassisted run.
+	RerunsAvoided int `json:"reruns_avoided"`
+	FailedSteps   int `json:"failed_steps"`
+	// MedianRunMinutes uses completed unassisted runs in the selected window.
+	MedianRunMinutes *float64 `json:"median_run_minutes"`
+}
+
+// ClaimStats counts issue claims, not transport sessions or agent heartbeats.
+// A nil Claims value means the snapshot could not be completed.
+type ClaimStats struct {
+	LiveBySource      map[string]int `json:"live_by_source"`
+	EndedUnrenewed24h int            `json:"ended_unrenewed_24h"`
 }

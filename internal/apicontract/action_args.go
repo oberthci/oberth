@@ -53,7 +53,7 @@ type RunHoldAbandonArgs struct {
 	Category string `json:"category,omitempty" desc:"outside-container logs refused deadline guidance infra other" required:"true" sensitive:"false" position:"0"`
 	ID       string `json:"id,omitempty" desc:"ID or 8+ hex prefix" required:"true" sensitive:"false" position:"1"`
 	Step     string `json:"step,omitempty" desc:"Step name or native ID" sensitive:"false" position:"0"`
-	Reason   string `json:"reason,omitempty" desc:"Reason: 40 chars at most." sensitive:"false" position:"0"`
+	Reason   string `json:"reason,omitempty" desc:"Required for other; 40 chars at most." sensitive:"false" position:"0"`
 }
 
 type RunHoldExecArgs struct {

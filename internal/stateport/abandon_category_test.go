@@ -27,7 +27,7 @@ func TestAssistStatsAbandonCategoryCountsHoldsOnce(t *testing.T) {
 		if counts.ReleasedHolds != 2 || !reflect.DeepEqual(counts.AbandonReasons, want) {
 			t.Fatal("category counts duplicated or missing", counts)
 		}
-		if counts.Resumes != 0 || counts.ExecSessions != 0 || counts.TimeSavedResumes != 0 {
+		if counts.Resumes != 0 || counts.ExecSessions != 0 || counts.RerunsAvoided != 0 {
 			t.Fatal("abandon altered resume accounting", counts)
 		}
 	}
