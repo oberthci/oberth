@@ -93,11 +93,11 @@
  .repository-workspace .repos .row > :nth-child(5) { display: none; }
 }
 .server-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
-.server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; block-size: auto; min-block-size: var(--row); white-space: normal; }
+.server-facts .fact-value { height: auto; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 599px) {
  .server-facts { grid-template-columns: minmax(0, 1fr); }
- .server-facts .page-fact { block-size: auto; min-block-size: var(--row); gap: 0; padding-block: 6px; white-space: normal; }
- .server-facts .fact-value { height: auto; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+ .server-facts .page-fact { gap: 0; padding-block: 6px; }
 }
 
 .issue-history { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); }

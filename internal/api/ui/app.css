@@ -420,7 +420,7 @@ header nav a:hover { background: var(--panel2); }
 @media (min-width: 760px) {
  :root:not([data-theme="mono"], [data-theme="color"]) .brand { flex: 0 0 214px; margin-right: 0; }
 }
-@media (min-width: 1000px) and (max-width: 1219px) {
+@media (min-width: 1000px) and (max-width: 1299px) {
  header { gap: 8px; padding-inline: 12px; }
  :root:not([data-theme="mono"], [data-theme="color"]) header .brand { flex: 0 0 auto; }
  header nav a { padding-inline: 8px; font-size: 12px; }
