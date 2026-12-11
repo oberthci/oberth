@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func issueCreateScope(a actor.Actor, q apicontract.IssueCreateArgs) error {
@@ -110,4 +111,22 @@ func validateIssueBranch(v model.Issue) error {
 	problem := publicerr.Classify(bad("branch"))
 	problem.Detail = v.CodeNext()
 	return problem
+}
+
+// Resolve at execution, after code-link authorization. Missing Git evidence
+// still permits the association, but cannot accept an earlier release.
+func (s *Service) issueLinkHead(ctx context.Context, issue model.Issue, patch model.IssuePatch) *stateport.ReceivedRef {
+	if patch.Repo == nil && patch.Branch == nil {
+		return nil
+	}
+	linked, err := patch.ApplyWorkspace(issue)
+	observed := &stateport.ReceivedRef{Repo: linked.Repo, Ref: linked.Branch}
+	if err != nil || linked.Kind != model.IssueManual || linked.State != model.IssueOpen || linked.Repo == "" || linked.Branch == "" {
+		return observed
+	}
+	ref, err := s.c.Git.ResolveRef(ctx, linked.Repo, linked.Branch)
+	if err == nil && ref.CommitSHA == ref.ObjectSHA {
+		observed.ObjectSHA = ref.CommitSHA
+	}
+	return observed
 }

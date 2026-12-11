@@ -1,6 +1,8 @@
 package store
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"testing"
 	"time"
 
@@ -17,9 +19,15 @@ type issueDeliveryRun struct {
 func deliveryRun(t *testing.T, s *Store, input issueDeliveryRun) stateport.Run {
 	t.Helper()
 	id, sha, status := input.id, input.sha, input.status
-	r, _ := accepted(t, s, id)
+	digest := sha256.Sum256([]byte(sha))
+	sha = hex.EncodeToString(digest[:20])
+	r, admission := accepted(t, s, id)
 	r.CommitSHA, r.ObjectSHA, r.Ref = new(sha), sha, "refs/heads/topic"
 	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET ref=?,summary=? WHERE id=?`, r.Ref, encode(r.RunSummary), r.ID)
+	requireOK(t, err)
+	q := admission.Request.Clone()
+	q.ReceiveID, q.Ref, q.ObjectSHA, q.CommitSHA = "head-"+id, r.Ref, sha, &sha
+	_, err = s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: q.ReceiveID, Repository: q.Repo, Actor: q.Actor, Received: []model.CIRequest{q}})
 	requireOK(t, err)
 	requireOK(t, s.Finish(t.Context(), stateport.Action{Actor: "observer"}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: status}))
 	return r

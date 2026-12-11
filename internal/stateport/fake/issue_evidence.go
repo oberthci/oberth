@@ -176,9 +176,6 @@ func (m *runMemory) issueAfterFloor(b stateport.IssueBranch, p model.Promotion) 
 	if issue.Kind != model.IssueManual {
 		return false
 	}
-	if issue.State == model.IssueClosed && issue.ReleasedIn != "" {
-		return true
-	}
 	floor := issue.CreatedAt
 	if issue.ReopenedAt != nil && issue.ReopenedAt.After(floor) {
 		floor = *issue.ReopenedAt
@@ -264,20 +261,15 @@ func (m *runMemory) closeReleasedIssue(v model.Issue, actor string) error {
 	return nil
 }
 
-func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue) error {
+func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue, action stateport.Action) error {
 	if v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
 		return nil
 	}
-	head := stateport.Run{}
-	for _, r := range m.runs {
-		if r.Repo == v.Repo && r.Ref == v.Branch && r.Sequence > head.Sequence {
-			head = r
-		}
-	}
-	if head.CommitSHA == nil {
+	head := m.receivedHeads[v.Repo+"\x00"+v.Branch].ObjectSHA
+	if head == "" || !action.MatchesIssueHead(v, head) {
 		return nil
 	}
-	tag, found := model.IssueReleaseTag(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)), v, *head.CommitSHA)
+	tag, found := model.IssueReleaseTag(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)), v, head)
 	if !found {
 		return nil
 	}
@@ -285,9 +277,9 @@ func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue) error {
 	return m.closeReleasedIssue(v, "system")
 }
 
-func (m *runMemory) closeUnchangedIssueLink(v model.Issue, p model.IssuePatch) (model.Issue, error) {
+func (m *runMemory) closeUnchangedIssueLink(v model.Issue, p model.IssuePatch, action stateport.Action) (model.Issue, error) {
 	if p.Repo != nil || p.Branch != nil {
-		if err := m.closeExplicitlyLinkedIssue(v); err != nil {
+		if err := m.closeExplicitlyLinkedIssue(v, action); err != nil {
 			return v, err
 		}
 		if closed := m.issues[v.ID]; closed.State != v.State {

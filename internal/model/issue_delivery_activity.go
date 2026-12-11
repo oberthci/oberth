@@ -113,15 +113,11 @@ func PublicationLandsPromotion(p Promotion, d Publication) bool {
 // IssueReleaseTag names a delivered release containing the recorded branch
 // head. It shares receipt and ancestry checks with delivery history.
 func IssueReleaseTag(promotions []Promotion, publications []Publication, issue Issue, head string) (string, bool) {
-	passed, parents := promotionHistoryGraph(promotions)
-	landings := []Publication{}
-	for _, d := range publications {
-		p := passed[d.PromotionID]
-		if p.Repo == issue.Repo && p.SourceRef == issue.Branch && p.SourceSHA == head && head != "" {
-			landings = append(landings, d)
-		}
+	if head == "" {
+		return "", false
 	}
-	landed := landingHistory(landings, passed, func(string, string, IssueActivity) {})
+	_, parents := promotionHistoryGraph(promotions)
+	landed := map[issueDeliveryCommit]map[string]bool{{issue.Repo, head}: {issue.Branch: true}}
 	tag, found := "", false
 	releaseHistory(publications, parents, landed, func(_ string, _ string, row IssueActivity) {
 		if !found {

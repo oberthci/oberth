@@ -69,6 +69,9 @@ func (f EventFilter) Selects(e model.AgentEvent) bool {
 // Action binds attribution and observation events to one durable fact.
 // Events commit with the fact; callers own their kinds and payloads.
 type Action struct {
+	// IssueHead is the live ref observed for an explicit link. Nil is an
+	// internal write; an empty observation cannot accept historical delivery.
+	IssueHead    *ReceivedRef
 	Actor        string
 	IssueSession model.IssueSession
 	LeaseSession string
@@ -77,6 +80,10 @@ type Action struct {
 	Caller actor.Actor
 	Reason string
 	Events []EventWrite
+}
+
+func (a Action) MatchesIssueHead(issue model.Issue, head string) bool {
+	return a.IssueHead == nil || a.IssueHead.Repo == issue.Repo && a.IssueHead.Ref == issue.Branch && a.IssueHead.ObjectSHA == head
 }
 
 func (a Action) AllowsIssueUpstream(upstream string) bool {

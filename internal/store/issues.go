@@ -170,7 +170,7 @@ func (s *Store) saveEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Iss
 		return issue, err
 	}
 	if edit.patch.Repo != nil || edit.patch.Branch != nil {
-		if err := s.closeExplicitlyLinkedIssue(ctx, tx, &issue); err != nil {
+		if err := s.closeExplicitlyLinkedIssue(ctx, tx, &issue, edit.action); err != nil {
 			return issue, err
 		}
 	}
@@ -180,7 +180,7 @@ func (s *Store) saveEditedIssue(ctx context.Context, tx *sql.Tx, issue model.Iss
 func (s *Store) saveUnchangedIssue(ctx context.Context, tx *sql.Tx, issue model.Issue, edit issueEdit) (model.Issue, error) {
 	state := issue.State
 	if edit.patch.Repo != nil || edit.patch.Branch != nil {
-		if err := s.closeExplicitlyLinkedIssue(ctx, tx, &issue); err != nil {
+		if err := s.closeExplicitlyLinkedIssue(ctx, tx, &issue, edit.action); err != nil {
 			return issue, err
 		}
 		if issue.State != state {

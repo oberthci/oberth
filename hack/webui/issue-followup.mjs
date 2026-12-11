@@ -4,7 +4,7 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
 async function releasedLink(client) {
  const fixture=workspaceFixture(),issue=fixture.issues[0];
- Object.assign(issue,{state:'closed',lock:null,delivery:'released',released_in:'v0.30.45',activity:[{time:issue.updated_at,kind:'delivery',summary:'Released; issue closed',status:'released',actor:'system',release_tag:'v0.30.45'}]});
+ Object.assign(issue,{state:'closed',lock:null,delivery:'released',released_in:'refs/tags/v0.30.45',activity:[{time:issue.updated_at,kind:'delivery',summary:'Released; issue closed',status:'released',actor:'system',release_tag:'refs/tags/v0.30.45'}]});
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
   for(const width of [1440,400]) {

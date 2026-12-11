@@ -210,7 +210,11 @@ func (m *runMemory) withIssueDelivery(v model.Issue, scope stateport.IssueScope)
 	code := v
 	code.Upstream = strings.SplitN(v.Repo, "/", 2)[0]
 	if v.Kind == model.IssueManual && v.Repo != "" && v.Branch != "" && issueInScope(code, scope) {
-		v.Delivery = m.issueDelivery(stateport.IssueBranch{Repo: v.Repo, Ref: v.Branch, IssueID: v.ID})
+		if v.State == model.IssueClosed && v.ReleasedIn != "" {
+			v.Delivery = "released"
+		} else {
+			v.Delivery = m.issueDelivery(stateport.IssueBranch{Repo: v.Repo, Ref: v.Branch, IssueID: v.ID})
+		}
 	}
 	return v
 }

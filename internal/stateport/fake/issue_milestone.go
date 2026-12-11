@@ -99,7 +99,7 @@ func (m *runMemory) finishIssueEdit(v model.Issue, p model.IssuePatch, a statepo
 		if p.ReleasesLease() && v.Release(now) {
 			kind = model.EventIssueReleased
 		} else if !a.RenewLease(&v, now) {
-			return m.closeUnchangedIssueLink(v, p)
+			return m.closeUnchangedIssueLink(v, p, a)
 		}
 		a.LeaseOnly(kind)
 	} else {

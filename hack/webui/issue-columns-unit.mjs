@@ -53,11 +53,13 @@ for (const [repo, upstream, expected] of [['', 'github', 'github'], ['', '', 'gl
 console.log('Issue column assertions passed: eight repo/agent/account combinations, seven cells, uniform headers, detail fallback.');
 // A historical release accepted by an explicit link names its version in both places.
 box.refName = ref => ref.replace("refs/heads/", "");
-const shipped = box.workspaceIssue({repo:'origin/team/repo',branch:'refs/heads/topic',state:'closed',delivery:'released',released_in:'v1.2.3',activity:[{kind:'delivery',summary:'Released; issue closed',status:'released',actor:'system',release_tag:'v1.2.3'}]});
+const shipped = box.workspaceIssue({repo:'origin/team/repo',branch:'refs/heads/topic',state:'closed',delivery:'released',released_in:'refs/tags/v1.2.3',activity:[{kind:'delivery',summary:'Released; issue closed',status:'released',actor:'system',release_tag:'refs/tags/v1.2.3'}]});
 assert.ok(box.issueFields(shipped,null,0).textContent.includes('delivery released v1.2.3'));
 assert.equal(shipped.activityRows[0].what,'Released; issue closed · v1.2.3');
+assert.equal(shipped.released_in,'refs/tags/v1.2.3','wire release ref stays canonical');
+assert.equal(shipped.activity[0].release_tag,'refs/tags/v1.2.3','wire activity ref stays canonical');
 for(const delivery of ['landed','none','unknown',undefined]){
- const issue=box.workspaceIssue({delivery,released_in:'v1.2.3'});
+ const issue=box.workspaceIssue({delivery,released_in:'refs/tags/v1.2.3'});
  assert.equal(issue.code.delivery,delivery==='landed'?'landed':null,'version requires observed release');
 }
 assert.equal(box.workspaceIssue({delivery:'released'}).code.delivery,'released');

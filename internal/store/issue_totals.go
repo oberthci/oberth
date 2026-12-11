@@ -21,6 +21,7 @@ type issueFact struct {
 	upstream, repo, state       string
 	workStatus, kind            string
 	branch, delivery, updatedAt string
+	releasedIn                  string
 	updated, floor              sql.NullFloat64
 	malformed                   bool
 }
@@ -45,8 +46,8 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, ok,
  CASE WHEN ok THEN julianday(json_extract(value,'$.updated_at')) END,
  CASE WHEN ok THEN json_extract(value,'$.branch') END,
  CASE WHEN ok THEN json_extract(value,'$.updated_at') END,
- CASE WHEN ok THEN CASE WHEN state='closed' AND coalesce(json_extract(value,'$.released_in'),'')!='' THEN 0
- ELSE max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) END END
+ CASE WHEN ok THEN max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) END,
+ CASE WHEN ok THEN json_extract(value,'$.released_in') END
 FROM (SELECT id, revision, upstream, repo, state, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 
@@ -69,8 +70,8 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 	for rows.Next() {
 		var f issueFact
 		var ok bool
-		var status, kind, branch, updated any
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor); err != nil {
+		var status, kind, branch, updated, releasedIn any
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn); err != nil {
 			return nil, err
 		}
 		f.malformed = !ok
@@ -78,6 +79,7 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 		f.kind, _ = kind.(string)
 		f.branch, _ = branch.(string)
 		f.updatedAt, _ = updated.(string)
+		f.releasedIn, _ = releasedIn.(string)
 		facts = append(facts, f)
 	}
 	return facts, rows.Err()
@@ -333,7 +335,9 @@ func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueF
 			continue
 		}
 		f.delivery = "none"
-		if f.floor.Valid {
+		if f.state == "closed" && f.releasedIn != "" {
+			f.delivery = "released"
+		} else if f.floor.Valid {
 			f.delivery = evidence[f.repo][f.branch].after(f.floor.Float64, false)
 		}
 		delivery[f.id] = f.delivery

@@ -298,6 +298,7 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 		}
 		fact := s.issueSessionAction(a, model.IssueSession{Agent: q.Agent, Host: q.Host}, q.Reason, "")
 		fact.LeaseSession = c.LeaseSession
+		fact.IssueHead = s.issueLinkHead(ctx, issue, p)
 		v, err := s.c.People.Issues.UpdateIssue(ctx, fact, p)
 		return issueResult(v, a), err
 	}), nil

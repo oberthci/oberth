@@ -111,6 +111,7 @@ func seedWorkspacePromotion(t *testing.T, p *peopleFixture, branch string, relea
 	b.Runs[0].Prepared = landedAdmission(t, id, b.Runs[0].Request)
 	b.Runs[0].Actions = nil
 	b.Runs[0].Events = nil
+	b.Received = []model.CIRequest{b.Runs[0].Request.Clone()}
 	if _, err := port.AcceptBatch(t.Context(), b); err != nil {
 		t.Fatal(err)
 	}
@@ -154,6 +155,7 @@ func seedWorkspaceRelease(t *testing.T, port contracttest.MovingPort, sha string
 	b.Runs[0].Release = true
 	b.Runs[0].Actions = nil
 	b.Runs[0].Events = nil
+	b.Received = []model.CIRequest{b.Runs[0].Request.Clone()}
 	result, err := port.AcceptBatch(t.Context(), b)
 	if err != nil {
 		t.Fatal(err)

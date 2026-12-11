@@ -24,6 +24,7 @@ func checkFakeEarlierLink(t *testing.T, same bool) {
 	f := NewRuns(func() time.Time { return now })
 	repo, ref := "origin/team/repo", "refs/heads/topic"
 	f.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: "run", Repo: repo, Ref: ref, CommitSHA: new("sha"), CreatedAt: now, Status: stepmodel.RunPassed}})
+	f.data.receivedHeads[repo+"\x00refs/heads/topic"] = receivedEvidence{ObjectSHA: "sha"}
 	f.data.promotions["p"] = model.Promotion{ID: "p", Repo: repo, SourceRunID: "run", SourceSHA: "sha", SourceRef: ref, TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed}
 	f.data.publications["land"] = model.Publication{ID: "land", Repo: repo, PromotionID: "p", Ref: "refs/heads/main", ObjectSHA: "result", CommitSHA: new("result"), Status: model.PublicationDelivered}
 	f.data.publications["release"] = model.Publication{ID: "release", Repo: repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{Tag: "v1", CommitSHA: "result"}}
@@ -45,7 +46,7 @@ func checkFakeEarlierLink(t *testing.T, same bool) {
 	if err != nil || linked.State != model.IssueClosed {
 		t.Fatal("earlier release link stayed open", linked, err)
 	}
-	assertFakeIssueDelivery(t, f, stateport.IssueBranch{IssueID: linked.ID, Repo: repo, Ref: ref}, "released")
+	assertFakeLinkedDelivery(t, f, stateport.IssueBranch{IssueID: linked.ID, Repo: repo, Ref: ref}, "released")
 	if f.data.issues[neighbor.ID].State != model.IssueOpen {
 		t.Fatal("explicit link closed neighboring issue")
 	}
@@ -54,7 +55,7 @@ func checkFakeEarlierLink(t *testing.T, same bool) {
 	if err := f.ReopenIssue(t.Context(), a, stateport.IssueClose{ID: linked.ID, Revision: linked.Revision}); err != nil {
 		t.Fatal(err)
 	}
-	assertFakeIssueDelivery(t, f, stateport.IssueBranch{IssueID: linked.ID, Repo: repo, Ref: ref}, "none")
+	assertFakeLinkedDelivery(t, f, stateport.IssueBranch{IssueID: linked.ID, Repo: repo, Ref: ref}, "none")
 	relinked, err := f.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, Branch: &ref})
 	if err != nil || relinked.State != model.IssueClosed {
 		t.Fatal("explicit relink stayed open", relinked, err)
@@ -63,7 +64,7 @@ func checkFakeEarlierLink(t *testing.T, same bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertFakeIssueDelivery(t, f, stateport.IssueBranch{IssueID: changed.ID, Repo: repo, Ref: changed.Branch}, "none")
+	assertFakeLinkedDelivery(t, f, stateport.IssueBranch{IssueID: changed.ID, Repo: repo, Ref: changed.Branch}, "none")
 }
 
 func checkFakeEarlierActivity(t *testing.T, f *Runs, linked model.Issue, now time.Time) {
@@ -84,5 +85,13 @@ func checkFakeEarlierActivity(t *testing.T, f *Runs, linked model.Issue, now tim
 	}
 	if count != 1 {
 		t.Fatal("closure count", count)
+	}
+}
+
+func assertFakeLinkedDelivery(t *testing.T, f *Runs, b stateport.IssueBranch, want string) {
+	t.Helper()
+	got, err := f.IssueDelivery(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, []int64{b.IssueID})
+	if err != nil || got[b.IssueID] != want {
+		t.Fatal("linked delivery", got, err)
 	}
 }

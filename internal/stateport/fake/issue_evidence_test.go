@@ -116,6 +116,7 @@ func TestIssueLinkReleasedBranchClosesAndReleasesClaim(t *testing.T) {
 	}
 	now = now.Add(time.Second)
 	f.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: "run", Repo: repo, Ref: "refs/heads/topic", CommitSHA: new("sha"), CreatedAt: now, Status: stepmodel.RunPassed}})
+	f.data.receivedHeads[repo+"\x00refs/heads/topic"] = receivedEvidence{ObjectSHA: "sha"}
 	f.data.promotions["p"] = model.Promotion{ID: "p", Repo: repo, SourceRunID: "run", SourceSHA: "sha", SourceRef: "refs/heads/topic", TargetRef: "refs/heads/main", ResultSHA: "result", Status: model.PromotionPassed}
 	f.data.publications["land"] = model.Publication{ID: "land", Repo: repo, PromotionID: "p", Ref: "refs/heads/main", ObjectSHA: "result", CommitSHA: new("result"), Status: model.PublicationDelivered}
 	f.data.publications["release"] = model.Publication{ID: "release", Repo: repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{CommitSHA: "result"}}

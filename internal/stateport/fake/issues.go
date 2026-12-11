@@ -163,7 +163,7 @@ func (f *Runs) UpdateIssue(ctx context.Context, a stateport.Action, p model.Issu
 			return err
 		}
 		if p.Repo != nil || p.Branch != nil {
-			if err := m.closeExplicitlyLinkedIssue(v); err != nil {
+			if err := m.closeExplicitlyLinkedIssue(v, a); err != nil {
 				return err
 			}
 			v = m.issues[v.ID]
