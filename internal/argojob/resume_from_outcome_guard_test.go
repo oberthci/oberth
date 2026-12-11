@@ -98,14 +98,40 @@ func TestFromStepNativeOutcome(t *testing.T) {
 			n := wf.NodeStatus{ID: "test", Phase: tc.phase, Outputs: &wf.Outputs{ExitCode: tc.exit}}
 			holds := []model.LiveHold{}
 			if tc.held {
-				holds = append(holds, model.LiveHold{HeldNotice: model.HeldNotice{NodeID: n.ID}, State: "held", AvailabilityUnknown: tc.unknown, OriginalExit: 7})
+				holds = append(holds, model.LiveHold{HeldNotice: model.HeldNotice{NodeID: n.ID, PodUID: "fresh"}, State: "held", AvailabilityUnknown: tc.unknown, OriginalExit: 7})
 			}
-			got, ready := upstreamOutcome(n, holds)
+			got, ready := upstreamOutcome(n, holds, "old")
 			if ready != (tc.want != "") || got.State != tc.want {
 				t.Fatal(got, ready)
 			}
 			if tc.want == "failed" && got.OriginalExit != 7 {
 				t.Fatal("native failure lost exit", got)
+			}
+		})
+	}
+}
+
+func TestFromStepResetFailureStaysInCycle(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		producerCycle int64
+		want          bool
+	}{
+		{"same reset", 1, true}, {"later reset", 2, false}, {"unmarked", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := &wf.Workflow{Status: wf.WorkflowStatus{Nodes: wf.Nodes{"producer": {ID: "producer", Type: wf.NodeTypePod, Phase: wf.NodeFailed, Outputs: &wf.Outputs{ExitCode: new("7")}}}}}
+			attempts := map[string]upstreamAttempt{"consumer": {Attempt: 2, Cycle: 1}}
+			if tc.producerCycle > 0 {
+				attempts["producer"] = upstreamAttempt{Attempt: 2, Cycle: tc.producerCycle}
+			}
+			c := model.AssistCycle{NodeID: "consumer", Sequence: 1, PodUID: "old-consumer"}
+			result, ready := upstreamCycleOutcome(w, nil, attempts, c)
+			if ready != tc.want {
+				t.Fatal("failure crossed accepted reset set", result, ready)
+			}
+			if ready && (result.State != "failed" || result.OriginalExit != 7) {
+				t.Fatal(result)
 			}
 		})
 	}

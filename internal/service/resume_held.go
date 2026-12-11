@@ -123,7 +123,7 @@ func (s *Service) finishHoldCycle(ctx context.Context, r stateport.Run, cycle mo
 
 func heldCycleResult(h model.LiveHold, cycle model.AssistCycle) (model.HoldResult, bool) {
 	if h.PodUID != "" && cycle.PodUID != h.PodUID {
-		return model.HoldResult{Outcome: "lost"}, true
+		return replacementHoldResult(h, cycle)
 	}
 	for _, receipt := range h.Results {
 		if receipt.Generation == cycle.Generation && receipt.OperationID == fmt.Sprintf("cycle-%d", cycle.Sequence) {
@@ -139,6 +139,16 @@ func heldCycleResult(h model.LiveHold, cycle model.AssistCycle) (model.HoldResul
 	}
 	return model.HoldResult{}, false
 }
+func replacementHoldResult(h model.LiveHold, cycle model.AssistCycle) (model.HoldResult, bool) {
+	if h.RestartCycle != cycle.Sequence || h.NativeUID != cycle.NativeUID {
+		return model.HoldResult{Outcome: "lost"}, true
+	}
+	if h.State == "held" && !h.AvailabilityUnknown {
+		return model.HoldResult{Outcome: "failed", ExitCode: h.OriginalExit}, true
+	}
+	return model.HoldResult{}, false
+}
+
 func (s *Service) acceptHeldCycle(ctx context.Context, actor string, intent stateport.HoldAction) (model.AssistCycle, error) {
 	release, err := s.acquire(ctx, "hold:"+intent.RunID)
 	if err != nil {

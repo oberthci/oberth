@@ -29,6 +29,9 @@ type HeldNotice struct {
 // Actionable describes resume readiness; Remedy can offer inspection while waiting.
 type LiveHold struct {
 	HeldNotice
+	// RestartCycle and NativeUID bind a replacement to its accepted upstream retry.
+	RestartCycle        int64        `json:"-"`
+	NativeUID           string       `json:"-"`
 	CommandDurationMS   int64        `json:"-"`
 	OriginalExit        int          `json:"-"`
 	State               string       `json:"-"`

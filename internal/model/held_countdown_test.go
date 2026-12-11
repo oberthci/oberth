@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -34,5 +35,23 @@ func TestLiveHoldTTLReportsRemainingSeconds(t *testing.T) {
 		if err := json.Unmarshal(notice, &saved); err != nil || saved != h.HeldNotice {
 			t.Fatal("countdown changed recorded notice", string(notice), err)
 		}
+	}
+}
+
+func TestLiveHoldRestartAssociationIsInternal(t *testing.T) {
+	h := LiveHold{RestartCycle: 17, NativeUID: "native-only"}
+	encoded, err := json.Marshal(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got LiveHold
+	if err := json.Unmarshal(encoded, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.RestartCycle != 0 || got.NativeUID != "" {
+		t.Fatal("internal association escaped onto the wire", string(encoded))
+	}
+	if strings.Contains(string(encoded), "native-only") || strings.Contains(string(encoded), "RestartCycle") {
+		t.Fatal("internal association is public", string(encoded))
 	}
 }

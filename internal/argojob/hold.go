@@ -289,13 +289,12 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 	}
 	t.terminalHoldsPending = t.terminalHoldsPending || !e.terminalHoldsChecked(t, w, pods)
 	// Receipt backoff must not delay discovery or the observer's read memo.
-	holds := e.discoverHolds(ctx, t, w, pods)
+	holds, err := e.discoverHolds(ctx, t, w, pods)
+	if err != nil {
+		return e.holdReportRetry(t, err), err
+	}
 	if e.config.Now().Before(t.holdReportRetryAt) {
-		for _, h := range holds {
-			if !h.AvailabilityUnknown {
-				e.observeLiveHold(ctx, t, h)
-			}
-		}
+		e.rememberHolds(ctx, t, holds)
 		return !e.config.Now().Before(t.holdReportUntil), t.holdReportError
 	}
 	if err := e.reportUpstreamCycles(ctx, t, w, holds); err != nil {
@@ -305,7 +304,7 @@ func (e *Executor) reportHoldReceipts(ctx context.Context, t *tracking, w *wf.Wo
 	liveErr := e.reportLiveHolds(ctx, t, holds)
 	pending, endedErr := e.reportEndedHolds(ctx, t, w, pods)
 	t.terminalHoldsPending = pending
-	err := errors.Join(liveErr, endedErr)
+	err = errors.Join(liveErr, endedErr)
 	if err != nil {
 		e.logError(ctx, t.binding.RunID, err)
 	}

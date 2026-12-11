@@ -106,8 +106,11 @@ func (e *Executor) observedHolds(ctx context.Context, b nativebinding.RunBinding
 
 // Discover every candidate before checking eligibility, so sibling checks share
 // this observation rather than multiplying status execs for parallel holds.
-func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) []model.LiveHold {
+func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflow, pods []*core.Pod) ([]model.LiveHold, error) {
 	holds := holdCandidates(w, pods, t.binding.RunID)
+	if err := bindUpstreamHolds(w, holds); err != nil {
+		return nil, err
+	}
 	active := map[holdPodKey]bool{}
 	probes := make([]holdProbe, 0, len(holds))
 	e.holdMu.Lock()
@@ -124,7 +127,7 @@ func (e *Executor) discoverHolds(ctx context.Context, t *tracking, w *wf.Workflo
 	}
 	e.holdMu.Unlock()
 	e.probeHolds(ctx, holds, probes)
-	return holds
+	return holds, nil
 }
 
 func (e *Executor) probeHolds(ctx context.Context, holds []model.LiveHold, probes []holdProbe) {
@@ -313,6 +316,14 @@ func (e *Executor) forgetObservedHolds(workflow string) {
 	for key, memo := range e.holdObservations {
 		if memo.workflow == workflow {
 			delete(e.holdObservations, key)
+		}
+	}
+}
+
+func (e *Executor) rememberHolds(ctx context.Context, t *tracking, holds []model.LiveHold) {
+	for _, h := range holds {
+		if !h.AvailabilityUnknown {
+			e.observeLiveHold(ctx, t, h)
 		}
 	}
 }
