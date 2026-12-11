@@ -44,7 +44,7 @@ function issueRow(issue, back, now) {
  const repo = issue.repo ? issue.repo.split("/").at(-1) : "—";
  return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
   h("span", {class: "issue-id"}, "#" + issue.id),
-  h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title), h("span", {class: "issue-fit labels"}, issueLabels(issue)), issue.work_status === "waiting" ? h("span", {class:"blocked-reason"}, issue.waiting_reason || "no reason given") : null),
+  issueTitleCell(issue),
   h("span", {class: "place", title: issue.repo || "—"}, repo), workChip(issue.state === "closed" ? "closed" : issue.status),
   (issue.last_worker ? h("span", {class: "agent"}, issueWorker(issue, now)) : agentCell(issue.assignment, "—")), h("span", {class: "account", title: issue.assignment?.mask || "—"}, issue.assignment?.mask || "—"), touched(issue, now));
 }

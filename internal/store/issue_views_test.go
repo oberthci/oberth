@@ -342,3 +342,16 @@ func TestIssueReleaseEndsClaimWithEvent(t *testing.T) {
 		t.Fatal("claim was not released", got)
 	}
 }
+
+func TestIssueOpenReleasedMergedCounts(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock()
+	for _, status := range []string{"landed", "released", "todo"} {
+		seedViewFixture(t, s, viewClaimFixture{status: status, claim: "never"}, now)
+	}
+	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "merged", State: "open", Workspace: true, Limit: 200})
+	requireOK(t, err)
+	if page.Total != 2 || len(page.Issues) != 2 || page.Counts.Views["merged"] != 2 || page.Workspace.Counts.Views["merged"] != 2 {
+		t.Fatalf("landed+released must be merged: %+v", page)
+	}
+}

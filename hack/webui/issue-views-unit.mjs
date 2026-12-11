@@ -87,7 +87,7 @@ test('working reads one working stream without status or stale probes',async()=>
 test('work status links select the corresponding disjoint view',()=>{
  for(const [status,view] of [['active','working'],['landed','merged'],['review','review'],['waiting','blocked']])assert.equal(box.issueFilterView({work_status:status}),view);
  assert.equal(box.issueFilterView({work_status:'todo'}),undefined);
- assert.equal(box.issueFilterView({work_status:'released'}),undefined);
+ assert.equal(box.issueFilterView({work_status:'released'}),'merged');
  assert.equal(box.issueFilterView({state:'closed',stale:'true'}),'closed');
 });
 test('workspace adapter lets count-only reads avoid the workspace payload',async()=>{
@@ -121,7 +121,7 @@ test('workspace counts use plain digits and the glossary uses the owner names',a
  assert.equal(formatting.countNumber(2046),'2046');
  assert.equal(formatting.countNumber(1.23456789),'1.235','shared statistics keep their existing rounding');
  const glossary={};vm.createContext(glossary);vm.runInContext(await readFile(new URL('../../internal/api/ui/status-glossary.js',import.meta.url),'utf8')+'\nglobalThis.glossary=statusGlossary;',glossary);
- assert.equal(glossary.glossary.merged,'On main. It will ship in the next release.');
+ assert.equal(glossary.glossary.merged,'On main or released. Close it when done.');
  for(const name of ['working','review','blocked','idle','merged'])assert.ok(glossary.glossary[name]);
  assert.equal(glossary.glossary['can close'],undefined);assert.equal(glossary.glossary.shipping,undefined);
 });
@@ -139,3 +139,14 @@ test('row pills use the server view even when authored active has no claim',asyn
  assert.equal(adapter.workspaceIssue({work_status:'active',view:'backlog'}).status,'backlog');
  assert.equal(adapter.workspaceIssue({work_status:'review',view:'working'}).status,'working');
 });
+
+test('released title reason names the observed version without changing wire fields',()=>{
+ box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});
+ box.issueLabels=()=>[];box.refName=ref=>ref.replace('refs/tags/','');
+ const issue={title:'Shipped',delivery:'released',released_in:'refs/tags/v0.30.46'};
+ const cell=box.issueTitleCell(issue);
+ assert.equal(cell.children.at(-1).children[0],'released v0.30.46');
+ assert.equal(issue.released_in,'refs/tags/v0.30.46');
+ for(const delivery of ['landed','none',undefined])assert.ok(!box.issueTitleCell({...issue,delivery}).children.some(n=>n.attrs?.class==='issue-reason'));
+});
+

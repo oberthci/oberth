@@ -3,7 +3,7 @@ export function fixtureIssueView(issue) {
  if(issue.state==='closed')return 'closed';
  if(issue.lock&&!issue.lock.ended_at&&(issue.lock.run_live||Date.parse(issue.lock.expires_at)>now))return 'working';
  const status=['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status;
- if(status==='review')return 'review';if(status==='waiting')return 'blocked';if(status==='landed')return 'merged';
+ if(status==='review')return 'review';if(status==='waiting')return 'blocked';if(status==='landed'||status==='released')return 'merged';
  const lock=issue.lock||issue.last_worker;
  if(lock&&!lock.migrated&&now-Date.parse(lock.ended_at||lock.expires_at)>7200000)return 'idle';
  return 'backlog';

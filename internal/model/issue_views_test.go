@@ -55,7 +55,7 @@ func expectedIssueView(state IssueState, status, claim string, migrated bool) st
 	if claim == "live" && !migrated {
 		return "working"
 	}
-	if view := map[string]string{"review": "review", "waiting": "blocked", "landed": "merged"}[status]; view != "" {
+	if view := map[string]string{"review": "review", "waiting": "blocked", "landed": "merged", "released": "merged"}[status]; view != "" {
 		return view
 	}
 	if (claim == "ended" || claim == "expired") && !migrated {

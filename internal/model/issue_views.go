@@ -19,7 +19,7 @@ func IssueView(state IssueState, status string, lock *IssueLock, now time.Time) 
 		return "review"
 	case status == "waiting":
 		return "blocked"
-	case status == "landed":
+	case status == "landed" || status == "released":
 		return "merged"
 	case lock != nil && !lock.Migrated && lock.Stale(now):
 		return "idle"

@@ -279,3 +279,5 @@
 .segment-blocked { background: var(--running); }
 .segment-idle { background: var(--dim); }
 .segment-backlog { background: var(--line); }
+
+.issue-reason { flex: none; margin-left: 8px; color: var(--muted); }

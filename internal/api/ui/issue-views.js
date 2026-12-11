@@ -6,7 +6,7 @@ const issueViewDefinitions = {
  review: {title: "Review", short: "Rev", statuses: ["review"]},
  blocked: {title: "Blocked", short: "Block", statuses: ["waiting"]},
  idle: {title: "Idle"},
- merged: {title: "Merged", statuses: ["landed"]},
+ merged: {title: "Merged", statuses: ["landed", "released"]},
  closed: {title: "Closed", state: "closed"}
 };
 const issueViews = Object.entries(issueViewDefinitions).map(([key, spec]) => [key, spec.title]);
@@ -49,6 +49,12 @@ function issueViewTabs(page, choice) {
 
 async function readIssueView(choice, view, signal) {
  return readIssuePage({...choice, view, state: issueViewState(view), work_status: null, stale: null, working: null, limit: 50}, signal);
+}
+function issueTitleCell(issue) {
+ const reason = issue.delivery === "released" && issue.released_in ? "released " + refName(issue.released_in) : null;
+ return h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title),
+  h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
+  issue.work_status === "waiting" ? h("span", {class: "blocked-reason"}, issue.waiting_reason || "no reason given") : null);
 }
 // #2216 work lease integration point: extend these view columns when linked runs exist.
 function issueViewRow(issue, back, now, view) {
