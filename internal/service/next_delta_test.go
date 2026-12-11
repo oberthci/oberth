@@ -274,8 +274,8 @@ func TestNextMixedRowsShareDefaultAndPolicySnapshot(t *testing.T) {
 	if err != nil || len(page.Runs) != 6 {
 		t.Fatal(page, err)
 	}
-	if files != 1 || branches != 1 {
-		t.Fatalf("one repository snapshot: policy=%d default=%d want 1 each (file fixture includes the default lookup)", files, branches)
+	if files != 1 || branches != 2 {
+		t.Fatalf("one repository snapshot: policy=%d default=%d want policy=1 and default=2 (one protected-ref lookup plus the policy fixture lookup)", files, branches)
 	}
 	for _, row := range page.Runs {
 		if row.Status == stepmodel.RunPassed {
@@ -309,10 +309,10 @@ func TestNextSnapshotDoesNotAuthorizeDefaultPushOrResume(t *testing.T) {
 	r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
 	f.store.native.SeedRun(r)
 	var captured context.Context
-	original := f.source.File
-	f.source.File = func(ctx context.Context, repo, path string) (gitport.Ref, gitport.File, error) {
+	original := f.source.Default
+	f.source.Default = func(ctx context.Context, repo string) (string, error) {
 		captured = ctx
-		return original(ctx, repo, path)
+		return original(ctx, repo)
 	}
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
 	if err != nil || !strings.Contains(got.Next, "run_resume") {

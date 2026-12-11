@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"strings"
 	"sync"
 
 	"github.com/oberthci/oberth/internal/actor"
@@ -14,6 +13,7 @@ type nextReadKey struct{}
 type nextRead struct {
 	mu       sync.Mutex
 	policies map[string]promotionPolicySnapshot
+	defaults map[string]defaultBranchSnapshot
 }
 
 // A fresh frame belongs to one authorized read, never to a prepared call,
@@ -44,19 +44,27 @@ func (n *nextRead) policy(ctx context.Context, s *Service, repo string) promotio
 	return value
 }
 
-// DefaultFile's valid identity comes from a successful fresh checkout. A
-// subsequent policy-file read/parse failure cannot forbid an otherwise legal push.
+// The protected branch is configuration, independent of forge availability.
+// Keep it separate from the upstream policy head and cache failures as well.
+type defaultBranchSnapshot struct {
+	name string
+	err  error
+}
+
 func (s *Service) adviceDefaultBranch(ctx context.Context, repo string) (string, error) {
 	frame, _ := ctx.Value(nextReadKey{}).(*nextRead)
 	if frame == nil {
 		return s.c.Source.DefaultBranch(ctx, repo)
 	}
-	snapshot := frame.policy(ctx, s, repo)
-	if snapshot.head.Validate() != nil || !strings.HasPrefix(snapshot.head.Name, "refs/heads/") {
-		if snapshot.err != nil {
-			return "", snapshot.err
-		}
-		return "", refuse(promotionHeadInvalid)
+	frame.mu.Lock()
+	defer frame.mu.Unlock()
+	if frame.defaults == nil {
+		frame.defaults = make(map[string]defaultBranchSnapshot)
 	}
-	return snapshot.head.Name, nil
+	if value, ok := frame.defaults[repo]; ok {
+		return value.name, value.err
+	}
+	name, err := s.c.Source.DefaultBranch(ctx, repo)
+	frame.defaults[repo] = defaultBranchSnapshot{name, err}
+	return name, err
 }

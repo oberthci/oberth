@@ -48,8 +48,10 @@ func exampleRunService(t *testing.T, store *statefake.MovingRuns, change func(*s
 		return logcontract.Usage{PhysicalRunID: r.ID, SampledAt: testNow(), CaptureLimitBytes: 64 << 20, ProtectionReason: "archive eligibility unknown"}, nil
 	}}
 	c := service.Config{Runs: store, Catalog: store, Events: store, Publications: store, Promotions: store, HoldStore: store,
-		Authority: contracttest.AuthorityFuncs{CurrentFunc: func(_ context.Context, a actor.Actor) (actor.Actor, error) { return a, nil }},
-		Git:       contracttest.GitFuncs{}, MovingGit: contracttest.MovingGitFuncs{}, Exec: contracttest.ExecFuncs{}, Logs: logs, Holds: contracttest.HoldExecFuncs{},
+		Authority: contracttest.AuthorityFuncs{CurrentFunc: func(_ context.Context, a actor.Actor) (actor.Actor, error) { return a, nil }, KeyPolicyFunc: func(context.Context, actor.Actor) (service.KeyPolicy, error) {
+			return service.KeyPolicy{}, fmt.Errorf("example push authority is unavailable")
+		}},
+		Git: contracttest.GitFuncs{}, MovingGit: contracttest.MovingGitFuncs{}, Exec: contracttest.ExecFuncs{}, Logs: logs, Holds: contracttest.HoldExecFuncs{},
 		Source: struct{ service.Source }{}, Starter: struct{ service.Starter }{}, Now: testNow,
 		AfterFunc: func(d time.Duration, f func()) service.Timer { return time.AfterFunc(d, f) }, NewID: func() string { return strings.Repeat("f", 32) }, OnError: func(err error) { t.Error(err) }}
 	if change != nil {
