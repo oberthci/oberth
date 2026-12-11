@@ -68,7 +68,9 @@ func TestIssueCLIDeclaredVendor(t *testing.T) {
 				}
 				raw, _ := json.Marshal(input)
 				var fields map[string]any
-				json.Unmarshal(raw, &fields)
+				if err := json.Unmarshal(raw, &fields); err != nil {
+					t.Fatal(err)
+				}
 				if fields["vendor"] != vendor {
 					t.Fatalf("vendor lost: %s", raw)
 				}

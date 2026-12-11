@@ -70,12 +70,7 @@ func TestIssueLockBridgeIdentityWins(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				raw, _ := json.Marshal(got)
-				var fields map[string]any
-				json.Unmarshal(raw, &fields)
-				if got.Account != mask || got.Host != shortIssueHost(host) || fields["vendor"] != "chatgpt" {
-					t.Fatal("tool arguments overrode bridge identity", got)
-				}
+				assertBridgeIssueLockDisplay(t, got, mask, shortIssueHost(host))
 			}
 		})
 	}
@@ -292,5 +287,17 @@ func TestIssueLeaseBridgeEndsOnceAndCLIStaysIndependent(t *testing.T) {
 	c.Close()
 	if cliCalls != 0 {
 		t.Fatal("ordinary CLI close ended a bridge lease")
+	}
+}
+
+func assertBridgeIssueLockDisplay(t *testing.T, got apicontract.IssueLockArgs, mask, host string) {
+	t.Helper()
+	raw, _ := json.Marshal(got)
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	if got.Account != mask || got.Host != host || fields["vendor"] != "chatgpt" {
+		t.Fatal("tool arguments overrode bridge identity", got)
 	}
 }

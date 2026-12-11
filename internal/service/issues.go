@@ -264,12 +264,9 @@ func issueResult(v model.Issue, a actor.Actor) apicontract.IssueResult {
 }
 func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, q apicontract.IssueUpdateArgs) (apicontract.Call[apicontract.IssueResult], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "issue_update")
-	e = errors.Join(e, issueSessionError(q.Agent, q.Host))
+	e = errors.Join(e, issueSessionError(q.Agent, q.Host), issueLockDisplayError(model.IssueLockDisplay{Vendor: q.Vendor}))
 	if e != nil {
 		return nil, e
-	}
-	if !(model.IssueLockDisplay{Vendor: q.Vendor}).Valid() {
-		return nil, bad("lock display identity")
 	}
 	issue, e := s.issue(ctx, a, q.ID)
 	if e != nil {
@@ -416,8 +413,8 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 		vendor = c.AgentVendor
 	}
 	display := model.IssueLockDisplay{Vendor: vendor, Host: q.Host, Account: q.Account}
-	if !display.Valid() {
-		return nil, bad("lock display identity")
+	if e = issueLockDisplayError(display); e != nil {
+		return nil, e
 	}
 	return bounded(func(ctx context.Context) (model.IssueLock, error) {
 		kind := string(model.EventIssueLeased)
@@ -480,6 +477,13 @@ func issuePagingSelectors(f model.IssueFilter) error {
 func issueViewSelector(f model.IssueFilter) error {
 	if !model.ValidIssueView(f.View) {
 		return bad("view")
+	}
+	return nil
+}
+
+func issueLockDisplayError(display model.IssueLockDisplay) error {
+	if !display.Valid() {
+		return bad("lock display identity")
 	}
 	return nil
 }
