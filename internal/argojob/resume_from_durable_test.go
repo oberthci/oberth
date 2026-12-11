@@ -7,6 +7,7 @@ import (
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	nativefake "github.com/oberthci/oberth/internal/argojob/fake"
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
@@ -51,18 +52,18 @@ const upstreamObserverDocument = `{"apiVersion":"argoproj.io/v1alpha1","kind":"W
 
 func newUpstreamDurableFixture(t *testing.T) (*store.Store, *nativefake.Workflows, string) {
 	t.Helper()
-	s, native, id, _ := newUpstreamLifecycleFixture(t)
+	s, native, id, _ := newUpstreamLifecycleFixture(t, nativebinding.Preparation{})
 	return s, native, id
 }
 
-func newUpstreamLifecycleFixture(t *testing.T) (*store.Store, *nativefake.Workflows, string, string) {
+func newUpstreamLifecycleFixture(t *testing.T, preparation nativebinding.Preparation) (*store.Store, *nativefake.Workflows, string, string) {
 	t.Helper()
 	s, path := compositionStorePath(t)
 	request := requestForProgress()
 	request.Assist = new(true)
 	registerCompositionRepository(t, s, request.Repo)
 	document := []byte(upstreamObserverDocument)
-	p := compositionDocument(t, admissionInput{id: "upstream-observe", request: request, document: document})
+	p := compositionDocument(t, admissionInput{id: "upstream-observe", request: request, document: document, preparation: preparation})
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}

@@ -11,6 +11,7 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
@@ -42,7 +43,7 @@ func TestResumeFromStepCycleIdentityProperty(t *testing.T) {
 
 func checkUpstreamCycles(t *testing.T, sequence upstreamCycleSequence) {
 	t.Helper()
-	s, native, id, path := newUpstreamLifecycleFixture(t)
+	s, native, id, path := newUpstreamLifecycleFixture(t, nativebinding.Preparation{})
 	w := native.Object
 	original := w.DeepCopy()
 	for i, selection := range sequence {

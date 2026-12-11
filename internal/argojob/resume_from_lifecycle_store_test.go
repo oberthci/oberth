@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/argojob"
 	nativefake "github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
@@ -18,7 +19,7 @@ import (
 )
 
 func TestResumeFromStepTerminalSuccessorDurableCycle(t *testing.T) {
-	s, native, id, path := newUpstreamLifecycleFixture(t)
+	s, native, id, path := newUpstreamLifecycleFixture(t, nativebinding.Preparation{})
 	w := native.Object
 	finishUpstreamWorkflow(w, wf.WorkflowFailed)
 	before := projectStoredUpstream(t, s, id, w)
