@@ -192,7 +192,9 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 		LiveAgents(actor.Actor, time.Time) map[string]string
 	}); ok {
 		for key, vendor := range sessions.LiveAgents(a, now) {
-			agents[key] = vendor
+			if agents[key] == "" {
+				agents[key] = vendor
+			}
 		}
 	}
 	online := model.AgentsOnline{ByVendor: map[string]int{}}

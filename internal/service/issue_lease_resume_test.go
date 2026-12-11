@@ -43,7 +43,11 @@ func newLeaseMCP(t *testing.T, p *peopleFixture) *leaseMCP {
 
 func (m *leaseMCP) call(tool string, args any) json.RawMessage {
 	m.t.Helper()
-	meta := apicontract.ClientMetadata()
+	return m.callWithMetadata(tool, args, apicontract.ClientMetadata())
+}
+
+func (m *leaseMCP) callWithMetadata(tool string, args any, meta map[string]json.RawMessage) json.RawMessage {
+	m.t.Helper()
 	meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"ordinary-bridge-0001"`)
 	meta[apicontract.ClientAgentMeta] = json.RawMessage(`"lane"`)
 	meta[apicontract.ClientHostMeta] = json.RawMessage(`"node"`)

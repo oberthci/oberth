@@ -1,9 +1,12 @@
-import {writeFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {check} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
 // Claims use the production lock wire shape, including both row renderer paths.
 export async function vendorGlyphs(client) {
+ await vendorPresenceFixture(client);
  const data=workspaceFixture(),vendors=['claude','chatgpt','gemini','other'];
  data.issues=vendors.flatMap((vendor,i)=>[true,false].map(online=>({...data.issues[0],id:23220+i*2+Number(online),title:vendor+' '+(online?'online':'offline'),
   lock:{...data.issues[0].lock,vendor,agent:'lane-'+i,host:'node-'+i,owner:'worker-'+i},
@@ -69,4 +72,32 @@ export async function vendorGlyphs(client) {
   await client.evaluate(`theme('auto')`);
  }
  return results;
+}
+
+// Generate competing MCP/lease sources through the production service. Do not
+// prefill the expected aggregate: the browser must catch a bad server merge.
+async function vendorPresenceFixture(client) {
+ const path=client.artifacts+'/vendor-presence.json';
+ await promisify(execFile)('go',['test','-count=1','-timeout=5m','./internal/service','-run','^TestVendorPresenceBrowserFixture$'],
+  {env:{...process.env,OBERTH_VENDOR_PRESENCE_FIXTURE:path}});
+ const pages=JSON.parse(await readFile(path,'utf8')),results=[];
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:950,deviceScaleFactor:1,mobile:false});
+ for(const page of pages) {
+  const data={...workspaceFixture(),...page,milestones:page.workspace.milestones||[]},vendor=page.issues[0].lock.vendor;
+  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(data)});
+  try {
+   for(const palette of ['auto','light','dark','mono','color']) {
+    await client.loaded('/issues?view=all','.issues a.row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    const value=await client.evaluate(`(()=>{const row=document.querySelector('.issues a.row'),glyph=row.querySelector('.vendor-glyph path'),stats=document.querySelector('a.workspace-stat[href*="view=working"]'),vendor=workspaceData.issues[0].lock.vendor;return {
+     breakdown:stats?.title,online:stats?.textContent,glyph:glyph?.getAttribute('d')===vendorGlyph(vendor).querySelector('path').getAttribute('d'),expected:vendorName[vendor]+' 1',
+     rowHeight:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth};})()`);
+    check(value.breakdown===value.expected&&value.online==='1 agent online'&&value.glyph&&value.rowHeight===37&&!value.overflow,
+     'declared worker must win over live MCP transport in row and workspace '+JSON.stringify({vendor,palette,...value}));
+    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+    await writeFile(`${client.artifacts}/glyphs-presence-${vendor}-${palette}.png`,Buffer.from(shot.data,'base64'));
+    results.push({vendor,palette,...value});
+   }
+  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ }
+ await writeFile(client.artifacts+'/vendor-presence-checks.json',JSON.stringify(results,null,2)+'\n');
 }
