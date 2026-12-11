@@ -1,4 +1,6 @@
-# Terminal failed-run retry
+# Terminal retry
+
+Read before fixing a terminal failure.
 
 For next naming run_resume: fix/commit, push parked; call run_resume with id and pushed SHA.
 
