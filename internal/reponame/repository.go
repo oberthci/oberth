@@ -5,6 +5,9 @@ import (
 	"strings"
 )
 
+// PushOnlyScope restricts an uplink to push and CI observation. It is not an upstream.
+const PushOnlyScope = ":push"
+
 // Repository is an exact upstream/organization/name selector.
 type Repository struct{ Upstream, Organization, Name string }
 
@@ -135,8 +138,11 @@ func alphanumeric(c byte) bool {
 	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
 }
 
-// ValidateScopeEntry accepts an upstream grant or one exact repository grant.
+// ValidateScopeEntry accepts a repository grant or the push-only restriction.
 func ValidateScopeEntry(value string) error {
+	if value == PushOnlyScope {
+		return nil
+	}
 	if strings.Contains(value, "/") {
 		_, err := ParseRepository(value)
 		return err

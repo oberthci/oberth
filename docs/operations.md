@@ -86,7 +86,7 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 (1 if `active`): `server.runtime.issue_stale_after_seconds`,
 `server.runtime.issue_active_stale_after_seconds`.
 ## Issue work leases
-`OBERTH_AGENT` labels CLI/bridges; short host. MCP uses `agent`/`host` (default: caller).
+`OBERTH_AGENT` labels CLI/bridges ([lane setup](dev/LANES.md)); MCP uses `agent`/`host` (default: caller).
 Owner + agent/host key leases; labels reusable within an owner, not access grants. No timer.
 1h set leases renew per generation on holder writes/claims; review/waiting/close ends membership.
 Live leases fence work status/close/delete to holders; admins need reasons. Appends label authors.

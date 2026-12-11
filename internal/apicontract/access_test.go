@@ -22,7 +22,7 @@ func TestAuthorityClassesAndUnknownActions(t *testing.T) {
 		for _, check := range []struct {
 			class apicontract.Access
 			want  bool
-		}{{apicontract.Read, tc.read}, {apicontract.ScopedAdmin, tc.scoped}, {apicontract.Admin, tc.global}, {apicontract.Metrics, tc.metrics}} {
+		}{{apicontract.Push, tc.read}, {apicontract.Read, tc.read}, {apicontract.ScopedAdmin, tc.scoped}, {apicontract.Admin, tc.global}, {apicontract.Metrics, tc.metrics}} {
 			if !check.class.Valid() || check.class.Allows(a) != check.want {
 				t.Fatal("authority class differs", check.class, tc)
 			}
@@ -51,7 +51,7 @@ func TestRequiredUsesEveryDeclaration(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		access apicontract.Access
-	}{{"push", apicontract.Read}, {"backup", apicontract.Admin}, {"metrics", apicontract.Metrics}, {"run_get", apicontract.Read}, {"audit_list", apicontract.ScopedAdmin}, {"repo_add", apicontract.Admin}} {
+	}{{"push", apicontract.Push}, {"backup", apicontract.Admin}, {"metrics", apicontract.Metrics}, {"run_get", apicontract.Push}, {"audit_list", apicontract.ScopedAdmin}, {"repo_add", apicontract.Admin}} {
 		got, ok := apicontract.Required(tc.name)
 		if !ok || got != tc.access {
 			t.Fatal("action authority differs", tc.name, got)

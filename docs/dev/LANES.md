@@ -1,0 +1,30 @@
+# Lane CI identity
+Each lane host uses its own push-only uplink and the exact repository scope
+`[":push","upstream/organization/name"]`. The restriction is not an upstream grant.
+It permits Git pushes and repository/run list, get, log, status and wait reads.
+Other tools, including hold exec, resume, promotion, access changes and renewal, refuse.
+A fix can still request retry through the push option `oberth.resume=1`.
+Log reads do not pick up a hold or record assistance. Agent default-branch rules remain.
+
+## Operator activation
+After the release containing this policy is live, an operator creates one fresh key and
+client profile per host, outside Git, and registers its public SSH key and CSR with
+`oberth uplink add`, an explicit `--identity`, `--scope '[":push","<upstream>/<org>/<repo>"]'`
+and a chosen `--ttl`; omit `--admin` and grant no release or access delegations. Protect
+private directories with mode 0700 and private files with 0600. Install only that host's
+restricted profile/key in its launcher; keep operator credentials out of lane environments.
+Verify scoped CI reads and refused control calls before enabling pushes; revoke/rotate
+through the operator profile. No launcher creates grants or falls back to operator access.
+
+## Launcher environment and brief template
+Both local and remote launchers export `OBERTH_AGENT` as the selected lane name, using
+at most 24 ASCII letters, digits, dots, hyphens or underscores; use the host's restricted
+profile for CLI calls and its SSH key for pushes. The remote launcher must set this on
+the destination host. Supply this brief after those credentials are installed:
+
+> Work on `fix/<id>-slug`. Push it to the configured Oberth remote after the first commit
+> and on every fix. Request CI explicitly with `-o oberth.run=1`; an ordinary agent push
+> parks. Read the returned run ID and observe it with `oberth run wait <run>` and
+> `oberth log <run> <step>`. To retry a failed branch after a committed fix, push with
+> `-o oberth.resume=1`; use `-o oberth.run=1` for the final full unassisted evidence run.
+> Surface refusals for operator action. Keep the host identity and lane label distinct.

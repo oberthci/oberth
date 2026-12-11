@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -40,22 +41,26 @@ func (s *Service) requireUpstreams(ctx context.Context, requested []string) (int
 }
 
 // requireUplinkScope checks registration before issuing or changing authority.
-func (s *Service) requireUplinkScope(ctx context.Context, scope []string) (int, error) {
-	upstreams := make([]string, len(scope))
-	for i, name := range scope {
-		upstreams[i], _, _ = strings.Cut(name, "/")
+func (s *Service) requireUplinkScope(ctx context.Context, scope []string) error {
+	upstreams := make([]string, 0, len(scope))
+	for _, name := range scope {
+		if name == reponame.PushOnlyScope {
+			continue
+		}
+		upstream, _, _ := strings.Cut(name, "/")
+		upstreams = append(upstreams, upstream)
 	}
-	if first, err := s.requireUpstreams(ctx, upstreams); err != nil {
-		return first, err
+	if _, err := s.requireUpstreams(ctx, upstreams); err != nil {
+		return err
 	}
-	for i, name := range scope {
+	for _, name := range scope {
 		if strings.Contains(name, "/") {
 			if _, err := s.c.Catalog.Repository(ctx, name, nil); err != nil {
-				return i, err
+				return err
 			}
 		}
 	}
-	return -1, nil
+	return nil
 }
 
 func checkUpstreams(known, requested []string) (int, error) {

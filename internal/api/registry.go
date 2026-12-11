@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/reponame"
 	"reflect"
 	"slices"
 	"strings"
@@ -158,8 +159,11 @@ func boundedCall[O any](m apicontract.Metadata, call apicontract.Call[O], deadli
 // Wire catalogues are encoded once; listing a tool never clones or encodes schemas.
 func (r *Registry) cacheListings() {
 	r.listings = map[apicontract.Access]json.RawMessage{}
-	for _, access := range []apicontract.Access{apicontract.Read, apicontract.Admin, apicontract.ScopedAdmin} {
+	for _, access := range []apicontract.Access{apicontract.Read, apicontract.Admin, apicontract.ScopedAdmin, apicontract.Push} {
 		caller := actor.Actor{Admin: access != apicontract.Read}
+		if access == apicontract.Push {
+			caller.Scope = []string{reponame.PushOnlyScope}
+		}
 		if access == apicontract.ScopedAdmin {
 			caller.Scope = []string{"repository"}
 		}
@@ -177,6 +181,9 @@ func (r *Registry) cacheListings() {
 	}
 }
 func (r *Registry) listWire(c apicontract.Caller) json.RawMessage {
+	if slices.Contains(c.Actor.Scope, reponame.PushOnlyScope) {
+		return r.listings[apicontract.Push]
+	}
 	if metricsOnly(c) {
 		return json.RawMessage(`{"tools":[]}`)
 	}

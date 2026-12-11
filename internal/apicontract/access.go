@@ -2,20 +2,29 @@ package apicontract
 
 import (
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/reponame"
 	"reflect"
 	"slices"
 	"sync"
 )
 
+// Push is the authority class for pushing and observing CI.
+const Push Access = "push"
+
 // Metrics is the authority class of the dedicated metrics endpoint.
 const Metrics Access = "metrics"
 
 // Valid reports the complete authority vocabulary shared with the service.
-func (a Access) Valid() bool { return a == Read || a == ScopedAdmin || a == Admin || a == Metrics }
+func (a Access) Valid() bool {
+	return a == Push || a == Read || a == ScopedAdmin || a == Admin || a == Metrics
+}
 
 // Allows checks the class after authentication. Live identity, repository scope,
 // policy-dependent actions and atomic audit remain the service's responsibility.
 func (a Access) Allows(c actor.Actor) bool {
+	if slices.Contains(c.Scope, reponame.PushOnlyScope) {
+		return a == Push
+	}
 	metrics := slices.Contains(c.Scope, string(Metrics))
 	if a == Metrics {
 		return metrics || c.Admin && len(c.Scope) == 0
@@ -24,7 +33,7 @@ func (a Access) Allows(c actor.Actor) bool {
 		return false
 	}
 	switch a {
-	case Read:
+	case Read, Push:
 		return true
 	case ScopedAdmin:
 		return c.Admin
@@ -37,7 +46,7 @@ func (a Access) Allows(c actor.Actor) bool {
 // Action-only entries share tool authority declarations without adding tools.
 type actionPolicies struct {
 	Bindings
-	Push    struct{} `tool:"push"`
+	Push    struct{} `tool:"push" access:"push"`
 	Backup  struct{} `tool:"backup" access:"unscoped_admin"`
 	Metrics struct{} `tool:"metrics" access:"metrics"`
 }

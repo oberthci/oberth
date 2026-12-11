@@ -99,7 +99,7 @@ func TestTransportAuthorityLookupIsTheOnlyClassification(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		want apicontract.Access
-	}{{"publication_list", apicontract.Read}, {"receive_outbox", apicontract.ScopedAdmin}, {"run_purge", apicontract.Admin}, {"repo_list", apicontract.Read}} {
+	}{{"publication_list", apicontract.Read}, {"receive_outbox", apicontract.ScopedAdmin}, {"run_purge", apicontract.Admin}, {"repo_list", apicontract.Push}} {
 		got, ok := apicontract.Required(tc.name)
 		if !ok || got != tc.want {
 			t.Fatalf("%s class %s", tc.name, got)

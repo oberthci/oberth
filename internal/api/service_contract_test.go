@@ -53,7 +53,9 @@ func TestServiceAuthorityMatchesBoundRuntimeCatalogue(t *testing.T) {
 	scoped.Actor.Scope = []string{"origin"}
 	metrics := read
 	metrics.Actor.Scope = []string{"metrics"}
-	for _, caller := range []apicontract.Caller{admin(), read, scoped, metrics} {
+	push := read
+	push.Actor.Scope = []string{":push", "origin/team/widget"}
+	for _, caller := range []apicontract.Caller{admin(), read, scoped, metrics, push} {
 		visible := map[string]bool{}
 		for _, m := range listTools(t, r, caller) {
 			visible[m.Name] = true

@@ -2,11 +2,13 @@ package service_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	ports "github.com/oberthci/oberth/internal/service/contracttest"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -15,7 +17,7 @@ import (
 
 func TestHoldReadPickupBoundary(t *testing.T) {
 	for _, kind := range []string{"get", "list", "log", "logs"} {
-		for _, role := range []string{"viewer", "admin viewer", "agent", "SSH-bound bearer", "default owner", "default other"} {
+		for _, role := range []string{"viewer", "admin viewer", "agent", "SSH-bound bearer", "default owner", "default other", "push-only"} {
 			t.Run(kind+"/"+role, func(t *testing.T) {
 				checkHoldReadBoundary(t, kind, role)
 			})
@@ -39,6 +41,7 @@ func checkHoldReadBoundary(t *testing.T, kind, role string) {
 	}
 	f.c.Holds = holds
 	f.restart(t)
+
 	readHeldRun(t, f, c, kind)
 	want := 0
 	if (kind == "log" || kind == "logs") && (role == "agent" || role == "SSH-bound bearer" || role == "default owner") {
@@ -55,6 +58,9 @@ func configurePickupReader(t *testing.T, f *fixture, role string) apicontract.Ca
 	a := caller()
 	a.Admin = role == "admin viewer"
 	a.Scope = nil // Internal authority represents all repositories with nil scope.
+	if role == "push-only" {
+		a.Scope = []string{":push", repository}
+	}
 	switch role {
 	case "viewer", "admin viewer":
 		a.AuthMethod, a.Fingerprint = "bearer", "bearer:"+digestText("browser-reader")
@@ -86,6 +92,11 @@ func readHeldRun(t *testing.T, f *fixture, c apicontract.Caller, kind string) {
 		}
 		return
 	case "list":
+		if slices.Contains(c.Actor.Scope, ":push") {
+			_, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
+			requireCode(t, err, publicerr.Forbidden)
+			return
+		}
 		call, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
 		out, err := execute(t.Context(), call, err)
 		if err != nil || len(out.Holds) != 1 {
