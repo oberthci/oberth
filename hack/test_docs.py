@@ -426,6 +426,17 @@ class DevelopmentDocumentation(unittest.TestCase):
                         self.assertLessEqual(len(body), 4500, "byte budget exceeded")
 
 
+class CurrentToolPlanDocumentation(unittest.TestCase):
+    def test_current_plans_use_commit_wait_and_one_log_tool(self):
+        for name in ("c1-transport-and-tool-registry.md", "c8-logs.md", "c11-cli-and-server-composition.md", "c12-agent-client.md"):
+            text = (ROOT / "docs/plans" / name).read_text()
+            with self.subTest(name=name):
+                self.assertNotRegex(text, r"`(?:wait|logs)`|`logs(?:\.| \{)|MCP wait\b")
+        logs = (ROOT / "docs/plans/c8-logs.md").read_text()
+        self.assertIn("one MCP `run_logs` tool", logs)
+        self.assertIn("id or sha with optional repo", logs)
+
+
 class PayloadRetentionDocumentation(unittest.TestCase):
     def test_schedule_pruning_explains_payload_lifetime_and_cost(self):
         text = " ".join((ROOT / "docs/operations.md").read_text().split())

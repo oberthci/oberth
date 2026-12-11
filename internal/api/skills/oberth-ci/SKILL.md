@@ -15,7 +15,7 @@ Argo runs CI; Tasks only observe.
 Open [display](references/display.md) once before reporting the first run fact.
 Open [fix/resume](references/fix-resume.md) only before handling a held notice.
 Open [patch review](references/patch.md) before the last hold's final resume and its local commit.
-Open [terminal-failure retry](references/retry.md) only when the next line offers terminal retry.
+Open [terminal-failure retry](references/retry.md) only when the next line names run_resume.
 Open [hold details](references/hold-details.md) only for stale passes, counts, TTL/native deadlines,
 arming/input refusals or missing receipts.
 Open [observation recovery](references/observe.md) only for gaps, deadlines, cancellation, lost

@@ -123,7 +123,7 @@ func checkUnknownHoldTransports(t *testing.T, lookupFailure bool) {
 	t.Helper()
 	for _, stored := range []bool{false, true} {
 		name := map[bool]string{false: "empty", true: "stored"}[stored]
-		for _, transport := range []string{"CLI", "CLI whole run", "run_logs", "logs"} {
+		for _, transport := range []string{"CLI", "CLI whole run", "run_logs", "run_logs by SHA"} {
 			t.Run(name+"/"+transport, func(t *testing.T) {
 				f, _, caller := unknownHoldLogReader(t, stored)
 				if lookupFailure {
@@ -134,10 +134,10 @@ func checkUnknownHoldTransports(t *testing.T, lookupFailure bool) {
 					return
 				}
 				args := any(apicontract.RunLogsArgs{ID: f.run.ID, Step: "build", Tail: new(true)})
-				if transport == "logs" {
-					args = apicontract.LogsArgs{Repo: f.run.Repo, SHA: *f.run.CommitSHA, Step: "build", Tail: new(true)}
+				if transport == "run_logs by SHA" {
+					args = apicontract.RunLogsArgs{Repo: f.run.Repo, SHA: *f.run.CommitSHA, Step: "build", Tail: new(true)}
 				}
-				payload := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), transport, args)
+				payload := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_logs", args)
 				var result apicontract.LogResult
 				if err := json.Unmarshal(payload, &result); err != nil {
 					t.Fatal(err)

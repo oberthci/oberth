@@ -58,3 +58,10 @@ func messages() map[string]message {
 }
 
 func refusal(key string) *publicerr.Error { return messages()[key].err() }
+
+func unknownToolReason(name string) string {
+	if reason := apicontract.RemovedToolRefusal(name); reason != "" {
+		return reason
+	}
+	return refusal("unknown").Reason()
+}

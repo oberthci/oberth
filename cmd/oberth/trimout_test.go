@@ -41,7 +41,7 @@ func trimRunPayload() json.RawMessage {
 
 func TestTrimMCPRunViews(t *testing.T) {
 	raw := trimRunPayload()
-	for _, tool := range []string{"run_get", "run_wait", "wait"} {
+	for _, tool := range []string{"run_get", "run_wait", "commit_wait"} {
 		data := raw
 		if tool != "run_get" {
 			data = append(append([]byte(`{"run":`), raw...), []byte(`,"timed_out":false}`)...)

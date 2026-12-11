@@ -9390,10 +9390,10 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "8abd27adcdbe34d0c3b6ea89d814b5ac0197e7f9a68eb1cffd900c96df9b1593",
+    "docs/plans/c1-transport-and-tool-registry.md": "ca062b7523da18122f8f07544924dfec2679429e929318e90431ed09648e4efd",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
-    "docs/plans/c11-cli-and-server-composition.md": "a5a4b99479439c2bcb3769d86b9098bbdc39b4f34775fff5ae511dc6301e30f0",
-    "docs/plans/c12-agent-client.md": "23aa2ee811e41ccb6da2f67f2847bd5905aac736be2d4460e7f727f53348be97",
+    "docs/plans/c11-cli-and-server-composition.md": "47c628828b57a9627925614a061ab8abf37052cda5d3cc3ec6a6f03a9ab82c76",
+    "docs/plans/c12-agent-client.md": "ce9007ee7cd178fafcd05f7e898a1a7f14b1983b93c72cb1b53b36dd106f60ba",
     "docs/plans/c13-own-pipelines.md": "f1d9ddf62d024d37538dc9e26d27ec511508dbd66a3322dd8c4c3f20932b0b77",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
     "docs/plans/c2-service-actions-and-history.md": "30dac36747f9b17042a094dfae0fbaa9ea1493abcdc7a66daddacc73ff51a597",
@@ -9402,7 +9402,7 @@
     "docs/plans/c5-native-execution.md": "29ad887084f8265a4ff8b43ad0fb5d24d6459a966bd9ed870876c0d61c933428",
     "docs/plans/c6-source-delivery.md": "0e59e671b8eb8ff7e925dcdbdcf5357e36f6fdb42980cb8cb081120f7871fb0f",
     "docs/plans/c7-durable-state.md": "269719c2134e971655da38e1dbccbda7c4aa14f0a4cda2f09cd57c3d9ce01f1e",
-    "docs/plans/c8-logs.md": "2c5881a78fc8ebf088f06476229acea32833fe64c677842e246e58a6448d9188",
+    "docs/plans/c8-logs.md": "a30e1faf1b5159dd6dff1dff011cbcaf6715aefade39163d0c0d4627fdd4cab9",
     "docs/plans/c9-install-and-upgrade.md": "33d5755a2dbf44cadaf73e31a2e397dffb9b4b12425fee2705fe1eed8a8decd0"
   },
   "deltas": [
@@ -14194,21 +14194,21 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "4. Filtered reads return at most 4 MiB and scan at most 4 MiB, including actual read-ahead and repeated tail windows. Regex is at most 512 bytes; context is 0–50 lines; offsets/limits are nonnegative. Omit records over 64 KiB explicitly; preserve complete records and valid UTF-8 boundaries. Cursors progress even across giant records or absent matches. Report partial work honestly. **Delta:** delete the historical 8 MiB discovery-plus-filter allowance and active marker index; native bindings need no text discovery. The `run_logs` and `logs` MCP scans share the new bound. Retain the 8 MiB index-decode bound.",
+      "basis": "4. Filtered reads return at most 4 MiB and scan at most 4 MiB, including actual read-ahead and repeated tail windows. Regex is at most 512 bytes; context is 0–50 lines; offsets/limits are nonnegative. Omit records over 64 KiB explicitly; preserve complete records and valid UTF-8 boundaries. Cursors progress even across giant records or absent matches. Report partial work honestly. **Delta:** delete the historical 8 MiB discovery-plus-filter allowance and active marker index; native bindings need no text discovery. The one MCP `run_logs` tool uses this scan bound. Retain the 8 MiB index-decode bound.",
       "rows": [
         {
           "category": "MCP tools",
           "name": "run_logs",
           "disposition": "CHANGE",
           "reason": "Native span scans have one 4 MiB scan/output bound; remove the historical 8 MiB marker-discovery allowance, retain explicit incomplete reasons.",
-          "basis": "4. Filtered reads return at most 4 MiB and scan at most 4 MiB, including actual read-ahead and repeated tail windows. Regex is at most 512 bytes; context is 0–50 lines; offsets/limits are nonnegative. Omit records over 64 KiB explicitly; preserve complete records and valid UTF-8 boundaries. Cursors progress even across giant records or absent matches. Report partial work honestly. **Delta:** delete the historical 8 MiB discovery-plus-filter allowance and active marker index; native bindings need no text discovery. The `run_logs` and `logs` MCP scans share the new bound. Retain the 8 MiB index-decode bound."
+          "basis": "4. Filtered reads return at most 4 MiB and scan at most 4 MiB, including actual read-ahead and repeated tail windows. Regex is at most 512 bytes; context is 0–50 lines; offsets/limits are nonnegative. Omit records over 64 KiB explicitly; preserve complete records and valid UTF-8 boundaries. Cursors progress even across giant records or absent matches. Report partial work honestly. **Delta:** delete the historical 8 MiB discovery-plus-filter allowance and active marker index; native bindings need no text discovery. The one MCP `run_logs` tool uses this scan bound. Retain the 8 MiB index-decode bound."
         },
         {
           "category": "MCP tools",
           "name": "logs",
           "disposition": "CHANGE",
           "reason": "Native span scans have one 4 MiB scan/output bound; remove the historical 8 MiB marker-discovery allowance, retain explicit incomplete reasons.",
-          "basis": "4. Filtered reads return at most 4 MiB and scan at most 4 MiB, including actual read-ahead and repeated tail windows. Regex is at most 512 bytes; context is 0–50 lines; offsets/limits are nonnegative. Omit records over 64 KiB explicitly; preserve complete records and valid UTF-8 boundaries. Cursors progress even across giant records or absent matches. Report partial work honestly. **Delta:** delete the historical 8 MiB discovery-plus-filter allowance and active marker index; native bindings need no text discovery. The `run_logs` and `logs` MCP scans share the new bound. Retain the 8 MiB index-decode bound."
+          "basis": "4. Filtered reads return at most 4 MiB and scan at most 4 MiB, including actual read-ahead and repeated tail windows. Regex is at most 512 bytes; context is 0–50 lines; offsets/limits are nonnegative. Omit records over 64 KiB explicitly; preserve complete records and valid UTF-8 boundaries. Cursors progress even across giant records or absent matches. Report partial work honestly. **Delta:** delete the historical 8 MiB discovery-plus-filter allowance and active marker index; native bindings need no text discovery. The one MCP `run_logs` tool uses this scan bound. Retain the 8 MiB index-decode bound."
         }
       ]
     },

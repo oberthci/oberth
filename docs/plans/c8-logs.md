@@ -37,9 +37,9 @@ those definitions; they do not define rival DTOs.
   `bytes`, `line_numbers`, `line_offsets`, `scan_complete`, `bytes_exact`,
   `scanned_bytes`, `withheld_bytes`, `withheld_lines`,
   `omitted_long_lines`, `has_more`, `next_byte_offset`, `follow`, `copying`, `waiting`, `reason`, `detail`. Counts over an incomplete scan
-  cannot claim whole-log totals. `waiting` marks planned output with no capture yet; it never marks interrupted or captured output. `logs.pattern`, `run_logs.pattern`, `logs.raw`,
+  cannot claim whole-log totals. `waiting` marks planned output with no capture yet; it never marks interrupted or captured output. `run_logs.pattern`,
   `run_logs.raw` and CLI `--raw` use plain content; remove automatic prefix stripping.
-- C1/C2 own authenticated surfaces: MCP `run_logs {id,..}` and `logs {repo?,sha,..}`,
+- C1/C2 own authenticated surfaces: MCP `run_logs`, selecting id or sha with optional repo,
   container inventory via `containers:true`, exact `node_id`/`container` selection, and
   the whole-run `raw` view. Responses retain `run_id`, `output`, window/bounds metadata
   and native selectors; inventories are `{run_id,containers:[..]}` with `node_id`,
@@ -107,7 +107,7 @@ C3/C11 compose; C5 verifies native bindings before opening log streams.
    complete records and valid UTF-8 boundaries. Cursors progress even across giant
    records or absent matches. Report partial work honestly. **Delta:** delete the
    historical 8 MiB discovery-plus-filter allowance and active marker index; native
-   bindings need no text discovery. The `run_logs` and `logs` MCP scans share the new
+   bindings need no text discovery. The one MCP `run_logs` tool uses this scan
    bound. Retain the 8 MiB index-decode bound.
 5. C2's interactive read budget is ten seconds, including waits. Pattern scans allow one
    per authenticated credential and two globally, acquired in that order; internal

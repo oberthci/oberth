@@ -66,7 +66,7 @@ func TestNextPromotionFlowUsesServerAdvice(t *testing.T) {
 			b := fake.Bindings()
 			b.Promote.Handler = &fake.Handler[apicontract.PromoteArgs, apicontract.PromoteResult]{Value: apicontract.PromoteResult{ID: "promotion", TestedRunID: "tested"}}
 			b.PromoteStatus.Handler = &fake.Handler[apicontract.PromoteStatusArgs, apicontract.PromotionWaitResult]{Value: apicontract.PromotionWaitResult{Promotion: &model.Promotion{ID: "promotion", Status: model.PromotionPassed, ResultSHA: sha}, Publication: &model.Publication{ID: "published", Status: model.PublicationDelivered}}}
-			b.Wait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "evidence-run", Status: status, Next: next}}}
+			b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "evidence-run", Status: status, Next: next}}}
 			app, out, diagnostic := fixture(t, b)
 			app.git = func(context.Context, []string) (string, error) { return sha, nil }
 			code := app.run(t.Context(), []string{"promote", sha, "--repo", "project"})
@@ -87,7 +87,7 @@ func TestNextReleaseFlowAndGreenValidation(t *testing.T) {
 		t.Run(next, func(t *testing.T) {
 			dir, sha := detachedAtMain(t)
 			b := passingRelease("main", sha)
-			b.Wait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed, CommitSHA: &sha, Next: next}}}
+			b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed, CommitSHA: &sha, Next: next}}}
 			app, out, diagnostic := fixture(t, b)
 			app.directory = dir
 			app.git = func(ctx context.Context, args []string) (string, error) {

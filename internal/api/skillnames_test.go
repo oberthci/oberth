@@ -45,6 +45,29 @@ func TestCommitToolNamesAndUnifiedLogs(t *testing.T) {
 	}
 }
 
+func TestRemovedToolsNameReplacement(t *testing.T) {
+	for old, replacement := range map[string]string{"status": "commit_status", "wait": "commit_wait", "logs": "run_logs"} {
+		t.Run(old, func(t *testing.T) {
+			f := setup(t, nil)
+			w := rpc(f, old, map[string]any{})
+			var reply struct {
+				Error struct {
+					Code    int
+					Message string
+				}
+				Result json.RawMessage
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
+				t.Fatal(err)
+			}
+			want := "Tool " + old + " was removed; use " + replacement + "."
+			if w.Code != 400 || reply.Error.Code != -32602 || reply.Error.Message != want || len(reply.Result) != 0 || len([]rune(reply.Error.Message)) > 80 {
+				t.Fatalf("removed name must refuse once with replacement: %s", w.Body.String())
+			}
+		})
+	}
+}
+
 func TestSkillFollowsNextActionAndRunConsent(t *testing.T) {
 	f := setup(t, nil)
 	entry := skillManifest(t, f)
@@ -60,7 +83,7 @@ func TestSkillFollowsNextActionAndRunConsent(t *testing.T) {
 	if strings.Contains(repair, "With consent:") {
 		t.Error("live repair still asks per operation")
 	}
-	requireGuidance(t, skill, "none: read run_logs", "only when the next line offers terminal retry")
+	requireGuidance(t, skill, "none: read run_logs", "only when the next line names run_resume")
 	for _, name := range []string{"run_hold_exec", "run_resume"} {
 		for _, d := range apicontract.Definitions(f.bindings) {
 			if d.Name == name && !strings.Contains(d.Description, "Reuse assisted push consent for this run") {

@@ -155,7 +155,7 @@ credential files or Pod environment.
    the concrete target and changes before an unapproved install, commit, push,
    promotion or release. Do not change global Git/SSH configuration or run server
    Pod commands. Report observed facts only.
-4. Run results (`run_get`, `run_wait`, `wait`, and `run_list` as its table) carry the
+4. Run results (`run_get`, `run_wait`, `commit_wait`, and `run_list` as its table) carry the
    server JSON followed by C11's rendered display block on its own line, both as text
    content: a host given structured content shows the model only that, so the bridge
    lists no output schemas. Status and event pages carry their JSON alone. Paste the

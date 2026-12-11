@@ -1,8 +1,9 @@
 # Held-step repair
 
-Held-step assistance is enabled for eligible branch runs by default under
-assist and secret-route guards; -o oberth.assist=0 opts out. Never print secrets, credential files
-or the environment during assistance. Never exec into secret-reading Pods, even read-only. No observer, form, retry advice or inspection starts a rerun.
+Use assist and secret-route guards.
+Never exec into secret-reading Pods, even read-only.
+Never print secrets, credential files or the environment during assistance.
+No observer, form, retry advice or inspection starts a rerun.
 
 Read run_hold_list for current availability: `run_hold_list {"id":"11111111"}`. Ended holds:
 history; blocked may show. Read actionable/detail/remedy. Held waits need resume readiness; see

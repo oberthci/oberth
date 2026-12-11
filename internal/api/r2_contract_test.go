@@ -151,7 +151,7 @@ func TestEntrySkillTeachesOnePushForTerminalFix(t *testing.T) {
 	f := setup(t, nil)
 	entry := skillManifest(t, f)
 	text := readSkillText(t, f, entry.URI)
-	if !strings.Contains(text, "-o oberth.resume=1") || !strings.Contains(text, "before fixing a terminal failure") {
+	if !strings.Contains(text, "-o oberth.resume=1") || !strings.Contains(text, "only when the next line names run_resume") {
 		t.Fatal("entry point hides terminal retry")
 	}
 }

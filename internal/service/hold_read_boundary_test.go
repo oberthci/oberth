@@ -107,7 +107,7 @@ func readHeldRun(t *testing.T, f *fixture, c apicontract.Caller, kind string) {
 	var call apicontract.Call[apicontract.LogResult]
 	var err error
 	if kind == "logs" {
-		call, err = f.s.Service.PrepareLogs(t.Context(), c, apicontract.LogsArgs{Repo: repository, SHA: head, Step: step})
+		call, err = f.s.PrepareRunLogs(t.Context(), c, apicontract.RunLogsArgs{Repo: repository, SHA: head, Step: step})
 	} else {
 		call, err = f.s.PrepareRunLogs(t.Context(), c, apicontract.RunLogsArgs{ID: runID, Step: step})
 	}

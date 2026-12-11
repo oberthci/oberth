@@ -41,7 +41,7 @@ func requireCLINext(t *testing.T, run map[string]any, next string) {
 }
 func requireMCPNext(t *testing.T, run map[string]any, next string) {
 	t.Helper()
-	for _, tool := range []string{"run_get", "run_wait", "wait"} {
+	for _, tool := range []string{"run_get", "run_wait", "commit_wait"} {
 		value := any(run)
 		if tool != "run_get" {
 			value = map[string]any{"run": run, "timed_out": false}

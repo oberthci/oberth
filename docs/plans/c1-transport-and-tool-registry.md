@@ -227,7 +227,7 @@ C2/C3/C4/C5/C7/C9/C10 import.
 - Body limits are 1 MiB ordinary JSON, 128 KiB admin, 96 KiB enrollment. Enrollment
   execution has 15 seconds. Invalid arguments cannot reach a handler or produce mutation
   intent.
-- MCP wait, run_wait, promote_status and events_wait return independent durable Tasks before replying.
+- MCP commit_wait, run_wait, promote_status and events_wait return independent durable Tasks before replying.
   Get/update/cancel recheck Tasks capability, current owner and repository scope, including cached results.
   Run/promotion deadlines default to 24 hours, max 86400 seconds; events retain 600 seconds.
   Lazy reads observe domain facts only. Cancellation and terminal persistence have one CAS winner.
