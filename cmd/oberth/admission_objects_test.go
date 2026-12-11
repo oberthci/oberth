@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"io"
@@ -113,6 +114,38 @@ func TestAdmissionClassVisibilityBeforeRead(t *testing.T) {
 	}
 	if len(kube.Actions()) != 1 || len(o.cluster.collectionKube.(*kubefake.Clientset).Actions()) != 0 {
 		t.Fatal("visibility retried or used another credential")
+	}
+}
+
+func TestAdmissionDeniedClassReadAcknowledgesMissingObject(t *testing.T) {
+	for _, exists := range []bool{false, true} {
+		t.Run(fmt.Sprint(exists), func(t *testing.T) {
+			o, kube, argo := admissionObjectOwner(t)
+			const name = "walk-v0-30-46-missing-class"
+			if exists {
+				if err := kube.Tracker().Add(&scheduling.PriorityClass{ObjectMeta: meta.ObjectMeta{Name: name}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			kube.PrependReactor("get", "priorityclasses", func(a kt.Action) (bool, runtime.Object, error) {
+				return true, nil, apierrors.NewForbidden(scheduling.Resource("priorityclasses"), name, errors.New("outside resourceNames"))
+			})
+			p, err := argoworkflow.Prepare(t.Context(), objectAdmissionRequest(t, name), argoworkflow.Policy{}, objectAdmissionHooks(o))
+			var authored *argoworkflow.AdmissionError
+			if p != nil || !errors.As(err, &authored) || len(authored.Findings) != 1 {
+				t.Fatal("denied class must remain refused", p, err)
+			}
+			f := authored.Findings[0]
+			if f.Code != "object_visibility" || f.Path != "spec.podPriorityClassName" || f.Reason != "cluster object missing or not readable" || f.Remedy != "Create the named object or correct its name, or ask the operator for read access." {
+				t.Fatalf("denied read overstates existence: %+v", f)
+			}
+			if !strings.Contains(err.Error(), "PriorityClass "+name) {
+				t.Fatal("object context lost", err)
+			}
+			if len(kube.Actions()) != 2 || len(argo.Actions()) != 0 {
+				t.Fatal("denied read retried or created work", kube.Actions(), argo.Actions())
+			}
+		})
 	}
 }
 

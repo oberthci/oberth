@@ -103,7 +103,7 @@ func literalMessages() map[string]message {
 		"field_type":            {"field value has the wrong native type", "Use the native field type; quote container arguments that are numbers."},
 		"feature":               {"needs a newer server", "Use a server that supports the named Oberth feature, or remove it."},
 		"object_missing":        {"referenced cluster object is missing", "Ask the operator to install the named object, or select an existing one."},
-		"object_visibility":     {"cluster object is not visible", "Ask the operator for read access to the named object."},
+		"object_visibility":     {"cluster object missing or not readable", "Create the named object or correct its name, or ask the operator for read access."},
 		"unknown_field":         {"unknown field; field names are case-sensitive", "Use the exact native spelling of this field."},
 		"local_template":        {"template is not defined in this file", "Correct the template name or add a template with that name."},
 		"image":                 {"image is outside the allowed registries", "Use an image under an allowed prefix or ask the operator to allow this registry."},
