@@ -4,6 +4,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stateport/contracttest"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"strings"
 	"testing"
@@ -14,6 +15,25 @@ func TestIssueExplicitLinkReceivedHead(t *testing.T) {
 	for _, scenario := range []string{"released", "no receive", "new receive without run", "live head mismatch"} {
 		t.Run(scenario, func(t *testing.T) { checkExplicitLinkReceivedHead(t, scenario) })
 	}
+}
+
+func TestIssueExplicitLinkRespectsReceiveDeletion(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	f := NewRuns(func() time.Time { return now })
+	repo, ref, sha := "origin/team/repo", "refs/heads/topic", strings.Repeat("a", 40)
+	f.SeedRepository(stateport.Repository{ID: 1, Canonical: repo, Upstream: "origin"})
+	f.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: "run", Repo: repo, Ref: ref, CommitSHA: &sha, Status: stepmodel.RunPassed, CreatedAt: now}})
+	f.data.promotions["p"] = model.Promotion{ID: "p", Repo: repo, SourceRef: ref, SourceSHA: sha, ResultSHA: sha, TargetRef: "refs/heads/main", Status: model.PromotionPassed}
+	f.data.publications["land"] = model.Publication{Repo: repo, PromotionID: "p", Ref: "refs/heads/main", ObjectSHA: sha, CommitSHA: &sha, Status: model.PublicationDelivered}
+	f.data.publications["release"] = model.Publication{Repo: repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{Tag: "refs/tags/v1", CommitSHA: sha}}
+	who := actor.Actor{Identity: "operator", AuthMethod: "cert"}
+	q := model.CIRequest{ReceiveID: "latest", Repo: repo, Ref: ref, Actor: who, ObjectSHA: sha, CommitSHA: &sha}
+	_, err := f.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: q.ReceiveID, Repository: repo, Actor: who, Received: []model.CIRequest{q}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Hour)
+	contracttest.IssueExplicitLinkRespectsReceiveDeletion(t, contracttest.IssueLinkFixture{Writer: f, Received: q, ReleasedIn: "refs/tags/v1", Reopen: func(*testing.T) contracttest.IssueLinkPort { return f }})
 }
 func checkExplicitLinkReceivedHead(t *testing.T, scenario string) {
 	t.Helper()

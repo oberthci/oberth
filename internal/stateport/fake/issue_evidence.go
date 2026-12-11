@@ -265,7 +265,11 @@ func (m *runMemory) closeExplicitlyLinkedIssue(v model.Issue, action stateport.A
 	if v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
 		return nil
 	}
-	head := m.receivedHeads[v.Repo+"\x00"+v.Branch].ObjectSHA
+	key := v.Repo + "\x00" + v.Branch
+	if m.deletedBranches[key] {
+		return nil
+	}
+	head := m.receivedHeads[key].ObjectSHA
 	if head == "" || !action.MatchesIssueHead(v, head) {
 		return nil
 	}
