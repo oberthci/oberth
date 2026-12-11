@@ -1,6 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {launch,check} from './cdp.mjs';
+import {statusFacts} from './status-facts.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function issuesFollowup(client,only) {
  const fixture=workspaceFixture(),results={};
@@ -49,11 +50,12 @@ export async function issuesFollowup(client,only) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
     await client.loaded(path,path.startsWith('/issues')?'.lens-tabs':path==='/status'?'.server-facts':path==='\/repos'?'.repos a.row':'.runs a.row');await settle();
     await client.evaluate(`document.querySelector('#upstream-toggle').click()`);
-    const m=await client.evaluate(`(()=>{const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};const input=document.querySelector('#header-jump input');return {nav:[...document.querySelectorAll('header nav a')].map(rect),toggle:rect(document.querySelector('#upstream-toggle')),menu:rect(document.querySelector('#upstream-options')),placeholder:input.placeholder,placeholderFits:input.clientWidth>0,overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
+    const m=await client.evaluate(`(()=>{const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};const input=document.querySelector('#header-jump input');return {nav:[...document.querySelectorAll('header nav a')].map(rect),toggle:rect(document.querySelector('#upstream-toggle')),menu:rect(document.querySelector('#upstream-options')),placeholder:input.placeholder,placeholderFits:input.clientWidth>0,overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()&&!n.closest('.server-facts')).map(n=>n.getBoundingClientRect().height)};})()`);
     check(m.nav.every(r=>r.height>=30),'phone navigation touch height '+JSON.stringify({width,path,...m}));
     check(Math.abs(m.menu.y-m.toggle.bottom-6)<1&&m.menu.x>=0&&m.menu.right<=width,'upstream menu must follow button '+JSON.stringify({width,path,...m}));
     if(path.startsWith('/issues'))check(m.placeholder==='Jump or search'&&m.placeholderFits,'jump placeholder must fit');
     check(!m.overflow&&m.rows.every(h=>h===37),'rows/header overflow '+JSON.stringify({width,path,...m}));
+    if(path==='/status')await statusFacts(client,{width,path});
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/followup-${path.split('?')[0].slice(1)}-${width}.png`,Buffer.from(shot.data,'base64'));
     await client.evaluate('closeUpstreams()');results.header.push({width,path,...m});
    }

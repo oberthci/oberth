@@ -94,6 +94,11 @@
 }
 .server-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
 .server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; }
+@media (max-width: 599px) {
+ .server-facts { grid-template-columns: minmax(0, 1fr); }
+ .server-facts .page-fact { block-size: auto; min-block-size: var(--row); gap: 0; padding-block: 6px; white-space: normal; }
+ .server-facts .fact-value { height: auto; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+}
 
 .issue-history { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); }
 .issue-history .activity-title { margin: 0; padding: 10px 12px; font-size: 11px; line-height: 22px; white-space: nowrap; }

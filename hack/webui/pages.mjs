@@ -2,6 +2,7 @@ import {ownerGrid} from './owner-grid.mjs';
 import {ownerIssues} from './owner-issues.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
+import {statusFacts} from './status-facts.mjs';
 import {noRowScrollbars,tallerDraw} from './one-line-rows.mjs';
 import {strayText,cellOverlap,columnAlignment,widerDraw} from './layout-checks.mjs';
 
@@ -22,7 +23,7 @@ export async function pagesDesign(client) {
   await cellOverlap(client,{view,width,theme});
   await columnAlignment(client,{view,width,theme});
   const metrics=await client.evaluate(`(()=>{
-   const rows=[...main.querySelectorAll('.row,.setting-row')].filter(row=>row.checkVisibility()).map(row=>{
+   const rows=[...main.querySelectorAll('.row,.setting-row')].filter(row=>row.checkVisibility()&&!row.closest('.server-facts')).map(row=>{
     const cells=[...row.children].filter(cell=>cell.checkVisibility());
     return {text:row.textContent,height:row.getBoundingClientRect().height,cells:cells.map(cell=>{
      const range=document.createRange();range.selectNodeContents(cell);
@@ -51,11 +52,7 @@ export async function pagesDesign(client) {
   } else if(view==='status') {
    await widerDraw(client,{view,width,theme},'.server-facts');
    await tallerDraw(client,{view,width,theme},'.server-facts .row');
-   const facts=await client.evaluate(`(()=>{
-    const region=document.querySelector('.server-facts');
-    return {scroll:region.scrollWidth,client:region.clientWidth,values:[...region.querySelectorAll('.fact-value')].map(node=>({text:node.textContent,title:node.title,cut:node.scrollWidth>node.clientWidth+1,ellipsis:getComputedStyle(node).textOverflow==='ellipsis'}))};
-   })()`);
-   check(facts.scroll<=facts.client&&facts.values.every(value=>!value.cut||(value.ellipsis&&value.title===value.text)),'server facts scroll sideways or cut text without a title '+JSON.stringify({width,theme,...facts}));
+   await statusFacts(client,{view,width,theme});
    check(metrics.statusFilters===0&&metrics.side[0].label==='Server parts','status contains filters or misses parts');
    check(metrics.text.includes('Runs today4, 1 failed'),'server-window run totals are wrong');
    check(metrics.factStarts.every(left=>Math.abs(left-metrics.factStarts[0])<1),'server fact values do not align');
