@@ -35,7 +35,13 @@ test('Runs today total stays unlinked while the matching failed count links home
  assert.equal(links.length,1);assert.equal(new URL(links[0].href,'http://test').searchParams.get('view'),'failed');assert.equal(links[0].textContent,'1 failed');assert.equal(fact.children[1].textContent,'5, 1 failed');
 });
 test('Status preserves the shared agents renderer count and wording',async()=>{
- const fact=(await facts(true)).find(node=>node.children[0].textContent==='Agents online');
+ const fact=(await facts(true)).find(node=>node.children[1].textContent==='6 active agents');
  assert.equal(fact.children[1].textContent,'6 active agents');
  assert.equal(new URL(fact.children[1].children[0].href,'http://test').pathname,'/agents');
+});
+
+test('Status labels the shared online count once',async()=>{
+ const rows=await facts();
+ assert.deepEqual(rows.map(node=>node.children[0].textContent),['Version','Repositories','Runs today','Agents']);
+ assert.equal(rows.find(node=>node.children[0].textContent==='Agents').children[1].textContent,'7 agents online');
 });

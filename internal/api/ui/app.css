@@ -466,4 +466,9 @@ header nav a:hover { background: var(--panel2); }
 .server-home { position: absolute; inset: 0; z-index: 1; }
 .server .reload { position: relative; z-index: 2; }
 
-@media (max-width: 759px) { .server-home { inset: -8px; min-inline-size: 24px; min-block-size: 24px; } }
+@media (max-width: 999px) {
+ header { grid-template-columns: minmax(min-content, 1fr) 24px repeat(3, minmax(0, max-content)); }
+ #server { justify-content: center; }
+ #server .slot { inset: -12px 0; }
+ .server-home { inset: -8px 0; min-inline-size: 24px; min-block-size: 24px; }
+}

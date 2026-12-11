@@ -17,7 +17,7 @@ async function measurements() {
  const document={documentElement:root,body:{getBoundingClientRect:rect},querySelector:selector=>selector==='#server .ver'?version:header,querySelectorAll:()=>[]};
  const box={document,screen:{reading:null},getComputedStyle:()=>({}),get innerWidth(){return width;},requestAnimationFrame:fn=>fn()};
  vm.createContext(box);
- const runner={Buffer,headerLabel,pageOverflow,performance,console:{log:()=>{}},process:{argv:[]},writeFile:async()=>{},check:assert.ok,statusFacts:async()=>[]};
+ const runner={Buffer,headerLabel,pageOverflow,performance,console:{log:()=>{}},process:{argv:[],env:{}},writeFile:async()=>{},check:assert.ok,statusFacts:async()=>[]};
  vm.createContext(runner);
  vm.runInContext(source,runner);
  const client={

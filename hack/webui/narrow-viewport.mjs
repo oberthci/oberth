@@ -1,3 +1,4 @@
+import {assertFontSet} from './font-sets.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
@@ -29,7 +30,7 @@ for(const {palette,...item} of viewportCases){const key=[item.page,item.width,it
 export async function classicScrollbar(client,gutter=15) {
  await client.cdp('DOM.enable');await client.cdp('CSS.enable');
  const {frameTree}=await client.cdp('Page.getFrameTree');
- const {styleSheetId}=await client.cdp('CSS.createStyleSheet',{frameId:frameTree.frame.id});
+ const {styleSheetId}=await client.cdp('CSS.createStyleSheet',{frameId:frameTree.frame.id,force:true});
  await client.cdp('CSS.setStyleSheetText',{styleSheetId,text:`html { overflow-y: scroll !important; scrollbar-gutter: stable !important; } html::-webkit-scrollbar { width:${gutter}px; height:${gutter}px; }`});
  await client.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
 }
@@ -43,8 +44,10 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
    await client.loaded(path,selector);await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
    // Exercise production-length releases and messages rather than the short example values.
    await client.evaluate(`document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
+    {
     const version=document.querySelector('.server-facts .page-fact .fact-value');
-    if(version){version.textContent='v0.30.100-rc.12';version.title=version.textContent;}`);
+    if(version){version.textContent='v0.30.100-rc.12';version.title=version.textContent;}    }
+`);
    for(const palette of variants) {
     await client.evaluate(`theme(${JSON.stringify(palette)})`);await client.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
     const geometry=await client.evaluate(`(()=>{
@@ -83,8 +86,9 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      check(geometry.topPadding===(typographic?40:width<760?12:16)&&(!typographic||geometry.bottomPadding===72),'intentional theme room must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
     }
     tracking.set([page,gutter,palette].join('/'),{width,values:geometry.navTracking});
+    const fonts=page==='status'&&process.env.OBERTH_UI_FONT_SET?await assertFontSet(client,process.env.OBERTH_UI_FONT_SET):undefined;
     const facts=page==='status'?await statusFacts(client,{width,gutter,palette},{baseline}):undefined;
-    results.push({page,width,gutter,palette,...geometry,...(facts?{facts}:{})});
+    results.push({page,width,gutter,palette,...geometry,...(facts?{facts}:{}),...(fonts?{fonts}:{})});
     if((width===1220&&gutter===17&&palette==='auto')||(page==='status'&&[320,600].includes(width)&&gutter===17&&palette==='color')||(page==='repos'&&width===999&&gutter===17&&palette==='color')){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/R10-classic-${page}-${width}-${gutter}-${palette}.png`,Buffer.from(shot.data,'base64'));}
    }
   }

@@ -41,7 +41,7 @@ function statusScreen(view) {
   const general = [["Version", status.version],
    ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length) + " visible"), ", " + number((repositories.upstreams || []).length) + " upstreams"]],
    ["Runs today", [number(counts.total), ", ", h("a", {href: "/runs?view=failed&upstreams=*"}, number(counts.failed) + " failed")]],
-   ["Agents online", agents || "unknown"]];
+   ["Agents", agents || "unknown"]];
   const summary = number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + velocity + (stats.partial ? " (partial)" : "");
   view.serverDetail = detail(status.detail, view.serverDetail?.open);
   details.replaceChildren(h("summary", {}, "Fix-resume · last 24h: " + summary), ...holdStatsRows(stats));

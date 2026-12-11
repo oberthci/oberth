@@ -1,3 +1,4 @@
+import {applyFontSet} from './font-sets.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdir} from 'node:fs/promises';
@@ -30,6 +31,7 @@ export async function closeBrowser(browser, exited) {
 }
 
 export async function launch(options = {}) {
+ const fontSet=options.fontSet||process.env.OBERTH_UI_FONT_SET;
  const artifacts = options.artifacts || process.env.OBERTH_UI_ARTIFACTS;
  await mkdir(artifacts, {recursive:true});
  const token = options.token || 'ui-example-credential';
@@ -92,6 +94,7 @@ export async function launch(options = {}) {
    try { await deadline('load '+path,async()=>{
     const ready=nextEvent('Page.loadEventFired');await cdp('Page.navigate',{url:origin+path});await ready;
     await evaluate(`new Promise(resolve=>{const test=()=>{if(!document.querySelector(${JSON.stringify(selector)}))return;observer.disconnect();resolve();};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`);
+    if(fontSet)await applyFontSet({cdp,evaluate},fontSet);
    }); } catch(error) {
     const page=await evaluate(`({notice:document.querySelector('#notice')?.textContent,main:document.querySelector('main')?.textContent,signin:document.querySelector('#signin')?.checkVisibility()})`);
     throw new Error(error.message+' '+JSON.stringify(page));

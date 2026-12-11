@@ -16,9 +16,9 @@ export async function statusSettings(client) {
     const homes=await client.evaluate(`({facts:[...document.querySelectorAll('.server-facts .page-fact')].map(row=>({name:row.firstElementChild.textContent,links:[...row.querySelectorAll('a')].map(a=>a.pathname+a.search)})),summary:document.querySelector('.stats-details summary').textContent,server:document.querySelector('#server a.server-home')?.pathname,reloads:[...document.querySelectorAll('#server .reload,#upgrade a')].map(a=>a.pathname+a.search)})`);
     check(homes.facts.length===4&&!homes.facts.some(f=>['Health','Fix-resume, last 24h'].includes(f.name)),'duplicate Status facts remain '+JSON.stringify(homes));
     const home=name=>homes.facts.find(f=>f.name===name)?.links||[];
-    check(home('Repositories').some(h=>h.startsWith('/repos?'))&&home('Runs today').length===1&&home('Runs today').some(h=>h.includes('view=failed'))&&home('Agents online').length===1,'Status facts lack home links '+JSON.stringify(homes));
+    check(home('Repositories').some(h=>h.startsWith('/repos?'))&&home('Runs today').length===1&&home('Runs today').some(h=>h.includes('view=failed'))&&home('Agents').length===1,'Status facts lack home links '+JSON.stringify(homes));
     const agents=await client.evaluate(`(()=>{const url=new URL(milestoneAgents(workspaceAgents({count:1,by_vendor:{}})).href,location.href);url.searchParams.set('upstreams','*');return url.pathname+url.search;})()`);
-    check(home('Agents online')[0]===agents,'Status agents home differs from Issues');
+    check(home('Agents')[0]===agents,'Status agents home differs from Issues');
     const currentPage=await client.evaluate('location.pathname+location.search');
     check(homes.server==='/status'&&homes.reloads.every(h=>h===currentPage),'header server/reload links have wrong targets '+JSON.stringify(homes));
     check(homes.summary.includes('last 24h')&&homes.summary.includes('resumes'),'fix-resume summary missing statistics');
@@ -66,6 +66,7 @@ export async function statusSettings(client) {
    await client.evaluate('screen.reading');
    check(await client.evaluate(`location.pathname==='/status'&&!!document.querySelector('.server-facts')`),'server pill click must open Status at '+width);
   }
+  results.push({neighbours:await serverNeighbours(client)});
   results.push({factHomes:await statusFactHomes(client)});
   return results;
  } finally {
@@ -91,7 +92,7 @@ async function statusFactHomes(client) {
   })()`);
   const total=facts.find(f=>f.name==='Runs today');
   check(total.links.length===1&&total.links[0].text.endsWith(' failed'),'today total must stay plain text '+JSON.stringify(total));
-  const agents=facts.find(f=>f.name==='Agents online');
+  const agents=facts.find(f=>f.name==='Agents');
   check(agents.text===agents.shared,'Status must keep shared agent count and wording '+JSON.stringify(agents));
   for(const fact of facts)for(const link of fact.links) {
    const url=new URL(link.href,'http://test');
@@ -101,8 +102,35 @@ async function statusFactHomes(client) {
    await client.evaluate('screen.reading');
    const target=await client.evaluate(`({upstreams:new URLSearchParams(location.search).get('upstreams'),count:Number(document.querySelector('.ltab[aria-current="page"] b')?.textContent),rows:document.querySelectorAll(${JSON.stringify(selector+' a.row')}).length})`);
    check(target.upstreams==='*','Status link restored a hidden upstream selection');
-   if(fact.name!=='Agents online')check(target.count===Number.parseInt(link.text,10)&&target.rows===target.count,'Status count does not equal its target '+JSON.stringify({fact,link,target}));
+   if(fact.name!=='Agents')check(target.count===Number.parseInt(link.text,10)&&target.rows===target.count,'Status count does not equal its target '+JSON.stringify({fact,link,target}));
    results.push({source,name:fact.name,link,target});
+  }
+ }
+ return results;
+}
+
+// The server link and reload target must leave adjacent controls clickable.
+export async function serverNeighbours(client) {
+ const results=[];
+ for(const width of [320,360,375,600,700,759,760,999,1000])for(const path of ['/status','/repos?view=all','/runs?view=all']) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  await client.loaded(path,'header:not([hidden])');await client.evaluate('screen.reading');
+  for(const palette of ['auto','light','dark','mono','color']) {
+   const hits=await client.evaluate(`(()=>{
+    theme(${JSON.stringify(palette)});const saved=server.dataset.state,checks=[];
+    try {for(const state of ['ready','unreachable']) {
+     server.dataset.state=state;paintServer();
+     const home=server.querySelector(state==='ready'?'.server-home':'.reload').getBoundingClientRect(),center=home.y+home.height/2;
+     for(const selector of ['#header-jump input','#upstream-toggle']) {
+      const node=document.querySelector(selector);if(!node.checkVisibility())continue;
+      const box=node.getBoundingClientRect(),x=selector.includes('jump')?box.right-1:box.left+1,y=Math.max(box.top+1,Math.min(center,box.bottom-1)),top=document.elementFromPoint(x,y);
+      checks.push({selector,state,x,y,owns:node.contains(top),top:top?.className||top?.id||top?.tagName});
+     }
+    }}finally{server.dataset.state=saved;paintServer();}
+    return checks;
+   })()`);
+   check(hits.length>=2&&hits.every(hit=>hit.owns),'server target steals neighbour clicks '+JSON.stringify({width,path,palette,hits}));
+   results.push({width,path,palette,hits});
   }
  }
  return results;
