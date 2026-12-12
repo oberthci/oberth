@@ -46,7 +46,7 @@ test('matrix enforces its floors before evaluating rules; removing the hook admi
  const sample=facts();sample.words=sample.words.filter(word=>!word.step);
  const run=async text=>{
   const client={artifacts:'/fixture',cdp:async()=>({identifier:'fixture'}),loaded:async()=>{},evaluate:async expression=>expression.includes('const closed=')?[{
-   palette:'auto',themeControl:'Theme: auto',gutter:15,actualGutter:15,menu:true,noticeMeasured:true,closed:sample,open:sample
+   palette:'auto',themeControl:'Theme: auto',release:'v0.30.100-rc.12',gutter:15,actualGutter:15,menu:true,noticeMeasured:true,closed:sample,open:sample
   }]:undefined};
   const context={ruleViews:[['/runs/22222222','.run-head']],ruleWidths:[1440],ruleFonts:[],ruleThemes:[],ruleGutters:[],
    ruleFixtures:async()=>true,destinationCount:async()=>undefined,ruleCoverage:rules.ruleCoverage,ruleFailures:()=>[],

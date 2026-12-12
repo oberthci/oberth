@@ -20,7 +20,7 @@ export const ruleViews=[
 ];
 
 export async function ruleChecks(client) {
- const started=performance.now(),results=[];
+ const started=performance.now(),results=[],releaseLabel='v0.30.100-rc.12';
  const fixtures=await ruleFixtures(client);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const ruleFetch=fetch;
@@ -38,7 +38,6 @@ export async function ruleChecks(client) {
    await client.loaded(path,selector);await client.evaluate('screen.reading');
    const totalRows=await destinationCount(client,path,selector);
    await client.evaluate(`(async()=>{
-    document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
     window.ruleSheet=new CSSStyleSheet();document.adoptedStyleSheets=[ruleSheet];
     // Missing font installations must fail rather than silently using host fallbacks.
     for(const family of ${JSON.stringify(ruleFonts.flat())}){
@@ -60,6 +59,9 @@ export async function ruleChecks(client) {
       theme(palette);
       ruleSheet.replaceSync(':root{--rule-sans:"'+sans+'";--rule-mono:"'+mono+'";--mono:"'+mono+'" !important;overflow-y:scroll !important;scrollbar-gutter:stable !important}html::-webkit-scrollbar{width:'+gutter+'px;height:'+gutter+'px}');
       await document.fonts.ready;
+      // Status polls may have repainted the short example version since the
+      // previous width. Reinstall the fixture after every asynchronous yield.
+      document.querySelector('#server .ver').textContent=${JSON.stringify(releaseLabel)};
       // Let the production resize handler fit labels and tabs to the actual font and gutter.
       dispatchEvent(new Event('resize'));
       document.querySelector('#notice').replaceChildren();
@@ -69,12 +71,13 @@ export async function ruleChecks(client) {
       if(input){input.value='42';input.dispatchEvent(new Event('input',{bubbles:true}));}
       const open=(${ruleGeometry.toString()})(${JSON.stringify(totalRows)??'undefined'},${headerLabel.toString()});
       const menu=document.querySelector('.jump-list');
-      results.push({palette,themeControl:document.querySelector("#theme").textContent,font:sans,gutter,closed,open,noticeMeasured:open.messages.some(message=>message.selector==='notice'),menu:!!menu&&menu.checkVisibility(),actualGutter:innerWidth-document.documentElement.clientWidth});
+      results.push({palette,themeControl:document.querySelector("#theme").textContent,font:sans,gutter,release:document.querySelector('#server .ver').textContent,closed,open,noticeMeasured:open.messages.some(message=>message.selector==='notice'),menu:!!menu&&menu.checkVisibility(),actualGutter:innerWidth-document.documentElement.clientWidth});
       if(input){input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));input.value='';}
      }
      return results;
     })()`);
     for(const item of cases){
+     check(item.release===releaseLabel,'rule matrix did not measure the release label '+JSON.stringify({path,width,release:item.release}));
      check(item.themeControl==='Theme: '+item.palette,'theme control differs from measured palette');
      check(item.noticeMeasured,'G4 refused request was not measured');
      check(item.actualGutter===item.gutter,'rule matrix did not install its scrollbar '+JSON.stringify({path,width,...item}));
