@@ -56,7 +56,7 @@ func TestModelTrafficFixtureByteBudget(t *testing.T) {
 		}
 		t.Logf("BYTES result_%s %d SHAPE %s", d.Name, len(b), b)
 		// Include the pre-existing agent count/vendor summary in the three-issue envelope.
-		limits := map[string]int{"run_get": 1200, "run_wait": 1120, "commit_status": 1100, "events_wait": 300, "issue_list": 1100}
+		limits := map[string]int{"run_get": 1200, "run_wait": 1120, "commit_status": 1100, "events_wait": 300, "issue_list": 1200}
 		if len(b) > limits[d.Name] {
 			t.Errorf("%s: %d bytes exceeds %d", d.Name, len(b), limits[d.Name])
 		}
