@@ -17,6 +17,7 @@ import (
 func TestComposedOnePushResumesThroughArgo(t *testing.T) {
 	f := composeFixture(t, composeBinary(t))
 	f.prepareCommit(t)
+	f.prepareAdministrator(t)
 	cancel, done := f.run(t)
 	defer cancel()
 	f.checkStarting(t, done)
@@ -67,6 +68,7 @@ func checkComposedPushSuccessor(t *testing.T, f *composedFixture, old stateport.
 	if !next.Origin.Assisted || next.Admission.CommitSHA != commit || next.Origin.NativeUID() != old.Origin.NativeUID() {
 		t.Fatal("successor lost assisted identity", next.Origin)
 	}
+	checkComposedAlreadyResumedCLI(t, f, old, next)
 	w, err := client.Get(t.Context(), old.Origin.WorkflowName, meta.GetOptions{})
 	if err != nil || w.Labels[nativebinding.RunLabel] != next.ID || string(w.UID) != old.Origin.NativeUID() || w.Status.Phase.Completed() || !w.Status.FinishedAt.IsZero() {
 		t.Fatal("Argo retry did not reuse Workflow", err)

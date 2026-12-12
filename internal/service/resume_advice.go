@@ -30,11 +30,26 @@ func (s *Service) adviceLatestRun(ctx context.Context, repo, ref string) string 
 	if id, ok := frame.latest[key]; ok {
 		return id
 	}
+	latest, _ := s.latestBranchRun(ctx, repo, ref)
+	frame.latest[key] = latest.ID
+	return latest.ID
+}
+
+// latestBranchRun uses the push-resume selection scope, including assisted runs.
+func (s *Service) latestBranchRun(ctx context.Context, repo, ref string) (stateport.Run, error) {
 	rows, err := s.c.Runs.Runs(ctx, stateport.RunFilter{Repositories: []string{repo}, Ref: ref, Limit: 1})
-	id := ""
-	if err == nil && len(rows) == 1 {
-		id = rows[0].ID
+	if err != nil {
+		return stateport.Run{}, err
 	}
-	frame.latest[key] = id
-	return id
+	if len(rows) == 0 {
+		return stateport.Run{}, nil
+	}
+	return rows[0], nil
+}
+
+func newerRun(id, latest string) string {
+	if latest != id {
+		return latest
+	}
+	return ""
 }

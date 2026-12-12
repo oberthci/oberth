@@ -52,6 +52,9 @@ func nextLive(r stateport.Run, live holdSnapshot) string {
 }
 
 func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
+	if p.newer != "" {
+		return "oberth run get " + publicerr.ShellWord(p.newer) + " # newer run"
+	}
 	if r.DisplayReason == "pipeline changed; push for a full run" && p.push {
 		return nextFullRun
 	}

@@ -54,6 +54,13 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 	if r.Status != stepmodel.RunFailed {
 		return s.resumeHeld(ctx, a, r, q)
 	}
+	latest, err := s.latestBranchRun(ctx, r.Repo, r.Ref)
+	if err != nil {
+		return out, err
+	}
+	if newer := newerRun(r.ID, latest.ID); newer != "" {
+		return out, publicerr.New(publicerr.InvalidTransition, "Run was superseded by "+newer+".", "Read the newer run with oberth run get "+publicerr.ShellWord(newer)+".", nil)
+	}
 	if !terminalResumeArgs(q) {
 		return out, refuse(terminalResumeRequired)
 	}

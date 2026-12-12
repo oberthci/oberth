@@ -287,7 +287,11 @@ func TestNextMixedListsSkipDefaultAndPolicyAdvice(t *testing.T) {
 		t.Fatalf("list advice read source: policy=%d default=%d want zero", files, branches)
 	}
 	for _, row := range page.Runs {
-		requireNextAdvice(t, row.RunSummary, "oberth log "+row.ID)
+		want := "oberth log " + row.ID
+		if row.Status == stepmodel.RunFailed {
+			want = "oberth run get 00000000000000000000000000000003 # newer run"
+		}
+		requireNextAdvice(t, row.RunSummary, want)
 	}
 }
 

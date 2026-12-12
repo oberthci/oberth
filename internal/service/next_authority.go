@@ -11,17 +11,28 @@ import (
 
 // Advice consumes permission facts; the action owners still enforce them at
 // execution. Unknown authority yields a scoped read, never an authorization probe.
-type nextPermissions struct{ push, resume, rerun, promote, patch bool }
+type nextPermissions struct {
+	push, resume, rerun, promote, patch bool
+	newer                               string
+}
 
 func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {
 	// Synchronous wait snapshots also compute advice outside authorizedRead.
 	if _, ok := ctx.Value(nextReadKey{}).(*nextRead); !ok {
 		ctx = withNextRead(ctx, "run_wait")
 	}
-	if !ctx.Value(nextReadKey{}).(*nextRead).single {
-		return nextPermissions{}
+	var latest string
+	if r.Status == stepmodel.RunFailed && r.Failure != nil && r.Failure.Class == stepmodel.FailureAuthor && resumableBranch(r) && r.HasAdmission {
+		latest = s.adviceLatestRun(ctx, r.Repo, r.Ref)
 	}
-	return s.actionAdvice(ctx, a, r)
+	p := nextPermissions{newer: newerRun(r.ID, latest)}
+	if !ctx.Value(nextReadKey{}).(*nextRead).single {
+		return p
+	}
+	advice := s.actionAdvice(ctx, a, r)
+	advice.newer = p.newer
+	advice.resume = advice.resume && latest == r.ID
+	return advice
 }
 
 func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {

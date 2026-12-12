@@ -96,6 +96,9 @@ func requireNextBudgetAdvice(t *testing.T, rows []stepmodel.RunSummary, lookup, 
 				expected = "oberth run rerun " + row.ID
 			}
 		}
+		if lookup == "default" && row.ID != "00000000000000000000000000000003" {
+			expected = "oberth run get 00000000000000000000000000000003 # newer run"
+		}
 		requireNextAdvice(t, row, expected)
 	}
 }
