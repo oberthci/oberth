@@ -218,6 +218,18 @@ class BrowserPartition(unittest.TestCase):
                                 self.assertEqual(Counter(row['all']), Counter(row['go'] + row['browser']))
 
 class MeasuredStoreWeights(unittest.TestCase):
+    def test_long_tests_fit_exactly_and_require_room_for_other_work(self):
+        names = ['TestSlow', 'TestSlower']
+        weights = {'TestSlow': 121, 'TestSlower': 240}
+        try:
+            plan = check_go.shard_plan(names, 2, weights)
+        except ValueError as error:
+            self.fail('fully dedicated partition was refused: ' + str(error))
+        self.assertEqual([['TestSlower'], ['TestSlow']], plan)
+        for count in (1, 2):
+            with self.assertRaisesRegex(ValueError, 'dedicated leaves'):
+                check_go.shard_plan([*names, 'TestOther'], count, weights)
+
     def test_measured_heavy_store_tests_are_balanced_without_coverage_loss(self):
         prefix = check_go.CLI.removesuffix('cmd/oberth') + 'internal/store '
         measured = json.loads((check_go.ROOT / 'hack/ci-test-weights.json').read_text())['internal/store']
