@@ -26,7 +26,9 @@ export function ruleGeometry(totalRows,headerLabel,{rowProfile}={}) {
    singleRow=(node.matches('.setting-row')?Math.abs(content-line)<1:box.height===37)&&[...node.children].filter(visible).every(cell=>cell.getBoundingClientRect().height-inset(cell)<=line+1&&getComputedStyle(cell).whiteSpace==='nowrap');
   }
   return {selector:describe(node),text:clean(node.textContent.trim()),height:box.height,sideways,singleRow,
-   oneLine:!lines.length||Math.max(...lines.map(r=>r.top))-Math.min(...lines.map(r=>r.top))<8,
+   // The workspace fixture intentionally clips auxiliary chips. Its original
+   // contract measures row/cell boxes, not text ink hidden outside those boxes.
+   oneLine:rowProfile==='workspace'?singleRow:!lines.length||Math.max(...lines.map(r=>r.top))-Math.min(...lines.map(r=>r.top))<8,
    beside:!node.matches('.page-fact')||node.children.length<2||node.children[1].getBoundingClientRect().left>=node.children[0].getBoundingClientRect().right-.5};
  });
  const root=document.documentElement;

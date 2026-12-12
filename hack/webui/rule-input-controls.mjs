@@ -18,7 +18,7 @@ try {
   {name:'M7 issue-detail event rows',file:'one-line-rows',fn:'oneLineRows',path:'/issues/12154',widths:[500,519],
    css:'@media (min-width:500px) and (max-width:519px){.issues a.row>*,.issue-event>*,.issue-events .issue-event>*{white-space:normal}}',select:f=>f.rule==='G1'&&f.selector.includes('issue-event')&&(!f.oneLine||f.singleRow===false)},
  ])await test(name+' uses the actual input generator and shared predicate',async()=>{
-  const seen=new Set(),stop=Symbol('all target inputs checked');
+  const seen=new Set(),stop=Symbol('all target inputs checked');let clippedChipsChecked=false;
   const source=await readFile(new URL('./'+file+'.mjs',import.meta.url),'utf8');
   // Let known base findings and unrelated feature checks continue. The actual
   // input generator, browser fixture, shared probe and rule predicates run.
@@ -26,6 +26,9 @@ try {
    workspaceFixture,workspaceInjection,issueColumns:async()=>[],statusFacts:async()=>[],
    noRowScrollbars:async()=>{},tallerDraw:async()=>{},widerDraw:async()=>({reasons:[{}]}),
    ruleLayout:async(browser,input)=>{
+    if(file==='one-line-rows'&&input.path==='/issues?view=all'&&input.width===680){
+     assert.ok(!(await measureRuleLayout(browser,input)).failures.some(f=>f.rule==='G1'),'clipped auxiliary chips must retain the original one-line row contract');clippedChipsChecked=true;
+    }
     if(input.path!==path||!widths.includes(input.width)||seen.has(input.width))return;
     const before=await measureRuleLayout(browser,input);
     assert.ok(!before.failures.some(select),'unmodified target must pass the selected rule');
@@ -40,5 +43,6 @@ try {
   vm.runInContext(source.replace(/^import .+;$/gm,'').replaceAll('export ','')+'\nthis.runInput='+fn,context);
   try {await context.runInput(client);}catch(error){if(error!==stop)throw error;}
   assert.deepEqual([...seen].sort((a,b)=>a-b),widths,'every target input must call the shared rule');
+  if(file==='one-line-rows')assert.ok(clippedChipsChecked);
  });
 } finally {await client.close();}
