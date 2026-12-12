@@ -155,7 +155,9 @@ test('one selected repository owns its current attention reason and remedy in th
   if(remedy)assert.ok(box.notice.textContent.includes(remedy));
   assert.equal(await box.refresh(v),true);assert.equal(box.notice.children.length,1,'refresh must keep one home');
   const prior=box.main.textContent;refuse=true;assert.equal(await box.refresh(v),true);assert.equal(box.main.textContent,prior,'a refused optional reason read retains the list');
-  assert.equal(box.notice.children.length,0,'unavailable optional facts clear the stale reason');
+  assert.equal(box.notice.children.length,1,'unavailable optional facts explain the missing attention reason');
+  assert.match(box.notice.textContent,/Read refused/);
+  assert.ok(!box.notice.textContent.includes(reason),'unavailable optional facts clear the stale reason');
   refuse=false;assert.equal(await box.refresh(v),true);assert.equal(box.notice.children.length,1);assert.ok(box.notice.textContent.includes(reason),'recovery restores the reason home');
   repository=healthy;assert.equal(await box.refresh(v),true);assert.equal(box.notice.children.length,0,'a healthy refresh clears the stale attention reason');
   assert.equal(reads.filter(url=>url.pathname==='/api/repos'&&url.searchParams.has('repo')).length,5,'read current facts on each refresh');

@@ -56,12 +56,12 @@ async function runsScreen(view) {
   const current = runViews.some(([name]) => name === key) ? key : "all";
   if (!query.has("view")) { query.set("view", current); history.replaceState(null, "", "/runs?" + query); }
   const counts = {...scopedAll, queued: 0, running: executing, failed: scopedFailures.failed, passed: scopedToday.passed, held: scopedHeld.held};
-  let listError;
+  let listError, repositoryError;
   const [page, repository] = await Promise.all([upstreamRuns({limit: 50, repos: selected, ref: base.ref, before: query.get("before"), after: query.get("after"),
    view: ["running", "held"].includes(current) ? current : null,
    status: ["failed", "passed"].includes(current) ? current : null, latest: current === "failed" ? true : null,
    since: ["failed", "passed"].includes(current) ? since : null}, signal).catch(error => { if (painted) throw error; listError = error; return null; }),
-   selected.length === 1 ? get("/api/repos?" + params({repo: selected[0], archived: "include"}), signal).then(page => page.repositories[0]).catch(() => null) : null]);
+   selected.length === 1 ? get("/api/repos?" + params({repo: selected[0], archived: "include"}), signal).then(page => page.repositories[0]).catch(error => { repositoryError = error; return null; }) : null]);
   if (signal.aborted) return;
   // After the first paint, a failed read keeps tabs, rows and side together.
   replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? scopedAll : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);
@@ -85,9 +85,9 @@ async function runsScreen(view) {
   replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(runViewURL(query, {repos: null}))}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
   const reason = repository && repoAttention(repository, Date.now());
   view.repoNotice?.remove();
-  if (reason) {
+  if (reason || repositoryError) {
    view.repoNotice ||= h("div", {"data-key": "repository-attention"});
-   showError({reason, remedy: reason === repository.ssh_identity?.display_reason ? repository.ssh_identity.remedy : ""}, view.repoNotice);
+   showError(repositoryError || {reason, remedy: reason === repository.ssh_identity?.display_reason ? repository.ssh_identity.remedy : ""}, view.repoNotice);
    notice.append(view.repoNotice);
   }
   painted = true;

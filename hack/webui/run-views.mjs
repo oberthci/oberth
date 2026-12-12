@@ -144,10 +144,12 @@ async function optionalRepositoryFacts(client) {
    await client.loaded('/runs?view=all&repos=origin/team/api','.runs');await client.evaluate('screen.reading');
    for(const refresh of [false,true]) {
     if(refresh)await client.evaluate('refresh(screen)');
-    const state=await client.evaluate(`({tabs:document.querySelectorAll('[aria-label="Run views"] .ltab').length,rows:document.querySelectorAll('.runs a.row').length,side:document.querySelectorAll('.run-side .ms-row').length})`);
+    const state=await client.evaluate(`({tabs:document.querySelectorAll('[aria-label="Run views"] .ltab').length,rows:document.querySelectorAll('.runs a.row').length,side:document.querySelectorAll('.run-side .ms-row').length,notice:document.querySelector('#notice').textContent})`);
     check(state.tabs===5&&state.rows>0&&state.side>0,'optional repository facts failure must retain the runs list '+JSON.stringify({status,refresh,state}));
    }
+   check(await client.evaluate(`document.querySelectorAll('[data-key=repository-attention]').length===1&&document.querySelector('#notice').textContent.includes('Repository facts are temporarily unavailable.')`),'optional repository facts failure must explain the missing attention facts once');
    await client.evaluate('failOptionalFacts=false;refresh(screen)');
+   check(await client.evaluate(`!document.querySelector('#notice').textContent.includes('Repository facts are temporarily unavailable.')`),'repository facts recovery must clear its failure message');
    check(await client.evaluate('document.querySelectorAll(".runs a.row").length>0'),'repository facts recovery must retain the runs list');
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  }
