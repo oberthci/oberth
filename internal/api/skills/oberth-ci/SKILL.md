@@ -1,6 +1,6 @@
 ---
 name: oberth-ci
-description: Follow CI, repair held steps and promote exact unassisted evidence.
+description: Follow CI and repair holds; promote exact unassisted evidence.
 metadata:
   version: {{server-version}}
 ---
@@ -8,17 +8,17 @@ An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; release needs exact consent.
 Reuse that action's consent.
 Repeated not ready results never authorize an upgrade, rollback or restart.
-Inspect its component/remedy; observe active runs.
-Maintenance needs explicit target/change consent after reviewing active runs.
+Inspect the reported component and remedy; keep observing runs in flight.
+Maintenance needs explicit authorization for its target and changes after reviewing active runs.
 Argo runs CI; Tasks only observe.
 
 Open [display](references/display.md) once before reporting the first run fact.
-Open [fix/resume](references/fix-resume.md) only before handling a held notice.
+Open [fix](references/fix-resume.md) only before handling a held notice.
 Open [patch](references/patch.md) before the last hold's final resume and commit.
 Open [retry](references/retry.md) only when the next line names run_resume.
 Open [hold details](references/hold-details.md) for stale passes, counts, deadlines,
 arming/input refusals or missing receipts.
-Open [observation recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
+Open [recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
 replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads.
 Reuse evidence; no reference needs rereading.
 
@@ -28,27 +28,27 @@ Without oberth.run or oberth.resume the push is parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
 Fix/commit; follow the server's resume advice for `-o oberth.resume=1`;
 otherwise use `-o oberth.run=1`.
-Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
-Use -o oberth.agent=lane or OBERTH_AGENT; labels grant nothing.
-Review/waiting/close/release/delete/merge ends claims; reads never renew.
-Resolve the push receipt to its exact run ID. Before notices attach one run_wait
+Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep it.
+-o oberth.agent=lane or OBERTH_AGENT
+Review/waiting/close/release/delete/merge ends it; reads never renew.
+After pushing, resolve the receipt to its exact run ID. Before notices attach one run_wait
 with until finished: `run_wait {"id":"11111111","until":"finished"}`.
 For assisted runs attach holds with after_task naming the finished observer:
 `run_wait {"id":"11111111","until":"held","after_task":"<finished-task-id>"}`.
-Reattach unfinished holds with the previous after_task before notices. Initial coverage includes
-retained released holds; notices grant no inspection access.
+Reattach unfinished holds with the previous after_task. Initial coverage includes
+all retained notices, even released holds; notices grant no inspection access.
 Hosts retain handles, honor bridge pollIntervalMs, stop at terminal state and deliver results once.
 Only the finished observer announces the verdict.
 Decline, no answer, release and TTL never cancel finished observation.
 Never use a global event-ID set or cursor loop for CI.
 
-After finishing, read `run_get {"id":"11111111"}` once; reuse it.
-If cancelled, show who cancelled and stop without fixing code or rerunning.
+After finished observation, read run_get; if cancelled, show who cancelled and stop
+without fixing code or rerunning. Read `run_get {"id":"11111111"}` once and reuse it.
 Do not call commit_status or run_get after each wait or hold notice.
 An assisted run is never promotion evidence.
 Follow the server's next line; advice never starts a retry.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence.
-No next action: read failure.retry_hint.action:
+Otherwise read failure.retry_hint.action:
 rerun: run_rerun once per code change, after consent: `run_rerun {"id":"11111111"}`.
 If it again asks for rerun, show the reason, then stop and tell the person.
 none: read run_logs for failed_step and retry_hint.detail:

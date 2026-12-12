@@ -2,7 +2,7 @@
 
 MCP and CLI disagree? Compare `oberth system status` with the MCP server identity.
 
-Use setup's verified absolute CLI and joined profile.
+Use the verified absolute CLI/profile from setup.
 An assisted push is consent for exec and resume in that run.
 Ask again before commit, push or promote; reuse consent for the same concrete action.
 Keep `oberth run wait <run>` active in a background shell; use `oberth log <run>` for live logs.
@@ -22,7 +22,7 @@ names exactly as listed, never templates.
 Read failure: `oberth log <run> <step> --tail --pattern <pattern>`.
 Default offers: pusher or administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
-Reuse push consent; review step, argv and timeout:
+Reuse assisted push consent; review the current step, argv and timeout:
 `oberth run hold exec --id <run> --step <step> --argv '["pwd"]'`.
 No stdin: redirect with shell argv. Sources are read-only: write a sibling
 temporary file and mv it over the source. Never change mounts or replay uncertain exec. Commands use
@@ -45,7 +45,7 @@ Idle holds occupy their Pod and run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds); default offers use
 assist.default_ttl_seconds (shipped as 1800 seconds). remaining_seconds is remaining time;
 ttl_seconds is configured. Read expiry.
-Pending or running siblings permit live resume; pre-patch checkouts are qualified if they pass.
+Running/pending siblings permit resume; pre-patch checkouts qualify if they pass.
 Both offer types pause idle TTL during sibling activity, capped at four hours from first failure.
 Under 60s left skips the offer. Resume needs command duration plus 1s.
 Lists cap remaining time by the earliest native deadline; short budgets refuse:
