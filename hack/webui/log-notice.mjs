@@ -53,5 +53,36 @@ export async function logNotice(client) {
  })()`);
  check(sources.every(r=>r.whole&&r.text.includes(r.want)),'reason source lost or clipped '+JSON.stringify(sources));
  await writeFile(client.artifacts+'/reason-sources.json',JSON.stringify(sources,null,2)+'\n');
+ await resumeNotice(client);
  return results;
+}
+
+
+async function resumeNotice(client) {
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+  window.noticeReads=0;window.noticeReplies=0;window.noticeWaiting=false;const noticeFetch=fetch;
+  window.fetch=async(path,options)=>{
+   const url=new URL(path,location.href);if(url.pathname==='/api/runs/${id}')noticeReads++;
+   if(url.pathname!=='/api/events/wait')return noticeFetch(path,options);
+   noticeWaiting=true;const response=await noticeFetch(path,options),json=response.json.bind(response);
+   response.json=async()=>{const page=await json();noticeWaiting=false;noticeReplies++;return page;};return response;
+  };`});
+ const until=condition=>deadline('one empty event refresh',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(${condition})resolve();else requestAnimationFrame(test);};test();})`));
+ try {
+  await advanceNotice(client,'notice-held');await client.loaded('/runs/'+id,'.log-line');await noticeReady(client);
+  await until('noticeWaiting&&!screen.reading');
+  const before=await client.evaluate(`({reads:noticeReads,replies:noticeReplies,node:screen.logNode})`),navigations=client.events.filter(e=>e.method==='Page.frameNavigated').length;
+  await advanceNotice(client,'notice-resume');
+  await until(`screen.logRegions.output.textContent.includes('repair output')`);
+  await advanceNotice(client,'refresh');
+  await until(`noticeReplies===${before.replies+1}&&!screen.reading`);
+  const results=[];
+  for(const width of [1440,375])results.push(await noticeShot(client,'resumed-in-place',width));
+  const after=await client.evaluate(`({reads:noticeReads,replies:noticeReplies,node:screen.logNode,status:screen.logStep.status,runHeld:screen.run.held,holds:screen.holds,release:!!document.querySelector('.hold-release'),primary:document.querySelector('.log-tools .primary').textContent,text:screen.logRegions.output.textContent})`);
+  await writeFile(client.artifacts+'/resume-cases.json',JSON.stringify({before,after,results},null,2)+'\n');
+  check(after.reads===before.reads+1&&after.node===before.node&&after.status==='running'&&!after.runHeld&&!after.holds.length&&!after.release&&after.primary==='Rerun from here'&&after.text.includes('repair output')&&client.events.filter(e=>e.method==='Page.frameNavigated').length===navigations,'resumed step stays held after one normal refresh '+JSON.stringify({before,after}));
+  await advanceNotice(client,'finished');await client.loaded('/runs/'+id,'.log-line');await noticeReady(client);await until('noticeWaiting&&!screen.reading');
+  const finished=await client.evaluate('({reads:noticeReads,replies:noticeReplies})');await advanceNotice(client,'refresh');await until(`noticeReplies===${finished.replies+1}&&!screen.reading`);
+  check(await client.evaluate('noticeReads')===finished.reads,'empty event reply reread a finished run');
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

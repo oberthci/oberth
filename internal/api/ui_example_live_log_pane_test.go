@@ -27,6 +27,7 @@ type livePaneState struct {
 	mu      sync.Mutex
 	kind    string
 	sources []*heldLogState
+	refresh chan struct{}
 }
 
 func (s *livePaneState) snapshot() (string, []*heldLogState) {
@@ -38,8 +39,18 @@ func (s *livePaneState) snapshot() (string, []*heldLogState) {
 func (s *livePaneState) advance(kind string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if kind == "refresh" {
+		close(s.refresh)
+		s.refresh = make(chan struct{})
+		return
+	}
 	if len(s.sources) > 0 {
 		current := s.sources[len(s.sources)-1]
+		if kind == "notice-resume" {
+			s.kind = "notice-resumed"
+			current.advance("/example/held-log/append")
+			return
+		}
 		if kind == "append" {
 			current.advance("/example/held-log/append")
 			return
@@ -197,7 +208,7 @@ func livePaneResult(source *heldLogState, node string, follow bool) apicontract.
 }
 
 func liveLogPaneExample(t *testing.T) http.Handler {
-	s := &livePaneState{}
+	s := &livePaneState{refresh: make(chan struct{})}
 	s.advance("running")
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		c.Runtime.Now = testNow
@@ -238,8 +249,15 @@ func liveLogPaneExample(t *testing.T) http.Handler {
 		}}
 		b.EventsWait.Handler = apicontract.HandlerFunc[apicontract.EventsWaitArgs, apicontract.EventResult](func(context.Context, apicontract.Caller, apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {
 			return func(ctx context.Context) (apicontract.EventResult, error) {
-				<-ctx.Done()
-				return apicontract.EventResult{}, ctx.Err()
+				s.mu.Lock()
+				refresh := s.refresh
+				s.mu.Unlock()
+				select {
+				case <-refresh:
+					return apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{}}, TimedOut: true}, nil
+				case <-ctx.Done():
+					return apicontract.EventResult{}, ctx.Err()
+				}
 			}, nil
 		})
 	})

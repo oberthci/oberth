@@ -105,3 +105,16 @@ test('held follow notice yields to the hold while failure and empty running noti
   assert.equal(vm.runInContext('logMessage(view,result)',box),want,status+' '+JSON.stringify(result));
  }
 });
+
+
+test('empty event replies refresh active run detail only without a second timer',async()=>{
+ for(const runStatus of [undefined,'queued','running','passed','failed','cancelled']) {
+  const box=context(),reads=[],waits=[],controller=new AbortController();
+  box.view={controller,filter:{},runStatus};
+  Object.assign(box,{AbortController,document:{hidden:false},readSpacing:1000,call:async()=>({events:[],next_after_id:7}),refresh:(view,spaced)=>reads.push({view,spaced}),waitRetry:async ms=>{waits.push(ms);controller.abort();}});
+  vm.runInContext(app.slice(app.indexOf('async function live(view)'),app.indexOf('document.addEventListener("visibilitychange", async')),box);
+  await vm.runInContext('live(view)',box);
+  assert.equal(reads.length,runStatus==='running'?1:0,String(runStatus));
+  assert.equal(box.view.cursor,7);assert.equal(box.view.waiting,null);assert.deepEqual(waits,[1000]);
+ }
+});

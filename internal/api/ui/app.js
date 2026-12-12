@@ -231,7 +231,7 @@ async function live(view) {
    try {
     const page = await call("events_wait", {...view.filter, after_id: view.cursor, timeout_s: 25, limit: 200}, signal);
     view.cursor = page.next_after_id; view.liveError?.remove();
-    if (page.events.length || page.gap) {
+    if (page.events.length || page.gap || view.runStatus === "running") {
      if (!signal.aborted) refresh(view, !page.gap && !page.events.some(event => event.kind === "run.finished"));
     }
     if (!page.events.length) await waitRetry(readSpacing, signal);
