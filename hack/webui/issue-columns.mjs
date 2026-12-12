@@ -3,6 +3,7 @@ import {check, step} from './cdp.mjs';
 import {workspaceFixture, workspaceInjection} from './workspace-fixture.mjs';
 
 export async function issueColumns(client) {
+ await issueTitleRoom(client);
  await issueRepositoryRoom(client);
  await widerIssueColumns(client);
  step('issue column alignment and empty cells');
@@ -86,4 +87,22 @@ async function issueRepositoryRoom(client) {
    check(names.length===3&&names.every(n=>n.visible&&n.scroll<=n.width),'repository names must stay whole when the list fits '+JSON.stringify({width,palette,names}));
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+}
+
+export async function issueTitleRoom(client) {
+ const fixture=workspaceFixture();
+ fixture.issues=fixture.issues.slice(0,4).map(issue=>({...issue,title:'An issue title that uses the available space beside it '.repeat(4),labels:[],work_status:'active',waiting_reason:'',delivery:'',released_in:''}));
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
+ try {
+  await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
+  for(const width of [1920,1440,1100,375,320])for(const palette of ['auto','dark','light','mono','color']){
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   const rows=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelectorAll('.issues a.row')].map(row=>{const cell=row.querySelector('.issue-title'),title=cell.querySelector('.title');return {available:cell.clientWidth,title:title.getBoundingClientRect().width,height:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};});})()`);
+   check(rows.every(row=>!row.overflow&&row.height===37&&row.title>=row.available-1),'issue title must use its available column '+JSON.stringify({width,palette,rows}));
+   results.push({width,palette,rows});
+   if(palette==='auto'&&[1440,320].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/issue-title-'+width+'.png',Buffer.from(shot.data,'base64'));}
+  }
+  await writeFile(client.artifacts+'/issue-title-room.json',JSON.stringify(results,null,2)+'\n');
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ return results;
 }

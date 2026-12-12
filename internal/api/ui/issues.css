@@ -19,7 +19,7 @@
 .issue-id, .issues .place, .touched { color: var(--muted); }
 .issue-id { font-weight: 700; }
 .issue-title { display: flex; align-items: center; min-width: 0; }
-.issues .title { max-width: 40ch; flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.issues .title { flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .issues .place { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .issues .touched { text-align: right; }
 .issues > .empty { grid-column: 1 / -1; }
