@@ -228,6 +228,7 @@ func leaseRunRepositories(members []model.Issue) []string {
 
 // Lease reads need only linked branch keys and the delivery floor, never bodies
 // or a refresh of the authored-facts cache while holding the writer.
+// Merge derivation applies only to fix branches naming this issue.
 func leaseBranchFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id,repo,upstream,json_extract(value,'$.branch'),max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) FROM issues WHERE id IN (SELECT value FROM json_each(?)) AND json_extract(value,'$.kind')='manual' AND json_extract(value,'$.branch')!=''`, encode(ids))
 	if err != nil {
@@ -239,7 +240,10 @@ func leaseBranchFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact
 		if err := rows.Scan(&f.id, &f.repo, &f.upstream, &f.branch, &f.floor); err != nil {
 			return err
 		}
-		facts = append(facts, f)
+		ids, claimable := model.FixBranchIssues(f.branch)
+		if claimable && slices.Contains(ids, f.id) {
+			facts = append(facts, f)
+		}
 		return nil
 	})
 	return facts, err
