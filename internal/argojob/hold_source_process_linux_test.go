@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -230,7 +231,7 @@ func TestHoldRefusesUnkillableOrHiddenProcesses(t *testing.T) {
 			if output, err := cmd.CombinedOutput(); err != nil {
 				var exit *exec.ExitError
 				if !errors.As(err, &exit) {
-					namespaceUnavailable(t, err)
+					testwait.NamespaceUnavailable(t, err)
 				}
 				t.Fatal(string(output), err)
 			}
@@ -244,7 +245,7 @@ func TestHoldKillsDetachedSourceWriters(t *testing.T) {
 	if output, err := cmd.CombinedOutput(); err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
-			namespaceUnavailable(t, err)
+			testwait.NamespaceUnavailable(t, err)
 		}
 		t.Fatal(string(output), err)
 	}

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"golang.org/x/sys/unix"
 	"io"
 	"os"
@@ -140,7 +141,7 @@ func startNamespaceOwner(t *testing.T) (*exec.Cmd, string) {
 		t.Fatal(err)
 	}
 	if err = cmd.Start(); err != nil {
-		namespaceUnavailable(t, err)
+		testwait.NamespaceUnavailable(t, err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	reader := bufio.NewReader(out)

@@ -3,6 +3,7 @@ package argojob
 import (
 	"bufio"
 	"errors"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,7 +34,7 @@ func TestHoldKillsLeaderExitSourceWriters(t *testing.T) {
 	if output, err := cmd.CombinedOutput(); err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
-			namespaceUnavailable(t, err)
+			testwait.NamespaceUnavailable(t, err)
 		}
 		t.Fatal(string(output), err)
 	}

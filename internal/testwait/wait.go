@@ -1,4 +1,4 @@
-// Package testwait supplies bounded waits for test fixtures, not product work.
+// Package testwait supplies bounded waits and namespace prerequisites for test fixtures.
 // Spec: docs/plans/c13-own-pipelines.md#check-tooling
 package testwait
 

@@ -1,7 +1,8 @@
 package service_test
 
 import (
-	"errors"
+	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"strings"
@@ -12,7 +13,7 @@ import (
 func TestCLIAndMCPLeasesWithPodHostname(t *testing.T) {
 	hostname, err := exec.LookPath("hostname")
 	if err != nil {
-		t.Skip("hostname tool unavailable")
+		t.Fatal("hostname tool unavailable", err)
 	}
 	binary, err := os.Executable()
 	if err != nil {
@@ -29,10 +30,10 @@ func TestCLIAndMCPLeasesWithPodHostname(t *testing.T) {
 		GidMappingsEnableSetgroups: false,
 	}
 	output, err := command.CombinedOutput()
-	if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.ENOSYS) {
-		t.Skipf("user/UTS namespaces unavailable: %v", err)
+	if err != nil {
+		testwait.NamespaceUnavailable(t, fmt.Errorf("Pod hostname fixture: %w: %s", err, output))
 	}
-	if err != nil || !strings.Contains(string(output), "--- PASS: TestCLIAndMCPLeasesOutliveRecentTraffic") {
+	if !strings.Contains(string(output), "--- PASS: TestCLIAndMCPLeasesOutliveRecentTraffic") {
 		t.Fatalf("presence with Pod hostname: %v\n%s", err, output)
 	}
 }

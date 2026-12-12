@@ -65,7 +65,15 @@ command shard times are separate entries for the same package and must not be
 added to estimate elapsed wall time. Logs, shard assignments and before/after
 command test names remain under `.cache/check/run.*` (`CHECK_ARTIFACTS` changes
 the parent directory); scratch is deleted after all lanes finish.
-`make test` and `make check` require the hold namespace controls with `OBERTH_REQUIRE_HOLD_NAMESPACES=1`; unavailable user, mount or PID namespaces fail this gate. CI runs this in its separate test step, outside the private policy delivery. Direct tests may skip with the prerequisite reason, visible with `go test -v` or `-json`.
+The own-CI container's RuntimeDefault seccomp may refuse private namespaces.
+Private user/mount/PID hold tests and `TestCLIAndMCPLeasesWithPodHostname`
+(user/UTS) report only EPERM/ENOSYS namespace skips through the shared
+`testwait.NamespaceUnavailable` rule. Other launch errors fail. `make check`
+and the Linux landing gate require these tests with
+`OBERTH_REQUIRE_HOLD_NAMESPACES=1`; namespace refusal then fails instead of skipping.
+Composed secret delivery runs without namespace privileges and still asserts the
+real store outage, source reads, cleanup and command outcome.
+
 Lint defaults to the pinned `hack/lint-tool.sh`; `GOLANGCI_LINT` overrides it with an executable matching the pin. `make lint-selftest`
 checks budget boundaries and refusals in disposable modules under `GOTMPDIR`.
 Tests are exempt from function length only; standard error handling is allowed.

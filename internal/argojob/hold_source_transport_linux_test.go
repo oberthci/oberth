@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"os"
 	"os/exec"
@@ -131,7 +132,7 @@ func sourceTransportPods(t *testing.T) *sourceNamespacePods {
 	diagnostic := &holdReadyWriter{ready: make(chan struct{})}
 	owner.Stderr = diagnostic
 	if err = owner.Start(); err != nil {
-		namespaceUnavailable(t, err)
+		testwait.NamespaceUnavailable(t, err)
 	}
 	t.Cleanup(func() { _ = owner.Process.Kill(); _ = owner.Wait() })
 	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "READY\n" {

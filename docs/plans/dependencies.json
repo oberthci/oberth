@@ -1020,7 +1020,7 @@
     "internal/testwait": {
       "owner": "C13",
       "kind": "test_only",
-      "contents": "Bounded fixture waits and inherited test-launcher deadlines; exact test_allow grants only",
+      "contents": "Bounded fixture waits, inherited deadlines and shared namespace prerequisites; exact test_allow grants only",
       "consumers": []
     },
     "internal/testdb": {
@@ -1767,7 +1767,8 @@
       "internal/sourcecontract",
       "internal/store",
       "pkg/argoworkflow",
-      "internal/argojob"
+      "internal/argojob",
+      "internal/testwait"
     ],
     "internal/client": [
       "internal/actor",
