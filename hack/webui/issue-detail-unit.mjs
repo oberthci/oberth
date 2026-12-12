@@ -67,3 +67,10 @@ test('Delivery is a separate fact, with release-version only for released',async
   assert.equal(!!fact,delivery!=='unknown');if(fact)assert.equal(fact.children[1].children[0].attrs.class,delivery==='released'?'release-version':'delivery');
  }
 });
+
+test('Activity names the working Agent while leaving authored summaries and actors intact',async()=>{
+ const box=await context();
+ const issue=box.workspaceIssue({id:42,activity:[{kind:'holder',summary:'Holder: worker@build',actor:'editor'},{kind:'holder',summary:'Holder: none'},{kind:'note',summary:'Holder: authored example'}]});
+ assert.deepEqual(Array.from(issue.activityRows,row=>row.what),['Agent: worker@build','Agent: none','Holder: authored example']);
+ assert.equal(issue.activityRows[0].agent.name,'editor');
+});
