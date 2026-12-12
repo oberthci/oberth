@@ -19,7 +19,7 @@ func TestRealCompositionDefaultAssistPassPromotes(t *testing.T) {
 	f := composeFixture(t, composeBinary(t))
 	f.freshDataDirectory(t)
 	f.git.Write(t, ".oberth/promotion.yaml", []byte("uplinks_may_promote: true\n"))
-	f.prepareCommit(t)
+	f.prepareSourceFreeHoldCommit(t)
 	f.git.Write(t, "change.txt", []byte("tested assist offer\n"))
 	f.git.CommitFileAt(t, "branch change", "2000-01-02T00:00:00Z")
 	setHelperImage(t, f, "oberth.ci/oberth@sha256:"+strings.Repeat("b", 64))
@@ -38,7 +38,6 @@ func TestRealCompositionDefaultAssistPassPromotes(t *testing.T) {
 	if err != nil || len(holds) != 0 {
 		t.Fatal("running step lists a live hold", holds, err)
 	}
-	f.deliverSource(t, run)
 	f.finishNative(t, run)
 	final := f.waitRun(t, func(r stateport.Run) bool { return r.Status == stepmodel.RunPassed })
 	if !final.Origin.AssistRequested || final.Origin.HasAssistance() {

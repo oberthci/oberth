@@ -24,6 +24,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/sourceplugin"
+	"github.com/oberthci/oberth/pkg/argoworkflow"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
@@ -104,8 +105,29 @@ func (f *composedFixture) enrollJoined(t *testing.T) {
 
 func (f *composedFixture) prepareCommit(t *testing.T) string {
 	t.Helper()
-	f.git.Write(t, ".oberth/build.yaml", []byte(composedWorkflow))
-	f.git.Write(t, ".oberth/release.yaml", []byte(composedWorkflow))
+	return f.preparePipelineCommit(t, []byte(composedWorkflow))
+}
+
+// Armed native composition uses a source-free literal template. The authored
+// source fixture remains available to the ordinary source-delivery tests.
+func (f *composedFixture) prepareSourceFreeHoldCommit(t *testing.T) string {
+	t.Helper()
+	w, err := argoworkflow.Decode([]byte(composedWorkflow))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.Spec.Templates[0].Inputs.Artifacts = nil
+	document, err := json.Marshal(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f.preparePipelineCommit(t, document)
+}
+
+func (f *composedFixture) preparePipelineCommit(t *testing.T, document []byte) string {
+	t.Helper()
+	f.git.Write(t, ".oberth/build.yaml", document)
+	f.git.Write(t, ".oberth/release.yaml", document)
 	commit := f.git.CommitFile(t, "pipeline")
 	f.git.Git(t, f.git.Work, "push", f.git.Bare, "HEAD:refs/heads/main")
 	return commit
