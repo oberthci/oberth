@@ -69,7 +69,7 @@ func (s *livePaneState) advance(kind string) {
 		return
 	}
 	n := len(s.sources) + 1
-	s.sources = append(s.sources, &heldLogState{content: fmt.Sprintf("live attempt %d\n", n), finished: kind == "finished" || kind == "carried", changed: make(chan struct{})})
+	s.sources = append(s.sources, &heldLogState{content: fmt.Sprintf("live attempt %d\n", n), finished: kind == "finished" || kind == "carried" || kind == "notice-failed", changed: make(chan struct{})})
 }
 
 func (s *livePaneState) record() apicontract.RunRecord {
@@ -80,6 +80,12 @@ func (s *livePaneState) record() apicontract.RunRecord {
 	switch step.Status {
 	case stepmodel.StepHeld:
 		run.Held = true
+	case stepmodel.StepFailed:
+		run.Status = stepmodel.RunFailed
+		run.Running, run.Failed = 0, 1
+		end := step.StartedAt.Add(760 * time.Second)
+		run.Steps[0].FinishedAt, run.FinishedAt = &end, &end
+		run.Failure = &stepmodel.FailureRecord{Step: step.Path, Name: step.Name, NodeID: "live-1"}
 	case stepmodel.StepPassed:
 		run.Status = stepmodel.RunPassed
 		run.Running = 0
@@ -104,6 +110,8 @@ func livePaneStep(kind string, sources []*heldLogState) stepmodel.RunStep {
 	switch {
 	case strings.HasPrefix(kind, "queued"):
 		status = stepmodel.StepQueued
+	case kind == "notice-failed":
+		status = stepmodel.StepFailed
 	case finished:
 		status = stepmodel.StepPassed
 	case kind == "held" || kind == "notice-held":
@@ -112,7 +120,12 @@ func livePaneStep(kind string, sources []*heldLogState) stepmodel.RunStep {
 	step := stepmodel.RunStep{Path: "x-test", Name: "test", Status: status, StartedAt: &at, AttemptCount: len(sources)}
 	if strings.HasPrefix(kind, "notice-") {
 		step.Name = "store-0"
+		started := time.Date(2026, 11, 16, 20, 9, 20, 0, time.UTC)
+		step.StartedAt = &started
 		step.Detail = logNoticeDetail
+		if kind == "notice-held" {
+			step.DisplayReason = stepmodel.ReasonHeld
+		}
 		if kind == "notice-failed" {
 			step.Status, step.DisplayReason = stepmodel.StepFailed, "exited with code 2"
 		}
@@ -166,6 +179,9 @@ func (s *livePaneState) result(q apicontract.RunLogsArgs) (apicontract.LogResult
 		return apicontract.LogResult{}, err
 	}
 	result := livePaneResult(source, node, true)
+	if kind == "notice-failed" {
+		result.Meta.Reason = "exited with code 2"
+	}
 	if q.NodeID == "" && !result.Meta.Follow {
 		result.Content = ""
 		for i, source := range sources {

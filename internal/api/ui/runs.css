@@ -110,6 +110,7 @@
 .raw-log { max-width: min(1000px, calc(100vw - 24px)); max-height: 85vh; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; }
 .raw-log pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1199px) {
+ .log-who { flex: none; max-width: calc(22px + 11ch); }
  .step-pod { display: none; }
  .run-facts .run-progress { display: none; }
  .run-workspace { grid-template-columns: 200px minmax(0, 1fr); }
@@ -123,9 +124,11 @@
 @media (min-width: 700px) and (max-width: 899px) {
  .run-workspace { grid-template-columns: 140px minmax(0, 1fr); }
  .step-start .fact-label, .step-attempt .fact-label { display: none; }
- .log-line { gap: 6px; }
+ .log-line { gap: 4px; }
+ .log-tools { gap: 2px; }
  .log-line .log-tools button { padding-inline: 5px; font-size: 11px; }
- .log-line:has(.log-tools > :nth-child(4)) .step-start { display: none; }
+ .log-line .step-start { display: none; }
+ .log-line > .step-status { font-size: 11px; }
 }
 @media (max-width: 699px) {
  :root main:has(> .run-workspace) { padding: 12px; }
@@ -140,13 +143,13 @@
  .run-actions button { font-size: 11px; padding-inline: 7px; }
  .run-actions button:not(:first-child) { display: none; }
  .step-start, .step-attempt, .step-size, .step-pod { display: none; }
- .loghead { padding-inline: 10px; }
- .log-line { gap: 1px; }
+ .loghead { padding-inline: 6px; }
+ .log-line { gap: 0; }
  .log-line .log-tools { gap: 1px; }
- .log-line .log-tools button { padding-inline: 0; font-size: 11px; }
- .log-who { gap: 5px; flex: 0 1 auto; min-width: calc(19px + 4ch); }
+ .log-line .log-tools button { padding-inline: 0; border-inline: 0; font-size: 10px; }
+ .log-who { gap: 3px; flex: none; min-width: calc(17px + 4ch); max-width: calc(17px + 10ch); }
  .log-line h2 { font-size: 12px; }
- .log-line > .step-status { font-size: 11px; }
+ .log-line > .step-status { font-size: 10px; }
  .run-workspace .terminal { overflow-x: hidden; }
  .run-workspace .terminal > pre { overflow-x: hidden; }
 }
@@ -170,8 +173,8 @@
 .step-reason button { height: auto; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; }
 @media (max-width: 1099px) { .run-workflow { display: none; } }
 
-.log-line:has(.log-tools > :nth-child(4)) { gap: 5px; }
-.log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 3px; font-size: 11px; }
+.log-line:has(.log-tools > :nth-child(4)) { gap: 3px; }
+.log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 2px; font-size: 10px; }
 
 .step-reason p { margin: 0; }
 
@@ -180,7 +183,7 @@
 .step-action-status { margin: 0 0 10px; padding: 7px 10px; overflow-wrap: anywhere; font: 12px/1.65 var(--mono); white-space: normal; }
 
 @media (max-width: 359px) {
- .loghead { padding-inline: 7px; }
+ .loghead { padding-inline: 5px; }
  .log-line .step-status .duration { display: none; }
 }
 .step-actions { display: flex; flex-wrap: wrap; column-gap: 1ch; }

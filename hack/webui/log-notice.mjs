@@ -1,4 +1,5 @@
 import {writeFile} from 'node:fs/promises';
+import {classicScrollbar} from './narrow-viewport.mjs';
 import {check,deadline} from './cdp.mjs';
 
 const id='23420005234200052342000523420005';
@@ -10,7 +11,7 @@ export async function noticeShot(client,state,width) {
   theme('auto');dispatchEvent(new Event('resize'));await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   document.querySelector('.log-line').scrollIntoView({block:'center'});
   const block=document.querySelector('.step-reason'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);
-  return {state:screen.logStep.status,reason:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5),detail:screen.logStep.detail,notice:document.querySelector('.log-status').textContent,output:screen.logRegions.output.textContent,sources:screen.logStep.logs};
+  return {state:screen.logStep.status,blocks:document.querySelectorAll('.step-reason').length,reason:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5),detail:screen.logStep.detail,notice:document.querySelector('.log-status').textContent,output:screen.logRegions.output.textContent,sources:screen.logStep.logs};
  })()`);
  const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
  await writeFile(`${client.artifacts}/notice-${state}-${width}.png`,Buffer.from(shot.data,'base64'));
@@ -25,7 +26,8 @@ export async function logNotice(client) {
  }
  await writeFile(client.artifacts+'/notice-cases.json',JSON.stringify(results,null,2)+'\n');
  check(results.every(r=>r.detail.includes('native detail restricted\nNative timing')&&r.sources.some(s=>s.container==='oberth-hold-install')),'notice fixture lacks production detail or hold container');
- check(results.every(r=>!r.reason.includes('native detail restricted')&&!r.reason.includes('Native timing')&&r.whole&&(r.state==='held'?r.reason.includes('resume from here'):r.state==='failed'?r.reason.includes('exited with code 2'):!r.reason)),'notice block must contain only exit reason and next action '+JSON.stringify(results));
+ check(results.every(r=>!r.reason.includes('native detail restricted')&&!r.reason.includes('Native timing')&&r.whole&&(r.state==='held'?r.reason.includes('resume from here'):r.state==='failed'?r.reason.includes('exited with code 2'):!r.reason&&!r.blocks)),'notice block must contain only exit reason and next action '+JSON.stringify(results));
+ check(results.filter(r=>r.state==='failed').every(r=>r.notice==='exited with code 2'),'failed log metadata reason disappeared '+JSON.stringify(results));
  check(results.filter(r=>r.state==='held').every(r=>!r.notice),'held step repeats the running log notice '+JSON.stringify(results));
  await advanceNotice(client,'notice-empty');await client.loaded('/runs/'+id,'.log-line');
  await deadline('empty running notice',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector('.log-status').textContent)resolve();else requestAnimationFrame(test);};test();})`));
@@ -41,6 +43,8 @@ export async function logNotice(client) {
   for(const [field,value] of [['reason','hold result reporting unavailable'],['detail','The command exited with code 137.'],['clock_reason','hold clock unavailable'],['remedy','Read the current hold, then resume.']]) {
    const step={...original,status:'held',display_reason:''},hold={step:step.plan_path,remaining_seconds:120,actionable:true,[field]:value};results.push({source:'hold.'+field,want:value,...probe(step,[hold])});
   }
+  results.push({source:'held without a current hold',want:'Held for a fix; availability unknown. Read the current hold before resuming.',...probe({...original,status:'held',display_reason:''})});
+  results.push({source:'hold without a live clock',want:'availability unknown.',...probe({...original,status:'held',display_reason:''},[{step:original.plan_path,actionable:true}])});
   for(const [label,extra,hold,want] of [
    ['unknown list',{holdsUnknown:true},{actionable:true},'hold availability unknown. List holds or retry.'],
    ['unknown hold',{}, {availability_unknown:true},'hold availability unknown. List holds or retry.'],
@@ -54,6 +58,7 @@ export async function logNotice(client) {
  check(sources.every(r=>r.whole&&r.text.includes(r.want)),'reason source lost or clipped '+JSON.stringify(sources));
  await writeFile(client.artifacts+'/reason-sources.json',JSON.stringify(sources,null,2)+'\n');
  await resumeNotice(client);
+ await headerNotice(client);
  return results;
 }
 
@@ -85,4 +90,35 @@ async function resumeNotice(client) {
   const finished=await client.evaluate('({reads:noticeReads,replies:noticeReplies})');await advanceNotice(client,'refresh');await until(`noticeReplies===${finished.replies+1}&&!screen.reading`);
   check(await client.evaluate('noticeReads')===finished.reads,'empty event reply reread a finished run');
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+}
+
+
+async function headerNotice(client) {
+ const results=[];
+ for(const state of ['held','running','failed','resumed']) {
+  await advanceNotice(client,'notice-'+state);await client.loaded('/runs/'+id,'.log-line');await noticeReady(client);
+  for(const width of [1440,1100,700,375,320]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   for(const gutter of [15,17]) {
+    await classicScrollbar(client,gutter);
+    for(const font of ['Noto Mono','Liberation Mono'])for(const palette of ['auto','light','dark','mono','color']) {
+     const metrics=await client.evaluate(`(async()=>{
+      theme(${JSON.stringify(palette)});main.style.setProperty('--mono',${JSON.stringify(font)});await document.fonts.ready;dispatchEvent(new Event('resize'));await new Promise(r=>requestAnimationFrame(r));
+      const original=screen.logStep,result=[];
+      for(const name of ['store-0','compile','unit-tests']) {
+       replace(screen.logHeader,stepHeader({...original,name},screen));const line=document.querySelector('.log-line');line.scrollIntoView({block:'center'});
+       const heading=line.querySelector('h2'),range=document.createRange();range.selectNodeContents(heading);const box=line.getBoundingClientRect(),hr=heading.getBoundingClientRect();
+       const facts=['.step-pod','.step-size','.step-start'].map(s=>{const n=line.querySelector(s);return n.checkVisibility()&&n.getBoundingClientRect().width>0;});
+       const actions=[...document.querySelectorAll('.loghead button')].map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
+       result.push({name,shown:hr.width,needs:range.getBoundingClientRect().width,height:box.height,facts,actions:actions.every(Boolean),overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth});
+      }
+      replace(screen.logHeader,stepHeader(original,screen));return result;
+     })()`);
+     results.push({state,width,gutter,font,palette,metrics});
+    }
+   }
+  }
+ }
+ await writeFile(client.artifacts+'/notice-header-cases.json',JSON.stringify(results,null,2)+'\n');
+ check(results.every(r=>r.metrics.every(m=>m.shown>=m.needs-.5&&m.height===42&&m.actions&&!m.overflow)),'long step name is cut before secondary facts '+JSON.stringify(results.filter(r=>r.metrics.some(m=>m.shown<m.needs-.5||!m.actions||m.overflow))));
 }
