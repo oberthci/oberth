@@ -30,7 +30,7 @@ incomplete scan; retry, check procfs if persistent. Consumed outputs.result, unr
 paths and unsupported globals prevent arming; literal outputs.result text does not. Downstream
 secret routes refuse assist. Private input digests reject edited copies.
 Shared writers and secret readers arm patch-only: no exec or filesystem export. For "shared
-storage", mount it read-only (readOnly: true) or use a per-run claim; other guards may permit exec.
+storage", mount it read-only (readOnly: true) or use a per-run claim. Other guards may permit exec.
 Patch-only: diff in patch; omit to rerun. Max 1 MiB JSON-RPC request with
 escaping/metadata. Only submitted edits enter run_patch. Holds use run capacity.
 Pod/sidecars/mounts/run claims stay allocated; CPU/memory/storage charges continue. No extra
