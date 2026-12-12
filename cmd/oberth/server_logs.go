@@ -86,8 +86,11 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 }
 
 func unstartedLogRefusal(notStarted error, meta runlog.Meta, err error) error {
-	if notStarted != nil && err != nil && (meta.Waiting || publicerr.Classify(err).Code() == publicerr.NotFound) {
-		return notStarted
+	if notStarted != nil && err != nil {
+		code := publicerr.Classify(err).Code()
+		if code == publicerr.NotFound || code == publicerr.InvalidTransition && meta.Waiting {
+			return notStarted
+		}
 	}
 	return nil
 }
