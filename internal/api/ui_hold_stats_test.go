@@ -68,7 +68,7 @@ func TestUIHoldStatsSummaryAndCoverage(t *testing.T) {
  stats.totals.top_exec_runs.push({...stats.totals.top_exec_runs[0],id:'exec-two'});
  stats.totals.top_hold_runs.push({...stats.totals.top_hold_runs[0],id:'hold-two'});
  const panel=h('div',{},...holdStatsRows(stats)),rows=nodes(panel).filter(n=>String(n.attrs.class||'').split(' ').includes('setting-row'));
- assert(rows.length>=46&&rows.every(n=>!/[\r\n]/.test(text(n))),'stats rows must remain on one line');
+ assert(rows.length===113&&rows.every(n=>!/[\r\n]/.test(text(n))),'stats rows must remain on one line');
  for(const label of ['Top exec runs (up to 5)','Top hold runs (up to 5)'])assert(rows.filter(n=>text(n.children[0])===label).length===1,'stats heading must appear once: '+label);
  const words=holdStatsRows(stats).map(text).join(' ');
  for(const value of ['Of cancelled: superseded 1','Holds picked up 6','Holds not picked up 4','Expired holds 3','Cancelled while held 2','one run exceeds 25% of activity','Not picked up reasons','expired 2','run cancelled 2','Exec sessions 12','Median execs/run 1','Holds offered 10','Median holds/run 0.5','Resumes 4','Median resumes/run 0.5','origin/team/a','origin/team/b','exec-run','hold-run','83.3%','90.0%','Median unassisted run unknown min'])assert(words.includes(value),'missing stats row: '+value+' '+words);
