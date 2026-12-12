@@ -139,7 +139,8 @@
  .run-actions button:not(:first-child) { display: none; }
  .step-start, .step-attempt, .step-size, .step-pod { display: none; }
  .loghead { padding-inline: 10px; }
- .log-line { gap: 4px; }
+ .log-line { gap: 1px; }
+ .log-line .log-tools { gap: 1px; }
  .log-line .log-tools button { padding-inline: 0; font-size: 11px; }
  .log-who { gap: 5px; flex: 0 1 auto; min-width: calc(19px + 4ch); }
  .log-line h2 { font-size: 12px; }

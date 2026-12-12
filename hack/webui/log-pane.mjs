@@ -35,7 +35,7 @@ export async function logPane(client) {
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
     await writeFile(`${client.artifacts}/log-pane-${state}-${palette}-${width}.png`,Buffer.from(shot.data,'base64'));
    }
-   check(metrics.height===42&&metrics.duration==='12m 40s'&&!metrics.overflow&&metrics.name===(state==='passed'?'format':'test')&&metrics.nameTitle===metrics.name&&metrics.nameWidth>=(width<700&&state==='passed'?28:metrics.needed-.5)&&!metrics.iconOverlap&&metrics.actions.length===(state==='held'?4:3)&&metrics.actions.every(a=>a.visible&&a.width>0&&a.inside&&a.hit&&(a.text==='Rerun from here'?!a.enabled:a.enabled)),'log header hides name or actions '+JSON.stringify({state,width,palette,metrics}));
+   check(metrics.height===42&&metrics.duration==='12m 40s'&&!metrics.overflow&&metrics.name===(state==='passed'?'format':'test')&&metrics.nameTitle===metrics.name&&metrics.nameWidth>=metrics.needed-.5&&!metrics.iconOverlap&&metrics.actions.length===(state==='held'?4:3)&&metrics.actions.every(a=>a.visible&&a.width>0&&a.inside&&a.hit&&(a.text==='Rerun from here'?!a.enabled:a.enabled)),'log header hides name or actions '+JSON.stringify({state,width,palette,metrics}));
    check(!metrics.podShown||metrics.podWidth<1||metrics.nameWidth>=metrics.needed-.5,'pod squeezed step name '+JSON.stringify({state,width,palette,metrics}));
    check(metrics.pod.length>60&&(!metrics.podShown||metrics.podWidth<=metrics.podNeeds),'pod lost its full hover text '+JSON.stringify(metrics));
    const priorities=await client.evaluate(`(()=>{
@@ -49,7 +49,7 @@ export async function logPane(client) {
     }
     replace(screen.logHeader,stepHeader(original,screen));return result;
    })()`);
-   check(priorities.every(p=>p.height===42&&p.shown>=28&&p.title===p.name&&p.actions&&(p.pod<1||p.shown>=p.needs-.5)),'pod must disappear before shortening a step name '+JSON.stringify({state,width,palette,priorities}));
+   check(priorities.every(p=>p.height===42&&p.shown>=28&&p.title===p.name&&p.actions&&(width>=700||p.name!=='format'||p.shown>=p.needs-.5)&&(p.pod<1||p.shown>=p.needs-.5)),'pod must disappear before shortening a step name '+JSON.stringify({state,width,palette,priorities}));
    results.push({state,width,palette,metrics,priorities});
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
