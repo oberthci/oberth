@@ -44,7 +44,7 @@ export async function logNotice(client) {
   }
   results.push({source:'skipped fallback',want:'Not run: a required step did not pass.',...probe({...original,status:'skipped',display_reason:''})});
   for(const [field,value] of [['reason','hold result reporting unavailable'],['detail','The command exited with code 137.'],['clock_reason','hold clock unavailable'],['remedy','Read the current hold, then resume.']]) {
-   const step={...original,status:'held',display_reason:''},hold={step:step.plan_path,remaining_seconds:120,actionable:true,[field]:value};results.push({source:'hold.'+field,want:value,...probe(step,[hold])});
+   const step={...original,status:'held',display_reason:'',...(field==='detail'?{detail:value}:{})},hold={step:step.plan_path,remaining_seconds:120,actionable:true,[field]:value};results.push({source:'hold.'+field,want:value,...probe(step,[hold])});
   }
   results.push({source:'held without a current hold',want:'Held for a fix; availability unknown. Read the current hold before resuming.',...probe({...original,status:'held',display_reason:''})});
   results.push({source:'hold without a live clock',want:'availability unknown.',...probe({...original,status:'held',display_reason:''},[{step:original.plan_path,actionable:true}])});

@@ -119,16 +119,7 @@ func livePaneStep(kind string, sources []*heldLogState) stepmodel.RunStep {
 	}
 	step := stepmodel.RunStep{Path: "x-test", Name: "test", Status: status, StartedAt: &at, AttemptCount: len(sources)}
 	if strings.HasPrefix(kind, "notice-") {
-		step.Name = "store-0"
-		started := time.Date(2026, 11, 16, 20, 9, 20, 0, time.UTC)
-		step.StartedAt = &started
-		step.Detail = logNoticeDetail
-		if kind == "notice-held" {
-			step.DisplayReason = stepmodel.ReasonHeld
-		}
-		if kind == "notice-failed" {
-			step.Status, step.DisplayReason = stepmodel.StepFailed, "exited with code 2"
-		}
+		step = logNoticeStep(step, kind)
 	}
 	if kind == "queued" {
 		step.StartedAt = nil
@@ -145,6 +136,20 @@ func livePaneStep(kind string, sources []*heldLogState) stepmodel.RunStep {
 			logs = logPaneSelectors(node)
 		}
 		step.Logs = append(step.Logs, logs...)
+	}
+	return step
+}
+
+func logNoticeStep(step stepmodel.RunStep, kind string) stepmodel.RunStep {
+	step.Name = "store-0"
+	started := time.Date(2026, 11, 16, 20, 9, 20, 0, time.UTC)
+	step.StartedAt = &started
+	step.Detail = logNoticeDetail
+	if kind == "notice-held" {
+		step.DisplayReason = stepmodel.ReasonHeld
+	}
+	if kind == "notice-failed" {
+		step.Status, step.DisplayReason = stepmodel.StepFailed, "exited with code 2"
 	}
 	return step
 }
