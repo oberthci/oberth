@@ -360,12 +360,13 @@ func (s *flowSession) releaseReceipt(run string) error {
 }
 
 type logCursor struct {
-	offset     *int64
-	tailEnd    int64
-	selection  string
-	openLine   bool
-	announced  bool
-	followTail bool
+	offset       *int64
+	tailEnd      int64
+	selection    string
+	openLine     bool
+	announced    bool
+	followTail   bool
+	runWasActive bool
 }
 
 func (s *flowSession) currentLogPage(request *apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, error) {
@@ -403,8 +404,7 @@ func (s *flowSession) currentLogPage(request *apicontract.RunLogsArgs, cursor *l
 func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmodel.RunStep, runActive bool) (stepmodel.RunSummary, error) {
 	request.Raw = true
 	defer func() { s.closeLogSource(request) }()
-	cursor := logCursor{followTail: tailSnapshot(request)}
-	runWasActive := runActive
+	cursor := logCursor{followTail: tailSnapshot(request), runWasActive: runActive}
 	for {
 		logs, err := s.currentFollowPage(&request, &cursor)
 		if err != nil {
@@ -423,14 +423,18 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		if beginSourceFollow(&request, *logs, step, runActive) {
 			continue
 		}
-		if followingHeld(step, run, *logs) {
-			return run, s.finishHeldFollow(*logs, &cursor, run, step.Path)
+		if heldFollowSnapshot(step, request, *logs) {
+			run, err = s.waitHeldLog(*logs, &cursor, run, step.Path)
+			if err != nil {
+				return run, err
+			}
+			s.closeLogSource(request)
+			request.SourceUID = ""
+			step.Status = stepmodel.StepRunning
+			continue
 		}
-		if logOutputFinished(run, step.Path, logs.Meta, runWasActive) {
-			return run, s.finishLogStep(*logs, &cursor, run, step.Path)
-		}
-		runWasActive = runWasActive && !logRunFinished(run)
-		if err := s.app.config.WaitFor(s.ctx, time.Second); err != nil {
+		done, err := s.finishFollowPage(*logs, &cursor, run, step)
+		if done || err != nil {
 			return run, err
 		}
 	}

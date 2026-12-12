@@ -96,7 +96,7 @@ func TestLogRootUsesItsNativeAttempt(t *testing.T) {
 	}
 }
 
-func TestLogWaitsForAPlannedStepWithoutRepeatingItsHeading(t *testing.T) {
+func TestLogRefusesAPlannedStepBeforeWaiting(t *testing.T) {
 	b := fake.Bindings()
 	waits := 0
 	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Run: func(context.Context) (apicontract.RunRecord, error) {
@@ -114,7 +114,7 @@ func TestLogWaitsForAPlannedStepWithoutRepeatingItsHeading(t *testing.T) {
 	}}
 	app, out, diagnostic := fixture(t, b)
 	app.config.Wait = func(context.Context, time.Duration) error { waits++; return nil }
-	if code := app.run(t.Context(), []string{"log", "run"}); code != 0 || waits != 1 || strings.Count(out.String(), "== build ==") != 1 || !strings.Contains(out.String(), "arrived output") {
+	if code := app.run(t.Context(), []string{"log", "run"}); code != 1 || waits != 0 || !strings.Contains(diagnostic.String(), "Step has not started.") {
 		t.Fatal(code, waits, out.String(), diagnostic.String())
 	}
 }

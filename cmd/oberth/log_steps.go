@@ -3,7 +3,10 @@ package main
 import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"slices"
 	"time"
 )
 
@@ -74,8 +77,13 @@ func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
 }
 
 func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
+	if !selection.snapshot {
+		if err := notStartedLog(step, run.DisplayReason); err != nil {
+			return run, err
+		}
+	}
 	read, available := stepLogRequest(request, step)
-	if selection.snapshot && (step.Status == stepmodel.StepPending || !available) {
+	if snapshotLogUnavailable(selection.snapshot, step, available) {
 		selection.shown[step.Path] = true
 		return run, s.fact("== %s ==\nstep not started\nRead the run status and retry the log after the step starts.", step.Name)
 	}
@@ -189,4 +197,37 @@ func (s *flowSession) checkLogStep(request apicontract.RunLogsArgs, run stepmode
 		return err
 	}
 	return flowError("contract", nil)
+}
+
+// Pending and queued steps have no log source to follow yet.
+func notStartedLog(step stepmodel.RunStep, runReason string) error {
+	if step.Status != stepmodel.StepPending && step.Status != stepmodel.StepQueued {
+		return nil
+	}
+	problem := publicerr.New(publicerr.InvalidTransition, "Step has not started.", "Read the run status and retry the log after the step starts.", nil)
+	reason := step.DisplayReason
+	if reason == "" {
+		reason = runReason
+	}
+	if reason != "" {
+		problem.Context = []string{"Reason: " + reason}
+	}
+	return problem
+}
+
+func snapshotLogUnavailable(snapshot bool, step stepmodel.RunStep, available bool) bool {
+	return snapshot && (step.Status == stepmodel.StepPending || !available)
+}
+
+func notStartedLogSelection(steps []stepmodel.RunStep, selector logcontract.Selector, run stateport.Run) error {
+	for _, step := range steps {
+		selected := selector.StepSet && step.Path == selector.Step
+		if selector.NodeID != "" {
+			selected = slices.ContainsFunc(step.Attempts, func(a stepmodel.StepAttempt) bool { return a.NodeID == selector.NodeID })
+		}
+		if selected || selector == (logcontract.Selector{}) && run.Status == stepmodel.RunQueued {
+			return notStartedLog(step, run.DisplayReason)
+		}
+	}
+	return nil
 }

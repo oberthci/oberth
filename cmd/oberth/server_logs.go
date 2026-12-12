@@ -57,6 +57,9 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	if request.Selector.NodeID == "" && !request.Selector.StepSet {
 		request.Selector = focusLogStep(r, steps, request.Selector)
 	}
+	if err := notStartedLogSelection(steps, request.Selector, r); err != nil {
+		return apicontract.LogResult{}, err
+	}
 	entries, err := l.owner.c.logs.Containers(ctx, r.ID)
 	if err != nil {
 		return apicontract.LogResult{}, err

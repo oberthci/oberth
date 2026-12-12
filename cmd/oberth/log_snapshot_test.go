@@ -58,7 +58,7 @@ func TestReviewFinishedTailKeepsRetainedPages(t *testing.T) {
 		t.Error("finished tail lost or reordered retained pages")
 	}
 }
-func TestUnarmedPendingTailWaitsForStep(t *testing.T) {
+func TestUnarmedPendingTailRefusesBeforeWaiting(t *testing.T) {
 	for _, path := range []string{"", "planned-root"} {
 		for _, named := range []bool{false, true} {
 			t.Run(fmt.Sprintf("path=%s/named=%t", path, named), func(t *testing.T) {
@@ -75,13 +75,10 @@ func TestUnarmedPendingTailWaitsForStep(t *testing.T) {
 				}
 				code := app.run(t.Context(), append(args, "--tail"))
 				_, _, reads := logs.Observed()
-				wantReads := 0
-				if path != "" {
-					wantReads = 1
+				if waits != 0 || reads != 0 || code != 1 || !strings.Contains(diagnostic.String(), "Step has not started.") {
+					t.Error("pending tail did not refuse promptly", code, waits, reads, out.String(), diagnostic.String())
 				}
-				if waits != 1 || reads != wantReads || code != 1 || strings.Contains(out.String(), "step not started") {
-					t.Error("unarmed tail did not wait for the pending step", code, waits, reads, out.String(), diagnostic.String())
-				}
+
 			})
 		}
 	}

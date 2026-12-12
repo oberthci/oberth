@@ -136,6 +136,10 @@ func TestTailScopesKeepFollowing(t *testing.T) {
 	} {
 		for _, status := range []stepmodel.StepStatus{stepmodel.StepRunning, stepmodel.StepPending} {
 			t.Run(scope.name+"/"+string(status), func(t *testing.T) {
+				if status == stepmodel.StepPending {
+					checkPendingTailScope(t, scope)
+					return
+				}
 				checkFollowingTailScope(t, scope, status)
 			})
 		}
@@ -193,4 +197,19 @@ func followingTailRecord(status stepmodel.StepStatus, held bool, waits int) apic
 		steps = append([]stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepHeld}}, steps...)
 	}
 	return apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: runStatus, Steps: steps}}
+}
+
+func checkPendingTailScope(t *testing.T, scope followingTailScope) {
+	t.Helper()
+	b := fake.Bindings()
+	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: followingTailRecord(stepmodel.StepPending, scope.held, 0)}
+	app, _, diagnostic := fixture(t, b)
+	app.config.Wait = func(context.Context, time.Duration) error { t.Error("pending tail waited"); return context.Canceled }
+	args := []string{"log", "run", "--tail"}
+	if scope.named {
+		args = append(args, "other")
+	}
+	if code := app.run(t.Context(), args); code != 1 || !strings.Contains(diagnostic.String(), "Step has not started.") {
+		t.Fatal(code, diagnostic.String())
+	}
 }

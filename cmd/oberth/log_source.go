@@ -9,7 +9,7 @@ import (
 )
 
 func beginSourceFollow(request *apicontract.RunLogsArgs, logs apicontract.LogResult, step stepmodel.RunStep, runActive bool) bool {
-	if !runActive || step.Status != stepmodel.StepRunning && step.Status != stepmodel.StepPending || request.SourceOffset != nil || !logs.Meta.Follow || len(logs.Containers) != 1 {
+	if !runActive || step.Status != stepmodel.StepRunning && step.Status != stepmodel.StepPending && step.Status != stepmodel.StepHeld || request.SourceOffset != nil || !logs.Meta.Follow || len(logs.Containers) != 1 {
 		return false
 	}
 	if logs.Meta.Tail {
@@ -134,4 +134,33 @@ func (s *flowSession) continueLogPages(request *apicontract.RunLogsArgs, logs ap
 		s.closeLogSource(previous)
 	}
 	return more
+}
+
+func (s *flowSession) waitHeldLog(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, path string) (stepmodel.RunSummary, error) {
+	if err := s.finishHeldFollow(logs, cursor, run, path); err != nil {
+		return run, err
+	}
+	for logStepHeld(run, path) && !logRunFinished(run) {
+		var err error
+		run, err = s.waitLogRun(run.ID)
+		if err != nil {
+			return run, err
+		}
+	}
+	return run, nil
+}
+
+func heldFollowSnapshot(step stepmodel.RunStep, request apicontract.RunLogsArgs, logs apicontract.LogResult) bool {
+	return step.Status == stepmodel.StepHeld && request.SourceOffset != nil && !logs.Meta.Follow && !logs.Meta.Copying
+}
+
+func (s *flowSession) finishFollowPage(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (bool, error) {
+	if followingHeld(step, run, logs) {
+		return true, s.finishHeldFollow(logs, cursor, run, step.Path)
+	}
+	if logOutputFinished(run, step.Path, logs.Meta, cursor.runWasActive) {
+		return true, s.finishLogStep(logs, cursor, run, step.Path)
+	}
+	cursor.runWasActive = cursor.runWasActive && !logRunFinished(run)
+	return false, s.app.config.WaitFor(s.ctx, time.Second)
 }

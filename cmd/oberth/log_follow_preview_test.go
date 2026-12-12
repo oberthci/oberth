@@ -19,22 +19,23 @@ func TestFollowHeldLogPrintsCapturedBytesOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	pods.text = "line one\nline two\n"
+	reservation, err := reader.owner.c.logs.Reserve(t.Context(), run.ID, entry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reservation.Capture(t.Context(), runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader(pods.text))}); err != nil {
+		t.Fatal(err)
+	}
 	bindings := fake.Bindings()
 	reads := 0
 	bindings.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
 		return func(ctx context.Context) (apicontract.LogResult, error) {
 			reads++
 			assertRetainedLogRequest(t, q)
-			if reads == 2 {
-				assertWaitingLogCursor(t, q)
-				reservation, err := reader.owner.c.logs.Reserve(ctx, run.ID, entry)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := reservation.Capture(ctx, runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader(pods.text))}); err != nil {
-					t.Fatal(err)
-				}
+			if reads == 2 && (q.ByteOffset == nil || *q.ByteOffset != int64(1000+len(pods.text))) {
+				t.Error("retained cursor did not advance", q.ByteOffset)
 			}
+
 			return reader.Read(ctx, run, q)
 		}, nil
 	})
@@ -58,12 +59,5 @@ func assertRetainedLogRequest(t *testing.T, q apicontract.RunLogsArgs) {
 	t.Helper()
 	if !q.Raw {
 		t.Error("cursor client requested a live preview")
-	}
-}
-
-func assertWaitingLogCursor(t *testing.T, q apicontract.RunLogsArgs) {
-	t.Helper()
-	if q.ByteOffset == nil || *q.ByteOffset != 0 {
-		t.Fatal("waiting cursor advanced before capture", q.ByteOffset)
 	}
 }
