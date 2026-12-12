@@ -78,7 +78,7 @@ func reviewFromStepObservedOutcome(t *testing.T, preHold, passed bool) {
 	if passed {
 		stats, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: time.Unix(0, 0), Until: compositionClock().Add(time.Hour)})
 		compositionOK(t, err)
-		checkFromStepSavings(t, stats.Totals)
+		checkFromStepVelocity(t, stats.Totals)
 	}
 }
 
