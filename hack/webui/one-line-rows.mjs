@@ -29,6 +29,7 @@ export async function tallerDraw(client,context,selector='main .row,main .settin
  })()`);
  check(!grown.length,'row height depends on font metrics '+JSON.stringify({context,grown}));
 }
+const themes=['auto','dark','light','mono','color'];
 export async function oneLineRows(client) {
  const columns=await issueColumns(client);
  step('workspace one-line rows');
