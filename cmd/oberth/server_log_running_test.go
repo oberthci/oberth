@@ -56,3 +56,32 @@ func TestServerLogStreamAssistSequence(t *testing.T) {
 		t.Fatal("stream check performed retained storage I/O", got, err)
 	}
 }
+
+func TestLogStreamUsesNewestPodForSameNode(t *testing.T) {
+	f, pods, caller := heldLogReader(t)
+	f.owner.service = f.svc
+	entries, err := f.owner.c.logs.Containers(t.Context(), f.run.ID)
+	if err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+	next := entries[0]
+	pods.Object.UID = "replacement"
+	next.PodUID, next.State = "replacement", runlog.Following
+	if err := f.owner.c.logs.Track(t.Context(), f.run.ID, []runlog.ContainerLog{next}); err != nil {
+		t.Fatal(err)
+	}
+	f.owner.c.logs.KeepFollowing(f.run.ID, []runlog.ContainerLog{next})
+	result, err := (serverLogs{f.owner}).Read(liveLogContext(t), f.run, apicontract.RunLogsArgs{ID: f.run.ID, Step: next.Step, NodeID: next.NodeID, Raw: true, Tail: new(true)})
+	if err != nil || !result.Meta.Follow {
+		t.Fatal("replacement step has no live target", result, err)
+	}
+	source, err := (serverStreams{f.owner}).OpenLog(liveLogContext(t), caller, apicontract.ContainerArgs{ID: f.run.ID, NodeID: next.NodeID, Container: next.Container, Follow: true})
+	if err != nil {
+		t.Fatal("stream did not select the replacement Pod", err)
+	}
+	defer source.Close()
+	body := make([]byte, len(pods.text))
+	if _, err := io.ReadFull(source, body); err != nil || string(body) != pods.text {
+		t.Fatal("replacement Pod output was lost", string(body), err)
+	}
+}

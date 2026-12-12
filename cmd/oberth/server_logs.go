@@ -204,7 +204,7 @@ func (s serverStreams) OpenLog(ctx context.Context, c apicontract.Caller, q apic
 	if err != nil {
 		return nil, err
 	}
-	for _, entry := range entries {
+	for _, entry := range slices.Backward(entries) {
 		if entry.NodeID != q.NodeID || entry.Container != q.Container {
 			continue
 		}
