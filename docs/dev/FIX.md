@@ -1,7 +1,7 @@
 # FIX: implement one change
 Input: issue, public base, branch, requirements. Output: commits and report.
 ## Start
-1. Create your own worktree and branch at the exact public base named in the brief:
+1. Create your worktree and branch at the brief's exact public base:
    `git -C <repo> worktree add <worktree> -b <branch> <base-sha>`.
    If the base is missing, report BLOCKED; never substitute another commit.
 2. Build only the requested change. Put other work under OPEN POINTS.
@@ -24,7 +24,7 @@ Input: issue, public base, branch, requirements. Output: commits and report.
    4500 bytes. Keep all development guidance free of private paths, hosts, accounts and identities.
 9. A new package includes its OWNER, package Spec comment and dependencies.json guard declarations.
 10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load. Real I/O deadlines use advancing wall time.
-11. Put each new process lesson in one numbered rule in the playbook where the miss happened.
+11. Put each process lesson in one numbered rule in the playbook where it happened.
     Enforce scriptable rules in tooling; name the script in the playbook.
     Merge/remove old rules to fit; do not duplicate in briefs or indexes.
 ## Gate
