@@ -5,13 +5,13 @@ import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 const root=await mkdtemp(join(tmpdir(),'polish-controls-'));
 const controls=[
- ['done','milestones.js','(counts.closed || 0) + (counts.released || 0)','(counts.closed || 0)','done counts released'],
- ['breakdown','milestones.js','.filter(key => counts[key] === null || counts[key] > 0)','','done counts released'],
- ['activity','issues.js','"data-compact": "true"','"data-compact": null','last activity is neutral'],
+ ['done','milestones.js','(views.closed || 0) + (views.merged || 0)','(views.closed || 0)','done and breakdown use disjoint workspace counts'],
+ ['breakdown','milestones.js','.filter(key => counts.views?.[key] > 0)','','done and breakdown use disjoint workspace counts'],
+ ['activity','issues.js','return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);','return time(issue.updated_at, {class: "touched", "data-compact": null}, now);','last activity is neutral'],
  ['row-icons','issues.js','h("span", {class: "mark " + word, "aria-hidden": "true"})','statusInfo(word)','status descriptions are short'],
  ['run-row-icons','app.js','}, mark, status + \" \");','}, statusInfo(status) || mark, status + \" \");','status descriptions are short'],
  ['activity-tick','app.js','relativeAge(node.dateTime, now, node.dataset.compact)','relativeAge(node.dateTime, now)','last activity is neutral'],
- ['plain-copy','status-glossary.js','The last worker left over 2h ago. Someone needs to take over.','A stale lease has no work status.','status descriptions are short'],
+ ['plain-copy','status-glossary.js','The last worker left. Someone needs to take over.','A stale lease has no work status.','status descriptions are short'],
  ['digits','issues.js','useGrouping: false','useGrouping: true','all shared counts use plain digits'],
  ['multi-select','milestones.js','selected.length > 1 ? selected.join(",") : null','null','milestone selections toggle independently'],
  ['paging','issue-data.js','all.slice(-limit)','all.slice(0, limit)','multiple disjoint milestone pages'],

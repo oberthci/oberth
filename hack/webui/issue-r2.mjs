@@ -11,8 +11,8 @@ export async function issueR2(client, only) {
  const key=key=>client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key});
  const shot=async name=>{const s=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/'+name+'.png',Buffer.from(s.data,'base64'));};
  if(!only||only==='prefix'){
-  await load('/issues?view=all');await type('wo');
-  check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='Working')`),'F1: short word-prefix pr is missing');results.prefix=true;
+  await load('/issues?view=all');await client.evaluate(`screen.jumpMilestones=[{id:999,title:'Demo project'}]`);await type('pr');
+  check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='Demo project')`),'F1: short word-prefix pr is missing');results.prefix=true;
  }
  if(!only||only==='clear'){
   await load('/issues?view=all&query=flaky');

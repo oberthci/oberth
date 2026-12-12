@@ -31,7 +31,10 @@ export async function issueViews(client) {
    check(geometry.height===37&&!geometry.overflow&&geometry.whole&&geometry.reason.length===40,'Blocked reason must fit one row '+JSON.stringify({width,...geometry}));
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-  await load('/issues?view=working');check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].filter(r=>r.getAttribute('aria-current')!=='true').length>0`),'milestone work order wrong');const before=await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`);
+  await load('/issues?view=working');
+  const ordered=await client.evaluate(`[...document.querySelectorAll('.ms-row')].filter(n=>n.querySelector('.ms-name').textContent!=='No milestone').map(n=>Number(n.querySelector('.ms-count').textContent))`);
+  check(ordered.every((count,i)=>!i||count<=ordered[i-1]),'milestone work order wrong '+JSON.stringify(ordered));
+  check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].filter(r=>r.getAttribute('aria-current')!=='true').length>0`),'milestone work order wrong');const before=await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`);
   await load('/issues?view=working&milestone=102');check(await client.evaluate(`document.querySelectorAll('.issue-group').length===1&&!document.querySelector('.issue-group.scoped .unscope')&&document.querySelector('.ms-row[aria-current="true"]')`),'selected milestone scope missing');
   check(JSON.stringify(before)===JSON.stringify(await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`)),'sidebar counts follow selected milestone');
   await load('/issues?view=all');

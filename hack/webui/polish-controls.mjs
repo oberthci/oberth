@@ -1,5 +1,5 @@
-import {runControls} from './removal-controls.mjs';
-await runControls('polish',[
- {name:'sidebar-tracks',file:'issues.css',from:'.ms-done { display: contents; }',to:'.ms-done { display: flex; grid-column: 3 / -1; align-items: center; justify-content: flex-end; gap: 7px; }',failure:'milestone bars do not align'},
- {name:'heading-tracks',file:'milestones.js',from:'row.style.setProperty("--ms-fraction-width", fractionWidth);',to:'row.style.setProperty("--ms-fraction-width", milestoneCount(counts).length + "ch");',failure:'milestone bars do not align'},
-]);
+import {runSelectedControls} from './removal-controls.mjs';
+const controls=[
+ {"only":"polish","name":"heading-tracks","file":"milestones.js","from":"sidebar.style.setProperty(\"--ms-fraction-width\", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + \"ch\");","to":"sidebar.style.setProperty(\"--ms-fraction-width\", \"1ch\");","failure":"fractions or counts do not align"},
+];
+await runSelectedControls(controls);

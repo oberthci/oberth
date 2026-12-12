@@ -30,3 +30,15 @@ export async function runControls(only,controls) {
  }
  await writeFile(resolve(root,'results.json'),JSON.stringify(results,null,2)+'\n');
 }
+
+export async function runSelectedControls(controls) {
+ for(const {only,case:fixture,...control} of controls.filter(c=>!process.argv[2]||process.argv.slice(2).includes(c.name))) {
+  const previous=process.env.UIDETAIL_CASE;
+  try {
+   if(fixture)process.env.UIDETAIL_CASE=fixture;else delete process.env.UIDETAIL_CASE;
+   await runControls(only,[control]);
+  } finally {
+   if(previous===undefined)delete process.env.UIDETAIL_CASE;else process.env.UIDETAIL_CASE=previous;
+  }
+ }
+}

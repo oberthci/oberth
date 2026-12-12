@@ -1,5 +1,5 @@
-import {runControls} from './removal-controls.mjs';
-
-await runControls('milestone-picker', [
- {name:'current-closed-option',file:'milestones.js',from:'item.state === "open" || String(item.id) === current',to:'item.state === "open"',failure:'selected closed milestone falsely displays another filter in mobile picker'},
-]);
+import {runSelectedControls} from './removal-controls.mjs';
+const controls=[
+ {"only":"milestone-picker","name":"current-closed-option","file":"milestones.js","from":"const selectedClosed = page.milestones.find(item => item.state === \"closed\" && String(item.id) === current);","to":"const selectedClosed = null;","failure":"closed picker selection changed"},
+];
+await runSelectedControls(controls);

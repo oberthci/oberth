@@ -31,6 +31,7 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
      if([900,1100,1150].includes(width))check(geometry.countVisibility.every(Boolean),'all tab counts must be visible at desktop widths '+JSON.stringify({page,width,palette,geometry}));
      if(geometry.panelWidth>600)check(geometry.shownCountVisibility.every(Boolean),'visible tabs must retain counts above 600px');
      if(width>=1100&&page!=='repos')check(geometry.filter.visible&&geometry.filter.right,'filter column must be on the right '+JSON.stringify({page,width,palette,geometry}));
+     if(width>=1100&&page!=='repos')check(Math.abs(geometry.filter.width-(width<1340?280:420))<=1,'filter columns retain their widths');
      if(width<1100&&page!=='repos')check(geometry.filter.above,'stacked filter must stay above the list');
      if(page==='repos'&&width>=380)check(geometry.archive,'Show archived must remain reachable above 360px '+JSON.stringify({width,palette,geometry}));
      check(geometry.fonts.every(n=>n>=12)&&geometry.gaps.every(n=>n>=8)&&geometry.padding>=4,'tab labels need 12px text and a visible gap '+JSON.stringify({page,width,palette,geometry}));
