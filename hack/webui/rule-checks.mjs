@@ -15,7 +15,7 @@ export const ruleViews=[
  ...['all','attention','healthy'].map(view=>['/repos?view='+view,'.repos']),
  ...['all','working','review','blocked','idle','merged','closed'].map(view=>['/issues?view='+view,'.issues']),
  ...['description','activity'].map(tab=>['/issues/42?tab='+tab,'.issue']),
- ...['11111111','22222222','33333333','44444444'].map(id=>['/runs/'+id+'?view=all','.run-head']),
+ ...['11111111','22222222','33333333','44444444','23420001'].map(id=>['/runs/'+id+'?view=all','.run-head']),
  ['/status','.server-facts'],['/issues?kind=milestone&view=all','.issues'],
 ];
 
@@ -83,7 +83,7 @@ export async function ruleChecks(client) {
      check(item.actualGutter===item.gutter,'rule matrix did not install its scrollbar '+JSON.stringify({path,width,...item}));
      check(item.menu,'rule matrix did not open jump suggestions '+JSON.stringify({path,width,palette:item.palette}));
      const {closed,open,...context}=item;
-     const coverage=[...ruleCoverage(closed,path),...ruleCoverage(open,path)];
+     const coverage=[...ruleCoverage(closed,path,{production:true}),...ruleCoverage(open,path,{production:true})];
      check(!coverage.length,'rule measurement floor '+JSON.stringify({path,width,...context,coverage}));
      results.push({path,width,...context,failures:[...ruleFailures(closed).map(f=>({state:'closed',...f})),...ruleFailures(open).map(f=>({state:'open',...f}))]});
     }

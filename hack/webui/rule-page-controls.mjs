@@ -3,11 +3,53 @@ import {test} from 'node:test';
 import {launch} from './cdp.mjs';
 import {ruleGeometry} from './rule-geometry.mjs';
 import {ruleFailures,ruleCoverage} from './rule-assertions.mjs';
+import {ruleLayout} from './rule-layout.mjs';
 import {headerLabel} from './header-labels.mjs';
 
 const client=await launch();
 const read=()=>client.evaluate('('+ruleGeometry.toString()+')(undefined,'+headerLabel.toString()+')');
 try {
+ await test('G4 reads opened production stats reason rows',async()=>{
+  await client.loaded('/status','.server-facts');await client.evaluate('screen.reading');
+  await client.evaluate(`document.querySelector('.stats-details').open=true`);await client.evaluate('screen.reading');
+  assert.ok((await read()).messages.some(m=>m.text==='before hold: failed before starting'));
+  await client.evaluate(`document.querySelector('.stats-reason > span').style.cssText='max-width:20px;overflow:hidden;text-overflow:clip'`);
+  assert.ok(ruleFailures(await read()).some(f=>f.rule==='G4'&&f.text==='before hold: failed before starting'));
+  await client.evaluate(`document.querySelector('.stats-reason > span').removeAttribute('style')`);
+  assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G4'&&f.text==='before hold: failed before starting'));
+ });
+ await test('G5 counts hidden online Agent duplicates and reads holder Activity',async()=>{
+  await client.loaded('/issues?view=all','.issues');await client.evaluate('screen.reading');
+  assert.ok(!ruleFailures(await read()).some(f=>f.kind==='duplicate-agents'));
+  await client.evaluate(`const duplicate=document.querySelector('a[href*="agents=online"]').cloneNode(true);duplicate.hidden=true;main.append(duplicate)`);
+  assert.ok(ruleFailures(await read()).some(f=>f.rule==='G5'&&f.kind==='duplicate-agents'));
+  await client.loaded('/issues/42?tab=activity','.issue-event');await client.evaluate('screen.reading');
+  assert.ok(!ruleFailures(await read()).some(f=>f.canonical==='Agent'));
+  await client.evaluate(`document.querySelector('.issue-event[data-kind="holder"] .activity-name').textContent='Holder: editor'`);
+  assert.ok(ruleFailures(await read()).some(f=>f.rule==='G5'&&f.canonical==='Agent'));
+ });
+ for(const [path,change,measurement] of [
+  ['/status',`document.querySelector('.stats-details').open=false`,'opened stats'],
+  ['/runs/22222222?view=all',`for(const step of screen.run.steps)step.logs=[]`,'multiple log containers'],
+  ['/runs/22222222?view=all',`for(const step of screen.run.steps)for(const attempt of step.attempts||[])attempt.pod_name='pod'`,'real pod names'],
+  ['/runs/23420001?view=all',`document.querySelector('.run-head .held').classList.remove('held')`,'held run pill'],
+ ])await test('production-state removal: '+measurement,async()=>{
+  await client.loaded(path,'#main');await client.evaluate('screen.reading');
+  if(path==='/status'){await client.evaluate(`document.querySelector('.stats-details').open=true`);await client.evaluate('screen.reading');}
+  assert.deepEqual(ruleCoverage(await read(),path,{production:true}),[]);
+  await client.evaluate('(()=>{'+change+'})()');
+  assert.ok(ruleCoverage(await read(),path,{production:true}).some(f=>f.measurement===measurement));
+ });
+ await test('G4 detects a status chip clipped by its ancestor panel',async()=>{
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:800,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/issues/42?tab=activity','.issue');await client.evaluate('screen.reading');
+  await client.evaluate(`(()=>{const panel=document.createElement('div'),chip=workChip('released');panel.style.cssText='width:120px;overflow:hidden';panel.id='chip-control';panel.append(chip);main.append(panel);})()`);
+  assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G4'&&f.kind==='status-chip'));
+  await client.evaluate(`document.querySelector('#chip-control').style.width='20px'`);
+  await assert.rejects(ruleLayout(client,{path:'/issues/42?tab=activity',width:320}),/UI layout rules/);
+  await client.evaluate(`document.querySelector('#chip-control').style.width='120px'`);
+  assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G4'&&f.kind==='status-chip'));
+ });
  for(const [name,path,change,attribute] of [
   ['Status title','/status',`document.querySelector('.fact-value').title='upstream · SHA256:fixture'`,'title'],
   ['Status body text','/status',`const n=document.createElement('p');n.textContent='Bearer abcdefghijklmnop';main.append(n)`,'text'],

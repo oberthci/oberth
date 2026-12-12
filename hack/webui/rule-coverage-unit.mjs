@@ -57,3 +57,27 @@ test('matrix enforces its floors before evaluating rules; removing the hook admi
  const withoutHook=source.replace(/check\(!coverage\.length,[^\n]+/,'');
  assert.notEqual(withoutHook,source);await assert.doesNotReject(run(withoutHook));
 });
+
+test('production matrix requires open reason rows, real log sources and the held pill',()=>{
+ const paths=['/status','/runs/22222222?view=all','/runs/23420001?view=all','/issues?view=working','/issues/42?tab=activity'];
+ const full={...facts(),states:{statsOpen:true,statsReasons:3,multiContainerSteps:1,longPods:1,heldPills:1,onlineLinks:1,agentEvents:1}};
+ for(const path of paths)assert.deepEqual(rules.ruleCoverage(full,path,{production:true}),[]);
+ for(const [path,key] of paths.flatMap(path=>path==='/status'?[['/status','statsOpen'],['/status','statsReasons']]:[[path,path.includes('22222222')?'multiContainerSteps':path.includes('23420001')?'heldPills':path.includes('/42')?'agentEvents':'onlineLinks']])){
+  const sample={...full,states:{...full.states,[key]:0}};
+  assert.ok(rules.ruleCoverage(sample,path,{production:true}).length,path+' '+key);
+ }
+ assert.ok(rules.ruleCoverage({...full,states:{...full.states,longPods:0}},paths[1],{production:true}).length);
+});
+
+test('removing production coverage from the matrix admits the old one-container fixture',async()=>{
+ const {readFile}=await import('node:fs/promises'),{default:vm}=await import('node:vm');
+ const source=(await readFile(new URL('./rule-checks.mjs',import.meta.url),'utf8')).split('export async function ruleChecks')[1];
+ const run=async text=>{
+  const sample=facts(),client={artifacts:'/fixture',cdp:async()=>({identifier:'fixture'}),loaded:async()=>{},evaluate:async expression=>expression.includes('const closed=')?[{palette:'auto',themeControl:'Theme: auto',release:'v0.30.100-rc.12',gutter:15,actualGutter:15,menu:true,noticeMeasured:true,closed:sample,open:sample}]:undefined};
+  const context={ruleViews:[['/runs/22222222','.run-head']],ruleWidths:[1440],ruleFonts:[],ruleThemes:[],ruleGutters:[],ruleFixtures:async()=>true,destinationCount:async()=>undefined,ruleCoverage:rules.ruleCoverage,ruleFailures:()=>[],ruleGeometry:()=>{},headerLabel:()=>{},performance:{now:()=>0},step:()=>{},writeFile:async()=>{},check:assert.ok,console:{log(){}}};
+  vm.createContext(context);vm.runInContext('async function ruleChecks'+text,context);await context.ruleChecks(client);
+ };
+ await assert.rejects(run(source),/multiple log containers/);
+ const without=source.replaceAll(',path,{production:true}',',path');
+ assert.notEqual(without,source);await assert.doesNotReject(run(without));
+});
