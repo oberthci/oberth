@@ -1,3 +1,4 @@
+import {ruleLayout} from './rule-layout.mjs';
 import {writeFile} from 'node:fs/promises';
 import {scopedRunRows} from './scoped-run-rows.mjs';
 import {check} from './cdp.mjs';
@@ -65,6 +66,7 @@ export async function listRows(client) {
        facts:[...row.querySelectorAll('.state,.message-reason,.key-reason')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,title:cell.title,whole:whole(cell),overflow:getComputedStyle(cell).textOverflow}))};
      })};
     })()`);
+    if(theme==='light')await ruleLayout(client,{path,width,theme,rowProfile:'lists',fixture:'long lists'});
     const context=JSON.stringify({width,theme,path,...metrics});
     check(metrics.rows.length>0&&!metrics.overflow,'list fixture missing or page overflow '+context);
     check(!metrics.tableOverflow,'list scrolls horizontally '+context);

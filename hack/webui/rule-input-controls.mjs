@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import {test} from 'node:test';
+import {launch} from './cdp.mjs';
+import {measureRuleLayout} from './rule-layout.mjs';
+import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+
+const client=await launch();
+try {
+ for(const {name,file,fn,path,widths,css,select} of [
+  {name:'M1 header breakpoint band',file:'narrow-viewport',fn:'narrowViewport',path:'/repos?view=all',widths:[1215,1219,1220,1221,1225],
+   css:'@media (min-width:1215px) and (max-width:1225px){header{min-width:1500px}}',select:f=>f.rule==='G2'&&f.selector==='document'},
+  {name:'M4 long repository names',file:'list-rows',fn:'listRows',path:'/runs',widths:[1440],
+   css:'@media (min-width:1430px) and (max-width:1450px){.runs .row>.repo{white-space:normal}}',select:f=>f.rule==='G1'&&!f.oneLine},
+  // Qualify the event selector so this mutation beats the served page-side
+  // and activity-name rules, rather than being ignored by CSS specificity.
+  {name:'M7 issue-detail event rows',file:'one-line-rows',fn:'oneLineRows',path:'/issues/12154',widths:[500,519],
+   css:'@media (min-width:500px) and (max-width:519px){.issues a.row>*,.issue-event>*,.issue-events .issue-event>*{white-space:normal}}',select:f=>f.rule==='G1'&&f.selector.includes('issue-event')&&(!f.oneLine||f.singleRow===false)},
+ ])await test(name+' uses the actual input generator and shared predicate',async()=>{
+  const seen=new Set(),stop=Symbol('all target inputs checked');
+  const source=await readFile(new URL('./'+file+'.mjs',import.meta.url),'utf8');
+  // Let known base findings and unrelated feature checks continue. The actual
+  // input generator, browser fixture, shared probe and rule predicates run.
+  const context={process:{argv:[]},performance,Buffer,console:{log(){}},writeFile:async()=>{},step:()=>{},check:()=>{},
+   workspaceFixture,workspaceInjection,issueColumns:async()=>[],statusFacts:async()=>[],
+   noRowScrollbars:async()=>{},tallerDraw:async()=>{},widerDraw:async()=>({reasons:[{}]}),
+   ruleLayout:async(browser,input)=>{
+    if(input.path!==path||!widths.includes(input.width)||seen.has(input.width))return;
+    const before=await measureRuleLayout(browser,input);
+    assert.ok(!before.failures.some(select),'unmodified target must pass the selected rule');
+    await browser.evaluate(`window.inputMutation=new CSSStyleSheet();inputMutation.replaceSync(${JSON.stringify(css)});document.adoptedStyleSheets=[...document.adoptedStyleSheets,inputMutation]`);
+    const changed=await measureRuleLayout(browser,input);
+    await browser.evaluate('document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==inputMutation)');
+    assert.ok(changed.failures.some(select),'mutation must fail the shared rule at '+input.width);
+    assert.ok(!(await measureRuleLayout(browser,input)).failures.some(select),'restoring the CSS must clear the finding');
+    seen.add(input.width);if(seen.size===widths.length)throw stop;
+   }};
+  vm.createContext(context);
+  vm.runInContext(source.replace(/^import .+;$/gm,'').replaceAll('export ','')+'\nthis.runInput='+fn,context);
+  try {await context.runInput(client);}catch(error){if(error!==stop)throw error;}
+  assert.deepEqual([...seen].sort((a,b)=>a-b),widths,'every target input must call the shared rule');
+ });
+} finally {await client.close();}

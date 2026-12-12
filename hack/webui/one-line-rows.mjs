@@ -1,3 +1,4 @@
+import {ruleLayout} from './rule-layout.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
@@ -55,6 +56,7 @@ export async function oneLineRows(client) {
        columns:[...document.querySelector('.issues a.row,.issue-event').children].map((node,i)=>visible(node)?i:null).filter(i=>i!==null),
        titles:[...document.querySelectorAll('.issues a.row:not(:has(.holder-name)) .issue-title:not(:has(.issue-reason,.blocked-reason)) .title')].map(node=>({width:node.clientWidth,textWidth:node.scrollWidth}))};
      })()`);
+     await ruleLayout(client,{path,width,theme,rowProfile:'workspace',fixture:'workspace long content'});
      const context=JSON.stringify({width,theme,path,...metrics});
      await noRowScrollbars(client,{width,theme,path});
      await tallerDraw(client,{width,theme,path});
