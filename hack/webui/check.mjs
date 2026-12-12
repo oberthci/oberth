@@ -56,7 +56,7 @@ import {holdRelease} from './hold-release.mjs';
 import {milestoneView} from './milestone-view.mjs';
 import {milestonePicker} from './milestone-picker.mjs';
 
-const timings=[],pending=[];
+const timings=[],pending=[],isolatedRequests=[];
 let background=Promise.resolve(),client;
 async function checked(name, task) {
  return withStepScope(name,async()=>{
@@ -76,6 +76,7 @@ function enqueue(name, task, ownsClient=false) {
  const run=()=>checked(name,async()=>{
   if(!ownsClient)return task();
   const isolated=await launch({artifacts:client.artifacts+'/'+name});
+  isolatedRequests.push(isolated.requests);
   try {const result=await task(isolated);isolated.checkFatal();return result;}
   finally {await isolated.close();}
  });
@@ -172,6 +173,9 @@ try {
  if(!only||only==='hold-stats'||only==='ui-nits')result.holdStats=await checked("holdStats", () => holdStats(client));
  if(!only||only==='hold-release')result.holdRelease=only?await checked('holdRelease',()=>holdRelease()):enqueue('holdRelease',holdRelease);
  if(only==='repositories'){await client.loaded('/runs','#main');result.repositories=await checked("repositories", () => repositories(client));}
+ // Preserve the cumulative request audit in oneLineRows across the moved clients.
+ // Finish prior auxiliary reads before taking the same audit checkpoint.
+ if(!only){await background;client.requests.push(...isolatedRequests.flat());}
  if(!only||only==='one-line-rows')result.oneLineRows=await checked("oneLineRows", () => oneLineRows(client));
  if(!only||only==='list-rows')result.listRows=await checked("listRows", () => listRows(client));
  if(!only||only==='held-log')result.heldLog=only?await checked('heldLog',()=>heldLog()):enqueue('heldLog',heldLog);

@@ -124,18 +124,18 @@ const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','pa
 
 async function run(args=[],text=source,{fail,beforeTask}={}) {
  const calls=[],events=[],errors=[],writes=[],owned=new Set(),active=new Set();let maximum=0;
- const client={artifacts:'/artifacts',loaded:async(...args)=>events.push(['loaded',...args]),
+ const client={artifacts:'/artifacts',requests:[],loaded:async(...args)=>events.push(['loaded',...args]),
   checkFatal:()=>events.push(['fatal']),close:async()=>events.push(['close'])};
  const box={process:{argv:['node','check.mjs',...args]},console:{log(){},error:message=>errors.push(message)}};
  const imports=[...text.matchAll(/^import \{([^}]+)\} from .+;$/gm)];
  for(const match of imports)for(const name of match[1].split(','))box[name]=async(...args)=>{
   assert.deepEqual(args,withoutClient.has(name)?[]:name==='startingRun'?[client,calls.filter(c=>c==='startingRun').length?'':'prepare']:[args[0]]);
   if(!withoutClient.has(name))assert.ok(args[0]===client||isolated.has(name)&&owned.has(args[0]),name+' owns its client');
-  calls.push(name);await beforeTask?.(name);if(name===fail)throw new Error('injected failure');return name;
+  calls.push(name);await beforeTask?.(name,args[0]);if(name===fail)throw new Error('injected failure');return name;
  };
  Object.assign(box,{launch:async options=>{
    if(!options){events.push(['launch']);return client;}
-   const browser={artifacts:options.artifacts,checkFatal:()=>events.push(['isolated-fatal',options.artifacts]),close:async()=>events.push(['isolated-close',options.artifacts])};
+   const browser={artifacts:options.artifacts,requests:[],checkFatal:()=>events.push(['isolated-fatal',options.artifacts]),close:async()=>events.push(['isolated-close',options.artifacts])};
    assert.ok([...isolated].some(name=>options.artifacts==='/artifacts/'+name));owned.add(browser);events.push(['isolated-launch',options.artifacts]);return browser;
   },step:()=>{},withStepScope:async(name,task)=>{active.add(name);maximum=Math.max(maximum,active.size);try{return await task();}finally{active.delete(name);}},
   check:(ok,message)=>assert.ok(ok,message),writeFile:async(path,data)=>writes.push([path,JSON.parse(data)])});
@@ -175,6 +175,19 @@ test('main and auxiliary failures refuse success artifacts and close every owned
   assert.equal(result.events.filter(e=>e[0]==='close').length,1,fail);
   if(fail!=='issueLease')assert.deepEqual(result.calls.filter(n=>auxiliary.includes(n)),auxiliary,'an early failure must not discard queued checks');
  }
+});
+test('isolated lanes retain the existing cumulative read-only audit',async()=>{
+ const rowSource=await readFile(new URL('./one-line-rows.mjs',import.meta.url),'utf8');
+ const guard=rowSource.split('\n').find(line=>line.trim().startsWith('check(!client.requests.some'));
+ assert.ok(guard,'the existing request audit must remain present');
+ const audit=new Function('client','check',guard);
+ const result=await run([],source,{beforeTask:async(name,browser)=>{
+  if(name==='issueTabs'){await new Promise(setImmediate);browser.requests.push({path:'/mcp',body:'{"params":{"name":"issue_update"}}'});}
+  if(name==='oneLineRows')audit(browser,(ok,message)=>assert.ok(ok,message));
+ }});
+ assert.equal(result.exitCode,1,'an isolated workspace mutation must reach the original audit');
+ assert.ok(result.errors.some(message=>message.includes('oneLineRows: workspace made a mutation')));
+ assert.equal(result.writes.length,0);
 });
 test('every existing --only name keeps its checks, including compound selections',async()=>{
  for(const [name,expected] of Object.entries(selections))for(const flags of [[],['--behavior-only']]){
