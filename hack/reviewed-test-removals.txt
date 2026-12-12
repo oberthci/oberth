@@ -32,3 +32,15 @@ webui:test:repository jump opens runs and search return view follows explicit na
 webui:test:repository jump opens canonical Runs scope on every page # UIALL49 logpane #2339 review: repository jumps on Issues retain issue filters; these removed checks pinned the regressed Runs navigation. Current jump-repo checks pin the restored behavior.
 webui:issue-followup-controls.mjs:control:closed-column # UI48-R2 F4 review: obsolete .ms-progress delivery column and CSS no longer exist. Current delivery fraction/bar remain pinned by milestone and polish controls.
 webui:issue-columns-controls.mjs:control:sidebar-room # RV-UIALL49 F3: artificial sidebar reserve loses released columns and title characters. Replaced by production release-floor and long-title/label controls; real sidebar widths remain pinned by shared-tabs.
+go:cmd/oberth:TestLogWaitsForAPlannedStepWithoutRepeatingItsHeading # accepted clilog #2364: unstarted steps now refuse; TestLogRefusesAPlannedStepBeforeWaiting retains the boundary check.
+go:cmd/oberth:TestUnarmedPendingTailWaitsForStep # accepted clilog #2364: pending tail refuses before I/O; TestUnarmedPendingTailRefusesBeforeWaiting replaces waiting semantics.
+go:internal/gitcache:TestHookOptionsAcceptsFourRefusesFive # accepted claimpush: two explicit claim options raise the bound to six; TestHookOptionsAcceptsSixRefusesSeven retains exact-bound refusal.
+go:cmd/oberth:TestRuntimeIssueStaleWindowsAreBoundedInstallationDefaults # accepted derivestate #2287: stale-window settings removed; TestRuntimeRejectsRemovedIssueWindows pins refusal.
+go:internal/model:TestIssueWindowsStaleAtExactWindowPerWorkStatus # accepted derivestate #2287: no stale clocks; TestDerivedIssueState pins claim/run/delivery precedence.
+go:internal/service:TestIssueLeaseAndStaleSelectorsCompose # accepted derivestate #2287: stale selector removed; TestDerivedIssueState and scoped derived-view contracts pin claim state.
+go:internal/service:TestIssueLegacyWaitingRemainsEditable # accepted derivestate #2287: invalid legacy waiting now rejected at import; TestWaitingImportRemainsEditable retains valid waiting edits.
+go:internal/service:TestIssueReadsUseInstallationWindowsUnlessNamed # accepted derivestate #2287: installation/per-read windows removed; TestRuntimeRejectsRemovedIssueWindows and TestCLIIssueRetiredFlagsRefused pin refusal.
+go:internal/service:TestIssueStalenessUsesWorkStatusAndExactThreshold # accepted derivestate #2287: authored active/stale thresholds removed; TestDerivedIssueState pins evidence-derived views.
+go:internal/service:TestIssueWorkspaceStaleActiveScopedReader # accepted derivestate #2287: stale_active counter removed; TestIssueDerivedLiveRunScopeAndAuthority pins scope and authority of Working.
+go:internal/store:TestIssueGroupCountsStaleActiveOnly # accepted derivestate #2287: stale_active counter removed; TestIssueCountsMatchViews and moving-state view totals pin disjoint counts.
+webui:test:Idle glossary follows the active issue stale setting # accepted derivestate #2287: no stale clocks; Idle describes an ended claim without a stale clock pins new glossary.
