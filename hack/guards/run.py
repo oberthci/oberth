@@ -191,7 +191,7 @@ def analysis():
         return module, {"Lines": tool_output("GO", result), "Roots": [], "Product": ""}
 
 def analyzer(*args):
-    return GO.tool(ROOT/"hack/tools/deadcode.mod", "golang.org/x/tools/cmd/deadcode", command, *args)
+    return GO.tool(ROOT/"hack/tools/deadcode.mod", "golang.org/x/tools/cmd/deadcode", lambda argv, env: command(argv, env=dict(env, GOGC="50")), *args)
 
 def unreachable(module, test, targets):
     result = analyzer("-json", "-test="+test, "-filter", "^"+re.escape(module)+"(/|$)", *targets)

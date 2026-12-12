@@ -250,11 +250,14 @@ class TextGuards(RepositoryFixture):
         self.assertEqual(report, actual)
 
     def test_deadcode_uses_its_own_module_from_a_fixture_directory(self):
-        with patch.object(GUARDS.GO, "binary", return_value="/reviewed/deadcode") as build, \
+        with patch.dict(os.environ, GOGC="off"), \
+                patch.object(GUARDS.GO, "binary", return_value="/reviewed/deadcode") as build, \
                 patch.object(GUARDS, "command", return_value=subprocess.CompletedProcess([], 0, stdout="null")) as tool:
             self.assertEqual([], GUARDS.unreachable("module", "true", ["./..."]))
+            self.assertEqual("off", GUARDS.GO.environment()["GOGC"])
         build.assert_called_once_with(GUARDS.ROOT/"hack/tools/deadcode.mod", "golang.org/x/tools/cmd/deadcode")
         self.assertEqual(["/reviewed/deadcode", "-json", "-test=true", "-filter", "^module(/|$)", "./..."], tool.call_args.args[0])
+        self.assertEqual("50", tool.call_args.kwargs["env"]["GOGC"])
         self.assertEqual("off", tool.call_args.kwargs["env"]["GOWORK"])
         self.assertNotIn("-modfile", tool.call_args.kwargs["env"]["GOFLAGS"])
 
