@@ -84,7 +84,7 @@ need suitable state and authority. Bearer TTL: 1h; revoke to end access:
 oberth uplink revoke browser-reader --reason 'End browser access'
 ```
 Revocation cannot retract copied data. Issue bodies are plain text. An administrator closes a CI
-issue with `oberth issue close <id> --reason '<why>'`. Issue views derive from claims, live runs and delivery.
+issue with `oberth issue close <id> --reason '<why>'`. Views use claims, live runs and delivery.
 Only review and waiting are authored; waiting requires a reason. Clear work_status to end a handoff.
 ## Issue work leases
 `OBERTH_AGENT`: CLI/bridge/push label ([lanes](dev/LANES.md)); push: `-o oberth.agent=lane`.
