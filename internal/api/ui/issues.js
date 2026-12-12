@@ -40,7 +40,13 @@ function fitIssueHolders(root) {
    const box = label.getBoundingClientRect(), parent = label.parentElement.getBoundingClientRect();
    return box.left < parent.left - .5 || box.right > parent.right + .5 || box.bottom > parent.bottom + .5;
   })) list.classList.add("labels-hidden");
-  const clipped = () => list.scrollWidth > list.clientWidth || [...list.querySelectorAll(".issue-title")].some(cell => cell.scrollWidth > cell.clientWidth);
+  const measure = document.createElement("canvas").getContext("2d");
+  const squeezed = () => [...list.querySelectorAll(".issue-title .title")].some(title => {
+   if (!title.checkVisibility() || title.scrollWidth <= title.clientWidth) return false;
+   measure.font = getComputedStyle(title).font;
+   return title.clientWidth < Math.min(title.scrollWidth, 16 * measure.measureText("0").width);
+  });
+  const clipped = () => list.scrollWidth > list.clientWidth || [...list.querySelectorAll(".issue-title")].some(cell => cell.scrollWidth > cell.clientWidth) || squeezed();
   if (!clipped()) continue;
   list.classList.add("agent-room");
   if (clipped()) list.classList.add("agent-hidden");

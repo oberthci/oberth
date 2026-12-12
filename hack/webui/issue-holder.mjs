@@ -16,7 +16,7 @@ export async function issueHolder(client) {
     sheet.replaceSync(':root{--mono:"${mono}"}body{font-family:"${sans}"}');document.adoptedStyleSheets=[sheet];
    });`});
   try {
-   for(const width of [320,375,520,700,819,820,1000,1440]) {
+   for(const width of [320,375,520,700,819,820,1000,1100,1440,1920]) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
     for(const path of [...['all','working','review','blocked','idle','merged','backlog','closed'].map(view=>'/issues?view='+view+'&upstreams=*'),'/issues?kind=milestone&view=all&upstreams=*','/issues/71?upstreams=*']) {
      await client.loaded(path,path.startsWith('/issues/71')?'.issue .holder':'.issues');await client.evaluate('screen.reading');
@@ -54,10 +54,10 @@ export async function issueHolder(client) {
 export async function holderPriority(client) {
  step('Issue titles and reasons outrank the Agent column');
  const results=[];
- for(const maximum of [false,true]) {
+ for(const maximum of [false,'33',true]) {
   const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(holderPriorityFixture(maximum))});
   try {
-   for(const view of ['all','blocked'])for(const width of [320,375,520,700,819,820,1000,1440]) {
+   for(const view of ['all','blocked'])for(const width of [320,375,520,700,819,820,1000,1100,1440,1920]) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
     await client.loaded('/issues?view='+view,'.issues a.row');await client.evaluate('screen.reading');
     await client.evaluate(`(async()=>{window.readableSheet=new CSSStyleSheet();document.adoptedStyleSheets=[readableSheet];for(const family of ['Nimbus Sans','Noto Mono','Liberation Sans','Liberation Mono']){const face=new FontFace(family,'local("'+family+'")');await face.load();document.fonts.add(face);}})()`);
@@ -68,16 +68,17 @@ export async function holderPriority(client) {
      check(c.rows.length===(view==='all'?4:1),'priority fixture must retain every issue '+context);
      check(c.rows.every(r=>r.issueVisible&&r.reasonVisible&&r.reasonWhole),'Issue titles and reasons must stay visible and whole '+context);
      check(c.rows.every(r=>!r.overlap),'Issue reason and Agent ink must never overlap '+context);
+     check(c.rows.every(r=>!r.visible||r.titleWidth+.5>=r.titleFloor),'Agent must yield before title falls below 16ch '+context);
      check((!c.hidden||!c.secondary)&&c.rows.every(r=>r.visible===!c.hidden&&(!r.visible||r.whole&&r.name===r.expected)),'Agent must be whole or its column hidden '+context);
      check(c.rows.every(r=>!r.visible||r.fonts.every(size=>size>=11)),'Agent text must be at least 11 px '+context);
      check(c.rows.every(r=>r.rowTitle.includes(r.full)),'row hover must retain the full holder '+context);
      check(!c.overflow&&c.rows.every(r=>r.height===37&&r.scroll<=r.client&&r.titleFits),'primary Issue facts must fit one line '+context);
-     if(width===1440)check(!c.hidden,'Agent must return when the list has room '+context);
+     if(width===1920)check(!c.hidden,'Agent must return when the list has room '+context);
      check(c.actualGutter===c.gutter,'priority check must install classic scrollbars '+context);
     }
     await cellOverlap(client,{maximum,view,width},'.issues a.row');
-    if([320,820].includes(width)){
-     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/priority-'+(maximum?'maximum':'short')+'-'+view+'-'+width+'.png',Buffer.from(shot.data,'base64'));
+    if([320,700,820,1000,1100,1440].includes(width)){
+     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/priority-'+(maximum===true?'maximum':maximum||'short')+'-'+view+'-'+width+'.png',Buffer.from(shot.data,'base64'));
     }
    }
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
@@ -86,14 +87,15 @@ export async function holderPriority(client) {
 }
 
 export function holderPriorityFixture(maximum=false) {
- const fixture=holderBoundaryFixture(),live=maximum?fixture.issues[6]:fixture.issues[0],prior=maximum?fixture.issues[8]:fixture.issues[2];
+ const fixture=holderBoundaryFixture(),live=maximum===true?fixture.issues[6]:fixture.issues[0],prior=maximum===true?fixture.issues[8]:fixture.issues[2];
  const short={agent:'lane-1',host:'builder',vendor:'other'},old={agent:'worker-01',host:'node-1',vendor:'other'};
  fixture.issues=[
-  {...live,id:900,milestone:null,title:'Live task',lock:{...live.lock,...(maximum?{}:short)}},
-  {...prior,id:899,milestone:null,title:'Blocked task',waiting_reason:'Needs owner key rotation before the merg',last_worker:{...prior.last_worker,...(maximum?{}:old)}},
-  {...fixture.issues[3],id:898,milestone:null,title:'Released task',lock:null,last_worker:null},
-  {...fixture.issues[4],id:897,milestone:null,title:'Unassigned task',lock:null,last_worker:null}
+  {...live,id:900,milestone:null,title:'Fix the cache warm-up race in the working task',lock:{...live.lock,...(maximum?{}:short)}},
+  {...prior,id:899,milestone:null,title:'Fix the cache warm-up race in the blocked task',waiting_reason:'Needs owner key rotation before the merg',last_worker:{...prior.last_worker,...(maximum?{}:old)}},
+  {...fixture.issues[3],id:898,milestone:null,title:'Fix the cache warm-up race in the released task',lock:null,last_worker:null},
+  {...fixture.issues[4],id:897,milestone:null,title:'Fix the cache warm-up race in the unassigned task',lock:null,last_worker:null}
  ];
+ check(fixture.issues.every(i=>i.title.length>=40),'priority titles must expose squeezed prefixes');
  check(fixture.issues[1].waiting_reason.length===40,'priority reason must reach the API maximum');
  fixture.milestones=[];fixture.counts={open:4,closed:0};fixture.unassigned={open:4,closed:0};return fixture;
 }
@@ -123,6 +125,7 @@ export async function holderReadable(client) {
      check(c.rows.every(r=>r.visible===!c.hidden),'Agent must stay visible until its final fallback '+context);
      check(c.rows.every(r=>r.issueVisible&&r.reasonVisible&&r.reasonWhole),'Issue titles and reasons must stay visible and whole '+context);
      check(c.rows.every(r=>!r.overlap),'Issue reason and Agent ink must never overlap '+context);
+     check(c.rows.every(r=>!r.visible||r.titleWidth+.5>=r.titleFloor),'Agent must yield before title falls below 16ch '+context);
      check(c.rows.every(r=>r.fonts.every(size=>size>=11)),'Agent text must be at least 11 px '+context);
      check(c.rows.every(r=>!r.visible||r.name===r.expected),'Agent must show the expected visible identity '+context);
      check(c.rows.every(r=>(!r.visible||r.whole)&&r.titleFits&&(detail?r.height>=37:r.height===37)&&r.scroll<=r.client)&&!c.overflow,'readable Agent facts must fit '+(detail?'the detail page ':'one line ')+context);
@@ -137,6 +140,8 @@ export async function holderReadable(client) {
 
 // Self-contained browser probe: only displayed text contributes to geometry.
 function readableCases(detail, wholeText) {
+ const ruler=document.createElement('span');
+ ruler.style.cssText='display:block;position:fixed;inline-size:16ch;visibility:hidden;left:0;top:0';document.body.append(ruler);
  const results=[],visibleText=node=>{
   const walk=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);let text='',n;
   while(n=walk.nextNode())if(n.parentElement.checkVisibility())text+=n.textContent;
@@ -153,9 +158,11 @@ function readableCases(detail, wholeText) {
    const full=lock?lock.agent+'@'+lock.host:'',expected=lock?(issue.lock?'':'was ')+lock.agent+(detail||innerWidth>=820?'@'+lock.host:''):'—';
    const whole=(!name||getComputedStyle(name).textOverflow!=='ellipsis')&&wholeText(holder);
    const title=row.querySelector('.issue-title'),caption=title?.querySelector('.title'),reason=title?.querySelector('.blocked-reason,.issue-reason');
+   if(caption)ruler.style.font=getComputedStyle(caption).font;
+   const titleWidth=caption?.clientWidth||0,titleFloor=caption?Math.min(caption.scrollWidth,ruler.getBoundingClientRect().width):0;
    const agentBox=holder.getBoundingClientRect(),ink=document.createRange();if(reason)ink.selectNodeContents(reason);
    const overlap=!!reason&&holder.checkVisibility()&&[...ink.getClientRects()].some(r=>Math.min(r.right,agentBox.right)-Math.max(r.left,agentBox.left)>.5&&Math.min(r.bottom,agentBox.bottom)-Math.max(r.top,agentBox.top)>.5);
-   return {id,full,expected,overlap,name:name?visibleText(name):holder.textContent,visible:holder.checkVisibility(),title:holder.title||'—',rowTitle:detail?holder.title:row.title,
+   return {id,full,expected,overlap,titleWidth,titleFloor,name:name?visibleText(name):holder.textContent,visible:holder.checkVisibility(),title:holder.title||'—',rowTitle:detail?holder.title:row.title,
     issueVisible:detail||!!caption&&caption.checkVisibility()&&caption.getBoundingClientRect().width>0,reasonVisible:!reason||reason.checkVisibility(),reasonWhole:!reason||wholeText(reason),
     titleFits:!title||!title.checkVisibility()||title.scrollWidth<=title.clientWidth,
     fonts:[holder,...holder.querySelectorAll('.holder-name,.holder-name *,.holder-age')].filter(n=>n.checkVisibility()).map(n=>parseFloat(getComputedStyle(n).fontSize)),
@@ -163,7 +170,7 @@ function readableCases(detail, wholeText) {
   });
   results.push({sans,gutter,palette,hidden:!detail&&document.querySelector('.issues').classList.contains('agent-hidden'),secondary:!detail&&[...document.querySelectorAll('.issues :is(.place,.touched,.labels,.state,.state-heading)')].some(n=>n.checkVisibility()),actualGutter:innerWidth-document.documentElement.clientWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,items:detail?1:document.querySelectorAll('.issues a.row').length,rows});
  }
- return results;
+ ruler.remove();return results;
 }
 
 // Measure text ink, including inline host fragments, through actual clips.

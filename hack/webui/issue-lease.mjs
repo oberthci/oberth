@@ -84,7 +84,7 @@ async function stuckRowsFit(client) {
     await client.loaded('/issues?view='+view,'.issues a.row');
     for(const palette of ['dark','light','mono','color']) {
      await client.evaluate(`theme(${JSON.stringify(palette)})`);
-     const metrics=await client.evaluate(`({page:document.documentElement.scrollWidth<=innerWidth,room:document.querySelector('.issues').classList.contains('agent-room'),rows:[...document.querySelectorAll('.issues a.row')].map(row=>{
+     const metrics=await client.evaluate(`({page:document.documentElement.scrollWidth<=innerWidth,room:document.querySelector('.issues').classList.contains('agent-room'),hidden:document.querySelector('.issues').classList.contains('agent-hidden'),rows:[...document.querySelectorAll('.issues a.row')].map(row=>{
       const box=row.getBoundingClientRect(),state=row.querySelector('.state'),quiet=row.querySelector('.touched'),holder=row.querySelector('.holder');
       return {id:row.dataset.key,height:box.height,scroll:row.scrollWidth,client:row.clientWidth,
        oneLine:[...row.children].filter(c=>c.checkVisibility()).every(c=>getComputedStyle(c).whiteSpace==='nowrap'&&c.getBoundingClientRect().height<=22),
@@ -94,7 +94,7 @@ async function stuckRowsFit(client) {
      const context={width,view,palette,...metrics};results.push(context);
      pin(metrics.page&&metrics.rows.every(r=>r.height===37&&r.oneLine&&r.scroll<=r.client&&r.statusFits),'issue rows must fit one line',context);
      // Last activity also yields when a whole Agent needs its column.
-     if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100&&!metrics.room)&&r.holder),'Idle must show holders and preserve responsive activity ages',context);
+     if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100&&!metrics.room)&&r.holder===!metrics.hidden),'Idle must show holders and preserve responsive activity ages',context);
      if(view==='working')pin(metrics.count==='1','milestone must count working issues',context);
      // Record all failures before stopping, so the baseline proves every regression.
      try {await cellOverlap(client,{width,view,palette},'.issues a.row');} catch(error) {failures.push(error.message);}
