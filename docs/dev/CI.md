@@ -1,8 +1,8 @@
 # Own branch CI
 
 `.oberth/build.yaml` runs the complete race suite through native Argo tasks.
-The workflow deadline is 3600 seconds; each test Pod retains its 900-second
-budget and each Go test retains its 12-minute timeout.
+The workflow deadline is 3600 seconds. Each test Pod has a 2700-second native
+budget for one live fix and rerun; Go tests retain their 12-minute timeout.
 
 `prepare-tests` builds one product CLI and the race test binaries for
 `cmd/oberth`, `internal/installer` and `internal/store` in `/work/shared/ci-tests`.
@@ -22,12 +22,14 @@ On a node with 7.1 CPU and 45Gi free, up to five test Pods fit together.
 The release build, real-store check and linter also consume that capacity.
 Requests control admission; limits permit bursts. GOMAXPROCS=4,
 CHECK_P=1 and CHECK_PARALLEL=2 bound each Pod's internal concurrency.
+A 1Gi memory-backed emptyDir at `/dev/shm` supports snapshot and secret tests;
+its allocations count against the same 8Gi Pod memory limit.
 Memory remains at the established 8Gi ceiling until whole-Pod measurements
 justify a smaller reservation; process RSS alone excludes concurrent children.
 
-The DAG lists every leaf as a target, with service, argojob and gitcache first,
-then the two Python tasks, CLI, store and installer partitions. Argo offers targets in this order;
-Kubernetes owns scheduling and may start fitting Pods in a different order.
+The DAG lists every leaf as a target, with Python, service, argojob and gitcache
+first, then CLI, store, plans and installer partitions. Argo offers targets in
+this order; Kubernetes may start fitting Pods in a different order.
 No Oberth scheduler, retry or increased test timeout is involved.
 
 The Python tests in `hack/test_check.py` and `hack/test_check_ci.py` pin runner

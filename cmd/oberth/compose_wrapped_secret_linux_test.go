@@ -3,12 +3,12 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"syscall"
 	"testing"
 
@@ -16,43 +16,6 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/stateport"
 )
-
-// Give the admitted helper its private state mount without changing the host.
-// The delivered source is bind-mounted at /work/src, where the native Pod's
-// source artifact is mounted, so the helper binds that real directory.
-func TestComposedWrappedSecretProcess(t *testing.T) {
-	root := os.Getenv("OBERTH_COMPOSE_HOLD_ROOT")
-	if root == "" {
-		return
-	}
-	var argv []string
-	if err := json.Unmarshal([]byte(os.Getenv("OBERTH_COMPOSE_HOLD_ARGV")), &argv); err != nil {
-		t.Fatal(err)
-	}
-	cwd, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Mount("/", filepath.Join(root, "host"), "", syscall.MS_BIND|syscall.MS_REC, ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Mount(cwd, filepath.Join(root, "work/src"), "", syscall.MS_BIND, ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Chroot(root); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chdir("/work/src"); err != nil {
-		t.Fatal(err)
-	}
-	env := slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, "OBERTH_COMPOSE_HOLD_") })
-	if err := syscall.Exec(argv[0], argv, env); err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestComposedPatchOnlySecretOutageExitsBeforeHold(t *testing.T) {
 	f := composeFixture(t, composeBinary(t))
@@ -73,21 +36,53 @@ func TestComposedPatchOnlySecretOutageExitsBeforeHold(t *testing.T) {
 	f.executeSecretStep(t, run, f.deliverSource(t, run), true)
 }
 
+// Use the hold runtime's existing private-directory test seam. A native Pod
+// supplies these directories; the command under test never creates namespaces.
 func (f *composedFixture) composedSecretCommand(t *testing.T, ctx context.Context, argv []string, env map[string]string) *exec.Cmd {
 	t.Helper()
 	root := composedSecretRoot(t, f.binary)
-	self, err := os.Executable()
+	argv = slices.Clone(argv)
+	if argv[0] == "/run/oberth/bin/oberth" {
+		argv[0] = filepath.Join(root, "run/oberth/bin/oberth")
+		return exec.CommandContext(ctx, argv[0], argv[1:]...)
+	}
+	argv[3] = filepath.Join(root, "run/oberth/bin/oberth")
+	args, err := json.Marshal(argv[1:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	args, _ := json.Marshal(argv)
-	env["OBERTH_COMPOSE_HOLD_ROOT"], env["OBERTH_COMPOSE_HOLD_ARGV"] = root, string(args)
-	command := exec.CommandContext(ctx, self, "-test.run=^TestComposedWrappedSecretProcess$")
-	command.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
-		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
-		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}, GidMappingsEnableSetgroups: false}
+	env["OBERTH_COMPOSE_HOLD_ROOT"] = filepath.Join(root, "oberth-hold/state")
+	env["OBERTH_COMPOSE_HOLD_ARGV"] = string(args)
+	return exec.CommandContext(ctx, composedHoldBinary(t, ctx), "-test.run=^TestComposedWrappedSecretProcess$")
+}
 
-	return command
+func composedHoldBinary(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	_ = composeBinary(t)
+	cliBinary.holdOnce.Do(func() {
+		cliBinary.holdPath = filepath.Join(cliBinary.directory, "argojob.test")
+		command := exec.CommandContext(ctx, "go", "test", "-c", "-race", "-o", cliBinary.holdPath, "../../internal/argojob")
+		if output, err := command.CombinedOutput(); err != nil {
+			cliBinary.holdErr = fmt.Errorf("compile composed hold fixture: %w: %s", err, output)
+		}
+	})
+	if cliBinary.holdErr != nil {
+		t.Fatal(cliBinary.holdErr)
+	}
+	return cliBinary.holdPath
+}
+
+func TestComposedSecretCommandNeedsNoNamespaces(t *testing.T) {
+	f := &composedFixture{binary: composeBinary(t)}
+	for _, argv := range [][]string{
+		{"/run/oberth/bin/oberth", "secretstore", "exec", "--", "true"},
+		{"/oberth-hold/bin/oberth-hold", "run", "--", "/run/oberth/bin/oberth", "secretstore", "exec", "--", "true"},
+	} {
+		command := f.composedSecretCommand(t, t.Context(), argv, map[string]string{})
+		if command.SysProcAttr != nil {
+			t.Fatal("composed delivery must not require process privileges", command.SysProcAttr)
+		}
+	}
 }
 
 func TestComposedSecretRootPreservesSharedExecutable(t *testing.T) {
@@ -121,7 +116,7 @@ func TestComposedSecretRootPreservesSharedExecutable(t *testing.T) {
 func composedSecretRoot(t *testing.T, binary string) string {
 	t.Helper()
 	root := t.TempDir()
-	for _, dir := range []string{"host", "oberth-hold/bin", "run/oberth/bin", "oberth-hold/state", "work/src"} {
+	for _, dir := range []string{"oberth-hold/bin", "run/oberth/bin", "oberth-hold/state"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -130,17 +125,6 @@ func composedSecretRoot(t *testing.T, binary string) string {
 	copyComposedExecutable(t, binary, private)
 	if err := os.Link(private, filepath.Join(root, "run/oberth/bin/oberth")); err != nil {
 		t.Fatal(err)
-	}
-	entries, err := os.ReadDir("/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if e.Name() != "host" && e.Name() != "run" && e.Name() != "oberth-hold" && e.Name() != "work" {
-			if err := os.Symlink("host/"+e.Name(), filepath.Join(root, e.Name())); err != nil {
-				t.Fatal(err)
-			}
-		}
 	}
 	return root
 }

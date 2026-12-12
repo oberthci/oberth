@@ -44,7 +44,7 @@ func TestOwnCIShardsFitProductionAndStayArmed(t *testing.T) {
 func assertCIShardTargets(t *testing.T, group *wf.Template, want map[string]bool) {
 	t.Helper()
 	targets := strings.Fields(group.DAG.Target)
-	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "service-0 argojob-0 gitcache-0 python plans" {
+	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "python service-0 argojob-0 gitcache-0 cli-0" {
 		t.Fatal("all targets must be offered longest first", targets)
 	}
 	seen := map[string]bool{}
@@ -93,6 +93,9 @@ func ciShardNames(t *testing.T) map[string]bool {
 
 func assertCIShardParent(t *testing.T, w *wf.Workflow) {
 	t.Helper()
+	if w.Spec.ActiveDeadlineSeconds == nil || *w.Spec.ActiveDeadlineSeconds != 3600 {
+		t.Fatal("workflow must retain its one-hour deadline")
+	}
 	root := w.GetTemplateByName(w.Spec.Entrypoint)
 	found := false
 	for _, task := range root.DAG.Tasks {
@@ -115,13 +118,14 @@ func assertCIShardCall(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 		t.Fatal(err)
 	}
 	assertCIShardBudgets(t, leaf)
+	assertCIShardSharedMemory(t, leaf)
 	assertCIShardEnvironment(t, leaf)
 }
 
 func assertCIShardBudgets(t *testing.T, leaf *wf.Template) {
 	t.Helper()
-	if leaf.ActiveDeadlineSeconds == nil || leaf.ActiveDeadlineSeconds.IntValue() != 900 {
-		t.Fatal("shard must fit fifteen minutes")
+	if leaf.ActiveDeadlineSeconds == nil || leaf.ActiveDeadlineSeconds.IntValue() != 2700 {
+		t.Fatal("shard must allow one fix and rerun within the workflow")
 	}
 	resources := leaf.Container.Resources
 	if resources.Requests.Cpu().String() != "1250m" || resources.Requests.Memory().String() != "8Gi" || resources.Limits.Memory().String() != "8Gi" || resources.Limits.Cpu().String() != "6" {
@@ -129,6 +133,24 @@ func assertCIShardBudgets(t *testing.T, leaf *wf.Template) {
 	}
 	if len(leaf.Inputs.Artifacts) != 1 || leaf.Inputs.Artifacts[0].Path != "/work/src" {
 		t.Fatal("source must be delivered read-only to each shard")
+	}
+}
+
+func assertCIShardSharedMemory(t *testing.T, leaf *wf.Template) {
+	t.Helper()
+	volume, mount := false, false
+	for _, v := range leaf.Volumes {
+		if v.Name == "test-shm" && v.EmptyDir != nil {
+			volume = v.EmptyDir.Medium == "Memory" && v.EmptyDir.SizeLimit != nil && v.EmptyDir.SizeLimit.String() == "1Gi"
+		}
+	}
+	for _, v := range leaf.Container.VolumeMounts {
+		if v.Name == "test-shm" && v.MountPath == "/dev/shm" && !v.ReadOnly {
+			mount = true
+		}
+	}
+	if !volume || !mount {
+		t.Fatal("race Pods need bounded memory-backed shared memory")
 	}
 }
 

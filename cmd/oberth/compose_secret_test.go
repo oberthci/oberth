@@ -80,6 +80,7 @@ func (f *composedFixture) secretBackend(t *testing.T) *storefake.Store {
 }
 func (f *composedFixture) prepareSecretCommit(t *testing.T) {
 	t.Helper()
+	_ = composedHoldBinary(t, t.Context())
 	f.prepareCommit(t)
 	binary, err := os.Executable()
 	if err != nil {
@@ -147,7 +148,15 @@ func (f *composedFixture) executeSecretStep(t *testing.T, r stateport.Run, sourc
 	argv := slices.Concat(template.Container.Command, template.Container.Args)
 	assertSecretStepChain(t, r, argv)
 	command := f.composedSecretCommand(t, ctx, argv, env)
+	if template.Container.WorkingDir != "/work/src" {
+		t.Fatal("native step lost its delivered source mount", template.Container.WorkingDir)
+	}
 	command.Dir = source
+	expectedSource, err := filepath.EvalSymlinks(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env["OBERTH_COMPOSE_SECRET_SOURCE"] = expectedSource
 	env["OBERTH_HOLD_POD_UID"] = r.ID
 
 	command.Env = []string{"HOME=", "XDG_CONFIG_HOME="}
@@ -184,16 +193,21 @@ func TestComposedSecretChildProcess(t *testing.T) {
 	if err != nil || string(secret) != "fixture-secret" {
 		t.Fatal("step did not receive written secret")
 	}
+	checkComposedSecretSource(t)
+	_, _ = os.Stdout.WriteString(dir)
+	os.Exit(0)
+}
+
+func checkComposedSecretSource(t *testing.T) {
+	t.Helper()
 	cwd, err := os.Getwd()
-	if err != nil || cwd != "/work/src" {
+	if err != nil || cwd != os.Getenv("OBERTH_COMPOSE_SECRET_SOURCE") || cwd == "" {
 		t.Fatal("step did not run in the delivered source directory", cwd, err)
 	}
 	source, err := os.ReadFile("file.txt")
 	if err != nil || string(source) != "exact source\n" {
 		t.Fatal("step did not consume admitted source")
 	}
-	_, _ = os.Stdout.WriteString(dir)
-	os.Exit(0)
 }
 
 func (f *composedFixture) checkReleaseSecretWrite(t *testing.T, remote *client.Client, backend *storefake.Store) {

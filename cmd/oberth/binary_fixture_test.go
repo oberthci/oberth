@@ -15,6 +15,9 @@ import (
 //nolint:gochecknoglobals // Tests share one immutable executable for the package run.
 var cliBinary struct {
 	once            sync.Once
+	holdOnce        sync.Once
+	holdPath        string
+	holdErr         error
 	directory, path string
 	err             error
 }

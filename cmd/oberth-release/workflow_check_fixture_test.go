@@ -30,14 +30,14 @@ func workflowCheckFixture(t *testing.T, dir string) {
 
 func executeCIShardGroup(t *testing.T, wf *wfv1.Workflow, parent wfv1.DAGTask) {
 	t.Helper()
-	if parent.Depends != "prepare-base.Succeeded" {
+	if parent.Depends != "prepare-tests.Succeeded" {
 		t.Fatal("race tests lost their base predecessor")
 	}
 	group := wf.GetTemplateByName(parent.Template)
 	executed, ordering := 0, false
 	for _, task := range group.DAG.Tasks {
-		// CheckFlow covers the separate Python and vet lane dispatch.
-		if task.Name == "python" || task.Name == "vet" {
+		// CheckFlow covers the separate plans, Python and vet lane dispatch.
+		if task.Name == "plans" || task.Name == "python" || task.Name == "vet" {
 			continue
 		}
 		executed++
@@ -61,6 +61,14 @@ func executeCIShardStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask, brok
 	if output, err := executeWorkflowTemplate(t, wf, wf.GetTemplateByName("prepare-base"), values); err != nil {
 		t.Fatal("written base predecessor failed", err, string(output))
 	}
+	// Distinct Pods have distinct /tmp mounts even when the path is identical.
+	values["GOTMPDIR"] = filepath.Join(dir, "tmp/prepare-go")
+	values["CI_SHARD"] = "prepare"
+	if output, err := executeWorkflowTemplate(t, wf, wf.GetTemplateByName("go-shard"), values); err != nil {
+		t.Fatal("written test preparation failed", err, string(output))
+	}
+	values["GOTMPDIR"] = filepath.Join(dir, "tmp/go")
+	values["CI_SHARD"] = task.Arguments.Parameters[0].Value.String()
 	if broken {
 		if err := os.WriteFile(filepath.Join(dir, ".oberth/pins/base-image.digest"), []byte("sha256:"+strings.Repeat("0", 64)), 0600); err != nil {
 			t.Fatal(err)
@@ -90,12 +98,19 @@ module = 'github.com/oberthci/oberth/'
 names = ['TestWorkflowFixture'+str(i) for i in range(64)]
 if args == ['list', './...']:
     plan = json.loads((root/'hack/ci-shards.json').read_text())
+    for item in plan.values():
+        for p in item['packages']: (root/p).mkdir(parents=True, exist_ok=True)
     print('\n'.join(module+p for item in plan.values() for p in item['packages']))
 elif args[:2] == ['run', '-race']:
     binary = Path(args[-1])/'oberth-fixture.test'
     binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")
     binary.chmod(0o700)
     print(json.dumps({'binary':str(binary),'GOFLAGS':os.environ.get('GOFLAGS','')}))
+elif '-c' in args:
+    assert '-race' in args, args
+    binary = Path(args[args.index('-o')+1])
+    binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")
+    binary.chmod(0o700)
 elif '-list=.' in args:
     for package in args[args.index('-list=.')+1:]:
         for name in names:
@@ -103,7 +118,7 @@ elif '-list=.' in args:
 else:
     if args[:2] == ['tool', 'test2json']:
         assert '-test.count=1' in args, args
-        package, pattern = module+'cmd/oberth', next(a.split('=',1)[1] for a in args if a.startswith('-test.run='))
+        package, pattern = args[args.index('-p')+1], next(a.split('=',1)[1] for a in args if a.startswith('-test.run='))
     else:
         assert '-race' in args and '-count=1' in args, args
         package = module+'test/ordering' if args[:3] == ['-C','test/ordering','test'] else args[-1]

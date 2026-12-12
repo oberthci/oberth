@@ -65,7 +65,7 @@ spec:
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests
       dag:
-        target: service-0 argojob-0 gitcache-0 python plans cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 store-0 store-1 store-2 store-3 installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
+        target: python service-0 argojob-0 gitcache-0 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 store-0 store-1 store-2 store-3 plans installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
         failFast: false
         tasks:
           - {name: cli-0, template: go-shard, arguments: {parameters: [{name: shard, value: cli-0}]}}
@@ -93,7 +93,7 @@ spec:
           - {name: vet, template: go-shard, arguments: {parameters: [{name: shard, value: vet}]}}
           - {name: ordering, template: go-shard, arguments: {parameters: [{name: shard, value: ordering}]}}
     - name: go-shard
-      activeDeadlineSeconds: 900
+      activeDeadlineSeconds: 2700
       inputs:
         parameters: [{name: shard}]
         artifacts: &source-artifacts
@@ -103,10 +103,13 @@ spec:
             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
       volumes:
         - {name: test-tmp, emptyDir: {sizeLimit: 6Gi}}
+        # Bounded tmpfs replaces the container runtime's 64Mi shared memory.
+        - {name: test-shm, emptyDir: {medium: Memory, sizeLimit: 1Gi}}
       container:
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
           - {name: test-tmp, mountPath: /tmp}
+          - {name: test-shm, mountPath: /dev/shm}
         resources: {requests: {cpu: 1250m, memory: 8Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
         env:
           - {name: GOMAXPROCS, value: '4'}
