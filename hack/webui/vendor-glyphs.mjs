@@ -8,22 +8,22 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function vendorGlyphs(client) {
  await vendorPresenceFixture(client);
  const data=workspaceFixture(),vendors=['claude','chatgpt','gemini','other'];
- data.issues=vendors.flatMap((vendor,i)=>[true,false].map(online=>({...data.issues[0],id:23220+i*2+Number(online),title:vendor+' '+(online?'online':'offline'),
-  lock:{...data.issues[0].lock,vendor,agent:'lane-'+i,host:'node-'+i,owner:'worker-'+i},
-  activity:[{kind:'mcp',actor:'worker-'+i,status:online?'online':'offline',time:'2026-11-16T20:20:00Z',calls:1}]})));
+ data.issues=vendors.flatMap((vendor,i)=>[true,false].map(online=>{const lock={...data.issues[0].lock,vendor,agent:'lane-'+i,host:'node-'+i,owner:'worker-'+i};return {...data.issues[0],id:23220+i*2+Number(online),title:vendor+' '+(online?'online':'offline'),
+  lock:online?lock:null,last_worker:online?null:{...lock,ended_at:'2026-11-16T20:20:00Z',expires_at:'2026-11-16T20:20:00Z'},
+  activity:[{kind:'mcp',actor:'worker-'+i,status:online?'online':'offline',time:'2026-11-16T20:20:00Z',calls:1}]};}));
  data.issues[0].last_worker=data.issues[0].lock;
  data.agents={count:4,by_vendor:{claude:1,chatgpt:1,gemini:1,other:1}};
  data.issues.push({...data.issues[0],id:23219,title:'No agent',lock:null,last_worker:null,activity:[]});
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(data)}),results=[];
- const inspect=`(()=>{const glyphs=[...document.querySelectorAll('.issues a.row,.issue-fields .row[title="Assignee"]')].map(row=>{
-  const id=Number(row.dataset.key||location.pathname.split('/').at(-1)),glyph=row.querySelector('.vendor-glyph'),record=workspaceData.issues.find(i=>i.id===id);
-  if(!record.lock)return {id,missing:!glyph};
-  const expected=vendorGlyph(record.lock.vendor).querySelector('path').getAttribute('d'),style=getComputedStyle(glyph),box=glyph.getBoundingClientRect();
+ const inspect=`(()=>{const glyphs=[...document.querySelectorAll('.issues a.row,.issue-fields .row[title="Agent"],.issue .page-fact:has(.holder)')].map(row=>{
+  const id=Number(row.dataset.key||location.pathname.split('/').at(-1)),glyph=row.querySelector('.vendor-glyph'),record=workspaceData.issues.find(i=>i.id===id),claim=record.lock||record.last_worker;
+  if(!claim)return {id,missing:!glyph};
+  const expected=vendorGlyph(claim.vendor).querySelector('path').getAttribute('d'),style=getComputedStyle(glyph),box=glyph.getBoundingClientRect();
   let parent=row,background;while(parent){background=getComputedStyle(parent).backgroundColor;if(background!=='rgba(0, 0, 0, 0)')break;parent=parent.parentElement;}
   const ctx=document.createElement('canvas').getContext('2d');
   const luminance=colour=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=colour;ctx.fillRect(0,0,1,1);const channels=[...ctx.getImageData(0,0,1,1).data].slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return channels.reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);};
   const foreground=luminance(style.stroke),back=luminance(background),contrast=(Math.max(foreground,back)+.05)/(Math.min(foreground,back)+.05);
-  return {id,vendor:record.lock.vendor,match:[...row.querySelectorAll('.vendor-glyph path')].every(path=>path.getAttribute('d')===expected),width:box.width,height:box.height,stroke:style.stroke,contrast,weight:style.strokeWidth,rowHeight:row.getBoundingClientRect().height,offline:!!glyph.closest('.offline')};
+  return {id,vendor:claim.vendor,match:[...row.querySelectorAll('.vendor-glyph path')].every(path=>path.getAttribute('d')===expected),width:box.width,height:box.height,stroke:style.stroke,contrast,weight:style.strokeWidth,rowHeight:row.getBoundingClientRect().height,offline:!!glyph.closest('.holder.muted')};
  });return {glyphs,overflow:document.documentElement.scrollWidth>innerWidth};})()`;
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:950,deviceScaleFactor:1,mobile:false});
@@ -53,8 +53,8 @@ export async function vendorGlyphs(client) {
    }
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
    await writeFile(`${client.artifacts}/glyphs-${palette}-list.png`,Buffer.from(shot.data,'base64'));
-   for(const issue of data.issues.filter(i=>i.lock)) {
-    await client.loaded('/issues/'+issue.id,'.issue-fields');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+   for(const issue of data.issues.filter(i=>i.lock||i.last_worker)) {
+    await client.loaded('/issues/'+issue.id,'.issue-fields,.issue .page-fact:has(.holder)');await client.evaluate(`theme(${JSON.stringify(palette)})`);
     const detail=await client.evaluate(inspect);
     check(!detail.overflow&&detail.glyphs.length===1&&detail.glyphs[0].match&&detail.glyphs[0].width===14&&detail.glyphs[0].height===14&&detail.glyphs[0].contrast>=3,'assignee vendor lost '+JSON.stringify({palette,detail}));
     if(issue.id===23220){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/glyphs-${palette}-detail.png`,Buffer.from(shot.data,'base64'));}
