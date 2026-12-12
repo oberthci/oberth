@@ -1,10 +1,11 @@
 # Operate Oberth
-Readiness: `oberth system status`; CI: `oberth commit status <ref>`. After signing-key replacement,
-upgrade with the new client; older clients refuse the new key. [Install](install.md): upgrade,
-backup, unseal. Rollback below v0.30.28: revoke release delegations; a dead server needs
-`--force-downgrade-without-grant-check`. Repeated not ready authorizes no upgrade, rollback or
-restart. Read the component/remedy; observe active runs. Review active runs; authorize maintenance's
-target and changes explicitly. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
+Readiness: `oberth system status`; CI: `oberth commit status <ref>`. After replacing the signing
+key, run upgrades with the new release's client; an older client pins the earlier key and refuses
+the new release. [Install](install.md): upgrade, backup, unseal. Rollback below v0.30.28: revoke
+release delegations; a dead server needs `--force-downgrade-without-grant-check`. Repeated not ready
+results never authorize an upgrade, rollback or restart. Inspect the reported component and remedy;
+keep observing runs in flight. Maintenance needs explicit authorization for its target and changes
+after reviewing active runs. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
 Schema 17 → 16: restore the pre-upgrade backup before starting the older server. Shared payloads
 remain for the database lifetime, including after schedule pruning; runs, receipts and immutable
 audit details share digests; unreferenced blobs keep consuming disk without reference accounting.
@@ -46,17 +47,18 @@ Timeout holds: patch-only (no exec); explicit resume resets N. Workflow deadline
 Refusal: `native deadline too soon`. Outside templates: sealed `{{workflow.parameters.x}}`. Consent:
 `run hold exec`; run_resume reruns current hold_generation, same run/Pod, while siblings run.
 Never commit or push between live fixes. Fix live in the held step; resume to learn whether the fix
-works; then commit the fix and push unassisted. Before final resume, run_patch saves the combined
-patch. Check sha256 against the final run_get patch_digest; apply/verify at base_commit C. Show the
-whole patch for human review before commit. ONE fix commit; RF: -o oberth.run=1. Assist opt-in with
-all steps passing and no interventions stays ordinary evidence. Sealed patches last until
-collection/native loss. run_get freezes assistance_exclusion cause/step. An assisted run is never
-promotion evidence. assist_count counts attempts (no-exec resume/unknown dispatch); refusals without
-rerun dispatch count zero. Revert binary edits before release. Never print secrets, credential files
-or environments during assistance. Pre-patch passes are stale.
+works; then commit the fix and push unassisted. At the last hold before final resume, save the
+complete combined patch with run_patch. Check sha256 against the final run_get patch_digest; apply
+and verify at base_commit C. Show the complete patch to the person for review before committing.
+Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no interventions
+stays ordinary evidence. Sealed patches last until collection/native loss. run_get freezes
+assistance_exclusion cause and step. An assisted run is never promotion evidence. assist_count
+counts attempted interventions, including no-exec resume and unknown dispatch; refusals without
+rerun dispatch count zero. Revert the binary change before release. Never print secrets, credential
+files or the environment during assistance. Passed before patch is stale.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`
-stops work. Purge: `oberth run purge --id <run> --what logs --reason <reason>`; reread lost replies.
-Changed artifact inputs refuse resume.
+stops work. Purge: `oberth run purge --id <run> --what logs --reason <reason>`; reread after lost
+replies. Changed artifact inputs refuse resume.
 ## Browser access
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)

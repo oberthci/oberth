@@ -13,7 +13,6 @@ For an existing Oberth cluster, follow the
 [second-installation procedure](docs/install.md#a-second-installation-in-the-same-cluster).
 
 1. Install. Supply the reachable HTTPS address, read the review and confirm when ready:
-
    ```sh
    oberth install --context <context> --url <https-url>
    ```
@@ -25,7 +24,6 @@ For an existing Oberth cluster, follow the
    including the Oberth server's SSH host keys, which `repo add` uses by itself.
 
 2. Register the repository and bind this checkout, with the forge's own SSH URL:
-
    ```sh
    oberth repo add <forge-url>
    ```
