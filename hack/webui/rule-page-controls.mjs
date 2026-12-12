@@ -27,6 +27,15 @@ try {
   await client.evaluate(`document.querySelector('.fact-value').title='image sha256:abcdef'`);
   assert.equal((await read()).exposures.length,0);
  });
+ for(const [path,selector] of [['/runs/22222222?view=all','.terminal pre'],['/issues/42','.issue-body']])await test('G8 user text is out of fingerprint scope: '+selector,async()=>{
+  await client.loaded(path,selector);await client.evaluate('screen.reading');
+  await client.evaluate(`const sample=document.createElement('pre');sample.id='user-text-control';sample.textContent='ED25519 key fingerprint is SHA256:fixture';sample.title=sample.textContent;
+   const host=document.createElement('div');host.className=${JSON.stringify(selector.includes('terminal')?'terminal':'issue-body')};host.append(sample);main.append(host);`);
+  assert.equal((await read()).exposures.length,0,'user-authored fingerprint is allowed');
+  await client.evaluate(`document.querySelector('#user-text-control').textContent=localStorage.getItem('oberth.token')`);
+  const facts=await read();assert.ok(facts.exposures.some(f=>f.kind==='session'),'session credential is never allowed in user text');
+  assert.ok(!JSON.stringify(facts).includes(client.token));
+ });
  await test('G4 observes the real Status From cell',async()=>{
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:800,deviceScaleFactor:1,mobile:false});
   await client.loaded('/status','.effective-settings');await client.evaluate('screen.reading');

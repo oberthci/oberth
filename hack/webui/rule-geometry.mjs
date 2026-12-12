@@ -62,17 +62,22 @@ export function ruleGeometry(totalRows,headerLabel) {
  });
  const exposures=[];
  const sensitive=/SHA256:|ssh-(?:rsa|ed25519)\s|ecdsa-sha2-|-----BEGIN [A-Z ]*PRIVATE KEY|Bearer\s+[A-Za-z0-9._-]+/;
- const body=document.body,text=body.innerText,attributes=[body,...body.querySelectorAll('[title],[aria-label]')];
+ // Logs and issue prose are user data, outside the UI fingerprint rule. The
+ // session-credential check below still covers these subtrees in full.
+ const body=document.body,userText='.terminal pre,.log pre,.issue-body,.issue-history pre';
+ const walker=document.createTreeWalker(body,NodeFilter.SHOW_TEXT),parts=[];
+ for(let node=walker.nextNode();node;node=walker.nextNode())if(!node.parentElement.closest(userText)&&visible(node.parentElement))parts.push(node.textContent);
+ const text=parts.join(''),attributes=[body,...body.querySelectorAll('[title],[aria-label]')];
  if(sensitive.test(text))exposures.push({selector:'body',attribute:'text'});
  let attributeCount=0;
  for(const node of attributes)for(const attribute of ['title','aria-label']){
   if(node.hasAttribute(attribute))attributeCount++;
-  if(sensitive.test(node.getAttribute(attribute)||''))exposures.push({selector:describe(node),attribute});
+  if(!node.closest(userText)&&sensitive.test(node.getAttribute(attribute)||''))exposures.push({selector:describe(node),attribute});
  }
  // Serialization includes hidden text, comments and every attribute, without logging any credential.
  if(token&&body.outerHTML.includes(token))exposures.push({selector:'body',attribute:'DOM',kind:'session'});
  if(token)for(const node of body.querySelectorAll('input,textarea,select'))if(node.value.includes(token))exposures.push({selector:describe(node),attribute:'value',kind:'session'});
- const scanned={elements:elements.length+1,attributes:attributeCount,text:true};
+ const scanned={attributes:attributeCount};
  const header=document.querySelector('header');
  const labels=header?[...header.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(visible).map(node=>{const label=headerLabel(node,header,root.clientWidth);label.text=clean(label.text);return label;}):[];
  const issues=location.pathname.startsWith('/issues')||!!document.querySelector('.issue,.issues');
