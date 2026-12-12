@@ -14,7 +14,7 @@ export const ruleViews=[
  ...['all','running','held','failed','passed'].map(view=>['/runs?view='+view,'.runs']),
  ...['all','attention','healthy'].map(view=>['/repos?view='+view,'.repos']),
  ...['all','working','review','blocked','idle','merged','closed'].map(view=>['/issues?view='+view,'.issues']),
- ...['description','runs'].map(tab=>['/issues/42?tab='+tab,'.issue']),
+ ...['description','activity'].map(tab=>['/issues/42?tab='+tab,'.issue']),
  ...['11111111','22222222','33333333','44444444'].map(id=>['/runs/'+id+'?view=all','.run-head']),
  ['/status','.server-facts'],['/issues?kind=milestone&view=all','.issues'],
 ];

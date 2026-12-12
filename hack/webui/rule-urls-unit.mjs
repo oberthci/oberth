@@ -20,3 +20,11 @@ test('G11 canonical URL fixtures pass; restored translations and aliases fail',(
   assert.deepEqual(legacyURLs({[path]:good}),[]);assert.equal(legacyURLs({[path]:bad})[0].rule,'G11');
  }
 });
+
+test('G11 keeps native repo API selection outside Runs navigation',()=>{
+ const api='async function get(path){ if(path.startsWith("/api/repos?")) query.has("repo"); }\n';
+ const good=api+'function escapeTarget(){\n query.delete("repos");\n}';
+ const bad=api+'function escapeTarget(){\n query.delete("repo");\n}';
+ assert.deepEqual(legacyURLs({'app.js':good}),[]);
+ assert.equal(legacyURLs({'app.js':bad})[0].rule,'G11');
+});

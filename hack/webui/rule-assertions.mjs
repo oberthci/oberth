@@ -41,7 +41,8 @@ export function legacyURLs(sources) {
   const legacyIssues=/\bissueFilterView\b|const\s+issueChoice\s*=[^;]*["'](?:state|work_status|stale)["']/;
   const aliasRunLink=/["']\/runs\?["']\s*\+\s*params\(\{\s*repo\s*[:,}]|["']\/runs\?repo=/;
   const aliasRunRead=/(?:get|has|delete)\(["']repo["']\)/;
-  if(legacyIssues.test(text)||aliasRunLink.test(text)||(/(?:run-views|app)\.js$/.test(path)&&aliasRunRead.test(text)))failures.push({rule:'G11',path});
+  const runReader=/app\.js$/.test(path)?text.match(/function escapeTarget\([\s\S]*?\n\}/)?.[0]||text:text;
+  if(legacyIssues.test(text)||aliasRunLink.test(text)||(/(?:run-views|app)\.js$/.test(path)&&aliasRunRead.test(runReader)))failures.push({rule:'G11',path});
  }
  return failures;
 }
