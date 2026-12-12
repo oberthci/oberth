@@ -22,7 +22,7 @@ export async function runReview(client) {
     const failed={plan_path:'p201',name:'failed after first page',status:'failed',display_reason:'exit 2',attempts:[{node_id:'n201'}]};
     run.failed=1;run.steps=url.searchParams.get('view')==='failed'?[failed]:Array.from({length:100},(_,i)=>({plan_path:'p'+i,name:'p'+i,status:'passed',started_at:run.started_at}));run.step_count=250;
    }else{
-    run.steps=[{plan_path:'review',name:'test',status:reviewScene==='held'?'held':reviewScene==='running'?'running':'passed',started_at:run.started_at,attempt_count:2,attempts:[{node_id:'review-one',pod_name:'first-pod'},{node_id:'review-two',pod_name:'last-pod'}],logs:[{node_id:'review-one',container:'main'},{node_id:'review-two',container:'main'}]}];
+    run.steps=[{plan_path:'review',name:'test',status:reviewScene==='held'?'held':reviewScene==='running'?'running':reviewScene==='failed'?'failed':'passed',display_reason:reviewScene==='failed'?'exit 2':'',started_at:run.started_at,attempt_count:2,attempts:[{node_id:'review-one',pod_name:'first-pod'},{node_id:'review-two',pod_name:'last-pod'}],logs:[{node_id:'review-one',container:'main'},{node_id:'review-two',container:'main'}]}];
    }
    if(reviewScene==='all'){run.steps[0].attempts=[];run.steps[0].logs=[];}
    if(window.reviewExtraAttempt&&reviewScene==='attempt'){run.steps[0].attempt_count=3;run.steps[0].attempts.push({node_id:'review-three',pod_name:'third-pod'});}
@@ -41,12 +41,13 @@ export async function runReview(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await classicScrollbar(client,17);
    const attempt=await client.evaluate(`(async()=>{theme(${JSON.stringify(theme)});await new Promise(r=>requestAnimationFrame(r));const select=document.querySelector('.step-attempt select'),line=document.querySelector('.log-line'),box=line.getBoundingClientRect();return {visible:select.checkVisibility(),height:box.height,tools:[...line.querySelectorAll('button')].filter(n=>n.checkVisibility()).every(n=>{const b=n.getBoundingClientRect();return b.right<=box.right+.5&&b.left>=box.left;}),overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};})()`);
    check((width<700||attempt.visible)&&attempt.height===42&&attempt.tools&&!attempt.overflow,'attempt selector hidden or header clipped '+JSON.stringify({width,theme,attempt}));
-   for(const scene of ['passed','running','held','empty']) {
+   for(const scene of ['passed','running','failed','held','empty']) {
     await client.evaluate(`(async()=>{reviewScene=${JSON.stringify(scene)};await route();})()`);
     if(scene!=='empty')await deadline('neutral log notice',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy&&document.querySelector('.log-line'))resolve();else requestAnimationFrame(test);};test();})`));
-    const info=await client.evaluate(`(()=>{const detail=document.querySelector('.run-notice'),status=document.querySelector('.log-status'),range=document.createRange();if(detail)range.selectNodeContents(detail);const box=detail?.getBoundingClientRect();return {reason:document.querySelector('.step-reason')?.textContent,status:status?.textContent,detail:detail?.textContent,whole:detail&&[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5),steps:document.querySelectorAll('.steps a.row').length};})()`);
+    const info=await client.evaluate(`(()=>{const detail=document.querySelector('.run-notice'),status=document.querySelector('.log-status'),range=document.createRange();if(detail)range.selectNodeContents(detail);const box=detail?.getBoundingClientRect();return {banners:document.querySelectorAll('.loghead > .step-action-status').length,blocks:document.querySelectorAll('.loghead > p,.loghead > .step-reason').length,reason:document.querySelector('.step-reason')?.textContent,status:status?.textContent,detail:detail?.textContent,whole:detail&&[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5),steps:document.querySelectorAll('.steps a.row').length};})()`);
+    check(!info.banners&&info.blocks<=1,'hold-free step header adds a generic block '+JSON.stringify({width,theme,scene,info}));
     if(scene==='empty')check(info.detail?.includes('DETAIL-ONLY:')&&info.whole&&info.steps===0,'no-step run detail is unreachable or clipped '+JSON.stringify({width,theme,info}));
-    else check((scene==='held'?info.reason&&!info.reason.includes('step is running')&&!info.reason.includes('This step wrote no output.'):!info.reason)&&info.status===(['running','held'].includes(scene)?'step is running':'This step wrote no output.'),'informational log notice styled as failure '+JSON.stringify({width,theme,scene,info}));
+    else check((scene==='failed'?info.reason?.includes('exit 2'):scene==='held'?info.reason&&!info.reason.includes('step is running')&&!info.reason.includes('This step wrote no output.'):!info.reason)&&info.status===(['running','held'].includes(scene)?'step is running':'This step wrote no output.'),'informational log notice styled as failure '+JSON.stringify({width,theme,scene,info}));
    }
    await client.evaluate(`(async()=>{reviewScene='attempt';await route();})()`);
    results.push({width,theme});
@@ -68,6 +69,14 @@ export async function runReview(client) {
    return results;
   })()`);
   check(guidance.every(item=>item.label==='Resume from here'&&item.disabled===(!item.actionable||item.unknown)&&item.held===1&&item.visible&&item.invites===!item.disabled),'held action invitation or single fact home is wrong '+JSON.stringify(guidance));
+  const refusals=await client.evaluate(`(()=>{
+   const results=[];
+   for(const status of ['passed','failed'])for(const live of [false,true]){
+    const step={plan_path:'producer',name:'producer',status,display_reason:status==='failed'?'exit 2':''},held={plan_path:'live',name:'live',status:'held'},run={...screen.run,steps:[step,held],unarmed_steps:[{step:'producer',reason:'credential route'}]},view={run,holds:live?[{step:'live',actionable:true,pod_uid:'uid',hold_generation:1}]:[],controller:new AbortController()},probe=h('div',{class:'loghead'},stepHeader(step,view));main.append(probe);
+    results.push({status,live,banners:probe.querySelectorAll(':scope > p').length,blocks:probe.querySelectorAll(':scope > p,:scope > .step-reason').length,text:probe.textContent,title:probe.querySelector('.primary').title});probe.remove();
+   }return results;
+  })()`);
+  check(refusals.every(item=>item.blocks===(item.status==='failed'||item.live?1:0)&&item.banners===(item.status==='passed'&&item.live?1:0)&&(item.live?item.text.includes('credential route'):!item.text.includes('actionable live hold'))),'step-specific refusal did not share the one reason block '+JSON.stringify(refusals));
   const messages=[];
   for(const view of ['all','held','failed']) {
    await client.loaded('/runs?view='+view,'.runs .held-message');
@@ -77,6 +86,6 @@ export async function runReview(client) {
     check(message.text==='held for a fix · test failed: exit 2'&&message.whole&&message.row===37,'held message leaves the visible list at phone width '+JSON.stringify({view,width,font,gutter,palette,message}));messages.push({view,width,font,gutter,palette});
    }
   }
-  return {first,retained,fallback,results,selected,guidance,messages};
+  return {first,retained,fallback,results,selected,guidance,refusals,messages};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

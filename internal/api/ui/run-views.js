@@ -111,7 +111,7 @@ function runScreen(view, id) {
   const [repositories, holds] = await Promise.all([view.repositories, call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}))]);
   if (signal.aborted) return;
   view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown;
-  replace(header, runHeader(run, runActions(view, run, repositories.repositories)));
+  replace(header, runHeader(run, runActions(view, run, repositories.repositories), view.holdsUnknown));
   const visible = run.steps || [];
   let outside;
   if (!query.has("step_offset") && !visible.some(step => step.plan_path === view.selected) && (run.failed || holds.unknown && run.held || holds.holds.some(hold => hold.actionable || hold.availability_unknown)) && !visible.some(step => ["failed", "held"].includes(step.status))) {
