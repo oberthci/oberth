@@ -26,6 +26,7 @@ func importReleaseFixture(t *testing.T) (*Runs, time.Time) {
 
 func TestIssueUpdateReleaseClosesOnlyEditedIssue(t *testing.T) {
 	f, now := importReleaseFixture(t)
+	f.data.receivedHeads["origin/team/repo\x00refs/heads/topic"] = receivedEvidence{ObjectSHA: "sha"}
 	for id := int64(1); id <= 2; id++ {
 		v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: "old work", State: model.IssueOpen, Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour), WorkStatus: model.IssueTodo, Occurrences: 1}
 		if id == 1 {

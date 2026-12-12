@@ -17,7 +17,7 @@ import (
 )
 
 func TestPushOnlyIdentityRefusesEveryOtherAction(t *testing.T) {
-	allowed := map[string]bool{"push": true, "repo_list": true, "run_get": true, "run_list": true, "run_logs": true, "logs": true, "run_wait": true, "status": true, "wait": true}
+	allowed := map[string]bool{"push": true, "repo_list": true, "run_get": true, "run_list": true, "run_logs": true, "run_wait": true, "commit_status": true, "commit_wait": true}
 	for _, admin := range []bool{false, true} {
 		f := setup(t)
 		a := caller()

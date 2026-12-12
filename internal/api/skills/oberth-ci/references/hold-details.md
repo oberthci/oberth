@@ -23,7 +23,7 @@ Resume needs one second plus command duration before the earliest deadline or re
 Notice: assist.notice_ttl_seconds (300s, max TTL). First exec/held logs/run_patch/resume grants
 assist.default_ttl_seconds (shipped as 1800 seconds) to default offers; -o oberth.assist=1 uses
 assist.ttl_seconds (default 1800 seconds). No TTL/cap renewal. run_hold_list: remaining_seconds is
-remaining; ttl_seconds is configured. Read expiry/clock reason. Refusal stats: "hold processes
+remaining time; ttl_seconds is configured. Read expiry/clock reason. Refusal stats: "hold processes
 remain" means a complete
 nonempty scan; retry after exit or abandon. "hold scan unavailable; retry resume" means an
 incomplete scan; retry, check procfs if persistent. Consumed outputs.result, unresolved output

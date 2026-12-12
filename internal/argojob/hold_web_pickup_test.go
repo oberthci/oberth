@@ -154,7 +154,7 @@ func assertNoticeCountdown(t *testing.T, h model.LiveHold) {
 		t.Fatal(err)
 	}
 	var wire model.LiveHold
-	if err = json.Unmarshal(raw, &wire); err != nil || wire.TTLSeconds != 150 {
-		t.Fatal("public hold TTL disagrees with notice clock", string(raw), err)
+	if err = json.Unmarshal(raw, &wire); err != nil || wire.TTLSeconds != 1800 || wire.RemainingSeconds != 150 {
+		t.Fatal("public configured TTL or remaining time disagrees with notice clock", string(raw), err)
 	}
 }

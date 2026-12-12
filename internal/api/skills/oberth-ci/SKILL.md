@@ -1,6 +1,6 @@
 ---
 name: oberth-ci
-description: Follow CI, fix held steps, review one patch and promote exact unassisted evidence.
+description: Follow CI, fix held steps, review a patch; promote exact unassisted evidence.
 metadata:
   version: {{server-version}}
 ---
@@ -12,17 +12,17 @@ Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
 Argo runs CI; Tasks only observe.
 
-Open [display](references/display.md) before the first run fact.
-Open [fix/resume](references/fix-resume.md) before a held notice.
+Open [display](references/display.md) once before reporting the first run fact.
+Open [fix/resume](references/fix-resume.md) only before handling a held notice.
 Open [patch review](references/patch.md) before the last hold's final resume and local commit.
 Open [terminal-failure retry](references/retry.md) only when the next line names run_resume.
 Open [hold details](references/hold-details.md) for stale passes, counts, TTL/native deadlines,
 arming/input refusals or missing receipts.
-Open [observation recovery](references/observe.md) for gaps, deadlines, cancellation, lost
+Open [observation recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
 replies, restarts/upgrades, host/protocol trouble, undrained notices or event/issue reads.
-Reuse evidence; never reread references.
+Reuse evidence; no reference needs rereading.
 
-Request CI with consent:
+With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 Without oberth.run or oberth.resume the push is parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
@@ -32,7 +32,8 @@ After pushing, resolve the receipt to its exact run ID. Before notices attach on
 with until finished: `run_wait {"id":"11111111","until":"finished"}`.
 For assisted runs attach holds with after_task naming the finished observer:
 `run_wait {"id":"11111111","until":"held","after_task":"<finished-task-id>"}`.
-Reattach unfinished hold coverage with its previous handle in after_task before notices. Initial coverage includes all retained notices, even released holds; a notice grants no
+Reattach unfinished hold coverage with its previous after_task handle before notices. Initial
+coverage includes all retained notices, even released holds; a notice grants no
 inspection access.
 Hosts retain handles, honor pollIntervalMs and stop at terminal state; deliver each result once.
 The bridge enforces intervals. Only the finished observer announces the verdict.
@@ -45,7 +46,7 @@ Do not call commit_status or run_get after each wait or hold notice.
 An assisted run is never promotion evidence.
 Follow the server's next line; advice never starts a retry.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence.
-No offered next action: read failure.retry_hint.action:
+No next action: read failure.retry_hint.action:
 rerun: run_rerun once per code change, after consent: `run_rerun {"id":"11111111"}`.
 If it again asks for rerun, show the reason, then stop and tell the person.
 none: read run_logs for failed_step and retry_hint.detail:
@@ -55,12 +56,12 @@ to the person and stop.
 wait (with after), retry_publication, or an unknown hint: show the reason and hint, then stop;
 do not take an automatic action.
 
-After exact-SHA/destination consent use
+With exact-SHA/destination consent:
 `promote {"repo":"origin/team/widget","sha":"1111111111111111111111111111111111111111"}`.
 Uplink promotion requires uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
 On refusal, ask an administrator to promote that exact commit with the printed command or enable
 default-branch policy. Never bypass it through a direct default-branch push.
-Use a passed unassisted run for the exact commit. Observe the receipt:
-`promote_status {"id":"11111111"}` through its existing successor and publication outcome;
+Use a passed unassisted run for the exact commit. Observe receipt:
+`promote_status {"id":"11111111"}` through its successor/publication outcome;
 keep run observers independent. Confirm delivery with publication_list;
 a passed test alone is not delivery. object_sha is accepted; commit_sha is tested.

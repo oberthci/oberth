@@ -5,26 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 )
-
-func (s *Store) closeLinkedReleasedIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, actor string) error {
-	if issue.State != model.IssueOpen || issue.Kind != model.IssueManual || issue.Repo == "" || issue.Branch == "" {
-		return nil
-	}
-	ids, err := releasedIssueIDs(ctx, tx, issue.Repo)
-	if err != nil || !slices.Contains(ids, issue.ID) {
-		return err
-	}
-	if err = s.closeReleasedIssue(ctx, tx, *issue, actor); err != nil {
-		return err
-	}
-	*issue, err = readIssue(ctx, tx, issue.ID)
-	return err
-}
 
 // A delivered receipt or passed promotion can complete release evidence, in
 // either arrival order. Close covered issues before committing that evidence.

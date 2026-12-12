@@ -26,6 +26,9 @@ func TestNextListsNeverReadForge(t *testing.T) {
 func checkNextListForge(t *testing.T, lookup, reader string) {
 	t.Helper()
 	f := nextForgeFixture(t, lookup)
+	if reader == "repo_list" {
+		repoDefaultTopic(f)
+	}
 	calls := installNextForge(f, lookup, "fast")
 	for range 2 {
 		rows, err := nextBudgetRead(t.Context(), f, reader)

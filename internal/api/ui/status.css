@@ -6,7 +6,7 @@
 /* All page panels reuse the Issues workspace, tabs, row and side styles. */
 .pages-workspace { grid-template-columns: minmax(0, 1fr) 420px; }
 .pages-workspace > * { min-width: 0; }
-.pages-workspace .page-side { display: grid; grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); }
+.pages-workspace .page-side { display: grid; grid-template-columns: minmax(0, 1fr) max-content; }
 .page-side .ms-title { block-size: var(--bar); }
 .page-side .row > * { min-width: 0; white-space: nowrap; }
 .page-side .fact-value { text-align: right; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; }
@@ -106,7 +106,7 @@
 .activity-empty { margin: 0; padding: 8px 12px; font-size: 11px; white-space: nowrap; }
 
 @media (max-width: 599px) {
- .issue-events .issue-event { grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); }
+ .issue-events .issue-event { grid-template-columns: minmax(0, 1fr) max-content; }
  .issue-event > time { display: none; }
 }
 
@@ -118,7 +118,7 @@
 }
 
 @media (max-width: 599px) {
- .repository-workspace .repos.needs-attention { grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); }
+ .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) max-content; }
  .repository-workspace .repos.needs-attention .row > .repo-when { display: none; }
 }
 @media (min-width: 1100px) and (max-width: 1339px) {

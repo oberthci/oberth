@@ -265,12 +265,3 @@ func requireNextListAdvice(t *testing.T, r stateport.Run, listed, single stepmod
 	}
 	requireNextAdvice(t, listed, wantList)
 }
-
-func getNextRun(t *testing.T, f *fixture, id string) apicontract.RunRecord {
-	t.Helper()
-	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: id})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return got
-}
