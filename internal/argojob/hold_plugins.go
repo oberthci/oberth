@@ -2,11 +2,12 @@ package argojob
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/util/logging"
-	"github.com/argoproj/argo-workflows/v4/workflow/common"
+	argotemplate "github.com/argoproj/argo-workflows/v4/util/template"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -15,7 +16,11 @@ import (
 func holdPluginLocations(ctx context.Context, leaf nativeLeaf) (nativeLeaf, error) {
 	t := leaf.template
 	inventory := &wf.Template{ArchiveLocation: t.ArchiveLocation, Inputs: wf.Inputs{Artifacts: t.Inputs.Artifacts}, Outputs: wf.Outputs{Artifacts: t.Outputs.Artifacts}}
-	parameters := common.Parameters{}
+	// Expression functions can vary between admission and execution.
+	if err := checkHoldPluginFields(inventory, "{{="); err != nil {
+		return leaf, err
+	}
+	parameters := map[string]any{}
 	if leaf.workflow != nil {
 		for _, p := range leaf.workflow.Spec.Arguments.Parameters {
 			if p.Value != nil {
@@ -23,34 +28,50 @@ func holdPluginLocations(ctx context.Context, leaf nativeLeaf) (nativeLeaf, erro
 			}
 		}
 	}
-	resolved, err := common.SubstituteParams(logging.WithLogger(ctx, retryLogger{}), inventory, parameters, nil)
+	raw, err := json.Marshal(inventory)
 	if err != nil {
 		return leaf, limited()
 	}
-	if err := holdPluginLiteral(resolved.ArchiveLocation, "archiveLocation"); err != nil {
+	// One native pass leaves introduced tags visible to the refusal below.
+	replaced, err := argotemplate.Replace(logging.WithLogger(ctx, retryLogger{}), string(raw), parameters, true)
+	if err != nil {
+		return leaf, limited()
+	}
+	var resolved wf.Template
+	if err := json.Unmarshal([]byte(replaced), &resolved); err != nil {
+		return leaf, limited()
+	}
+	if err := checkHoldPluginFields(&resolved, "{{"); err != nil {
 		return leaf, err
+	}
+	leaf.template = &resolved
+	return leaf, nil
+}
+
+func checkHoldPluginFields(t *wf.Template, tagPrefix string) error {
+	if err := holdPluginLiteral(t.ArchiveLocation, "archiveLocation", tagPrefix); err != nil {
+		return err
 	}
 	for _, group := range []struct {
 		name      string
 		artifacts wf.Artifacts
-	}{{"inputs.artifacts", resolved.Inputs.Artifacts}, {"outputs.artifacts", resolved.Outputs.Artifacts}} {
+	}{{"inputs.artifacts", t.Inputs.Artifacts}, {"outputs.artifacts", t.Outputs.Artifacts}} {
 		for _, a := range group.artifacts {
-			if err := holdPluginLiteral(&a.ArtifactLocation, group.name); err != nil {
-				return leaf, err
+			if err := holdPluginLiteral(&a.ArtifactLocation, group.name, tagPrefix); err != nil {
+				return err
 			}
 		}
 	}
-	leaf.template = resolved
-	return leaf, nil
+	return nil
 }
 
-func holdPluginLiteral(location *wf.ArtifactLocation, field string) error {
+func holdPluginLiteral(location *wf.ArtifactLocation, field, tagPrefix string) error {
 	if location == nil || location.Plugin == nil {
 		return nil
 	}
 	p := location.Plugin
 	for _, part := range []struct{ name, value string }{{"name", string(p.Name)}, {"configuration", p.Configuration}, {"key", p.Key}} {
-		if strings.Contains(part.value, "{{") {
+		if strings.Contains(part.value, tagPrefix) {
 			return publicerr.New(publicerr.InvalidInput, "Unresolved plugin "+part.name+".", "Use a literal "+field+".plugin."+part.name+" for hold.", nil)
 		}
 	}

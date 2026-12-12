@@ -137,3 +137,29 @@ func captureHoldPluginPod(t *testing.T, name string, pod *core.Pod) {
 		compositionOK(t, os.WriteFile(filepath.Join(out, name+".pod.json"), raw, 0600))
 	}
 }
+
+func TestHoldPluginExpressionAdmissionRefuses(t *testing.T) {
+	for _, field := range []string{"configuration", "key"} {
+		t.Run(field, func(t *testing.T) {
+			w := timingIsolationWorkflow("archive-plugin")
+			plugin := w.Spec.Templates[0].ArchiveLocation.Plugin
+			if field == "configuration" {
+				plugin.Configuration = "{{=sprig.toString(1)}}"
+			} else {
+				plugin.Key = "{{=sprig.toString(1)}}"
+			}
+			prepared, err := tryPreparePodEvidenceWorkflow(t, "explicit", w)
+			if err == nil && !prepared.View().Plan.Entries[0].HoldArmed {
+				t.Fatal("expression fixture did not reach armed admission")
+			}
+			var refusal *publicerr.Error
+			if !errors.As(err, &refusal) || refusal.Reason() != "Unresolved plugin "+field+"." || !strings.Contains(refusal.Remedy(), "archiveLocation.plugin."+field) {
+				t.Fatalf("plugin expressions must refuse at armed admission: %v", err)
+			}
+			unarmed := preparePodEvidenceWorkflow(t, "unarmed", w).View()
+			if unarmed.Plan.Entries[0].HoldArmed || !reflect.DeepEqual(unarmed.Workflow.Spec.Templates[0].ArchiveLocation, w.Spec.Templates[0].ArchiveLocation) {
+				t.Fatal("unarmed plugin expressions changed")
+			}
+		})
+	}
+}

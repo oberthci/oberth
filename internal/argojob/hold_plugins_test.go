@@ -42,3 +42,17 @@ func TestHoldPluginUnresolvedFields(t *testing.T) {
 		}
 	}
 }
+
+func TestHoldPluginExpressionValuesRefuse(t *testing.T) {
+	for _, value := range []string{"{{=sprig.toString(1)}}", "{{workflow.parameters.indirect}}", "{{workflow.parameters.left}}{{workflow.parameters.right}}"} {
+		t.Run(value, func(t *testing.T) {
+			w := &wf.Workflow{Spec: wf.WorkflowSpec{Arguments: wf.Arguments{Parameters: []wf.Parameter{{Name: "indirect", Value: wf.AnyStringPtr("{{=sprig.toString(1)}}")}, {Name: "left", Value: wf.AnyStringPtr("{")}, {Name: "right", Value: wf.AnyStringPtr("{=sprig.toString(1)}}")}}}}}
+			leaf := &wf.Template{ArchiveLocation: &wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "result", Configuration: value}}}
+			_, err := holdPluginLocations(t.Context(), nativeLeaf{workflow: w, template: leaf})
+			var refusal *publicerr.Error
+			if !errors.As(err, &refusal) || refusal.Reason() != "Unresolved plugin configuration." || !strings.Contains(refusal.Remedy(), "archiveLocation.plugin.configuration") {
+				t.Fatalf("plugin expressions must refuse before evaluation: %v", err)
+			}
+		})
+	}
+}
