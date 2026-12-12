@@ -63,7 +63,7 @@ async function widerIssueColumns(client) {
  await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
  for(const palette of ['auto','dark','light','mono','color']) {
   let previous=[];
-  for(const width of [1200,1280,1339,1340,1410,1439,1440,1600,1920]) {
+  for(const width of [1100,1150,1200,1280,1339,1340,1410,1439,1440,1600,1920]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    const columns=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelector('.issues a.row').children].filter(n=>n.checkVisibility()).map(n=>n.classList[0]);})()`);
    check(previous.every(column=>columns.includes(column)),'wider issue list must retain its visible columns '+JSON.stringify({length,palette,width,previous,columns}));
