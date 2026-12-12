@@ -1,14 +1,14 @@
 # Holds
 
 Source patches stale earlier/later-passing in-flight main-source checks: show passed before
-patch / passed before patch; not predictive. They did not test it. Empty/non-source changes add
+patch / passed before patch; not predictive. Empty/non-source changes add
 no stale passes; unresolved scopes are conservative. Later checkouts get patches.
 Stale facts survive restarts/empty fixes; they cannot predict RF.
 
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
 execs share a generation cycle, not a successful-fix count. Competing resume adds none. A
 refusal after acceptance counts zero when no rerun was dispatched: refused after accept, no
-dispatch. Unknown dispatch counts; read its receipt. Show ordered steps, actors, outcomes, fixed
+dispatch. Unknown dispatch counts; read receipt. Show ordered steps, actors, outcomes, fixed
 causes. Assist opt-in with all steps passing and no interventions stays ordinary evidence. Never
 rely on zero assist_count alone. Read run_get assistance_exclusion's frozen reason and step;
 promotion refusals identify both. Upgrades freeze known causes; missing facts show hold state
@@ -28,7 +28,7 @@ remain" means a complete
 nonempty scan; retry after exit or abandon. "hold scan unavailable; retry resume" means an
 incomplete scan; retry, check procfs if persistent. Consumed outputs.result, unresolved output
 paths and unsupported globals prevent arming; literal outputs.result text does not. Downstream
-secret routes refuse assist. Private input copies are digest-checked; edits refuse resume.
+secret routes refuse assist. Private input digests reject edited copies.
 Shared writers and secret readers arm patch-only: no exec or filesystem export. For "shared
 storage", mount it read-only (readOnly: true) or use a per-run claim; other guards may permit exec.
 Patch-only: diff in patch; omit to rerun. Max 1 MiB JSON-RPC request with
