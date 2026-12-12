@@ -1,5 +1,7 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('run-design-a',[
+ {name:'step-action-gap',file:'runs.css',from:'.step-actions { display: flex; flex-wrap: wrap; column-gap: 1ch; }',to:'.step-actions { display: flex; flex-wrap: wrap; }',failure:'step reason actions must stay separated in stable order'},
+ {name:'step-action-order',file:'run.js',from:'header.querySelector(".step-actions").prepend(release);',to:'header.querySelector(".step-actions").append(release);',failure:'step reason actions must stay separated in stable order'},
  {name:'step-retry-availability',file:'app.js',from:'node.disabled = Boolean(node.unavailable);',to:'node.disabled = false;',failure:'action refresh enabled an unavailable step retry'},
  {name:'one-log-layout',file:'run-views.js',from:'main.append(header, h("div", {class: "run-workspace"}, steps, pane));',to:'main.append(header, h("div", {class: "run-workspace"}, steps, h("aside", {}, "This run"), pane));',failure:'design A removed parts remain'},
  {name:'header-42',file:'runs.css',from:'.log-line { display: flex; align-items: baseline; height: 42px;',to:'.log-line { display: flex; align-items: baseline; height: 43px;',failure:'design A header is not one 42px baseline'},

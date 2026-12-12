@@ -182,3 +182,4 @@
  .loghead { padding-inline: 7px; }
  .log-line .step-status .duration { display: none; }
 }
+.step-actions { display: flex; flex-wrap: wrap; column-gap: 1ch; }

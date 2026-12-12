@@ -19,6 +19,7 @@ window.fetch=async(path,options)=>{
 };`;
 
 export async function runDesignA(client) {
+ await reasonActions(client);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:fixture}),results=[];
  try {
   await client.loaded('/runs/22222222','.log-line');
@@ -106,4 +107,19 @@ async function logActions(client) {
  check(result.calls[1].name==='run_hold_abandon'&&result.calls[1].arguments.category==='other'&&result.calls[1].arguments.step==='contrast','release lost category or selected step '+JSON.stringify(result.calls));
  check(result.hidden&&result.notRun.includes('Not run: it needs contrast.'),'not-run step opened a log or lost its cause '+JSON.stringify(result));
  return result;
+}
+
+async function reasonActions(client) {
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:500,height:900,deviceScaleFactor:1,mobile:false});
+ await client.loaded('/runs/22222222','.step-reason');await client.evaluate('screen.reading');
+ for(const width of [500,320,700,400]) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  await client.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+  const actions=await client.evaluate(`(()=>{
+   const nodes=[...document.querySelectorAll('.step-reason button')].filter(n=>n.checkVisibility());
+   return nodes.map(n=>{const r=n.getBoundingClientRect();return {text:n.textContent,left:r.left,right:r.right,top:r.top,bottom:r.bottom};});
+  })()`);
+  if(width<700)check(actions.length===2&&actions[0].text==='Release'&&actions[1].text==='Rerun and hold failed step'&&(actions[1].left-actions[0].right>=4||actions[1].top-actions[0].bottom>=0),'step reason actions must stay separated in stable order '+JSON.stringify({width,actions}));
+  else check(actions.length===1&&actions[0].text==='Rerun and hold failed step','desktop Release must remain in the tools');
+ }
 }
