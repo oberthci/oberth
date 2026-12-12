@@ -346,7 +346,7 @@ func TestIssueReleaseEndsClaimWithEvent(t *testing.T) {
 func TestIssueOpenReleasedMergedCounts(t *testing.T) {
 	s := testStore(t)
 	now := s.options.Clock()
-	for _, status := range []string{"merged", "released", "todo"} {
+	for _, status := range []string{"merged", "released", ""} {
 		seedViewFixture(t, s, viewClaimFixture{status: status, claim: "never"}, now)
 	}
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "merged", State: "open", Workspace: true, Limit: 200})

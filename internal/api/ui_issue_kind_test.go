@@ -30,7 +30,7 @@ const box={h,empty:words=>h('p',{},...words),params:()=>'',number:String,workChi
 box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);vm.runInContext(%s,box);
 (async()=>{
  for(const [kind,label] of [['manual','manual'],['ci','CI'],['milestone','milestone']]){
-  const issue=box.workspaceIssue({id:1,kind,title:'Release',state:'open',work_status:'todo',occurrences:1});
+  const issue=box.workspaceIssue({id:1,kind,title:'Release',state:'open',work_status:'',view:'backlog',occurrences:1});
   const row=box.issueRow(issue,'',0);
   if(row.children[0].textContent!=='#1'||box.issueLabels(issue).length!==(kind==='ci'?1:0))throw Error('wrong row kind: '+kind);
   box.readWorkspaceIssue=async()=>issue;box.readIssuePage=async()=>({milestones:[]});

@@ -65,7 +65,7 @@ func TestIssueDetailTabsAndActivityScope(t *testing.T) {
  const box={h,number:String,statusGlossary:{},statusInfo:()=>null,tabGlossary:()=>null,URLSearchParams,Date,main:h('main'),location:{search:''},params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null)).toString(),fullTime:x=>x,time:x=>x,refName:x=>x,visibleIssue:()=>true,empty:words=>h('p',{},words),document:{createDocumentFragment:()=>h('fragment')}};
  vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
  const find=(node,cls)=>node.attrs?.class===cls?node:node.children?.map(child=>typeof child==='object'?find(child,cls):null).find(Boolean);
- const issue=box.workspaceIssue({id:42,title:'Task',body:'The complete description',kind:'manual',state:'open',work_status:'active',repo:'origin/team/api',branch:'fix/42',occurrences:1,activity:Array.from({length:25},(_,i)=>({time:'2026-12-11T12:00:00Z',kind:'run',summary:'Branch run '+i,status:'passed',run_id:'run-'+i}))});
+ const issue=box.workspaceIssue({id:42,title:'Task',body:'The complete description',kind:'manual',state:'open',work_status:'',view:'working',repo:'origin/team/api',branch:'fix/42',occurrences:1,activity:Array.from({length:25},(_,i)=>({time:'2026-12-11T12:00:00Z',kind:'run',summary:'Branch run '+i,status:'passed',run_id:'run-'+i}))});
  box.readWorkspaceIssue=async()=>issue;box.readIssuePage=async()=>({milestones:[]});
  let reads=[];box.get=async(path)=>{reads.push(path);throw Error('issue detail must not read branch runs')};
  (async()=>{

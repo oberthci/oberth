@@ -85,12 +85,12 @@ func startIssuePresence(t *testing.T, p *peopleFixture, first, second model.Issu
 		t.Fatal(err)
 	}
 	t.Cleanup(c.Close)
-	active := "active"
+	clearHandoff := ""
 	var lock model.IssueLock
 	if err := c.Invoke(t.Context(), "issue_lock", apicontract.IssueLockArgs{ID: first.ID, Host: presenceCLIHost}, &lock); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Invoke(t.Context(), "issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Host: presenceCLIHost, ExpectedRevision: &first.Revision, WorkStatus: &active}, nil); err != nil {
+	if err := c.Invoke(t.Context(), "issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Host: presenceCLIHost, ExpectedRevision: &first.Revision, WorkStatus: &clearHandoff}, nil); err != nil {
 		t.Fatal(err)
 	}
 	meta := apicontract.ClientMetadata()

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -188,6 +189,7 @@ evidence_complete,evidence_sequence,evidence_expected,evidence_received,step_cou
 steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown FROM runs`, `SELECT * FROM issues`, `SELECT * FROM repositories`,
 		`SELECT * FROM authority_grants`, `SELECT * FROM audit`, `SELECT * FROM audit_head`,
 	} {
+		resolver.issues = query == "SELECT * FROM issues"
 		rows, err := db.QueryContext(ctx, query)
 		if err != nil {
 			t.Fatal(err)
@@ -233,6 +235,7 @@ func assertSchemaRollbackUnchanged(t *testing.T, m installer.Maintenance, f rest
 type upgradePayloadRows struct {
 	current *store.Store
 	audit   map[int64]string
+	issues  bool
 }
 
 func upgradeRowResolver(t *testing.T, ctx context.Context, db *sql.DB, path string) upgradePayloadRows {
@@ -282,6 +285,10 @@ func (r upgradePayloadRows) resolve(ctx context.Context, t *testing.T, columns [
 	}
 	for i, column := range columns {
 		switch column {
+		case "value":
+			if r.issues {
+				values[i] = upgradeIssueValue(t, values[i], r.current == nil)
+			}
 		case "admission":
 			if values[i] != nil {
 				values[i] = r.admission(ctx, t, id.(string), values[i])
@@ -296,6 +303,36 @@ func (r upgradePayloadRows) resolve(ctx context.Context, t *testing.T, columns [
 			}
 		}
 	}
+}
+
+// Only the retired authored/derived fields change; retain every other JSON key.
+func upgradeIssueValue(t *testing.T, value any, historical bool) string {
+	t.Helper()
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(value.(string)), &fields); err != nil {
+		t.Fatal(err)
+	}
+	if historical {
+		var status, reason string
+		if err := json.Unmarshal(fields["work_status"], &status); err != nil {
+			t.Fatal(err)
+		}
+		if raw := fields["waiting_reason"]; raw != nil {
+			if err := json.Unmarshal(raw, &reason); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if status == "todo" || status == "active" || status == "waiting" && strings.TrimSpace(reason) == "" {
+			fields["work_status"] = json.RawMessage(`""`)
+		}
+		delete(fields, "stale")
+		delete(fields, "stale_active")
+	}
+	body, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
 }
 
 func (r upgradePayloadRows) admission(ctx context.Context, t *testing.T, id string, value any) []byte {

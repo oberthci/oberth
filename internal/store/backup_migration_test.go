@@ -3,12 +3,14 @@ package store
 import (
 	"archive/tar"
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -44,7 +46,7 @@ func TestEssentialPreviousSchemaRestoresThenMigratesAtStartup(t *testing.T) {
 			requireOK(t, checkProtocol(t.Context(), restored.readers, options))
 			requireOK(t, checkSchema(t.Context(), restored.readers, Schema))
 			for _, name := range []string{"repositories", "issues", "authority_grants", "schedule_admissions"} {
-				if !reflect.DeepEqual(backupRows(t, source, name), backupRows(t, restored.readers, name)) {
+				if !reflect.DeepEqual(expectedEssentialRows(t, source, name), backupRows(t, restored.readers, name)) {
 					t.Fatalf("startup migration changed essential table %s", name)
 				}
 			}
@@ -54,6 +56,19 @@ func TestEssentialPreviousSchemaRestoresThenMigratesAtStartup(t *testing.T) {
 			verifyBackupAudit(t, restored, false)
 		})
 	}
+}
+
+// The frozen 16/17 writers stored these two retired facts. Every other row byte stays exact.
+func expectedEssentialRows(t *testing.T, source *sql.DB, name string) []string {
+	t.Helper()
+	rows := backupRows(t, source, name)
+	if name == "issues" {
+		for i, row := range rows {
+			row = strings.ReplaceAll(row, `\"work_status\":\"todo\"`, `\"work_status\":\"\"`)
+			rows[i] = strings.ReplaceAll(row, `,\"stale\":false`, "")
+		}
+	}
+	return rows
 }
 
 func assertMigratedEssentialAudit(t *testing.T, restored *Store, report stateport.BackupReport, oldHead stateport.AuditHead) {
