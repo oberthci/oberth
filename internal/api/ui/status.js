@@ -53,11 +53,11 @@ function statusScreen(view) {
 function holdStatsRows(stats) {
  const number = value => value == null ? "unknown" : String(value);
  const seconds = value => value == null ? "unknown" : value + "s";
- const row = (label, value, extra = "", identifier = false) => h("div", {class: "setting-row"}, h("span", {class: identifier ? "stats-repo" : null, title: identifier ? label : null}, label), h("span", {title: extra || null}, value));
+ const row = (label, value, extra = "", identifier = false, sub = false) => h("div", {class: "setting-row" + (sub ? " stats-sub" : "")}, h("span", {class: identifier ? "stats-repo" : null, title: identifier ? label : null}, label), h("span", {title: extra || null}, value));
  const table = rows => h("div", {class: "stats-region", role: "region", "aria-label": "Fix-resume statistics"}, h("div", {class: "hold-stats-table"}, rows));
  const c = stats.totals;
  const activity = value => "execs " + value.exec_sessions + " (" + number(value.median_exec_sessions_per_run) + " median/run); holds " + value.holds_offered + " (" + number(value.median_holds_offered_per_run) + " median/run); resumes " + value.resumes + " (" + number(value.median_resumes_per_run) + " median/run)";
- const activityRows = value => [["Exec sessions", "Median execs/run", value.exec_sessions, value.median_exec_sessions_per_run], ["Holds offered", "Median holds/run", value.holds_offered, value.median_holds_offered_per_run], ["Resumes", "Median resumes/run", value.resumes, value.median_resumes_per_run]].flatMap(([label, medianLabel, total, median]) => [row(label, total), row(medianLabel, number(median))]);
+ const activityRows = (value, sub = false) => [["Exec sessions", "Median execs/run", value.exec_sessions, value.median_exec_sessions_per_run], ["Holds offered", "Median holds/run", value.holds_offered, value.median_holds_offered_per_run], ["Resumes", "Median resumes/run", value.resumes, value.median_resumes_per_run]].flatMap(([label, medianLabel, total, median]) => [row(label, total, "", false, sub), row(medianLabel, number(median), "", false, sub)]);
  const rows = [row("Totals", c.run_count + " runs"),
   ...activityRows(c),
   row("Holds picked up", c.holds_picked_up),
@@ -66,7 +66,7 @@ function holdStatsRows(stats) {
   ...(c.not_picked_up_reasons || []).map(reason => row(reason.reason, reason.count)),
   row("Expired holds", c.expired_holds),
   row("Cancelled while held", c.cancelled_while_held),
-  row("Superseded while held", c.superseded_while_held, "of cancelled"),
+  row("Of cancelled: superseded", c.superseded_while_held, "of cancelled"),
   row("Estimated time saved", seconds(c.time_saved_seconds)),
   row("Median time saved", seconds(c.median_time_saved_seconds)),
   row("Time saved resumes", c.time_saved_resumes),
@@ -74,10 +74,10 @@ function holdStatsRows(stats) {
   row("Median pickup to resume", seconds(c.hold_to_resume_seconds)),
   row("Pickup to resume samples", c.hold_to_resume_samples),
   row("Pickup to resume unknown", c.hold_to_resume_unknown),
-  ...(stats.repositories || []).flatMap(repo => [row(repo.repo, repo.run_count + " runs", activity(repo), true), ...activityRows(repo)])];
+  ...(stats.repositories || []).flatMap(repo => [row(repo.repo, repo.run_count + " runs", activity(repo), true), ...activityRows(repo, true)])];
  for (const [label, runs] of [["Top exec runs (up to 5)", c.top_exec_runs], ["Top hold runs (up to 5)", c.top_hold_runs]]) {
   rows.push(row(label, runs?.length ? "" : "none"));
-  for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.count + " (" + run.share_percent.toFixed(1) + "%)", run.repo));
+  for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.count + " (" + run.share_percent.toFixed(1) + "%)", run.repo), h("p", {class: "stats-run-repo"}, "Repository: " + run.repo));
  }
  return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
   ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),

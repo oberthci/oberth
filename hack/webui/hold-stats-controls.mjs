@@ -1,9 +1,13 @@
 import {runControls} from './removal-controls.mjs';
 
 await runControls('hold-stats',[
- {name:'stats-long-repository-facts',file:'status.js',from:'...activityRows(repo)',to:'...(repo.repo.length > 100 ? [] : activityRows(repo))',failure:'stats long repository values missing from visible rows'},
+ {name:'stats-repository-scope',file:'status.css',from:'.hold-stats-table .stats-sub > span:first-child { padding-left: 1.5rem; }',to:'',failure:'repository statistics must be visibly scoped'},
+ {name:'stats-visible-run-repository',file:'status.js',from:', h("p", {class: "stats-run-repo"}, "Repository: " + run.repo)',to:'',failure:'top run repositories must be visible and whole'},
+ {name:'stats-run-repository-wrap',file:'status.css',from:'.hold-stats-table .stats-run-repo { grid-column: 1 / -1; margin: 0; padding: 0 .7rem .4rem; color: var(--fg); white-space: normal; overflow-wrap: anywhere; }',to:'',failure:'top run repositories must be visible and whole'},
+ {name:'stats-visible-cancelled-qualifier',file:'status.js',from:'"Of cancelled: superseded"',to:'"Superseded while held"',failure:'of cancelled qualifier must be visible'},
+ {name:'stats-long-repository-facts',file:'status.js',from:'...activityRows(repo, true)',to:'...(repo.repo.length > 100 ? [] : activityRows(repo, true))',failure:'stats long repository values missing from visible rows'},
  {name:'stats-repository-column-cap',file:'status.css',from:'.hold-stats-table { display: grid; width: 100%; grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); font-size: 12px; }',to:'.hold-stats-table { display: grid; width: 100%; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); font-size: 12px; }',failure:'stats region must fit without sideways scrolling'},
- {name:'stats-repository-facts',file:'status.js',from:', ...activityRows(repo)',to:'',failure:'stats repository values missing from visible rows'},
+ {name:'stats-repository-facts',file:'status.js',from:', ...activityRows(repo, true)',to:'',failure:'stats repository values missing from visible rows'},
  {name:'stats-repository-name-border',file:'status.css',from:'.hold-stats-table .stats-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; }',to:'.hold-stats-table .stats-repo { max-width: 20ch; min-width: 0; overflow: hidden; text-overflow: ellipsis; }',failure:'stats repository identifiers or row borders clipped'},
  {name:'stats-columns',file:'status.css',from:'.hold-stats-table { display: grid; width: 100%; grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); font-size: 12px; }',to:'.hold-stats-table { display: grid; width: max-content; min-width: 100%; grid-template-columns: minmax(12rem, max-content) minmax(16rem, 1fr); font-size: 12px; }',failure:'stats region must fit without sideways scrolling'},
  {name:'wide-stats-values',file:'status.js',from:'row(repo.repo, repo.run_count + " runs", activity(repo), true)',to:'row(repo.repo, repo.run_count + " runs | " + activity(repo), "", true)',failure:'stats region must fit without sideways scrolling'},
