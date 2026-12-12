@@ -102,7 +102,10 @@ func checkBackupSizeRefusal(t *testing.T, err error) {
 	}
 }
 
-type backupLimitTransport struct{ handler http.Handler }
+type backupLimitTransport struct {
+	handler http.Handler
+	t       *testing.T
+}
 
 func (s backupLimitTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r.Header.Set("Authorization", "Bearer valid")
@@ -110,6 +113,7 @@ func (s backupLimitTransport) RoundTrip(r *http.Request) (*http.Response, error)
 	s.handler.ServeHTTP(w, r)
 	response := w.Result()
 	if response.StatusCode != 200 && response.StatusCode != 400 {
+		s.t.Logf("backup fixture reply: HTTP %d: %s", response.StatusCode, w.Body.String())
 		return nil, fmt.Errorf("unexpected HTTP status %d", response.StatusCode)
 	}
 	return response, nil
@@ -130,5 +134,5 @@ func backupLimitTestTransport(t *testing.T, streams *fake.Streams) backupLimitTr
 		t.Fatal(err)
 	}
 	t.Cleanup(c.api.BeginDrain)
-	return backupLimitTransport{handler: c.api.Handler()}
+	return backupLimitTransport{handler: c.api.Handler(), t: t}
 }
