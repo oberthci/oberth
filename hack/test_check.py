@@ -422,8 +422,9 @@ class CheckFlow(unittest.TestCase):
 
     def test_ci_shards_run_only_their_lane_and_preserve_failures(self):
         for shard, stages, failing in (
-                ("installer-0", ["product", "go"], "go"),
-                ("python", ["plans", "check-tests", "product", *(["python"] * 7)], "python"),
+                ("prepare", ["product", "go"], "product"),
+                ("installer-0", ["go"], "go"),
+                ("python", ["plans", "check-tests", *(["python"] * 7)], "python"),
                 ("vet", ["vet"] * 4, "vet"),
                 ("ordering", ["store"], "store")):
             for broken in ("", failing):
@@ -433,12 +434,16 @@ class CheckFlow(unittest.TestCase):
                         (directory / name).touch()
                     env["PROBE_FAIL"] = broken
                     env["PROBE_REQUIRE_PRODUCT"] = "1"
+                    env["CI_TEST_BINARIES"] = str(directory / "prepared")
+                    Path(env["CI_TEST_BINARIES"]).mkdir()
+                    (Path(env["CI_TEST_BINARIES"]) / "oberth").write_text("prepared product")
                     result = subprocess.run(["bash", "hack/check.sh", "ci-shard", shard],
                                             cwd=directory, env=env, text=True, capture_output=True, timeout=30)
                     self.assertEqual(19 if broken else 0, result.returncode, result.stdout + result.stderr)
                     events = [json.loads(row) for row in (directory / "events").read_text().splitlines()]
                     self.assertEqual(stages if not broken else stages[:stages.index(failing)+1],
                                      [event["stage"] for event in events])
+                    self.assertTrue(all(event["OBERTH_CLI"] == str(Path(env["CI_TEST_BINARIES"]) / "oberth") for event in events))
                     if shard == "installer-0":
                         self.assertEqual(["-I", "hack/check_go.py", "--ci-shard", shard], events[-1]["args"])
                     self.assertTrue(all("-p=1" in event["GOFLAGS"] for event in events))
@@ -505,6 +510,7 @@ class CheckSpeed(unittest.TestCase):
     def test_product_is_fresh_and_shared_with_command_consumers(self):
         directory, env = self.fixture()
         env["OBERTH_CLI"] = "/caller/stale-cli"
+        env["CI_TEST_BINARIES"] = "/caller/stale-ci"
         result = subprocess.run(["bash", "hack/check.sh", "check"], cwd=directory,
                                 env=env, text=True, capture_output=True, timeout=30)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)

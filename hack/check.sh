@@ -186,11 +186,14 @@ case ${1:-check} in
     test) init_check; lane plans plan_tests; lane vet vet; tails "${OBERTH_REQUIRE_HOLD_NAMESPACES:-0}" ;;
     ci-shard)
         init_check
+        : "${CI_TEST_BINARIES:?CI test binary directory required}"
+        export OBERTH_CLI="$CI_TEST_BINARIES/oberth"
         case ${2:?CI shard name required} in
-            python) lane plans plan_tests; lane go build_cli; lane python python_tests ;;
+            prepare) mkdir -p "$CI_TEST_BINARIES"; lane go build_cli; lane go run python3 -I hack/check_go.py --ci-prepare ;;
+            python) lane plans plan_tests; lane python python_tests ;;
             vet) lane vet vet ;;
             ordering) lane ordering run go -C test/ordering test -json -race -count=1 -timeout=10m ./... ;;
-            *) lane go build_cli; lane go run python3 -I hack/check_go.py --ci-shard "$2" ;;
+            *) lane go run python3 -I hack/check_go.py --ci-shard "$2" ;;
         esac
         ;;
     store-check) store_check ;;

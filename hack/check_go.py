@@ -143,13 +143,16 @@ class Runner:
 
 def run_shards(runner, base, count, parallel, index=None):
     env = lane_environment(base, "cli-build")
-    directory = Path(env["GOTMPDIR"]) / "fixture"
-    directory.mkdir()
-    status, _, raw = runner.run("cli-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(directory)],
-                                env, ROOT / "cmd/oberth", capture=True)
-    if status:
-        return status
-    fixture = json.loads(raw)
+    if index is None:
+        directory = Path(env["GOTMPDIR"]) / "fixture"
+        directory.mkdir()
+        status, _, raw = runner.run("cli-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(directory)],
+                                    env, ROOT / "cmd/oberth", capture=True)
+        if status:
+            return status
+        fixture = json.loads(raw)
+    else:
+        fixture = json.loads((Path(base["CI_TEST_BINARIES"]) / "cli.json").read_text())
     # Only the test executable embeds the fixture pin. Product builds keep caller overlays.
     env["GOFLAGS"] = fixture["GOFLAGS"]
     binary = fixture["binary"]
@@ -219,15 +222,24 @@ def run_ci_shard(runner, base, name):
     # Listing and execution use the same race build and flags. Partition by fully
     # qualified test identity, so equal names in separate packages never collide.
     common = ["go", "test", "-race", "-count=1", "-timeout=12m", "-parallel=" + base["CHECK_PARALLEL"]]
-    status, _, listing = runner.run("ci-list", [*common, "-json", "-list=.", *packages], env, capture=True)
+    tests = {package: [] for package in packages}
+    binary = Path(base["CI_TEST_BINARIES"]) / (name.rsplit("-", 1)[0] + ".test") if count > 1 else None
+    if packages == [INSTALLER]:
+        fixture = json.loads((Path(base["CI_TEST_BINARIES"]) / "installer.json").read_text())
+        binary, env["GOFLAGS"] = Path(fixture["binary"]), fixture["GOFLAGS"]
+    if binary:
+        status, _, listing = runner.run("ci-list", [str(binary), "-test.timeout=12m", "-test.list=."], env, ROOT / packages[0].removeprefix(CLI.removesuffix("cmd/oberth")), capture=True)
+        tests[packages[0]] = [line for line in listing.splitlines() if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", line)]
+    else:
+        status, _, listing = runner.run("ci-list", [*common, "-json", "-list=.", *packages], env, capture=True)
+        if not status:
+            for line in listing.splitlines():
+                event = json.loads(line)
+                test = event.get("Output", "").strip()
+                if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", test):
+                    tests[event["Package"]].append(test)
     if status:
         return status
-    tests = {package: [] for package in packages}
-    for line in listing.splitlines():
-        event = json.loads(line)
-        test = event.get("Output", "").strip()
-        if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", test):
-            tests[event["Package"]].append(test)
     expected = [package + " " + test for package, names in tests.items() for test in names]
     selected = shard_plan(expected, count)[index] if expected else []
     (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")
@@ -237,12 +249,43 @@ def run_ci_shard(runner, base, name):
         # nothing. Never let an empty regex turn into Go's default complete suite.
         if not chosen and (names or index != 0):
             continue
-        status, events, _ = runner.run("ci-" + package.replace("/", "_"),
-                                      [*common, "-json", "-run=" + run_pattern(chosen), package], env)
+        command = (["go", "tool", "test2json", "-t", "-p", package, str(binary),
+                    "-test.v=test2json", "-test.count=1", "-test.timeout=12m",
+                    "-test.parallel=" + base["CHECK_PARALLEL"], "-test.run=" + run_pattern(chosen)]
+                   if binary else [*common, "-json", "-run=" + run_pattern(chosen), package])
+        status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, env,
+                                      ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth")))
         valid, line = coverage(chosen, events)
         print(package + ": " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid:
             return status or 1
+    return 0
+
+
+def prepare_ci(runner, base):
+    """Compile repeated race binaries once, using this run's writable volume."""
+    directory = Path(base["CI_TEST_BINARIES"])
+    directory.mkdir(parents=True, exist_ok=True)
+    env = lane_environment(base, "prepare")
+    status, _, listing = runner.run("go-list", ["go", "list", "./..."], env, capture=True)
+    if status:
+        return status
+    plan = ci_package_plan(listing.splitlines())
+    for name, package in (("cli", CLI), ("installer", INSTALLER)):
+        fixture = directory / name
+        fixture.mkdir()
+        status, _, raw = runner.run(name + "-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(fixture)],
+                                    env, ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth")), capture=True)
+        if status:
+            return status
+        (directory / (name + ".json")).write_text(json.dumps(json.loads(raw)) + "\n")
+    for name, (packages, count, index) in plan.items():
+        if count == 1 or index != 0 or packages in ([CLI], [INSTALLER]):
+            continue
+        binary = directory / (name.rsplit("-", 1)[0] + ".test")
+        status, _, _ = runner.run(name + "-compile", ["go", "test", "-race", "-c", "-o", str(binary), *packages], env)
+        if status:
+            return status
     return 0
 
 
@@ -254,6 +297,9 @@ def main(ci=None):
     for received in (signal.SIGTERM, signal.SIGINT):
         signal.signal(received, runner.stop)
     try:
+        if ci == "prepare":
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(prepare_ci, runner, base).result()
         if ci is not None:
             # Keep launch/registration off the signal-handling thread here too.
             with ThreadPoolExecutor(max_workers=1) as pool:
@@ -288,4 +334,4 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--inventory"]:
         print("\n".join(inventory(sys.argv[2:])))
     else:
-        sys.exit(main(sys.argv[2] if sys.argv[1:2] == ["--ci-shard"] else None))
+        sys.exit(main("prepare" if sys.argv[1:2] == ["--ci-prepare"] else sys.argv[2] if sys.argv[1:2] == ["--ci-shard"] else None))

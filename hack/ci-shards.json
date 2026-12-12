@@ -45,7 +45,6 @@
       "internal/api/contracttest",
       "internal/apicontract",
       "internal/app/contracttest",
-      "internal/argojob",
       "internal/argojob/fake",
       "internal/assistpatch",
       "internal/client",
@@ -122,6 +121,12 @@
       "pkg/argoworkflow/controllertest",
       "pkg/argoworkflow/specsize",
       "test/fakes/githubfake/cmd/githubfake"
+    ],
+    "test_shards": 1
+  },
+  "argojob": {
+    "packages": [
+      "internal/argojob"
     ],
     "test_shards": 1
   }
