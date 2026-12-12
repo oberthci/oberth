@@ -63,6 +63,10 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
     const version=document.querySelector('.server-facts .page-fact .fact-value');
     if(version){version.textContent='v0.30.100-rc.12';version.title=version.textContent;}    }
 `);
+   if(!baseline)for(const palette of ['light','color']){
+    await client.evaluate(`theme(${JSON.stringify(palette)});dispatchEvent(new Event('resize'))`);
+    await ruleLayout(client,{path,width,gutter,palette,release:'v0.30.100-rc.12',fixture:'release label and breakpoint edges'});
+   }
    for(const palette of variants) {
     // Computed-style reads below synchronously resolve theme spacing; no paint is measured.
     await client.evaluate(`theme(${JSON.stringify(palette)})`);
@@ -79,7 +83,6 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      const navTracking=links.map(n=>parseFloat(getComputedStyle(n).letterSpacing)||0);
      return {phoneOverflow:innerWidth<=360?(${pageOverflow.toString()})(document):[],headerSpare,navTracking,headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
     })()`);
-    if(!baseline&&palette===variants[0])await ruleLayout(client,{path,width,gutter,palette,release:'v0.30.100-rc.12',fixture:'release label and breakpoint edges'});
     const fonts=page==='status'&&process.env.OBERTH_UI_FONT_SET?await assertFontSet(client,process.env.OBERTH_UI_FONT_SET):undefined;
     const facts=page==='status'?await statusFacts(client,{width,gutter,palette},{baseline}):undefined;
     if(page==='status')check(facts.find(f=>f.label==='Repositories')?.text.startsWith('1234')&&facts.find(f=>f.label==='Runs today')?.text==='5678, 1234 failed','Status fixture must exercise four-digit counts');
