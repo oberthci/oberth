@@ -302,7 +302,7 @@ func TestHoldPodDeadlineStateMountedInNativeInit(t *testing.T) {
 func checkHoldPodDeadlineState(t *testing.T, init core.Container) {
 	t.Helper()
 	wantEnv := core.EnvVar{Name: "OBERTH_ASSIST_STATE", Value: "1"}
-	wantMount := core.VolumeMount{Name: "oberth-hold-timing", MountPath: "/oberth-hold/timing"}
+	wantMount := core.VolumeMount{Name: "oberth-hold-timing", MountPath: "/oberth-hold-timing"}
 	if !slices.Contains(init.Env, wantEnv) || !slices.Contains(init.VolumeMounts, wantMount) {
 		t.Fatal("Pod deadline cannot reach helper", init)
 	}

@@ -183,7 +183,7 @@ func checkTimingIsolationPod(t *testing.T, pod *core.Pod) {
 func assertTimingProducer(t *testing.T, c core.Container) {
 	t.Helper()
 	for _, m := range c.VolumeMounts {
-		if m.Name == "oberth-hold-timing" && m.MountPath == "/oberth-hold/timing" && !m.ReadOnly {
+		if m.Name == "oberth-hold-timing" && m.MountPath == "/oberth-hold-timing" && !m.ReadOnly {
 			return
 		}
 	}
@@ -202,7 +202,7 @@ func assertReadOnlyTiming(t *testing.T, c core.Container) {
 		if m.Name != "oberth-hold-timing" {
 			continue
 		}
-		if !m.ReadOnly || m.MountPath != "/oberth-hold/timing" {
+		if !m.ReadOnly || m.MountPath != "/oberth-hold-timing" {
 			t.Fatalf("authored container can write native timing: %s %+v", c.Name, m)
 		}
 		found = true

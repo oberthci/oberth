@@ -25,12 +25,13 @@ const (
 	MemoryBytes    = 256 << 20 // Five work reservations plus retained state headroom.
 	ManifestHeader = "Oberth-Assist-Manifest"
 	ManifestFile   = "assist-manifest.json"
+	// HoldTimingDirectory is a top-level mount, read-only for authored work.
+	HoldTimingDirectory = "/oberth-hold-timing"
 	// HoldDeadlineFile and HoldStartFile carry authenticated native Pod timing.
-	HoldDeadlineFile    = "native-deadline"
-	HoldTimingDirectory = "/oberth-hold/timing"
-	HoldStartFile       = "native-start"
-	UnavailableReason   = "assist source unavailable"
-	UnavailableRemedy   = "Ask an administrator to check this run's assist source delivery warning."
+	HoldDeadlineFile  = "native-deadline"
+	HoldStartFile     = "native-start"
+	UnavailableReason = "assist source unavailable"
+	UnavailableRemedy = "Ask an administrator to check this run's assist source delivery warning."
 )
 
 type Stamp struct {

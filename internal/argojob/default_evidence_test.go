@@ -178,7 +178,7 @@ func defaultEvidenceAdmission(t *testing.T) *admissioncontract.PreparedAdmission
 	init := p.View().Workflow.Spec.Templates[0].InitContainers
 	wantMounts := []core.VolumeMount{
 		{Name: "exec-sa-token", MountPath: "/var/run/secrets/kubernetes.io/serviceaccount", ReadOnly: true},
-		{Name: "oberth-hold-timing", MountPath: "/oberth-hold/timing"},
+		{Name: "oberth-hold-timing", MountPath: "/oberth-hold-timing"},
 	}
 	if len(init) != 2 || init[1].Name != "oberth-pod-evidence" || !slices.Equal(init[1].VolumeMounts, wantMounts) {
 		t.Fatal("identity init missing or token mount differs", init)

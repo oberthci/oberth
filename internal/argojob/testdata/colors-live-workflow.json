@@ -281,7 +281,7 @@
             },
             {
               "name": "oberth-hold-timing",
-              "mountPath": "/oberth-hold/timing",
+              "mountPath": "/oberth-hold-timing",
               "readOnly": true
             }
           ],
@@ -351,7 +351,7 @@
             }
           ]
         },
-        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold/timing\"}]}]}",
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold-timing\"}]}]}",
         "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
         "volumes": [
           {
@@ -492,7 +492,7 @@
             },
             {
               "name": "oberth-hold-timing",
-              "mountPath": "/oberth-hold/timing",
+              "mountPath": "/oberth-hold-timing",
               "readOnly": true
             }
           ],
@@ -562,7 +562,7 @@
             }
           ]
         },
-        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold/timing\"}]}]}",
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold-timing\"}]}]}",
         "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
         "volumes": [
           {
@@ -703,7 +703,7 @@
             },
             {
               "name": "oberth-hold-timing",
-              "mountPath": "/oberth-hold/timing",
+              "mountPath": "/oberth-hold-timing",
               "readOnly": true
             }
           ],
@@ -773,7 +773,7 @@
             }
           ]
         },
-        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold/timing\"}]}]}",
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold-timing\"}]}]}",
         "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
         "volumes": [
           {
@@ -914,7 +914,7 @@
             },
             {
               "name": "oberth-hold-timing",
-              "mountPath": "/oberth-hold/timing",
+              "mountPath": "/oberth-hold-timing",
               "readOnly": true
             }
           ],
@@ -984,7 +984,7 @@
             }
           ]
         },
-        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold/timing\"}]}]}",
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold-timing\"}]}]}",
         "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
         "volumes": [
           {
@@ -1125,7 +1125,7 @@
             },
             {
               "name": "oberth-hold-timing",
-              "mountPath": "/oberth-hold/timing",
+              "mountPath": "/oberth-hold-timing",
               "readOnly": true
             }
           ],
@@ -1195,7 +1195,7 @@
             }
           ]
         },
-        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold/timing\"}]}]}",
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold-timing\"}]}]}",
         "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
         "volumes": [
           {
@@ -1336,7 +1336,7 @@
             },
             {
               "name": "oberth-hold-timing",
-              "mountPath": "/oberth-hold/timing",
+              "mountPath": "/oberth-hold-timing",
               "readOnly": true
             }
           ],
@@ -1406,7 +1406,7 @@
             }
           ]
         },
-        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold/timing\"}]}]}",
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold-timing\"}]}]}",
         "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
         "volumes": [
           {
@@ -1547,7 +1547,7 @@
             },
             {
               "name": "oberth-hold-timing",
-              "mountPath": "/oberth-hold/timing",
+              "mountPath": "/oberth-hold-timing",
               "readOnly": true
             }
           ],
@@ -1617,7 +1617,7 @@
             }
           ]
         },
-        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold/timing\"}]}]}",
+        "podSpecPatch": "{\"initContainers\":[{\"name\":\"init-artifact-oberth\",\"env\":[{\"name\":\"OBERTH_ASSIST_STATE\",\"value\":\"1\"}],\"volumeMounts\":[{\"name\":\"oberth-hold-state\",\"mountPath\":\"/oberth-hold/state\"},{\"name\":\"oberth-hold-timing\",\"mountPath\":\"/oberth-hold-timing\"}]}]}",
         "serviceAccountName": "oberth-argo-ci-github-oberthci-oberth-colo-30647d2c9b5c02555348",
         "volumes": [
           {

@@ -77,7 +77,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 		if input.Path == "/work/src" {
 			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_SOURCE", Value: "1"})
 			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_EXCLUDES", Value: argoworkflow.HoldOutputExcludes(t, main)})
-			t.PodSpecPatch = `{"initContainers":[{"name":"init-artifact-oberth","env":[{"name":"OBERTH_ASSIST_STATE","value":"1"}],"volumeMounts":[{"name":"oberth-hold-state","mountPath":"/oberth-hold/state"},{"name":"oberth-hold-timing","mountPath":"/oberth-hold/timing"}]}]}`
+			t.PodSpecPatch = `{"initContainers":[{"name":"init-artifact-oberth","env":[{"name":"OBERTH_ASSIST_STATE","value":"1"}],"volumeMounts":[{"name":"oberth-hold-state","mountPath":"/oberth-hold/state"},{"name":"oberth-hold-timing","mountPath":"/oberth-hold-timing"}]}]}`
 			break
 		}
 	}
