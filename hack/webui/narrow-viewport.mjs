@@ -1,7 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
-import {headerLabel,renderedJumpPlaceholder} from './header-labels.mjs';
+import {headerLabel,renderedJumpPlaceholder,assertJumpListSizing} from './header-labels.mjs';
 import {pageOverflow} from './page-overflow.mjs';
 
 const pages=[['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
@@ -115,6 +115,7 @@ export async function headerJumpLabels(client) {
  try {
   for(const [page,path,selector] of pages)for(const gutter of [15,17]) {
    await client.loaded(path,selector);await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
+   if(!results.length)await assertJumpListSizing(client);
    for(const palette of palettes) {
     await client.evaluate(`theme(${JSON.stringify(palette)})`);
     // Change the width on the mounted input: this also pins the resize path.

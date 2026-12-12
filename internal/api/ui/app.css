@@ -445,7 +445,6 @@ header nav a:hover { background: var(--panel2); }
  #signout { grid-column: 5; grid-row: 2; }
  #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px 5px; font-size: 10px; line-height: 1.2; letter-spacing: 0; white-space: normal; }
  #upstream-options { left: 0; right: auto; width: 180px; }
- .jump-list { min-width: min(360px, calc(100vw - 16px)); }
  .jump input { padding-right: 8px; }
  .jump kbd { display: none; }
 }

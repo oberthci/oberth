@@ -54,3 +54,11 @@ export async function renderedJumpPlaceholder(client,hint,middle) {
  }
  return {...measured,renderedWidth};
 }
+
+export async function assertJumpListSizing(client) {
+ const viewportSized=await client.evaluate(`(()=>{
+  const scan=rules=>[...rules].some(rule=>(rule.selectorText?.includes('.jump-list')&&rule.cssText.includes('100vw'))||(rule.cssRules&&scan(rule.cssRules))||(rule.styleSheet&&scan(rule.styleSheet.cssRules)));
+  return [...document.styleSheets].some(sheet=>scan(sheet.cssRules));
+ })()`);
+ check(!viewportSized,'jump list must not retain viewport-width sizing');
+}
