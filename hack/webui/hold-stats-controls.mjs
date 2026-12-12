@@ -1,6 +1,7 @@
 import {runControls} from './removal-controls.mjs';
 
 await runControls('hold-stats',[
+ {name:'stats-reason-columns',file:'status.css',from:'.hold-stats-table .stats-reason { grid-template-columns: minmax(0, 1fr) max-content; }',to:'',failure:'stats region must fit without sideways scrolling'},
  {name:'stats-phone-fact-font',file:'status.css',from:'@media (max-width: 399px) { .hold-stats-table { font-size: 11px; } }',to:'',failure:'stats region must fit without sideways scrolling'},
  {name:'stats-repository-scope',file:'status.css',from:'.hold-stats-table .stats-sub > span:first-child { padding-left: 1.5rem; }',to:'',failure:'repository statistics must be visibly scoped'},
  {name:'stats-visible-run-repository',file:'status.js',from:', row(run.repo, "", true, true)',to:'',failure:'top run repositories must be indented one-line rows'},

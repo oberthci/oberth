@@ -55,11 +55,11 @@ function statusScreen(view) {
 function holdStatsRows(stats) {
  const number = value => value == null ? "unknown" : String(value);
  const seconds = value => value == null ? "unknown" : value + "s";
- const row = (label, value, identifier = false, sub = false) => h("div", {class: "setting-row" + (sub ? " stats-sub" : "")}, h("span", {class: identifier ? "stats-repo" : null, title: identifier ? label : null}, label), h("span", {}, value));
+ const row = (label, value, identifier = false, sub = false, reason = false) => h("div", {class: "setting-row" + (sub ? " stats-sub" : "") + (reason ? " stats-reason" : "")}, h("span", {class: identifier ? "stats-repo" : null, title: identifier ? label : null}, label), h("span", {}, value));
  const table = rows => h("div", {class: "stats-region", role: "region", "aria-label": "Fix-resume statistics"}, h("div", {class: "hold-stats-table"}, rows));
  const c = stats.totals;
  const activityRows = (value, sub = false) => [["Exec sessions", "Median execs/run", value.exec_sessions, value.median_exec_sessions_per_run], ["Holds offered", "Median holds/run", value.holds_offered, value.median_holds_offered_per_run], ["Resumes", "Median resumes/run", value.resumes, value.median_resumes_per_run]].flatMap(([label, medianLabel, total, median]) => [row(label, total, false, sub), row(medianLabel, number(median), false, sub)]);
- const reasonRows = (label, values, sub) => [row(label, values?.length ? "" : "none", false, sub), ...(values || []).map(reason => row(reason.reason, reason.count, false, sub))];
+ const reasonRows = (label, values, sub) => [row(label, values?.length ? "" : "none", false, sub), ...(values || []).map(reason => row(reason.reason, reason.count, false, sub, true))];
  const countRows = (c, sub = false) => [
   ...activityRows(c, sub),
   row("Failed steps", c.failed_steps, false, sub),
