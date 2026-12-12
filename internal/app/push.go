@@ -87,7 +87,7 @@ func (s *Submitter) isClosing() bool {
 	return s.closing
 }
 func (s *Submitter) preparePush(ctx context.Context, r Receive, replay bool) (acceptance, error) {
-	a := acceptance{BatchAcceptance: stateport.BatchAcceptance{ReceiveID: r.ID, ClaimAgent: r.ClaimAgent}}
+	a := acceptance{BatchAcceptance: stateport.BatchAcceptance{ReceiveID: r.ID, ClaimHost: r.ClaimHost, ClaimAgent: r.ClaimAgent}}
 	a.Repository, a.Actor = r.Updates[0].Request.Repository, r.Updates[0].Request.Actor.Clone()
 	problems := &PushRefusal{}
 	p := pushPreparation{Submitter: s, Receive: r, replay: replay}
@@ -292,7 +292,7 @@ func (s *Submitter) Deliver(ctx context.Context, r Receive) (PushResult, error) 
 		return s.feedback(old), nil
 	}
 	result, err := s.deliver(ctx, r, func(ctx context.Context) (acceptance, error) {
-		return s.preparePush(ctx, Receive{ID: r.ID, ClaimAgent: r.ClaimAgent, Updates: r.Updates, Source: s.d.Source, DefaultAncestor: r.DefaultAncestor}, true)
+		return s.preparePush(ctx, Receive{ID: r.ID, ClaimHost: r.ClaimHost, ClaimAgent: r.ClaimAgent, Updates: r.Updates, Source: s.d.Source, DefaultAncestor: r.DefaultAncestor}, true)
 	})
 	result.AssistIgnored = !assistEnabled && slices.ContainsFunc(r.Updates, func(u RefUpdate) bool { return u.Request.Assist != nil && *u.Request.Assist })
 	return result, err

@@ -141,7 +141,7 @@ func (o *serverOwners) receive(ctx context.Context, e gitcache.ReceiveEvent, sou
 	if err != nil || who.Identity != e.Actor {
 		return app.Receive{}, errors.Join(err, serverProblem("config", "receive identity changed", nil))
 	}
-	r := app.Receive{ID: e.ID, ClaimAgent: e.Options.Agent, Source: source}
+	r := app.Receive{ID: e.ID, ClaimHost: e.Options.Host, ClaimAgent: e.Options.Agent, Source: source}
 	for _, u := range e.Updates {
 		ref := sourcecontract.Ref{Name: u.Ref, ObjectSHA: u.NewSHA}
 		if strings.HasPrefix(u.Ref, "refs/heads/") {

@@ -8,6 +8,7 @@ import (
 
 type PushOptions struct {
 	Agent  string
+	Host   string
 	Assist *bool
 	Run    bool
 	Resume bool
@@ -39,12 +40,8 @@ func ParsePushOptions(options []string) (PushOptions, error) {
 	return result, nil
 }
 func (result *PushOptions) parseOption(k, v string) error {
-	if k == "oberth.agent" {
-		if v == "" || !(model.IssueSession{Agent: v}).Valid() {
-			return refuseOptions()
-		}
-		result.Agent = v
-		return nil
+	if k == "oberth.agent" || k == "oberth.host" {
+		return result.parseSessionOption(k, v)
 	}
 	if k == "oberth.file" {
 		if workflowpolicy.ValidateFile(v) != nil {
@@ -66,6 +63,20 @@ func (result *PushOptions) parseOption(k, v string) error {
 	default:
 		return refuseOptions()
 	}
+	return nil
+}
+
+func (result *PushOptions) parseSessionOption(k, v string) error {
+	session := model.IssueSession{Agent: result.Agent, Host: result.Host}
+	if k == "oberth.agent" {
+		session.Agent = v
+	} else {
+		session.Host = v
+	}
+	if v == "" || !session.Valid() {
+		return refuseOptions()
+	}
+	result.Agent, result.Host = session.Agent, session.Host
 	return nil
 }
 

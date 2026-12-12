@@ -15,7 +15,8 @@ import (
 // named by a fix branch can be written; labels never widen repository authority.
 func (s *Store) claimReceivedIssues(ctx context.Context, tx *sql.Tx, b preparedBatch) ([]string, error) {
 	var lines []string
-	seen := map[int64]bool{}
+	claimed := map[int64]bool{}
+	positions := map[int64]int{}
 	for _, r := range b.Received {
 		if r.ObjectSHA == "" {
 			continue
@@ -25,15 +26,21 @@ func (s *Store) claimReceivedIssues(ctx context.Context, tx *sql.Tx, b preparedB
 			continue
 		}
 		for _, id := range ids {
-			if seen[id] {
+			if claimed[id] {
 				continue
 			}
-			seen[id] = true
 			reason, err := s.claimPushedIssue(ctx, tx, b, stateport.IssueBranch{Ref: r.Ref, IssueID: id})
 			if err != nil {
 				return nil, err
 			}
-			lines = append(lines, fmt.Sprintf("#%d %s", id, reason))
+			line := fmt.Sprintf("#%d %s", id, reason)
+			if at, ok := positions[id]; ok {
+				lines[at] = line
+			} else {
+				positions[id] = len(lines)
+				lines = append(lines, line)
+			}
+			claimed[id] = reason == "claimed for 60m"
 		}
 	}
 	return lines, nil
@@ -90,7 +97,7 @@ func (s *Store) claimPushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatc
 	if err != nil {
 		return "", err
 	}
-	q := stateport.IssueLockRequest{Owner: b.Actor.Identity, Agent: b.ClaimAgent}
+	q := stateport.IssueLockRequest{Owner: b.Actor.Identity, Agent: b.ClaimAgent, Display: model.IssueLockDisplay{Host: b.ClaimHost}}
 	observed := work[id]
 	if observed.CheckHolder(q.Session(), now) != nil {
 		return "held; not claimed", nil

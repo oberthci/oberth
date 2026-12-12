@@ -76,13 +76,14 @@ func receiptBinding(b stateport.BatchAcceptance) string {
 		rows = append(rows, accepted{a.Resume, r, id, digest, a.Rejected, a.Release, a.RerunOf, a.PromotionID, a.Actions})
 	}
 	return jsonValue(struct {
+		ClaimHost  string
 		ClaimAgent string
 		Repository string
 		Actor      any
 		Received   []model.CIRequest
 		Runs       []accepted
 		Deletions  []stateport.BranchDeletion
-	}{b.ClaimAgent, b.Repository, b.Actor, b.Received, rows, b.Deletions})
+	}{b.ClaimHost, b.ClaimAgent, b.Repository, b.Actor, b.Received, rows, b.Deletions})
 }
 
 func (m *runMemory) acceptRun(b stateport.BatchAcceptance, a stateport.Acceptance, at time.Time) (stateport.Run, error) {

@@ -18,7 +18,8 @@ func TestReceiveResumeWithAllPushOptions(t *testing.T) {
 	}{
 		{name: "resume assist file", options: []string{"oberth.resume=1", "oberth.assist=0", "oberth.file=.oberth/build.yaml"}},
 		{name: "existing run assist file plus resume", options: []string{"oberth.run=1", "oberth.assist=0", "oberth.file=.oberth/build.yaml", "oberth.resume=1"}},
-		{name: "five options", options: []string{"oberth.run=1", "oberth.assist=0", "oberth.file=.oberth/build.yaml", "oberth.resume=1", "oberth.resume=1"}, refusal: "push has more than four options"},
+		{name: "six options", options: []string{"oberth.run=1", "oberth.assist=0", "oberth.file=.oberth/build.yaml", "oberth.resume=1", "oberth.agent=lane", "oberth.host=local"}},
+		{name: "seven options", options: []string{"oberth.run=1", "oberth.assist=0", "oberth.file=.oberth/build.yaml", "oberth.resume=1", "oberth.agent=lane", "oberth.host=local", "oberth.resume=1"}, refusal: "push has more than six options"},
 		{name: "duplicate", options: []string{"oberth.resume=1", "oberth.assist=0", "oberth.file=.oberth/build.yaml", "oberth.resume=1"}, refusal: "pre-receive hook declined"},
 		{name: "contradictory", options: []string{"oberth.run=0", "oberth.assist=0", "oberth.file=.oberth/build.yaml", "oberth.resume=1"}, refusal: "pre-receive hook declined"},
 	} {
@@ -28,6 +29,7 @@ func TestReceiveResumeWithAllPushOptions(t *testing.T) {
 			c := receiveCache(t, f, func(_ context.Context, e gitcache.ReceiveEvent, _ *gitcache.ReceiveSource) error {
 				gates++
 				checkResumeReceiveOptions(t, e)
+				checkResumeReceiveSession(t, e, tc.name == "six options")
 				return nil
 			})
 			r := gateReceive(f)
@@ -37,6 +39,7 @@ func TestReceiveResumeWithAllPushOptions(t *testing.T) {
 			r.Deliver = func(_ context.Context, e gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
 				deliveries++
 				checkResumeReceiveOptions(t, e)
+				checkResumeReceiveSession(t, e, tc.name == "six options")
 				return gitcache.ReceiveFeedback{}, nil
 			}
 			err := c.Receive(t.Context(), r)
@@ -57,5 +60,12 @@ func checkResumeReceiveOptions(t *testing.T, e gitcache.ReceiveEvent) {
 	t.Helper()
 	if !e.Options.Run || !e.Options.Resume || e.Options.Assist == nil || *e.Options.Assist || e.Options.File != ".oberth/build.yaml" {
 		t.Errorf("receive lost options: %+v", e.Options)
+	}
+}
+
+func checkResumeReceiveSession(t *testing.T, e gitcache.ReceiveEvent, want bool) {
+	t.Helper()
+	if want && (e.Options.Agent != "lane" || e.Options.Host != "local") {
+		t.Errorf("session metadata lost: %+v", e.Options)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -36,6 +37,7 @@ func TestRealReceivePushClaims(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := pushClaimFixture{composedFixture: f, issue: v, ref: fmt.Sprintf("refs/heads/fix/%d-work", v.ID)}
+	c.checkDefaultClaim(t)
 	first := c.startClaim(t)
 	c.renewClaim(t, first)
 	c.refuseForeignIssue(t)
@@ -66,6 +68,7 @@ func (c *pushClaimFixture) startClaim(t *testing.T) model.Issue {
 	if err != nil || first.Lock == nil || first.Lock.Owner != "joined-agent" || first.Lock.Agent != "lane" || first.Branch != c.ref {
 		t.Fatal("receive did not write issue lease", first, err)
 	}
+	checkNativeClaimHost(t, *first.Lock)
 	runs, err := c.owners.c.store.Runs(t.Context(), stateport.RunFilter{Limit: 10})
 	if err != nil || len(runs) != 0 {
 		t.Fatal("parked claim changed existing no-run behavior", runs, err)
@@ -132,5 +135,30 @@ func (c *pushClaimFixture) claimCount(t *testing.T, want int) {
 	page, err := c.owners.c.store.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Limit: 1})
 	if err != nil || len(page.LeaseAgents) != want {
 		t.Fatal("receive claim count", page.LeaseAgents, err)
+	}
+}
+
+func (c *pushClaimFixture) checkDefaultClaim(t *testing.T) {
+	t.Helper()
+	if output := c.push(t, ""); !strings.Contains(output, fmt.Sprintf("#%d claimed for 60m", c.issue.ID)) {
+		t.Fatal("default helper lost claim", output)
+	}
+	got, err := c.owners.c.store.Issue(t.Context(), c.issue.ID)
+	if err != nil || got.Lock == nil || got.Lock.Agent != "joined-agent" {
+		t.Fatal("default push lost local session", got, err)
+	}
+	checkNativeClaimHost(t, *got.Lock)
+	c.claimCount(t, 1)
+	c.endClaim(t, c.ref)
+}
+
+func checkNativeClaimHost(t *testing.T, lock model.IssueLock) {
+	t.Helper()
+	session, err := client.LocalIssueSession("lane")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lock.Host != session.Host || lock.Host == "" {
+		t.Fatal("native helper lost local session host", lock)
 	}
 }

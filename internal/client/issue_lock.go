@@ -87,6 +87,11 @@ func shortIssueHost(host string) string {
 	return host
 }
 
+// LocalIssueSession derives the same local session used by issue writes.
+func LocalIssueSession(agent string) (model.IssueSession, error) {
+	return localIssueSession(agent, "", false)
+}
+
 func localIssueSession(agent, host string, bridge bool) (model.IssueSession, error) {
 	if bridge {
 		agent, host = "", ""

@@ -4,6 +4,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -56,6 +57,20 @@ func TestAgentPushOptionUsesIssueLabelBoundary(t *testing.T) {
 	for _, options := range [][]string{{"oberth.agent="}, {"oberth.agent=two words"}, {"oberth.agent=abcdefghijklmnopqrstuvwxy"}, {"oberth.agent=lane\nforged"}, {"oberth.agent=one", "oberth.agent=two"}} {
 		if _, err := ParsePushOptions(options); err == nil {
 			t.Fatal("invalid agent option accepted", options)
+		}
+	}
+}
+
+func TestPushHostUsesIssueSessionBoundary(t *testing.T) {
+	for _, host := range []string{"local", "node-1", strings.Repeat("a", 40)} {
+		got, err := ParsePushOptions([]string{"oberth.agent=lane", "oberth.host=" + host})
+		if err != nil || got.Agent != "lane" || got.Host != host {
+			t.Fatal(got, err)
+		}
+	}
+	for _, options := range [][]string{{"oberth.host="}, {"oberth.host=two words"}, {"oberth.host=" + strings.Repeat("a", 41)}, {"oberth.host=local\nforged"}, {"oberth.host=one", "oberth.host=two"}} {
+		if _, err := ParsePushOptions(options); err == nil {
+			t.Fatal("invalid host accepted", options)
 		}
 	}
 }

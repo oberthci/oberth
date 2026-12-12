@@ -24,6 +24,7 @@ type acceptedBinding struct {
 	Actions                     []model.AuditAction
 }
 type receiveBinding struct {
+	ClaimHost  string   `json:",omitempty"`
 	ClaimAgent string   `json:",omitempty"`
 	ClaimLines []string `json:",omitempty"`
 	Repository string
@@ -51,10 +52,10 @@ func prepareBatch(input stateport.BatchAcceptance) (preparedBatch, error) {
 	if err := prepareDeletions(&batch); err != nil {
 		return batch, err
 	}
-	if !(model.IssueSession{Agent: input.ClaimAgent}).Valid() {
+	if !(model.IssueSession{Agent: input.ClaimAgent, Host: input.ClaimHost}).Valid() {
 		return batch, refuse(invalid, nil)
 	}
-	receipt := receiveBinding{ClaimAgent: input.ClaimAgent, Repository: input.Repository, Actor: input.Actor.Clone(), Deletions: batch.Deletions}
+	receipt := receiveBinding{ClaimHost: input.ClaimHost, ClaimAgent: input.ClaimAgent, Repository: input.Repository, Actor: input.Actor.Clone(), Deletions: batch.Deletions}
 	var err error
 	batch.Received, err = prepareReceived(input)
 	if err != nil {

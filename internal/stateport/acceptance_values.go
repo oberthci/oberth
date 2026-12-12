@@ -28,6 +28,7 @@ type Acceptance struct {
 // BatchAcceptance commits every admitted or rejected run of one receive together.
 // Repository and Actor identify the receipt even when the push creates no runs.
 type BatchAcceptance struct {
+	ClaimHost  string
 	ClaimAgent string
 	ReceiveID  string
 	Repository string

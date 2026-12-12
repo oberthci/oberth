@@ -286,3 +286,57 @@ func TestPushClaimConcurrentPushersCannotSteal(t *testing.T) {
 		t.Fatal("concurrent pushes stole claim", joined)
 	}
 }
+
+func TestPushClaimHostBindingAndReplay(t *testing.T) {
+	s := testStore(t)
+	atomicRepository(t, s)
+	v := manualIssue(t, s)
+	b := claimBatch(v, "host-bound", "lane")
+	b.ClaimHost = "local"
+	claimed := fmt.Sprintf("#%d claimed for 60m", v.ID)
+	acceptClaim(t, s, b, claimed)
+	first, err := s.Issue(t.Context(), v.ID)
+	requireOK(t, err)
+	if first.Lock.Host != "local" {
+		t.Fatal("claim lost session host", first.Lock)
+	}
+	for _, mode := range []string{"host", "agent", "owner"} {
+		t.Run(mode, func(t *testing.T) {
+			changed := claimBatch(v, "changed-"+mode, "lane")
+			changed.ClaimHost = b.ClaimHost
+			switch mode {
+			case "host":
+				changed.ClaimHost = "other"
+			case "agent":
+				changed.ClaimAgent = "other"
+			case "owner":
+				changed.Actor.Identity = "other"
+				changed.Received[0].Actor = changed.Actor
+			}
+			acceptClaim(t, s, changed, fmt.Sprintf("#%d held; not claimed", v.ID))
+			got, err := s.Issue(t.Context(), v.ID)
+			requireOK(t, err)
+			if got.Lock.Session() != first.Lock.Session() || got.Lock.ExpiresAt != first.Lock.ExpiresAt {
+				t.Fatal("foreign key altered claim", got.Lock)
+			}
+		})
+	}
+	changed := b
+	changed.ClaimHost = "other"
+	if _, err := s.AcceptBatch(t.Context(), changed); err == nil {
+		t.Fatal("receive replay changed session host")
+	}
+	invalid := claimBatch(v, "invalid-host", "lane")
+	invalid.ClaimHost = "bad\nhost"
+	if _, err := s.AcceptBatch(t.Context(), invalid); err == nil {
+		t.Fatal("invalid batch session host accepted")
+	}
+	reopened, err := Open(t.Context(), s.path, s.options)
+	requireOK(t, err)
+	defer func() { requireOK(t, reopened.Close()) }()
+	acceptClaim(t, reopened, b, claimed)
+	changed.ClaimHost = "other"
+	if _, err := reopened.AcceptBatch(t.Context(), changed); err == nil {
+		t.Fatal("restart lost immutable host binding")
+	}
+}

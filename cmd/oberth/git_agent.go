@@ -12,11 +12,12 @@ import (
 )
 
 // Native Git writes commands, then push options, then the untouched pack. The
-// installed helper adds the environment label only when Git did not supply one.
+// installed helper fills local session labels that Git did not supply.
 // Read lazily: Git must see the server advertisement before sending commands.
 type agentPushInput struct {
 	io.ReadCloser
 	agent  string
+	host   string
 	reader io.Reader
 	err    error
 }
@@ -25,7 +26,7 @@ func (p *agentPushInput) Read(dst []byte) (int, error) {
 	if p.reader == nil && p.err == nil {
 		var prefix []byte
 		input := bufio.NewReader(p.ReadCloser)
-		prefix, p.err = agentPushPrefix(input, p.agent)
+		prefix, p.err = agentPushPrefix(input, p.agent, p.host)
 		if p.err == nil {
 			p.reader = io.MultiReader(bytes.NewReader(prefix), input)
 		}
@@ -36,21 +37,24 @@ func (p *agentPushInput) Read(dst []byte) (int, error) {
 	return p.reader.Read(dst)
 }
 
-func agentPushPrefix(input io.Reader, agent string) ([]byte, error) {
+func agentPushPrefix(input io.Reader, agent, host string) ([]byte, error) {
 	var prefix bytes.Buffer
 	options, noop, err := agentPushCommands(input, &prefix)
 	if err != nil || noop {
 		return prefix.Bytes(), err
 	}
-	explicit := false
+	explicit, explicitHost := false, false
 	if options {
-		explicit, err = agentPushOptions(input, &prefix)
+		explicit, explicitHost, err = agentPushOptions(input, &prefix)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if !explicit {
+	if !explicit && agent != "" {
 		writeAgentPacket(&prefix, []byte("oberth.agent="+agent))
+	}
+	if !explicitHost && host != "" {
+		writeAgentPacket(&prefix, []byte("oberth.host="+host))
 	}
 	prefix.WriteString("0000")
 	return prefix.Bytes(), nil
@@ -80,24 +84,25 @@ func agentPushCommands(input io.Reader, prefix *bytes.Buffer) (bool, bool, error
 	}
 }
 
-func agentPushOptions(input io.Reader, prefix *bytes.Buffer) (bool, error) {
-	explicit := false
+func agentPushOptions(input io.Reader, prefix *bytes.Buffer) (bool, bool, error) {
+	explicit, host := false, false
 	for n := 0; ; n++ {
 		line, err := agentPacket(input, 1024)
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
 		if line == nil {
 			break
 		}
-		if n == 5 {
-			return false, flowError("input", nil)
+		if n == 6 {
+			return false, false, flowError("input", nil)
 		}
 		explicit = explicit || bytes.HasPrefix(line, []byte("oberth.agent="))
+		host = host || bytes.HasPrefix(line, []byte("oberth.host="))
 		writeAgentPacket(prefix, line)
 	}
 
-	return explicit, nil
+	return explicit, host, nil
 }
 
 func agentPacket(input io.Reader, limit int) ([]byte, error) {

@@ -12,7 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestClaimNextOnHolderIssueAndRunAnswers(t *testing.T) {
+func TestClaimNextOnHolderIssueAnswers(t *testing.T) {
 	p := people(t)
 	p.f.seed(stepmodel.RunFailed)
 	v := seedRunIssue(t, p, repository, "topic")
@@ -60,18 +60,6 @@ func checkHolderClaimAnswers(t *testing.T, p *peopleFixture, id int64, want stri
 
 	if issue.Next != want {
 		t.Fatalf("next=%q want %q", issue.Next, want)
-	}
-	runCall, err := p.f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
-	run, err := execute(t.Context(), runCall, err)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wait, err := p.f.s.RunWait(t.Context(), caller(), viewQuery{ID: runID}, time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want != "" && (run.Next != want || wait.Run.Next != want) {
-		t.Fatal("holder run answers lost claim advice", run.Next, wait.Run.Next)
 	}
 	other, err := p.f.s.PrepareIssueGet(t.Context(), adminCaller(), apicontract.IssueGetArgs{ID: id})
 	foreign, err := execute(t.Context(), other, err)

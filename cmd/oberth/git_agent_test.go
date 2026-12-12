@@ -8,10 +8,10 @@ import (
 )
 
 func TestGitHelperAddsAgentPushOption(t *testing.T) {
-	for _, mode := range []string{"no-options", "options", "explicit", "noop", "malformed", "too-many"} {
+	for _, mode := range []string{"no-options", "options", "explicit", "explicit-host", "all-options", "noop", "malformed", "too-many"} {
 		t.Run(mode, func(t *testing.T) {
 			input := helperAgentFixture(mode)
-			reader := &agentPushInput{ReadCloser: io.NopCloser(bytes.NewReader(input.Bytes())), agent: "lane"}
+			reader := &agentPushInput{ReadCloser: io.NopCloser(bytes.NewReader(input.Bytes())), agent: "lane", host: "local"}
 			out, err := io.ReadAll(reader)
 			if mode == "malformed" || mode == "too-many" {
 				if err == nil {
@@ -28,37 +28,43 @@ func TestGitHelperAddsAgentPushOption(t *testing.T) {
 }
 
 func helperAgentFixture(mode string) *bytes.Buffer {
-	var input bytes.Buffer
-	capabilities := "report-status"
-	if mode == "options" || mode == "explicit" || mode == "too-many" {
-		capabilities += " push-options"
-	}
 	if mode == "noop" {
-		input.WriteString("0000")
-	} else {
-		writeAgentPacket(&input, []byte(strings.Repeat("a", 40)+" "+strings.Repeat("b", 40)+" refs/heads/fix/1-work\x00"+capabilities+"\n"))
-		input.WriteString("0000")
-		if mode == "options" {
-			writeAgentPacket(&input, []byte("oberth.assist=0"))
-		}
-		if mode == "explicit" {
-			writeAgentPacket(&input, []byte("oberth.agent=explicit"))
-		}
-		if mode == "too-many" {
-			for range 6 {
-				writeAgentPacket(&input, []byte("oberth.run=1"))
-			}
-		}
-		if strings.Contains(capabilities, "push-options") {
-			input.WriteString("0000")
-		}
-		input.WriteString("PACK\x00\x01\xffpayload")
+		return bytes.NewBufferString("0000")
 	}
 	if mode == "malformed" {
-		input.Reset()
-		input.WriteString("ffff")
+		return bytes.NewBufferString("ffff")
 	}
+	var input bytes.Buffer
+	capabilities := "report-status"
+	if mode != "no-options" {
+		capabilities += " push-options"
+	}
+	writeAgentPacket(&input, []byte(strings.Repeat("a", 40)+" "+strings.Repeat("b", 40)+" refs/heads/fix/1-work\x00"+capabilities+"\n"))
+	input.WriteString("0000")
+	for _, option := range helperAgentOptions(mode) {
+		writeAgentPacket(&input, []byte(option))
+	}
+	if mode != "no-options" {
+		input.WriteString("0000")
+	}
+	input.WriteString("PACK\x00\x01\xffpayload")
 	return &input
+}
+func helperAgentOptions(mode string) []string {
+	switch mode {
+	case "options":
+		return []string{"oberth.assist=0"}
+	case "explicit":
+		return []string{"oberth.agent=explicit"}
+	case "explicit-host":
+		return []string{"oberth.host=chosen"}
+	case "all-options":
+		return []string{"oberth.agent=explicit", "oberth.host=chosen", "oberth.run=1", "oberth.assist=0", "oberth.resume=1", "oberth.file=.oberth/build.yaml"}
+	case "too-many":
+		return strings.Split(strings.Repeat("oberth.run=1 ", 6)+"oberth.run=1", " ")
+	default:
+		return nil
+	}
 }
 func assertAgentPackets(t *testing.T, mode string, out []byte) {
 	if mode == "noop" {
@@ -68,13 +74,25 @@ func assertAgentPackets(t *testing.T, mode string, out []byte) {
 		return
 	}
 	want := "oberth.agent=lane"
-	if mode == "explicit" {
+	if mode == "explicit" || mode == "all-options" {
 		want = "oberth.agent=explicit"
 	}
 	if bytes.Count(out, []byte("oberth.agent=")) != 1 || !bytes.Contains(out, []byte(want)) || !bytes.Contains(out, []byte("push-options")) || !bytes.HasSuffix(out, []byte("PACK\x00\x01\xffpayload")) {
 		t.Fatalf("helper changed commands/options/pack: %q", out)
 	}
+	assertAgentHost(t, mode, out)
 	if mode == "options" && !bytes.Contains(out, []byte("oberth.assist=0")) {
 		t.Fatal("explicit opt-out lost")
+	}
+}
+
+func assertAgentHost(t *testing.T, mode string, out []byte) {
+	t.Helper()
+	host := "oberth.host=local"
+	if mode == "explicit-host" || mode == "all-options" {
+		host = "oberth.host=chosen"
+	}
+	if bytes.Count(out, []byte("oberth.host=")) != 1 || !bytes.Contains(out, []byte(host)) {
+		t.Fatalf("helper lost or replaced session host: %q", out)
 	}
 }

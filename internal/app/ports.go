@@ -94,6 +94,7 @@ type RefUpdate struct {
 	Deleted, Run, Resume bool
 }
 type Receive struct {
+	ClaimHost  string
 	ClaimAgent string
 	ID         string
 	Updates    []RefUpdate

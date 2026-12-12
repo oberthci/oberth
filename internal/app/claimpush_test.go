@@ -37,6 +37,7 @@ func checkPushClaimRecovery(t *testing.T, recover bool) {
 	r := receive()
 	r.Source = f.source
 	r.ClaimAgent = "lane"
+	r.ClaimHost = "local"
 	r.Updates[0].Request.Ref.Name = fmt.Sprintf("refs/heads/fix/%d-work", v.ID)
 	if !recover {
 		if _, err := submitter.Gate(t.Context(), r); err != nil {
@@ -48,10 +49,15 @@ func checkPushClaimRecovery(t *testing.T, recover bool) {
 		t.Fatal(result, err)
 	}
 	got, err := db.Issue(t.Context(), v.ID)
-	if err != nil || got.Lock == nil || got.Lock.Agent != "lane" || got.Lock.Owner != "developer" {
-		t.Fatal("claim option lost at app boundary", got, err)
-	}
+	checkAppPushClaim(t, got, err)
 	if _, err := submitter.Deliver(t.Context(), app.Receive{ID: r.ID}); err != nil {
 		t.Fatal("receipt replay failed", err)
+	}
+}
+
+func checkAppPushClaim(t *testing.T, got model.Issue, err error) {
+	t.Helper()
+	if err != nil || got.Lock == nil || got.Lock.Agent != "lane" || got.Lock.Owner != "developer" || got.Lock.Host != "local" {
+		t.Fatal("claim option lost at app boundary", got, err)
 	}
 }
