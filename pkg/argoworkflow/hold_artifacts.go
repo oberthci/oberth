@@ -74,7 +74,7 @@ func holdInputRefusal(t *wf.Template, a wf.Artifact) string {
 		return "path unresolved"
 	case overlaps(a.Path, "/work/src"):
 		return "source overlap"
-	case overlaps(a.Path, "/oberth-hold"):
+	case holdHelperPath(a.Path):
 		return "helper overlap"
 	}
 	if reason := holdInputMountRefusal(t, a); reason != "" {

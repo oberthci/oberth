@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"io"
 	"net"
 	"os"
@@ -61,7 +62,7 @@ type holdConfig struct {
 
 // RunHold is the executable entry for oberth-hold and internal-hold install.
 func RunHold(ctx context.Context, args []string, streams HoldIO) int {
-	runtime := holdRuntime{root: holdState, timingRoot: assistpatch.HoldTimingDirectory, listen: bindHoldSocket}
+	runtime := holdRuntime{root: holdState, timingRoot: sourcecontract.HoldTimingDirectory, listen: bindHoldSocket}
 	return holdEntry(ctx, args, streams, runtime)
 }
 func holdEntry(ctx context.Context, args []string, streams HoldIO, runtime holdRuntime) int {

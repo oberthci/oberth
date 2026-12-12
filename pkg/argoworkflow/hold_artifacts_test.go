@@ -49,6 +49,7 @@ func TestHoldArtifactUnsafeLayouts(t *testing.T) {
 		{"source", "source overlap", func(t *wf.Template) { t.Inputs.Artifacts[1].Path = "/work/src/data" }},
 		{"source parent", "source overlap", func(t *wf.Template) { t.Inputs.Artifacts[1].Path = "/work" }},
 		{"helper", "helper overlap", func(t *wf.Template) { t.Inputs.Artifacts[1].Path = "/oberth-hold/data" }},
+		{"native timing", "helper overlap", func(t *wf.Template) { t.Inputs.Artifacts[1].Path = "/oberth-hold-timing/native-start" }},
 		{"volume", "mutable volume", func(t *wf.Template) {
 			t.Container.VolumeMounts = []core.VolumeMount{{Name: "work", MountPath: "/inputs"}}
 		}},

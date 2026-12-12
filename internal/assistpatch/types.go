@@ -25,8 +25,6 @@ const (
 	MemoryBytes    = 256 << 20 // Five work reservations plus retained state headroom.
 	ManifestHeader = "Oberth-Assist-Manifest"
 	ManifestFile   = "assist-manifest.json"
-	// HoldTimingDirectory is a top-level mount, read-only for authored work.
-	HoldTimingDirectory = "/oberth-hold-timing"
 	// HoldDeadlineFile and HoldStartFile carry authenticated native Pod timing.
 	HoldDeadlineFile  = "native-deadline"
 	HoldStartFile     = "native-start"

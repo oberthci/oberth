@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
-	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	core "k8s.io/api/core/v1"
 	"slices"
@@ -81,7 +81,7 @@ func appendPodEvidence(w *wf.Workflow, t *wf.Template, p nativebinding.Preparati
 	}
 	if main := holdMain(t); main != nil && len(main.Command) > 0 && main.Command[0] == holdBinary {
 		init.Env = append(init.Env, core.EnvVar{Name: "OBERTH_ASSIST_STATE", Value: "1"})
-		init.VolumeMounts = append(init.VolumeMounts, core.VolumeMount{Name: "oberth-hold-timing", MountPath: assistpatch.HoldTimingDirectory})
+		init.VolumeMounts = append(init.VolumeMounts, core.VolumeMount{Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory})
 	}
 	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: init, MirrorVolumeMounts: new(false)})
 	return nil

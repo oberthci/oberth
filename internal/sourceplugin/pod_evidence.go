@@ -2,6 +2,7 @@ package sourceplugin
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"io"
 	"net/http"
 	"os"
@@ -29,7 +30,7 @@ func (c *Client) RegisterPod(ctx context.Context) error {
 	if err != nil || len(body) != 0 {
 		return failure(reasonReceipt)
 	}
-	return saveHoldTiming(assistpatch.HoldTimingDirectory, response)
+	return saveHoldTiming(sourcecontract.HoldTimingDirectory, response)
 }
 
 func saveHoldTiming(root string, response *http.Response) error {

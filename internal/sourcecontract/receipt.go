@@ -7,6 +7,9 @@ import (
 	"github.com/oberthci/oberth/internal/gitoid"
 )
 
+// HoldTimingDirectory is a top-level mount, read-only for authored work.
+const HoldTimingDirectory = "/oberth-hold-timing"
+
 // Receipt records the selected document at an exact revision. DocumentDigest
 // binds authored bytes; the prepared admission owns the native spec digest.
 type Receipt struct {

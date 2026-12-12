@@ -11,6 +11,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
 // eligibleHoldPlan makes each authored decision once, before native injections.
@@ -313,15 +314,19 @@ func holdNamespaceCollision(t *wf.Template) bool {
 			}
 		}
 		for _, m := range c.container.VolumeMounts {
-			if overlaps(m.MountPath, "/oberth-hold") {
+			if holdHelperPath(m.MountPath) {
 				return true
 			}
 		}
 		for _, d := range c.container.VolumeDevices {
-			if overlaps(d.DevicePath, "/oberth-hold") {
+			if holdHelperPath(d.DevicePath) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+func holdHelperPath(value string) bool {
+	return overlaps(value, "/oberth-hold") || overlaps(value, sourcecontract.HoldTimingDirectory)
 }
