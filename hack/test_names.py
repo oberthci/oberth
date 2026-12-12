@@ -22,13 +22,15 @@ def names(repo, commit):
             found.update('go:' + str(Path(path).parent) + ':' + name for name in
                          re.findall(r'^func (Test[A-Z0-9_]\w*)\s*\(', source, re.M))
         else:
-            prefix = 'webui:' + path.removeprefix('hack/webui/') + ':'
+            prefix = 'webui:'
             found.update(prefix + 'function:' + name for name in
                          re.findall(r'^export (?:async )?function (\w+)\(', source, re.M))
             found.update(prefix + 'test:' + name for _, name in
                          re.findall(r'\btest\(\s*([\'"])(.*?)\1', source))
-            found.update(prefix + 'control:' + name for _, name in
-                         re.findall(r'\bname\s*[\'"]?\s*:\s*([\'"])(.*?)\1', source))
+            if path.endswith('-controls.mjs'):
+                prefix += path.removeprefix('hack/webui/') + ':'
+                found.update(prefix + 'control:' + name for _, name in
+                             re.findall(r'\bname\s*[\'"]?\s*:\s*([\'"])(.*?)\1', source))
     return found
 
 
