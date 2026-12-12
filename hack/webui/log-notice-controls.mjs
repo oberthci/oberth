@@ -6,11 +6,6 @@ await runSelectedControls([
    "changes": [
      {
        "file": "runs.css",
-       "from": " .log-who { flex: none; max-width: calc(22px + 11ch); }",
-       "to": ""
-     },
-     {
-       "file": "runs.css",
        "from": " .log-line { gap: 4px; }\n .log-tools { gap: 2px; }",
        "to": " .log-line { gap: 6px; }"
      },
@@ -26,7 +21,7 @@ await runSelectedControls([
      },
      {
        "file": "runs.css",
-       "from": " .log-line .log-tools button { padding-inline: 0; border-inline: 0; font-size: 10px; }\n .log-who { gap: 3px; flex: none; min-width: calc(17px + 4ch); max-width: calc(17px + 10ch); }",
+       "from": " .log-line .log-tools button { padding-inline: 0; border-inline: 0; font-size: 10px; }\n .log-who { gap: 3px; flex: 0 1 auto; min-width: calc(17px + 4ch); }",
        "to": " .log-line .log-tools button { padding-inline: 0; font-size: 11px; }\n .log-who { gap: 5px; flex: 0 1 auto; min-width: calc(19px + 4ch); }"
      },
      {
