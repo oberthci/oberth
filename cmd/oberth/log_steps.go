@@ -85,7 +85,7 @@ func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmod
 	read, available := stepLogRequest(request, step)
 	if snapshotLogUnavailable(selection.snapshot, step, available) {
 		selection.shown[step.Path] = true
-		return run, s.fact("== %s ==\nstep not started\nRead the run status and retry the log after the step starts.", step.Name)
+		return run, s.unstartedLogNotice(step, run.DisplayReason)
 	}
 	if !available && !logStepFinished(run, step.Path) {
 		return s.waitLogRun(request.ID)
@@ -205,18 +205,14 @@ func notStartedLog(step stepmodel.RunStep, runReason string) error {
 		return nil
 	}
 	problem := publicerr.New(publicerr.InvalidTransition, "Step has not started.", "Read the run status and retry the log after the step starts.", nil)
-	reason := step.DisplayReason
-	if reason == "" {
-		reason = runReason
-	}
-	if reason != "" {
+	if reason := logWaitReason(step, runReason); reason != "" {
 		problem.Context = []string{"Reason: " + reason}
 	}
 	return problem
 }
 
 func snapshotLogUnavailable(snapshot bool, step stepmodel.RunStep, available bool) bool {
-	return snapshot && (step.Status == stepmodel.StepPending || !available)
+	return snapshot && (logStepNotStarted(step) || !available)
 }
 
 func notStartedLogSelection(steps []stepmodel.RunStep, selector logcontract.Selector, run stateport.Run) error {
@@ -241,4 +237,19 @@ func logStepNotStarted(step stepmodel.RunStep) bool {
 	return (step.Status == stepmodel.StepPending || step.Status == stepmodel.StepQueued) && !slices.ContainsFunc(step.Attempts, func(a stepmodel.StepAttempt) bool {
 		return a.Status != stepmodel.StepPending && a.Status != stepmodel.StepQueued
 	})
+}
+
+func logWaitReason(step stepmodel.RunStep, runReason string) string {
+	if step.DisplayReason != "" {
+		return step.DisplayReason
+	}
+	return runReason
+}
+
+func (s *flowSession) unstartedLogNotice(step stepmodel.RunStep, runReason string) error {
+	notice := "step not started"
+	if reason := logWaitReason(step, runReason); reason != "" {
+		notice += "\nReason: " + reason
+	}
+	return s.fact("== %s ==\n%s\nRead the run status and retry the log after the step starts.", step.Name, notice)
 }
