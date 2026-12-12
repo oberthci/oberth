@@ -13,8 +13,8 @@ race DAG starts; no shard rebuilds a missing prepared binary.
 The Go package inventory in `hack/ci-shards.json` must match `go list ./...`
 exactly once. CLI has six test partitions; installer and store have four each.
 Gitcache, service, argojob and workflow each have a separate package shard.
-Core and support hold the remaining packages. Python, vet and the ordering
-module remain separate tasks. Every partition compares listed test names with
+Core and support hold the remaining packages. Plans and runner tests, the
+other Python suites, vet and the ordering module each have separate tasks. Every partition compares listed test names with
 actual starts and completions, including examples and fuzz seed tests.
 
 Each test Pod requests 1250m CPU and 8Gi memory, with limits of 6 CPU and 8Gi.
@@ -26,7 +26,7 @@ Memory remains at the established 8Gi ceiling until whole-Pod measurements
 justify a smaller reservation; process RSS alone excludes concurrent children.
 
 The DAG lists every leaf as a target, with service, argojob and gitcache first,
-then CLI, store and installer partitions. Argo offers targets in this order;
+then the two Python tasks, CLI, store and installer partitions. Argo offers targets in this order;
 Kubernetes owns scheduling and may start fitting Pods in a different order.
 No Oberth scheduler, retry or increased test timeout is involved.
 

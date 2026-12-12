@@ -44,7 +44,7 @@ func TestOwnCIShardsFitProductionAndStayArmed(t *testing.T) {
 func assertCIShardTargets(t *testing.T, group *wf.Template, want map[string]bool) {
 	t.Helper()
 	targets := strings.Fields(group.DAG.Target)
-	if len(targets) != len(want) || strings.Join(targets[:3], " ") != "service-0 argojob-0 gitcache-0" {
+	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "service-0 argojob-0 gitcache-0 python plans" {
 		t.Fatal("all targets must be offered longest first", targets)
 	}
 	seen := map[string]bool{}
@@ -82,7 +82,7 @@ func ciShardNames(t *testing.T) map[string]bool {
 	if err := json.Unmarshal(body, &weights); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"python": true, "vet": true, "ordering": true}
+	want := map[string]bool{"plans": true, "python": true, "vet": true, "ordering": true}
 	for name, item := range weights {
 		for i := range item.TestShards {
 			want[name+"-"+strconv.Itoa(i)] = true

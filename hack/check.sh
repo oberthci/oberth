@@ -190,7 +190,8 @@ case ${1:-check} in
         export OBERTH_CLI="$CI_TEST_BINARIES/oberth"
         case ${2:?CI shard name required} in
             prepare) mkdir -p "$CI_TEST_BINARIES"; lane go build_cli; lane go run python3 -I hack/check_go.py --ci-prepare ;;
-            python) lane plans plan_tests; lane python python_tests ;;
+            plans) lane plans plan_tests ;;
+            python) lane python python_tests ;;
             vet) lane vet vet ;;
             ordering) lane ordering run go -C test/ordering test -json -race -count=1 -timeout=10m ./... ;;
             *) lane go run python3 -I hack/check_go.py --ci-shard "$2" ;;

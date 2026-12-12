@@ -424,7 +424,8 @@ class CheckFlow(unittest.TestCase):
         for shard, stages, failing in (
                 ("prepare", ["product", "go"], "product"),
                 ("installer-0", ["go"], "go"),
-                ("python", ["plans", "check-tests", *(["python"] * 7)], "python"),
+                ("plans", ["plans", "check-tests"], "check-tests"),
+                ("python", ["python"] * 7, "python"),
                 ("vet", ["vet"] * 4, "vet"),
                 ("ordering", ["store"], "store")):
             for broken in ("", failing):

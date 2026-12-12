@@ -65,7 +65,7 @@ spec:
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests
       dag:
-        target: service-0 argojob-0 gitcache-0 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 store-0 store-1 store-2 store-3 installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 python vet ordering
+        target: service-0 argojob-0 gitcache-0 python plans cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 store-0 store-1 store-2 store-3 installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
         failFast: false
         tasks:
           - {name: cli-0, template: go-shard, arguments: {parameters: [{name: shard, value: cli-0}]}}
@@ -88,6 +88,7 @@ spec:
           - {name: workflow-0, template: go-shard, arguments: {parameters: [{name: shard, value: workflow-0}]}}
           - {name: core-0, template: go-shard, arguments: {parameters: [{name: shard, value: core-0}]}}
           - {name: support-0, template: go-shard, arguments: {parameters: [{name: shard, value: support-0}]}}
+          - {name: plans, template: go-shard, arguments: {parameters: [{name: shard, value: plans}]}}
           - {name: python, template: go-shard, arguments: {parameters: [{name: shard, value: python}]}}
           - {name: vet, template: go-shard, arguments: {parameters: [{name: shard, value: vet}]}}
           - {name: ordering, template: go-shard, arguments: {parameters: [{name: shard, value: ordering}]}}
