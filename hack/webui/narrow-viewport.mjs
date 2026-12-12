@@ -127,6 +127,7 @@ export async function headerJumpLabels(client) {
      const expected=measured.fullWidth<=measured.content?hint:measured.middleWidth<=measured.content?middle:measured.shortWidth<=measured.content?'Jump':'';
      const result={page,viewportWidth:width,gutter,palette,expected,...measured};results.push(result);
      if(measured.width>measured.renderedWidth||measured.text!==expected)await writeFile(client.artifacts+'/header-jump-failure.json',JSON.stringify(result,null,2)+'\n');
+     if(width===320)check(measured.text==='Jump','320px jump hint must stay visible '+JSON.stringify(result));
      check((!measured.text||measured.width<=measured.renderedWidth)&&measured.text===expected,'jump placeholder must fit as whole words '+JSON.stringify(result));
      check(measured.aria===(page.startsWith('issue')?'Jump to a view, milestone, repository, label or issue':hint),'jump accessible label changed '+JSON.stringify(result));
     }
