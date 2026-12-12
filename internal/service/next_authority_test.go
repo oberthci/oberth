@@ -120,12 +120,8 @@ func TestNextAuthorityOwnerAndAdminAcrossReads(t *testing.T) {
 			}
 			f.store.native.SeedRun(r)
 			before := f.store.Calls()
-			for i, got := range readNextViewsAs(t, f, r, a) {
-				expected := want
-				if i == 1 && (kind == "admin schedule" || kind == "admin promotion") {
-					expected = "oberth log " + r.ID
-				}
-				requireNextAdvice(t, got, expected)
+			for _, got := range readNextViewsAs(t, f, r, a) {
+				requireNextAdvice(t, got, want)
 			}
 			requireAdviceReadOnly(t, f, before)
 		})

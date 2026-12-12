@@ -56,13 +56,13 @@ func checkFromStepPassedCycle(t *testing.T, present bool) {
 	}
 	stats, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: time.Unix(0, 0), Until: compositionClock().Add(time.Hour)})
 	compositionOK(t, err)
-	checkFromStepSavings(t, stats.Totals)
+	checkFromStepVelocity(t, stats.Totals)
 }
 
-func checkFromStepSavings(t *testing.T, c model.AssistStatsCounts) {
+func checkFromStepVelocity(t *testing.T, c model.AssistStatsCounts) {
 	t.Helper()
-	if c.Resumes != 1 || c.TimeSavedResumes != 1 || c.TimeSavedUnknown != 0 || c.TimeSavedSeconds == nil || *c.TimeSavedSeconds != 20 || c.ResumesByFromStep["gen"] != 1 {
-		t.Fatalf("upstream pass lost savings: %+v", c)
+	if c.Resumes != 1 || c.ResumedPassedRuns != 1 || c.RerunsAvoided != 1 || c.ResumesByFromStep["gen"] != 1 {
+		t.Fatalf("upstream pass lost velocity: %+v", c)
 	}
-	t.Logf("saved_i=%.0f seconds; known=%d; unknown=%d", *c.TimeSavedSeconds, c.TimeSavedResumes, c.TimeSavedUnknown)
+	t.Logf("resumes=%d; fixed=%d; reruns_avoided=%d", c.Resumes, c.ResumedPassedRuns, c.RerunsAvoided)
 }

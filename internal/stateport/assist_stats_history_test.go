@@ -7,7 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestFromStepSavingsUseHeldHistory(t *testing.T) {
+func TestFromStepVelocityUsesHeldHistory(t *testing.T) {
 	f := savedStatsEvidence()
 	held := f.Nodes[0]
 	held.Status = stepmodel.StepFailed
@@ -16,7 +16,7 @@ func TestFromStepSavingsUseHeldHistory(t *testing.T) {
 	f.Nodes[0].StartedAt = new(f.Cycles[0].StartedAt.Add(time.Minute))
 	f.Audits[0].FromStep = "gen"
 	got, _ := aggregateStats(t, []AssistStatsRun{f})
-	if got.TimeSavedUnknown != 0 || got.TimeSavedResumes != 1 || got.TimeSavedSeconds == nil || *got.TimeSavedSeconds != 1800 || got.ResumesByFromStep["gen"] != 1 {
-		t.Fatal("upstream retry lost original held-attempt savings", got)
+	if got.Resumes != 1 || got.ResumedPassedRuns != 1 || got.RerunsAvoided != 1 || got.HoldToResumeSamples != 1 || got.HoldToResumeSeconds == nil || *got.HoldToResumeSeconds != 600 || got.ResumesByFromStep["gen"] != 1 {
+		t.Fatal("upstream retry lost held-cycle velocity", got)
 	}
 }
