@@ -1,5 +1,5 @@
 import {assertBrowserEvents} from './cdp.mjs';
-import {readFile,writeFile,mkdtemp,rm,readdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,rm,readdir,mkdir,chmod,lstat} from 'node:fs/promises';
 import {writableCopy} from './writable-copy-unit.mjs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -305,4 +305,16 @@ test('two branches adding different checks merge cleanly and both names dispatch
    const result=await run(['--only='+name],merged);assert.deepEqual(result.errors,[]);assert.deepEqual(result.calls,[fn]);
   }
  } finally {await rm(directory,{recursive:true});}
+});
+
+test('fixture copies are writable without changing a read-only source',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'writable-copy-')),input=join(root,'input'),destination=join(root,'copy');
+ await mkdir(input);await writeFile(join(input,'file'),'original');await chmod(join(input,'file'),0o400);await chmod(input,0o500);
+ try {
+  await writableCopy(input,destination);
+  assert.equal((await lstat(join(destination,'file'))).mode&0o777,0o600);
+  await writeFile(join(destination,'file'),'changed');
+  assert.equal((await lstat(join(input,'file'))).mode&0o777,0o400);
+  assert.equal(await readFile(join(input,'file'),'utf8'),'original');
+ } finally {await chmod(input,0o700);await chmod(destination,0o700).catch(error=>{if(error.code!=='ENOENT')throw error;});await rm(root,{recursive:true});}
 });

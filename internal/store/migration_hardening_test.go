@@ -24,6 +24,8 @@ func TestPayloadVacuumSpaceGuard(t *testing.T) {
 func testPayloadVacuumSpaceGuard(t *testing.T, location string) {
 	t.Helper()
 	path, _ := migrationFixturePath(t, 17)
+	path, err := filepath.EvalSymlinks(path)
+	requireOK(t, err)
 	db := pool(path, "rw", testOptions(), 1)
 	defer func() { requireOK(t, db.Close()) }()
 	execute(t, db, `CREATE TABLE spare(value BLOB); INSERT INTO spare VALUES(zeroblob(1048576)); DROP TABLE spare;`)
@@ -38,7 +40,7 @@ func testPayloadVacuumSpaceGuard(t *testing.T, location string) {
 	temporary := t.TempDir()
 	t.Setenv("SQLITE_TMPDIR", temporary)
 	failedStat := errors.New("cannot measure free space")
-	err := vacuumPayloads(t.Context(), db, func(directory string) (int64, error) {
+	err = vacuumPayloads(t.Context(), db, func(directory string) (int64, error) {
 		if location == "stat-failure" {
 			return 0, failedStat
 		}
