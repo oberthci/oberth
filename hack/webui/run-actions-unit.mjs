@@ -12,9 +12,10 @@ test('step retry only invites an armed passed dependency of a live hold',()=>{
  assert.equal(retry(box.view.run.steps[1],hold).refusal,'');
  assert.match(retry(box.view.run.steps[2]).refusal,/before the held step/);
  box.view.run.unarmed_steps=[{step:'upstream',reason:'credential route'}];assert.equal(retry(box.view.run.steps[0]).refusal,'credential route');
- hold.availability_unknown=true;assert.match(retry(box.view.run.steps[1],hold).refusal,/availability is unknown/);
+ hold.availability_unknown=true;assert.match(retry(box.view.run.steps[1],hold).refusal,/hold availability unknown/);
  hold.availability_unknown=false;hold.actionable=false;assert.match(retry(box.view.run.steps[1],hold).refusal,/cannot resume/);
  box.view.holds=[];assert.match(retry(box.view.run.steps[0]).refusal,/actionable live hold/);
+ box.view.holdsUnknown=true;assert.equal(retry(box.view.run.steps[0]).refusal,'hold availability unknown. List holds or retry.');
 });
 test('run title marks only a currently projected hold that the list also marks',()=>{
  const box=context();for(const [run,expected] of [[{held:false,steps:[{status:'held'}]},false],[{held:true,steps:[{status:'running'}]},false],[{held:true,steps:[{status:'held'}]},true]]){box.run=run;assert.equal(vm.runInContext('runHeld(run)',box),expected);}
