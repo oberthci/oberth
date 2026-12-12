@@ -6,6 +6,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -39,7 +40,7 @@ func (a currentAuthority) Current(ctx context.Context, who actor.Actor) (actor.A
 }
 func (a currentAuthority) KeyPolicy(ctx context.Context, who actor.Actor) (service.KeyPolicy, error) {
 	k, err := a.owner.c.store.Key(ctx, who.Fingerprint)
-	return service.KeyPolicy{Agent: k.Kind == "agent" || k.ParkOnPush}, err
+	return service.KeyPolicy{Agent: k.Kind == "agent" || k.ParkOnPush || slices.Contains(k.Scope, reponame.PushOnlyScope)}, err
 }
 
 type authorityPublication struct{ owner *serverOwners }
