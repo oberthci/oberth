@@ -32,6 +32,7 @@ func TestHoldIssuedParameterCatalogue(t *testing.T) {
 	for _, value := range []string{"", " ", "{{workflow.name}}", "prefix{{workflow.parameters.authored}}"} {
 		w := simpleWorkflow()
 		g := newGraph(t.Context(), w, r, Policy{SecretstoreAddress: value})
+		g.offlineValidation = true
 		g.inventory = &sourceInventory{usesSource: true}
 		r.RunID = value
 		r.ScheduledChild = false

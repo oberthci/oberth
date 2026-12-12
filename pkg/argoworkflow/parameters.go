@@ -42,10 +42,11 @@ func (g *graph) stampParameters(w *wf.Workflow, r admissioncontract.PrepareReque
 			value = p.placeholder
 		}
 		w.Spec.Arguments.Parameters = append(w.Spec.Arguments.Parameters, wf.Parameter{Name: p.name, Value: wf.AnyStringPtr(value)})
-		// Only actual, nonempty literals issued here may select hold inventory.
+		// Only actual, nonempty literals may select hold inventory; offline
+		// schema placeholders do not supply a missing issued value.
 		// Authored arguments never contribute, including release parameters.
-		if strings.TrimSpace(value) != "" && !strings.Contains(value, "{{") {
-			issued["{{workflow.parameters."+p.name+"}}"] = value
+		if strings.TrimSpace(p.value) != "" && !strings.Contains(p.value, "{{") {
+			issued["{{workflow.parameters."+p.name+"}}"] = p.value
 		}
 	}
 	return issued

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -181,21 +182,24 @@ func prepareShippedHold(t *testing.T, file string, raw []byte) *admissioncontrac
 }
 
 func TestHoldEmptyIssuedSourceRefuses(t *testing.T) {
-	for _, value := range []string{"", " ", "{{workflow.name}}"} {
-		t.Run(value, func(t *testing.T) {
-			w := timingIsolationWorkflow("source")
-			raw, err := json.Marshal(w)
-			compositionOK(t, err)
-			r := armingRequest(t, raw)
-			r.Mode = admissioncontract.ModeInspect
-			r.RunID = value
-			e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid"}}})
-			hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HelperImage: secretHelperTestImage})
-			hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
-				return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision}, nil
-			}
-			_, err = argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{}, hooks)
-			assertLocationRefusal(t, err, "build", "inputs.source", "plugin.key")
-		})
+	for _, offline := range []bool{false, true} {
+		for _, value := range []string{"", " ", "{{workflow.name}}"} {
+			t.Run(strconv.FormatBool(offline)+"/"+value, func(t *testing.T) {
+				w := timingIsolationWorkflow("source")
+				raw, err := json.Marshal(w)
+				compositionOK(t, err)
+				r := armingRequest(t, raw)
+				r.Mode = admissioncontract.ModeInspect
+				r.RunID = value
+				e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid"}}})
+				hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HelperImage: secretHelperTestImage})
+				hooks.OfflineValidation = offline
+				hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
+					return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision}, nil
+				}
+				_, err = argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{}, hooks)
+				assertLocationRefusal(t, err, "build", "inputs.source", "plugin.key")
+			})
+		}
 	}
 }
