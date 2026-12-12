@@ -101,11 +101,11 @@ func checkQueuedRetryCurrentAttemptRefusal(t *testing.T, reader serverLogs, run 
 func TestQueuedRetryCLIShowsHistoryBeforeWaiting(t *testing.T) {
 	for _, tail := range []bool{false, true} {
 		reader, run := queuedRetryLogReader(t)
-		checkRetryCLIHistoryBeforeWaiting(t, reader, run, true, tail)
+		checkRetryCLIHistoryBeforeWaiting(t, reader, run, retryLogCLIArgs(run.ID, true, tail))
 	}
 }
 
-func checkRetryCLIHistoryBeforeWaiting(t *testing.T, reader serverLogs, run stateport.Run, named, tail bool) {
+func checkRetryCLIHistoryBeforeWaiting(t *testing.T, reader serverLogs, run stateport.Run, args []string) {
 	t.Helper()
 	app, out, diagnostic := fixture(t, failedMainLogService(t, reader).Bindings())
 	waits := 0
@@ -116,7 +116,6 @@ func checkRetryCLIHistoryBeforeWaiting(t *testing.T, reader serverLogs, run stat
 		}
 		return context.Canceled
 	}
-	args := retryLogCLIArgs(run.ID, named, tail)
 	if code := app.run(t.Context(), args); code != 130 || waits != 1 || strings.Count(out.String(), "first attempt failed\n") != 1 {
 		t.Fatal(code, waits, out.String(), diagnostic.String())
 	}

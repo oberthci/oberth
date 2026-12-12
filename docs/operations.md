@@ -93,7 +93,7 @@ Push `fix/<n>[-<n>...]-slug` claims open repository issues, linking empty branch
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
 8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.
 Review/waiting/close, release, deletion/merge ends claims. New work after an end gets a new claim.
-Only proven merges of `fix/` branches whose leading IDs name the issue end claims; a slug is optional.
+Only proven `fix/` branch merges whose leading IDs name the issue end claims; slug optional.
 Idle bridges end after 1h; EOF/INT/TERM/HUP sends best-effort close. Generations survive restart.
 Live leases fence status/close/delete to holders; admins need reasons. Appends label authors.
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.

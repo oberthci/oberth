@@ -1,5 +1,4 @@
 # Issue import
-
 Oberth has no issue exporter. Ask the migration supplier for UTF-8 JSON Lines and `losses.jsonl`.
 The supplier converts prior records, lists every conversion/shortening in the loss file, and retains
 the previous installation for full text. Never pass the loss file to `issue import`.
