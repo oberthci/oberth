@@ -21,7 +21,7 @@ export async function noRowScrollbars(client,context) {
 // one-line row may grow, so its height never depends on how a browser draws its fonts.
 export async function tallerDraw(client,context,selector='main .row,main .setting-row') {
  const grown=await client.evaluate(`(()=>{
-  const rows=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(row=>row.checkVisibility()&&!row.matches('.page-fact'));
+  const rows=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(row=>row.checkVisibility()&&!row.matches('.issue-detail-workspace .page-fact'));
   const {normal:before,enlarged:after}=(${inlineFontDraw.toString()})(rows,()=>rows.map(row=>row.getBoundingClientRect().height));
   return rows.map((row,index)=>({row:row.className,text:row.textContent.slice(0,80),before:before[index],after:after[index]})).filter(row=>row.after>row.before+.5);
  })()`);

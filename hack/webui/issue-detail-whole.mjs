@@ -6,11 +6,14 @@ import {inlineFontDraw} from './layout-checks.mjs';
 
 // Shared by the dedicated detail suite and the long-content row generator.
 export function wholeDetailValue(node) {
- if(!node.checkVisibility())return false;
+ const visible=node=>node.checkVisibility({visibilityProperty:true,opacityProperty:true,contentVisibilityAuto:true});
+ if(!visible(node))return false;
  if([node,...node.querySelectorAll('*')].some(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+1||n.clientHeight&&n.scrollHeight>n.clientHeight+1))return false;
  const box=node.getBoundingClientRect(),walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
  for(let text=walker.nextNode();text;text=walker.nextNode()) {
   if(!text.textContent.trim())continue;
+  const parent=text.parentElement,color=getComputedStyle(parent).color;
+  if(!visible(parent)||color==='transparent'||/^rgba\([^)]*,\s*0(?:\.0+)?\)$/.test(color)||/\/\s*0(?:\.0+)?%?\s*\)$/.test(color))return false;
   const range=document.createRange();range.selectNodeContents(text);
   if([...range.getClientRects()].some(r=>r.width&&(r.left<box.left-.6||r.right>box.right+.6||r.top<box.top-.6||r.bottom>box.bottom+.6)))return false;
  }
@@ -23,7 +26,7 @@ export function issueFactGeometry(whole) {
  return rows.map(row=>{
   const label=row.firstElementChild,value=row.lastElementChild,box=row.getBoundingClientRect(),key=label.getBoundingClientRect(),cell=value.getBoundingClientRect();
   const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT),fonts=[];
-  for(let text=walker.nextNode();text;text=walker.nextNode())if(text.textContent.trim())fonts.push(text.parentElement.checkVisibility()?parseFloat(getComputedStyle(text.parentElement).fontSize):0);
+  for(let text=walker.nextNode();text;text=walker.nextNode())if(text.textContent.trim())fonts.push(text.parentElement.checkVisibility({visibilityProperty:true,opacityProperty:true,contentVisibilityAuto:true})?parseFloat(getComputedStyle(text.parentElement).fontSize):0);
   const chips=[...value.querySelectorAll('.issue-label')].map(node=>{
    const range=document.createRange();range.selectNodeContents(node);
    const lines=[...range.getClientRects()].filter(r=>r.width&&r.height);
@@ -37,7 +40,7 @@ export function issueFactGeometry(whole) {
 }
 
 export function assertIssueFacts(facts,context) {
- check(facts.length>=8&&facts.every(f=>f.whole&&!f.ellipsis&&f.height>=37&&f.beside&&f.labelWhole&&f.fixedLabel&&f.minFont>=11&&!f.sideways&&f.chips.every(c=>c.whole&&c.oneLine)),
+ check(facts.length>=8&&facts.every(f=>f.text.trim()&&f.whole&&!f.ellipsis&&f.height>=37&&f.beside&&f.labelWhole&&f.fixedLabel&&f.minFont>=11&&!f.sideways&&f.chips.every(c=>c.text.trim()&&c.whole&&c.oneLine)),
   'every detail fact value is whole '+JSON.stringify({context,facts}));
 }
 

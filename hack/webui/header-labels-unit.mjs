@@ -4,10 +4,10 @@ import vm from 'node:vm';
 import {headerLabel} from './header-labels.mjs';
 import {narrowWidths,viewportCases} from './narrow-viewport.mjs';
 
-function label(text,split,{collapsedSpace=false,clipped=false}={}) {
+function label(text,split,{collapsedSpace=false,clipped=false,id}={}) {
  const glyphs=[...text].map((char,index)=>collapsedSpace&&char===' '?null:{left:(index<split?index:index-split)*6,right:(index<split?index:index-split)*6+6,top:index<split?10:30,bottom:index<split?22:42,width:6,height:12});
  const textNode={data:text,parentElement:{checkVisibility:()=>true}};
- const node={textContent:text,clientWidth:100,scrollWidth:clipped?101:100,getBoundingClientRect:()=>({left:0,right:100})};
+ const node={id,textContent:text,clientWidth:100,scrollWidth:clipped?101:100,getBoundingClientRect:()=>({left:0,right:100})};
  const header={getBoundingClientRect:()=>({top:0,bottom:80})};
  const document={
   createTreeWalker:()=>{let done=false;return {nextNode:()=>{if(done)return null;done=true;return textNode;}};},
@@ -52,4 +52,12 @@ test('viewport plan bounds repeated matrices and preserves route and fact covera
 
 test('issue detail checks the narrow panel and its breakpoint in the affected theme',()=>{
  for(const width of [320,340,360])assert.ok(viewportCases.some(row=>row.page==='issue-detail'&&row.width===width&&row.palette==='light'&&row.gutter===17),String(width));
+});
+
+test('the upstream control stays one line even across word boundaries',()=>{
+ for(const collapsedSpace of [false,true]){
+  const wrapped=label('Upstreams: all',11,{id:'upstream-toggle',collapsedSpace});
+  assert.equal(wrapped.oneLine,false);assert.equal(wrapped.whole,false);
+  assert.equal(label('Upstreams: all',99,{id:'upstream-toggle'}).whole,true);
+ }
 });

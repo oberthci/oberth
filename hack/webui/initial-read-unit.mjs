@@ -117,3 +117,52 @@ test('shared pager preserves issue-list cursors, filters and keyboard links',asy
  }
  const empty=box.issuePager({issues:[],offset:0,total:0},choice,'Pages');assert.match(empty.textContent,/0 of 0/);assert.equal(empty.children[1].attrs['aria-disabled'],'true');assert.equal(empty.children[2].attrs['aria-disabled'],'true');
 });
+
+test('one selected repository owns its current attention reason and remedy in the existing notice',async()=>{
+ const at=Date.parse('2026-11-16T20:22:00Z'),name='origin/team/widget';
+ const healthy={repo:name,default_branch:'refs/heads/main',branch_count:2,latest_run:{status:'passed',created_at:new Date(at).toISOString()}};
+ for(const [patch,reason,remedy=''] of [
+  [{branch_count:0},'no branches synced'],
+  [{ssh_identity:{display_reason:'SSH identity refused.',remedy:'Inspect the repository key.'}},'SSH identity refused.','Inspect the repository key.'],
+  [{ssh_identity:{display_reason:'R'.repeat(40),remedy:'Ask an administrator to inspect the repository key.'}},'R'.repeat(40),'Ask an administrator to inspect the repository key.'],
+  [{latest_run:{status:'failed'}},'default branch failed'],
+  [{latest_run:null},'no run on main'],
+  [{latest_run:null,default_branch:''},'default branch unknown'],
+  [{latest_run:{status:'passed',created_at:new Date(at-8*86400000).toISOString()}},'default branch idle 7d'],
+ ]) {
+  const box=await context(),v=view(),reads=[];let repository={...healthy,...patch},refuse=false;
+  box.Date=class extends Date {static now(){return at;}};
+  box.location.search='?repos='+encodeURIComponent(name);box.refName=ref=>ref.replace(/^refs\/heads\//,'');
+  box.notice=node('notice');
+  box.notice.append=function(...items){for(const item of items){item.remove=()=>{this.children=this.children.filter(n=>n!==item);};this.children.push(item);}};
+  box.notice.replaceChildren=function(...items){this.children=[];this.append(...items);};
+  const app=await source('app.js'),lists=await source('lists.js');
+  vm.runInContext(app.slice(app.indexOf('function detail('),app.indexOf('async function exchange(')),box);
+  vm.runInContext(lists.slice(lists.indexOf('function repoMissingRun('),lists.indexOf('function reposScreen(')),box);
+  box.upstreamParams=box.params;
+  box.get=async path=>{
+   const url=new URL(path,'http://fixture');reads.push(url);
+   if(url.pathname==='/api/runs/counts')return {server_time:new Date(at).toISOString(),repositories:[]};
+   if(url.searchParams.get('names_only')==='true')return {repositories:[{repo:name}]};
+   assert.equal(url.pathname,'/api/repos');assert.equal(url.searchParams.get('repo'),name);assert.equal(url.searchParams.get('archived'),'include');
+   assert.equal(url.searchParams.has('names_only'),false);assert.equal(url.searchParams.has('recent_runs'),false);
+   if(refuse)throw refused();return {repositories:[repository]};
+  };
+  box.upstreamRuns=async query=>{assert.deepEqual(Array.from(query.repos),[name]);return {runs:[]};};
+  await box.runsScreen(v);assert.equal(await box.refresh(v),true);
+  assert.equal(box.notice.children.length,1);assert.equal(box.notice.children[0].attrs['data-key'],'repository-attention');
+  assert.match(box.notice.textContent,new RegExp(reason.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
+  if(remedy)assert.ok(box.notice.textContent.includes(remedy));
+  assert.equal(await box.refresh(v),true);assert.equal(box.notice.children.length,1,'refresh must keep one home');
+  const prior=box.main.textContent;refuse=true;assert.equal(await box.refresh(v),false);assert.equal(box.main.textContent,prior,'a refused reason read keeps the previous page');
+  assert.match(box.notice.textContent,/Read refused/);
+  refuse=false;assert.equal(await box.refresh(v),true);assert.equal(box.notice.children.length,1);assert.ok(box.notice.textContent.includes(reason),'recovery restores the reason home');
+  repository=healthy;assert.equal(await box.refresh(v),true);assert.equal(box.notice.children.length,0,'a healthy refresh clears the stale attention reason');
+  assert.equal(reads.filter(url=>url.pathname==='/api/repos'&&url.searchParams.has('repo')).length,5,'read current facts on each refresh');
+ }
+ for(const selected of ['',name+',mirror/team/widget']) {
+  const box=await context(),v=view();box.location.search='?repos='+encodeURIComponent(selected);box.upstreamParams=box.params;
+  box.get=async path=>{const url=new URL(path,'http://fixture');assert.equal(url.searchParams.has('repo'),false,'unscoped and multi-repo views have no one-repository reason home');return url.pathname==='/api/runs/counts'?{server_time:new Date(at).toISOString(),repositories:[]}:{repositories:[]};};
+  box.upstreamRuns=async()=>({runs:[]});await box.runsScreen(v);assert.equal(await box.refresh(v),true);
+ }
+});

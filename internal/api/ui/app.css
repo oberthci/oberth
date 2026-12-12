@@ -63,6 +63,7 @@ details { margin: 6px 0; }
 summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); font-size: 12px; }
 #notice:empty { display: none; }
+#notice { overflow-wrap: anywhere; }
 #notice, #upgrade { max-width: 1564px; margin: 16px auto 0; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; }
 #notice .empty { padding: 0; border: 0; text-align: left; background: none; color: var(--fg); }
 #notice pre { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); font-family: var(--mono); font-size: 12px; }
@@ -366,11 +367,12 @@ header nav a:hover { background: var(--panel2); }
  #theme { grid-column: 4; grid-row: 2; }
  #signout { grid-column: 5; grid-row: 2; }
  #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px 5px; font-size: 10px; line-height: 1.2; letter-spacing: 0; white-space: normal; }
+ #upstream-toggle { white-space: nowrap; }
  #upstream-options { left: 0; right: auto; width: 180px; }
  .jump input { padding-right: 8px; }
  .jump kbd { display: none; }
 }
-@media (max-width: 359px) { header { column-gap: 1px; padding-inline: 4px; } .jump input { padding-left: 6px; } }
+@media (max-width: 359px) { header { column-gap: 1px; padding-inline: 4px; } .jump input { padding-left: 6px; } #theme, #signout, #upstream-toggle { padding-inline: 0; } }
 @media (max-width: 759px) {
  .server .reload { font-size: 0; }
  .jump-list { position: fixed; top: auto; left: 8px; right: 8px; width: auto; min-width: 0; margin-top: 6px; }

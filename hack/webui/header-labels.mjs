@@ -29,8 +29,9 @@ export function headerLabel(node,header,clientWidth) {
   if(/\S/.test(before.char)&&/\S/.test(after.char)&&before.rect&&after.rect&&Math.round(before.rect.top)!==Math.round(after.rect.top))breaks.push(index);
  }
  const clipped=node.scrollWidth>node.clientWidth+.5;
- const whole=!clipped&&chars.filter(c=>/\S/.test(c.char)&&c.rect).every(({rect:r})=>r.left>=box.left-.5&&r.right<=box.right+.5&&r.top>=edge.top-.5&&r.bottom<=edge.bottom+.5&&r.left>=0&&r.right<=clientWidth+.5);
- return {text:chars.map(c=>c.char).join(''),whole,clipped,breaks};
+ const ink=chars.filter(c=>/\S/.test(c.char)&&c.rect),oneLine=ink.every(c=>Math.abs(c.rect.top-ink[0].rect.top)<1);
+ const whole=!clipped&&(node.id!=='upstream-toggle'||oneLine)&&ink.every(({rect:r})=>r.left>=box.left-.5&&r.right<=box.right+.5&&r.top>=edge.top-.5&&r.bottom<=edge.bottom+.5&&r.left>=0&&r.right<=clientWidth+.5);
+ return {text:chars.map(c=>c.char).join(''),whole,clipped,breaks,oneLine};
 }
 
 // Inputs paint placeholders outside the text-node tree.
