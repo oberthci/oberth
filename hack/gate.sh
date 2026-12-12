@@ -49,6 +49,7 @@ tool_paths=(
     .golangci.yml
     hack/README.md
     hack/check.sh
+    hack/check-group.sh
     hack/check_go.py
     hack/checkfixture
     hack/test_check.py

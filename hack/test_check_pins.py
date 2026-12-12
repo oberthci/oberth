@@ -18,7 +18,7 @@ class GatePins(unittest.TestCase):
 
     def fixture(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name in ('Makefile', 'hack/check.sh', 'hack/steps.sh', 'hack/rw-gate.sh',
+        for name in ('Makefile', 'hack/check.sh', 'hack/steps.sh', 'hack/check-group.sh', 'hack/rw-gate.sh',
                      'hack/rw_gate.py', 'hack/gate-tools.sh', 'hack/gate-pins'):
             if (ROOT / name).exists():
                 target = root / name
