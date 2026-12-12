@@ -1,14 +1,13 @@
 # Operate Oberth
-Readiness: `oberth system status`; CI: `oberth commit status <ref>`. After replacing the signing
-key, run upgrades with the new release's client; an older client pins the earlier key and refuses
-the new release. [Install](install.md): upgrade, backup, unseal. Rollback below v0.30.28: revoke
-release delegations; a dead server needs `--force-downgrade-without-grant-check`. Repeated not ready
-results never authorize an upgrade, rollback or restart. Inspect the reported component and remedy;
-keep observing runs in flight. Maintenance needs explicit authorization for its target and changes
-after reviewing active runs. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
+Readiness: `oberth system status`; CI: `oberth commit status <ref>`. After signing-key replacement,
+upgrade with the new client; older clients refuse the new key. [Install](install.md): upgrade,
+backup, unseal. Rollback below v0.30.28: revoke release delegations; a dead server needs
+`--force-downgrade-without-grant-check`. Repeated not ready authorizes no upgrade, rollback or
+restart. Read the component/remedy; observe active runs. Review active runs; authorize maintenance's
+target and changes explicitly. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
 Schema 17 → 16: restore the pre-upgrade backup before starting the older server. Shared payloads
-remain for the database lifetime, including after schedule pruning; runs, receipts and immutable
-audit details share digests; unreferenced blobs keep consuming disk without reference accounting.
+last for the database lifetime, even after schedule pruning; runs, receipts and immutable audit
+details share digests; unreferenced blobs consume disk without reference accounting.
 ## Read a failure
 Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use push/list IDs:
 unique hex prefixes (8+ characters), or full scheduled IDs. Runs list trigger, schedule, rerun
@@ -46,14 +45,15 @@ can run up to N+H natively before Kubernetes kills it, but it can never start th
 Timeout holds: patch-only (no exec); explicit resume resets N. Workflow deadlines/cancellation win.
 Refusal: `native deadline too soon`. Outside templates: sealed `{{workflow.parameters.x}}`. Consent:
 `run hold exec`; run_resume reruns current hold_generation, same run/Pod, while siblings run.
-Never commit or push between live fixes. Fix, resume, then commit and push unassisted. Before final
-resume, run_patch saves the combined patch. Check sha256 against the final run_get patch_digest;
-apply/verify at base_commit C. Show the whole patch for human review before commit. ONE fix commit;
-RF: -o oberth.run=1. All steps pass with assist opt-in and no interventions: ordinary evidence.
-Sealed patches last until collection/native loss. run_get freezes assistance_exclusion cause/step.
-An assisted run is never promotion evidence. assist_count counts attempts (no-exec resume/unknown
-dispatch); undispatched refusals count zero. Revert binary edits before release. Never print
-secrets, credential files or environments during assistance. Pre-patch passes are stale.
+Never commit or push between live fixes. Fix live in the held step; resume to learn whether the fix
+works; then commit the fix and push unassisted. Before final resume, run_patch saves the combined
+patch. Check sha256 against the final run_get patch_digest; apply/verify at base_commit C. Show the
+whole patch for human review before commit. ONE fix commit; RF: -o oberth.run=1. Assist opt-in with
+all steps passing and no interventions stays ordinary evidence. Sealed patches last until
+collection/native loss. run_get freezes assistance_exclusion cause/step. An assisted run is never
+promotion evidence. assist_count counts attempts (no-exec resume/unknown dispatch); refusals without
+rerun dispatch count zero. Revert binary edits before release. Never print secrets, credential files
+or environments during assistance. Pre-patch passes are stale.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`
 stops work. Purge: `oberth run purge --id <run> --what logs --reason <reason>`; reread lost replies.
 Changed artifact inputs refuse resume.
