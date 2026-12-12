@@ -30,7 +30,7 @@ then CLI, store and installer partitions. Argo offers targets in this order;
 Kubernetes owns scheduling and may start fitting Pods in a different order.
 No Oberth scheduler, retry or increased test timeout is involved.
 
-Run `python3 -I -m unittest discover -s hack -p 'test_check*.py'` for runner
-coverage, and `go test -race ./pkg/argoworkflow` for resources, targets, source
+The Python tests in `hack/test_check.py` and `hack/test_check_ci.py` pin runner
+coverage. The race suite in `pkg/argoworkflow` pins resources, targets, source
 and grant admission. The exact-once checks must reject a missing or duplicated
 test event. Retain the removal controls when changing the partition algorithm.
