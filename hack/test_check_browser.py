@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -18,6 +19,7 @@ class BrowserExecutor(unittest.TestCase):
         for name in ('browser-ci.sh', 'gate-tools.sh', 'gate-pins'):
             shutil.copyfile(source / name, checkout / 'hack' / name)
         (checkout / 'hack/base-image/check.sh').write_text('#!/bin/bash\nexit 0\n')
+        (checkout / 'hack/browser-fonts.sh').write_text('#!/bin/bash\n[[ ${BROKEN:-} != fonts ]] || exit 29\nprintf \"%s/fonts.conf\\n\" \"$1\"\n')
         (checkout / 'hack/ui-check.sh').write_text('#!/bin/bash\nprintf "ui %s\\n" "$OBERTH_UI_ARTIFACTS" >> "$RECEIPTS"\n')
         for name in ('bash', 'dirname', 'mkdir', 'chmod', 'mktemp', 'find'):
             (tools / name).symlink_to(shutil.which(name))
@@ -41,7 +43,7 @@ printf 'fresh product' > "$OBERTH_CLI"''',
         return subprocess.run(['/bin/bash', 'hack/browser-ci.sh'], cwd=checkout, env=env, capture_output=True, text=True, timeout=30)
 
     def test_missing_tool_and_failed_compile_or_test_never_pass(self):
-        for broken, code in (('node', 1), ('google-chrome-stable', 1), ('compile', 19), ('tests', 23)):
+        for broken, code in (('node', 1), ('google-chrome-stable', 1), ('compile', 19), ('tests', 23), ('fonts', 29)):
             with self.subTest(broken=broken):
                 root, checkout, tools, scratch, env = self.fixture()
                 if broken in ('node', 'google-chrome-stable'):
@@ -64,3 +66,69 @@ printf 'fresh product' > "$OBERTH_CLI"''',
         self.assertEqual(2, rows.count('python -I -m unittest discover -s hack -p test_ui.py'), rows)
         self.assertEqual(2, len([row for row in rows if row.startswith('ui ')]), rows)
         self.assertFalse(list(scratch.glob('browser-tests.*')))
+
+class BrowserFonts(unittest.TestCase):
+    def fixture(self):
+        import hashlib
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        checkout, tools = root / 'source', root / 'bin'
+        (checkout / 'hack').mkdir(parents=True)
+        tools.mkdir()
+        for name in ('browser-fonts.sh', 'browser-fonts.py'):
+            shutil.copyfile(Path(__file__).with_name(name), checkout / 'hack' / name)
+        payload = root / 'fixture.deb'
+        payload.write_bytes(b'checksum-pinned font archive\n')
+        import io
+        import tarfile
+        data = root / 'data.tar'
+        with tarfile.open(data, 'w') as archive:
+            member = tarfile.TarInfo('./usr/share/fonts/NimbusSans-Regular.otf')
+            member.size = 4
+            archive.addfile(member, io.BytesIO(b'font'))
+            link = tarfile.TarInfo('./usr/share/fonts/NimbusSans-Escape.otf')
+            link.type = tarfile.SYMTYPE
+            link.linkname = '/outside/font'
+            archive.addfile(link)
+            target = tarfile.TarInfo('/outside/font')
+            target.size = 4
+            archive.addfile(target, io.BytesIO(b'link'))
+        data.write_bytes(data.read_bytes() + b"\0" * (2 * 1024 * 1024))
+        digest = hashlib.sha256(payload.read_bytes()).hexdigest()
+        (checkout / 'hack/browser-fonts.lock').write_text(digest + ' https://fonts.example/fixture.deb\n')
+        for name in ('bash', 'dirname', 'mkdir', 'cat'):
+            (tools / name).symlink_to(shutil.which(name))
+        (tools / 'python3').symlink_to(sys.executable)
+        for name, body in {
+            'curl': '''while [[ $# != 0 ]]; do
+if [[ $1 == --output ]]; then cat "$FONT_FIXTURE" > "$2"; exit; fi
+shift
+done
+exit 3''',
+            'dpkg-deb': '''[[ $1 == --fsys-tarfile ]] || exit 4
+printf extracted > "$EXTRACTION"
+cat "$FONT_TAR"''',
+        }.items():
+            executable = tools / name
+            executable.write_text('#!/bin/bash\n' + body + '\n')
+            executable.chmod(0o700)
+        env = dict(os.environ, PATH=str(tools), FONT_FIXTURE=str(payload), FONT_TAR=str(data), EXTRACTION=str(root / 'extracted'))
+        return root, checkout, payload, env
+
+    def test_checksum_is_required_before_any_font_extraction(self):
+        for corrupt in (False, True):
+            with self.subTest(corrupt=corrupt):
+                root, checkout, payload, env = self.fixture()
+                if corrupt:
+                    payload.write_bytes(b'unreviewed font archive\n')
+                result = subprocess.run(['/bin/bash', 'hack/browser-fonts.sh', str(root / 'fonts')], cwd=checkout, env=env, text=True, capture_output=True, timeout=30)
+                self.assertEqual(1 if corrupt else 0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(not corrupt, (root / 'extracted').exists())
+                if corrupt:
+                    self.assertIn('Font archive checksum differs.', result.stderr)
+                else:
+                    config = Path(result.stdout.strip())
+                    self.assertEqual(root / 'fonts/fonts.conf', config)
+                    self.assertIn(str(root / 'fonts/data'), config.read_text())
+                    self.assertIn(str(root / 'fonts/cache'), config.read_text())
+                    self.assertEqual(b'font', (root / 'fonts/data/NimbusSans-Regular.otf').read_bytes())
+                    self.assertFalse((root / 'fonts/data/NimbusSans-Escape.otf').exists())

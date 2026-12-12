@@ -16,11 +16,13 @@ Core and support hold the remaining packages. Plans and runner tests, the
 other Python suites, vet and the ordering module each have separate tasks. Every partition compares listed test names with
 actual starts and completions, including examples and fuzz seed tests.
 
-Each test Pod requests 950m CPU and 6Gi memory, with limits of 6 CPU and 8Gi.
+Each Go test Pod requests 950m CPU and 6Gi memory, with limits of 6 CPU and 8Gi.
 On a node with 7.1 CPU and 45Gi free, up to seven test Pods fit together.
 The release build, real-store check and linter also consume that capacity.
 The root targets offer build/lint before the race backlog; seven test requests
 total 6.65 CPU and 42Gi, leaving room for native overhead.
+The browser requests 2 CPU / 6Gi and keeps the 6 CPU / 8Gi limit, preserving
+the UI suite's measured two-core budget; five Go Pods can share its node.
 Requests control admission; limits permit bursts. GOMAXPROCS=4,
 CHECK_P=1 and CHECK_PARALLEL=8 bound each Pod's internal concurrency.
 A 1Gi memory-backed emptyDir at `/dev/shm` supports snapshot and secret tests;
@@ -43,7 +45,10 @@ Retain removal controls when changing the partition algorithm.
 1. Host-tool tests belong to their executor: the Go build tag excludes Node/Chrome tests
    from Go Pods; the mandatory `browser` task runs their exact inventory with
    pinned Go, Node and Chrome, followed by the complete UI browser suite.
-   Missing tools and skipped browser tests fail.
+   Its compiler cache is separate from the Go executor cache.
+   Font archives have fixed checksums and supply only regular data in private
+   scratch; no system install or package script runs. Missing tools and skipped
+   browser tests fail.
    Local and landing gates use the full untagged suite and require those tools.
    `test_check_ci.py` pins current-source rebuilds, recovery and both inventories.
    Native fixtures use `controllertest.Environment` to remove outer Oberth

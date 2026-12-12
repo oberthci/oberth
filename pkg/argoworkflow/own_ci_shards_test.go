@@ -84,7 +84,9 @@ func assertCIShardParent(t *testing.T, w *wf.Workflow) {
 		t.Fatal("workflow must retain its one-hour deadline")
 	}
 	root := w.GetTemplateByName(w.Spec.Entrypoint)
- if root.DAG.Target != "lint-and-guards-pass store-check go-tests-pass-with-race cache-save" { t.Fatal("build and lint must be offered before the race backlog") }
+	if root.DAG.Target != "lint-and-guards-pass store-check go-tests-pass-with-race cache-save" {
+		t.Fatal("build and lint must be offered before the race backlog")
+	}
 	found := false
 	for _, task := range root.DAG.Tasks {
 		if task.Name == "go-tests-pass-with-race" {
@@ -109,18 +111,18 @@ func assertCIShardCall(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertCIShardBudgets(t, leaf)
+	assertCIShardBudgets(t, leaf, "950m")
 	assertCIShardSharedMemory(t, leaf)
 	assertCIShardEnvironment(t, leaf)
 }
 
-func assertCIShardBudgets(t *testing.T, leaf *wf.Template) {
+func assertCIShardBudgets(t *testing.T, leaf *wf.Template, cpu string) {
 	t.Helper()
 	if leaf.ActiveDeadlineSeconds == nil || leaf.ActiveDeadlineSeconds.IntValue() != 2700 {
 		t.Fatal("shard must allow one fix and rerun within the workflow")
 	}
 	resources := leaf.Container.Resources
-	if resources.Requests.Cpu().String() != "950m" || resources.Requests.Memory().String() != "6Gi" || resources.Limits.Memory().String() != "8Gi" || resources.Limits.Cpu().String() != "6" {
+	if resources.Requests.Cpu().String() != cpu || resources.Requests.Memory().String() != "6Gi" || resources.Limits.Memory().String() != "8Gi" || resources.Limits.Cpu().String() != "6" {
 		t.Fatal("seven-shard burst budget changed", resources)
 	}
 	if len(leaf.Inputs.Artifacts) != 1 || leaf.Inputs.Artifacts[0].Path != "/work/src" {
@@ -208,8 +210,17 @@ func assertCIBrowser(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertCIShardBudgets(t, leaf)
+	assertCIShardBudgets(t, leaf, "2")
 	assertCIShardSharedMemory(t, leaf)
+	cache := ""
+	for _, value := range leaf.Container.Env {
+		if value.Name == "GOCACHE" {
+			cache = value.Value
+		}
+	}
+	if cache != "/cache/browser-build" {
+		t.Fatal("browser compiler cache must belong to its pinned executor", cache)
+	}
 	if task.Template != "browser" || len(task.Arguments.Parameters) != 0 || leaf.Container.Image != "docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3" || strings.Join(leaf.Container.Command, " ") != "bash hack/browser-ci.sh" {
 		t.Fatal("browser tests require the pinned tool executor", task)
 	}

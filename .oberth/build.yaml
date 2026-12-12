@@ -141,8 +141,9 @@ spec:
       container:
         image: docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3
         volumeMounts: *test-mounts
-        resources: *test-resources
+        resources: {requests: {cpu: '2', memory: 6Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
         env:
+          - {name: GOCACHE, value: /cache/browser-build}
           - {name: GOMAXPROCS, value: '4'}
           - {name: GOMEMLIMIT, value: 2GiB}
           - {name: GOTMPDIR, value: /tmp/go}
