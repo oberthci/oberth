@@ -153,15 +153,20 @@ class CurrentSource(unittest.TestCase):
                 if name == 'cli-compile':
                     # A failed compiler can leave partial files behind.
                     (Path(args[-1]) / 'partial').touch()
-                return 9, [], ''
+                    if len(attempts) == 1:
+                        return 9, [], ''
+                    return 0, [], json.dumps({'binary': 'fixture', 'GOFLAGS': env.get('GOFLAGS', '')})
+                if name == 'cli-list':
+                    return 0, [], 'TestRecovery\n'
+                return 0, [{'Test': 'TestRecovery', 'Action': a} for a in ('run', 'pass')], ''
             with patch.object(check_go.Runner, 'run', compile_probe):
-                for _ in range(2):
+                for expected in (9, 0):
                     try:
-                        status = check_go.run_shards(check_go.Runner(root), base, 10, 2, index=0)
+                        status = check_go.run_shards(check_go.Runner(root), base, 1, 2, index=0)
                     except FileExistsError as error:
                         self.fail('failed compilation cannot be invoked again: ' + str(error))
-                    self.assertEqual(9, status)
-            self.assertEqual(['cli-compile', 'cli-compile'], attempts)
+                    self.assertEqual(expected, status)
+            self.assertEqual(['cli-compile', 'cli-compile', 'cli-list', 'cli-shard-0'], attempts)
 
 
 class BrowserPartition(unittest.TestCase):
