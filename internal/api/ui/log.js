@@ -5,6 +5,11 @@ function commandLogSource(logs = [], nodeID) {
  const sources = logs.filter(item => (nodeID === undefined || item.node_id === nodeID) && !["oberth-hold-install", "oberth-pod-evidence"].includes(item.container));
  return sources.find(item => item.container === "main") || sources[0];
 }
+function logMessage(view, result) {
+ if (result.display_reason) return result.display_reason;
+ if (view.logStep?.status === "held" && result.meta.follow) return "";
+ return result.meta.reason || (result.content ? "" : copy.emptyLog[0]);
+}
 async function loadLog(view, path, args, regions, restart) {
  if (restart) { regions.controls.replaceChildren(); view.logs.abort(); view.logs = new AbortController(); regions.streamSource = null; regions.streamCheckpoint = null; regions.streamReplay = null; }
  const signal = view.logs.signal;
@@ -45,7 +50,7 @@ async function loadLog(view, path, args, regions, restart) {
     const markOffset = shown.startsWith(content) ? 0 : shown.lastIndexOf(content);
     if (!following && markOffset >= 0 && (result.meta.assist_lines?.length || regions.output.querySelector(".assist-banner"))) markLog(regions, content, result.meta.assist_lines || [], markOffset);
     regions.update?.(result);
-    const message = result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0]);
+    const message = logMessage(view, result);
     const status = message ? [h("p", {}, message)] : [];
     if (regions.status.childNodes.length !== status.length || status.some((node, index) => !node.isEqualNode(regions.status.childNodes[index]))) regions.status.replaceChildren(...status);
     const earlier = regions.controls.querySelector("button");

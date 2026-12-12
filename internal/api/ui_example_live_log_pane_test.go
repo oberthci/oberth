@@ -53,6 +53,10 @@ func (s *livePaneState) advance(kind string) {
 		s.kind = kind
 		s.sources = nil
 	}
+	if kind == "notice-empty" {
+		s.sources = append(s.sources, &heldLogState{changed: make(chan struct{})})
+		return
+	}
 	n := len(s.sources) + 1
 	s.sources = append(s.sources, &heldLogState{content: fmt.Sprintf("live attempt %d\n", n), finished: kind == "finished" || kind == "carried", changed: make(chan struct{})})
 }

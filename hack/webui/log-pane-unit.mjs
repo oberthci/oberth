@@ -87,3 +87,21 @@ test('missing attempt logs explain the wait, wake on changes, and stop only with
   assert.equal(box.view.logNotice,box.regions.status.text);
  }
 });
+
+
+test('held follow notice yields to the hold while failure and empty running notices remain',()=>{
+ const box=context();box.copy={emptyLog:['This step wrote no output.']};
+ for(const [status,result,want] of [
+  ['held',{meta:{follow:true,reason:'step is running'}},''],
+  ['running',{meta:{follow:true,reason:'step is running'}},'step is running'],
+  ['held',{display_reason:'exited with code 2',meta:{follow:true,reason:'step is running'}},'exited with code 2'],
+  ['held',{meta:{reason:'out of memory'}},'out of memory'],
+  ['failed',{meta:{reason:'step timed out'}},'step timed out'],
+  ['running',{meta:{reason:'waiting for a node'}},'waiting for a node'],
+  ['passed',{content:'output',meta:{}},''],
+  ['passed',{meta:{}},'This step wrote no output.'],
+ ]) {
+  box.view={logStep:{status}};box.result=result;
+  assert.equal(vm.runInContext('logMessage(view,result)',box),want,status+' '+JSON.stringify(result));
+ }
+});

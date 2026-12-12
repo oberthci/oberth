@@ -295,7 +295,7 @@ function chooseStep(view, step, path, pane, scroll) {
  const terminal = h("div", {class: "terminal"}, gutter, output);
  pane.append(status, controls, terminal);
  const regions = {controls, status, output, gutter, decorate: true, update: result => {
-  view.logUsage = result.usage; view.logSources = result.containers; view.logNotice = result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0]); replace(view.logHeader, stepHeader(view.logStep, view));
+  view.logUsage = result.usage; view.logSources = result.containers; view.logNotice = logMessage(view, result); replace(view.logHeader, stepHeader(view.logStep, view));
  }};
  view.logRegions = regions;
  view.logResizeStop?.();

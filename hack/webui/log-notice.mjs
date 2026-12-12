@@ -26,6 +26,11 @@ export async function logNotice(client) {
  await writeFile(client.artifacts+'/notice-cases.json',JSON.stringify(results,null,2)+'\n');
  check(results.every(r=>r.detail.includes('native detail restricted\nNative timing')&&r.sources.some(s=>s.container==='oberth-hold-install')),'notice fixture lacks production detail or hold container');
  check(results.every(r=>!r.reason.includes('native detail restricted')&&!r.reason.includes('Native timing')&&r.whole&&(r.state==='held'?r.reason.includes('resume from here'):r.state==='failed'?r.reason.includes('exited with code 2'):!r.reason)),'notice block must contain only exit reason and next action '+JSON.stringify(results));
+ check(results.filter(r=>r.state==='held').every(r=>!r.notice),'held step repeats the running log notice '+JSON.stringify(results));
+ await advanceNotice(client,'notice-empty');await client.loaded('/runs/'+id,'.log-line');
+ await deadline('empty running notice',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector('.log-status').textContent)resolve();else requestAnimationFrame(test);};test();})`));
+ const waiting=await client.evaluate(`({status:screen.logStep.status,text:screen.logRegions.output.textContent,notice:document.querySelector('.log-status').textContent,detail:screen.logStep.detail})`);
+ check(waiting.status==='running'&&!waiting.text&&waiting.notice==='step is running'&&waiting.detail.includes('Native timing'),'running step without output lost its notice '+JSON.stringify(waiting));
  const sources=await client.evaluate(`(()=>{
   const results=[],original=screen.logStep;
   const probe=(step,holds=[],extra={})=>{const view={...screen,run:{...screen.run,held:false,steps:[step]},holds,...extra},node=h('div',{class:'loghead'},stepHeader(step,view));main.append(node);const block=node.querySelector('.step-reason'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);const result={text:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5)};node.remove();return result;};
