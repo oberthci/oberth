@@ -12,13 +12,13 @@ async function releasedLink(client) {
    await client.loaded('/issues/12154?tab=activity','.issue h1');await client.evaluate('screen.reading');
    const geometry=await client.evaluate(`(()=>{
     const code=[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Code'),row=document.querySelector('.issue-event');
-    const version=[...code.querySelectorAll('span')].find(n=>n.textContent==='released v0.30.45'&&!n.children.length);
+    const delivery=[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Delivery'),version=delivery.querySelector('.release-version');
     const v=version.getBoundingClientRect(),clip=version.parentElement.getBoundingClientRect();
-    return {code:code.textContent,activity:row.textContent,activityTitle:row.title,rows:document.querySelectorAll('.issue-event').length,
+    return {code:code.textContent,delivery:delivery.textContent,activity:row.textContent,activityTitle:row.title,rows:document.querySelectorAll('.issue-event').length,
      versionVisible:version.checkVisibility()&&v.top>=clip.top&&v.bottom<=clip.bottom,versionFits:version.scrollWidth<=version.clientWidth&&v.left>=clip.left&&v.right<=clip.right,
      rowHeight:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
-   check(geometry.versionVisible&&geometry.versionFits,'released version visible at '+width+' '+JSON.stringify(geometry));
+   check(!geometry.code.includes('released')&&geometry.delivery.includes('released v0.30.45')&&geometry.versionVisible&&geometry.versionFits,'released version visible at '+width+' '+JSON.stringify(geometry));
    check(geometry.rows===1&&geometry.activity.includes('Released; issue closed · v0.30.45')&&geometry.activityTitle.includes('system'),'single named system closure at '+width+' '+JSON.stringify(geometry));
    check(!geometry.overflow&&geometry.rowHeight<=37,'released link fits one row at '+width+' '+JSON.stringify(geometry));
    await writeFile(client.artifacts+'/released-link-'+width+'.json',JSON.stringify(geometry,null,2)+'\n');

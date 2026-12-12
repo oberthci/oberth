@@ -1,9 +1,12 @@
+import {issueDetailWhole} from './issue-detail-whole.mjs';
 import {issueDetailReview} from './issue-detail-review.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
 export async function issueTabs(client) {
+ if (process.env.UIDETAIL_CASE) return ['facts','activity'].includes(process.env.UIDETAIL_CASE) ? issueDetailWhole(client, process.env.UIDETAIL_CASE) : issueDetailReview(client, process.env.UIDETAIL_CASE);
+ await issueDetailWhole(client);
  const review = await issueDetailReview(client, process.env.UIDETAIL_CASE);
  if (process.env.UIDETAIL_CASE) return review;
  await issueDetailFacts(client);
@@ -107,7 +110,7 @@ async function issueDetailActivity(client) {
     return {tabs:[...strip.querySelectorAll('.ltab')].map(n=>n.textContent),info:!!strip.querySelector('.status-info'),sideHistory:!!document.querySelector('aside .issue-history'),runs:!!document.querySelector('.issue-runs'),body:!!document.querySelector('.issue-body'),events:rows.map(n=>({href:new URL(n.href).pathname,height:n.getBoundingClientRect().height,time:n.querySelector('time')?.checkVisibility()})),position:document.querySelector('.pages .position')?.textContent,reads:branchRunReads,overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
    check(metrics.tabs.join('|')==='Description|Activity'&&!metrics.info&&!metrics.sideHistory&&!metrics.runs&&!metrics.body,'Activity replaces both old run lists '+JSON.stringify(metrics));
-   check(metrics.events.length===20&&metrics.events.every((n,i)=>n.href==='/runs/run-'+i&&n.height===37&&n.time)&&metrics.position==='1-20 of 25'&&!metrics.reads&&!metrics.overflow,'Activity page links, order and geometry '+JSON.stringify({width,metrics}));
+   check(metrics.events.length===20&&metrics.events.every((n,i)=>n.href==='/runs/run-'+i&&n.height===37&&n.time===(width>=600))&&metrics.position==='1-20 of 25'&&!metrics.reads&&!metrics.overflow,'Activity page links, order and geometry '+JSON.stringify({width,metrics}));
    await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight'});await client.evaluate('screen.reading');
    const older=await client.evaluate(`({position:document.querySelector('.pages .position')?.textContent,links:[...document.querySelectorAll('.issue-event')].map(n=>new URL(n.href).pathname),search:location.search})`);
    check(older.position==='21-25 of 25'&&older.links.join('|')===Array.from({length:5},(_,i)=>'/runs/run-'+(20+i)).join('|')&&older.search.includes('milestone=102'),'Activity Older keyboard paging '+JSON.stringify(older));

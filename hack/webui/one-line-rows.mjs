@@ -49,7 +49,7 @@ export async function oneLineRows(client) {
       list?.classList.remove(...fit);
       const baseColumns=list?[...list.querySelector('a.row').children].map((n,i)=>visible(n)?i:null).filter(i=>i!==null).join(','):'';
       list?.classList.add(...fit);
-      const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.issue-event')].filter(visible);
+      const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.issue-event')].filter(row=>visible(row)&&!row.closest('.page-fact'));
       return {baseColumns,font:list?getComputedStyle(list).font:'',available:document.querySelector('.issues')?.clientWidth||document.documentElement.clientWidth,hostShown:!!document.querySelector('.issues .holder-host')?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(row=>({height:row.getBoundingClientRect().height,detailAgent:!!row.closest('.issue')&&!!row.querySelector('.holder'),expected:row.classList.contains('ms-title')?44:row.classList.contains('head')?38:37,line:getComputedStyle(row).lineHeight,cells:[...row.children].filter(visible).map(cell=>cell.getBoundingClientRect().height)})),
        names:[...document.querySelectorAll('.title,.host,.account,.activity-name,.milestone-name')].filter(node=>visible(node)&&node.textContent&&!node.closest('.head')).map(node=>({text:node.textContent,title:node.title,cut:node.scrollWidth>node.clientWidth,overflow:getComputedStyle(node).textOverflow})),
        facts:[...document.querySelectorAll('.status-word,.reason,.issue-label')].filter(visible).map(node=>({text:node.textContent,whole:whole(node),overflow:getComputedStyle(node).textOverflow})),
@@ -111,7 +111,7 @@ export async function oneLineRows(client) {
   await client.loaded('/issues/12154?tab=activity','.issue-event');
   check(await client.evaluate(`document.querySelector('.issue-events .activity-name').textContent==='last call · 8 calls'&&document.querySelector('.issue-events time').dateTime==='2026-11-16T20:20:00Z'&&document.querySelector('.issue-events .online')`),'activity wire fields missing');
   await client.loaded('/issues/12153?tab=description','.issue h1');
-  check(await client.evaluate(`[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Code').textContent.includes('released')`),'delivery evidence missing from the code field');
+  check(await client.evaluate(`[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Delivery').textContent.includes('released')`),'delivery evidence missing from its own fact');
   await client.loaded('/issues?view=all&milestone=102','.issues a.row');
   await client.evaluate(`document.querySelector('.issues a.row').click()`);
   check(await client.evaluate(`(async()=>{await screen.reading;return location.search.includes('milestone=102')&&document.querySelector('.back').search.includes('milestone=102')})()`),'issue backlink lost milestone choice');

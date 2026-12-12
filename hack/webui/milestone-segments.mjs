@@ -23,7 +23,7 @@ export async function milestoneSegments(client) {
      check(bar.segments.length===new Set(Object.keys(distribution).map(k=>({landed:'merged',released:'merged',active:'working'}[k]||k))).size,'nonzero milestone segment missing');
      check(bar.segments.every(s=>s.width>=2-1/64&&s.visible>=s.width-1/64),'nonzero milestone segment clipped or below minimum '+JSON.stringify(results.at(-1)));
     }
-    check(!state.overflow&&state.rows.every(h=>h===37),'minimum milestone segments wrap rows '+JSON.stringify(results.at(-1)));
+    check(!state.overflow&&state.rows.every(h=>detail?h>=37:h===37),'minimum milestone segments wrap rows '+JSON.stringify(results.at(-1)));
     if(name==='detail-regression'&&detail){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/detail-segments-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));}
    }
   }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}

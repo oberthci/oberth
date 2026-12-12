@@ -5,7 +5,7 @@ import {test} from 'node:test';
 const source=uiSource;
 const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(Infinity).filter(n=>n!=null),append(...nodes){this.children.push(...nodes.flat(Infinity).filter(n=>n!=null));},replaceChildren(...nodes){this.children=nodes.flat(Infinity).filter(n=>n!=null);},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}});
 const walk=n=>n&&typeof n==='object'?[n,...n.children.flatMap(walk)]:[];
-async function context(activityLimit){const box={h,URLSearchParams,Date,main:h('main'),location:{search:''},params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null)).toString(),statusGlossary:{},tabGlossary:()=>null,time:String,fullTime:String,refName:String,visibleIssue:()=>true,document:{createDocumentFragment:()=>h('fragment')}};vm.createContext(box);for(const file of ['issue-data.js','issue-views.js','issues.js'])vm.runInContext(await source(file,{activityLimit}),box);return box;}
+async function context(activityLimit){const box={h,URLSearchParams,Date,main:h('main'),location:{search:''},params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null)).toString(),statusGlossary:{},tabGlossary:()=>null,time:String,fullTime:String,refName:String,visibleIssue:()=>true,document:{createDocumentFragment:()=>h('fragment')}};vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);for(const file of ['issue-data.js','issue-views.js','issues.js'])vm.runInContext(await source(file,{activityLimit}),box);return box;}
 test('detail strip omits its glossary by explicit option, independent of its label',async()=>{
  const box=await context();box.tabGlossary=()=>h('button',{class:'status-info'});
  const defs=[['description','Description'],['activity','Activity']];
@@ -57,4 +57,13 @@ test('Activity adapter and window use one supplied limit and terminal links have
  assert.equal(issue.activityRows.length,3);
  const pages=walk(box.issueActivity(issue,new URLSearchParams())).find(n=>n.attrs.class==='pages');
  assert.equal(pages.children[0].textContent,'1-3 of latest 3');assert.equal(pages.children.at(-1).textContent,'Branch runs');assert.equal(pages.children.at(-1).attrs['aria-keyshortcuts'],null);
+});
+test('Delivery is a separate fact, with release-version only for released',async()=>{
+ for(const delivery of ['released','landed','unknown']){
+  const box=await context();box.readWorkspaceIssue=async()=>box.workspaceIssue({id:42,title:'Task',repo:'origin/oberthci/oberth',branch:'codex/rw-uidetail-2328-2329',delivery,released_in:'refs/tags/v0.30.46'});
+  const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
+  const facts=walk(box.main).filter(n=>n.attrs.class==='row ms-row page-fact'),code=facts.find(n=>n.children[0]?.textContent==='Code'),fact=facts.find(n=>n.children[0]?.textContent==='Delivery');
+  assert.match(code.textContent,/oberth/);assert.doesNotMatch(code.textContent,/origin\/|released|landed/);
+  assert.equal(!!fact,delivery!=='unknown');if(fact)assert.equal(fact.children[1].children[0].attrs.class,delivery==='released'?'release-version':'delivery');
+ }
 });

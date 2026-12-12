@@ -52,6 +52,7 @@ function fitIssueHolders(root) {
   if (clipped()) list.classList.add("agent-hidden");
  }
 }
+const shortIssueRepo = repo => repo.split("/").at(-1);
 const issuePlace = issue => issue.repo || (issue.upstream && issue.upstream !== "global" ? issue.upstream : "global");
 function vendorGlyph(vendor) {
  const svg = document.querySelector("#vendor-glyph").content.firstElementChild.cloneNode(true), path = svg.querySelector("path");
@@ -64,7 +65,7 @@ function issueLabels(issue) {
   ...(issue.labels || []).map(label => h("span", {class: "issue-label", title: label}, label))].filter(Boolean);
 }
 function issueRow(issue, back, now, view = "all") {
- const repo = issue.repo ? issue.repo.split("/").at(-1) : "—";
+ const repo = issue.repo ? shortIssueRepo(issue.repo) : "—";
  const agent = holder(issue, now);
  return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id), title: [issue.title, agent.title].filter(Boolean).join(" · ")},
   h("span", {class: "issue-id"}, "#" + issue.id),
@@ -132,9 +133,8 @@ function issueScreen(view, id) {
   view.jumpData.page.milestones = milestone ? [milestone] : [];
   const milestoneValue = milestone ? h("span", {class: "detail-milestone"}, h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, milestone.title), milestone.counts ? h("span", {}, milestoneCount(milestone.counts)) : null) : issue.kind === "milestone" ? issue.title : issue.milestone ? "Milestone #" + issue.milestone : "No milestone";
   const code = issue.code || {}, codeValue = h("span", {class: "issue-code"},
-   h("span", {class: "code-repo", title: code.repo || issuePlace(issue)}, code.repo || issuePlace(issue)),
-   code.branch ? [" · ", h("a", {href: "/runs?" + params({repos: code.repo, ref: code.branch}), title: code.branch}, refName(code.branch))] : null,
-   code.delivery ? h("span", {class: "release-version"}, code.delivery) : null);
+   h("span", {class: "code-repo", title: code.repo || issuePlace(issue)}, shortIssueRepo(code.repo || issuePlace(issue))),
+   code.branch ? [" · ", h("a", {href: "/runs?" + params({repos: code.repo, ref: code.branch}), title: code.branch}, refName(code.branch))] : null);
   const tabs = viewTabs([["description", "Description"], ["activity", "Activity"]], tab,
    key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}), "Issue detail views", false, [], false);
   const body = h("div", {class: "issue-tab-body"});
@@ -146,7 +146,9 @@ function issueScreen(view, id) {
      issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
      pageFact("Agent", holder(issue, now)), pageFact("Milestone", milestoneValue),
      issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,
-     pageFact("Code", codeValue), pageFact("Labels", h("span", {class: "labels"}, issueLabels(issue).length ? issueLabels(issue) : "-")),
+     pageFact("Code", codeValue),
+     code.delivery ? pageFact("Delivery", h("span", {class: releasedText(issue) ? "release-version" : "delivery"}, code.delivery)) : null,
+     pageFact("Labels", h("span", {class: "labels"}, issueLabels(issue).length ? issueLabels(issue) : "-")),
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
      pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])));
  };
