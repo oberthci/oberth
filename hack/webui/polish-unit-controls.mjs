@@ -1,4 +1,5 @@
-import {cp,mkdtemp,readFile,writeFile,mkdir} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,mkdir} from 'node:fs/promises';
+import {writableCopy} from './writable-copy-unit.mjs';
 import {resolve,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
@@ -18,7 +19,7 @@ const controls=[
 ];
 const results=[];
 for(const [name,file,from,to,failure] of controls){
- const dir=join(root,name);await cp('internal/api/ui',dir,{recursive:true});
+ const dir=join(root,name);await writableCopy('internal/api/ui',dir);
  const path=join(dir,file),text=await readFile(path,'utf8');assert.equal(text.split(from).length,2,name+' target');await writeFile(path,text.replace(from,to));
  const result=spawnSync('node',['--test','hack/webui/polish-unit.mjs'],{env:{...process.env,POLISH_UI_DIR:dir},encoding:'utf8'});
  assert.equal(result.status,1,name+' removal must fail');assert.ok(result.stdout.split('\n').some(line=>line.startsWith('not ok')&&line.includes(failure)),name+' assertion');

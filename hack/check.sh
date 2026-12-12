@@ -6,6 +6,7 @@ gate_tools "${1:-check}" || exit 1
 export GOTMPDIR=${GOTMPDIR:-$HOME/.cache/go-tmp}
 mkdir -p "$GOTMPDIR"
 source hack/steps.sh
+source hack/check-group.sh
 CHECK_LINT_CACHE=${GOLANGCI_LINT_CACHE:-}
 
 store_check() {
@@ -19,17 +20,21 @@ store_check() {
 }
 
 python_tests() {
-    run python3 -I -m unittest discover -s hack -p 'test_history.py'
-    run python3 -I -m unittest discover -s hack -p 'test_gate.py'
-    run python3 -I -m unittest discover -s hack -p 'test_ui.py'
-    run python3 -I -m unittest discover -s hack -p 'test_docs.py'
-    run python3 -I -m unittest discover -s hack/guards -p 'test_*.py'
-    run python3 -I -m unittest discover -s hack/train -p 'test_*.py'
-    run python3 -I -m unittest discover -s hack/base-image -p 'test_*.py'
+    local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
+    check_one history run python3 -I -m unittest discover -s hack -p 'test_history.py'
+    check_one gate run python3 -I -m unittest discover -s hack -p 'test_gate.py'
+    check_one ui run python3 -I -m unittest discover -s hack -p 'test_ui.py'
+    check_one docs run python3 -I -m unittest discover -s hack -p 'test_docs.py'
+    check_one guard-tests run python3 -I -m unittest discover -s hack/guards -p 'test_*.py'
+    check_one train run python3 -I -m unittest discover -s hack/train -p 'test_*.py'
+    check_one base-image run python3 -I -m unittest discover -s hack/base-image -p 'test_*.py'
+    checks_finish
 }
 plan_tests() {
-    run python3 -I -m unittest discover -s hack/plans -p 'test_*.py'
-    run python3 -I -m unittest discover -s hack -p 'test_check*.py'
+    local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
+    check_one plans run python3 -I -m unittest discover -s hack/plans -p 'test_*.py'
+    check_one runner-tests run python3 -I -m unittest discover -s hack -p 'test_check*.py'
+    checks_finish
 }
 build_cli() {
     # One fresh product belongs to this check; caller handoffs are never reused.
@@ -42,10 +47,12 @@ go_tests() {
     run python3 -I hack/check_go.py
 }
 vet() {
-    run go vet ./...
-    run go vet hack/checkfixture/main.go
-    run env GOOS=darwin GOARCH=arm64 go vet ./cmd/oberth/... ./internal/client/... ./internal/installer/... ./agent/...
-    run go vet -tags base_image_qualification ./internal/sshserver ./cmd/oberth-release
+    local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
+    check_one root run go vet ./...
+    check_one fixture run go vet hack/checkfixture/main.go
+    check_one darwin run env GOOS=darwin GOARCH=arm64 go vet ./cmd/oberth/... ./internal/client/... ./internal/installer/... ./agent/...
+    check_one base-image run go vet -tags base_image_qualification ./internal/sshserver ./cmd/oberth-release
+    checks_finish
 }
 lint() {
     local pin tool
@@ -59,7 +66,8 @@ lint() {
     run env GOLANGCI_LINT_CACHE="$cache" "$tool" run --config .golangci.yml ./...
 }
 guards() {
-    run python3 -I hack/guards/run.py
+    local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
+    check_one guards run python3 -I hack/guards/run.py
     (
         local -a config=(GIT_CONFIG_COUNT=0)
         local index key value count=0
@@ -74,9 +82,10 @@ guards() {
         unset OBERTH_GUARDS_NAMES_FILE OBERTH_SECRETS_DIR
         config[0]="GIT_CONFIG_COUNT=$count"
         export "${config[@]}"
-        run env OBERTH_CLI= python3 -I -m unittest discover -s hack -p test_ui.py
-        run env OBERTH_CLI= python3 -I -m unittest discover -s hack -p 'test_docs.py'
-        run go test -count=1 -timeout=120s ./pkg/argoworkflow -run '^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission)'
+        check_one ui run env OBERTH_CLI= python3 -I -m unittest discover -s hack -p test_ui.py
+        check_one docs run env OBERTH_CLI= python3 -I -m unittest discover -s hack -p 'test_docs.py'
+        check_one docs-go run go test -count=1 -timeout=120s ./pkg/argoworkflow -run '^Test(Documentation|ReleaseExample|OwnWorkflowsSubmitAdmission)'
+        checks_finish
     )
 }
 

@@ -27,7 +27,7 @@ func workflowFixture(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"Makefile", "hack/check.sh", "hack/steps.sh", "hack/gate-tools.sh", "hack/lint-tool.sh", "hack/gate-pins", "hack/release.sh", "hack/static.sh"} {
+	for _, name := range []string{"Makefile", "hack/check.sh", "hack/steps.sh", "hack/check-group.sh", "hack/gate-tools.sh", "hack/lint-tool.sh", "hack/gate-pins", "hack/release.sh", "hack/static.sh"} {
 		copyFile(t, "../../"+name, filepath.Join(dir, name))
 	}
 	writeFixtureCommand(t, filepath.Join(dir, "bin/python3"), `if [ "$1" = -c ]; then exec "`+fixtureExecutable(t, "python3")+`" "$@"; fi

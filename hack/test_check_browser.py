@@ -16,11 +16,11 @@ class BrowserExecutor(unittest.TestCase):
         tools.mkdir()
         scratch.mkdir()
         source = Path(__file__).resolve().parent
-        for name in ('browser-ci.sh', 'gate-tools.sh', 'gate-pins'):
+        for name in ('browser-ci.sh', 'gate-tools.sh', 'gate-pins', 'check-group.sh'):
             shutil.copyfile(source / name, checkout / 'hack' / name)
         (checkout / 'hack/base-image/check.sh').write_text('#!/bin/bash\nexit 0\n')
         (checkout / 'hack/browser-fonts.sh').write_text('#!/bin/bash\n[[ ${BROKEN:-} != fonts ]] || exit 29\nprintf \"%s/fonts.conf\\n\" \"$1\"\n')
-        (checkout / 'hack/ui-check.sh').write_text('#!/bin/bash\nprintf "ui %s\\n" "$OBERTH_UI_ARTIFACTS" >> "$RECEIPTS"\n')
+        (checkout / 'hack/ui-check.sh').write_text('#!/bin/bash\nprintf "ui %s\\n" "$OBERTH_UI_ARTIFACTS" >> "$RECEIPTS"\n[[ ,${BROKEN:-}, != *,ui,* ]] || exit 31\n')
         for name in ('bash', 'dirname', 'mkdir', 'chmod', 'mktemp', 'find'):
             (tools / name).symlink_to(shutil.which(name))
         for name, body in {
@@ -28,10 +28,10 @@ class BrowserExecutor(unittest.TestCase):
             'google-chrome-stable': 'exit 0',
             'go': '''if [[ $* == 'env GOVERSION' ]]; then echo go1.26.10; exit; fi
 printf 'build %s\n' "$OBERTH_CLI" >> "$RECEIPTS"
-[[ ${BROKEN:-} != compile ]] || exit 19
+[[ ,${BROKEN:-}, != *,compile,* ]] || exit 19
 printf 'fresh product' > "$OBERTH_CLI"''',
             'python3': '''printf 'python %s\n' "$*" >> "$RECEIPTS"
-[[ ${BROKEN:-} != tests ]] || exit 23''',
+[[ ,${BROKEN:-}, != *,tests,* ]] || exit 23''',
         }.items():
             executable = tools / name
             executable.write_text('#!/bin/bash\n' + body + '\n')
@@ -43,7 +43,7 @@ printf 'fresh product' > "$OBERTH_CLI"''',
         return subprocess.run(['/bin/bash', 'hack/browser-ci.sh'], cwd=checkout, env=env, capture_output=True, text=True, timeout=30)
 
     def test_missing_tool_and_failed_compile_or_test_never_pass(self):
-        for broken, code in (('node', 1), ('google-chrome-stable', 1), ('compile', 19), ('tests', 23), ('fonts', 29)):
+        for broken, code in (('node', 1), ('google-chrome-stable', 1), ('compile', 19), ('tests', 23), ('fonts', 29), ('ui', 31)):
             with self.subTest(broken=broken):
                 root, checkout, tools, scratch, env = self.fixture()
                 if broken in ('node', 'google-chrome-stable'):
@@ -54,6 +54,18 @@ printf 'fresh product' > "$OBERTH_CLI"''',
                 self.assertEqual(code, result.returncode, result.stdout + result.stderr)
                 self.assertFalse(list(scratch.glob('browser-tests.*')))
 
+    def test_independent_checks_all_run_and_report_all_failures(self):
+        root, checkout, tools, scratch, env = self.fixture()
+        env['BROKEN'] = 'compile,tests,ui'
+        result = self.run_task(checkout, env)
+        self.assertEqual(19, result.returncode, result.stdout + result.stderr)
+        for failure in ('product(19)', 'browser-go(23)', 'browser-ui(31)'):
+            self.assertIn(failure, result.stderr)
+        rows = (root / 'receipts').read_text().splitlines()
+        self.assertTrue(any(row.startswith('build ') for row in rows), rows)
+        self.assertIn('python -I hack/check_go.py --ci-shard browser', rows)
+        self.assertTrue(any(row.startswith('ui ') for row in rows), rows)
+
     def test_invocations_build_privately_and_require_the_full_ui_suite(self):
         root, checkout, tools, scratch, env = self.fixture()
         for _ in range(2):
@@ -63,7 +75,7 @@ printf 'fresh product' > "$OBERTH_CLI"''',
         builds = [row for row in rows if row.startswith('build ')]
         self.assertEqual(2, len(set(builds)), rows)
         self.assertEqual(2, rows.count('python -I hack/check_go.py --ci-shard browser'), rows)
-        self.assertEqual(2, rows.count('python -I -m unittest discover -s hack -p test_ui.py'), rows)
+        self.assertEqual(0, rows.count('python -I -m unittest discover -s hack -p test_ui.py'), rows)
         self.assertEqual(2, len([row for row in rows if row.startswith('ui ')]), rows)
         self.assertFalse(list(scratch.glob('browser-tests.*')))
 

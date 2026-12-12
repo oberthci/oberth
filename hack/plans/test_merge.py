@@ -31,7 +31,7 @@ class PlanMergeTests(unittest.TestCase):
         shutil.copyfile(ROOT / "hack/tools/go_tool.py", self.root / "hack/tools/go_tool.py")
         for name in ("Makefile", ".gitattributes"):
             shutil.copyfile(ROOT / name, self.root / name)
-        for name in ("check.sh", "steps.sh", "gate-tools.sh", "gate-pins"):
+        for name in ("check.sh", "steps.sh", "check-group.sh", "gate-tools.sh", "gate-pins"):
             shutil.copyfile(ROOT / "hack" / name, self.root / "hack" / name)
         self.linter = self.root / "hack/linter"
         self.linter.write_text('#!/bin/sh\n. hack/gate-pins\nprintf "%s\\n" "${LINT_VERSION#v}"\n')

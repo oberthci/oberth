@@ -80,6 +80,7 @@ func ciShardNames(t *testing.T) map[string]bool {
 
 func assertCIShardParent(t *testing.T, w *wf.Workflow) {
 	t.Helper()
+	assertCICriticalReservations(t, w)
 	if w.Spec.ActiveDeadlineSeconds == nil || *w.Spec.ActiveDeadlineSeconds != 3600 {
 		t.Fatal("workflow must retain its one-hour deadline")
 	}
@@ -95,6 +96,16 @@ func assertCIShardParent(t *testing.T, w *wf.Workflow) {
 	}
 	if !found {
 		t.Fatal("the build must execute the complete test DAG after the pinned base")
+	}
+}
+
+func assertCICriticalReservations(t *testing.T, w *wf.Workflow) {
+	t.Helper()
+	for _, name := range []string{"go", "store-check", "lint-and-guards-pass"} {
+		resources := w.GetTemplateByName(name).Container.Resources
+		if resources.Requests.Cpu().String() != "950m" || resources.Requests.Memory().String() != "8Gi" || resources.Limits.Cpu().String() != "6" || resources.Limits.Memory().String() != "8Gi" {
+			t.Fatal("critical checks need the same CPU admission floor as race Pods", name, resources)
+		}
 	}
 }
 
@@ -210,7 +221,7 @@ func assertCIBrowser(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertCIShardBudgets(t, leaf, "2")
+	assertCIShardBudgets(t, leaf, "950m")
 	assertCIShardSharedMemory(t, leaf)
 	cache := ""
 	for _, value := range leaf.Container.Env {

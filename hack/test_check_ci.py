@@ -100,6 +100,31 @@ class CIShards(unittest.TestCase):
             check_go.ci_shard('cli-99', self.packages())
 
 class CurrentSource(unittest.TestCase):
+    def test_failed_package_does_not_hide_later_package_failure(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'hack').mkdir()
+            (root / 'go.mod').write_text('module github.com/oberthci/oberth\n\ngo 1.26.10\n')
+            packages = ['internal/first', 'internal/second']
+            (root / 'hack/ci-shards.json').write_text(json.dumps({'support': {'packages': packages, 'test_shards': 1}}))
+            for name in ('first', 'second'):
+                path = root / 'internal' / name
+                path.mkdir(parents=True)
+                (path / 'value_test.go').write_text('package ' + name + '\nimport ("os"; "testing")\nfunc TestFailure(t *testing.T) { if err := os.WriteFile("ran", []byte("yes"), 0600); err != nil { t.Fatal(err) }; t.Fatal("' + name + ' failure") }\n')
+            base = dict(os.environ, GOTMPDIR=directory, TMPDIR=directory, CHECK_PARALLEL='2')
+            class FixtureRunner(check_go.Runner):
+                def run(self, name, args, env, cwd=None, capture=False):
+                    return super().run(name, args, env, cwd or root, capture)
+            with patch.object(check_go, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()) as output:
+                status = check_go.run_ci_shard(FixtureRunner(root), base, 'support-0')
+            self.assertEqual(1, status, output.getvalue())
+            for name in ('first', 'second'):
+                self.assertTrue((root / 'internal' / name / 'ran').is_file(), name + ' did not execute')
+                self.assertIn(name + ' failure', output.getvalue())
+            self.assertIn('Failed Go packages:', output.getvalue())
+
     def test_prepared_artifacts_cannot_hide_source_or_test_edits(self):
         import contextlib
         import hashlib
@@ -170,6 +195,21 @@ class CurrentSource(unittest.TestCase):
 
 
 class BrowserPartition(unittest.TestCase):
+    def test_failed_browser_package_does_not_hide_later_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'browser').mkdir()
+            rows = [{'package': name, 'binary': 'fixture', 'cwd': '.', 'browser': ['TestBrowser']} for name in ('first', 'second')]
+            (root / 'browser/inventory.json').write_text(json.dumps(rows))
+            calls = []
+            def probe(runner, name, args, env, cwd=None, capture=False):
+                calls.append(args[args.index('-p') + 1])
+                return 19, [{'Test': 'TestBrowser', 'Action': a} for a in ('run', 'fail')], ''
+            base = dict(os.environ, GOTMPDIR=directory, TMPDIR=directory, CI_TEST_BINARIES=directory)
+            with patch.object(check_go, 'prepare_browser', return_value=0), patch.object(check_go.Runner, 'run', probe):
+                self.assertEqual(19, check_go.run_browser(check_go.Runner(root), base))
+            self.assertEqual(['first', 'second'], calls)
+
     def test_required_browser_lane_preserves_failures_and_exact_completion(self):
         package = check_go.CLI.removesuffix('cmd/oberth') + 'internal/service'
         for broken in ('', 'compile', 'exit', 'missing', 'duplicate', 'skip'):

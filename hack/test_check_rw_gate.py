@@ -209,7 +209,7 @@ class CoderGate(unittest.TestCase):
     def fake_environment(self, fail="", lint_version=None, probe_git=False):
         pin = (ROOT / "hack/gate-pins").read_text().split("LINT_VERSION=", 1)[1].splitlines()[0].strip().removeprefix("v")
         lint_version = pin if lint_version is None else lint_version
-        for name in ("Makefile", "hack/check.sh", "hack/steps.sh", "hack/gate-tools.sh", "hack/gate-pins", "go.mod"):
+        for name in ("Makefile", "hack/check.sh", "hack/steps.sh", "hack/check-group.sh", "hack/gate-tools.sh", "hack/gate-pins", "go.mod"):
             self.write(name, (ROOT / name).read_text())
         self.commit("Gate command fixtures")
         binary = Path(self.tmp) / "bin"

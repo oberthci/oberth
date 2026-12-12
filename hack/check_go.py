@@ -252,6 +252,8 @@ def run_ci_shard(runner, base, name):
         weights = {packages[0] + " " + name: seconds for name, seconds in measured.items()}
     selected = shard_plan(expected, count, weights)[index] if expected else []
     (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")
+    result = 0
+    failed = []
     for package, names in tests.items():
         chosen = [test for test in names if package + " " + test in selected]
         # Packages without tests still compile once, and empty partitions match
@@ -263,8 +265,11 @@ def run_ci_shard(runner, base, name):
         valid, line = coverage(chosen, events)
         print(package + ": " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid:
-            return status or 1
-    return 0
+            result = result or status or 1
+            failed.append(package)
+    if failed:
+        print("Failed Go packages: " + ", ".join(failed), flush=True)
+    return result
 
 
 def test_names(raw):
@@ -315,6 +320,8 @@ def run_browser(runner, base):
     if status:
         return status
     rows = json.loads((Path(base["CI_TEST_BINARIES"]) / "browser/inventory.json").read_text())
+    result = 0
+    failed = []
     for row in rows:
         command = ["go", "tool", "test2json", "-t", "-p", row["package"], row["binary"],
                    "-test.v=test2json", "-test.count=1", "-test.timeout=12m", "-test.parallel=2",
@@ -324,8 +331,11 @@ def run_browser(runner, base):
         valid, line = coverage(row["browser"], events)
         print(row["package"] + ": browser " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid or any(event.get("Action") == "skip" for event in events):
-            return status or 1
-    return 0
+            result = result or status or 1
+            failed.append(row["package"])
+    if failed:
+        print("Failed browser packages: " + ", ".join(failed), flush=True)
+    return result
 
 
 def main(ci=None):

@@ -1,5 +1,6 @@
 import {assertBrowserEvents} from './cdp.mjs';
-import {readFile,writeFile,mkdtemp,rm,cp,readdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,rm,readdir} from 'node:fs/promises';
+import {writableCopy} from './writable-copy-unit.mjs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync,spawnSync} from 'node:child_process';
@@ -255,7 +256,7 @@ test('browser check module inventory',async()=>{
 test('inventory guard refuses unregistered and imported but undispatched modules',async()=>{
  const directory=await mkdtemp(join(tmpdir(),'browser-check-inventory-'));
  try {
-  await cp(new URL('.',import.meta.url),directory,{recursive:true});
+  await writableCopy(new URL('.',import.meta.url),directory);
   await writeFile(join(directory,'unregistered-check.mjs'),'export async function unregisteredCheck(client) { return client; }\n');
   const env={...process.env};delete env.NODE_TEST_CONTEXT;
   for(const imported of [false,true]){

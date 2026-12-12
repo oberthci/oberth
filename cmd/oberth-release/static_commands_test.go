@@ -4,8 +4,47 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
+
+func TestStaticIndependentFailuresDoNotSuppressOtherChecks(t *testing.T) {
+	w, err := argoworkflow.Decode(ownWorkflow(t, "build"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := workflowFixture(t)
+	values := staticFixture(t, dir)
+	values["OBERTH_SECRETS_DIR"], values["EXPECTED_NAMES"] = staticPolicyFile(t, "present")
+	path := filepath.Join(dir, "bin/python3")
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body = append(body, []byte(`
+case "$*" in
+ *'hack/tools/go_tool.py lint run '*) exit 17;;
+ 'hack/guards/run.py') exit 19;;
+ '-m unittest discover -s hack -p test_ui.py') exit 23;;
+ 'hack/plans/parity.py --check') exit 29;;
+esac
+`)...)
+	if err := os.WriteFile(path, body, 0700); err != nil {
+		t.Fatal(err)
+	}
+	output, err := executeWorkflowTemplate(t, w, w.GetTemplateByName("lint-and-guards-pass"), values)
+	if err == nil {
+		t.Fatal("independent failures passed")
+	}
+	for _, failure := range []string{"lint(2)", "guards(2)", "guards(19)", "ui(23)", "parity(29)"} {
+		if !strings.Contains(string(output), failure) {
+			t.Fatal("static step hid a failure", failure, string(output))
+		}
+	}
+	assertStaticLog(t, values)
+}
 
 func TestStaticEntrypointsRunTheSameChecks(t *testing.T) {
 	for _, entry := range []string{"make", "script"} {

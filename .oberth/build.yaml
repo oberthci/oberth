@@ -145,7 +145,7 @@ spec:
       container:
         image: docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3
         volumeMounts: *test-mounts
-        resources: {requests: {cpu: '2', memory: 6Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
+        resources: {requests: {cpu: 950m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
         env:
           - {name: GOCACHE, value: /cache/browser-build}
           - {name: GOMAXPROCS, value: '4'}
@@ -159,7 +159,7 @@ spec:
       container:
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
-        resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
+        resources: {requests: {cpu: 950m, memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
         command: [bash, -ec]
         args:
           - |
@@ -192,7 +192,7 @@ spec:
       container:
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
-        resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
+        resources: {requests: {cpu: 950m, memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
         command: [bash, -ec]
         args:
           - |
@@ -231,7 +231,7 @@ spec:
           - {name: GOTMPDIR, value: /tmp}
           - {name: TMPDIR, value: /tmp}
           - {name: GOMEMLIMIT, value: 6GiB}
-        resources: {requests: {cpu: '2', memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
+        resources: {requests: {cpu: 950m, memory: 8Gi}, limits: {cpu: '6', memory: 8Gi}}
     - name: prepare-base
       inputs:
         artifacts: *source-artifacts

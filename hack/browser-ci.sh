@@ -2,6 +2,7 @@
 set -Eeuo pipefail
 cd "${BASH_SOURCE[0]%/*}/.."
 source hack/gate-tools.sh
+source hack/check-group.sh
 gate_tools go
 : "${GOTMPDIR:?Private scratch required}"
 mkdir -p "$GOTMPDIR/bin"
@@ -28,8 +29,9 @@ FONTCONFIG_FILE=$(bash hack/browser-fonts.sh "$CI_TEST_BINARIES/fonts")
 export CHECK_ARTIFACTS="${CHECK_ARTIFACTS:-$GOTMPDIR/browser-artifacts}"
 export TMPDIR="${TMPDIR:-/tmp}"
 export OBERTH_CLI="$CI_TEST_BINARIES/oberth"
-go build -p=1 -o "$OBERTH_CLI" ./cmd/oberth
-python3 -I hack/check_go.py --ci-shard browser
 export OBERTH_UI_ARTIFACTS="$CHECK_ARTIFACTS/ui"
-python3 -I -m unittest discover -s hack -p test_ui.py
-bash hack/ui-check.sh
+checks_begin
+check_one product go build -p=1 -o "$OBERTH_CLI" ./cmd/oberth
+check_one browser-go python3 -I hack/check_go.py --ci-shard browser
+check_one browser-ui bash hack/ui-check.sh
+checks_finish

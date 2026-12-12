@@ -270,7 +270,7 @@ class CheckFlow(unittest.TestCase):
         directory.mkdir()
         (directory / "hack").mkdir()
         (directory / "bin").mkdir()
-        for name in ("check.sh", "steps.sh", "check_go.py", "gate-tools.sh"):
+        for name in ("check.sh", "steps.sh", "check-group.sh", "check_go.py", "gate-tools.sh"):
             shutil.copyfile(ROOT / "hack" / name, directory / "hack" / name)
         (directory / "hack/gate-pins").write_text("GO_VERSION=1.26.10\nLINT_VERSION=v2.8.0\n")
         (directory / "hack/ui-check.sh").write_text('#!/bin/bash\npython3 ui\n')
@@ -441,7 +441,7 @@ class CheckFlow(unittest.TestCase):
                                             cwd=directory, env=env, text=True, capture_output=True, timeout=30)
                     self.assertEqual(19 if broken else 0, result.returncode, result.stdout + result.stderr)
                     events = [json.loads(row) for row in (directory / "events").read_text().splitlines()]
-                    self.assertEqual(stages if not broken else stages[:stages.index(failing)+1],
+                    self.assertEqual(stages,
                                      [event["stage"] for event in events])
                     self.assertTrue(all(event["OBERTH_CLI"] == events[0]["OBERTH_CLI"] for event in events))
                     self.assertNotEqual(str(Path(env["CI_TEST_BINARIES"]) / "oberth"), events[0]["OBERTH_CLI"])
