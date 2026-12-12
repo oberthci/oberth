@@ -171,7 +171,7 @@ document.addEventListener("click", event => {
  event.preventDefault(); navigate(link.pathname + link.search);
 });
 window.addEventListener("popstate", route);
-window.addEventListener("resize", () => { fitTabs(main); fitHeaderJump(); });
+window.addEventListener("resize", () => { fitTabs(main); fitHeaderJump(); placeStepRelease(); });
 function refresh(view, spaced = false) {
  view.dirty = true; view.urgent ||= !spaced;
  if (!spaced) view.readPause?.abort();
@@ -284,7 +284,7 @@ async function route() {
  }
 }
 function chooseStep(view, step, path, pane, scroll) {
- view.logStep = step; view.logUsage = null; view.logSources = null; view.logNotice = ""; view.logAttempt = undefined;
+ view.logStep = step; view.logUsage = null; view.logSources = null; view.logNotice = ""; view.logAttempt = Math.max(0, (step.attempts?.length || 0) - 1);
  view.selected = step.plan_path; view.logs?.abort(); view.logs = new AbortController();
  const stop = () => view.logs?.abort();
  view.controller.signal.addEventListener("abort", stop, {once: true});
@@ -306,12 +306,13 @@ function chooseStep(view, step, path, pane, scroll) {
   const chosen = view.logStep.attempts?.[index], source = view.logStep.logs?.find(item => item.node_id === chosen?.node_id);
   return chosen ? {node_id: chosen.node_id, container: source?.container || "main"} : {step: step.plan_path, tail: true, limit: 500};
  };
- const args = attemptArgs(Math.max(0, (step.attempts?.length || 0) - 1));
+ const args = attemptArgs(view.logAttempt); view.logNode = args.node_id;
  view.selectAttempt = index => {
   view.logAttempt = index; view.logUsage = null; view.logSources = null; view.logNotice = "";
   resetLog(regions, "");
   replace(view.logHeader, stepHeader(view.logStep, view));
-  loadLog(view, path, attemptArgs(index), regions, true);
+  const args = attemptArgs(index); view.logNode = args.node_id;
+  loadLog(view, path, args, regions, true);
  };
  view.logReload = () => {
   const selected = view.logStep;

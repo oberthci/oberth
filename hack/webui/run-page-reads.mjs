@@ -5,12 +5,14 @@ export async function runPageReads(client) {
  const result=await client.evaluate(`(async()=>{
   const original=fetch;let reads=0,paintedAtSecond=null;const offsets=[];
   window.fetch=async(path,options)=>{
-   const response=await original(path,options),url=new URL(path,location.href);
+   const url=new URL(path,location.href);
+   if(url.pathname==='/mcp'&&JSON.parse(options.body).params.name==='run_hold_list')return new Response(JSON.stringify({result:{structuredContent:{holds:[]}}}));
+   const response=await original(path,options);
    if(url.pathname!=='/api/runs/22222222')return response;
    reads++;if(reads===2)paintedAtSecond=document.querySelectorAll('.steps a.row').length;
    const run=await response.json(),offset=Number(url.searchParams.get('step_offset')||0);offsets.push(offset);
-   const template=run.steps[0];run.failed=102;run.running=0;run.passed=199;run.step_count=301;run.steps_planned_exact=true;
-   let steps=Array.from({length:301},(_,i)=>({...template,plan_path:'step-'+i,name:'step '+i,status:i<199?'passed':'failed'}));
+   const template=run.steps[0];run.held=false;run.failed=0;run.running=0;run.passed=301;run.step_count=301;run.steps_planned_exact=true;
+   let steps=Array.from({length:301},(_,i)=>({...template,plan_path:'step-'+i,name:'step '+i,status:'passed'}));
    if(['failed','steps'].includes(url.searchParams.get('view')))steps=steps.filter(step=>step.status==='failed');
    run.steps=steps.slice(offset,offset+100);if(offset+100<steps.length)run.next_step_offset=offset+100;else delete run.next_step_offset;
    return new Response(JSON.stringify(run));
@@ -24,7 +26,7 @@ export async function runPageReads(client) {
   } finally {window.fetch=original;}
  })()`);
  check(result.initial===1&&result.refresh===1&&result.rows===100&&result.paintedAtSecond===100,'run reads undisplayed step pages '+JSON.stringify(result));
- check(result.navigated==='step-100'&&result.log&&result.total==='199/301 steps passed','plan paging lost order or complete totals '+JSON.stringify(result));
+ check(result.navigated==='step-100'&&result.log&&result.total==='301/301 steps passed','plan paging lost order or complete totals '+JSON.stringify(result));
  return result;
 }
 

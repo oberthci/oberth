@@ -20,21 +20,22 @@ function runOrigin(run) {
 function summaryLine(text, kind) {
  return text ? h("p", {class: "summary-line " + kind, "data-key": kind}, text) : null;
 }
+function runHeld(run) { return run.held && (run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held")); }
 function runHeader(run, actions) {
  return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repos: run.repo})}, run.repo.split("/").at(-1))),
-  h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), state(run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held") ? "held" : run.status, run.display_reason), actions),
+  h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), (runHeld(run) ? h("span", {class: "state held", title: "held for a fix"}, "held for a fix") : state(run.status, run.display_reason)), actions),
   runFacts(run),
   runNotice(run)].filter(Boolean);
 }
 function holdHeader(run) {
- const cause = run.assistance_header;
+ const cause = run.assistance_header?.reason === "held" && runHeld(run) ? null : run.assistance_header;
  return cause ? cause.reason + " · " + assistStep(cause.step) : "";
 }
 function runNotice(run) {
- const reason = [assistSummary(run), run.display_reason].filter(Boolean).join(" · ");
+ const reason = [assistSummary(run), runHeld(run) && run.display_reason === "held for a fix" ? "" : run.display_reason].filter(Boolean).join(" · ");
  const failed = reason && run.failure && (run.failure.failed_step_name || run.failure.failed_step);
  const summary = failed && ![failed + " ", failed + ":"].some(prefix => run.display_reason?.startsWith(prefix)) ? failed + " · " + reason : reason;
- const parts = [summary, run.detail && run.detail !== run.display_reason ? run.detail : "", run.next ? "next: " + run.next : "", run.advisory, ...(run.findings || []).filter(f => f.advisory).map(f => "Warning · " + f.path + " · " + f.reason + " · " + f.remedy), holdHeader(run)].filter(Boolean);
+ const parts = [summary, run.detail && run.detail !== run.display_reason && !(runHeld(run) && run.detail === "An admitted Pod is held for a fix.") ? run.detail : "", run.next ? "next: " + run.next : "", run.advisory, ...(run.findings || []).filter(f => f.advisory).map(f => "Warning · " + f.path + " · " + f.reason + " · " + f.remedy), holdHeader(run)].filter(Boolean);
  return parts.length ? summaryLine(parts.join(" · "), "run-notice") : null;
 }
 function updateSelectedStep(view, selected) {
@@ -42,33 +43,47 @@ function updateSelectedStep(view, selected) {
  view.logStep = selected;
  if (view.logHeader) replace(view.logHeader, stepHeader(selected, view));
  if (!changed) return;
+ if (view.selectAttempt && selected.attempts?.[view.logAttempt]?.node_id !== view.logNode && selected.attempts?.[view.logAttempt]) {
+  view.selectAttempt(view.logAttempt); return;
+ }
  if (!view.logBusy) view.logReload?.();
  else { view.logDirty = true; view.logWake?.(); }
 }
 function selectedHold(view, step) { return view.holds?.find(hold => hold.step === step.plan_path); }
+function stepRetry(view, step, hold) {
+ const source = hold || view.holds?.find(candidate => candidate.actionable && !candidate.availability_unknown);
+ let refusal = !source ? "Restarting from a step requires an actionable live hold. Use Rerun for the whole plan." : source.availability_unknown ? "Hold availability is unknown. List holds or retry." : !source.actionable ? source.remedy || "This hold cannot resume. List holds or retry." : "";
+ if (!hold && source) {
+  const unarmed = view.run?.unarmed_steps?.find(item => item.step === step.plan_path);
+  const steps = view.run?.steps || [], from = steps.findIndex(item => item.plan_path === step.plan_path), held = steps.findIndex(item => item.plan_path === source.step);
+  if (unarmed) refusal = unarmed.reason;
+  else if (from < 0 || held < 0 || from >= held || step.status !== "passed") refusal = "Choose a passed dependency before the held step.";
+ }
+ return {source, refusal};
+}
 function stepHeader(step, view = {}) {
  const hold = selectedHold(view, step), count = Math.max(step.attempt_count || 0, step.attempts?.length || 0, 0);
  const attempt = view.logAttempt ?? Math.max(0, count - 1), native = step.attempts?.[attempt];
- const pod = native?.pod_name || step.logs?.find(log => log.node_id === native?.node_id)?.pod_name || hold?.pod_name || "unknown";
- const selection = count > 1 ? h("select", {"aria-label": "Attempt", "data-key": "step-attempt", onchange: event => view.selectAttempt?.(Number(event.target.value))}, Array.from({length: count}, (_, i) => h("option", {value: i, selected: i === attempt ? "" : null}, (i + 1) + " of " + count))) : count === 1 ? "1 of 1" : "-";
+ const pod = native?.pod_name || step.logs?.find(log => log.node_id === native?.node_id)?.pod_name || (count <= 1 ? hold?.pod_name : null) || "unknown";
+ const selection = count > 1 && step.attempts?.length ? h("select", {"aria-label": "Attempt", "data-key": "step-attempt", onchange: event => view.selectAttempt?.(Number(event.target.value))}, step.attempts.map((native, i) => h("option", {value: i, selected: i === attempt ? "" : null}, ((native.attempt ?? i) + 1) + " of " + count))) : count > 1 ? "All attempts" : count === 1 ? "1 of 1" : "-";
  const offset = step.started_at && view.run?.started_at ? "+" + duration(view.run.started_at, step.started_at) : "-";
  const tools = h("div", {class: "log-tools"});
- let mobileRelease;
+ let release, unavailable = "";
  if (view.run) {
-  const source = hold || view.holds?.find(candidate => candidate.actionable && !candidate.availability_unknown);
+  const {source, refusal} = stepRetry(view, step, hold); unavailable = refusal;
   view.actionButtons = (view.actionButtons || []).filter(node => node.isConnected);
-  const resume = action(step.status === "held" ? "Resume from here" : "Rerun from here", () => call("run_resume", {id: view.run.id, step: source.step, pod_uid: source.pod_uid, hold_generation: source.hold_generation, ...(hold ? {} : {from_step: step.plan_path})}, view.controller.signal), view);
+  const resume = action(hold ? "Resume from here" : "Rerun from here", () => call("run_resume", {id: view.run.id, step: source.step, pod_uid: source.pod_uid, hold_generation: source.hold_generation, ...(hold ? {} : {from_step: step.plan_path})}, view.controller.signal), view);
   resume.classList.add("primary");
-  if (!source || !source.actionable || source.availability_unknown) { resume.unavailable = true; resume.disabled = true; resume.title = source?.remedy || "Restarting from a step requires an actionable live hold. Use Rerun for the whole plan."; }
+  if (unavailable) { resume.unavailable = true; resume.disabled = true; resume.title = unavailable; }
   tools.append(resume);
   if (hold) {
-   const release = () => action("Release", input => call("run_hold_abandon", {id: view.run.id, reason: "web UI", step: hold.step, ...input}, view.controller.signal), view, {input: () => {
+   release = action("Release", input => call("run_hold_abandon", {id: view.run.id, reason: "web UI", step: hold.step, ...input}, view.controller.signal), view, {input: () => {
    const category = prompt(copy.abandon[0]);
    if (!category) return null;
    const reason = category === "other" ? prompt(copy.abandon[1]) : "web UI";
    return reason === null ? null : {category, reason};
   }});
-   tools.append(release()); mobileRelease = release(); mobileRelease.classList.add("mobile-release");
+   release.classList.add("hold-release"); tools.append(release);
   }
   tools.append(button("Raw", () => rawStepLog(view)), button("Copy", async () => { try { await navigator.clipboard.writeText(view.logRegions?.output.textContent || ""); } catch { showError({reason: "Copy was refused.", remedy: "Select and copy the log text."}); } }));
  }
@@ -77,9 +92,17 @@ function stepHeader(step, view = {}) {
   h("span", {class: "step-start"}, h("span", {class: "fact-label"}, "started "), offset), h("span", {class: "step-attempt"}, h("span", {class: "fact-label"}, "attempt "), selection),
   h("span", {class: "step-size"}, "log ", view.logUsage?.body?.logical === undefined ? "unknown" : view.logUsage.body.logical + " B"),
   h("span", {class: "step-pod", title: pod}, "pod ", pod), tools);
- const reason = step.display_reason || (step.status === "skipped" ? "Not run: a required step did not pass." : "");
- const next = hold ? ["Held for a fix, ", (hold.availability_unknown || !Number.isFinite(hold.remaining_seconds)) ? "availability unknown. " : hold.remaining_seconds + "s left" + (hold.clock_reason ? " · " + hold.clock_reason : "") + ". ", [hold.reason, hold.detail, hold.remedy || "Push the fix with -o oberth.resume=1, or resume from here."].filter(Boolean).join(" · ")].join("") : view.holdsUnknown ? "hold availability unknown. List holds or retry." : step.status === "held" ? "Held for a fix; availability unknown. Read the current hold before resuming." : "";
- return [line, reason || next || step.detail || step.status === "failed" ? h("div", {class: "step-reason" + (hold || step.status === "held" ? " held" : "")}, reason ? h("p", {}, reason) : null, step.detail && step.detail !== reason ? h("p", {}, step.detail) : null, next ? h("p", {class: "step-next"}, next) : null, mobileRelease, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null) : null].filter(Boolean);
+ const reason = step.display_reason === "held for a fix" && runHeld(view.run || {}) ? "" : step.display_reason || (step.status === "skipped" ? "Not run: a required step did not pass." : "");
+ const next = hold ? [runHeld(view.run || {}) ? "" : "Held for a fix, ", (hold.availability_unknown || !Number.isFinite(hold.remaining_seconds)) ? "availability unknown. " : hold.remaining_seconds + "s left" + (hold.clock_reason ? " · " + hold.clock_reason : "") + ". ", [hold.reason, hold.detail, unavailable || hold.remedy || "Push the fix with -o oberth.resume=1, or resume from here."].filter(value => value && value !== reason && value !== step.detail && !(value === "held for a fix" && runHeld(view.run || {}))).join(" · ")].join("") : step.status === "held" ? (runHeld(view.run || {}) || reason === "held for a fix" ? "Availability unknown. Read the current hold before resuming." : "Held for a fix; availability unknown. Read the current hold before resuming.") : "";
+ return [line, !hold && unavailable ? h("p", {class: "step-action-status muted"}, unavailable) : null, reason || next || step.detail || step.status === "failed" ? h("div", {class: "step-reason" + (hold || step.status === "held" ? " held" : "")}, reason ? h("p", {}, reason) : null, step.detail && step.detail !== reason ? h("p", {}, step.detail) : null, next ? h("p", {class: "step-next"}, next) : null, release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null) : null].filter(Boolean);
+}
+function placeStepRelease() {
+ for (const header of document.querySelectorAll(".loghead")) {
+  const release = header.querySelector(".hold-release"), tools = header.querySelector(".log-tools");
+  if (!release) continue;
+  if (matchMedia("(max-width: 699px)").matches) header.querySelector(".step-reason").append(release);
+  else tools.insertBefore(release, tools.children[1]);
+ }
 }
 function rawStepLog(view) {
  const dialog = h("dialog", {class: "raw-log"}, h("h2", {}, "Raw log"));

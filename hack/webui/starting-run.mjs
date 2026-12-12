@@ -2,7 +2,7 @@ import {check,deadline} from './cdp.mjs';
 
 export async function startingRun(client,planPath='prepare') {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
-  window.uiStarting={phase:0,logs:[],reads:[]};const startingFetch=fetch;
+  window.uiStarting={phase:0,logs:[],reads:[],sources:[]};const startingFetch=fetch;
   window.fetch=async(path,options={})=>{
    const url=new URL(path,location.href),state=uiStarting;
    if(url.pathname==='/api/events/wait')return new Promise((resolve,reject)=>{
@@ -16,8 +16,8 @@ export async function startingRun(client,planPath='prepare') {
      steps:[{plan_path:${JSON.stringify(planPath)},name:'prepare',status,display_reason:'',attempts:state.phase?[{node_id:'prepare-one'}]:[],logs:state.phase?[{node_id:'prepare-one',container:'main'}]:[]}]}));
    }
    if(url.pathname==='/api/runs/33333333/containers')return new Response(JSON.stringify({containers:[]}));
-   if(url.pathname==='/api/runs/33333333/logs'){
-    state.logs.push(state.phase);
+   if(['/api/runs/33333333/logs','/api/runs/33333333/containerlog'].includes(url.pathname)){
+    state.logs.push(state.phase);state.sources.push(url.searchParams.get('node_id'));
     return new Response(JSON.stringify({code:state.phase?'unavailable':'not_found',reason:state.phase?'Log read refused.':'no log matches this selector',remedy:'Read the step again.'}),{status:state.phase?403:404});
    }
    return startingFetch(path,options);
@@ -34,8 +34,8 @@ export async function startingRun(client,planPath='prepare') {
     const observer=new MutationObserver(test);observer.observe(main,{subtree:true,childList:true});test();
    })`));
   }
-  const passed=await client.evaluate(`({status:document.querySelector('.steps .step-icon').getAttribute('aria-label'),notice:notice.textContent,logError:document.querySelector('.log').textContent,logs:uiStarting.logs,reads:uiStarting.reads})`);
-  check(passed.status==='passed'&&passed.notice===''&&passed.logs.includes(1)&&passed.logError.includes('Log read refused.'),'failed log read stopped live updates or became a page error '+JSON.stringify(passed));
+  const passed=await client.evaluate(`({status:document.querySelector('.steps .step-icon').getAttribute('aria-label'),notice:notice.textContent,logError:document.querySelector('.log').textContent,logs:uiStarting.logs,reads:uiStarting.reads,sources:uiStarting.sources})`);
+  check(passed.status==='passed'&&passed.notice===''&&passed.logs.includes(1)&&passed.sources.length&&passed.sources.every(node=>node==='prepare-one')&&passed.logError.includes('Log read refused.'),'failed log read stopped live updates or became a page error '+JSON.stringify(passed));
   return {queued,passed};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

@@ -52,7 +52,7 @@ func summarizeHoldSnapshot(run string, steps []stepmodel.RunStep, live holdSnaps
 
 func projectUnknownHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, live holdSnapshot) {
 	view.DisplayReason = "hold state unknown"
-	view.Detail = "Live debugging holds could not be verified. List holds or retry."
+	view.Detail = "Live holds for a fix could not be verified. List holds or retry."
 	for i := range view.Steps {
 		unknown := live.err != nil
 		for _, h := range live.holds {

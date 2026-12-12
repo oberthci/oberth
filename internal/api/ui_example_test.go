@@ -106,7 +106,11 @@ func uiExample(t *testing.T) *fixture {
 				return apicontract.RepoPage{Repositories: rows, Upstreams: []apicontract.Upstream{{Name: "origin"}, {Name: "mirror"}, {Name: "empty"}}}, nil
 			}, nil
 		})
-		b.RunLogs.Handler = rotationLogExamples(t)
+		logs := rotationLogExamples(t)
+		b.RunLogs.Handler = logs
+		c.Views.ContainerLog.Handler = apicontract.HandlerFunc[apicontract.ContainerArgs, apicontract.LogResult](func(ctx context.Context, caller apicontract.Caller, q apicontract.ContainerArgs) (apicontract.Call[apicontract.LogResult], error) {
+			return logs.Prepare(ctx, caller, apicontract.RunLogsArgs{ID: q.ID, NodeID: q.NodeID, Container: q.Container, Raw: q.Raw, Tail: q.Tail, Limit: q.Limit, Offset: q.Offset, ByteOffset: q.ByteOffset, Pattern: q.Pattern, Context: q.Context})
+		})
 		b.RunRerun.Handler = &fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]{Value: apicontract.Receipt{ID: "55555555"}}
 		refused := publicerr.New(publicerr.Conflict, "This run cannot be cancelled.", "Read the current run.", nil)
 		refused.Detail = "complete server detail"

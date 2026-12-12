@@ -7,21 +7,25 @@ export async function runReview(client) {
   window.reviewScene='attempt';window.reviewReads=[];const reviewFetch=fetch;
   window.fetch=async(path,options)=>{
    const url=new URL(path,location.href);
+   if(url.pathname==='/mcp'&&JSON.parse(options.body).params?.name==='run_hold_list')return new Response(JSON.stringify({result:{structuredContent:{holds:[]}}}));
    if(url.pathname==='/api/runs/22222222/containerlog'||url.pathname==='/api/runs/22222222/logs'){
     reviewReads.push({path:url.pathname,node:url.searchParams.get('node_id')});
-    return new Response(JSON.stringify({content:reviewScene==='attempt'?'selected native output\\n':'',display_reason:reviewScene==='running'?'step is running':'',meta:{follow:false}}));
+    return new Response(JSON.stringify({content:reviewScene==='attempt'?'selected native output\\n':'',display_reason:['running','held'].includes(reviewScene)?'step is running':'',meta:{follow:false}}));
    }
    const response=await reviewFetch(path,options);
    if(url.pathname==='/api/runs'){const page=await response.json();page.runs=[{...page.runs[0],held:true,display_reason:'test failed: exit 2',selected_file:'',assist_count:0}];return new Response(JSON.stringify(page));}
    if(url.pathname!=='/api/runs/22222222')return response;
-   const run=await response.json();run.display_reason='';run.assistance_header=null;run.next='';run.advisory='';run.findings=[];run.detail='';
+   if(reviewScene==='long')(window.reviewPlanReads||=[]).push({view:url.searchParams.get('view'),limit:url.searchParams.get('step_limit')});
+   const run=await response.json();run.failed=0;run.held=false;run.display_reason='';run.assistance_header=null;run.next='';run.advisory='';run.findings=[];run.detail='';
    if(reviewScene==='empty'){run.steps=[];run.detail='DETAIL-ONLY: plan could not be prepared because the workflow input was refused. Read the input and try again.';}
    else if(reviewScene==='long'){
     const failed={plan_path:'p201',name:'failed after first page',status:'failed',display_reason:'exit 2',attempts:[{node_id:'n201'}]};
     run.failed=1;run.steps=url.searchParams.get('view')==='failed'?[failed]:Array.from({length:100},(_,i)=>({plan_path:'p'+i,name:'p'+i,status:'passed',started_at:run.started_at}));run.step_count=250;
    }else{
-    run.steps=[{plan_path:'review',name:'test',status:reviewScene==='running'?'running':'passed',started_at:run.started_at,attempt_count:2,attempts:[{node_id:'review-one',pod_name:'first-pod'},{node_id:'review-two',pod_name:'last-pod'}],logs:[{node_id:'review-one',container:'main'},{node_id:'review-two',container:'main'}]}];
+    run.steps=[{plan_path:'review',name:'test',status:reviewScene==='held'?'held':reviewScene==='running'?'running':'passed',started_at:run.started_at,attempt_count:2,attempts:[{node_id:'review-one',pod_name:'first-pod'},{node_id:'review-two',pod_name:'last-pod'}],logs:[{node_id:'review-one',container:'main'},{node_id:'review-two',container:'main'}]}];
    }
+   if(reviewScene==='all'){run.steps[0].attempts=[];run.steps[0].logs=[];}
+   if(window.reviewExtraAttempt&&reviewScene==='attempt'){run.steps[0].attempt_count=3;run.steps[0].attempts.push({node_id:'review-three',pod_name:'third-pod'});}
    return new Response(JSON.stringify(run));
   };`});
  const results=[];
@@ -29,22 +33,39 @@ export async function runReview(client) {
   await client.loaded('/runs/22222222','.log-line');
   const first=await deadline('first native read',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(reviewReads.length&&!screen.logBusy)resolve({reads:reviewReads,attempt:document.querySelector('.step-attempt select').value,pod:document.querySelector('.step-pod').textContent});else requestAnimationFrame(test);};test();})`));
   check(first.attempt==='1'&&first.pod==='pod last-pod'&&first.reads[0].node==='review-two'&&first.reads[0].path.endsWith('/containerlog'),'default attempt header does not describe its first log read '+JSON.stringify(first));
+  const retained=await client.evaluate(`(async()=>{reviewExtraAttempt=true;await screen.read();const result={attempt:document.querySelector('.step-attempt select').value,pod:document.querySelector('.step-pod').textContent};reviewExtraAttempt=false;await route();return result;})()`);
+  check(retained.attempt==='1'&&retained.pod==='pod last-pod','live refresh relabelled the log as a newer attempt '+JSON.stringify(retained));
+  const fallback=await client.evaluate(`(async()=>{reviewScene='all';reviewReads=[];await route();await new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();});const result={read:reviewReads[0],label:document.querySelector('.step-attempt').textContent,select:!!document.querySelector('.step-attempt select')};reviewScene='attempt';await route();return result;})()`);
+  check(fallback.read.path.endsWith('/logs')&&!fallback.read.node&&fallback.label==='attempt All attempts'&&!fallback.select,'unbound log read has a named attempt '+JSON.stringify(fallback));
   for(const width of [1440,1000,899,700,375,320])for(const theme of ['auto','light','dark','mono','color']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await classicScrollbar(client,17);
    const attempt=await client.evaluate(`(async()=>{theme(${JSON.stringify(theme)});await new Promise(r=>requestAnimationFrame(r));const select=document.querySelector('.step-attempt select'),line=document.querySelector('.log-line'),box=line.getBoundingClientRect();return {visible:select.checkVisibility(),height:box.height,tools:[...line.querySelectorAll('button')].filter(n=>n.checkVisibility()).every(n=>{const b=n.getBoundingClientRect();return b.right<=box.right+.5&&b.left>=box.left;}),overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};})()`);
    check((width<700||attempt.visible)&&attempt.height===42&&attempt.tools&&!attempt.overflow,'attempt selector hidden or header clipped '+JSON.stringify({width,theme,attempt}));
-   for(const scene of ['passed','running','empty']) {
+   for(const scene of ['passed','running','held','empty']) {
     await client.evaluate(`(async()=>{reviewScene=${JSON.stringify(scene)};await route();})()`);
     if(scene!=='empty')await deadline('neutral log notice',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy&&document.querySelector('.log-line'))resolve();else requestAnimationFrame(test);};test();})`));
     const info=await client.evaluate(`(()=>{const detail=document.querySelector('.run-notice'),status=document.querySelector('.log-status'),range=document.createRange();if(detail)range.selectNodeContents(detail);const box=detail?.getBoundingClientRect();return {reason:document.querySelector('.step-reason')?.textContent,status:status?.textContent,detail:detail?.textContent,whole:detail&&[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5),steps:document.querySelectorAll('.steps a.row').length};})()`);
     if(scene==='empty')check(info.detail?.includes('DETAIL-ONLY:')&&info.whole&&info.steps===0,'no-step run detail is unreachable or clipped '+JSON.stringify({width,theme,info}));
-    else check(!info.reason&&info.status===(scene==='running'?'step is running':'This step wrote no output.'),'informational log notice styled as failure '+JSON.stringify({width,theme,scene,info}));
+    else check((scene==='held'?info.reason&&!info.reason.includes('step is running')&&!info.reason.includes('This step wrote no output.'):!info.reason)&&info.status===(['running','held'].includes(scene)?'step is running':'This step wrote no output.'),'informational log notice styled as failure '+JSON.stringify({width,theme,scene,info}));
    }
    await client.evaluate(`(async()=>{reviewScene='attempt';await route();})()`);
    results.push({width,theme});
   }
-  await client.evaluate(`(async()=>{reviewScene='long';await route();})()`);
-  const selected=await client.evaluate(`screen.selected`);check(selected==='p201','failed step past page 100 was not selected '+selected);
+  await client.evaluate(`(async()=>{reviewScene='long';reviewPlanReads=[];await route();})()`);
+  const plan=await client.evaluate(`({selected:screen.selected,reads:reviewPlanReads})`),selected=plan.selected;check(selected==='p201','failed step past page 100 was not selected '+selected);
+  check(JSON.stringify(plan.reads)===JSON.stringify([{view:'dashboard',limit:'100'},{view:'failed',limit:'1'}]),'failure selection read undisplayed plan pages '+JSON.stringify(plan));
+  const guidance=await client.evaluate(`(()=>{
+   const step={plan_path:'held',name:'held command',status:'held',display_reason:'held for a fix'},run={...screen.run,held:true,display_reason:'held for a fix',detail:'An admitted Pod is held for a fix.',steps:[step],assistance_header:{reason:'held',step:'held'}};
+   const results=[];
+   for(const actionable of [true,false])for(const unknown of [false,true])for(const status of ["held","failed"]){
+    step.status=status;
+    const hold={step:'held',pod_uid:'uid',hold_generation:7,actionable,availability_unknown:unknown,ttl_seconds:120},view={run,holds:[hold],controller:new AbortController()},probe=h('section',{},runHeader(run,h('div')),h('div',{class:'loghead'},stepHeader(step,view)));main.append(probe);
+    const primary=probe.querySelector('.log-tools .primary'),text=probe.textContent,reason=probe.querySelector('.step-reason').textContent;
+    results.push({actionable,unknown,disabled:primary.disabled,label:primary.textContent,held:(text.match(/held for a fix/gi)||[]).length,invites:reason.includes('or resume from here'),visible:reason.includes(unknown?'availability is unknown':!actionable?'cannot resume':'120s left')});probe.remove();
+   }
+   return results;
+  })()`);
+  check(guidance.every(item=>item.label==='Resume from here'&&item.disabled===(!item.actionable||item.unknown)&&item.held===1&&item.visible&&item.invites===!item.disabled),'held action invitation or single fact home is wrong '+JSON.stringify(guidance));
   const messages=[];
   for(const view of ['all','held','failed']) {
    await client.loaded('/runs?view='+view,'.runs .held-message');
@@ -54,6 +75,6 @@ export async function runReview(client) {
     check(message.text==='held for a fix · test failed: exit 2'&&message.whole&&message.row===37,'held message leaves the visible list at phone width '+JSON.stringify({view,width,font,gutter,palette,message}));messages.push({view,width,font,gutter,palette});
    }
   }
-  return {first,results,selected,messages};
+  return {first,retained,fallback,results,selected,guidance,messages};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

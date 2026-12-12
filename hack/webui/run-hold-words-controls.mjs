@@ -1,0 +1,10 @@
+import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {spawnSync} from 'node:child_process';
+import {resolve} from 'node:path';
+import assert from 'node:assert/strict';
+const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','hold-words-control');await mkdir(root,{recursive:true});
+const source=resolve('internal/service/held_steps.go'),text=await readFile(source,'utf8'),from='Live holds for a fix could not be verified. List holds or retry.';
+assert.equal(text.split(from).length,2);const copy=root+'/held_steps.go';await writeFile(copy,text.replace(from,'Live debugging holds could not be verified. List holds or retry.'));
+const overlay=root+'/overlay.json';await writeFile(overlay,JSON.stringify({Replace:{[source]:copy}}));
+const result=spawnSync('go',['test','-race','-count=1','-overlay='+overlay,'-run','^TestUnknownHoldDetailUsesCanonicalVocabulary$','./internal/service'],{encoding:'utf8'}),output=result.stdout+result.stderr;await writeFile(root+'/test.log',output);
+assert.equal(result.status,1);assert.ok(output.includes('unknown hold uses a different name'),output);assert.equal(await readFile(source,'utf8'),text);console.log('Removal control passed: canonical unknown hold detail');

@@ -156,3 +156,18 @@ func TestUnknownHoldOnlyChangesItsCurrentStep(t *testing.T) {
 		})
 	}
 }
+
+func TestUnknownHoldDetailUsesCanonicalVocabulary(t *testing.T) {
+	f := heldFixture(t)
+	h := fixtureHold(runID)
+	h.AvailabilityUnknown, h.Actionable = true, false
+	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: h.Step, Name: "build", Status: stepmodel.StepRunning, Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: "workflow-uid"}, Attempts: []stepmodel.StepAttempt{{NodeID: h.NodeID, PodName: h.PodName, Status: stepmodel.StepRunning}}}})
+	f.holds.setLive(runID, []model.LiveHold{h})
+	view, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.DisplayReason != "hold state unknown" || view.Detail != "Live holds for a fix could not be verified. List holds or retry." {
+		t.Fatal("unknown hold uses a different name", view.DisplayReason, view.Detail)
+	}
+}
