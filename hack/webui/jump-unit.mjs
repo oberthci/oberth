@@ -49,7 +49,7 @@ test('exact numeric jump survives crowded milestones and labels',()=>{
   assert.equal(found[0].href,'/issues/12'+box.location.search);
   assert.equal(found.length,8);assert.equal(found.at(-1).kind,'search');
  }
- for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions('12',crowded,page)[0].href,'/issues/12'+box.location.search);
+ for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions('12',crowded,page)[0].href,'/issues/12');
 });
 
 test('jump milestone resets an active view and keeps filters',()=>{
@@ -63,7 +63,7 @@ test('jump milestone resets an active view and keeps filters',()=>{
 test('numeric issue jump offers the same exact destination on every page, including detail pages',()=>{
  for(const query of [' #2232 ',' 2232 '])for(const page of ['issues','runs','repos','status',undefined]) {
   const found=JSON.parse(JSON.stringify(box.jumpSuggestions(query,view,page)));
-  assert.deepEqual(found[0],{label:'issue #2232',kind:'issue',href:'/issues/2232'+box.location.search,score:0,order:-1},'numeric issue jump on '+page);
+  assert.deepEqual(found[0],{label:'issue #2232',kind:'issue',href:'/issues/2232'+(page==='issues'?box.location.search:''),score:0,order:-1},'numeric issue jump on '+page);
  }
  for(const query of ['#','#abc','#12x','##12'])for(const page of ['runs','repos','status'])assert.equal(box.jumpSuggestions(query,view,page).some(o=>o.kind==='issue'),false);
 });
@@ -109,4 +109,16 @@ test('detail milestone discovery is lazy, shared across typing and bounded by th
  }
  const discovered={...view,jumpMilestones:[{id:7,title:'Upgrade without downtime'}]};
  assert.ok(box.jumpSuggestions('Upgrade',discovered,'issues').some(n=>n.label==='Upgrade without downtime'));
+});
+
+test('numeric jumps carry issue filters only when leaving an issue view',()=>{
+ const previous=box.location.search;
+ try {
+  for(const page of ['runs','repos','status',undefined]){
+   box.location.search='?view=running&repos=origin%2Fteam%2Fapi&ref=main&before=9';
+   assert.equal(box.jumpSuggestions('42',view,page).find(o=>o.kind==='issue').href,'/issues/42');
+  }
+  box.location.search='?view=working&milestone=7&label=ready';
+  assert.equal(box.jumpSuggestions('42',view,'issues').find(o=>o.kind==='issue').href,'/issues/42'+box.location.search);
+ } finally {box.location.search=previous;}
 });

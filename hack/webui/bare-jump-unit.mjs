@@ -23,6 +23,6 @@ test('Enter opens the issue and one ArrowDown reaches the numeric branch on Runs
   assert.equal(input.attrs['aria-activedescendant'],'jump-option-0');
   if(branch)input.attrs.onkeydown({key:'ArrowDown',preventDefault(){}});
   input.attrs.onkeydown({key:'Enter',preventDefault(){}});
-  assert.equal(destination,branch?'/runs?repos=origin%2Fteam%2Fapi&ref=refs%2Fheads%2F2232&view=all':'/issues/2232'+box.location.search);
+  assert.equal(destination,branch?'/runs?repos=origin%2Fteam%2Fapi&ref=refs%2Fheads%2F2232&view=all':'/issues/2232');
  }
 });
