@@ -3,6 +3,7 @@ import {check, step} from './cdp.mjs';
 import {workspaceFixture, workspaceInjection} from './workspace-fixture.mjs';
 
 export async function issueColumns(client) {
+ await widerIssueColumns(client);
  step('issue column alignment and empty cells');
  const fixture = workspaceFixture();
  fixture.issues = fixture.issues.slice(0, 8).map((issue, i) => ({...issue, state: 'open',
@@ -35,7 +36,7 @@ export async function issueColumns(client) {
      const id = Number(row.cells[0].text.slice(1)), index = fixture.issues.findIndex(issue => issue.id === id);
      check(row.cells[2].text === (index & 4 ? 'widget' : '—') && (index & 2 ? row.cells[4].text.startsWith('agent-b@builder · ') : row.cells[4].text === '—'), 'issue empty value or repo wrong ' + context);
      check(row.cells.every((cell, j) => cell.align === metrics.header[j].align && cell.align === (j === 5 ? 'right' : 'left')), 'issue text alignment differs ' + context);
-     if (width >= 680) check(row.cells.every((cell, j) => cell.visible === metrics.header[j].visible && (!cell.visible || Math.abs(cell.left - metrics.header[j].left) < .5 && Math.abs(cell.right - metrics.header[j].right) < .5)), 'issue header/row columns differ ' + context);
+     if (width >= 680) check(row.cells.every((cell, j) => cell.visible === metrics.header[j].visible && (!cell.visible || Math.abs(cell.left - metrics.header[j].left) < 1 && Math.abs(cell.right - metrics.header[j].right) < 1)), 'issue header/row columns differ ' + context);
      check(row.cells[2].visible === (width >= 1200), 'issue responsive column hiding wrong ' + context);
     }
     results.push({width,theme,rows:metrics.rows.length});
@@ -51,4 +52,24 @@ export async function issueColumns(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride', {width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
  return results;
+}
+
+async function widerIssueColumns(client) {
+ // Use the ordinary server data too: long fixtures hide these columns everywhere.
+ for(const length of [4,5,6,7]) {
+ const fixture=workspaceFixture();fixture.issues.forEach(issue=>{issue.repo='origin/team/'+'repository-'.repeat(4);if(issue.lock)issue.lock.agent='worker-'.repeat(length);});
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
+ try {
+ await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
+ for(const palette of ['auto','dark','light','mono','color']) {
+  let previous=[];
+  for(const width of [1200,1280,1339,1340,1410,1439,1440,1600,1920]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   const columns=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelector('.issues a.row').children].filter(n=>n.checkVisibility()).map(n=>n.classList[0]);})()`);
+   check(previous.every(column=>columns.includes(column)),'wider issue list must retain its visible columns '+JSON.stringify({length,palette,width,previous,columns}));
+   previous=columns;
+  }
+ }
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ }
 }

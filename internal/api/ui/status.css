@@ -110,7 +110,7 @@
 
 /* All three lists share a strip above their results and right filter. */
 .workspace.filter-workspace { grid-template-columns: minmax(0, 1fr); }
-.workspace.filter-body { grid-template-columns: minmax(0, 1fr) 420px; gap: 0; }
+.workspace.filter-body { --filter-wide: 420px; grid-template-columns: minmax(0, 1fr) var(--filter-wide); gap: 0; }
 .filter-body > .filter-results { order: -1; }
 .filter-body > * { min-width: 0; }
 .filter-body .milestones { top: 48px; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }

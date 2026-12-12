@@ -34,6 +34,11 @@ function holder(issue, now) {
 // Measure rendered glyphs, so hidden hosts and ages take no room in the fit.
 function fitIssueHolders(root) {
  for (const list of root.querySelectorAll(".issues")) {
+  const body = list.closest(".filter-body"), side = body?.querySelector("aside"), width = list.style.width;
+  // Fit against the widest sidebar so its breakpoint cannot hide columns as the viewport grows.
+  const reserve = side?.checkVisibility() ? Math.max(0, parseFloat(getComputedStyle(body).getPropertyValue("--filter-wide")) - side.getBoundingClientRect().width) : 0;
+  if (reserve) list.style.width = Math.max(0, list.getBoundingClientRect().width - reserve) + "px";
+  try {
   list.classList.remove("labels-hidden", "agent-room", "agent-hidden");
   if ([...list.querySelectorAll(".issue-label")].some(label => {
    if (!label.checkVisibility()) return false;
@@ -50,6 +55,7 @@ function fitIssueHolders(root) {
   if (!clipped()) continue;
   list.classList.add("agent-room");
   if (clipped()) list.classList.add("agent-hidden");
+  } finally { list.style.width = width; }
  }
 }
 const shortIssueRepo = repo => repo.split("/").at(-1);

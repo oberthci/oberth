@@ -129,8 +129,6 @@
 
 @media (min-width: 1100px) and (max-width: 1339px) {
  .workspace { grid-template-columns: minmax(0, 1fr) 280px; }
- .issues .row { column-gap: 8px; padding-inline: 8px; }
- .issues .row:not(.head) > .place { max-width: 6ch; }
  .issues .host { max-width: 5ch; }
 }
 
@@ -218,7 +216,8 @@
  .issues.lens-all { grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content); }
 }
 
-@media (min-width: 1340px) and (max-width: 1439px) { .issues .row:not(.head) > .place { max-width: 5ch; } }
+@media (min-width: 1100px) { .issues .row { column-gap: 8px; padding-inline: 8px; } }
+@media (min-width: 1200px) { .issues .row:not(.head) > .place { max-width: 5ch; } }
 
 @media (max-width: 1099px) {
  .issues { grid-template-columns: max-content minmax(0, 1fr) max-content; }
