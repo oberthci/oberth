@@ -265,3 +265,5 @@
  .issues .blocked-reason { margin-left: 0; letter-spacing: -.25px; }
 }
 @media (min-width: 360px) and (max-width: 399px) { .issues .issue-id { margin-inline: 2px 3px; } }
+
+@media (min-width: 1100px) { .issues .blocked-reason { letter-spacing: -.25px; } }

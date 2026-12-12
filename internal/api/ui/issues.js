@@ -48,7 +48,7 @@ function fitIssueHolders(root) {
   const squeezed = () => [...list.querySelectorAll(".issue-title .title")].some(title => {
    if (!title.checkVisibility() || title.scrollWidth <= title.clientWidth) return false;
    measure.font = getComputedStyle(title).font;
-   return title.clientWidth < Math.min(title.scrollWidth, 16 * measure.measureText("0").width);
+   return title.clientWidth < Math.min(title.scrollWidth, (innerWidth < 400 ? 40 : 16) * measure.measureText("0").width);
   });
   const clipped = () => list.scrollWidth > list.clientWidth || [...list.querySelectorAll(".issue-title")].some(cell => cell.scrollWidth > cell.clientWidth) || squeezed();
   const cutTitle = () => [...list.querySelectorAll(".issue-title .title")].some(title => title.checkVisibility() && title.scrollWidth > title.clientWidth);

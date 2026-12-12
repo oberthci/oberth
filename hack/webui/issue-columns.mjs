@@ -1,9 +1,14 @@
-import {writeFile} from 'node:fs/promises';
+import {readFile,writeFile} from 'node:fs/promises';
 import {check, step} from './cdp.mjs';
 import {workspaceFixture, workspaceInjection} from './workspace-fixture.mjs';
+import {issueTitleFixture} from './issue-title-fixture.mjs';
+import {applyFontSet} from './font-sets.mjs';
+
+const titleRelease=JSON.parse(await readFile(new URL('./issue-title-release.json',import.meta.url),'utf8'));
 
 export async function issueColumns(client) {
  await issueTitleRoom(client);
+ await issueProductionTitleFloor(client);
  await issueLabelRoom(client);
  await issueRepositoryRoom(client);
  await widerIssueColumns(client);
@@ -125,6 +130,41 @@ export async function issueTitleRoom(client) {
    if(palette==='auto'&&[1440,320].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/issue-title-'+width+'.png',Buffer.from(shot.data,'base64'));}
   }
   await writeFile(client.artifacts+'/issue-title-room.json',JSON.stringify(results,null,2)+'\n');
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ return results;
+}
+
+
+export async function issueProductionTitleFloor(client) {
+ const fixture=issueTitleFixture(workspaceFixture);for(const issue of fixture.issues)delete issue.waiting_reason;
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
+ try {
+  for(const [font,cases] of Object.entries(titleRelease.fonts))for(const view of ['all','blocked','review']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1920,height:1000,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/issues?view='+view,'.issues a.row');await client.evaluate('screen.reading');await applyFontSet(client,font);
+   for(const [key,floor] of Object.entries(cases)) {
+    const [scope,palette,rawWidth]=key.split(' ');if(scope!==view)continue;const width=Number(rawWidth);
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
+    const facts=await client.evaluate(`(async()=>{
+     theme(${JSON.stringify(palette)});await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+     const measure=document.createElement('canvas').getContext('2d');
+     const rows=[...document.querySelectorAll('.issues a.row')].map(row=>{
+      const title=row.querySelector('.title'),box=title.getBoundingClientRect(),node=title.firstChild,range=document.createRange();measure.font=getComputedStyle(title).font;
+      const limit=box.right-(title.scrollWidth>title.clientWidth?measure.measureText('…').width:0)+.6;let characters=0;
+      for(let i=0;i<node.length;i++){range.setStart(node,i);range.setEnd(node,i+1);if(range.getBoundingClientRect().right>limit)break;characters=i+1;}
+      return {id:row.dataset.key,characters,height:row.getBoundingClientRect().height};
+     });
+     const labels=[...document.querySelectorAll('.issues .issue-label')].filter(n=>{const box=n.getBoundingClientRect(),parent=n.parentElement.getBoundingClientRect();return n.checkVisibility()&&parent.width>1&&box.left>=parent.left-1&&box.right<=parent.right+1&&box.bottom<=parent.bottom+1;}).length;
+     return {rows,labels,overflow:document.documentElement.scrollWidth>innerWidth};
+    })()`),context=JSON.stringify({font,key,floor,facts});
+    check(JSON.stringify(facts.rows.map(r=>r.id))===JSON.stringify(floor.ids),'production title fixture must retain release rows '+context);
+    check(facts.rows.every((row,i)=>row.characters>=floor.characters[i]),'issue titles must retain v0.30.48 characters '+context);
+    check(facts.labels>=floor.labels,'production labels must retain their release visibility '+context);
+    check(!facts.overflow&&facts.rows.every(row=>row.height===37),'production title rows must stay one line '+context);
+    results.push({font,key,...facts});
+   }
+  }
+  await writeFile(client.artifacts+'/issue-title-release-floor.json',JSON.stringify({release:titleRelease.release,results},null,2)+'\n');
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  return results;
 }
