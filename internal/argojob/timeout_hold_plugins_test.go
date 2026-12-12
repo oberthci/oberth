@@ -88,44 +88,60 @@ func TestHoldPluginInvocationFieldsRefuse(t *testing.T) {
 		for _, field := range []string{"configuration", "key"} {
 			for _, parameter := range []string{"value", "default"} {
 				t.Run(scope+"/"+field+"/"+parameter, func(t *testing.T) {
-					w := timingIsolationWorkflow("archive-plugin")
-					leaf := &w.Spec.Templates[0]
-					input := wf.Parameter{Name: "plugin-field"}
-					if parameter == "default" {
-						input.Default = wf.AnyStringPtr("nonempty")
-					} else {
-						input.Value = wf.AnyStringPtr("nonempty")
-					}
-					leaf.Inputs.Parameters = []wf.Parameter{input}
-					plugin := leaf.ArchiveLocation.Plugin
-					if scope == "output" {
-						leaf.Outputs.Artifacts[0].Plugin = plugin
-						leaf.ArchiveLocation = nil
-					}
-					if field == "configuration" {
-						plugin.Configuration = "{{inputs.parameters.plugin-field}}"
-					} else {
-						plugin.Key = "{{inputs.parameters.plugin-field}}"
-					}
-					_, err := tryPreparePodEvidenceWorkflow(t, "explicit", w)
-					var refusal *publicerr.Error
-					if !errors.As(err, &refusal) || refusal.Code() != publicerr.InvalidInput {
-						t.Fatalf("invocation-dependent plugin must refuse at admission: %v", err)
-					}
-					want := "archiveLocation.plugin." + field
-					if scope == "output" {
-						want = "outputs.artifacts.plugin." + field
-					}
-					if refusal.Reason() != "Unresolved plugin "+field+"." || !strings.Contains(refusal.Remedy(), want) || len(refusal.Reason()) > 40 || len(refusal.Remedy()) > 120 || strings.Contains(err.Error(), "nonempty") {
-						t.Fatalf("refusal must name the field without printing its value: %v", err)
-					}
-					unarmed := preparePodEvidenceWorkflow(t, "unarmed", w).View()
-					if unarmed.Plan.Entries[0].HoldArmed || !reflect.DeepEqual(unarmed.Workflow.Spec.Templates[0].ArchiveLocation, leaf.ArchiveLocation) || !reflect.DeepEqual(unarmed.Workflow.Spec.Templates[0].Outputs.Artifacts, leaf.Outputs.Artifacts) {
-						t.Fatal("unarmed plugin locations changed")
-					}
+					checkHoldPluginInvocationFieldsRefuse(t, scope, field, parameter)
 				})
 			}
 		}
+	}
+}
+
+func invocationHoldPluginWorkflow(scope, field, parameter string) *wf.Workflow {
+	w := timingIsolationWorkflow("archive-plugin")
+	leaf := &w.Spec.Templates[0]
+	input := wf.Parameter{Name: "plugin-field"}
+	if parameter == "default" {
+		input.Default = wf.AnyStringPtr("nonempty")
+	} else {
+		input.Value = wf.AnyStringPtr("nonempty")
+	}
+	leaf.Inputs.Parameters = []wf.Parameter{input}
+	plugin := leaf.ArchiveLocation.Plugin
+	if scope == "output" {
+		leaf.Outputs.Artifacts[0].Plugin = plugin
+		leaf.ArchiveLocation = nil
+	}
+	if field == "configuration" {
+		plugin.Configuration = "{{inputs.parameters.plugin-field}}"
+	} else {
+		plugin.Key = "{{inputs.parameters.plugin-field}}"
+	}
+	return w
+}
+
+func checkHoldPluginInvocationFieldsRefuse(t *testing.T, scope, field, parameter string) {
+	t.Helper()
+	w := invocationHoldPluginWorkflow(scope, field, parameter)
+	leaf := &w.Spec.Templates[0]
+	_, err := tryPreparePodEvidenceWorkflow(t, "explicit", w)
+	want := "archiveLocation.plugin." + field
+	if scope == "output" {
+		want = "outputs.artifacts.plugin." + field
+	}
+	assertInvocationPluginRefusal(t, err, field, want)
+	unarmed := preparePodEvidenceWorkflow(t, "unarmed", w).View()
+	if unarmed.Plan.Entries[0].HoldArmed || !reflect.DeepEqual(unarmed.Workflow.Spec.Templates[0].ArchiveLocation, leaf.ArchiveLocation) || !reflect.DeepEqual(unarmed.Workflow.Spec.Templates[0].Outputs.Artifacts, leaf.Outputs.Artifacts) {
+		t.Fatal("unarmed plugin locations changed")
+	}
+}
+
+func assertInvocationPluginRefusal(t *testing.T, err error, field, want string) {
+	t.Helper()
+	var refusal *publicerr.Error
+	if !errors.As(err, &refusal) || refusal.Code() != publicerr.InvalidInput {
+		t.Fatalf("invocation-dependent plugin must refuse at admission: %v", err)
+	}
+	if refusal.Reason() != "Unresolved plugin "+field+"." || !strings.Contains(refusal.Remedy(), want) || len(refusal.Reason()) > 40 || len(refusal.Remedy()) > 120 || strings.Contains(err.Error(), "nonempty") {
+		t.Fatalf("refusal must name the field without printing its value: %v", err)
 	}
 }
 
