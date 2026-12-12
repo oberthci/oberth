@@ -9,10 +9,10 @@ async function releasedLink(client) {
  try {
   for(const width of [1440,400]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/issues/12154','.issue h1');await client.evaluate('screen.reading');
+   await client.loaded('/issues/12154?tab=activity','.issue h1');await client.evaluate('screen.reading');
    const geometry=await client.evaluate(`(()=>{
-    const code=document.querySelector('.issue-fields [title="Code"]'),row=document.querySelector('.issue-event');
-    const version=[...code.querySelectorAll('span')].find(n=>n.textContent==='delivery released v0.30.45'&&!n.children.length);
+    const code=[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Code'),row=document.querySelector('.issue-event');
+    const version=[...code.querySelectorAll('span')].find(n=>n.textContent==='released v0.30.45'&&!n.children.length);
     const v=version.getBoundingClientRect(),clip=version.parentElement.getBoundingClientRect();
     return {code:code.textContent,activity:row.textContent,activityTitle:row.title,rows:document.querySelectorAll('.issue-event').length,
      versionVisible:version.checkVisibility()&&v.top>=clip.top&&v.bottom<=clip.bottom,versionFits:version.scrollWidth<=version.clientWidth&&v.left>=clip.left&&v.right<=clip.right,
@@ -76,48 +76,20 @@ export async function issueFollowup(client) {
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/followup-layout-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
    }
   }
-  // A refused runs read keeps painted Runs tab rows on a refresh; on a first read it keeps the issue header and facts
-  // with an empty Runs tab and the reason in the notice, never a blank page (#2249).
-  step('issue Runs tab refused read');
-  const runsRead=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`{const inner=window.fetch;window.fetch=async(path,options)=>{
-   const url=new URL(path,location.href);if(url.pathname!=='/api/runs'||url.searchParams.get('repo')!=='origin/team/api')return inner(path,options);
-   if(sessionStorage.getItem('refuse-issue-runs'))return new Response(JSON.stringify({reason:'issue runs refused',remedy:'Try again.'}),{status:500,headers:{'Content-Type':'application/json'}});
-   const wide=sessionStorage.getItem('wide-issue-runs')?[{id:'5d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a',repo:'origin/team/api',ref:'refs/heads/'+'branch-'.repeat(16),status:'failed',display_reason:'R'.repeat(40),created_at:'2026-11-16T20:02:00Z',started_at:'2026-11-16T20:02:05Z',finished_at:'2026-11-16T20:03:05Z'}]:[];
-   return new Response(JSON.stringify({runs:[{id:'4c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f',repo:'origin/team/api',ref:'refs/heads/feat/hybrid-exchange',status:'passed',display_reason:'passed',created_at:'2026-11-16T20:00:00Z',started_at:'2026-11-16T20:00:05Z',finished_at:'2026-11-16T20:01:05Z'},...wide]}),{headers:{'Content-Type':'application/json'}});
+  step('issue Activity refused refresh retains its rows');
+  const issueRead=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`{const inner=window.fetch;window.fetch=async(path,options)=>{
+   if(new URL(path,location.href).pathname==='/api/issues/12154'&&sessionStorage.getItem('refuse-issue-detail'))return new Response(JSON.stringify({reason:'issue detail refused',remedy:'Try again.'}),{status:500,headers:{'Content-Type':'application/json'}});
+   return inner(path,options);
   };}`});
   try {
-   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-   const paint=`({title:document.querySelector('.issue h1')?.textContent||null,body:document.querySelector('.issue-tab-body')?.textContent??null,rows:document.querySelectorAll('.issue-runs a.row').length,notice:document.querySelector('#notice').textContent})`;
-   await client.loaded('/issues/12154?tab=runs','.issue-runs a.row');await client.evaluate('screen.reading');
-   const refreshed=await client.evaluate(`(async()=>{const before=${paint};sessionStorage.setItem('refuse-issue-runs','1');
-    try {await refresh(screen);} finally {sessionStorage.removeItem('refuse-issue-runs');}
-    return {before,after:${paint}};})()`);
-   check(refreshed.before.rows===1&&refreshed.after.rows===1&&refreshed.before.body===refreshed.after.body&&refreshed.before.title===refreshed.after.title&&refreshed.after.notice.includes('issue runs refused'),
-    'Issue Runs tab lost its rows after a refused refresh '+JSON.stringify(refreshed));
-   await client.evaluate(`sessionStorage.setItem('refuse-issue-runs','1')`);
-   try {await client.loaded('/issues/12154?tab=runs','#notice p');await client.evaluate('screen.reading');} finally {await client.evaluate(`sessionStorage.removeItem('refuse-issue-runs')`);}
-   const first=await client.evaluate(paint);
-   check(first.title==='#12154 Beacon accepts ML-KEM key shares'&&first.body===''&&first.rows===0&&first.notice.includes('issue runs refused'),'Issue page lost its header or showed Runs tab content after a refused first read '+JSON.stringify(first));
-   results.push({refreshed,first});
-   // With text .12em wider than this browser draws (font metrics differ between browser builds), the Runs tab
-   // keeps a long branch and a 40-character reason inside the tab from 600px up: the branch ellipsizes, the reason stays whole.
-   step('issue Runs tab with wider font metrics');
-   await client.evaluate(`sessionStorage.setItem('wide-issue-runs','1')`);
-   const wider=[];
-   try {
-    for(const width of [1440,1340,1000,760,600])for(const theme of ['light','mono']) {
-     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-     await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
-     await client.loaded('/issues/12154?tab=runs','.issue-runs a.row + a.row');await client.evaluate('screen.reading');
-     const wide=await client.evaluate(`(()=>{const list=document.querySelector('.issue-runs');list.style.letterSpacing='.12em';
-      const reason=[...list.querySelectorAll('.run-reason')].find(node=>node.textContent==='R'.repeat(40)),ref=[...list.querySelectorAll('.ref')].find(node=>node.title.includes('branch-branch'));
-      const result={scroll:list.scrollWidth,client:list.clientWidth,tracks:getComputedStyle(list).gridTemplateColumns,reasonWhole:!!reason&&reason.checkVisibility()&&reason.scrollWidth<=reason.clientWidth+1,refCut:!!ref&&ref.scrollWidth>ref.clientWidth&&getComputedStyle(ref).textOverflow==='ellipsis'};
-      list.style.letterSpacing='';return result;})()`);
-     if(!(wide.scroll<=wide.client&&wide.reasonWhole&&wide.refCut))wider.push({width,theme,...wide});
-    }
-   } finally {await client.evaluate(`sessionStorage.removeItem('wide-issue-runs');localStorage.removeItem('oberth.theme')`);}
-   check(!wider.length,'Issue Runs tab scrolls sideways or cuts its reason with wider font metrics '+JSON.stringify(wider));
-  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:runsRead.identifier});}
+   await client.loaded('/issues/12154?tab=activity','.issue-event');await client.evaluate('screen.reading');
+   const refreshed=await client.evaluate(`(async()=>{const before=main.textContent;sessionStorage.setItem('refuse-issue-detail','1');
+    try {await refresh(screen);} finally {sessionStorage.removeItem('refuse-issue-detail');}
+    return {same:before===main.textContent,notice:document.querySelector('#notice').textContent,rows:document.querySelectorAll('.issue-event').length};})()`);
+   check(refreshed.same&&refreshed.rows===6&&refreshed.notice.includes('issue detail refused'),'Issue Activity lost its rows after a refused refresh '+JSON.stringify(refreshed));
+   results.push({refreshed});
+  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:issueRead.identifier});}
+
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
  return results;
 }

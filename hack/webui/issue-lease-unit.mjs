@@ -21,9 +21,8 @@ for(const view of ['all','working','review','blocked','idle','merged','backlog',
  assert.equal(row.children.at(-2).textContent,worker.textContent,view+' must use the same Agent');
  assert.equal(row.children.at(-2).attrs.title,worker.attrs.title);
 }
-const fields=box.issueFields(issue,null,now);
-assert.equal(fields.children[2].children[0].textContent,'AGENT');
-assert.equal(fields.children[2].children[1].textContent,worker.textContent,'detail draws the agent once');
+const detail=await readFile(new URL('../../internal/api/ui/issues.js',import.meta.url),'utf8');
+assert.equal(detail.match(/pageFact\("Agent", holder\(issue, now\)\)/g)?.length,1,'detail draws the agent once with the shared renderer');
 for(const source of ['issues.js','issue-views.js'])assert.doesNotMatch(await readFile(new URL('../../internal/api/ui/'+source,import.meta.url),'utf8'),/"(?:Holder|Assignee|Account)"|function (?:agentCell|lockLine|issueWorker)\(/);
 for(const prior of [
  {last_worker:{...lock,expires_at:'2026-11-16T17:22:00Z'}},

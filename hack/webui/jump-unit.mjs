@@ -87,3 +87,21 @@ test('repository jump opens canonical Runs scope on every page',()=>{
   assert.deepEqual([...url.searchParams.keys()],['repos']);
  }
 });
+
+test('detail milestone discovery is lazy, shared across typing and bounded by the view lifetime',async()=>{
+ const source=await readFile(new URL('../../internal/api/ui/jump.js',import.meta.url),'utf8');
+ for(const [pathname,pageName,expected] of [['/issues/42','issues',1],['/issues','issues',0],['/runs','runs',0]])for(const abort of [false,true])for(const fails of [false,true]) {
+  const node=(tag,attrs={},...children)=>({tag,attrs,value:attrs.value||'',children:children.flat(),setAttribute(){},removeAttribute(){},replaceChildren(...nodes){this.children=nodes;}});
+  const region=node('div'),controller=new AbortController(),v={controller};let reads=0,finish;
+  const ctx={URLSearchParams,location:{search:'',pathname},h:node,ResizeObserver:class {observe(){} disconnect(){}},document:{querySelector:s=>s==='#header-jump input'?null:region,fonts:{ready:Promise.resolve()}},readIssuePage:(q,signal,workspace)=>{reads++;assert.equal(q.limit,1);assert.equal(signal,controller.signal);assert.equal(workspace,true);return new Promise((resolve,reject)=>{finish=()=>fails?reject(Error('unavailable')):resolve({milestones:[{id:7,title:'Plan'}]});});}};
+  vm.createContext(ctx);vm.runInContext(source,ctx);ctx.jumpSuggestions=()=>[];
+  ctx.mountHeaderJump(v,pageName);const input=region.children[0];ctx.document.activeElement=input;
+  input.attrs.onfocus();assert.equal(reads,0,'focus keeps detail at one initial issue read');
+  input.attrs.oninput();assert.equal(reads,0,'empty input needs no discovery');
+  input.value='Plan';input.attrs.oninput();input.attrs.oninput();assert.equal(reads,expected,'typing shares one metadata read');
+  if(abort)controller.abort();if(finish)finish();await new Promise(setImmediate);
+  assert.equal(!!v.jumpMilestones,!!expected&&!abort&&!fails,'aborted or failed reads keep the existing suggestions');
+ }
+ const discovered={...view,jumpMilestones:[{id:7,title:'Upgrade without downtime'}]};
+ assert.ok(box.jumpSuggestions('Upgrade',discovered,'issues').some(n=>n.label==='Upgrade without downtime'));
+});

@@ -84,7 +84,8 @@ async function detailTabsAndOverflow(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded(path,'.lens-tabs');await client.evaluate('screen.reading');
   const geometry=await client.evaluate(`(()=>{const strip=document.querySelector('.lens-tabs'),tabs=[...strip.querySelectorAll('.ltab')];return {info:document.querySelectorAll('main .status-info').length,scroll:strip.scrollWidth>strip.clientWidth,fonts:tabs.map(n=>parseFloat(getComputedStyle(n).fontSize))};})()`);
-  check(geometry.info===1&&!geometry.scroll&&geometry.fonts.every(n=>n>=12),'detail strip readability '+JSON.stringify({path,width,geometry}));
+  check(geometry.info===(path.startsWith('/issues')?0:1)&&!geometry.scroll&&geometry.fonts.every(n=>n>=12),'detail strip readability '+JSON.stringify({path,width,geometry}));
+  if(path.startsWith('/issues'))continue;
   await client.evaluate(`document.querySelector('.lens-tabs > .status-info').click();void 0`);
   check(await client.evaluate(`document.querySelector('.status-legend:popover-open .legend-entry')!==null`),'one strip control must open its glossary');
   if(width===320){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/'+(path.startsWith('/issues')?'issue':'run')+'-glossary-320.png',Buffer.from(shot.data,'base64'));}

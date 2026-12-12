@@ -13,7 +13,7 @@
 .issue-list { min-width: 0; }
 .issues { display: grid; grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content); column-gap: 10px; }
 .issues .row { column-gap: 10px; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 0; line-height: 22px; }
-.issues .row > *, .issue-fields .row > * { min-width: 0; white-space: nowrap; }
+.issues .row > * { min-width: 0; white-space: nowrap; }
 .issues .row > * { text-align: left; }
 .issues .head > .column-heading { color: inherit; font: inherit; letter-spacing: inherit; }
 .issue-id, .issues .place, .touched { color: var(--muted); }
@@ -42,10 +42,9 @@
 .group-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .group-count { display: block; flex: none; }
 .milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.milestone-parent { color: var(--muted); }
-.milestones, .issue-fields { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
+.milestones { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
 .milestones { position: sticky; top: 60px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
-.milestones .row, .issue-fields .row { padding-block: 0; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.milestones .row { padding-block: 0; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .milestone-bar i, .done-bar i { display: block; min-width: 2px; height: 100%; flex: 0 1 auto; }
 .segment-closed { background: var(--passed); }
@@ -57,24 +56,15 @@
 .issue-states { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
 .issue-states .issue-fit { justify-content: flex-end; font-size: 12px; }
 .issue-states .issue-fit > * { margin-left: 12px; }
-.issue-fields { grid-template-columns: max-content minmax(0, 1fr); column-gap: 18px; }
-.field-key { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; }
-.field-value, .what { display: flex; align-items: center; min-width: 0; }
-.field-value { gap: 10px; }
-.field-main, .activity-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.field-value .issue-fit > *, .what .issue-fit > * { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; }
-.field-value .labels { justify-content: flex-start; }
-.field-value .labels > * { margin-left: 0; margin-right: 6px; }
-.field-value .milestone-bar { width: 96px; }
-.issue-fields .lock { display: inline-flex; }
+.what { display: flex; align-items: center; min-width: 0; }
+.what .issue-fit > * { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; }
+.activity-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lock-owner { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .issue-body, .imported-source pre { padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); font: inherit; font-size: 12px; line-height: 1.6; }
 .issue > .issue-body { margin: 12px 0; }
 .issue-meta { font-size: 11px; }
-.activity-title { margin: 16px 0 8px; }
 
 @media (max-width: 919px) {
- .milestone-parent { display: none; }
  .issues .place { max-width: 9ch; }
 }
 @media (max-width: 819px) {
@@ -91,8 +81,6 @@
  .issues .issue-id { flex: none; }
  .issues .issue-title { flex: 1 1 0; }
  .issues .agent, .issues .touched { flex: none; }
- .issue-fields { grid-template-columns: minmax(0, 1fr); font-size: 12px; }
- .issue-fields .field-key { display: none; }
  .issue-head h1 { font-size: 13px; }
  .milestone-picker { flex: 1 1 45%; max-width: 55%; }
 }

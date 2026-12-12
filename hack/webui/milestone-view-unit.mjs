@@ -52,10 +52,9 @@ test('milestone comparison counts ignore scope, selected row is marked, closed s
  const {nodes}=await screen('?milestone=7&view=closed',{state:'closed'});assert.equal(nodes(n=>cls('ms-row')(n)&&n.children[0].textContent==='G11 <ready>').length,0);
  assert.equal(nodes(n=>n.tag==='option'&&n.attrs.selected===''&&n.attrs.value)[0].textContent,'G11 <ready> 2/2');
 });
-test('all-open columns and detail milestone helpers retain their own scope',async()=>{
+test('all-open columns and filters retain their own scope',async()=>{
  const {box,nodes}=await screen('?view=all',{open:2});assert.equal(nodes(cls('issue-group')).length,1);
  assert.deepEqual(nodes(cls('column-heading')).map(n=>n.textContent),['#','Issue','Repo','Status','Agent','Last activity']);
- assert.equal(box.milestoneTitle({title:'Child',milestone:7},[{id:7,title:'Parent'}]),'Parent › Child');
  const url=new URL(box.issueViewURL({query:'term',repo:'origin/team/api',before:9},{unassigned:'true'}),'http://test');assert.equal(url.searchParams.get('unassigned'),'true');assert.equal(url.searchParams.get('query'),'term');assert.equal(url.searchParams.has('before'),false);
 });
 

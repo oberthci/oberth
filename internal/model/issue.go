@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"time"
@@ -59,36 +60,46 @@ type Issue struct {
 	Activity      []IssueActivity `json:"activity,omitempty"`
 	// Author is the native creator or immutable source attribution on imported issues.
 	// Closer and SourceClosedAt are immutable source attribution.
-	SourceClosedAt *time.Time         `json:"source_closed_at,omitempty"`
-	Imported       *IssueImportSource `json:"imported,omitempty"`
-	Author         string             `json:"author,omitempty"`
-	Closer         string             `json:"closer,omitempty"`
-	History        []IssueHistory     `json:"history,omitempty"`
-	Labels         []string           `json:"labels,omitempty"`
-	Milestone      *int64             `json:"milestone,omitempty"`
-	Due            string             `json:"due,omitempty"`
-	ID             int64              `json:"id"`
-	Revision       int64              `json:"revision"`
-	Kind           IssueKind          `json:"kind"`
-	Title          string             `json:"title"`
-	Body           string             `json:"body"`
-	State          IssueState         `json:"state"`
-	WorkStatus     IssueWorkStatus    `json:"work_status"`
-	Upstream       string             `json:"upstream"`
-	Repo           string             `json:"repo"`
-	Branch         string             `json:"branch"`
-	Occurrences    int64              `json:"occurrences"`
-	CIOrigin       string             `json:"ci_origin"`
-	CIWorkID       string             `json:"ci_work_id"`
-	Stale          bool               `json:"stale"`
-	LastWorker     *IssueLock         `json:"last_worker,omitempty"`
-	Lock           *IssueLock         `json:"lock"`
-	CreatedAt      time.Time          `json:"created_at"`
-	UpdatedAt      time.Time          `json:"updated_at"`
-	ClosedAt       *time.Time         `json:"closed_at"`
+	SourceClosedAt         *time.Time             `json:"source_closed_at,omitempty"`
+	Imported               *IssueImportSource     `json:"imported,omitempty"`
+	Author                 string                 `json:"author,omitempty"`
+	Closer                 string                 `json:"closer,omitempty"`
+	History                []IssueHistory         `json:"history,omitempty"`
+	Labels                 []string               `json:"labels,omitempty"`
+	MilestoneSummary       *IssueMilestoneSummary `json:"milestone_summary,omitempty"`
+	MilestoneSummaryReason string                 `json:"milestone_summary_reason,omitempty"`
+	Milestone              *int64                 `json:"milestone,omitempty"`
+	Due                    string                 `json:"due,omitempty"`
+	ID                     int64                  `json:"id"`
+	Revision               int64                  `json:"revision"`
+	Kind                   IssueKind              `json:"kind"`
+	Title                  string                 `json:"title"`
+	Body                   string                 `json:"body"`
+	State                  IssueState             `json:"state"`
+	WorkStatus             IssueWorkStatus        `json:"work_status"`
+	Upstream               string                 `json:"upstream"`
+	Repo                   string                 `json:"repo"`
+	Branch                 string                 `json:"branch"`
+	Occurrences            int64                  `json:"occurrences"`
+	CIOrigin               string                 `json:"ci_origin"`
+	CIWorkID               string                 `json:"ci_work_id"`
+	Stale                  bool                   `json:"stale"`
+	LastWorker             *IssueLock             `json:"last_worker,omitempty"`
+	Lock                   *IssueLock             `json:"lock"`
+	CreatedAt              time.Time              `json:"created_at"`
+	UpdatedAt              time.Time              `json:"updated_at"`
+	ClosedAt               *time.Time             `json:"closed_at"`
 }
 
 func (v Issue) Clone() Issue {
+	v.MilestoneSummary = copyPointer(v.MilestoneSummary)
+	if v.MilestoneSummary != nil {
+		v.MilestoneSummary.Counts = copyPointer(v.MilestoneSummary.Counts)
+		if c := v.MilestoneSummary.Counts; c != nil {
+			c.Views = maps.Clone(c.Views)
+			c.LeaseAgents = slices.Clone(c.LeaseAgents)
+		}
+	}
 	v.Activity = slices.Clone(v.Activity)
 	v.Imported = copyPointer(v.Imported)
 	v.SourceClosedAt = copyPointer(v.SourceClosedAt)

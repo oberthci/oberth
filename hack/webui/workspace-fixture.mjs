@@ -31,11 +31,11 @@ export function workspaceInjection(fixture) {
  window.fetch=async(path,options)=>{
   const url=new URL(path,location.href),q=url.searchParams;
   const classify=${fixtureIssueView.toString()};
-  if(url.pathname.startsWith('/api/issues/')){const issue=workspaceData.issues.find(issue=>String(issue.id)===url.pathname.split('/').at(-1));return new Response(JSON.stringify(issue?{...issue,view:classify(issue)}:issue));}
-  if(url.pathname!=='/api/issues')return workspaceFetch(path,options);
   const data=workspaceData,inMilestone=(issue,id)=>issue.milestone===id||data.milestones.find(m=>m.id===issue.milestone)?.milestone===id;
-  for(const issue of data.issues)issue.view=classify(issue);
   const viewCounts=rows=>rows.reduce((c,i)=>{const key=classify(i);c[key]=(c[key]||0)+1;return c;},{});
+  if(url.pathname.startsWith('/api/issues/')){const issue=workspaceData.issues.find(issue=>String(issue.id)===url.pathname.split('/').at(-1)),m=issue&&workspaceData.milestones.find(m=>m.id===issue.milestone),summary=issue?.milestone_summary||(m&&{...m,counts:m.counts&&{...m.counts,views:viewCounts(data.issues.filter(i=>inMilestone(i,m.id)))}});return new Response(JSON.stringify(issue?{...issue,milestone_summary:issue.milestone_summary_reason?null:summary,view:classify(issue)}:issue));}
+  if(url.pathname!=='/api/issues')return workspaceFetch(path,options);
+  for(const issue of data.issues)issue.view=classify(issue);
   for(const m of data.milestones)if(m.counts)m.counts.views=viewCounts(data.issues.filter(i=>inMilestone(i,m.id)));
   data.counts.views=viewCounts(data.issues);data.unassigned.views=viewCounts(data.issues.filter(i=>!i.milestone));
   let rows=q.get('kind')==='milestone'?data.milestones:data.issues;

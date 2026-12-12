@@ -65,8 +65,6 @@ function tabGlossary(definitions, label) {
   passed: "Execution passed. Check any warnings before using it as evidence.",
   attention: "A repository needs a check. Resolve the reason in its row.",
   healthy: "No problems are shown. Keep following the latest runs.",
-  description: "Issue details and history. Check the notes before continuing.",
-  runs: "Runs linked to this issue. Open a run to see its result."
  };
  const content = h("span", {}, definitions.map(([key, title]) => h("span", {class: "legend-entry"}, h("b", {}, title),
   h("span", {}, statusGlossary[title.toLowerCase()] || statusGlossary[key] || meanings[key]))));

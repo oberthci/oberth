@@ -15,9 +15,9 @@ export async function issueRefresh(client) {
  step('issue refresh request and round-trip budgets');
  const fixture=progressFixture(),results=[];
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
- const refreshFetch=fetch;window.issueReads=[];window.issueRound=0;window.issuePending=[];
+ const refreshFetch=fetch;window.issueReads=[];window.issueDetailReads=0;window.issueRound=0;window.issuePending=[];
  window.fetch=async(path,options)=>{
-  const u=new URL(path,location.href);if(u.pathname!=='/api/issues')return refreshFetch(path,options);
+  const u=new URL(path,location.href);if(u.pathname.startsWith('/api/issues/'))issueDetailReads++;if(u.pathname!=='/api/issues')return refreshFetch(path,options);
   const round=issueRound+1,q=Object.fromEntries(u.searchParams);issueReads.push({q,round});
   const pending={};issuePending.push(pending);
   const reply=await refreshFetch(path,options),page=await reply.json();
@@ -62,8 +62,8 @@ export async function issueRefresh(client) {
   // Metadata disappears from row-only replies. Counts, sidebar and jump must retain the first read.
   await load('/issues?view=working','.ms-row');
   check(await client.evaluate(`document.querySelector('.ms-row').firstChild.textContent==='Other work'&&document.querySelector('.ltab.all b').textContent==='425'&&document.querySelector('.ltab.working b').textContent==='344'`),'refresh lost initial workspace or counts');
-  await load('/issues/1000','.issue h1');await client.evaluate('screen.reading');
-  check(await client.evaluate(`issueReads.length===1&&issueReads[0].q.workspace==='true'&&document.querySelector('.issue-detail-workspace aside').textContent.includes('G1')`),'issue detail must retain its workspace read');
+  await client.loaded('/issues/1000','.issue h1');await client.evaluate('screen.reading');
+  check(await client.evaluate(`issueReads.length===0&&issueDetailReads===1&&document.querySelector('.issue-detail-workspace aside').textContent.includes('G1')`),'issue detail must use one detail read without a workspace read');
   for(const width of [1440,1100,400])for(const palette of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await load('/issues?view=all&incomplete=true','.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);

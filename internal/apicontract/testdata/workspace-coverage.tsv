@@ -31,3 +31,5 @@ view	Issue	view	issue_get	-	issue get	-	read-only workspace view over status, de
 blocked	Issue	waiting_reason waiting_detail	issue_get	issue_update	issue get	issue update	authored compact reason and separate detail; reason required when setting waiting
 migration	IssueLock	migrated	issue_get	-	issue get	-	legacy lock history; excluded from Idle until a new explicit claim
 release association	Issue	released_in	issue_get	issue_update	issue get	issue update	accepted delivered release on an explicit repo/branch link; cleared by reopen or a different code association
+milestone	Issue	milestone_summary milestone_summary_reason	issue_get	-	issue get	-	best-effort scoped milestone progress on activity=all; never authored
+milestone	IssueMilestoneSummary	id title counts	issue_get	-	issue get	-	read-time summary scoped to the issue reader

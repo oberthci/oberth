@@ -8,7 +8,7 @@ function jumpSuggestions(text, view, pageName) {
  const result = [], add = (label, kind, href, order) => { const score = rank(label); if (score < 9) result.push({label, kind, href, score, order}); };
  if (pageName === "issues") {
   for (const [key, title] of issueViews) add(title, "view", issueViewURL(choice, {view: key}), 0);
-  for (const milestone of page?.milestones || []) add(milestone.title, "milestone", milestoneURL(choice, milestone.id, milestone), 1);
+  for (const milestone of view.jumpMilestones || page?.milestones || []) add(milestone.title, "milestone", milestoneURL(choice, milestone.id, milestone), 1);
   for (const label of new Set((page?.issues || []).flatMap(issue => issue.labels || []))) add(label, "label", issueViewURL(choice, {label}), 3);
  }
  if (/^\d+$/.test(q)) result.push({label: "issue #" + q, kind: "issue", href: "/issues/" + q + location.search, score: 0, order: -1});
@@ -37,7 +37,7 @@ function fitHeaderJump() {
 function mountHeaderJump(view, pageName) {
  const appliedQuery = pageName === "issues" ? new URLSearchParams(location.search).get("query") || "" : "";
  const region = document.querySelector("#header-jump"), list = h("div", {class: "jump-list", id: "jump-list", role: "listbox", hidden: ""});
- let options = [], selected = 0;
+ let options = [], selected = 0, milestonesRead;
  const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); };
  const paint = () => {
   options = jumpSuggestions(input.value, view, pageName); selected = Math.min(selected, Math.max(0, options.length - 1));
@@ -54,6 +54,13 @@ function mountHeaderJump(view, pageName) {
   oninput: () => {
    if (location.pathname === "/issues" && appliedQuery && !input.value.trim()) { close(); const choice = issueChoice(new URLSearchParams(location.search)); navigate(issueViewURL(choice, {query: null, view: choice.returnView || choice.view, returnView: null})); document.querySelector("#header-jump input").focus(); return; }
    selected = 0; paint();
+   if (pageName === "issues" && location.pathname !== "/issues" && input.value.trim() && !milestonesRead) {
+    milestonesRead = readIssuePage({limit: 1}, view.controller.signal, true).then(page => {
+     if (view.controller.signal.aborted) return;
+     view.jumpMilestones = page.milestones;
+     if (document.activeElement === input && input.value.trim()) paint();
+    }).catch(() => {});
+   }
   }, onfocus: paint, onblur: close,
   onkeydown: event => {
    if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); selected = Math.max(0, Math.min(options.length - 1, selected + (event.key === "ArrowDown" ? 1 : -1))); paint(); }

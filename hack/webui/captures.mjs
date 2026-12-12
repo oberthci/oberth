@@ -47,7 +47,7 @@ const results=[];
      if(width===1280)check(JSON.stringify(metrics.issues.rows.filter(row=>row.cut&&!row.reason).map(row=>row.key))==='["65"]','only the long title is cut '+JSON.stringify(metrics.issues.rows.filter(row=>row.cut&&!row.reason)));
     }
     if(page==='issue'){
-     metrics.issue=await evaluate(`({back:document.querySelector('main > a.back')?.getAttribute('href'),facts:document.querySelector('[aria-label="This issue"]').textContent,agent:document.querySelector('.issue-fields [title="Agent"]')?.textContent,agents:document.querySelectorAll('.issue .holder').length,tab:document.querySelector('.ltab[aria-current="page"]').textContent})`);
+     metrics.issue=await evaluate(`({back:document.querySelector('main > a.back')?.getAttribute('href'),facts:document.querySelector('[aria-label="This issue"]').textContent,agent:[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Agent')?.textContent,agents:document.querySelectorAll('.issue .holder').length,tab:document.querySelector('.ltab[aria-current="page"]').textContent})`);
      check(metrics.issue.back==='/issues?upstreams=*'&&metrics.issue.facts.includes('Working')&&metrics.issue.agent.includes('editor')&&metrics.issue.agents===1&&metrics.issue.tab.startsWith('Description'),'issue page pieces missing '+JSON.stringify(metrics.issue));
     }
     metrics.fonts=await evaluate(`({body:getComputedStyle(document.body).fontFamily,log:document.querySelector('.terminal > pre')?getComputedStyle(document.querySelector('.terminal > pre')).fontFamily:null})`);
@@ -58,7 +58,7 @@ const results=[];
     } else check(metrics.fonts.body.includes('system-ui')&&(page!=='run'||Boolean(metrics.fonts.log?.includes('monospace'))),'font scope is wrong');
     metrics.textCharacters=await evaluate(`Array.from(new Set(Array.from(document.body.textContent).filter(character=>character.codePointAt(0)>127&&!['·','×','—'].includes(character))))`);
     check(!metrics.textCharacters.length,'unlisted page character '+JSON.stringify(metrics.textCharacters));
-    metrics.marks=await evaluate(`Array.from(document.querySelectorAll('a.row .state > .mark,a.row .state > .status-info')).map(mark=>{const style=getComputedStyle(mark),box=mark.getBoundingClientRect();return {info:mark.classList.contains('status-info'),text:mark.textContent,width:box.width,height:box.height,radius:style.borderRadius,border:style.borderTopStyle};})`);
+    metrics.marks=await evaluate(`Array.from(document.querySelectorAll('a.row .state > .mark,a.row .state > .status-info,.issue-detail-workspace .page-fact .state > .mark')).map(mark=>{const style=getComputedStyle(mark),box=mark.getBoundingClientRect();return {info:mark.classList.contains('status-info'),text:mark.textContent,width:box.width,height:box.height,radius:style.borderRadius,border:style.borderTopStyle};})`);
     check(metrics.marks.length===({runs:4,run:4,issues:50,issue:1})[page]&&metrics.marks.every(mark=>!mark.text&&mark.width===(mark.info?12:7)&&mark.height===(mark.info?12:7)&&mark.radius===(mark.info&&['mono','color'].includes(theme)?'0px':'50%')&&mark.border==='solid'),'status marks/help controls missing '+JSON.stringify({page,width,theme,marks:metrics.marks}));
     const clip=await evaluate(`({x:0,y:0,width:innerWidth,height:Math.max(innerHeight,document.documentElement.scrollHeight),scale:1})`);
     const capture=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip});

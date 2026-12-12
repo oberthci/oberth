@@ -130,3 +130,35 @@ func (s *Service) issueLinkHead(ctx context.Context, issue model.Issue, patch mo
 	}
 	return observed
 }
+
+func (s *Service) issueMilestoneSummary(ctx context.Context, a actor.Actor, id *int64, windows model.IssueWindows) (*model.IssueMilestoneSummary, error) {
+	if id == nil {
+		return nil, nil
+	}
+	page, err := s.c.People.Issues.ScopedIssues(ctx, issueReadScope(a), model.IssueFilter{Workspace: true, View: "all", WorkspaceMilestone: *id, Milestone: *id, Limit: 1, Windows: windows})
+	if err != nil {
+		return nil, err
+	}
+	if page.Workspace == nil {
+		return nil, nil
+	}
+	for _, m := range page.Workspace.Milestones {
+		if m.ID == *id {
+			return &model.IssueMilestoneSummary{ID: m.ID, Title: m.Title, Counts: m.Counts}, nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *Service) observeIssueMilestone(ctx context.Context, a actor.Actor, v *model.Issue, windows model.IssueWindows) {
+	id := v.Milestone
+	if v.Kind == model.IssueMilestone {
+		id = &v.ID
+	}
+	summary, err := s.issueMilestoneSummary(ctx, a, id, windows)
+	if err != nil {
+		v.MilestoneSummaryReason = "Milestone progress unavailable"
+		return
+	}
+	v.MilestoneSummary = summary
+}

@@ -38,7 +38,7 @@ export async function oneLineRows(client) {
   const previous=new Map();
   for(const width of widths) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-   for(const [path,selector] of [['/issues?view=all','.issues a.row'],['/issues/12154','.issue-event']]) {
+   for(const [path,selector] of [['/issues?view=all','.issues a.row'],['/issues/12154?tab=activity','.issue-event']]) {
     await client.loaded(path,selector);
     for(const theme of themes) {
      const metrics=await client.evaluate(`(()=>{
@@ -49,7 +49,7 @@ export async function oneLineRows(client) {
       list?.classList.remove(...fit);
       const baseColumns=list?[...list.querySelector('a.row').children].map((n,i)=>visible(n)?i:null).filter(i=>i!==null).join(','):'';
       list?.classList.add(...fit);
-      const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.issue-fields .row,.issue-event')].filter(visible);
+      const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.issue-event')].filter(visible);
       return {baseColumns,font:list?getComputedStyle(list).font:'',available:document.querySelector('.issues')?.clientWidth||document.documentElement.clientWidth,hostShown:!!document.querySelector('.issues .holder-host')?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(row=>({height:row.getBoundingClientRect().height,detailAgent:!!row.closest('.issue')&&!!row.querySelector('.holder'),expected:row.classList.contains('ms-title')?44:row.classList.contains('head')?38:37,line:getComputedStyle(row).lineHeight,cells:[...row.children].filter(visible).map(cell=>cell.getBoundingClientRect().height)})),
        names:[...document.querySelectorAll('.title,.host,.account,.activity-name,.milestone-name')].filter(node=>visible(node)&&node.textContent&&!node.closest('.head')).map(node=>({text:node.textContent,title:node.title,cut:node.scrollWidth>node.clientWidth,overflow:getComputedStyle(node).textOverflow})),
        facts:[...document.querySelectorAll('.status-word,.reason,.issue-label')].filter(visible).map(node=>({text:node.textContent,whole:whole(node),overflow:getComputedStyle(node).textOverflow})),
@@ -108,21 +108,21 @@ export async function oneLineRows(client) {
    check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);
    if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('6 on this page')`),'parent scope header did not count its child issues');
   }
-  await client.loaded('/issues/12154','.issue-event');
+  await client.loaded('/issues/12154?tab=activity','.issue-event');
   check(await client.evaluate(`document.querySelector('.issue-events .activity-name').textContent==='last call · 8 calls'&&document.querySelector('.issue-events time').dateTime==='2026-11-16T20:20:00Z'&&document.querySelector('.issue-events .online')`),'activity wire fields missing');
   await client.loaded('/issues/12153?tab=description','.issue h1');
-  check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('delivery released')`),'delivery evidence missing from the code field');
+  check(await client.evaluate(`[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Code').textContent.includes('released')`),'delivery evidence missing from the code field');
   await client.loaded('/issues?view=all&milestone=102','.issues a.row');
   await client.evaluate(`document.querySelector('.issues a.row').click()`);
   check(await client.evaluate(`(async()=>{await screen.reading;return location.search.includes('milestone=102')&&document.querySelector('.back').search.includes('milestone=102')})()`),'issue backlink lost milestone choice');
-  for(const width of [1600,430])for(const [page,path,selector] of [['issues','/issues','.issues a.row'],['issue','/issues/12154','.issue-event']]) {
+  for(const width of [1600,430])for(const [page,path,selector] of [['issues','/issues','.issues a.row'],['issue','/issues/12154?tab=activity','.issue-event']]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,selector);
    await client.evaluate(`theme('dark');`);
    const capture=await client.cdp('Page.captureScreenshot',{format:'png'});
    await writeFile(`${client.artifacts}/IWS-INT-${page}-${width}.png`,Buffer.from(capture.data,'base64'));
   }
-  check(await client.evaluate(`document.querySelector('.issue-fields').textContent.includes('builder')&&document.querySelectorAll('.issue-events a').length===2&&!document.querySelector('main button:not(.status-info)')`),'detail evidence, links or read-only behavior wrong');
+  check(await client.evaluate(`[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Agent').textContent.includes('builder')&&document.querySelectorAll('.issue-events a').length===2&&!document.querySelector('main button:not(.status-info)')`),'detail evidence, links or read-only behavior wrong');
   check(!client.requests.some(request=>request.path==='/mcp'&&/issue_(create|update|close|lock)/.test(request.body||'')),'workspace made a mutation');
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:scene.identifier});
@@ -131,7 +131,7 @@ export async function oneLineRows(client) {
  }
  await client.loaded('/issues?view=merged','.issues .empty');
  check(await client.evaluate(`!document.querySelector('#notice').textContent&&!document.querySelector('.issues a.row')`),'absent delivery fields broke the empty Merged view');
- await client.loaded('/issues/70','.issue h1');
+ await client.loaded('/issues/70?tab=activity','.issue h1');
  check(await client.evaluate(`!document.querySelector('.issue-events')&&document.querySelector('.issue-history').textContent.includes('No activity recorded yet')`),'absent activity did not show its empty state');
  return {columns,rows:results};
 }

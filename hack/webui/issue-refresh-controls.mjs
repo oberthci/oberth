@@ -1,7 +1,6 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('issue-refresh',[
  {name:'duplicate-row-read',file:'issue-views.js',from:' return readIssuePage({...base, work_status: statuses?.[0] || null}, signal);',to:' return (await Promise.all([readIssuePage({...base, work_status: statuses?.[0] || null}, signal), readIssuePage({...base, work_status: statuses?.[0] || null}, signal)]))[0];',failure:'refresh fixed request count'},
- {name:'detail-workspace',file:'issues.js',from:'readIssuePage({limit: 1}, signal, true)',to:'readIssuePage({limit: 1}, signal)',failure:'issue detail must retain its workspace read'},
  {name:'workspace-default',file:'issue-data.js',from:'workspace = false',to:'workspace = true',failure:'refresh workspace aggregate budget'},
  {name:'serial-view-reads',file:'issues.js',from:'const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, signal) : null;',to:'const pageRead = null;',failure:'refresh sequential round-trip budget'},
  {name:'duplicate-aggregate',file:'issues.js',from:'const now = Date.now();\n  view.jumpData = {page, choice};',to:'await readIssuePage({limit: 1}, signal, true); const now = Date.now();\n  view.jumpData = {page, choice};',failure:'refresh workspace aggregate budget'},

@@ -6,16 +6,13 @@ const source=async name=>readFile(new URL('../../internal/api/ui/'+name,import.m
 const node=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null),style:{setProperty(k,v){this[k]=v;}},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;}});
 const textContent=n=>n&&typeof n==='object'?(n.children||[]).map(textContent).join(''):String(n??'');
 async function context(){const box={URLSearchParams,document:{createDocumentFragment:()=>node("fragment")},location:{search:'',pathname:'/issues'},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),vendorName:{other:'Other'},fullTime:String,time:String,empty:words=>node("p",{},...words),visibleIssue:()=>true};box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);for(const file of ['issue-data.js','issue-views.js','milestones.js','issues.js','jump.js'])vm.runInContext(await source(file),box);return box;}
-test('detail paints before milestone context, skips it without a milestone and survives rejection',async()=>{
- for(const milestone of [undefined,7])for(const fails of [false,true]){
-  const box=await context(),issue={id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',code:{},milestone,activityRows:[],occurrences:1};
-  box.readWorkspaceIssue=async()=>issue;let finish,calls=0;
-  box.readIssuePage=()=>{calls++;return new Promise((resolve,reject)=>{finish=()=>fails?reject(Error('aggregate unavailable')):resolve({milestones:[{id:7,title:'Plan'}]});});};
-  const view={controller:new AbortController()};box.issueScreen(view,1);const pending=view.read();await new Promise(setImmediate);
-  assert.match(JSON.stringify(box.main),/Ready issue/,'issue must paint before aggregate settles');
-  assert.equal(calls,milestone?1:0,'only linked issues load milestone context');if(finish)finish();await pending;
-  const stray=n=>n&&typeof n==='object'&&(n.children||[]).some(child=>child===null||stray(child));assert.equal(stray(box.main),false,'Description must not append a null placeholder');
-  assert.match(JSON.stringify(box.main),/Ready issue/);if(milestone&&!fails)assert.match(JSON.stringify(box.main),/Plan/);
+test('detail uses milestone context from the issue without an aggregate read',async()=>{
+ for(const milestone of [undefined,7]) {
+  const box=await context();let calls=0;
+  box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',code:{},milestone,milestone_summary:milestone?{id:7,title:'Plan',counts:{open:1,closed:0,views:{backlog:1}}}:null,activityRows:[],occurrences:1});
+  box.readIssuePage=async()=>{calls++;throw Error('aggregate must not be read');};
+  const view={controller:new AbortController()};box.issueScreen(view,1);await view.read();
+  assert.equal(calls,0);assert.match(JSON.stringify(box.main),/Ready issue/);if(milestone){assert.match(JSON.stringify(box.main),/Plan/);assert.match(JSON.stringify(box.main),/0\/1/,'detail fraction reads the server views');}
  }
 });
 test('workspace lease counts select working independently of stale and active counts',async()=>{
@@ -48,14 +45,14 @@ test('unlinked detail preserves released zero-aggregate first paint',async()=>{
  const view={controller:new AbortController()};box.issueScreen(view,1);view.read();await new Promise(setImmediate);
  assert.equal(reads,0,'unlinked detail must not read workspace');assert.match(JSON.stringify(box.main),/Ready issue/);
 });
-test('late milestone context cannot update an aborted detail',async()=>{
- const box=await context();box.readWorkspaceIssue=async()=>({id:1,title:'Ready issue',kind:'manual',state:'open',status:'todo',code:{},milestone:7,activityRows:[],occurrences:1});
- let finish;box.readIssuePage=()=>new Promise(resolve=>{finish=()=>resolve({milestones:[{id:7,title:'Late plan'}]});});
- const view={controller:new AbortController()};box.issueScreen(view,1);const pending=view.read();await new Promise(setImmediate);assert.match(JSON.stringify(box.main),/Ready issue/);view.controller.abort();finish();await pending;
- assert.doesNotMatch(JSON.stringify(box.main),/Late plan/);assert.match(JSON.stringify(box.main),/Ready issue/);
+test('late issue response cannot update an aborted detail',async()=>{
+ const box=await context();let finish;
+ box.readWorkspaceIssue=()=>new Promise(resolve=>{finish=()=>resolve({id:1,title:'Late issue'});});
+ const view={controller:new AbortController()};box.issueScreen(view,1);const pending=view.read();view.controller.abort();finish();await pending;
+ assert.doesNotMatch(JSON.stringify(box.main),/Late issue/);
 });
 
-test('detail Holder preserves live lease fields and the previous worker on the shared side row',async()=>{
+test('detail Agent preserves live lease fields and the previous worker on the shared side row',async()=>{
  for(const live of [true,false]){
   const box=await context(),lock={agent:'lane-2',owner:'shared',host:'builder',run_id:'22222222abcdef',run_state:'held',run_live:true,expires_at:'2026-11-16T20:20:00Z'};
   box.vendorGlyph=()=>node('svg');box.span=()=> '2m';

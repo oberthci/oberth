@@ -1,6 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
-import {launch,check} from './cdp.mjs';
+import {launch,check,deadline} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function issuesFollowup(client,only) {
@@ -35,9 +35,11 @@ export async function issuesFollowup(client,only) {
   if(!only||only==='detail'){
    await load('/issues/12154?view=all&query=flaky');await type('');
    check(await client.evaluate(`location.pathname==='/issues/12154'&&!!document.querySelector('.issue h1')`),'empty detail jump navigated away');
+   check(await client.evaluate(`issueReads.length===0`),'detail refresh must not read workspace metadata');
    await type('Upgrade');
+   await deadline('detail milestone discovery',()=>client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='Upgrade without downtime')`));
    check(await client.evaluate(`[...document.querySelectorAll('.jump-label')].some(n=>n.textContent==='Upgrade without downtime')`),'detail jump must discover unrelated milestones');
-   check(await client.evaluate(`issueReads.length===1&&!issueReads[0].workspace_milestone`),'detail must use one global workspace read');results.detail=true;
+   check(await client.evaluate(`issueReads.length===1&&!issueReads[0].workspace_milestone`),'explicit detail search must discover milestones once');results.detail=true;
   }
   if(!only||only==='budget'){
    await load('/issues');

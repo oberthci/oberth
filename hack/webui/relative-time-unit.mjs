@@ -78,7 +78,7 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
   ['repository', box.repoRow({repo: run.repo, latest_run: run, recent_runs: []}), 1],
   ['issue list', box.touched(issue, now), 1], ['stale issue', box.touched({...issue, stale: true}, now), 1],
   ['idle issue', box.issueRow({...issue, id: 1}, '', now, 'idle'), 1],
-  ['activity', h('div', {}, box.issueActivity(issue)), 1], ['imported source', box.importedSource(issue), 3] ];
+  ['activity', h('div', {}, box.issueActivity(issue,new URLSearchParams())), 1], ['imported source', box.importedSource(issue), 3] ];
  for (const [name, node, count] of scenes) await t.test(name, () => {
   const stamps = timestamps(node);
   assert.equal(stamps.length, count, name);
@@ -134,7 +134,7 @@ test('MCP activity has one browser-computed age after a shared 30s tick', () => 
  const wire = {lock: {owner: 'builder', host: 'host', vendor: 'other'}, activity: [
   {time: '2026-11-16T20:21:20Z', kind: 'mcp', summary: 'last call 40s ago', calls: 8, status: 'online', actor: 'builder'},
   {time: '2026-11-16T20:20:00Z', kind: 'hold', summary: 'Waiting for a fix', status: 'held', actor: 'builder', run_id: 'run-1'}]};
- const issue = box.workspaceIssue(wire), content = h('div', {}, box.issueActivity(issue));
+ const issue = box.workspaceIssue(wire), content = h('div', {}, box.issueActivity(issue,new URLSearchParams()));
  const stamps = timestamps(content), activity = descendants(content).filter(node => node.attrs.class === 'activity-name');
  assert.equal(stamps[0].textContent, 'just now');
  assert.equal(activity[0].textContent, 'last call · 8 calls');

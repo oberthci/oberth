@@ -18,14 +18,6 @@ function milestoneBar(counts = {}, className = "milestone-bar") {
 function milestoneAgents(agents, all = false) {
  return agents ? h("a", {class: "workspace-stat", href: "/issues?agents=online" + (all ? "&upstreams=*" : ""), title: Object.entries(agents.vendors).map(([vendor, count]) => vendorName[vendor] + " " + number(count)).join(" · ")}, h("span", {}, number(agents.online), h("span", {class: "agent-noun"}, agents.online === 1 ? " agent" : " agents"), " online")) : null;
 }
-function milestoneTitle(milestone, milestones) {
- const parent = milestones.find(item => item.id === milestone.milestone);
- return (parent ? parent.title + " › " : "") + milestone.title;
-}
-function milestoneName(milestone, milestones) {
- const parent = milestones.find(item => item.id === milestone.milestone);
- return [parent ? h("span", {class: "milestone-parent"}, parent.title + " › ") : null, h("span", {class: "milestone-name", title: milestone.title}, milestone.title)];
-}
 function viewMilestones(page, choice) {
  return page.milestones.filter(item => item.state === "open" && (choice.view !== "working" || item.counts?.views?.working || selectedMilestones(choice).includes(String(item.id)))).sort((a, b) =>
   (issueViewCount(b.counts, choice.view, {milestone: b.id}) || 0) - (issueViewCount(a.counts, choice.view, {milestone: a.id}) || 0) || a.title.localeCompare(b.title, "en", {numeric: true}));

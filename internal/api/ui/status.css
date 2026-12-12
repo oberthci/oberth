@@ -45,21 +45,8 @@
 .repo-why { white-space: nowrap; }
 .issue-detail-workspace .issue-tab-body { min-width: 0; }
 .issue-tab-body > .empty { border: 0; }
-.issue-tab-body .issue-fields { border: 0; border-radius: 0; box-shadow: none; }
 .issue-tab-body .issue-body { border: 0; border-radius: 0; margin: 0; }
 .issue-tab-body .imported-source { padding: 0 12px; }
-.issue-runs { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(min-content, 1.4fr); column-gap: 12px; overflow-x: auto; font-size: 12px; }
-.issue-runs > .row { grid-column: 1 / -1; grid-template-columns: subgrid; }
-.issue-runs > .empty { grid-column: 1 / -1; }
-.issue-runs .ref { overflow: hidden; text-overflow: ellipsis; }
-.issue-runs .run-reason { white-space: nowrap; }
-.issue-runs .state { width: 13ch; justify-content: center; }
-.issue-detail-workspace .pager { margin: 10px 12px; }
-@media (max-width: 759px) {
- /* The status and the whole reason keep their room; the start time gives way and stays on the Run page. */
- .issue-runs { grid-template-columns: max-content minmax(0, 1fr) minmax(min-content, 1.4fr); }
- .issue-runs .row > :nth-child(3) { display: none; }
-}
 @media (max-width: 1339px) {
  .pages-workspace { grid-template-columns: minmax(0, 1fr); }
  .pages-workspace .page-side { position: static; }
@@ -99,16 +86,11 @@
  .server-facts .page-fact { column-gap: 8px; padding-inline: 8px; }
 }
 
-.issue-history { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--line); }
-.issue-history .activity-title { margin: 0; padding: 10px 12px; font-size: 11px; line-height: 22px; white-space: nowrap; }
+.issue-history { min-width: 0; }
+.issue-history .pages { padding: 10px 12px; margin: 0; }
 .issue-events .issue-event { grid-template-columns: max-content minmax(0, 1fr) max-content; column-gap: 8px; padding-block: 0; block-size: var(--row); font-size: 11px; }
 .issue-event .activity-name { white-space: nowrap; }
 .activity-empty { margin: 0; padding: 8px 12px; font-size: 11px; white-space: nowrap; }
-
-@media (max-width: 599px) {
- .issue-events .issue-event { grid-template-columns: minmax(0, 1fr) max-content; }
- .issue-event > time { display: none; }
-}
 
 .archive-choice + .ltab.all { margin-left: 0; }
 .repository-workspace .repos .row > .repo-when { display: block; text-align: right; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -120,9 +102,6 @@
 @media (max-width: 599px) {
  .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) max-content; }
  .repository-workspace .repos.needs-attention .row > .repo-when { display: none; }
-}
-@media (min-width: 1100px) and (max-width: 1339px) {
- .issue-detail-workspace { grid-template-columns: minmax(0, 1fr) 420px; }
 }
 
 /* All three lists share a strip above their left filter and results. */
@@ -139,8 +118,22 @@
  .filter-body .page-side { border-right: 0; border-bottom: 1px solid var(--line); }
 }
 
-@media (max-width: 359px) {
- .issue-detail-workspace .activity-title { white-space: normal; }
+@media (max-width: 399px) { .hold-stats-table { font-size: 11px; } }
+.issue-detail-workspace .page-side { grid-template-columns: max-content minmax(0, 1fr); }
+.issue-detail-workspace .fact-value { max-width: none; }
+.detail-milestone, .issue-code { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
+.detail-milestone > a, .issue-code > a, .code-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.detail-milestone > span, .issue-code .release-version { flex: none; }
+@media (max-width: 1339px) {
+ .issue-detail-workspace .page-side { order: -1; }
 }
 
-@media (max-width: 399px) { .hold-stats-table { font-size: 11px; } }
+.issue-detail-workspace .page-fact .holder { min-width: 0; max-width: 100%; gap: 3px; }
+.issue-detail-workspace .page-fact .holder .vendor-glyph { display: inline-block; flex: none; width: 12px; height: 12px; }
+.issue-detail-workspace .page-fact .holder-name { flex: 0 1 auto; }
+.issue-detail-workspace .fact-reason { grid-column: 1 / -1; margin: 0; padding: 0 12px 8px; color: var(--muted); font-size: 11px; line-height: 22px; white-space: nowrap; }
+@media (max-width: 359px) {
+ .issue-detail-workspace .page-fact { padding-inline: 6px; column-gap: 4px; }
+ .issue-detail-workspace .fact-reason { padding-inline: 6px; }
+ .issue-detail-workspace .page-fact .holder { font-size: 10px; gap: 1px; }
+}

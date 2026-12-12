@@ -121,70 +121,51 @@ function issuesScreen(view, id) {
 }
 function issueScreen(view, id) {
  const signal = view.controller.signal, region = h("div", {class: "issue"});
- let painted = false;
  main.append(h("a", {class: "back", href: "/issues" + location.search}, "< Issues"), region);
  view.read = async () => {
   const issue = await readWorkspaceIssue(id, signal);
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
-  const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "runs"].includes(query.get("tab")) ? query.get("tab") : "description";
-  let runsError;
-  const runsPage = tab === "runs" && issue.repo && issue.branch ? await get("/api/runs?" + params({repo: issue.repo, ref: issue.branch, limit: 50, before: query.get("run_before"), after: query.get("run_after")}), signal).catch(error => { if (painted) throw error; runsError = error; return null; }) : null;
-  if (signal.aborted) return;
+  const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "activity"].includes(query.get("tab")) ? query.get("tab") : "description";
   view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: []}};
-  const milestoneValue = h("span", {}, issue.milestone ? h("a", {href: "/issues?milestone=" + issue.milestone}, "Milestone #" + issue.milestone) : "none");
-  const fields = h("div");
-  const context = workspace => {
-   const milestone = workspace?.milestones.find(item => item.id === issue.milestone);
-   if (milestone) milestoneValue.replaceChildren(h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, milestone.title));
-   if (tab === "description") fields.replaceChildren(issueFields(issue, workspace, now));
-  };
-  context(null);
-  const tabs = viewTabs([["description", "Description"], ["runs", "Runs"]], tab,
-   key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}), "Issue detail views", false);
+  const milestone = issue.milestone_summary;
+  view.jumpData.page.milestones = milestone ? [milestone] : [];
+  const milestoneValue = milestone ? h("span", {class: "detail-milestone"}, h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, milestone.title), milestone.counts ? h("span", {}, milestoneCount(milestone.counts)) : null) : issue.kind === "milestone" ? issue.title : issue.milestone ? "Milestone #" + issue.milestone : "No milestone";
+  const code = issue.code || {}, codeValue = h("span", {class: "issue-code"},
+   h("span", {class: "code-repo", title: code.repo || issuePlace(issue)}, code.repo || issuePlace(issue)),
+   code.branch ? [" · ", h("a", {href: "/runs?" + params({repos: code.repo, ref: code.branch}), title: code.branch}, refName(code.branch))] : null,
+   code.delivery ? h("span", {class: "release-version"}, code.delivery) : null);
+  const tabs = viewTabs([["description", "Description"], ["activity", "Activity"]], tab,
+   key => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: key}), "Issue detail views", false, [], false);
   const body = h("div", {class: "issue-tab-body"});
-  if (tab === "description") body.append(fields, h("pre", {class: "issue-body"}, issue.body), ...(issue.work_status === "waiting" ? [h("div", {class:"blocked-detail"}, h("p",{},issue.waiting_reason || "no reason given"), issue.waiting_detail ? h("pre",{class:"issue-body"},issue.waiting_detail) : null)] : []), importedSource(issue));
-  else if (runsError) { /* Keep the issue facts; redraw shows the failed read in the notice. */ }
-  else if (!runsPage) body.append(empty(["No repository branch is linked to this issue."]));
-  else body.append(h("div", {class: "issue-runs"}, h("div", {class: "row head"}, ["Status", "Branch", "Started", "Message"].map(word => h("span", {}, word))),
-   runsPage.runs.length ? runsPage.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id)}, state(run.status, run.display_reason),
-    h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), h("span", {class: "run-reason"}, run.display_reason))) : empty(["No runs for this issue's branch."])),
-   pager(pagePosition(runsPage, runsPage.runs.length), runsPage.next_after ? "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "runs", run_before: null, run_after: runsPage.next_after}) : null, runsPage.next_cursor ? "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "runs", run_after: null, run_before: runsPage.next_cursor}) : null));
+  if (tab === "description") body.append(h("pre", {class: "issue-body"}, issue.body), ...(issue.work_status === "waiting" && issue.waiting_detail ? [h("pre", {class:"issue-body waiting-detail"}, issue.waiting_detail)] : []), importedSource(issue));
+  else body.append(issueActivity(issue, query));
   region.replaceChildren(h("div", {class: "issue-head"}, h("h1", {title: issue.title}, "#" + issue.id + " " + issue.title)),
    h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
     pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
+     issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
+     pageFact("Agent", holder(issue, now)), pageFact("Milestone", milestoneValue),
+     issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,
+     pageFact("Code", codeValue), pageFact("Labels", h("span", {class: "labels"}, issueLabels(issue).length ? issueLabels(issue) : "-")),
      pageFact("Source", (issue.kind === "ci" ? "CI" : issue.kind) + ", " + issue.occurrences + (issue.occurrences === 1 ? " occurrence" : " occurrences")),
-     pageFact("Milestone", milestoneValue),
-     pageFact("Repository", h("a", {href: "/runs?" + params({repos: issue.repo}), title: issue.repo || issuePlace(issue)}, issue.repo || issuePlace(issue))),
-     tab === "runs" ? pageFact("Agent", holder(issue, now)) : null,
-     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at)), issueActivity(issue)])));
-  painted = true;
-  const metadata = issue.milestone ? readIssuePage({view: "all", limit: 1}, signal, true).then(workspace => {
-   if (signal.aborted) return;
-   view.jumpData.page.milestones = workspace.milestones;
-   context(workspace);
-  }).catch(() => {}) : null;
-  await metadata;
-  if (runsError) throw runsError;
+     pageFact("Created", time(issue.created_at)), pageFact("Updated", time(issue.updated_at))])));
  };
 }
 
-function issueFields(issue, workspace, now) {
- const field = (key, ...content) => h("div", {class: "row", title: key}, h("span", {class: "field-key"}, key.toUpperCase()), h("span", {class: "field-value"}, ...content));
- const text = (value, className = "field-main") => h("span", {class: className, title: value}, value);
- const milestone = workspace?.milestones.find(item => item.id === (issue.milestone || issue.id)), code = issue.code;
- return h("div", {class: "issue-fields"},
-  field("Milestone", milestone ? [h("a", {class: "field-main", href: "/issues?milestone=" + milestone.id, title: milestoneTitle(milestone, workspace.milestones)}, milestoneName(milestone, workspace.milestones)), h("span", {class: "issue-fit"}, milestone.counts ? h("span", {}, milestoneBar(milestone.counts), " " + milestoneCount(milestone.counts) + " done") : null, milestone.due ? text("due " + milestone.due) : null)] : text("No milestone")),
-  field("Code", text((code.repo || issuePlace(issue)) + (code.branch ? " · branch " + refName(code.branch) : "")), h("span", {class: releasedText(issue) ? "release-version" : "issue-fit"}, code.delivery ? text("delivery " + code.delivery) : null)),
-  field("Agent", holder(issue, now)),
-  field("Labels", h("span", {class: "issue-fit labels"}, issueLabels(issue).length ? issueLabels(issue) : text("-"))));
-}
-function issueActivity(issue) {
- return h("section", {class: "issue-history", "aria-label": "Activity: status changes, notes, agents, runs"},
-  h("h2", {class: "activity-title"}, "Activity: status changes, notes, agents, runs"),
-  issue.activityRows.length ? h("div", {class: "issue-events"}, ...issue.activityRows.map(row => h(row.href ? "a" : "div", {class: "row issue-event", href: row.href,
+function issueActivity(issue, query) {
+ const total = issue.activityRows.length, size = 20;
+ const page = Math.min(Math.max(1, Math.floor(Number(query.get("activity_page"))) || 1), Math.max(1, Math.ceil(total / size)));
+ const offset = (page - 1) * size, rows = issue.activityRows.slice(offset, offset + size);
+ const url = page => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "activity", activity_page: page});
+ const capped = total === 50, last = offset + rows.length >= total;
+ const branch = issue.repo && issue.branch ? "/runs?" + params({repos: issue.repo, ref: issue.branch}) : null;
+ const older = last ? capped ? branch : null : url(page + 1);
+ const olderLabel = capped && last ? branch ? "Branch runs" : "Window end" : "Older >";
+ return h("section", {class: "issue-history", "aria-label": "Activity"},
+  rows.length ? h("div", {class: "issue-events"}, ...rows.map(row => h(row.href ? "a" : "div", {class: "row issue-event", href: row.href,
    title: [fullTime(row.at), row.kind, row.what, row.agent?.name].filter(Boolean).join(" · ")},
-   time(row.at), h("span", {class: "activity-name", title: row.what || row.kind}, (row.what || row.kind) + (row.calls !== null ? " · " + number(row.calls) + " calls" : "")), row.result ? workChip(row.result) : h("span")))) : h("p", {class: "activity-empty"}, "No activity recorded yet"));
+   time(row.at), h("span", {class: "activity-name", title: row.what || row.kind}, (row.what || row.kind) + (row.calls !== null ? " · " + number(row.calls) + " calls" : "")), row.result ? workChip(row.result) : h("span")))) : h("p", {class: "activity-empty"}, "No activity recorded yet"),
+  pager((total ? number(offset + 1) + "-" + number(offset + rows.length) : "0") + " of " + (capped ? "latest " : "") + number(total), page > 1 ? url(page - 1) : null, older, "Activity pages", ["Newer", olderLabel.replace(/ >$/, "")], capped && last ? null : "ArrowRight"));
 }
 
 function importedSource(issue) {

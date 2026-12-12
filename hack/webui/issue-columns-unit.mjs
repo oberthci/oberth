@@ -47,13 +47,16 @@ assert.equal(box.holder({},0).textContent, '—');
 assert.equal(box.holder({lock:{host:'builder',vendor:'chatgpt',account:'dev*',expires_at:'2026-11-16T20:25:00Z'}},Date.parse('2026-11-16T20:22:00Z')).textContent,'builder · 3m left');
 for (const [repo, upstream, expected] of [['', 'github', 'github'], ['', '', 'global'], ['github/team/widget', 'github', 'github/team/widget']]) {
  const issue = box.workspaceIssue({repo, upstream});
- assert.equal(box.issueFields(issue, null, 0).children[1].children[1].textContent, expected);
+ box.visibleIssue=()=>true;box.document.createDocumentFragment=()=>element('fragment');box.readWorkspaceIssue=async()=>issue;
+ const detail={controller:{signal:{aborted:false}}};box.issueScreen(detail,1);await detail.read();
+ assert.ok(JSON.stringify(box.main).includes(expected));
 }
 console.log('Issue column assertions passed: eight repo/Agent combinations, six columns, uniform headers, detail fallback.');
 // A historical release accepted by an explicit link names its version in both places.
 box.refName = ref => ref.replace("refs/heads/", "");
 const shipped = box.workspaceIssue({repo:'origin/team/repo',branch:'refs/heads/topic',state:'closed',delivery:'released',released_in:'refs/tags/v1.2.3',activity:[{kind:'delivery',summary:'Released; issue closed',status:'released',actor:'system',release_tag:'refs/tags/v1.2.3'}]});
-assert.ok(box.issueFields(shipped,null,0).textContent.includes('delivery released v1.2.3'));
+box.readWorkspaceIssue=async()=>shipped;const shippedView={controller:{signal:{aborted:false}}};box.issueScreen(shippedView,1);await shippedView.read();
+assert.ok(JSON.stringify(box.main).includes('released v1.2.3'));
 assert.equal(shipped.activityRows[0].what,'Released; issue closed · v1.2.3');
 assert.equal(shipped.released_in,'refs/tags/v1.2.3','wire release ref stays canonical');
 assert.equal(shipped.activity[0].release_tag,'refs/tags/v1.2.3','wire activity ref stays canonical');
@@ -62,13 +65,13 @@ for(const delivery of ['landed','none','unknown',undefined]){
  assert.equal(issue.code.delivery,delivery==='landed'?'landed':null,'version requires observed release');
 }
 assert.equal(box.workspaceIssue({delivery:'released'}).code.delivery,'released');
-// Detail milestone progress must request the same view counts as the list.
+// Detail milestone progress comes from the issue read's server summary, in the same view counts as the list.
 {
  box.document.createDocumentFragment=()=>element('fragment');box.visibleIssue=()=>true;
  const reads=[];
- box.readWorkspaceIssue=async()=>box.workspaceIssue({id:71,title:'Detail progress',kind:'manual',state:'open',view:'backlog',repo:'origin/team/api',milestone:7,updated_at:'2026-11-16T20:20:00Z'});
- box.readIssuePage=async q=>{reads.push(q);return {milestones:[{id:7,title:'Release',state:'open',counts:{views:{closed:2,backlog:3}}}]};};
+ box.readWorkspaceIssue=async()=>box.workspaceIssue({id:71,title:'Detail progress',kind:'manual',state:'open',view:'backlog',repo:'origin/team/api',milestone:7,milestone_summary:{id:7,title:'Release',counts:{views:{closed:2,backlog:3}}},updated_at:'2026-11-16T20:20:00Z'});
+ box.readIssuePage=async q=>{reads.push(q);throw Error('detail must not read the workspace');};
  const detail={controller:{signal:{aborted:false}}};box.issueScreen(detail,71);await detail.read();
- assert.equal(reads.length,1,'detail retains one metadata read');
- assert.equal(reads[0].view,'all','detail metadata must request workspace views for milestone progress');
+ assert.equal(reads.length,0,'detail makes no workspace read');
+ assert.ok(JSON.stringify(box.main).includes('2/5'),'detail milestone progress uses the server views');
 }

@@ -6,9 +6,7 @@ import {runControls} from './removal-controls.mjs';
 
 const artifacts=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','unit-controls');await mkdir(artifacts,{recursive:true});
 for(const c of [
- {name:'unlinked-context',file:'issues.js',from:'const metadata = issue.milestone ?',to:'const metadata = true ?',failure:'only linked issues load milestone context'},
- {name:'context-first-paint',file:'issues.js',from:'const now = Date.now(), query = new URLSearchParams(location.search), tab =',to:'if (issue.milestone) await readIssuePage({limit: 1}, signal, true); const now = Date.now(), query = new URLSearchParams(location.search), tab =',failure:'issue must paint before aggregate settles'},
- {name:'failed-context',file:'issues.js',from:'.catch(() => {}) : null;',to:': null;',failure:'aggregate unavailable'},
+ {name:'detail-aggregate-read',file:'issues.js',from:'  const issue = await readWorkspaceIssue(id, signal);',to:'  const issue = await readWorkspaceIssue(id, signal); await readIssuePage({limit: 1}, signal, true);',failure:'aggregate must not be read'},
  {name:'working-count',file:'issue-views.js',from:'return counts.views?.[view] || 0;',to:'return counts.active || 0;',failure:'400 !== 60'},
  {name:'working-selector',file:'issue-views.js',from:'readIssuePage({...choice, view, state: issueViewState(view), limit: 50}',to:'readIssuePage({...choice, view: "all", state: issueViewState(view), limit: 50}',failure:"'working'"},
  {name:'return-view',file:'issue-views.js',from:'else if (patch.view && !Object.hasOwn(patch, "query")) next.returnView = patch.view;',to:'',failure:"'working'"},
@@ -25,8 +23,6 @@ for(const c of [
  assert.equal(result.status,1,c.name+' must fail');assert.ok(output.includes(c.failure),c.name+' deciding assertion: '+output);console.log('Removal control passed: '+c.name);
 }
 await runControls('issue-followup',[
- {name:'issue-runs-fixed-minimums',file:'status.css',from:'.issue-runs { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(min-content, 1.4fr);',to:'.issue-runs { display: grid; grid-template-columns: max-content minmax(120px, 1fr) max-content minmax(40ch, 1.4fr);',failure:'Issue Runs tab scrolls sideways or cuts its reason with wider font metrics'},
- {name:'issue-runs-started',file:'status.css',from:' .issue-runs { grid-template-columns: max-content minmax(0, 1fr) minmax(min-content, 1.4fr); }\n .issue-runs .row > :nth-child(3) { display: none; }',to:'',failure:'Issue Runs tab scrolls sideways or cuts its reason with wider font metrics'},
  {name:'review-colour',file:'issues.css',from:'.segment-review { background: var(--review); }',to:'.segment-review { background: var(--running); }',failure:'review segment has its own token colour'},
  {name:'closed-column',file:'issues.css',from:'.ms-progress { display: none; }',to:'.ms-progress { display: inline; }',failure:'delivery figure hides before squeezing milestone names'},
  {name:'compact-agents',file:'issues.css',from:' .lens-tabs[aria-label="Issue views"] .agent-noun { display: none; }',to:'',failure:'online agent count placement'},

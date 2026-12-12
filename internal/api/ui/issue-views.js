@@ -61,7 +61,7 @@ function issueViewColumns(view) {
 }
 
 // Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.
-function viewTabs(definitions, current, url, label, disableEmpty = true, controls = []) {
+function viewTabs(definitions, current, url, label, disableEmpty = true, controls = [], glossary = true) {
  const more = definitions.length > 3 || controls.length > 0;
  return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short]) => {
   const disabled = disableEmpty && count === 0;
@@ -70,7 +70,7 @@ function viewTabs(definitions, current, url, label, disableEmpty = true, control
   return tab;
  }), more ? h("select", {class: "tab-more", "aria-label": "More " + label.toLowerCase(), onchange: event => { if (event.target.value) navigate(event.target.value); }},
   h("option", {value: "", selected: "", disabled: ""}, "More"), definitions.map(([key, title, count]) => h("option", {value: url(key), disabled: disableEmpty && count === 0 ? "" : null}, title + (count === undefined ? "" : " " + (count === null ? "?" : number(count)))))) : null,
- tabGlossary(definitions, label), controls);
+ glossary ? tabGlossary(definitions, label) : null, controls);
 }
 
 // Measure full labels and only rendered controls after a paint or viewport resize.

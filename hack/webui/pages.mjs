@@ -13,7 +13,7 @@ export async function pagesDesign(client) {
  await ownerIssues(client);
  const results=[];
  const views=[['repos-default','/repos','.repos a.row'],['repos-attention','/repos?view=attention','.repos a.row'],['repos-healthy','/repos?view=healthy','.repos a.row'],['repos-all','/repos?view=all','.repos a.row'],
-  ['status','/status','.setting-row'],['issue-default','/issues/42','.issue-tab-body'],['issue-description','/issues/42?tab=description','.issue-body'],['issue-runs','/issues/42?tab=runs','.issue-runs']];
+  ['status','/status','.setting-row'],['issue-default','/issues/42','.issue-tab-body'],['issue-description','/issues/42?tab=description','.issue-body'],['issue-activity','/issues/42?tab=activity','.issue-history']];
  for(const width of [1440,1100,400])for(const theme of ['dark','light'])for(const [view,path,selector] of views) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/runs','#main');
@@ -39,7 +39,7 @@ export async function pagesDesign(client) {
     statusFilters:main.querySelectorAll('select,input[type=search],.lens-tabs').length,
     factStarts:[...main.querySelectorAll('.server-facts .fact-value')].map(node=>node.getBoundingClientRect().left),
     from:[...main.querySelectorAll('.effective-settings .setting-row:not(.head)')].map(row=>[...row.children].map(cell=>cell.textContent)),
-    repoKeys:[...main.querySelectorAll('.repos a.row')].map(row=>row.dataset.key),issueRunLinks:[...main.querySelectorAll('.issue-runs a.row')].map(row=>new URL(row.href).pathname),sourceFact:[...main.querySelectorAll('[aria-label="This issue"] .page-fact')].find(n=>n.firstChild.textContent==='Source')?.textContent,floatingSource:!!main.querySelector('.issue-meta'),text:main.textContent};
+    repoKeys:[...main.querySelectorAll('.repos a.row')].map(row=>row.dataset.key),issueRunLinks:[...main.querySelectorAll('.issue-event[href]')].map(row=>new URL(row.href).pathname),sourceFact:[...main.querySelectorAll('[aria-label="This issue"] .page-fact')].find(n=>n.firstChild.textContent==='Source')?.textContent,floatingSource:!!main.querySelector('.issue-meta'),text:main.textContent};
   })()`);
   check(metrics.pageWidth<=width,'page overflow '+JSON.stringify({view,width,theme,...metrics}));
   check(metrics.rows.every(row=>row.height<=44&&row.cells.every(cell=>cell.oneLine&&cell.height<=44)),'a row wrapped '+JSON.stringify({view,width,theme,rows:metrics.rows}));
@@ -65,7 +65,7 @@ export async function pagesDesign(client) {
    if(view==='issue-default')check(metrics.tabs[0].current==='page'&&metrics.text.includes('The check sometimes returns'),'default Description wrong');
    if(view==='issue-description')check(metrics.text.includes('The check sometimes returns')&&metrics.text.includes('Imported source'),'Description lost source information');
    check(!metrics.issueLooseText.length,'Issue tab rendered stray text '+JSON.stringify(metrics.issueLooseText));
-   if(view==='issue-runs')check(metrics.issueRunLinks.includes('/runs/'+'22222222'.repeat(4)),'Runs tab lost the linked branch run');
+   if(view==='issue-activity')check(metrics.issueRunLinks.includes('/runs/'+'22222222'.repeat(4)),'Activity tab lost the linked branch run');
   }
   const shot=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(1000,await client.evaluate('document.documentElement.scrollHeight')),scale:1}});
   await writeFile(`${client.artifacts}/${view}-${width}-${theme}.png`,Buffer.from(shot.data,'base64'));

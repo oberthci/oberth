@@ -105,15 +105,15 @@ async function stuckRowsFit(client) {
     }
    }
    for(const id of [2267,2266,2265,2264]) {
-    await client.loaded('/issues/'+id,'.issue-fields .holder');
+    await client.loaded('/issues/'+id,'.issue-detail-workspace .page-fact .holder');
     for(const palette of ['dark','light','mono','color']) {
      await client.evaluate(`theme(${JSON.stringify(palette)})`);
-     const fact=await client.evaluate(`(()=>{const holder=document.querySelector('.issue-fields .holder'),row=holder.closest('.row');return {text:holder.textContent,title:holder.title,
+     const fact=await client.evaluate(`(()=>{const holder=document.querySelector('.issue-detail-workspace .page-fact .holder'),row=holder.closest('.page-fact');return {text:holder.textContent,title:holder.title,
       font:parseFloat(getComputedStyle(holder).fontSize),page:document.documentElement.scrollWidth<=document.documentElement.clientWidth,height:row.getBoundingClientRect().height,scroll:row.scrollWidth,client:row.clientWidth};})()`);
      const context={width,palette,id,...fact};results.push(context);
      pin(fact.page&&fact.height>=37&&fact.font>=11&&fact.scroll<=fact.client,'detail holder fact must stay readable and whole',context);
      pin(fact.title&&(id===2265?fact.title.includes('lane-1@builder'):fact.title===fact.text),'holder fact must disclose full text on hover',context);
-     await cellOverlap(client,{width,palette,id},'.issue-fields .row');
+     await cellOverlap(client,{width,palette,id},'.issue-detail-workspace .page-fact');
     }
    }
   }

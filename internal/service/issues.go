@@ -102,6 +102,9 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			v = rows[0]
 			v.View = v.WorkspaceView(now)
 			v.Stale = windows.Stale(v, now)
+			if q.Activity == "all" {
+				s.observeIssueMilestone(ctx, a, &v, windows)
+			}
 			if q.Activity != "" {
 				_ = s.issueActivity(ctx, a, &v, stateport.IssueActivityQuery{All: q.Activity == "all", Since: now.Add(-activity), Until: now})
 			}
