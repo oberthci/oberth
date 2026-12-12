@@ -1,9 +1,11 @@
 package store
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/oberthci/oberth/internal/actor"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -101,7 +103,12 @@ func reviewScaleStore(b testing.TB, times int) *Store {
 		b.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	statements := 0
 	exec := func(query string, args ...any) {
+		statements++
+		if statements > 2100 {
+			b.Fatal("review fixture repeats row-by-row history setup", statements)
+		}
 		if _, e := tx.ExecContext(b.Context(), query, args...); e != nil {
 			b.Fatal(e)
 		}
@@ -127,19 +134,22 @@ func seedReviewScale(exec func(string, ...any), repo stateport.Repository, now t
 		}
 		exec(`INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(?,1,'origin',?,'open',?)`, i, v.Repo, encode(v))
 	}
-	for i := 1; i <= 3000*times; i++ {
-		run, sha, ref := fmt.Sprint("run", i), fmt.Sprint("sha", i), fmt.Sprint("refs/heads/topic", i)
-		exec(`INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,step_count,steps_planned_exact,steps_pending) VALUES(?,?,?,'passed',0,'{}',?,0,1,0)`, run, repo.ID, ref, encode(map[string]any{"created_at": now, "commit_sha": sha}))
-		p := model.Promotion{ID: fmt.Sprint("p", i), Repo: repo.Canonical, SourceRunID: run, SourceRef: ref, SourceSHA: sha, TargetRef: "refs/heads/main", BaseSHA: fmt.Sprint("result", i-1), ResultSHA: fmt.Sprint("result", i), Status: model.PromotionPassed}
-		exec(`INSERT INTO promotions(id,repo_id,revision,status,caller,value) VALUES(?,?,1,'passed','{}',?)`, p.ID, repo.ID, encode(p))
-	}
-	for i := 1; i <= 13000*times; i++ {
-		v := model.Publication{ID: fmt.Sprint("pub", i), Repo: repo.Canonical, Status: model.PublicationDelivered, Ref: "refs/heads/main", PromotionID: fmt.Sprint("p", i), ObjectSHA: fmt.Sprint("result", i), CommitSHA: new(fmt.Sprint("result", i))}
-		if i == 13000 {
-			v.Release = &model.ReleaseReceipt{Tag: "v1", CommitSHA: "result3000"}
-		}
-		exec(`INSERT INTO publications(id,repo_id,status,value) VALUES(?,?,'delivered',?)`, v.ID, repo.ID, encode(v))
-	}
+	// Keep every history row; let SQLite expand the fixed model encodings once
+	// instead of preparing and marshaling 114,000 individual inserts at scale6.
+	exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?)
+INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,step_count,steps_planned_exact,steps_pending)
+SELECT 'run'||i,?,'refs/heads/topic'||i,'passed',0,'{}',json_set(?,'$.commit_sha','sha'||i),0,1,0 FROM n`, 3000*times, repo.ID, encode(map[string]any{"created_at": now, "commit_sha": ""}))
+	p := model.Promotion{Repo: repo.Canonical, TargetRef: "refs/heads/main", Status: model.PromotionPassed}
+	exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?)
+INSERT INTO promotions(id,repo_id,revision,status,caller,value)
+SELECT 'p'||i,?,1,'passed','{}',json_set(?,'$.id','p'||i,'$.source_run_id','run'||i,
+'$.source_ref','refs/heads/topic'||i,'$.source_sha','sha'||i,'$.base_sha','result'||(i-1),'$.result_sha','result'||i) FROM n`, 3000*times, repo.ID, encode(p))
+	v := model.Publication{Repo: repo.Canonical, Status: model.PublicationDelivered, Ref: "refs/heads/main", CommitSHA: new("")}
+	exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?)
+INSERT INTO publications(id,repo_id,status,value)
+SELECT 'pub'||i,?,'delivered',json_set(?,'$.id','pub'||i,'$.promotion_id','p'||i,
+'$.object_sha','result'||i,'$.commit_sha','result'||i) FROM n`, 13000*times, repo.ID, encode(v))
+	exec(`UPDATE publications SET value=json_set(value,'$.release',json(?)) WHERE id='pub13000'`, encode(model.ReleaseReceipt{Tag: "v1", CommitSHA: "result3000"}))
 }
 
 // At six times the fixture's history a full evidence read can pass the budget.
@@ -148,6 +158,7 @@ func seedReviewScale(exec func(string, ...any), repo stateport.Repository, now t
 func TestIssueDeliveryRecoversAtSixTimesReviewScale(t *testing.T) {
 	t.Parallel()
 	s := reviewScaleStore(t, 6)
+	assertReviewScaleHistory(t, s)
 	f := model.IssueFilter{State: "open", Limit: 20}
 	readReviewPage(t, s, f)
 	reviewWrite(t, s, "after_promotion/cold")
@@ -165,4 +176,40 @@ func TestIssueDeliveryRecoversAtSixTimesReviewScale(t *testing.T) {
 	requireOK(t, err)
 	t.Cleanup(func() { _ = fresh.Close() })
 	readReviewPage(t, fresh, f)
+}
+
+func assertReviewScaleHistory(t *testing.T, s *Store) {
+	t.Helper()
+	for table, want := range map[string]int{"issues": 2040, "runs": 18000, "promotions": 18000, "publications": 78000} {
+		var count int
+		requireOK(t, s.readers.QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&count))
+		if count != want {
+			t.Fatal("review fixture lost its full history", table, count, want)
+		}
+	}
+	var audit int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit WHERE action='read'`).Scan(&audit))
+	if audit != 100000 {
+		t.Fatal("review fixture lost unrelated audit history", audit)
+	}
+	var raw string
+	var promotion model.Promotion
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT value FROM promotions WHERE id='p18000'`).Scan(&raw))
+	requireOK(t, json.Unmarshal([]byte(raw), &promotion))
+	want := model.Promotion{ID: "p18000", Repo: "origin/team/repo", SourceRunID: "run18000", SourceRef: "refs/heads/topic18000", SourceSHA: "sha18000", TargetRef: "refs/heads/main", BaseSHA: "result17999", ResultSHA: "result18000", Status: model.PromotionPassed}
+	if !reflect.DeepEqual(promotion, want) {
+		t.Fatal("bulk fixture changed the promotion chain", promotion, want)
+	}
+	for _, i := range []int{1, 13000, 78000} {
+		var got model.Publication
+		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT value FROM publications WHERE id=?`, fmt.Sprint("pub", i)).Scan(&raw))
+		requireOK(t, json.Unmarshal([]byte(raw), &got))
+		want := model.Publication{ID: fmt.Sprint("pub", i), Repo: "origin/team/repo", Status: model.PublicationDelivered, Ref: "refs/heads/main", PromotionID: fmt.Sprint("p", i), ObjectSHA: fmt.Sprint("result", i), CommitSHA: new(fmt.Sprint("result", i))}
+		if i == 13000 {
+			want.Release = &model.ReleaseReceipt{Tag: "v1", CommitSHA: "result3000"}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatal("bulk fixture changed publication evidence", got, want)
+		}
+	}
 }

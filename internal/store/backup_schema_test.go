@@ -3,6 +3,7 @@ package store
 import (
 	"archive/tar"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -22,6 +23,7 @@ func TestPreviousSchemaBackupRoundTripNeverMigrates(t *testing.T) {
 				requireOK(t, err)
 				requireOK(t, s.Close())
 			}
+			before := backupSourceBytes(t, path)
 			layout, err := currentSchema().layout(number)
 			requireOK(t, err)
 			options := stateport.Options{WithHistory: true, Schema: number, Protocol: testOptions().Protocol}
@@ -48,13 +50,29 @@ func TestPreviousSchemaBackupRoundTripNeverMigrates(t *testing.T) {
 				requireOK(t, checkProtocol(t.Context(), db, options))
 				requireOK(t, checkLayout(t.Context(), db, layout))
 				requireOK(t, db.Close())
-				s, err := Open(t.Context(), name, testOptions())
-				requireOK(t, err)
-				assertMigrationRecords(t, s, fixture)
-				requireOK(t, s.Close())
 			}
+			if before != backupSourceBytes(t, path) {
+				t.Fatal("backup changed the source fixture bytes")
+			}
+			s, err := Open(t.Context(), destination, testOptions())
+			requireOK(t, err)
+			assertMigrationRecords(t, s, fixture)
+			requireOK(t, s.Close())
 		})
 	}
+}
+
+func backupSourceBytes(t *testing.T, path string) [2][32]byte {
+	t.Helper()
+	var state [2][32]byte
+	for i, name := range []string{path, path + "-wal"} {
+		body, err := os.ReadFile(name)
+		if i == 0 || !os.IsNotExist(err) {
+			requireOK(t, err)
+		}
+		state[i] = sha256.Sum256(body)
+	}
+	return state
 }
 
 // An old server emits schema 6. The new CLI must inspect its exact layout

@@ -15,7 +15,7 @@
     "packages": [
       "internal/store"
     ],
-    "test_shards": 4
+    "test_shards": 8
   },
   "gitcache": {
     "packages": [

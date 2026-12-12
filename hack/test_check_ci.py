@@ -25,7 +25,7 @@ class CIShards(unittest.TestCase):
         self.assertEqual(len(packages), len(set(packages)))
         self.assertEqual(set(packages), {p for selected, _, _ in plan.values() for p in selected})
         self.assertEqual(plan, check_go.ci_package_plan(list(reversed(packages))))
-        for group, count in (('cli', 10), ('installer', 4), ('store', 4)):
+        for group, count in (('cli', 10), ('installer', 4), ('store', 8)):
             self.assertEqual(count, plan[group + '-0'][1])
             names = [plan[group + '-0'][0][0] + ' TestProbe' + str(i) for i in range(80)]
             subdivisions = check_go.shard_plan(names, count)
@@ -223,12 +223,16 @@ class MeasuredStoreWeights(unittest.TestCase):
         measured = json.loads((check_go.ROOT / 'hack/ci-test-weights.json').read_text())['internal/store']
         weights = {prefix + name: seconds for name, seconds in measured.items()}
         names = [*weights, *(prefix + 'TestSmall' + str(i) for i in range(80))]
-        plan = check_go.shard_plan(names, 4, weights)
+        count = json.loads((check_go.ROOT / 'hack/ci-shards.json').read_text())['store']['test_shards']
+        self.assertGreaterEqual(count, 8)
+        plan = check_go.shard_plan(names, count, weights)
         self.assertEqual(Counter(names), Counter(name for shard in plan for name in shard))
-        self.assertEqual(plan, check_go.shard_plan(list(reversed(names)), 4, weights))
+        self.assertEqual(plan, check_go.shard_plan(list(reversed(names)), count, weights))
+        for name, seconds in weights.items():
+            if seconds > 120:
+                self.assertIn([name], plan, name + ' needs its own leaf')
         loads = [sum(weights.get(name, 1) for name in shard) for shard in plan]
-        self.assertLessEqual(max(loads), 220, loads)
-        self.assertLessEqual(max(loads) - min(loads), 2, loads)
+        self.assertLess(max(loads), 480, loads)
         for invalid in ({'TestMissing': 1}, {names[0]: 0}, {names[0]: True}, {names[0]: float('inf')}, {names[0]: float('nan')}):
             with self.assertRaisesRegex(ValueError, 'known names and finite positive seconds'):
                 check_go.shard_plan(names, 4, invalid)

@@ -25,9 +25,16 @@ def shard_plan(names, count, weights=None):
     if weights:
         if set(weights) - set(names) or any(type(value) not in (int, float) or not 0 < value < float("inf") for value in weights.values()):
             raise ValueError("test weights require known names and finite positive seconds")
+        long = sorted((name for name in weights if weights[name] > 120), key=lambda name: (-weights[name], name))
+        if len(long) >= count:
+            raise ValueError("long tests need dedicated leaves plus a shard for the remaining tests")
+        for slot, name in enumerate(long):
+            shards[slot].append(name)
         loads = [0] * count
         for name in sorted(names, key=lambda name: (-weights.get(name, 1), name)):
-            slot = min(range(count), key=lambda slot: (loads[slot], len(shards[slot]), slot))
+            if name in long:
+                continue
+            slot = min(range(len(long), count), key=lambda slot: (loads[slot], len(shards[slot]), slot))
             shards[slot].append(name)
             loads[slot] += weights.get(name, 1)
         return [sorted(shard) for shard in shards]

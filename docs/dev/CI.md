@@ -10,7 +10,7 @@ paths are never shared across Pods or live-fix invocations. Failed compilation
 can be repaired and invoked again without colliding with an earlier attempt.
 
 The Go package inventory in `hack/ci-shards.json` must match `go list ./...`
-exactly once. CLI has ten test partitions; installer and store have four each.
+exactly once. CLI has ten test partitions; installer has four and store has eight.
 Gitcache, service, argojob and workflow each have a separate package shard.
 Core and support hold the remaining packages. Plans and runner tests, the
 other Python suites, vet and the ordering module each have separate tasks. Every partition compares listed test names with
@@ -38,9 +38,7 @@ No Oberth scheduler, retry or increased test timeout is involved.
 The Python tests in `hack/test_check.py` and `hack/test_check_ci.py` pin runner
 coverage. The race suite in `pkg/argoworkflow` pins resources, targets, source
 and grant admission. The exact-once checks must reject a missing or duplicated
-test event. Store partitions use measured test weights; the 167-second delivery
-weight is a lower bound from an interrupted run. Unknown tests retain weight 1.
-Retain removal controls when changing the partition algorithm.
+test event. Retain removal controls when changing the partition algorithm.
 
 1. Host-tool tests belong to their executor: the Go build tag excludes Node/Chrome tests
    from Go Pods; the mandatory `browser` task runs their exact inventory with
@@ -53,3 +51,7 @@ Retain removal controls when changing the partition algorithm.
    `test_check_ci.py` pins current-source rebuilds, recovery and both inventories.
    Native fixtures use `controllertest.Environment` to remove outer Oberth
    bindings, then append only fixture inputs; armed-outer-step tests pin it.
+
+2. Store weights use execution-node receipts, including interrupted-test lower bounds.
+   Tests over 120 seconds get a leaf alone; target eight minutes within the 12-minute limit.
+   Unknown tests retain weight 1. Laptop timings do not qualify node speed.
