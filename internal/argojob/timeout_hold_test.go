@@ -26,7 +26,7 @@ import (
 func timeoutHoldTemplate(t *testing.T) *wf.Template {
 	t.Helper()
 	leaf := &wf.Template{Name: "leaf", ActiveDeadlineSeconds: new(intstr.FromInt(60)), Container: &core.Container{Command: []string{"sh"}}}
-	if err := armHold(leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: true, HoldTTL: time.Minute, HoldNoticeTTL: time.Minute, HelperImage: "helper"}, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
+	if err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: leaf}, nativebinding.Preparation{Assist: true, HoldTTL: time.Minute, HoldNoticeTTL: time.Minute, HelperImage: "helper"}, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
 		t.Fatal(err)
 	}
 	values := armedEnvironment(leaf.Container)
@@ -386,7 +386,7 @@ func TestTimeoutHoldArmingScopes(t *testing.T) {
 	for _, assist := range []bool{false, true} {
 		leaf := wf.Template{Name: "leaf", ActiveDeadlineSeconds: new(intstr.FromInt(60)), Timeout: "2m", Container: &core.Container{Command: []string{"sh"}}}
 		before := leaf.DeepCopy()
-		if err := armHold(&leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: assist}, admissioncontract.PlanEntry{HoldEligible: !assist}); err != nil {
+		if err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: &leaf}, nativebinding.Preparation{Assist: assist}, admissioncontract.PlanEntry{HoldEligible: !assist}); err != nil {
 			t.Fatal(err)
 		}
 		if !reflect.DeepEqual(before, &leaf) {

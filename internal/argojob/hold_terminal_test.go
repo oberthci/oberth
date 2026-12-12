@@ -101,7 +101,7 @@ func checkHoldReceiptCollectorAccess(t *testing.T, path string) {
 
 func TestHoldReceiptOutputPreservesAuthoredOutputs(t *testing.T) {
 	tmpl := &wf.Template{Container: &core.Container{Command: []string{"false"}, TerminationMessagePath: "/authored"}, Outputs: wf.Outputs{Parameters: []wf.Parameter{{Name: "oberth-hold-result", ValueFrom: &wf.ValueFrom{Path: "/authored"}}}}}
-	if err := wrapHold(tmpl, nativebinding.Preparation{Assist: true, HelperImage: "helper:1"}); err != nil {
+	if err := wrapHold(t.Context(), tmpl, nativebinding.Preparation{Assist: true, HelperImage: "helper:1"}); err != nil {
 		t.Fatal(err)
 	}
 	if tmpl.Container.TerminationMessagePath != "/authored" || len(tmpl.Outputs.Parameters) != 2 || tmpl.Outputs.Parameters[0].ValueFrom.Path != "/authored" {

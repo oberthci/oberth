@@ -127,7 +127,7 @@ func checkNativeTimeoutResume(t *testing.T, pod *core.Pod) {
 }
 
 func TestTimeoutHoldTimingIsolation(t *testing.T) {
-	for _, kind := range []string{"container", "script", "inherited", "source"} {
+	for _, kind := range []string{"container", "script", "inherited", "source", "output-plugin", "archive-plugin"} {
 		t.Run(kind, func(t *testing.T) { checkTimingIsolation(t, kind) })
 	}
 }
@@ -139,13 +139,32 @@ func checkTimingIsolation(t *testing.T, kind string) {
 	for _, c := range []core.Container{*holdTestMain(admitted), admitted.InitContainers[1].Container, admitted.InitContainers[2].Container, admitted.Sidecars[1].Container, admitted.Sidecars[2].Container} {
 		assertTimingInput(t, c, "/oberth-hold-timing")
 	}
-	checkTimingIsolationPod(t, renderPreparedTimeoutPod(t, prepared))
+	pod := renderPreparedTimeoutPod(t, prepared)
+	checkTimingIsolationPod(t, pod)
+	if strings.HasSuffix(kind, "-plugin") {
+		assertTimingPlugin(t, pod)
+	}
 }
 func timingIsolationWorkflow(kind string) *wf.Workflow {
-	w := deadlineHoldWorkflow(kind, 60)
+	shape := kind
+	if strings.HasSuffix(kind, "-plugin") {
+		shape = "source"
+	}
+	w := deadlineHoldWorkflow(shape, 60)
 	leaf := &w.Spec.Templates[0]
-	if kind == "source" {
+	if shape == "source" {
 		leaf.Inputs.Artifacts = []wf.Artifact{{Name: "source", Path: "/work/src", Mode: new(int32(0755)), ArtifactLocation: wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "{{workflow.parameters.oberth-source}}", Configuration: `{"version":1,"kind":"main"}`}}}}
+	}
+	if strings.HasSuffix(kind, "-plugin") {
+		leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", Path: "/tmp/result"}, {Name: "other", Path: "/tmp/other"}}
+		location := wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "result"}}
+		if kind == "archive-plugin" {
+			leaf.ArchiveLocation = &location
+		} else {
+			for i := range leaf.Outputs.Artifacts {
+				leaf.Outputs.Artifacts[i].ArtifactLocation = location
+			}
+		}
 	}
 	main := holdTestMain(*leaf)
 	main.Lifecycle = &core.Lifecycle{PostStart: &core.LifecycleHandler{Exec: &core.ExecAction{Command: []string{"true"}}}}
@@ -230,4 +249,15 @@ func assertTimingInput(t *testing.T, c core.Container, path string) {
 	if found != 1 {
 		t.Errorf("authored container needs exactly one isolated timing input: %s got %d", c.Name, found)
 	}
+}
+
+func assertTimingPlugin(t *testing.T, pod *core.Pod) {
+	t.Helper()
+	for _, c := range pod.Spec.Containers {
+		if c.Name == "artifact-plugin-oberth" {
+			assertTimingInput(t, c, "/mainctrfs/oberth-hold-timing")
+			return
+		}
+	}
+	t.Fatal("missing native output plugin sidecar")
 }

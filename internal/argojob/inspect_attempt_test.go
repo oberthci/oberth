@@ -29,7 +29,7 @@ func TestErrorOnlyRetriesDiscoverEveryFailedAttempt(t *testing.T) {
 	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError} {
 		leaf := wf.Template{Name: "build", Container: &core.Container{Command: []string{"bash", "-c"}}, RetryStrategy: &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: policy, Backoff: &wf.Backoff{Duration: "30s", Factor: new(intstr.FromInt(2))}}}
 		p := nativebinding.Preparation{Assist: true, HelperImage: "oberth.ci/helper:1"}
-		if err := armHold(&leaf, &wf.Workflow{}, p, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
+		if err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: &leaf}, p, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
 			t.Fatal(err)
 		}
 		w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{leaf}}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{}}}
@@ -76,7 +76,7 @@ func TestBCanonicalUIDAndScriptArguments(t *testing.T) {
 	main := core.Container{Command: []string{"sh", "-e"}, Args: []string{"authored"}, Env: []core.EnvVar{{Name: "OBERTH_HOLD_POD_UID", Value: "foreign"}, {Name: "OBERTH_HOLD_POD_UID", Value: "foreign2"}}}
 	leaf := wf.Template{Script: &wf.ScriptTemplate{Container: main, Source: "exit 7"}}
 	p := nativebinding.Preparation{Assist: true, HelperImage: "oberth.ci/helper:1"}
-	if err := armHold(&leaf, &wf.Workflow{}, p, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
+	if err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: &leaf}, p, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
 		t.Fatal(err)
 	}
 	count := 0
@@ -97,7 +97,7 @@ func TestBArmingConfigurationBounds(t *testing.T) {
 	t.Parallel()
 	for _, ttl := range []time.Duration{-time.Second, time.Nanosecond, 4*time.Hour + time.Second} {
 		leaf := wf.Template{Container: &core.Container{Command: []string{"true"}}}
-		if armHold(&leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: true, HoldTTL: ttl, HelperImage: "oberth.ci/helper:1"}, admissioncontract.PlanEntry{HoldEligible: true}) == nil {
+		if armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: &leaf}, nativebinding.Preparation{Assist: true, HoldTTL: ttl, HelperImage: "oberth.ci/helper:1"}, admissioncontract.PlanEntry{HoldEligible: true}) == nil {
 			t.Fatal("invalid helper TTL accepted", ttl)
 		}
 	}
@@ -106,7 +106,7 @@ func TestBArmingConfigurationBounds(t *testing.T) {
 func TestErrorRetryWrapperHoldsFirstFailedExit(t *testing.T) {
 	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnError} {
 		leaf := wf.Template{Container: &core.Container{Command: []string{"sh", "-c"}}, RetryStrategy: &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: policy}}
-		if err := armHold(&leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: true, HelperImage: "oberth.ci/helper:1"}, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
+		if err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: &leaf}, nativebinding.Preparation{Assist: true, HelperImage: "oberth.ci/helper:1"}, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
 			t.Fatal(err)
 		}
 		r, clock := testHoldRuntime(t)
@@ -135,7 +135,7 @@ func TestErrorRetryWrapperHoldsFirstFailedExit(t *testing.T) {
 func TestFinalRetryWrapper(t *testing.T) {
 	for _, policy := range []wf.RetryPolicy{wf.RetryPolicyOnFailure, wf.RetryPolicyAlways} {
 		leaf := wf.Template{Container: &core.Container{Command: []string{"sh", "-c"}}, RetryStrategy: &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: policy}}
-		if err := armHold(&leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: true, HelperImage: "helper"}, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
+		if err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: &leaf}, nativebinding.Preparation{Assist: true, HelperImage: "helper"}, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
 			t.Fatal(err)
 		}
 		for attempt := 0; attempt <= 3; attempt++ {
@@ -164,7 +164,7 @@ func TestFinalRetryWrapper(t *testing.T) {
 
 func TestFinalRetryDeclarationCallers(t *testing.T) {
 	leaf := wf.Template{Name: "build", Container: &core.Container{Command: []string{"sh", "-c"}}, RetryStrategy: &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: wf.RetryPolicyOnFailure}}
-	if err := wrapHold(&leaf, nativebinding.Preparation{HelperImage: "helper"}); err != nil {
+	if err := wrapHold(t.Context(), &leaf, nativebinding.Preparation{HelperImage: "helper"}); err != nil {
 		t.Fatal(err)
 	}
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "workflow"}, Spec: wf.WorkflowSpec{Templates: []wf.Template{leaf}}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{}}}

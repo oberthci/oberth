@@ -107,7 +107,7 @@ func endedBuildHold(t *testing.T) (*wf.Workflow, admissioncontract.Plan, model.L
 	// Native continueOn permits that graph; gen remains the passed retry root.
 	w.Spec.Templates[0].DAG.Tasks[2].ContinueOn = &wf.ContinueOn{Failed: true}
 	w.Spec.Templates[1].Container = &core.Container{Image: "example.test/build:1", Command: []string{"false"}}
-	if err := wrapHold(&w.Spec.Templates[1], nativebinding.Preparation{Assist: true, HelperImage: "example.test/helper:1"}); err != nil {
+	if err := wrapHold(t.Context(), nativeLeaf{template: &w.Spec.Templates[1]}, nativebinding.Preparation{Assist: true, HelperImage: "example.test/helper:1"}); err != nil {
 		t.Fatal(err)
 	}
 	old := w.Status.Nodes["build"]

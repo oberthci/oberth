@@ -111,7 +111,7 @@ func checkWrapperCPUResult(t *testing.T, root string, tc cpuWrapperCase) {
 func TestCPUTimingSnapshotJoinsOutputBeforePod(t *testing.T) {
 	e, tr, m, w := timingFixture(t)
 	w.Spec.Templates[0].Container.Command = []string{"true"}
-	if err := wrapHold(&w.Spec.Templates[0], nativebinding.Preparation{HelperImage: "helper", HoldTTL: time.Minute}); err != nil {
+	if err := wrapHold(t.Context(), &w.Spec.Templates[0], nativebinding.Preparation{HelperImage: "helper", HoldTTL: time.Minute}); err != nil {
 		t.Fatal(err)
 	}
 	node := w.Status.Nodes["n"]
@@ -142,7 +142,7 @@ func TestCPUReceiptRequiresWrapperAndPodIdentity(t *testing.T) {
 	for _, kind := range []string{"valid", "wrong pod", "unwrapped", "bad wall", "bad cpu", "replacement", "restart"} {
 		t.Run(kind, func(t *testing.T) {
 			w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{Command: []string{"true"}}}}}}
-			if err := wrapHold(&w.Spec.Templates[0], nativebinding.Preparation{HelperImage: "helper", HoldTTL: time.Minute}); err != nil {
+			if err := wrapHold(t.Context(), &w.Spec.Templates[0], nativebinding.Preparation{HelperImage: "helper", HoldTTL: time.Minute}); err != nil {
 				t.Fatal(err)
 			}
 			result := holdTerminalResult{PodUID: "pod", CPU: &stepmodel.CPUUsage{CPUSeconds: .8, WallSeconds: 10}}

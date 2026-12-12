@@ -19,7 +19,7 @@ func TestTimeoutHoldInheritedInlineDeadline(t *testing.T) {
 		if holdMain(leaf) == nil {
 			return nil
 		}
-		return armHold(leaf, w, nativebinding.Preparation{Assist: true, HoldTTL: time.Minute, HoldNoticeTTL: time.Minute, HelperImage: "helper"}, admissioncontract.PlanEntry{HoldEligible: true})
+		return armHold(t.Context(), nativeLeaf{workflow: w, template: leaf}, nativebinding.Preparation{Assist: true, HoldTTL: time.Minute, HoldNoticeTTL: time.Minute, HelperImage: "helper"}, admissioncontract.PlanEntry{HoldEligible: true})
 	}); err != nil {
 		t.Fatal(err)
 	}

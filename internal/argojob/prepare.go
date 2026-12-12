@@ -86,7 +86,7 @@ type nativeLeaf struct {
 }
 
 func (e admission) transformLeaf(ctx context.Context, leaf nativeLeaf, in admissioncontract.TransformInput, p nativebinding.Preparation) error {
-	t, key, w := leaf.template, leaf.key, leaf.workflow
+	t, key := leaf.template, leaf.key
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func (e admission) transformLeaf(ctx context.Context, leaf nativeLeaf, in admiss
 	if !ok {
 		return nil
 	}
-	if err := armHold(t, w, p, entry); err != nil {
+	if err := armHold(ctx, leaf, p, entry); err != nil {
 		return err
 	}
 	recordHoldArming(in.Plan, key, p.Assist && entry.HoldEligible)

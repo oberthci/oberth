@@ -24,7 +24,7 @@ func TestTimeoutHoldPodBudget(t *testing.T) {
 		t.Run(window.String(), func(t *testing.T) {
 			leaf := &wf.Template{ActiveDeadlineSeconds: new(intstr.FromInt(60)), Container: &core.Container{Command: []string{"true"}}}
 			p := nativebinding.Preparation{Assist: true, HoldTTL: window, HoldNoticeTTL: window, HelperImage: "helper"}
-			if err := armHold(leaf, &wf.Workflow{}, p, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
+			if err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: leaf}, p, admissioncontract.PlanEntry{HoldEligible: true}); err != nil {
 				t.Fatal(err)
 			}
 			want := int64((time.Minute + min(window+window, admissioncontract.MaxHoldTTL)) / time.Second)
@@ -76,7 +76,7 @@ func TestTimeoutHoldUnarmedBytes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := armHold(leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: assist, HelperImage: "helper", HoldTTL: time.Minute, HoldNoticeTTL: time.Minute}, admissioncontract.PlanEntry{HoldEligible: eligible}); err != nil {
+			if err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: leaf}, nativebinding.Preparation{Assist: assist, HelperImage: "helper", HoldTTL: time.Minute, HoldNoticeTTL: time.Minute}, admissioncontract.PlanEntry{HoldEligible: eligible}); err != nil {
 				t.Fatal(err)
 			}
 			after, err := json.Marshal(leaf)
@@ -121,7 +121,7 @@ func TestTimeoutHoldInvalidNativeBudget(t *testing.T) {
 	for _, raw := range []string{"0", "-1", "bad", "1.5", "{{inputs.parameters.n}}", "2147483647", "9223372036854775807"} {
 		t.Run(raw, func(t *testing.T) {
 			leaf := &wf.Template{ActiveDeadlineSeconds: new(intstr.FromString(raw)), Container: &core.Container{Command: []string{"true"}}}
-			err := armHold(leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: true, HelperImage: "helper", HoldTTL: time.Minute, HoldNoticeTTL: time.Minute}, admissioncontract.PlanEntry{HoldEligible: true})
+			err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: leaf}, nativebinding.Preparation{Assist: true, HelperImage: "helper", HoldTTL: time.Minute, HoldNoticeTTL: time.Minute}, admissioncontract.PlanEntry{HoldEligible: true})
 			if err == nil {
 				t.Fatal("malformed or overflowing native budget accepted", raw)
 			}

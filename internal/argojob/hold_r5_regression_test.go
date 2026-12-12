@@ -15,7 +15,7 @@ import (
 
 func TestHoldArmingRejectsFractionalSeconds(t *testing.T) {
 	leaf := wf.Template{Container: &core.Container{Command: []string{"true"}}}
-	err := armHold(&leaf, &wf.Workflow{}, nativebinding.Preparation{Assist: true, HoldTTL: time.Second + time.Nanosecond, HelperImage: "helper:1"}, admissioncontract.PlanEntry{HoldEligible: true})
+	err := armHold(t.Context(), nativeLeaf{workflow: &wf.Workflow{}, template: &leaf}, nativebinding.Preparation{Assist: true, HoldTTL: time.Second + time.Nanosecond, HelperImage: "helper:1"}, admissioncontract.PlanEntry{HoldEligible: true})
 	if err == nil {
 		t.Fatal("arming accepts a TTL the seconds-only helper cannot represent")
 	}
@@ -27,7 +27,7 @@ func TestHoldZeroTTLIsDefaultedBeforeValidation(t *testing.T) {
 		t.Fatal("zero TTL bypasses the common positive-seconds validator")
 	}
 	leaf := wf.Template{Container: &core.Container{Command: []string{"true"}}}
-	if err := wrapHold(&leaf, p); err != nil {
+	if err := wrapHold(t.Context(), &leaf, p); err != nil {
 		t.Fatal("omitted TTL did not receive the default before validation", err)
 	}
 	for _, env := range leaf.Container.Env {

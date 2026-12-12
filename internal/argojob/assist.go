@@ -1,9 +1,12 @@
 package argojob
 
 import (
+	"context"
 	"encoding/json"
+	"github.com/argoproj/argo-workflows/v4/util/logging"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -21,7 +24,8 @@ import (
 const defaultHoldTTL = 30 * time.Minute
 const defaultHoldNoticeTTL = 5 * time.Minute
 
-func armHold(t *wf.Template, w *wf.Workflow, p nativebinding.Preparation, entry admissioncontract.PlanEntry) error {
+func armHold(ctx context.Context, leaf nativeLeaf, p nativebinding.Preparation, entry admissioncontract.PlanEntry) error {
+	t, w := leaf.template, leaf.workflow
 	if !p.Assist || !entry.HoldEligible {
 		return nil
 	}
@@ -37,9 +41,9 @@ func armHold(t *wf.Template, w *wf.Workflow, p nativebinding.Preparation, entry 
 		main := holdMain(t)
 		main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_PATCH_ONLY", Value: "1"})
 	}
-	return wrapHold(t, p)
+	return wrapHold(ctx, t, p)
 }
-func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
+func wrapHold(ctx context.Context, t *wf.Template, p nativebinding.Preparation) error {
 	main := holdMain(t)
 	if main == nil {
 		return nil
@@ -69,7 +73,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 		main.Env = canonicalHoldEnv(main.Env, v)
 	}
 	main.VolumeMounts = append(main.VolumeMounts, core.VolumeMount{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin", ReadOnly: true}, core.VolumeMount{Name: "oberth-hold-state", MountPath: holdState}, core.VolumeMount{Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory, ReadOnly: true})
-	if err := configureHoldTiming(t, main); err != nil {
+	if err := configureHoldTiming(ctx, t, main); err != nil {
 		return err
 	}
 	main.ReadinessProbe = &core.Probe{ProbeHandler: core.ProbeHandler{Exec: &core.ExecAction{Command: []string{holdBinary, "status", "--probe"}}}, PeriodSeconds: 5, TimeoutSeconds: 2, SuccessThreshold: 1, FailureThreshold: 1}
@@ -78,7 +82,7 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{Name: "oberth-hold-install", Image: p.HelperImage, Command: []string{"oberth", "internal-hold", "install", "--to", "/oberth-hold/bin"}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin"}}, SecurityContext: helperSecurityContext()}})
 	return configureHoldInputs(t, main)
 }
-func configureHoldTiming(t *wf.Template, main *core.Container) error {
+func configureHoldTiming(ctx context.Context, t *wf.Template, main *core.Container) error {
 	authoredInit := t.InitContainers
 	if len(authoredInit) > 0 && authoredInit[0].Name == secretHelperInstallerName {
 		authoredInit = authoredInit[1:]
@@ -91,8 +95,13 @@ func configureHoldTiming(t *wf.Template, main *core.Container) error {
 			containers[i].VolumeMounts = append(containers[i].VolumeMounts, core.VolumeMount{Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory, ReadOnly: true})
 		}
 	}
-	// Argo makes its wait mirror writable; timing has no executor output.
+	// Native executors mirror main mounts writable; timing is only input.
 	patch := core.PodSpec{Containers: []core.Container{{Name: "wait", VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-timing", MountPath: "/mainctrfs" + sourcecontract.HoldTimingDirectory, ReadOnly: true}}}}}
+	plugins := t.Outputs.Artifacts.GetPluginNames(logging.WithLogger(ctx, retryLogger{}), nil, wf.IncludeLogs, t.ArchiveLocation)
+	slices.Sort(plugins)
+	for _, plugin := range plugins {
+		patch.Containers = append(patch.Containers, core.Container{Name: plugin.VolumeMount().Name, VolumeMounts: patch.Containers[0].VolumeMounts})
+	}
 	for _, input := range t.Inputs.Artifacts {
 		if input.Path == "/work/src" {
 			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_SOURCE", Value: "1"})
