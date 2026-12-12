@@ -76,7 +76,7 @@ func colorsAdmission(t *testing.T) (*admissioncontract.PreparedAdmission, *wf.Wo
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 32, Revision: r.SourceReceipt.Revision, Export: sourcecontract.Export{Ref: sourcecontract.Ref{Name: r.Ref, ObjectSHA: sha, CommitSHA: sha}, DefaultBranch: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: sha, CommitSHA: sha}}}, nil
 	}
-	p, err := argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "oberth-runs", SecretstoreAddress: "https://oberth-store.oberth.svc:8200"}, literalSourceFixture(t, hooks))
+	p, err := argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "oberth-runs", SecretstoreAddress: "https://oberth-store.oberth.svc:8200"}, hooks)
 	compositionOK(t, err)
 	return p, live
 }

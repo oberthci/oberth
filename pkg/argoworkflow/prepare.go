@@ -89,7 +89,7 @@ func (g *graph) transform(wf *wfv1.Workflow, r admissioncontract.PrepareRequest,
 		return err
 	}
 	bindIdentity(wf, identity)
-	g.stampParameters(wf, r)
+	issued := g.stampParameters(wf, r)
 	g.withholdIdentities()
 	if admissioncontract.ScheduleParent(r.Mode, r.Trigger) && slices.ContainsFunc(r.Grants, func(g admissioncontract.GrantEvidence) bool { return g.DefaultBranchOnly }) {
 		wf.Spec.Suspend = new(true)
@@ -97,7 +97,7 @@ func (g *graph) transform(wf *wfv1.Workflow, r admissioncontract.PrepareRequest,
 	if hooks.TransformNative == nil {
 		return nil
 	}
-	input := admissioncontract.TransformInput{Plan: g.holdPlan, Mode: r.Mode, Identity: identity, ScheduledChild: r.ScheduledChild, CredentialSteps: map[string]string{}, DefaultBranchSteps: map[string]bool{}, SecretGrants: g.secretGrants, SourceBindings: g.bindings, Defaults: r.Defaults}
+	input := admissioncontract.TransformInput{Plan: g.holdPlan, IssuedParameters: issued, Mode: r.Mode, Identity: identity, ScheduledChild: r.ScheduledChild, CredentialSteps: map[string]string{}, DefaultBranchSteps: map[string]bool{}, SecretGrants: g.secretGrants, SourceBindings: g.bindings, Defaults: r.Defaults}
 	input = input.Clone()
 	for key, grants := range input.SecretGrants {
 		input.SecretGrants[key] = deliveredGrants(grants)

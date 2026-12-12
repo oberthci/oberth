@@ -46,7 +46,7 @@ func checkHoldLiteralLocation(t *testing.T, scope, shape string) {
 			leaf.Outputs.Artifacts = []wf.Artifact{{Name: "data", ArtifactLocation: location}}
 		}
 		before := leaf.DeepCopy()
-		err := holdLiteralLocations(nativeLeaf{template: leaf})
+		_, err := holdLiteralLocations(nativeLeaf{template: leaf})
 		if !reflect.DeepEqual(before, leaf) {
 			t.Fatal("literal guard changed authored fields")
 		}
@@ -63,7 +63,7 @@ func checkHoldLiteralLocation(t *testing.T, scope, shape string) {
 func TestHoldLiteralLocationScope(t *testing.T) {
 	leaf := &wf.Template{Name: "build", Inputs: wf.Inputs{Parameters: []wf.Parameter{{Name: "x", Value: wf.AnyStringPtr("{{workflow.name}}")}}}, Outputs: wf.Outputs{Artifacts: []wf.Artifact{{Name: "result", Path: "{{inputs.parameters.path}}", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "literal"}}}}}}
 	before := leaf.DeepCopy()
-	if err := holdLiteralLocations(nativeLeaf{template: leaf}); err != nil || !reflect.DeepEqual(before, leaf) {
+	if _, err := holdLiteralLocations(nativeLeaf{template: leaf}); err != nil || !reflect.DeepEqual(before, leaf) {
 		t.Fatal("guard changed or evaluated fields outside locations", err)
 	}
 }
@@ -74,4 +74,52 @@ func checkLiteralLocationRefusal(t *testing.T, err error, scope, value string) {
 	if !errors.As(err, &refusal) || refusal.Code() != publicerr.InvalidInput || !strings.Contains(err.Error(), "build") || !strings.Contains(err.Error(), scope) || strings.Contains(err.Error(), value) {
 		t.Fatalf("location expression needs a named refusal without its value: %v", err)
 	}
+}
+
+func TestHoldIssuedLocationInventory(t *testing.T) {
+	for _, scope := range []string{"archive", "inputs", "outputs"} {
+		for _, shape := range []string{`{"plugin":{"name":"oberth","key":"VALUE","configuration":"{}"}}`, `{"plugin":{"name":"oberth","key":"result","configuration":"VALUE"}}`, `{"http":{"url":"VALUE","headers":[{"name":"x","value":"VALUE"}]}}`, `{"hdfs":{"addresses":["VALUE"]}}`, `{"git":{"repo":"VALUE","depth":18446744073709551615}}`} {
+			t.Run(scope+"/"+shape, func(t *testing.T) { checkHoldIssuedLocationInventory(t, scope, shape) })
+		}
+	}
+}
+
+func checkHoldIssuedLocationInventory(t *testing.T, scope, shape string) {
+	t.Helper()
+	token := "{{workflow.parameters.oberth-source}}"
+	var location wf.ArtifactLocation
+	if err := json.Unmarshal([]byte(strings.ReplaceAll(shape, "VALUE", token)), &location); err != nil {
+		t.Fatal(err)
+	}
+	template := &wf.Template{Name: "build"}
+	switch scope {
+	case "archive":
+		template.ArchiveLocation = &location
+	case "inputs":
+		template.Inputs.Artifacts = []wf.Artifact{{Name: "data", ArtifactLocation: location}}
+	case "outputs":
+		template.Outputs.Artifacts = []wf.Artifact{{Name: "data", ArtifactLocation: location}}
+	}
+	before := template.DeepCopy()
+	inventory, err := holdLiteralLocations(nativeLeaf{template: template, issued: map[string]string{token: "issued-literal"}})
+	if err != nil {
+		t.Fatal("issued literal refused", err)
+	}
+	want := strings.ReplaceAll(shape, "VALUE", "issued-literal")
+	var expected wf.ArtifactLocation
+	if err := json.Unmarshal([]byte(want), &expected); err != nil {
+		t.Fatal(err)
+	}
+	got := inventory.ArchiveLocation
+	if scope == "inputs" {
+		got = &inventory.Inputs.Artifacts[0].ArtifactLocation
+	}
+	if scope == "outputs" {
+		got = &inventory.Outputs.Artifacts[0].ArtifactLocation
+	}
+	if !reflect.DeepEqual(got, &expected) || !reflect.DeepEqual(before, template) {
+		t.Fatal("inventory did not receive only the issued literal, or changed authored location")
+	}
+	_, err = holdLiteralLocations(nativeLeaf{template: template})
+	checkLiteralLocationRefusal(t, err, scope, token)
 }

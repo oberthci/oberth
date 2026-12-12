@@ -3,7 +3,6 @@ package argojob_test
 import (
 	"encoding/json"
 	"errors"
-	"github.com/oberthci/oberth/pkg/argoworkflow"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -204,10 +203,15 @@ func TestReviewParameterizedFallbackDependency(t *testing.T) {
 	}
 }
 
-func TestHoldSourceLocationRefuses(t *testing.T) {
+func TestHoldIssuedSourceLocationArms(t *testing.T) {
 	w := timingIsolationWorkflow("source")
-	_, err := tryPreparePodEvidenceWorkflow(t, "explicit", w)
-	assertLocationRefusal(t, err, w.Spec.Templates[0].Name, "inputs.source", "plugin.key")
+	prepared := preparePodEvidenceWorkflow(t, "explicit", w).View()
+	if !prepared.Plan.Entries[0].HoldArmed || !reflect.DeepEqual(prepared.Workflow.Spec.Templates[0].Inputs.Artifacts, w.Spec.Templates[0].Inputs.Artifacts) {
+		t.Fatal("issued source must arm without changing its binding declaration")
+	}
+	pod := renderPreparedTimeoutPod(t, prepared)
+	captureHoldPluginPod(t, "issued-source", pod)
+	checkTimingIsolationPod(t, pod)
 	unarmed := preparePodEvidenceWorkflow(t, "unarmed", w).View()
 	if unarmed.Plan.Entries[0].HoldArmed || !reflect.DeepEqual(unarmed.Workflow.Spec.Templates[0].Inputs.Artifacts, w.Spec.Templates[0].Inputs.Artifacts) {
 		t.Fatal("unarmed source declaration changed")
@@ -257,33 +261,6 @@ func checkHoldLiteralLocationPod(t *testing.T, shape, value string) {
 	}
 	if shape == "output" || shape == "input" || value != "" {
 		assertTimingPlugin(t, pod)
-	}
-}
-
-// Use real authored source declarations with the production admission hook.
-// The downstream fixture adapter is deliberately absent from this test.
-func TestHoldRepositorySourceLocationsRefuse(t *testing.T) {
-	for _, file := range []string{"build", "release", "walk-vm"} {
-		t.Run(file, func(t *testing.T) {
-			raw, err := os.ReadFile("../../.oberth/" + file + ".yaml")
-			compositionOK(t, err)
-			original, err := argoworkflow.Decode(raw)
-			compositionOK(t, err)
-			found := 0
-			for _, template := range original.Spec.Templates {
-				if len(template.Inputs.Artifacts) == 0 {
-					continue
-				}
-				found++
-				w := deadlineHoldWorkflow("container", 60)
-				w.Spec.Templates[0].Inputs.Artifacts = template.Inputs.Artifacts
-				_, err := tryPreparePodEvidenceWorkflow(t, "explicit", w)
-				assertLocationRefusal(t, err, "build", "inputs.source", "plugin.key")
-			}
-			if found == 0 {
-				t.Fatal("repository fixture lost source declarations")
-			}
-		})
 	}
 }
 
@@ -369,5 +346,19 @@ func TestHoldIneligibleLocationAdmission(t *testing.T) {
 	entry := prepared.Plan.Entries[0]
 	if entry.HoldArmed || entry.HoldEligible || entry.HoldRefusal != "input data: origin unknown" || !reflect.DeepEqual(prepared.Workflow.Spec.Templates[0].Inputs, leaf.Inputs) {
 		t.Fatal("ineligible template must bypass literal-only arming", entry)
+	}
+}
+
+func TestHoldIssuedTokenFormsRefuse(t *testing.T) {
+	for _, value := range []string{"prefix{{workflow.parameters.oberth-source}}", "{{workflow.parameters.oberth-source}}/suffix", "{{ workflow.parameters.oberth-source }}", "{{=workflow.parameters['oberth-source']}}", "{{workflow.parameters.oberth-source}}{{workflow.parameters.oberth-trigger}}", "{{inputs.parameters.field}}", "{{workflow.parameters.oberth-secretstore-address}}", "{{workflow.parameters.oberth-schedule}}", "{{workflow.parameters.oberth-future}}"} {
+		t.Run(value, func(t *testing.T) {
+			w := timingIsolationWorkflow("archive-plugin")
+			w.Spec.Templates[0].ArchiveLocation.Plugin.Key = value
+			if strings.HasPrefix(value, "{{inputs.") {
+				w.Spec.Templates[0].Inputs.Parameters = []wf.Parameter{{Name: "field", Default: wf.AnyStringPtr("nonempty")}}
+			}
+			_, err := tryPreparePodEvidenceWorkflow(t, "explicit", w)
+			assertLocationRefusal(t, err, "build", "archive", "plugin.key")
+		})
 	}
 }

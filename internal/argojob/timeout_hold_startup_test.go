@@ -134,7 +134,7 @@ func TestTimeoutHoldTimingIsolation(t *testing.T) {
 func checkTimingIsolation(t *testing.T, kind string) {
 	t.Helper()
 	w := timingIsolationWorkflow(kind)
-	prepared := preparePodEvidenceWorkflow(t, "literal-source-fixture/explicit", w).View()
+	prepared := preparePodEvidenceWorkflow(t, "explicit", w).View()
 	admitted := prepared.Workflow.Spec.Templates[0]
 	for _, c := range []core.Container{*holdTestMain(admitted), admitted.InitContainers[1].Container, admitted.InitContainers[2].Container, admitted.Sidecars[1].Container, admitted.Sidecars[2].Container} {
 		assertTimingInput(t, c, "/oberth-hold-timing")

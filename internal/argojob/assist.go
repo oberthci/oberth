@@ -85,10 +85,10 @@ func wrapHold(ctx context.Context, leaf nativeLeaf, p nativebinding.Preparation)
 }
 func configureHoldTiming(ctx context.Context, leaf nativeLeaf) error {
 	t := leaf.template
-	if err := holdLiteralLocations(leaf); err != nil {
+	inventory, err := holdLiteralLocations(leaf)
+	if err != nil {
 		return err
 	}
-	main := holdMain(t)
 	authoredInit := t.InitContainers
 	if len(authoredInit) > 0 && authoredInit[0].Name == secretHelperInstallerName {
 		authoredInit = authoredInit[1:]
@@ -103,25 +103,33 @@ func configureHoldTiming(ctx context.Context, leaf nativeLeaf) error {
 	}
 	// Native executors mirror main mounts writable; timing is only input.
 	patch := core.PodSpec{Containers: []core.Container{{Name: "wait", VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-timing", MountPath: "/mainctrfs" + sourcecontract.HoldTimingDirectory, ReadOnly: true}}}}}
-	plugins := t.Outputs.Artifacts.GetPluginNames(logging.WithLogger(ctx, retryLogger{}), nil, wf.IncludeLogs, holdArchiveLocation(leaf))
+	inventoryLeaf := leaf
+	inventoryLeaf.template = inventory
+	plugins := inventory.Outputs.Artifacts.GetPluginNames(logging.WithLogger(ctx, retryLogger{}), nil, wf.IncludeLogs, holdArchiveLocation(inventoryLeaf))
 	slices.Sort(plugins)
 	for _, plugin := range plugins {
 		patch.Containers = append(patch.Containers, core.Container{Name: plugin.VolumeMount().Name, VolumeMounts: patch.Containers[0].VolumeMounts})
 	}
-	for _, input := range t.Inputs.Artifacts {
-		if input.Path == "/work/src" {
-			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_SOURCE", Value: "1"})
-			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_EXCLUDES", Value: argoworkflow.HoldOutputExcludes(t, main)})
-			patch.InitContainers = []core.Container{{Name: "init-artifact-oberth", Env: []core.EnvVar{{Name: "OBERTH_ASSIST_STATE", Value: "1"}}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-state", MountPath: holdState}, {Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory}}}}
-			break
-		}
-	}
+	configureHoldSourceTiming(t, &patch)
 	raw, err := json.Marshal(patch)
 	if err != nil {
 		return err
 	}
 	t.PodSpecPatch = string(raw)
 	return nil
+}
+
+func configureHoldSourceTiming(t *wf.Template, patch *core.PodSpec) {
+	main := holdMain(t)
+	for _, input := range t.Inputs.Artifacts {
+		if input.Path == "/work/src" {
+			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_SOURCE", Value: "1"})
+			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_EXCLUDES", Value: argoworkflow.HoldOutputExcludes(t, main)})
+		}
+		if input.Plugin != nil && input.Plugin.Name == "oberth" {
+			patch.InitContainers = []core.Container{{Name: "init-artifact-oberth", Env: []core.EnvVar{{Name: "OBERTH_ASSIST_STATE", Value: "1"}}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-state", MountPath: holdState}, {Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory}}}}
+		}
+	}
 }
 
 func configureHoldDeadline(t *wf.Template, main *core.Container, p nativebinding.Preparation) error {

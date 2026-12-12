@@ -25,7 +25,7 @@ func TestComposedHeldStatusDefaultAndExplicitPush(t *testing.T) {
 		t.Run(map[bool]string{false: "default-no-assist-option", true: "explicit-assist=1"}[explicit], func(t *testing.T) {
 			f := composeFixture(t, composeBinary(t))
 			f.freshDataDirectory(t)
-			f.prepareSourceFreeHoldCommit(t)
+			f.prepareCommit(t)
 			setHelperImage(t, f, "oberth.ci/oberth@sha256:"+strings.Repeat("b", 64))
 			build := f.deps.constructors.NativeNew
 			f.deps.constructors.NativeNew = func(ctx context.Context, c *composition) (Part, error) {

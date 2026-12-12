@@ -68,7 +68,9 @@ func (e admission) transform(ctx context.Context, w *wf.Workflow, in admissionco
 		stampChildIdentity(w)
 	}
 	w.Spec.Executor, w.Spec.PodSpecPatch = &wf.ExecutorConfig{ServiceAccountName: in.Identity.Pipeline.Name}, executorTokenPatch
-	if err := eachTemplate(w, func(t *wf.Template, key string) error { return e.transformLeaf(ctx, nativeLeaf{w, t, key}, in, p) }); err != nil {
+	if err := eachTemplate(w, func(t *wf.Template, key string) error {
+		return e.transformLeaf(ctx, nativeLeaf{workflow: w, template: t, key: key, issued: in.IssuedParameters}, in, p)
+	}); err != nil {
 		return err
 	}
 	if armedPlan(in.Plan) {
@@ -83,6 +85,7 @@ type nativeLeaf struct {
 	workflow *wf.Workflow
 	template *wf.Template
 	key      string
+	issued   map[string]string
 }
 
 func (e admission) transformLeaf(ctx context.Context, leaf nativeLeaf, in admissioncontract.TransformInput, p nativebinding.Preparation) error {

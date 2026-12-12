@@ -147,7 +147,7 @@ func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer,
 		SelectedFile: ".oberth/build.yaml", Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: revision, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: sha, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: f.o.c.config.PipelineNamespace, PipelineAccount: name}}
-	prepared, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{}, literalHoldSourceFixture(t, hooks))
+	prepared, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{}, hooks)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,40 +222,4 @@ func configurePatchChannels(t *testing.T, config *argojob.Config, w *wf.Workflow
 	config.AssistSource = func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		return io.NopCloser(bytes.NewReader(archive.Bytes())), map[string]int64{}, nil
 	}
-}
-
-// Downstream patch/runtime fixtures use an issued literal source key at the
-// native hook. Authored source expressions now refuse when arming; these tests
-// retain their patch, budget and receipt assertions rather than test admission.
-func literalHoldSourceFixture(t *testing.T, hooks admissioncontract.PrepareHooks) admissioncontract.PrepareHooks {
-	t.Helper()
-	native := hooks.TransformNative
-	hooks.TransformNative = func(ctx context.Context, w *wf.Workflow, in admissioncontract.TransformInput) error {
-		if source := w.Spec.Arguments.GetParameterByName("oberth-source"); source != nil && source.Value != nil {
-			raw, err := json.Marshal(w)
-			if err != nil {
-				t.Fatal(err)
-			}
-			literal, err := json.Marshal(source.Value.String())
-			if err != nil {
-				t.Fatal(err)
-			}
-			authored := []byte(`"key":"` + argoworkflow.SourceArtifactKey + `"`)
-			issued := append([]byte(`"key":`), literal...)
-			if err := json.Unmarshal(bytes.ReplaceAll(raw, authored, issued), w); err != nil {
-				t.Fatal(err)
-			}
-			defer func() {
-				raw, err := json.Marshal(w)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := json.Unmarshal(bytes.ReplaceAll(raw, issued, authored), w); err != nil {
-					t.Fatal(err)
-				}
-			}()
-		}
-		return native(ctx, w, in)
-	}
-	return hooks
 }

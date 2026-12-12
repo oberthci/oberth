@@ -53,6 +53,7 @@ func (r PrepareRequest) Clone() PrepareRequest {
 
 func (i TransformInput) Clone() TransformInput {
 	i.Plan = i.Plan.Clone()
+	i.IssuedParameters = maps.Clone(i.IssuedParameters)
 	i.CredentialSteps = maps.Clone(i.CredentialSteps)
 	i.DefaultBranchSteps = maps.Clone(i.DefaultBranchSteps)
 	i.Identity = i.Identity.Clone()

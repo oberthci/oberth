@@ -75,6 +75,9 @@ type TransformInput struct {
 	Mode           Mode
 	Identity       IdentityEvidence
 	ScheduledChild bool
+	// IssuedParameters contains exact tokens and literal values from the issuer,
+	// never from authored workflow arguments. It is only an inventory resource.
+	IssuedParameters map[string]string
 	// CredentialSteps carries the account key of templates receiving credentials, including unused ones.
 	CredentialSteps map[string]string
 	// DefaultBranchSteps selects the separate principal for delivered conditioned grants.

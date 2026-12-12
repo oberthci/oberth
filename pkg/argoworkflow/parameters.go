@@ -31,7 +31,8 @@ func (g *graph) stampedParameters(r admissioncontract.PrepareRequest) []stampedP
 	}
 }
 
-func (g *graph) stampParameters(w *wf.Workflow, r admissioncontract.PrepareRequest) {
+func (g *graph) stampParameters(w *wf.Workflow, r admissioncontract.PrepareRequest) map[string]string {
+	issued := map[string]string{}
 	for _, p := range g.stampedParameters(r) {
 		if !p.present {
 			continue
@@ -41,7 +42,13 @@ func (g *graph) stampParameters(w *wf.Workflow, r admissioncontract.PrepareReque
 			value = p.placeholder
 		}
 		w.Spec.Arguments.Parameters = append(w.Spec.Arguments.Parameters, wf.Parameter{Name: p.name, Value: wf.AnyStringPtr(value)})
+		// Only actual, nonempty literals issued here may select hold inventory.
+		// Authored arguments never contribute, including release parameters.
+		if strings.TrimSpace(value) != "" && !strings.Contains(value, "{{") {
+			issued["{{workflow.parameters."+p.name+"}}"] = value
+		}
 	}
+	return issued
 }
 
 func (g *graph) unknownRole() bool {
