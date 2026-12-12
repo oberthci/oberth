@@ -20,7 +20,7 @@ function jumpSuggestions(text, view, pageName) {
    add(run.id, "run", "/runs/" + encodeURIComponent(run.id), 0);
   }
  }
- for (const repo of (jumpRepos || []).filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", "/runs?" + params({repos: repo.repo}), 2);
+ for (const repo of (jumpRepos || []).filter(item => visibleRepo(item.repo))) add(repo.repo, "repo", pageName === "issues" ? issueViewURL(choice, {repo: repo.repo}) : "/runs?" + params({repos: repo.repo}), 2);
  result.sort((a, b) => a.score - b.score || a.order - b.order || a.label.localeCompare(b.label, "en", {numeric: true}));
  const search = pageName === "issues" ? {label: "Search titles and bodies for \"" + text.trim() + "\"", kind: "search", href: issueViewURL(choice, {view: "all", query: text.trim(), returnView: choice.query ? choice.returnView : choice.view})} : null;
  return [...result.slice(0, 7), ...(search ? [search] : [])];

@@ -36,6 +36,13 @@ export async function issueFollowup(client) {
  fixture.agents={count:1,by_vendor:{other:1}};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
+  await client.loaded('/issues?view=all&milestone=105&label=ready&query=authored&returnView=working&before=999&state=closed&work_status=active&stale=true','.lens-tabs');
+  await client.evaluate('screen.reading');
+  await client.evaluate(`(()=>{const n=document.querySelector('#header-jump input');n.focus();n.value='origin/team/api';n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  const jump=await client.evaluate(`({path:location.pathname,query:Object.fromEntries(new URLSearchParams(location.search))})`);
+  check(jump.path==='/issues'&&jump.query.repo==='origin/team/api'&&jump.query.view==='all'&&jump.query.milestone==='105'&&jump.query.label==='ready'&&jump.query.query==='authored'&&jump.query.returnView==='working'&&!['before','after','state','work_status','stale','repos'].some(k=>k in jump.query),'repository Jump lost issue filters '+JSON.stringify(jump));
   for(const width of [1440,1100,400])for(const palette of ['dark','light','mono','color'])for(const path of ['/issues?view=all','/issues/12154','/runs','/repos','/status']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,path.startsWith('/issues/')?'.issue h1':path.startsWith('/issues')?'.ms-row':path==='/status'?'.server-facts':path==='/repos'?'.repos a.row':'.runs a.row');
@@ -69,7 +76,7 @@ export async function issueFollowup(client) {
    await deadline('repository discovery on '+path,()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(jumpRepos!==null)resolve();else requestAnimationFrame(test);};test();})`));
    await client.evaluate(`(()=>{const n=document.querySelector('#header-jump input');n.focus();n.value='origin/team/api';n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
    await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await client.evaluate('screen.reading');
-   check(await client.evaluate(`location.pathname==='/runs'&&new URLSearchParams(location.search).get('repos')==='origin/team/api'`),'repository Enter opens runs on '+path);
+   check(await client.evaluate(`location.pathname===${JSON.stringify(path.startsWith('/issues')?'/issues':'/runs')}&&new URLSearchParams(location.search).get(${JSON.stringify(path.startsWith('/issues')?'repo':'repos')})==='origin/team/api'`),'repository Enter preserves its page on '+path);
    results.push({width,palette,path,...geometry});
    if(path==='/issues?view=all'){
     await client.loaded(path,'.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
