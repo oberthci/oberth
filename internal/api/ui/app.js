@@ -284,7 +284,7 @@ async function route() {
  }
 }
 function chooseStep(view, step, path, pane, scroll) {
- view.logStep = step; view.logUsage = null; view.logSources = null; view.logNotice = ""; view.logAttempt = Math.max(0, (step.attempts?.length || 0) - 1);
+ view.logStep = step; view.logUsage = null; view.logSources = null; view.logNotice = ""; view.logAttempt = Math.max(0, (step.attempts?.length || 0) - 1); view.logAttemptPicked = false;
  view.selected = step.plan_path; view.logs?.abort(); view.logs = new AbortController();
  const stop = () => view.logs?.abort();
  view.controller.signal.addEventListener("abort", stop, {once: true});
@@ -307,7 +307,8 @@ function chooseStep(view, step, path, pane, scroll) {
   return chosen ? {node_id: chosen.node_id, container: source?.container || "main"} : {step: step.plan_path, tail: true, limit: 500};
  };
  const args = attemptArgs(view.logAttempt); view.logNode = args.node_id;
- view.selectAttempt = index => {
+ view.selectAttempt = (index, manual = true) => {
+  if (manual) view.logAttemptPicked = true;
   view.logAttempt = index; view.logUsage = null; view.logSources = null; view.logNotice = "";
   resetLog(regions, "");
   replace(view.logHeader, stepHeader(view.logStep, view));

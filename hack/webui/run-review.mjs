@@ -22,10 +22,13 @@ export async function runReview(client) {
     const failed={plan_path:'p201',name:'failed after first page',status:'failed',display_reason:'exit 2',attempts:[{node_id:'n201'}]};
     run.failed=1;run.steps=url.searchParams.get('view')==='failed'?[failed]:Array.from({length:100},(_,i)=>({plan_path:'p'+i,name:'p'+i,status:'passed',started_at:run.started_at}));run.step_count=250;
    }else{
-    run.steps=[{plan_path:'review',name:'test',status:reviewScene==='held'?'held':reviewScene==='running'?'running':reviewScene==='failed'?'failed':'passed',display_reason:reviewScene==='failed'?'exit 2':'',started_at:run.started_at,attempt_count:2,attempts:[{node_id:'review-one',pod_name:'first-pod'},{node_id:'review-two',pod_name:'last-pod'}],logs:[{node_id:'review-one',container:'main'},{node_id:'review-two',container:'main'}]}];
+    run.steps=[{plan_path:'review',name:'test',status:reviewScene==='held'?'held':['attempt','running'].includes(reviewScene)?'running':reviewScene==='failed'?'failed':'passed',display_reason:reviewScene==='failed'?'exit 2':'',started_at:run.started_at,attempt_count:2,attempts:[{node_id:'review-one',pod_name:'first-pod'},{node_id:'review-two',pod_name:'last-pod'}],logs:[{node_id:'review-one',container:'main'},{node_id:'review-two',container:'main'}]}];
    }
    if(reviewScene==='all'){run.steps[0].attempts=[];run.steps[0].logs=[];}
+   if(reviewScene==='attempt'){run.status='running';run.running=1;}
    if(window.reviewExtraAttempt&&reviewScene==='attempt'){run.steps[0].attempt_count=3;run.steps[0].attempts.push({node_id:'review-three',pod_name:'third-pod'});}
+   if(window.reviewFourthAttempt&&reviewScene==='attempt'){run.steps[0].attempt_count=4;run.steps[0].attempts.push({node_id:'review-four',pod_name:'fourth-pod'});}
+   if(window.reviewFifthAttempt&&reviewScene==='attempt'){run.steps[0].attempt_count=5;run.steps[0].attempts.push({node_id:'review-five',pod_name:'fifth-pod'});}
    return new Response(JSON.stringify(run));
   };`});
  const results=[];
@@ -33,8 +36,12 @@ export async function runReview(client) {
   await client.loaded('/runs/22222222','.log-line');
   const first=await deadline('first native read',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(reviewReads.length&&!screen.logBusy)resolve({reads:reviewReads,attempt:document.querySelector('.step-attempt select').value,pod:document.querySelector('.step-pod').textContent});else requestAnimationFrame(test);};test();})`));
   check(first.attempt==='1'&&first.pod==='pod last-pod'&&first.reads[0].node==='review-two'&&first.reads[0].path.endsWith('/containerlog'),'default attempt header does not describe its first log read '+JSON.stringify(first));
-  const retained=await client.evaluate(`(async()=>{reviewExtraAttempt=true;await screen.read();const result={attempt:document.querySelector('.step-attempt select').value,pod:document.querySelector('.step-pod').textContent};reviewExtraAttempt=false;await route();return result;})()`);
-  check(retained.attempt==='1'&&retained.pod==='pod last-pod','live refresh relabelled the log as a newer attempt '+JSON.stringify(retained));
+  const followed=await deadline('follow newest native attempt',()=>client.evaluate(`(async()=>{reviewExtraAttempt=true;await screen.read();await new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();});return {attempt:document.querySelector('.step-attempt select').value,pod:document.querySelector('.step-pod').textContent,node:reviewReads.at(-1)?.node};})()`));
+  check(followed.attempt==='2'&&followed.pod==='pod third-pod'&&followed.node==='review-three','live attempt did not follow newest source '+JSON.stringify(followed));
+  const followedAgain=await deadline('follow another native attempt',()=>client.evaluate(`(async()=>{reviewFourthAttempt=true;await screen.read();await new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();});return {attempt:document.querySelector('.step-attempt select').value,pod:document.querySelector('.step-pod').textContent,node:reviewReads.at(-1)?.node};})()`));
+  check(followedAgain.attempt==='3'&&followedAgain.pod==='pod fourth-pod'&&followedAgain.node==='review-four','automatic attempt switch pinned the next retry '+JSON.stringify(followedAgain));
+  const retained=await deadline('retain manually picked native attempt',()=>client.evaluate(`(async()=>{const select=document.querySelector('.step-attempt select');select.value='0';select.dispatchEvent(new Event('change'));await new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();});reviewFifthAttempt=true;await screen.read();await new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();});const result={attempt:document.querySelector('.step-attempt select').value,pod:document.querySelector('.step-pod').textContent,node:reviewReads.at(-1)?.node};reviewExtraAttempt=false;reviewFourthAttempt=false;reviewFifthAttempt=false;await route();return result;})()`));
+  check(retained.attempt==='0'&&retained.pod==='pod first-pod'&&retained.node==='review-one','live refresh overrode a manually picked attempt '+JSON.stringify(retained));
   const fallback=await client.evaluate(`(async()=>{reviewScene='all';reviewReads=[];await route();await new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();});const result={read:reviewReads[0],label:document.querySelector('.step-attempt').textContent,select:!!document.querySelector('.step-attempt select')};reviewScene='attempt';await route();return result;})()`);
   check(fallback.read.path.endsWith('/logs')&&!fallback.read.node&&fallback.label==='attempt All attempts'&&!fallback.select,'unbound log read has a named attempt '+JSON.stringify(fallback));
   for(const width of [1440,1000,899,700,375,320])for(const theme of ['auto','light','dark','mono','color']) {
@@ -86,6 +93,6 @@ export async function runReview(client) {
     check(message.text==='held for a fix · test failed: exit 2'&&message.whole&&message.row===37,'held message leaves the visible list at phone width '+JSON.stringify({view,width,font,gutter,palette,message}));messages.push({view,width,font,gutter,palette});
    }
   }
-  return {first,retained,fallback,results,selected,guidance,refusals,messages};
+  return {first,followed,followedAgain,retained,fallback,results,selected,guidance,refusals,messages};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }
