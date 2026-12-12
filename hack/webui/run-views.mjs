@@ -71,6 +71,9 @@ export async function runViews(client) {
   return {before,after:paint(),notice:document.querySelector('#notice').textContent};
  })()`);
  check(JSON.stringify(refused.before)===JSON.stringify(refused.after)&&refused.notice.includes('run list refused'),'Runs half-painted after a refused list read '+JSON.stringify(refused));
+ await client.loaded('/runs/22222222','.step-reason');
+ const rerun=await client.evaluate(`(async()=>{const original=fetch,calls=[];window.fetch=(path,options)=>{if(path==='/mcp'&&JSON.parse(options.body).params.name==='run_rerun')calls.push(JSON.parse(options.body).params.arguments);return original(path,options);};try{[...document.querySelectorAll('.step-reason button')].find(button=>button.textContent==='Rerun and hold failed step').click();await new Promise(resolve=>{const test=()=>{if(location.pathname.startsWith('/runs/55555555'))resolve();else requestAnimationFrame(test);};test();});return calls;}finally{window.fetch=original;}})()`);
+ check(rerun.length===1&&rerun[0].assist===true&&rerun[0].id.startsWith('22222222'),'assisted rerun did not submit one typed request '+JSON.stringify(rerun));
  await client.loaded('/runs','.runs a.row');
  const behavior=await client.evaluate(`(async()=>{
   const original=fetch;let ended=false;
@@ -108,7 +111,7 @@ export async function runViews(client) {
  const liveStart=await deadline('runs live wait',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{const paths=uiFetches.map(request=>request.path),at=paths.indexOf('/api/events/wait');if(at<0)return setTimeout(test,5);resolve({before:paths[at-1],paths});};test();})`));
  check(liveStart.before==='/api/runs','runs live wait starts after a serial read '+JSON.stringify(liveStart));
  const reads=await runPageReads(client),clock=await runDurationClock(client);
- return {results,behavior,defaults,refused,reads,clock,liveStart};
+ return {results,rerun,behavior,defaults,refused,reads,clock,liveStart};
 }
 
 async function captureView(client) {

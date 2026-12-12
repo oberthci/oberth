@@ -4,7 +4,7 @@ await runControls('hold-release',[
 ]);
 await runControls('run-review',[
  {name:'truthful-attempt',file:'app.js',from:'const args = attemptArgs(view.logAttempt);',to:'const args = {step: step.plan_path, tail: true, limit: 500};',failure:'default attempt header does not describe its first log read'},
- {name:'retained-default-attempt',file:'app.js',from:'view.logAttempt = Math.max(0, (step.attempts?.length || 0) - 1);',to:'view.logAttempt = undefined;',failure:'live refresh relabelled the log as a newer attempt'},
+ {name:'retained-default-attempt',changes:[{file:'app.js',from:'view.logAttempt = Math.max(0, (step.attempts?.length || 0) - 1);',to:'view.logAttempt = undefined;'},{file:'app.js',from:'const args = attemptArgs(view.logAttempt);',to:'const args = attemptArgs(Math.max(0, (step.attempts?.length || 0) - 1));'}],failure:'live refresh relabelled the log as a newer attempt'},
  {name:'tablet-attempt',file:'runs.css',from:'.step-start .fact-label, .step-attempt .fact-label { display: none; }',to:'.step-start, .step-attempt { display: none; }',failure:'attempt selector hidden or header clipped'},
  {name:'neutral-log-notice',file:'log.js',from:'const status = message ?',to:'const status = !regions.update && message ?',failure:'informational log notice styled as failure'},
  {name:'no-step-detail',file:'run.js',from:'run.detail && run.detail !== run.display_reason && !(runHeld(run) && run.detail === "An admitted Pod is held for a fix.") ? run.detail : "", ',to:'',failure:'no-step run detail is unreachable or clipped'},
