@@ -19,7 +19,8 @@
 .issue-id, .issues .place, .touched { color: var(--muted); }
 .issue-id { font-weight: 700; }
 .issue-title { display: flex; align-items: center; min-width: 0; }
-.issues .title { flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.issues .title { max-width: 40ch; flex: 0 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.issues.title-room .title { max-width: none; }
 .issues .place { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .issues .touched { text-align: right; }
 .issues > .empty { grid-column: 1 / -1; }
@@ -35,6 +36,7 @@
 .issue-fit > * { flex: none; white-space: nowrap; }
 .release-version { display: flex; flex: none; min-width: 0; max-width: 70%; }
 .issue-fit.labels { justify-content: flex-end; }
+.issues.title-room .labels { flex: none; margin-left: auto; }
 .issue-label { display: inline-flex; align-items: center; height: 18px; margin: 2px 0 2px 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 11px; line-height: 1; }
 .issue-label.system { border-color: var(--edge); color: var(--fg); }
 .issues .issue-group { display: flex; gap: 12px; background: var(--panel2); color: var(--muted); font-size: 12px; }
@@ -217,7 +219,8 @@
 }
 
 @media (min-width: 1100px) { .issues .row { column-gap: 6px; padding-inline: 6px; } }
-.issues.repo-short .row:not(.head) > .place { max-width: 5ch; }
+@media (min-width: 1100px) { .tab-agents { margin-right: 12px; } }
+.issues.repo-short .row:not(.head) > .place { max-width: 6ch; }
 
 @media (max-width: 1099px) {
  .issues { grid-template-columns: max-content minmax(0, 1fr) max-content; }
@@ -261,3 +264,4 @@
  .issues .row { padding-inline: 0; gap: 1px; font-size: 11px; }
  .issues .blocked-reason { margin-left: 0; letter-spacing: -.25px; }
 }
+@media (min-width: 360px) and (max-width: 399px) { .issues .issue-id { margin-inline: 2px 3px; } }

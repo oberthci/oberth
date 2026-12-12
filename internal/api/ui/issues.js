@@ -34,17 +34,16 @@ function holder(issue, now) {
 // Measure rendered glyphs, so hidden hosts and ages take no room in the fit.
 function fitIssueHolders(root) {
  for (const list of root.querySelectorAll(".issues")) {
-  const body = list.closest(".filter-body"), side = body?.querySelector("aside"), width = list.style.width;
-  // Fit against the widest sidebar so its breakpoint cannot hide columns as the viewport grows.
-  const reserve = innerWidth < 1340 && side?.checkVisibility() ? Math.max(0, list.getBoundingClientRect().width - (1340 - innerWidth + body.clientWidth - parseFloat(getComputedStyle(body).getPropertyValue("--filter-wide")))) : 0;
-  if (reserve) list.style.width = Math.max(0, list.getBoundingClientRect().width - reserve) + "px";
-  try {
-  list.classList.remove("labels-hidden", "repo-short", "agent-room", "agent-hidden");
+  const narrow = innerWidth < 1440;
+  list.classList.remove("labels-hidden", "title-room", "agent-room", "agent-hidden");
+  list.classList.toggle("repo-short", narrow);
+  // Labels are chosen beside a 40ch title; the title then takes the room they leave.
   if ([...list.querySelectorAll(".issue-label")].some(label => {
    if (!label.checkVisibility()) return false;
    const box = label.getBoundingClientRect(), parent = label.parentElement.getBoundingClientRect();
    return box.left < parent.left - .5 || box.right > parent.right + .5 || box.bottom > parent.bottom + .5;
   })) list.classList.add("labels-hidden");
+  list.classList.add("title-room");
   const measure = document.createElement("canvas").getContext("2d");
   const squeezed = () => [...list.querySelectorAll(".issue-title .title")].some(title => {
    if (!title.checkVisibility() || title.scrollWidth <= title.clientWidth) return false;
@@ -52,12 +51,14 @@ function fitIssueHolders(root) {
    return title.clientWidth < Math.min(title.scrollWidth, 16 * measure.measureText("0").width);
   });
   const clipped = () => list.scrollWidth > list.clientWidth || [...list.querySelectorAll(".issue-title")].some(cell => cell.scrollWidth > cell.clientWidth) || squeezed();
-  if (!clipped()) continue;
+  const cutTitle = () => [...list.querySelectorAll(".issue-title .title")].some(title => title.checkVisibility() && title.scrollWidth > title.clientWidth);
+  // Below 1440px whole repository names are shown only when they cut no title.
+  list.classList.remove("repo-short");
+  if (narrow ? !cutTitle() && !clipped() : !clipped()) continue;
   list.classList.add("repo-short");
   if (!clipped()) continue;
   list.classList.add("agent-room");
   if (clipped()) list.classList.add("agent-hidden");
-  } finally { list.style.width = width; }
  }
 }
 const shortIssueRepo = repo => repo.split("/").at(-1);
