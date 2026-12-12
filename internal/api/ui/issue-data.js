@@ -10,7 +10,7 @@ function workspaceAgent(value) {
 function releaseVersion(tag) { return tag.replace(/^refs\/tags\//, ""); }
 function releasedText(issue) { return issue.delivery === "released" && issue.released_in ? "released " + releaseVersion(issue.released_in) : null; }
 function workspaceIssue(issue) {
- const activity = (issue.activity || []).slice(0, 50), presence = activity.find(row => row.kind === "mcp" && row.actor === issue.lock?.owner);
+ const activity = (issue.activity || []).slice(0, issueActivityLimit), presence = activity.find(row => row.kind === "mcp" && row.actor === issue.lock?.owner);
  const assignment = workspaceAgent(issue.lock);
  if (assignment && presence) assignment.online = presence.status === "online";
  return {...issue, assignment, stale: issue.view ? issue.view === "idle" : issue.stale,

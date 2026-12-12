@@ -83,7 +83,7 @@ func (f *Runs) IssueActivity(ctx context.Context, q stateport.IssueActivityQuery
 
 	out = slices.DeleteFunc(out, func(v model.IssueActivity) bool { return !q.All && v.Time.Before(q.Since) || v.Time.After(q.Until) })
 	slices.SortFunc(out, issueActivityOrder)
-	return out[:min(50, len(out))], nil
+	return out[:min(model.IssueActivityLimit, len(out))], nil
 }
 
 func (m *runMemory) issueRunActivity(branch map[string]bool) []model.IssueActivity {

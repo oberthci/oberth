@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// IssueActivityLimit bounds the latest-event window shared by storage and readers.
+const IssueActivityLimit = 50
+
 // IssueActivity is a read-time observation, never part of a stored issue.
 type IssueActivity struct {
 	ReleaseTag  string    `json:"release_tag,omitempty"`

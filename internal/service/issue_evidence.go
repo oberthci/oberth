@@ -34,7 +34,7 @@ func (s *Service) issueActivity(ctx context.Context, a actor.Actor, v *model.Iss
 		}
 	}
 	slices.SortStableFunc(v.Activity, func(a, b model.IssueActivity) int { return b.Time.Compare(a.Time) })
-	v.Activity = v.Activity[:min(50, len(v.Activity))]
+	v.Activity = v.Activity[:min(model.IssueActivityLimit, len(v.Activity))]
 	return nil
 }
 

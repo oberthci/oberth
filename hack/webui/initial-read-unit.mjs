@@ -1,8 +1,8 @@
-import {readFile} from 'node:fs/promises';
+import {uiSource} from '../test-support/ui-source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
+const source=uiSource;
 function node(tag,attrs={},...children) {
  return {tag,attrs,children:children.flat(Infinity).filter(x=>x!=null),append(...nodes){this.children.push(...nodes.flat(Infinity));},replaceChildren(...nodes){this.children=nodes.flat(Infinity);},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ');}};
 }
@@ -13,7 +13,7 @@ async function context() {
  box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);
  const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function refresh('),app.indexOf('function chooseStep(')),box);
  vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);
- for(const name of ['issue-views.js','issues.js','run-views.js'])vm.runInContext(await source(name),box);
+ for(const name of ['issue-data.js','issue-views.js','issues.js','run-views.js'])vm.runInContext(await source(name),box);
  box.fitTabs=()=>{};
  return box;
 }
@@ -72,7 +72,6 @@ test('a successful live response cannot clear a failed page read notice',async()
 test('issue detail refresh uses one issue request including milestone summary',async()=>{
  const box=await context(),v=view(),calls=[];
  box.document.createDocumentFragment=()=>node('fragment');box.refName=String;box.milestoneBar=()=>null;
- vm.runInContext(await source('issue-data.js'),box);
  box.get=async path=>{calls.push(path);return {id:42,title:'Task identity',body:'Only the body',repo:'origin/team/api',branch:'refs/heads/fix/42',state:'open',kind:'manual',milestone:7,milestone_summary:{id:7,title:'Release plan',counts:{open:3,closed:2,landed:1,released:0,views:{closed:2,merged:1,backlog:2}}},labels:['regression'],occurrences:1};};
  box.readIssuePage=async()=>{calls.push('/api/issues?workspace=true');return {milestones:[{id:7,title:'Release plan'}]};};
  vm.runInContext(await source('milestones.js'),box);
@@ -90,8 +89,7 @@ test('issue Activity is the only event list, pages events and never reads branch
  for(const page of [1,2,999,-1]) {
   const box=await context(),v=view(),reads=[];
   box.document.createDocumentFragment=()=>node('fragment');box.refName=String;
-  vm.runInContext(await source('issue-data.js'),box);
-  box.location.search='?tab=activity&activity_page='+page+'&milestone=7';
+   box.location.search='?tab=activity&activity_page='+page+'&milestone=7';
   box.get=async path=>{reads.push(path);return {id:42,title:'Task identity',body:'Body stays in Description',repo:'origin/team/api',branch:'fix/42',state:'open',kind:'manual',occurrences:1,
    activity:Array.from({length:25},(_,i)=>({time:'2026-12-11T12:00:00Z',kind:'run',summary:'Branch run '+i,status:'passed',run_id:'run-'+i}))};};
   box.issueScreen(v,42);await v.read();

@@ -30,7 +30,7 @@ func (s *Store) issueAllActivity(ctx context.Context, q stateport.IssueActivityQ
 		}
 		out = append(out, delivery...)
 	}
-	rows, err := s.readers.QueryContext(ctx, `SELECT e.value FROM events e WHERE e.repo=? AND (e.kind='issue.updated' OR (e.kind IN ('issue.leased','issue.released') AND EXISTS (SELECT 1 FROM json_each(e.value,'$.data') AS d WHERE json_extract(d.value,'$.kind')='holder'))) AND json_extract(e.value,'$.issue_id')=? AND coalesce(json_extract(e.value,'$.repo'),'')=? AND coalesce(json_extract(e.value,'$.upstream'),'')=? ORDER BY e.id DESC LIMIT 50`, stateport.EventScope(model.AgentEvent{Repo: v.Repo, Upstream: v.Upstream}), v.ID, v.Repo, v.Upstream)
+	rows, err := s.readers.QueryContext(ctx, `SELECT e.value FROM events e WHERE e.repo=? AND (e.kind='issue.updated' OR (e.kind IN ('issue.leased','issue.released') AND EXISTS (SELECT 1 FROM json_each(e.value,'$.data') AS d WHERE json_extract(d.value,'$.kind')='holder'))) AND json_extract(e.value,'$.issue_id')=? AND coalesce(json_extract(e.value,'$.repo'),'')=? AND coalesce(json_extract(e.value,'$.upstream'),'')=? ORDER BY e.id DESC LIMIT ?`, stateport.EventScope(model.AgentEvent{Repo: v.Repo, Upstream: v.Upstream}), v.ID, v.Repo, v.Upstream, model.IssueActivityLimit)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -47,7 +47,7 @@ func (s *Store) issueAllActivity(ctx context.Context, q stateport.IssueActivityQ
 		out = append(out, stateport.IssueEventActivity(e)...)
 	}
 	slices.SortStableFunc(out, func(a, b model.IssueActivity) int { return b.Time.Compare(a.Time) })
-	return out[:min(50, len(out))], databaseError(rows.Err())
+	return out[:min(model.IssueActivityLimit, len(out))], databaseError(rows.Err())
 }
 
 func (s *Store) issueDeliveryActivity(ctx context.Context, repo, ref string) ([]model.IssueActivity, error) {

@@ -157,15 +157,15 @@ function issueActivity(issue, query) {
  const page = Math.min(Math.max(1, Math.floor(Number(query.get("activity_page"))) || 1), Math.max(1, Math.ceil(total / size)));
  const offset = (page - 1) * size, rows = issue.activityRows.slice(offset, offset + size);
  const url = page => "/issues/" + issue.id + "?" + params({...Object.fromEntries(query), tab: "activity", activity_page: page});
- const capped = total === 50, last = offset + rows.length >= total;
+ const capped = total === issueActivityLimit, last = offset + rows.length >= total, terminal = capped && last;
  const branch = issue.repo && issue.branch ? "/runs?" + params({repos: issue.repo, ref: issue.branch}) : null;
- const older = last ? capped ? branch : null : url(page + 1);
- const olderLabel = capped && last ? branch ? "Branch runs" : "Window end" : "Older >";
+ const older = terminal ? branch : last ? null : url(page + 1);
+ const olderLabel = terminal ? branch ? "Branch runs" : "Window end" : "Older >";
  return h("section", {class: "issue-history", "aria-label": "Activity"},
   rows.length ? h("div", {class: "issue-events"}, ...rows.map(row => h(row.href ? "a" : "div", {class: "row issue-event", href: row.href,
    title: [fullTime(row.at), row.kind, row.what, row.agent?.name].filter(Boolean).join(" · ")},
    time(row.at), h("span", {class: "activity-name", title: row.what || row.kind}, (row.what || row.kind) + (row.calls !== null ? " · " + number(row.calls) + " calls" : "")), row.result ? workChip(row.result) : h("span")))) : h("p", {class: "activity-empty"}, "No activity recorded yet"),
-  pager((total ? number(offset + 1) + "-" + number(offset + rows.length) : "0") + " of " + (capped ? "latest " : "") + number(total), page > 1 ? url(page - 1) : null, older, "Activity pages", ["Newer", olderLabel.replace(/ >$/, "")], capped && last ? null : "ArrowRight"));
+  pager((total ? number(offset + 1) + "-" + number(offset + rows.length) : "0") + " of " + (capped ? "latest " : "") + number(total), page > 1 ? url(page - 1) : null, older, "Activity pages", ["Newer", olderLabel.replace(/ >$/, "")], terminal ? null : "ArrowRight"));
 }
 
 function importedSource(issue) {

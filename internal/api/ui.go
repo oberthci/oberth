@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+
+	"github.com/oberthci/oberth/internal/model"
 )
 
 //go:embed ui
@@ -41,6 +43,9 @@ func loadUI() (uiBundle, error) {
 		body, err := uiFiles.ReadFile("ui/" + name)
 		if err != nil {
 			return b, err
+		}
+		if name == "issue-data.js" {
+			body = []byte(strings.Replace(string(body), "\"use strict\";", fmt.Sprintf("\"use strict\";\nconst issueActivityLimit = %d;", model.IssueActivityLimit), 1))
 		}
 		sum := sha256.Sum256(body)
 		b.assets[name] = uiAsset{body, kind, fmt.Sprintf("%x", sum[:8])}

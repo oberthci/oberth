@@ -1,11 +1,11 @@
-import {readFile} from 'node:fs/promises';
+import {uiSource} from '../test-support/ui-source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 function element(tag,attrs={}) {return {tag,attrs,style:{setProperty(k,v){this[k]=v;}},children:[],setAttribute(k,v){this.attrs[k]=v;},addEventListener(){},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},get firstChild(){return this.children[0];},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}};}
 const find=(node,p)=>[node,...(node.children||[]).filter(n=>typeof n==='object').flatMap(n=>find(n,p))].filter(p);
 const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c);
-const source=n=>readFile(new URL('../../internal/api/ui/'+n,import.meta.url),'utf8');
+const source=uiSource;
 async function screen(search='',{open=0,closed=2,state='open',total}={}) {
  const milestones=[{id:7,title:'G11 <ready>',state,...(state==='open'?{counts:{open,closed,views:{backlog:open,closed}}}:{})},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
  const box={URL,URLSearchParams,main:element('main'),document:{createElement:element},location:{search,href:'http://example.test/issues'},upstreamURL:p=>p,fullTime:v=>v,get:async()=>({}),replace:(n,c)=>n.replaceChildren(...c),empty:words=>{const el=element('div');el.append(...words);return el;},

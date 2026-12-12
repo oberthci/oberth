@@ -1,3 +1,4 @@
+import {uiSource} from '../test-support/ui-source.mjs';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ const glyph={cloneNode:()=>({...element('svg'),querySelector:()=>({setAttribute(
 const box={URLSearchParams,upstreamURL:path=>path,document:{createElement:element,querySelector:()=>({content:{firstElementChild:glyph}})},main:element('main'),location:{search:'?working=true'},fullTime:x=>x,
  params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString(),replace:(node,children)=>node.replaceChildren(...children),button:()=>element('button'),get:async()=>({}),empty:()=>element('empty'),hasViewFilters:()=>true,copy:{}};
 box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);
-const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
+const source=uiSource;
 const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
 vm.runInContext(app.slice(app.indexOf('function time('),app.indexOf('function fullTimes(')),box);
 for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);

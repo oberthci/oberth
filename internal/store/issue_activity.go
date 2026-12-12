@@ -56,8 +56,8 @@ func (s *Store) issueBranchActivity(ctx context.Context, q stateport.IssueActivi
 )
 SELECT at,kind,summary,status,coalesce(actor,''),run,promotion FROM stamped
 WHERE (?5 OR stamp>=?3) AND stamp<=?4
-ORDER BY stamp DESC,kind,run,promotion,tie DESC LIMIT 50`
-	rows, err := s.readers.QueryContext(ctx, query, q.Repo, q.Ref, q.Since.UTC().Format("2006-01-02T15:04:05.000000000"), q.Until.UTC().Format("2006-01-02T15:04:05.000000000"), q.All)
+ORDER BY stamp DESC,kind,run,promotion,tie DESC LIMIT ?6`
+	rows, err := s.readers.QueryContext(ctx, query, q.Repo, q.Ref, q.Since.UTC().Format("2006-01-02T15:04:05.000000000"), q.Until.UTC().Format("2006-01-02T15:04:05.000000000"), q.All, model.IssueActivityLimit)
 	if err != nil {
 		return nil, databaseError(err)
 	}

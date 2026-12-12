@@ -17,10 +17,7 @@ func TestUIIssueKinds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter, err := os.ReadFile("ui/issue-data.js")
-	if err != nil {
-		t.Fatal(err)
-	}
+	adapter := uiRequest(setup(t, nil), "/assets/issue-data.js").Body.Bytes()
 	views, err := os.ReadFile("ui/issue-views.js")
 	if err != nil {
 		t.Fatal(err)

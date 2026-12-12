@@ -1,3 +1,4 @@
+import {uiSource} from '../test-support/ui-source.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
@@ -62,7 +63,7 @@ test('one 30s tick updates connected ages and durations without fetching or repl
 Object.assign(box, {window: {}, number: String, workChip: value => h('span', {}, value), agentCell: value => h('span', {}, value?.name), params: () => '', refName: value => value, state: () => h('span'), notEvidence: () => false,
  action: () => h('button'), copy: {abandon: ['Release?']}, logUsage: () => null});
 for (const name of ['issues.js', 'issue-views.js', 'run.js', 'run-views.js', 'lists.js', 'status.js', 'issue-data.js']) {
- vm.runInContext(await readFile(new URL('../../internal/api/ui/' + name, import.meta.url), 'utf8'), box);
+ vm.runInContext(await uiSource(name), box);
 }
 box.agentCell = value => h('span', {}, value?.name);
 box.vendorGlyph = () => h('svg', {});

@@ -1,9 +1,10 @@
+import {uiSource} from '../test-support/ui-source.mjs';
 import {readFile,readdir} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const box={URLSearchParams,milestoneAgents:()=>null};vm.createContext(box);
-vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),box);
+vm.runInContext(await uiSource('issue-data.js'),box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
 const common=await readFile(new URL('../../internal/api/ui/app.js',import.meta.url),'utf8');
 vm.runInContext(common.slice(common.indexOf('function pager('),common.indexOf('function params(')),box);
@@ -98,7 +99,7 @@ test('issue choices ignore deleted status URL keys',async()=>{
 });
 test('workspace adapter lets count-only reads avoid the workspace payload',async()=>{
  const calls=[],adapter={upstreamIssues:async choice=>{calls.push(choice);return {issues:[],counts:{open:3}};}};vm.createContext(adapter);
- vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),adapter);
+ vm.runInContext(await uiSource('issue-data.js'),adapter);
  await adapter.readIssuePage({limit:1,returnView:"working"});await adapter.readIssuePage({limit:1},undefined,true);
  assert.equal(Object.hasOwn(calls[0],"returnView"),false);
  assert.equal(calls[0].workspace,false);assert.equal(calls[1].workspace,true);
@@ -141,14 +142,14 @@ test('Blocked title preserves the complete reason and legacy fallback',()=>{
 });
 
 test('row pills use the server view even when authored active has no claim',async()=>{
- const adapter={};vm.createContext(adapter);vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),adapter);
+ const adapter={};vm.createContext(adapter);vm.runInContext(await uiSource('issue-data.js'),adapter);
  assert.equal(adapter.workspaceIssue({work_status:'active',view:'backlog'}).status,'backlog');
  assert.equal(adapter.workspaceIssue({work_status:'review',view:'working'}).status,'working');
 });
 
 test('released title reason names the observed version without changing wire fields',async()=>{
  box.h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)});
- box.issueLabels=()=>[];const refs={};vm.createContext(refs);vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),refs);
+ box.issueLabels=()=>[];const refs={};vm.createContext(refs);vm.runInContext(await uiSource('issue-data.js'),refs);
  box.releaseVersion=refs.releaseVersion;box.refName=ref=>'tag '+refs.releaseVersion(ref);
  const issue={title:'Shipped',work_status:'waiting',waiting_reason:'W'.repeat(40),delivery:'released',released_in:'refs/tags/v0.30.46'};
  const cell=box.issueTitleCell(issue);

@@ -1,4 +1,4 @@
-import {readFile} from 'node:fs/promises';
+import {uiSource} from '../test-support/ui-source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
@@ -15,7 +15,7 @@ const box = {URLSearchParams, upstreamURL: path => path, document: {createElemen
  fullTime: value => value, location: {search: '?view=all'}, history:{replaceState() {}}, params: () => '', get: async () => ({}),
  replace: (node, children) => node.replaceChildren(...children), paintMilestones() {}};
 box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);
-const source = name => readFile(new URL('../../internal/api/ui/' + name, import.meta.url), 'utf8');
+const source=uiSource;
 const app = await source('app.js');
 vm.runInContext(app.slice(app.indexOf('function h('), app.indexOf('\nfunction detail(')), box);
 vm.runInContext(app.slice(app.indexOf('function time('), app.indexOf('function fullTimes(')), box);

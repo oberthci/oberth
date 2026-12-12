@@ -1,11 +1,11 @@
-import {readFile} from 'node:fs/promises';
+import {uiSource} from '../test-support/ui-source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-const source=name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
+const source=uiSource;
 const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(Infinity).filter(n=>n!=null),append(...nodes){this.children.push(...nodes.flat(Infinity).filter(n=>n!=null));},replaceChildren(...nodes){this.children=nodes.flat(Infinity).filter(n=>n!=null);},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}});
 const walk=n=>n&&typeof n==='object'?[n,...n.children.flatMap(walk)]:[];
-async function context(){const box={h,URLSearchParams,Date,main:h('main'),location:{search:''},params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null)).toString(),statusGlossary:{},tabGlossary:()=>null,time:String,fullTime:String,refName:String,visibleIssue:()=>true,document:{createDocumentFragment:()=>h('fragment')}};vm.createContext(box);for(const file of ['issue-data.js','issue-views.js','issues.js'])vm.runInContext(await source(file),box);return box;}
+async function context(activityLimit){const box={h,URLSearchParams,Date,main:h('main'),location:{search:''},params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null)).toString(),statusGlossary:{},tabGlossary:()=>null,time:String,fullTime:String,refName:String,visibleIssue:()=>true,document:{createDocumentFragment:()=>h('fragment')}};vm.createContext(box);for(const file of ['issue-data.js','issue-views.js','issues.js'])vm.runInContext(await source(file,{activityLimit}),box);return box;}
 test('detail strip omits its glossary by explicit option, independent of its label',async()=>{
  const box=await context();box.tabGlossary=()=>h('button',{class:'status-info'});
  const defs=[['description','Description'],['activity','Activity']];
@@ -38,7 +38,7 @@ test('Activity page 3 identifies the latest 50 window and offers branch history,
   const box=await context();const issue=box.workspaceIssue({id:42,repo:linked?'origin/team/api':'',branch:linked?'fix/42':'',activity:Array.from({length:60},(_,i)=>({time:'2026-12-11T12:00:00Z',kind:'run',summary:'Run '+i,status:'passed',run_id:'run-'+i}))});
   const section=box.issueActivity(issue,new URLSearchParams('tab=activity&activity_page=3')),nodes=walk(section),pages=nodes.find(n=>n.attrs.class==='pages');
   assert.equal(pages.children[0].textContent,'41-50 of latest 50');assert.equal(pages.children.at(-1).textContent,linked?'Branch runs':'Window end');
-  if(linked){const url=new URL(pages.children.at(-1).attrs.href,'http://test');assert.equal(url.pathname,'/runs');assert.equal(url.searchParams.get('repo'),'origin/team/api');assert.equal(url.searchParams.get('ref'),'fix/42');}
+  if(linked){assert.equal(pages.children.at(-1).attrs['aria-keyshortcuts'],null);const url=new URL(pages.children.at(-1).attrs.href,'http://test');assert.equal(url.pathname,'/runs');assert.equal(url.searchParams.get('repo'),'origin/team/api');assert.equal(url.searchParams.get('ref'),'fix/42');}
   assert.deepEqual(nodes.filter(n=>n.attrs.class==='row issue-event').map(n=>n.attrs.href),Array.from({length:10},(_,i)=>'/runs/run-'+(40+i)));
  }
 });
@@ -49,4 +49,12 @@ test('milestone detail renders its own summary title and progress',async()=>{
  const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
  const fact=walk(box.main).find(n=>n.attrs.class==='row ms-row page-fact'&&n.children[0]?.textContent==='Milestone');
  assert.match(fact.textContent,/Plan1\/2/);assert.equal(walk(fact).find(n=>n.tag==='a').attrs.href,'/issues?milestone=42');
+});
+
+test('Activity adapter and window use one supplied limit and terminal links have no arrow shortcut',async()=>{
+ const box=await context(3);
+ const issue=box.workspaceIssue({id:42,repo:'origin/team/api',branch:'fix/42',activity:Array.from({length:6},(_,i)=>({time:'2026-12-11T12:00:00Z',kind:'run',summary:'Run '+i,status:'passed',run_id:'run-'+i}))});
+ assert.equal(issue.activityRows.length,3);
+ const pages=walk(box.issueActivity(issue,new URLSearchParams())).find(n=>n.attrs.class==='pages');
+ assert.equal(pages.children[0].textContent,'1-3 of latest 3');assert.equal(pages.children.at(-1).textContent,'Branch runs');assert.equal(pages.children.at(-1).attrs['aria-keyshortcuts'],null);
 });
