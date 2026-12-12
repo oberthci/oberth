@@ -54,6 +54,8 @@ export async function runReview(client) {
   await client.evaluate(`(async()=>{reviewScene='long';reviewPlanReads=[];await route();})()`);
   const plan=await client.evaluate(`({selected:screen.selected,reads:reviewPlanReads})`),selected=plan.selected;check(selected==='p201','failed step past page 100 was not selected '+selected);
   check(JSON.stringify(plan.reads)===JSON.stringify([{view:'dashboard',limit:'100'},{view:'failed',limit:'1'}]),'failure selection read undisplayed plan pages '+JSON.stringify(plan));
+  const manual=await client.evaluate(`(async()=>{document.querySelector('.steps [data-key="p0"]').click();await screen.read();return {selected:screen.selected,reads:reviewPlanReads};})()`);
+  check(manual.selected==='p0'&&manual.reads.length===3,'long-plan refresh overrode a manual step selection '+JSON.stringify(manual));
   const guidance=await client.evaluate(`(()=>{
    const step={plan_path:'held',name:'held command',status:'held',display_reason:'held for a fix'},run={...screen.run,held:true,display_reason:'held for a fix',detail:'An admitted Pod is held for a fix.',steps:[step],assistance_header:{reason:'held',step:'held'}};
    const results=[];

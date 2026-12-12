@@ -9,7 +9,8 @@ await runControls('run-review',[
  {name:'neutral-log-notice',file:'log.js',from:'const status = message ?',to:'const status = !regions.update && message ?',failure:'informational log notice styled as failure'},
  {name:'no-step-detail',file:'run.js',from:'run.detail && run.detail !== run.display_reason && !(runHeld(run) && run.detail === "An admitted Pod is held for a fix.") ? run.detail : "", ',to:'',failure:'no-step run detail is unreachable or clipped'},
  {name:'visible-held-message',file:'lists.js',from:'Math.min(cell.clientWidth, box.left + list.clientWidth - cell.getBoundingClientRect().left)',to:'cell.clientWidth',failure:'held message leaves the visible list at phone width'},
- {name:'failure-after-first-page',file:'run-views.js',from:'if (!query.has("step_offset") && (run.failed ||',to:'if (false && (run.failed ||',failure:'failed step past page 100 was not selected'},
+ {name:'manual-long-plan-selection',file:'run-views.js',from:'!visible.some(step => step.plan_path === view.selected) && ',to:'',failure:'long-plan refresh overrode a manual step selection'},
+ {name:'failure-after-first-page',file:'run-views.js',from:'if (!query.has("step_offset") &&',to:'if (false &&',failure:'failed step past page 100 was not selected'},
 ]);
 
 await runControls('starting-run',[

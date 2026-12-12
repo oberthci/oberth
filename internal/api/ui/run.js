@@ -57,7 +57,7 @@ function stepRetry(view, step, hold) {
   const unarmed = view.run?.unarmed_steps?.find(item => item.step === step.plan_path);
   const steps = view.run?.steps || [], from = steps.findIndex(item => item.plan_path === step.plan_path), held = steps.findIndex(item => item.plan_path === source.step);
   if (unarmed) refusal = unarmed.reason;
-  else if (from < 0 || held < 0 || from >= held || step.status !== "passed") refusal = "Choose a passed dependency before the held step.";
+  else if (from < 0 || held >= 0 && from >= held || step.status !== "passed") refusal = "Choose a passed dependency before the held step.";
  }
  return {source, refusal};
 }

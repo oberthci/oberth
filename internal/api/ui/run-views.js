@@ -114,7 +114,7 @@ function runScreen(view, id) {
   replace(header, runHeader(run, runActions(view, run, repositories.repositories)));
   const visible = run.steps || [];
   let outside;
-  if (!query.has("step_offset") && (run.failed || holds.unknown && run.held || holds.holds.some(hold => hold.actionable || hold.availability_unknown)) && !visible.some(step => ["failed", "held"].includes(step.status))) {
+  if (!query.has("step_offset") && !visible.some(step => step.plan_path === view.selected) && (run.failed || holds.unknown && run.held || holds.holds.some(hold => hold.actionable || hold.availability_unknown)) && !visible.some(step => ["failed", "held"].includes(step.status))) {
    const failures = await get(path + "?" + params({view: "failed", step_limit: 1}), signal);
    if (signal.aborted) return;
    outside = failures.steps?.[0];

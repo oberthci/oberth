@@ -11,6 +11,7 @@ test('step retry only invites an armed passed dependency of a live hold',()=>{
  assert.equal(retry(box.view.run.steps[0]).refusal,'');
  assert.equal(retry(box.view.run.steps[1],hold).refusal,'');
  assert.match(retry(box.view.run.steps[2]).refusal,/before the held step/);
+ const all=box.view.run.steps;box.view.run.steps=[all[0]];assert.equal(retry(all[0]).refusal,'','passed producer stays reachable when its hold is on another page');box.view.run.steps=all;
  box.view.run.unarmed_steps=[{step:'upstream',reason:'credential route'}];assert.equal(retry(box.view.run.steps[0]).refusal,'credential route');
  hold.availability_unknown=true;assert.match(retry(box.view.run.steps[1],hold).refusal,/hold availability unknown/);
  hold.availability_unknown=false;hold.actionable=false;assert.match(retry(box.view.run.steps[1],hold).refusal,/cannot resume/);

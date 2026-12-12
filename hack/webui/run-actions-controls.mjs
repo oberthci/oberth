@@ -7,6 +7,7 @@ const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','run-actions-
 for(const c of [
  {name:'unarmed-retry',from:'if (unarmed) refusal = unarmed.reason;',to:'if (false) refusal = unarmed.reason;',failure:'credential route'},
  {name:'downstream-retry',from:'from >= held',to:'false',failure:'before the held step'},
+ {name:'off-page-upstream-availability',from:'held >= 0 && from >= held',to:'held < 0 || from >= held',failure:'passed producer stays reachable'},
  {name:'failed-hold-lookup',from:'view.holdsUnknown ? "hold availability unknown. List holds or retry." : ',to:'',failure:'hold availability unknown'},
  {name:'list-title-agreement',from:'return run.held && (',to:'return true && (',failure:'true !== false'},
 ]) {
