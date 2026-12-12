@@ -254,3 +254,10 @@
  .issue-fields .row:has(.holder) { grid-template-columns: minmax(0, 1fr); }
  .issue-fields .row:has(.holder) > :last-child { grid-column: 1; }
 }
+
+
+@media (max-width: 399px) {
+ :root main:has(.filter-workspace, .repository-workspace) { padding-inline: 4px; }
+ .issues .row { padding-inline: 0; gap: 1px; font-size: 11px; }
+ .issues .blocked-reason { margin-left: 0; letter-spacing: -.25px; }
+}

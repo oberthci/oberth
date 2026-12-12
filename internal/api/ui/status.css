@@ -111,7 +111,6 @@
 /* All three lists share a strip above their results and right filter. */
 .workspace.filter-workspace { grid-template-columns: minmax(0, 1fr); }
 .workspace.filter-body { --filter-wide: 420px; grid-template-columns: minmax(0, 1fr) var(--filter-wide); gap: 0; }
-.filter-body > .filter-results { order: -1; }
 .filter-body > * { min-width: 0; }
 .filter-body .milestones { top: 48px; border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: none; }
 .filter-body .page-side { position: static; }
@@ -120,8 +119,6 @@
 }
 @media (max-width: 1099px) {
  .workspace.filter-body { grid-template-columns: minmax(0, 1fr); }
- .filter-body > .filter-results { order: 0; }
- .filter-body .milestones { border-left: 0; border-bottom: 1px solid var(--line); }
 }
 
 @media (max-width: 399px) { .hold-stats-table { font-size: 11px; } }
@@ -163,7 +160,6 @@
  .issue-event > time { display: none; }
 }
 @media (max-width: 359px) {
- .issue-events .issue-event { padding-inline: 6px; column-gap: 4px; font-size: 11px; }
- .issue-event .state { gap: 0; padding-inline: 3px; }
- .issue-event .mark { display: none; }
+ .issue-events .issue-event { padding-inline: 4px; column-gap: 4px; font-size: 11px; }
+ .issue-event .state { gap: 3px; padding-inline: 0; }
 }

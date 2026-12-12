@@ -32,7 +32,7 @@ export function ruleGeometry(totalRows,headerLabel,{rowProfile}={}) {
    oneLine:rowProfile==='workspace'?singleRow:!lines.length||Math.max(...lines.map(r=>r.top))-Math.min(...lines.map(r=>r.top))<8,
    beside:!node.matches('.page-fact')||node.children.length<2||node.children[1].getBoundingClientRect().left>=node.children[0].getBoundingClientRect().right-.5};
  });
- const panels=[...document.querySelectorAll('.filter-body')].map(body=>{
+ const panels=[...document.querySelectorAll('.filter-body')].filter(body=>visible(body.querySelector('aside'))).map(body=>{
   const side=body.querySelector('aside').getBoundingClientRect(),list=body.querySelector('.filter-results').getBoundingClientRect();
   return {selector:describe(body),right:side.left>=list.right-.5,above:side.bottom<=list.top+.5,columns:getComputedStyle(body).gridTemplateColumns.split(' ').length};
  });

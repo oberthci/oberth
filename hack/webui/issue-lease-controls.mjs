@@ -18,5 +18,6 @@ const controls=[
  {"only":"issue-lease","name":"group-spaces","file":"issues.css","from":".group-count { display: block; flex: none; }","to":".group-count { display: inline-flex; flex: none; }","failure":"Agent and group separator spaces must survive layout"},
  {"only":"issue-lease","name":"age-spaces","file":"issues.css","from":".holder-age { flex: none; white-space: pre; }","to":".holder-age { flex: none; white-space: nowrap; }","failure":"Agent and group separator spaces must survive layout"},
  {"only":"issue-lease","name":"previous-space","file":"issues.js","from":"h(\"span\", {class: \"holder-name\"}, (live ? \"\" : \"was \") + name,","to":"live ? null : \"was \", h(\"span\", {class: \"holder-name\"}, name,","failure":"Agent must be whole or its column hidden"},
+ {only:'issue-lease',name:'phone-blocked-reason-visible',file:'issues.css',from:' .issues .blocked-reason { margin-left: 0; letter-spacing: -.25px; }',to:' .issues .blocked-reason { display: none; }',failure:'Issue titles and reasons must stay visible and whole'},
 ];
 await runSelectedControls(controls);

@@ -34,7 +34,7 @@ function pageSide(title, rows, summary = "", action = null) {
 }
 function filterWorkspace(tabs, content, sidebar, classes = "") {
  return h("div", {class: "workspace filter-workspace " + classes}, h("section", {class: "issue-list list-panel"}, tabs,
-  h("div", {class: "workspace filter-body"}, sidebar, h("div", {class: "filter-results"}, content))));
+  h("div", {class: "workspace filter-body"}, h("div", {class: "filter-results"}, content), sidebar)));
 }
 function pageFact(label, value, title = typeof value === "string" ? value : null) {
  return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title}, value));

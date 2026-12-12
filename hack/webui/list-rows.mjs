@@ -40,8 +40,7 @@ export async function listRows(client) {
   };`});
  const results=[...scoped];
  try {
-  // Auto resolves to an explicit palette; ruleChecks covers that selection.
-  for(const width of [1280,1440,1920,1279,1024,900,899,760,600,500,499,400,399,375,360,320])for(const theme of ['light','dark','mono','color']) {
+  for(const width of [1280,1440,1920,1279,1024,900,899,760,600,500,499,400,399,375,360,320])for(const theme of ['auto','light','dark','mono','color']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
    for(const [path,selector] of [['/repos','.repos a.row'],['/runs','.runs a.row'],['/issues','.issues a.row'],['/status','.setting-row']]) {
@@ -94,8 +93,8 @@ export async function listRows(client) {
      if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<500?1:width<600?2:3)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
      check(metrics.rows.every(row=>![row.text,...row.attributes].some(text=>text.includes('SHA256:'))),'fingerprint still in repository row '+context);
      const reasons=['no branches synced','SSH identity refused.','R'.repeat(40)],remedy='Ask an administrator to inspect the repository key.';
-     if([320,499].includes(width))homes=await repositoryReasonHomes(client,{width,theme},reasons,remedy);
-     if(width>=500||homes)check(reasons.every(reason=>width>=500?metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.whole&&(reason===reasons[0]||fact.title.includes(remedy)))):homes.filter(home=>home.reason===reason).length===2&&homes.filter(home=>home.reason===reason).every(home=>home.whole&&(reason===reasons[0]||home.remedy===remedy))),'attention reason or SSH remedy is not visible in its home '+context);
+     if(width<500)homes=await repositoryReasonHomes(client,{width,theme},reasons,remedy);
+     check(reasons.every(reason=>width>=500?metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.whole&&(reason===reasons[0]||fact.title.includes(remedy)))):homes.filter(home=>home.reason===reason).length===2&&homes.filter(home=>home.reason===reason).every(home=>home.whole&&(reason===reasons[0]||home.remedy===remedy))),'attention reason or SSH remedy is not visible in its home '+context);
      check(metrics.rows.filter(row=>['U','R'].includes(row.identity?.text)).every(row=>[row.identity.legend,row.identity.title,row.identity.label].every(value=>value===(row.identity.text==='U'?'upstream':'repository'))),'identity source mark lacks its legend '+context);
     }
     results.push({width,theme,path,heights:metrics.rows.map(row=>row.height),...(homes?{homes}:{})});

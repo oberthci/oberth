@@ -165,7 +165,7 @@ function readableCases(detail, wholeText) {
    const agentBox=holder.getBoundingClientRect(),ink=document.createRange();if(reason)ink.selectNodeContents(reason);
    const overlap=!!reason&&holder.checkVisibility()&&[...ink.getClientRects()].some(r=>Math.min(r.right,agentBox.right)-Math.max(r.left,agentBox.left)>.5&&Math.min(r.bottom,agentBox.bottom)-Math.max(r.top,agentBox.top)>.5);
    return {id,full,expected,overlap,titleWidth,titleFloor,name:name?visibleText(name):holder.textContent,visible:holder.checkVisibility(),title:holder.title||'—',rowTitle:detail?holder.title:row.title,
-    issueVisible:detail||!!caption&&caption.checkVisibility()&&caption.getBoundingClientRect().width>0,reasonVisible:!reason||reason.checkVisibility()||innerWidth<400&&reason.matches('.blocked-reason')&&row.getAttribute('href')?.startsWith('/issues/'),reasonWhole:!reason||wholeText(reason),
+    issueVisible:detail||!!caption&&caption.checkVisibility()&&caption.getBoundingClientRect().width>0,reasonVisible:!reason||reason.checkVisibility(),reasonWhole:!reason||wholeText(reason),
     titleFits:!title||!title.checkVisibility()||title.scrollWidth<=title.clientWidth,
     fonts:[holder,...holder.querySelectorAll('.holder-name,.holder-name *,.holder-age')].filter(n=>n.checkVisibility()).map(n=>parseFloat(getComputedStyle(n).fontSize)),
     whole,height:box.height,scroll:row.scrollWidth,client:row.clientWidth};
