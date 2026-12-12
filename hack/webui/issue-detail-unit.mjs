@@ -38,7 +38,7 @@ test('Activity page 3 identifies the latest 50 window and offers branch history,
   const box=await context();const issue=box.workspaceIssue({id:42,repo:linked?'origin/team/api':'',branch:linked?'fix/42':'',activity:Array.from({length:60},(_,i)=>({time:'2026-12-11T12:00:00Z',kind:'run',summary:'Run '+i,status:'passed',run_id:'run-'+i}))});
   const section=box.issueActivity(issue,new URLSearchParams('tab=activity&activity_page=3')),nodes=walk(section),pages=nodes.find(n=>n.attrs.class==='pages');
   assert.equal(pages.children[0].textContent,'41-50 of latest 50');assert.equal(pages.children.at(-1).textContent,linked?'Branch runs':'Window end');
-  if(linked){assert.equal(pages.children.at(-1).attrs['aria-keyshortcuts'],null);const url=new URL(pages.children.at(-1).attrs.href,'http://test');assert.equal(url.pathname,'/runs');assert.equal(url.searchParams.get('repo'),'origin/team/api');assert.equal(url.searchParams.get('ref'),'fix/42');}
+  if(linked){assert.equal(pages.children.at(-1).attrs['aria-keyshortcuts'],null);const url=new URL(pages.children.at(-1).attrs.href,'http://test');assert.equal(url.pathname,'/runs');assert.equal(url.searchParams.get('repos'),'origin/team/api');assert.equal(url.searchParams.get('ref'),'fix/42');}
   assert.deepEqual(nodes.filter(n=>n.attrs.class==='row issue-event').map(n=>n.attrs.href),Array.from({length:10},(_,i)=>'/runs/run-'+(40+i)));
  }
 });

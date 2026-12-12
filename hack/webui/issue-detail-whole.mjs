@@ -38,7 +38,7 @@ export async function issueDetailWhole(client,only) {
        const delivery=['released','landed'].includes(variant),keys=['Status','Agent','Milestone','Code',...(delivery?['Delivery']:[]),'Labels','Source','Created','Updated'];
        check(JSON.stringify(state.facts.map(f=>f.key))===JSON.stringify(keys)&&state.facts.every(f=>f.whole&&!f.ellipsis&&f.height>=37),'every detail fact value is whole '+context);
        check(state.repo===issue.repo.split('/').at(-1)&&state.repoTitle===issue.repo,'detail uses the list repo name '+context);
-       const link=new URL(state.codeLink,'http://test');check(link.pathname==='/runs'&&link.searchParams.get('repo')===issue.repo&&link.searchParams.get('ref')===issue.branch,'detail keeps full branch scope '+context);
+       const link=new URL(state.codeLink,'http://test');check(link.pathname==='/runs'&&link.searchParams.get('repos')===issue.repo&&link.searchParams.get('ref')===issue.branch,'detail keeps full branch scope '+context);
        if(delivery)check(state.delivery===(variant==='released'?'released v0.30.46':'landed')&&state.deliveryClass===(variant==='released'?'release-version':'delivery'),'delivery has its own correctly styled fact '+context);
       } else check(state.events.length===2&&state.events.every(e=>e.whole&&e.height===37&&e.time===(width>=600))&&state.events[0].text==='Released; issue closed · v0.30.46','Activity names remain whole with narrow time hidden '+context);
       if(name==='facts'&&variant==='released'&&[320,1440].includes(width)&&gutter===17&&palette==='light'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/whole-'+width+'-'+tab+'.png',Buffer.from(shot.data,'base64'));}
