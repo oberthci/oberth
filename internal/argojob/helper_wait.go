@@ -72,7 +72,7 @@ func (r holdRuntime) podDeadline() time.Time {
 }
 
 func (r holdRuntime) podTime(name string) (time.Time, error) {
-	f, err := os.OpenFile(filepath.Join(r.root, name), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(filepath.Join(r.timingRoot, name), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return time.Time{}, err
 	}

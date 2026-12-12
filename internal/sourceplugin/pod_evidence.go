@@ -29,7 +29,7 @@ func (c *Client) RegisterPod(ctx context.Context) error {
 	if err != nil || len(body) != 0 {
 		return failure(reasonReceipt)
 	}
-	return saveHoldTiming("/oberth-hold/state", response)
+	return saveHoldTiming(assistpatch.HoldTimingDirectory, response)
 }
 
 func saveHoldTiming(root string, response *http.Response) error {

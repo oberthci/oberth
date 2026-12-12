@@ -67,6 +67,18 @@ func TestSecretStepDeliversPrivatelyCleansAndPreservesExitStatus(t *testing.T) {
 	}
 	checkDeliveryCleanup(t, parent, out.String()+diagnostic.String())
 	assertSecretCommandStartReceipt(t, args, env, 23)
+	// Successful private delivery cannot authorize a first user launch after
+	// the original cutoff; the callback must still clean up and omit its ack.
+	env[runtimeconfig.HoldStartDeadlineEnv] = "2000-01-01T00:00:00Z"
+	if code := app.run(t.Context(), args); code != 124 {
+		t.Fatal("late delivered command did not return ordinary timeout", code)
+	}
+	if files, err := os.ReadDir(parent); err != nil || len(files) != 0 {
+		t.Fatal("refused launch retained private delivery", files, err)
+	}
+	assertSecretCommandStartReceipt(t, args, env, 124)
+	delete(env, runtimeconfig.HoldStartDeadlineEnv)
+
 	missing := append(slices.Clone(args[:3]), filepath.Join(t.TempDir(), "missing-command"))
 	assertSecretCommandStartReceipt(t, missing, env, 1)
 	out.Reset()

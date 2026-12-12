@@ -11,30 +11,34 @@ import (
 	"github.com/oberthci/oberth/internal/assistpatch"
 )
 
-func (r holdRuntime) startupExpired() (bool, error) {
+func (r holdRuntime) startupDeadline() (time.Time, error) {
 	if r.commandTimeout == 0 {
-		return false, nil
+		return time.Time{}, nil
 	}
 	started, err := r.podTime(assistpatch.HoldStartFile)
 	now := r.now()
 	if err != nil || started.IsZero() || started.After(now) {
-		return false, fmt.Errorf("invalid native start time")
+		return time.Time{}, fmt.Errorf("invalid native start time")
 	}
-	return !now.Before(started.Add(r.commandTimeout)), nil
+	return started.Add(r.commandTimeout), nil
 }
 
 // Both the original and an explicitly requested rerun get the full command
 // budget. Native termination is handled separately by the owning wait loop.
-func (r holdRuntime) commandResult(ctx context.Context, cmd *exec.Cmd) <-chan holdCommandResult {
+func (r holdRuntime) commandResult(ctx context.Context, cmd *exec.Cmd, receipt *commandStart) <-chan holdCommandResult {
 	result := make(chan holdCommandResult, 1)
 	done := make(chan error, 1)
-	started := r.now()
-	var deadline <-chan time.Time
-	if r.commandTimeout > 0 {
-		deadline = r.after(r.commandTimeout)
-	}
-	go func() { done <- cmd.Wait() }()
+	go func() { err := cmd.Wait(); receipt.finished(); done <- err }()
 	go func() {
+		if err, running := receipt.awaitLaunch(done); !running {
+			result <- holdCommandResult{code: commandStatus(err)}
+			return
+		}
+		started := r.now()
+		var deadline <-chan time.Time
+		if r.commandTimeout > 0 {
+			deadline = r.after(r.commandTimeout)
+		}
 		var completed holdCommandResult
 		select {
 		case err := <-done:

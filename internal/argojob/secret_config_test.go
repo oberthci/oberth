@@ -72,10 +72,12 @@ func TestAuthoredIdentityWithStoreAudienceKeepsItsOwnMount(t *testing.T) {
 	wantVolumes := append(slices.Clone(leaf.Volumes),
 		core.Volume{Name: "oberth-hold-bin", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}},
 		core.Volume{Name: "oberth-hold-state", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{Medium: core.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}},
+		core.Volume{Name: "oberth-hold-timing", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{Medium: core.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}},
 	)
 	wantMounts := append(slices.Clone(leaf.Container.VolumeMounts),
 		core.VolumeMount{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin", ReadOnly: true},
 		core.VolumeMount{Name: "oberth-hold-state", MountPath: "/oberth-hold/state"},
+		core.VolumeMount{Name: "oberth-hold-timing", MountPath: "/oberth-hold/timing", ReadOnly: true},
 	)
 	if !reflect.DeepEqual(got.Volumes, wantVolumes) || !reflect.DeepEqual(got.Container.VolumeMounts, wantMounts) {
 		t.Fatal("authored identity projection or mount changed")

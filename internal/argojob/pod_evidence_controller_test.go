@@ -55,6 +55,7 @@ func checkPodEvidenceNativeCase(t *testing.T, directory, kind string, evaluator 
 		if result := restrictedHelperResult(evaluator, pod); !result.Allowed {
 			t.Fatal("restricted-v1.35 rejected native Pod", result.ForbiddenDetail())
 		}
+		checkPodEvidenceStartupHook(t, pod, kind)
 		if kind == "artifacts" {
 			checkNativeArtifactPod(t, pod)
 		}
@@ -79,6 +80,18 @@ func checkPodEvidenceNativeCase(t *testing.T, directory, kind string, evaluator 
 	}
 }
 
+func checkPodEvidenceStartupHook(t *testing.T, pod *core.Pod, kind string) {
+	t.Helper()
+	if kind != "default" {
+		return
+	}
+	for _, c := range pod.Spec.Containers {
+		if c.Name == "main" && (c.Lifecycle == nil || c.Lifecycle.PostStart == nil) {
+			t.Fatal("source-free authored hook removed")
+		}
+	}
+}
+
 func checkPodEvidenceNativeIdentity(t *testing.T, pod *core.Pod, init core.Container) {
 	t.Helper()
 	mount := core.VolumeMount{Name: "exec-sa-token", MountPath: common.ServiceAccountTokenMountPath, ReadOnly: true}
@@ -87,6 +100,7 @@ func checkPodEvidenceNativeIdentity(t *testing.T, pod *core.Pod, init core.Conta
 	}
 	for _, main := range pod.Spec.Containers {
 		if main.Name == "main" && slices.Contains(main.Env, core.EnvVar{Name: "OBERTH_HOLD_PROTOCOL", Value: "3"}) {
+			assertReadOnlyTiming(t, main)
 			checkHoldPodDeadlineState(t, init)
 		}
 	}
@@ -163,9 +177,11 @@ func checkPodEvidenceRestrictedControls(t *testing.T, evaluator psapolicy.Evalua
 
 func podEvidenceAdmission(t *testing.T, kind string) *admissioncontract.PreparedAdmission {
 	t.Helper()
-	r := requestForProgress()
 	w := fixtureWorkflow("container")
 	w.Spec.SecurityContext = &core.PodSecurityContext{RunAsNonRoot: new(true)}
+	if kind == "default" {
+		w.Spec.Templates[0].Container.Lifecycle = &core.Lifecycle{PostStart: &core.LifecycleHandler{Exec: &core.ExecAction{Command: []string{"true"}}}}
+	}
 	if kind == "mixed" {
 		w = wf.MustUnmarshalWorkflow(conditionalWorkflow)
 		w.Spec.SecurityContext = &core.PodSecurityContext{RunAsNonRoot: new(true)}
@@ -185,6 +201,12 @@ func podEvidenceAdmission(t *testing.T, kind string) *admissioncontract.Prepared
 		leaf.Inputs.Artifacts = append(leaf.Inputs.Artifacts, wf.Artifact{Name: "data", Path: "/inputs/data", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "retained build output"}}})
 		leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", Path: "/tmp/result"}}
 	}
+
+	return preparePodEvidenceWorkflow(t, kind, w)
+}
+func preparePodEvidenceWorkflow(t *testing.T, kind string, w *wf.Workflow) *admissioncontract.PreparedAdmission {
+	t.Helper()
+	r := requestForProgress()
 
 	document, err := json.Marshal(w)
 	compositionOK(t, err)
@@ -280,7 +302,7 @@ func TestHoldPodDeadlineStateMountedInNativeInit(t *testing.T) {
 func checkHoldPodDeadlineState(t *testing.T, init core.Container) {
 	t.Helper()
 	wantEnv := core.EnvVar{Name: "OBERTH_ASSIST_STATE", Value: "1"}
-	wantMount := core.VolumeMount{Name: "oberth-hold-state", MountPath: "/oberth-hold/state"}
+	wantMount := core.VolumeMount{Name: "oberth-hold-timing", MountPath: "/oberth-hold/timing"}
 	if !slices.Contains(init.Env, wantEnv) || !slices.Contains(init.VolumeMounts, wantMount) {
 		t.Fatal("Pod deadline cannot reach helper", init)
 	}

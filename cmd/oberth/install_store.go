@@ -17,6 +17,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/secretstore"
+	"k8s.io/utils/clock"
 )
 
 func openCommandStore(r installationRequest) (*secretstore.Client, secretstore.Config, error) {
@@ -134,18 +135,37 @@ func (a application) runSecretStep(ctx context.Context, r installationRequest, i
 		command := exec.CommandContext(ctx, r.args[0], r.args[1:]...)
 		command.WaitDelay = 5 * time.Second
 		command.Stdin, command.Stdout, command.Stderr = in, out, a.diagnostic
-		command.Env = append(slices.DeleteFunc(os.Environ(), func(v string) bool { return strings.HasPrefix(v, runtimeconfig.HoldCommandFDEnv+"=") }), "OBERTH_SECRETS_DIR="+dir)
-		err := command.Start()
-		if err == nil {
-			if started != nil {
-				_, _ = started.Write([]byte{1})
-				_ = started.Close()
-			}
-			err = command.Wait()
-		}
-		return errors.Join(ctx.Err(), err)
+		command.Env = append(os.Environ(), "OBERTH_SECRETS_DIR="+dir)
+		return a.runDeliveredSecretCommand(ctx, command, started, clock.RealClock{}.Now)
 	}}
 	return store.DeliverBroker(ctx, delivery)
+}
+
+var errSecretStartExpired = errors.New("command startup timed out")
+var errSecretStartInvalid = errors.New("invalid command startup deadline")
+
+func (a application) runDeliveredSecretCommand(ctx context.Context, command *exec.Cmd, started *os.File, now func() time.Time) error {
+	command.Env = slices.DeleteFunc(command.Environ(), func(v string) bool {
+		return strings.HasPrefix(v, runtimeconfig.HoldCommandFDEnv+"=") || strings.HasPrefix(v, runtimeconfig.HoldStartDeadlineEnv+"=")
+	})
+	if raw := a.env(runtimeconfig.HoldStartDeadlineEnv); raw != "" {
+		deadline, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil || deadline.IsZero() {
+			return errSecretStartInvalid
+		}
+		if !now().Before(deadline) {
+			return errSecretStartExpired
+		}
+	}
+	err := command.Start()
+	if err == nil {
+		if started != nil {
+			_, _ = started.Write([]byte{1})
+			_ = started.Close()
+		}
+		err = command.Wait()
+	}
+	return errors.Join(ctx.Err(), err)
 }
 
 func projectedStoreToken(path string) ([]byte, error) {

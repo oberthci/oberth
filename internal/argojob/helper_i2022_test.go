@@ -197,7 +197,7 @@ func checkHoldLogPodDeadline(t *testing.T, kind string) {
 			return env(key)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(r.root, assistpatch.HoldDeadlineFile), []byte(podDeadline.Format(time.RFC3339Nano)), 0444); err != nil {
+	if err := os.WriteFile(filepath.Join(r.timingRoot, assistpatch.HoldDeadlineFile), []byte(podDeadline.Format(time.RFC3339Nano)), 0444); err != nil {
 		t.Fatal(err)
 	}
 	c, err := r.configuration()
@@ -267,7 +267,7 @@ func TestHoldPodDeadlineRequiresSmallRegularFile(t *testing.T) {
 	for _, kind := range []string{"symlink", "fifo", "oversized"} {
 		t.Run(kind, func(t *testing.T) {
 			r, clock := testHoldRuntime(t)
-			path := filepath.Join(r.root, assistpatch.HoldDeadlineFile)
+			path := filepath.Join(r.timingRoot, assistpatch.HoldDeadlineFile)
 			var err error
 			switch kind {
 			case "symlink":

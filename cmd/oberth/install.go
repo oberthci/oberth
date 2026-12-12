@@ -113,6 +113,12 @@ func installationFailure(err error) error {
 }
 
 func stepExitCode(err error) (int, bool) {
+	if errors.Is(err, errSecretStartExpired) {
+		return 124, true
+	}
+	if errors.Is(err, errSecretStartInvalid) {
+		return 125, true
+	}
 	if errors.Is(err, context.Canceled) {
 		return 0, false
 	}

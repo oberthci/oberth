@@ -122,7 +122,7 @@ func publishSource(ctx context.Context, response *http.Response, f *os.File, pat
 	if f.Sync() != nil || f.Close() != nil {
 		return failure(reasonFile)
 	}
-	if err = saveHoldTiming("/oberth-hold/state", response); err != nil {
+	if err = saveHoldTiming(assistpatch.HoldTimingDirectory, response); err != nil {
 		return err
 	}
 	if err = saveDeliveredManifest(manifest); err != nil {

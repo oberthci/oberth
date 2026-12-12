@@ -130,7 +130,7 @@ func (o *holdOwner) startAuthored(ctx context.Context, request holdRequest) {
 	o.active = cmd
 	done := make(chan struct{})
 	o.activeDone = done
-	completion := o.runtime.commandResult(ctx, cmd)
+	completion := o.runtime.commandResult(ctx, cmd, receipt)
 	go func() {
 		defer receipt.close()
 		result := <-completion

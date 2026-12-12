@@ -10,6 +10,7 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -66,17 +67,23 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	for _, v := range values {
 		main.Env = canonicalHoldEnv(main.Env, v)
 	}
-	main.VolumeMounts = append(main.VolumeMounts, core.VolumeMount{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin", ReadOnly: true}, core.VolumeMount{Name: "oberth-hold-state", MountPath: holdState})
+	main.VolumeMounts = append(main.VolumeMounts, core.VolumeMount{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin", ReadOnly: true}, core.VolumeMount{Name: "oberth-hold-state", MountPath: holdState}, core.VolumeMount{Name: "oberth-hold-timing", MountPath: assistpatch.HoldTimingDirectory, ReadOnly: true})
+	for _, containers := range [][]wf.UserContainer{t.InitContainers, t.Sidecars} {
+		for i := range containers {
+			containers[i].VolumeMounts = append(containers[i].VolumeMounts, core.VolumeMount{Name: "oberth-hold-timing", MountPath: assistpatch.HoldTimingDirectory, ReadOnly: true})
+		}
+	}
 	for _, input := range t.Inputs.Artifacts {
 		if input.Path == "/work/src" {
 			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_SOURCE", Value: "1"})
 			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_EXCLUDES", Value: argoworkflow.HoldOutputExcludes(t, main)})
-			t.PodSpecPatch = `{"initContainers":[{"name":"init-artifact-oberth","env":[{"name":"OBERTH_ASSIST_STATE","value":"1"}],"volumeMounts":[{"name":"oberth-hold-state","mountPath":"/oberth-hold/state"}]}]}`
+			t.PodSpecPatch = `{"initContainers":[{"name":"init-artifact-oberth","env":[{"name":"OBERTH_ASSIST_STATE","value":"1"}],"volumeMounts":[{"name":"oberth-hold-state","mountPath":"/oberth-hold/state"},{"name":"oberth-hold-timing","mountPath":"/oberth-hold/timing"}]}]}`
 			break
 		}
 	}
 	main.ReadinessProbe = &core.Probe{ProbeHandler: core.ProbeHandler{Exec: &core.ExecAction{Command: []string{holdBinary, "status", "--probe"}}}, PeriodSeconds: 5, TimeoutSeconds: 2, SuccessThreshold: 1, FailureThreshold: 1}
 	t.Volumes = append(t.Volumes, core.Volume{Name: "oberth-hold-bin", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}}, core.Volume{Name: "oberth-hold-state", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{Medium: core.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}})
+	t.Volumes = append(t.Volumes, core.Volume{Name: "oberth-hold-timing", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{Medium: core.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}})
 	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{Name: "oberth-hold-install", Image: p.HelperImage, Command: []string{"oberth", "internal-hold", "install", "--to", "/oberth-hold/bin"}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin"}}, SecurityContext: helperSecurityContext()}})
 	return configureHoldInputs(t, main)
 }

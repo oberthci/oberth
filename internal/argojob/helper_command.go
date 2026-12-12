@@ -3,6 +3,9 @@ package argojob
 import (
 	"os"
 	"os/exec"
+	"slices"
+	"strings"
+	"sync/atomic"
 	"syscall"
 
 	"github.com/oberthci/oberth/internal/runtimeconfig"
@@ -11,7 +14,11 @@ import (
 // A supplied secret exec acknowledges a successful user-command Start on a
 // private descriptor. Its own exit status alone cannot distinguish delivery
 // failure from the same exit status returned by the user's command.
-type commandStart struct{ reader, writer *os.File }
+type commandStart struct {
+	reader, writer  *os.File
+	ready, readDone chan struct{}
+	launched        atomic.Bool
+}
 
 func (r holdRuntime) authoredCommand(argv []string) (*exec.Cmd, *commandStart, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
@@ -25,37 +32,58 @@ func (r holdRuntime) authoredCommand(argv []string) (*exec.Cmd, *commandStart, e
 	if err != nil {
 		return nil, receipt, err
 	}
-	if err = syscall.SetNonblock(int(receipt.reader.Fd()), true); err != nil {
-		receipt.close()
-		return nil, receipt, err
-	}
+	receipt.ready, receipt.readDone = make(chan struct{}), make(chan struct{})
 	cmd.ExtraFiles = []*os.File{receipt.writer}
-	cmd.Env = append(cmd.Environ(), runtimeconfig.HoldCommandFDEnv+"=3")
+	cmd.Env = append(slices.DeleteFunc(cmd.Environ(), func(v string) bool { return strings.HasPrefix(v, runtimeconfig.HoldStartDeadlineEnv+"=") }), runtimeconfig.HoldCommandFDEnv+"=3")
 	return cmd, receipt, nil
 }
 
 func (s *commandStart) parentStarted() {
-	if s.writer != nil {
-		_ = s.writer.Close()
+	if s.writer == nil {
+		return
 	}
+	_ = s.writer.Close()
+	go func() {
+		defer close(s.readDone)
+		var data [1]byte
+		if n, _ := s.reader.Read(data[:]); n == 1 && data[0] == 1 {
+			s.launched.Store(true)
+			close(s.ready)
+		}
+	}()
 }
-func (s *commandStart) started() bool {
+
+func (s *commandStart) awaitLaunch(done <-chan error) (error, bool) {
 	if s.reader == nil {
-		return true
+		return nil, true
 	}
-	var data [1]byte
-	// After Wait, any acknowledgement is already buffered. Never wait for a
-	// descriptor inherited by an unrelated descendant of a failed wrapper.
-	raw, err := s.reader.SyscallConn()
-	if err != nil {
-		return false
+	select {
+	case <-s.ready:
+		return nil, true
+	case err := <-done:
+		return err, false
 	}
-	n := 0
-	if err = raw.Control(func(fd uintptr) { n, _ = syscall.Read(int(fd), data[:]) }); err != nil {
-		return false
-	}
-	return n == 1 && data[0] == 1
 }
+
+// Drain a buffered acknowledgement before closing; a failed wrapper must never
+// leave the waiter blocked on a descriptor inherited by an unrelated process.
+func (s *commandStart) finished() {
+	if s.reader == nil {
+		return
+	}
+	raw, err := s.reader.SyscallConn()
+	if err == nil {
+		_ = raw.Control(func(fd uintptr) {
+			var data [1]byte
+			if n, _ := syscall.Read(int(fd), data[:]); n == 1 && data[0] == 1 {
+				s.launched.Store(true)
+			}
+		})
+	}
+	_ = s.reader.Close()
+	<-s.readDone
+}
+func (s *commandStart) started() bool { return s.reader == nil || s.launched.Load() }
 func (s *commandStart) close() {
 	if s.reader != nil {
 		_ = s.reader.Close()

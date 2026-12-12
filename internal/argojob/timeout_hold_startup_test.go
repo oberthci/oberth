@@ -12,6 +12,7 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	core "k8s.io/api/core/v1"
@@ -44,7 +45,10 @@ func checkTimeoutHoldNativeStartup(t *testing.T, kind string) {
 
 func renderTimeoutHoldPod(t *testing.T, w *wf.Workflow) *core.Pod {
 	t.Helper()
-	prepared := prepareDeadlineHold(t, w).View()
+	return renderPreparedTimeoutPod(t, prepareDeadlineHold(t, w).View())
+}
+func renderPreparedTimeoutPod(t *testing.T, prepared admissioncontract.PreparedView) *core.Pod {
+	t.Helper()
 	if !prepared.Plan.Entries[0].HoldArmed {
 		t.Fatal("startup fixture did not arm")
 	}
@@ -120,4 +124,90 @@ func checkNativeTimeoutResume(t *testing.T, pod *core.Pod) {
 		t.Error("source patch did not dispatch explicit resume")
 	}
 	t.Logf("explicit patch applied=%v dispatches=%d", transport.applied, f.dispatches)
+}
+
+func TestTimeoutHoldTimingIsolation(t *testing.T) {
+	for _, kind := range []string{"container", "script", "inherited", "source"} {
+		t.Run(kind, func(t *testing.T) { checkTimingIsolation(t, kind) })
+	}
+}
+func checkTimingIsolation(t *testing.T, kind string) {
+	t.Helper()
+	w := timingIsolationWorkflow(kind)
+	prepared := preparePodEvidenceWorkflow(t, "explicit", w).View()
+	admitted := prepared.Workflow.Spec.Templates[0]
+	for _, c := range []core.Container{*holdTestMain(admitted), admitted.InitContainers[0].Container, admitted.InitContainers[1].Container, admitted.Sidecars[0].Container, admitted.Sidecars[1].Container} {
+		assertReadOnlyTiming(t, c)
+	}
+	checkTimingIsolationPod(t, renderPreparedTimeoutPod(t, prepared))
+}
+func timingIsolationWorkflow(kind string) *wf.Workflow {
+	w := deadlineHoldWorkflow(kind, 60)
+	leaf := &w.Spec.Templates[0]
+	if kind == "source" {
+		leaf.Inputs.Artifacts = []wf.Artifact{{Name: "source", Path: "/work/src", Mode: new(int32(0755)), ArtifactLocation: wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "{{workflow.parameters.oberth-source}}", Configuration: `{"version":1,"kind":"main"}`}}}}
+	}
+	main := holdTestMain(*leaf)
+	main.Lifecycle = &core.Lifecycle{PostStart: &core.LifecycleHandler{Exec: &core.ExecAction{Command: []string{"true"}}}}
+	leaf.InitContainers = []wf.UserContainer{
+		{Container: core.Container{Name: "prepare", Image: "example.test/build:1", Command: []string{"true"}}, MirrorVolumeMounts: new(true)},
+		{Container: core.Container{Name: "prepare-plain", Image: "example.test/build:1", Command: []string{"true"}}, MirrorVolumeMounts: new(false)},
+	}
+	leaf.Sidecars = []wf.UserContainer{
+		{Container: core.Container{Name: "watch", Image: "example.test/build:1", Command: []string{"sleep", "3600"}}, MirrorVolumeMounts: new(true)},
+		{Container: core.Container{Name: "watch-plain", Image: "example.test/build:1", Command: []string{"sleep", "3600"}}, MirrorVolumeMounts: new(false)},
+	}
+	return w
+}
+func checkTimingIsolationPod(t *testing.T, pod *core.Pod) {
+	t.Helper()
+	found := map[string]bool{}
+	producers := 0
+	for _, c := range append(pod.Spec.Containers, pod.Spec.InitContainers...) {
+		switch c.Name {
+		case "main", "prepare", "watch", "prepare-plain", "watch-plain":
+			assertReadOnlyTiming(t, c)
+			found[c.Name] = true
+			if c.Name == "main" && (c.Lifecycle == nil || c.Lifecycle.PostStart == nil) {
+				t.Fatal("authored hook removed")
+			}
+		case "oberth-pod-evidence", "init-artifact-oberth":
+			assertTimingProducer(t, c)
+			producers++
+		}
+	}
+	if len(found) != 5 || producers != 1 {
+		t.Fatal("missing authored containers or authenticated producer", found, producers)
+	}
+}
+func assertTimingProducer(t *testing.T, c core.Container) {
+	t.Helper()
+	for _, m := range c.VolumeMounts {
+		if m.Name == "oberth-hold-timing" && m.MountPath == "/oberth-hold/timing" && !m.ReadOnly {
+			return
+		}
+	}
+	t.Fatalf("authenticated producer lacks timing output: %s", c.Name)
+}
+func holdTestMain(t wf.Template) *core.Container {
+	if t.Container != nil {
+		return t.Container
+	}
+	return &t.Script.Container
+}
+func assertReadOnlyTiming(t *testing.T, c core.Container) {
+	t.Helper()
+	found := false
+	for _, m := range c.VolumeMounts {
+		if m.Name != "oberth-hold-timing" {
+			continue
+		}
+		if !m.ReadOnly || m.MountPath != "/oberth-hold/timing" {
+			t.Fatalf("authored container can write native timing: %s %+v", c.Name, m)
+		}
+		found = true
+	}
+	if !found {
+		t.Fatalf("authored container lacks isolated timing input: %s", c.Name)
+	}
 }

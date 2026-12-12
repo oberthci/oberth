@@ -44,7 +44,7 @@ func TestTimeoutHoldLateStartupNeverLaunches(t *testing.T) {
 		t.Run(age.String(), func(t *testing.T) {
 			r, clock := portableTimeoutRuntime(t)
 			start := clock.Now().Add(-age)
-			writeTimeoutPodTime(t, r.root, "native-start", start)
+			writeTimeoutPodTime(t, r.timingRoot, "native-start", start)
 			marker := filepath.Join(t.TempDir(), "launched")
 			code := r.run(t.Context(), []string{"sh", "-c", `echo launched > "$1"`, "sh", marker}, HoldIO{Out: io.Discard, Err: io.Discard})
 			if code != 124 {
@@ -105,7 +105,7 @@ func TestTimeoutHoldOnTimeStartup(t *testing.T) {
 	for _, age := range []time.Duration{0, time.Minute - time.Nanosecond} {
 		t.Run(age.String(), func(t *testing.T) {
 			r, clock := portableTimeoutRuntime(t)
-			writeTimeoutPodTime(t, r.root, "native-start", clock.Now().Add(-age))
+			writeTimeoutPodTime(t, r.timingRoot, "native-start", clock.Now().Add(-age))
 			marker := filepath.Join(t.TempDir(), "launched")
 			if code := r.run(t.Context(), []string{"sh", "-c", `echo yes > "$1"`, "sh", marker}, HoldIO{Out: io.Discard, Err: io.Discard}); code != 0 {
 				t.Fatal("on-time startup refused", code)
@@ -175,7 +175,7 @@ func TestTimeoutHoldCanceledStartupNeverLaunches(t *testing.T) {
 
 func setInvalidStartupReceipt(t *testing.T, r holdRuntime, clock *holdTestClock, kind string) {
 	t.Helper()
-	path := filepath.Join(r.root, "native-start")
+	path := filepath.Join(r.timingRoot, "native-start")
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func setInvalidStartupReceipt(t *testing.T, r holdRuntime, clock *holdTestClock,
 	case "zero":
 		err = os.WriteFile(path, []byte(time.Time{}.Format(time.RFC3339Nano)), 0444)
 	case "future":
-		writeTimeoutPodTime(t, r.root, "native-start", clock.Now().Add(time.Second))
+		writeTimeoutPodTime(t, r.timingRoot, "native-start", clock.Now().Add(time.Second))
 	case "symlink":
 		target := filepath.Join(t.TempDir(), "start")
 		if err := os.WriteFile(target, []byte(clock.Now().Format(time.RFC3339Nano)), 0444); err != nil {
@@ -200,5 +200,17 @@ func setInvalidStartupReceipt(t *testing.T, r holdRuntime, clock *holdTestClock,
 	}
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTimeoutHoldMutableTimingCannotReplaceInput(t *testing.T) {
+	r, clock := portableTimeoutRuntime(t)
+	if err := os.Remove(filepath.Join(r.timingRoot, "native-start")); err != nil {
+		t.Fatal(err)
+	}
+	writeTimeoutPodTime(t, r.root, "native-start", clock.Now())
+	code := r.run(t.Context(), []string{"sh", "-c", "exit 0"}, HoldIO{Out: io.Discard, Err: io.Discard})
+	if code != 125 {
+		t.Fatal("mutable state substituted for missing immutable input", code)
 	}
 }

@@ -10,6 +10,9 @@ import (
 // HoldCommandFDEnv names the helper-owned user-command start receipt descriptor.
 const HoldCommandFDEnv = "OBERTH_HOLD_COMMAND_FD"
 
+// HoldStartDeadlineEnv carries the original launch cutoff to the supplied wrapper.
+const HoldStartDeadlineEnv = "OBERTH_HOLD_START_DEADLINE"
+
 // SecretExecCommand identifies the supplied secret wrapper, including options
 // before --. Admission and the hold helper use the same command identity.
 func SecretExecCommand(argv []string) bool {

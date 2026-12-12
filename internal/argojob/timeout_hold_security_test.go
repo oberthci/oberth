@@ -102,7 +102,7 @@ func checkTimeoutHoldDelivery(t *testing.T, started bool) {
 	if started {
 		script += "printf '\\001' >&3\n"
 	}
-	script += "echo delivery-reached\nread line\n"
+	script += "echo delivery-reached\nread line\nexit 124\n"
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -119,11 +119,21 @@ func checkTimeoutHoldDelivery(t *testing.T, started bool) {
 	go func() {
 		ended <- r.run(ctx, []string{binary, "secretstore", "exec", "--", "unused"}, HoldIO{In: input, Out: log, Err: log})
 	}()
-	timer := <-clock.timers
 	log.await(t, "delivery-reached")
-	clock.advance(time.Minute)
-	timer <- clock.Now()
-	if started {
+	if !started {
+		select {
+		case <-clock.timers:
+			t.Fatal("delivery armed the user execution timer")
+		default:
+		}
+		clock.advance(time.Minute)
+		if _, err := io.WriteString(write, "failed delivery\n"); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		timer := <-clock.timers
+		clock.advance(time.Minute)
+		timer <- clock.Now()
 		<-clock.timers
 		log.await(t, "held for a fix")
 		_, next := sendHold(t, r.socket, holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, Op: "release"})

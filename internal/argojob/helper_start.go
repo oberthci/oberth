@@ -16,6 +16,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"k8s.io/utils/clock"
 )
@@ -29,6 +30,7 @@ type holdRuntime struct {
 	start           func([]string) (*inspection, error)
 	quiesce         func(context.Context) error
 	root            string
+	timingRoot      string
 	socket          string
 	listen          func(context.Context, string) (net.Listener, error)
 	listener        net.Listener
@@ -59,7 +61,7 @@ type holdConfig struct {
 
 // RunHold is the executable entry for oberth-hold and internal-hold install.
 func RunHold(ctx context.Context, args []string, streams HoldIO) int {
-	runtime := holdRuntime{root: holdState, listen: bindHoldSocket}
+	runtime := holdRuntime{root: holdState, timingRoot: assistpatch.HoldTimingDirectory, listen: bindHoldSocket}
 	return holdEntry(ctx, args, streams, runtime)
 }
 func holdEntry(ctx context.Context, args []string, streams HoldIO, runtime holdRuntime) int {
@@ -212,10 +214,12 @@ func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams Hol
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
-	if expired, err := r.startupExpired(); err != nil {
+	if deadline, err := r.startupDeadline(); err != nil {
 		return holdCommandResult{code: holdDiagnostic(streams.Err, 125, err)}, false, false
-	} else if expired {
+	} else if !deadline.IsZero() && !r.now().Before(deadline) {
 		return holdCommandResult{code: 124}, false, false
+	} else if receipt.reader != nil && !deadline.IsZero() {
+		cmd.Env = append(cmd.Environ(), runtimeconfig.HoldStartDeadlineEnv+"="+deadline.Format(time.RFC3339Nano))
 	}
 	if r.canceled(ctx) {
 		return holdCommandResult{code: 143}, true, false
@@ -224,7 +228,7 @@ func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams Hol
 		return holdCommandResult{code: holdDiagnostic(streams.Err, 127, err)}, false, false
 	}
 	receipt.parentStarted()
-	result, canceled := r.waitOriginal(ctx, cmd)
+	result, canceled := r.waitOriginal(ctx, cmd, receipt)
 	return result, canceled, receipt.started()
 }
 func routineHoldSignal(s os.Signal) bool {
@@ -248,8 +252,8 @@ func (r holdRuntime) canceled(ctx context.Context) bool {
 		}
 	}
 }
-func (r holdRuntime) waitOriginal(ctx context.Context, cmd *exec.Cmd) (holdCommandResult, bool) {
-	done := r.commandResult(ctx, cmd)
+func (r holdRuntime) waitOriginal(ctx context.Context, cmd *exec.Cmd, receipt *commandStart) (holdCommandResult, bool) {
+	done := r.commandResult(ctx, cmd, receipt)
 	canceled := false
 	canceledContext := ctx.Done()
 	for {

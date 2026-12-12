@@ -74,8 +74,8 @@ func newTimeoutHoldFixture(t *testing.T, quiesce func(context.Context) error) *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeTimeoutPodTime(t, r.root, assistpatch.HoldStartFile, start)
-	if err := os.WriteFile(filepath.Join(r.root, assistpatch.HoldDeadlineFile), []byte(start.Add(time.Duration(seconds)*time.Second).Format(time.RFC3339Nano)), 0444); err != nil {
+	writeTimeoutPodTime(t, r.timingRoot, assistpatch.HoldStartFile, start)
+	if err := os.WriteFile(filepath.Join(r.timingRoot, assistpatch.HoldDeadlineFile), []byte(start.Add(time.Duration(seconds)*time.Second).Format(time.RFC3339Nano)), 0444); err != nil {
 		t.Fatal(err)
 	}
 	source := t.TempDir()
@@ -199,10 +199,11 @@ func TestTimeoutHoldCancellationWins(t *testing.T) {
 			timeoutHoldTemplate(t)
 			clock := newHoldTestClock()
 			root := holdTempDir(t)
-			writeTimeoutPodTime(t, root, assistpatch.HoldStartFile, clock.Now())
+			timing := t.TempDir()
+			writeTimeoutPodTime(t, timing, assistpatch.HoldStartFile, clock.Now())
 			values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "60", "OBERTH_HOLD_NOTICE_TTL": "60", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3", "OBERTH_HOLD_DEADLINE_SECONDS": "60"}
 			signals := make(chan os.Signal, 1)
-			r := holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, env: func(k string) string { return values[k] }, now: clock.Now, after: clock.After, signals: signals}
+			r := holdRuntime{root: root, timingRoot: timing, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, env: func(k string) string { return values[k] }, now: clock.Now, after: clock.After, signals: signals}
 			input, write, err := os.Pipe()
 			if err != nil {
 				t.Fatal(err)
@@ -253,14 +254,14 @@ func checkTimeoutHoldHardDeadline(t *testing.T, kind string) {
 	clock := newHoldTestClock()
 	root := holdTempDir(t)
 	bound := clock.Now().Add(90 * time.Second)
-	r := holdRuntime{root: root, now: clock.Now, after: clock.After, env: func(k string) string {
+	r := holdRuntime{root: root, timingRoot: t.TempDir(), now: clock.Now, after: clock.After, env: func(k string) string {
 		if k == "ARGO_DEADLINE" && kind == "workflow" {
 			return bound.Format(time.RFC3339Nano)
 		}
 		return ""
 	}}
 	if kind == "pod" {
-		if err := os.WriteFile(filepath.Join(root, assistpatch.HoldDeadlineFile), []byte(bound.Format(time.RFC3339Nano)), 0444); err != nil {
+		if err := os.WriteFile(filepath.Join(r.timingRoot, assistpatch.HoldDeadlineFile), []byte(bound.Format(time.RFC3339Nano)), 0444); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -333,9 +334,10 @@ func portableTimeoutRuntime(t *testing.T) (holdRuntime, *holdTestClock) {
 	t.Helper()
 	clock := newHoldTestClock()
 	root := holdTempDir(t)
-	writeTimeoutPodTime(t, root, assistpatch.HoldStartFile, clock.Now())
+	timing := t.TempDir()
+	writeTimeoutPodTime(t, timing, assistpatch.HoldStartFile, clock.Now())
 	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "60", "OBERTH_HOLD_NOTICE_TTL": "60", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3", "OBERTH_HOLD_DEADLINE_SECONDS": "60"}
-	return holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, env: func(k string) string { return values[k] }, now: clock.Now, after: clock.After, signals: make(chan os.Signal, 8)}, clock
+	return holdRuntime{root: root, timingRoot: timing, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, env: func(k string) string { return values[k] }, now: clock.Now, after: clock.After, signals: make(chan os.Signal, 8)}, clock
 }
 
 func TestTimeoutHoldInvalidCommandDeadline(t *testing.T) {
