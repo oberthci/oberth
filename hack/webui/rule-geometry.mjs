@@ -31,6 +31,10 @@ export function ruleGeometry(totalRows,headerLabel,{rowProfile}={}) {
    oneLine:rowProfile==='workspace'?singleRow:!lines.length||Math.max(...lines.map(r=>r.top))-Math.min(...lines.map(r=>r.top))<8,
    beside:!node.matches('.page-fact')||node.children.length<2||node.children[1].getBoundingClientRect().left>=node.children[0].getBoundingClientRect().right-.5};
  });
+ const panels=[...document.querySelectorAll('.filter-body')].map(body=>{
+  const side=body.querySelector('aside').getBoundingClientRect(),list=body.querySelector('.filter-results').getBoundingClientRect();
+  return {selector:describe(body),right:side.left>=list.right-.5,above:side.bottom<=list.top+.5,columns:getComputedStyle(body).gridTemplateColumns.split(' ').length};
+ });
  const root=document.documentElement;
  const regions=[{selector:'document',client:root.clientWidth,scroll:root.scrollWidth}];
  const elements=document.querySelectorAll('body *');
@@ -91,5 +95,5 @@ export function ruleGeometry(totalRows,headerLabel,{rowProfile}={}) {
  const labels=header?[...header.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(visible).map(node=>{const label=headerLabel(node,header,root.clientWidth);label.text=clean(label.text);return label;}):[];
  const issues=location.pathname.startsWith('/issues')||!!document.querySelector('.issue,.issues');
  const vocabulary={issues,labels:issues?[...document.querySelectorAll('.issues .row.head span,.issue .field-key,.issue .page-fact > :first-child,.issue .activity-title')].filter(visible).map(node=>clean(node.innerText)).join('\n'):''};
- return {rows,regions,words,messages,counts,exposures,labels,scanned,targets,vocabulary};
+ return {rows,regions,words,messages,counts,exposures,labels,scanned,targets,vocabulary,panels};
 }
