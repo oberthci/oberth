@@ -5,6 +5,8 @@ import {test} from 'node:test';
 import {launch} from './cdp.mjs';
 import {measureRuleLayout} from './rule-layout.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {checkIssueFacts} from './issue-detail-whole.mjs';
+import {inlineFontDraw} from './layout-checks.mjs';
 
 const client=await launch();
 try {
@@ -29,7 +31,7 @@ try {
   // Let known base findings and unrelated feature checks continue. The actual
   // input generator, browser fixture, shared probe and rule predicates run.
   const context={process:{argv:[]},performance,Buffer,console:{log(){}},writeFile:async()=>{},step:()=>{},check:()=>{},
-   workspaceFixture,workspaceInjection,issueColumns:async()=>[],statusFacts:async()=>[],
+   workspaceFixture,workspaceInjection,checkIssueFacts,inlineFontDraw,issueColumns:async()=>[],statusFacts:async()=>[],
    noRowScrollbars:async()=>{},tallerDraw:async()=>{},widerDraw:async()=>({reasons:[{}]}),
    ruleLayout:async(browser,input)=>{
     if(file==='one-line-rows'&&input.path==='/issues?view=all'&&input.width===680){

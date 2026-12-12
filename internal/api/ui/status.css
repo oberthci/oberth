@@ -103,6 +103,10 @@
  .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) max-content; }
  .repository-workspace .repos.needs-attention .row > .repo-when { display: none; }
 }
+@media (max-width: 499px) {
+ .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr); }
+ .repository-workspace .repos.needs-attention .row > .repo-why { display: none; }
+}
 
 /* All three lists share a strip above their left filter and results. */
 .workspace.filter-workspace { grid-template-columns: minmax(0, 1fr); }
@@ -120,9 +124,12 @@
 
 @media (max-width: 399px) { .hold-stats-table { font-size: 11px; } }
 .issue-detail-workspace .page-side { grid-template-columns: max-content minmax(0, 1fr); }
+.issue-detail-workspace .page-side .page-fact { grid-template-columns: subgrid; }
 .issue-detail-workspace .page-fact { block-size: auto; min-block-size: var(--row); padding-block: 7px; }
 .issue-detail-workspace .fact-value { max-width: none; height: auto; overflow: visible; text-overflow: clip; }
 .issue-detail-workspace .page-fact .fact-value * { text-overflow: clip; }
+.issue-detail-workspace .labels { display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; gap: 4px; white-space: normal; }
+.issue-detail-workspace .issue-label { flex: none; margin: 0; white-space: nowrap; font-size: 11px; height: auto; min-height: 18px; }
 .detail-milestone { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 .issue-detail-workspace .detail-milestone > a { min-width: 0; overflow: visible; text-overflow: clip; }
 .issue-code { display: block; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

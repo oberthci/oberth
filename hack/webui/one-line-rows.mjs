@@ -3,6 +3,8 @@ import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 import {issueColumns} from './issue-columns.mjs';
+import {checkIssueFacts} from './issue-detail-whole.mjs';
+import {inlineFontDraw} from './layout-checks.mjs';
 
 // Include every breakpoint used by the existing row/capture suites, both sides
 // of the workspace breakpoints, and desktop/phone delivery sizes.
@@ -19,13 +21,9 @@ export async function noRowScrollbars(client,context) {
 // one-line row may grow, so its height never depends on how a browser draws its fonts.
 export async function tallerDraw(client,context,selector='main .row,main .setting-row') {
  const grown=await client.evaluate(`(()=>{
-  const rows=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(row=>row.checkVisibility());
-  const before=rows.map(row=>row.getBoundingClientRect().height),changed=[];
-  for(const row of rows)for(const node of row.querySelectorAll('*')){const style=getComputedStyle(node),parent=getComputedStyle(node.parentElement);if(style.display.startsWith('inline')&&node.checkVisibility()&&(style.fontFamily!==parent.fontFamily||style.fontSize!==parent.fontSize))changed.push([node,node.style.fontSize,parseFloat(style.fontSize)]);}
-  for(const [node,,size] of changed)node.style.fontSize=size*1.5+'px';
-  const after=rows.map(row=>row.getBoundingClientRect().height);
-  for(const [node,size] of changed)node.style.fontSize=size;
-  return rows.map((row,index)=>({row:row.className,text:row.textContent.slice(0,80),before:before[index],after:after[index],inline:[...row.querySelectorAll('*')].filter(node=>changed.some(([other])=>other===node)).map(node=>node.tagName+'.'+node.className)})).filter(row=>row.after>row.before+.5);
+  const rows=[...document.querySelectorAll(${JSON.stringify(selector)})].filter(row=>row.checkVisibility()&&!row.matches('.page-fact'));
+  const {normal:before,enlarged:after}=(${inlineFontDraw.toString()})(rows,()=>rows.map(row=>row.getBoundingClientRect().height));
+  return rows.map((row,index)=>({row:row.className,text:row.textContent.slice(0,80),before:before[index],after:after[index]})).filter(row=>row.after>row.before+.5);
  })()`);
  check(!grown.length,'row height depends on font metrics '+JSON.stringify({context,grown}));
 }
@@ -34,7 +32,9 @@ export async function oneLineRows(client) {
  const columns=await issueColumns(client);
  step('workspace one-line rows');
  const results=[];
- const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(workspaceFixture(true))});
+ const fixture=workspaceFixture(true);
+ fixture.issues[0].labels=['security review','verified in walk','whole chip'];
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
   const previous=new Map();
   for(const width of widths) {
@@ -61,6 +61,7 @@ export async function oneLineRows(client) {
      const context=JSON.stringify({width,theme,path,...metrics});
      await noRowScrollbars(client,{width,theme,path});
      await tallerDraw(client,{width,theme,path});
+     if(path.startsWith('/issues/'))await checkIssueFacts(client,{width,theme,path},true);
      check(!metrics.overflow&&metrics.rows.length>0,'workspace overflow or fixture absent '+context);
      check(metrics.rows.every(row=>row.detailAgent?row.height>=37:row.height===row.expected&&row.cells.every(height=>height<=22)),'workspace row wrapped '+context);
      check(metrics.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis')),'name lacks full title or ellipsis '+context);
