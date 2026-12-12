@@ -57,7 +57,7 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 		assertHoldStatsJSON(t, text)
 		return
 	}
-	for _, want := range []string{"Superseded while held: 1", "Holds picked up: 3", "Holds not picked up: 2", "Cancelled while held: 1", "Not picked up, expired: 1", "Not picked up, run cancelled: 1", "Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median pickup to resume: unknown", "covered through 2026-11-16T11:00:00Z", "Reruns avoided: 3", "Median run: 6 min", "refusal reasons recorded since unknown", "partial: request rows: budget reached", "through sequence 42 inclusive"} {
+	for _, want := range []string{"Superseded while held: 1", "Holds picked up: 3", "Holds not picked up: 2", "Cancelled while held: 1", "Not picked up, expired: 1", "Not picked up, run cancelled: 1", "Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median pickup to resume: unknown", "covered through 2026-11-16T11:00:00Z", "Reruns avoided: 3", "Median run: 6m0s", "refusal reasons recorded since unknown", "partial: request rows: budget reached", "through sequence 42 inclusive"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}
@@ -128,5 +128,42 @@ func assertHoldStatsMetadata(t *testing.T, got apicontract.RunHoldStats) {
 	t.Helper()
 	if got.Totals.RunCount != 4 || got.Totals.MedianExecSessionsPerRun == nil || *got.Totals.MedianExecSessionsPerRun != 1 || got.Totals.SkewNote == "" || len(got.Totals.TopExecRuns) != 1 || got.Totals.TopExecRuns[0].ID != "exec-run" || len(got.Totals.TopHoldRuns) != 1 || got.CoveredSequence != 42 || got.PartialReason != "request rows: budget reached" {
 		t.Fatal("method or coverage metadata missing", got)
+	}
+}
+
+func TestHoldStatsHumanDurationsKeepJSONPrecision(t *testing.T) {
+	for _, output := range []string{"text", "detail", "json"} {
+		t.Run(output, func(t *testing.T) { checkHoldStatsHumanDurations(t, output) })
+	}
+}
+
+func checkHoldStatsHumanDurations(t *testing.T, output string) {
+	t.Helper()
+	b := fake.Bindings()
+	counts := model.AssistStatsCounts{MedianRunMinutes: new(2.1386021323833333), HoldToResumeSeconds: new(7.1622517844999996), MedianExecSessionsPerRun: new(1.5)}
+	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Totals: counts, Repositories: []model.AssistRepoStats{{Repo: "origin/team/api", AssistStatsCounts: counts}}}}
+	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: value}
+	app, out, diagnostic := fixture(t, b)
+	args := []string{"run", "hold", "stats"}
+	if output == "json" {
+		args = append(args, "-o", "json")
+	}
+	if output == "detail" {
+		args = append(args, "--detail")
+	}
+	if code := app.run(t.Context(), args); code != 0 {
+		t.Fatal(code, diagnostic.String())
+	}
+	if output == "json" {
+		var got apicontract.RunHoldStats
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil || !reflect.DeepEqual(got.AssistStats, value.AssistStats) {
+			t.Fatal(err, out.String())
+		}
+		return
+	}
+	for _, want := range []string{"Median pickup to resume: 7s", "Median run: 2m8s", "Exec sessions: 0; 1.5 median/run"} {
+		if strings.Count(out.String(), want) != 2 {
+			t.Fatal(want, out.String())
+		}
 	}
 }

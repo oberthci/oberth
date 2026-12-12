@@ -54,7 +54,7 @@ function statusScreen(view) {
 }
 function holdStatsRows(stats) {
  const number = value => value == null ? "unknown" : String(value);
- const seconds = value => value == null ? "unknown" : value + "s";
+ const seconds = value => value == null ? "unknown" : duration(new Date(0), new Date(value * 1000));
  const row = (label, value, identifier = false, sub = false, reason = false) => h("div", {class: "setting-row" + (sub ? " stats-sub" : "") + (reason ? " stats-reason" : "")}, h("span", {class: identifier ? "stats-repo" : null, title: identifier ? label : null}, label), h("span", {}, value));
  const table = rows => h("div", {class: "stats-region", role: "region", "aria-label": "Fix-resume statistics"}, h("div", {class: "hold-stats-table"}, rows));
  const c = stats.totals;
@@ -78,7 +78,7 @@ function holdStatsRows(stats) {
   row("Failed after resume", c.resumed_failed_runs, false, sub),
   row("Resume outcome unknown", c.resumed_unknown_runs, false, sub),
   row("Reruns avoided", c.reruns_avoided, false, sub),
-  row("Median unassisted run", number(c.median_run_minutes) + " min", false, sub),
+  row("Median unassisted run", seconds(c.median_run_minutes == null ? null : c.median_run_minutes * 60), false, sub),
   row("Released holds", c.released_holds, false, sub),
   ...reasonRows("Abandon reasons", c.abandon_reasons, sub),
   row("Action refusals", (c.refusals || []).reduce((n, r) => n + r.count, 0), false, sub),

@@ -86,8 +86,8 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 		}
 	}
 	s += statsReasonRows("Refusal %s: %d\n", c.Refusals) + statsReasonRows("Abandon %s: %d\n", c.AbandonReasons)
-	s += fmt.Sprintf("Median pickup to resume: %s (%d resumes; %d unknown)\n", statsDuration(c.HoldToResumeSeconds), c.HoldToResumeSamples, c.HoldToResumeUnknown)
-	s += fmt.Sprintf("Reruns avoided: %d\nMedian run: %s min (completed unassisted runs)\n", c.RerunsAvoided, statsNumber(c.MedianRunMinutes))
+	s += fmt.Sprintf("Median pickup to resume: %s (%d resumes; %d unknown)\n", statsDuration(c.HoldToResumeSeconds, time.Second), c.HoldToResumeSamples, c.HoldToResumeUnknown)
+	s += fmt.Sprintf("Reruns avoided: %d\nMedian run: %s (completed unassisted runs)\n", c.RerunsAvoided, statsDuration(c.MedianRunMinutes, time.Minute))
 	return s
 }
 
@@ -100,11 +100,11 @@ func statsReasonRows(format string, reasons []model.AssistReasonCount) string {
 	return s
 }
 
-func statsDuration(seconds *float64) string {
-	if seconds == nil {
+func statsDuration(value *float64, unit time.Duration) string {
+	if value == nil {
 		return "unknown"
 	}
-	return (time.Duration(*seconds * float64(time.Second))).Round(time.Millisecond).String()
+	return (time.Duration(*value * float64(unit))).Truncate(time.Second).String()
 }
 
 func statsNumber(value *float64) string {
