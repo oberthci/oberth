@@ -102,15 +102,23 @@ func checkCIPassedKeepsHumanInputs(t *testing.T, f RunFixture, title string) {
 	green := acceptOneRun(t, f, RunCase{ID: "ci-human-passed"})
 	mustRun(t, f.Port.Finish(t.Context(), a, stateport.RunUpdate{ID: green.ID, Revision: green.Revision, Status: stepmodel.RunPassed, ProjectCI: true}))
 	got := readNativeIssue(t, p, green.Repo)
-	if got.Title != title || got.Lock != nil || before.Lock == nil || got.LastWorker == nil || got.LastWorker.EndedAt == nil || got.LastWorker.Live(got.UpdatedAt) || got.LastWorker.SecondsLeft != 0 {
-		t.Fatal("passing run lost human title or retained a live lease", got.Title, got.Lock)
+	if got.Title != title {
+		t.Fatal("passing run lost human title", got.Title)
+	}
+	checkCIPassedLease(t, got, before)
+	if got.ID != before.ID || got.State != model.IssueClosed || got.CIWorkID != green.ID || got.Occurrences != before.Occurrences {
+		t.Fatal("passing run did not close the existing native CI issue")
+	}
+}
+
+func checkCIPassedLease(t *testing.T, got, before model.Issue) {
+	t.Helper()
+	if got.Lock != nil || before.Lock == nil || got.LastWorker == nil || got.LastWorker.EndedAt == nil || got.LastWorker.Live(got.UpdatedAt) || got.LastWorker.SecondsLeft != 0 {
+		t.Fatal("passing run lost human title or retained a live lease", got.Lock, got.LastWorker)
 	}
 	retained := got.LastWorker.Clone()
 	retained.EndedAt, retained.SecondsLeft = nil, before.Lock.SecondsLeft
 	if !reflect.DeepEqual(retained, before.Lock) {
 		t.Fatal("passing run changed human lease metadata", retained, before.Lock)
-	}
-	if got.ID != before.ID || got.State != model.IssueClosed || got.CIWorkID != green.ID || got.Occurrences != before.Occurrences {
-		t.Fatal("passing run did not close the existing native CI issue")
 	}
 }
