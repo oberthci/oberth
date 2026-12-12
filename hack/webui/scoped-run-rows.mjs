@@ -22,7 +22,7 @@ export async function scopedRunRows(client) {
  for(const width of [320,399,400,1280])for(const palette of ['light','mono']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   let allColumns;
-  for(const [scope,query] of [['all',''],['single','&repo='+encodeURIComponent(repos[0])],['multiple','&repos='+encodeURIComponent(repos.slice(0,2).join(','))]]) {
+  for(const [scope,query] of [['all',''],['single','&repos='+encodeURIComponent(repos[0])],['multiple','&repos='+encodeURIComponent(repos.slice(0,2).join(','))]]) {
    const path='/runs?view=all'+query;
    await client.loaded(path,'.runs a.row');await client.evaluate('screen.reading');await classicScrollbar(client,17);await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const metrics=await client.evaluate(`(()=>{
