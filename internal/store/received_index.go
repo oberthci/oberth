@@ -95,7 +95,7 @@ func captureReceivedHeads(ctx context.Context, tx *sql.Tx, repoID int64, batch p
 			return nil, err
 		}
 	}
-	if len(batch.Received) == 0 {
+	if len(batch.Received) == 0 && len(binding.ClaimLines) == 0 {
 		return batch.body, nil
 	}
 	return json.Marshal(binding)

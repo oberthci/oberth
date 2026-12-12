@@ -24,6 +24,8 @@ type acceptedBinding struct {
 	Actions                     []model.AuditAction
 }
 type receiveBinding struct {
+	ClaimAgent string   `json:",omitempty"`
+	ClaimLines []string `json:",omitempty"`
 	Repository string
 	Actor      actor.Actor
 	Received   []model.CIRequest   `json:",omitempty"`
@@ -49,7 +51,10 @@ func prepareBatch(input stateport.BatchAcceptance) (preparedBatch, error) {
 	if err := prepareDeletions(&batch); err != nil {
 		return batch, err
 	}
-	receipt := receiveBinding{Repository: input.Repository, Actor: input.Actor.Clone(), Deletions: batch.Deletions}
+	if !(model.IssueSession{Agent: input.ClaimAgent}).Valid() {
+		return batch, refuse(invalid, nil)
+	}
+	receipt := receiveBinding{ClaimAgent: input.ClaimAgent, Repository: input.Repository, Actor: input.Actor.Clone(), Deletions: batch.Deletions}
 	var err error
 	batch.Received, err = prepareReceived(input)
 	if err != nil {
@@ -118,7 +123,7 @@ func (s *Store) writeBatch(ctx context.Context, tx *sql.Tx, batch preparedBatch)
 	if err != nil {
 		return nil, err
 	}
-	body, err := storeReceive(ctx, tx, repoID, batch)
+	body, err := s.storeReceive(ctx, tx, repoID, batch)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +282,12 @@ func prepareAdmissions(batch *preparedBatch, receipt *receiveBinding) error {
 	return nil
 }
 
-func storeReceive(ctx context.Context, tx *sql.Tx, repoID int64, batch preparedBatch) ([]byte, error) {
+func (s *Store) storeReceive(ctx context.Context, tx *sql.Tx, repoID int64, batch preparedBatch) ([]byte, error) {
+	var err error
+	batch.binding.ClaimLines, err = s.claimReceivedIssues(ctx, tx, batch)
+	if err != nil {
+		return nil, err
+	}
 	body, err := captureReceivedHeads(ctx, tx, repoID, batch)
 	if err != nil {
 		return nil, err

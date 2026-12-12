@@ -115,16 +115,8 @@ func (r IssueLeaseRun) mapsIssue(v Issue) bool {
 	if !repo || !strings.HasPrefix(ref, "fix/") {
 		return false
 	}
-	for _, part := range strings.Split(strings.TrimPrefix(ref, "fix/"), "-") {
-		id, err := strconv.ParseInt(part, 10, 64)
-		if err != nil {
-			break
-		}
-		if id == v.ID {
-			return true
-		}
-	}
-	return false
+	ids, _ := FixBranchIssues(r.Ref)
+	return slices.Contains(ids, v.ID)
 }
 
 // Release preserves the last worker without retaining a write fence.
@@ -149,4 +141,48 @@ func (l IssueLock) Stale(now time.Time) bool {
 
 func (p IssuePatch) ReleasesLease() bool {
 	return p.WorkStatus != nil && (*p.WorkStatus == IssueReview || *p.WorkStatus == IssueWaiting)
+}
+
+// FixBranchIssues shares leading-ID parsing with run evidence. Claimable also
+// requires canonical positive IDs and a slug; existing run mappings keep their scope.
+func FixBranchIssues(ref string) (ids []int64, claimable bool) {
+	branch, ok := strings.CutPrefix(ref, "refs/heads/fix/")
+	if !ok {
+		return nil, false
+	}
+	canonical := true
+	for i, part := range strings.Split(branch, "-") {
+		id, err := strconv.ParseInt(part, 10, 64)
+		if err != nil {
+			return ids, canonical && part != "" && i > 0
+		}
+		canonical = canonical && id > 0 && strconv.FormatInt(id, 10) == part
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids, false
+}
+
+// ClaimNext is pull-only advice for the owner; a live run prevents expiry.
+func ClaimNext(v Issue, owner string, now time.Time) string {
+	lock := v.Lock
+	if lock == nil {
+		lock = v.LastWorker
+	}
+	if lock == nil || lock.Owner != owner || lock.Migrated {
+		return ""
+	}
+	if !lock.Live(now) {
+		return fmt.Sprintf("claim #%d ended", v.ID)
+	}
+	if lock.RunLive || lock.ExpiresAt.Sub(now) > 15*time.Minute {
+		return ""
+	}
+	minutes := (lock.Remaining(now) + 59) / 60
+	line := fmt.Sprintf("claim #%d ends in %dm; push to keep", v.ID, minutes)
+	if len(line) > 40 {
+		return fmt.Sprintf("#%d push to keep", v.ID)
+	}
+	return line
 }

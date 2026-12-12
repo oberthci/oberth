@@ -141,7 +141,7 @@ func (o *serverOwners) receive(ctx context.Context, e gitcache.ReceiveEvent, sou
 	if err != nil || who.Identity != e.Actor {
 		return app.Receive{}, errors.Join(err, serverProblem("config", "receive identity changed", nil))
 	}
-	r := app.Receive{ID: e.ID, Source: source}
+	r := app.Receive{ID: e.ID, ClaimAgent: e.Options.Agent, Source: source}
 	for _, u := range e.Updates {
 		ref := sourcecontract.Ref{Name: u.Ref, ObjectSHA: u.NewSHA}
 		if strings.HasPrefix(u.Ref, "refs/heads/") {
@@ -198,7 +198,7 @@ func (o *serverOwners) deliver(ctx context.Context, e gitcache.ReceiveEvent) (gi
 	}
 	if _, err := o.c.store.AcceptedRuns(ctx, e.ID); err == nil {
 		result, err := o.wiring.Deliver(ctx, app.Receive{ID: e.ID})
-		return gitcache.ReceiveFeedback{Lines: result.Lines(), Refs: result.Refs()}, err
+		return o.claimFeedback(ctx, e.ID, result, err)
 	} else if !missingStore(err) {
 		return gitcache.ReceiveFeedback{}, err
 	}
@@ -210,7 +210,7 @@ func (o *serverOwners) deliver(ctx context.Context, e gitcache.ReceiveEvent) (gi
 		return o.cache.ReceivedDefaultAncestor(ctx, at, e.ID)
 	}
 	result, err := o.wiring.Deliver(ctx, r)
-	return gitcache.ReceiveFeedback{Lines: result.Lines(), Refs: result.Refs()}, err
+	return o.claimFeedback(ctx, e.ID, result, err)
 }
 
 type cacheSource struct{ owner *serverOwners }
@@ -254,4 +254,12 @@ func (o *serverOwners) cacheObservation(reason, detail string) {
 	default:
 		o.c.health.cacheNoticeDrops.Add(1)
 	}
+}
+
+func (o *serverOwners) claimFeedback(ctx context.Context, id string, result app.PushResult, err error) (gitcache.ReceiveFeedback, error) {
+	if err != nil {
+		return gitcache.ReceiveFeedback{}, err
+	}
+	claims, err := o.c.store.ReceiveClaims(ctx, id)
+	return gitcache.ReceiveFeedback{Lines: append(result.Lines(), claims...), Refs: result.Refs()}, err
 }

@@ -28,7 +28,7 @@ func TestIssueLeaseIndexedHistoryAndMigrationScale(t *testing.T) {
 		{"one-issue", issueLeaseScope(1001), 0},
 	} {
 		measureLeaseRead(t, test.name+" lease metadata read", func() {
-			work, e := issueWork(t.Context(), tx, test.scope, s.options.Clock())
+			work, e := s.issueWork(t.Context(), tx, test.scope, s.options.Clock())
 			requireOK(t, e)
 			if len(work) != test.want {
 				t.Fatalf("%s: history enlarged current work: %d want%d", test.name, len(work), test.want)

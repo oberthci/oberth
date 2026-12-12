@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitssh"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/reponame"
 	"github.com/oberthci/oberth/internal/secretstore"
@@ -130,6 +131,12 @@ func (a application) streamGitSSH(ctx context.Context, cfg gitssh.Config) error 
 	input, ok := a.in.(io.ReadCloser)
 	if !ok {
 		input = io.NopCloser(a.in)
+	}
+	if agent := a.env("OBERTH_AGENT"); agent != "" && a.env(gitssh.ConfigEnvironment) == "" && strings.HasPrefix(cfg.Command, "git-receive-pack ") {
+		if !(model.IssueSession{Agent: agent}).Valid() {
+			return flowError("input", nil)
+		}
+		input = &agentPushInput{ReadCloser: input, agent: agent}
 	}
 	return a.gitSSHProblem(gitssh.Run(ctx, cfg, gitssh.IO{Input: input, Output: a.out, Diagnostics: a.diagnostic}))
 }

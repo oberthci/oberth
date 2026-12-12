@@ -16,7 +16,7 @@ func TestSkillPushOptionsMatchReceiver(t *testing.T) {
 	if len(options) == 0 {
 		t.Fatal("skill omits its CI push option")
 	}
-	want := map[string]PushOptions{"oberth.run=1": {Run: true}, "oberth.resume=1": {Run: true, Resume: true}, "oberth.assist=0": {Assist: new(false)}}
+	want := map[string]PushOptions{"oberth.agent=lane": {Agent: "lane"}, "oberth.run=1": {Run: true}, "oberth.resume=1": {Run: true, Resume: true}, "oberth.assist=0": {Assist: new(false)}}
 	for _, option := range options {
 		got, err := ParsePushOptions([]string{string(option[1])})
 		expected, ok := want[string(option[1])]
@@ -42,6 +42,20 @@ func TestPushAssistPreservesUnsetAndExplicitOptOut(t *testing.T) {
 			}
 		} else if got.Assist == nil || *got.Assist != (option == "oberth.assist=1") {
 			t.Fatal("explicit assist option was lost", option, got)
+		}
+	}
+}
+
+func TestAgentPushOptionUsesIssueLabelBoundary(t *testing.T) {
+	for _, label := range []string{"lane-1", "a", "ABCDEFGHIJKLMNOPQRSTUVWX"} {
+		got, err := ParsePushOptions([]string{"oberth.agent=" + label})
+		if err != nil || got.Agent != label {
+			t.Fatal(label, got, err)
+		}
+	}
+	for _, options := range [][]string{{"oberth.agent="}, {"oberth.agent=two words"}, {"oberth.agent=abcdefghijklmnopqrstuvwxy"}, {"oberth.agent=lane\nforged"}, {"oberth.agent=one", "oberth.agent=two"}} {
+		if _, err := ParsePushOptions(options); err == nil {
+			t.Fatal("invalid agent option accepted", options)
 		}
 	}
 }

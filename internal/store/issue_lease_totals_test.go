@@ -97,7 +97,7 @@ func compareLeaseFactTotals(t *testing.T, s *Store, scope issueScope, f model.Is
 	for i := range facts {
 		facts[i].delivery = list.delivery[facts[i].id]
 	}
-	list.work, err = issueWork(t.Context(), tx, scope, now)
+	list.work, err = s.issueWork(t.Context(), tx, scope, now)
 	requireOK(t, err)
 	list.set, list.args = issueDeliverySet(scope, f, now, list.delivery)
 	list.set, list.args = list.workSet(list.set, list.args, now)

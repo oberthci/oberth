@@ -1,11 +1,13 @@
 package gitcache
 
 import (
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 	"strings"
 )
 
 type PushOptions struct {
+	Agent  string
 	Assist *bool
 	Run    bool
 	Resume bool
@@ -37,6 +39,13 @@ func ParsePushOptions(options []string) (PushOptions, error) {
 	return result, nil
 }
 func (result *PushOptions) parseOption(k, v string) error {
+	if k == "oberth.agent" {
+		if v == "" || !(model.IssueSession{Agent: v}).Valid() {
+			return refuseOptions()
+		}
+		result.Agent = v
+		return nil
+	}
 	if k == "oberth.file" {
 		if workflowpolicy.ValidateFile(v) != nil {
 			return refuseOptions()

@@ -29,11 +29,12 @@ func (s *Store) AssistStats(ctx context.Context, f stateport.AssistStatsFilter) 
 		return out, databaseError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	r := statsRead{tx: tx, out: out}
+	r := statsRead{store: s, tx: tx, out: out}
 	return r.collect(ctx, read, f)
 }
 
 type statsRead struct {
+	store     *Store
 	tx        *sql.Tx
 	budget    statsBudget
 	out       model.AssistStats
@@ -94,7 +95,7 @@ func (r *statsRead) result(parent, ctx context.Context, f stateport.AssistStatsF
 }
 
 func (r *statsRead) claims(ctx context.Context, f stateport.AssistStatsFilter) error {
-	claims, err := statsClaims(ctx, r.tx, f)
+	claims, err := r.store.statsClaims(ctx, r.tx, f)
 	if err == nil {
 		r.out.Claims = claims
 		return nil

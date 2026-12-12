@@ -86,18 +86,18 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 (1 if `active`): `server.runtime.issue_stale_after_seconds`,
 `server.runtime.issue_active_stale_after_seconds`.
 ## Issue work leases
-`OBERTH_AGENT`: CLI/bridge label ([lanes](dev/LANES.md)); MCP: `agent`/`host` (default: caller).
-Owner + agent/host key leases; labels reusable within an owner, not access grants. No timer.
-1h set leases renew per generation on holder writes/claims; review/waiting/close ends membership.
-Live leases fence work status/close/delete to holders; admins need reasons. Appends label authors.
+`OBERTH_AGENT`: CLI/bridge/push label ([lanes](dev/LANES.md)); push: `-o oberth.agent=lane`.
+Agents online = distinct live owner+agent/host claims; labels grant no access. Push host is empty.
+Push `fix/<n>[-<n>...]-slug` claims open repository issues, linking empty branches; no takeover.
+Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
+8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.
+Review/waiting/close, release, deletion/merge ends claims. New work after an end gets a new claim.
+Idle bridges end after 1h; EOF/INT/TERM/HUP sends best-effort close. Generations survive restart.
+Live leases fence status/close/delete to holders; admins need reasons. Appends label authors.
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
-Holder pushes after acquisition on `fix/<n>[-<n>...]-slug` link IDs; 8 scoped `--repos`/`--branches`
-maps (`repo:branch` elsewhere). Queued/running/held/lock-waiting runs keep unended leases live.
-Idle bridges end after 1h; EOF/INT/TERM/HUP sends one best-effort close. Bounded generations survive
-restart; work after an end gets a new generation. Ended leases stay ended. Calls persist activity.
-Reads never write expiry; no heartbeat. `issue.leased`/`issue.released`: leases; `issue.updated`:
-edits. Active stale >2h since end: `was <agent>, <age>`. `oberth issue list --working` /
-`issue_list {"working":true}`: agent/host, run/state/time left; `N moving · M agents`, Hide idle.
+Receipts name claim/refusal; holder answers warn at ≤15m or ended. `issue.leased`/`issue.released`:
+leases; `issue.updated`: edits. Active stale >2h since end: `was <agent>, <age>`. Hide idle.
+`oberth issue list --working` / `issue_list {"working":true}`: agent/host, run/state/time left.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`
 and `access revoke` can wait 10 s for store checks. Failed presence checks leave `unknown`.

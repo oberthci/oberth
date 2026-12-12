@@ -69,6 +69,7 @@ func receivedRequest(body []byte) ([]byte, error) {
 		return nil, refuse(corrupt, err)
 	}
 	binding.Heads = nil
+	binding.ClaimLines = nil
 	return json.Marshal(binding)
 }
 

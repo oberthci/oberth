@@ -20,7 +20,7 @@ func issueLeaseScope(id int64) issueScope {
 // Read coordination metadata, not issue bodies. Run evidence is selected on
 // the same snapshot. A session's live run keeps every member live; run details
 // remain bounded by the reader's repository scope.
-func issueWork(ctx context.Context, tx *sql.Tx, scope issueScope, now time.Time) (map[int64]model.IssueLock, error) {
+func (s *Store) issueWork(ctx context.Context, tx *sql.Tx, scope issueScope, now time.Time) (map[int64]model.IssueLock, error) {
 	members, err := readLeaseMembers(ctx, tx, scope)
 	if err != nil {
 		return nil, err
@@ -31,6 +31,9 @@ func issueWork(ctx context.Context, tx *sql.Tx, scope issueScope, now time.Time)
 	}
 	members, err = relatedLeaseMembers(ctx, tx, members)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.observeMergedClaims(ctx, tx, members, now); err != nil {
 		return nil, err
 	}
 	runs, err := readLeaseRuns(ctx, tx, members)
@@ -221,4 +224,57 @@ func leaseRunRepositories(members []model.Issue) []string {
 		}
 	}
 	return repos
+}
+
+// Lease reads need only linked branch keys and the delivery floor, never bodies
+// or a refresh of the authored-facts cache while holding the writer.
+func leaseBranchFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id,repo,upstream,json_extract(value,'$.branch'),max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) FROM issues WHERE id IN (SELECT value FROM json_each(?)) AND json_extract(value,'$.kind')='manual' AND json_extract(value,'$.branch')!=''`, encode(ids))
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	var facts []issueFact
+	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
+		f := issueFact{kind: "manual", state: "open"}
+		if err := rows.Scan(&f.id, &f.repo, &f.upstream, &f.branch, &f.floor); err != nil {
+			return err
+		}
+		facts = append(facts, f)
+		return nil
+	})
+	return facts, err
+}
+
+func (s *Store) observeMergedClaims(ctx context.Context, tx *sql.Tx, members []model.Issue, now time.Time) error {
+	ids := make([]int64, 0, len(members))
+	for _, v := range members {
+		ids = append(ids, v.ID)
+	}
+	merged, err := s.mergedLeaseIssues(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range members {
+		if merged[members[i].ID] {
+			members[i].Lock.EndedAt = &now
+		}
+	}
+
+	return nil
+}
+
+func (s *Store) mergedLeaseIssues(ctx context.Context, tx *sql.Tx, ids []int64) (map[int64]bool, error) {
+	facts, err := leaseBranchFacts(ctx, tx, ids)
+	if err != nil {
+		return nil, err
+	}
+	facts, _, err = s.snapshotDelivery(ctx, tx, facts, issueScope{in: func(*issueFact) bool { return true }})
+	if err != nil {
+		return nil, err
+	}
+	merged := map[int64]bool{}
+	for _, f := range facts {
+		merged[f.id] = f.finished()
+	}
+	return merged, nil
 }

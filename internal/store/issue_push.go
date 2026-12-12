@@ -1,0 +1,171 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+// Claims share the receive transaction and its replay fence. Only the issue IDs
+// named by a fix branch can be written; labels never widen repository authority.
+func (s *Store) claimReceivedIssues(ctx context.Context, tx *sql.Tx, b preparedBatch) ([]string, error) {
+	var lines []string
+	seen := map[int64]bool{}
+	for _, r := range b.Received {
+		if r.ObjectSHA == "" {
+			continue
+		}
+		ids, claimable := model.FixBranchIssues(r.Ref)
+		if !claimable {
+			continue
+		}
+		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			reason, err := s.claimPushedIssue(ctx, tx, b, stateport.IssueBranch{Ref: r.Ref, IssueID: id})
+			if err != nil {
+				return nil, err
+			}
+			lines = append(lines, fmt.Sprintf("#%d %s", id, reason))
+		}
+	}
+	return lines, nil
+}
+
+func (s *Store) pushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatch, at stateport.IssueBranch) (model.Issue, string, error) {
+	// Check scope before decoding a foreign issue body or lease.
+	var found int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM issues WHERE id=? AND repo=? AND upstream=?`, at.IssueID, b.Repository, upstreamOf(b.Repository)).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) || !b.Actor.CanTouchRepository(b.Repository) {
+		return model.Issue{}, "no issue access", nil
+	}
+	if err != nil {
+		return model.Issue{}, "", databaseError(err)
+	}
+	v, err := readIssue(ctx, tx, at.IssueID)
+	if err != nil {
+		return v, "", err
+	}
+	reason := pushIssueRefusal(v, at.Ref)
+	if reason != "" {
+		return v, reason, nil
+	}
+	if v.Branch != "" {
+		merged, err := s.mergedLeaseIssues(ctx, tx, []int64{at.IssueID})
+		if err != nil {
+			return v, "", err
+		}
+		if merged[at.IssueID] {
+			return v, "branch merged", nil
+		}
+	}
+	return v, "", nil
+}
+
+func pushIssueRefusal(v model.Issue, ref string) string {
+	if v.State != model.IssueOpen || v.WorkStatus == model.IssueReview || v.WorkStatus == model.IssueWaiting {
+		return "not open for work"
+	}
+	if v.Branch != "" && v.Branch != ref {
+		return "branch differs"
+	}
+	return ""
+}
+
+func (s *Store) claimPushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatch, at stateport.IssueBranch) (string, error) {
+	v, reason, err := s.pushedIssue(ctx, tx, b, at)
+	if err != nil || reason != "" {
+		return reason, err
+	}
+	id, branch := at.IssueID, at.Ref
+	now := s.options.Clock().UTC()
+	work, err := s.issueWork(ctx, tx, issueLeaseScope(id), now)
+	if err != nil {
+		return "", err
+	}
+	q := stateport.IssueLockRequest{Owner: b.Actor.Identity, Agent: b.ClaimAgent}
+	observed := work[id]
+	if observed.CheckHolder(q.Session(), now) != nil {
+		return "held; not claimed", nil
+	}
+	if v.Lock != nil && observed.Live(now) && v.Lock.HeldBy(q.Session()) {
+		v.Lock = v.Lock.Clone()
+		v.Lock.ExpiresAt = now.Add(model.IssueLeaseDuration)
+	} else {
+		v.Lock = q.Lock(nil, now)
+	}
+	v.LastWorker = nil
+	if v.Branch == "" {
+		v.Branch = branch
+		v.Revision++
+		v.UpdatedAt = now
+		err = s.saveAuthoredIssue(ctx, tx, &v, false)
+	} else {
+		err = s.saveIssueLease(ctx, tx, v)
+	}
+	if err != nil {
+		return "", err
+	}
+	if err := s.appendAudit(ctx, tx, mutation{b.Actor.Identity, "issue.lock", "issue", formatID(id), map[string]any{"receive_id": b.ReceiveID, "request": q}}); err != nil {
+		return "", err
+	}
+	return "claimed for 60m", nil
+}
+
+// ReceiveClaims reads the immutable claim receipt, including on delivery replay.
+func (s *Store) ReceiveClaims(ctx context.Context, id string) ([]string, error) {
+	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var body []byte
+	if err := tx.QueryRowContext(ctx, `SELECT binding FROM receives WHERE id=?`, id).Scan(&body); err != nil {
+		return nil, databaseError(err)
+	}
+	body, err = resolvePayloadJSON(ctx, tx, body, "receive")
+	if err != nil {
+		return nil, err
+	}
+	var binding receiveBinding
+	if err := json.Unmarshal(body, &binding); err != nil {
+		return nil, refuse(corrupt, err)
+	}
+	return binding.ClaimLines, nil
+}
+
+func (s *Store) releaseBranchClaims(ctx context.Context, tx *sql.Tx, r model.CIRequest) error {
+	rows, err := tx.QueryContext(ctx, `SELECT i.id FROM issues i JOIN issue_leases l ON l.issue_id=i.id WHERE i.repo=? AND json_extract(i.value,'$.branch')=? AND l.released=0`, r.Repo, r.Ref)
+	if err != nil {
+		return databaseError(err)
+	}
+	var ids []int64
+	if err := deliveryRows(rows, nil, func(rows *sql.Rows) error {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		ids = append(ids, id)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		v, err := readIssue(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		v.Release(s.options.Clock().UTC())
+		if err := s.saveIssueLease(ctx, tx, v); err != nil {
+			return err
+		}
+	}
+	return nil
+}

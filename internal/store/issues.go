@@ -218,7 +218,7 @@ func (s *Store) ChangeIssueLock(ctx context.Context, action stateport.Action, re
 		}
 		previous := issue.Clone()
 		now := s.options.Clock().UTC()
-		work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
+		work, err := s.issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
 		if err != nil {
 			return err
 		}
@@ -259,7 +259,7 @@ func (s *Store) CloseIssue(ctx context.Context, action stateport.Action, request
 		previous := issue.Clone()
 		now := s.options.Clock().UTC()
 		if issue.State != model.IssueClosed {
-			work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
+			work, err := s.issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
 			if err != nil {
 				return err
 			}
@@ -295,7 +295,7 @@ func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issu
 	if edit.patch.WorkStatus == nil {
 		return nil
 	}
-	work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), s.options.Clock())
+	work, err := s.issueWork(ctx, tx, issueLeaseScope(issue.ID), s.options.Clock())
 	if err != nil {
 		return err
 	}
@@ -380,7 +380,7 @@ func (s *Store) DeleteIssue(ctx context.Context, action stateport.Action, reques
 		}
 		if issue.State != model.IssueClosed {
 			now := s.options.Clock()
-			work, err := issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
+			work, err := s.issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
 			if err != nil {
 				return err
 			}

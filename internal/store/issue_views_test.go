@@ -102,7 +102,7 @@ func compareViewTotals(t *testing.T, s *Store, scope issueScope, f model.IssueFi
 	if !ok {
 		t.Fatal("facts")
 	}
-	l.work, err = issueWork(t.Context(), tx, scope, l.now)
+	l.work, err = s.issueWork(t.Context(), tx, scope, l.now)
 	requireOK(t, err)
 	requireOK(t, l.readViews(t.Context(), scope, facts))
 	l.set, l.args = l.workSet(l.set, l.args, l.now)

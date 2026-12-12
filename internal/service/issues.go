@@ -25,7 +25,9 @@ func (s *Service) issue(ctx context.Context, a actor.Actor, id int64) (model.Iss
 	if isMissing(err) {
 		return model.Issue{}, refuse(issueMissing)
 	}
-	return publicIssueLease(v, a), err
+	v = publicIssueLease(v, a)
+	v.Next = model.ClaimNext(v, a.Identity, s.c.Now())
+	return v, err
 }
 func issueReadScope(a actor.Actor) stateport.IssueScope {
 	scope := a.Scope
@@ -194,7 +196,9 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 		v.Body = ""
 		v.WaitingDetail = ""
 		v.History = nil
-		out.Issues = append(out.Issues, withoutExpiredLock(publicIssueLease(v, c.Actor), now))
+		v = withoutExpiredLock(publicIssueLease(v, c.Actor), now)
+		v.Next = model.ClaimNext(v, c.Actor.Identity, now)
+		out.Issues = append(out.Issues, v)
 	}
 	if n := len(out.Issues); n > 0 {
 		if page.Offset > 0 {
@@ -232,7 +236,7 @@ func (s *Service) PrepareIssueCreate(ctx context.Context, c apicontract.Caller, 
 		}
 		issue.Upstream = upstream
 		v, err := s.c.People.Issues.CreateIssue(ctx, s.peopleAction(a, "issue.created", q.Reason, ""), issue)
-		return issueResult(v, a), err
+		return issueResult(v, a, s.c.Now()), err
 	}), nil
 }
 func issueScope(a actor.Actor, upstream string) error {
@@ -244,8 +248,9 @@ func issueScope(a actor.Actor, upstream string) error {
 	}
 	return nil
 }
-func issueResult(v model.Issue, a actor.Actor) apicontract.IssueResult {
+func issueResult(v model.Issue, a actor.Actor, now time.Time) apicontract.IssueResult {
 	v = publicIssueLease(v, a)
+	v.Next = model.ClaimNext(v, a.Identity, now)
 	return apicontract.IssueResult{ID: v.ID, State: v.State, UpdatedAt: &v.UpdatedAt, Occurrences: v.Occurrences, Issue: &v}
 }
 func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, q apicontract.IssueUpdateArgs) (apicontract.Call[apicontract.IssueResult], error) {
@@ -287,7 +292,7 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 		fact.IssueVendor = q.Vendor
 		fact.IssueHead = s.issueLinkHead(ctx, issue, p)
 		v, err := s.c.People.Issues.UpdateIssue(ctx, fact, p)
-		return issueResult(v, a), err
+		return issueResult(v, a, s.c.Now()), err
 	}), nil
 }
 func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, q apicontract.IssueAppendArgs) (apicontract.Call[apicontract.IssueResult], error) {
@@ -307,7 +312,7 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 		fact.LeaseSession = c.LeaseSession
 		fact.Events[0].Event.Data, _ = json.Marshal([]model.IssueActivity{{Time: fact.Events[0].Event.At, Kind: "note", Summary: model.IssueActivityText(q.Text), Actor: a.Identity}})
 		v, err = s.c.People.Issues.UpdateIssue(ctx, fact, model.IssuePatch{ID: q.ID, ExpectedRevision: &v.Revision, Body: &body})
-		out := issueResult(v, a)
+		out := issueResult(v, a, s.c.Now())
 		out.AppendedBytes = len(q.Text)
 		return out, err
 	}), nil
@@ -369,7 +374,7 @@ func (s *Service) issueTransition(ctx context.Context, c apicontract.Caller, q i
 			return apicontract.IssueResult{ID: q.ID, Deleted: true}, nil
 		}
 		v, err = s.issue(ctx, a, q.ID)
-		return issueResult(v, a), err
+		return issueResult(v, a, s.c.Now()), err
 	}), nil
 }
 func (s *Service) PrepareIssueClose(ctx context.Context, c apicontract.Caller, q apicontract.IssueCloseArgs) (apicontract.Call[apicontract.IssueResult], error) {

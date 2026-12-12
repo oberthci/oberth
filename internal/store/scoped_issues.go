@@ -42,7 +42,7 @@ func (s *Store) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id 
 		leaseScope := upstreamIssueScope(scope)
 		leaseScope.sql += " AND id=?"
 		leaseScope.args = append(leaseScope.args, id)
-		work, e := issueWork(ctx, tx, leaseScope, s.options.Clock())
+		work, e := s.issueWork(ctx, tx, leaseScope, s.options.Clock())
 		if e != nil {
 			return v, e
 		}

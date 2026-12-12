@@ -87,7 +87,7 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 	requireOK(t, err)
 	defer func() { _ = tx.Rollback() }()
 	var work map[int64]model.IssueLock
-	measureLeaseRead(t, "lease metadata", func() { work, err = issueWork(t.Context(), tx, scope, s.options.Clock()) })
+	measureLeaseRead(t, "lease metadata", func() { work, err = s.issueWork(t.Context(), tx, scope, s.options.Clock()) })
 	requireOK(t, err)
 	list := issueList{tx: tx, filter: f, work: work}
 	list.set, list.args = issueDeliverySet(scope, f, s.options.Clock(), nil)

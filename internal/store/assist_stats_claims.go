@@ -10,12 +10,12 @@ import (
 )
 
 // Claim liveness comes from the same observation as issue lists. The current
-// lease store has explicit and run-backed claims; no push-backed claim producer.
-func statsClaims(ctx context.Context, tx *sql.Tx, f stateport.AssistStatsFilter) (*model.ClaimStats, error) {
+// lease store has explicit, push-backed and run-backed claims.
+func (s *Store) statsClaims(ctx context.Context, tx *sql.Tx, f stateport.AssistStatsFilter) (*model.ClaimStats, error) {
 	out := stateport.NewClaimStats()
 	scope := repositoryIssueScope(f.Repositories)
 	scope.sql = "(" + scope.sql + ") AND l.released=0"
-	work, err := issueWork(ctx, tx, scope, f.Until)
+	work, err := s.issueWork(ctx, tx, scope, f.Until)
 	if err != nil {
 		return nil, err
 	}

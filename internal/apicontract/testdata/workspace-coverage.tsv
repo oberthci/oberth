@@ -33,3 +33,4 @@ migration	IssueLock	migrated	issue_get	-	issue get	-	legacy lock history; exclud
 release association	Issue	released_in	issue_get	issue_update	issue get	issue update	accepted delivered release on an explicit repo/branch link; cleared by reopen or a different code association
 milestone	Issue	milestone_summary milestone_summary_reason	issue_get	-	issue get	-	best-effort scoped milestone progress on activity=all; never authored
 milestone	IssueMilestoneSummary	id title counts	issue_get	-	issue get	-	read-time summary scoped to the issue reader
+issue	Issue	next	issue_get	-	issue get	-	read-only holder claim advice; no renewal or authority

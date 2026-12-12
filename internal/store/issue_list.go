@@ -105,7 +105,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 		problem.Detail = "Next: issue_list with the same filters when evidence is available; omit work_status to read issues meanwhile."
 		return page, problem
 	}
-	err = list.observeWorkspace(ctx, scope, facts)
+	err = list.observeWorkspace(ctx, s, scope, facts)
 	if err != nil {
 		return page, err
 	}

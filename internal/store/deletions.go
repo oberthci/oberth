@@ -10,6 +10,9 @@ import (
 
 func (s *Store) writeDeletion(ctx context.Context, tx *sql.Tx, input stateport.BranchDeletion) error {
 	request := input.Request
+	if err := s.releaseBranchClaims(ctx, tx, request); err != nil {
+		return err
+	}
 	repoID, err := repositoryNumber(ctx, tx, request.Repo)
 	if err != nil {
 		return err

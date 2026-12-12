@@ -94,9 +94,10 @@ type RefUpdate struct {
 	Deleted, Run, Resume bool
 }
 type Receive struct {
-	ID      string
-	Updates []RefUpdate
-	Source  Source
+	ClaimAgent string
+	ID         string
+	Updates    []RefUpdate
+	Source     Source
 	// DefaultAncestor proves the accepted post-push default head during delivery.
 	// It is ignored by the quarantine gate.
 	DefaultAncestor DefaultAncestor

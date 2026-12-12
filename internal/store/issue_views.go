@@ -42,9 +42,9 @@ func (l issueList) viewSet(set string, args []any) (string, []any) {
 	return `WITH views AS MATERIALIZED (SELECT cast(key AS INTEGER) id,value view FROM json_each(?)) SELECT i.*,v.view issue_view FROM (` + set + `) i JOIN views v ON v.id=i.id`, append([]any{encode(l.views)}, args...)
 }
 
-func (l *issueList) observeWorkspace(ctx context.Context, scope issueScope, facts []issueFact) error {
+func (l *issueList) observeWorkspace(ctx context.Context, s *Store, scope issueScope, facts []issueFact) error {
 	var err error
-	l.work, err = issueWork(ctx, l.tx, scope, l.now)
+	l.work, err = s.issueWork(ctx, l.tx, scope, l.now)
 	if err != nil {
 		return err
 	}
