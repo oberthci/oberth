@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -7,7 +9,7 @@ import (
 
 func TestUIUpstreamPaging(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node is not installed")
+		t.Fatal("node is not installed")
 	}
 	out, err := exec.CommandContext(t.Context(), "node", "../../hack/webui/upstreams-unit.mjs").CombinedOutput()
 	if err != nil {

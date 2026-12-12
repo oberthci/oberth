@@ -3,6 +3,7 @@ package argoworkflow
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,7 +31,6 @@ func TestOwnCIShardsFitProductionAndStayArmed(t *testing.T) {
 		t.Fatal("a failed sibling must not suppress other shards")
 	}
 	assertCIShardTargets(t, group, want)
-	assertCIShardPreparation(t, w)
 	for _, task := range group.DAG.Tasks {
 		if !want[task.Name] || task.Depends != "" {
 			t.Fatal("shard missing or serialized", task)
@@ -56,19 +56,6 @@ func assertCIShardTargets(t *testing.T, group *wf.Template, want map[string]bool
 	}
 }
 
-func assertCIShardPreparation(t *testing.T, w *wf.Workflow) {
-	t.Helper()
-	prepare := false
-	for _, task := range w.GetTemplateByName("build").DAG.Tasks {
-		if task.Name == "prepare-tests" {
-			prepare = task.Template == "go-shard" && task.Depends == "prepare-base.Succeeded" && len(task.Arguments.Parameters) == 1 && task.Arguments.Parameters[0].Value.String() == "prepare"
-		}
-	}
-	if !prepare {
-		t.Fatal("shared race binaries must be prepared from the pinned base")
-	}
-}
-
 func ciShardNames(t *testing.T) map[string]bool {
 	t.Helper()
 	body, err := os.ReadFile("../../hack/ci-shards.json")
@@ -82,7 +69,7 @@ func ciShardNames(t *testing.T) map[string]bool {
 	if err := json.Unmarshal(body, &weights); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"plans": true, "python": true, "vet": true, "ordering": true}
+	want := map[string]bool{"plans": true, "python": true, "vet": true, "ordering": true, "browser": true}
 	for name, item := range weights {
 		for i := range item.TestShards {
 			want[name+"-"+strconv.Itoa(i)] = true
@@ -97,10 +84,11 @@ func assertCIShardParent(t *testing.T, w *wf.Workflow) {
 		t.Fatal("workflow must retain its one-hour deadline")
 	}
 	root := w.GetTemplateByName(w.Spec.Entrypoint)
+ if root.DAG.Target != "lint-and-guards-pass store-check go-tests-pass-with-race cache-save" { t.Fatal("build and lint must be offered before the race backlog") }
 	found := false
 	for _, task := range root.DAG.Tasks {
 		if task.Name == "go-tests-pass-with-race" {
-			found = task.Template == "go-tests" && task.Depends == "prepare-tests.Succeeded"
+			found = task.Template == "go-tests" && task.Depends == "prepare-base.Succeeded"
 		}
 	}
 	if !found {
@@ -110,6 +98,10 @@ func assertCIShardParent(t *testing.T, w *wf.Workflow) {
 
 func assertCIShardCall(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	t.Helper()
+	if task.Name == "browser" {
+		assertCIBrowser(t, w, task)
+		return
+	}
 	if len(task.Arguments.Parameters) != 1 || task.Arguments.Parameters[0].Name != "shard" || task.Arguments.Parameters[0].Value.String() != task.Name {
 		t.Fatal("shard argument differs", task)
 	}
@@ -128,8 +120,8 @@ func assertCIShardBudgets(t *testing.T, leaf *wf.Template) {
 		t.Fatal("shard must allow one fix and rerun within the workflow")
 	}
 	resources := leaf.Container.Resources
-	if resources.Requests.Cpu().String() != "1250m" || resources.Requests.Memory().String() != "8Gi" || resources.Limits.Memory().String() != "8Gi" || resources.Limits.Cpu().String() != "6" {
-		t.Fatal("five-shard burst budget changed", resources)
+	if resources.Requests.Cpu().String() != "950m" || resources.Requests.Memory().String() != "6Gi" || resources.Limits.Memory().String() != "8Gi" || resources.Limits.Cpu().String() != "6" {
+		t.Fatal("seven-shard burst budget changed", resources)
 	}
 	if len(leaf.Inputs.Artifacts) != 1 || leaf.Inputs.Artifacts[0].Path != "/work/src" {
 		t.Fatal("source must be delivered read-only to each shard")
@@ -163,10 +155,7 @@ func assertCIShardEnvironment(t *testing.T, leaf *wf.Template) {
 	if env["CI_SHARD"] != "{{inputs.parameters.shard}}" || !strings.Contains(strings.Join(leaf.Container.Args, "\n"), `bash hack/check.sh ci-shard "$CI_SHARD"`) {
 		t.Fatal("shard does not run its selected suite")
 	}
-	if env["CI_TEST_BINARIES"] != "/work/shared/ci-tests" {
-		t.Fatal("shared binaries must belong to this run", env)
-	}
-	if env["GOMAXPROCS"] != "4" || env["CHECK_P"] != "1" || env["CHECK_PARALLEL"] != "2" || env["GOMEMLIMIT"] != "2GiB" {
+	if env["GOMAXPROCS"] != "4" || env["CHECK_P"] != "1" || env["CHECK_PARALLEL"] != "8" || env["GOMEMLIMIT"] != "2GiB" {
 		t.Fatal("unbounded race concurrency", env)
 	}
 }
@@ -190,7 +179,6 @@ func assertCIShardsArmed(t *testing.T, w *wf.Workflow, raw []byte) {
 		"prepare-base":         "",
 		"store-check":          "",
 		"release-bytes-build":  "",
-		"prepare-tests":        "",
 	}
 	shards := ciShardNames(t)
 	for name := range shards {
@@ -204,12 +192,25 @@ func assertCIShardsArmed(t *testing.T, w *wf.Workflow, raw []byte) {
 		if !entry.HoldEligible || entry.HoldRefusal != "" || string(entry.HoldPatchOnly) != mode {
 			t.Fatal("CI leaf lost its hold mode", entry.Name, entry.HoldEligible, entry.HoldRefusal, entry.HoldPatchOnly)
 		}
-		if entry.SecretRoute != (mode == "reads a secret") || (shards[entry.Name] && entry.Template != "go-shard") {
+		if entry.SecretRoute != (mode == "reads a secret") || (shards[entry.Name] && !slices.Contains([]string{"go-shard", "browser"}, entry.Template)) {
 			t.Fatal("CI leaf changed secret route or shard template", entry.Name)
 		}
 		delete(want, entry.Name)
 	}
 	if len(want) != 0 {
 		t.Fatal("CI leaves missing holds", want)
+	}
+}
+
+func assertCIBrowser(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
+	t.Helper()
+	leaf, err := defaults.Template(w.Spec.TemplateDefaults, w.GetTemplateByName(task.Template))
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertCIShardBudgets(t, leaf)
+	assertCIShardSharedMemory(t, leaf)
+	if task.Template != "browser" || len(task.Arguments.Parameters) != 0 || leaf.Container.Image != "docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3" || strings.Join(leaf.Container.Command, " ") != "bash hack/browser-ci.sh" {
+		t.Fatal("browser tests require the pinned tool executor", task)
 	}
 }

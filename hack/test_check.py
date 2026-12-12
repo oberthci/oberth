@@ -422,12 +422,11 @@ class CheckFlow(unittest.TestCase):
 
     def test_ci_shards_run_only_their_lane_and_preserve_failures(self):
         for shard, stages, failing in (
-                ("prepare", ["product", "go"], "product"),
-                ("installer-0", ["go"], "go"),
-                ("plans", ["plans", "check-tests"], "check-tests"),
-                ("python", ["python"] * 7, "python"),
-                ("vet", ["vet"] * 4, "vet"),
-                ("ordering", ["store"], "store")):
+                ("installer-0", ["product", "go"], "go"),
+                ("plans", ["product", "plans", "check-tests"], "check-tests"),
+                ("python", ["product"] + ["python"] * 7, "python"),
+                ("vet", ["product"] + ["vet"] * 4, "vet"),
+                ("ordering", ["product", "store"], "store")):
             for broken in ("", failing):
                 with self.subTest(shard=shard, broken=broken):
                     directory, env = self.fixture(p="1")
@@ -444,7 +443,8 @@ class CheckFlow(unittest.TestCase):
                     events = [json.loads(row) for row in (directory / "events").read_text().splitlines()]
                     self.assertEqual(stages if not broken else stages[:stages.index(failing)+1],
                                      [event["stage"] for event in events])
-                    self.assertTrue(all(event["OBERTH_CLI"] == str(Path(env["CI_TEST_BINARIES"]) / "oberth") for event in events))
+                    self.assertTrue(all(event["OBERTH_CLI"] == events[0]["OBERTH_CLI"] for event in events))
+                    self.assertNotEqual(str(Path(env["CI_TEST_BINARIES"]) / "oberth"), events[0]["OBERTH_CLI"])
                     if shard == "installer-0":
                         self.assertEqual(["-I", "hack/check_go.py", "--ci-shard", shard], events[-1]["args"])
                     self.assertTrue(all("-p=1" in event["GOFLAGS"] for event in events))

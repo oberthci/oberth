@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -9,7 +11,7 @@ import (
 func TestFailedTodayRequestsCurrentCountsAndList(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node unavailable")
+		t.Fatal("node unavailable")
 	}
 	source := uiRequest(setup(t, nil), "/assets/issue-views.js").Body.String() + "\n" +
 		uiRequest(setup(t, nil), "/assets/run-views.js").Body.String()

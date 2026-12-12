@@ -64,7 +64,7 @@ func runControllerComparison(t *testing.T, directory string) {
 	t.Helper()
 	ctx := controllerContext(t)
 	command := controllerFixture.Command(ctx, t, "-test.count=1", "-test.timeout=180s", "-test.run=^TestOberth(ControllerPlans|ControllerCreatedPodPhase|SourceCopiesArePodPrivate|InstallerStatus)$", "-test.v")
-	command.Env = append(os.Environ(), "OBERTH_CONTROLLER_CASES="+directory, "TMPDIR="+os.Getenv("GOTMPDIR"))
+	command.Env = append(command.Env, "OBERTH_CONTROLLER_CASES="+directory, "TMPDIR="+os.Getenv("GOTMPDIR"))
 	raw, err := controllerOutput(command)
 	if err != nil {
 		t.Fatalf("controller comparison: %v\n%s", err, raw)

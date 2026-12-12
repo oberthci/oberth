@@ -50,22 +50,22 @@ spec:
   templates:
     - name: build
       dag:
+        target: lint-and-guards-pass store-check go-tests-pass-with-race cache-save
         tasks:
           # Tests take the shipped Git from the prepared base: if the base pull fails, the push
           # gets no test result. Resource requests govern concurrent Go steps.
-          - {name: go-tests-pass-with-race, template: go-tests, depends: prepare-tests.Succeeded}
-          - {name: prepare-tests, template: go-shard, depends: prepare-base.Succeeded, arguments: {parameters: [{name: shard, value: prepare}]}}
+          - {name: go-tests-pass-with-race, template: go-tests, depends: prepare-base.Succeeded}
           - {name: store-check, template: store-check, depends: prepare-base.Succeeded}
           - {name: cache-warm, template: cache-warm}
           - {name: prepare-base, template: prepare-base, depends: cache-warm.Succeeded}
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
           - {name: cache-save, template: cache-save, depends: "release-bytes-build.Succeeded && go-tests-pass-with-race.Succeeded && store-check.Succeeded"}
-    # Small requests admit five race Pods; limits allow idle-CPU bursts.
+    # Small reservations admit seven race Pods; limits allow idle-CPU bursts.
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests
       dag:
-        target: python service-0 argojob-0 gitcache-0 store-0 store-1 store-2 store-3 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 cli-8 cli-9 plans installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
+        target: python service-0 argojob-0 gitcache-0 store-0 browser store-1 store-2 store-3 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 cli-8 cli-9 plans installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
         failFast: false
         tasks:
           - {name: cli-0, template: go-shard, arguments: {parameters: [{name: shard, value: cli-0}]}}
@@ -92,6 +92,7 @@ spec:
           - {name: workflow-0, template: go-shard, arguments: {parameters: [{name: shard, value: workflow-0}]}}
           - {name: core-0, template: go-shard, arguments: {parameters: [{name: shard, value: core-0}]}}
           - {name: support-0, template: go-shard, arguments: {parameters: [{name: shard, value: support-0}]}}
+          - {name: browser, template: browser}
           - {name: plans, template: go-shard, arguments: {parameters: [{name: shard, value: plans}]}}
           - {name: python, template: go-shard, arguments: {parameters: [{name: shard, value: python}]}}
           - {name: vet, template: go-shard, arguments: {parameters: [{name: shard, value: vet}]}}
@@ -105,23 +106,22 @@ spec:
             path: /work/src
             mode: 0755
             plugin: {name: oberth, key: '{{workflow.parameters.oberth-source}}', configuration: '{"version":1,"kind":"main"}'}
-      volumes:
+      volumes: &test-volumes
         - {name: test-tmp, emptyDir: {sizeLimit: 6Gi}}
         # Bounded tmpfs replaces the container runtime's 64Mi shared memory.
         - {name: test-shm, emptyDir: {medium: Memory, sizeLimit: 1Gi}}
       container:
-        volumeMounts:
+        volumeMounts: &test-mounts
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
           - {name: test-tmp, mountPath: /tmp}
           - {name: test-shm, mountPath: /dev/shm}
-        resources: {requests: {cpu: 1250m, memory: 8Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
+        resources: &test-resources {requests: {cpu: 950m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
         env:
           - {name: GOMAXPROCS, value: '4'}
           - {name: CHECK_P, value: '1'}
-          - {name: CHECK_PARALLEL, value: '2'}
+          - {name: CHECK_PARALLEL, value: '8'}
           - {name: GOMEMLIMIT, value: 2GiB}
           - {name: GOTMPDIR, value: /tmp/go}
-          - {name: CI_TEST_BINARIES, value: /work/shared/ci-tests}
           - {name: CI_SHARD, value: '{{inputs.parameters.shard}}'}
         command: [bash, -ec]
         args:
@@ -132,6 +132,21 @@ spec:
             bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$GOTMPDIR/git"
             export OBERTH_TEST_GIT="$GOTMPDIR/git/git"
             bash hack/check.sh ci-shard "$CI_SHARD"
+    # Tool-dependent race tests execute only with the pinned Node and Chromium.
+    - name: browser
+      activeDeadlineSeconds: 2700
+      inputs:
+        artifacts: *source-artifacts
+      volumes: *test-volumes
+      container:
+        image: docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3
+        volumeMounts: *test-mounts
+        resources: *test-resources
+        env:
+          - {name: GOMAXPROCS, value: '4'}
+          - {name: GOMEMLIMIT, value: 2GiB}
+          - {name: GOTMPDIR, value: /tmp/go}
+        command: [bash, hack/browser-ci.sh]
     - name: go
       inputs:
         parameters: [{name: target}]

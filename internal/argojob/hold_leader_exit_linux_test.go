@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"github.com/oberthci/oberth/internal/testwait"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +25,7 @@ func TestHoldKillsLeaderExitSourceWriters(t *testing.T) {
 		t.Fatal(err)
 	}
 	build := exec.CommandContext(t.Context(), "go", "build", "-o", writer, sourcePath)
-	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	build.Env = controllertest.Environment("CGO_ENABLED=0")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatal(string(output), err)
 	}

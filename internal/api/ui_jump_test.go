@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -7,7 +9,7 @@ import (
 
 func TestReviewBareIssueJumpEveryPage(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node unavailable")
+		t.Fatal("node unavailable")
 	}
 	out, err := exec.CommandContext(t.Context(), "node", "--test", "../../hack/webui/bare-jump-unit.mjs").CombinedOutput()
 	if err != nil {

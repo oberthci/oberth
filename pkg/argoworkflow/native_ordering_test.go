@@ -69,7 +69,7 @@ func TestNativeEqualClassOrderAndLowClassStarvation(t *testing.T) {
 
 func TestPinnedControllerPreservesPriorityAndSerialFanout(t *testing.T) {
 	command := controllerFixture.Command(controllerContext(t), t, "-test.count=1", "-test.timeout=180s", "-test.run=^TestOberthNativePriorityAndSerialPods$", "-test.v")
-	command.Env = append(os.Environ(), "TMPDIR="+os.Getenv("GOTMPDIR"))
+	command.Env = append(command.Env, "TMPDIR="+os.Getenv("GOTMPDIR"))
 	if raw, err := controllerOutput(command); err != nil {
 		t.Fatalf("native ordering: %v\n%s", err, raw)
 	}

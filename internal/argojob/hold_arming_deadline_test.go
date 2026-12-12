@@ -99,7 +99,7 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
 	checkArmingFloor(t, view.Plan, 35, 35)
-	if len(view.SourceBindings) != 7 {
+	if len(view.SourceBindings) != 8 {
 		t.Fatal("named template reuse changed source binding count", len(view.SourceBindings))
 	}
 	for _, entry := range view.Plan.Entries {

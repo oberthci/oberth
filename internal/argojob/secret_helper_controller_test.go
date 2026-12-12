@@ -40,7 +40,7 @@ func TestSecretHelperNativePods(t *testing.T) {
 		}
 	}
 	command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthSecretHelperPods$")
-	command.Env = append(os.Environ(), "OBERTH_SECRET_HELPER_CASES="+directory)
+	command.Env = append(command.Env, "OBERTH_SECRET_HELPER_CASES="+directory)
 	if raw, err := controllertest.Output(command); err != nil {
 		t.Fatalf("native secret helper Pods: %v\n%s", err, raw)
 	}

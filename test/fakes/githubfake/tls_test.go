@@ -70,7 +70,7 @@ func TestExistingCASignsLeaf(t *testing.T) {
 func TestDownloadClientProfiles(t *testing.T) {
 	binary, err := exec.LookPath("curl")
 	if err != nil {
-		t.Skip("curl unavailable; supplied CA verification completed")
+		t.Fatal("TLS fixture requires curl", err)
 	}
 	f := newFake(t)
 	path := "/org/oberth/releases/download/v1/fixture"

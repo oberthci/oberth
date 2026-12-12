@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -11,7 +13,7 @@ import (
 func TestRepositoryRowDisclosesOnlyIdentitySource(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node is not installed")
+		t.Fatal("node is not installed")
 	}
 	source, err := os.ReadFile("ui/lists.js")
 	if err != nil {

@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"bufio"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"os"
 	"path/filepath"
@@ -16,7 +17,7 @@ func TestAssistAbandonQueuedRerun(t *testing.T) {
 	r, _ := testHoldRuntime(t)
 	marker := filepath.Join(r.root, "ran")
 	r.command = []string{"sh", "-c", `printf ran > "$1"`, "sh", marker}
-	r.commandEnv = os.Environ()
+	r.commandEnv = controllertest.Environment()
 	r.streams = HoldIO{Out: io.Discard, Err: io.Discard}
 	o, socket := startTestHoldOwner(t, r)
 	_, next := sendHold(t, socket, fixRequest(1, "cycle-1"))
@@ -46,7 +47,7 @@ func TestAssistAbandonActiveRerun(t *testing.T) {
 	defer writer.Close()
 	marker := filepath.Join(r.root, "ran")
 	r.command = []string{"sh", "-c", `printf 'started\n'; kill -STOP $$; printf ran > "$1"`, "sh", marker}
-	r.commandEnv = os.Environ()
+	r.commandEnv = controllertest.Environment()
 	r.streams = HoldIO{Out: writer, Err: io.Discard}
 	o, socket := startTestHoldOwner(t, r)
 	_, next := sendHold(t, socket, fixRequest(1, "cycle-1"))

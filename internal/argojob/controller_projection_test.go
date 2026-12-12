@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"context"
 	"encoding/json"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,7 +31,7 @@ func TestProjectionAgainstActualControllerStatuses(t *testing.T) {
 	prepared, _, _ := fixture(t)
 	command := exec.CommandContext(ctx, "go", "test", "-p=1", "-buildvcs=false", "-count=1", "-timeout=240s", "-run", "^TestPreparedPlanCoversActualControllerLeaves$", "./pkg/argoworkflow")
 	command.Dir = "../.."
-	command.Env = append(os.Environ(), "OBERTH_CONTROLLER_OUTPUT="+directory, "OBERTH_CONTROLLER_POD_PATCH="+prepared.View().Workflow.Spec.PodSpecPatch, "OBERTH_CONTROLLER_DEADLINE="+deadline.Add(-10*time.Second).Format(time.RFC3339Nano))
+	command.Env = controllertest.Environment("OBERTH_CONTROLLER_OUTPUT="+directory, "OBERTH_CONTROLLER_POD_PATCH="+prepared.View().Workflow.Spec.PodSpecPatch, "OBERTH_CONTROLLER_DEADLINE="+deadline.Add(-10*time.Second).Format(time.RFC3339Nano))
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	command.Cancel = func() error { return syscall.Kill(-command.Process.Pid, syscall.SIGKILL) }
 	command.WaitDelay = time.Second

@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -8,7 +10,7 @@ import (
 func TestUIRecoveryReadsCurrentScreenOnce(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node unavailable")
+		t.Fatal("node unavailable")
 	}
 	out, err := exec.CommandContext(t.Context(), node, "../../hack/webui/recovery-read-unit.mjs").CombinedOutput()
 	if err != nil {

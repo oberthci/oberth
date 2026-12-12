@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"net"
 	"os"
@@ -290,7 +291,7 @@ func reviewStartHelper(t *testing.T) (*exec.Cmd, string) {
 	root := holdTempDir(t)
 	args, _ := json.Marshal([]string{"run", "--", "sh", "-c", "exit 7"})
 	cmd := exec.Command(os.Args[0], "-test.run=^TestReviewHelperProcessEntry$", "-test.count=1")
-	cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0", "REVIEW_HOLD_HELPER=1", "REVIEW_ROOT="+root, "REVIEW_ARGS="+string(args),
+	cmd.Env = controllertest.Environment("GORACE=atexit_sleep_ms=0", "REVIEW_HOLD_HELPER=1", "REVIEW_ROOT="+root, "REVIEW_ARGS="+string(args),
 		"OBERTH_HOLD_ATTEMPT=0", "OBERTH_HOLD_LIMIT=0", "OBERTH_HOLD_TTL=60", "OBERTH_HOLD_NOTICE_TTL=60", "OBERTH_HOLD_POD_UID=uid",
 		"OBERTH_HOLD_PROTOCOL=3")
 	if err := cmd.Start(); err != nil {

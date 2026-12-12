@@ -17,6 +17,11 @@ import (
 )
 
 func TestFinalRetryNative(t *testing.T) {
+	// Run beneath an armed outer step, as the branch pipeline does.
+	t.Setenv("OBERTH_HOLD_SOURCE", "1")
+	t.Setenv("OBERTH_HOLD_INPUTS", "[]")
+	t.Setenv("OBERTH_HOLD_PATCH_ONLY", "1")
+	t.Setenv("OBERTH_SECRETSTORE_CONFIG", "/outer-step/config")
 	for _, clockMode := range []string{"current", "stale"} {
 		t.Run(clockMode, func(t *testing.T) {
 			t.Setenv("OBERTH_FINAL_RETRY_CLOCK", clockMode)
@@ -51,7 +56,7 @@ func checkFinalRetryNative(t *testing.T) {
 		compositionOK(t, os.WriteFile(filepath.Join(directory, string(policy)+".json"), raw, 0600))
 	}
 	command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthFinalRetryHold$", "-test.v")
-	command.Env = append(os.Environ(), "OBERTH_FINAL_RETRY_CASES="+directory, "OBERTH_FINAL_RETRY_HELPER="+os.Args[0])
+	command.Env = append(command.Env, "OBERTH_FINAL_RETRY_CASES="+directory, "OBERTH_FINAL_RETRY_HELPER="+os.Args[0], "OBERTH_FINAL_RETRY_CLOCK="+os.Getenv("OBERTH_FINAL_RETRY_CLOCK"))
 	raw, err := controllertest.Output(command)
 	if err != nil {
 		t.Fatalf("native final retry: %v\n%s", err, raw)

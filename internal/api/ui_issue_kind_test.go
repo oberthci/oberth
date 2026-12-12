@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -11,7 +13,7 @@ import (
 func TestUIIssueKinds(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node is not installed")
+		t.Fatal("node is not installed")
 	}
 	source, err := os.ReadFile("ui/issues.js")
 	if err != nil {
@@ -51,7 +53,7 @@ box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.create
 
 func TestUIIssueColumns(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node is not installed")
+		t.Fatal("node is not installed")
 	}
 	out, err := exec.CommandContext(t.Context(), "node", "../../hack/webui/issue-columns-unit.mjs").CombinedOutput()
 	if err != nil {
@@ -61,7 +63,7 @@ func TestUIIssueColumns(t *testing.T) {
 
 func TestUIMilestoneView(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node is not installed")
+		t.Fatal("node is not installed")
 	}
 	out, err := exec.CommandContext(t.Context(), "node", "--test", "../../hack/webui/milestone-view-unit.mjs").CombinedOutput()
 	if err != nil {
@@ -71,7 +73,7 @@ func TestUIMilestoneView(t *testing.T) {
 
 func TestUIIssueViews(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node is not installed")
+		t.Fatal("node is not installed")
 	}
 	if out, err := exec.CommandContext(t.Context(), "node", "--test", "../../hack/webui/issue-views-unit.mjs", "../../hack/webui/issue-derived-unit.mjs", "../../hack/webui/jump-unit.mjs").CombinedOutput(); err != nil {
 		t.Fatalf("issue views: %v\n%s", err, out)
@@ -80,7 +82,7 @@ func TestUIIssueViews(t *testing.T) {
 
 func TestUIIssueLease(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node unavailable")
+		t.Fatal("node unavailable")
 	}
 	out, err := exec.CommandContext(t.Context(), "node", "../../hack/webui/issue-lease-unit.mjs").CombinedOutput()
 	if err != nil {

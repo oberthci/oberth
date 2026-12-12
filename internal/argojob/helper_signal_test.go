@@ -3,10 +3,12 @@ package argojob
 import (
 	"bufio"
 	"context"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -27,7 +29,7 @@ func TestReviewPublicEntrySignalChild(t *testing.T) {
 	code := holdEntry(context.Background(), []string{"run", "--", "sh", "-c", script, "sh", os.Getenv("OBERTH_REVIEW_MARKER")}, HoldIO{In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, holdRuntime{root: os.Getenv("OBERTH_REVIEW_ROOT"), socket: filepath.Join(os.Getenv("OBERTH_REVIEW_ROOT"), "hold.sock"), listen: listenTestHoldSocket})
 	os.Exit(code)
 }
-func signalEntryProcess(t *testing.T, routine bool) (*exec.Cmd, io.WriteCloser, io.Reader, string, string) {
+func signalEntryProcess(t *testing.T, routine bool, exit int) (*exec.Cmd, io.WriteCloser, io.Reader, string, string) {
 	t.Helper()
 	root := holdTempDir(t)
 	marker := filepath.Join(root, "caught")
@@ -38,7 +40,7 @@ func signalEntryProcess(t *testing.T, routine bool) (*exec.Cmd, io.WriteCloser, 
 	if routine {
 		mode = "1"
 	}
-	command.Env = append(os.Environ(), "OBERTH_REVIEW_CHILD=1", "OBERTH_REVIEW_ROUTINE="+mode, "OBERTH_REVIEW_ROOT="+root, "OBERTH_REVIEW_MARKER="+marker, "OBERTH_HOLD_ATTEMPT=0", "OBERTH_HOLD_LIMIT=0", "OBERTH_HOLD_TTL=1200", "OBERTH_HOLD_NOTICE_TTL=1200", "OBERTH_HOLD_POD_UID=review-uid", "OBERTH_HOLD_PROTOCOL=3")
+	command.Env = controllertest.Environment("OBERTH_REVIEW_EXIT="+strconv.Itoa(exit), "OBERTH_REVIEW_CHILD=1", "OBERTH_REVIEW_ROUTINE="+mode, "OBERTH_REVIEW_ROOT="+root, "OBERTH_REVIEW_MARKER="+marker, "OBERTH_HOLD_ATTEMPT=0", "OBERTH_HOLD_LIMIT=0", "OBERTH_HOLD_TTL=1200", "OBERTH_HOLD_NOTICE_TTL=1200", "OBERTH_HOLD_POD_UID=review-uid", "OBERTH_HOLD_PROTOCOL=3")
 	stdin, err := command.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +68,7 @@ func signalEntryProcess(t *testing.T, routine bool) (*exec.Cmd, io.WriteCloser, 
 func TestReviewPublicEntryForwardsSignals(t *testing.T) {
 	for _, sig := range []syscall.Signal{syscall.SIGTERM, syscall.SIGUSR1, syscall.SIGUSR2, syscall.SIGALRM} {
 		t.Run(sig.String(), func(t *testing.T) {
-			command, _, _, _, marker := signalEntryProcess(t, false)
+			command, _, _, _, marker := signalEntryProcess(t, false, 0)
 			if err := command.Process.Signal(sig); err != nil {
 				t.Fatal(err)
 			}
@@ -85,7 +87,7 @@ func TestPublicEntryRoutineSignalsDoNotCancel(t *testing.T) {
 }
 func checkRoutineSignal(t *testing.T, sig syscall.Signal) {
 	t.Helper()
-	command, stdin, stderr, root, marker := signalEntryProcess(t, true)
+	command, stdin, stderr, root, marker := signalEntryProcess(t, true, 0)
 	if err := command.Process.Signal(sig); err != nil {
 		t.Fatal(err)
 	}
@@ -113,8 +115,7 @@ func checkRoutineSignal(t *testing.T, sig syscall.Signal) {
 }
 
 func TestPublicNonRoutineSignalSuppressesHold(t *testing.T) {
-	t.Setenv("OBERTH_REVIEW_EXIT", "7")
-	command, _, _, root, marker := signalEntryProcess(t, false)
+	command, _, _, root, marker := signalEntryProcess(t, false, 7)
 	if err := command.Process.Signal(syscall.SIGUSR1); err != nil {
 		t.Fatal(err)
 	}

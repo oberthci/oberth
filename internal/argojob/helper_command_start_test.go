@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 )
 
 func TestSecretCommandStartControlsOriginalAndRerunHold(t *testing.T) {
@@ -20,7 +22,7 @@ func TestSecretCommandStartControlsOriginalAndRerunHold(t *testing.T) {
 				t.Fatal(err)
 			}
 			command := []string{binary, "secretstore", "exec", "--", "unused"}
-			r.commandEnv = os.Environ()
+			r.commandEnv = controllertest.Environment()
 			result, canceled, launched := r.runOriginal(t.Context(), command, HoldIO{Out: io.Discard, Err: io.Discard})
 			if result.code != 1 || canceled || launched != started {
 				t.Fatal("wrong user launch receipt", result.code, canceled, launched)

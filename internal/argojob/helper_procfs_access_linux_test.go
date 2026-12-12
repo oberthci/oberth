@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"os"
 	"os/exec"
@@ -30,7 +31,7 @@ func TestHoldProtectedProcfsAccess(t *testing.T) {
 func procfsAccessProcess(t *testing.T, role string) *exec.Cmd {
 	t.Helper()
 	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestHoldProcfsAccessProcess$", "-test.v")
-	cmd.Env = append(os.Environ(), "OBERTH_HOLD_PROCFS_ROLE="+role, "GORACE=atexit_sleep_ms=0")
+	cmd.Env = controllertest.Environment("OBERTH_HOLD_PROCFS_ROLE="+role, "GORACE=atexit_sleep_ms=0")
 	return cmd
 }
 

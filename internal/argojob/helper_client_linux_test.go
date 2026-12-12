@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"os"
 	"os/exec"
@@ -95,7 +96,7 @@ func holdClientProcess(t *testing.T, role string) *exec.Cmd {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	t.Cleanup(cancel)
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestHoldClientProtectionProcess$")
-	cmd.Env = append(os.Environ(), "OBERTH_HOLD_CLIENT_ROLE="+role, "GORACE=atexit_sleep_ms=0")
+	cmd.Env = controllertest.Environment("OBERTH_HOLD_CLIENT_ROLE="+role, "GORACE=atexit_sleep_ms=0")
 	return cmd
 }
 

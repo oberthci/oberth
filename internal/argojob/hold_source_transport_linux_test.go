@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/oberthci/oberth/internal/testwait"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"os"
 	"os/exec"
@@ -79,7 +80,7 @@ func (p *sourceNamespacePods) Exec(ctx context.Context, q ExecRequest) error {
 	p.calls++
 	args, _ := json.Marshal(q.Command[1:])
 	cmd := exec.CommandContext(ctx, "nsenter", "--target", strconv.Itoa(p.owner.Process.Pid), "--user", "--preserve-credentials", "--mount", "--pid", "--", p.self, "-test.run=^TestHoldSourceTransportProcess$")
-	cmd.Env = append(os.Environ(), "OBERTH_HOLD_TEST_ROLE=source-client", "OBERTH_HOLD_TEST_ROOT="+p.root, "OBERTH_HOLD_TEST_ARGS="+string(args))
+	cmd.Env = controllertest.Environment("OBERTH_HOLD_TEST_ROLE=source-client", "OBERTH_HOLD_TEST_ROOT="+p.root, "OBERTH_HOLD_TEST_ARGS="+string(args))
 	cmd.Stdout, cmd.Stderr = q.Out, q.Err
 	var diagnostic bytes.Buffer
 	cmd.Stderr = io.MultiWriter(q.Err, &diagnostic)

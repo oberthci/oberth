@@ -40,7 +40,7 @@ func TestNativeConditionedChildStartsOnlyAfterDecision(t *testing.T) {
 		}
 	}
 	command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthConditionedChildPods$")
-	command.Env = append(os.Environ(), "OBERTH_CONDITION_CASES="+directory)
+	command.Env = append(command.Env, "OBERTH_CONDITION_CASES="+directory)
 	if raw, err := controllertest.Output(command); err != nil {
 		t.Fatalf("native child decision: %v\n%s", err, raw)
 	}

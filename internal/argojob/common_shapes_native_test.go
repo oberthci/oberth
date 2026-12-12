@@ -56,6 +56,11 @@ func TestCommonShapeLocationExpressionsRefuse(t *testing.T) {
 }
 
 func TestCommonShapesNative(t *testing.T) {
+	// Run beneath an armed outer step, as the branch pipeline does.
+	t.Setenv("OBERTH_HOLD_SOURCE", "1")
+	t.Setenv("OBERTH_HOLD_INPUTS", "[]")
+	t.Setenv("OBERTH_HOLD_PATCH_ONLY", "1")
+	t.Setenv("OBERTH_SECRETSTORE_CONFIG", "/outer-step/config")
 	directory := t.TempDir()
 	config, err := os.ReadFile(filepath.Join("testdata", "common-shapes", "executor-config.yaml"))
 	compositionOK(t, err)
@@ -91,7 +96,7 @@ func TestCommonShapesNative(t *testing.T) {
 		compositionOK(t, os.WriteFile(filepath.Join(directory, shape+".json"), raw, 0600))
 	}
 	command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthCommonShapes$", "-test.v")
-	command.Env = append(os.Environ(), "OBERTH_SHAPES_CASES="+directory, "OBERTH_FINAL_RETRY_HELPER="+os.Args[0])
+	command.Env = append(command.Env, "OBERTH_SHAPES_CASES="+directory, "OBERTH_FINAL_RETRY_HELPER="+os.Args[0])
 	raw, err := controllertest.Output(command)
 	if err != nil {
 		t.Fatalf("native common shapes: %v\n%s", err, raw)

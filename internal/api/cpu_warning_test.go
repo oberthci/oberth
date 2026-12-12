@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -10,7 +12,7 @@ import (
 func TestCPUAdvisoryRendersOnRunPage(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("browser script runtime unavailable")
+		t.Fatal("browser script runtime unavailable")
 	}
 	source := uiRequest(setup(t, nil), "/assets/run.js").Body.String()
 	script := `const h=(tag,attrs,...children)=>({tag,attrs,children:children.flat()});

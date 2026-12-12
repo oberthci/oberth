@@ -18,10 +18,19 @@ CLI = "github.com/oberthci/oberth/cmd/oberth"
 INSTALLER = "github.com/oberthci/oberth/internal/installer"
 
 
-def shard_plan(names, count):
+def shard_plan(names, count, weights=None):
     if count < 1 or len(names) != len(set(names)) or not names:
         raise ValueError("shards require unique, nonempty test names and a positive count")
     shards = [[] for _ in range(count)]
+    if weights:
+        if set(weights) - set(names) or any(type(value) not in (int, float) or not 0 < value < float("inf") for value in weights.values()):
+            raise ValueError("test weights require known names and finite positive seconds")
+        loads = [0] * count
+        for name in sorted(names, key=lambda name: (-weights.get(name, 1), name)):
+            slot = min(range(count), key=lambda slot: (loads[slot], len(shards[slot]), slot))
+            shards[slot].append(name)
+            loads[slot] += weights.get(name, 1)
+        return [sorted(shard) for shard in shards]
     for name in sorted(names):
         slot = int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], "big") % count
         shards[slot].append(name)
@@ -143,20 +152,17 @@ class Runner:
 
 def run_shards(runner, base, count, parallel, index=None):
     env = lane_environment(base, "cli-build")
-    if index is None:
-        directory = Path(env["GOTMPDIR"]) / "fixture"
-        directory.mkdir()
-        status, _, raw = runner.run("cli-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(directory)],
-                                    env, ROOT / "cmd/oberth", capture=True)
-        if status:
-            return status
-        fixture = json.loads(raw)
-    else:
-        fixture = json.loads((Path(base["CI_TEST_BINARIES"]) / "cli.json").read_text())
+    directory = Path(env["GOTMPDIR"]) / "fixture"
+    directory.mkdir(exist_ok=True)
+    status, _, raw = runner.run("cli-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(directory)],
+                                env, ROOT / "cmd/oberth", capture=True)
+    if status:
+        return status
+    fixture = json.loads(raw)
     # Only the test executable embeds the fixture pin. Product builds keep caller overlays.
     env["GOFLAGS"] = fixture["GOFLAGS"]
     binary = fixture["binary"]
-    status, _, listing = runner.run("cli-list", [binary, "-test.timeout=30m", "-test.list=."],
+    status, _, listing = runner.run("cli-list", [binary, "-test.timeout=" + ("30m" if index is None else "12m"), "-test.list=."],
                                     env, ROOT / "cmd/oberth", capture=True)
     if status:
         return status
@@ -211,6 +217,7 @@ def ci_shard(name, packages):
 
 def run_ci_shard(runner, base, name):
     env = lane_environment(base, name)
+    env["GOFLAGS"] = env.get("GOFLAGS", "") + " -tags=ci_go"
     status, _, listing = runner.run("go-list", ["go", "list", "./..."], env, capture=True)
     if status:
         return status
@@ -218,30 +225,25 @@ def run_ci_shard(runner, base, name):
     if not packages:
         return 0
     if packages == [CLI]:
-        return run_shards(runner, base, count, int(base["CHECK_PARALLEL"]), index)
+        return run_shards(runner, dict(base, GOFLAGS=env["GOFLAGS"]), count, int(base["CHECK_PARALLEL"]), index)
     # Listing and execution use the same race build and flags. Partition by fully
     # qualified test identity, so equal names in separate packages never collide.
     common = ["go", "test", "-race", "-count=1", "-timeout=12m", "-parallel=" + base["CHECK_PARALLEL"]]
-    tests = {package: [] for package in packages}
-    binary = Path(base["CI_TEST_BINARIES"]) / (name.rsplit("-", 1)[0] + ".test") if count > 1 else None
-    if packages == [INSTALLER]:
-        fixture = json.loads((Path(base["CI_TEST_BINARIES"]) / "installer.json").read_text())
-        binary, env["GOFLAGS"] = Path(fixture["binary"]), fixture["GOFLAGS"]
-    if binary:
-        status, _, listing = runner.run("ci-list", [str(binary), "-test.timeout=12m", "-test.list=."], env, ROOT / packages[0].removeprefix(CLI.removesuffix("cmd/oberth")), capture=True)
-        tests[packages[0]] = [line for line in listing.splitlines() if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", line)]
-    else:
-        status, _, listing = runner.run("ci-list", [*common, "-json", "-list=.", *packages], env, capture=True)
-        if not status:
-            for line in listing.splitlines():
-                event = json.loads(line)
-                test = event.get("Output", "").strip()
-                if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", test):
-                    tests[event["Package"]].append(test)
+    status, _, listing = runner.run("ci-list", [*common, "-json", "-list=.", *packages], env, capture=True)
     if status:
         return status
+    tests = {package: [] for package in packages}
+    for line in listing.splitlines():
+        event = json.loads(line)
+        test = event.get("Output", "").strip()
+        if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", test):
+            tests[event["Package"]].append(test)
     expected = [package + " " + test for package, names in tests.items() for test in names]
-    selected = shard_plan(expected, count)[index] if expected else []
+    weights = {}
+    if len(packages) == 1 and packages[0].endswith("/internal/store"):
+        measured = json.loads((ROOT / "hack/ci-test-weights.json").read_text())["internal/store"]
+        weights = {packages[0] + " " + name: seconds for name, seconds in measured.items()}
+    selected = shard_plan(expected, count, weights)[index] if expected else []
     (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")
     for package, names in tests.items():
         chosen = [test for test in names if package + " " + test in selected]
@@ -249,12 +251,8 @@ def run_ci_shard(runner, base, name):
         # nothing. Never let an empty regex turn into Go's default complete suite.
         if not chosen and (names or index != 0):
             continue
-        command = (["go", "tool", "test2json", "-t", "-p", package, str(binary),
-                    "-test.v=test2json", "-test.count=1", "-test.timeout=12m",
-                    "-test.parallel=" + base["CHECK_PARALLEL"], "-test.run=" + run_pattern(chosen)]
-                   if binary else [*common, "-json", "-run=" + run_pattern(chosen), package])
-        status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, env,
-                                      ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth")))
+        status, events, _ = runner.run("ci-" + package.replace("/", "_"),
+                                      [*common, "-json", "-run=" + run_pattern(chosen), package], env)
         valid, line = coverage(chosen, events)
         print(package + ": " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid:
@@ -262,30 +260,64 @@ def run_ci_shard(runner, base, name):
     return 0
 
 
-def prepare_ci(runner, base):
-    """Compile repeated race binaries once, using this run's writable volume."""
-    directory = Path(base["CI_TEST_BINARIES"])
-    directory.mkdir(parents=True, exist_ok=True)
-    env = lane_environment(base, "prepare")
-    status, _, listing = runner.run("go-list", ["go", "list", "./..."], env, capture=True)
+def test_names(raw):
+    return sorted(line for line in raw.splitlines() if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", line))
+
+
+def prepare_browser(runner, base):
+    """Keep tool tests in the browser executor; derive both lanes from binaries."""
+    directory = Path(base["CI_TEST_BINARIES"]) / "browser"
+    directory.mkdir()
+    env = lane_environment(base, "browser-prepare")
+    rows = []
+    for name, package in (("cli", CLI), ("api", CLI.removesuffix("cmd/oberth") + "internal/api"),
+                          ("service", CLI.removesuffix("cmd/oberth") + "internal/service")):
+        cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
+        binary = directory / (name + ".test")
+        if name == "cli":
+            fixture = directory / "cli"
+            fixture.mkdir()
+            status, _, raw = runner.run("browser-cli-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(fixture)], env, cwd, capture=True)
+            if status:
+                return status
+            binary = Path(json.loads(raw)["binary"])
+        else:
+            status, _, _ = runner.run("browser-" + name + "-compile", ["go", "test", "-race", "-c", "-o", str(binary), package], env)
+            if status:
+                return status
+        status, _, full = runner.run("browser-" + name + "-list", [str(binary), "-test.list=."], env, cwd, capture=True)
+        if status:
+            return status
+        command = ["go", "test", "-race", "-list=.", package]
+        native_env = dict(env, GOFLAGS=env.get("GOFLAGS", "") + " -tags=ci_go")
+        status, _, native = runner.run("browser-" + name + "-native-list", command, native_env, cwd, capture=True)
+        if status:
+            return status
+        full, native = test_names(full), test_names(native)
+        browser = sorted(set(full) - set(native))
+        if not browser or not set(native) < set(full) or len(full) != len(set(full)) or len(native) != len(set(native)):
+            raise ValueError("browser test inventory must partition the complete binary")
+        rows.append({"package": package, "cwd": str(cwd.relative_to(ROOT)), "binary": str(binary),
+                     "all": full, "go": native, "browser": browser})
+    (directory / "inventory.json").write_text(json.dumps(rows, indent=2) + "\n")
+    return 0
+
+
+def run_browser(runner, base):
+    status = prepare_browser(runner, base)
     if status:
         return status
-    plan = ci_package_plan(listing.splitlines())
-    for name, package in (("cli", CLI), ("installer", INSTALLER)):
-        fixture = directory / name
-        fixture.mkdir()
-        status, _, raw = runner.run(name + "-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(fixture)],
-                                    env, ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth")), capture=True)
-        if status:
-            return status
-        (directory / (name + ".json")).write_text(json.dumps(json.loads(raw)) + "\n")
-    for name, (packages, count, index) in plan.items():
-        if count == 1 or index != 0 or packages in ([CLI], [INSTALLER]):
-            continue
-        binary = directory / (name.rsplit("-", 1)[0] + ".test")
-        status, _, _ = runner.run(name + "-compile", ["go", "test", "-race", "-c", "-o", str(binary), *packages], env)
-        if status:
-            return status
+    rows = json.loads((Path(base["CI_TEST_BINARIES"]) / "browser/inventory.json").read_text())
+    for row in rows:
+        command = ["go", "tool", "test2json", "-t", "-p", row["package"], row["binary"],
+                   "-test.v=test2json", "-test.count=1", "-test.timeout=12m", "-test.parallel=2",
+                   "-test.run=" + run_pattern(row["browser"])]
+        status, events, _ = runner.run("browser-" + row["cwd"].replace("/", "_"), command,
+                                      lane_environment(base, "browser-run"), ROOT / row["cwd"])
+        valid, line = coverage(row["browser"], events)
+        print(row["package"] + ": browser " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
+        if status or not valid or any(event.get("Action") == "skip" for event in events):
+            return status or 1
     return 0
 
 
@@ -297,9 +329,9 @@ def main(ci=None):
     for received in (signal.SIGTERM, signal.SIGINT):
         signal.signal(received, runner.stop)
     try:
-        if ci == "prepare":
+        if ci == "browser":
             with ThreadPoolExecutor(max_workers=1) as pool:
-                return pool.submit(prepare_ci, runner, base).result()
+                return pool.submit(run_browser, runner, base).result()
         if ci is not None:
             # Keep launch/registration off the signal-handling thread here too.
             with ThreadPoolExecutor(max_workers=1) as pool:
@@ -334,4 +366,4 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["--inventory"]:
         print("\n".join(inventory(sys.argv[2:])))
     else:
-        sys.exit(main("prepare" if sys.argv[1:2] == ["--ci-prepare"] else sys.argv[2] if sys.argv[1:2] == ["--ci-shard"] else None))
+        sys.exit(main(sys.argv[2] if sys.argv[1:2] == ["--ci-shard"] else None))

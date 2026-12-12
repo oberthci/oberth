@@ -20,7 +20,7 @@ func TestUpstreamAttemptHistoryPersistsFreshAttempt(t *testing.T) {
 
 func checkUpstreamReceipt(t *testing.T, status stepmodel.StepStatus) {
 	s, r := assistFixture(t)
-	old := stateport.Node{NodeID: "build", Path: "build", Template: "build", Attempt: 1, PodName: "build-pod", PodUID: "old-pod", Status: stepmodel.StepPassed, Exit: new(0), StartedAt: new(time.Unix(110, 0)), FinishedAt: new(time.Unix(120, 0)), Credential: new(false)}
+	old := stateport.Node{NodeID: "build", Path: "build", Template: "build", Attempt: 1, PodName: "build-pod", PodUID: "old-pod", Status: stepmodel.StepPassed, Exit: new(0), StartedAt: new(time.Unix(110, 0).UTC()), FinishedAt: new(time.Unix(120, 0).UTC()), Credential: new(false)}
 	requireOK(t, putNodes(t, s, evidenceInput{RunID: r.ID, Nodes: []stateport.Node{old}}))
 	// Neither an unaccepted restart nor a changed physical Pod opens an attempt.
 	if err := s.OpenNodeAttempts(t.Context(), r.ID, 1, map[string]int{"build": 2}); err == nil {
@@ -29,8 +29,8 @@ func checkUpstreamReceipt(t *testing.T, status stepmodel.StepStatus) {
 	fresh := old
 	fresh.PodUID = "fresh-pod"
 	fresh.PodReplaced = true
-	fresh.StartedAt = new(time.Unix(200, 0))
-	fresh.FinishedAt = new(time.Unix(210, 0))
+	fresh.StartedAt = new(time.Unix(200, 0).UTC())
+	fresh.FinishedAt = new(time.Unix(210, 0).UTC())
 	if err := putNodes(t, s, evidenceInput{RunID: r.ID, Nodes: []stateport.Node{fresh}}); err == nil {
 		t.Fatal("same attempt overwrote terminal receipt")
 	}
@@ -54,7 +54,7 @@ func checkUpstreamReceipt(t *testing.T, status stepmodel.StepStatus) {
 	}
 	fresh = nodes[0]
 	fresh.PodUID, fresh.PodName = "fresh-pod", old.PodName
-	fresh.StartedAt, fresh.FinishedAt = new(time.Unix(200, 0)), new(time.Unix(210, 0))
+	fresh.StartedAt, fresh.FinishedAt = new(time.Unix(200, 0).UTC()), new(time.Unix(210, 0).UTC())
 	fresh.Status, fresh.Exit = status, new(0)
 	if status == stepmodel.StepFailed {
 		fresh.Exit = new(7)

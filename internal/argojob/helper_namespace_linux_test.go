@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"github.com/oberthci/oberth/internal/testwait"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"golang.org/x/sys/unix"
 	"io"
 	"os"
@@ -119,7 +120,7 @@ func namespaceCommand(t *testing.T, role string) *exec.Cmd {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), self, "-test.run=^TestHoldNamespaceProcess$", "-test.timeout=30s")
-	cmd.Env = append(os.Environ(), "OBERTH_HOLD_TEST_ROLE="+role, "OBERTH_HOLD_TEST_ROOT="+root)
+	cmd.Env = controllertest.Environment("OBERTH_HOLD_TEST_FAKE_PROC="+os.Getenv("OBERTH_HOLD_TEST_FAKE_PROC"), "OBERTH_HOLD_TEST_WRITER="+os.Getenv("OBERTH_HOLD_TEST_WRITER"), "OBERTH_HOLD_TEST_ROLE="+role, "OBERTH_HOLD_TEST_ROOT="+root)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS | syscall.CLONE_NEWPID,
 		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},
 		GidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getgid(), Size: 1}}, GidMappingsEnableSetgroups: false}
@@ -194,7 +195,7 @@ func TestServerExecParentZeroCanRerun(t *testing.T) {
 	}
 	// The namespace's init is not this process's parent: the kernel reports 0.
 	cmd := exec.CommandContext(t.Context(), "nsenter", "--target", strconv.Itoa(owner.Process.Pid), "--user", "--preserve-credentials", "--mount", "--pid", "--", self, "-test.run=^TestHoldNamespaceProcess$")
-	cmd.Env = append(os.Environ(), "OBERTH_HOLD_TEST_ROLE=peer", "OBERTH_HOLD_TEST_ROOT="+root)
+	cmd.Env = controllertest.Environment("OBERTH_HOLD_TEST_ROLE=peer", "OBERTH_HOLD_TEST_ROOT="+root)
 	if out, err := cmd.CombinedOutput(); err != nil || !bytes.Contains(out, []byte(`"t":"rerunning"`)) {
 		t.Fatal("server exec with parent zero refused", string(out), err)
 	}

@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package service_test
 
 import (
@@ -20,10 +22,9 @@ func TestIssueBrowserNodeCapabilities(t *testing.T) {
 		if err := os.WriteFile(node, []byte("#!/bin/sh\nprintf '%s\\n' '"+tc.warning+"' >&2\nprintf '%s\\n' '"+tc.output+"'\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
-		continued := false
-		t.Run(tc.name, func(t *testing.T) { requireBrowserNode(t, node); continued = true })
-		if continued != tc.ready {
-			t.Fatalf("%s: node readiness=%v, want %v", tc.name, continued, tc.ready)
+		err := browserNodeCapabilities(t.Context(), node)
+		if (err == nil) != tc.ready {
+			t.Fatalf("%s: node readiness=%v, want %v: %v", tc.name, err == nil, tc.ready, err)
 		}
 	}
 }

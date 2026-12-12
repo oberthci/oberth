@@ -1,0 +1,11 @@
+{
+  "internal/store": {
+    "TestOpenHoldSQLExaminedRowsAtFiftyThousandRuns": 110,
+    "TestPayloadMigrationManyRunsSizeAndResume": 98,
+    "TestIssueLeaseIndexedHistoryAndMigrationScale": 96,
+    "TestObservationRetainedBudgets": 73,
+    "TestMigrationReleaseCoverage": 71,
+    "TestBackupPortContract": 63,
+    "TestIssueDeliveryRecoversAtSixTimesReviewScale": 167
+  }
+}

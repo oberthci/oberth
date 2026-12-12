@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"bytes"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"os"
 	"path/filepath"
@@ -49,7 +50,7 @@ func checkRerunStartFailure(t *testing.T, patchOnly bool, mode string) {
 func configureRerunStartFailure(t *testing.T, r *holdRuntime, mode string) {
 	t.Helper()
 	r.command = []string{filepath.Join(t.TempDir(), "missing")}
-	r.commandEnv = os.Environ()
+	r.commandEnv = controllertest.Environment()
 	if mode == "not executable" || mode == "delivery failed" {
 		binary := filepath.Join(t.TempDir(), "oberth")
 		permissions := os.FileMode(0600)

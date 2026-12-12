@@ -139,7 +139,7 @@ func TestOwnPlanStaysSmall(t *testing.T) {
 		name string
 		want []string
 	}{
-		{"build", []string{"cache-warm", "prepare-base", "prepare-tests", "store-check", "release-bytes-build", "go-tests-pass-with-race", "lint-and-guards-pass", "cache-save"}},
+		{"build", []string{"cache-warm", "prepare-base", "go-tests-pass-with-race", "store-check", "release-bytes-build", "lint-and-guards-pass", "cache-save"}},
 		{"walk", []string{"cache-warm", "walk-vm-key-generated", "guest-disk-pin-read", "guest-disk-claimed", "prepare-base", "guest-disk-verified", "release-bytes-build",
 			"walk-vm-boots", "first-run-walk-passes", "cache-save", "walk-vm-deleted", "guest-disk-job-deleted", "guest-disk-claim-deleted"}},
 	} {
@@ -305,7 +305,7 @@ func TestOwnBranchSelection(t *testing.T) {
 			unconditional++
 		}
 	}
-	if unconditional != 8 {
+	if unconditional != 7 {
 		t.Fatal("branch has extra work", unconditional)
 	}
 }

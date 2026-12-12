@@ -34,7 +34,7 @@ func TestPodEvidenceNativeCreationAndRestrictedPolicy(t *testing.T) {
 		compositionOK(t, os.WriteFile(filepath.Join(directory, kind+".json"), raw, 0600))
 	}
 	command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthPodEvidencePods$")
-	command.Env = append(os.Environ(), "OBERTH_POD_EVIDENCE_CASES="+directory)
+	command.Env = append(command.Env, "OBERTH_POD_EVIDENCE_CASES="+directory)
 	if raw, err := controllertest.Output(command); err != nil {
 		t.Fatalf("pinned native controller: %v\n%s", err, raw)
 	}

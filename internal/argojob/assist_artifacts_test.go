@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"os"
 	"path/filepath"
@@ -31,7 +32,7 @@ func TestArtifactInputRetainedAcrossHeldRerun(t *testing.T) {
 		return previous(key)
 	}
 	owner.runtime.command = []string{"sh", "-c", `test "$(cat "$1")" = 'source fix' && test "$(cat "$2")" = 'producer build' && printf 'rerun output\n' > "$3"`, "sh", filepath.Join(root, "a"), input, output}
-	owner.runtime.commandEnv = os.Environ()
+	owner.runtime.commandEnv = controllertest.Environment()
 	owner.runtime.streams = HoldIO{Out: io.Discard, Err: io.Discard}
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte("source fix\n"), 0644); err != nil {
 		t.Fatal(err)

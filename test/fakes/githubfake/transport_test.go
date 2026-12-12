@@ -43,7 +43,7 @@ func trustServer(t *testing.T, f *Fake) (*httptest.Server, string) {
 func TestCurlHTTPSRetryContract(t *testing.T) {
 	binary, err := exec.LookPath("curl")
 	if err != nil {
-		t.Skip("curl unavailable; pinned TLS transport is covered by Go clients")
+		t.Fatal("TLS fixture requires curl", err)
 	}
 	f := newFake(t)
 	target := "/org/oberth/releases/download/v1/fixture"

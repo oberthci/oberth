@@ -49,7 +49,7 @@ func TestArtifactMirrorNative(t *testing.T) {
 		}
 	}
 	command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthArtifactMirrors$", "-test.v")
-	command.Env = append(os.Environ(), "OBERTH_ARTIFACT_MIRROR_CASES="+directory)
+	command.Env = append(command.Env, "OBERTH_ARTIFACT_MIRROR_CASES="+directory)
 	raw, err := controllertest.Output(command)
 	if err != nil {
 		t.Fatalf("native artifact isolation: %v\n%s", err, raw)

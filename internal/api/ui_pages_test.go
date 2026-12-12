@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -10,7 +12,7 @@ import (
 func TestPagesDesignDataAndTabs(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node is unavailable")
+		t.Fatal("node is unavailable")
 	}
 	var source string
 	for _, file := range []string{"issue-views.js", "lists.js", "status.js"} {
@@ -51,7 +53,7 @@ func TestPagesDesignDataAndTabs(t *testing.T) {
 func TestIssueDetailTabsAndActivityScope(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node unavailable")
+		t.Fatal("node unavailable")
 	}
 	var source string
 	for _, file := range []string{"issue-data.js", "issue-views.js", "issues.js"} {
@@ -93,7 +95,7 @@ func TestIssueDetailTabsAndActivityScope(t *testing.T) {
 func TestStatusOverviewPartsAndScope(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node unavailable")
+		t.Fatal("node unavailable")
 	}
 	source := ""
 	for _, file := range []string{"issue-data.js", "milestones.js", "issue-views.js", "status.js"} {
@@ -126,7 +128,7 @@ func TestStatusOverviewPartsAndScope(t *testing.T) {
 func TestRunsTodaySequenceOrderNeedsDateWindow(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node unavailable")
+		t.Fatal("node unavailable")
 	}
 	source := uiRequest(setup(t, nil), "/assets/status.js").Body.String()
 	encoded, _ := json.Marshal(source)

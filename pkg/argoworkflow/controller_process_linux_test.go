@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"os"
 	"os/exec"
 	"syscall"
@@ -28,7 +29,7 @@ func TestControllerCommandDeadlineKillsDescendants(t *testing.T) {
 	stop := context.AfterFunc(ctx, func() { _ = reader.Close() })
 	defer stop()
 	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestControllerCommandDeadlineKillsDescendants$", "-test.timeout=30s")
-	command.Env = append(os.Environ(), "OBERTH_CONTROLLER_PROCESS_TEST=leader")
+	command.Env = controllertest.Environment("OBERTH_CONTROLLER_PROCESS_TEST=leader")
 	command.ExtraFiles = []*os.File{writer}
 	finished := make(chan struct{})
 	var commandErr error
@@ -52,7 +53,7 @@ func controllerProcessHelper(t *testing.T, mode string) {
 	defer func() { _ = ready.Close() }()
 	if mode == "leader" {
 		child := exec.Command(os.Args[0], "-test.run=^TestControllerCommandDeadlineKillsDescendants$", "-test.timeout=30s")
-		child.Env = append(os.Environ(), "OBERTH_CONTROLLER_PROCESS_TEST=child")
+		child.Env = controllertest.Environment("OBERTH_CONTROLLER_PROCESS_TEST=child")
 		child.ExtraFiles = []*os.File{ready}
 		if err := child.Start(); err != nil {
 			t.Fatal(err)

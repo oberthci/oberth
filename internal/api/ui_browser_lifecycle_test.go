@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -8,7 +10,7 @@ import (
 func TestUIBrowserShutdown(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
-		t.Skip("node is unavailable")
+		t.Fatal("node is unavailable")
 	}
 	out, err := exec.CommandContext(t.Context(), node, "--test", "../../hack/webui/cdp-unit.mjs").CombinedOutput()
 	if err != nil {

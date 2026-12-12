@@ -10,7 +10,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -80,7 +83,6 @@ func (f *composedFixture) secretBackend(t *testing.T) *storefake.Store {
 }
 func (f *composedFixture) prepareSecretCommit(t *testing.T) {
 	t.Helper()
-	_ = composedHoldBinary(t, t.Context())
 	f.prepareCommit(t)
 	binary, err := os.Executable()
 	if err != nil {
@@ -141,13 +143,35 @@ func (f *composedFixture) consumeSecretStep(t *testing.T, r stateport.Run, sourc
 
 func (f *composedFixture) executeSecretStep(t *testing.T, r stateport.Run, source string, outage bool) {
 	t.Helper()
+	// Warm the additional process before either execution's I/O deadline.
+	_ = composedHoldBinary(t, t.Context())
+	for _, native := range []bool{false, true} {
+		name := "private-runtime"
+		if native {
+			name = "native-entry"
+		}
+		t.Run(name, func(t *testing.T) {
+			f.executeSecretStepAt(t, r, source, composedSecretExecution{outage: outage, native: native})
+		})
+	}
+}
+
+type composedSecretExecution struct{ outage, native bool }
+
+func (f *composedFixture) executeSecretStepAt(t *testing.T, r stateport.Run, source string, mode composedSecretExecution) {
+	t.Helper()
 	env, parent := f.composedSecretEnvironment(t, r)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	template := r.Admission.Workflow.Spec.Templates[0]
 	argv := slices.Concat(template.Container.Command, template.Container.Args)
 	assertSecretStepChain(t, r, argv)
-	command := f.composedSecretCommand(t, ctx, argv, env)
+	var command *exec.Cmd
+	if mode.native {
+		command = f.composedNativeSecretCommand(t, ctx, argv, env)
+	} else {
+		command = f.composedSecretCommand(t, ctx, argv, env)
+	}
 	if template.Container.WorkingDir != "/work/src" {
 		t.Fatal("native step lost its delivered source mount", template.Container.WorkingDir)
 	}
@@ -155,6 +179,10 @@ func (f *composedFixture) executeSecretStep(t *testing.T, r stateport.Run, sourc
 	expectedSource, err := filepath.EvalSymlinks(source)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if mode.native {
+		expectedSource = "/work/src"
+		env["OBERTH_COMPOSE_SECRET_NATIVE"] = "1"
 	}
 	env["OBERTH_COMPOSE_SECRET_SOURCE"] = expectedSource
 	env["OBERTH_HOLD_POD_UID"] = r.ID
@@ -165,7 +193,8 @@ func (f *composedFixture) executeSecretStep(t *testing.T, r stateport.Run, sourc
 	}
 	command.WaitDelay = 5 * time.Second
 	output, err := command.CombinedOutput()
-	if outage {
+	checkComposedNamespaceLaunch(t, err, mode.native)
+	if mode.outage {
 		// The outage must come from secretstore exec, not from a helper refusal.
 		if !composedSecretOutage(ctx, output, err) {
 			t.Fatal("secret outage entered a hold or ran the user command", err, string(output))
@@ -201,6 +230,9 @@ func TestComposedSecretChildProcess(t *testing.T) {
 func checkComposedSecretSource(t *testing.T) {
 	t.Helper()
 	cwd, err := os.Getwd()
+	if os.Getenv("OBERTH_COMPOSE_SECRET_NATIVE") == "1" && cwd != "/work/src" {
+		t.Fatal("native product entry lost /work/src", cwd)
+	}
 	if err != nil || cwd != os.Getenv("OBERTH_COMPOSE_SECRET_SOURCE") || cwd == "" {
 		t.Fatal("step did not run in the delivered source directory", cwd, err)
 	}
@@ -268,5 +300,16 @@ func assertSecretStepChain(t *testing.T, r stateport.Run, argv []string) {
 		}
 	} else if len(argv) < 5 || !slices.Equal(argv[:4], []string{"/run/oberth/bin/oberth", "secretstore", "exec", "--"}) {
 		t.Fatal("unarmed secretstore exec -> user command chain differs", argv)
+	}
+}
+
+func checkComposedNamespaceLaunch(t *testing.T, err error, native bool) {
+	t.Helper()
+	if !native || err == nil {
+		return
+	}
+	var launch *os.PathError
+	if errors.As(err, &launch) {
+		testwait.NamespaceUnavailable(t, err)
 	}
 }

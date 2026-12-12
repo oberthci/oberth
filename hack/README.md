@@ -71,8 +71,11 @@ Private user/mount/PID hold tests and `TestCLIAndMCPLeasesWithPodHostname`
 `testwait.NamespaceUnavailable` rule. Other launch errors fail. `make check`
 and the Linux landing gate require these tests with
 `OBERTH_REQUIRE_HOLD_NAMESPACES=1`; namespace refusal then fails instead of skipping.
-Composed secret delivery runs without namespace privileges and still asserts the
-real store outage, source reads, cleanup and command outcome.
+Composed secret delivery runs in private directories and also through the real
+product entry at `/work/src`; only the latter uses the shared namespace rule.
+Both assert store outage, source reads, cleanup and command outcome.
+Node/Chrome Go tests run in the pinned browser executor in own CI. Default
+local and landing suites include them and fail if either tool is missing.
 
 Lint defaults to the pinned `hack/lint-tool.sh`; `GOLANGCI_LINT` overrides it with an executable matching the pin. `make lint-selftest`
 checks budget boundaries and refusals in disposable modules under `GOTMPDIR`.

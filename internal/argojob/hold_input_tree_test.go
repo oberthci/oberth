@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"os"
 	"path/filepath"
@@ -62,7 +63,7 @@ func TestHoldInputBaselineRefreshesAfterAuthoredFailure(t *testing.T) {
 	}
 	r := artifactRuntime(t, map[string]string{"cache": input})
 	r.command = []string{"sh", "-c", `printf 'written by rerun' > "$1"; exit 7`, "sh", file}
-	r.commandEnv = os.Environ()
+	r.commandEnv = controllertest.Environment()
 	r.streams = HoldIO{Out: io.Discard, Err: io.Discard}
 	o, socket := startTestHoldOwner(t, r)
 	_, next := sendHold(t, socket, fixRequest(1, "first"))

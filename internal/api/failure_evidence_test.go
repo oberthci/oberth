@@ -1,3 +1,5 @@
+//go:build !ci_go
+
 package api_test
 
 import (
@@ -10,7 +12,7 @@ import (
 
 func TestWebStepReasonPreservesFailureEvidence(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node unavailable")
+		t.Fatal("node unavailable")
 	}
 	source, err := os.ReadFile("ui/run.js")
 	if err != nil {

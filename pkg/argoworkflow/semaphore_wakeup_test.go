@@ -55,6 +55,7 @@ func testPinnedSync(t *testing.T, test string) {
 	command := exec.CommandContext(ctx, "go", "test", "-race", "-mod=readonly", "-p=1", "-buildvcs=false",
 		"-count=1", "-timeout=120s", "-run=^"+test+"$", "-v", ".")
 	command.Dir = directory
+	command.Env = controllertest.Environment()
 	if raw, err := controllerOutput(command); err != nil {
 		t.Fatalf("pinned semaphore reproduction: %v\n%s", err, raw)
 	}

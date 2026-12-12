@@ -33,7 +33,7 @@ func TestHoldSharedStorageNative(t *testing.T) {
 			directory := t.TempDir()
 			writeSharedStorageCases(t, directory, tc.actor, tc.storage)
 			command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthSharedStorage$", "-test.v")
-			command.Env = append(os.Environ(), "OBERTH_SHARED_STORAGE_CASES="+directory)
+			command.Env = append(command.Env, "OBERTH_SHARED_STORAGE_CASES="+directory)
 			raw, err := controllertest.Output(command)
 			if err != nil {
 				t.Fatalf("native shared storage: %v\n%s", err, raw)

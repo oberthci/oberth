@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/oberthci/oberth/internal/testwait"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -129,7 +130,7 @@ func summaryChildren(t *testing.T, uid uint32) []*exec.Cmd {
 	children := make([]*exec.Cmd, 12)
 	for i := range children {
 		child := exec.Command("sh", "-c", `printf '%s\n' "$2"; read value`, summaryArgMarker, summaryArgMarker, summaryOutMarker)
-		child.Env = append(os.Environ(), "OBERTH_SUMMARY_PRIVATE="+summaryEnvMarker)
+		child.Env = controllertest.Environment("OBERTH_SUMMARY_PRIVATE=" + summaryEnvMarker)
 		child.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: uid, Gid: uid, NoSetGroups: true}}
 		input, err := child.StdinPipe()
 		if err != nil {

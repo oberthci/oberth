@@ -13,7 +13,7 @@ const cancelledLocksFixture = "../../internal/argojob/testdata/cancelled-locks.j
 
 func TestQueuedCancellationUsesPinnedShutdownSemantics(t *testing.T) {
 	command := controllerFixture.Command(controllerContext(t), t, "-test.count=1", "-test.timeout=180s", "-test.run=^TestOberth(QueuedCancellationNeverStartsWork|ShutdownMessageCanBeReplacedByPodAssessment|StopAllowsSuccessfulExitHandlerToFinish)$", "-test.v")
-	command.Env = append(os.Environ(), "TMPDIR="+os.Getenv("GOTMPDIR"))
+	command.Env = append(command.Env, "TMPDIR="+os.Getenv("GOTMPDIR"))
 	if raw, err := controllerOutput(command); err != nil {
 		t.Fatalf("queued cancellation: %v\n%s", err, raw)
 	}
@@ -26,7 +26,7 @@ func TestCancelledRunLockFixtureIsThePinnedControllerWrite(t *testing.T) {
 		directory = t.TempDir()
 	}
 	command := controllerFixture.Command(controllerContext(t), t, "-test.count=1", "-test.timeout=180s", "-test.run=^TestOberthCancelledRunLocks$", "-test.v")
-	command.Env = append(os.Environ(), "OBERTH_CONTROLLER_CASES="+directory, "TMPDIR="+os.Getenv("GOTMPDIR"))
+	command.Env = append(command.Env, "OBERTH_CONTROLLER_CASES="+directory, "TMPDIR="+os.Getenv("GOTMPDIR"))
 	if raw, err := controllerOutput(command); err != nil {
 		t.Fatalf("cancelled run locks: %v\n%s", err, raw)
 	}

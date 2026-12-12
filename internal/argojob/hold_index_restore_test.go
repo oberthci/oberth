@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,7 +26,7 @@ func indexGit(t *testing.T, root string, args ...string) []byte {
 	args = append([]string{"-c", "maintenance.autoDetach=false", "-c", "gc.autoDetach=false"}, args...)
 	cmd := exec.CommandContext(t.Context(), "git", args...)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=1", "GIT_AUTHOR_NAME=index-test", "GIT_AUTHOR_EMAIL=index@example.com", "GIT_COMMITTER_NAME=index-test", "GIT_COMMITTER_EMAIL=index@example.com")
+	cmd.Env = controllertest.Environment("GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_OPTIONAL_LOCKS=1", "GIT_AUTHOR_NAME=index-test", "GIT_AUTHOR_EMAIL=index@example.com", "GIT_COMMITTER_NAME=index-test", "GIT_COMMITTER_EMAIL=index@example.com")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %s: %v", args, out, err)

@@ -1,18 +1,19 @@
+//go:build !ci_go
+
 package api_test
 
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"os"
 	"os/exec"
 	"testing"
-
-	"github.com/oberthci/oberth/internal/admissioncontract"
 )
 
 func TestWebUIWithheldPassUsesNeutralStatusAndBar(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("node is not installed")
+		t.Fatal("node is not installed")
 	}
 	var source []byte
 	for _, name := range []string{"ui/upstreams.js", "ui/lists.js", "ui/app.js"} {

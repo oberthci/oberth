@@ -108,6 +108,7 @@ func (f *Fixture) Command(ctx context.Context, t *testing.T, args ...string) *ex
 	binary := f.binaryPath(ctx, t)
 	command := exec.CommandContext(ctx, binary, append([]string{"-test.paniconexit0"}, args...)...)
 	command.Dir = filepath.Join(f.directory, "native", "workflow/controller")
+	command.Env = Environment()
 	return command
 }
 

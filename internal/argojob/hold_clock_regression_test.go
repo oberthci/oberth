@@ -1,8 +1,8 @@
 package argojob
 
 import (
+	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
-	"os"
 	"syscall"
 	"testing"
 	"time"
@@ -51,7 +51,7 @@ func checkAcceptedRerunExpiry(t *testing.T, queued bool) {
 	input, sender := io.Pipe()
 	defer input.Close()
 	defer sender.Close()
-	r.commandEnv = os.Environ()
+	r.commandEnv = controllertest.Environment()
 	r.streams = HoldIO{In: input, Out: writer, Err: io.Discard}
 	o, _ := startTestHoldOwner(t, r)
 	_, frame, _, _ := o.admit(t.Context(), fixRequest(1, "cycle"))
