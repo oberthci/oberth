@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -19,13 +20,39 @@ import (
 	core "k8s.io/api/core/v1"
 )
 
-func commonShapeWorkflow(t *testing.T, shape string) *wf.Workflow {
+func authoredCommonShapeWorkflow(t *testing.T, shape string) *wf.Workflow {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", "common-shapes", shape+".yaml"))
 	compositionOK(t, err)
 	w, err := argoworkflow.Decode(raw)
 	compositionOK(t, err)
 	return w
+}
+
+// Runtime shape tests use literal object keys. Authored workflow tags are
+// separately pinned to admission refusal, without weakening cycle assertions.
+func commonShapeWorkflow(t *testing.T, shape string) *wf.Workflow {
+	t.Helper()
+	w := authoredCommonShapeWorkflow(t, shape)
+	for i := range w.Spec.Templates {
+		for j := range w.Spec.Templates[i].Outputs.Artifacts {
+			artifact := &w.Spec.Templates[i].Outputs.Artifacts[j]
+			if artifact.S3 != nil {
+				artifact.S3.Key = strings.ReplaceAll(artifact.S3.Key, "{{workflow.uid}}", "literal-shapes")
+			}
+		}
+	}
+	return w
+}
+
+func TestCommonShapeLocationExpressionsRefuse(t *testing.T) {
+	for _, shape := range []string{"sidecar", "container-build", "artifact-chain", "retry"} {
+		t.Run(shape, func(t *testing.T) {
+			w := authoredCommonShapeWorkflow(t, shape)
+			_, err := tryPreparePodEvidenceWorkflow(t, "explicit", w)
+			assertLocationRefusal(t, err, "install", "outputs.deps", "s3.key")
+		})
+	}
 }
 
 func TestCommonShapesNative(t *testing.T) {
