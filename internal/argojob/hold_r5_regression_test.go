@@ -27,7 +27,7 @@ func TestHoldZeroTTLIsDefaultedBeforeValidation(t *testing.T) {
 		t.Fatal("zero TTL bypasses the common positive-seconds validator")
 	}
 	leaf := wf.Template{Container: &core.Container{Command: []string{"true"}}}
-	if err := wrapHold(t.Context(), &leaf, p); err != nil {
+	if err := wrapHold(t.Context(), nativeLeaf{template: &leaf}, p); err != nil {
 		t.Fatal("omitted TTL did not receive the default before validation", err)
 	}
 	for _, env := range leaf.Container.Env {

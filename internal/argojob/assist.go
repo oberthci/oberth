@@ -41,9 +41,10 @@ func armHold(ctx context.Context, leaf nativeLeaf, p nativebinding.Preparation, 
 		main := holdMain(t)
 		main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_PATCH_ONLY", Value: "1"})
 	}
-	return wrapHold(ctx, t, p)
+	return wrapHold(ctx, leaf, p)
 }
-func wrapHold(ctx context.Context, t *wf.Template, p nativebinding.Preparation) error {
+func wrapHold(ctx context.Context, leaf nativeLeaf, p nativebinding.Preparation) error {
+	t := leaf.template
 	main := holdMain(t)
 	if main == nil {
 		return nil
@@ -73,7 +74,7 @@ func wrapHold(ctx context.Context, t *wf.Template, p nativebinding.Preparation) 
 		main.Env = canonicalHoldEnv(main.Env, v)
 	}
 	main.VolumeMounts = append(main.VolumeMounts, core.VolumeMount{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin", ReadOnly: true}, core.VolumeMount{Name: "oberth-hold-state", MountPath: holdState}, core.VolumeMount{Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory, ReadOnly: true})
-	if err := configureHoldTiming(ctx, t, main); err != nil {
+	if err := configureHoldTiming(ctx, leaf); err != nil {
 		return err
 	}
 	main.ReadinessProbe = &core.Probe{ProbeHandler: core.ProbeHandler{Exec: &core.ExecAction{Command: []string{holdBinary, "status", "--probe"}}}, PeriodSeconds: 5, TimeoutSeconds: 2, SuccessThreshold: 1, FailureThreshold: 1}
@@ -82,7 +83,9 @@ func wrapHold(ctx context.Context, t *wf.Template, p nativebinding.Preparation) 
 	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{Name: "oberth-hold-install", Image: p.HelperImage, Command: []string{"oberth", "internal-hold", "install", "--to", "/oberth-hold/bin"}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin"}}, SecurityContext: helperSecurityContext()}})
 	return configureHoldInputs(t, main)
 }
-func configureHoldTiming(ctx context.Context, t *wf.Template, main *core.Container) error {
+func configureHoldTiming(ctx context.Context, leaf nativeLeaf) error {
+	t := leaf.template
+	main := holdMain(t)
 	authoredInit := t.InitContainers
 	if len(authoredInit) > 0 && authoredInit[0].Name == secretHelperInstallerName {
 		authoredInit = authoredInit[1:]
@@ -97,7 +100,7 @@ func configureHoldTiming(ctx context.Context, t *wf.Template, main *core.Contain
 	}
 	// Native executors mirror main mounts writable; timing is only input.
 	patch := core.PodSpec{Containers: []core.Container{{Name: "wait", VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-timing", MountPath: "/mainctrfs" + sourcecontract.HoldTimingDirectory, ReadOnly: true}}}}}
-	plugins := t.Outputs.Artifacts.GetPluginNames(logging.WithLogger(ctx, retryLogger{}), nil, wf.IncludeLogs, t.ArchiveLocation)
+	plugins := t.Outputs.Artifacts.GetPluginNames(logging.WithLogger(ctx, retryLogger{}), nil, wf.IncludeLogs, holdArchiveLocation(leaf))
 	slices.Sort(plugins)
 	for _, plugin := range plugins {
 		patch.Containers = append(patch.Containers, core.Container{Name: plugin.VolumeMount().Name, VolumeMounts: patch.Containers[0].VolumeMounts})
@@ -161,4 +164,32 @@ func holdMain(t *wf.Template) *core.Container {
 		return &t.Script.Container
 	}
 	return nil
+}
+
+// The installed controller has no default artifact repository. Its native
+// archive fallback replaces an incomplete location when logs or artifacts need it.
+func holdArchiveLocation(leaf nativeLeaf) *wf.ArtifactLocation {
+	t := leaf.template
+	archive := t.ArchiveLocation
+	if archive.HasLocation() {
+		return archive
+	}
+	logs := false
+	if leaf.workflow != nil && leaf.workflow.Spec.ArchiveLogs != nil {
+		logs = *leaf.workflow.Spec.ArchiveLogs
+	}
+	if archive != nil && archive.ArchiveLogs != nil {
+		logs = *archive.ArchiveLogs
+	}
+	if logs {
+		return nil
+	}
+	for _, artifacts := range []wf.Artifacts{t.Inputs.Artifacts, t.Outputs.Artifacts} {
+		for _, artifact := range artifacts {
+			if !artifact.HasLocation() {
+				return nil
+			}
+		}
+	}
+	return archive
 }

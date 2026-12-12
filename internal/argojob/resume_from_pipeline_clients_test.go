@@ -88,7 +88,7 @@ func preparePipelineResume(t *testing.T, f *patchFixture, h model.LiveHold) (Hol
 	w.Labels = map[string]string{nativebinding.EngineLabel: nativebinding.EngineValue, nativebinding.RunLabel: f.binding.RunID, nativebinding.RepositoryLabel: strconv.FormatInt(f.binding.RepositoryID, 10), nativebinding.CommitLabel: f.binding.Revision.Commit, nativebinding.TriggerLabel: f.binding.Trigger}
 	w.Annotations = map[string]string{nativebinding.RunIDAnnotation: f.binding.RunID, nativebinding.RefAnnotation: f.binding.Ref, nativebinding.IdentityAnnotation: f.binding.SpecSHA256}
 	w.Spec.Templates[1].Container = &core.Container{Name: "main", Image: "helper:1", Command: []string{"sh", "-c", "exit 7"}}
-	if err := wrapHold(t.Context(), &w.Spec.Templates[1], nativebinding.Preparation{HelperImage: "helper:1"}); err != nil {
+	if err := wrapHold(t.Context(), nativeLeaf{template: &w.Spec.Templates[1]}, nativebinding.Preparation{HelperImage: "helper:1"}); err != nil {
 		t.Fatal(err)
 	}
 	n := w.Status.Nodes[h.NodeID]

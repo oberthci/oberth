@@ -127,7 +127,7 @@ func checkNativeTimeoutResume(t *testing.T, pod *core.Pod) {
 }
 
 func TestTimeoutHoldTimingIsolation(t *testing.T) {
-	for _, kind := range []string{"container", "script", "inherited", "source", "output-plugin", "archive-plugin"} {
+	for _, kind := range []string{"container", "script", "inherited", "source", "output-plugin", "archive-plugin", "archive-fallback", "archive-incomplete-plugin", "archive-logs", "archive-override-plugin"} {
 		t.Run(kind, func(t *testing.T) { checkTimingIsolation(t, kind) })
 	}
 }
@@ -147,7 +147,7 @@ func checkTimingIsolation(t *testing.T, kind string) {
 }
 func timingIsolationWorkflow(kind string) *wf.Workflow {
 	shape := kind
-	if strings.HasSuffix(kind, "-plugin") {
+	if strings.HasPrefix(kind, "archive-") || strings.HasSuffix(kind, "-plugin") {
 		shape = "source"
 	}
 	w := deadlineHoldWorkflow(shape, 60)
@@ -155,17 +155,7 @@ func timingIsolationWorkflow(kind string) *wf.Workflow {
 	if shape == "source" {
 		leaf.Inputs.Artifacts = []wf.Artifact{{Name: "source", Path: "/work/src", Mode: new(int32(0755)), ArtifactLocation: wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "{{workflow.parameters.oberth-source}}", Configuration: `{"version":1,"kind":"main"}`}}}}
 	}
-	if strings.HasSuffix(kind, "-plugin") {
-		leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", Path: "/tmp/result"}, {Name: "other", Path: "/tmp/other"}}
-		location := wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "result"}}
-		if kind == "archive-plugin" {
-			leaf.ArchiveLocation = &location
-		} else {
-			for i := range leaf.Outputs.Artifacts {
-				leaf.Outputs.Artifacts[i].ArtifactLocation = location
-			}
-		}
-	}
+	configureTimingPluginFixture(w, kind)
 	main := holdTestMain(*leaf)
 	main.Lifecycle = &core.Lifecycle{PostStart: &core.LifecycleHandler{Exec: &core.ExecAction{Command: []string{"true"}}}}
 	leaf.InitContainers = []wf.UserContainer{
@@ -207,6 +197,9 @@ func checkTimingIsolationPod(t *testing.T, pod *core.Pod) {
 }
 func assertTimingMounts(t *testing.T, c core.Container) {
 	t.Helper()
+	if c.Image == "" {
+		t.Errorf("native container lacks image: %s", c.Name)
+	}
 	paths := map[string]bool{}
 	for _, m := range c.VolumeMounts {
 		if paths[m.MountPath] {
@@ -260,4 +253,36 @@ func assertTimingPlugin(t *testing.T, pod *core.Pod) {
 		}
 	}
 	t.Fatal("missing native output plugin sidecar")
+}
+
+func configureTimingPluginFixture(w *wf.Workflow, kind string) {
+	if !strings.HasPrefix(kind, "archive-") && kind != "output-plugin" {
+		return
+	}
+	leaf := &w.Spec.Templates[0]
+	leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", Path: "/tmp/result"}, {Name: "other", Path: "/tmp/other"}}
+	location := wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "result", Configuration: "{}"}}
+	if kind == "output-plugin" {
+		for i := range leaf.Outputs.Artifacts {
+			leaf.Outputs.Artifacts[i].ArtifactLocation = location
+		}
+		return
+	}
+	leaf.ArchiveLocation = &location
+	if kind == "archive-plugin" {
+		return
+	}
+	location.Plugin.Configuration = ""
+	if kind == "archive-fallback" {
+		return
+	}
+	for i := range leaf.Outputs.Artifacts {
+		leaf.Outputs.Artifacts[i].Raw = &wf.RawArtifact{Data: "result"}
+	}
+	if kind == "archive-logs" || kind == "archive-override-plugin" {
+		w.Spec.ArchiveLogs = new(true)
+	}
+	if kind == "archive-override-plugin" {
+		location.ArchiveLogs = new(false)
+	}
 }

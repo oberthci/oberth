@@ -164,7 +164,7 @@ func TestFinalRetryWrapper(t *testing.T) {
 
 func TestFinalRetryDeclarationCallers(t *testing.T) {
 	leaf := wf.Template{Name: "build", Container: &core.Container{Command: []string{"sh", "-c"}}, RetryStrategy: &wf.RetryStrategy{Limit: new(intstr.FromInt(2)), RetryPolicy: wf.RetryPolicyOnFailure}}
-	if err := wrapHold(t.Context(), &leaf, nativebinding.Preparation{HelperImage: "helper"}); err != nil {
+	if err := wrapHold(t.Context(), nativeLeaf{template: &leaf}, nativebinding.Preparation{HelperImage: "helper"}); err != nil {
 		t.Fatal(err)
 	}
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "workflow"}, Spec: wf.WorkflowSpec{Templates: []wf.Template{leaf}}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{}}}

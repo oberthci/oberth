@@ -41,7 +41,7 @@ func TestArtifactInputWritesPassFirstAttempt(t *testing.T) {
 			continue
 		}
 		template := &wf.Template{Container: &core.Container{Command: command}, Inputs: wf.Inputs{Artifacts: []wf.Artifact{{Name: "cache", Path: input}}}}
-		if err := wrapHold(t.Context(), template, nativebinding.Preparation{HelperImage: "helper:1"}); err != nil {
+		if err := wrapHold(t.Context(), nativeLeaf{template: template}, nativebinding.Preparation{HelperImage: "helper:1"}); err != nil {
 			t.Fatal(err)
 		}
 		r := templateHoldRuntime(t, template.Container)

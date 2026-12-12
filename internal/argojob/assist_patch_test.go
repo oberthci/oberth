@@ -227,7 +227,7 @@ func TestAssistPatchCaptureRequiresServerPeer(t *testing.T) {
 }
 func TestAssistPatchSourceArming(t *testing.T) {
 	tmpl := &wf.Template{Container: &core.Container{Command: []string{"false"}, WorkingDir: "/work/src"}, Inputs: wf.Inputs{Artifacts: []wf.Artifact{{Name: "source", Path: "/work/src"}}}, Outputs: wf.Outputs{Parameters: []wf.Parameter{{Name: "result", ValueFrom: &wf.ValueFrom{Path: "result"}}}}}
-	if err := wrapHold(t.Context(), tmpl, nativebinding.Preparation{HelperImage: "image"}); err != nil {
+	if err := wrapHold(t.Context(), nativeLeaf{template: tmpl}, nativebinding.Preparation{HelperImage: "image"}); err != nil {
 		t.Fatal(err)
 	}
 	pod, err := argoutil.ApplyPodSpecPatch(core.PodSpec{InitContainers: []core.Container{{Name: "init-artifact-oberth"}}}, tmpl.PodSpecPatch)
