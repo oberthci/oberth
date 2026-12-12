@@ -11,7 +11,6 @@
 .milestone-picker { display: none; max-width: 36ch; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
 .issue-list { min-width: 0; }
-.filter-results { container-type: inline-size; }
 .issues { display: grid; grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content); column-gap: 10px; }
 .issues .row { column-gap: 10px; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 0; line-height: 22px; }
 .issues .row > *, .issue-fields .row > * { min-width: 0; white-space: nowrap; }
@@ -79,7 +78,7 @@
  .issues .place { max-width: 9ch; }
 }
 @media (max-width: 819px) {
- .issues .labels, .issues .holder-age { display: none; }
+ .issues .labels, .issues .holder-age, .issues .holder-host { display: none; }
 }
 @media (max-width: 679px) {
  .issues .state { inline-size: auto; padding: 0; border: 0; background: none; gap: 0; }
@@ -115,7 +114,7 @@
 .ltab.merged b, .ms-count.merged { color: var(--landed); }
 .list-panel .pages { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); }
 .issues .head { font-size: 11px; letter-spacing: 0; }
-.agent.holder { display: inline-flex; align-items: center; gap: 0; font-size: min(1em, calc((100cqw - min(40cqw, 320px)) / var(--holder-chars, 1))); }
+.agent.holder { display: inline-flex; align-items: center; gap: 0; font-size: max(11px, 1em); }
 .holder .vendor-glyph { margin-right: 6px; }
 .holder-name { flex: none; }
 .holder-age { flex: none; white-space: pre; }
@@ -248,4 +247,25 @@
  .tab-agents { display: inline-flex; margin-left: auto; }
  .lens-tabs .tab-agents { position: sticky; right: 0; z-index: 1; margin-left: auto; padding-inline: 8px; align-items: center; background: var(--panel); border-left: 1px solid var(--line); }
  .issues .touched { display: none; }
+}
+
+/* A whole Agent keeps its normal font; secondary columns yield when needed. */
+.issues.labels-hidden .labels { display: none; }
+.issues.agent-room { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+.issues.agent-room :is(.place, .touched, .labels, .state, .state-heading) { display: none; }
+.issues.agent-room.agent-only { grid-template-columns: repeat(2, max-content); }
+.issues.agent-only .issue-title { display: none; }
+
+/* Detail facts retain the complete identity at a readable size. */
+.issue .row:has(.holder) { block-size: auto; min-block-size: var(--row); grid-template-columns: max-content minmax(0, 1fr); padding-block: 7px; }
+.issue .row:has(.holder) > :last-child { grid-column: 2; }
+.issue .agent.holder { display: block; min-width: 0; max-width: 100%; white-space: normal; }
+.issue .holder-name { white-space: normal; overflow-wrap: anywhere; }
+.issue .holder-host { display: inline-block; max-width: 100%; vertical-align: top; }
+.issue .holder-age { display: inline-block; vertical-align: top; }
+.issue .holder .vendor-glyph { vertical-align: middle; }
+.issue .page-side .fact-value:has(> .holder), .issue .page-side .fact-value > .agent.holder { height: auto; }
+@media (max-width: 679px) {
+ .issue-fields .row:has(.holder) { grid-template-columns: minmax(0, 1fr); }
+ .issue-fields .row:has(.holder) > :last-child { grid-column: 1; }
 }

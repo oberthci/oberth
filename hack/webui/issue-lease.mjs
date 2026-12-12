@@ -67,7 +67,7 @@ async function stuckRowsFit(client) {
  const ended={agent:'worker-01',host:'node-1',expires_at:'2026-11-16T04:22:00Z',ended_at:'2026-11-16T04:22:00Z'};
  data.issues=[
   {last_worker:ended},
-  {last_worker:{...ended,agent:'worker-'.repeat(3)+'xyz',host:'host-'.repeat(8)}},
+  {last_worker:{...ended,agent:'worker-'.repeat(3)+'xyz',host:'host-'.repeat(7)+'node1'}},
   {lock:{agent:'lane-1',host:'builder',run_live:true,expires_at:'2026-11-16T21:22:00Z'}},
   {lock:ended},
   {work_status:'waiting'},
@@ -84,7 +84,7 @@ async function stuckRowsFit(client) {
     await client.loaded('/issues?view='+view,'.issues a.row');
     for(const palette of ['dark','light','mono','color']) {
      await client.evaluate(`theme(${JSON.stringify(palette)})`);
-     const metrics=await client.evaluate(`({page:document.documentElement.scrollWidth<=innerWidth,rows:[...document.querySelectorAll('.issues a.row')].map(row=>{
+     const metrics=await client.evaluate(`({page:document.documentElement.scrollWidth<=innerWidth,room:document.querySelector('.issues').classList.contains('agent-room'),rows:[...document.querySelectorAll('.issues a.row')].map(row=>{
       const box=row.getBoundingClientRect(),state=row.querySelector('.state'),quiet=row.querySelector('.touched'),holder=row.querySelector('.holder');
       return {id:row.dataset.key,height:box.height,scroll:row.scrollWidth,client:row.clientWidth,
        oneLine:[...row.children].filter(c=>c.checkVisibility()).every(c=>getComputedStyle(c).whiteSpace==='nowrap'&&c.getBoundingClientRect().height<=22),
@@ -93,8 +93,8 @@ async function stuckRowsFit(client) {
      }),count:document.querySelector('.ms-count.working')?.textContent})`);
      const context={width,view,palette,...metrics};results.push(context);
      pin(metrics.page&&metrics.rows.every(r=>r.height===37&&r.oneLine&&r.scroll<=r.client&&r.statusFits),'issue rows must fit one line',context);
-     // The accepted Last activity header/cells share the 1100px breakpoint.
-     if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100)&&r.holder),'Idle must show holders and preserve responsive activity ages',context);
+     // Last activity also yields when a whole Agent needs its column.
+     if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100&&!metrics.room)&&r.holder),'Idle must show holders and preserve responsive activity ages',context);
      if(view==='working')pin(metrics.count==='1','milestone must count working issues',context);
      // Record all failures before stopping, so the baseline proves every regression.
      try {await cellOverlap(client,{width,view,palette},'.issues a.row');} catch(error) {failures.push(error.message);}
@@ -109,9 +109,9 @@ async function stuckRowsFit(client) {
     for(const palette of ['dark','light','mono','color']) {
      await client.evaluate(`theme(${JSON.stringify(palette)})`);
      const fact=await client.evaluate(`(()=>{const holder=document.querySelector('.issue-fields .holder'),row=holder.closest('.row');return {text:holder.textContent,title:holder.title,
-      page:document.documentElement.scrollWidth<=innerWidth,height:row.getBoundingClientRect().height,scroll:row.scrollWidth,client:row.clientWidth};})()`);
+      font:parseFloat(getComputedStyle(holder).fontSize),page:document.documentElement.scrollWidth<=document.documentElement.clientWidth,height:row.getBoundingClientRect().height,scroll:row.scrollWidth,client:row.clientWidth};})()`);
      const context={width,palette,id,...fact};results.push(context);
-     pin(fact.page&&fact.height===37&&fact.scroll<=fact.client,'holder fact must stay one line',context);
+     pin(fact.page&&fact.height>=37&&fact.font>=11&&fact.scroll<=fact.client,'detail holder fact must stay readable and whole',context);
      pin(fact.title&&(id===2265?fact.title.includes('lane-1@builder'):fact.title===fact.text),'holder fact must disclose full text on hover',context);
      await cellOverlap(client,{width,palette,id},'.issue-fields .row');
     }

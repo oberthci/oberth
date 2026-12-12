@@ -42,11 +42,11 @@ export async function oneLineRows(client) {
     await client.loaded(path,selector);
     for(const theme of themes) {
      const metrics=await client.evaluate(`(()=>{
-      document.documentElement.dataset.theme=${JSON.stringify(theme)};
+      theme(${JSON.stringify(theme)});
       const visible=node=>{if(!node.checkVisibility())return false;const box=node.getBoundingClientRect();for(let parent=node.parentElement;parent;parent=parent.parentElement){if(getComputedStyle(parent).overflow==='hidden'){const clip=parent.getBoundingClientRect();if(box.top>=clip.bottom||box.bottom<=clip.top)return false;}}return true;};
       const whole=node=>{const box=node.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(node);return [...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5);};
       const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.issue-fields .row,.issue-event')].filter(visible);
-      return {overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(row=>({height:row.getBoundingClientRect().height,expected:row.classList.contains('ms-title')?44:row.classList.contains('head')?38:37,line:getComputedStyle(row).lineHeight,cells:[...row.children].filter(visible).map(cell=>cell.getBoundingClientRect().height)})),
+      return {available:document.querySelector('.issues')?.clientWidth||document.documentElement.clientWidth,hostShown:!!document.querySelector('.issues .holder-host')?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(row=>({height:row.getBoundingClientRect().height,detailAgent:!!row.closest('.issue')&&!!row.querySelector('.holder'),expected:row.classList.contains('ms-title')?44:row.classList.contains('head')?38:37,line:getComputedStyle(row).lineHeight,cells:[...row.children].filter(visible).map(cell=>cell.getBoundingClientRect().height)})),
        names:[...document.querySelectorAll('.title,.host,.account,.activity-name,.milestone-name')].filter(node=>visible(node)&&node.textContent&&!node.closest('.head')).map(node=>({text:node.textContent,title:node.title,cut:node.scrollWidth>node.clientWidth,overflow:getComputedStyle(node).textOverflow})),
        facts:[...document.querySelectorAll('.status-word,.reason,.issue-label')].filter(visible).map(node=>({text:node.textContent,whole:whole(node),overflow:getComputedStyle(node).textOverflow})),
        columns:[...document.querySelector('.issues a.row,.issue-event').children].map((node,i)=>visible(node)?i:null).filter(i=>i!==null),
@@ -56,13 +56,14 @@ export async function oneLineRows(client) {
      await noRowScrollbars(client,{width,theme,path});
      await tallerDraw(client,{width,theme,path});
      check(!metrics.overflow&&metrics.rows.length>0,'workspace overflow or fixture absent '+context);
-     check(metrics.rows.every(row=>row.height===row.expected&&row.cells.every(height=>height<=22)),'workspace row wrapped '+context);
+     check(metrics.rows.every(row=>row.detailAgent?row.height>=37:row.height===row.expected&&row.cells.every(height=>height<=22)),'workspace row wrapped '+context);
      check(metrics.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis')),'name lacks full title or ellipsis '+context);
      check(metrics.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis'),'status, reason or label clipped '+context);
      if(width>=384&&(width<1100||width>=1340))check(metrics.titles.every(title=>title.textWidth<=title.width),'40-character issue title cut '+context);
-     const key=theme+path,prior=previous.get(key)||[];
-     check(prior.every(column=>metrics.columns.includes(column)),'columns reappear on narrower screen '+context);
-     previous.set(key,metrics.columns);
+     const key=theme+path+metrics.hostShown,prior=previous.get(key);
+     // A newly visible host or sidebar changes the room available to other facts.
+     check(!prior||metrics.available<prior.available||prior.columns.every(column=>metrics.columns.includes(column)),'columns disappear despite more room '+context);
+     previous.set(key,{available:metrics.available,columns:metrics.columns});
      results.push({width,theme,path,rows:metrics.rows.length});
     }
    }

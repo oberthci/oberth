@@ -26,9 +26,25 @@ function holder(issue, now) {
  const age = span(now - Date.parse(lock.ended_at || lock.expires_at));
  const title = [live ? label : "was " + label + ", " + age, lock.account, ...(live ? ["unverified", lock.run_id, lock.run_state, left] : [])].filter(Boolean).join(" · ");
  const cell = h("span", {class: "agent holder" + (live ? "" : " muted"), title}, vendorGlyph(lock.vendor || "other"),
-  h("span", {class: "holder-name"}, (live ? "" : "was ") + label), h("span", {class: "holder-age muted"}, live ? " · " + left : ", " + age));
- if (label.length > 32) cell.style.setProperty("--holder-chars", label.length + (live ? left.length + 3 : age.length + 6));
+  h("span", {class: "holder-name"}, (live ? "" : "was ") + name,
+   lock.host && (lock.agent || lock.owner) ? h("span", {class: "holder-host"}, "@" + lock.host) : null),
+  h("span", {class: "holder-age muted"}, live ? " · " + left : ", " + age));
  return cell;
+}
+// Measure rendered glyphs, so hidden hosts and ages take no room in the fit.
+function fitIssueHolders(root) {
+ for (const list of root.querySelectorAll(".issues")) {
+  list.classList.remove("labels-hidden", "agent-room", "agent-only");
+  if ([...list.querySelectorAll(".issue-label")].some(label => {
+   if (!label.checkVisibility()) return false;
+   const box = label.getBoundingClientRect(), parent = label.parentElement.getBoundingClientRect();
+   return box.left < parent.left - .5 || box.right > parent.right + .5 || box.bottom > parent.bottom + .5;
+  })) list.classList.add("labels-hidden");
+  const clipped = () => list.scrollWidth > list.clientWidth || [...list.querySelectorAll(".issue-title")].some(cell => cell.scrollWidth > cell.clientWidth);
+  if (!clipped()) continue;
+  list.classList.add("agent-room");
+  if (clipped()) list.classList.add("agent-only");
+ }
 }
 const issuePlace = issue => issue.repo || (issue.upstream && issue.upstream !== "global" ? issue.upstream : "global");
 function vendorGlyph(vendor) {
@@ -43,7 +59,7 @@ function issueLabels(issue) {
 }
 function issueRow(issue, back, now, view = "all") {
  const repo = issue.repo ? issue.repo.split("/").at(-1) : "—";
- return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id)},
+ return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id), title: issue.title},
   h("span", {class: "issue-id"}, "#" + issue.id),
   issueTitleCell(issue),
   h("span", {class: "place", title: issue.repo || "—"}, repo), view === "all" ? workChip(issue.state === "closed" ? "closed" : issue.status) : null,
