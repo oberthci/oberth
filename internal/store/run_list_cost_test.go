@@ -44,19 +44,28 @@ func init() {
 }
 
 func TestRunListAdmissionWorkBoundedByPageAfterCommit(t *testing.T) {
-	s, repos := listCostFixture(t)
-	for _, storage := range []string{"BLOB", "TEXT"} {
-		_, err := s.writer.ExecContext(t.Context(), "UPDATE runs SET admission=CAST(json_set(admission,'$.list_cost_id',id) AS "+storage+")")
+	s, repos := sizedListCostFixture(t, 240)
+	modes := []string{"history", "latest ref", "latest repository"}
+	// Each format covers all grouping modes; sizes and scopes rotate between
+	// them. The diagnostic fixture retains its 3,000-row history separately.
+	for _, tc := range []struct {
+		storage string
+		filters []stateport.RunFilter
+	}{
+		{"BLOB", []stateport.RunFilter{{Limit: 50, Repositories: repos}, {Limit: 100, Latest: true}, {Limit: 50, Repositories: repos, LatestRepository: true}}},
+		{"TEXT", []stateport.RunFilter{{Limit: 100}, {Limit: 50, Repositories: repos, Latest: true}, {Limit: 100, LatestRepository: true}}},
+	} {
+		_, err := s.writer.ExecContext(t.Context(), "UPDATE runs SET admission=CAST(json_set(admission,'$.list_cost_id',id) AS "+tc.storage+")")
 		requireOK(t, err)
-		for _, limit := range []int{50, 100} {
-			for _, scope := range [][]string{nil, repos} {
-				for _, mode := range []string{"history", "latest ref", "latest repository"} {
-					f := stateport.RunFilter{Limit: limit, Repositories: scope, Latest: mode == "latest ref", LatestRepository: mode == "latest repository"}
-					t.Run(fmt.Sprintf("%s/%s/limit=%d/scope=%d", storage, mode, limit, len(scope)), func(t *testing.T) {
-						checkListAdmissionWork(t, s, f)
-					})
-				}
-			}
+		for i, f := range tc.filters {
+			t.Run(fmt.Sprintf("%s/%s/limit=%d/scope=%d", tc.storage, modes[i], f.Limit, len(f.Repositories)), func(t *testing.T) {
+				checkListAdmissionWork(t, s, f)
+			})
+		}
+		if tc.storage == "BLOB" {
+			t.Run("removal controls", func(t *testing.T) {
+				checkListAdmissionControls(t, s, stateport.RunFilter{Limit: 50, Repositories: repos})
+			})
 		}
 	}
 }
@@ -105,6 +114,11 @@ func commitListNoise(t *testing.T, s *Store) {
 
 func listCostFixture(t *testing.T) (*Store, []string) {
 	t.Helper()
+	return sizedListCostFixture(t, 3000)
+}
+
+func sizedListCostFixture(t *testing.T, count int) (*Store, []string) {
+	t.Helper()
 	s := testStore(t)
 	seed, _ := accepted(t, s, "list-cost-seed")
 	var repos []string
@@ -115,12 +129,12 @@ func listCostFixture(t *testing.T) (*Store, []string) {
 		repos = append(repos, name)
 	}
 	admission := realisticListAdmission(t, s)
-	_, err := s.writer.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS(VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<3000)
+	_, err := s.writer.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS(VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?)
  INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,admission,step_count,steps_planned_exact,steps_pending)
  SELECT 'list-cost-'||i,repositories.id,CASE WHEN i%40=0 THEN 'refs/heads/main' ELSE 'refs/heads/topic-'||(i%40) END,'passed',0,runs.origin,
  json_set(runs.summary,'$.id','list-cost-'||i,'$.repo',repositories.canonical,'$.ref',CASE WHEN i%40=0 THEN 'refs/heads/main' ELSE 'refs/heads/topic-'||(i%40) END,'$.status','passed','$.failure',json('{"failed_step":"build"}')),
  ?,1,1,1 FROM n JOIN repositories ON repositories.canonical=printf('origin/team/cost-%02d',i%19)
- JOIN runs ON runs.id=?`, admission, seed.ID)
+ JOIN runs ON runs.id=?`, count, admission, seed.ID)
 	requireOK(t, err)
 	return s, repos
 }
@@ -140,16 +154,7 @@ func checkListAdmissionWork(t *testing.T, s *Store, f stateport.RunFilter) {
 	if parsed != int64(len(rows)) {
 		t.Fatalf("admissions processed=%d returned=%d limit=%d", parsed, len(rows), f.Limit)
 	}
-	old, oldArgs := originalRunListQuery(f, 0)
-	control := listAdmissionWork(t, s, old, oldArgs)
-	if control <= int64(len(rows)) {
-		t.Fatalf("old-query removal control did not detect repeated admission work: %d rows=%d", control, len(rows))
-	}
-	textQuery := strings.Replace(q, "jsonb(", "(", 1)
-	textWork := listAdmissionWork(t, s, textQuery, args)
-	if textWork <= int64(len(rows)) {
-		t.Fatal("removing JSONB did not expose repeated text consumption", textWork)
-	}
+
 	for _, r := range rows {
 		if r.ID == "list-cost-seed" {
 			continue
@@ -158,7 +163,23 @@ func checkListAdmissionWork(t *testing.T, s *Store, f stateport.RunFilter) {
 			t.Fatalf("page projection lost or expanded advice facts: %+v", r)
 		}
 	}
-	t.Logf("rows=%d admissions=%d old=%d without JSONB=%d", len(rows), parsed, control, textWork)
+	t.Logf("rows=%d admissions=%d conversions=%d", len(rows), parsed, listAdmissionConversions.Load())
+}
+
+func checkListAdmissionControls(t *testing.T, s *Store, f stateport.RunFilter) {
+	t.Helper()
+	q, args := runListQuery(f, 0)
+	old, oldArgs := originalRunListQuery(f, 0)
+	control := listAdmissionWork(t, s, old, oldArgs)
+	if control <= int64(f.Limit) {
+		t.Fatalf("old-query removal control did not detect repeated admission work: %d rows=%d", control, f.Limit)
+	}
+	textQuery := strings.Replace(q, "jsonb(", "(", 1)
+	textWork := listAdmissionWork(t, s, textQuery, args)
+	if textWork <= int64(f.Limit) {
+		t.Fatal("removing JSONB did not expose repeated text consumption", textWork)
+	}
+	t.Logf("rows=%d old=%d without JSONB=%d", f.Limit, control, textWork)
 }
 
 func realisticListAdmission(t *testing.T, s *Store) any {

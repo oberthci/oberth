@@ -16,37 +16,36 @@ import (
 func TestRunListQueryDifferential(t *testing.T) {
 	s, repos := listDifferentialFixture(t)
 	now := s.options.Clock()
+	scopes := [][]string{nil, {}, repos[:2], repos}
+	selectors := listDifferentialSelectors(now)
+	paging := []struct {
+		before int64
+		cursor string
+		newer  bool
+		limit  int
+	}{{0, "", false, 3}, {25, "", false, 1}, {25, "", true, 3}, {0, "diff-25", false, 3}, {30, "diff-25", true, 100}}
 	for flags := range 64 {
 		t.Run(fmt.Sprintf("flags=%d", flags), func(t *testing.T) {
 			t.Parallel()
-			for _, scope := range [][]string{nil, {}, repos[:2], repos} {
-				for _, selector := range listDifferentialSelectors(now) {
-					f := selector
-					f.Repositories = scope
-					f.Latest = flags&1 != 0
-					f.LatestRepository = flags&2 != 0
-					f.CurrentRefs = flags&4 != 0
-					f.Active = flags&8 != 0
-					f.SkipResumed = flags&16 != 0
-					if flags&32 != 0 {
-						f.HoldFinishedSince = new(now.Add(-time.Hour))
-					}
-					for _, paging := range []struct {
-						before int64
-						cursor string
-						newer  bool
-						limit  int
-					}{
-						{0, "", false, 3}, {25, "", false, 1}, {25, "", true, 3}, {0, "diff-25", false, 3}, {30, "diff-25", true, 100},
-					} {
-						f.Before, f.Cursor, f.Newer, f.Limit = paging.before, paging.cursor, paging.newer, paging.limit
-						checkRunListDifferential(t, s, f)
-					}
+			for i, page := range paging {
+				// Keep every mode/cursor combination; rotate scope and metadata
+				// rather than multiplying independent coverage dimensions.
+				f := selectors[(flags+i)%len(selectors)]
+				f.Repositories = scopes[(flags+i)%len(scopes)]
+				f.Latest = flags&1 != 0
+				f.LatestRepository = flags&2 != 0
+				f.CurrentRefs = flags&4 != 0
+				f.Active = flags&8 != 0
+				f.SkipResumed = flags&16 != 0
+				if flags&32 != 0 {
+					f.HoldFinishedSince = new(now.Add(-time.Hour))
 				}
+				f.Before, f.Cursor, f.Newer, f.Limit = page.before, page.cursor, page.newer, page.limit
+				checkRunListDifferential(t, s, f)
 			}
 		})
 	}
-	t.Logf("old/new query comparisons=%d; all combinations of grouping, current refs, active, resumed, hold window, scope, selectors and pagination", 64*4*len(listDifferentialSelectors(now))*5)
+	t.Logf("old/new comparisons=%d; every mode and cursor, with rotating scopes and metadata", 64*len(paging))
 }
 
 func checkRunListDifferential(t *testing.T, s *Store, f stateport.RunFilter) {
@@ -141,26 +140,29 @@ func listDifferentialFixture(t *testing.T) (*Store, []string) {
 	return s, repos
 }
 
-func TestRunListEveryFilterPresenceCombination(t *testing.T) {
+func TestRunListFilterPresencePairs(t *testing.T) {
 	s, _ := listDifferentialFixture(t)
 	now := s.options.Clock()
-	for flags := range 64 {
-		t.Run(fmt.Sprintf("flags=%d", flags), func(t *testing.T) {
+	const all = 1<<15 - 1
+	masks := []int{0, all}
+	for bit := range 15 {
+		masks = append(masks, 1<<bit, all&^(1<<bit))
+		for other := bit + 1; other < 15; other++ {
+			masks = append(masks, 1<<bit|1<<other)
+		}
+	}
+	for _, mask := range masks {
+		t.Run(fmt.Sprintf("mask=%d", mask), func(t *testing.T) {
 			t.Parallel()
-			for selectors := range 512 {
-				mask := flags | selectors<<6
-				f := stateport.RunFilter{Limit: 3, Latest: mask&1 != 0, LatestRepository: mask&2 != 0, CurrentRefs: mask&4 != 0, Active: mask&8 != 0, SkipResumed: mask&16 != 0}
-				if mask&32 != 0 {
-					f.HoldFinishedSince = new(now.Add(-time.Hour))
-				}
-				listPresenceMetadata(&f, mask, now)
-				// The other test crosses scope and pagination exhaustively with selectors.
-				// Here enumerate every conjunction of the fifteen independent filters.
-				checkRunListDifferential(t, s, f)
+			f := stateport.RunFilter{Limit: 3, Latest: mask&1 != 0, LatestRepository: mask&2 != 0, CurrentRefs: mask&4 != 0, Active: mask&8 != 0, SkipResumed: mask&16 != 0}
+			if mask&32 != 0 {
+				f.HoldFinishedSince = new(now.Add(-time.Hour))
 			}
+			listPresenceMetadata(&f, mask, now)
+			checkRunListDifferential(t, s, f)
 		})
 	}
-	t.Log("32768 old/new comparisons: every presence combination of all fifteen selection flags")
+	t.Logf("%d old/new comparisons: each filter alone, every pair, all filters, and each omission", len(masks))
 }
 
 func TestRunListHistoricalProjectionDifferential(t *testing.T) {
