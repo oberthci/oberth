@@ -49,6 +49,7 @@
 }
 
 .runs-workspace .held-message { contain: inline-size; }
+.runs-workspace .held-message > .message-prefix { min-width: 0; white-space: pre; }
 
 .run-workspace .steps .pages { margin: 0; padding: 8px 6px; gap: 4px; font-size: 11px; }
 .run-workspace .steps .pages > :not(.position) { padding-inline: 4px; font: inherit; letter-spacing: normal; text-transform: none; }

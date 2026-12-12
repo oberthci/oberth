@@ -14,7 +14,8 @@ function shortNames(repos) {
 // and the Run page keep it. Hiding it leaves the separators right: "prefix · reason" or "reason".
 function runMessageCell(run) {
  const prefix = runMessagePrefix(run), assist = runMessageAssist(run), reason = runMessageCause(run);
- if (run.held) return h("span", {class: "message held-message", title: runMessage(run)}, h("span", {class: "message-reason"}, reason), prefix ? h("span", {class: "message-prefix", title: prefix}, " · " + prefix) : null, assist ? h("span", {class: "message-assist"}, " · " + assist) : null);
+ const heldPrefix = reason.startsWith("held for a fix · ") ? "held for a fix · " : "";
+ if (run.held) return h("span", {class: "message held-message", title: runMessage(run)}, heldPrefix ? h("span", {class: "message-prefix", title: heldPrefix}, heldPrefix) : null, h("span", {class: "message-reason"}, reason.slice(heldPrefix.length)), prefix ? h("span", {class: "message-prefix", title: prefix}, " · " + prefix) : null, assist ? h("span", {class: "message-assist"}, " · " + assist) : null);
  return h("span", {class: "message", title: runMessage(run) || null},
   prefix ? h("span", {class: "message-prefix", title: prefix}, prefix) : null,
   assist ? h("span", {class: "message-assist"}, prefix ? " · " + assist : assist + (reason ? " · " : "")) : null,
@@ -29,7 +30,7 @@ function fitRunMessages(root) {
   const parts = [...cell.children].filter(node => node.checkVisibility());
   const needed = parts.reduce((width, node) => width + (node.matches(".message-prefix") ? 10 : node.getBoundingClientRect().width), 0);
   const fixed = parts.reduce((width, node) => width + (node.matches(".message-prefix") ? 10 : node.textContent.length * (parseFloat(getComputedStyle(node).letterSpacing) || 0)), 0);
-  if (needed > room + .5 && room > fixed) cell.style.fontSize = Math.floor(size * (room - fixed) / (needed - fixed) * 100) / 100 + "px";
+  if (needed > room + .5 && room > fixed) cell.style.fontSize = Math.max(11, Math.floor(size * (room - fixed) / (needed - fixed) * 100) / 100) + "px";
  }
 }
 function repoMissingRun(repo) {

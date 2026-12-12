@@ -151,7 +151,7 @@
 .issue-detail-workspace .page-fact .holder { min-width: 0; max-width: 100%; height: auto; gap: 3px; font-size: inherit; }
 .issue-detail-workspace .page-fact .holder .vendor-glyph { display: inline-block; flex: none; width: 12px; height: 12px; }
 .issue-detail-workspace .page-fact .holder-name { min-width: 0; flex: 1 1 0; white-space: normal; overflow-wrap: anywhere; }
-.issue-detail-workspace .fact-reason { grid-column: 1 / -1; margin: 0; padding: 0 12px 8px; color: var(--muted); font-size: 11px; line-height: 22px; white-space: nowrap; }
+.issue-detail-workspace .fact-reason { grid-column: 1 / -1; margin: 0; padding: 0 12px 8px; color: var(--muted); font-size: 11px; line-height: 22px; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 359px) {
  .issue-detail-workspace .page-fact { padding-inline: 6px; column-gap: 4px; }
  .issue-detail-workspace .fact-reason { padding-inline: 6px; }
@@ -163,5 +163,7 @@
  .issue-event > time { display: none; }
 }
 @media (max-width: 359px) {
- .issue-events .issue-event { padding-inline: 6px; column-gap: 4px; font-size: 10px; }
+ .issue-events .issue-event { padding-inline: 6px; column-gap: 4px; font-size: 11px; }
+ .issue-event .state { gap: 0; padding-inline: 3px; }
+ .issue-event .mark { display: none; }
 }

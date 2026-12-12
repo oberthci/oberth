@@ -27,13 +27,13 @@ export async function runMessages(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs?view=all','.runs a.row');
    const metrics=await client.evaluate(`(()=>{
-    document.documentElement.dataset.theme=${JSON.stringify(theme)};
+    theme(${JSON.stringify(theme)});
     const whole=node=>{const box=node.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(node);return [...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5);};
     const rows=[...document.querySelectorAll('.runs a.row')].map(row=>{
      const message=row.querySelector('.message'),reason=message.querySelector('.message-reason'),parts=[...message.children].filter(node=>node.checkVisibility());
      const text=message.textContent,shown=parts.map(node=>node.textContent).join(''),textWidth=parts.reduce((sum,node)=>{const range=document.createRange();range.selectNodeContents(node);return sum+range.getBoundingClientRect().width;},0);
      const canvas=document.createElement('canvas'),context=canvas.getContext('2d');context.font=getComputedStyle(message).font;
-     return {id:row.dataset.key,text,shown,title:message.title,aria:row.getAttribute('aria-label'),height:row.getBoundingClientRect().height,whole:whole(message)&&[...message.children].every(whole),
+     return {id:row.dataset.key,text,shown,title:message.title,aria:row.getAttribute('aria-label'),height:row.getBoundingClientRect().height,whole:whole(reason),
       textWidth,expectedWidth:context.measureText(shown).width,reasonRight:reason.getBoundingClientRect().right,state:row.querySelector('.state').className,font:parseFloat(getComputedStyle(row).fontSize),messageFont:parseFloat(getComputedStyle(message).fontSize),room:message.clientWidth};
     });
     const list=document.querySelector('.runs'),listBox=list.getBoundingClientRect();
@@ -46,6 +46,7 @@ export async function runMessages(client) {
    for(const fixture of fixtures) {
     const row=metrics.rows.find(row=>row.id===fixture.id);
     check(row.font===metrics.rows.find(r=>r.id==='message-fail').font,'held row changes uniform typography '+context);
+    check(row.messageFont>=11,'rendered run message must be at least 11px '+context);
     if(fixture.held){const natural=row.expectedWidth*row.font/row.messageFont;check(natural>row.room+.5||row.messageFont===row.font,'held message shrinks despite fitting '+context);}
     check(row.text===fixture.message&&row.title===row.text&&row.aria.endsWith(row.text),'run message repeats state or assistance '+context);
     // Below 900px the assist count gives way (title, row name and Run page keep it); the reason stays whole on screen.

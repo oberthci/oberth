@@ -14,6 +14,7 @@ export async function ruleFixtures(client) {
  const read=async()=>ruleFailures(await client.evaluate('('+ruleGeometry.toString()+')(undefined,'+headerLabel.toString()+')'));
  check(!(await read()).length,'valid rule fixture must pass');
  for(const [rule,change,restore] of [
+  ['G4',`document.querySelector('.summary-text').style.fontSize='10px'`,`document.querySelector('.summary-text').style.fontSize=''`],
   ['G5',`document.querySelector('.field-key').textContent='Holder'`,`document.querySelector('.field-key').textContent='Agent'`],
   ['G3',`document.querySelector('.state').textContent='invented status'`,`document.querySelector('.state').textContent='passed'`],
   ...['.summary-text','.blocked-reason','.holder-name','#notice','.effective-settings .muted','.run-trigger'].map(selector=>['G4',`document.querySelector('${selector}').style.cssText='width:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'`,`document.querySelector('${selector}').removeAttribute('style')`]),

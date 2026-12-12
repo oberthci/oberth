@@ -57,6 +57,7 @@ export async function holderPriority(client) {
  for(const maximum of [false,'33',true]) {
   const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(holderPriorityFixture(maximum))});
   try {
+   await blockedReasonHome(client,899,holderPriorityFixture(maximum).issues[1].waiting_reason);
    for(const view of ['all','blocked'])for(const width of [320,375,520,700,819,820,1000,1100,1440,1920]) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
     await client.loaded('/issues?view='+view,'.issues a.row');await client.evaluate('screen.reading');
@@ -108,6 +109,7 @@ export async function holderReadable(client) {
   ...[8000,7994,7999,7993].flatMap(id=>['description','activity'].map(tab=>'/issues/'+id+'?tab='+tab))];
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
+  await blockedReasonHome(client,7998,'A'.repeat(40));
   for(const path of paths) {
    const detail=/^\/issues\//.test(path);
    await client.loaded(path,detail?'.issue .holder':'.issues');await client.evaluate('screen.reading');
@@ -163,7 +165,7 @@ function readableCases(detail, wholeText) {
    const agentBox=holder.getBoundingClientRect(),ink=document.createRange();if(reason)ink.selectNodeContents(reason);
    const overlap=!!reason&&holder.checkVisibility()&&[...ink.getClientRects()].some(r=>Math.min(r.right,agentBox.right)-Math.max(r.left,agentBox.left)>.5&&Math.min(r.bottom,agentBox.bottom)-Math.max(r.top,agentBox.top)>.5);
    return {id,full,expected,overlap,titleWidth,titleFloor,name:name?visibleText(name):holder.textContent,visible:holder.checkVisibility(),title:holder.title||'—',rowTitle:detail?holder.title:row.title,
-    issueVisible:detail||!!caption&&caption.checkVisibility()&&caption.getBoundingClientRect().width>0,reasonVisible:!reason||reason.checkVisibility(),reasonWhole:!reason||wholeText(reason),
+    issueVisible:detail||!!caption&&caption.checkVisibility()&&caption.getBoundingClientRect().width>0,reasonVisible:!reason||reason.checkVisibility()||innerWidth<400&&reason.matches('.blocked-reason')&&row.getAttribute('href')?.startsWith('/issues/'),reasonWhole:!reason||wholeText(reason),
     titleFits:!title||!title.checkVisibility()||title.scrollWidth<=title.clientWidth,
     fonts:[holder,...holder.querySelectorAll('.holder-name,.holder-name *,.holder-age')].filter(n=>n.checkVisibility()).map(n=>parseFloat(getComputedStyle(n).fontSize)),
     whole,height:box.height,scroll:row.scrollWidth,client:row.clientWidth};
@@ -208,4 +210,14 @@ export function holderBoundaryFixture() {
  ];
  fixture.counts={open:10,closed:2};fixture.agents={count:2,by_vendor:{other:2}};
  return fixture;
+}
+
+async function blockedReasonHome(client,id,reason) {
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:900,deviceScaleFactor:1,mobile:false});
+ await client.loaded('/issues/'+id,'.issue');await client.evaluate('screen.reading');
+ await client.evaluate(`const sheet=new CSSStyleSheet();sheet.replaceSync('html{overflow-y:scroll!important;scrollbar-gutter:stable!important}html::-webkit-scrollbar{width:17px}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet]`);
+ for(const palette of ['auto','dark','light','mono','color']) {
+  const value=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});const n=document.querySelector('.fact-reason');return {text:n?.textContent,whole:!!n&&(${paintedWhole.toString()})(n),font:n&&parseFloat(getComputedStyle(n).fontSize)};})()`);
+  check(value.text===reason&&value.whole&&value.font>=11,'blocked reason must remain whole in its detail home '+JSON.stringify({palette,value}));
+ }
 }
