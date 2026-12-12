@@ -167,7 +167,7 @@ func (f *composedFixture) executeSecretStep(t *testing.T, r stateport.Run, sourc
 	output, err := command.CombinedOutput()
 	if outage {
 		// The outage must come from secretstore exec, not from a helper refusal.
-		if err == nil || ctx.Err() != nil || strings.Contains(string(output), "oberth-hold:") {
+		if !composedSecretOutage(ctx, output, err) {
 			t.Fatal("secret outage entered a hold or ran the user command", err, string(output))
 		}
 		entries, readErr := os.ReadDir(parent)

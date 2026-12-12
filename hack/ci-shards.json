@@ -3,7 +3,7 @@
     "packages": [
       "cmd/oberth"
     ],
-    "test_shards": 6
+    "test_shards": 10
   },
   "installer": {
     "packages": [

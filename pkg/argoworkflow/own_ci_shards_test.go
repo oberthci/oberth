@@ -44,7 +44,7 @@ func TestOwnCIShardsFitProductionAndStayArmed(t *testing.T) {
 func assertCIShardTargets(t *testing.T, group *wf.Template, want map[string]bool) {
 	t.Helper()
 	targets := strings.Fields(group.DAG.Target)
-	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "python service-0 argojob-0 gitcache-0 cli-0" {
+	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "python service-0 argojob-0 gitcache-0 store-0" {
 		t.Fatal("all targets must be offered longest first", targets)
 	}
 	seen := map[string]bool{}

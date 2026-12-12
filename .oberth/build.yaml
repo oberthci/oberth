@@ -65,7 +65,7 @@ spec:
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests
       dag:
-        target: python service-0 argojob-0 gitcache-0 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 store-0 store-1 store-2 store-3 plans installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
+        target: python service-0 argojob-0 gitcache-0 store-0 store-1 store-2 store-3 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 cli-8 cli-9 plans installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
         failFast: false
         tasks:
           - {name: cli-0, template: go-shard, arguments: {parameters: [{name: shard, value: cli-0}]}}
@@ -74,6 +74,10 @@ spec:
           - {name: cli-3, template: go-shard, arguments: {parameters: [{name: shard, value: cli-3}]}}
           - {name: cli-4, template: go-shard, arguments: {parameters: [{name: shard, value: cli-4}]}}
           - {name: cli-5, template: go-shard, arguments: {parameters: [{name: shard, value: cli-5}]}}
+          - {name: cli-6, template: go-shard, arguments: {parameters: [{name: shard, value: cli-6}]}}
+          - {name: cli-7, template: go-shard, arguments: {parameters: [{name: shard, value: cli-7}]}}
+          - {name: cli-8, template: go-shard, arguments: {parameters: [{name: shard, value: cli-8}]}}
+          - {name: cli-9, template: go-shard, arguments: {parameters: [{name: shard, value: cli-9}]}}
           - {name: installer-0, template: go-shard, arguments: {parameters: [{name: shard, value: installer-0}]}}
           - {name: installer-1, template: go-shard, arguments: {parameters: [{name: shard, value: installer-1}]}}
           - {name: installer-2, template: go-shard, arguments: {parameters: [{name: shard, value: installer-2}]}}

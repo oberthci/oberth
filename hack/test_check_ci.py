@@ -25,7 +25,7 @@ class CIShards(unittest.TestCase):
         self.assertEqual(len(packages), len(set(packages)))
         self.assertEqual(set(packages), {p for selected, _, _ in plan.values() for p in selected})
         self.assertEqual(plan, check_go.ci_package_plan(list(reversed(packages))))
-        for group, count in (('cli', 6), ('installer', 4), ('store', 4)):
+        for group, count in (('cli', 10), ('installer', 4), ('store', 4)):
             self.assertEqual(count, plan[group + '-0'][1])
             names = [plan[group + '-0'][0][0] + ' TestProbe' + str(i) for i in range(80)]
             subdivisions = check_go.shard_plan(names, count)
@@ -88,14 +88,14 @@ class CIShards(unittest.TestCase):
                     self.assertEqual("cli-shard-2", name)
                     self.assertIn("-test.timeout=12m", args)
                     self.assertIn("-test.parallel=2", args)
-                    chosen = check_go.shard_plan(names, 6)[2]
+                    chosen = check_go.shard_plan(names, 10)[2]
                     self.assertIn("-test.run=" + check_go.run_pattern(chosen), args)
                     events = [{"Test": n, "Action": a} for n in chosen for a in ("run", "pass")]
                     return (9 if broken == name else 0), events[1:] if broken == "missing-event" else events, ""
                 (root / "cli.json").write_text(json.dumps({"binary": "fixture", "GOFLAGS": "-p=1"}))
                 base = dict(os.environ, GOTMPDIR=directory, TMPDIR=str(root / "tmp"), CI_TEST_BINARIES=directory)
                 with patch.object(check_go.Runner, "run", probe):
-                    result = check_go.run_shards(check_go.Runner(root), base, 6, 2, index=2)
+                    result = check_go.run_shards(check_go.Runner(root), base, 10, 2, index=2)
                 self.assertEqual(0 if not broken else (1 if broken == "missing-event" else 9), result)
                 if not broken:
                     self.assertEqual(["cli-list", "cli-shard-2"], calls)
@@ -133,7 +133,7 @@ class CIShards(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(check_go.Runner, "run") as run:
             base = dict(os.environ, GOTMPDIR=directory, TMPDIR=directory, CI_TEST_BINARIES=directory)
             with self.assertRaises(FileNotFoundError):
-                check_go.run_shards(check_go.Runner(Path(directory)), base, 6, 2, index=0)
+                check_go.run_shards(check_go.Runner(Path(directory)), base, 10, 2, index=0)
             run.assert_not_called()
 
     def test_single_partition_keeps_go_race_listing_execution_and_completion(self):
