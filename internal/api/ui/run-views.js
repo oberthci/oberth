@@ -113,7 +113,13 @@ function runScreen(view, id) {
   view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown;
   replace(header, runHeader(run, runActions(view, run, repositories.repositories)));
   const visible = run.steps || [];
-  const selected = visible.find(step => step.plan_path === view.selected) || visible.find(step => ["failed", "held"].includes(step.status)) || visible.findLast(step => step.started_at || step.attempts?.length || ["running", "passed"].includes(step.status)) || visible[0];
+  let outside;
+  if (!query.has("step_offset") && (run.failed || holds.unknown && run.held || holds.holds.some(hold => hold.actionable || hold.availability_unknown)) && !visible.some(step => ["failed", "held"].includes(step.status))) {
+   const failures = await get(path + "?" + params({view: "failed", step_limit: 1}), signal);
+   if (signal.aborted) return;
+   outside = failures.steps?.[0];
+  }
+  const selected = outside || visible.find(step => step.plan_path === view.selected) || visible.find(step => ["failed", "held"].includes(step.status)) || visible.findLast(step => step.started_at || step.attempts?.length || ["running", "passed"].includes(step.status)) || visible[0];
   replace(steps, [h("div", {class: "steps-head"}, "Steps"), ...stepRows(view, visible, path, pane)]);
   const stepURL = offset => "/runs/" + encodeURIComponent(id) + "?" + params({step_offset: offset});
   if (view.offset || run.next_step_offset !== undefined) steps.append(pager("Steps " + pagePosition({offset: view.offset, total: run.step_count}, visible.length, run.steps_planned_exact), view.offset ? stepURL(Math.max(0, view.offset - 100)) : null, run.next_step_offset !== undefined ? stepURL(run.next_step_offset) : null, "Step pages", ["Earlier", "Later"]));

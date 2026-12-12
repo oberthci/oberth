@@ -26,6 +26,7 @@ import {runMessages} from './run-messages.mjs';
 import {runViews} from './run-views.mjs';
 import {runReasons} from './run-reasons.mjs';
 import {runHeader} from './run-header.mjs';
+import {runReview} from './run-review.mjs';
 import {runDesignA} from './run-design-a.mjs';
 import {busy} from './busy.mjs';
 import {statusSettings} from './status-settings.mjs';
@@ -99,6 +100,7 @@ try {
   'run-header',
   'run-messages',
   'run-reasons',
+  'run-review',
   'run-rows',
   'run-views',
   'shared-tabs',
@@ -116,6 +118,7 @@ try {
  if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',()=>vendorGlyphs(client));
  if(!only||only==='agents-list-status')result.agentsListStatus=await checked('agentsListStatus',()=>agentsListStatus(client));
  if(!only||only==='agents-list')result.agentsList=await checked('agentsList',()=>agentsList(client));
+ if(!only||only==='run-review')result.runReview=await checked('runReview',()=>runReview(client));
  if(!only||only==='run-reasons')result.runReasons=await checked('runReasons',()=>runReasons(client));
  if(!only||only==='run-design-a')result.runDesignA=await checked('runDesignA',()=>runDesignA(client));
  if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',()=>narrowViewport(client));

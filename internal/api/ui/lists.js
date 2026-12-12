@@ -24,7 +24,8 @@ function runMessageCell(run) {
 function fitRunMessages(root) {
  for (const cell of root.querySelectorAll(".runs-workspace .held-message")) {
   cell.style.removeProperty("font-size");
-  const size = parseFloat(getComputedStyle(cell).fontSize), room = cell.clientWidth;
+  const size = parseFloat(getComputedStyle(cell).fontSize), list = cell.closest(".runs"), box = list.getBoundingClientRect();
+  const room = Math.min(cell.clientWidth, box.left + list.clientWidth - cell.getBoundingClientRect().left);
   const parts = [...cell.children].filter(node => node.checkVisibility());
   const needed = parts.reduce((width, node) => width + (node.matches(".message-prefix") ? 10 : node.getBoundingClientRect().width), 0);
   const fixed = parts.reduce((width, node) => width + (node.matches(".message-prefix") ? 10 : node.textContent.length * (parseFloat(getComputedStyle(node).letterSpacing) || 0)), 0);

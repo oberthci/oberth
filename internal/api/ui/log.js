@@ -42,7 +42,7 @@ async function loadLog(view, path, args, regions, restart) {
     if (!following && markOffset >= 0 && (result.meta.assist_lines?.length || regions.output.querySelector(".assist-banner"))) markLog(regions, content, result.meta.assist_lines || [], markOffset);
     regions.update?.(result);
     const message = result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0]);
-    const status = !regions.update && message ? [h("p", {}, message)] : [];
+    const status = message ? [h("p", {}, message)] : [];
     if (regions.status.childNodes.length !== status.length || status.some((node, index) => !node.isEqualNode(regions.status.childNodes[index]))) regions.status.replaceChildren(...status);
     const earlier = regions.controls.querySelector("button");
     if (!result.meta.has_more || earlier?.byteOffset !== result.meta.next_byte_offset) earlier?.remove();

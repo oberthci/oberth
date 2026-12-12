@@ -8,7 +8,7 @@ window.designState='passed';const designFetch=fetch;
 window.fetch=async(path,options)=>{
  const url=new URL(path,location.href),at=Date.parse('2026-11-16T14:00:00Z');
  if(url.pathname==='/mcp'&&JSON.parse(options.body).params.name==='run_hold_list')return new Response(JSON.stringify({result:{structuredContent:{holds:designState==='failed'?[{step:'contrast',pod_uid:'contrast-uid',hold_generation:7,ttl_seconds:252,actionable:true,pod_name:'contrast-pod',remedy:'Push the fix with -o oberth.resume=1, or resume from here.'}]:[]}}}));
- if(url.pathname==='/api/runs/22222222/logs')return new Response(JSON.stringify({content:'$ go test ./...\\nOK: complete output\\nFAIL: contrast below 4.5:1\\n'+'wide '.repeat(100)+'\\n',usage:{body:{logical:819,allocated:819},index:{logical:12,allocated:12}},meta:{follow:false}}));
+ if(['/api/runs/22222222/logs','/api/runs/22222222/containerlog'].includes(url.pathname))return new Response(JSON.stringify({content:'$ go test ./...\\nOK: complete output\\nFAIL: contrast below 4.5:1\\n'+'wide '.repeat(100)+'\\n',usage:{body:{logical:819,allocated:819},index:{logical:12,allocated:12}},meta:{follow:false}}));
  const response=await designFetch(path,options);
  if(url.pathname!=='/api/runs/22222222')return response;
  const run=await response.json(),names=['format','vet','unit','palette','contrast','render','docs'];
@@ -99,7 +99,7 @@ async function logActions(client) {
    return {initial,retained,pod,cleared,stayed,reads,raw,copied:window.designCopied,output,calls,notRun:document.querySelector('.step-reason').textContent,hidden:document.querySelector('.terminal').hidden,headers:document.querySelectorAll('.log-line').length};
   } finally {window.fetch=original;}
  })()`),10000).catch(async error=>{error.message+=' '+JSON.stringify(await client.evaluate(`({phase:window.designActionPhase,calls:window.designActionCalls,reading:!!screen.reading,pending:screen.actionPending,notice:notice.textContent})`));throw error;});
- check(result.cleared&&result.initial==='1'&&result.retained==='0'&&result.pod==='pod first-pod'&&result.reads.join(',')==='contrast-one','attempt selection lost source or live selection '+JSON.stringify(result));
+ check(result.cleared&&result.initial==='1'&&result.retained==='0'&&result.pod==='pod first-pod'&&result.reads.join(',')==='contrast-two,contrast-one','attempt selection lost source or live selection '+JSON.stringify(result));
  check(result.stayed&&result.raw.includes('init-artifact-oberth')&&result.raw.includes('earlier attempt output')&&result.copied===result.output&&result.headers===1,'Raw/Copy lost failure source or raw text '+JSON.stringify(result));
  check(result.calls[0].name==='run_resume'&&JSON.stringify(result.calls[0].arguments)===JSON.stringify({id:'22222222222222222222222222222222',step:'contrast',pod_uid:'contrast-uid',hold_generation:7}),'resume lost its live hold identity '+JSON.stringify(result.calls));
  check(result.calls[1].name==='run_hold_abandon'&&result.calls[1].arguments.category==='other'&&result.calls[1].arguments.step==='contrast','release lost category or selected step '+JSON.stringify(result.calls));

@@ -118,8 +118,8 @@
  .run-facts .run-trigger { display: none; }
 }
 @media (min-width: 700px) and (max-width: 899px) {
- .run-workspace { grid-template-columns: 160px minmax(0, 1fr); }
- .step-start, .step-attempt { display: none; }
+ .run-workspace { grid-template-columns: 140px minmax(0, 1fr); }
+ .step-start .fact-label, .step-attempt .fact-label { display: none; }
  .log-line { gap: 6px; }
  .log-tools button { padding-inline: 5px; font-size: 11px; }
 }
@@ -169,3 +169,6 @@
 .log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 6px; font-size: 11px; }
 
 .step-reason p { margin: 0; }
+
+.mobile-release { display: none; }
+@media (max-width: 699px) { .step-reason .mobile-release { display: inline-block; } }

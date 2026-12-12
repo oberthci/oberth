@@ -293,7 +293,7 @@ function chooseStep(view, step, path, pane, scroll) {
  pane.replaceChildren(view.logHeader);
  const controls = h("div", {class: "log-controls"}), status = h("div", {class: "log-status"}), output = h("pre", {tabindex: "0"}), gutter = h("div", {class: "gutter", "aria-hidden": "true"}, "");
  const terminal = h("div", {class: "terminal"}, gutter, output);
- pane.append(status, terminal, controls);
+ pane.append(status, controls, terminal);
  const regions = {controls, status, output, gutter, decorate: true, update: result => {
   view.logUsage = result.usage; view.logSources = result.containers; view.logNotice = result.display_reason || result.meta.reason || (result.content ? "" : copy.emptyLog[0]); replace(view.logHeader, stepHeader(view.logStep, view));
  }};
@@ -302,13 +302,16 @@ function chooseStep(view, step, path, pane, scroll) {
  const observer = new ResizeObserver(() => decorateLog(regions)), stopResize = () => { observer.disconnect(); view.controller.signal.removeEventListener("abort", stopResize); };
  view.logResizeStop = stopResize; observer.observe(output);
  view.controller.signal.addEventListener("abort", stopResize, {once: true});
- const args = {step: step.plan_path, tail: true, limit: 500};
- view.selectAttempt = index => {
+ const attemptArgs = index => {
   const chosen = view.logStep.attempts?.[index], source = view.logStep.logs?.find(item => item.node_id === chosen?.node_id);
+  return chosen ? {node_id: chosen.node_id, container: source?.container || "main"} : {step: step.plan_path, tail: true, limit: 500};
+ };
+ const args = attemptArgs(Math.max(0, (step.attempts?.length || 0) - 1));
+ view.selectAttempt = index => {
   view.logAttempt = index; view.logUsage = null; view.logSources = null; view.logNotice = "";
   resetLog(regions, "");
   replace(view.logHeader, stepHeader(view.logStep, view));
-  loadLog(view, path, chosen ? {node_id: chosen.node_id, container: source?.container || "main"} : args, regions, true);
+  loadLog(view, path, attemptArgs(index), regions, true);
  };
  view.logReload = () => {
   const selected = view.logStep;
