@@ -125,7 +125,7 @@
 .ltab.none b { color: var(--dim); }
 .issues .group-count b { color: var(--fg); font-weight: 600; }
 
-.tab-agents { display: none; flex: none; color: var(--muted); }
+.tab-agents { display: inline-flex; flex: none; margin-left: auto; color: var(--muted); }
 
 @media (min-width: 1100px) and (max-width: 1339px) {
  .workspace { grid-template-columns: minmax(0, 1fr) 280px; }
@@ -177,9 +177,7 @@
 .head .ms-done { display: block; grid-column: 3 / -1; text-align: right; }
 .ms-done > .ms-fraction { min-width: 0; }
 .ms-title { gap: 8px; }
-.ms-title .workspace-stat { font-size: 10px; }
-.ms-title:has(.repo-reset) .workspace-stat { display: none; }
-.filter-workspace:has(.repo-reset) .tab-agents { display: inline-flex; }
+.ms-title .workspace-stat { font-size: 11px; }
 .group-count { white-space: nowrap; }
 .issues .touched { color: var(--muted); font-weight: 400; }
 @media (min-width: 1100px) and (max-width: 1339px) {

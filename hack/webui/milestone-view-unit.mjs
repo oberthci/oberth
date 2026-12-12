@@ -127,3 +127,16 @@ test('narrow picker names each milestone with its workspace fraction',async()=>{
  assert.equal(picker.children[0].textContent,'All milestones');
  assert.equal(picker.children[1].textContent,'Release 32/37');
 });
+
+test('Issue list owns exactly one online Agents link across metadata refreshes and milestone scopes',async()=>{
+ for(const search of ['?view=all','?view=working','?milestone=7&view=all']){
+  const {box,view,nodes}=await screen(search,{open:2});
+  box.readIssuePage=async()=>({issues:[],milestones:[],counts:{},presence:{online:3,vendors:{chatgpt:3}}});
+  for(let refresh=0;refresh<2;refresh++){
+   await view.read();
+   const links=nodes(n=>n.attrs?.href?.startsWith('/issues?agents=online'));
+   assert.equal(links.length,1);
+   assert.equal(links[0].textContent,'3 agents online');
+  }
+ }
+});

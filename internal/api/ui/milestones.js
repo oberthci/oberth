@@ -39,7 +39,7 @@ function paintMilestones(sidebar, picker, page, choice) {
  const milestones = viewMilestones(page, choice), entries = [...milestones, ...(choice.view !== "working" || page.unassigned?.views?.working || selected.includes("none") ? [{id: "none", title: "No milestone", counts: page.unassigned}] : [])];
  const url = id => milestoneURL(choice, id, page.milestones.find(item => String(item.id) === String(id)));
  sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + "ch");
- replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones", milestoneAgents(page.presence),
+ replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones",
   selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(milestoneSelection(choice, [], page.milestones))}, "Reset") : null),
   h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Done")),
   ...entries.map(item => {
