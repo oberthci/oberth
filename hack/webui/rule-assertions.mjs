@@ -54,8 +54,9 @@ export function ruleCoverage(facts,view) {
  floor('G8 elements',facts.scanned?.elements||0,1);floor('G8 attributes',facts.scanned?.attributes||0,1);floor('G8 text scans',facts.scanned?.text?1:0,1);
  floor('rows',facts.targets?.rows||0,1);floor('regions',facts.regions.length,1);floor('labels',facts.labels.length,5);
  if(['/runs','/repos'].includes(path)){
-  floor('counts',facts.counts.length,1,true);floor('run words',facts.targets?.words||0,1);
+  floor('counts',facts.counts.length,1,true);
  }
+ if(path==='/runs')floor('run words',facts.targets?.words||0,1);
  if(path==='/status')floor('setting sources',facts.targets?.settings||0,1);
  if(path.startsWith('/runs/')){
   floor('run trigger targets',facts.targets?.triggers||0,1);

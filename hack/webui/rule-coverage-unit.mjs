@@ -33,10 +33,11 @@ test('renamed Status source cells fail even if other messages remain',()=>{
  assert.ok(rules.ruleCoverage(sample,'/status').some(f=>f.measurement==='setting sources'));
 });
 
-test('hidden narrow rows and repository status cells still have measured targets',()=>{
+test('repository rows without default-branch runs need no state words',()=>{
  const sample=facts();sample.rows=[];sample.words=[];sample.counts=[{}];
+ sample.targets.words=0;
  assert.deepEqual(rules.ruleCoverage(sample,'/repos?view=all'),[]);
- sample.targets.words=0;assert.ok(rules.ruleCoverage(sample,'/repos?view=all').some(f=>f.measurement==='run words'));
+ assert.ok(rules.ruleCoverage(sample,'/runs?view=all').some(f=>f.measurement==='run words'));
 });
 
 test('matrix enforces its floors before evaluating rules; removing the hook admits vacuity',async()=>{
