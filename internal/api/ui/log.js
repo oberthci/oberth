@@ -68,7 +68,7 @@ async function loadLog(view, path, args, regions, restart) {
     if (signal.aborted) return;
     if (args.step !== undefined && error.code === "not_found") {
      const step = view.logStep, attempt = step?.attempts?.[view.logAttempt];
-     const noPod = !attempt?.pod_name && !step?.logs?.some(log => log.pod_name && (args.node_id === undefined || log.node_id === args.node_id));
+     const noPod = !attempt?.pod_name && !step?.logs?.some(log => args.node_id === undefined || log.node_id === args.node_id);
      const absent = noPod && ["passed", "failed", "cancelled", "skipped"].includes(attempt?.status || step?.status);
      const message = absent ? copy.absentAttemptLog : copy.waitingAttemptLog;
      regions.status.replaceChildren(empty(message)); regions.update?.({meta: {reason: message[0]}});
