@@ -67,6 +67,11 @@ func checkPriorAttemptRead(t *testing.T, reader serverLogs, run stateport.Run, q
 
 func TestQueuedRetryCurrentAttemptStillRefuses(t *testing.T) {
 	reader, run := queuedRetryLogReader(t)
+	checkQueuedRetryCurrentAttemptRefusal(t, reader, run)
+}
+
+func checkQueuedRetryCurrentAttemptRefusal(t *testing.T, reader serverLogs, run stateport.Run) {
+	t.Helper()
 	svc := failedMainLogService(t, reader)
 	server := liveLogAPI(t, svc.Bindings())
 	for _, tail := range []bool{false, true} {
@@ -96,40 +101,72 @@ func TestQueuedRetryCurrentAttemptStillRefuses(t *testing.T) {
 func TestQueuedRetryCLIShowsHistoryBeforeWaiting(t *testing.T) {
 	for _, tail := range []bool{false, true} {
 		reader, run := queuedRetryLogReader(t)
-		app, out, diagnostic := fixture(t, failedMainLogService(t, reader).Bindings())
-		waits := 0
-		app.config.Wait = func(context.Context, time.Duration) error {
-			waits++
-			if !strings.Contains(out.String(), "first attempt failed\n") {
-				t.Error("history missing before wait", out.String())
-			}
-			return context.Canceled
-		}
-		args := []string{"log", run.ID, "build"}
-		if tail {
-			args = append(args, "--tail")
-		}
-		if code := app.run(t.Context(), args); code != 130 || waits != 1 || strings.Count(out.String(), "first attempt failed\n") != 1 {
-			t.Fatal(code, waits, out.String(), diagnostic.String())
-		}
+		checkRetryCLIHistoryBeforeWaiting(t, reader, run, true, tail)
 	}
+}
+
+func checkRetryCLIHistoryBeforeWaiting(t *testing.T, reader serverLogs, run stateport.Run, named, tail bool) {
+	t.Helper()
+	app, out, diagnostic := fixture(t, failedMainLogService(t, reader).Bindings())
+	waits := 0
+	app.config.Wait = func(context.Context, time.Duration) error {
+		waits++
+		if !strings.Contains(out.String(), "first attempt failed\n") {
+			t.Error("history missing before wait", out.String())
+		}
+		return context.Canceled
+	}
+	args := retryLogCLIArgs(run.ID, named, tail)
+	if code := app.run(t.Context(), args); code != 130 || waits != 1 || strings.Count(out.String(), "first attempt failed\n") != 1 {
+		t.Fatal(code, waits, out.String(), diagnostic.String())
+	}
+}
+
+func retryLogCLIArgs(id string, named, tail bool) []string {
+	args := []string{"log", id}
+	if named {
+		args = append(args, "build")
+	}
+	if tail {
+		args = append(args, "--tail")
+	}
+	return args
 }
 
 func queuedRetryLogReader(t *testing.T) (serverLogs, stateport.Run) {
 	t.Helper()
-	document := strings.Replace(starterWorkflow(), "entrypoint: build", "entrypoint: pipeline", 1)
-	document = strings.Replace(document, "  templates:\n", "  templates:\n    - name: pipeline\n      dag:\n        tasks: [{name: build, template: build}]\n", 1)
+	reader, run, _ := retryLogReader(t, false)
+	return reader, run
+}
+
+func retryLogReader(t *testing.T, root bool) (serverLogs, stateport.Run, *wf.Workflow) {
+	t.Helper()
+	document := starterWorkflow()
+	name := "native"
+	if !root {
+		document = strings.Replace(document, "entrypoint: build", "entrypoint: pipeline", 1)
+		document = strings.Replace(document, "  templates:\n", "  templates:\n    - name: pipeline\n      dag:\n        tasks: [{name: build, template: build}]\n", 1)
+		name += ".build"
+	}
 	document = strings.Replace(document, "    - name: build\n", "    - name: build\n      retryStrategy: {limit: 2}\n", 1)
 	reader, run := realServerLogReaderFor(t, document, strings.Repeat("b", 32))
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "native", Namespace: "ci", UID: "workflow-uid"}, Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{}}}}, Status: wf.WorkflowStatus{Phase: wf.WorkflowRunning}}
 	w.Status.Nodes = wf.Nodes{
-		"retry": {ID: "retry", Name: "native.build", Type: wf.NodeTypeRetry, Phase: wf.NodeRunning, Children: []string{"one", "two"}},
-		"one":   {ID: "one", Name: "native.build(0)", TemplateName: "build", Type: wf.NodeTypePod, Phase: wf.NodeFailed},
-		"two":   {ID: "two", Name: "native.build(1)", TemplateName: "build", Type: wf.NodeTypePod, Phase: wf.NodePending},
+		"retry": {ID: "retry", Name: name, Type: wf.NodeTypeRetry, Phase: wf.NodeRunning, Children: []string{"one", "two"}},
+		"one":   {ID: "one", Name: name + "(0)", TemplateName: "build", Type: wf.NodeTypePod, Phase: wf.NodeFailed},
+		"two":   {ID: "two", Name: name + "(1)", TemplateName: "build", Type: wf.NodeTypePod, Phase: wf.NodePending},
+	}
+	if root {
+		retry := w.Status.Nodes["retry"]
+		retry.TemplateName = "build"
+		w.Status.Nodes["retry"] = retry
 	}
 	observation, err := argojob.Project(t.Context(), argojob.Projection{Plan: run.Admission.Plan, Workflow: w})
 	if err != nil || len(observation.Steps) != 1 || observation.Steps[0].Status != stepmodel.StepQueued || len(observation.Steps[0].Attempts) != 2 {
 		t.Fatalf("native retry projection: %+v %v", observation, err)
+	}
+	if (observation.Steps[0].Path == "") != root {
+		t.Fatal("retry fixture lost its root or DAG scope", observation.Steps[0])
 	}
 	binding := nativebinding.RunBinding{Workflow: nativebinding.Object{Namespace: w.Namespace, Name: w.Name, UID: string(w.UID)}, RepositoryID: run.RepositoryID, RunID: run.ID, Revision: sourcecontract.Revision{Repository: run.Repo, Commit: *run.CommitSHA}, Ref: run.Ref, Trigger: string(run.Origin.Trigger), Identity: run.Admission.Digest, SpecSHA256: run.Admission.SpecDigest}
 	if err = reader.owner.c.store.BindWorkflow(t.Context(), stateport.Action{Actor: run.Origin.Actor}, binding); err != nil {
@@ -148,5 +185,5 @@ func queuedRetryLogReader(t *testing.T) (serverLogs, stateport.Run) {
 	if err = reservation.Capture(t.Context(), runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("first attempt failed\n"))}); err != nil {
 		t.Fatal(err)
 	}
-	return reader, run
+	return reader, run, w
 }

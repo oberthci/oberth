@@ -134,7 +134,11 @@ func stepLogRequest(request apicontract.RunLogsArgs, step stepmodel.RunStep) (ap
 		if len(step.Attempts) == 0 {
 			return request, false
 		}
-		request.NodeID = step.Attempts[len(step.Attempts)-1].NodeID
+		if step.Status == stepmodel.StepPending || step.Status == stepmodel.StepQueued {
+			request.Step = step.Name
+		} else {
+			request.NodeID = step.Attempts[len(step.Attempts)-1].NodeID
+		}
 	}
 	return request, true
 }
