@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func TestIssueDerivedLiveRunScopeAndAuthority(t *testing.T) {
@@ -100,4 +102,43 @@ func checkDerivedReadOnly(t *testing.T, s *Store, id int64, before stateport.Aud
 	if independentHead(t, s.readers) != before {
 		t.Fatal("state reads wrote audit")
 	}
+}
+
+func TestIssueLiveTagRunWithoutClaim(t *testing.T) {
+	s := testStore(t)
+	_, input := accepted(t, s, "tag-seed")
+	red := acceptIssueTagRun(t, s, input, "tag-red")
+	requireOK(t, s.Finish(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunUpdate{ID: red.ID, Revision: red.Revision, Status: stepmodel.RunFailed, ProjectCI: true}))
+	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
+	before, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{Kind: model.IssueCI, Limit: 20})
+	requireOK(t, err)
+	if len(before.Issues) != 1 {
+		t.Fatal("CI projection missing", before)
+	}
+	acceptIssueTagRun(t, s, input, "tag-retry")
+	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "working", Kind: model.IssueCI, Limit: 20})
+	requireOK(t, err)
+	if page.Total != 1 || page.Counts.Working != 1 || page.Issues[0].Lock != nil {
+		t.Fatal("live tag run did not derive Working without claim authority", page)
+	}
+	detail, err := s.ScopedIssue(t.Context(), scope, before.Issues[0].ID)
+	requireOK(t, err)
+	if detail.WorkspaceView(s.options.Clock()) != "working" {
+		t.Fatal("tag run detail differs", detail)
+	}
+}
+
+func acceptIssueTagRun(t *testing.T, s *Store, input stateport.Acceptance, id string) stateport.Run {
+	t.Helper()
+	input.Request.ReceiveID = "receive-" + id
+	input.Request.Ref = "refs/tags/v1"
+	input.Request.Trigger = model.TriggerTag
+	view := input.Prepared.View()
+	view.RunID, view.Ref, view.Trigger = id, input.Request.Ref, input.Request.Trigger
+	var err error
+	input.Prepared, err = admissioncontract.Seal(view)
+	requireOK(t, err)
+	run, err := acceptForTest(t.Context(), s, input)
+	requireOK(t, err)
+	return run
 }

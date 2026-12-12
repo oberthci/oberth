@@ -77,11 +77,11 @@ func (m *runMemory) issueRunLive(v model.Issue, scope stateport.IssueScope) bool
 	if v.State == model.IssueOpen && issueInScope(code, scope) {
 		for _, run := range m.runs {
 			r := issueLeaseEvidence(run)
-			if r.Repo != v.Repo || r.Trigger != "branch" || !slices.Contains([]string{"queued", "running", "held", "lock_wait"}, r.State) {
+			if r.Repo != v.Repo || !slices.Contains([]string{"queued", "running", "held", "lock_wait"}, r.State) {
 				continue
 			}
 			ids, _ := model.FixBranchIssues(r.Ref)
-			if v.Branch != "" && r.Ref == "refs/heads/"+strings.TrimPrefix(v.Branch, "refs/heads/") || slices.Contains(ids, v.ID) {
+			if v.Branch != "" && r.Ref == model.IssueCodeRef(v.Branch) || slices.Contains(ids, v.ID) {
 				return true
 			}
 		}

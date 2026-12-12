@@ -99,3 +99,11 @@ func (c *IssueCounts) CountIssue(view, delivery string, n int) {
 		}
 	}
 }
+
+// IssueCodeRef preserves complete refs and qualifies bare branch names.
+func IssueCodeRef(ref string) string {
+	if ref != "" && !strings.HasPrefix(ref, "refs/") {
+		return "refs/heads/" + ref
+	}
+	return ref
+}

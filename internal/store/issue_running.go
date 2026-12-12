@@ -4,14 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"slices"
-	"strings"
 
 	"github.com/oberthci/oberth/internal/model"
 )
 
-const issueRunningQuery = `SELECT p.canonical,r.ref FROM runs r INDEXED BY run_repo_status JOIN repositories p ON p.id=r.repo_id WHERE r.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?))) AND r.status IN ('queued','running') AND json_extract(r.origin,'$.trigger')='branch'`
+const issueRunningQuery = `SELECT p.canonical,r.ref FROM runs r INDEXED BY run_repo_status JOIN repositories p ON p.id=r.repo_id WHERE r.repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?))) AND r.status IN ('queued','running')`
 
-// Read live branch runs once, scoped to visible issue repositories. A run is
+// Read live runs once, scoped to visible issue repositories. A run is
 // display evidence only: it never creates or extends a claimant's write fence.
 func issueRunning(ctx context.Context, tx *sql.Tx, scope issueScope, facts []issueFact) (map[int64]bool, error) {
 	repos, byBranch, byID := issueRunKeys(scope, facts)
@@ -58,7 +57,7 @@ func issueRunKeys(scope issueScope, facts []issueFact) ([]string, map[string][]i
 		}
 		byID[f.repo][f.id] = true
 		if f.branch != "" {
-			key := f.repo + "\x00" + "refs/heads/" + strings.TrimPrefix(f.branch, "refs/heads/")
+			key := f.repo + "\x00" + model.IssueCodeRef(f.branch)
 			byBranch[key] = append(byBranch[key], f.id)
 		}
 	}

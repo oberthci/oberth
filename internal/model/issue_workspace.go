@@ -167,9 +167,7 @@ func (v Issue) NormalizeWorkspace() (Issue, error) {
 func (v Issue) normalizeCode() (Issue, []error) {
 	var errs []error
 	if v.Branch != "" {
-		if !strings.HasPrefix(v.Branch, "refs/") {
-			v.Branch = "refs/heads/" + v.Branch
-		}
+		v.Branch = IssueCodeRef(v.Branch)
 		if v.Repo == "" || !strings.HasPrefix(v.Branch, "refs/heads/") {
 			errs = append(errs, v.codeInvalid("invalid issue branch", "Choose a branch in the issue repository."))
 		}
