@@ -57,9 +57,7 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	if request.Selector.NodeID == "" && !request.Selector.StepSet {
 		request.Selector = focusLogStep(r, steps, request.Selector)
 	}
-	if err := notStartedLogSelection(steps, request.Selector, r); err != nil {
-		return apicontract.LogResult{}, err
-	}
+	notStarted := notStartedLogSelection(steps, request.Selector, r)
 	entries, err := l.owner.c.logs.Containers(ctx, r.ID)
 	if err != nil {
 		return apicontract.LogResult{}, err
@@ -71,17 +69,27 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	request.RunActive = !logRunFinished(stepmodel.RunSummary{Status: r.Status})
 	var body []byte
 	var meta runlog.Meta
-	if heldLogSource(r, request.Selector, entries, q.Raw) {
+	if notStarted == nil && heldLogSource(r, request.Selector, entries, q.Raw) {
 		body, meta, err = l.readArmedLog(ctx, r, request, entries)
 	} else {
 		body, meta, err = l.owner.c.logs.Read(ctx, r.ID, request)
 	}
 
+	if refusal := unstartedLogRefusal(notStarted, meta, err); refusal != nil {
+		return apicontract.LogResult{}, refusal
+	}
 	if err != nil && q.Container == "" && defaultLogUnavailable(err, r, containers) {
 		meta = endedLogMeta(r, steps, request.Selector, meta)
 		err = nil
 	}
 	return apicontract.LogResult{Selection: request.Selector, ID: r.ID, Content: string(body), Meta: meta, Containers: containers}, err
+}
+
+func unstartedLogRefusal(notStarted error, meta runlog.Meta, err error) error {
+	if notStarted != nil && err != nil && (meta.Waiting || publicerr.Classify(err).Code() == publicerr.NotFound) {
+		return notStarted
+	}
+	return nil
 }
 
 // selectPlannedStep lists the plan and observed step paths and resolves a step
