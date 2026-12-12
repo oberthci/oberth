@@ -80,10 +80,10 @@ test('nonnumeric branch and run suggestions keep their scope and destinations',(
  for(const page of ['issues','repos','status'])assert.equal(box.jumpSuggestions('abcdef123456',runs,page).some(o=>o.kind==='run'||o.kind==='branch'),false);
 });
 
-test('repository jump stays in Issues and opens Runs elsewhere',()=>{
+test('repository jump opens canonical Runs scope on every page',()=>{
  for(const page of ['issues','runs','repos','status']) {
   const found=box.jumpSuggestions('api',view,page).find(o=>o.kind==='repo');
-  const url=new URL(found.href,'http://test');assert.equal(url.pathname,page==='issues'?'/issues':'/runs');assert.equal(url.searchParams.get('repo'),'origin/team/api');
-  if(page==='issues'){assert.equal(url.searchParams.get('view'),'all');assert.equal(url.searchParams.get('milestone'),'5');assert.equal(url.searchParams.get('label'),'ready');assert.equal(url.searchParams.has('before'),false);}
+  const url=new URL(found.href,'http://test');assert.equal(url.pathname,'/runs');assert.equal(url.searchParams.get('repos'),'origin/team/api');
+  assert.deepEqual([...url.searchParams.keys()],['repos']);
  }
 });

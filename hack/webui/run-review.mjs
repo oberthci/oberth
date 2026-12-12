@@ -69,7 +69,7 @@ export async function runReview(client) {
    const results=[];
    for(const actionable of [true,false])for(const unknown of [false,true])for(const status of ["held","failed"]){
     step.status=status;
-    const hold={step:'held',pod_uid:'uid',hold_generation:7,actionable,availability_unknown:unknown,ttl_seconds:120},view={run,holds:[hold],controller:new AbortController()},probe=h('section',{},runHeader(run,h('div')),h('div',{class:'loghead'},stepHeader(step,view)));main.append(probe);
+    const hold={step:'held',pod_uid:'uid',hold_generation:7,actionable,availability_unknown:unknown,ttl_seconds:120,remaining_seconds:120},view={run,holds:[hold],controller:new AbortController()},probe=h('section',{},runHeader(run,h('div')),h('div',{class:'loghead'},stepHeader(step,view)));main.append(probe);
     const primary=probe.querySelector('.log-tools .primary'),text=probe.textContent,reason=probe.querySelector('.step-reason').textContent;
     results.push({actionable,unknown,disabled:primary.disabled,label:primary.textContent,held:(text.match(/held for a fix/gi)||[]).length,invites:reason.includes('or resume from here'),visible:reason.includes(unknown?'hold availability unknown':!actionable?'cannot resume':'120s left')});probe.remove();
    }

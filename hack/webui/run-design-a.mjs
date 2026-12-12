@@ -7,7 +7,7 @@ const fixture = `
 window.designState='passed';const designFetch=fetch;
 window.fetch=async(path,options)=>{
  const url=new URL(path,location.href),at=Date.parse('2026-11-16T14:00:00Z');
- if(url.pathname==='/mcp'&&JSON.parse(options.body).params.name==='run_hold_list')return new Response(JSON.stringify({result:{structuredContent:{holds:designState==='failed'?[{step:'contrast',pod_uid:'contrast-uid',hold_generation:7,ttl_seconds:252,actionable:true,pod_name:'contrast-pod',remedy:'Push the fix with -o oberth.resume=1, or resume from here.'}]:[]}}}));
+ if(url.pathname==='/mcp'&&JSON.parse(options.body).params.name==='run_hold_list')return new Response(JSON.stringify({result:{structuredContent:{holds:designState==='failed'?[{step:'contrast',pod_uid:'contrast-uid',hold_generation:7,ttl_seconds:252,remaining_seconds:252,actionable:true,pod_name:'contrast-pod',remedy:'Push the fix with -o oberth.resume=1, or resume from here.'}]:[]}}}));
  if(['/api/runs/22222222/logs','/api/runs/22222222/containerlog'].includes(url.pathname))return new Response(JSON.stringify({content:'$ go test ./...\\nOK: complete output\\nFAIL: contrast below 4.5:1\\n'+'wide '.repeat(100)+'\\n',usage:{body:{logical:819,allocated:819},index:{logical:12,allocated:12}},meta:{follow:false}}));
  const response=await designFetch(path,options);
  if(url.pathname!=='/api/runs/22222222')return response;

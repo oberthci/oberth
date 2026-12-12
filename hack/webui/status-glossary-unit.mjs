@@ -52,7 +52,9 @@ test('unused workspace fields and branch cell are removed; logs select an Attemp
  for(const path of ['internal/api/ui/issue-data.js','internal/api/ui/issues.js'])assert.doesNotMatch(await readFile(new URL(path,root),'utf8'),/\ballCounts\b|\bfinished\b/);
  assert.doesNotMatch(await readFile(new URL('internal/api/ui/lists.js',root),'utf8'),/cells\[4\]/);
  const app=await readFile(new URL('internal/api/ui/app.js',root),'utf8');
- assert.match(app,/"Attempt", selection/);
+ const run=await readFile(new URL('internal/api/ui/run.js',root),'utf8');
+ assert.match(run,/"aria-label": "Attempt"/);
+ assert.match(run,/class: "step-attempt"/);
  assert.match(app,/updateStatusGlossary\(status\)/);
 });
 

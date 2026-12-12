@@ -6,7 +6,7 @@ await runControls('shared-tabs',[
  {name:'floating-card-edge',file:'issues.css',from:'position: sticky; top: 60px;',to:'position: sticky; top: 48px;',failure:'floating card must retain its released title inset'},
  {name:'sticky-content-spacing',file:'issues.css',from:'position: sticky; top: 60px;',to:'position: sticky; top: 60px; padding-top: 12px;',failure:'filter title must align with the list header at rest'},
  {name:'unneeded-more',file:'issue-views.js',from:'width > strip.clientWidth + .5',to:'width > strip.clientWidth + .5 || strip.clientWidth < 700',failure:'tabs that fit must not fold into More'},
- {name:'resize-fitting',file:'app.js',from:'window.addEventListener("resize", () => { fitTabs(main); placeStepRelease(); });',to:'window.addEventListener("resize", () => { placeStepRelease(); });',failure:'overflow must retain every tab in More'},
+ {name:'resize-fitting',file:'app.js',from:'window.addEventListener("resize", () => { fitTabs(main); fitHeaderJump(); placeStepRelease(); });',to:'window.addEventListener("resize", () => { fitHeaderJump(); placeStepRelease(); });',failure:'overflow must retain every tab in More'},
  {name:'paint-fitting',file:'app.js',from:'try { await view.read(); } finally { fitTabs(main); }',to:'await view.read();',failure:'paint must refit tabs'},
  {name:'sticky-position',file:'status.css',from:'.filter-body .milestones { top: 48px;',to:'.filter-body .milestones { position: static; top: 48px;',failure:'filter must stick while the long list scrolls'},
  {name:'sticky-scroll-container',file:'issues.css',from:'.list-panel { overflow: clip;',to:'.list-panel { overflow: hidden;',failure:'filter title must align with the list header at rest'},
