@@ -42,11 +42,9 @@ test('qualified passes explain the run cause instead of reader permissions',asyn
  assert.equal(pill.state('failed','credential withheld: not default branch').attrs.class,'state failed');
 });
 
-test('Idle glossary follows the active issue stale setting',()=>{
- for(const [seconds,words] of [[1800,'30m'],[10800,'3h'],[90,'90s']]) {
-  box.updateStatusGlossary({settings:[{name:'active issue stale seconds',value:String(seconds)}]});
-  assert.equal(box.glossary.idle,'The last worker left over '+words+' ago. Someone needs to take over.');
- }
+test('Idle describes an ended claim without a stale clock',()=>{
+ assert.equal(box.glossary.idle,'The last worker left. Someone needs to take over.');
+ assert.equal(box.updateStatusGlossary,undefined);
 });
 
 test('unused workspace fields and branch cell are removed; logs select an Attempt',async()=>{
@@ -56,7 +54,7 @@ test('unused workspace fields and branch cell are removed; logs select an Attemp
  const run=await readFile(new URL('internal/api/ui/run.js',root),'utf8');
  assert.match(run,/"aria-label": "Attempt"/);
  assert.match(run,/class: "step-attempt"/);
- assert.match(app,/updateStatusGlossary\(status\)/);
+ assert.doesNotMatch(app,/updateStatusGlossary/);
 });
 
 test('issue glossary has only workspace words',()=>{

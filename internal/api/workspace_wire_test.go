@@ -135,7 +135,7 @@ func TestWorkspaceIncompleteCountsMatchMCPSchema(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &wire); err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{"landed", "released"} {
+	for _, field := range []string{"merged", "released"} {
 		if strings.Count(string(wire.Result.Content), `"`+field+`":null`) != 4 {
 			t.Fatal("unknown counts became numbers", string(wire.Result.Content))
 		}

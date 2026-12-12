@@ -91,10 +91,10 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
   const bar = box.recentRuns([run]).children[0];
   assert.equal(bar.attrs.title, 'passed · main · ' + new Date(at).toString());
  });
- // Stale cells keep the short untouched age (no "ago"); the hover has the full viewer-local time.
- const stale = box.touched({...issue, stale: true}, now, true);
- assert.match(stale.textContent, /^\d+[smhd] ago$/);
- assert.equal(stale.attrs.title, new Date(at).toString());
+ // Updated cells keep their neutral prefix and the full viewer-local time.
+ const updated = box.touched(issue, now);
+ assert.match(updated.textContent, /^Updated \d+[smhd] ago$/);
+ assert.equal(updated.children.at(-1).attrs.title, new Date(at).toString());
  assert.ok(box.runFacts({...run, started_at: null}).textContent.includes('not started'));
  const locked = box.holder({lock: {owner: 'worker', expires_at: '2026-11-16T20:25:00Z'}}, now);
  assert.equal(locked.textContent, 'worker · 3m left');

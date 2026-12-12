@@ -24,15 +24,15 @@ test('done and breakdown use disjoint workspace counts',()=>{
 });
 test('last activity is neutral, compact and local with an offset for every issue',()=>{
  const now=Date.parse('2026-11-16T20:22:00Z');
- for(const stale of [false,true])for(const [hours,age] of [[26,'26h ago'],[48,'2d ago']]){
-  const at=new Date(now-hours*3600000).toISOString(),node=box.touched({updated_at:at,stale},now,true);
-  assert.equal(node.textContent,age);assert.equal(node.attrs.class,'touched');assert.match(node.attrs.title,/GMT[+-]\d{4}/);
+ for(const [hours,age] of [[26,'26h ago'],[48,'2d ago']]){
+  const at=new Date(now-hours*3600000).toISOString(),node=box.touched({updated_at:at},now);
+  assert.equal(node.textContent,'Updated '+age);assert.equal(node.attrs.class,'touched');assert.match(node.children.at(-1).attrs.title,/GMT[+-]\d{4}/);
  }
- const at=new Date(now-26*3600000).toISOString(),stamp=box.touched({updated_at:at},now);
+ const at=new Date(now-26*3600000).toISOString(),cell=box.touched({updated_at:at},now),stamp=cell.children.at(-1);
  Object.assign(stamp,{dateTime:at,dataset:{compact:'true'}});
  box.document={querySelectorAll:selector=>selector==='time[datetime]'?[stamp]:[]};
  const prior=box.Date;try{box.Date=class extends Date {static now(){return now+3600000;}};box.refreshTimes();}finally{box.Date=prior;}
- assert.equal(stamp.textContent,'27h ago');
+ assert.equal(stamp.textContent,'27h ago');assert.equal(cell.textContent,'Updated 27h ago');
  assert.equal(box.issueViewColumns('all').at(-1)[0],'Last activity');
  assert.equal(box.issueViewColumns('idle').at(-1)[0],'Last activity');
 });
@@ -42,7 +42,7 @@ test('status descriptions are short, plain and row pills contain no info buttons
   assert.ok(text.length<=116,key+' too long');assert.doesNotMatch(text,/\b(stale|lease|work status|freshness|claim)\b/i,key);
  }
  box.statusInfo=()=>{throw new Error('row pill added an info button');};
- for(const word of ['active','working','review','waiting','blocked','landed','released','merged','idle','todo']){
+ for(const word of ['working','review','blocked','merged','idle','backlog','closed']){
   const pill=box.workChip(word);assert.ok(pill.attrs.title.length>12,word+' needs a plain explanation');
  }
  for(const word of ['held','cancelled','abandoned'])assert.ok(box.state(word).attrs.title.length>12);

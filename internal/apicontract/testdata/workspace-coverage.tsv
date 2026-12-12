@@ -7,7 +7,7 @@ label	Issue	labels	issue_get	issue_create,issue_update	issue get	issue create,is
 branch	Issue	branch	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored branch association; code arrives through Git push
 issue	Issue	state	issue_get	issue_close,issue_reopen	issue get	issue close,issue reopen	authored through transitions
 issue	Issue	author closer source_closed_at history imported	issue_get	issue_import	issue get	issue import	immutable source attribution; native author from caller
-issue	Issue	occurrences ci_origin ci_work_id stale	issue_get	-	issue get	-	derived CI observations and staleness
+issue	Issue	occurrences ci_origin ci_work_id	issue_get	-	issue get	-	derived CI observations
 history	IssueHistory	kind at author text state	issue_get	issue_import	issue get	issue import	immutable source history
 import	IssueImportSource	set_sha256 count	issue_get	-	issue get	-	derived from complete import
 claim	IssueLock	agent owner acquired_at expires_at vendor host account	issue_get	issue_lock	issue get	issue lock	unverified session label and display; owner is the authenticated caller; CLI/bridge mask account locally
@@ -17,9 +17,9 @@ online agent	OnlineAgent	agent host vendor issues last_seen run_id run_state ste
 workspace	IssuePage	workspace counts issues total offset next_before next_after finished agents delivery_incomplete	issue_list	-	issue list	-	workspace=true includes milestone progress; unknown counts are null
 milestone	IssueWorkspace	milestones counts unassigned	issue_list	-	issue list	-	workspace=true; workspace_milestone selects one milestone; unassigned filters rows
 milestone	MilestoneProgress	counts	issue_list	-	issue list	-	inherited Issue fields above; close/reopen and parent via issue calls
-counts	IssueCounts	landed released open closed todo active waiting review stale stale_active working agents views	issue_list	-	issue list	-	derived counts; landed/released null when delivery_incomplete
+counts	IssueCounts	merged released open closed blocked idle backlog review working agents views	issue_list	-	issue list	-	derived counts; merged/released null when delivery_incomplete
 finished	IssueFinished	count oldest_at	issue_list	-	issue list	-	delivered open work; null when incomplete
-delivery	Issue	delivery	issue_get	-	issue get	-	observed none/landed/released; unknown when incomplete; promote/publication receipts own evidence
+delivery	Issue	delivery	issue_get	-	issue get	-	observed none/merged/released; unknown when incomplete; promote/publication receipts own evidence
 activity	Issue	activity	issue_get	-	issue get	-	observed with activity=6h, no authored activity
 claim	Issue	lock	issue_get	issue_lock	issue get	issue lock	claim is explicit; owner/display/times in IssueLock row
 prior claim	Issue	last_worker	issue_get	-	issue get	-	prior holder at lease end; explicit releases persist, expiry/session loss are read observations
@@ -27,9 +27,9 @@ live work	IssueLock	run_id run_state run_live seconds_left	issue_get	-	issue get
 lease mapping	IssueLock	repos branches	issue_get	issue_lock	issue get	issue lock	authored extra run mappings; repository scope applies on writes and public reads
 lease end	IssueLock	ended_at	issue_get	-	issue get	-	explicit release timestamp or observed session end; no read-time writes
 session reference	IssueLock	lease_session	issue_get	-	issue get	-	private persisted correlation used by get liveness; schema omits it and public replies redact it
-view	Issue	view	issue_get	-	issue get	-	read-only workspace view over status, delivery and claims
+view	Issue	view	issue_get	-	issue get	-	read-only workspace view over handoffs, delivery, claims and live runs
 blocked	Issue	waiting_reason waiting_detail	issue_get	issue_update	issue get	issue update	authored compact reason and separate detail; reason required when setting waiting
-migration	IssueLock	migrated	issue_get	-	issue get	-	legacy lock history; excluded from Idle until a new explicit claim
+migration	IssueLock	migrated	issue_get	-	issue get	-	legacy lock history; no claim authority
 release association	Issue	released_in	issue_get	issue_update	issue get	issue update	accepted delivered release on an explicit repo/branch link; cleared by reopen or a different code association
 milestone	Issue	milestone_summary milestone_summary_reason	issue_get	-	issue get	-	best-effort scoped milestone progress on activity=all; never authored
 milestone	IssueMilestoneSummary	id title counts	issue_get	-	issue get	-	read-time summary scoped to the issue reader

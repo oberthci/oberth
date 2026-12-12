@@ -230,7 +230,7 @@ func TestIssueReleaseReceiptBeforePromotionCloses(t *testing.T) {
 	}
 }
 
-func TestIssueExistingMigratedLeaseExcludedFromIdle(t *testing.T) {
+func TestIssueExistingEndedClaimsRemainIdle(t *testing.T) {
 	s := testStore(t)
 	current := s.options.Clock().UTC()
 	now := current.Add(-12 * time.Hour)
@@ -260,8 +260,8 @@ func TestIssueExistingMigratedLeaseExcludedFromIdle(t *testing.T) {
 	}
 	page, err := fresh.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "idle", State: "open", Limit: 50})
 	requireOK(t, err)
-	if page.Total != 1 || page.Issues[0].ID != native.ID || page.Counts.Views["backlog"] != 1 {
-		t.Fatal("migration backfill hid a real CLI claim or counted legacy history", page)
+	if page.Total != 2 || page.Issues[0].ID != native.ID || page.Issues[1].ID != old.ID || page.Counts.Views["idle"] != 2 {
+		t.Fatal("ended claim history did not stay Idle", page)
 	}
 }
 

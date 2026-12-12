@@ -101,6 +101,6 @@ type IssueUpdateArgs struct {
 	ID               int64   `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 	Title            *string `json:"title,omitempty" desc:"Set a new issue title." sensitive:"false" position:"0"`
 	Upstream         *string `json:"upstream,omitempty" desc:"The upstream for this issue." sensitive:"false" position:"0"`
-	WorkStatus       *string `json:"work_status,omitempty" desc:"waiting, review; blank clears" sensitive:"false" position:"0"`
+	WorkStatus       *string `json:"work_status,omitempty" desc:"Use waiting or review; blank clears." sensitive:"false" position:"0"`
 	Reason           string  `json:"reason,omitempty" desc:"Why we did the edit." sensitive:"false" position:"0"`
 }
