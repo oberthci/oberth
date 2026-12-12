@@ -10,7 +10,7 @@ export async function statusSettings(client) {
  try {
   for (const width of [320,360,600,1024,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   for (const theme of ['light','dark','mono','color']) {
+   for (const theme of ['auto','light','dark','mono','color']) {
     await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
     await client.loaded('/status','.setting-row');
     const homes=await client.evaluate(`({facts:[...document.querySelectorAll('.server-facts .page-fact')].map(row=>({name:row.firstElementChild.textContent,links:[...row.querySelectorAll('a')].map(a=>a.pathname+a.search)})),summary:document.querySelector('.stats-details summary').textContent,server:document.querySelector('#server a.server-home')?.pathname,reloads:[...document.querySelectorAll('#server .reload,#upgrade a')].map(a=>a.pathname+a.search)})`);
@@ -32,17 +32,20 @@ export async function statusSettings(client) {
        values:Array.from(row.children).map(cell=>{
         const style=getComputedStyle(cell),selection=getSelection(),range=document.createRange();range.selectNodeContents(cell);selection.removeAllRanges();selection.addRange(range);
         const selectable=style.userSelect!=='none'&&selection.toString()===cell.textContent;selection.removeAllRanges();
-        return {text:cell.textContent,title:cell.title,selectable,overflow:style.overflow,ellipsis:style.textOverflow,whiteSpace:style.whiteSpace,whole:range.getBoundingClientRect().width<=cell.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)+.5};
+        return {text:cell.textContent,title:cell.title,selectable,overflow:style.overflow,ellipsis:style.textOverflow,font:parseFloat(style.fontSize),whiteSpace:style.whiteSpace,whole:range.getBoundingClientRect().width<=cell.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)+.5};
        })})),
       scroll:document.documentElement.scrollWidth};
     })()`);
     check(result.theme===theme&&result.expected.length>=40,'missing settings or theme');
     check(JSON.stringify(result.expected)===JSON.stringify(result.rows.map(row=>row.cells)),'a setting, full value or origin was lost');
+    check(['set','default','observed'].every(word=>result.rows.some(row=>row.cells[2]===word)),'settings must exercise every From value');
     check(result.scroll<=width,'settings overflow the page');
     check(result.rows.every(row=>row.markerRight<=width),'origin markers are outside the viewport');
     check(result.rows.every(row=>row.height===result.rows[0].height&&row.height<=36&&row.whiteSpace==='nowrap'),'settings rows wrap or have different heights');
-    check(result.rows.every(row=>row.values.every(cell=>cell.title===cell.text&&cell.selectable&&cell.overflow==='hidden'&&cell.ellipsis==='ellipsis'&&cell.whiteSpace==='nowrap')),'settings lack ellipsis, full title or selectable full value');
+    check(result.rows.every(row=>row.values.every(cell=>cell.title===cell.text&&cell.selectable&&cell.whiteSpace==='nowrap'&&cell.font>=11)&&row.values.slice(0,2).every(cell=>cell.overflow==='hidden'&&cell.ellipsis==='ellipsis')),'settings lack full titles, selectable values or shrinking columns');
+    check(result.rows.every(row=>row.values[2].ellipsis!=='ellipsis'),'From cells must never use ellipsis '+JSON.stringify({width,theme}));
     check(result.rows.every(row=>row.values[2].whole),'From words are clipped '+JSON.stringify({width,theme,rows:result.rows.filter(row=>!row.values[2].whole)}));
+    if(width===320)check(result.rows.some(row=>row.values.slice(0,2).some(cell=>!cell.whole)),'Setting or Value must yield room before From');
     if(width>=760) {
      const reload=await client.evaluate(`(()=>{const old=server.dataset.state,version=server.querySelector('.ver'),saved=version.textContent;try{version.textContent='1';server.dataset.state='unreachable';paintServer();const box=server.getBoundingClientRect(),link=server.querySelector('.reload').getBoundingClientRect(),name=server.querySelector('.server-name');return {whole:link.left>=box.left-.5&&link.right<=box.right+.5,overlap:name.checkVisibility()&&name.getBoundingClientRect().right>link.left+.5};}finally{version.textContent=saved;server.dataset.state=old;paintServer();}})()`);
      check(reload.whole&&!reload.overlap,'unreachable reload must fit the server pill without overlapping its name '+JSON.stringify({width,theme,reload}));

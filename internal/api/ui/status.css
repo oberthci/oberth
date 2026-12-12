@@ -74,7 +74,7 @@
  .repository-workspace .repos .latest { display: block; }
 }
 
-.effective-settings .setting-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.effective-settings .setting-row > span:not(:last-child) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .repository-workspace .repos .row > :last-child { display: block; }
 .page-side { overflow-x: auto; }
 
