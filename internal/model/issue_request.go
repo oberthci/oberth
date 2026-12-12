@@ -47,7 +47,7 @@ func (v IssuePatch) Clone() IssuePatch {
 // Validate reports every independently knowable ID, revision and work-state
 // refusal. Body-hash comparison and authorization belong to the durable action.
 func (v IssuePatch) Validate() error {
-	errs := []error{v.validateWorkspace(), v.validateWaiting()}
+	errs := []error{v.validateWorkspace(), v.ValidateWaiting()}
 	if v.ID <= 0 {
 		errs = append(errs, publicerr.New(publicerr.InvalidInput, "invalid issue ID", "supply a positive issue ID", nil))
 	}

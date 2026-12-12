@@ -48,7 +48,7 @@ func importMessages() [importProblemCount][2]string {
 		ImportTitle:       {"The imported issue title is blank.", "Supply a nonblank title."},
 		ImportState:       {"The imported issue state is invalid.", "Use open or closed."},
 		ImportKind:        {"Only manual issues can be imported.", "Export CI issues as manual issues with their original selectors in a provenance sentence."},
-		ImportWorkStatus:  {"The imported issue work status is invalid.", "Use waiting, review or an empty work status."},
+		ImportWorkStatus:  {"The imported issue work status is invalid.", "Use review or an empty work status; waiting requires waiting_reason of 1 to 40 characters."},
 		ImportOccurrences: {"The imported occurrence count is invalid.", "Supply a positive integer occurrence count."},
 		ImportCreatedAt:   {"The imported issue creation time is missing.", "Supply a nonzero RFC3339 created_at timestamp."},
 		ImportUpdatedAt:   {"The imported issue update time is missing.", "Supply a nonzero RFC3339 updated_at timestamp or omit it to derive it from source times."},

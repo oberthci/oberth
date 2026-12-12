@@ -36,7 +36,8 @@ func ValidIssueView(view string) bool {
 	return false
 }
 
-func (p IssuePatch) validateWaiting() error {
+// ValidateWaiting checks the same authored reason for native writes and imports.
+func (p IssuePatch) ValidateWaiting() error {
 	if p.WaitingReason == nil {
 		if p.WorkStatus != nil && *p.WorkStatus == IssueWaiting {
 			return workspaceInvalid("blocked reason required", "Supply waiting_reason with at most 40 characters.")

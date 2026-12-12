@@ -147,7 +147,7 @@ func (v Issue) NormalizeWorkspace() (Issue, error) {
 	v.Labels, err = NormalizeIssueLabels(v.Labels)
 	errs = append(errs, err, issueDue(v.Due))
 	if v.WorkStatus == IssueWaiting {
-		errs = append(errs, (IssuePatch{WorkStatus: &v.WorkStatus, WaitingReason: &v.WaitingReason}).validateWaiting())
+		errs = append(errs, (IssuePatch{WorkStatus: &v.WorkStatus, WaitingReason: &v.WaitingReason}).ValidateWaiting())
 	}
 	if v.Milestone != nil && *v.Milestone <= 0 {
 		errs = append(errs, workspaceInvalid("invalid milestone ID", "Use a positive milestone ID."))
