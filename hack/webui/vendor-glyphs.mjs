@@ -56,7 +56,7 @@ export async function vendorGlyphs(client) {
    for(const issue of data.issues.filter(i=>i.lock||i.last_worker)) {
     await client.loaded('/issues/'+issue.id,'.issue-fields,.issue .page-fact:has(.holder)');await client.evaluate(`theme(${JSON.stringify(palette)})`);
     const detail=await client.evaluate(inspect);
-    check(!detail.overflow&&detail.glyphs.length===1&&detail.glyphs[0].match&&detail.glyphs[0].width===14&&detail.glyphs[0].height===14&&detail.glyphs[0].contrast>=3,'assignee vendor lost '+JSON.stringify({palette,detail}));
+    check(!detail.overflow&&detail.glyphs.length===1&&detail.glyphs[0].match&&detail.glyphs[0].width===12&&detail.glyphs[0].height===12&&detail.glyphs[0].contrast>=3,'assignee vendor lost '+JSON.stringify({palette,detail}));
     if(issue.id===23220){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/glyphs-${palette}-detail.png`,Buffer.from(shot.data,'base64'));}
    }
    results.push({palette,list,marks:marks.map(({mask,...m})=>m)});
