@@ -39,7 +39,7 @@ function fitIssueHolders(root) {
   const reserve = innerWidth < 1340 && side?.checkVisibility() ? Math.max(0, list.getBoundingClientRect().width - (1340 - innerWidth + body.clientWidth - parseFloat(getComputedStyle(body).getPropertyValue("--filter-wide")))) : 0;
   if (reserve) list.style.width = Math.max(0, list.getBoundingClientRect().width - reserve) + "px";
   try {
-  list.classList.remove("labels-hidden", "agent-room", "agent-hidden");
+  list.classList.remove("labels-hidden", "repo-short", "agent-room", "agent-hidden");
   if ([...list.querySelectorAll(".issue-label")].some(label => {
    if (!label.checkVisibility()) return false;
    const box = label.getBoundingClientRect(), parent = label.parentElement.getBoundingClientRect();
@@ -52,6 +52,8 @@ function fitIssueHolders(root) {
    return title.clientWidth < Math.min(title.scrollWidth, 16 * measure.measureText("0").width);
   });
   const clipped = () => list.scrollWidth > list.clientWidth || [...list.querySelectorAll(".issue-title")].some(cell => cell.scrollWidth > cell.clientWidth) || squeezed();
+  if (!clipped()) continue;
+  list.classList.add("repo-short");
   if (!clipped()) continue;
   list.classList.add("agent-room");
   if (clipped()) list.classList.add("agent-hidden");

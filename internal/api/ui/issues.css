@@ -217,7 +217,7 @@
 }
 
 @media (min-width: 1100px) { .issues .row { column-gap: 6px; padding-inline: 6px; } }
-@media (min-width: 1200px) { .issues .row:not(.head) > .place { max-width: 5ch; } }
+.issues.repo-short .row:not(.head) > .place { max-width: 5ch; }
 
 @media (max-width: 1099px) {
  .issues { grid-template-columns: max-content minmax(0, 1fr) max-content; }

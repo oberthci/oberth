@@ -3,6 +3,7 @@ import {check, step} from './cdp.mjs';
 import {workspaceFixture, workspaceInjection} from './workspace-fixture.mjs';
 
 export async function issueColumns(client) {
+ await issueRepositoryRoom(client);
  await widerIssueColumns(client);
  step('issue column alignment and empty cells');
  const fixture = workspaceFixture();
@@ -72,4 +73,17 @@ async function widerIssueColumns(client) {
  }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  }
+}
+
+async function issueRepositoryRoom(client) {
+ const fixture=workspaceFixture();fixture.issues=fixture.issues.slice(0,3).map((issue,i)=>({...issue,state:'open',title:'Fix the build',repo:'origin/team/'+['oberth','website','storefront-price'][i],labels:[],lock:null}));
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
+ try {
+  await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
+  for(const width of [1440,1600,1920])for(const palette of ['dark','light','mono','color']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   const names=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelectorAll('.issues a.row > .place')].map(n=>({text:n.textContent,visible:n.checkVisibility(),width:n.clientWidth,scroll:n.scrollWidth}));})()`);
+   check(names.length===3&&names.every(n=>n.visible&&n.scroll<=n.width),'repository names must stay whole when the list fits '+JSON.stringify({width,palette,names}));
+  }
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }
