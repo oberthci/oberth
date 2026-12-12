@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 import {headerLabel} from './header-labels.mjs';
+import {pageOverflow} from './page-overflow.mjs';
 const source=(await readFile(new URL('./narrow-viewport.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
 
 // Model a status poll completing during every theme/frame wait, with no wall-clock race.
@@ -16,7 +17,7 @@ async function measurements() {
  const document={documentElement:root,body:{getBoundingClientRect:rect},querySelector:selector=>selector==='#server .ver'?version:header,querySelectorAll:()=>[]};
  const box={document,screen:{reading:null},getComputedStyle:()=>({}),get innerWidth(){return width;},requestAnimationFrame:fn=>fn()};
  vm.createContext(box);
- const runner={Buffer,headerLabel,performance,console:{log:()=>{}},process:{argv:[]},writeFile:async()=>{},check:assert.ok,statusFacts:async()=>[]};
+ const runner={Buffer,headerLabel,pageOverflow,performance,console:{log:()=>{}},process:{argv:[]},writeFile:async()=>{},check:assert.ok,statusFacts:async()=>[]};
  vm.createContext(runner);
  vm.runInContext(source,runner);
  const client={
