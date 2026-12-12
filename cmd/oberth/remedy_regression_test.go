@@ -102,13 +102,15 @@ func pendingReleaseRetry(t *testing.T, text, runID, step string) []string {
 	if !ok {
 		t.Fatal("retry remedy is not a shell command", line)
 	}
+	// The user must also supply a reason when choosing other.
+	words = append(words, "--reason", "source change")
 	row, tail, ok := findCommand(commands(), words)
 	if !ok || row.definition.Name != "run_hold_abandon" {
 		t.Fatal("retry remedy lost command metadata", words)
 	}
 	raw, problems := toolArgs(row, tail, strings.NewReader(""), nil)
 	var args apicontract.RunHoldAbandonArgs
-	if err := json.Unmarshal(raw, &args); err != nil || len(problems) != 0 || args.ID != runID || args.Step != step || args.Category != "other" {
+	if err := json.Unmarshal(raw, &args); err != nil || len(problems) != 0 || args.ID != runID || args.Step != step || args.Category != "other" || args.Reason != "source change" {
 		t.Fatal("retry remedy selects the wrong action", string(raw), problems, err)
 	}
 	return words
