@@ -114,7 +114,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         self.assertEqual(0, result.returncode, result.stdout)
         src = vm / "src"
         script = (src / "hack/check.sh").read_text()
-        entries = re.findall(r"(?m)^\s*run (python3 .*unittest.*)$", script)
+        entries = re.findall(r"(?m)^\s*check_one \S+ run (python3 .*unittest.*)$", script)
         self.assertEqual(9, len(entries))
         entries.append(re.search(r"lane parity run (python3 [^\n]+)", script)[1])
         for entry in entries:
