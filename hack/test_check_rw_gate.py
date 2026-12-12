@@ -187,7 +187,7 @@ class CoderGate(unittest.TestCase):
         self.assertIn(["go", "test", "-race", "-count=1", "./p"], [shlex.split(line) for line in lines])
         for fragment in ("make lint", "go test ./internal/api -run Budget",
                          "-s agent -p test_guidance.py", "-s hack -p test_docs.py",
-                         "hack/plans/parity.py --check", "--attribution", "GOTMPDIR=", "GOLANGCI_LINT_CACHE=",
+                         "hack/plans/parity.py --check", "hack/test_names.py", "--attribution", "GOTMPDIR=", "GOLANGCI_LINT_CACHE=",
                          "export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1"):
             self.assertIn(fragment, result.stdout)
         self.assertNotIn("RESULT:", result.stdout)
@@ -267,7 +267,7 @@ class CoderGate(unittest.TestCase):
         result = self.gate(env=env)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         probes = [json.loads(line) for line in (Path(self.tmp) / "git-probes.jsonl").read_text().splitlines()]
-        self.assertEqual(8, len(probes))
+        self.assertEqual(9, len(probes))
         for tool, args, observed, global_path, no_system in probes:
             with self.subTest(tool=tool, args=args):
                 self.assertEqual([1, 1, 0], observed)
@@ -287,8 +287,9 @@ class CoderGate(unittest.TestCase):
         self.assertIn("PASS attribution", result.stdout)
         self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
         calls = [json.loads(line) for line in log.read_text().splitlines()]
-        self.assertEqual(8, len(calls))
-        self.assertEqual(["test", "-race", "-count=1", "./p"], calls[0][1])
+        self.assertEqual(9, len(calls))
+        self.assertEqual(["-I", str(self.repo / "hack/test_names.py"), str(self.repo), self.base, self.git("rev-parse", "HEAD").strip()], calls[0][1])
+        self.assertEqual(["test", "-race", "-count=1", "./p"], calls[1][1])
         self.assertEqual([["run", "--config", ".golangci.yml", "./..."]],
                          [args for tool, args, *_ in calls if tool == "golangci-lint"])
         for _, _, scratch, lint, flags in calls:

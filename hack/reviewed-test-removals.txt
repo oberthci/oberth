@@ -1,0 +1,29 @@
+# Reviewed removals: exact test name # review and reason. No patterns.
+# UI48 B8 dispositions reviewed against a65ecb63; retained controls cover current rules.
+webui:issue-all-controls.mjs:control:selected-row # UI49 review: The old href-only selected-row navigation was replaced by click toggling and multi-selection; current toggle controls pin it.
+webui:issue-all-controls.mjs:control:tab-position # UI49 review: The per-page tab-position override is gone; shared-tabs/left-edge pins the shared strip.
+webui:issue-r2-controls.mjs:control:short-host # UI49 review: The old separate holder-host width cap is gone; full identity is now in holder-name and detail facts.
+webui:issue-tabs-controls.mjs:control:compact-tab-titles # UI49 review: Short-title pseudo content is gone; full labels and More are checked by tab-layout controls.
+webui:issue-views-controls.mjs:control:exclude-stale # UI49 review: The old smart default and stale exclusion were replaced by the owner-approved Open view.
+webui:issue-views-controls.mjs:control:merge-review # UI49 review: The old combined Waiting/Review view is gone; Blocked and Review are separate server views.
+webui:issue-views-controls.mjs:control:metadata-page-reuse # UI49 review: The old initialState expression is gone; issue-all/workspace-reuse and issue-refresh initial-workspace-reuse pin the current reuse.
+webui:issue-views-controls.mjs:control:scope-clear # UI49 review: The scoped-group unscope link is gone; Reset and the shared milestone selection own clearing.
+webui:issue-views-controls.mjs:control:smart-default # UI49 review: The old smart default and stale exclusion were replaced by the owner-approved Open view.
+webui:milestone-view-controls.mjs:control:1-closed-milestone # UI49 review: The old authored-count fallback was replaced by milestoneDefaultView and server workspace views; current selection is pinned above.
+webui:milestone-view-controls.mjs:control:2-milestone-title # UI49 review: The old page title and group suppression are gone; the selected group now carries its identity.
+webui:milestone-view-controls.mjs:control:3-group-header # UI49 review: The old page title and group suppression are gone; the selected group now carries its identity.
+webui:milestone-view-controls.mjs:control:4-column-header # UI49 review: The old CLOSED checkbox column is gone; the workspace table uses Milestone, view count and Done.
+webui:milestone-view-controls.mjs:control:5-filter-divider # UI49 review: The special-filter rows, their divider and their old ordering are gone; the picker now uses milestones and No milestone.
+webui:milestone-view-controls.mjs:control:5-filter-order # UI49 review: The special-filter rows, their divider and their old ordering are gone; the picker now uses milestones and No milestone.
+webui:milestone-view-controls.mjs:control:5-filter-style # UI49 review: The special-filter rows, their divider and their old ordering are gone; the picker now uses milestones and No milestone.
+webui:milestone-view-controls.mjs:control:6-closed-choices # UI49 review: The special-filter rows, their divider and their old ordering are gone; the picker now uses milestones and No milestone.
+webui:milestone-view-controls.mjs:control:6-open-sidebar-order # UI49 review: The special-filter rows, their divider and their old ordering are gone; the picker now uses milestones and No milestone.
+webui:narrow-viewport-controls.mjs:control:phone-header-fonts # UI49 review: The old composite grid and 10px phone font rules are gone; B1 font-floor and the current header-label controls carry their function.
+webui:phone-followup-controls.mjs:control:issue-panel-heading # UI49 review: The old activity-title heading was removed by Description/Activity tabs.
+webui:polish-controls.mjs:control:sidebar-tracks # UI49 review: The old ms-done flex layout no longer sizes the fraction; the fixed shared fraction track owns alignment.
+webui:repositories-controls.mjs:control:branch-count-cell # UI49 review: The branch-count column and its fault hover label are gone; the current Why column is pinned by list-rows/refusal-text and repository reason-home controls.
+webui:repositories-controls.mjs:control:fault-wording # UI49 review: The branch-count column and its fault hover label are gone; the current Why column is pinned by list-rows/refusal-text and repository reason-home controls.
+webui:repositories-controls.mjs:control:zero-reason # UI49 review: The branch-count column and its fault hover label are gone; the current Why column is pinned by list-rows/refusal-text and repository reason-home controls.
+webui:repositories-controls.mjs:control:zero-warning # UI49 review: The branch-count column and its fault hover label are gone; the current Why column is pinned by list-rows/refusal-text and repository reason-home controls.
+webui:run-views-controls.mjs:control:side-bars-capped # UI49 review: The Runs side panel has no recent-run bar column now.
+webui:shared-tabs-controls.mjs:control:left-filter-columns # UI49 review: UI48 A (#2359) restores the right sidebar; shared-tabs/sidebar-side pins it.

@@ -100,6 +100,7 @@ if [ "$DRY" = 1 ]; then
 else
     printf 'GATE: head=%s base=%s logs=%s\n' "$HEAD_SHA" "$BASE" "$LOGS"
 fi
+step test-names python3 -I "$WT/hack/test_names.py" "$WT" "$BASE" "$HEAD_SHA"
 step tree-clean bash -c 'status=$(git status --porcelain); if [ -n "$status" ]; then printf "%s\n" "$status"; exit 1; fi'
 if [ ${#PKGS[@]} -gt 0 ]; then
     step race go test -race -count=1 "${PKGS[@]}"
