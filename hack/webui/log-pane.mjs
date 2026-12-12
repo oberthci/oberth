@@ -49,7 +49,8 @@ export async function logPane(client) {
     }
     replace(screen.logHeader,stepHeader(original,screen));return result;
    })()`);
-   check(priorities.every(p=>p.height===42&&p.shown>=28&&p.title===p.name&&p.actions&&(width>=700||p.name!=='format'||p.shown>=p.needs-.5)&&(p.pod<1||p.shown>=p.needs-.5)),'pod must disappear before shortening a step name '+JSON.stringify({state,width,palette,priorities}));
+   check(priorities.every(p=>p.height===42&&p.shown>=28&&p.title===p.name&&p.actions&&(p.pod<1||p.shown>=p.needs-.5)),'pod must disappear before shortening a step name '+JSON.stringify({state,width,palette,priorities}));
+   check(width>=700||priorities.filter(p=>p.name==='format').every(p=>p.shown>=p.needs-.5),'phone short step name must fit '+JSON.stringify({state,width,palette,priorities}));
    results.push({state,width,palette,metrics,priorities});
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
