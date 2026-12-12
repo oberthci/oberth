@@ -91,10 +91,17 @@ func livePaneStep(kind string, sources []*heldLogState) stepmodel.RunStep {
 		status = stepmodel.StepQueued
 	case finished:
 		status = stepmodel.StepPassed
-	case kind == "held":
+	case kind == "held" || kind == "notice-held":
 		status = stepmodel.StepHeld
 	}
 	step := stepmodel.RunStep{Path: "x-test", Name: "test", Status: status, StartedAt: &at, AttemptCount: len(sources)}
+	if strings.HasPrefix(kind, "notice-") {
+		step.Name = "store-0"
+		step.Detail = logNoticeDetail
+		if kind == "notice-failed" {
+			step.Status, step.DisplayReason = stepmodel.StepFailed, "exited with code 2"
+		}
+	}
 	if kind == "queued" {
 		step.StartedAt = nil
 	}
@@ -254,3 +261,19 @@ func TestLivePaneQueuedNodeRetainsStartedAt(t *testing.T) {
 		t.Fatalf("queued node must explain its wait: %+v %v", result, err)
 	}
 }
+
+// Production-shaped scoped detail is deliberately present even on healthy steps.
+const logNoticeDetail = `native detail restricted
+Native timing (observation coverage may be incomplete):
+queued fallback from Pod creation: 2026-12-12T23:02:05Z
+Pod created: 2026-12-12T23:02:05Z
+Pod scheduled: 2026-12-12T23:02:05Z
+controller node started: 2026-12-12T23:02:05Z
+controller node finished: unknown
+container lifecycle started: 2026-12-12T23:02:06Z
+container lifecycle finished: unknown
+first observed: 2026-12-12T23:02:05Z
+last observed: 2026-12-12T23:04:31Z
+command started: 2026-12-12T23:02:06Z
+command finished: unknown
+Some native timing evidence was not retained within the per-run budget.`

@@ -1,3 +1,4 @@
+import {logNotice} from './log-notice.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline,launch,assertBrowserEvents} from './cdp.mjs';
 
@@ -19,6 +20,7 @@ export async function logPaneLive(artifacts) {
  const client=await launch({env:{OBERTH_UI_LOG_PANE_LIVE:'1'},artifacts}),results=[];
  try {
   await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`window.liveStatuses=[];const liveFetch=fetch;window.fetch=async(path,options)=>{const response=await liveFetch(path,options);if(new URL(path,location.href).pathname.endsWith('/containerlog'))liveStatuses.push(response.status);return response;};`});
+  await logNotice(client);await advance(client,'running');
   for(const kind of ['running','assisted','held']) {
    // Reset through the fixture's control route; every UI read still uses the real API transport.
    if(kind==='running')await client.loaded('/runs/'+id,'.log-line');
