@@ -63,7 +63,7 @@ function holdStatsRows(stats) {
  const countRows = (c, sub = false) => [
   ...activityRows(c, sub),
   row("Failed steps", c.failed_steps, false, sub),
-  row("Assisted failed runs", c.assisted_failed_runs, false, sub),
+  row("Runs with failed steps", c.assisted_failed_runs, false, sub),
   row("Holds not offered", c.holds_not_offered, false, sub),
   ...reasonRows("Not offered reasons", c.not_offered_reasons, sub),
   row("Hold offer unknown", c.failed_steps_without_recorded_hold, false, sub),
@@ -75,8 +75,8 @@ function holdStatsRows(stats) {
   row("Cancelled while held", c.cancelled_while_held, false, sub),
   row("Of cancelled: superseded", c.superseded_while_held, false, sub),
   row("Fixed runs", c.resumed_passed_runs, false, sub),
-  row("Resumed failed runs", c.resumed_failed_runs, false, sub),
-  row("Resumed unknown runs", c.resumed_unknown_runs, false, sub),
+  row("Failed after resume", c.resumed_failed_runs, false, sub),
+  row("Resume outcome unknown", c.resumed_unknown_runs, false, sub),
   row("Reruns avoided", c.reruns_avoided, false, sub),
   row("Median unassisted run", number(c.median_run_minutes) + " min", false, sub),
   row("Released holds", c.released_holds, false, sub),
@@ -97,7 +97,7 @@ function holdStatsRows(stats) {
  }
  return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
   ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),
-  h("p", {}, "Totals and repository counts cover loaded assisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
+  h("p", {}, "Totals and repository counts cover loaded assisted runs. Run duration medians use completed unassisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
   h("p", {}, "Reruns avoided count observed live continuations and terminal resumes whose steps ran. A final unassisted run is still required; saved minutes are not inferred."),
   h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),
   ...(stats.partial ? [h("p", {}, "partial: " + stats.partial_reason)] : []),

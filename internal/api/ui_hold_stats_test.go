@@ -93,9 +93,9 @@ func TestUIHoldVelocityReasons(t *testing.T) {
 	f := setup(t, nil)
 	source := uiRequest(f, "/assets/status.js").Body.String()
 	script := `const window={}, time=v=>v, h=(tag,attrs,...children)=>({children:children.flat().filter(x=>x!=null)}); const text=n=>typeof n==='object'?n.children.map(text).join(' '):String(n);` + source + `
- const stats={totals:{failed_steps:7,resumed_passed_runs:2,reruns_avoided:4,median_run_minutes:6,not_offered_reasons:[{reason:'reads a secret',count:3}],refusals:[{reason:'hold changed',count:5}],abandon_reasons:[{reason:'other: source change',count:1}]},repositories:[],claims:{live_by_source:{push:1,run:2,explicit:3},ended_unrenewed_24h:4}};
+ const stats={totals:{run_count:4,failed_steps:7,assisted_failed_runs:3,resumed_failed_runs:1,resumed_unknown_runs:1,failed_steps_without_recorded_hold:1,released_holds:2,patches_captured:3,resumed_passed_runs:2,reruns_avoided:4,median_run_minutes:6,not_offered_reasons:[{reason:'reads a secret',count:3}],refusals:[{reason:'hold changed',count:5}],abandon_reasons:[{reason:'other: source change',count:1}]},repositories:[],claims:{live_by_source:{push:1,run:2,explicit:3},ended_unrenewed_24h:4}};
  const words=holdStatsRows(stats).map(text).join(' ');
- for(const want of ['Failed steps 7','Fixed runs 2','Reruns avoided 4','Median unassisted run 6 min','reads a secret 3','hold changed 5','other: source change 1','Live push claims 1','Live run claims 2','Live explicit claims 3','Unrenewed claims (24h) 4'])if(!words.includes(want))throw Error('missing '+want+' '+words);`
+ for(const want of ['Runs with failed steps 3','Failed after resume 1','Resume outcome unknown 1','Hold offer unknown 1','Released holds 2','Patches captured 3','Run duration medians use completed unassisted runs.','Failed steps 7','Fixed runs 2','Reruns avoided 4','Median unassisted run 6 min','reads a secret 3','hold changed 5','other: source change 1','Live push claims 1','Live run claims 2','Live explicit claims 3','Unrenewed claims (24h) 4'])if(!words.includes(want))throw Error('missing '+want+' '+words);`
 	if out, err := exec.CommandContext(t.Context(), node, "-e", script).CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
 	}
