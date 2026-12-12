@@ -34,7 +34,7 @@ function holder(issue, now) {
 // Measure rendered glyphs, so hidden hosts and ages take no room in the fit.
 function fitIssueHolders(root) {
  for (const list of root.querySelectorAll(".issues")) {
-  list.classList.remove("labels-hidden", "agent-room", "agent-only");
+  list.classList.remove("labels-hidden", "agent-room", "agent-hidden");
   if ([...list.querySelectorAll(".issue-label")].some(label => {
    if (!label.checkVisibility()) return false;
    const box = label.getBoundingClientRect(), parent = label.parentElement.getBoundingClientRect();
@@ -43,7 +43,7 @@ function fitIssueHolders(root) {
   const clipped = () => list.scrollWidth > list.clientWidth || [...list.querySelectorAll(".issue-title")].some(cell => cell.scrollWidth > cell.clientWidth);
   if (!clipped()) continue;
   list.classList.add("agent-room");
-  if (clipped()) list.classList.add("agent-only");
+  if (clipped()) list.classList.add("agent-hidden");
  }
 }
 const issuePlace = issue => issue.repo || (issue.upstream && issue.upstream !== "global" ? issue.upstream : "global");
@@ -59,11 +59,12 @@ function issueLabels(issue) {
 }
 function issueRow(issue, back, now, view = "all") {
  const repo = issue.repo ? issue.repo.split("/").at(-1) : "—";
- return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id), title: issue.title},
+ const agent = holder(issue, now);
+ return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id), title: [issue.title, agent.title].filter(Boolean).join(" · ")},
   h("span", {class: "issue-id"}, "#" + issue.id),
   issueTitleCell(issue),
   h("span", {class: "place", title: issue.repo || "—"}, repo), view === "all" ? workChip(issue.state === "closed" ? "closed" : issue.status) : null,
-  holder(issue, now), touched(issue, now));
+  agent, touched(issue, now));
 }
 function issuePager(page, choice, label) {
  const link = (text, cursor, direction, key) => cursor ? h("a", {href: "/issues?" + params({...choice, before: null, after: null, [direction]: cursor}), "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);

@@ -249,12 +249,12 @@
  .issues .touched { display: none; }
 }
 
-/* A whole Agent keeps its normal font; secondary columns yield when needed. */
+/* Keep primary Issue facts; secondary columns, then Agent, yield when needed. */
 .issues.labels-hidden .labels { display: none; }
 .issues.agent-room { grid-template-columns: max-content minmax(0, 1fr) max-content; }
 .issues.agent-room :is(.place, .touched, .labels, .state, .state-heading) { display: none; }
-.issues.agent-room.agent-only { grid-template-columns: repeat(2, max-content); }
-.issues.agent-only .issue-title { display: none; }
+.issues.agent-room.agent-hidden { grid-template-columns: max-content minmax(0, 1fr); }
+.issues.agent-hidden .agent { display: none; }
 
 /* Detail facts retain the complete identity at a readable size. */
 .issue .row:has(.holder) { block-size: auto; min-block-size: var(--row); grid-template-columns: max-content minmax(0, 1fr); padding-block: 7px; }
