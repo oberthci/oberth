@@ -16,7 +16,7 @@ class Node {
 const source=async name=>readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8');
 async function facts(shared=false){
  const main=new Node('main'),signal={aborted:false};
- const box={URL,URLSearchParams,Date,window:{},number:String,time:String,detail:()=>null,refresh(){},location:{href:'http://test/status?upstreams=mirror'},document:{querySelector:selector=>selector==='#main'?main:new Node('div'),createElement:tag=>new Node(tag)},get:async path=>path.startsWith('/api/status')?{version:'1',settings:[]}:path.startsWith('/api/repos')?{repositories:[{},{}],upstreams:[]}:path.startsWith('/api/issues')?{agents:{count:7}}:{server_time:'2026-12-09T12:00:00Z',passed:4,failed:1,queued:0,running:0,cancelled:0},call:async()=>({totals:{run_count:0,resumes:0,time_saved_seconds:0}})};
+ const box={URL,URLSearchParams,Date,window:{},number:String,time:String,detail:()=>null,refresh(){},location:{href:'http://test/status?upstreams=mirror'},document:{querySelector:selector=>selector==='#main'?main:new Node('div'),createElement:tag=>new Node(tag)},get:async path=>path.startsWith('/api/status')?{version:'1',settings:[]}:path.startsWith('/api/repos')?{repositories:[{},{}],upstreams:[]}:path.startsWith('/api/issues')?{agents:{count:7}}:{server_time:'2026-12-09T12:00:00Z',passed:4,failed:1,queued:0,running:0,cancelled:0},call:async()=>({totals:{run_count:0,resumes:0,resumed_passed_runs:0,reruns_avoided:0}})};
  vm.createContext(box);
  const app=await source('app.js');vm.runInContext(app.slice(0,app.indexOf('function button(')),box);
  for(const name of ['upstreams.js','issue-data.js','milestones.js','issue-views.js','status.js'])vm.runInContext(await source(name),box);
@@ -50,4 +50,16 @@ test('Repositories uses its fact label instead of repeating visible in the value
  const fact=(await facts()).find(node=>node.children[0].textContent==='Repositories');
  assert.equal(fact.children[1].textContent,'2, 0 upstreams');
  assert.equal(fact.children[1].children.find(node=>node?.tag==='a').textContent,'2');
+});
+
+test('Status titles describe scalar and node facts without stringifying array facts',async()=>{
+ const rows=await facts();
+ for(const name of ['Repositories','Runs today']){
+  const value=rows.find(node=>node.children[0].textContent===name).children[1];
+  assert.equal(value.attrs.title,undefined,name+' array must not become a title');
+ }
+ for(const name of ['Version','Agents']){
+  const value=rows.find(node=>node.children[0].textContent===name).children[1];
+  assert.equal(value.attrs.title,value.textContent,name+' title must match its visible value');
+ }
 });

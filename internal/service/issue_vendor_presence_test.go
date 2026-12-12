@@ -98,7 +98,7 @@ func checkDeclaredVendorPresence(t *testing.T, real bool, vendor string) {
 	ctx := apicontract.WithAgentPresence(t.Context(), presence)
 	want := vendor
 	if want == "" {
-		want = "claude"
+		want = "other"
 	}
 	for _, query := range []string{"", "unmatched"} {
 		call, err := p.f.s.PrepareIssueList(ctx, workerCaller(), apicontract.IssueListArgs{Workspace: true, Query: query})
@@ -107,8 +107,8 @@ func checkDeclaredVendorPresence(t *testing.T, real bool, vendor string) {
 			t.Fatal(err)
 		}
 		t.Logf("declared lease vendor=%q, agents=%+v", vendor, page.Agents)
-		if page.Agents == nil || page.Agents.Count != 2 || !reflect.DeepEqual(page.Agents.ByVendor, map[string]int{want: 1, "chatgpt": 1}) {
-			t.Error("lease precedence, presence-only agent or session deduplication changed", page.Agents)
+		if page.Agents == nil || page.Agents.Count != 1 || !reflect.DeepEqual(page.Agents.ByVendor, map[string]int{want: 1}) {
+			t.Error("claim vendor precedence or transport-only exclusion changed", page.Agents)
 		}
 	}
 }
