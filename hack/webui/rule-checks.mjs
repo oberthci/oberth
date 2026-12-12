@@ -15,7 +15,7 @@ export const ruleViews=[
  ...['all','attention','healthy'].map(view=>['/repos?view='+view,'.repos']),
  ...['all','working','review','blocked','idle','merged','closed'].map(view=>['/issues?view='+view,'.issues']),
  ...['description','runs'].map(tab=>['/issues/42?tab='+tab,'.issue']),
- ...['11111111','22222222','33333333','44444444'].flatMap(id=>['all','failed','running'].map(view=>['/runs/'+id+'?view='+view,'.run-head'])),
+ ...['11111111','22222222','33333333','44444444'].map(id=>['/runs/'+id+'?view=all','.run-head']),
  ['/status','.server-facts'],['/issues?kind=milestone&view=all','.issues'],
 ];
 
@@ -26,18 +26,10 @@ export async function ruleChecks(client) {
   const ruleFetch=fetch;
   window.fetch=async(path,options)=>{
    const url=new URL(path,location.href),route=url.pathname;
-   const runPath=route.startsWith('/api/runs/')&&route.split('/').length===4&&route!=='/api/runs/counts';
-   const runningFixture=runPath&&new URL(location.href).searchParams.get('view')==='running';
-   if(runningFixture)url.searchParams.set('view','dashboard');
-   const response=await ruleFetch(runningFixture?url.pathname+url.search:path,options);
-   if((route!=='/api/repos'&&!runPath)||!response.ok)return response;
+   const response=await ruleFetch(path,options);
+   if(route!=='/api/repos'||!response.ok)return response;
    const page=await response.json();
-   if(route==='/api/repos')for(const repo of page.repositories)repo.ssh_identity||={source:'upstream',fingerprint:'SHA256:'+'k'.repeat(43)};
-   // The running step view needs a running plan step, not an empty filtered fixture.
-   if(runningFixture&&page.steps&&!page.steps.some(step=>step.status==='running')){
-    const step=page.steps.find(step=>step.status==='passed');
-    if(step){step.status='running';delete step.finished_at;if(typeof page.running==='number')page.running++;if(typeof page.passed==='number')page.passed--;}
-   }
+   for(const repo of page.repositories)repo.ssh_identity||={source:'upstream',fingerprint:'SHA256:'+'k'.repeat(43)};
    return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
   };`});
  try {

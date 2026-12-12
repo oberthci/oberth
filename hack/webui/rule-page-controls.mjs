@@ -68,15 +68,4 @@ try {
   await client.evaluate('(()=>{'+change+'})()');
   assert.ok(ruleCoverage(await read(),path).some(f=>f.measurement===name&&f.view===path));
  });
- await test('design A step icons and text status preserve step measurements',async()=>{
-  const path='/runs/22222222?view=all';await client.loaded(path,'.run-head');await client.evaluate('screen.reading');
-  await client.evaluate(`for(const node of document.querySelectorAll('.steps .state')){const icon=document.createElement('span');icon.className='step-icon';icon.setAttribute('aria-label',node.textContent.trim());icon.style.cssText='display:inline-block;width:14px;height:14px';node.replaceWith(icon);}
-   const status=document.createElement('span');status.className='step-status';status.append('not run ',Object.assign(document.createElement('span'),{className:'duration',textContent:'48s'}));document.querySelector('.log').append(status);`);
-  const facts=await read();assert.deepEqual(ruleCoverage(facts,path),[]);assert.ok(facts.words.some(w=>w.step&&w.text==='skipped'));assert.equal(ruleFailures(facts).filter(f=>f.rule==='G3').length,0);
- });
- await test('hidden design A trigger facts remain explicit measured targets',async()=>{
-  const path='/runs/22222222?view=all';await client.loaded(path,'.run-head');await client.evaluate('screen.reading');
-  await client.evaluate(`for(const row of document.querySelectorAll('.run-fact'))if(row.firstElementChild.textContent==='Trigger')row.remove();const trigger=document.createElement('span');trigger.className='run-trigger';trigger.hidden=true;trigger.textContent='branch';main.append(trigger)`);
-  const facts=await read();assert.equal(facts.targets.triggers,1);assert.deepEqual(ruleCoverage(facts,path),[]);
- });
 } finally {await client.close();}

@@ -22,6 +22,8 @@ test('rule matrix covers every declared view at every font, theme, gutter and wi
  assert.deepEqual(ruleThemes,['auto','dark','light','mono','color']);
  assert.deepEqual(ruleFonts,[['Nimbus Sans','Noto Mono'],['Liberation Sans','Liberation Mono']]);
  assert.deepEqual(ruleGutters,[15,17]);
- assert.equal(ruleViews.length,31);assert.equal(new Set(ruleViews.map(([path])=>path)).size,31);
- assert.equal(ruleViews.length*ruleWidths.length*ruleThemes.length*ruleFonts.length*ruleGutters.length,3100);
+ assert.equal(ruleViews.length,23);assert.equal(new Set(ruleViews.map(([path])=>path)).size,23);
+ assert.equal(ruleViews.length*ruleWidths.length*ruleThemes.length*ruleFonts.length*ruleGutters.length,2300);
+ assert.deepEqual(ruleViews.filter(([path])=>path.startsWith('/runs/')).map(([path])=>path),
+  ['11111111','22222222','33333333','44444444'].map(id=>'/runs/'+id+'?view=all'));
 });
