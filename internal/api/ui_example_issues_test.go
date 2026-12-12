@@ -2,8 +2,10 @@ package api_test
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
+	"testing"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -67,6 +69,10 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 				if exampleIssueSelected(v, q) {
 					selected = append(selected, v)
 				}
+			}
+			if q.Workspace {
+				// The fixed example has no milestones: every counted issue is unassigned.
+				page.Workspace = &model.IssueWorkspace{Milestones: []model.MilestoneProgress{}, Counts: page.Counts, Unassigned: page.Counts}
 			}
 			examplePage(&page, selected, q)
 			return page, nil
@@ -171,4 +177,43 @@ func exampleIssueView(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 
 func exampleIssueWorkSelected(v model.Issue, q apicontract.IssueListArgs) bool {
 	return (q.WorkStatus == "" || q.WorkStatus == string(v.WorkStatus)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) && (!q.Working || v.Lock != nil && v.Lock.Live(browserNow()))
+}
+
+func TestUIExampleIssuesWorkspace(t *testing.T) {
+	for _, workspace := range []bool{false, true} {
+		for _, upstreams := range [][]string{nil, {"origin"}, {"mirror"}} {
+			q := apicontract.IssueListArgs{Workspace: workspace, State: "open", View: "all", Limit: 1, Upstreams: upstreams}
+			call, err := exampleIssueView(exampleIssues())(context.Background(), apicontract.Caller{}, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, err := call(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertExampleIssueWorkspace(t, page, workspace)
+		}
+	}
+}
+
+func assertExampleIssueWorkspace(t *testing.T, page apicontract.IssuePage, requested bool) {
+	t.Helper()
+	if !requested {
+		if page.Workspace != nil {
+			t.Fatal("unrequested workspace")
+		}
+		return
+	}
+	if page.Workspace == nil {
+		t.Fatal("example issues must include the requested workspace")
+	}
+	if page.Workspace.Milestones == nil || len(page.Workspace.Milestones) != 0 {
+		t.Fatal("example has no milestones")
+	}
+	if !reflect.DeepEqual(page.Workspace.Counts, page.Counts) || !reflect.DeepEqual(page.Workspace.Unassigned, page.Counts) {
+		t.Fatal("workspace must count every unassigned match before paging")
+	}
+	if len(page.Issues) != 1 || page.Workspace.Counts.Open <= 1 {
+		t.Fatal("workspace must not count just one page")
+	}
 }
