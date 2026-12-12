@@ -2,9 +2,15 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/gitssh"
+	"golang.org/x/sys/unix"
 	"io"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestGitHelperAddsAgentPushOption(t *testing.T) {
@@ -94,5 +100,41 @@ func assertAgentHost(t *testing.T, mode string, out []byte) {
 	}
 	if bytes.Count(out, []byte("oberth.host=")) != 1 || !bytes.Contains(out, []byte(host)) {
 		t.Fatalf("helper lost or replaced session host: %q", out)
+	}
+}
+
+func TestGitHelperSessionKeepsNativeInputPollable(t *testing.T) {
+	for _, agent := range []string{"", "lane"} {
+		t.Run("agent="+agent, func(t *testing.T) {
+			t.Setenv("OBERTH_AGENT", agent)
+			var pipe [2]int
+			if err := unix.Pipe(pipe[:]); err != nil {
+				t.Fatal(err)
+			}
+			input := os.NewFile(uintptr(pipe[0]), "native-git-input")
+			t.Cleanup(func() { _ = input.Close(); _ = unix.Close(pipe[1]) })
+			cfg := gitssh.Config{Identity: "operator.key", Command: "git-receive-pack 'origin/team/repo.git'", Now: func() time.Time { return time.Unix(100, 0) }}
+			checked := false
+			cfg.ReadFile = func(_ string, _ bool) ([]byte, error) {
+				checked = true
+				flags, err := unix.FcntlInt(uintptr(pipe[0]), unix.F_GETFL, 0)
+				if err != nil {
+					t.Error(err)
+				}
+				if flags&unix.O_NONBLOCK == 0 {
+					t.Error("session wrapper hid the native pipe from the runtime poller")
+				}
+				return nil, errors.New("stop after checking input")
+			}
+			a := application{in: input, out: io.Discard, diagnostic: io.Discard, config: client.Config{Now: cfg.Now}, env: func(name string) string {
+				if name == "OBERTH_AGENT" {
+					return agent
+				}
+				return ""
+			}}
+			if err := a.streamGitSSH(t.Context(), cfg); err == nil || !checked {
+				t.Fatal("input adapter did not reach SSH input preparation", err, checked)
+			}
+		})
 	}
 }

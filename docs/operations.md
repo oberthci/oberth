@@ -87,7 +87,7 @@ issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale afte
 `server.runtime.issue_active_stale_after_seconds`.
 ## Issue work leases
 `OBERTH_AGENT`: CLI/bridge/push label ([lanes](dev/LANES.md)); push: `-o oberth.agent=lane`.
-Agents online = distinct live owner+agent/host claims; labels grant no access. Helper/CLI share host.
+Agents online = distinct live owner+agent/host claims; no access by label. Helper/CLI share host.
 Push `fix/<n>[-<n>...]-slug` claims open repository issues, linking empty branches; no takeover.
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
 8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.

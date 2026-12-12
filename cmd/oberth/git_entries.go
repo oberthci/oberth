@@ -136,6 +136,10 @@ func (a application) streamGitSSH(ctx context.Context, cfg gitssh.Config) error 
 		if err != nil {
 			return err
 		}
+		input, err = gitssh.PollableInput(input)
+		if err != nil {
+			return err
+		}
 		input = &agentPushInput{ReadCloser: input, agent: session.Agent, host: session.Host}
 	}
 	return a.gitSSHProblem(gitssh.Run(ctx, cfg, gitssh.IO{Input: input, Output: a.out, Diagnostics: a.diagnostic}))

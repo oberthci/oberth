@@ -29,7 +29,7 @@ func Run(ctx context.Context, c Config, streams IO) (result error) {
 	if c.Now == nil || input == nil {
 		return failure(reasonConfig)
 	}
-	input, err := pollableInput(input)
+	input, err := PollableInput(input)
 	if err != nil {
 		return err
 	}

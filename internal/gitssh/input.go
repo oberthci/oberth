@@ -7,9 +7,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Native Git supplies a blocking pipe. Register a nonblocking duplicate with
-// the runtime poller so closing it interrupts the reader when SSH ends.
-func pollableInput(input io.ReadCloser) (io.ReadCloser, error) {
+// PollableInput registers native Git pipes with the runtime poller so closing
+// them interrupts reads when SSH ends. Call before wrapping the input.
+func PollableInput(input io.ReadCloser) (io.ReadCloser, error) {
 	file, ok := input.(*os.File)
 	if !ok {
 		return input, nil
