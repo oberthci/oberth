@@ -64,6 +64,12 @@ SELECT ?,repo_id,ref,?,release,'{}',json_set(summary,'$.id',?,'$.status',?,'$.fi
 	assertHoldCandidateIDs(t, s, f, nil)
 	f.Cursor, f.CurrentRefs = "", true
 	assertHoldCandidateIDs(t, s, f, nil)
+	newer := stateport.RunFilter{Repositories: f.Repositories, HoldFinishedSince: &cutoff, Cursor: "closed-live", Newer: true, Limit: 2}
+	assertHoldCandidateIDs(t, s, newer, []string{"unknown-finish", "active-old-finish"})
+	newer.Limit = 1
+	assertHoldCandidateIDs(t, s, newer, []string{"active-old-finish"})
+	newer.Latest, newer.Limit = true, 2
+	assertHoldCandidateIDs(t, s, newer, []string{"unknown-finish"})
 	assertHoldCandidateIDs(t, s, stateport.RunFilter{Repositories: f.Repositories, Limit: 10},
 		[]string{"old-history", "past-window", "unknown-finish", "active-old-finish", "closed-live", "unpicked", "long-run"})
 	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO runs(id,repo_id,ref,status,release,origin,summary,step_count,steps_planned_exact,steps_pending)
