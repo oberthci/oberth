@@ -42,8 +42,9 @@ export async function logPaneLive(artifacts) {
   }
   for(const kind of ['queued','queued-bound']) {
   await advance(client,kind);await client.loaded('/runs/'+id,'.log-line');
+  await until(client,`!screen.logBusy`);
   const queued=await client.evaluate(`({text:document.querySelector('.log-status').textContent,hidden:document.querySelector('.terminal').hidden,reads:uiFetches.filter(r=>r.path.endsWith('/logs')||r.path.endsWith('/containerlog')).length})`);
-  check(queued.text.includes('has not started')&&queued.hidden&&queued.reads===0,'queued step did not explain its absent log '+JSON.stringify(queued));results.push({kind,queued});
+  check(kind==='queued'?queued.text.includes('has not started')&&queued.hidden&&queued.reads===0:queued.text.includes('step waiting to start')&&!queued.hidden&&queued.reads===1,'queued step did not explain its absent log '+JSON.stringify({kind,queued}));results.push({kind,queued});
   if(kind==='queued') {await advance(client,'unmapped');await client.evaluate('screen.read()');await until(client,`screen.logRegions.output.textContent.includes('live attempt 1')&&!document.querySelector('.terminal').hidden`);}
   }
   await advance(client,'finished');await client.loaded('/runs/'+id,'.log-line');

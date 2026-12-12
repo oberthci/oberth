@@ -95,7 +95,7 @@ func livePaneStep(kind string, sources []*heldLogState) stepmodel.RunStep {
 		status = stepmodel.StepHeld
 	}
 	step := stepmodel.RunStep{Path: "x-test", Name: "test", Status: status, StartedAt: &at, AttemptCount: len(sources)}
-	if status == stepmodel.StepQueued {
+	if kind == "queued" {
 		step.StartedAt = nil
 	}
 	if kind == "queued" || kind == "unmapped" {
@@ -126,6 +126,9 @@ func (s *livePaneState) source(node string) (*heldLogState, error) {
 
 func (s *livePaneState) result(q apicontract.RunLogsArgs) (apicontract.LogResult, error) {
 	kind, sources := s.snapshot()
+	if kind == "queued-bound" {
+		return apicontract.LogResult{Meta: logcontract.Meta{Waiting: true, Reason: "step waiting to start"}}, nil
+	}
 	if strings.HasPrefix(kind, "queued") || kind == "carried" && q.Step == "" {
 		return apicontract.LogResult{}, publicerr.New(publicerr.NotFound, "no log matches this selector", "Read the step log.", nil)
 	}
@@ -237,4 +240,17 @@ func liveLogPaneExample(t *testing.T) http.Handler {
 		}
 		f.server.Handler().ServeHTTP(w, r)
 	})
+}
+
+func TestLivePaneQueuedNodeRetainsStartedAt(t *testing.T) {
+	s := &livePaneState{}
+	s.advance("queued-bound")
+	step := s.record().Steps[0]
+	if step.StartedAt == nil || len(step.Attempts) != 1 || step.Status != stepmodel.StepQueued {
+		t.Fatalf("queued node must have production start time: %+v", step)
+	}
+	result, err := s.result(apicontract.RunLogsArgs{Step: step.Path, NodeID: step.Attempts[0].NodeID})
+	if err != nil || !result.Meta.Waiting || result.Meta.Reason != "step waiting to start" {
+		t.Fatalf("queued node must explain its wait: %+v %v", result, err)
+	}
 }
