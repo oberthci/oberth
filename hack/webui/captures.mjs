@@ -1,5 +1,5 @@
 import {writeFile} from 'node:fs/promises';
-import {check} from './cdp.mjs';
+import {check,assertBrowserEvents} from './cdp.mjs';
 
 export async function captures(client){
  const {cdp,evaluate,loaded,events,origin}=client,shots=client.artifacts;
@@ -202,10 +202,7 @@ const results=[];
  await loaded('/runs','#signin:not([hidden])');
  const auth = await evaluate(`({reason:document.querySelector('#notice').textContent,password:document.querySelector('#signin input').type,hidden:document.querySelector('main').hidden})`);
  check(auth.reason.includes('Caller credentials are invalid.')&&auth.reason.includes('Reconnect with a current bearer')&&auth.hidden&&auth.password==='password','401 form or refusal lost '+JSON.stringify(auth));
- const errors=events.filter(event=>event.method==='Runtime.exceptionThrown');
- check(!errors.length,'script exceptions '+JSON.stringify(errors));
- const origins=events.filter(event=>event.method==='Network.requestWillBeSent').map(event=>event.params.request.url).filter(url=>!url.startsWith(origin+'/')&&!url.startsWith('data:'));
- check(!origins.length,'external page request');
+ const {errors,origins}=assertBrowserEvents(events,origin);
  await writeFile(`${shots}/browser-checks.json`,JSON.stringify({results,scriptErrors:errors.length,externalRequests:origins,interaction,streamBounds,auth,liveCheck,logEdges,intermediate,rerun,promotion,formats},null,2));
  return {results,formats};
 

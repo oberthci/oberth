@@ -1,3 +1,4 @@
+import {assertBrowserEvents} from './cdp.mjs';
 import {readFile,writeFile,mkdtemp,rm,cp,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -124,7 +125,7 @@ const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','pa
 
 async function run(args=[],text=source,{fail,beforeTask}={}) {
  const calls=[],events=[],errors=[],writes=[],owned=new Set(),active=new Set();let maximum=0;
- const client={artifacts:'/artifacts',requests:[],loaded:async(...args)=>events.push(['loaded',...args]),
+ const client={artifacts:'/artifacts',requests:[],events:[],origin:'http://primary.example',loaded:async(...args)=>events.push(['loaded',...args]),
   checkFatal:()=>events.push(['fatal']),close:async()=>events.push(['close'])};
  const box={process:{argv:['node','check.mjs',...args]},console:{log(){},error:message=>errors.push(message)}};
  const imports=[...text.matchAll(/^import \{([^}]+)\} from .+;$/gm)];
@@ -135,9 +136,9 @@ async function run(args=[],text=source,{fail,beforeTask}={}) {
  };
  Object.assign(box,{launch:async options=>{
    if(!options){events.push(['launch']);return client;}
-   const browser={artifacts:options.artifacts,requests:[],checkFatal:()=>events.push(['isolated-fatal',options.artifacts]),close:async()=>events.push(['isolated-close',options.artifacts])};
+   const browser={artifacts:options.artifacts,requests:[],events:[],origin:'http://isolated.example',checkFatal:()=>events.push(['isolated-fatal',options.artifacts]),close:async()=>events.push(['isolated-close',options.artifacts])};
    assert.ok([...isolated].some(name=>options.artifacts==='/artifacts/'+name));owned.add(browser);events.push(['isolated-launch',options.artifacts]);return browser;
-  },step:()=>{},withStepScope:async(name,task)=>{active.add(name);maximum=Math.max(maximum,active.size);try{return await task();}finally{active.delete(name);}},
+  },step:()=>{},assertBrowserEvents,withStepScope:async(name,task)=>{active.add(name);maximum=Math.max(maximum,active.size);try{return await task();}finally{active.delete(name);}},
   check:(ok,message)=>assert.ok(ok,message),writeFile:async(path,data)=>writes.push([path,JSON.parse(data)])});
  await vm.runInNewContext('(async()=>{'+text.replace(/^import .+;$/gm,'')+'})()',box);
  return {calls,events,errors,writes,maximum,exitCode:box.process.exitCode};
@@ -151,7 +152,7 @@ test('full, behavior-only and empty selection retain all checks and artifacts',a
   assert.deepEqual([...result.calls].sort(),[...expected].sort(),'no check lost or duplicated');
   assert.ok(result.maximum<=2);
   assert.deepEqual(result.events.filter(e=>!e[0].startsWith('isolated-')),[['launch'],['fatal'],['close'],['close']]);
-  for(const name of isolated)assert.deepEqual(result.events.filter(e=>e[1]==='/artifacts/'+name).map(e=>e[0]),['isolated-launch','isolated-fatal','isolated-close']);
+  for(const name of isolated)assert.deepEqual(result.events.filter(e=>e[1]==='/artifacts/'+name).map(e=>e[0]),['isolated-launch','isolated-close','isolated-fatal']);
   assert.equal(result.writes[0][0],'/artifacts/checks.json');
   assert.deepEqual(Object.values(result.writes[0][1]).flat(),expected);
   assert.deepEqual(result.writes[0][1].startingRun,['startingRun','startingRun']);
@@ -188,6 +189,20 @@ test('isolated lanes retain the existing cumulative read-only audit',async()=>{
  assert.equal(result.exitCode,1,'an isolated workspace mutation must reach the original audit');
  assert.ok(result.errors.some(message=>message.includes('oneLineRows: workspace made a mutation')));
  assert.equal(result.writes.length,0);
+});
+test('isolated browsers retain runtime-error and own-origin audits through shutdown',async()=>{
+ for(const [event,message] of [
+  [{method:'Runtime.exceptionThrown',params:{exceptionDetails:{text:'late failure'}}},'script exceptions'],
+  [{method:'Network.requestWillBeSent',params:{request:{url:'https://outside.invalid/request'}}},'external page request'],
+ ]){
+  const result=await run([],source,{beforeTask:async(name,browser)=>{
+   if(name!=='narrowViewport')return;
+   const close=browser.close;browser.close=async()=>{await close();browser.events.push(event);};
+  }});
+  assert.equal(result.exitCode,1,'an isolated browser fault must fail the full run');
+  assert.ok(result.errors.some(text=>text.includes('narrowViewport: '+message)));
+  assert.equal(result.writes.length,0);
+ }
 });
 test('every existing --only name keeps its checks, including compound selections',async()=>{
  for(const [name,expected] of Object.entries(selections))for(const flags of [[],['--behavior-only']]){

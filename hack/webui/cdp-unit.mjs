@@ -64,3 +64,12 @@ test('concurrent lane deadlines restore their own steps and retain both watchdog
   await rm(root,{recursive:true});
  }
 });
+
+
+test('browser event audits retain the original exceptions and per-client origin predicates',async()=>{
+ const {assertBrowserEvents}=await import('./cdp.mjs');
+ const request=url=>({method:'Network.requestWillBeSent',params:{request:{url}}});
+ assert.deepEqual(assertBrowserEvents([request('http://one.example/path'),request('data:text/plain,ok')],'http://one.example'),{errors:[],origins:[]});
+ assert.throws(()=>assertBrowserEvents([request('http://two.example/path')],'http://one.example'),/external page request/);
+ assert.throws(()=>assertBrowserEvents([{method:'Runtime.exceptionThrown'}],'http://one.example'),/script exceptions/);
+});

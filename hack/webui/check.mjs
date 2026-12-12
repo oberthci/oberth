@@ -16,7 +16,7 @@ import {milestoneSegments} from './milestone-segments.mjs';
 import {uiNits} from './ui-nits.mjs';
 import {relativeTimes} from './relative-times.mjs';
 import {writeFile} from 'node:fs/promises';
-import {launch,step,check,withStepScope} from './cdp.mjs';
+import {launch,step,check,withStepScope,assertBrowserEvents} from './cdp.mjs';
 import {issueR2} from './issue-r2.mjs';
 import {issuesFollowup} from './issues-followup.mjs';
 import {issueViews} from './issue-views.mjs';
@@ -77,8 +77,12 @@ function enqueue(name, task, ownsClient=false) {
   if(!ownsClient)return task();
   const isolated=await launch({artifacts:client.artifacts+'/'+name});
   isolatedRequests.push(isolated.requests);
-  try {const result=await task(isolated);isolated.checkFatal();return result;}
+  let result;
+  try {result=await task(isolated);}
   finally {await isolated.close();}
+  isolated.checkFatal();
+  assertBrowserEvents(isolated.events,isolated.origin);
+  return result;
  });
  const promise=background.then(run,run);
  background=promise;

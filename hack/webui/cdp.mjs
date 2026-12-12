@@ -34,6 +34,14 @@ export async function deadline(label, task, milliseconds=5000) {
  finally{clearTimeout(timer);step(previous);}
 }
 
+export function assertBrowserEvents(events,origin) {
+ const errors=events.filter(event=>event.method==='Runtime.exceptionThrown');
+ check(!errors.length,'script exceptions '+JSON.stringify(errors));
+ const origins=events.filter(event=>event.method==='Network.requestWillBeSent').map(event=>event.params.request.url).filter(url=>!url.startsWith(origin+'/')&&!url.startsWith('data:'));
+ check(!origins.length,'external page request');
+ return {errors,origins};
+}
+
 export async function closeBrowser(browser, exited) {
  check(browser.exitCode===null&&browser.signalCode===null,'browser exited before shutdown');
  await deadline('close browser',async()=>{
