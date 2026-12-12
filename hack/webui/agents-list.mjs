@@ -45,7 +45,7 @@ export async function agentsList(client) {
    }
   }
   await client.loaded('/issues?view=working','.issue-group');await client.evaluate('screen.reading');
-  check(await client.evaluate(`[...document.querySelectorAll('.issue-group')].every(n=>!n.textContent.includes(' agent')&&n.textContent.includes('working'))`),'group headers retain working count without agent count');
+  check(await client.evaluate(`(()=>{const groups=[...document.querySelectorAll('.issue-group')];return groups.length>0&&groups.every(n=>!n.textContent.includes(' agent')&&!n.querySelector('.group-progress,.done-bar,.group-fraction')&&n.querySelector('.group-count').textContent===' · '+n.querySelector('.group-count b').textContent+' on this page')&&groups.reduce((sum,n)=>sum+Number(n.querySelector('.group-count b').textContent),0)===document.querySelectorAll('.issues a.row').length;})()`),'group headers retain accurate page counts without duplicate agent or progress facts');
   await client.evaluate(`workspaceData.agents={count:0,by_vendor:{},rows:[]};document.querySelector('a.workspace-stat').click()`);await client.evaluate('screen.reading');
   check(await client.evaluate(`document.querySelectorAll('.online-agent').length===0&&document.querySelector('.agents-heading').textContent==='0 agents online'`),'zero online agents');
   await writeFile(client.artifacts+'/agents-list.json',JSON.stringify(results,null,2)+'\n');
