@@ -234,7 +234,8 @@ func TestAssistPatchSourceArming(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(pod.InitContainers[0].VolumeMounts) != 1 || pod.InitContainers[0].VolumeMounts[0].MountPath != holdState {
+	wantMounts := []core.VolumeMount{{Name: "oberth-hold-state", MountPath: holdState}, {Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory}}
+	if !reflect.DeepEqual(pod.InitContainers[0].VolumeMounts, wantMounts) {
 		t.Fatal("manifest is not outside the source root", pod.InitContainers)
 	}
 	values := armedEnvironment(tmpl.Container)

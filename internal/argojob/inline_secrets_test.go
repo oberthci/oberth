@@ -133,7 +133,8 @@ func assertGrantedLeaf(t *testing.T, view admissioncontract.PreparedView, leaf w
 		}
 		mounts := 3
 		if len(container.Command) > 0 && container.Command[0] == "/oberth-hold/bin/oberth-hold" {
-			mounts = 5
+			mounts = 6
+			assertReadOnlyTiming(t, container)
 		}
 		if len(container.VolumeMounts) != mounts || len(leaf.Volumes) != mounts {
 			t.Fatal("granted leaf lost store mounts")

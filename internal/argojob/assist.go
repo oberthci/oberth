@@ -68,7 +68,11 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 		main.Env = canonicalHoldEnv(main.Env, v)
 	}
 	main.VolumeMounts = append(main.VolumeMounts, core.VolumeMount{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin", ReadOnly: true}, core.VolumeMount{Name: "oberth-hold-state", MountPath: holdState}, core.VolumeMount{Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory, ReadOnly: true})
-	for _, containers := range [][]wf.UserContainer{t.InitContainers, t.Sidecars} {
+	authoredInit := t.InitContainers
+	if len(authoredInit) > 0 && authoredInit[0].Name == secretHelperInstallerName {
+		authoredInit = authoredInit[1:]
+	}
+	for _, containers := range [][]wf.UserContainer{authoredInit, t.Sidecars} {
 		for i := range containers {
 			containers[i].VolumeMounts = append(containers[i].VolumeMounts, core.VolumeMount{Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory, ReadOnly: true})
 		}

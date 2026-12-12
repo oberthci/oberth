@@ -10,6 +10,7 @@ import (
 )
 
 const secretHelperDirectory = "/run/oberth/bin"
+const secretHelperInstallerName = "oberth-secret-install"
 
 // SecretHelperVolumeBytes bounds the supplied program on disk; the built
 // program stays at most half of it.
@@ -41,7 +42,7 @@ func appendSecretHelper(leaf nativeLeaf, image string, declared bool) error {
 	t.Volumes = append(t.Volumes, core.Volume{Name: mount.Name, VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{SizeLimit: resource.NewQuantity(SecretHelperVolumeBytes, resource.BinarySI)}}})
 	mount.ReadOnly = false
 	installer := wf.UserContainer{Container: core.Container{
-		Name: "oberth-secret-install", Image: image, ImagePullPolicy: core.PullIfNotPresent,
+		Name: secretHelperInstallerName, Image: image, ImagePullPolicy: core.PullIfNotPresent,
 		Command:         []string{"/usr/local/bin/oberth", "internal-install", "--to", secretHelperDirectory + "/oberth"},
 		VolumeMounts:    []core.VolumeMount{mount},
 		SecurityContext: helperSecurityContext(),

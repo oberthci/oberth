@@ -36,8 +36,11 @@ func TestCommonShapesNative(t *testing.T) {
 	views := map[string]admissioncontract.PreparedView{}
 	for _, shape := range []string{"sidecar", "container-build", "artifact-chain", "retry"} {
 		authored := commonShapeWorkflow(t, shape)
-		// Keep the service oracle independent of preparation and wrapping.
-		service := authored.GetTemplateByName("build").Sidecars
+		// Keep the service oracle independent; only the timing input is added.
+		service := authored.GetTemplateByName("build").DeepCopy().Sidecars
+		for i := range service {
+			service[i].VolumeMounts = append(service[i].VolumeMounts, core.VolumeMount{Name: "oberth-hold-timing", MountPath: "/oberth-hold-timing", ReadOnly: true})
+		}
 		raw, err := json.Marshal(service)
 		compositionOK(t, err)
 		compositionOK(t, os.WriteFile(filepath.Join(directory, shape+"-service.json"), raw, 0600))

@@ -9,6 +9,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
@@ -56,7 +57,7 @@ func checkReservedProductMounts(t *testing.T, mounts []string) {
 			cleaned = strings.TrimPrefix(cleaned, "/var")
 		}
 		contained := false
-		for _, root := range append(argoworkflow.ReservedMountRoots(), "/oberth-hold") {
+		for _, root := range append(argoworkflow.ReservedMountRoots(), "/oberth-hold", sourcecontract.HoldTimingDirectory) {
 			if cleaned == root || strings.HasPrefix(cleaned, root+"/") {
 				contained = true
 				break
