@@ -58,7 +58,7 @@ func (e admission) transform(ctx context.Context, w *wf.Workflow, in admissionco
 		return err
 	}
 	p = holdDefaults(p)
-	if p.AssistOptional && (!holdConfigured(p) || e.config.Pods == nil) {
+	if p.AssistOptional && (!holdConfigured(p) || e.config.Pods == nil || in.Mode == admissioncontract.ModeInspect && len(in.SourceBindings) > 0 && in.IssuedParameters["{{workflow.parameters.oberth-source}}"] == "") {
 		p.Assist = false
 	}
 	prepareCollection(w)

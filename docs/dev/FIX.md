@@ -1,5 +1,5 @@
 # FIX: implement one change
-Input: issue, public base commit, branch and specific requirements. Output: commits and a report.
+Input: issue, public base, branch, requirements. Output: commits and report.
 ## Start
 1. Create your own worktree and branch at the exact public base named in the brief:
    `git -C <repo> worktree add <worktree> -b <branch> <base-sha>`.
@@ -8,8 +8,8 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 3. Follow the [product rules](../../AGENTS.md). Security belongs at the boundary, in one layer.
 ## Change
 4. Trace producers/callers, queries, flags, adapter I/O, enrollment and fixtures.
-   Pin detail/filter variants, real JSON/MCP producers and adapter failures as unchanged/intended; share scoped rules. Control real-adapter commands and over-capacity caches.
-   Freeze native inventories after argument replacement; refuse uncertainty only when they can vary.
+   Pin detail/filter variants, real JSON/MCP producers, adapter failures as unchanged/intended; share scoped rules. Control real-adapter commands and over-capacity caches.
+   Freeze executable reachable inventories; default inspections stay unarmed without a locator.
    Reset preflight pins sealed definitions absent from native caches.
 5. Test regressions first: fail now, pass on release; check UI shadow boxes with `header-labels.mjs`.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
@@ -25,21 +25,21 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 9. A new package includes its OWNER, package Spec comment and dependencies.json guard declarations.
 10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load. Real I/O deadlines use advancing wall time.
 11. Put each new process lesson in one numbered rule in the playbook where the miss happened.
-    If a script can enforce it, put enforcement in tooling and name the script in the playbook.
-    Merge old rules to keep the cap; do not repeat rules in briefs or indexes.
+    Enforce scriptable rules in tooling; name the script in the playbook.
+    Merge/remove old rules to fit; do not duplicate in briefs or indexes.
 ## Gate
 12. Run `hack/rw-gate.sh <worktree> <base-sha>` on the committed final tree.
-    It runs whole packages with -race -count=1, lint, guards, docs, parity, guidance, budgets and
+    Runs whole packages with -race -count=1, lint, guards, docs, parity, guidance, budgets and
     attribution. Use `hack/rw-gate.sh --dry-run <worktree> <base-sha>` to inspect the plan.
     Run lint and inspect every started focused check's full result before the final gate.
 13. Report platform gaps: on macOS, Linux-only tests do not run; landing must rerun them on Linux.
-14. Follow the project's commit identity; no AI attribution lines.
+14. Use the project commit identity; no AI attribution.
     Set RW_GATE_IDENTITY to that identity for the gate's author and committer check.
 ## Hygiene
 15. No push, remote changes, VMs, clusters or cloud unless explicitly authorized by the brief.
 16. Never use recursive force removal; use `find <dir> -depth -delete`. No cd in compound commands.
 17. Never print keys, tokens or invitation contents; use metadata, a hash or a fingerprint.
-18. Make the best secure choice within scope and explain it in the report; do not wait for guidance.
+18. Choose securely within scope; explain in the report; do not wait for guidance.
 ## Report
 Write one report per round with the five [REVIEW](REVIEW.md#triz) answers; run `hack/report-check.sh <report>` before READY and write the verdict last.
 ```text
