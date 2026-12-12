@@ -136,8 +136,8 @@ func checkTimingIsolation(t *testing.T, kind string) {
 	w := timingIsolationWorkflow(kind)
 	prepared := preparePodEvidenceWorkflow(t, "explicit", w).View()
 	admitted := prepared.Workflow.Spec.Templates[0]
-	for _, c := range []core.Container{*holdTestMain(admitted), admitted.InitContainers[0].Container, admitted.InitContainers[1].Container, admitted.Sidecars[0].Container, admitted.Sidecars[1].Container} {
-		assertReadOnlyTiming(t, c)
+	for _, c := range []core.Container{*holdTestMain(admitted), admitted.InitContainers[1].Container, admitted.InitContainers[2].Container, admitted.Sidecars[1].Container, admitted.Sidecars[2].Container} {
+		assertTimingInput(t, c, "/oberth-hold-timing")
 	}
 	checkTimingIsolationPod(t, renderPreparedTimeoutPod(t, prepared))
 }
@@ -152,10 +152,12 @@ func timingIsolationWorkflow(kind string) *wf.Workflow {
 	leaf.InitContainers = []wf.UserContainer{
 		{Container: core.Container{Name: "prepare", Image: "example.test/build:1", Command: []string{"true"}}, MirrorVolumeMounts: new(true)},
 		{Container: core.Container{Name: "prepare-plain", Image: "example.test/build:1", Command: []string{"true"}}, MirrorVolumeMounts: new(false)},
+		{Container: core.Container{Name: "prepare-default", Image: "example.test/build:1", Command: []string{"true"}}},
 	}
 	leaf.Sidecars = []wf.UserContainer{
-		{Container: core.Container{Name: "watch", Image: "example.test/build:1", Command: []string{"sleep", "3600"}}, MirrorVolumeMounts: new(true)},
+		{Container: core.Container{Name: "watch", Image: "example.test/build:1", Command: []string{"sleep", "3600"}, Lifecycle: &core.Lifecycle{PostStart: &core.LifecycleHandler{Exec: &core.ExecAction{Command: []string{"true"}}}}}, MirrorVolumeMounts: new(true)},
 		{Container: core.Container{Name: "watch-plain", Image: "example.test/build:1", Command: []string{"sleep", "3600"}}, MirrorVolumeMounts: new(false)},
+		{Container: core.Container{Name: "watch-default", Image: "example.test/build:1", Command: []string{"sleep", "3600"}}},
 	}
 	return w
 }
@@ -164,22 +166,40 @@ func checkTimingIsolationPod(t *testing.T, pod *core.Pod) {
 	found := map[string]bool{}
 	producers := 0
 	for _, c := range append(pod.Spec.Containers, pod.Spec.InitContainers...) {
+		assertTimingMounts(t, c)
 		switch c.Name {
-		case "main", "prepare", "watch", "prepare-plain", "watch-plain":
-			assertReadOnlyTiming(t, c)
+		case "main", "prepare", "watch", "prepare-plain", "watch-plain", "prepare-default", "watch-default":
+			assertTimingInput(t, c, "/oberth-hold-timing")
 			found[c.Name] = true
-			if c.Name == "main" && (c.Lifecycle == nil || c.Lifecycle.PostStart == nil) {
+			if (c.Name == "main" || c.Name == "watch") && (c.Lifecycle == nil || c.Lifecycle.PostStart == nil) {
 				t.Fatal("authored hook removed")
 			}
+		case "wait":
+			assertTimingInput(t, c, "/mainctrfs/oberth-hold-timing")
+			found[c.Name] = true
 		case "oberth-pod-evidence", "init-artifact-oberth":
 			assertTimingProducer(t, c)
 			producers++
 		}
 	}
-	if len(found) != 5 || producers != 1 {
+	if len(found) != 8 || producers != 1 {
 		t.Fatal("missing authored containers or authenticated producer", found, producers)
 	}
 }
+func assertTimingMounts(t *testing.T, c core.Container) {
+	t.Helper()
+	paths := map[string]bool{}
+	for _, m := range c.VolumeMounts {
+		if paths[m.MountPath] {
+			t.Errorf("duplicate mount path in %s: %s", c.Name, m.MountPath)
+		}
+		paths[m.MountPath] = true
+		if m.Name == "oberth-hold-timing" && !m.ReadOnly && c.Name != "oberth-pod-evidence" && c.Name != "init-artifact-oberth" {
+			t.Errorf("non-producer can write native timing: %s %+v", c.Name, m)
+		}
+	}
+}
+
 func assertTimingProducer(t *testing.T, c core.Container) {
 	t.Helper()
 	for _, m := range c.VolumeMounts {
@@ -195,19 +215,19 @@ func holdTestMain(t wf.Template) *core.Container {
 	}
 	return &t.Script.Container
 }
-func assertReadOnlyTiming(t *testing.T, c core.Container) {
+func assertTimingInput(t *testing.T, c core.Container, path string) {
 	t.Helper()
-	found := false
+	found := 0
 	for _, m := range c.VolumeMounts {
 		if m.Name != "oberth-hold-timing" {
 			continue
 		}
-		if !m.ReadOnly || m.MountPath != "/oberth-hold-timing" {
+		if !m.ReadOnly || m.MountPath != path {
 			t.Fatalf("authored container can write native timing: %s %+v", c.Name, m)
 		}
-		found = true
+		found++
 	}
-	if !found {
-		t.Fatalf("authored container lacks isolated timing input: %s", c.Name)
+	if found != 1 {
+		t.Errorf("authored container needs exactly one isolated timing input: %s got %d", c.Name, found)
 	}
 }

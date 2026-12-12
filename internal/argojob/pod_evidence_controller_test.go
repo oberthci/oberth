@@ -100,7 +100,7 @@ func checkPodEvidenceNativeIdentity(t *testing.T, pod *core.Pod, init core.Conta
 	}
 	for _, main := range pod.Spec.Containers {
 		if main.Name == "main" && slices.Contains(main.Env, core.EnvVar{Name: "OBERTH_HOLD_PROTOCOL", Value: "3"}) {
-			assertReadOnlyTiming(t, main)
+			assertTimingInput(t, main, "/oberth-hold-timing")
 			checkHoldPodDeadlineState(t, init)
 		}
 	}

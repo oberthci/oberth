@@ -57,7 +57,7 @@ func checkReservedProductMounts(t *testing.T, mounts []string) {
 			cleaned = strings.TrimPrefix(cleaned, "/var")
 		}
 		contained := false
-		for _, root := range append(argoworkflow.ReservedMountRoots(), "/oberth-hold", sourcecontract.HoldTimingDirectory) {
+		for _, root := range append(argoworkflow.ReservedMountRoots(), "/oberth-hold", sourcecontract.HoldTimingDirectory, "/mainctrfs"+sourcecontract.HoldTimingDirectory) {
 			if cleaned == root || strings.HasPrefix(cleaned, root+"/") {
 				contained = true
 				break

@@ -33,6 +33,7 @@ func renderPodEvidencePods(t *testing.T, kind string) {
 		t.Fatal(err)
 	}
 	w.Name, w.Namespace = "pod-evidence", "default"
+	w.UID = "e615a690-6c8c-4c7f-aa79-e615a6906c8c"
 	sa := defaultServiceAccount.DeepCopy()
 	sa.Name = w.Spec.Executor.ServiceAccountName
 	ctx := logging.TestContext(t.Context())

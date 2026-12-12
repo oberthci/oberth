@@ -2,6 +2,7 @@ package argojob_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -187,8 +188,14 @@ func TestGrantedStoreTokenArmsPatchOnlyHold(t *testing.T) {
 	}
 	view := prepared.View()
 	target := view.Workflow.Spec.Templates[1]
-	if target.RetryStrategy != nil || len(target.InitContainers) != 2 || target.InitContainers[0].Name != "oberth-secret-install" || target.PodSpecPatch != "" {
+	if target.RetryStrategy != nil || len(target.InitContainers) != 2 || target.InitContainers[0].Name != "oberth-secret-install" {
 		t.Fatal("granted step lost restricted hold or normal secret delivery")
+	}
+	var patch core.PodSpec
+	compositionOK(t, json.Unmarshal([]byte(target.PodSpecPatch), &patch))
+	want := core.PodSpec{Containers: []core.Container{{Name: "wait", VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-timing", MountPath: "/mainctrfs/oberth-hold-timing", ReadOnly: true}}}}}
+	if !reflect.DeepEqual(patch, want) {
+		t.Fatal("granted step changed normal secret delivery", patch)
 	}
 	for _, entry := range view.Plan.Entries {
 		if entry.Template == "private" && (!entry.CredentialIntent || !entry.HoldEligible || !entry.HoldArmed || entry.HoldPatchOnly != "reads a secret") {
