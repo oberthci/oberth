@@ -132,7 +132,8 @@ func (m holdSQLMeter) examinedRows(t *testing.T, query string, args []any) int64
 			continue
 		}
 		predicate, _ := runPredicateFor(m.filter, table)
-		query = strings.ReplaceAll(query, predicate, "oberth_test_holdsql_visit("+table+".sequence) AND ("+predicate+")")
+		observed := "oberth_test_holdsql_visit(" + table + ".sequence) AND (" + predicate + ")"
+		query = strings.NewReplacer("WHERE "+predicate, "WHERE "+observed, "AND "+predicate, "AND "+observed).Replace(query)
 	}
 	holdSQLVisits.Store(0)
 	holdSQLWork(t, m.s, query, args)

@@ -120,9 +120,9 @@ WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER B
 	return runHistoryQuery(page, f.Newer), args
 }
 
-// Fence page selection before loading any payload. Validation and jsonb share
-// SQLite's parse cache; the materialized binary body then serves all three
-// admission consumers without reparsing the text or persisting a second copy.
+// Fence page selection before loading any payload. Cast validated UTF-8 BLOBs
+// to TEXT so jsonb reuses SQLite's validation parse cache. The materialized
+// binary body then serves all three admission consumers without reparsing.
 func runHistoryQuery(page string, newer bool) string {
 	order := " DESC"
 	if newer {
@@ -131,12 +131,13 @@ func runHistoryQuery(page string, newer bool) string {
 	binary := strings.NewReplacer("json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,", "json_each(", "jsonb_each(")
 	advice := binary.Replace(strings.ReplaceAll(runAdviceAdmission, runAdviceBody, "runs.advice_body"))
 	branch := binary.Replace(strings.ReplaceAll(runDefaultBranch, runAdviceBody, "runs.advice_body"))
-	// Preserve the display reader's treatment of malformed historical bodies.
-	summary := binary.Replace(strings.ReplaceAll(qualifiedRunSummary, "runs.admission", "coalesce(runs.advice_body,runs.admission)"))
+	// Only readable bodies reach the display reader; retain historical JSON5/JSONB
+	// and otherwise let the saved summary reason or empty fallback apply.
+	summary := binary.Replace(strings.ReplaceAll(qualifiedRunSummary, "runs.admission", "coalesce(runs.advice_body,CASE WHEN json_valid(runs.admission,10) THEN runs.admission END)"))
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
 	return `WITH page AS MATERIALIZED (` + page + `), admitted AS MATERIALIZED (
 SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission,
-runs.admission,jsonb(` + runAdviceBody + `) AS advice_body
+runs.admission,jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body
 FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence)
 SELECT ` + columns + `,has_admission,` + advice + `,` + branch + `
 FROM admitted AS runs ORDER BY runs.sequence` + order

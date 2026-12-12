@@ -16,12 +16,22 @@ import (
 //nolint:gochecknoglobals // Only the serial cost test uses this SQL function.
 var listAdmissionVisits atomic.Int64
 
+//nolint:gochecknoglobals // Only the serial cost test uses this SQL function.
+var listAdmissionConversions atomic.Int64
+
 //nolint:gochecknoinits // SQL functions must be registered before connections open.
 func init() {
-	sqlite.MustRegisterScalarFunction("oberth_test_list_admission", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+	sqlite.MustRegisterScalarFunction("oberth_test_list_admission", 2, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		conversion := args[1] == int64(1)
+		if conversion {
+			listAdmissionConversions.Add(1)
+		}
 		switch v := args[0].(type) {
 		case string:
-			listAdmissionVisits.Add(1)
+			// A TEXT conversion reuses the immediately preceding validation parse.
+			if !conversion {
+				listAdmissionVisits.Add(1)
+			}
 		case []byte:
 			// Stored admissions are UTF-8 object BLOBs; materialized JSONB objects
 			// have a binary object header, never the ASCII opening brace.
@@ -35,13 +45,17 @@ func init() {
 
 func TestRunListAdmissionWorkBoundedByPageAfterCommit(t *testing.T) {
 	s, repos := listCostFixture(t)
-	for _, limit := range []int{50, 100} {
-		for _, scope := range [][]string{nil, repos} {
-			for _, mode := range []string{"history", "latest ref", "latest repository"} {
-				f := stateport.RunFilter{Limit: limit, Repositories: scope, Latest: mode == "latest ref", LatestRepository: mode == "latest repository"}
-				t.Run(fmt.Sprintf("%s/limit=%d/scope=%d", mode, limit, len(scope)), func(t *testing.T) {
-					checkListAdmissionWork(t, s, f)
-				})
+	for _, storage := range []string{"BLOB", "TEXT"} {
+		_, err := s.writer.ExecContext(t.Context(), "UPDATE runs SET admission=CAST(json_set(admission,'$.list_cost_id',id) AS "+storage+")")
+		requireOK(t, err)
+		for _, limit := range []int{50, 100} {
+			for _, scope := range [][]string{nil, repos} {
+				for _, mode := range []string{"history", "latest ref", "latest repository"} {
+					f := stateport.RunFilter{Limit: limit, Repositories: scope, Latest: mode == "latest ref", LatestRepository: mode == "latest repository"}
+					t.Run(fmt.Sprintf("%s/%s/limit=%d/scope=%d", storage, mode, limit, len(scope)), func(t *testing.T) {
+						checkListAdmissionWork(t, s, f)
+					})
+				}
 			}
 		}
 	}
@@ -49,15 +63,20 @@ func TestRunListAdmissionWorkBoundedByPageAfterCommit(t *testing.T) {
 
 func listAdmissionWork(t *testing.T, s *Store, q string, args []any) int64 {
 	t.Helper()
-	// Count every evaluation of the full text admission validity/parse boundary.
-	// The materialized JSONB must feed advice, default ref AND display reason.
-	q = strings.ReplaceAll(q, "json_valid(runs.admission)", "json_valid(oberth_test_list_admission(runs.admission))")
-	for _, body := range []string{"runs.admission", "runs.advice_body", "coalesce(runs.advice_body,runs.admission)"} {
+	// Observe validation, conversion and all three projection consumers. BLOB
+	// conversion reparses UTF-8 JSON; TEXT conversion reuses validation's cache.
+	q = strings.ReplaceAll(q, "json_valid(runs.admission)", "json_valid(oberth_test_list_admission(runs.admission,0))")
+	if strings.Contains(q, "jsonb(") {
+		q = strings.Replace(q, "jsonb(", "jsonb(oberth_test_list_admission(", 1)
+		q = strings.Replace(q, ") AS advice_body", ",1)) AS advice_body", 1)
+	}
+	for _, body := range []string{"runs.admission", "runs.advice_body", "coalesce(runs.advice_body,runs.admission)", "coalesce(runs.advice_body,CASE WHEN json_valid(runs.admission,10) THEN runs.admission END)"} {
 		for _, function := range []string{"json_each", "json_type", "json_extract", "jsonb_each", "jsonb_extract"} {
-			q = strings.ReplaceAll(q, function+"("+body+",", function+"(oberth_test_list_admission("+body+"),")
+			q = strings.ReplaceAll(q, function+"("+body+",", function+"(oberth_test_list_admission("+body+",0),")
 		}
 	}
 	listAdmissionVisits.Store(0)
+	listAdmissionConversions.Store(0)
 	rows, err := s.readers.QueryContext(t.Context(), q, args...)
 	requireOK(t, err)
 	for rows.Next() {
@@ -115,7 +134,10 @@ func checkListAdmissionWork(t *testing.T, s *Store, f stateport.RunFilter) {
 	requireOK(t, err)
 	q, args := runListQuery(f, 0)
 	parsed := listAdmissionWork(t, s, q, args)
-	if parsed > int64(len(rows)) || parsed == 0 {
+	if conversions := listAdmissionConversions.Load(); conversions != int64(len(rows)) {
+		t.Fatalf("conversions observed=%d rows=%d", conversions, len(rows))
+	}
+	if parsed != int64(len(rows)) {
 		t.Fatalf("admissions processed=%d returned=%d limit=%d", parsed, len(rows), f.Limit)
 	}
 	old, oldArgs := originalRunListQuery(f, 0)
@@ -123,7 +145,7 @@ func checkListAdmissionWork(t *testing.T, s *Store, f stateport.RunFilter) {
 	if control <= int64(len(rows)) {
 		t.Fatalf("old-query removal control did not detect repeated admission work: %d rows=%d", control, len(rows))
 	}
-	textQuery := strings.Replace(q, "jsonb("+runAdviceBody+")", runAdviceBody, 1)
+	textQuery := strings.Replace(q, "jsonb(", "(", 1)
 	textWork := listAdmissionWork(t, s, textQuery, args)
 	if textWork <= int64(len(rows)) {
 		t.Fatal("removing JSONB did not expose repeated text consumption", textWork)

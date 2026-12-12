@@ -171,19 +171,38 @@ func TestRunListHistoricalProjectionDifferential(t *testing.T) {
 		`{"plan":{"entries":[{"plan_path":"build","credential_reason":"credentials withheld"}]}}`,
 		`{"source_bindings":[{"descriptor":{"kind":"main"},"export":{"$payload":"absent"}}]}`,
 		[]byte(`{"plan":{"entries":[]}}`), `{unquoted:1}`}
+	var binaryBody []byte
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT jsonb('{"plan":{"entries":[{"credential_reason":"credentials withheld"}]}}')`).Scan(&binaryBody))
+	bodies = append(bodies, binaryBody, []byte("{"), `{plan:{entries:[{credential_reason:'credentials withheld'}]}}`)
 	for _, body := range bodies {
 		for _, status := range []string{"failed", "passed"} {
 			_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET admission=?,status=?,summary=json_set(summary,'$.status',?,'$.failure',json('{"failed_step":"build"}')) WHERE id=?`, body, status, status, seed.ID)
 			requireOK(t, err)
+			var valid bool
+			requireOK(t, s.readers.QueryRowContext(t.Context(), "SELECT coalesce(json_valid(?,10),0)", body).Scan(&valid))
 			for _, f := range []stateport.RunFilter{{Limit: 10}, {Limit: 10, Latest: true}, {Limit: 10, LatestRepository: true}} {
-				old, args := originalRunListQuery(f, 0)
-				want, wantErr := readDifferentialHistory(t, s, old, args)
-				got, _, gotErr := s.readRunPage(t.Context(), f)
-				if (gotErr == nil) != (wantErr == nil) || gotErr == nil && !reflect.DeepEqual(got, want) {
-					t.Fatalf("body=%q status=%s filter=%+v: old=%+v/%v new=%+v/%v", body, status, f, want, wantErr, got, gotErr)
-				}
+				checkHistoricalProjection(t, s, f, status == "passed" && !valid)
 			}
 		}
+	}
+}
+
+func checkHistoricalProjection(t *testing.T, s *Store, f stateport.RunFilter, unreadablePassed bool) {
+	t.Helper()
+	old, args := originalRunListQuery(f, 0)
+	want, wantErr := readDifferentialHistory(t, s, old, args)
+	got, _, gotErr := s.readRunPage(t.Context(), f)
+	// Intended F2 difference: unreadable passed admissions used to abort the
+	// page; history now preserves the saved reason/empty fallback.
+	if unreadablePassed && wantErr != nil {
+		requireOK(t, gotErr)
+		if len(got) != 1 || got[0].ID != "historical-projection" || got[0].DisplayReason != "" {
+			t.Fatalf("unreadable passed admission did not preserve history: %+v", got)
+		}
+		return
+	}
+	if (gotErr == nil) != (wantErr == nil) || gotErr == nil && !reflect.DeepEqual(got, want) {
+		t.Fatalf("filter=%+v: old=%+v/%v new=%+v/%v", f, want, wantErr, got, gotErr)
 	}
 }
 
@@ -232,5 +251,32 @@ func listPresenceMetadata(f *stateport.RunFilter, mask int, now time.Time) {
 	}
 	if mask&16384 != 0 {
 		f.AfterSequence = 15
+	}
+}
+
+func TestRunListUnreadableAdmissionKeepsMixedPage(t *testing.T) {
+	s := testStore(t)
+	readable, _ := accepted(t, s, "readable-page")
+	broken, _ := accepted(t, s, "broken-page")
+	_, err := s.RegisterRepository(t.Context(), stateport.Action{Actor: "operator"}, "origin/team/broken")
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET repo_id=(SELECT id FROM repositories WHERE canonical='origin/team/broken') WHERE id=?`, broken.ID)
+	requireOK(t, err)
+	original, _, err := s.readRunPage(t.Context(), stateport.RunFilter{Limit: 10})
+	requireOK(t, err)
+	for _, body := range []any{nil, "", "{", []byte("{"), []byte{0xff}} {
+		for _, status := range []string{"passed", "failed", "running", "queued", "cancelled", "rejected"} {
+			for _, reason := range []string{"", "saved reason"} {
+				_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET admission=?,status=?,summary=json_set(summary,'$.status',?,'$.display_reason',?) WHERE id=?`, body, status, status, reason, broken.ID)
+				requireOK(t, err)
+				for _, f := range []stateport.RunFilter{{Limit: 10}, {Limit: 10, Latest: true}, {Limit: 10, LatestRepository: true}} {
+					rows, err := s.Runs(t.Context(), f)
+					requireOK(t, err)
+					if len(rows) != 2 || rows[0].ID != broken.ID || string(rows[0].Status) != status || rows[0].DisplayReason != reason || rows[1].ID != readable.ID || !reflect.DeepEqual(rows[1], original[1]) {
+						t.Fatalf("body=%q status=%s reason=%q filter=%+v: rows=%+v", body, status, reason, f, rows)
+					}
+				}
+			}
+		}
 	}
 }
