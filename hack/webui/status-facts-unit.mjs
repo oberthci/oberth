@@ -45,3 +45,9 @@ test('Status labels the shared online count once',async()=>{
  assert.deepEqual(rows.map(node=>node.children[0].textContent),['Version','Repositories','Runs today','Agents']);
  assert.equal(rows.find(node=>node.children[0].textContent==='Agents').children[1].textContent,'7 agents online');
 });
+
+test('Repositories uses its fact label instead of repeating visible in the value',async()=>{
+ const fact=(await facts()).find(node=>node.children[0].textContent==='Repositories');
+ assert.equal(fact.children[1].textContent,'2, 0 upstreams');
+ assert.equal(fact.children[1].children.find(node=>node?.tag==='a').textContent,'2');
+});

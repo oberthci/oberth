@@ -101,7 +101,7 @@ export async function pagesDesign(client) {
  // The Status overview must remain independent of the global upstream picker.
  await client.loaded('/status?upstreams=','.setting-row');
  const scope=await client.evaluate(`({repos:[...document.querySelectorAll('.server-facts .row')].find(row=>row.textContent.startsWith('Repositories')).textContent,requests:uiFetches.map(r=>r.path)})`);
- check(scope.repos.includes('3 visible')&&scope.requests.includes('/api/runs/hold-stats')===false,'status scope changed with picker');
+ check(scope.repos==='Repositories3, 3 upstreams'&&scope.requests.includes('/api/runs/hold-stats')===false,'status scope changed with picker');
  await writeFile(client.artifacts+'/pages-metrics.json',JSON.stringify({results,notReady,scope},null,2)+'\n');
  await client.loaded('/runs?upstreams=*','#main');
  await client.evaluate(`theme('auto')`);

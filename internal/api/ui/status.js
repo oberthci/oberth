@@ -39,7 +39,7 @@ function statusScreen(view) {
   const agents = milestoneAgents(workspaceAgents(presence.agents));
   if (agents) { const url = new URL(agents.href, location.href); url.searchParams.set("upstreams", "*"); agents.href = url.pathname + url.search + url.hash; }
   const general = [["Version", status.version],
-   ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length) + " visible"), ", " + number((repositories.upstreams || []).length) + " upstreams"]],
+   ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length)), ", " + number((repositories.upstreams || []).length) + " upstreams"]],
    ["Runs today", [number(counts.total), ", ", h("a", {href: "/runs?view=failed&upstreams=*"}, number(counts.failed) + " failed")]],
    ["Agents", agents || "unknown"]];
   const summary = number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + velocity + (stats.partial ? " (partial)" : "");

@@ -63,7 +63,7 @@ export async function upstreams(client) {
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===1&&document.querySelector('.repos a.row').dataset.key==='mirror/tools/cli'`),'repository page lost the global choice');
   await visit('/issues','.issues a.row');await selected('mirror');await issuesMatch('mirror');
   await visit('/status','.server-facts');await selected('mirror');
-  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 3 upstreams')`),'server overview followed the upstream picker');
+  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3, 3 upstreams')`),'server overview followed the upstream picker');
   await visit('/issues','.issues a.row');
   await evaluate(`document.querySelector('#upstream-toggle').click();document.querySelector('#upstream-options input[data-key="origin"]').click()`);
   await settled(`!!document.querySelector('.issues a.row')`);
@@ -84,7 +84,7 @@ export async function upstreams(client) {
   await visit('/repos?view=all','.repos a.row');await selected('origin');
   check(await evaluate(`document.querySelectorAll('.repos a.row').length===2&&Array.from(document.querySelectorAll('.repos a.row')).every(node=>node.dataset.key.startsWith('origin/'))`),'choice made on Issues did not filter Repositories');
   await visit('/status','.server-facts');await selected('origin');
-  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 3 upstreams')`),'server overview followed the Issues picker');
+  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3, 3 upstreams')`),'server overview followed the Issues picker');
   await client.loaded('/issues','.issues a.row');await selected('origin');await issuesMatch('origin');
   await client.loaded('/repos?view=all&upstreams=mirror','.repos a.row');await selected('mirror');
   await visit('/runs','.runs a.row');await selected('mirror');
@@ -188,7 +188,7 @@ export async function upstreams(client) {
  await test('counts',async()=>{
   await ready('/status?upstreams=mirror','.server-facts');
   const values=await evaluate(`Array.from(document.querySelectorAll('.server-facts .row')).map(node=>node.textContent)`);
-  check(values.includes('Repositories3 visible, 3 upstreams'),'server overview omitted authorized repositories '+JSON.stringify(values));
+  check(values.includes('Repositories3, 3 upstreams'),'server overview omitted authorized repositories '+JSON.stringify(values));
  });
  await test('persistence',async()=>{
   await ready('/runs','.runs a.row');
@@ -294,7 +294,7 @@ export async function upstreams(client) {
   await ready('/issues?upstreams=','.issues a.row');
   check(await evaluate(`(()=>{const rows=Array.from(document.querySelectorAll('.issues a.row'));return rows.length>0&&rows.every(row=>Number(row.dataset.key)%5===4&&row.querySelector('.place').textContent==='—'&&row.querySelector('.place').title==='—');})()`),'empty selection showed upstream issues');
   await ready('/status?upstreams=','.server-facts');
-  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3 visible, 3 upstreams')`),'empty picker changed the server overview');
+  check(await evaluate(`document.querySelector('.server-facts').textContent.includes('Repositories3, 3 upstreams')`),'empty picker changed the server overview');
  });
  await test('storage',async()=>{
   await ready('/runs','.runs a.row');
