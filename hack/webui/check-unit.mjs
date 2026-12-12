@@ -134,7 +134,7 @@ async function run(args=[],text=source,{fail,beforeTask}={}) {
  for(const match of imports)for(const name of match[1].split(','))box[name]=async(...args)=>{
   assert.deepEqual(args,withoutClient.has(name)?[]:name==='startingRun'?[client,calls.filter(c=>c==='startingRun').length?'':'prepare']:[args[0]]);
   if(!withoutClient.has(name))assert.ok(args[0]===client||isolated.has(name)&&owned.has(args[0]),name+' owns its client');
-  calls.push(name);await beforeTask?.(name,args[0]);if(name===fail)throw new Error('injected failure');return name;
+  calls.push(name);await beforeTask?.(name,args[0]);if(name===fail||Array.isArray(fail)&&fail.includes(name))throw new Error('injected failure');return name;
  };
  Object.assign(box,{launch:async options=>{
    if(!options){events.push(['launch']);return client;}
@@ -177,6 +177,14 @@ test('main and auxiliary failures refuse success artifacts and close every owned
   for(const [,path] of result.events.filter(e=>e[0]==='isolated-launch'))assert.equal(result.events.filter(e=>e[0]==='isolated-close'&&e[1]===path).length,1,fail);
   assert.equal(result.events.filter(e=>e[0]==='close').length,1,fail);
   if(fail!=='issueLease')assert.deepEqual(result.calls.filter(n=>auxiliary.includes(n)),auxiliary,'an early failure must not discard queued checks');
+ }
+});
+test('all failed lanes are printed once even when the main lane fails',async()=>{
+ for(const fail of [['narrowViewport','sharedTabs','issueLease'],['heldLog','waitingPace']]){
+  const result=await run([],source,{fail});
+  assert.equal(result.exitCode,1);assert.equal(result.writes.length,0);
+  assert.equal(result.errors.length,fail.length);
+  for(const name of fail)assert.equal(result.errors.filter(message=>message.includes(name+': injected failure')).length,1,name);
  }
 });
 test('isolated lanes retain the existing cumulative read-only audit',async()=>{

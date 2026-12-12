@@ -59,6 +59,11 @@ import {milestonePicker} from './milestone-picker.mjs';
 
 const timings=[],pending=[],isolatedRequests=[];
 let background=Promise.resolve(),client;
+const reported=new Set();
+function reportFailure(error) {
+ if(reported.has(error))return;
+ reported.add(error);console.error('ui-browser: FAIL ('+error.message+')');process.exitCode=1;
+}
 async function checked(name, task) {
  return withStepScope(name,async()=>{
   const started=Date.now();
@@ -214,5 +219,8 @@ try {
  await writeFile(client.artifacts+'/checks.json',JSON.stringify(result,null,2)+'\n');
  await writeFile(client.artifacts+'/lane-timings.json',JSON.stringify(timings,null,2)+'\n');
  console.log('UI browser assertions passed. Artifacts: '+client.artifacts);
-} catch(error){console.error('ui-browser: FAIL ('+error.message+')');process.exitCode=1;}
-finally{await Promise.allSettled(pending);try{await client?.close();}catch(error){console.error('ui-browser: FAIL ('+error.message+')');process.exitCode=1;}}
+} catch(error){reportFailure(error);}
+finally{
+ for(const outcome of await Promise.allSettled(pending))if(outcome.status==='rejected')reportFailure(outcome.reason);
+ try{await client?.close();}catch(error){reportFailure(error);}
+}
