@@ -73,4 +73,7 @@ test('Activity names the working Agent while leaving authored summaries and acto
  const issue=box.workspaceIssue({id:42,activity:[{kind:'holder',summary:'Holder: worker@build',actor:'editor'},{kind:'holder',summary:'Holder: none'},{kind:'note',summary:'Holder: authored example'}]});
  assert.deepEqual(Array.from(issue.activityRows,row=>row.what),['Agent: worker@build','Agent: none','Holder: authored example']);
  assert.equal(issue.activityRows[0].agent.name,'editor');
+ const events=walk(box.issueActivity(issue,new URLSearchParams())).filter(n=>n.attrs?.['data-kind']==='holder');
+ assert.equal(events.length,2);
+ for(const row of events){assert.doesNotMatch(row.attrs.title,/\bholder\b/i);assert.match(row.attrs.title,/Agent:/);}
 });

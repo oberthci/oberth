@@ -165,7 +165,7 @@ function issueActivity(issue, query) {
  const olderLabel = terminal ? branch ? "Branch runs" : "Window end" : "Older >";
  return h("section", {class: "issue-history", "aria-label": "Activity"},
   rows.length ? h("div", {class: "issue-events"}, ...rows.map(row => h(row.href ? "a" : "div", {class: "row issue-event", "data-kind": row.kind, href: row.href,
-   title: [fullTime(row.at), row.kind, row.what, row.agent?.name].filter(Boolean).join(" · ")},
+   title: [fullTime(row.at), row.kind === "holder" ? null : row.kind, row.what, row.agent?.name].filter(Boolean).join(" · ")},
    time(row.at), h("span", {class: "activity-name", title: row.what || row.kind}, (row.what || row.kind) + (row.calls !== null ? " · " + number(row.calls) + " calls" : "")), row.result ? workChip(row.result) : h("span")))) : h("p", {class: "activity-empty"}, "No activity recorded yet"),
   pager((total ? number(offset + 1) + "-" + number(offset + rows.length) : "0") + " of " + (capped ? "latest " : "") + number(total), page > 1 ? url(page - 1) : null, older, "Activity pages", ["Newer", olderLabel.replace(/ >$/, "")], terminal ? null : "ArrowRight"));
 }

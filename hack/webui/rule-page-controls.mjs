@@ -40,6 +40,15 @@ try {
   await client.evaluate('(()=>{'+change+'})()');
   assert.ok(ruleCoverage(await read(),path,{production:true}).some(f=>f.measurement===measurement));
  });
+ await test('G5 reads Agent Activity hover titles',async()=>{
+  await client.loaded('/issues/42?tab=activity','.issue-event');await client.evaluate('screen.reading');
+  assert.ok(!ruleFailures(await read()).some(f=>f.canonical==='Agent'));
+  const title=await client.evaluate(`document.querySelector('.issue-event[data-kind="holder"]').title`);
+  await client.evaluate(`document.querySelector('.issue-event[data-kind="holder"]').title='holder · Agent: editor'`);
+  assert.ok(ruleFailures(await read()).some(f=>f.rule==='G5'&&f.canonical==='Agent'));
+  await client.evaluate(`document.querySelector('.issue-event[data-kind="holder"]').title=${JSON.stringify(title)}`);
+  assert.ok(!ruleFailures(await read()).some(f=>f.canonical==='Agent'));
+ });
  await test('G4 detects a status chip clipped by its ancestor panel',async()=>{
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:800,deviceScaleFactor:1,mobile:false});
   await client.loaded('/issues/42?tab=activity','.issue');await client.evaluate('screen.reading');
