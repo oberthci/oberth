@@ -12,5 +12,5 @@ await runControls('run-messages',[
 ]);
 await runControls('run-messages',[
  {name:'uniform-held-rows',file:'runs.css',from:'/* Runs reuse',to:'.runs-workspace .runs .row:has(.held-message) {font-size:11px;} /* Runs reuse',failure:'held row changes uniform typography'},
- {name:'held-message-fit',file:'lists.js',from:'if (needed > room + .5 && room > fixed)',to:'if (false)',failure:'run list scrolls sideways'},
+ {name:'held-message-fit',file:'lists.js',from:'if (width > room + .5)',to:'if (false)',failure:'held reason must show exactly when the full message fits at 11px'},
 ]);

@@ -1,7 +1,7 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('shared-tabs',[
  {name:'header-nav-spacing',file:'app.css',from:' /* status: a mark and the word;',to:' nav { gap: 0; } nav a { padding: 0; }\n /* status: a mark and the word;',failure:'header nav must keep shared spacing in every theme'},
- {name:'theme-fitting',file:'app.js',from:'themeButton.textContent = "Theme: " + value; storeValue("oberth.theme", value);\n fitTabs(main);',to:'themeButton.textContent = "Theme: " + value; storeValue("oberth.theme", value);',failure:'theme switch must refit tabs'},
+ {name:'theme-fitting',file:'app.js',from:'themeButton.textContent = "Theme: " + value; storeValue("oberth.theme", value);\n fitTabs(main);',to:'themeButton.textContent = "Theme: " + value; storeValue("oberth.theme", value);',failure:'shared tab strip or row overflow'},
  {name:'sticky-header-gap',file:'status.css',from:'.filter-body .milestones { top: 48px;',to:'.filter-body .milestones { top: 60px;',failure:'filter must stick while the long list scrolls'},
  {name:'floating-card-edge',file:'issues.css',from:'position: sticky; top: 60px;',to:'position: sticky; top: 48px;',failure:'floating card must retain its released title inset'},
  {name:'sticky-content-spacing',file:'issues.css',from:'position: sticky; top: 60px;',to:'position: sticky; top: 60px; padding-top: 12px;',failure:'filter title must align with the list header at rest'},

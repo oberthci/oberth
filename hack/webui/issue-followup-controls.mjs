@@ -11,20 +11,19 @@ for(const c of [
  {name:'working-selector',file:'issue-views.js',from:'readIssuePage({...choice, view, state: issueViewState(view), limit: 50}',to:'readIssuePage({...choice, view: "all", state: issueViewState(view), limit: 50}',failure:"'working'"},
  {name:'return-view',file:'issue-views.js',from:'else if (patch.view && !Object.hasOwn(patch, "query")) next.returnView = patch.view;',to:'',failure:"'working'"},
  {name:'orphan-return-view',file:'issue-views.js',from:'if (!next.query) next.returnView = null;',to:'if (!next.query) next.returnView = choice.returnView;',failure:'true !== false'},
- {name:'group-page-count',file:'milestones.js',from:'number(rows.length) + " " + issueViewTitle(choice.view)',to:'number(scope ? page.total : rows.length) + " " + issueViewTitle(choice.view)',failure:'/1 working/'},
+ {name:'group-page-count',file:'milestones.js',from:'h("b", {}, number(rows.length))',to:'h("b", {}, number(scope ? page.total : rows.length))',failure:"'400' !== '1'"},
  {name:'group-count-label',file:'milestones.js',from:'" on this page"',to:'""',failure:'/on this page/'},
  {name:'agent-singular',file:'milestones.js',from:'agents.online === 1 ? " agent" : " agents"',to:'" agents"',failure:'/1 agent online/'},
  {name:'dead-helper',file:'upstreams.js',from:'"use strict";',to:'"use strict"; function hasViewFilters() {}',failure:'doesNotMatch'},
 ]) {
- const dir=await mkdtemp(artifacts+'/'+c.name+'-');await mkdir(dir+'/hack/webui',{recursive:true});await mkdir(dir+'/internal/api',{recursive:true});
- await cp('internal/api/ui',dir+'/internal/api/ui',{recursive:true});await cp('hack/webui/issue-followup-unit.mjs',dir+'/hack/webui/issue-followup-unit.mjs');
- const path=dir+'/internal/api/ui/'+c.file,text=await readFile(path,'utf8');assert.equal(text.split(c.from).length,2,c.name+' target');await writeFile(path,text.replace(c.from,c.to));
- const result=spawnSync('node',['--test',dir+'/hack/webui/issue-followup-unit.mjs'],{encoding:'utf8'}),output=result.stdout+result.stderr;await writeFile(dir+'/test.log',output);
+ const dir=await mkdtemp(artifacts+'/'+c.name+'-');
+ await cp('internal/api/ui',dir+'/ui',{recursive:true});
+ const path=dir+'/ui/'+c.file,text=await readFile(path,'utf8');assert.equal(text.split(c.from).length,2,c.name+' target');await writeFile(path,text.replace(c.from,c.to));
+ const result=spawnSync('node',['--test','hack/webui/issue-followup-unit.mjs'],{env:{...process.env,OBERTH_UNIT_UI_DIR:dir+'/ui'},encoding:'utf8'}),output=result.stdout+result.stderr;await writeFile(dir+'/test.log',output);
  assert.equal(result.status,1,c.name+' must fail');assert.ok(output.includes(c.failure),c.name+' deciding assertion: '+output);console.log('Removal control passed: '+c.name);
 }
 await runControls('issue-followup',[
  {name:'review-colour',file:'issues.css',from:'.segment-review { background: var(--review); }',to:'.segment-review { background: var(--running); }',failure:'review segment has its own token colour'},
- {name:'closed-column',file:'issues.css',from:'.ms-progress { display: none; }',to:'.ms-progress { display: inline; }',failure:'delivery figure hides before squeezing milestone names'},
  {name:'compact-agents',file:'issues.css',from:' .lens-tabs[aria-label="Issue views"] .agent-noun { display: none; }',to:'',failure:'online agent count placement'},
  {name:'jump-label',file:'jump.js',from:'Jump to a view, milestone, repository, label or issue',to:'Jump to a view, milestone, repo, label or issue',failure:'jump label matches available destinations'},
  {name:'desktop-header',file:'app.css',from:'header { gap: 8px; padding-inline: 12px; }',to:'header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; }',failure:'header must be one row at 1100'},

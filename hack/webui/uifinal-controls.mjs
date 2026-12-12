@@ -114,7 +114,7 @@ try {
  results.push({name:'header all and none states',width:320,states:headerStates});
  const headerInput={path:'/repos',width:320,theme:'mono'};
  check(!(await measureRuleLayout(client,headerInput)).failures.length,'phone header must pass');
- await client.evaluate(`for(const node of document.querySelectorAll('#upstream-toggle,#theme,#signout'))node.style.paddingInline='5px';document.querySelector('#upstream-toggle').style.whiteSpace='normal'`);
+ await client.evaluate(`for(const node of document.querySelectorAll('#upstream-toggle,#theme,#signout'))node.style.paddingInline='5px';Object.assign(document.querySelector('#upstream-toggle').style,{whiteSpace:'normal',width:'65px',maxWidth:'65px'})`);
  const headerRemoved=await measureRuleLayout(client,headerInput);
  check(headerRemoved.failures.some(f=>f.rule==='G10'&&f.text.toLowerCase().includes('upstreams: all')),'wrapped upstream control must fail');
  await client.evaluate(`for(const node of document.querySelectorAll('#upstream-toggle,#theme,#signout'))node.removeAttribute('style')`);
