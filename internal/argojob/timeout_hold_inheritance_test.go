@@ -23,10 +23,13 @@ func TestTimeoutHoldInheritedInlineDeadline(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, leaf := range []*wf.Template{inline, &w.Spec.Templates[0], &w.Spec.Templates[1]} {
-		effective, err := defaults.Template(w.Spec.TemplateDefaults, leaf)
-		if err != nil || effective.ActiveDeadlineSeconds == nil || effective.ActiveDeadlineSeconds.String() != "60" || effective.Timeout != "2m" {
-			t.Fatal("inherited native deadline lost", leaf.Name, err)
+	for _, tc := range []struct {
+		leaf *wf.Template
+		want string
+	}{{inline, "180"}, {&w.Spec.Templates[0], "60"}, {&w.Spec.Templates[1], "60"}} {
+		effective, err := defaults.Template(w.Spec.TemplateDefaults, tc.leaf)
+		if err != nil || effective.ActiveDeadlineSeconds == nil || effective.ActiveDeadlineSeconds.String() != tc.want || effective.Timeout != "2m" {
+			t.Fatal("inherited native deadline lost", tc.leaf.Name, err)
 		}
 	}
 	if w.Spec.TemplateDefaults.ActiveDeadlineSeconds == nil || w.Spec.TemplateDefaults.ActiveDeadlineSeconds.String() != "60" || w.Spec.TemplateDefaults.Timeout != "2m" {

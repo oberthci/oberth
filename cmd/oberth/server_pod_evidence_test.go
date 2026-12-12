@@ -141,7 +141,7 @@ func TestPodEvidenceReturnsLivePodDeadline(t *testing.T) {
 	reply := httptest.NewRecorder()
 	f.o.podEvidenceHandler(f.authentication(t).Authenticate).ServeHTTP(reply, request)
 	want := start.Add(3 * time.Minute).Format(time.RFC3339Nano)
-	if reply.Code != http.StatusNoContent || reply.Header().Get(sourcedelivery.PodDeadlineHeader) != want {
+	if reply.Code != http.StatusNoContent || reply.Header().Get(sourcedelivery.PodDeadlineHeader) != want || reply.Header().Get(sourcedelivery.PodStartTimeHeader) != start.Format(time.RFC3339Nano) {
 		t.Fatal("live Pod deadline missing from init acknowledgement", reply.Code, reply.Header())
 	}
 }

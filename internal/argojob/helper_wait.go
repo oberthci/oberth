@@ -67,21 +67,25 @@ func (r holdRuntime) nativeDeadline(ctx context.Context) time.Time {
 
 // The authenticated init records the live Pod deadline before main starts.
 func (r holdRuntime) podDeadline() time.Time {
-	f, err := os.OpenFile(filepath.Join(r.root, assistpatch.HoldDeadlineFile), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	deadline, _ := r.podTime(assistpatch.HoldDeadlineFile)
+	return deadline
+}
+
+func (r holdRuntime) podTime(name string) (time.Time, error) {
+	f, err := os.OpenFile(filepath.Join(r.root, name), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return time.Time{}
+		return time.Time{}, err
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 64 {
-		return time.Time{}
+		return time.Time{}, os.ErrInvalid
 	}
 	raw, err := io.ReadAll(io.LimitReader(f, 64))
 	if err != nil {
-		return time.Time{}
+		return time.Time{}, err
 	}
-	deadline, _ := time.Parse(time.RFC3339Nano, string(raw))
-	return deadline
+	return time.Parse(time.RFC3339Nano, string(raw))
 }
 
 // Sibling waits preserve the idle budget, bounded by four hours from the

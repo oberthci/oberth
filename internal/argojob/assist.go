@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"math"
 	"strconv"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	core "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
 const defaultHoldTTL = 30 * time.Minute
@@ -48,9 +50,8 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	if reason != "" {
 		return limited()
 	}
-	// Retain the native deadline: startup can stall before the helper exists.
-	if t.ActiveDeadlineSeconds != nil {
-		main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_DEADLINE_SECONDS", Value: t.ActiveDeadlineSeconds.String()})
+	if err := configureHoldDeadline(t, main, p); err != nil {
+		return err
 	}
 	main.Command = append([]string{holdBinary, "run", "--"}, main.Command...)
 	addHoldResultOutput(t)
@@ -78,6 +79,20 @@ func wrapHold(t *wf.Template, p nativebinding.Preparation) error {
 	t.Volumes = append(t.Volumes, core.Volume{Name: "oberth-hold-bin", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{}}}, core.Volume{Name: "oberth-hold-state", VolumeSource: core.VolumeSource{EmptyDir: &core.EmptyDirVolumeSource{Medium: core.StorageMediumMemory, SizeLimit: new(resource.MustParse("1Mi"))}}})
 	t.InitContainers = append(t.InitContainers, wf.UserContainer{Container: core.Container{Name: "oberth-hold-install", Image: p.HelperImage, Command: []string{"oberth", "internal-hold", "install", "--to", "/oberth-hold/bin"}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-bin", MountPath: "/oberth-hold/bin"}}, SecurityContext: helperSecurityContext()}})
 	return configureHoldInputs(t, main)
+}
+func configureHoldDeadline(t *wf.Template, main *core.Container, p nativebinding.Preparation) error {
+	if t.ActiveDeadlineSeconds == nil {
+		return nil
+	}
+	budget, err := holdCommandTimeout(t.ActiveDeadlineSeconds.String())
+	window := min(p.HoldNoticeTTL+p.HoldTTL, admissioncontract.MaxHoldTTL)
+	seconds := int64(budget/time.Second) + int64(window/time.Second)
+	if err != nil || budget <= 0 || seconds > math.MaxInt32 {
+		return limited()
+	}
+	main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_DEADLINE_SECONDS", Value: t.ActiveDeadlineSeconds.String()})
+	t.ActiveDeadlineSeconds = new(intstr.FromInt32(int32(seconds)))
+	return nil
 }
 func holdDefaults(p nativebinding.Preparation) nativebinding.Preparation {
 	if p.HoldTTL == 0 {

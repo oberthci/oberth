@@ -65,7 +65,7 @@ func checkTimeoutHoldDefaultArming(t *testing.T, kind string) {
 	found := holdCommandDeadline(leaf)
 	switch kind {
 	case "container", "script", "inherited":
-		if found != "60" || leaf.ActiveDeadlineSeconds == nil || leaf.ActiveDeadlineSeconds.String() != "60" {
+		if found != "60" || leaf.ActiveDeadlineSeconds == nil || leaf.ActiveDeadlineSeconds.String() != "1560" {
 			t.Fatal("command or native deadline lost", found, leaf.ActiveDeadlineSeconds)
 		}
 	default:

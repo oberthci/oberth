@@ -45,7 +45,7 @@ func TestInitRecordsHoldPodDeadline(t *testing.T) {
 	deadline := "2026-12-04T06:03:00Z"
 	response := &http.Response{Header: http.Header{}}
 	response.Header.Set(sourcedelivery.PodDeadlineHeader, deadline)
-	if err := saveHoldDeadline(root, response); err != nil {
+	if err := saveHoldTiming(root, response); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(root, assistpatch.HoldDeadlineFile)
@@ -82,5 +82,40 @@ func TestInitRejectsInvalidHoldPodDeadline(t *testing.T) {
 				t.Fatal("invalid native deadline accepted")
 			}
 		})
+	}
+}
+
+func TestInitRecordsNativeStartTime(t *testing.T) {
+	t.Setenv("OBERTH_ASSIST_STATE", "1")
+	root := t.TempDir()
+	start := "2026-12-04T06:00:00Z"
+	response := &http.Response{Header: http.Header{}}
+	response.Header.Set(sourcedelivery.PodStartTimeHeader, start)
+	if err := saveHoldTiming(root, response); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, assistpatch.HoldStartFile)
+	raw, err := os.ReadFile(path)
+	if err != nil || string(raw) != start {
+		t.Fatal("authenticated Pod start was not retained", string(raw), err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0444 {
+		t.Fatal("start time unreadable to main UID", info, err)
+	}
+}
+
+func TestInitRejectsInvalidNativeTiming(t *testing.T) {
+	t.Setenv("OBERTH_ASSIST_STATE", "1")
+	for _, header := range []string{sourcedelivery.PodStartTimeHeader, sourcedelivery.PodDeadlineHeader} {
+		for _, raw := range []string{"invalid", time.Time{}.Format(time.RFC3339Nano)} {
+			t.Run(header+"/"+raw, func(t *testing.T) {
+				response := &http.Response{Header: http.Header{}}
+				response.Header.Set(header, raw)
+				if err := saveHoldTiming(t.TempDir(), response); err == nil {
+					t.Fatal("invalid native timing retained")
+				}
+			})
+		}
 	}
 }

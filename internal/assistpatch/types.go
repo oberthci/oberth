@@ -25,8 +25,9 @@ const (
 	MemoryBytes    = 256 << 20 // Five work reservations plus retained state headroom.
 	ManifestHeader = "Oberth-Assist-Manifest"
 	ManifestFile   = "assist-manifest.json"
-	// HoldDeadlineFile accompanies init-delivered state used by the hold helper.
+	// HoldDeadlineFile and HoldStartFile carry authenticated native Pod timing.
 	HoldDeadlineFile  = "native-deadline"
+	HoldStartFile     = "native-start"
 	UnavailableReason = "assist source unavailable"
 	UnavailableRemedy = "Ask an administrator to check this run's assist source delivery warning."
 )

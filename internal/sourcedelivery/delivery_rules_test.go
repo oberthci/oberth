@@ -203,7 +203,7 @@ func TestSourceLoadReturnsLivePodDeadline(t *testing.T) {
 		}}, nil
 	}
 	response := requestRulesSource(t, sourcedelivery.New(config), sourcecontract.Descriptor{Version: 1, Kind: sourcecontract.Main})
-	if response.Code != http.StatusOK || response.Header().Get(sourcedelivery.PodDeadlineHeader) != start.Add(3*time.Minute).Format(time.RFC3339Nano) {
+	if response.Code != http.StatusOK || response.Header().Get(sourcedelivery.PodDeadlineHeader) != start.Add(3*time.Minute).Format(time.RFC3339Nano) || response.Header().Get(sourcedelivery.PodStartTimeHeader) != start.Format(time.RFC3339Nano) {
 		t.Fatal("source init lacks live Pod deadline", response.Code, response.Header())
 	}
 }

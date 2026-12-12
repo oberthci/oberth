@@ -13,6 +13,7 @@ const (
 	LoadPath                  = "/api/source/v1/load"
 	PodEvidencePath           = "/api/source/v1/pod"
 	PodDeadlineHeader         = "Oberth-Pod-Deadline"
+	PodStartTimeHeader        = "Oberth-Pod-Start-Time"
 	ReceiptTrailer            = "Oberth-Source-Receipt"
 	LoadContentType           = "application/gzip"
 	MaxLoadRequestBytes       = 16 << 10

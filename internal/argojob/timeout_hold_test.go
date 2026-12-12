@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -29,14 +30,14 @@ func timeoutHoldTemplate(t *testing.T) *wf.Template {
 		t.Fatal(err)
 	}
 	values := armedEnvironment(leaf.Container)
-	if leaf.ActiveDeadlineSeconds == nil || leaf.ActiveDeadlineSeconds.String() != "60" || values["OBERTH_HOLD_DEADLINE_SECONDS"].Value != "60" {
+	if leaf.ActiveDeadlineSeconds == nil || leaf.ActiveDeadlineSeconds.String() != "180" || values["OBERTH_HOLD_DEADLINE_SECONDS"].Value != "60" {
 		t.Fatal("armed command or native deadline lost", leaf.ActiveDeadlineSeconds)
 	}
 	return leaf
 }
 
 // Exercise the helper command budget with a real child and an injected clock.
-// Native Pod expiry is independent and can preempt this helper-only flow.
+// The authenticated receipt carries the extended native Pod lifetime.
 func TestTimeoutHoldNativePatchResume(t *testing.T) {
 	for _, resume := range []bool{false, true} {
 		t.Run(map[bool]string{false: "expires", true: "patch passes"}[resume], func(t *testing.T) {
@@ -68,6 +69,15 @@ func newTimeoutHoldFixture(t *testing.T, quiesce func(context.Context) error) *t
 	t.Helper()
 	leaf := timeoutHoldTemplate(t)
 	r, clock := portableTimeoutRuntime(t)
+	start := clock.Now().Add(-time.Second)
+	seconds, err := strconv.ParseInt(leaf.ActiveDeadlineSeconds.String(), 10, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTimeoutPodTime(t, r.root, assistpatch.HoldStartFile, start)
+	if err := os.WriteFile(filepath.Join(r.root, assistpatch.HoldDeadlineFile), []byte(start.Add(time.Duration(seconds)*time.Second).Format(time.RFC3339Nano)), 0444); err != nil {
+		t.Fatal(err)
+	}
 	source := t.TempDir()
 	if err := os.WriteFile(filepath.Join(source, "a"), []byte("broken\n"), 0644); err != nil {
 		t.Fatal(err)
@@ -189,6 +199,7 @@ func TestTimeoutHoldCancellationWins(t *testing.T) {
 			timeoutHoldTemplate(t)
 			clock := newHoldTestClock()
 			root := holdTempDir(t)
+			writeTimeoutPodTime(t, root, assistpatch.HoldStartFile, clock.Now())
 			values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "60", "OBERTH_HOLD_NOTICE_TTL": "60", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3", "OBERTH_HOLD_DEADLINE_SECONDS": "60"}
 			signals := make(chan os.Signal, 1)
 			r := holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, env: func(k string) string { return values[k] }, now: clock.Now, after: clock.After, signals: signals}
@@ -322,6 +333,7 @@ func portableTimeoutRuntime(t *testing.T) (holdRuntime, *holdTestClock) {
 	t.Helper()
 	clock := newHoldTestClock()
 	root := holdTempDir(t)
+	writeTimeoutPodTime(t, root, assistpatch.HoldStartFile, clock.Now())
 	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "60", "OBERTH_HOLD_NOTICE_TTL": "60", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3", "OBERTH_HOLD_DEADLINE_SECONDS": "60"}
 	return holdRuntime{root: root, socket: filepath.Join(root, "hold.sock"), listen: listenTestHoldSocket, env: func(k string) string { return values[k] }, now: clock.Now, after: clock.After, signals: make(chan os.Signal, 8)}, clock
 }

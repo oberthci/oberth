@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 )
@@ -64,9 +63,7 @@ func (s *Server) load(ctx context.Context, w http.ResponseWriter, r *http.Reques
 		s.failure(w, err)
 		return
 	}
-	if deadline := PodDeadline(run.caller.Pod); !deadline.IsZero() {
-		w.Header().Set(PodDeadlineHeader, deadline.Format(time.RFC3339Nano))
-	}
+	SetPodTimingHeaders(w.Header(), run.caller.Pod)
 	s.send(ctx, w, load)
 }
 

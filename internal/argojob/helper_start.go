@@ -212,6 +212,14 @@ func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams Hol
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = streams.In, streams.Out, streams.Err
+	if expired, err := r.startupExpired(); err != nil {
+		return holdCommandResult{code: holdDiagnostic(streams.Err, 125, err)}, false, false
+	} else if expired {
+		return holdCommandResult{code: 124}, false, false
+	}
+	if r.canceled(ctx) {
+		return holdCommandResult{code: 143}, true, false
+	}
 	if err := cmd.Start(); err != nil {
 		return holdCommandResult{code: holdDiagnostic(streams.Err, 127, err)}, false, false
 	}

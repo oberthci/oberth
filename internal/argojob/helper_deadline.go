@@ -7,7 +7,21 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/oberthci/oberth/internal/assistpatch"
 )
+
+func (r holdRuntime) startupExpired() (bool, error) {
+	if r.commandTimeout == 0 {
+		return false, nil
+	}
+	started, err := r.podTime(assistpatch.HoldStartFile)
+	now := r.now()
+	if err != nil || started.IsZero() || started.After(now) {
+		return false, fmt.Errorf("invalid native start time")
+	}
+	return !now.Before(started.Add(r.commandTimeout)), nil
+}
 
 // Both the original and an explicitly requested rerun get the full command
 // budget. Native termination is handled separately by the owning wait loop.

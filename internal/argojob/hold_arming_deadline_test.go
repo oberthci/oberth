@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func checkHoldArmingPreservesDeadline(t *testing.T, kind string, seconds int) {
 	compositionOK(t, err)
 	if authored.ActiveDeadlineSeconds != nil {
 		found := holdCommandDeadline(*effective)
-		if found != authored.ActiveDeadlineSeconds.String() || !reflect.DeepEqual(effective.ActiveDeadlineSeconds, authored.ActiveDeadlineSeconds) {
+		if found != authored.ActiveDeadlineSeconds.String() || effective.ActiveDeadlineSeconds.String() != strconv.Itoa(seconds+1500) {
 			t.Fatal("command or native deadline changed", found)
 		}
 	}

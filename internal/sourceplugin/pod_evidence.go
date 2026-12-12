@@ -29,22 +29,24 @@ func (c *Client) RegisterPod(ctx context.Context) error {
 	if err != nil || len(body) != 0 {
 		return failure(reasonReceipt)
 	}
-	return saveHoldDeadline("/oberth-hold/state", response)
+	return saveHoldTiming("/oberth-hold/state", response)
 }
 
-func saveHoldDeadline(root string, response *http.Response) error {
+func saveHoldTiming(root string, response *http.Response) error {
 	if os.Getenv("OBERTH_ASSIST_STATE") != "1" {
 		return nil
 	}
-	raw := response.Header.Get(sourcedelivery.PodDeadlineHeader)
-	if raw == "" {
-		return nil
-	}
-	if _, err := time.Parse(time.RFC3339Nano, raw); err != nil {
-		return failure(reasonReceipt)
-	}
-	if err := writeHoldState(root, assistpatch.HoldDeadlineFile, []byte(raw)); err != nil {
-		return failure(reasonFile)
+	for header, name := range map[string]string{sourcedelivery.PodDeadlineHeader: assistpatch.HoldDeadlineFile, sourcedelivery.PodStartTimeHeader: assistpatch.HoldStartFile} {
+		raw := response.Header.Get(header)
+		if raw == "" {
+			continue
+		}
+		if value, err := time.Parse(time.RFC3339Nano, raw); err != nil || value.IsZero() {
+			return failure(reasonReceipt)
+		}
+		if err := writeHoldState(root, name, []byte(raw)); err != nil {
+			return failure(reasonFile)
+		}
 	}
 	return nil
 }

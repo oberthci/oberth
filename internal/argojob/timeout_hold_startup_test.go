@@ -1,18 +1,25 @@
 package argojob_test
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	core "k8s.io/api/core/v1"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // Reconcile admitted workflows through the pinned production controller. The
-// created Pod must already be bounded while init runs and main has not started.
+// Pod includes the bounded hold window while init runs and main has not started.
 func TestTimeoutHoldNativeStartupDeadline(t *testing.T) {
 	for _, kind := range []string{"container", "script", "inherited", "init"} {
 		t.Run(kind, func(t *testing.T) { checkTimeoutHoldNativeStartup(t, kind) })
@@ -25,6 +32,18 @@ func checkTimeoutHoldNativeStartup(t *testing.T, kind string) {
 	if kind == "init" {
 		w.Spec.Templates[0].InitContainers = []wf.UserContainer{{Container: core.Container{Name: "prepare", Image: "example.test/build:1", Command: []string{"sh", "-c", "read line"}}}}
 	}
+	pod := renderTimeoutHoldPod(t, w)
+	checkNativeTimeoutResume(t, pod)
+	if len(pod.Spec.InitContainers) == 0 || len(pod.Status.ContainerStatuses) != 0 {
+		t.Fatal("fixture did not observe pre-main startup", pod.Status)
+	}
+	if pod.Spec.ActiveDeadlineSeconds == nil || *pod.Spec.ActiveDeadlineSeconds != 1560 {
+		t.Error("Pod lost bounded startup/hold lifetime", pod.Spec.ActiveDeadlineSeconds)
+	}
+}
+
+func renderTimeoutHoldPod(t *testing.T, w *wf.Workflow) *core.Pod {
+	t.Helper()
 	prepared := prepareDeadlineHold(t, w).View()
 	if !prepared.Plan.Entries[0].HoldArmed {
 		t.Fatal("startup fixture did not arm")
@@ -43,11 +62,62 @@ func checkTimeoutHoldNativeStartup(t *testing.T, kind string) {
 	if len(pods.Items) != 1 {
 		t.Fatal("missing startup Pod", pods)
 	}
-	pod := &pods.Items[0]
-	if len(pod.Spec.InitContainers) == 0 || len(pod.Status.ContainerStatuses) != 0 {
-		t.Fatal("fixture did not observe pre-main startup", pod.Status)
+	if got := holdCommandDeadline(prepared.Workflow.Spec.Templates[0]); got != "60" {
+		t.Fatal("native extension changed command budget", got)
 	}
-	if pod.Spec.ActiveDeadlineSeconds == nil || *pod.Spec.ActiveDeadlineSeconds != 60 {
-		t.Error("startup lost authored native deadline", pod.Spec.ActiveDeadlineSeconds)
+	return &pods.Items[0]
+}
+
+func TestTimeoutHoldNativeOuterDeadline(t *testing.T) {
+	for _, kind := range []string{"workflow", "timeout"} {
+		t.Run(kind, func(t *testing.T) {
+			w := deadlineHoldWorkflow("container", 60)
+			if kind == "workflow" {
+				w.Spec.ActiveDeadlineSeconds = new(int64(30))
+			} else {
+				w.Spec.Templates[0].Timeout = "30s"
+			}
+			pod := renderTimeoutHoldPod(t, w)
+			if pod.Spec.ActiveDeadlineSeconds == nil || *pod.Spec.ActiveDeadlineSeconds <= 0 || *pod.Spec.ActiveDeadlineSeconds > 30 {
+				t.Fatal("outer deadline extended", pod.Spec.ActiveDeadlineSeconds)
+			}
+		})
 	}
+}
+
+// Keep Pod/node identities and the real list/resume adapter. Supply the actual
+// ADS created by admission plus the pinned controller, after one second startup
+// and the full command budget. Only an explicit patch/resume may dispatch work.
+func checkNativeTimeoutResume(t *testing.T, pod *core.Pod) {
+	t.Helper()
+	f, _ := patchNative(t)
+	f.pods.Object.Spec.ActiveDeadlineSeconds = pod.Spec.ActiveDeadlineSeconds
+	f.pods.Object.Status.StartTime = new(meta.NewTime(compositionClock().Add(-61 * time.Second)))
+	transport := &submittedPatchTransport{f: f}
+	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
+		var status bytes.Buffer
+		copy := q
+		copy.Err = &status
+		err := transport.exec(ctx, copy)
+		_, writeErr := fmt.Fprint(q.Err, strings.Replace(status.String(), `"t":`, `"reason":"patch-only hold","t":`, 1))
+		if err != nil {
+			return err
+		}
+		return writeErr
+	}
+	e := argojob.New(f.config)
+	rows, err := e.Holds(t.Context(), f.request.Binding)
+	compositionOK(t, err)
+	raw, err := json.Marshal(rows)
+	compositionOK(t, err)
+	t.Logf("native Pod ADS=%d; startup=1s; command budget=60s; holds=%s", *pod.Spec.ActiveDeadlineSeconds, raw)
+	f.request.Patch = "diff --git a/review.txt b/review.txt\nnew file mode 100644\n--- /dev/null\n+++ b/review.txt\n@@ -0,0 +1 @@\n+submitted fix\n"
+	if err := e.HoldResume(t.Context(), f.request); err != nil {
+		t.Errorf("native ADS timeout has no usable patch-only hold: %v; applied=%v dispatches=%d", err, transport.applied, f.dispatches)
+		return
+	}
+	if !transport.applied || f.dispatches != 1 {
+		t.Error("source patch did not dispatch explicit resume")
+	}
+	t.Logf("explicit patch applied=%v dispatches=%d", transport.applied, f.dispatches)
 }
