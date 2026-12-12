@@ -46,6 +46,8 @@ export async function listRows(client) {
    for(const [path,selector] of [['/repos','.repos a.row'],['/runs','.runs a.row'],['/issues','.issues a.row'],['/status','.setting-row']]) {
     await client.loaded(path,selector);
     if(path==='/runs'&&width<=400)await classicScrollbar(client,17);
+    // Measure after ResizeObserver has fitted the header for this layout.
+    await client.evaluate('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
     await noRowScrollbars(client,{width,theme,path});
     await tallerDraw(client,{width,theme,path});
     if(width===1280&&theme==='light'&&['/repos','/runs'].includes(path)) {
