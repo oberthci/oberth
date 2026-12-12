@@ -166,8 +166,12 @@ func issueCountSummary(counts map[string]any) string {
 		if i > 0 {
 			summary += ", "
 		}
-		n := counts[key]
-		if n == nil {
+		n, present := counts[key]
+		if present && n == nil {
+			summary += key + " unknown"
+			continue
+		}
+		if !present {
 			n = json.Number("0")
 		}
 		summary += pageNumber(n) + " " + key
