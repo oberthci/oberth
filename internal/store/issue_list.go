@@ -210,13 +210,8 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 		if err := json.Unmarshal([]byte(body), &v); err != nil {
 			return nil, refuse(corrupt, err)
 		}
-		v.Lock, v.LastWorker = nil, nil
-		if lock, ok := l.locks[v.ID]; ok {
-			if lock.Live(l.now) {
-				v.Lock = &lock
-			} else {
-				v.LastWorker = &lock
-			}
+		if err := l.readRowLease(ctx, &v); err != nil {
+			return nil, err
 		}
 		v.RunLive = l.running[v.ID]
 		v.View = l.views[v.ID]
@@ -342,4 +337,20 @@ func (l issueList) finishPage(ctx context.Context, page *stateport.IssuePage, ca
 
 func validIssueFilterStatuses(f model.IssueFilter) bool {
 	return model.ValidIssueView(f.View) && (f.WorkStatus == "" || f.WorkStatus.ValidFilter()) && (f.State == "" || f.State == "all" || model.IssueState(f.State).Valid())
+}
+
+// Closed rows retain the released decoder's ended claim/history shape.
+func (l issueList) readRowLease(ctx context.Context, v *model.Issue) error {
+	if v.State == model.IssueClosed {
+		return readIssueLease(ctx, l.tx, v)
+	}
+	v.Lock, v.LastWorker = nil, nil
+	if lock, ok := l.locks[v.ID]; ok {
+		if lock.Live(l.now) {
+			v.Lock = &lock
+		} else {
+			v.LastWorker = &lock
+		}
+	}
+	return nil
 }
