@@ -9,8 +9,8 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 ## Change
 4. Trace producers/callers, queries, flags, adapter I/O, enrollment and fixtures.
    Pin detail/filter variants, real JSON/MCP producers and adapter failures as unchanged/intended; share scoped rules. Control real-adapter commands and over-capacity caches.
-   Freeze container/artifact inventories after native argument replacement; reset preflight pins
-   sealed definitions absent from native caches.
+   Freeze native inventories after argument replacement; refuse uncertainty only when they can vary.
+   Reset preflight pins sealed definitions absent from native caches.
 5. Test regressions first: fail now, pass on release; check UI shadow boxes with `header-labels.mjs`.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
 6. Pin durable input recovery. Behavior changes need real-producer deciding tests and removal controls: undo, fail, restore. Pin page order and presence. Persisted encodings need release fixtures; replay older seals after sibling advances, pruned before/after writer upgrades.

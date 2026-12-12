@@ -46,7 +46,7 @@ func checkHoldLiteralLocation(t *testing.T, scope, shape string) {
 			leaf.Outputs.Artifacts = []wf.Artifact{{Name: "data", ArtifactLocation: location}}
 		}
 		before := leaf.DeepCopy()
-		_, err := holdLiteralLocations(nativeLeaf{template: leaf})
+		_, err := holdLiteralLocations(t.Context(), nativeLeaf{template: leaf})
 		if !reflect.DeepEqual(before, leaf) {
 			t.Fatal("literal guard changed authored fields")
 		}
@@ -63,7 +63,7 @@ func checkHoldLiteralLocation(t *testing.T, scope, shape string) {
 func TestHoldLiteralLocationScope(t *testing.T) {
 	leaf := &wf.Template{Name: "build", Inputs: wf.Inputs{Parameters: []wf.Parameter{{Name: "x", Value: wf.AnyStringPtr("{{workflow.name}}")}}}, Outputs: wf.Outputs{Artifacts: []wf.Artifact{{Name: "result", Path: "{{inputs.parameters.path}}", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "literal"}}}}}}
 	before := leaf.DeepCopy()
-	if _, err := holdLiteralLocations(nativeLeaf{template: leaf}); err != nil || !reflect.DeepEqual(before, leaf) {
+	if _, err := holdLiteralLocations(t.Context(), nativeLeaf{template: leaf}); err != nil || !reflect.DeepEqual(before, leaf) {
 		t.Fatal("guard changed or evaluated fields outside locations", err)
 	}
 }
@@ -101,7 +101,7 @@ func checkHoldIssuedLocationInventory(t *testing.T, scope, shape string) {
 		template.Outputs.Artifacts = []wf.Artifact{{Name: "data", ArtifactLocation: location}}
 	}
 	before := template.DeepCopy()
-	inventory, err := holdLiteralLocations(nativeLeaf{template: template, issued: map[string]string{token: "issued-literal"}})
+	inventory, err := holdLiteralLocations(t.Context(), nativeLeaf{template: template, issued: map[string]string{token: "issued-literal"}})
 	if err != nil {
 		t.Fatal("issued literal refused", err)
 	}
@@ -120,14 +120,16 @@ func checkHoldIssuedLocationInventory(t *testing.T, scope, shape string) {
 	if !reflect.DeepEqual(got, &expected) || !reflect.DeepEqual(before, template) {
 		t.Fatal("inventory did not receive only the issued literal, or changed authored location")
 	}
-	_, err = holdLiteralLocations(nativeLeaf{template: template})
+	_, err = holdLiteralLocations(t.Context(), nativeLeaf{template: template})
 	checkLiteralLocationRefusal(t, err, scope, token)
 }
 
 func TestHoldEffectiveInputInventoryRefusesUnknown(t *testing.T) {
 	for _, locations := range [][]*wf.ArtifactLocation{nil, {nil}, {{}, {Raw: &wf.RawArtifact{Data: "authored-private-value"}}}} {
 		leaf := &wf.Template{Name: "build", Inputs: wf.Inputs{Artifacts: []wf.Artifact{{Name: "data", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "authored-default"}}}}}}
-		_, err := holdLiteralLocations(nativeLeaf{template: leaf, inputs: map[string][]*wf.ArtifactLocation{"data": locations}})
+		leaf.ArchiveLocation = &wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth"}}
+		leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", ArtifactLocation: wf.ArtifactLocation{HTTP: &wf.HTTPArtifact{URL: "https://example.test/result"}}}}
+		_, err := holdLiteralLocations(t.Context(), nativeLeaf{template: leaf, inputs: map[string][]*wf.ArtifactLocation{"data": locations}})
 		var refusal *publicerr.Error
 		if !errors.As(err, &refusal) || refusal.Code() != publicerr.InvalidInput || refusal.Reason() != "Hold input location is unresolved." || len(refusal.Reason()) > 40 || len(refusal.Remedy()) > 120 || !strings.Contains(err.Error(), "build") || !strings.Contains(err.Error(), "data") || strings.Contains(err.Error(), "authored-private-value") {
 			t.Fatal("unknown inventory needs a short named refusal", err)
@@ -141,7 +143,7 @@ func TestHoldEffectiveInputLocationsPreserveDeclarations(t *testing.T) {
 	issued := map[string]string{"{{workflow.parameters.oberth-source}}": "issued"}
 	for _, value := range []string{"literal", "{{workflow.parameters.oberth-source}}", "{{workflow.parameters.authored}}"} {
 		inputs := map[string][]*wf.ArtifactLocation{"data": {{Raw: &wf.RawArtifact{Data: value}}}}
-		inventory, err := holdLiteralLocations(nativeLeaf{template: leaf, inputs: inputs, issued: issued})
+		inventory, err := holdLiteralLocations(t.Context(), nativeLeaf{template: leaf, inputs: inputs, issued: issued})
 		if value == "{{workflow.parameters.authored}}" {
 			checkLiteralLocationRefusal(t, err, "inputs", value)
 			continue
@@ -153,5 +155,27 @@ func TestHoldEffectiveInputLocationsPreserveDeclarations(t *testing.T) {
 		if err != nil || inventory.Inputs.Artifacts[0].Raw.Data != want || !reflect.DeepEqual(before, leaf) || inputs["data"][0].Raw.Data != value {
 			t.Fatal("effective location did not stay detached", err)
 		}
+	}
+}
+
+func TestHoldUnknownInputInventoryStablePlugins(t *testing.T) {
+	for _, kind := range []string{"no-archive-plugin", "complete-archive", "archive-logs", "explicit-output-plugin"} {
+		t.Run(kind, func(t *testing.T) {
+			template := &wf.Template{Name: "build", Inputs: wf.Inputs{Artifacts: []wf.Artifact{{Name: "data"}}}, Outputs: wf.Outputs{Artifacts: []wf.Artifact{{Name: "result", ArtifactLocation: wf.ArtifactLocation{HTTP: &wf.HTTPArtifact{URL: "https://example.test/result"}}}}}, ArchiveLocation: &wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth"}}}
+			switch kind {
+			case "no-archive-plugin":
+				template.ArchiveLocation = nil
+			case "complete-archive":
+				template.ArchiveLocation.Plugin.Configuration = "{}"
+				template.ArchiveLocation.Plugin.Key = "literal"
+			case "archive-logs":
+				template.ArchiveLocation.ArchiveLogs = new(true)
+			case "explicit-output-plugin":
+				template.Outputs.Artifacts[0].ArtifactLocation = wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Configuration: "{}", Key: "literal"}}
+			}
+			if _, err := holdLiteralLocations(t.Context(), nativeLeaf{template: template, inputs: map[string][]*wf.ArtifactLocation{"data": {nil}}}); err != nil {
+				t.Fatal("input-independent plugin inventory was refused", err)
+			}
+		})
 	}
 }

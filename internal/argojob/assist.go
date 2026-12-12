@@ -85,7 +85,7 @@ func wrapHold(ctx context.Context, leaf nativeLeaf, p nativebinding.Preparation)
 }
 func configureHoldTiming(ctx context.Context, leaf nativeLeaf) error {
 	t := leaf.template
-	inventory, err := holdLiteralLocations(leaf)
+	inventory, err := holdLiteralLocations(ctx, leaf)
 	if err != nil {
 		return err
 	}
@@ -105,8 +105,7 @@ func configureHoldTiming(ctx context.Context, leaf nativeLeaf) error {
 	patch := core.PodSpec{Containers: []core.Container{{Name: "wait", VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-timing", MountPath: "/mainctrfs" + sourcecontract.HoldTimingDirectory, ReadOnly: true}}}}}
 	inventoryLeaf := leaf
 	inventoryLeaf.template = inventory
-	plugins := inventory.Outputs.Artifacts.GetPluginNames(logging.WithLogger(ctx, retryLogger{}), nil, wf.IncludeLogs, holdArchiveLocation(inventoryLeaf))
-	slices.Sort(plugins)
+	plugins := holdNativePlugins(ctx, inventoryLeaf)
 	for _, plugin := range plugins {
 		patch.Containers = append(patch.Containers, core.Container{Name: plugin.VolumeMount().Name, VolumeMounts: patch.Containers[0].VolumeMounts})
 	}
@@ -117,6 +116,12 @@ func configureHoldTiming(ctx context.Context, leaf nativeLeaf) error {
 	}
 	t.PodSpecPatch = string(raw)
 	return nil
+}
+
+func holdNativePlugins(ctx context.Context, leaf nativeLeaf) []wf.ArtifactPluginName {
+	plugins := leaf.template.Outputs.Artifacts.GetPluginNames(logging.WithLogger(ctx, retryLogger{}), nil, wf.IncludeLogs, holdArchiveLocation(leaf))
+	slices.Sort(plugins)
+	return plugins
 }
 
 func configureHoldSourceTiming(t *wf.Template, patch *core.PodSpec) {

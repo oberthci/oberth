@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -14,7 +15,7 @@ import (
 
 // Native location selection follows argument substitution. Frozen hold patches
 // require literal locations, including non-plugin archive fallback dependencies.
-func holdLiteralLocations(leaf nativeLeaf) (*wf.Template, error) {
+func holdLiteralLocations(ctx context.Context, leaf nativeLeaf) (*wf.Template, error) {
 	// Keep authored source declarations intact for binding validation. Only
 	// this copy supplies the native plugin and archive-fallback inventory.
 	t := leaf.template.DeepCopy()
@@ -37,38 +38,64 @@ func holdLiteralLocations(leaf nativeLeaf) (*wf.Template, error) {
 		}
 	}
 	if leaf.workflow != nil || leaf.inputs != nil {
-		for i := range t.Inputs.Artifacts {
-			input := &t.Inputs.Artifacts[i]
-			location, err := holdInvocationLocation(leaf, name, input.Name)
-			if err != nil {
-				return nil, err
-			}
-			input.ArtifactLocation = *location
+		if err := holdInvocationLocations(ctx, leaf, t, name); err != nil {
+			return nil, err
 		}
 	}
 	return t, nil
 }
 
-func holdInvocationLocation(leaf nativeLeaf, template, artifact string) (*wf.ArtifactLocation, error) {
-	locations := leaf.inputs[artifact]
-	if len(locations) == 0 {
-		return nil, holdInputInventoryRefusal(template, artifact)
+func holdInvocationLocations(ctx context.Context, leaf nativeLeaf, inventory *wf.Template, name string) error {
+	var unknown []int
+	for i := range inventory.Inputs.Artifacts {
+		input := &inventory.Inputs.Artifacts[i]
+		location, known, err := holdInvocationLocation(leaf, name, input.Name)
+		if err != nil {
+			return err
+		}
+		if !known {
+			unknown = append(unknown, i)
+			input.ArtifactLocation = wf.ArtifactLocation{}
+		} else {
+			input.ArtifactLocation = *location
+		}
 	}
+	if len(unknown) == 0 {
+		return nil
+	}
+	complete := inventory.DeepCopy()
+	for _, i := range unknown {
+		complete.Inputs.Artifacts[i].ArtifactLocation = wf.ArtifactLocation{Raw: &wf.RawArtifact{}}
+	}
+	low, high := leaf, leaf
+	low.template, high.template = inventory, complete
+	// Input uncertainty matters only if it can change native plugin containers.
+	// Compare both completeness bounds through the same native inventory path.
+	if !slices.Equal(holdNativePlugins(ctx, low), holdNativePlugins(ctx, high)) {
+		return holdInputInventoryRefusal(name, inventory.Inputs.Artifacts[unknown[0]].Name)
+	}
+	return nil
+}
+
+func holdInvocationLocation(leaf nativeLeaf, template, artifact string) (*wf.ArtifactLocation, bool, error) {
+	locations := leaf.inputs[artifact]
 	var selected *wf.ArtifactLocation
+	stable := len(locations) > 0
 	for _, location := range locations {
 		if location == nil {
-			return nil, holdInputInventoryRefusal(template, artifact)
+			stable = false
+			continue
 		}
 		literal := location.DeepCopy()
 		if err := holdLiteralLocation(template, "inputs."+artifact, literal, leaf.issued); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if selected != nil && selected.HasLocation() != literal.HasLocation() {
-			return nil, holdInputInventoryRefusal(template, artifact)
+			stable = false
 		}
 		selected = literal
 	}
-	return selected, nil
+	return selected, stable, nil
 }
 
 func holdInputInventoryRefusal(template, artifact string) error {
