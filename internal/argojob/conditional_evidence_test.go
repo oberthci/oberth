@@ -290,7 +290,7 @@ func conditionalAdmission(t *testing.T, tc conditionalEvidenceCase) *admissionco
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: q.SourceReceipt.Revision}, nil
 	}
-	p, err := argoworkflow.Prepare(t.Context(), q, argoworkflow.Policy{}, hooks)
+	p, err := argoworkflow.Prepare(t.Context(), q, argoworkflow.Policy{}, literalSourceFixture(t, hooks))
 	compositionOK(t, err)
 	return p
 }

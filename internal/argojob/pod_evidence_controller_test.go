@@ -202,6 +202,9 @@ func podEvidenceAdmission(t *testing.T, kind string) *admissioncontract.Prepared
 		leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", Path: "/tmp/result"}}
 	}
 
+	if kind == "source" || kind == "artifacts" {
+		return preparePodEvidenceWorkflow(t, "literal-source-fixture/"+kind, w)
+	}
 	return preparePodEvidenceWorkflow(t, kind, w)
 }
 func preparePodEvidenceWorkflow(t *testing.T, kind string, w *wf.Workflow) *admissioncontract.PreparedAdmission {
@@ -216,6 +219,8 @@ func preparePodEvidenceWorkflow(t *testing.T, kind string, w *wf.Workflow) *admi
 
 func tryPreparePodEvidenceWorkflow(t *testing.T, kind string, w *wf.Workflow) (*admissioncontract.PreparedAdmission, error) {
 	t.Helper()
+	literalSource := strings.HasPrefix(kind, "literal-source-fixture/")
+	kind = strings.TrimPrefix(kind, "literal-source-fixture/")
 	r := requestForProgress()
 
 	document, err := json.Marshal(w)
@@ -226,6 +231,9 @@ func tryPreparePodEvidenceWorkflow(t *testing.T, kind string, w *wf.Workflow) (*
 	hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repo, File: q.SelectedFile, Assist: kind != "unarmed", AssistOptional: kind != "explicit", HelperImage: "oberth.ci/helper:1"})
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: q.SourceReceipt.Revision}, nil
+	}
+	if literalSource {
+		hooks = literalSourceFixture(t, hooks)
 	}
 	return argoworkflow.Prepare(t.Context(), q, argoworkflow.Policy{}, hooks)
 }

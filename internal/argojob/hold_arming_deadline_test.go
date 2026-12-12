@@ -62,7 +62,7 @@ func checkHoldArmingPreservesDeadline(t *testing.T, kind string, seconds int) {
 	}
 }
 
-func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
+func TestRepositoryBuildLiteralSourceArmsHoldsWithNativeDeadlines(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	w, err := argoworkflow.Decode(document)
@@ -94,7 +94,7 @@ func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 	checkArmedWrappers(t, view)
 }
 
-func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
+func TestRepositoryBuildLiteralSourceSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
@@ -208,7 +208,7 @@ func prepareArmingRequest(t *testing.T, r admissioncontract.PrepareRequest, poli
 			return nil, nil
 		}
 	}
-	p, err := argoworkflow.Prepare(t.Context(), r, policy, hooks)
+	p, err := argoworkflow.Prepare(t.Context(), r, policy, literalSourceFixture(t, hooks))
 	compositionOK(t, err)
 	return p
 }

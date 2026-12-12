@@ -1,7 +1,9 @@
 package argojob
 
 import (
+	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -9,68 +11,67 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func TestHoldPluginUnresolvedFields(t *testing.T) {
-	for _, scope := range []string{"archiveLocation", "inputs.artifacts", "outputs.artifacts"} {
-		for _, field := range []string{"name", "configuration", "key"} {
-			t.Run(scope+"/"+field, func(t *testing.T) { checkHoldPluginUnresolvedField(t, scope, field) })
+func TestHoldLiteralLocationFields(t *testing.T) {
+	for _, scope := range []string{"archive", "inputs", "outputs"} {
+		for _, shape := range []string{
+			`{"plugin":{"name":"VALUE"}}`, `{"plugin":{"configuration":"VALUE"}}`, `{"plugin":{"key":"VALUE"}}`,
+			`{"http":{"url":"VALUE"}}`, `{"http":{"headers":[{"name":"x","value":"VALUE"}]}}`,
+			`{"s3":{"bucket":"VALUE"}}`, `{"s3":{"key":"VALUE"}}`, `{"s3":{"endpoint":"VALUE"}}`,
+			`{"s3":{"accessKeySecret":{"name":"VALUE","key":"k"}}}`,
+			`{"git":{"repo":"VALUE"}}`, `{"git":{"revision":"VALUE"}}`,
+			`{"artifactory":{"url":"VALUE"}}`, `{"azure":{"container":"VALUE"}}`, `{"azure":{"blob":"VALUE"}}`,
+			`{"hdfs":{"addresses":["VALUE"]}}`, `{"hdfs":{"path":"VALUE"}}`,
+			`{"raw":{"data":"VALUE"}}`, `{"oss":{"bucket":"VALUE"}}`, `{"oss":{"key":"VALUE"}}`,
+			`{"gcs":{"bucket":"VALUE"}}`, `{"gcs":{"key":"VALUE"}}`,
+		} {
+			t.Run(scope+"/"+shape, func(t *testing.T) { checkHoldLiteralLocation(t, scope, shape) })
 		}
 	}
 }
 
-func checkHoldPluginUnresolvedField(t *testing.T, scope, field string) {
+func checkHoldLiteralLocation(t *testing.T, scope, shape string) {
 	t.Helper()
-	plugin := &wf.PluginArtifact{Name: "oberth", Configuration: "{}", Key: "result"}
-	value := "{{inputs.parameters.private-value}}"
-	switch field {
-	case "name":
-		plugin.Name = wf.ArtifactPluginName(value)
-	case "configuration":
-		plugin.Configuration = value
-	case "key":
-		plugin.Key = value
-	}
-	location := wf.ArtifactLocation{Plugin: plugin}
-	template := &wf.Template{}
-	switch scope {
-	case "archiveLocation":
-		template.ArchiveLocation = &location
-	case "inputs.artifacts":
-		template.Inputs.Artifacts = []wf.Artifact{{ArtifactLocation: location}}
-	case "outputs.artifacts":
-		template.Outputs.Artifacts = []wf.Artifact{{ArtifactLocation: location}}
-	}
-	_, err := holdPluginLocations(t.Context(), nativeLeaf{template: template})
-	var refusal *publicerr.Error
-	if !errors.As(err, &refusal) || refusal.Reason() != "Unresolved plugin "+field+"." || !strings.Contains(refusal.Remedy(), scope+".plugin."+field) || strings.Contains(err.Error(), "private-value") {
-		t.Fatalf("unresolved plugin field needs a bounded refusal without its value: %v", err)
-	}
-}
-
-func TestHoldPluginExpressionValuesRefuse(t *testing.T) {
-	for _, value := range []string{"{{=sprig.toString(1)}}", "{{workflow.parameters.indirect}}", "{{workflow.parameters.left}}{{workflow.parameters.right}}"} {
-		t.Run(value, func(t *testing.T) {
-			w := &wf.Workflow{Spec: wf.WorkflowSpec{Arguments: wf.Arguments{Parameters: []wf.Parameter{{Name: "indirect", Value: wf.AnyStringPtr("{{=sprig.toString(1)}}")}, {Name: "left", Value: wf.AnyStringPtr("{")}, {Name: "right", Value: wf.AnyStringPtr("{=sprig.toString(1)}}")}}}}}
-			leaf := &wf.Template{ArchiveLocation: &wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "result", Configuration: value}}}
-			_, err := holdPluginLocations(t.Context(), nativeLeaf{workflow: w, template: leaf})
-			var refusal *publicerr.Error
-			if !errors.As(err, &refusal) || refusal.Reason() != "Unresolved plugin configuration." || !strings.Contains(refusal.Remedy(), "archiveLocation.plugin.configuration") {
-				t.Fatalf("plugin expressions must refuse before evaluation: %v", err)
+	for _, value := range []string{"literal", "{{workflow.parameters.private-value}}", "{{=sprig.toString(1)}}", "prefix{{inputs.parameters.x}}"} {
+		var location wf.ArtifactLocation
+		if err := json.Unmarshal([]byte(strings.ReplaceAll(shape, "VALUE", value)), &location); err != nil {
+			t.Fatal(err)
+		}
+		leaf := &wf.Template{Name: "build"}
+		switch scope {
+		case "archive":
+			leaf.ArchiveLocation = &location
+		case "inputs":
+			leaf.Inputs.Artifacts = []wf.Artifact{{Name: "data", ArtifactLocation: location}}
+		case "outputs":
+			leaf.Outputs.Artifacts = []wf.Artifact{{Name: "data", ArtifactLocation: location}}
+		}
+		before := leaf.DeepCopy()
+		err := holdLiteralLocations(nativeLeaf{template: leaf})
+		if !reflect.DeepEqual(before, leaf) {
+			t.Fatal("literal guard changed authored fields")
+		}
+		if value == "literal" {
+			if err != nil {
+				t.Fatal("literal field refused", err)
 			}
-		})
+			continue
+		}
+		checkLiteralLocationRefusal(t, err, scope, value)
 	}
 }
 
-func TestHoldPluginInventoryOnlyResolvesPluginFields(t *testing.T) {
-	w := &wf.Workflow{Spec: wf.WorkflowSpec{Arguments: wf.Arguments{Parameters: []wf.Parameter{{Name: "configuration", Value: wf.AnyStringPtr("{}")}}}}}
-	leaf := &wf.Template{ArchiveLocation: &wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "result", Configuration: "{{workflow.parameters.configuration}}"}}, Outputs: wf.Outputs{Artifacts: []wf.Artifact{{Name: "result", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "{{=sprig.toString(1)}}"}}}}}}
-	resolved, err := holdPluginLocations(t.Context(), nativeLeaf{workflow: w, template: leaf})
-	if err != nil {
-		t.Fatal(err)
+func TestHoldLiteralLocationScope(t *testing.T) {
+	leaf := &wf.Template{Name: "build", Inputs: wf.Inputs{Parameters: []wf.Parameter{{Name: "x", Value: wf.AnyStringPtr("{{workflow.name}}")}}}, Outputs: wf.Outputs{Artifacts: []wf.Artifact{{Name: "result", Path: "{{inputs.parameters.path}}", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "literal"}}}}}}
+	before := leaf.DeepCopy()
+	if err := holdLiteralLocations(nativeLeaf{template: leaf}); err != nil || !reflect.DeepEqual(before, leaf) {
+		t.Fatal("guard changed or evaluated fields outside locations", err)
 	}
-	if resolved.template.Outputs.Artifacts[0].Raw.Data != leaf.Outputs.Artifacts[0].Raw.Data {
-		t.Fatal("plugin inventory evaluated an unrelated artifact payload")
-	}
-	if resolved.template.ArchiveLocation.Plugin.Configuration != "{}" || leaf.ArchiveLocation.Plugin.Configuration != "{{workflow.parameters.configuration}}" {
-		t.Fatal("plugin inventory lost detached native substitution")
+}
+
+func checkLiteralLocationRefusal(t *testing.T, err error, scope, value string) {
+	t.Helper()
+	var refusal *publicerr.Error
+	if !errors.As(err, &refusal) || refusal.Code() != publicerr.InvalidInput || !strings.Contains(err.Error(), "build") || !strings.Contains(err.Error(), scope) || strings.Contains(err.Error(), value) {
+		t.Fatalf("location expression needs a named refusal without its value: %v", err)
 	}
 }

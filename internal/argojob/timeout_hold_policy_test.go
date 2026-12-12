@@ -73,7 +73,8 @@ func TestTimeoutHoldUnarmedBytes(t *testing.T) {
 			}
 			leaf := &wf.Template{Name: "plain", ActiveDeadlineSeconds: new(intstr.FromInt(60)), InitContainers: []wf.UserContainer{{Container: core.Container{Name: "init", Image: "helper", Command: []string{"true"}}}}, Container: &core.Container{Command: []string{"sh"}}}
 			leaf.ArchiveLocation = &wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Configuration: "{{inputs.parameters.configuration}}", Key: "{{inputs.parameters.key}}"}}
-			leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", ArtifactLocation: *leaf.ArchiveLocation.DeepCopy()}}
+			leaf.Outputs.Artifacts = []wf.Artifact{{Name: "result", ArtifactLocation: *leaf.ArchiveLocation.DeepCopy()}, {Name: "http", ArtifactLocation: wf.ArtifactLocation{HTTP: &wf.HTTPArtifact{URL: "{{workflow.parameters.url}}"}}}}
+			leaf.Inputs.Artifacts = []wf.Artifact{{Name: "data", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "{{=sprig.toString(1)}}"}}}}
 			before, err := json.Marshal(leaf)
 			if err != nil {
 				t.Fatal(err)
