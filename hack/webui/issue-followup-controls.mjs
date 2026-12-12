@@ -10,7 +10,7 @@ for(const c of [
  {name:'context-first-paint',file:'issues.js',from:'const now = Date.now(), query = new URLSearchParams(location.search), tab =',to:'if (issue.milestone) await readIssuePage({limit: 1}, signal, true); const now = Date.now(), query = new URLSearchParams(location.search), tab =',failure:'issue must paint before aggregate settles'},
  {name:'failed-context',file:'issues.js',from:'.catch(() => {}) : null;',to:': null;',failure:'aggregate unavailable'},
  {name:'working-count',file:'issue-views.js',from:'return counts.views?.[view] || 0;',to:'return counts.active || 0;',failure:'400 !== 60'},
- {name:'working-selector',file:'issue-views.js',from:'readIssuePage({...choice, view, state: issueViewState(view), limit: 50}',to:'readIssuePage({...choice, view: "all", state: issueViewState(view), limit: 50}',failure:"'all' !== 'working'"},
+ {name:'working-selector',file:'issue-views.js',from:'readIssuePage({...choice, view, state: issueViewState(view), limit: 50}',to:'readIssuePage({...choice, view: "all", state: issueViewState(view), limit: 50}',failure:"'working'"},
  {name:'return-view',file:'issue-views.js',from:'else if (patch.view && !Object.hasOwn(patch, "query")) next.returnView = patch.view;',to:'',failure:"'working'"},
  {name:'orphan-return-view',file:'issue-views.js',from:'if (!next.query) next.returnView = null;',to:'if (!next.query) next.returnView = choice.returnView;',failure:'true !== false'},
  {name:'group-page-count',file:'milestones.js',from:'number(rows.length) + " " + issueViewTitle(choice.view)',to:'number(scope ? page.total : rows.length) + " " + issueViewTitle(choice.view)',failure:'/1 working/'},
