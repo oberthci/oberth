@@ -1,3 +1,4 @@
+import {ruleLayout} from './rule-layout.mjs';
 import {ownerGrid} from './owner-grid.mjs';
 import {ownerIssues} from './owner-issues.mjs';
 import {writeFile} from 'node:fs/promises';
@@ -19,6 +20,7 @@ export async function pagesDesign(client) {
   await client.loaded('/runs','#main');
   await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
   await client.loaded(path,selector);
+  await ruleLayout(client,{path,width,theme,rowProfile:"lists"});
   await noRowScrollbars(client,{view,width,theme});
   await strayText(client,{view,width,theme});
   await cellOverlap(client,{view,width,theme});

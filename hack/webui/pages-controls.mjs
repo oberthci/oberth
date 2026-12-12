@@ -2,7 +2,7 @@ import {runControls} from './removal-controls.mjs';
 
 // Each control puts back one REL61 defect; the pages check must fail on it.
 await runControls('pages',[
- {name:'repos-branch-80px',file:'status.css',failure:'row cells overlap or spill',
+ {name:'repos-branch-80px',file:'status.css',failure:'UI layout rules',
   from:'.repository-workspace .repos > .row { grid-column: 1 / -1; grid-template-columns: subgrid; font-size: 12px; }',
   to:'.repository-workspace .repos > .row { grid-column: 1 / -1; grid-template-columns: minmax(130px, 1fr) 80px minmax(220px, 1.4fr) 138px 64px; font-size: 12px; }'},
  {name:'repos-row-grids',file:'status.css',failure:'header and row columns do not line up',
