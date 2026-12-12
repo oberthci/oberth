@@ -54,6 +54,18 @@ func (r PrepareRequest) Clone() PrepareRequest {
 func (i TransformInput) Clone() TransformInput {
 	i.Plan = i.Plan.Clone()
 	i.IssuedParameters = maps.Clone(i.IssuedParameters)
+	i.InputLocations = maps.Clone(i.InputLocations)
+	for template, inputs := range i.InputLocations {
+		inputs = maps.Clone(inputs)
+		for name, locations := range inputs {
+			locations = slices.Clone(locations)
+			for index, location := range locations {
+				locations[index] = location.DeepCopy()
+			}
+			inputs[name] = locations
+		}
+		i.InputLocations[template] = inputs
+	}
 	i.CredentialSteps = maps.Clone(i.CredentialSteps)
 	i.DefaultBranchSteps = maps.Clone(i.DefaultBranchSteps)
 	i.Identity = i.Identity.Clone()

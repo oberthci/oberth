@@ -78,6 +78,9 @@ type TransformInput struct {
 	// IssuedParameters contains exact tokens and literal values from the issuer,
 	// never from authored workflow arguments. It is only an inventory resource.
 	IssuedParameters map[string]string
+	// InputLocations carries every effective input location from the admitted
+	// call graph. A nil location denotes an unresolved runtime origin.
+	InputLocations map[string]map[string][]*wfv1.ArtifactLocation
 	// CredentialSteps carries the account key of templates receiving credentials, including unused ones.
 	CredentialSteps map[string]string
 	// DefaultBranchSteps selects the separate principal for delivered conditioned grants.

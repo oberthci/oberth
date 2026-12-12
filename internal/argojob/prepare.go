@@ -69,7 +69,7 @@ func (e admission) transform(ctx context.Context, w *wf.Workflow, in admissionco
 	}
 	w.Spec.Executor, w.Spec.PodSpecPatch = &wf.ExecutorConfig{ServiceAccountName: in.Identity.Pipeline.Name}, executorTokenPatch
 	if err := eachTemplate(w, func(t *wf.Template, key string) error {
-		return e.transformLeaf(ctx, nativeLeaf{workflow: w, template: t, key: key, issued: in.IssuedParameters}, in, p)
+		return e.transformLeaf(ctx, nativeLeaf{workflow: w, template: t, key: key, issued: in.IssuedParameters, inputs: in.InputLocations[key]}, in, p)
 	}); err != nil {
 		return err
 	}
@@ -86,6 +86,7 @@ type nativeLeaf struct {
 	template *wf.Template
 	key      string
 	issued   map[string]string
+	inputs   map[string][]*wf.ArtifactLocation
 }
 
 func (e admission) transformLeaf(ctx context.Context, leaf nativeLeaf, in admissioncontract.TransformInput, p nativebinding.Preparation) error {

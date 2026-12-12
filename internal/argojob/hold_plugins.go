@@ -36,7 +36,45 @@ func holdLiteralLocations(leaf nativeLeaf) (*wf.Template, error) {
 			}
 		}
 	}
+	if leaf.workflow != nil || leaf.inputs != nil {
+		for i := range t.Inputs.Artifacts {
+			input := &t.Inputs.Artifacts[i]
+			location, err := holdInvocationLocation(leaf, name, input.Name)
+			if err != nil {
+				return nil, err
+			}
+			input.ArtifactLocation = *location
+		}
+	}
 	return t, nil
+}
+
+func holdInvocationLocation(leaf nativeLeaf, template, artifact string) (*wf.ArtifactLocation, error) {
+	locations := leaf.inputs[artifact]
+	if len(locations) == 0 {
+		return nil, holdInputInventoryRefusal(template, artifact)
+	}
+	var selected *wf.ArtifactLocation
+	for _, location := range locations {
+		if location == nil {
+			return nil, holdInputInventoryRefusal(template, artifact)
+		}
+		literal := location.DeepCopy()
+		if err := holdLiteralLocation(template, "inputs."+artifact, literal, leaf.issued); err != nil {
+			return nil, err
+		}
+		if selected != nil && selected.HasLocation() != literal.HasLocation() {
+			return nil, holdInputInventoryRefusal(template, artifact)
+		}
+		selected = literal
+	}
+	return selected, nil
+}
+
+func holdInputInventoryRefusal(template, artifact string) error {
+	refusal := publicerr.New(publicerr.InvalidInput, "Hold input location is unresolved.", "Use one literal parent input location for the named artifact.", nil)
+	refusal.Context = []string{fmt.Sprintf("Template %q, artifact %q.", template, artifact)}
+	return refusal
 }
 
 func holdLiteralLocation(template, artifact string, location *wf.ArtifactLocation, issued map[string]string) error {
@@ -54,7 +92,8 @@ func holdLiteralLocation(template, artifact string, location *wf.ArtifactLocatio
 		return limited()
 	}
 	fields = holdIssuedLocation(fields, issued)
-	if field := holdExpressionField(fields, ""); field == "" {
+	field := holdExpressionField(fields, "")
+	if field == "" {
 		raw, err = json.Marshal(fields)
 		if err != nil || json.Unmarshal(raw, location) != nil {
 			return limited()
@@ -62,7 +101,7 @@ func holdLiteralLocation(template, artifact string, location *wf.ArtifactLocatio
 		return nil
 	}
 	refusal := publicerr.New(publicerr.InvalidInput, "Hold needs literal artifact locations.", "Use literal values in the named field.", nil)
-	refusal.Context = []string{fmt.Sprintf("Template %q, artifact %q, field %s.", template, artifact, holdExpressionField(fields, ""))}
+	refusal.Context = []string{fmt.Sprintf("Template %q, artifact %q, field %s.", template, artifact, field)}
 	return refusal
 }
 

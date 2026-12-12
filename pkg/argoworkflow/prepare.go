@@ -97,7 +97,7 @@ func (g *graph) transform(wf *wfv1.Workflow, r admissioncontract.PrepareRequest,
 	if hooks.TransformNative == nil {
 		return nil
 	}
-	input := admissioncontract.TransformInput{Plan: g.holdPlan, IssuedParameters: issued, Mode: r.Mode, Identity: identity, ScheduledChild: r.ScheduledChild, CredentialSteps: map[string]string{}, DefaultBranchSteps: map[string]bool{}, SecretGrants: g.secretGrants, SourceBindings: g.bindings, Defaults: r.Defaults}
+	input := admissioncontract.TransformInput{Plan: g.holdPlan, IssuedParameters: issued, InputLocations: g.holdInputLocations(), Mode: r.Mode, Identity: identity, ScheduledChild: r.ScheduledChild, CredentialSteps: map[string]string{}, DefaultBranchSteps: map[string]bool{}, SecretGrants: g.secretGrants, SourceBindings: g.bindings, Defaults: r.Defaults}
 	input = input.Clone()
 	for key, grants := range input.SecretGrants {
 		input.SecretGrants[key] = deliveredGrants(grants)

@@ -123,3 +123,35 @@ func checkHoldIssuedLocationInventory(t *testing.T, scope, shape string) {
 	_, err = holdLiteralLocations(nativeLeaf{template: template})
 	checkLiteralLocationRefusal(t, err, scope, token)
 }
+
+func TestHoldEffectiveInputInventoryRefusesUnknown(t *testing.T) {
+	for _, locations := range [][]*wf.ArtifactLocation{nil, {nil}, {{}, {Raw: &wf.RawArtifact{Data: "authored-private-value"}}}} {
+		leaf := &wf.Template{Name: "build", Inputs: wf.Inputs{Artifacts: []wf.Artifact{{Name: "data", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "authored-default"}}}}}}
+		_, err := holdLiteralLocations(nativeLeaf{template: leaf, inputs: map[string][]*wf.ArtifactLocation{"data": locations}})
+		var refusal *publicerr.Error
+		if !errors.As(err, &refusal) || refusal.Code() != publicerr.InvalidInput || refusal.Reason() != "Hold input location is unresolved." || len(refusal.Reason()) > 40 || len(refusal.Remedy()) > 120 || !strings.Contains(err.Error(), "build") || !strings.Contains(err.Error(), "data") || strings.Contains(err.Error(), "authored-private-value") {
+			t.Fatal("unknown inventory needs a short named refusal", err)
+		}
+	}
+}
+
+func TestHoldEffectiveInputLocationsPreserveDeclarations(t *testing.T) {
+	leaf := &wf.Template{Name: "build", Inputs: wf.Inputs{Artifacts: []wf.Artifact{{Name: "data", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "default"}}}}}}
+	before := leaf.DeepCopy()
+	issued := map[string]string{"{{workflow.parameters.oberth-source}}": "issued"}
+	for _, value := range []string{"literal", "{{workflow.parameters.oberth-source}}", "{{workflow.parameters.authored}}"} {
+		inputs := map[string][]*wf.ArtifactLocation{"data": {{Raw: &wf.RawArtifact{Data: value}}}}
+		inventory, err := holdLiteralLocations(nativeLeaf{template: leaf, inputs: inputs, issued: issued})
+		if value == "{{workflow.parameters.authored}}" {
+			checkLiteralLocationRefusal(t, err, "inputs", value)
+			continue
+		}
+		want := value
+		if value == "{{workflow.parameters.oberth-source}}" {
+			want = "issued"
+		}
+		if err != nil || inventory.Inputs.Artifacts[0].Raw.Data != want || !reflect.DeepEqual(before, leaf) || inputs["data"][0].Raw.Data != value {
+			t.Fatal("effective location did not stay detached", err)
+		}
+	}
+}

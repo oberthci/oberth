@@ -13,7 +13,7 @@ func TestWireTags(t *testing.T) {
 		fields string
 	}{
 		{PreparedView{}, "Workflow:workflow SpecDigest:spec_digest Digest:digest Repository:repo RunID:run_id Ref:ref ObjectSHA:object_sha CommitSHA:commit_sha Trigger:trigger ScheduleEntry:schedule_entry SelectedFile:selected_file FileBlob:file_blob SourceReceipt:source_receipt SourceBindings:source_bindings Defaults:defaults Templates:templates Identity:identity Grants:grants Plan:plan Findings:findings"},
-		{TransformInput{}, "Plan: Mode: Identity: ScheduledChild: IssuedParameters: CredentialSteps: DefaultBranchSteps: SecretGrants: SourceBindings: Defaults:"},
+		{TransformInput{}, "Plan: Mode: Identity: ScheduledChild: IssuedParameters: InputLocations: CredentialSteps: DefaultBranchSteps: SecretGrants: SourceBindings: Defaults:"},
 		{Plan{}, "Entries:entries Exact:exact"},
 		{PlanEntry{}, "Path:plan_path Name:name Template:- SourceScope:source_scope,omitempty FanOut:fan_out,omitempty Dynamic:dynamic ParallelGroup:parallel_group,omitempty CredentialIntent:credential_intent CredentialReason:credential_reason,omitempty SecretRoute:secret_route,omitempty OutputParameters:output_parameters,omitempty ResultConsumed:result_consumed,omitempty HoldPatchOnly:hold_patch_only,omitempty HoldArmed:hold_armed,omitempty HoldEligible:hold_eligible,omitempty HoldRefusal:hold_refusal,omitempty"},
 		{PrepareRequest{}, "Mode:mode Repository:repo RunID:run_id Ref:ref ObjectSHA:object_sha CommitSHA:commit_sha Trigger:trigger ScheduleEntry:schedule_entry ScheduledChild:scheduled_child,omitempty SelectedFile:selected_file FileBlob:file_blob Document:document Defaults:defaults Templates:templates SourceReceipt:source_receipt IdentityRequest:identity_request Grants:grants"},

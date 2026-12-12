@@ -7,9 +7,10 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 2. Build only the requested change. Put other work under OPEN POINTS.
 3. Follow the [product rules](../../AGENTS.md). Security belongs at the boundary, in one layer.
 ## Change
-4. Trace functions, queries, flags, adapter I/O and setup/enrollment callers.
-   Pin detail/filter variants, JSON/MCP producers and adapter failures as unchanged/intended; share scoped rules. Control real-adapter commands and over-capacity caches.
-   Reset preflight pins sealed definitions absent from native caches.
+4. Trace producers/callers, queries, flags, adapter I/O, enrollment and fixtures.
+   Pin detail/filter variants, real JSON/MCP producers and adapter failures as unchanged/intended; share scoped rules. Control real-adapter commands and over-capacity caches.
+   Freeze container/artifact inventories after native argument replacement; reset preflight pins
+   sealed definitions absent from native caches.
 5. Test regressions first: fail now, pass on release; check UI shadow boxes with `header-labels.mjs`.
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
 6. Pin durable input recovery. Behavior changes need real-producer deciding tests and removal controls: undo, fail, restore. Pin page order and presence. Persisted encodings need release fixtures; replay older seals after sibling advances, pruned before/after writer upgrades.
@@ -39,7 +40,6 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 16. Never use recursive force removal; use `find <dir> -depth -delete`. No cd in compound commands.
 17. Never print keys, tokens or invitation contents; use metadata, a hash or a fingerprint.
 18. Make the best secure choice within scope and explain it in the report; do not wait for guidance.
-
 ## Report
 Write one report per round with the five [REVIEW](REVIEW.md#triz) answers; run `hack/report-check.sh <report>` before READY and write the verdict last.
 ```text

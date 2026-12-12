@@ -3,6 +3,7 @@ package admissioncontract
 import (
 	"bytes"
 	"encoding/json"
+	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"reflect"
 	"strings"
 	"sync"
@@ -64,10 +65,14 @@ func TestInputClonesFreezeHooksAndRequests(t *testing.T) {
 	if !bytes.Equal(before, after) {
 		t.Fatal("request clone changes input")
 	}
-	input := TransformInput{IssuedParameters: map[string]string{"source": "issued"}, Identity: view.Identity, CredentialSteps: map[string]string{"build": "build"}, DefaultBranchSteps: map[string]bool{"build": true}, SecretGrants: map[string][]GrantEvidence{"build": view.Grants}, SourceBindings: view.SourceBindings, Defaults: view.Defaults}
+	input := TransformInput{InputLocations: map[string]map[string][]*wfv1.ArtifactLocation{"build": {"data": {nil, {Raw: &wfv1.RawArtifact{Data: "literal"}}}}}, IssuedParameters: map[string]string{"source": "issued"}, Identity: view.Identity, CredentialSteps: map[string]string{"build": "build"}, DefaultBranchSteps: map[string]bool{"build": true}, SecretGrants: map[string][]GrantEvidence{"build": view.Grants}, SourceBindings: view.SourceBindings, Defaults: view.Defaults}
 	before, _ = json.Marshal(input)
 	hookCopy := input.Clone()
 	hookCopy.IssuedParameters["source"] = "changed"
+	hookCopy.InputLocations["build"]["data"][1].Raw.Data = "changed"
+	hookCopy.InputLocations["build"]["data"][0] = &wfv1.ArtifactLocation{}
+	delete(hookCopy.InputLocations["build"], "data")
+	delete(hookCopy.InputLocations, "build")
 	hookCopy.CredentialSteps["build"] = "changed"
 	hookCopy.DefaultBranchSteps["build"] = false
 	hookCopy.Identity.Pipeline.UID = "changed"
