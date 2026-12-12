@@ -33,7 +33,10 @@ export async function logNotice(client) {
  await deadline('empty running notice',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector('.log-status').textContent)resolve();else requestAnimationFrame(test);};test();})`));
  const waiting=await client.evaluate(`({status:screen.logStep.status,text:screen.logRegions.output.textContent,notice:document.querySelector('.log-status').textContent,detail:screen.logStep.detail})`);
  check(waiting.status==='running'&&!waiting.text&&waiting.notice==='step is running'&&waiting.detail.includes('Native timing'),'running step without output lost its notice '+JSON.stringify(waiting));
- const sources=await client.evaluate(`(()=>{
+ const sources=[];
+ for(const width of [1440,375]) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  sources.push(...await client.evaluate(`(()=>{
   const results=[],original=screen.logStep;
   const probe=(step,holds=[],extra={})=>{const view={...screen,run:{...screen.run,held:false,steps:[step]},holds,...extra},node=h('div',{class:'loghead'},stepHeader(step,view));main.append(node);const block=node.querySelector('.step-reason'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);const result={text:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5)};node.remove();return result;};
   for(const status of ['failed','held','cancelled','skipped','unknown','queued','running']) {
@@ -54,7 +57,8 @@ export async function logNotice(client) {
   const producer={...original,status:'failed',display_reason:'exited with code 2'},held={plan_path:'next',status:'held'};
   results.push({source:'step-specific refusal',want:'credential route',...probe(producer,[{step:'next',actionable:true}],{run:{...screen.run,steps:[producer,held],unarmed_steps:[{step:producer.plan_path,reason:'credential route'}]}})});
   return results;
- })()`);
+ })()`));
+ }
  check(sources.every(r=>r.whole&&r.text.includes(r.want)),'reason source lost or clipped '+JSON.stringify(sources));
  await writeFile(client.artifacts+'/reason-sources.json',JSON.stringify(sources,null,2)+'\n');
  await resumeNotice(client);

@@ -20,7 +20,6 @@ export async function logPaneLive(artifacts) {
  const client=await launch({env:{OBERTH_UI_LOG_PANE_LIVE:'1'},artifacts}),results=[];
  try {
   await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`window.liveStatuses=[];const liveFetch=fetch;window.fetch=async(path,options)=>{const response=await liveFetch(path,options);if(new URL(path,location.href).pathname.endsWith('/containerlog'))liveStatuses.push(response.status);return response;};`});
-  await logNotice(client);await advance(client,'running');
   for(const kind of ['running','assisted','held']) {
    // Reset through the fixture's control route; every UI read still uses the real API transport.
    if(kind==='running')await client.loaded('/runs/'+id,'.log-line');
@@ -78,6 +77,7 @@ export async function logPaneLive(artifacts) {
   check(carriedOlder.text.includes('live attempt 1')&&!carriedOlder.text.includes('live attempt 2'),'carried older attempt lost its step selector '+JSON.stringify(carriedOlder));
   const nativeCarry=await client.evaluate(`get('/api/runs/${id}/containerlog?node_id=live-1&container=main').then(()=>200).catch(error=>error.status)`);
   check(nativeCarry===404,'carried fixture must reject a native read without its step');results.push({carried,carriedRaw,carriedOlder});
+  await logNotice(client);
   await writeFile(artifacts+'/live-cases.json',JSON.stringify(results,null,2)+'\n');
   return results;
  } finally {await client.close();client.checkFatal();assertBrowserEvents(client.events,client.origin);}
