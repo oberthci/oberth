@@ -12,7 +12,8 @@ import (
 func exampleProductionStats() model.AssistStats {
 	stats := skewWireStats()
 	stats.Since, stats.Until = testNow().Add(-24*time.Hour), testNow()
-	stats.Totals.UnrecordedHoldReasons = []model.AssistReasonCount{{Reason: "before hold: failed before starting", Count: 1}}
+	stats.Totals.UnrecordedHoldReasons = []model.AssistReasonCount{{Reason: "before hold: failed before starting", Count: 1}, {Reason: "before hold: Pod refused by the cluster", Count: 1}}
+	stats.Totals.FailedStepsWithoutRecordedHold = 2
 	stats.Totals.MedianRunMinutes = new(2.1386021323833333)
 	stats.Totals.HoldToResumeSeconds = new(7.1622517844999996)
 	for i := range stats.Repositories {
@@ -25,7 +26,7 @@ func TestUIExampleStatsIncludeProductionReasonsAndDurations(t *testing.T) {
 	f := uiExample(t)
 	response := request(f, "GET", "/api/runs/hold-stats?since=24h", nil)
 	assertSuccess(t, response)
-	for _, want := range []string{"before hold: failed before starting", "2.1386021323833333", "7.1622517844999996"} {
+	for _, want := range []string{"before hold: failed before starting", "before hold: Pod refused by the cluster", "2.1386021323833333", "7.1622517844999996"} {
 		if !strings.Contains(response.Body.String(), want) {
 			t.Fatal("production stats fixture missing", want, response.Body.String())
 		}
