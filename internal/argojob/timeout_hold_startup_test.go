@@ -140,6 +140,7 @@ func checkTimingIsolation(t *testing.T, kind string) {
 		assertTimingInput(t, c, "/oberth-hold-timing")
 	}
 	pod := renderPreparedTimeoutPod(t, prepared)
+	captureHoldPluginPod(t, "isolation-"+kind, pod)
 	checkTimingIsolationPod(t, pod)
 	if strings.HasSuffix(kind, "-plugin") {
 		assertTimingPlugin(t, pod)

@@ -206,6 +206,16 @@ func podEvidenceAdmission(t *testing.T, kind string) *admissioncontract.Prepared
 }
 func preparePodEvidenceWorkflow(t *testing.T, kind string, w *wf.Workflow) *admissioncontract.PreparedAdmission {
 	t.Helper()
+	p, err := tryPreparePodEvidenceWorkflow(t, kind, w)
+	compositionOK(t, err)
+	if kind == "mixed" && (len(p.View().Plan.Entries) != 2 || !p.View().Plan.Entries[0].HoldArmed || p.View().Plan.Entries[1].HoldArmed) {
+		t.Fatal("mixed fixture lost armed/unarmed distinction", p.View().Plan)
+	}
+	return p
+}
+
+func tryPreparePodEvidenceWorkflow(t *testing.T, kind string, w *wf.Workflow) (*admissioncontract.PreparedAdmission, error) {
+	t.Helper()
 	r := requestForProgress()
 
 	document, err := json.Marshal(w)
@@ -217,12 +227,7 @@ func preparePodEvidenceWorkflow(t *testing.T, kind string, w *wf.Workflow) *admi
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: q.SourceReceipt.Revision}, nil
 	}
-	p, err := argoworkflow.Prepare(t.Context(), q, argoworkflow.Policy{}, hooks)
-	compositionOK(t, err)
-	if kind == "mixed" && (len(p.View().Plan.Entries) != 2 || !p.View().Plan.Entries[0].HoldArmed || p.View().Plan.Entries[1].HoldArmed) {
-		t.Fatal("mixed fixture lost armed/unarmed distinction", p.View().Plan)
-	}
-	return p
+	return argoworkflow.Prepare(t.Context(), q, argoworkflow.Policy{}, hooks)
 }
 
 // The native volume declaration must be the same projection as the executor

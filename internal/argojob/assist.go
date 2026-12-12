@@ -85,6 +85,10 @@ func wrapHold(ctx context.Context, leaf nativeLeaf, p nativebinding.Preparation)
 }
 func configureHoldTiming(ctx context.Context, leaf nativeLeaf) error {
 	t := leaf.template
+	resolved, err := holdPluginLocations(ctx, leaf)
+	if err != nil {
+		return err
+	}
 	main := holdMain(t)
 	authoredInit := t.InitContainers
 	if len(authoredInit) > 0 && authoredInit[0].Name == secretHelperInstallerName {
@@ -100,7 +104,7 @@ func configureHoldTiming(ctx context.Context, leaf nativeLeaf) error {
 	}
 	// Native executors mirror main mounts writable; timing is only input.
 	patch := core.PodSpec{Containers: []core.Container{{Name: "wait", VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-timing", MountPath: "/mainctrfs" + sourcecontract.HoldTimingDirectory, ReadOnly: true}}}}}
-	plugins := t.Outputs.Artifacts.GetPluginNames(logging.WithLogger(ctx, retryLogger{}), nil, wf.IncludeLogs, holdArchiveLocation(leaf))
+	plugins := resolved.template.Outputs.Artifacts.GetPluginNames(logging.WithLogger(ctx, retryLogger{}), nil, wf.IncludeLogs, holdArchiveLocation(resolved))
 	slices.Sort(plugins)
 	for _, plugin := range plugins {
 		patch.Containers = append(patch.Containers, core.Container{Name: plugin.VolumeMount().Name, VolumeMounts: patch.Containers[0].VolumeMounts})
