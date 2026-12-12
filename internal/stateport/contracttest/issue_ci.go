@@ -102,10 +102,10 @@ func checkCIPassedKeepsHumanInputs(t *testing.T, f RunFixture, title string) {
 	green := acceptOneRun(t, f, RunCase{ID: "ci-human-passed"})
 	mustRun(t, f.Port.Finish(t.Context(), a, stateport.RunUpdate{ID: green.ID, Revision: green.Revision, Status: stepmodel.RunPassed, ProjectCI: true}))
 	got := readNativeIssue(t, p, green.Repo)
-	if got.Title != title || got.Lock == nil || before.Lock == nil || got.Lock.EndedAt == nil || got.Lock.Live(got.UpdatedAt) || got.Lock.SecondsLeft != 0 {
+	if got.Title != title || got.Lock != nil || before.Lock == nil || got.LastWorker == nil || got.LastWorker.EndedAt == nil || got.LastWorker.Live(got.UpdatedAt) || got.LastWorker.SecondsLeft != 0 {
 		t.Fatal("passing run lost human title or retained a live lease", got.Title, got.Lock)
 	}
-	retained := got.Lock.Clone()
+	retained := got.LastWorker.Clone()
 	retained.EndedAt, retained.SecondsLeft = nil, before.Lock.SecondsLeft
 	if !reflect.DeepEqual(retained, before.Lock) {
 		t.Fatal("passing run changed human lease metadata", retained, before.Lock)
