@@ -35,12 +35,16 @@ func TestLandedUnrelatedBranchPreservesClaim(t *testing.T) {
 			requireOK(t, err)
 			// Delivery may change independently; authored facts and claim evidence may not.
 			before.Lock.SecondsLeft = after.Lock.SecondsLeft
+			if before.RunLive || !after.RunLive {
+				t.Fatal("newly accepted source run must become visible")
+			}
+			before.RunLive = after.RunLive
 			if !reflect.DeepEqual(before, after) || !after.Lock.Live(now) {
 				t.Fatal("landing unrelated to a named fix claim changed the issue", before, after)
 			}
 			page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Working: true, Limit: 20})
 			requireOK(t, err)
-			if page.Total != 1 || len(page.LeaseAgents) != 1 || independentHead(t, s.readers) != head {
+			if page.Total != 0 || page.Counts.Working != 0 || page.Counts.Merged != 1 || len(page.LeaseAgents) != 1 || independentHead(t, s.readers) != head {
 				t.Fatal("landing changed working claims or observation wrote", page)
 			}
 		})
@@ -93,7 +97,7 @@ func assertNamedClaimMergeEnd(t *testing.T, s *Store, v model.Issue, branch stri
 	t.Helper()
 	now := s.options.Clock()
 	head := independentHead(t, s.readers)
-	assertIssueDelivery(t, s, stateport.IssueBranch{Repo: v.Repo, Ref: branch, IssueID: v.ID}, "landed")
+	assertIssueDelivery(t, s, stateport.IssueBranch{Repo: v.Repo, Ref: branch, IssueID: v.ID}, "merged")
 	got, err := s.ScopedIssue(t.Context(), stateport.IssueScope{}, v.ID)
 	requireOK(t, err)
 	if got.Lock == nil || got.Lock.Live(now) || got.Lock.RunLive || got.Lock.EndedAt == nil {
@@ -148,7 +152,7 @@ func checkClaimLandingEvidence(t *testing.T, receiptFirst, foreign bool) {
 		t.Fatal("incomplete landing evidence ended claim", got)
 	}
 	second()
-	if delivery := readBranchDelivery(t, s, repo, b.Received[0].Ref); delivery != "landed" {
+	if delivery := readBranchDelivery(t, s, repo, b.Received[0].Ref); delivery != "merged" {
 		t.Fatal("complete evidence did not prove a landing", delivery)
 	}
 	head := independentHead(t, s.readers)
