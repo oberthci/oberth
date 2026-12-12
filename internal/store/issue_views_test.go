@@ -355,3 +355,35 @@ func TestIssueOpenReleasedMergedCounts(t *testing.T) {
 		t.Fatalf("landed+released must be merged: %+v", page)
 	}
 }
+
+func TestIssueExistingMigratedLeaseExcludedFromIdle(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock().UTC()
+	s.options.Clock = func() time.Time { return now }
+	a := stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "current", Host: "node"}}
+	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "reclaimed migrated issue", Upstream: "origin"})
+	requireOK(t, err)
+	end := now.Add(-3 * time.Hour)
+	history := model.IssueLock{Owner: a.Actor, Agent: "old", AcquiredAt: end.Add(-time.Hour), ExpiresAt: end, EndedAt: &end}
+	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,1,1)`, issue.ID, encode(history))
+	requireOK(t, err)
+	fresh, err := Open(t.Context(), s.path, s.options)
+	requireOK(t, err)
+	defer func() { requireOK(t, fresh.Close()) }()
+	before, err := fresh.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if before.LastWorker == nil || !before.LastWorker.Migrated || before.WorkspaceView(now) != "idle" {
+		t.Fatal("ended migrated history must start Idle", before)
+	}
+	requireOK(t, fresh.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
+	after, err := fresh.Issue(t.Context(), issue.ID)
+	requireOK(t, err)
+	if after.Lock == nil || after.Lock.Migrated || after.WorkspaceView(now) != "working" || after.Revision != issue.Revision || !after.UpdatedAt.Equal(issue.UpdatedAt) {
+		t.Fatal("fresh claim must replace migrated history without editing authored facts", after)
+	}
+	page, err := fresh.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "idle", State: "open", Limit: 50})
+	requireOK(t, err)
+	if page.Total != 0 || page.Counts.Working != 1 || page.Counts.Idle != 0 {
+		t.Fatal("reclaimed migrated issue must leave Idle immediately", page)
+	}
+}
