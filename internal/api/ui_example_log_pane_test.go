@@ -46,7 +46,7 @@ func logPaneRuns(base apicontract.RunRecord) []apicontract.RunRecord {
 		}
 		step := run.Steps[2].Clone()
 		step.Status, step.DisplayReason, step.Detail = status, "", ""
-		step.Attempts = []stepmodel.StepAttempt{{NodeID: "command-one", PodName: logPanePod, Status: stepmodel.StepFailed}, {NodeID: "command-two", PodName: logPanePod, Status: status, Attempt: 1}}
+		step.Attempts = []stepmodel.StepAttempt{{NodeID: "command-one", PodName: logPanePod, Attempt: 1, Status: stepmodel.StepFailed}, {NodeID: "command-two", PodName: logPanePod, Status: status, Attempt: 2}}
 		step.Logs = append(logPaneSelectors("command-one"), logPaneSelectors("command-two")...)
 		if i == 3 {
 			step.AssistCount, step.AssistState = 1, "fixed"
@@ -74,6 +74,9 @@ func logPaneHold(id string) model.LiveHold {
 }
 
 func logPaneOutput(q apicontract.RunLogsArgs) apicontract.LogResult {
+	if q.NodeID == "" {
+		q.NodeID, q.Container = "command-two", "main"
+	}
 	result := apicontract.LogResult{Meta: logcontract.Meta{ScanComplete: true, BytesExact: true}, Containers: []apicontract.Container{{NodeID: q.NodeID, Container: q.Container}}}
 	if q.Container != "main" {
 		return result

@@ -39,10 +39,11 @@ function runNotice(run, holdsUnknown = false) {
  return parts.length ? summaryLine(parts.join(" · "), "run-notice") : null;
 }
 function updateSelectedStep(view, selected) {
+ const wasLatest = view.logAttempt === (view.logStep.attempts?.length || 0) - 1;
  const changed = JSON.stringify(selected) !== JSON.stringify(view.logStep);
  view.logStep = selected;
  const attempt = view.logAttemptPicked ? view.logAttempt : Math.max(0, (selected.attempts?.length || 0) - 1);
- if (view.selectAttempt && selected.attempts?.[attempt] && (attempt !== view.logAttempt || selected.attempts[attempt].node_id !== view.logNode)) {
+ if (view.selectAttempt && selected.attempts?.[attempt] && (attempt !== view.logAttempt || selected.attempts[attempt].node_id !== view.logNode || view.logAttemptPicked && wasLatest && attempt < selected.attempts.length - 1)) {
   view.selectAttempt(attempt, false); return;
  }
  if (view.logHeader) replace(view.logHeader, stepHeader(selected, view));
@@ -68,7 +69,7 @@ function stepHeader(step, view = {}) {
  const hold = selectedHold(view, step), count = Math.max(step.attempt_count || 0, step.attempts?.length || 0, 0);
  const attempt = view.logAttempt ?? Math.max(0, count - 1), native = step.attempts?.[attempt];
  const pod = native?.pod_name || step.logs?.find(log => log.node_id === native?.node_id)?.pod_name || (count <= 1 ? hold?.pod_name : null) || "unknown";
- const selection = count > 1 && step.attempts?.length ? h("select", {"aria-label": "Attempt", "data-key": "step-attempt", onchange: event => view.selectAttempt?.(Number(event.target.value))}, step.attempts.map((native, i) => h("option", {value: i, selected: i === attempt ? "" : null}, ((native.attempt ?? i) + 1) + " of " + count))) : count > 1 ? "All attempts" : count === 1 ? "1 of 1" : "-";
+ const selection = count > 1 && step.attempts?.length ? h("select", {"aria-label": "Attempt", "data-key": "step-attempt", onchange: event => view.selectAttempt?.(Number(event.target.value))}, step.attempts.map((native, i) => h("option", {value: i, selected: i === attempt ? "" : null}, (i + 1) + " of " + count))) : count > 1 ? "All attempts" : count === 1 ? "1 of 1" : "-";
  const offset = step.started_at && view.run?.started_at ? "+" + duration(view.run.started_at, step.started_at) : "-";
  const tools = h("div", {class: "log-tools"});
  let release, unavailable = "", stepRefusal = "";

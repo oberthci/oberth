@@ -5,7 +5,7 @@ const copy = {
  emptyRepos: ["No repositories yet.", "An operator adds one with oberth repo add."],
  filteredIssues: ["No issues match this filter."],
  accepted: ["Request accepted."], cancel: ["Cancel this run?"], abandon: ["Category: outside-container, logs, refused, deadline, guidance, infra or other.", "Reason (max 40 chars)?"],
- emptySteps: ["This run has no planned steps."], noFailedSteps: ["No step failed."], noRunningSteps: ["No step is running."], emptyLog: ["This step wrote no output."],
+ emptySteps: ["This run has no planned steps."], noFailedSteps: ["No step failed."], noRunningSteps: ["No step is running."], emptyLog: ["This step wrote no output."], notStartedLog: ["This step has not started."],
  clearRepo: ["Select it again to show all repositories."],
  protocol: ["Server protocol request was refused.", "Reload this page and try again."],
  network: ["Oberth is not reachable.", "Check that the server is running, then reload this page."],
@@ -304,22 +304,22 @@ function chooseStep(view, step, path, pane, scroll) {
  view.controller.signal.addEventListener("abort", stopResize, {once: true});
  const attemptArgs = index => {
   const chosen = view.logStep.attempts?.[index], source = commandLogSource(view.logStep.logs, chosen?.node_id);
-  return chosen ? {node_id: chosen.node_id, container: source?.container || "main"} : {step: step.plan_path, tail: true, limit: 500};
+  return chosen && index < view.logStep.attempts.length - 1 ? {node_id: chosen.node_id, container: source?.container || "main"} : {step: step.plan_path, tail: true, limit: 500};
  };
- const args = attemptArgs(view.logAttempt); view.logNode = args.node_id;
+ regions.reload = (restart = false, byteOffset) => {
+  const selected = view.logStep, args = {...attemptArgs(view.logAttempt), byte_offset: byteOffset};
+  view.logNode = selected.attempts?.[view.logAttempt]?.node_id;
+  terminal.hidden = selected.status === "skipped" || args.step !== undefined && !selected.started_at && ["pending", "queued"].includes(selected.status);
+  if (selected.status !== "skipped") return loadLog(view, path, args, regions, restart);
+ };
  view.selectAttempt = (index, manual = true) => {
   if (manual) view.logAttemptPicked = true;
   view.logAttempt = index; view.logUsage = null; view.logSources = null; view.logNotice = "";
   resetLog(regions, "");
   replace(view.logHeader, stepHeader(view.logStep, view));
-  const args = attemptArgs(index); view.logNode = args.node_id;
-  loadLog(view, path, args, regions, true);
+  regions.reload(true);
  };
- view.logReload = () => {
-  const selected = view.logStep;
-  terminal.hidden = selected.status === "skipped" || !selected.started_at && !selected.attempts?.length && ["pending", "queued"].includes(selected.status);
-  if (!terminal.hidden) loadLog(view, path, args, regions, false);
- };
+ view.logReload = regions.reload;
  view.logReload();
  document.querySelectorAll(".steps [data-key]").forEach(node => { if (node.dataset.key === step.plan_path) node.setAttribute("aria-current", "step"); else node.removeAttribute("aria-current"); });
  if (scroll && matchMedia("(max-width: 699px)").matches) pane.scrollIntoView({behavior: "instant"});

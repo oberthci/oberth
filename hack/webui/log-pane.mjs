@@ -1,8 +1,9 @@
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
+import {logPaneLive} from './log-pane-live.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
 
-const ready = client => deadline('main command log',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy&&document.querySelector('.terminal pre')?.textContent.includes('command attempt'))resolve();else requestAnimationFrame(test);};test();})`));
+const ready = client => deadline('main command log',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();})`));
 
 export async function logPane(client) {
  const results=[];
@@ -10,6 +11,8 @@ export async function logPane(client) {
   await client.loaded('/runs/'+id,'.log-line');
   await classicScrollbar(client,17);
   await deadline('log snapshot',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();})`));
+  const labels=await client.evaluate(`[...document.querySelectorAll('.step-attempt option')].map(n=>n.textContent)`);
+  check(labels.join(',')==='1 of 2,2 of 2','attempt labels exceed the total '+JSON.stringify(labels));
   const initial=await client.evaluate(`({text:screen.logRegions.output.textContent,sources:screen.logSources,size:document.querySelector('.step-size').textContent,notice:document.querySelector('.log-status').textContent})`);
   check(initial.text.includes('command attempt two')&&!initial.notice.includes('no output')&&initial.sources?.[0]?.container==='main'&&initial.size==='log 2048 B','main command container was not displayed '+JSON.stringify({state,initial}));
   for(const width of [1440,1100,700,375,320])for(const palette of ['auto','mono']) {
@@ -49,8 +52,11 @@ export async function logPane(client) {
   await ready(client);
   const earlier=await client.evaluate(`({text:screen.logRegions.output.textContent,node:screen.logNode,picked:screen.logAttempt})`);
   check(earlier.text.startsWith('earlier command attempt one')&&earlier.node==='command-one'&&earlier.picked===0,'earlier output lost selected command '+JSON.stringify(earlier));
+  await client.evaluate('screen.logReload()');
+  check(await client.evaluate('screen.logRegions.output.textContent')===earlier.text,'earlier output cursor did not survive reload');
   const reads=client.requests.filter(r=>r.path===`/api/runs/${id}/containerlog`).map(r=>new URL(r.url).searchParams);
   check(reads.length>=4&&reads.every(q=>q.get('container')==='main')&&reads.slice(-4).every(q=>q.get('node_id')==='command-one')&&reads.at(-1).get('byte_offset')==='512','attempt reload read wrong source '+state);
  }
+ await logPaneLive(client.artifacts+'/live');
  return results;
 }

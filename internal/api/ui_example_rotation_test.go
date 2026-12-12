@@ -45,6 +45,9 @@ func rotationLogExamples(t *testing.T) apicontract.HandlerFunc[apicontract.RunLo
 	}
 	return func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
 		return func(context.Context) (apicontract.LogResult, error) {
+			if strings.HasPrefix(q.ID, "2342000") {
+				return logPaneOutput(q), nil
+			}
 			if q.ID == id {
 				return snapshots[q.Step], nil
 			}

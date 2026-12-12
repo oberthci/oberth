@@ -11,27 +11,27 @@ function context() {
 test('command log source prefers main and excludes hold helpers within each attempt',()=>{
  const box=context();
  const entry=(node_id,container)=>({node_id,container});
- for(const name of ['main','init-artifact-oberth','source','sidecar','build']) {
-  const logs=[entry('other','main'),entry('chosen','oberth-hold-install'),entry('chosen',name),entry('chosen','oberth-hold'),entry('chosen','oberth-pod-evidence')];
+ for(const name of ['main','init-artifact-oberth','source','sidecar','build','oberth-hold-check']) {
+  const logs=[entry('other','main'),entry('chosen','oberth-hold-install'),entry('chosen',name),entry('chosen','oberth-pod-evidence')];
   box.logs=logs;assert.equal(vm.runInContext('commandLogSource(logs,"chosen").container',box),name);
   if(name!=='main') {logs.push(entry('chosen','main'));assert.equal(vm.runInContext('commandLogSource(logs,"chosen").container',box),'main');}
  }
- box.logs=[entry('chosen','oberth-hold-install'),entry('chosen','oberth-hold'),entry('chosen','oberth-pod-evidence')];
+ box.logs=[entry('chosen','oberth-hold-install'),entry('chosen','oberth-pod-evidence')];
  assert.equal(vm.runInContext('commandLogSource(logs,"chosen")',box),undefined);
- box.logs=[entry('old','main'),entry('latest','custom'),entry('latest','oberth-hold')];
+ box.logs=[entry('old','main'),entry('latest','custom'),entry('latest','oberth-pod-evidence')];
  assert.equal(vm.runInContext('commandLogSource(logs.filter(item=>item.node_id===logs.at(-1).node_id)).container',box),'custom');
  assert.equal(vm.runInContext('commandLogSource(undefined)',box),undefined);
 });
 
 test('attempt args use selected node, keep named command containers and step fallback',()=>{
- const box=context();box.view={logStep:{attempts:[{node_id:'chosen'}],logs:[{node_id:'chosen',container:'oberth-hold-install'},{node_id:'chosen',container:'builder'}]}};box.step={plan_path:'build'};
- vm.runInContext(app.slice(app.indexOf(' const attemptArgs ='),app.indexOf(' const args = attemptArgs(view.logAttempt)'))+'\nthis.args=attemptArgs;',box);
+ const box=context();box.view={logStep:{attempts:[{node_id:'chosen'},{node_id:'latest'}],logs:[{node_id:'chosen',container:'oberth-hold-install'},{node_id:'chosen',container:'builder'}]}};box.step={plan_path:'build'};
+ vm.runInContext(app.slice(app.indexOf(' const attemptArgs ='),app.indexOf(' regions.reload ='))+'\nthis.args=attemptArgs;',box);
  assert.deepEqual(JSON.parse(JSON.stringify(box.args(0))),{node_id:'chosen',container:'builder'});
- assert.deepEqual(JSON.parse(JSON.stringify(box.args(1))),{step:'build',tail:true,limit:500});
+ assert.deepEqual(JSON.parse(JSON.stringify(box.args(2))),{step:'build',tail:true,limit:500});
 });
 
 test('combined logs follow the newest command, excluding helper sidecars',async()=>{
- for(const name of ['main','source','sidecar','build']) {
+ for(const name of ['main','source','sidecar','build','oberth-hold-check']) {
   const box=context(),reads=[],streams=[];
   const output={textContent:'',querySelector:()=>null},status={childNodes:[],replaceChildren(...nodes){this.childNodes=nodes;}},controls={querySelector:()=>null};
   box.view={logs:new AbortController(),logStep:{status:'running'}};box.regions={output,status,controls};
@@ -42,4 +42,21 @@ test('combined logs follow the newest command, excluding helper sidecars',async(
   assert.deepEqual(streams,[{node_id:'new',container:name}]);assert.equal(reads.length,2);
   assert.equal(box.view.logBusy,false);
  }
+});
+
+ test('the newest attempt uses the step read and older attempts use their command container',()=>{
+ const box=context();box.view={logStep:{attempts:[{node_id:'old'},{node_id:'new'}],logs:[{node_id:'old',container:'oberth-hold-install'},{node_id:'old',container:'builder'},{node_id:'new',container:'main'}]}};box.step={plan_path:'build'};
+ const start=app.indexOf(' const attemptArgs ='),end=app.indexOf(' regions.reload =');
+ vm.runInContext(app.slice(start,end)+'\nthis.args=attemptArgs;',box);
+ assert.deepEqual(JSON.parse(JSON.stringify(box.args(1))),{step:'build',tail:true,limit:500});
+ assert.deepEqual(JSON.parse(JSON.stringify(box.args(0))),{node_id:'old',container:'builder'});
+});
+
+test('pane reload delegates attempt choice and retains the pagination cursor',async()=>{
+ const box=context(),calls=[];
+ const output={textContent:'output',querySelector:()=>null},status={childNodes:[],replaceChildren(...nodes){this.childNodes=nodes;}},controls={querySelector:()=>null};
+ Object.assign(box,{AbortController,document:{hidden:false},params:args=>new URLSearchParams(args).toString(),get:async()=>({content:'output',meta:{}})});
+ box.view={logs:new AbortController()};box.regions={output,status,controls,reload:(restart,offset)=>{calls.push([restart,offset]);}};
+ await vm.runInContext('loadLog(view,"/logs",{node_id:"old",container:"main",byte_offset:512},regions,false)',box);
+ await box.view.logReload();assert.deepEqual(calls,[[false,512]]);
 });

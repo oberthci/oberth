@@ -73,6 +73,7 @@ async function logActions(client) {
    if(url.pathname==='/mcp'){
     const request=JSON.parse(options.body);if(['run_resume','run_hold_abandon'].includes(request.params.name)){calls.push(request.params);return new Response(JSON.stringify({result:{structuredContent:{}}}));}
    }
+   if(url.pathname==='/api/runs/22222222/logs')reads.push('step:'+url.searchParams.get('step'));
    if(url.pathname==='/api/runs/22222222/containerlog'){reads.push(url.searchParams.get('node_id'));return new Response(JSON.stringify({content:'earlier attempt output\\n',containers:[{node_id:'contrast-one',container:'init-artifact-oberth'}],meta:{follow:false}}));}
    const response=await original(path,options);
    if(url.pathname!=='/api/runs/22222222')return response;
@@ -99,7 +100,7 @@ async function logActions(client) {
    return {initial,retained,pod,cleared,stayed,reads,raw,copied:window.designCopied,output,calls,notRun:document.querySelector('.step-reason').textContent,hidden:document.querySelector('.terminal').hidden,headers:document.querySelectorAll('.log-line').length};
   } finally {window.fetch=original;}
  })()`),10000).catch(async error=>{error.message+=' '+JSON.stringify(await client.evaluate(`({phase:window.designActionPhase,calls:window.designActionCalls,reading:!!screen.reading,pending:screen.actionPending,notice:notice.textContent})`));throw error;});
- check(result.cleared&&result.initial==='1'&&result.retained==='0'&&result.pod==='pod first-pod'&&result.reads.join(',')==='contrast-two,contrast-one','attempt selection lost source or live selection '+JSON.stringify(result));
+ check(result.cleared&&result.initial==='1'&&result.retained==='0'&&result.pod==='pod first-pod'&&result.reads.join(',')==='step:contrast,contrast-one','attempt selection lost source or live selection '+JSON.stringify(result));
  check(result.stayed&&result.raw.includes('init-artifact-oberth')&&result.raw.includes('earlier attempt output')&&result.copied===result.output&&result.headers===1,'Raw/Copy lost failure source or raw text '+JSON.stringify(result));
  check(result.calls[0].name==='run_resume'&&JSON.stringify(result.calls[0].arguments)===JSON.stringify({id:'22222222222222222222222222222222',step:'contrast',pod_uid:'contrast-uid',hold_generation:7}),'resume lost its live hold identity '+JSON.stringify(result.calls));
  check(result.calls[1].name==='run_hold_abandon'&&result.calls[1].arguments.category==='other'&&result.calls[1].arguments.step==='contrast','release lost category or selected step '+JSON.stringify(result.calls));

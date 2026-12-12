@@ -2,14 +2,14 @@
 const logRotation = "source log rotated; earlier rerun output may be missing\n";
 // Step log reading and the live log tail; they use the shared helpers of app.js, which loads after this file.
 function commandLogSource(logs = [], nodeID) {
- const sources = logs.filter(item => (nodeID === undefined || item.node_id === nodeID) && !item.container.startsWith("oberth-hold") && item.container !== "oberth-pod-evidence");
+ const sources = logs.filter(item => (nodeID === undefined || item.node_id === nodeID) && !["oberth-hold-install", "oberth-pod-evidence"].includes(item.container));
  return sources.find(item => item.container === "main") || sources[0];
 }
 async function loadLog(view, path, args, regions, restart) {
  if (restart) { regions.controls.replaceChildren(); view.logs.abort(); view.logs = new AbortController(); regions.streamSource = null; regions.streamCheckpoint = null; regions.streamReplay = null; }
  const signal = view.logs.signal;
  let delay = 250, observedStep, observedContent;
- view.logBusy = true; view.logDirty = false; view.logReload = () => loadLog(view, path, args, regions, false);
+ view.logBusy = true; view.logDirty = false; view.logReload = () => regions.reload ? regions.reload(false, args.byte_offset) : loadLog(view, path, args, regions, false);
  try {
   while (!signal.aborted) {
    if (document.hidden) await visibleLog(signal);
@@ -17,7 +17,7 @@ async function loadLog(view, path, args, regions, restart) {
    let streaming = false;
    try {
     const step = view.logStep;
-    if (args.step !== undefined && step?.status === "queued" && !step.attempts?.length && !step.logs?.length) return;
+    if (args.step !== undefined && ["pending", "queued"].includes(step?.status) && !step.started_at) { regions.status.replaceChildren(empty(copy.notStartedLog)); return; }
     const native = args.node_id !== undefined;
     const result = await get(path + (native ? "/containerlog?" : "/logs?") + params({tail: true, limit: 500, ...args, raw: true}), signal);
     if (signal.aborted) return;

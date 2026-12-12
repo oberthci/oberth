@@ -49,6 +49,9 @@ func TestUIExampleServer(t *testing.T) {
 	if os.Getenv("OBERTH_UI_HOLD_RELEASE") != "" {
 		handler = holdReleaseExample(t)
 	}
+	if os.Getenv("OBERTH_UI_LOG_PANE_LIVE") != "" {
+		handler = liveLogPaneExample(t)
+	}
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(t.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

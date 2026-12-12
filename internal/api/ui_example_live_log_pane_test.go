@@ -1,0 +1,216 @@
+package api_test
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/api"
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+const livePaneID = "23420005234200052342000523420005"
+
+type livePaneState struct {
+	mu      sync.Mutex
+	kind    string
+	sources []*heldLogState
+}
+
+func (s *livePaneState) snapshot() (string, []*heldLogState) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.kind, slices.Clone(s.sources)
+}
+
+func (s *livePaneState) advance(kind string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.sources) > 0 {
+		current := s.sources[len(s.sources)-1]
+		if kind == "append" {
+			current.advance("/example/held-log/append")
+			return
+		}
+		current.advance("/example/held-log/exit")
+		if kind == "finish" {
+			return
+		}
+	}
+	if kind != "retry" {
+		s.kind = kind
+		s.sources = nil
+	}
+	n := len(s.sources) + 1
+	s.sources = append(s.sources, &heldLogState{content: fmt.Sprintf("live attempt %d\n", n), finished: kind == "finished", changed: make(chan struct{})})
+}
+
+func (s *livePaneState) record() apicontract.RunRecord {
+	kind, sources := s.snapshot()
+	at := testNow()
+	step := livePaneStep(kind, sources)
+	run := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: livePaneID, Repo: "origin/team/api", Ref: "refs/heads/main", Status: stepmodel.RunRunning, CreatedAt: at, StartedAt: step.StartedAt, Steps: []stepmodel.RunStep{step}, LogicalStepCounts: stepmodel.LogicalStepCounts{Total: 1, Exact: true, Running: 1}}, RunCause: model.RunCause{AssistRequested: kind != "running" && kind != "unmapped"}}
+	switch step.Status {
+	case stepmodel.StepHeld:
+		run.Held = true
+	case stepmodel.StepPassed:
+		run.Status = stepmodel.RunPassed
+		run.Running = 0
+		run.Passed = 1
+		run.Steps[0].FinishedAt = &at
+		run.FinishedAt = &at
+	case stepmodel.StepQueued:
+		run.Status = stepmodel.RunQueued
+		run.Running = 0
+		run.Queued = 1
+	}
+	return run
+}
+
+func livePaneStep(kind string, sources []*heldLogState) stepmodel.RunStep {
+	at := testNow()
+	status := stepmodel.StepRunning
+	current := sources[len(sources)-1]
+	current.mu.Lock()
+	finished := current.finished
+	current.mu.Unlock()
+	switch {
+	case strings.HasPrefix(kind, "queued"):
+		status = stepmodel.StepQueued
+	case finished:
+		status = stepmodel.StepPassed
+	case kind == "held":
+		status = stepmodel.StepHeld
+	}
+	step := stepmodel.RunStep{Path: "x-test", Name: "test", Status: status, StartedAt: &at, AttemptCount: len(sources)}
+	if status == stepmodel.StepQueued {
+		step.StartedAt = nil
+	}
+	if kind == "queued" || kind == "unmapped" {
+		step.AttemptCount = 0
+		return step
+	}
+	for i := range sources {
+		node := fmt.Sprintf("live-%d", i+1)
+		step.Attempts = append(step.Attempts, stepmodel.StepAttempt{NodeID: node, PodName: logPanePod, Attempt: i + 1, Status: status})
+		logs := []stepmodel.LogSelector{{NodeID: node, PodName: logPanePod, Container: "main"}}
+		if kind != "running" {
+			logs = logPaneSelectors(node)
+		}
+		step.Logs = append(step.Logs, logs...)
+	}
+	return step
+}
+
+func (s *livePaneState) source(node string) (*heldLogState, error) {
+	_, sources := s.snapshot()
+	for i, source := range sources {
+		if node == fmt.Sprintf("live-%d", i+1) {
+			return source, nil
+		}
+	}
+	return nil, publicerr.New(publicerr.NotFound, "no log matches this selector", "Read the step log.", nil)
+}
+
+func (s *livePaneState) result(q apicontract.RunLogsArgs) (apicontract.LogResult, error) {
+	kind, sources := s.snapshot()
+	if strings.HasPrefix(kind, "queued") {
+		return apicontract.LogResult{}, publicerr.New(publicerr.NotFound, "no log matches this selector", "Read the step log.", nil)
+	}
+	node := q.NodeID
+	if node == "" {
+		node = fmt.Sprintf("live-%d", len(sources))
+	}
+	source, err := s.source(node)
+	if err != nil {
+		return apicontract.LogResult{}, err
+	}
+	source.mu.Lock()
+	content, finished := source.content, source.finished
+	source.mu.Unlock()
+	if q.NodeID != "" && q.Container != "main" {
+		if kind == "running" || kind == "unmapped" {
+			return apicontract.LogResult{}, publicerr.New(publicerr.NotFound, "no log matches this selector", "Read the step log.", nil)
+		}
+		return apicontract.LogResult{}, nil
+	}
+	if q.NodeID != "" && !finished {
+		return apicontract.LogResult{}, publicerr.New(publicerr.Conflict, "step is running", "Read the step log.", nil)
+	}
+	follow := q.NodeID == "" && !finished
+	result := apicontract.LogResult{Content: content, Meta: logcontract.Meta{Follow: follow}, Containers: []apicontract.Container{{NodeID: node, Container: "main", PodName: logPanePod}}, Usage: &logcontract.Usage{Body: logcontract.StorageBytes{Logical: int64(len(content))}}}
+	if follow {
+		result.Content = ""
+		result.Meta.Reason = "step is running"
+	}
+	return result, nil
+}
+
+func liveLogPaneExample(t *testing.T) http.Handler {
+	s := &livePaneState{}
+	s.advance("running")
+	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
+		c.Runtime.Now = testNow
+		c.Runtime.Ticker = func(d time.Duration) (<-chan time.Time, func()) { tick := time.NewTicker(d); return tick.C, tick.Stop }
+		c.Auth = exampleAuth{Authenticator: c.Auth, token: os.Getenv("OBERTH_UI_TOKEN")}
+		b.RunGet.Handler = apicontract.HandlerFunc[apicontract.RunGetArgs, apicontract.RunRecord](func(context.Context, apicontract.Caller, apicontract.RunGetArgs) (apicontract.Call[apicontract.RunRecord], error) {
+			return func(context.Context) (apicontract.RunRecord, error) { return s.record(), nil }, nil
+		})
+		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "origin/team/api"}}}}
+		b.RunHoldList.Handler = apicontract.HandlerFunc[apicontract.RunHoldListArgs, apicontract.HoldPage](func(context.Context, apicontract.Caller, apicontract.RunHoldListArgs) (apicontract.Call[apicontract.HoldPage], error) {
+			return func(context.Context) (apicontract.HoldPage, error) {
+				if s.record().Held {
+					return apicontract.HoldPage{Holds: []model.LiveHold{logPaneHold(livePaneID)}}, nil
+				}
+				return apicontract.HoldPage{Holds: []model.LiveHold{}}, nil
+			}, nil
+		})
+		b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
+			return func(context.Context) (apicontract.LogResult, error) { return s.result(q) }, nil
+		})
+		c.Views.ContainerLog.Handler = apicontract.HandlerFunc[apicontract.ContainerArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.ContainerArgs) (apicontract.Call[apicontract.LogResult], error) {
+			return func(context.Context) (apicontract.LogResult, error) {
+				return s.result(apicontract.RunLogsArgs{NodeID: q.NodeID, Container: q.Container})
+			}, nil
+		})
+		c.Streams = &fake.Streams{Check: func(ctx context.Context, caller apicontract.Caller, q apicontract.ContainerArgs) (int64, error) {
+			source, err := s.source(q.NodeID)
+			if err != nil {
+				return 0, err
+			}
+			return source.check(ctx, caller, q)
+		}, Open: func(ctx context.Context, caller apicontract.Caller, q apicontract.ContainerArgs) (io.ReadCloser, error) {
+			source, err := s.source(q.NodeID)
+			if err != nil {
+				return nil, err
+			}
+			return source.open(ctx, caller, q)
+		}}
+		b.EventsWait.Handler = apicontract.HandlerFunc[apicontract.EventsWaitArgs, apicontract.EventResult](func(context.Context, apicontract.Caller, apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {
+			return func(ctx context.Context) (apicontract.EventResult, error) {
+				<-ctx.Done()
+				return apicontract.EventResult{}, ctx.Err()
+			}, nil
+		})
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/example/log-pane-live/") {
+			s.advance(strings.TrimPrefix(r.URL.Path, "/example/log-pane-live/"))
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		f.server.Handler().ServeHTTP(w, r)
+	})
+}
