@@ -3,6 +3,7 @@ package api_test
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
@@ -46,6 +47,12 @@ func logPaneRuns(base apicontract.RunRecord) []apicontract.RunRecord {
 		}
 		step := run.Steps[2].Clone()
 		step.Status, step.DisplayReason, step.Detail = status, "", ""
+		end := step.StartedAt.Add(760 * time.Second)
+		step.FinishedAt = &end
+		run.FinishedAt = &end
+		if i == 2 {
+			step.Name = "format"
+		}
 		step.Attempts = []stepmodel.StepAttempt{{NodeID: "command-one", PodName: logPanePod, Attempt: 1, Status: stepmodel.StepFailed}, {NodeID: "command-two", PodName: logPanePod, Status: status, Attempt: 2}}
 		step.Logs = append(logPaneSelectors("command-one"), logPaneSelectors("command-two")...)
 		if i == 3 {
@@ -74,8 +81,12 @@ func logPaneHold(id string) model.LiveHold {
 }
 
 func logPaneOutput(q apicontract.RunLogsArgs) apicontract.LogResult {
-	if q.NodeID == "" {
-		q.NodeID, q.Container = "command-two", "main"
+	unscoped := q.NodeID == ""
+	if unscoped {
+		q.NodeID = "command-two"
+	}
+	if q.Container == "" {
+		q.Container = "main"
 	}
 	result := apicontract.LogResult{Meta: logcontract.Meta{ScanComplete: true, BytesExact: true}, Containers: []apicontract.Container{{NodeID: q.NodeID, Container: q.Container}}}
 	if q.Container != "main" {
@@ -94,6 +105,10 @@ func logPaneOutput(q apicontract.RunLogsArgs) apicontract.LogResult {
 	if strings.HasPrefix(q.ID, "23420004") {
 		result.Content += "##### Oberth assist cycle 1\nresuming step\nresumed command output\n"
 		result.Meta.AssistLines = []int{1, 2}
+	}
+	if unscoped {
+		result.Content = "command attempt one\n" + result.Content
+		size += 1024
 	}
 	result.Usage = &logcontract.Usage{Body: logcontract.StorageBytes{Logical: size}}
 	return result

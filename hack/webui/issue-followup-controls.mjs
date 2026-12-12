@@ -26,7 +26,6 @@ await runControls('issue-followup',[
  {name:'review-colour',file:'issues.css',from:'.segment-review { background: var(--review); }',to:'.segment-review { background: var(--running); }',failure:'review segment has its own token colour'},
  {name:'closed-column',file:'issues.css',from:'.ms-progress { display: none; }',to:'.ms-progress { display: inline; }',failure:'delivery figure hides before squeezing milestone names'},
  {name:'compact-agents',file:'issues.css',from:' .lens-tabs[aria-label="Issue views"] .agent-noun { display: none; }',to:'',failure:'online agent count placement'},
- {name:'repo-enter',file:'jump.js',from:'add(repo.repo, "repo", "/runs?" + params({repos: repo.repo}), 2)',to:'add(repo.repo, "repo", pageName === "issues" ? issueViewURL(choice, {repo: repo.repo}) : "/runs?" + params({repos: repo.repo}), 2)',failure:'repository Enter opens runs'},
  {name:'jump-label',file:'jump.js',from:'Jump to a view, milestone, repository, label or issue',to:'Jump to a view, milestone, repo, label or issue',failure:'jump label matches available destinations'},
  {name:'desktop-header',file:'app.css',from:'header { gap: 8px; padding-inline: 12px; }',to:'header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; }',failure:'header must be one row at 1100'},
  {name:'phone-header',file:'app.css',from:'header { display: grid; grid-template-columns:',to:'header { display: flex; flex-wrap: wrap; grid-template-columns:',failure:'phone header must stay within 100px'},

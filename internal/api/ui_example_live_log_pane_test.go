@@ -54,7 +54,7 @@ func (s *livePaneState) advance(kind string) {
 		s.sources = nil
 	}
 	n := len(s.sources) + 1
-	s.sources = append(s.sources, &heldLogState{content: fmt.Sprintf("live attempt %d\n", n), finished: kind == "finished", changed: make(chan struct{})})
+	s.sources = append(s.sources, &heldLogState{content: fmt.Sprintf("live attempt %d\n", n), finished: kind == "finished" || kind == "carried", changed: make(chan struct{})})
 }
 
 func (s *livePaneState) record() apicontract.RunRecord {
@@ -126,8 +126,11 @@ func (s *livePaneState) source(node string) (*heldLogState, error) {
 
 func (s *livePaneState) result(q apicontract.RunLogsArgs) (apicontract.LogResult, error) {
 	kind, sources := s.snapshot()
-	if strings.HasPrefix(kind, "queued") {
+	if strings.HasPrefix(kind, "queued") || kind == "carried" && q.Step == "" {
 		return apicontract.LogResult{}, publicerr.New(publicerr.NotFound, "no log matches this selector", "Read the step log.", nil)
+	}
+	if q.Container != "" {
+		return s.nativeResult(q, kind)
 	}
 	node := q.NodeID
 	if node == "" {
@@ -137,25 +140,46 @@ func (s *livePaneState) result(q apicontract.RunLogsArgs) (apicontract.LogResult
 	if err != nil {
 		return apicontract.LogResult{}, err
 	}
-	source.mu.Lock()
-	content, finished := source.content, source.finished
-	source.mu.Unlock()
-	if q.NodeID != "" && q.Container != "main" {
+	result := livePaneResult(source, node, true)
+	if q.NodeID == "" && !result.Meta.Follow {
+		result.Content = ""
+		for i, source := range sources {
+			result.Content += livePaneResult(source, fmt.Sprintf("live-%d", i+1), false).Content
+		}
+	}
+	return result, nil
+}
+
+func (s *livePaneState) nativeResult(q apicontract.RunLogsArgs, kind string) (apicontract.LogResult, error) {
+	source, err := s.source(q.NodeID)
+	if err != nil {
+		return apicontract.LogResult{}, err
+	}
+	if q.Container != "main" {
 		if kind == "running" || kind == "unmapped" {
 			return apicontract.LogResult{}, publicerr.New(publicerr.NotFound, "no log matches this selector", "Read the step log.", nil)
 		}
 		return apicontract.LogResult{}, nil
 	}
-	if q.NodeID != "" && !finished {
+	source.mu.Lock()
+	finished := source.finished
+	source.mu.Unlock()
+	if !finished {
 		return apicontract.LogResult{}, publicerr.New(publicerr.Conflict, "step is running", "Read the step log.", nil)
 	}
-	follow := q.NodeID == "" && !finished
-	result := apicontract.LogResult{Content: content, Meta: logcontract.Meta{Follow: follow}, Containers: []apicontract.Container{{NodeID: node, Container: "main", PodName: logPanePod}}, Usage: &logcontract.Usage{Body: logcontract.StorageBytes{Logical: int64(len(content))}}}
+	return livePaneResult(source, q.NodeID, false), nil
+}
+
+func livePaneResult(source *heldLogState, node string, follow bool) apicontract.LogResult {
+	source.mu.Lock()
+	defer source.mu.Unlock()
+	follow = follow && !source.finished
+	result := apicontract.LogResult{Content: source.content, Meta: logcontract.Meta{Follow: follow}, Containers: []apicontract.Container{{NodeID: node, Container: "main", PodName: logPanePod}}, Usage: &logcontract.Usage{Body: logcontract.StorageBytes{Logical: int64(len(source.content))}}}
 	if follow {
 		result.Content = ""
 		result.Meta.Reason = "step is running"
 	}
-	return result, nil
+	return result
 }
 
 func liveLogPaneExample(t *testing.T) http.Handler {

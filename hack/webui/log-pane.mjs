@@ -6,7 +6,7 @@ import {classicScrollbar} from './narrow-viewport.mjs';
 const ready = client => deadline('main command log',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();})`));
 
 export async function logPane(client) {
- const results=[];
+ const results=[],sourceChecks=[];
  for(const [state,id] of [['held','23420001'],['failed','23420002'],['passed','23420003'],['resumed','23420004']]) {
   await client.loaded('/runs/'+id,'.log-line');
   await classicScrollbar(client,17);
@@ -14,7 +14,10 @@ export async function logPane(client) {
   const labels=await client.evaluate(`[...document.querySelectorAll('.step-attempt option')].map(n=>n.textContent)`);
   check(labels.join(',')==='1 of 2,2 of 2','attempt labels exceed the total '+JSON.stringify(labels));
   const initial=await client.evaluate(`({text:screen.logRegions.output.textContent,sources:screen.logSources,size:document.querySelector('.step-size').textContent,notice:document.querySelector('.log-status').textContent})`);
+  check(!initial.text.includes('command attempt one'),'newest attempt mixed earlier output '+JSON.stringify({state,initial}));
   check(initial.text.includes('command attempt two')&&!initial.notice.includes('no output')&&initial.sources?.[0]?.container==='main'&&initial.size==='log 2048 B','main command container was not displayed '+JSON.stringify({state,initial}));
+  const combined=await client.evaluate(`get('/api/runs/${id}/logs?step=x-test&raw=true')`);
+  check(combined.content.includes('command attempt one')&&combined.content.includes('command attempt two'),'fixture must expose aggregate unscoped logs');
   for(const width of [1440,1100,700,375,320])for(const palette of ['auto','mono']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    const metrics=await client.evaluate(`(async()=>{
@@ -26,15 +29,28 @@ export async function logPane(client) {
      const r=rect(n),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
      return {text:n.textContent,visible:n.checkVisibility(),width:r.width,inside:r.left>=box.left-.5&&r.right<=box.right+.5,hit:n===hit||n.contains(hit),enabled:!n.disabled};
     });
-    return {height:box.height,name:name.textContent,nameWidth:nr.width,needed:range.getBoundingClientRect().width,iconOverlap:ir.right>nr.left+.5||status.checkVisibility()&&nr.right>sr.left+.5,actions,pod:pod.title,podShown:pod.checkVisibility(),podWidth:rect(pod).width,podNeeds:pod.scrollWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};
+    return {height:box.height,duration:header.querySelector('.duration')?.textContent,name:name.textContent,nameTitle:name.title,nameWidth:nr.width,needed:range.getBoundingClientRect().width,iconOverlap:ir.right>nr.left+.5||status.checkVisibility()&&nr.right>sr.left+.5,actions,pod:pod.title,podShown:pod.checkVisibility(),podWidth:rect(pod).width,podNeeds:pod.scrollWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};
    })()`);
    if(width===1440||width===320) {
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
     await writeFile(`${client.artifacts}/log-pane-${state}-${palette}-${width}.png`,Buffer.from(shot.data,'base64'));
    }
-   check(metrics.height===42&&!metrics.overflow&&metrics.name==='test'&&metrics.nameWidth>=metrics.needed-.5&&!metrics.iconOverlap&&metrics.actions.length===(state==='held'?4:3)&&metrics.actions.every(a=>a.visible&&a.width>0&&a.inside&&a.hit&&(a.text==='Rerun from here'?!a.enabled:a.enabled)),'log header hides name or actions '+JSON.stringify({state,width,palette,metrics}));
+   check(metrics.height===42&&metrics.duration==='12m 40s'&&!metrics.overflow&&metrics.name===(state==='passed'?'format':'test')&&metrics.nameTitle===metrics.name&&metrics.nameWidth>=(width<700&&state==='passed'?28:metrics.needed-.5)&&!metrics.iconOverlap&&metrics.actions.length===(state==='held'?4:3)&&metrics.actions.every(a=>a.visible&&a.width>0&&a.inside&&a.hit&&(a.text==='Rerun from here'?!a.enabled:a.enabled)),'log header hides name or actions '+JSON.stringify({state,width,palette,metrics}));
+   check(!metrics.podShown||metrics.podWidth<1||metrics.nameWidth>=metrics.needed-.5,'pod squeezed step name '+JSON.stringify({state,width,palette,metrics}));
    check(metrics.pod.length>60&&(!metrics.podShown||metrics.podWidth<=metrics.podNeeds),'pod lost its full hover text '+JSON.stringify(metrics));
-   results.push({state,width,palette,metrics});
+   const priorities=await client.evaluate(`(()=>{
+    const result=[],original=screen.logStep;
+    for(const name of ['format','unit-tests','install-release-support-and-golangci-lint']) {
+     replace(screen.logHeader,stepHeader({...original,name},screen));
+     const line=document.querySelector('.log-line');line.scrollIntoView({block:'center'});
+     const heading=line.querySelector('h2'),pod=line.querySelector('.step-pod'),box=line.getBoundingClientRect(),hr=heading.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(heading);
+     const actions=[...document.querySelectorAll('.loghead button')].filter(n=>n.closest('.log-tools')||n.classList.contains('hold-release')).map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
+     result.push({name,title:heading.title,shown:hr.width,needs:range.getBoundingClientRect().width,pod:pod.getBoundingClientRect().width,height:box.height,actions:actions.every(Boolean)});
+    }
+    replace(screen.logHeader,stepHeader(original,screen));return result;
+   })()`);
+   check(priorities.every(p=>p.height===42&&p.shown>=28&&p.title===p.name&&p.actions&&(p.pod<1||p.shown>=p.needs-.5)),'pod must disappear before shortening a step name '+JSON.stringify({state,width,palette,priorities}));
+   results.push({state,width,palette,metrics,priorities});
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await client.evaluate(`theme('auto');document.querySelector('.step-attempt select').value='0';document.querySelector('.step-attempt select').dispatchEvent(new Event('change'));`);
@@ -54,9 +70,12 @@ export async function logPane(client) {
   check(earlier.text.startsWith('earlier command attempt one')&&earlier.node==='command-one'&&earlier.picked===0,'earlier output lost selected command '+JSON.stringify(earlier));
   await client.evaluate('screen.logReload()');
   check(await client.evaluate('screen.logRegions.output.textContent')===earlier.text,'earlier output cursor did not survive reload');
-  const reads=client.requests.filter(r=>r.path===`/api/runs/${id}/containerlog`).map(r=>new URL(r.url).searchParams);
-  check(reads.length>=4&&reads.every(q=>q.get('container')==='main')&&reads.slice(-4).every(q=>q.get('node_id')==='command-one')&&reads.at(-1).get('byte_offset')==='512','attempt reload read wrong source '+state);
+  const reads=client.requests.filter(r=>r.path===`/api/runs/${id}/logs`&&new URL(r.url).searchParams.has('node_id')).map(r=>new URL(r.url).searchParams);
+  sourceChecks.push({state,reads});
  }
  await logPaneLive(client.artifacts+'/live');
+ for(const {state,reads} of sourceChecks) {
+  check(reads.length>=4&&reads.every(q=>q.get('step')==='x-test'&&!q.has('container'))&&reads.slice(-4).every(q=>q.get('node_id')==='command-one')&&reads.at(-1).get('byte_offset')==='512','attempt reload read wrong source '+state);
+ }
  return results;
 }

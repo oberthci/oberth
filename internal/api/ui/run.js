@@ -39,11 +39,10 @@ function runNotice(run, holdsUnknown = false) {
  return parts.length ? summaryLine(parts.join(" · "), "run-notice") : null;
 }
 function updateSelectedStep(view, selected) {
- const wasLatest = view.logAttempt === (view.logStep.attempts?.length || 0) - 1;
  const changed = JSON.stringify(selected) !== JSON.stringify(view.logStep);
  view.logStep = selected;
  const attempt = view.logAttemptPicked ? view.logAttempt : Math.max(0, (selected.attempts?.length || 0) - 1);
- if (view.selectAttempt && selected.attempts?.[attempt] && (attempt !== view.logAttempt || selected.attempts[attempt].node_id !== view.logNode || view.logAttemptPicked && wasLatest && attempt < selected.attempts.length - 1)) {
+ if (view.selectAttempt && selected.attempts?.[attempt] && (attempt !== view.logAttempt || selected.attempts[attempt].node_id !== view.logNode)) {
   view.selectAttempt(attempt, false); return;
  }
  if (view.logHeader) replace(view.logHeader, stepHeader(selected, view));

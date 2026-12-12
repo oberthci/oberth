@@ -35,7 +35,7 @@ export async function startingRun(client,planPath='prepare') {
    })`));
   }
   const passed=await client.evaluate(`({status:document.querySelector('.steps .step-icon').getAttribute('aria-label'),notice:notice.textContent,logError:document.querySelector('.log').textContent,logs:uiStarting.logs,reads:uiStarting.reads,sources:uiStarting.sources})`);
-  check(passed.status==='passed'&&passed.notice===''&&passed.logs.includes(1)&&passed.sources.length&&passed.sources.every(node=>node===null)&&passed.logError.includes('Log read refused.'),'failed log read stopped live updates or became a page error '+JSON.stringify(passed));
+  check(passed.status==='passed'&&passed.notice===''&&passed.logs.includes(1)&&passed.sources.length&&passed.sources.every(node=>node==='prepare-one')&&passed.logError.includes('Log read refused.'),'failed log read stopped live updates or became a page error '+JSON.stringify(passed));
   return {queued,passed};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

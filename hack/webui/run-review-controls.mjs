@@ -3,7 +3,7 @@ await runControls('hold-release',[
  {name:'phone-release',file:'runs.css',from:'.step-reason .hold-release { display: inline-block; }',to:'.step-reason .hold-release { display: none; }',failure:'live Release is unreachable at this width'},
 ]);
 await runControls('run-review',[
- {name:'truthful-attempt',file:'app.js',from:'chosen && index < view.logStep.attempts.length - 1 ?',to:'chosen ?',failure:'default attempt header does not describe its first log read'},
+ {name:'truthful-attempt',file:'app.js',from:'{step: step.plan_path, node_id: chosen.node_id, tail: true, limit: 500}',to:'{node_id: chosen.node_id, container: "main"}',failure:'default attempt header does not describe its first log read'},
  {name:'tablet-attempt',file:'runs.css',from:'.step-start .fact-label, .step-attempt .fact-label { display: none; }',to:'.step-start, .step-attempt { display: none; }',failure:'attempt selector hidden or header clipped'},
  {name:'neutral-log-notice',file:'log.js',from:'const status = message ?',to:'const status = !regions.update && message ?',failure:'informational log notice styled as failure'},
  {name:'no-step-detail',file:'run.js',from:'run.detail && run.detail !== run.display_reason && !(runHeld(run) && run.detail === "An admitted Pod is held for a fix.") ? run.detail : "", ',to:'',failure:'no-step run detail is unreachable or clipped'},

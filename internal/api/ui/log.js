@@ -18,7 +18,7 @@ async function loadLog(view, path, args, regions, restart) {
    try {
     const step = view.logStep;
     if (args.step !== undefined && ["pending", "queued"].includes(step?.status) && !step.started_at) { regions.status.replaceChildren(empty(copy.notStartedLog)); return; }
-    const native = args.node_id !== undefined;
+    const native = args.container !== undefined;
     const result = await get(path + (native ? "/containerlog?" : "/logs?") + params({tail: true, limit: 500, ...args, raw: true}), signal);
     if (signal.aborted) return;
     const target = native ? args : commandLogSource(result.containers, result.containers?.at(-1)?.node_id);

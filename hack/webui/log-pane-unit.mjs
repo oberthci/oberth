@@ -23,10 +23,10 @@ test('command log source prefers main and excludes hold helpers within each atte
  assert.equal(vm.runInContext('commandLogSource(undefined)',box),undefined);
 });
 
-test('attempt args use selected node, keep named command containers and step fallback',()=>{
- const box=context();box.view={logStep:{attempts:[{node_id:'chosen'},{node_id:'latest'}],logs:[{node_id:'chosen',container:'oberth-hold-install'},{node_id:'chosen',container:'builder'}]}};box.step={plan_path:'build'};
+test('attempt args retain the node and step without choosing a container',()=>{
+ const box=context();box.view={logStep:{attempts:[{node_id:'chosen'},{node_id:'latest'}],logs:[{node_id:'chosen',container:'oberth-hold-install'},{step:'build',node_id:'chosen',tail:true,limit:500}]}};box.step={plan_path:'build'};
  vm.runInContext(app.slice(app.indexOf(' const attemptArgs ='),app.indexOf(' regions.reload ='))+'\nthis.args=attemptArgs;',box);
- assert.deepEqual(JSON.parse(JSON.stringify(box.args(0))),{node_id:'chosen',container:'builder'});
+ assert.deepEqual(JSON.parse(JSON.stringify(box.args(0))),{step:'build',node_id:'chosen',tail:true,limit:500});
  assert.deepEqual(JSON.parse(JSON.stringify(box.args(2))),{step:'build',tail:true,limit:500});
 });
 
@@ -44,12 +44,12 @@ test('combined logs follow the newest command, excluding helper sidecars',async(
  }
 });
 
- test('the newest attempt uses the step read and older attempts use their command container',()=>{
- const box=context();box.view={logStep:{attempts:[{node_id:'old'},{node_id:'new'}],logs:[{node_id:'old',container:'oberth-hold-install'},{node_id:'old',container:'builder'},{node_id:'new',container:'main'}]}};box.step={plan_path:'build'};
+test('all selected attempts use a node-scoped step read',()=>{
+ const box=context();box.view={logStep:{attempts:[{node_id:'old'},{node_id:'new'}],logs:[{node_id:'old',container:'oberth-hold-install'},{step:'build',node_id:'old',tail:true,limit:500},{node_id:'new',container:'main'}]}};box.step={plan_path:'build'};
  const start=app.indexOf(' const attemptArgs ='),end=app.indexOf(' regions.reload =');
  vm.runInContext(app.slice(start,end)+'\nthis.args=attemptArgs;',box);
- assert.deepEqual(JSON.parse(JSON.stringify(box.args(1))),{step:'build',tail:true,limit:500});
- assert.deepEqual(JSON.parse(JSON.stringify(box.args(0))),{node_id:'old',container:'builder'});
+ assert.deepEqual(JSON.parse(JSON.stringify(box.args(1))),{step:'build',node_id:'new',tail:true,limit:500});
+ assert.deepEqual(JSON.parse(JSON.stringify(box.args(0))),{step:'build',node_id:'old',tail:true,limit:500});
 });
 
 test('pane reload delegates attempt choice and retains the pagination cursor',async()=>{
@@ -59,4 +59,14 @@ test('pane reload delegates attempt choice and retains the pagination cursor',as
  box.view={logs:new AbortController()};box.regions={output,status,controls,reload:(restart,offset)=>{calls.push([restart,offset]);}};
  await vm.runInContext('loadLog(view,"/logs",{node_id:"old",container:"main",byte_offset:512},regions,false)',box);
  await box.view.logReload();assert.deepEqual(calls,[[false,512]]);
+});
+
+test('a node-scoped step read uses logs and an explicit container read uses containerlog',async()=>{
+ for(const args of [{step:'build',node_id:'chosen'},{node_id:'chosen',container:'main'}]) {
+  const box=context(),paths=[];
+  Object.assign(box,{AbortController,document:{hidden:false},params:args=>new URLSearchParams(args).toString(),get:async path=>{paths.push(path);return {content:'output',meta:{}};}});
+  box.view={logs:new AbortController()};box.args=args;box.regions={output:{textContent:'output',querySelector:()=>null},status:{childNodes:[]},controls:{querySelector:()=>null}};
+  await vm.runInContext('loadLog(view,"/api/run",args,regions,false)',box);
+  assert.ok(paths[0].startsWith('/api/run/'+(args.container?'containerlog?':'logs?')),paths[0]);
+ }
 });

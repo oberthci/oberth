@@ -52,6 +52,11 @@ export async function logPaneLive(artifacts) {
   await advance(client,'assisted');await client.loaded('/runs/'+id,'.log-line');await until(client,`screen.logRegions.output.textContent.includes('live attempt 1')`);
   await advance(client,'retry');await client.evaluate('screen.read()');await until(client,`screen.logRegions.output.textContent.includes('live attempt 2')`);
   const newest=await output(client);check(newest.attempt===1&&newest.labels.join(',')==='1 of 2,2 of 2','newest attempt or attempt labels are wrong '+JSON.stringify(newest));
+  await advance(client,'finish');await client.evaluate('screen.read()');await until(client,`!screen.logBusy&&screen.logStep.status==='passed'`);
+  const completed=await output(client),completedRaw=await rawCopy(client);
+  check(completed.text.includes('live attempt 2')&&!completed.text.includes('live attempt 1')&&completedRaw.copy===completed.text&&completedRaw.raw===completed.text,'finished newest attempt mixed earlier output '+JSON.stringify({completed,completedRaw}));
+  const combined=await client.evaluate(`get('/api/runs/${id}/logs?step=x-test&raw=true')`);
+  check(combined.content.includes('live attempt 1')&&combined.content.includes('live attempt 2'),'finished fixture must retain both attempts without a node filter');
   const pick=async index=>{await client.evaluate(`document.querySelector('.step-attempt select').value='${index}';document.querySelector('.step-attempt select').dispatchEvent(new Event('change'));`);};
   await pick(0);await until(client,`!screen.logBusy`);const older=await output(client);
   check(older.attempt===0&&older.text.includes('live attempt 1'),'older command attempt did not load '+JSON.stringify(older));
@@ -61,8 +66,15 @@ export async function logPaneLive(artifacts) {
   await advance(client,'retry');await client.evaluate('screen.read()');await until(client,`!screen.logBusy||screen.logRegions.output.textContent.includes('live attempt 4')`);
   const pinned=await output(client);check(pinned.attempt===2&&pinned.text.includes('live attempt 3')&&!pinned.text.includes('live attempt 4'),'picked newest attempt followed its successor '+JSON.stringify(pinned));
   const raw=await rawCopy(client);check(raw.copy===pinned.text&&raw.raw===pinned.text,'picked Raw/Copy changed source '+JSON.stringify(raw));
-  check(client.requests.some(r=>r.path.endsWith('/containerlog')&&new URL(r.url).searchParams.get('node_id')==='live-3'),'picked attempt never used its native container');
-  results.push({newest,older,retained,pinned,raw});
+  check(client.requests.some(r=>r.path.endsWith('/logs')&&new URL(r.url).searchParams.get('node_id')==='live-3'&&new URL(r.url).searchParams.get('step')==='x-test'),'picked attempt lost its node-scoped step read');
+  results.push({newest,completed,completedRaw,older,retained,pinned,raw});
+  await advance(client,'carried');await advance(client,'retry');await advance(client,'finish');await client.loaded('/runs/'+id,'.log-line');await until(client,`!screen.logBusy`);
+  const carried=await output(client),carriedRaw=await rawCopy(client);
+  check(carried.text.includes('live attempt 2')&&!carried.text.includes('live attempt 1')&&carriedRaw.copy===carried.text&&carriedRaw.raw===carried.text,'carried newest attempt lost its scope '+JSON.stringify({carried,carriedRaw}));
+  await pick(0);await until(client,`!screen.logBusy||screen.logRegions.status.textContent.includes('no log matches')`);const carriedOlder=await output(client);
+  check(carriedOlder.text.includes('live attempt 1')&&!carriedOlder.text.includes('live attempt 2'),'carried older attempt lost its step selector '+JSON.stringify(carriedOlder));
+  const nativeCarry=await client.evaluate(`get('/api/runs/${id}/containerlog?node_id=live-1&container=main').then(()=>200).catch(error=>error.status)`);
+  check(nativeCarry===404,'carried fixture must reject a native read without its step');results.push({carried,carriedRaw,carriedOlder});
   await writeFile(artifacts+'/live-cases.json',JSON.stringify(results,null,2)+'\n');
   return results;
  } finally {await client.close();client.checkFatal();assertBrowserEvents(client.events,client.origin);}
