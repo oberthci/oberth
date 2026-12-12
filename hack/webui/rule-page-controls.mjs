@@ -40,16 +40,26 @@ try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:800,deviceScaleFactor:1,mobile:false});
   await client.loaded('/status','.effective-settings');await client.evaluate('screen.reading');
   const facts=await read();assert.ok(facts.messages.some(m=>m.kind==='setting-source'&&m.text==='observed'));
-  assert.ok(ruleFailures(facts).some(f=>f.rule==='G4'&&f.kind==='setting-source'&&f.text==='observed'));
+  assert.ok(!ruleFailures(facts).some(f=>f.rule==='G4'&&f.kind==='setting-source'));
+  await client.evaluate(`for(const node of document.querySelectorAll('.effective-settings .muted'))node.style.cssText='display:inline-block;max-width:2ch;white-space:nowrap;overflow:hidden;text-overflow:clip'`);
+  assert.ok(ruleFailures(await read()).some(f=>f.rule==='G4'&&f.kind==='setting-source'&&f.text==='observed'));
+  await client.evaluate(`for(const node of document.querySelectorAll('.effective-settings .muted'))node.removeAttribute('style')`);
+  assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G4'&&f.kind==='setting-source'));
  });
  await test('G4 observes real run trigger facts',async()=>{
-  await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:800,deviceScaleFactor:1,mobile:false});
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:800,deviceScaleFactor:1,mobile:false});
   await client.loaded('/runs/33333333?view=all','.run-head');await client.evaluate('screen.reading');
   const facts=await read();assert.ok(facts.messages.some(m=>m.kind==='run-trigger'&&m.text.includes('schedule nightly')));
-  assert.ok(ruleFailures(facts).some(f=>f.rule==='G4'&&f.kind==='run-trigger'));
+  assert.ok(!ruleFailures(facts).some(f=>f.rule==='G4'&&f.kind==='run-trigger'));
+  await client.evaluate(`document.querySelector('.run-trigger').style.cssText='display:inline-block;max-width:6ch;white-space:nowrap;overflow:hidden;text-overflow:clip'`);
+  assert.ok(ruleFailures(await read()).some(f=>f.rule==='G4'&&f.kind==='run-trigger'));
+  await client.evaluate(`document.querySelector('.run-trigger').removeAttribute('style')`);
+  assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G4'&&f.kind==='run-trigger'));
  });
  await test('G5 rendered issue labels share the Agent name',async()=>{
   await client.loaded('/issues/42','.issue');await client.evaluate('screen.reading');
+  assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G5'&&f.canonical==='Agent'));
+  await client.evaluate(`([...document.querySelectorAll('.issue .page-fact > :first-child')].find(node=>node.textContent==='Agent')).textContent='Holder'`);
   assert.ok(ruleFailures(await read()).some(f=>f.rule==='G5'&&f.canonical==='Agent'));
   await client.evaluate(`for(const node of document.querySelectorAll('.issue .field-key,.issue .page-fact > :first-child,.issue .activity-title'))node.textContent=node.textContent.replace(/\\b(?:holders?|assignees?|accounts?)\\b/gi,word=>word.toLowerCase().endsWith('s')?'Agents':'Agent')`);
   assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G5'&&f.canonical==='Agent'),'canonical labels clear their finding');

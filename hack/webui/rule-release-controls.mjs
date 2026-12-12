@@ -8,17 +8,22 @@ import {ruleCoverage,ruleFailures} from './rule-assertions.mjs';
 import {ruleFixtures} from './rule-fixtures.mjs';
 import {destinationCount} from './rule-counts.mjs';
 import {headerLabel} from './header-labels.mjs';
+import {measureRuleLayout} from './rule-layout.mjs';
 
 await test('matrix measures the long release after a real status poll resets it',async()=>{
  const source=await readFile(new URL('./rule-checks.mjs',import.meta.url),'utf8');
  const client=await launch(),evaluate=client.evaluate;let polled,written;
  client.evaluate=async expression=>{
-  if(expression.includes('const closed='))polled=await deadline('forced status poll',()=>evaluate(`(async()=>{
+  if(expression.includes('const closed=')){
+   polled=await deadline('forced status poll',()=>evaluate(`(async()=>{
    connection.reading?.abort();connection.reading=null;
    const label=document.querySelector('#server .ver');label.textContent='poll pending';
    const ready=new Promise(resolve=>{const observer=new MutationObserver(()=>{if(label.textContent==='poll pending')return;observer.disconnect();resolve();});observer.observe(label,{childList:true,subtree:true,characterData:true});});
    readStatus();await ready;return label.textContent;
   })()`));
+   assert.ok(!(await measureRuleLayout(client)).failures.some(f=>f.rule==='G10'&&f.text==='Sign out'));
+   await evaluate(`document.querySelector('#signout').style.cssText='width:1px;min-width:0;padding:0;overflow:hidden'`);
+  }
   return evaluate(expression);
  };
  try {
@@ -31,5 +36,6 @@ await test('matrix measures the long release after a real status poll resets it'
   assert.equal(written.results.length,1);
   assert.ok(written.results[0].failures.some(f=>f.rule==='G10'&&f.text==='Sign out'),'the long-label regression must still be measured');
   assert.equal(written.results[0].release,'v0.30.100-rc.12');
+  assert.ok(!(await measureRuleLayout(client)).failures.some(f=>f.rule==='G10'&&f.text==='Sign out'),'restoring the served page clears the injected clipping');
  } finally {await client.close();}
 });
