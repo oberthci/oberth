@@ -66,7 +66,16 @@ async function loadLog(view, path, args, regions, restart) {
     await waitRetry(readSpacing, signal);
    } catch (error) {
     if (signal.aborted) return;
-    if ((streaming || !trouble(error)) && !(args.step !== undefined && error.code === "not_found")) showError(error, regions.status);
+    if (args.step !== undefined && error.code === "not_found") {
+     const step = view.logStep, attempt = step?.attempts?.[view.logAttempt];
+     const noPod = !attempt?.pod_name && !step?.logs?.some(log => log.pod_name && (args.node_id === undefined || log.node_id === args.node_id));
+     const absent = noPod && ["passed", "failed", "cancelled", "skipped"].includes(attempt?.status || step?.status);
+     const message = absent ? copy.absentAttemptLog : copy.waitingAttemptLog;
+     regions.status.replaceChildren(empty(message)); regions.update?.({meta: {reason: message[0]}});
+     if (absent) return;
+     await waitLogRetry(view, error.retry || 5000, signal); continue;
+    }
+    if (streaming || !trouble(error)) showError(error, regions.status);
     await waitRetry(error.retry || 5000, signal);
    }
   }
