@@ -38,6 +38,7 @@ export async function ruleChecks(client) {
    await client.loaded(path,selector);await client.evaluate('screen.reading');
    const totalRows=await destinationCount(client,path,selector);
    await client.evaluate(`(async()=>{
+    document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
     window.ruleSheet=new CSSStyleSheet();document.adoptedStyleSheets=[ruleSheet];
     // Missing font installations must fail rather than silently using host fallbacks.
     for(const family of ${JSON.stringify(ruleFonts.flat())}){

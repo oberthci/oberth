@@ -5,8 +5,8 @@ import {widerDraw} from './layout-checks.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
 import {noRowScrollbars,tallerDraw} from './one-line-rows.mjs';
 
-// Exercise the real screens and served styles with names beyond their columns.
-// This also catches nested secondary lines: nowrap on the outer row is insufficient.
+// Long-content disclosure and synthetic font stress stay here. ruleChecks owns
+// ordinary row lines, scroll geometry and fingerprint exposure in every theme.
 export async function listRows(client) {
  const scoped=await scopedRunRows(client);
  await client.loaded('/runs','#main');
@@ -97,6 +97,8 @@ export async function listRows(client) {
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
    for(const [path,selector] of [['/repos','.repos a.row'],['/repos?view=all','.repos a.row'],['/runs?view=all','.runs a.row'],['/status','.setting-row']]) {
     await client.loaded(path,selector);
+    await noRowScrollbars(client,{width,theme,path});
+    await tallerDraw(client,{width,theme,path});
     const wide=await widerDraw(client,{width,theme,path},path==='/status'?'main':'.runs,.repos');
     check(path==='/status'||wide.reasons.length>0,'wider draw must exercise reasons '+JSON.stringify({width,theme,path}));
     results.push({width,theme,path,wide:{scroll:wide.scroll,client:wide.client,tracks:wide.tracks}});

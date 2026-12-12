@@ -54,6 +54,18 @@ try {
   await client.evaluate(`for(const node of document.querySelectorAll('.issue .field-key,.issue .page-fact > :first-child,.issue .activity-title'))node.textContent=node.textContent.replace(/\\b(?:holders?|assignees?|accounts?)\\b/gi,word=>word.toLowerCase().endsWith('s')?'Agents':'Agent')`);
   assert.ok(!ruleFailures(await read()).some(f=>f.rule==='G5'&&f.canonical==='Agent'),'canonical labels clear their finding');
  });
+ await test('repository API rows without latest default-branch runs satisfy coverage',async()=>{
+  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+   const repoFetch=fetch;window.fetch=async(path,options)=>{
+    const response=await repoFetch(path,options);if(new URL(path,location.href).pathname!=='/api/repos'||!response.ok)return response;
+    const page=await response.json();for(const repo of page.repositories){delete repo.latest_run;repo.last_run_reason='No run on default branch.';}
+    return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
+   };`});
+  try {
+   const path='/repos?view=attention';await client.loaded(path,'.repos a.row');await client.evaluate('screen.reading');
+   const facts=await read();assert.equal(facts.targets.words,0);assert.ok(facts.targets.rows>0);assert.deepEqual(ruleCoverage(facts,path),[]);
+  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ });
  for(const [name,path,change] of [
   ['rows','/issues/42',`for(const n of document.querySelectorAll('.row'))n.classList.remove('row')`],
   ['run words','/runs/22222222?view=all',`document.querySelector('.run-head .state').classList.remove('state')`],
@@ -62,6 +74,7 @@ try {
   ['labels','/runs/22222222?view=all',`document.querySelector('header').replaceChildren()`],
   ['counts','/runs?view=all',`document.querySelector('[aria-label="Run views"]').setAttribute('aria-label','Renamed views')`],
   ['setting sources','/status',`for(const n of document.querySelectorAll('.effective-settings .muted'))n.classList.remove('muted')`],
+  ['G8 attributes','/issues/42',`for(const n of document.querySelectorAll('[title],[aria-label]')){n.removeAttribute('title');n.removeAttribute('aria-label');}`],
  ])await test('coverage class-removal control: '+name,async()=>{
   await client.loaded(path,'#main');await client.evaluate('screen.reading');
   assert.deepEqual(ruleCoverage(await read(),path),[],'unmodified view has real measurements');

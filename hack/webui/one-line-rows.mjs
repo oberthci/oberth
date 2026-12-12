@@ -6,7 +6,6 @@ import {issueColumns} from './issue-columns.mjs';
 // Include every breakpoint used by the existing row/capture suites, both sides
 // of the workspace breakpoints, and desktop/phone delivery sizes.
 const widths=[320,339,340,359,360,383,384,400,410,411,430,499,500,519,520,599,600,619,620,679,680,759,760,768,780,798,800,819,820,839,840,860,899,900,919,920,960,1024,1099,1100,1101,1199,1200,1201,1279,1280,1339,1340,1440,1579,1580,1600,1920];
-const themes=['light','dark','mono','color'];
 export async function noRowScrollbars(client,context) {
  const cells=await client.evaluate(`[...document.querySelectorAll('main .row *,main .setting-row *,main .issue-group *,main .ms-row *')].filter(cell=>cell.checkVisibility()).map(cell=>{
   const style=getComputedStyle(cell);
