@@ -23,15 +23,11 @@ func (l *issueList) readViews(ctx context.Context, scope issueScope, facts []iss
 	l.locks = locks
 	l.views = map[int64]string{}
 	for _, v := range facts {
-		status := v.workStatus
-		if v.delivery == "merged" || v.delivery == "released" {
-			status = v.delivery
-		}
 		var lock *model.IssueLock
 		if held, ok := locks[v.id]; ok {
 			lock = &held
 		}
-		l.views[v.id] = (model.Issue{State: model.IssueState(v.state), WorkStatus: model.IssueWorkStatus(status), Lock: lock, RunLive: l.running[v.id]}).WorkspaceView(l.now)
+		l.views[v.id] = (model.Issue{State: model.IssueState(v.state), WorkStatus: model.IssueWorkStatus(v.workStatus), Delivery: v.delivery, Lock: lock, RunLive: l.running[v.id]}).WorkspaceView(l.now)
 	}
 	return nil
 }

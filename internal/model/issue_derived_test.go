@@ -34,7 +34,12 @@ func TestDerivedIssueState(t *testing.T) {
 		{"unclaimed", IssueOpen, "", nil, false, "backlog"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := (Issue{State: tc.state, WorkStatus: IssueWorkStatus(tc.status), Lock: tc.lock, RunLive: tc.run}).WorkspaceView(now); got != tc.want {
+			issue := Issue{State: tc.state, WorkStatus: IssueWorkStatus(tc.status), Lock: tc.lock, RunLive: tc.run}
+			if tc.status == "merged" || tc.status == "released" {
+				issue.WorkStatus = IssueReview
+				issue.Delivery = tc.status
+			}
+			if got := issue.WorkspaceView(now); got != tc.want {
 				t.Fatalf("view=%s want %s", got, tc.want)
 			}
 		})
