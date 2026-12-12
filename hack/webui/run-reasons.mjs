@@ -2,6 +2,7 @@ import {check} from './cdp.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
 
 export async function runReasons(client) {
+ await unknownHoldMessage(client);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   window.reasonScene='failed';const reasonFetch=fetch;
   window.fetch=async(path,options)=>{const response=await reasonFetch(path,options);if(new URL(path,location.href).pathname!=='/api/runs/22222222')return response;
@@ -35,4 +36,23 @@ export async function runReasons(client) {
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  return results;
+}
+
+async function unknownHoldMessage(client) {
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+  const unknownFetch=fetch;window.fetch=(path,options)=>{
+   if(new URL(path,location.href).pathname==='/mcp'&&JSON.parse(options.body).params.name==='run_hold_list')return Promise.resolve(new Response(JSON.stringify({reason:'hold read unavailable'}),{status:500}));
+   return unknownFetch(path,options).then(async response=>{
+    if(new URL(path,location.href).pathname!=='/api/runs/33333333')return response;
+    const run=await response.json();run.held=true;run.display_reason='held for a fix';
+    run.steps.forEach((step,i)=>{step.status=i===0?'held':'passed';step.display_reason=i===0?'held for a fix':'';step.detail='';});
+    return new Response(JSON.stringify(run));
+   });
+  };`});
+ try {
+  await client.loaded('/runs/33333333','.log-line');await client.evaluate('screen.reading');
+  const text=await client.evaluate('main.textContent');
+  check((text.match(/availability unknown/gi)||[]).length===1&&text.includes('List holds or retry.'),'unknown hold availability must have one visible home '+JSON.stringify(text));
+  check(await client.evaluate('document.querySelector(".log-tools .primary").disabled'),'unknown hold must keep resume disabled');
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }
