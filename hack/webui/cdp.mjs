@@ -1,3 +1,4 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {applyFontSet} from './font-sets.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
@@ -7,13 +8,26 @@ import {writeFileSync} from 'node:fs';
 
 export const check = (condition, message) => assert.ok(condition, message);
 export const pause = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
+const stepScopes=new AsyncLocalStorage(),activeSteps=new Map();
 let currentStep='launch browser';
+function publishStep() {
+ if(process.env.OBERTH_UI_STEP_FILE)writeFileSync(process.env.OBERTH_UI_STEP_FILE,activeSteps.size?[...activeSteps].map(([scope,label])=>scope.name+': '+label).join(' | '):currentStep);
+}
+export async function withStepScope(name,task) {
+ const scope={name,step:name};
+ return stepScopes.run(scope,async()=>{
+  step(name);
+  try {return await task();}
+  finally {activeSteps.delete(scope);publishStep();}
+ });
+}
 export function step(label) {
- currentStep=label;
- if(process.env.OBERTH_UI_STEP_FILE)writeFileSync(process.env.OBERTH_UI_STEP_FILE,label);
+ const scope=stepScopes.getStore();
+ if(scope){scope.step=label;activeSteps.set(scope,label);}else currentStep=label;
+ publishStep();
 }
 export async function deadline(label, task, milliseconds=5000) {
- const previous=currentStep;
+ const previous=stepScopes.getStore()?.step||currentStep;
  step(label);
  let timer;
  try{return await Promise.race([task(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out')),milliseconds);})]);}

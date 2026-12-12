@@ -118,31 +118,62 @@ const full=[
  'busy',
 ];
 const behavior=full.filter(name=>!['statusSettings','runHeader','parallel','captures','repositories','busy'].includes(name));
+const auxiliary=['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace'];
+const isolated=new Set(['narrowViewport','sharedTabs','issueTabs']);
 const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
 
-async function run(args=[],text=source) {
- const calls=[],events=[],errors=[],writes=[];
+async function run(args=[],text=source,{fail,beforeTask}={}) {
+ const calls=[],events=[],errors=[],writes=[],owned=new Set(),active=new Set();let maximum=0;
  const client={artifacts:'/artifacts',loaded:async(...args)=>events.push(['loaded',...args]),
   checkFatal:()=>events.push(['fatal']),close:async()=>events.push(['close'])};
  const box={process:{argv:['node','check.mjs',...args]},console:{log(){},error:message=>errors.push(message)}};
  const imports=[...text.matchAll(/^import \{([^}]+)\} from .+;$/gm)];
  for(const match of imports)for(const name of match[1].split(','))box[name]=async(...args)=>{
-  assert.deepEqual(args,withoutClient.has(name)?[]:name==='startingRun'?[client,calls.filter(c=>c==='startingRun').length?'':'prepare']:[client]);
-  calls.push(name);return name;
+  assert.deepEqual(args,withoutClient.has(name)?[]:name==='startingRun'?[client,calls.filter(c=>c==='startingRun').length?'':'prepare']:[args[0]]);
+  if(!withoutClient.has(name))assert.ok(args[0]===client||isolated.has(name)&&owned.has(args[0]),name+' owns its client');
+  calls.push(name);await beforeTask?.(name);if(name===fail)throw new Error('injected failure');return name;
  };
- Object.assign(box,{launch:async()=>{events.push(['launch']);return client;},step:()=>{},
+ Object.assign(box,{launch:async options=>{
+   if(!options){events.push(['launch']);return client;}
+   const browser={artifacts:options.artifacts,checkFatal:()=>events.push(['isolated-fatal',options.artifacts]),close:async()=>events.push(['isolated-close',options.artifacts])};
+   assert.ok([...isolated].some(name=>options.artifacts==='/artifacts/'+name));owned.add(browser);events.push(['isolated-launch',options.artifacts]);return browser;
+  },step:()=>{},withStepScope:async(name,task)=>{active.add(name);maximum=Math.max(maximum,active.size);try{return await task();}finally{active.delete(name);}},
   check:(ok,message)=>assert.ok(ok,message),writeFile:async(path,data)=>writes.push([path,JSON.parse(data)])});
  await vm.runInNewContext('(async()=>{'+text.replace(/^import .+;$/gm,'')+'})()',box);
- return {calls,events,errors,writes,exitCode:box.process.exitCode};
+ return {calls,events,errors,writes,maximum,exitCode:box.process.exitCode};
 }
 
-test('full, behavior-only and empty selection retain dispatch order and artifacts',async()=>{
+test('full, behavior-only and empty selection retain all checks and artifacts',async()=>{
  for(const [args,expected] of [[[],full],[['--behavior-only'],behavior],[['--only='],full]]){
-  const result=await run(args);assert.deepEqual(result.errors,[]);assert.deepEqual(result.calls,expected);
-  assert.deepEqual(result.events,[['launch'],['fatal'],['close'],['close']]);
+  const result=await run(args);assert.deepEqual(result.errors,[]);
+  assert.deepEqual(result.calls.filter(n=>!auxiliary.includes(n)),expected.filter(n=>!auxiliary.includes(n)),'main order');
+  assert.deepEqual(result.calls.filter(n=>auxiliary.includes(n)),auxiliary,'auxiliary order');
+  assert.deepEqual([...result.calls].sort(),[...expected].sort(),'no check lost or duplicated');
+  assert.ok(result.maximum<=2);
+  assert.deepEqual(result.events.filter(e=>!e[0].startsWith('isolated-')),[['launch'],['fatal'],['close'],['close']]);
+  for(const name of isolated)assert.deepEqual(result.events.filter(e=>e[1]==='/artifacts/'+name).map(e=>e[0]),['isolated-launch','isolated-fatal','isolated-close']);
   assert.equal(result.writes[0][0],'/artifacts/checks.json');
   assert.deepEqual(Object.values(result.writes[0][1]).flat(),expected);
   assert.deepEqual(result.writes[0][1].startingRun,['startingRun','startingRun']);
+ }
+});
+test('auxiliary work overlaps main work and never overlaps another auxiliary check',{timeout:5000},async()=>{
+ let release,entered;const blocked=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;});let polish=false;
+ const result=await run([],source,{beforeTask:async name=>{
+  if(name==='narrowViewport'){entered();await blocked;}
+  if(name==='polish'){await started;polish=true;release();}
+  if(name==='sharedTabs')assert.ok(polish);
+ }});
+ assert.deepEqual(result.errors,[]);assert.equal(result.maximum,2);
+});
+test('main and auxiliary failures refuse success artifacts and close every owned client',async()=>{
+ for(const fail of ['narrowViewport','sharedTabs','issueTabs','heldLog','issueLease']){
+  const result=await run([],source,{fail});
+  assert.equal(result.exitCode,1,fail);assert.equal(result.writes.length,0,fail);
+  assert.ok(result.errors.some(message=>message.includes(fail+': injected failure')),fail);
+  for(const [,path] of result.events.filter(e=>e[0]==='isolated-launch'))assert.equal(result.events.filter(e=>e[0]==='isolated-close'&&e[1]===path).length,1,fail);
+  assert.equal(result.events.filter(e=>e[0]==='close').length,1,fail);
+  if(fail!=='issueLease')assert.deepEqual(result.calls.filter(n=>auxiliary.includes(n)),auxiliary,'an early failure must not discard queued checks');
  }
 });
 test('every existing --only name keeps its checks, including compound selections',async()=>{

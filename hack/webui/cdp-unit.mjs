@@ -34,3 +34,33 @@ test('shutdown refuses crashes, failed signals and a process already exited',asy
 test('shutdown preserves a signal error',async()=>{
  await assert.rejects(closeBrowser(browser(()=>{throw new Error('signal refused');}),new Promise(()=>{})),/signal refused/);
 });
+
+test('concurrent lane deadlines restore their own steps and retain both watchdog labels',async()=>{
+ const {withStepScope,step,deadline}=await import('./cdp.mjs');
+ const {mkdtemp,readFile,rm}=await import('node:fs/promises');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const root=await mkdtemp(join(tmpdir(),'ui-steps-')),previous=process.env.OBERTH_UI_STEP_FILE;
+ process.env.OBERTH_UI_STEP_FILE=join(root,'step');
+ let releaseA,releaseB;
+ const gateA=new Promise(resolve=>{releaseA=resolve;}),gateB=new Promise(resolve=>{releaseB=resolve;});
+ const read=()=>readFile(process.env.OBERTH_UI_STEP_FILE,'utf8');
+ try {
+  const a=withStepScope('alpha',async()=>{
+   step('alpha before');await gateA;
+   await deadline('alpha inner',async()=>{assert.match(await read(),/alpha: alpha inner/);});
+   assert.match(await read(),/alpha: alpha before/);
+   throw new Error('alpha fault');
+  });
+  const failed=a.catch(error=>error);
+  const b=withStepScope('beta',async()=>{step('beta waiting');await gateB;});
+  assert.match(await read(),/alpha: alpha before.*beta: beta waiting/);
+  releaseA();assert.equal((await failed).message,'alpha fault');
+  assert.equal(await read(),'beta: beta waiting');
+  releaseB();await b;assert.doesNotMatch(await read(),/alpha:|beta:/);
+ } finally {
+  releaseA();releaseB();
+  if(previous===undefined)delete process.env.OBERTH_UI_STEP_FILE;else process.env.OBERTH_UI_STEP_FILE=previous;
+  await rm(root,{recursive:true});
+ }
+});
