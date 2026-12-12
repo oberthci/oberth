@@ -4,7 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // TestPrintedCommandsAreExactCommandLines parses every command a refusal or
@@ -19,6 +22,7 @@ func TestPrintedCommandsAreExactCommandLines(t *testing.T) {
 	for _, line := range []string{
 		publicerr.UnarchiveCommand("origin/team/widget"),
 		publicerr.PromoteCommand("origin/team/widget", strings.Repeat("a", 40)),
+		publicerr.WaitCommand("origin/team/widget", strings.Repeat("a", 40)),
 		publicerr.IssueDeleteCommand(42),
 		publicerr.ReceiveRetryCommand("origin/team/widget"),
 		publicerr.RepoAddCommand("ssh://git@forge/team/widget.git", ""),
@@ -39,6 +43,26 @@ func TestPrintedCommandsAreExactCommandLines(t *testing.T) {
 	}
 	if commandLineProblem(catalogue, "oberth repo unarchive 'a' --unknown 'b'") == "" || commandLineProblem(catalogue, "oberth repo revive 'a'") == "" || commandLineProblem(catalogue, "oberth repo unarchive") == "" {
 		t.Fatal("the catalogue check accepts commands the CLI refuses")
+	}
+}
+
+func TestWaitCommandDispatchesCommitWait(t *testing.T) {
+	repo, sha := "origin/team/widget", strings.Repeat("a", 40)
+	line := publicerr.WaitCommand(repo, sha)
+	words, ok := shellWords(line)
+	if !ok {
+		t.Fatal("invalid shell command", line)
+	}
+	b := fake.Bindings()
+	wait := &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "12345678", Status: stepmodel.RunPassed}}}
+	b.CommitWait.Handler = wait
+	app, out, diagnostic := fixture(t, b)
+	if code := app.run(t.Context(), words[1:]); code != 0 {
+		t.Fatal("printed follow command failed", code, out.String(), diagnostic.String())
+	}
+	inputs, _, calls := wait.Observed()
+	if calls != 1 || len(inputs) != 1 || inputs[0].Repo != repo || inputs[0].SHA != sha {
+		t.Fatal("follow command selected a different commit", inputs, calls)
 	}
 }
 

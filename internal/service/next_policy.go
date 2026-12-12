@@ -31,7 +31,7 @@ func withNextRead(ctx context.Context, action string) context.Context {
 	if deadline, ok := ctx.Deadline(); ok {
 		budget = min(budget, deadline.Sub(now)/2)
 	}
-	single := action == "run_get" || action == "status" || action == "run_wait" || action == "wait"
+	single := action == "run_get" || action == "commit_status" || action == "run_wait" || action == "commit_wait"
 	return context.WithValue(ctx, nextReadKey{}, &nextRead{deadline: now.Add(budget), single: single})
 }
 

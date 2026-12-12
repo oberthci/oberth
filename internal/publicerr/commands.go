@@ -79,7 +79,7 @@ func PromoteCommand(repo, sha string) string {
 
 // WaitCommand observes the run for an exact repository commit.
 func WaitCommand(repo, sha string) string {
-	return newLine("wait").flag("repo", repo).flag("sha", sha).String()
+	return newLine("commit wait").flag("repo", repo).flag("sha", sha).String()
 }
 
 // RunListCommand reads the runs created for an exact pushed ref.

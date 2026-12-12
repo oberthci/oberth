@@ -43,7 +43,7 @@ func checkPromoteObservationLimit(t *testing.T, reason, mode string) {
 	if code := app.run(t.Context(), args); code != 0 {
 		t.Fatal("completed promotion reported failure after follow refusal", code, out.String(), diagnostic.String())
 	}
-	command := "oberth wait --repo 'project' --sha '" + sha + "'"
+	command := "oberth commit wait --repo 'project' --sha '" + sha + "'"
 	if mode == "json" {
 		checkPromotionFollowJSON(t, out.Bytes(), sha, problem)
 	} else {
@@ -80,7 +80,7 @@ func checkPromotionFollowJSON(t *testing.T, raw []byte, sha string, problem *pub
 	if got.Status != "promoted" || got.Promotion.ResultSHA != sha || got.Publication.Status != model.PublicationDelivered || got.TimedOut {
 		t.Fatal("promotion JSON lost success", string(raw))
 	}
-	if got.FollowNotice.Code != string(publicerr.Unavailable) || got.FollowNotice.Reason != problem.Reason() || got.FollowNotice.Remedy != problem.Remedy() || got.FollowCommand != "oberth wait --repo 'project' --sha '"+sha+"'" {
+	if got.FollowNotice.Code != string(publicerr.Unavailable) || got.FollowNotice.Reason != problem.Reason() || got.FollowNotice.Remedy != problem.Remedy() || got.FollowCommand != "oberth commit wait --repo 'project' --sha '"+sha+"'" {
 		t.Fatal("promotion JSON lost success or follow notice", string(raw))
 	}
 }

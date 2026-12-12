@@ -12,7 +12,7 @@ func TestCommandsQuoteEveryValueAsOneShellWord(t *testing.T) {
 	for _, tc := range []struct{ got, want string }{
 		{UnarchiveCommand("origin/team/it's"), `oberth repo unarchive 'origin/team/it'\''s'`},
 		{PromoteCommand("origin/team/widget", "abc12345"), "oberth promote 'abc12345' --repo 'origin/team/widget'"},
-		{WaitCommand("origin/team/it's", "abc12345"), `oberth wait --repo 'origin/team/it'\''s' --sha 'abc12345'`},
+		{WaitCommand("origin/team/it's", "abc12345"), `oberth commit wait --repo 'origin/team/it'\''s' --sha 'abc12345'`},
 		{RunListCommand("origin/team/it's", "refs/heads/it's"), `oberth run list --repo 'origin/team/it'\''s' --ref 'refs/heads/it'\''s'`},
 		{IssueDeleteCommand(42), "oberth issue delete 42"},
 		{ReceiveRetryCommand("origin/team/widget"), "oberth receive outbox retry --repo 'origin/team/widget'"},
@@ -47,7 +47,7 @@ func TestNamesThatReadAsFlagsTakeTheirFlagFormOrPrintNothing(t *testing.T) {
 		{SecretPutCommand(Grant{Repo: "r", File: "f", Step: "s", Path: "-p"}), "oberth secret put --repo 'r' --file 'f' --step 's' -- '-p' < <value-file>"},
 		{UnarchiveCommand("-r"), ""},
 		{PromoteCommand("r", "-abc"), ""},
-		{WaitCommand("--repo=other", "abc12345"), "oberth wait --repo='--repo=other' --sha 'abc12345'"},
+		{WaitCommand("--repo=other", "abc12345"), "oberth commit wait --repo='--repo=other' --sha 'abc12345'"},
 		{IssueDeleteCommand(-1), ""},
 		{RepoAddCommand("-u", "origin"), ""},
 	} {
