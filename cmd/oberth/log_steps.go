@@ -199,9 +199,9 @@ func (s *flowSession) checkLogStep(request apicontract.RunLogsArgs, run stepmode
 	return flowError("contract", nil)
 }
 
-// Pending and queued steps have no log source to follow yet.
+// Refuse only when the selected step or attempt has no started history.
 func notStartedLog(step stepmodel.RunStep, runReason string) error {
-	if step.Status != stepmodel.StepPending && step.Status != stepmodel.StepQueued {
+	if !logStepNotStarted(step) {
 		return nil
 	}
 	problem := publicerr.New(publicerr.InvalidTransition, "Step has not started.", "Read the run status and retry the log after the step starts.", nil)
@@ -223,11 +223,22 @@ func notStartedLogSelection(steps []stepmodel.RunStep, selector logcontract.Sele
 	for _, step := range steps {
 		selected := selector.StepSet && step.Path == selector.Step
 		if selector.NodeID != "" {
-			selected = slices.ContainsFunc(step.Attempts, func(a stepmodel.StepAttempt) bool { return a.NodeID == selector.NodeID })
+			index := slices.IndexFunc(step.Attempts, func(a stepmodel.StepAttempt) bool { return a.NodeID == selector.NodeID })
+			if index < 0 {
+				continue
+			}
+			step.Status, step.Attempts = step.Attempts[index].Status, nil
+			selected = true
 		}
 		if selected || selector == (logcontract.Selector{}) && run.Status == stepmodel.RunQueued {
 			return notStartedLog(step, run.DisplayReason)
 		}
 	}
 	return nil
+}
+
+func logStepNotStarted(step stepmodel.RunStep) bool {
+	return (step.Status == stepmodel.StepPending || step.Status == stepmodel.StepQueued) && !slices.ContainsFunc(step.Attempts, func(a stepmodel.StepAttempt) bool {
+		return a.Status != stepmodel.StepPending && a.Status != stepmodel.StepQueued
+	})
 }
