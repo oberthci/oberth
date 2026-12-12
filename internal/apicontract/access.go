@@ -47,6 +47,7 @@ func (a Access) Allows(c actor.Actor) bool {
 type actionPolicies struct {
 	Bindings
 	Push    struct{} `tool:"push" access:"push"`
+	PushTag struct{} `tool:"push_tag" access:"authenticated"`
 	Backup  struct{} `tool:"backup" access:"unscoped_admin"`
 	Metrics struct{} `tool:"metrics" access:"metrics"`
 }

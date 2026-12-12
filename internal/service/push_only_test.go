@@ -36,7 +36,7 @@ func TestPushOnlyIdentityRefusesEveryOtherAction(t *testing.T) {
 				t.Errorf("push-only action reached inputs/dependencies: %s: %v", d.Name, err)
 			}
 		}
-		for _, name := range []string{"push", "backup", "metrics"} {
+		for _, name := range []string{"push", "push_tag", "backup", "metrics"} {
 			need, ok := apicontract.Required(name)
 			if !ok || need.Allows(a) != allowed[name] {
 				t.Errorf("push-only action authority differs: %s", name)

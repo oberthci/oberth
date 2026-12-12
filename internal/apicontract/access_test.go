@@ -51,7 +51,7 @@ func TestRequiredUsesEveryDeclaration(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		access apicontract.Access
-	}{{"push", apicontract.Push}, {"backup", apicontract.Admin}, {"metrics", apicontract.Metrics}, {"run_get", apicontract.Push}, {"audit_list", apicontract.ScopedAdmin}, {"repo_add", apicontract.Admin}} {
+	}{{"push", apicontract.Push}, {"push_tag", apicontract.Read}, {"backup", apicontract.Admin}, {"metrics", apicontract.Metrics}, {"run_get", apicontract.Push}, {"audit_list", apicontract.ScopedAdmin}, {"repo_add", apicontract.Admin}} {
 		got, ok := apicontract.Required(tc.name)
 		if !ok || got != tc.access {
 			t.Fatal("action authority differs", tc.name, got)

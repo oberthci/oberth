@@ -20,7 +20,11 @@ const NonReleaseTagReason = "not a release version; ran CI"
 // Decide applies receive policy before wiring prepares in the quarantine-bound gate.
 // The update supplies exact object/peeled commit identities from source delivery.
 func (s *Service) Decide(ctx context.Context, e RefUpdate) (Decision, error) {
-	a, err := s.allow(ctx, e.Actor, "push")
+	action := "push"
+	if strings.HasPrefix(e.Ref, "refs/tags/") {
+		action = "push_tag"
+	}
+	a, err := s.allow(ctx, e.Actor, action)
 	if err != nil {
 		return Decision{}, err
 	}
