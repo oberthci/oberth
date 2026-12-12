@@ -48,6 +48,7 @@ import {upstreams} from './upstreams.mjs';
 import {upgrade} from './upgrade.mjs';
 import {assistedSteps} from './assisted-steps.mjs';
 import {heldLog} from './held-log.mjs';
+import {logPane} from './log-pane.mjs';
 import {logHandoff} from './log-handoff.mjs';
 import {statusPills} from './status-pills.mjs';
 import {oneLineRows} from './one-line-rows.mjs';
@@ -115,6 +116,7 @@ try {
   'live-events',
   'liveness',
   'log-handoff',
+  'log-pane',
   'milestone-picker',
   'milestone-segments',
   'milestone-view',
@@ -183,6 +185,7 @@ try {
  if(!only||only==='one-line-rows')result.oneLineRows=await checked("oneLineRows", () => oneLineRows(client));
  if(!only||only==='list-rows')result.listRows=await checked("listRows", () => listRows(client));
  if(!only||only==='held-log')result.heldLog=only?await checked('heldLog',()=>heldLog()):enqueue('heldLog',heldLog);
+ if(!only||only==='log-pane')result.logPane=only?await checked('logPane',()=>logPane(client)):enqueue('logPane',logPane,true);
  if(!only||only==='log-handoff')result.logHandoff=await checked("logHandoff", () => logHandoff(client));
  if(only==='upstreams')result.upstreams=await checked("upstreams", () => upstreams(client));
  if(!only||only==='assisted-steps')result.assistedSteps=await checked("assistedSteps", () => assistedSteps(client));

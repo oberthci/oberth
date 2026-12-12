@@ -67,7 +67,7 @@ func uiExample(t *testing.T) *fixture {
 	steps := []stepmodel.RunStep{
 		{Path: "z-checkout", Name: "checkout", ParallelGroup: 1, Status: stepmodel.StepPassed, StartedAt: &at, FinishedAt: &end},
 		{Path: "y-build", Name: "install-release-support-and-golangci-lint", ParallelGroup: 1, Status: stepmodel.StepPassed, CredentialIntent: true, StartedAt: &at, FinishedAt: &end},
-		{Path: "x-test", Name: "test", ParallelGroup: 2, Status: stepmodel.StepFailed, StartedAt: &at, FinishedAt: &end, AttemptCount: 2, DisplayReason: "test failed: exit 2", Detail: "The test command exited with code 2.", Attempts: []stepmodel.StepAttempt{{NodeID: "attempt-one", Status: stepmodel.StepFailed}, {NodeID: "attempt-two", Status: stepmodel.StepFailed}}, Logs: []stepmodel.LogSelector{{NodeID: "attempt-two", Container: "main"}}},
+		{Path: "x-test", Name: "test", ParallelGroup: 2, Status: stepmodel.StepFailed, StartedAt: &at, FinishedAt: &end, AttemptCount: 2, DisplayReason: "test failed: exit 2", Detail: "The test command exited with code 2.", Attempts: []stepmodel.StepAttempt{{NodeID: "attempt-one", PodName: logPanePod, Status: stepmodel.StepFailed}, {NodeID: "attempt-two", PodName: logPanePod, Status: stepmodel.StepFailed}}, Logs: append(logPaneSelectors("attempt-one"), logPaneSelectors("attempt-two")...)},
 		{Path: "w-publish", Name: "publish", ParallelGroup: 2, Status: stepmodel.StepPassed, StartedAt: &at, FinishedAt: &end},
 	}
 	runs := []apicontract.RunRecord{
@@ -91,7 +91,7 @@ func uiExample(t *testing.T) *fixture {
 		}
 		b.RunList.Handler = exampleRunList(runs)
 		b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: skewWireStats()}}
-		b.RunGet.Handler = exampleRunGet(runs, parallel, summaries)
+		b.RunGet.Handler = exampleRunGet(append(slices.Clone(runs), logPaneRuns(runs[1])...), parallel, summaries)
 		b.RepoList.Handler = apicontract.HandlerFunc[apicontract.RepoListArgs, apicontract.RepoPage](func(_ context.Context, _ apicontract.Caller, q apicontract.RepoListArgs) (apicontract.Call[apicontract.RepoPage], error) {
 			return func(context.Context) (apicontract.RepoPage, error) {
 				rows := exampleRepositories(runs, at)
@@ -109,6 +109,11 @@ func uiExample(t *testing.T) *fixture {
 		logs := rotationLogExamples(t)
 		b.RunLogs.Handler = logs
 		c.Views.ContainerLog.Handler = apicontract.HandlerFunc[apicontract.ContainerArgs, apicontract.LogResult](func(ctx context.Context, caller apicontract.Caller, q apicontract.ContainerArgs) (apicontract.Call[apicontract.LogResult], error) {
+			if strings.HasPrefix(q.ID, "2342000") {
+				return func(context.Context) (apicontract.LogResult, error) {
+					return logPaneOutput(apicontract.RunLogsArgs{ID: q.ID, NodeID: q.NodeID, Container: q.Container, ByteOffset: q.ByteOffset}), nil
+				}, nil
+			}
 			return logs.Prepare(ctx, caller, apicontract.RunLogsArgs{ID: q.ID, NodeID: q.NodeID, Container: q.Container, Raw: q.Raw, Tail: q.Tail, Limit: q.Limit, Offset: q.Offset, ByteOffset: q.ByteOffset, Pattern: q.Pattern, Context: q.Context})
 		})
 		b.RunRerun.Handler = &fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]{Value: apicontract.Receipt{ID: "55555555"}}
@@ -140,7 +145,7 @@ func uiExample(t *testing.T) *fixture {
 		c.Views.Issues.Handler = exampleIssueView(issues)
 		c.Views.Counts.Handler = exampleRunCounts(runs)
 		b.SystemStatus.Handler = &fake.Handler[apicontract.SystemStatusArgs, apicontract.SystemStatus]{Value: exampleSettingsStatus()}
-		c.Views.Containers.Handler = &fake.Handler[apicontract.IDArgs, apicontract.ContainerPage]{Value: apicontract.ContainerPage{Containers: []apicontract.Container{{NodeID: "attempt-one", Container: "main"}, {NodeID: "attempt-two", Container: "main"}}}}
+		c.Views.Containers.Handler = &fake.Handler[apicontract.IDArgs, apicontract.ContainerPage]{Value: logPaneContainers()}
 	})
 }
 
@@ -191,8 +196,11 @@ func exampleHoldList(at time.Time) apicontract.HandlerFunc[apicontract.RunHoldLi
 	return func(_ context.Context, _ apicontract.Caller, q apicontract.RunHoldListArgs) (apicontract.Call[apicontract.HoldPage], error) {
 		return func(context.Context) (apicontract.HoldPage, error) {
 			rows := []model.LiveHold{}
+			if strings.HasPrefix(q.ID, "23420001") {
+				rows = append(rows, logPaneHold(q.ID))
+			}
 			if strings.HasPrefix(q.ID, "33333333") || strings.HasPrefix(q.ID, "22222222") {
-				rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: q.ID, Step: "x-test", NodeID: "attempt-two", PodUID: "pod-uid", HeldSince: at.Add(-time.Hour), TTLSeconds: 1200}, PodName: "held-pod", RemainingMS: 600000, AvailabilityUnknown: strings.HasPrefix(q.ID, "22222222")})
+				rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: q.ID, Step: "x-test", NodeID: "attempt-two", PodUID: "pod-uid", HeldSince: at.Add(-time.Hour), TTLSeconds: 1200}, PodName: logPanePod, RemainingMS: 600000, AvailabilityUnknown: strings.HasPrefix(q.ID, "22222222")})
 			}
 			return apicontract.HoldPage{Holds: rows}, nil
 		}, nil

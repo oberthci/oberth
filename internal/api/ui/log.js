@@ -1,8 +1,12 @@
 "use strict";
 const logRotation = "source log rotated; earlier rerun output may be missing\n";
 // Step log reading and the live log tail; they use the shared helpers of app.js, which loads after this file.
+function commandLogSource(logs = [], nodeID) {
+ const sources = logs.filter(item => (nodeID === undefined || item.node_id === nodeID) && !item.container.startsWith("oberth-hold") && item.container !== "oberth-pod-evidence");
+ return sources.find(item => item.container === "main") || sources[0];
+}
 async function loadLog(view, path, args, regions, restart) {
- if (restart) { view.logs.abort(); view.logs = new AbortController(); regions.streamSource = null; regions.streamCheckpoint = null; regions.streamReplay = null; }
+ if (restart) { regions.controls.replaceChildren(); view.logs.abort(); view.logs = new AbortController(); regions.streamSource = null; regions.streamCheckpoint = null; regions.streamReplay = null; }
  const signal = view.logs.signal;
  let delay = 250, observedStep, observedContent;
  view.logBusy = true; view.logDirty = false; view.logReload = () => loadLog(view, path, args, regions, false);
@@ -17,7 +21,7 @@ async function loadLog(view, path, args, regions, restart) {
     const native = args.node_id !== undefined;
     const result = await get(path + (native ? "/containerlog?" : "/logs?") + params({tail: true, limit: 500, ...args, raw: true}), signal);
     if (signal.aborted) return;
-    const target = native ? args : result.containers?.at(-1);
+    const target = native ? args : commandLogSource(result.containers, result.containers?.at(-1)?.node_id);
     const following = result.meta.follow && args.byte_offset === undefined && target;
     let snapshot;
     if (following) {

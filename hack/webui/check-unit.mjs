@@ -29,6 +29,7 @@ const selections={
  'live-events':['liveEvents'],
  'liveness':['liveness'],
  'log-handoff':['logHandoff'],
+ 'log-pane':['logPane'],
  'milestone-picker':['milestonePicker'],
  'milestone-segments':['milestoneSegments'],
  'milestone-view':['milestoneView'],
@@ -93,6 +94,7 @@ const full=[
  'oneLineRows',
  'listRows',
  'heldLog',
+ 'logPane',
  'logHandoff',
  'assistedSteps',
  'statusPills',
@@ -119,8 +121,8 @@ const full=[
  'busy',
 ];
 const behavior=full.filter(name=>!['statusSettings','runHeader','parallel','captures','repositories','busy'].includes(name));
-const auxiliary=['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace'];
-const isolated=new Set(['narrowViewport','sharedTabs','issueTabs']);
+const auxiliary=['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','logPane','progress','panelState','waitingLog','waitingPace'];
+const isolated=new Set(['narrowViewport','sharedTabs','issueTabs','logPane']);
 const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
 
 async function run(args=[],text=source,{fail,beforeTask}={}) {
@@ -168,7 +170,7 @@ test('auxiliary work overlaps main work and never overlaps another auxiliary che
  assert.deepEqual(result.errors,[]);assert.equal(result.maximum,2);
 });
 test('main and auxiliary failures refuse success artifacts and close every owned client',async()=>{
- for(const fail of ['narrowViewport','sharedTabs','issueTabs','heldLog','issueLease']){
+ for(const fail of ['narrowViewport','sharedTabs','issueTabs','logPane','heldLog','issueLease']){
   const result=await run([],source,{fail});
   assert.equal(result.exitCode,1,fail);assert.equal(result.writes.length,0,fail);
   assert.ok(result.errors.some(message=>message.includes(fail+': injected failure')),fail);

@@ -303,7 +303,7 @@ function chooseStep(view, step, path, pane, scroll) {
  view.logResizeStop = stopResize; observer.observe(output);
  view.controller.signal.addEventListener("abort", stopResize, {once: true});
  const attemptArgs = index => {
-  const chosen = view.logStep.attempts?.[index], source = view.logStep.logs?.find(item => item.node_id === chosen?.node_id);
+  const chosen = view.logStep.attempts?.[index], source = commandLogSource(view.logStep.logs, chosen?.node_id);
   return chosen ? {node_id: chosen.node_id, container: source?.container || "main"} : {step: step.plan_path, tail: true, limit: 500};
  };
  const args = attemptArgs(view.logAttempt); view.logNode = args.node_id;

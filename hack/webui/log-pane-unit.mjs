@@ -1,0 +1,45 @@
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+
+const log=await readFile(new URL('../../internal/api/ui/log.js',import.meta.url),'utf8');
+const app=await readFile(new URL('../../internal/api/ui/app.js',import.meta.url),'utf8');
+function context() {
+ const box={};vm.createContext(box);vm.runInContext(log,box);return box;
+}
+test('command log source prefers main and excludes hold helpers within each attempt',()=>{
+ const box=context();
+ const entry=(node_id,container)=>({node_id,container});
+ for(const name of ['main','init-artifact-oberth','source','sidecar','build']) {
+  const logs=[entry('other','main'),entry('chosen','oberth-hold-install'),entry('chosen',name),entry('chosen','oberth-hold'),entry('chosen','oberth-pod-evidence')];
+  box.logs=logs;assert.equal(vm.runInContext('commandLogSource(logs,"chosen").container',box),name);
+  if(name!=='main') {logs.push(entry('chosen','main'));assert.equal(vm.runInContext('commandLogSource(logs,"chosen").container',box),'main');}
+ }
+ box.logs=[entry('chosen','oberth-hold-install'),entry('chosen','oberth-hold'),entry('chosen','oberth-pod-evidence')];
+ assert.equal(vm.runInContext('commandLogSource(logs,"chosen")',box),undefined);
+ box.logs=[entry('old','main'),entry('latest','custom'),entry('latest','oberth-hold')];
+ assert.equal(vm.runInContext('commandLogSource(logs.filter(item=>item.node_id===logs.at(-1).node_id)).container',box),'custom');
+ assert.equal(vm.runInContext('commandLogSource(undefined)',box),undefined);
+});
+
+test('attempt args use selected node, keep named command containers and step fallback',()=>{
+ const box=context();box.view={logStep:{attempts:[{node_id:'chosen'}],logs:[{node_id:'chosen',container:'oberth-hold-install'},{node_id:'chosen',container:'builder'}]}};box.step={plan_path:'build'};
+ vm.runInContext(app.slice(app.indexOf(' const attemptArgs ='),app.indexOf(' const args = attemptArgs(view.logAttempt)'))+'\nthis.args=attemptArgs;',box);
+ assert.deepEqual(JSON.parse(JSON.stringify(box.args(0))),{node_id:'chosen',container:'builder'});
+ assert.deepEqual(JSON.parse(JSON.stringify(box.args(1))),{step:'build',tail:true,limit:500});
+});
+
+test('combined logs follow the newest command, excluding helper sidecars',async()=>{
+ for(const name of ['main','source','sidecar','build']) {
+  const box=context(),reads=[],streams=[];
+  const output={textContent:'',querySelector:()=>null},status={childNodes:[],replaceChildren(...nodes){this.childNodes=nodes;}},controls={querySelector:()=>null};
+  box.view={logs:new AbortController(),logStep:{status:'running'}};box.regions={output,status,controls};
+  Object.assign(box,{AbortController,document:{hidden:false},readSpacing:0,params:args=>new URLSearchParams(args).toString(),waitRetry:async()=>{},resetLog:(r,text)=>{r.output.textContent=text;},appendLive:(r,text)=>{r.output.textContent+=text;},streamLog:async(path,target)=>{streams.push({...target});},get:async path=>{
+   reads.push(path);return {content:'output',meta:{follow:reads.length===1},containers:[{node_id:'old',container:'main'},{node_id:'new',container:'oberth-hold-install'},{node_id:'new',container:name},{node_id:'new',container:'oberth-pod-evidence'}]};
+  }});
+  await vm.runInContext('loadLog(view,"/logs",{step:"build"},regions,false)',box);
+  assert.deepEqual(streams,[{node_id:'new',container:name}]);assert.equal(reads.length,2);
+  assert.equal(box.view.logBusy,false);
+ }
+});

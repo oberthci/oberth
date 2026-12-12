@@ -14,7 +14,7 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
    Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
 6. Pin durable input recovery. Behavior changes need real-producer deciding tests and removal controls: undo, fail, restore. Pin page order and presence. Persisted encodings need release fixtures; replay older seals after sibling advances, pruned before/after writer upgrades.
    Observer tests pin armed live-to-terminal lifecycles, failures, saved late evidence and same-node retry history before consumer recreation via real store/service.
-   UI production fixtures with `hack/ui-check.sh`: edges/interiors, classic gutters, fonts. Pin labels per read, header spare/tracking, overflow (`page-overflow.mjs`), word breaks (`header-labels.mjs`) and same-branch ages (`scoped-run-rows.mjs`).
+   UI fixtures in `hack/ui-check.sh`: edges/interiors, classic gutters, fonts, helper-first containers, long pods. Pin labels per read, header spare/tracking, overflow (`page-overflow.mjs`), word breaks (`header-labels.mjs`) and same-branch ages (`scoped-run-rows.mjs`).
 7. Changed a message? Find and update tests asserting the old text:
    `git grep -n 'old text' -- '*_test.go'`; run whole packages and TestUICopyCatalogue for client copy; pin field removals with TestAssistStatsRemovedFieldsHaveNoConsumers.
    Parse printed recipes with real parsers, including option dependencies; docs quote error codes.
@@ -25,7 +25,7 @@ Input: issue, public base commit, branch and specific requirements. Output: comm
 10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load. Real I/O deadlines use advancing wall time.
 11. Put each new process lesson in one numbered rule in the playbook where the miss happened.
     If a script can enforce it, put enforcement in tooling and name the script in the playbook.
-    Merge or remove an old rule to keep the size cap; do not duplicate rules in briefs or indexes.
+    Merge old rules to keep the cap; do not repeat rules in briefs or indexes.
 ## Gate
 12. Run `hack/rw-gate.sh <worktree> <base-sha>` on the committed final tree.
     It runs whole packages with -race -count=1, lint, guards, docs, parity, guidance, budgets and
