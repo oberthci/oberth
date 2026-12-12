@@ -6,8 +6,8 @@ backup, unseal. Rollback below v0.30.28: revoke release delegations; a dead serv
 restart. Read the component/remedy; observe active runs. Review active runs; authorize maintenance's
 target and changes explicitly. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
 Schema 17 → 16: restore the pre-upgrade backup before starting the older server. Shared payloads
-last for the database lifetime, even after schedule pruning; runs, receipts and immutable audit
-details share digests; unreferenced blobs consume disk without reference accounting.
+remain for the database lifetime, including after schedule pruning; runs, receipts and immutable
+audit details share digests; unreferenced blobs keep consuming disk without reference accounting.
 ## Read a failure
 Read `oberth run list`, `oberth run get <run>` and `oberth log <run> <step>`. Use push/list IDs:
 unique hex prefixes (8+ characters), or full scheduled IDs. Runs list trigger, schedule, rerun
