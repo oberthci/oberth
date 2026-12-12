@@ -14,16 +14,13 @@ import (
 )
 
 func TestLandedUnrelatedBranchPreservesClaim(t *testing.T) {
-	for _, branch := range []string{"refs/heads/topic", "refs/heads/fix/%d", "refs/heads/fix/999999-other"} {
+	for _, branch := range []string{"refs/heads/topic", "refs/heads/fix/999999-other"} {
 		t.Run(branch, func(t *testing.T) {
 			s := testStore(t)
 			atomicRepository(t, s)
 			now := s.options.Clock()
 			s.options.Clock = func() time.Time { return now }
 			v := manualIssue(t, s)
-			if branch == "refs/heads/fix/%d" {
-				branch = fmt.Sprintf(branch, v.ID)
-			}
 			_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.IssuePatch{ID: v.ID, Branch: &branch})
 			requireOK(t, err)
 			requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: "worker"}, stateport.IssueLockRequest{ID: v.ID, Owner: "worker"}))
@@ -47,6 +44,65 @@ func TestLandedUnrelatedBranchPreservesClaim(t *testing.T) {
 				t.Fatal("landing changed working claims or observation wrote", page)
 			}
 		})
+	}
+}
+
+func TestNamedFixMergeEndsExplicitRunClaim(t *testing.T) {
+	for _, slug := range []bool{false, true} {
+		t.Run(fmt.Sprintf("slug=%v", slug), func(t *testing.T) {
+			s := testStore(t)
+			atomicRepository(t, s)
+			now := s.options.Clock()
+			s.options.Clock = func() time.Time { return now }
+			v := manualIssue(t, s)
+			branch := fmt.Sprintf("refs/heads/fix/%d", v.ID)
+			if slug {
+				branch += "-work"
+			}
+			a := stateport.Action{Actor: "promoter"}
+			_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Branch: &branch})
+			requireOK(t, err)
+			requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor}))
+			now = now.Add(time.Second)
+			promotion, publication := prepareClaimLanding(t, s, v.Repo, branch)
+			source, err := s.Run(t.Context(), "landing-source")
+			requireOK(t, err)
+			requireOK(t, s.Finish(t.Context(), a, stateport.RunUpdate{ID: source.ID, Revision: source.Revision, Status: stepmodel.RunPassed}))
+			q := model.CIRequest{ReceiveID: "live-after-source", Repo: v.Repo, Ref: branch, ObjectSHA: source.ObjectSHA, CommitSHA: source.CommitSHA, Actor: actor.Actor{Identity: a.Actor, AuthMethod: "cert"}, Trigger: model.TriggerBranch}
+			live, err := acceptForTest(t.Context(), s, stateport.Acceptance{Request: q, Prepared: serviceAdmission(t, "live-after-source", q)})
+			requireOK(t, err)
+			now = now.Add(48 * time.Hour)
+			got, err := s.ScopedIssue(t.Context(), stateport.IssueScope{}, v.ID)
+			requireOK(t, err)
+			if got.Lock == nil || !got.Lock.Live(now) || !got.Lock.RunLive || got.Lock.RunID != live.ID {
+				t.Fatal("queued branch run did not keep the expired explicit claim", got)
+			}
+			requireOK(t, s.FinishPromotion(t.Context(), a, promotion))
+			got, err = s.ScopedIssue(t.Context(), stateport.IssueScope{}, v.ID)
+			requireOK(t, err)
+			if got.Lock == nil || !got.Lock.Live(now) {
+				t.Fatal("promotion without landing receipt ended the claim", got)
+			}
+			requireOK(t, s.SettlePublication(t.Context(), stateport.Action{Actor: "publisher"}, publication))
+			assertNamedClaimMergeEnd(t, s, v, branch)
+		})
+	}
+}
+
+func assertNamedClaimMergeEnd(t *testing.T, s *Store, v model.Issue, branch string) {
+	t.Helper()
+	now := s.options.Clock()
+	head := independentHead(t, s.readers)
+	assertIssueDelivery(t, s, stateport.IssueBranch{Repo: v.Repo, Ref: branch, IssueID: v.ID}, "landed")
+	got, err := s.ScopedIssue(t.Context(), stateport.IssueScope{}, v.ID)
+	requireOK(t, err)
+	if got.Lock == nil || got.Lock.Live(now) || got.Lock.RunLive || got.Lock.EndedAt == nil {
+		t.Fatal("complete named-ID merge did not end the run-backed claim", got)
+	}
+	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Working: true, Limit: 20})
+	requireOK(t, err)
+	if page.Total != 0 || len(page.LeaseAgents) != 0 || independentHead(t, s.readers) != head {
+		t.Fatal("merged claim still counted or observation wrote", page)
 	}
 }
 

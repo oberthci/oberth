@@ -240,8 +240,8 @@ func leaseBranchFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact
 		if err := rows.Scan(&f.id, &f.repo, &f.upstream, &f.branch, &f.floor); err != nil {
 			return err
 		}
-		ids, claimable := model.FixBranchIssues(f.branch)
-		if claimable && slices.Contains(ids, f.id) {
+		ids, _ := model.FixBranchIssues(f.branch)
+		if slices.Contains(ids, f.id) {
 			facts = append(facts, f)
 		}
 		return nil
