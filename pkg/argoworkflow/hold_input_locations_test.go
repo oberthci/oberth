@@ -25,6 +25,7 @@ func TestHoldInputLocationsNativeReplacement(t *testing.T) {
 			before := w.DeepCopy()
 			g := newGraph(t.Context(), w, admissioncontract.PrepareRequest{}, Policy{})
 			g.build()
+			g.inventory = g.sources()
 			got := g.holdInputLocations()[leaf.Name]["data"]
 			native, err := common.ProcessArgs(t.Context(), leaf, &args, nil, nil, true, "", nil)
 			if err != nil {
@@ -80,6 +81,7 @@ func checkHoldInputLocationRoute(t *testing.T, route string) {
 	}
 	g := newGraph(t.Context(), w, admissioncontract.PrepareRequest{}, Policy{})
 	g.build()
+	g.inventory = g.sources()
 	inv := g.holdInputLocations()
 	key := "leaf"
 	if route == "inline" {
@@ -103,6 +105,7 @@ func TestHoldInputLocationsUnresolvedOrigin(t *testing.T) {
 		w.Spec.Entrypoint = "flow"
 		g := newGraph(t.Context(), w, admissioncontract.PrepareRequest{}, Policy{})
 		g.build()
+		g.inventory = g.sources()
 		locations := g.holdInputLocations()[w.Spec.Templates[0].Name]["data"]
 		if len(locations) != 1 || locations[0] != nil {
 			t.Fatal("runtime origin was guessed", locations)
@@ -122,8 +125,41 @@ func TestHoldInputLocationsMultipleInvocations(t *testing.T) {
 	w.Spec.Entrypoint = "flow"
 	g := newGraph(t.Context(), w, admissioncontract.PrepareRequest{}, Policy{})
 	g.build()
+	g.inventory = g.sources()
 	values := g.holdInputLocations()[name]["data"]
 	if len(values) != 2 || values[0].Raw.Data != "first" || values[1].Raw.Data != "second" {
 		t.Fatal("calls were lost or declaration overrode arguments", values)
+	}
+}
+
+func TestHoldInputLocationsIgnoreInspectionOnlyHooks(t *testing.T) {
+	for _, route := range []string{"workflow", "dag", "steps"} {
+		t.Run(route, func(t *testing.T) {
+			w := simpleWorkflow()
+			name := w.Spec.Entrypoint
+			location := wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "reachable literal"}}
+			w.Spec.Templates[0].Inputs.Artifacts = []wf.Artifact{{Name: "data", ArtifactLocation: location}}
+			args := wf.Arguments{Artifacts: []wf.Artifact{{Name: "data", ArtifactLocation: location}}}
+			shadow := wf.LifecycleHooks{"exit": {Template: name, Arguments: wf.Arguments{Artifacts: []wf.Artifact{{Name: "data"}}}}}
+			group := wf.Template{Name: "flow", DAG: &wf.DAGTemplate{Tasks: []wf.DAGTask{{Name: "work", Template: name, Arguments: args}}}}
+			switch route {
+			case "workflow":
+				w.Spec.OnExit, w.Spec.Hooks = "cleanup", shadow
+			case "dag":
+				group.DAG.Tasks[0].OnExit, group.DAG.Tasks[0].Hooks = "cleanup", shadow
+			case "steps":
+				group.DAG = nil
+				group.Steps = []wf.ParallelSteps{{Steps: []wf.WorkflowStep{{Name: "work", Template: name, Arguments: args, OnExit: "cleanup", Hooks: shadow}}}}
+			}
+			w.Spec.Templates = append(w.Spec.Templates, group, wf.Template{Name: "cleanup", Container: &core.Container{}})
+			w.Spec.Entrypoint = "flow"
+			g := newGraph(t.Context(), w, admissioncontract.PrepareRequest{}, Policy{})
+			g.build()
+			g.inventory = g.sources()
+			locations := g.holdInputLocations()[name]["data"]
+			if len(locations) != 1 || !reflect.DeepEqual(locations[0], &location) {
+				t.Fatal("inspection-only hook contaminated executable locations", locations)
+			}
+		})
 	}
 }

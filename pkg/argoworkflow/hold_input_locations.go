@@ -15,19 +15,7 @@ type inputLocationInventory struct {
 // Collect the locations native ProcessArgs can supply at every admitted call.
 // A supplied artifact replaces even a declaration with its own location.
 func (g *graph) holdInputLocations() map[string]map[string][]*wf.ArtifactLocation {
-	inventory := inputLocationInventory{incoming: map[*node][]artifactInvocation{}, memo: map[slot][]*wf.ArtifactLocation{}}
-	for _, c := range g.roots {
-		args := c.arguments
-		if c.path == "spec.entrypoint" {
-			args = g.workflow.Spec.Arguments
-		}
-		inventory.incoming[c.target] = append(inventory.incoming[c.target], artifactInvocation{nil, args})
-	}
-	for _, n := range g.nodes {
-		for _, c := range edges(n) {
-			inventory.incoming[c.target] = append(inventory.incoming[c.target], artifactInvocation{n, c.arguments})
-		}
-	}
+	inventory := inputLocationInventory{incoming: g.holdInputInvocations(), memo: map[slot][]*wf.ArtifactLocation{}}
 	result := map[string]map[string][]*wf.ArtifactLocation{}
 	for _, n := range g.nodes {
 		if !leaf(n.template) {
@@ -40,6 +28,32 @@ func (g *graph) holdInputLocations() map[string]map[string][]*wf.ArtifactLocatio
 		result[n.key] = inputs
 	}
 	return result
+}
+
+func (g *graph) holdInputInvocations() map[*node][]artifactInvocation {
+	incoming := map[*node][]artifactInvocation{}
+	for _, c := range g.roots {
+		if c.target == nil || c.inspectionOnly {
+			continue
+		}
+		args := c.arguments
+		if c.path == "spec.entrypoint" {
+			args = g.workflow.Spec.Arguments
+		}
+		incoming[c.target] = append(incoming[c.target], artifactInvocation{nil, args})
+	}
+	for _, n := range g.nodes {
+		if !g.inventory.reachable[n] {
+			continue
+		}
+		for _, c := range edges(n) {
+			if c.target == nil || c.inspectionOnly {
+				continue
+			}
+			incoming[c.target] = append(incoming[c.target], artifactInvocation{n, c.arguments})
+		}
+	}
+	return incoming
 }
 
 func (inventory *inputLocationInventory) locations(s slot) []*wf.ArtifactLocation {
