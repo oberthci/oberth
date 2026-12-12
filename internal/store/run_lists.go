@@ -12,8 +12,8 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-const historyColumns = `repo_id,sequence,revision,summary,origin,release,step_count,steps_planned_exact,
-steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown,has_admission,advice_admission,default_branch_ref`
+const historyPayloadColumns = `repo_id,sequence,revision,summary,origin,release,step_count,steps_planned_exact,
+steps_pending,steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown`
 
 // Runs filters and selects latest groups before applying the descending cursor.
 func (s *Store) Runs(ctx context.Context, filter stateport.RunFilter) ([]stateport.Run, error) {
@@ -90,15 +90,14 @@ func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
 		group += ",group_ref"
 		projection = ",runs.ref AS group_ref"
 	}
-	query := `WITH filtered AS(SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + ` AS summary,runs.origin,runs.release,runs.step_count,
-runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
-runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL AS has_admission,` + runAdviceAdmission + ` AS advice_admission,` + runDefaultBranch + ` AS default_branch_ref` + projection + `
-FROM ` + source + ` WHERE ` + predicate + `) SELECT ` + historyColumns + ` FROM filtered WHERE 1`
+	query := `WITH filtered AS(SELECT runs.repo_id,runs.sequence` + projection + `
+FROM ` + source + ` WHERE ` + predicate + `) SELECT sequence AS page_sequence FROM filtered WHERE 1`
 	if latest {
 		query += " AND sequence IN (SELECT max(sequence) FROM filtered GROUP BY " + group + ")"
 	}
 	f.Before = before
-	return runPageQuery(query, args, f, "sequence")
+	page, args := runPageQuery(query, args, f, "sequence")
+	return runHistoryQuery(page, f.Newer), args
 }
 
 // Seek one matching sequence per repository or ref before loading any payload.
@@ -113,13 +112,34 @@ func latestRunQuery(f stateport.RunFilter, before int64) (string, []any) {
 		ref = ` AND candidate.ref=groups.ref`
 		args = append(scopeArgs, args...)
 	}
-	query := `SELECT runs.repo_id,runs.sequence,runs.revision,` + qualifiedRunSummary + `,runs.origin,runs.release,runs.step_count,
-runs.steps_planned_exact,runs.steps_pending,runs.steps_queued,runs.steps_running,runs.steps_passed,runs.steps_failed,
-runs.steps_skipped,runs.steps_unknown,runs.admission IS NOT NULL,` + runAdviceAdmission + `,` + runDefaultBranch + `
+	query := `SELECT runs.sequence AS page_sequence
 FROM repositories` + groups + ` JOIN runs ON runs.sequence=(SELECT candidate.sequence FROM runs AS candidate
 WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER BY candidate.sequence DESC LIMIT 1) WHERE 1`
 	f.Before = before
-	return runPageQuery(query, args, f, "runs.sequence")
+	page, args := runPageQuery(query, args, f, "runs.sequence")
+	return runHistoryQuery(page, f.Newer), args
+}
+
+// Fence page selection before loading any payload. Validation and jsonb share
+// SQLite's parse cache; the materialized binary body then serves all three
+// admission consumers without reparsing the text or persisting a second copy.
+func runHistoryQuery(page string, newer bool) string {
+	order := " DESC"
+	if newer {
+		order = " ASC"
+	}
+	binary := strings.NewReplacer("json_extract(runs.advice_body,", "jsonb_extract(runs.advice_body,", "json_each(", "jsonb_each(")
+	advice := binary.Replace(strings.ReplaceAll(runAdviceAdmission, runAdviceBody, "runs.advice_body"))
+	branch := binary.Replace(strings.ReplaceAll(runDefaultBranch, runAdviceBody, "runs.advice_body"))
+	// Preserve the display reader's treatment of malformed historical bodies.
+	summary := binary.Replace(strings.ReplaceAll(qualifiedRunSummary, "runs.admission", "coalesce(runs.advice_body,runs.admission)"))
+	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
+	return `WITH page AS MATERIALIZED (` + page + `), admitted AS MATERIALIZED (
+SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission,
+runs.admission,jsonb(` + runAdviceBody + `) AS advice_body
+FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence)
+SELECT ` + columns + `,has_admission,` + advice + `,` + branch + `
+FROM admitted AS runs ORDER BY runs.sequence` + order
 }
 
 func runPageQuery(query string, args []any, f stateport.RunFilter, column string) (string, []any) {

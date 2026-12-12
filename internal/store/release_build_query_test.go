@@ -31,7 +31,8 @@ FROM runs,n WHERE runs.id=?`, r.ID)
 		}
 		requireOK(t, rows.Err())
 		requireOK(t, rows.Close())
-		if !strings.Contains(strings.Join(plan, "\n"), "SEARCH runs USING INDEX run_commit") {
+		joined := strings.Join(plan, "\n")
+		if !strings.Contains(joined, "SEARCH runs USING INDEX run_commit") && !strings.Contains(joined, "SEARCH runs USING COVERING INDEX run_commit") {
 			t.Fatal("release build lookup must seek the exact commit index", plan)
 		}
 		page, err := s.Runs(t.Context(), filter)
