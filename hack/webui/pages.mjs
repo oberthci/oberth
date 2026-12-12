@@ -113,6 +113,9 @@ export async function pagesDesign(client) {
 async function listPagers(client) {
  const injected=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`const pagerFetch=fetch;window.fetch=async(path,options)=>{
   const response=await pagerFetch(path,options),url=new URL(path,location.href),q=url.searchParams;
+  if(url.pathname==='/api/issues/42'){
+   const issue=await response.json();issue.activity=Array.from({length:45},(_,i)=>({time:issue.updated_at,kind:'run',summary:'Pager activity '+i,status:'passed',run_id:'pager-activity-'+i}));return new Response(JSON.stringify(issue));
+  }
   if(url.pathname==='/api/runs'){
    const page=await response.json(),offset=q.has('after')?Math.max(0,Number(q.get('after'))-50):Number(q.get('before')||0),template=page.runs[0];
    Object.assign(page,{runs:Array.from({length:Math.min(50,120-offset)},(_,i)=>({...template,id:'pager-'+(offset+i)})),offset,total:120,next_cursor:offset+50<120?String(offset+50):'',next_after:offset?String(offset):''});return new Response(JSON.stringify(page));
@@ -128,7 +131,7 @@ async function listPagers(client) {
  const position=()=>client.evaluate(`document.querySelector('.pages .position')?.textContent`);
  const wait=async text=>deadline('pager '+text,()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector('.pages .position')?.textContent===${JSON.stringify(text)})resolve();else requestAnimationFrame(test);};test();})`));
  try {
-  for(const [path,selector,first,second] of [['/runs?view=all','.runs a.row','1-50 of 120','51-100 of 120'],['/runs/22222222?view=all','.steps a.row','Steps 1-100 of 340','Steps 101-200 of 340'],['/issues/42?tab=runs','.issue-runs','1-50 of 120','51-100 of 120']]){
+  for(const [path,selector,first,second] of [['/runs?view=all','.runs a.row','1-50 of 120','51-100 of 120'],['/runs/22222222?view=all','.steps a.row','Steps 1-100 of 340','Steps 101-200 of 340'],['/issues/42?tab=activity','.issue-history','1-20 of 45','21-40 of 45']]){
    await client.loaded(path,selector);
    check(await position()===first,'shared list pager missing '+path+' '+await position());
    for(const width of [1440,1000,700,375,320])for(const theme of ['auto','light','dark','mono','color']) {

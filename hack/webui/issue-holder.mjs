@@ -105,7 +105,7 @@ export async function holderReadable(client) {
  step('readable Agent identities at API bounds');
  const fixture=holderBoundaryFixture(),results=[];
  const paths=[...['all','working','idle','blocked','merged','backlog','closed'].map(view=>'/issues?view='+view),'/issues?kind=milestone&view=all',
-  ...[8000,7994,7999,7993].flatMap(id=>['description','runs'].map(tab=>'/issues/'+id+'?tab='+tab))];
+  ...[8000,7994,7999,7993].flatMap(id=>['description','activity'].map(tab=>'/issues/'+id+'?tab='+tab))];
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
   for(const path of paths) {
@@ -117,8 +117,8 @@ export async function holderReadable(client) {
     const cases=await client.evaluate('('+readableCases.toString()+')('+detail+','+paintedWhole.toString()+')');
     results.push({path,width,detail,cases});
     await writeFile(client.artifacts+'/holder-readable.json',JSON.stringify(results,null,2)+'\n');
-    if(['/issues?view=all','/issues/7994?tab=description','/issues/7994?tab=runs'].includes(path)&&[320,820,1100,1440].includes(width)){
-     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/readable-'+(detail?(path.includes('description')?'description':'runs'):'list')+'-'+width+'.png',Buffer.from(shot.data,'base64'));
+    if(['/issues?view=all','/issues/7994?tab=description','/issues/7994?tab=activity'].includes(path)&&[320,820,1100,1440].includes(width)){
+     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/readable-'+(detail?(path.includes('description')?'description':'activity'):'list')+'-'+width+'.png',Buffer.from(shot.data,'base64'));
     }
     for(const c of cases){const context=JSON.stringify({path,width,...c});
      check(c.rows.length>0&&c.rows.length===c.items,'every issue must draw Agent once '+context);
