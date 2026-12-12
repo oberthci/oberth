@@ -56,3 +56,18 @@ func TestHoldPluginExpressionValuesRefuse(t *testing.T) {
 		})
 	}
 }
+
+func TestHoldPluginInventoryOnlyResolvesPluginFields(t *testing.T) {
+	w := &wf.Workflow{Spec: wf.WorkflowSpec{Arguments: wf.Arguments{Parameters: []wf.Parameter{{Name: "configuration", Value: wf.AnyStringPtr("{}")}}}}}
+	leaf := &wf.Template{ArchiveLocation: &wf.ArtifactLocation{Plugin: &wf.PluginArtifact{Name: "oberth", Key: "result", Configuration: "{{workflow.parameters.configuration}}"}}, Outputs: wf.Outputs{Artifacts: []wf.Artifact{{Name: "result", ArtifactLocation: wf.ArtifactLocation{Raw: &wf.RawArtifact{Data: "{{=sprig.toString(1)}}"}}}}}}
+	resolved, err := holdPluginLocations(t.Context(), nativeLeaf{workflow: w, template: leaf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.template.Outputs.Artifacts[0].Raw.Data != leaf.Outputs.Artifacts[0].Raw.Data {
+		t.Fatal("plugin inventory evaluated an unrelated artifact payload")
+	}
+	if resolved.template.ArchiveLocation.Plugin.Configuration != "{}" || leaf.ArchiveLocation.Plugin.Configuration != "{{workflow.parameters.configuration}}" {
+		t.Fatal("plugin inventory lost detached native substitution")
+	}
+}
