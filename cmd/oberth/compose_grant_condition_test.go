@@ -44,7 +44,8 @@ func TestComposedGrantConditionUsesFreshForgeHistory(t *testing.T) {
 	if err := remote.Invoke(t.Context(), "access_allow", grant, nil); err != nil {
 		t.Fatal(err)
 	}
-	request := app.Request{RepositoryID: 1, Repository: gittest.Repository, Ref: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: commit, CommitSHA: commit}, Trigger: model.TriggerBranch, Actor: f.joinedActor(t)}
+	// This is an authority inspection without a run or source locator.
+	request := app.Request{Assist: new(false), RepositoryID: 1, Repository: gittest.Repository, Ref: sourcecontract.Ref{Name: "refs/heads/main", ObjectSHA: commit, CommitSHA: commit}, Trigger: model.TriggerBranch, Actor: f.joinedActor(t)}
 	f.checkConditionalAdmission(t, request, "")
 	request.Ref.Name = "refs/heads/topic"
 	f.checkConditionalAdmission(t, request, admissioncontract.CredentialWithheldReason)
@@ -67,7 +68,7 @@ func (f *composedFixture) checkConditionalAdmission(t *testing.T, r app.Request,
 	if len(v.Grants) != 1 || v.Grants[0].Path != "ci/private" || v.Grants[0].WithheldReason != reason {
 		t.Fatal("grant condition lost", v.Grants)
 	}
-	if len(v.Plan.Entries) != 1 || v.Plan.Entries[0].CredentialReason != reason {
+	if len(v.Plan.Entries) != 1 || v.Plan.Entries[0].CredentialReason != reason || v.Plan.Entries[0].HoldArmed {
 		t.Fatal("step lost withheld reason", v.Plan)
 	}
 }

@@ -222,7 +222,7 @@ func (r holdRuntime) runOriginal(ctx context.Context, argv []string, streams Hol
 	} else if receipt.reader != nil && !deadline.IsZero() {
 		cmd.Env = append(cmd.Environ(), runtimeconfig.HoldStartDeadlineEnv+"="+deadline.Format(time.RFC3339Nano))
 	}
-	if r.canceled(ctx) {
+	if r.commandTimeout > 0 && r.canceled(ctx) {
 		return holdCommandResult{code: 143}, true, false
 	}
 	if err := cmd.Start(); err != nil {

@@ -49,12 +49,12 @@ func TestCPUWrapperReadsFakeStatAroundCommand(t *testing.T) {
 func checkCPUWrapper(t *testing.T, tc cpuWrapperCase) {
 	t.Helper()
 
-	r, clock := testHoldRuntime(t)
+	r, clock := testHoldCommandRuntime(t)
 	r.cpuStatPath = filepath.Join(r.root, "cpu.stat")
 	if err := os.WriteFile(r.cpuStatPath, []byte(tc.before), 0600); err != nil {
 		t.Fatal(err)
 	}
-	r.now = func() time.Time { now := clock.Now(); clock.advance(10 * time.Second); return now }
+
 	env := r.env
 	r.env = func(key string) string {
 		if key == "OBERTH_HOLD_ATTEMPT" {
@@ -62,11 +62,21 @@ func checkCPUWrapper(t *testing.T, tc cpuWrapperCase) {
 		}
 		return env(key)
 	}
-	command := []string{"sh", "-c", "printf '%s' \"$2\" > \"$1\"; exit \"$3\"", "sh", r.cpuStatPath, tc.after, strconv.Itoa(tc.code)}
-	if code := r.run(t.Context(), command, HoldIO{Out: io.Discard, Err: io.Discard}); code != tc.code {
+	command := []string{"sh", "-c", "printf '%s' \"$2\" > \"$1\"; printf measured; exit \"$3\"", "sh", r.cpuStatPath, tc.after, strconv.Itoa(tc.code)}
+	if code := r.run(t.Context(), command, HoldIO{Out: &cpuElapsedWriter{clock: clock}, Err: io.Discard}); code != tc.code {
 		t.Fatal("authored exit changed", code)
 	}
 	checkWrapperCPUResult(t, r.root, tc)
+}
+
+type cpuElapsedWriter struct {
+	clock *holdTestClock
+	once  sync.Once
+}
+
+func (w *cpuElapsedWriter) Write(p []byte) (int, error) {
+	w.once.Do(func() { w.clock.advance(10 * time.Second) })
+	return len(p), nil
 }
 
 func TestCPULaunchFailureHasNoSample(t *testing.T) {

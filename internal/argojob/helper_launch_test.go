@@ -38,7 +38,7 @@ func brokenLaunchCommand(t *testing.T, kind string) string {
 }
 
 func TestHoldCanceledLaunchFailureDoesNotHold(t *testing.T) {
-	r, _ := testHoldRuntime(t)
+	r, _ := testHoldCommandRuntime(t)
 	signals := make(chan os.Signal, 1)
 	signals <- syscall.SIGTERM
 	r.signals = signals

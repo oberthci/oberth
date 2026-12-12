@@ -54,6 +54,11 @@ func testHoldRuntime(t *testing.T) (holdRuntime, *holdTestClock) {
 	if runtime.GOOS == "darwin" {
 		t.Skip("native hold helper tests require Linux")
 	}
+	return testHoldCommandRuntime(t)
+}
+
+func testHoldCommandRuntime(t *testing.T) (holdRuntime, *holdTestClock) {
+	t.Helper()
 	clock := newHoldTestClock()
 	root := holdTempDir(t)
 	values := map[string]string{"OBERTH_HOLD_ATTEMPT": "0", "OBERTH_HOLD_LIMIT": "0", "OBERTH_HOLD_TTL": "1200", "OBERTH_HOLD_NOTICE_TTL": "1200", "OBERTH_HOLD_POD_UID": "uid", "OBERTH_HOLD_PROTOCOL": "3"}
