@@ -18,9 +18,9 @@ Open [patch review](references/patch.md) before the last hold's final resume and
 Open [terminal-failure retry](references/retry.md) only when the next line names run_resume.
 Open [hold details](references/hold-details.md) for stale passes, counts, TTL/native deadlines,
 arming/input refusals or missing receipts.
-Open [observation recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
-replies, restarts/upgrades, host/protocol trouble, undrained terminal notices or event/issue reads.
-Reuse evidence; no reference needs rereading.
+Open [observation recovery](references/observe.md) for gaps, deadlines, cancellation, lost
+replies, restarts/upgrades, host/protocol trouble, undrained notices or event/issue reads.
+Reuse evidence; never reread references.
 
 Request CI with consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
@@ -59,7 +59,7 @@ After exact-SHA/destination consent use
 `promote {"repo":"origin/team/widget","sha":"1111111111111111111111111111111111111111"}`.
 Uplink promotion requires uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
 On refusal, ask an administrator to promote that exact commit with the printed command or enable
-the policy on the default branch. Never bypass it through a direct default-branch push.
+default-branch policy. Never bypass it through a direct default-branch push.
 Use a passed unassisted run for the exact commit. Observe the receipt:
 `promote_status {"id":"11111111"}` through its existing successor and publication outcome;
 keep run observers independent. Confirm delivery with publication_list;
