@@ -1,0 +1,103 @@
+package store
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestIssueDerivedLiveRunScopeAndAuthority(t *testing.T) {
+	s := testStore(t)
+	now := s.options.Clock()
+	s.options.Clock = func() time.Time { return now }
+	run, _ := accepted(t, s, "derived-run")
+	a := stateport.Action{Actor: "operator"}
+	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "derive state", Upstream: "origin", Repo: run.Repo, Branch: "topic"})
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET ref='refs/heads/topic',origin=json_set(origin,'$.trigger','branch') WHERE id=?`, run.ID)
+	requireOK(t, err)
+	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
+	before := independentHead(t, s.readers)
+	checkDerivedRunViews(t, s, scope)
+	checkDerivedReadOnly(t, s, issue.ID, before)
+	// Run-only state does not fence another authorized editor.
+	_, err = s.UpdateIssue(t.Context(), stateport.Action{Actor: "reviewer"}, model.IssuePatch{ID: issue.ID, WorkStatus: new(model.IssueReview)})
+	requireOK(t, err)
+	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "review", Limit: 20})
+	requireOK(t, err)
+	if page.Total != 1 || page.Counts.Working != 0 {
+		t.Fatal("live run hid handoff", page)
+	}
+	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, WorkStatus: new(model.IssueWorkStatus(""))})
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET status='passed' WHERE id=?`, run.ID)
+	requireOK(t, err)
+	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
+	now = now.Add(model.IssueLeaseDuration)
+	page, err = s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "idle", Limit: 20})
+	requireOK(t, err)
+	if page.Total != 1 || page.Counts.Idle != 1 {
+		t.Fatal("expiry did not immediately become Idle", page)
+	}
+	// A same-ID fix branch in a different repository cannot supply work evidence.
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET status='running',ref=? WHERE id=?`, fmt.Sprintf("refs/heads/fix/%d-work", issue.ID), run.ID)
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET revision=revision+1,repo='private/team/repo',value=json_set(value,'$.repo','private/team/repo') WHERE id=?`, issue.ID)
+	requireOK(t, err)
+	page, err = s.ScopedIssues(t.Context(), scope, model.IssueFilter{View: "working", Limit: 20})
+	requireOK(t, err)
+	if page.Total != 0 {
+		t.Fatal("foreign run supplied work evidence")
+	}
+}
+
+func TestIssueLiveRunsUseExistingIndex(t *testing.T) {
+	s := testStore(t)
+	plan := boundQueryPlan(t, s, issueRunningQuery, []any{encode([]string{"origin/team/repo"})})
+	if !strings.Contains(plan, "run_repo_status") {
+		t.Fatal("live run read lost its index", plan)
+	}
+}
+
+func checkDerivedRunViews(t *testing.T, s *Store, scope stateport.IssueScope) {
+	t.Helper()
+	for _, view := range []string{"all", "working", "review", "blocked", "idle", "merged", "closed", "backlog"} {
+		page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{State: "all", View: view, Limit: 20, Workspace: true})
+		requireOK(t, err)
+		want := 0
+		if view == "all" || view == "working" {
+			want = 1
+		}
+		if !slices.Equal([]int{page.Total, len(page.Issues), page.Counts.Working, page.Counts.Views["working"], page.Workspace.Counts.Working}, []int{want, want, 1, 1, 1}) {
+			t.Fatalf("%s: %+v", view, page)
+		}
+		if len(page.LeaseAgents) != 0 || page.Workspace.Counts.Agents != 0 {
+			t.Fatal("run invented a claimant")
+		}
+		if want > 0 && (page.Issues[0].View != "working" || page.Issues[0].Lock != nil) {
+			t.Fatal("run invented claim authority", page.Issues[0])
+		}
+	}
+}
+
+func checkDerivedReadOnly(t *testing.T, s *Store, id int64, before stateport.AuditHead) {
+	t.Helper()
+	detail, err := s.ScopedIssue(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, id)
+	requireOK(t, err)
+	if detail.WorkspaceView(s.options.Clock()) != "working" || detail.Lock != nil {
+		t.Fatal("detail disagrees", detail)
+	}
+	hidden, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{}}, model.IssueFilter{Limit: 20})
+	requireOK(t, err)
+	if hidden.Total != 0 || hidden.Counts.Working != 0 {
+		t.Fatal("run escaped scope", hidden)
+	}
+	if independentHead(t, s.readers) != before {
+		t.Fatal("state reads wrote audit")
+	}
+}

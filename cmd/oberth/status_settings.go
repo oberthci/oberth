@@ -111,8 +111,6 @@ func (s *settingsRows) server(c serverConfig, r serverRuntime) {
 	s.add("receive input bytes", r.ReceiveMaxInputBytes)
 	s.add("default branch", r.DefaultBranch)
 	s.add("image prefixes", r.ImagePrefixes)
-	s.add("issue stale seconds", r.IssueStaleSeconds)
-	s.add("active issue stale seconds", r.IssueActiveStaleSeconds)
 	s.add("workflow defaults digest", r.Defaults.Digest)
 	s.add("server image", r.HelperImage)
 }

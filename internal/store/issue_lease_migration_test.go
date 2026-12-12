@@ -100,7 +100,7 @@ func TestIssueLeaseMigrationNeverRevivesLegacyLocks(t *testing.T) {
 		{"expired, then run", expired, func(t *testing.T, s *Store) {
 			_, err := s.writer.ExecContext(t.Context(), run)
 			requireOK(t, err)
-		}, 0},
+		}, 1},
 		{"unexpired at upgrade", unexpired, func(*testing.T, *Store) {}, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {

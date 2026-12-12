@@ -118,7 +118,7 @@ func movingReleaseIssues() stateport.IssueImport {
 	q := stateport.IssueImport{FileSHA256: strings.Repeat("a", 64)}
 	at := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i := int64(0); i < 4; i++ {
-		v := model.IssueImportRecord{ID: 50 + i, Title: "release contract", State: model.IssueOpen, Kind: model.IssueManual, WorkStatus: model.IssueTodo, Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: at, UpdatedAt: at, Occurrences: 1}
+		v := model.IssueImportRecord{ID: 50 + i, Title: "release contract", State: model.IssueOpen, Kind: model.IssueManual, WorkStatus: model.IssueWorkStatus(""), Upstream: "origin", Repo: "origin/team/repo", Branch: "refs/heads/topic", CreatedAt: at, UpdatedAt: at, Occurrences: 1}
 		if i == 2 {
 			v.Branch = "refs/heads/other"
 		}

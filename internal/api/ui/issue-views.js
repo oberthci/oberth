@@ -2,11 +2,11 @@
 // Views compose today's disjoint status streams, in the API's issue-ID order.
 const issueViewDefinitions = {
  all: {title: "Open"},
- working: {title: "Working", short: "Work", statuses: ["active"]},
- review: {title: "Review", short: "Rev", statuses: ["review"]},
- blocked: {title: "Blocked", short: "Block", statuses: ["waiting"]},
+ working: {title: "Working", short: "Work"},
+ review: {title: "Review", short: "Rev"},
+ blocked: {title: "Blocked", short: "Block"},
  idle: {title: "Idle"},
- merged: {title: "Merged", statuses: ["landed", "released"]},
+ merged: {title: "Merged"},
  backlog: {title: "Backlog"},
  closed: {title: "Closed", state: "closed"}
 };

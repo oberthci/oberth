@@ -71,7 +71,7 @@ func issueScopeReads(t *testing.T, p *peopleFixture) {
 // private upstream's nor the installation-wide one; the administrator all three.
 func assertScopedIssueCounts(t *testing.T, p *peopleFixture, uplink apicontract.IssuePage) {
 	t.Helper()
-	if !reflect.DeepEqual(uplink.Counts, model.IssueCounts{Open: 1, Todo: 1}) || uplink.Total != 1 || uplink.Offset != 0 {
+	if !reflect.DeepEqual(uplink.Counts, backlogCounts(1)) || uplink.Total != 1 || uplink.Offset != 0 {
 		t.Fatal("counts reached beyond the caller's scope", uplink.Counts, uplink.Total, uplink.Offset)
 	}
 	call, e := p.f.s.PrepareIssueList(t.Context(), adminCaller(), apicontract.IssueListArgs{Limit: 1})
@@ -103,9 +103,9 @@ func issueCASAndLock(t *testing.T, p *peopleFixture) {
 		t.Fatal("stale revision accepted")
 	}
 	p.f.offset.Add(int64(time.Hour + time.Minute))
-	read, e := p.f.s.PrepareIssueGet(ctx, workerCaller(), apicontract.IssueGetArgs{ID: v.ID, StaleAfter: "1m"})
+	read, e := p.f.s.PrepareIssueGet(ctx, workerCaller(), apicontract.IssueGetArgs{ID: v.ID})
 	got, e := execute(ctx, read, e)
-	if e != nil || got.Lock != nil || !got.Stale {
+	if e != nil || got.Lock != nil {
 		t.Fatal("stale/expired observation wrong", got, e)
 	}
 	issueManualLifecycle(t, p, v.ID)
@@ -132,7 +132,7 @@ func issueManualLifecycle(t *testing.T, p *peopleFixture, id int64) {
 	}
 }
 func issueReadBudgets(t *testing.T, p *peopleFixture) {
-	for _, q := range []apicontract.IssueListArgs{{Kind: "other"}, {State: "other"}, {WorkStatus: "other"}, {StaleAfter: "-1m"}, {ActiveStaleAfter: "0s"}} {
+	for _, q := range []apicontract.IssueListArgs{{Kind: "other"}, {State: "other"}, {WorkStatus: "other"}, {WorkStatus: "todo"}, {WorkStatus: "active"}} {
 		if _, e := p.f.s.PrepareIssueList(t.Context(), workerCaller(), q); e == nil {
 			t.Fatal("invalid selector accepted", q)
 		}
@@ -192,7 +192,7 @@ func assertIssueReadDoesNotExtend(t *testing.T, p *peopleFixture, v model.Issue,
 	t.Helper()
 	ctx := t.Context()
 	for range 2 {
-		read, e := p.f.s.PrepareIssueGet(ctx, workerCaller(), apicontract.IssueGetArgs{ID: v.ID, StaleAfter: "1m"})
+		read, e := p.f.s.PrepareIssueGet(ctx, workerCaller(), apicontract.IssueGetArgs{ID: v.ID})
 		got, e := execute(ctx, read, e)
 		if e != nil || got.Revision != v.Revision || got.Lock == nil || !got.Lock.ExpiresAt.Equal(lock.ExpiresAt) {
 			t.Fatal("read changed lock/revision", got, e)

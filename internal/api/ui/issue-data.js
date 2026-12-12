@@ -13,9 +13,9 @@ function workspaceIssue(issue) {
  const activity = (issue.activity || []).slice(0, issueActivityLimit), presence = activity.find(row => row.kind === "mcp" && row.actor === issue.lock?.owner);
  const assignment = workspaceAgent(issue.lock);
  if (assignment && presence) assignment.online = presence.status === "online";
- return {...issue, assignment, stale: issue.view ? issue.view === "idle" : issue.stale,
-  code: {repo: issue.repo, branch: issue.branch, delivery: ["landed", "released"].includes(issue.delivery) ? releasedText(issue) || issue.delivery : null},
-  status: issue.view || (["landed", "released"].includes(issue.delivery) ? issue.delivery : issue.work_status || "todo"),
+ return {...issue, assignment,
+  code: {repo: issue.repo, branch: issue.branch, delivery: ["merged", "released"].includes(issue.delivery) ? releasedText(issue) || issue.delivery : null},
+  status: issue.view,
   activityRows: activity.map(row => ({at: row.time, kind: row.kind, what: row.kind === "mcp" ? "last call" : (row.kind === "holder" ? row.summary.replace(/^[^:]+:/, "Agent:") : row.summary) + (row.release_tag && row.summary === "Released; issue closed" ? " · " + releaseVersion(row.release_tag) : ""), result: row.status,
    agent: row.actor ? row.actor === issue.lock?.owner ? assignment : workspaceAgent({owner: row.actor}) : null,
    calls: row.kind === "mcp" ? row.calls : null, href: row.run_id ? "/runs/" + encodeURIComponent(row.run_id) : null}))};

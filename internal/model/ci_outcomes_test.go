@@ -38,8 +38,7 @@ func TestCIOutcomePreservesFailureOnPass(t *testing.T) {
 
 func TestCIOutcomeDefaultsOnlyInvalidWorkStatus(t *testing.T) {
 	for _, test := range []struct{ input, want IssueWorkStatus }{
-		{"", IssueTodo}, {"unknown", IssueTodo},
-		{IssueTodo, IssueTodo}, {IssueActive, IssueActive},
+		{"", IssueWorkStatus("")}, {"unknown", IssueWorkStatus("")},
 		{IssueWaiting, IssueWaiting}, {IssueReview, IssueReview},
 	} {
 		t.Run(string(test.input), func(t *testing.T) {

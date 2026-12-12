@@ -14,10 +14,8 @@ import (
 // page's place in the filtered total, its issues and the commands that continue.
 func renderIssues(out io.Writer, page map[string]any, detail bool) error {
 	counts, _ := page["counts"].(map[string]any)
-	count := func(key string) string { return pageNumber(counts[key]) + " " + key }
-	summary := count("open") + " (" + count("todo") + ", " + count("active") + ", " + count("waiting") + ", " +
-		count("review") + ", " + count("stale") + "), " + count("closed")
-	if err := writeWrapped(out, summary); err != nil {
+	summary := issueCountSummary(counts)
+	if _, err := fmt.Fprintln(out, summary); err != nil {
 		return err
 	}
 	// A row is one line however long its title is.
@@ -89,14 +87,14 @@ func issueProgress(label string, value any) string {
 	}
 	row := label + ": " + pageNumber(counts["open"]) + " open, " + pageNumber(counts["closed"]) + " closed, "
 	// A count is null while delivery is unknown and absent at zero.
-	for _, key := range []string{"landed", "released"} {
+	for _, key := range []string{"merged", "released"} {
 		if n, ok := counts[key]; ok && n == nil {
 			return row + "delivery unknown"
 		} else if !ok {
 			counts[key] = json.Number("0")
 		}
 	}
-	return row + pageNumber(counts["landed"]) + " landed, " + pageNumber(counts["released"]) + " released"
+	return row + pageNumber(counts["merged"]) + " merged, " + pageNumber(counts["released"]) + " released"
 }
 
 func pageNumber(value any) string {
@@ -114,13 +112,7 @@ func renderIssueTable(out io.Writer, issues []any) error {
 		if !ok {
 			return fmt.Errorf("invalid issue row")
 		}
-		view := publicText(issue["work_status"])
-		if delivery := publicText(issue["delivery"]); delivery == "landed" || delivery == "released" {
-			view = delivery
-		}
-		if issue["state"] == "closed" {
-			view = "closed"
-		}
+		view := publicText(issue["view"])
 
 		row := []string{pageNumber(issue["id"]), view, issueHolder(issue), publicText(issue["updated_at"]), publicText(issue["title"])}
 		for i := range row {
@@ -165,4 +157,21 @@ func renderIssueListFacts(out io.Writer, page map[string]any, detail bool) error
 		}
 	}
 	return nil
+}
+
+func issueCountSummary(counts map[string]any) string {
+	count := func(key string) string { return pageNumber(counts[key]) + " " + key }
+	summary := count("open") + " ("
+	for i, key := range []string{"working", "review", "blocked", "idle", "merged", "backlog"} {
+		if i > 0 {
+			summary += ", "
+		}
+		n := counts[key]
+		if n == nil {
+			n = json.Number("0")
+		}
+		summary += pageNumber(n) + " " + key
+	}
+	summary += "), " + count("closed")
+	return summary
 }

@@ -59,7 +59,7 @@ test('Activity adapter and window use one supplied limit and terminal links have
  assert.equal(pages.children[0].textContent,'1-3 of latest 3');assert.equal(pages.children.at(-1).textContent,'Branch runs');assert.equal(pages.children.at(-1).attrs['aria-keyshortcuts'],null);
 });
 test('Delivery is a separate fact, with release-version only for released',async()=>{
- for(const delivery of ['released','landed','unknown']){
+ for(const delivery of ['released','merged','unknown']){
   const box=await context();box.readWorkspaceIssue=async()=>box.workspaceIssue({id:42,title:'Task',repo:'origin/oberthci/oberth',branch:'codex/rw-uidetail-2328-2329',delivery,released_in:'refs/tags/v0.30.46'});
   const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
   const facts=walk(box.main).filter(n=>n.attrs.class==='row ms-row page-fact'),code=facts.find(n=>n.children[0]?.textContent==='Code'),fact=facts.find(n=>n.children[0]?.textContent==='Delivery');

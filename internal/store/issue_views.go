@@ -20,26 +20,33 @@ func (l *issueList) readViews(ctx context.Context, scope issueScope, facts []iss
 	for id, lock := range l.work {
 		locks[id] = lock
 	}
+	l.locks = locks
 	l.views = map[int64]string{}
 	for _, v := range facts {
 		status := v.workStatus
-		if v.delivery == "landed" || v.delivery == "released" {
+		if v.delivery == "merged" || v.delivery == "released" {
 			status = v.delivery
 		}
 		var lock *model.IssueLock
 		if held, ok := locks[v.id]; ok {
 			lock = &held
 		}
-		l.views[v.id] = model.IssueView(model.IssueState(v.state), status, lock, l.now)
+		l.views[v.id] = (model.Issue{State: model.IssueState(v.state), WorkStatus: model.IssueWorkStatus(status), Lock: lock, RunLive: l.running[v.id]}).WorkspaceView(l.now)
 	}
 	return nil
 }
 
 func (l issueList) viewSet(set string, args []any) (string, []any) {
-	if l.views == nil {
-		return `SELECT *,'' issue_view FROM (` + set + `)`, args
+	observations := map[int64]map[string]string{}
+	for id, view := range l.views {
+		agent := ""
+		if lock, ok := l.work[id]; ok && lock.Live(l.now) {
+			agent = lock.Session().Key()
+		}
+		observations[id] = map[string]string{"view": view, "agent": agent}
 	}
-	return `WITH views AS MATERIALIZED (SELECT cast(key AS INTEGER) id,value view FROM json_each(?)) SELECT i.*,v.view issue_view FROM (` + set + `) i JOIN views v ON v.id=i.id`, append([]any{encode(l.views)}, args...)
+	query := `WITH views AS MATERIALIZED (SELECT cast(key AS INTEGER) id,json_extract(value,'$.view') view,json_extract(value,'$.agent') agent FROM json_each(?)) SELECT i.id,i.value,i.state,i.work_status,v.view='working' working,v.view issue_view,v.agent lease_agent FROM (` + set + `) i JOIN views v ON v.id=i.id`
+	return query, append([]any{encode(observations)}, args...)
 }
 
 func (l *issueList) observeWorkspace(ctx context.Context, s *Store, scope issueScope, facts []issueFact) error {
@@ -48,8 +55,9 @@ func (l *issueList) observeWorkspace(ctx context.Context, s *Store, scope issueS
 	if err != nil {
 		return err
 	}
-	if l.filter.View != "" {
-		return l.readViews(ctx, scope, facts)
+	l.running, err = issueRunning(ctx, l.tx, scope, facts)
+	if err != nil {
+		return err
 	}
-	return nil
+	return l.readViews(ctx, scope, facts)
 }

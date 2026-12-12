@@ -84,9 +84,8 @@ need suitable state and authority. Bearer TTL: 1h; revoke to end access:
 oberth uplink revoke browser-reader --reason 'End browser access'
 ```
 Revocation cannot retract copied data. Issue bodies are plain text. An administrator closes a CI
-issue with `oberth issue close <id> --reason '<why>'`. Open issues go stale after 24 hours unchanged
-(1 if `active`): `server.runtime.issue_stale_after_seconds`,
-`server.runtime.issue_active_stale_after_seconds`.
+issue with `oberth issue close <id> --reason '<why>'`. Issue views derive from claims, live runs and delivery.
+Only review and waiting are authored; waiting requires a reason. Clear work_status to end a handoff.
 ## Issue work leases
 `OBERTH_AGENT`: CLI/bridge/push label ([lanes](dev/LANES.md)); push: `-o oberth.agent=lane`.
 Agents online = distinct live owner+agent/host claims; no access by label. Helper/CLI share host.
@@ -99,7 +98,7 @@ Idle bridges end after 1h; EOF/INT/TERM/HUP sends best-effort close. Generations
 Live leases fence status/close/delete to holders; admins need reasons. Appends label authors.
 Admin: `oberth issue lock <id> --takeover --release --reason '<why>'`; omit `--release` to claim.
 Receipts name claim/refusal; issue answers warn at ≤15m or ended. `issue.leased`/`issue.released`:
-leases; `issue.updated`: edits. Active stale >2h since end: `was <agent>, <age>`. Hide idle.
+leases; `issue.updated`: edits. Ended claims are Idle; untouched work stays Backlog.
 `oberth issue list --working` / `issue_list {"working":true}`: agent/host, run/state/time left.
 ## Grants and secrets
 When the store refuses TCP connections, `system status` can wait 5 s; `access list`, `access allow`

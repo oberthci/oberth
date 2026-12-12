@@ -19,7 +19,7 @@ func BenchmarkIssueListTwoThousand(b *testing.B) {
 	}
 	b.Cleanup(func() { _ = s.Close() })
 	now := testOptions().Clock()
-	statuses := []model.IssueWorkStatus{model.IssueTodo, model.IssueActive, model.IssueWaiting, model.IssueReview}
+	statuses := []model.IssueWorkStatus{model.IssueWorkStatus(""), model.IssueWorkStatus(""), model.IssueWaiting, model.IssueReview}
 	records := []model.IssueImportRecord{}
 	for id := int64(1); id <= 2000; id++ {
 		at := now.Add(-time.Duration(id) * time.Hour / 10)
@@ -34,7 +34,7 @@ func BenchmarkIssueListTwoThousand(b *testing.B) {
 		b.Fatal(err)
 	}
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
-	filter := model.IssueFilter{State: "open", Limit: 50, Before: 1000, Windows: model.IssueWindows{General: 24 * time.Hour, Active: 2 * time.Hour}}
+	filter := model.IssueFilter{State: "open", Limit: 50, Before: 1000}
 	for b.Loop() {
 		page, err := s.ScopedIssues(b.Context(), scope, filter)
 		if err != nil || len(page.Issues) != 50 || page.Counts.Open != 1600 {

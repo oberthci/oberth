@@ -22,17 +22,17 @@ func TestIssueLeaseDeliveredFactExpiry(t *testing.T) {
 	issue, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "delivered work", Upstream: "origin", Repo: repo.Canonical, Branch: "topic"})
 	requireOK(t, err)
 	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: issue.ID, Owner: a.Actor}))
-	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, WorkStatus: new(model.IssueActive)})
+	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: issue.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 	requireOK(t, err)
 	now = now.Add(time.Second)
 	run := deliveryRun(t, s, issueDeliveryRun{"delivered", "sha", stepmodel.RunPassed})
 	deliverIssueRun(t, s, run)
-	f := model.IssueFilter{State: "open", Limit: 50, Workspace: true, Windows: model.IssueWindows{Active: time.Minute}}
+	f := model.IssueFilter{State: "open", Limit: 50, Workspace: true}
 	for _, elapsed := range []time.Duration{30 * time.Minute, time.Hour + time.Nanosecond, 3*time.Hour + time.Nanosecond} {
 		now = start.Add(elapsed)
 		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
 		requireOK(t, err)
-		want := model.IssueCounts{Closed: 1}
+		want := model.IssueCounts{Closed: 1, Views: map[string]int{"closed": 1}}
 		if page.Total != 0 || !reflect.DeepEqual(page.Counts, want) || !reflect.DeepEqual(page.Workspace.Counts, want) || len(page.Issues) != 0 {
 			t.Fatalf("release closure at %s: %+v", elapsed, page)
 		}
@@ -66,17 +66,16 @@ func TestIssueLeaseFactTotalsMatchScan(t *testing.T) {
 func leaseTotalsFilters() []model.IssueFilter {
 	filters := []model.IssueFilter{
 		{State: "open"}, {State: "closed"}, {State: "all"},
-		{Working: true}, {Working: true, Stale: true},
-		{Stale: true}, {ExcludeStale: true},
+		{Working: true}, {Working: true},
+		{}, {},
 		{Before: 2043}, {After: 2040}, {Before: 1}, {After: 2240},
 		{Kind: model.IssueMilestone}, {Repo: "origin/team/repo"},
 	}
-	for _, status := range []model.IssueWorkStatus{"todo", "active", "waiting", "review", "landed", "released"} {
+	for _, status := range []model.IssueWorkStatus{"backlog", "working", "blocked", "review", "merged", "released", "idle"} {
 		filters = append(filters, model.IssueFilter{WorkStatus: status}, model.IssueFilter{WorkStatus: status, Working: true})
 	}
 	for i := range filters {
 		filters[i].Limit = 3
-		filters[i].Windows = model.IssueWindows{Active: 2 * time.Hour, General: 24 * time.Hour}
 	}
 	return filters
 }
@@ -87,9 +86,9 @@ func compareLeaseFactTotals(t *testing.T, s *Store, scope issueScope, f model.Is
 	tx, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
 	requireOK(t, err)
 	defer func() { _ = tx.Rollback() }()
-	list := issueList{tx: tx, filter: f, in: scope.in, delivery: map[int64]string{2037: "landed", 2038: "released"}}
-	list.set, list.args = issueSet(scope.sql, scope.args, f, now)
-	facts, cut, ok := s.snapshotFacts(t.Context(), tx, list.args[:2])
+	list := issueList{now: now, tx: tx, filter: f, in: scope.in, delivery: map[int64]string{2037: "merged", 2038: "released"}}
+	list.set, list.args = issueSet(scope.sql, scope.args, f)
+	facts, ok := s.snapshotFacts(t.Context(), tx)
 	if !ok {
 		t.Fatal("could not read authored facts")
 	}
@@ -97,14 +96,13 @@ func compareLeaseFactTotals(t *testing.T, s *Store, scope issueScope, f model.Is
 	for i := range facts {
 		facts[i].delivery = list.delivery[facts[i].id]
 	}
-	list.work, err = s.issueWork(t.Context(), tx, scope, now)
-	requireOK(t, err)
-	list.set, list.args = issueDeliverySet(scope, f, now, list.delivery)
-	list.set, list.args = list.workSet(list.set, list.args, now)
+	requireOK(t, list.observeWorkspace(t.Context(), s, scope, facts))
+	list.set, list.args = issueDeliverySet(scope, f, list.delivery)
+	list.set, list.args = list.viewSet(list.set, list.args)
 	issues, err := list.rows(t.Context())
 	requireOK(t, err)
 	cached, scan := stateport.IssuePage{Issues: issues}, stateport.IssuePage{Issues: issues}
-	if !list.cachedTotals(&cached, facts, cut, now) {
+	if !list.cachedTotals(&cached, facts) {
 		t.Fatal("lease observations disabled fact totals")
 	}
 	requireOK(t, list.totals(t.Context(), &scan))

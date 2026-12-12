@@ -32,25 +32,24 @@ func (v IssueState) Valid() bool { return v == IssueOpen || v == IssueClosed }
 type IssueWorkStatus string
 
 const (
-	IssueTodo    IssueWorkStatus = "todo"
-	IssueActive  IssueWorkStatus = "active"
 	IssueWaiting IssueWorkStatus = "waiting"
 	IssueReview  IssueWorkStatus = "review"
 )
 
 func (v IssueWorkStatus) Valid() bool {
-	return v == IssueTodo || v == IssueActive || v == IssueWaiting || v == IssueReview
+	return v == "" || v == IssueWaiting || v == IssueReview
 }
 
 // ValidFilter includes observed delivery states without making them writable.
 func (v IssueWorkStatus) ValidFilter() bool {
-	return v.Valid() || v == "landed" || v == "released"
+	return v != "" && v != "all" && (ValidIssueView(string(v)) || v == "released")
 }
 
-// Issue is the public issue record. Stale, Lock, Delivery and Activity are read observations;
+// Issue is the public issue record. View, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
-	Next string `json:"next,omitempty"`
+	RunLive bool   `json:"-"`
+	Next    string `json:"next,omitempty"`
 	// ReleasedIn records the release accepted by an explicit code link.
 	ReleasedIn    string          `json:"released_in,omitempty"`
 	View          string          `json:"view,omitempty"`
@@ -84,7 +83,6 @@ type Issue struct {
 	Occurrences            int64                  `json:"occurrences"`
 	CIOrigin               string                 `json:"ci_origin"`
 	CIWorkID               string                 `json:"ci_work_id"`
-	Stale                  bool                   `json:"stale"`
 	LastWorker             *IssueLock             `json:"last_worker,omitempty"`
 	Lock                   *IssueLock             `json:"lock"`
 	CreatedAt              time.Time              `json:"created_at"`
@@ -136,50 +134,22 @@ type IssueLock struct {
 	Account     string     `json:"account,omitempty"`
 }
 
-// IssueWindows are one read's stale windows: Active for active issues,
-// General for every other work status. A zero window marks nothing stale.
-type IssueWindows struct {
-	General time.Duration
-	Active  time.Duration
-}
-
-// Stale reports whether an open issue has gone unchanged for its whole
-// window at now. It is computed on every read and never stored; the store's
-// list query applies the same rule to count and filter.
-func (w IssueWindows) Stale(v Issue, now time.Time) bool {
-	if v.WorkStatus == IssueActive {
-		if v.Lock != nil {
-			return v.State == IssueOpen && v.Lock.Stale(now)
-		}
-		if v.LastWorker != nil {
-			return v.State == IssueOpen && v.LastWorker.Stale(now)
-		}
-	}
-	window := w.General
-	if v.WorkStatus == IssueActive || v.Delivery == "landed" || v.Delivery == "released" {
-		window = w.Active
-	}
-	return window > 0 && v.State == IssueOpen && !now.Before(v.UpdatedAt.Add(window))
-}
-
 // IssueCounts are a list's totals: open and closed issues and, among the
-// open ones, each work status and the stale ones.
+// open ones, each derived view.
 type IssueCounts struct {
 	Views              map[string]int `json:"views,omitempty"`
 	Agents             int            `json:"agents,omitempty"`
 	LeaseAgents        []string       `json:"-"`
 	Working            int            `json:"working,omitempty"`
 	DeliveryIncomplete bool           `json:"-"`
-	Landed             int            `json:"landed,omitempty" nullable:"true"`
+	Merged             int            `json:"merged,omitempty" nullable:"true"`
 	Released           int            `json:"released,omitempty" nullable:"true"`
 	Open               int            `json:"open"`
 	Closed             int            `json:"closed"`
-	Todo               int            `json:"todo"`
-	Active             int            `json:"active"`
-	Waiting            int            `json:"waiting"`
+	Blocked            int            `json:"blocked"`
+	Idle               int            `json:"idle"`
+	Backlog            int            `json:"backlog"`
 	Review             int            `json:"review"`
-	Stale              int            `json:"stale"`
-	StaleActive        int            `json:"stale_active,omitempty"`
 }
 
 // MarshalJSON writes the delivery counts as null while delivery is unknown
@@ -197,9 +167,9 @@ func (v IssueCounts) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(struct {
 		counts
-		Landed   json.RawMessage `json:"landed,omitempty"`
+		Merged   json.RawMessage `json:"merged,omitempty"`
 		Released json.RawMessage `json:"released,omitempty"`
-	}{counts(v), delivery(v.Landed), delivery(v.Released)})
+	}{counts(v), delivery(v.Merged), delivery(v.Released)})
 }
 
 func (l *IssueLock) Clone() *IssueLock {

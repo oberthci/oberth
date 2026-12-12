@@ -58,7 +58,7 @@ func claimIssueLeaseSet(t *testing.T, p *peopleFixture, issues []model.Issue) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		edit, err := p.f.s.PrepareIssueUpdate(t.Context(), c, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane-1", Host: "node", WorkStatus: new("active")})
+		edit, err := p.f.s.PrepareIssueUpdate(t.Context(), c, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane-1", Host: "node", WorkStatus: new("")})
 		_, err = execute(t.Context(), edit, err)
 		if err != nil {
 			t.Fatal(err)
@@ -71,12 +71,12 @@ func checkExpiredIssueLease(t *testing.T, p *peopleFixture, id int64) {
 	p.f.offset.Add(int64(140*time.Minute + time.Nanosecond))
 	get, err := p.f.s.PrepareIssueGet(t.Context(), c, apicontract.IssueGetArgs{ID: id})
 	expired, err := execute(t.Context(), get, err)
-	if err != nil || expired.Lock != nil || expired.LastWorker == nil || expired.LastWorker.Agent != "lane-1" || !expired.Stale {
+	if err != nil || expired.Lock != nil || expired.LastWorker == nil || expired.LastWorker.Agent != "lane-1" {
 		t.Fatal("expiry not derived on get", expired, err)
 	}
 	many, err := p.f.s.PrepareIssueGetMany(t.Context(), c, apicontract.IssueGetManyArgs{IDs: []int64{id}})
 	batch, err := execute(t.Context(), many, err)
-	if err != nil || batch.Issues[0].Issue.Lock != nil || batch.Issues[0].Issue.LastWorker == nil || !batch.Issues[0].Issue.Stale {
+	if err != nil || batch.Issues[0].Issue.Lock != nil || batch.Issues[0].Issue.LastWorker == nil {
 		t.Fatal("get-many expiry differs", batch, err)
 	}
 }
@@ -130,17 +130,17 @@ func checkCoordinatorRelease(t *testing.T, p *peopleFixture, status string) {
 		t.Fatal(before)
 	}
 	admin := adminCaller()
-	bad, err := p.f.s.PrepareIssueUpdate(t.Context(), admin, apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("active")})
+	bad, err := p.f.s.PrepareIssueUpdate(t.Context(), admin, apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("")})
 	_, err = execute(t.Context(), bad, err)
 	requireCode(t, err, publicerr.Conflict)
-	leaseStatus(t, p, admin, apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("active"), Reason: "coordinator intervention"})
+	leaseStatus(t, p, admin, apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new(""), Reason: "coordinator intervention"})
 	c := coordinatorLeaseCase{p: p, holder: holder, v: v}
 	c.release(t, status)
 	after := leaseRead(t, p, admin, v.ID)
 	if after.Lock != nil || after.LastWorker == nil || after.LastWorker.Agent != "lane" {
 		t.Fatal("lease was not released", after)
 	}
-	leaseStatus(t, p, admin, apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("todo")})
+	leaseStatus(t, p, admin, apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("")})
 }
 
 type coordinatorLeaseCase struct {
@@ -287,7 +287,7 @@ func TestIssueLeaseSameLabelsCannotCrossIdentity(t *testing.T) {
 				_, err = execute(t.Context(), call, err)
 				requireCode(t, err, publicerr.Conflict)
 			}
-			call, err := p.f.s.PrepareIssueUpdate(t.Context(), intruder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node", WorkStatus: new("active")})
+			call, err := p.f.s.PrepareIssueUpdate(t.Context(), intruder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node", WorkStatus: new("")})
 			_, err = execute(t.Context(), call, err)
 			requireCode(t, err, publicerr.Conflict)
 			before := leaseRead(t, p, holder, v.ID)

@@ -30,7 +30,7 @@ func (s *Store) CreateIssue(ctx context.Context, action stateport.Action, issue 
 	issue.Lock = nil
 	issue.LastWorker = nil
 	issue.State = model.IssueOpen
-	issue.WorkStatus = model.IssueTodo
+	issue.WorkStatus = ""
 	issue.Occurrences = 1
 	issue.ClosedAt = nil
 	issue.CreatedAt = s.options.Clock().UTC()

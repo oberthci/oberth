@@ -156,7 +156,7 @@ test('released title reason names the observed version without changing wire fie
  assert.equal(cell.children.at(-1).children[0],'released v0.30.46');
  assert.ok(!cell.children.some(n=>n.attrs?.class==='blocked-reason'),'release evidence wins over stale authored waiting status');
  assert.equal(issue.released_in,'refs/tags/v0.30.46');
- for(const delivery of ['landed','none',undefined])assert.ok(!box.issueTitleCell({...issue,delivery}).children.some(n=>n.attrs?.class==='issue-reason'));
+ for(const delivery of ['merged','none',undefined])assert.ok(!box.issueTitleCell({...issue,delivery}).children.some(n=>n.attrs?.class==='issue-reason'));
 });
 
 test('Open and six disjoint open views include Backlog before Closed',async()=>{
@@ -182,7 +182,7 @@ test('every issue view shares columns with Status only on Open',()=>{
   const issue={delivery:'released',released_in:'refs/tags/v0.30.46'};
   assert.equal(box.releasedText(issue),'released v0.30.46');
   assert.equal(box.workspaceIssue(issue).code.delivery,box.releasedText(issue));
-  for(const delivery of ['landed','none',undefined])assert.equal(box.releasedText({...issue,delivery}),null);
+  for(const delivery of ['merged','none',undefined])assert.equal(box.releasedText({...issue,delivery}),null);
   assert.equal(box.releasedText({delivery:'released'}),null);
   assert.equal(box.workspaceIssue({delivery:'released'}).code.delivery,'released');
   const views=await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8');

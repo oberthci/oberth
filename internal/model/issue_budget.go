@@ -27,5 +27,6 @@ func (v Issue) Content() Issue {
 	v.Next = ""
 	v.Lock, v.LastWorker = nil, nil
 	v.View = ""
+	v.RunLive = false
 	return v
 }

@@ -46,7 +46,7 @@ func TestIssueLeaseSessionSetAndTakeover(t *testing.T) {
 		t.Fatal("claim did not renew set")
 	}
 	other := stateport.Action{Actor: a.Actor, IssueSession: model.IssueSession{Agent: "lane-2", Host: "node"}}
-	_, err = s.UpdateIssue(t.Context(), other, model.IssuePatch{ID: first.ID, WorkStatus: new(model.IssueActive)})
+	_, err = s.UpdateIssue(t.Context(), other, model.IssuePatch{ID: first.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 	requireCode(t, err, publicerr.Conflict)
 	before := one.Lock.ExpiresAt
 	now = now.Add(10 * time.Minute)
@@ -57,7 +57,7 @@ func TestIssueLeaseSessionSetAndTakeover(t *testing.T) {
 	if one.Lock.ExpiresAt != before {
 		t.Fatal("foreign note renewed holder")
 	}
-	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: first.ID, WorkStatus: new(model.IssueActive)})
+	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: first.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 	requireOK(t, err)
 	two, err = s.Issue(t.Context(), second.ID)
 	requireOK(t, err)
@@ -65,7 +65,7 @@ func TestIssueLeaseSessionSetAndTakeover(t *testing.T) {
 		t.Fatal("holder write did not renew set")
 	}
 	now = now.Add(10 * time.Minute)
-	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: first.ID, WorkStatus: new(model.IssueActive)})
+	_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: first.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 	requireOK(t, err)
 	two, err = s.Issue(t.Context(), second.ID)
 	requireOK(t, err)
@@ -95,7 +95,7 @@ func TestIssueLeaseRunLivenessReadOnlyAndPaging(t *testing.T) {
 	one, two := manualIssue(t, s), manualIssue(t, s)
 	for _, v := range []model.Issue{one, two} {
 		requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Agent: "lane", Display: model.IssueLockDisplay{Host: "node"}}))
-		_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueActive)})
+		_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 		requireOK(t, err)
 	}
 	r, _ := accepted(t, s, "lease-run")
@@ -132,7 +132,7 @@ func TestIssueLeaseRunLivenessReadOnlyAndPaging(t *testing.T) {
 }
 
 func assertLeaseRunPage(t *testing.T, page stateport.IssuePage, run string) {
-	if page.Total != 2 || len(page.Issues) != 1 || page.Counts.Working != 2 || page.Issues[0].Lock == nil || !page.Issues[0].Lock.RunLive || page.Issues[0].Lock.RunID != run || page.Issues[0].Stale {
+	if page.Total != 2 || len(page.Issues) != 1 || page.Counts.Working != 2 || page.Issues[0].Lock == nil || !page.Issues[0].Lock.RunLive || page.Issues[0].Lock.RunID != run {
 		t.Fatal("live run did not keep set working before paging", page)
 	}
 }
@@ -191,7 +191,7 @@ func TestIssueLeaseCoordinatorRunMappingsAndSessionEnd(t *testing.T) {
 			r, _ := accepted(t, s, "mapped-run")
 			q, ref := mappedIssueLease(t, s, leaseRunMapping{kind: mapping, issue: other, leading: v.ID, run: r})
 			requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: "operator"}, q))
-			_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "lane"}}, model.IssuePatch{ID: other.ID, WorkStatus: new(model.IssueActive)})
+			_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "lane"}}, model.IssuePatch{ID: other.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 			requireOK(t, err)
 			_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET ref=? WHERE id=?`, ref, r.ID)
 			requireOK(t, err)
@@ -211,14 +211,18 @@ func TestIssueLeaseCoordinatorRunMappingsAndSessionEnd(t *testing.T) {
 			}
 			page, err := s.ScopedIssues(ended, scope, model.IssueFilter{Working: true, Limit: 20})
 			requireOK(t, err)
-			if page.Total != 0 || len(page.LeaseAgents) != 0 || page.Counts.Stale != 0 {
+			wantWorking := 0
+			if mapping == "multi-issue" {
+				wantWorking = 2
+			}
+			if page.Total != wantWorking || len(page.LeaseAgents) != 0 {
 				t.Fatal("ended session working/stale observation differs", page)
 			}
 			if independentHead(t, s.readers) != before {
 				t.Fatal("session read wrote durable state")
 			}
 			// The ended lane no longer fences an unreasoned coordinator status write.
-			_, err = s.UpdateIssue(ended, stateport.Action{Actor: "coordinator"}, model.IssuePatch{ID: other.ID, WorkStatus: new(model.IssueTodo)})
+			_, err = s.UpdateIssue(ended, stateport.Action{Actor: "coordinator"}, model.IssuePatch{ID: other.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 			requireOK(t, err)
 		})
 	}
@@ -236,7 +240,7 @@ func TestIssueLeaseWorkspaceDistinctAgentsAndStaleDelay(t *testing.T) {
 		v := manualIssue(t, s)
 		a := stateport.Action{Actor: "operator", IssueSession: model.IssueSession{Agent: "lane", Host: "node"}}
 		requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Agent: "lane", Display: model.IssueLockDisplay{Host: "node"}}))
-		_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestone: &parent, WorkStatus: new(model.IssueActive)})
+		_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Milestone: &parent, WorkStatus: new(model.IssueWorkStatus(""))})
 		requireOK(t, err)
 	}
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
@@ -247,15 +251,15 @@ func TestIssueLeaseWorkspaceDistinctAgentsAndStaleDelay(t *testing.T) {
 	}
 	checkMilestoneLeaseAgents(t, page.Workspace, root.ID)
 	now = now.Add(2 * time.Hour)
-	page, err = s.ScopedIssues(t.Context(), scope, model.IssueFilter{Workspace: true, Stale: true, Limit: 20})
+	page, err = s.ScopedIssues(t.Context(), scope, model.IssueFilter{Workspace: true, Limit: 20})
 	requireOK(t, err)
-	if page.Counts.Stale != 0 || page.Total != 0 {
+	if page.Counts.Idle != 2 || page.Total != 2 {
 		t.Fatal("expired active lease became stale too soon", page)
 	}
 	now = now.Add(time.Hour + time.Second)
-	page, err = s.ScopedIssues(t.Context(), scope, model.IssueFilter{Stale: true, Limit: 20})
+	page, err = s.ScopedIssues(t.Context(), scope, model.IssueFilter{Limit: 20})
 	requireOK(t, err)
-	if page.Counts.Stale != 2 || page.Total != 2 {
+	if page.Counts.Idle != 2 || page.Total != 2 {
 		t.Fatal("expired active leases did not become stale", page)
 	}
 }
@@ -301,7 +305,7 @@ func TestIssueLeaseClosedRecordsNeverFenceCoordinator(t *testing.T) {
 			requireOK(t, s.ChangeIssueLock(t.Context(), stateport.Action{Actor: "holder"}, stateport.IssueLockRequest{ID: v.ID, Owner: "holder", Agent: "closed-lane"}))
 			_, err := s.writer.ExecContext(t.Context(), `UPDATE issues SET state='closed',value=json_set(value,'$.state','closed') WHERE id=?`, v.ID)
 			requireOK(t, err)
-			v, err = s.UpdateIssue(t.Context(), stateport.Action{Actor: "coordinator"}, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueActive)})
+			v, err = s.UpdateIssue(t.Context(), stateport.Action{Actor: "coordinator"}, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 			requireOK(t, err)
 			if v.Lock == nil {
 				t.Fatal("closed-lane fixture lost its surviving lease")

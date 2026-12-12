@@ -1,5 +1,5 @@
 /* The workspace uses the product palette; cyan means delivered, still open. */
-:root { --landed: light-dark(#06697b, #8be9fd); --dim: light-dark(#526078, #6272a4); --review: light-dark(#ab2868, #ff92d0); }
+:root { --merged: light-dark(#06697b, #8be9fd); --dim: light-dark(#526078, #6272a4); --review: light-dark(#ab2868, #ff92d0); }
 :root main:has(.workspace, .issue) { max-width: 1600px; }
 .workspace-stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .ms-title .workspace-stat { margin-left: auto; color: var(--muted); font-weight: 400; }
@@ -24,11 +24,11 @@
 .issues .place { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .issues .touched { text-align: right; }
 .issues > .empty { grid-column: 1 / -1; }
-.work.active { color: var(--accent); }
-.work.landed, .work.released { color: var(--landed); }
+.work.working { color: var(--accent); }
+.work.merged, .work.released { color: var(--merged); }
 .work.closed, .work.online { color: var(--passed); }
 .work.open { color: var(--fg); }
-.work:is(.active, .closed, .released, .open, .online) .mark { background: currentColor; }
+.work:is(.working, .closed, .released, .open, .online) .mark { background: currentColor; }
 .issues .state { inline-size: 84px; height: 22px; }
 /* Secondary pieces wrap entirely below the clipped line. They never ellipsize. */
 .issue-fit { display: flex; flex-wrap: wrap; align-content: flex-start; flex: 1 1 0; min-width: 0; height: 22px; overflow: hidden; }
@@ -50,7 +50,7 @@
 .milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .milestone-bar i, .done-bar i { display: block; min-width: 2px; height: 100%; flex: 0 1 auto; }
 .segment-closed { background: var(--passed); }
-.segment-merged { background: var(--landed); }
+.segment-merged { background: var(--merged); }
 .segment-review { background: var(--review); }
 .segment-working { background: var(--accent); }
 .issue-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; white-space: nowrap; }
@@ -101,7 +101,7 @@
 .ltab.working b, .ms-count.working { color: var(--accent); }
 .ltab.idle b, .ms-count.idle { color: var(--running); }
 .ltab.blocked b, .ms-count.blocked { color: var(--failed); }
-.ltab.merged b, .ms-count.merged { color: var(--landed); }
+.ltab.merged b, .ms-count.merged { color: var(--merged); }
 .list-panel .pages { margin: 0; padding: 10px 12px; border-top: 1px solid var(--line); }
 .issues .head { font-size: 11px; letter-spacing: 0; }
 .agent.holder { display: inline-flex; align-items: center; gap: 0; font-size: max(11px, 1em); }

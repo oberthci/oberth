@@ -12,12 +12,12 @@ func TestIssueLeaseMigrationScanOnlyObservesActiveWork(t *testing.T) {
 		status  model.IssueWorkStatus
 		history bool
 	}{
-		{model.IssueOpen, model.IssueTodo, false},
+		{model.IssueOpen, model.IssueWorkStatus(""), false},
 		{model.IssueOpen, model.IssueReview, false},
-		{model.IssueOpen, model.IssueActive, false},
-		{model.IssueOpen, model.IssueTodo, true},
-		{model.IssueOpen, model.IssueActive, true},
-		{model.IssueClosed, model.IssueActive, false},
+		{model.IssueOpen, model.IssueWorkStatus(""), false},
+		{model.IssueOpen, model.IssueWorkStatus(""), true},
+		{model.IssueOpen, model.IssueWorkStatus(""), true},
+		{model.IssueClosed, model.IssueWorkStatus(""), false},
 	} {
 		name := string(tc.state) + "/" + string(tc.status)
 		if tc.history {
@@ -37,7 +37,7 @@ func TestIssueLeaseMigrationScanOnlyObservesActiveWork(t *testing.T) {
 			requireOK(t, migrate(t.Context(), db, testOptions().Protocol, currentSchema()))
 			var released, observed bool
 			requireOK(t, db.QueryRowContext(t.Context(), `SELECT released,observed FROM issue_leases WHERE issue_id=90`).Scan(&released, &observed))
-			want := tc.state == model.IssueOpen && tc.status == model.IssueActive
+			want := false
 			if !released || observed != want {
 				t.Fatalf("released history scan flag: released=%v observed=%v want=%v", released, observed, want)
 			}

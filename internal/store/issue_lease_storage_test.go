@@ -20,6 +20,7 @@ func legacyLeaseRecord(t *testing.T, full bool) (string, model.Issue, string) {
 	var v model.Issue
 	requireOK(t, json.Unmarshal([]byte(raw), &v))
 	now := testOptions().Clock()
+	v.WorkStatus = ""
 	v.Lock = &model.IssueLock{Owner: "holder", Host: "node", AcquiredAt: now, ExpiresAt: now.Add(5 * time.Minute)}
 	if full {
 		v.Body = ""
@@ -76,7 +77,7 @@ func TestIssueLeaseMaximumLegacyContentRemainsOperable(t *testing.T) {
 	if unchanged != raw {
 		t.Fatal("operational lease writes rewrote authored content")
 	}
-	got, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: before.ID, WorkStatus: new(model.IssueActive)})
+	got, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: before.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 	requireOK(t, err)
 	if got.Body != before.Body || !reflect.DeepEqual(got.History, before.History) {
 		t.Fatal("lease operations truncated retained content")
@@ -91,7 +92,7 @@ func TestIssueLeaseReleasedActiveKeepsStaleWindow(t *testing.T) {
 	v := manualIssue(t, s)
 	a := stateport.Action{Actor: "holder"}
 	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor}))
-	_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueActive)})
+	_, err := s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueWorkStatus(""))})
 	requireOK(t, err)
 	requireOK(t, s.ChangeIssueLock(t.Context(), a, stateport.IssueLockRequest{ID: v.ID, Owner: a.Actor, Release: true}))
 	for _, delta := range []time.Duration{2 * time.Hour, time.Nanosecond} {
@@ -100,8 +101,8 @@ func TestIssueLeaseReleasedActiveKeepsStaleWindow(t *testing.T) {
 		requireOK(t, e)
 		page, e := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{v.Upstream}}, model.IssueFilter{Limit: 10, Workspace: true})
 		requireOK(t, e)
-		want := model.IssueWindows{}.Stale(got, now)
-		if len(page.Issues) != 1 || page.Issues[0].Stale != want || (page.Counts.Stale == 1) != want || (page.Workspace.Counts.Stale == 1) != want {
+		want := got.WorkspaceView(now)
+		if len(page.Issues) != 1 || page.Issues[0].View != want || page.Counts.Views[want] != 1 || page.Workspace.Counts.Views[want] != 1 {
 			t.Fatal("released active stale observation diverged", want, page)
 		}
 	}

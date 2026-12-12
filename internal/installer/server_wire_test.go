@@ -90,8 +90,6 @@ type chartServerRuntime struct {
 	Defaults                        runtimeconfig.WorkflowDefaultsSnapshot `json:"workflow_defaults"`
 	SourcePolicy                    json.RawMessage                        `json:"source_policy"`
 	Routes                          workflowpolicy.ReleaseRoutes           `json:"release_routes"`
-	IssueStaleSeconds               int                                    `json:"issue_stale_after_seconds"`
-	IssueActiveStaleSeconds         int                                    `json:"issue_active_stale_after_seconds"`
 }
 
 func decodeChartServer(raw []byte) (chartServerConfig, error) {
@@ -153,7 +151,7 @@ func configuredServerFiles() map[string]any {
 }
 
 func configuredServerRuntime() map[string]any {
-	return map[string]any{"retained_observations_per_identity": 1024, "receive_max_input_bytes": 1073741824, "git_binary": "/usr/bin/git", "source_timeout_seconds": 60, "admission_timeout_seconds": 40, "source_client_burst": 96, "source_delivery": map[string]any{"concurrent_runs": 4}, "default_branch": "refs/heads/main", "image_prefixes": []string{}, "helper_image": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth:dev", "workflow_defaults": map[string]any{"workflow_defaults": nil, "digest": ""}, "source_policy": map[string]any{}, "release_routes": map[string]any{}, "issue_stale_after_seconds": 86400, "issue_active_stale_after_seconds": 3600}
+	return map[string]any{"retained_observations_per_identity": 1024, "receive_max_input_bytes": 1073741824, "git_binary": "/usr/bin/git", "source_timeout_seconds": 60, "admission_timeout_seconds": 40, "source_client_burst": 96, "source_delivery": map[string]any{"concurrent_runs": 4}, "default_branch": "refs/heads/main", "image_prefixes": []string{}, "helper_image": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth:dev", "workflow_defaults": map[string]any{"workflow_defaults": nil, "digest": ""}, "source_policy": map[string]any{}, "release_routes": map[string]any{}}
 }
 
 func TestRenderedServerStrictConfigAndMountedFiles(t *testing.T) {

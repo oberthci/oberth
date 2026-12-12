@@ -62,7 +62,7 @@ func landingHistory(publications []Publication, passed map[string]Promotion, add
 		if at.IsZero() {
 			at = d.CreatedAt
 		}
-		add(p.Repo, p.SourceRef, IssueActivity{Time: at, Kind: "delivery", Summary: "Merged to main", Status: "landed", Actor: d.Actor, PromotionID: p.ID})
+		add(p.Repo, p.SourceRef, IssueActivity{Time: at, Kind: "delivery", Summary: "Merged to main", Status: "merged", Actor: d.Actor, PromotionID: p.ID})
 	}
 	return landed
 }

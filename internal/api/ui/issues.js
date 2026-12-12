@@ -8,10 +8,10 @@ function span(milliseconds, up) {
  if (seconds < 3600) return round(seconds / 60) + "m";
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
-const issueStatusName = {active: "Working", waiting: "Blocked", landed: "Merged", review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog", todo: "Backlog", released: "Merged", closed: "Closed"};
-function workChip(word) { const tone = {working:"active", blocked:"waiting", merged:"landed", backlog:"todo"}[word] || word; return h("span", {class: "state work " + tone, title: statusGlossary[{active:"working", waiting:"blocked", landed:"merged", released:"merged", todo:"backlog"}[word] || word] || issueStatusName[word] || word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
+const issueStatusName = {review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog", closed: "Closed"};
+function workChip(word) { return h("span", {class: "state work " + word, title: statusGlossary[word]}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word])); }
 function touched(issue, now) {
- return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);
+ return h("span", {class:"touched"}, "Updated ", time(issue.updated_at, {"data-compact":"true"}, now));
 }
 function issueHolderLive(issue, now) {
  const lock = issue.lock;
@@ -76,7 +76,7 @@ function issueLabels(issue) {
 function issueRow(issue, back, now, view = "all") {
  const repo = issue.repo ? shortIssueRepo(issue.repo) : "—";
  const agent = holder(issue, now);
- return h("a", {class: "row" + (issue.stale ? " is-stale" : ""), href: "/issues/" + issue.id + back, "data-key": String(issue.id), title: [issue.title, agent.title].filter(Boolean).join(" · ")},
+ return h("a", {class: "row", href: "/issues/" + issue.id + back, "data-key": String(issue.id), title: [issue.title, agent.title].filter(Boolean).join(" · ")},
   h("span", {class: "issue-id"}, "#" + issue.id),
   issueTitleCell(issue),
   h("span", {class: "place", title: issue.repo || "—"}, repo), view === "all" ? workChip(issue.state === "closed" ? "closed" : issue.status) : null,

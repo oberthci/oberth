@@ -15,7 +15,7 @@ func TestIssueDeliveryActivityRequiresReceiptsAndRecordedAncestry(t *testing.T) 
 		t.Fatal("passing promotion alone was called delivered", rows)
 	}
 	rows = IssueDeliveryHistory([]Promotion{p}, []Publication{d, release})[p.Repo][p.SourceRef]
-	if len(rows) != 1 || rows[0].Status != "landed" {
+	if len(rows) != 1 || rows[0].Status != "merged" {
 		t.Fatal("unrelated release was called delivered", rows)
 	}
 	descendant := Promotion{Repo: p.Repo, ResultSHA: "second", BaseSHA: "first", Status: PromotionPassed}
@@ -52,7 +52,7 @@ func TestIssueDeliveryActivityBoundsRowsWithoutDroppingAncestry(t *testing.T) {
 	// A receipt in a sibling repository cannot release this repository's branch.
 	pubs[len(pubs)-1].Repo = "private/team/app"
 	rows = IssueDeliveryHistory(promotions, pubs)[repo]["topic"]
-	if rows[0].Status != "landed" {
+	if rows[0].Status != "merged" {
 		t.Fatal("foreign release accepted", rows)
 	}
 	pubs = pubs[:len(pubs)-1]

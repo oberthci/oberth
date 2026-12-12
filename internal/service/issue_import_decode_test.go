@@ -37,7 +37,7 @@ func TestIssueImportStrictJSONAndValidation(t *testing.T) {
 		})
 	}
 	q, err := service.DecodeIssueImport(apicontract.IssueImportArgs{JSONL: countedJSONL(base + "\n")})
-	if err != nil || q.Records[0].Kind != "manual" || q.Records[0].WorkStatus != "todo" || q.Records[0].Occurrences != 1 {
+	if err != nil || q.Records[0].Kind != "manual" || q.Records[0].WorkStatus != "" || q.Records[0].Occurrences != 1 {
 		t.Fatal("defaults", q, err)
 	}
 }

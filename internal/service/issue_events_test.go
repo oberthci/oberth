@@ -38,7 +38,7 @@ func TestManualIssueChangesEmitIssueUpdated(t *testing.T) {
 func TestIssueAllActivityIncludesNotesStatusAndLockWithinScope(t *testing.T) {
 	p := people(t)
 	v := evidenceIssue(t, p, repository)
-	update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("active")})
+	update, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("review")})
 	if _, err := execute(t.Context(), update, err); err != nil {
 		t.Fatal(err)
 	}

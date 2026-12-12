@@ -76,7 +76,7 @@ func copyIssueLeases(ctx context.Context, tx *sql.Tx, after int64) (int64, int, 
 			}
 			lock.EndedAt = &end
 		}
-		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,1,?)`, r.id, encode(lock), observeIssueLease(r.state, model.IssueWorkStatus(r.status.String), true))
+		_, err = tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,1,?)`, r.id, encode(lock), r.state == model.IssueOpen && r.status.String == "active")
 		if err != nil {
 			return after, 0, err
 		}
@@ -123,7 +123,7 @@ func (s *Store) saveIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issu
 	if lock == nil {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?) ON CONFLICT(issue_id) DO UPDATE SET value=excluded.value,released=excluded.released,observed=excluded.observed`, issue.ID, encode(lock), released, observeIssueLease(issue.State, issue.WorkStatus, released))
+	_, err := tx.ExecContext(ctx, `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,?,?) ON CONFLICT(issue_id) DO UPDATE SET value=excluded.value,released=excluded.released,observed=excluded.observed`, issue.ID, encode(lock), released, observeIssueLease(issue.State, released))
 	if err != nil {
 		return databaseError(err)
 	}
@@ -132,9 +132,9 @@ func (s *Store) saveIssueLease(ctx context.Context, tx *sql.Tx, issue model.Issu
 	return nil
 }
 
-// Released history needs a run scan only while its authored work status is active.
-func observeIssueLease(state model.IssueState, status model.IssueWorkStatus, released bool) bool {
-	return state == model.IssueOpen && (!released || status == model.IssueActive)
+// Only unreleased open claims participate in session liveness.
+func observeIssueLease(state model.IssueState, released bool) bool {
+	return state == model.IssueOpen && !released
 }
 
 // Schema-19 migrations predate the explicit history marker. Their lease ended

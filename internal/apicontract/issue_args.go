@@ -38,39 +38,31 @@ type IssueDeleteArgs struct {
 }
 
 type IssueGetArgs struct {
-	Activity         string `json:"activity,omitempty" desc:"Branch 6h/24h; all: last 50 issue events." sensitive:"false" position:"0"`
-	ActiveStaleAfter string `json:"active_stale_after,omitempty" desc:"Age till active is stale." sensitive:"false" position:"0"`
-	ID               int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
-	StaleAfter       string `json:"stale_after,omitempty" desc:"Age till issues go stale." sensitive:"false" position:"0"`
+	Activity string `json:"activity,omitempty" desc:"Branch 6h/24h; all: last 50 issue events." sensitive:"false" position:"0"`
+	ID       int64  `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 }
 
 type IssueGetManyArgs struct {
-	ActiveStaleAfter string  `json:"active_stale_after,omitempty" desc:"Age till active is stale." sensitive:"false" position:"0"`
-	IDs              []int64 `json:"ids,omitempty" desc:"Read positive IDs in order." required:"true" maxItems:"50" minItems:"1" sensitive:"false" position:"1"`
-	StaleAfter       string  `json:"stale_after,omitempty" desc:"Age till issues go stale." sensitive:"false" position:"0"`
+	IDs []int64 `json:"ids,omitempty" desc:"Read positive IDs in order." required:"true" maxItems:"50" minItems:"1" sensitive:"false" position:"1"`
 }
 
 type IssueListArgs struct {
 	View               string   `json:"view,omitempty" desc:"all working review blocked idle merged closed backlog" sensitive:"false" position:"0"`
-	ExcludeStale       bool     `json:"exclude_stale,omitempty" desc:"Exclude rows that are stale." sensitive:"false" position:"0"`
-	Working            bool     `json:"working,omitempty" desc:"Only issues with live leases." sensitive:"false" position:"0"`
+	Working            bool     `json:"working,omitempty" desc:"Only Working issues with live claims or runs." sensitive:"false" position:"0"`
 	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"Read progress for this milestone." min:"0" sensitive:"false" position:"0"`
 	Workspace          bool     `json:"workspace,omitempty" desc:"Add progress; omit milestone rows." sensitive:"false" position:"0"`
 	Unassigned         bool     `json:"unassigned,omitempty" desc:"Issues that have no milestone." sensitive:"false" position:"0"`
 	Upstreams          []string `json:"upstreams,omitempty" desc:"Upstreams; absent authorized, [] none." maxItems:"32" sensitive:"false" position:"0"`
 	Milestone          int64    `json:"milestone,omitempty" desc:"Milestone and all its children." min:"0" sensitive:"false" position:"0"`
 	Label              string   `json:"label,omitempty" desc:"Issues that have this label." sensitive:"false" position:"0"`
-	ActiveStaleAfter   string   `json:"active_stale_after,omitempty" desc:"Age till active is stale." sensitive:"false" position:"0"`
 	After              int64    `json:"after,omitempty" desc:"Use returned newer page cursor." min:"0" sensitive:"false" position:"0"`
 	Before             int64    `json:"before,omitempty" desc:"Use returned older page cursor." min:"0" sensitive:"false" position:"0"`
 	Kind               string   `json:"kind,omitempty" desc:"manual/ci/milestone; milestones need explicit kind." sensitive:"false" position:"0"`
 	Limit              int      `json:"limit,omitempty" desc:"Page size; use returned cursors." min:"1" max:"50" sensitive:"false" position:"0"`
 	Query              string   `json:"query,omitempty" desc:"Search issue titles and bodies." sensitive:"false" position:"0"`
 	Repo               string   `json:"repo,omitempty" desc:"Visible repository: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
-	Stale              bool     `json:"stale,omitempty" desc:"Open issues exceeding stale window." sensitive:"false" position:"0"`
-	StaleAfter         string   `json:"stale_after,omitempty" desc:"Age till issues go stale." sensitive:"false" position:"0"`
 	State              string   `json:"state,omitempty" desc:"State; defaults to the service policy." sensitive:"false" position:"0"`
-	WorkStatus         string   `json:"work_status,omitempty" desc:"todo active waiting review; observed landed/released." sensitive:"false" position:"0"`
+	WorkStatus         string   `json:"work_status,omitempty" desc:"working review blocked idle merged released backlog closed." sensitive:"false" position:"0"`
 }
 
 type IssueLockArgs struct {
@@ -109,6 +101,6 @@ type IssueUpdateArgs struct {
 	ID               int64   `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
 	Title            *string `json:"title,omitempty" desc:"Set a new issue title." sensitive:"false" position:"0"`
 	Upstream         *string `json:"upstream,omitempty" desc:"The upstream for this issue." sensitive:"false" position:"0"`
-	WorkStatus       *string `json:"work_status,omitempty" desc:"Use todo active waiting review" sensitive:"false" position:"0"`
+	WorkStatus       *string `json:"work_status,omitempty" desc:"waiting, review; blank clears" sensitive:"false" position:"0"`
 	Reason           string  `json:"reason,omitempty" desc:"Why we did the edit." sensitive:"false" position:"0"`
 }

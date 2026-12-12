@@ -210,7 +210,7 @@ func (d deliveryDate) after(floor float64, unfloored bool) string {
 		return "released"
 	}
 	if unfloored && d.anyLanded || d.landed > floor {
-		return "landed"
+		return "merged"
 	}
 	return "none"
 }

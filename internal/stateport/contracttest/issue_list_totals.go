@@ -26,21 +26,17 @@ type listedIssue struct {
 
 func listedIssues() []listedIssue {
 	return []listedIssue{
-		{1, "origin", administrativeRepo, model.IssueOpen, model.IssueTodo, 30 * time.Hour, "old task"},
-		{2, "origin", administrativeRepo, model.IssueOpen, model.IssueTodo, time.Hour, "fresh task"},
-		{3, "origin", administrativeRepo, model.IssueOpen, model.IssueActive, 3 * time.Hour, "silent needle"},
-		{4, "origin", administrativeRepo, model.IssueOpen, model.IssueActive, time.Hour, "busy task"},
+		{1, "origin", administrativeRepo, model.IssueOpen, model.IssueWorkStatus(""), 30 * time.Hour, "old task"},
+		{2, "origin", administrativeRepo, model.IssueOpen, model.IssueWorkStatus(""), time.Hour, "fresh task"},
+		{3, "origin", administrativeRepo, model.IssueOpen, model.IssueWorkStatus(""), 3 * time.Hour, "silent needle"},
+		{4, "origin", administrativeRepo, model.IssueOpen, model.IssueWorkStatus(""), time.Hour, "busy task"},
 		{5, "origin", "", model.IssueOpen, model.IssueWaiting, 25 * time.Hour, "waiting task"},
 		{6, "origin", "", model.IssueOpen, model.IssueReview, 24 * time.Hour, "review at the window"},
-		{7, "origin", "", model.IssueClosed, model.IssueTodo, 48 * time.Hour, "closed task"},
-		{8, "other", "", model.IssueOpen, model.IssueTodo, 30 * time.Hour, "foreign needle"},
+		{7, "origin", "", model.IssueClosed, model.IssueWorkStatus(""), 48 * time.Hour, "closed task"},
+		{8, "other", "", model.IssueOpen, model.IssueWorkStatus(""), 30 * time.Hour, "foreign needle"},
 		{9, "other", "", model.IssueClosed, model.IssueReview, time.Hour, "foreign closed"},
-		{10, "origin", "", model.IssueOpen, model.IssueTodo, 24*time.Hour - time.Millisecond, "just inside the window"},
+		{10, "origin", "", model.IssueOpen, model.IssueWorkStatus(""), 24*time.Hour - time.Millisecond, "just inside the window"},
 	}
-}
-
-func listWindows() model.IssueWindows {
-	return model.IssueWindows{General: 24 * time.Hour, Active: 2 * time.Hour}
 }
 
 // importListedIssues saves the records with source timestamps in another
@@ -52,7 +48,7 @@ func importListedIssues(t *testing.T, f AdministrationFixture) {
 	for _, v := range listedIssues() {
 		at := now.Add(-v.age).In(time.FixedZone("source", 2*3600))
 		record := model.IssueImportRecord{ID: v.id, Upstream: v.upstream, Repo: v.repo, Title: v.title, State: v.state, CreatedAt: at, UpdatedAt: at,
-			Author: "source author", Kind: model.IssueManual, WorkStatus: v.status, Occurrences: 1}
+			Author: "source author", Kind: model.IssueManual, WorkStatus: v.status, WaitingReason: "Needs input", Occurrences: 1}
 		if v.state == model.IssueClosed {
 			record.ClosedAt = &at
 		}
@@ -68,7 +64,6 @@ func listIssues(t *testing.T, f AdministrationFixture, upstream string, q model.
 	if q.Limit == 0 {
 		q.Limit = 3
 	}
-	q.Windows = listWindows()
 	page, err := f.Port.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{upstream}}, q)
 	mustRun(t, err)
 	return page
@@ -84,58 +79,27 @@ func pageIDs(page stateport.IssuePage) []int64 {
 
 func checkIssueListCounts(t *testing.T, f AdministrationFixture) {
 	importListedIssues(t, f)
-	all := model.IssueCounts{Open: 7, Closed: 1, Todo: 3, Active: 2, Waiting: 1, Review: 1, Stale: 4, StaleActive: 1}
-	for _, test := range []struct {
-		name     string
-		upstream string
-		filter   model.IssueFilter
-		counts   model.IssueCounts
-	}{
-		{"scope only", "origin", model.IssueFilter{}, all},
-		{"exclude stale does not narrow counts", "origin", model.IssueFilter{ExcludeStale: true}, all},
-		{"other scope never sees origin", "other", model.IssueFilter{}, model.IssueCounts{Open: 1, Closed: 1, Todo: 1, Stale: 1}},
-		{"repository", "origin", model.IssueFilter{Repo: administrativeRepo}, model.IssueCounts{Open: 4, Todo: 2, Active: 2, Stale: 2, StaleActive: 1}},
-		{"query", "origin", model.IssueFilter{Query: "NEEDLE"}, model.IssueCounts{Open: 1, Active: 1, Stale: 1, StaleActive: 1}},
-		{"state, status and stale choices do not narrow counts", "origin", model.IssueFilter{State: "closed", WorkStatus: model.IssueReview, Stale: true}, all},
-	} {
-		if got := listIssues(t, f, test.upstream, test.filter).Counts; !reflect.DeepEqual(got, test.counts) {
-			t.Errorf("%s: counts %+v, want %+v", test.name, got, test.counts)
+	for _, upstream := range []string{"origin", "other"} {
+		all := listIssues(t, f, upstream, model.IssueFilter{State: "all", Limit: 20})
+		want := model.IssueCounts{}
+		for _, v := range all.Issues {
+			want.CountIssue(v.View, v.Delivery, 1)
+		}
+		if !reflect.DeepEqual(all.Counts, want) {
+			t.Fatalf("totals differ from list: %+v %+v", all.Counts, want)
+		}
+		for _, view := range []string{"working", "review", "blocked", "idle", "merged", "backlog", "closed"} {
+			page := listIssues(t, f, upstream, model.IssueFilter{State: "all", View: view, Limit: 20})
+			if page.Total != all.Counts.Views[view] {
+				t.Fatalf("%s total %d count %d", view, page.Total, all.Counts.Views[view])
+			}
+			for _, v := range page.Issues {
+				if v.View != view {
+					t.Fatal("wrong view", v.View)
+				}
+			}
 		}
 	}
-	page := listIssues(t, f, "origin", model.IssueFilter{State: "open", Limit: 10})
-	stale := []int64{}
-	for _, v := range page.Issues {
-		if v.Stale {
-			stale = append(stale, v.ID)
-		}
-	}
-	if !slices.Equal(stale, []int64{6, 5, 3, 1}) || page.Total != 7 {
-		t.Fatal("row staleness disagrees with the counts", stale, page.Total)
-	}
-	checkIssueListFresh(t, f)
-
-	page = listIssues(t, f, "origin", model.IssueFilter{State: "open", Stale: true, Limit: 10})
-	if !slices.Equal(pageIDs(page), []int64{6, 5, 3, 1}) || page.Total != 4 || page.Offset != 0 {
-		t.Fatal("stale filter", pageIDs(page), page.Total, page.Offset)
-	}
-	plain, err := f.Port.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{State: "open", Limit: 10})
-	mustRun(t, err)
-	if plain.Counts.Stale != 0 || slices.ContainsFunc(plain.Issues, func(v model.Issue) bool { return v.Stale }) {
-		t.Fatal("zero windows marked issues stale", plain.Counts)
-	}
-}
-
-func checkIssueListFresh(t *testing.T, f AdministrationFixture) {
-	t.Helper()
-	fresh := listIssues(t, f, "origin", model.IssueFilter{State: "open", WorkStatus: model.IssueActive, ExcludeStale: true, Limit: 1})
-	if !slices.Equal(pageIDs(fresh), []int64{4}) || fresh.Total != 1 || fresh.Offset != 0 {
-		t.Fatal("fresh selection differs from active minus stale", fresh)
-	}
-	none := listIssues(t, f, "origin", model.IssueFilter{State: "open", ExcludeStale: true, Stale: true, Limit: 1})
-	if none.Total != 0 || len(none.Issues) != 0 {
-		t.Fatal("opposing stale selections kept rows", none)
-	}
-
 }
 
 func checkIssueListPaging(t *testing.T, f AdministrationFixture) {
@@ -154,7 +118,7 @@ func checkIssueListPaging(t *testing.T, f AdministrationFixture) {
 		{"newer reaches the newest", model.IssueFilter{State: "open", After: 5}, []int64{10, 6}, 7, 0},
 		{"past the oldest", model.IssueFilter{State: "open", Before: 1}, []int64{}, 7, 7},
 		{"past the newest", model.IssueFilter{State: "open", After: 10}, []int64{}, 7, 0},
-		{"work status", model.IssueFilter{State: "open", WorkStatus: model.IssueActive}, []int64{4, 3}, 2, 0},
+		{"work status", model.IssueFilter{State: "open", WorkStatus: "backlog"}, []int64{10, 4, 3}, 5, 0},
 		{"all states", model.IssueFilter{State: "all", Before: 7}, []int64{6, 5, 4}, 8, 2},
 	} {
 		page := listIssues(t, f, "origin", test.filter)

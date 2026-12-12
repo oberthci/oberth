@@ -88,6 +88,7 @@ func admitRestoredRun(t *testing.T, db *store.Store, original stateport.Run) {
 }
 
 func assertRestoredIssueHTTP(t *testing.T, f *serverFixture, issue model.Issue) {
+	issue.View = "backlog"
 	t.Helper()
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, f.config.Public.URL+"/api/issues", nil)
 	if err != nil {

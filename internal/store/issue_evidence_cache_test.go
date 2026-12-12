@@ -118,7 +118,7 @@ func TestIssueEvidenceAppliesWritesOneByOne(t *testing.T) {
 	first, receipt := landed("1")
 	seedIssuePromotion(t, s, first)
 	seedIssuePublication(t, s, receipt)
-	if got := readBranchDelivery(t, s, repo, first.SourceRef); got != "landed" {
+	if got := readBranchDelivery(t, s, repo, first.SourceRef); got != "merged" {
 		t.Fatal(got)
 	}
 	state := &s.issueEvidence.state
@@ -129,11 +129,11 @@ func TestIssueEvidenceAppliesWritesOneByOne(t *testing.T) {
 		t.Fatal("receipt without its promotion", got, state.pending)
 	}
 	seedIssuePromotion(t, s, second)
-	if got := readBranchDelivery(t, s, repo, second.SourceRef); got != "landed" || len(state.pending) != 0 {
+	if got := readBranchDelivery(t, s, repo, second.SourceRef); got != "merged" || len(state.pending) != 0 {
 		t.Fatal("promotion after its receipt", got, state.pending)
 	}
 	seedIssuePublication(t, s, model.Publication{ID: "release", Repo: repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{Tag: "v1", CommitSHA: second.ResultSHA}})
-	if got := readBranchDelivery(t, s, repo, second.SourceRef) + "/" + readBranchDelivery(t, s, repo, first.SourceRef); got != "released/landed" {
+	if got := readBranchDelivery(t, s, repo, second.SourceRef) + "/" + readBranchDelivery(t, s, repo, first.SourceRef); got != "released/merged" {
 		t.Fatal(got)
 	}
 	if state.promotions[first.ID] != kept || len(state.promotions) != 2 || len(state.receipts) != 3 {
@@ -162,7 +162,7 @@ func TestIssueEvidenceRebuildsAcrossLargeAuditGap(t *testing.T) {
 		_, err = s.writer.ExecContext(t.Context(), statement)
 		requireOK(t, err)
 	}
-	if got := readBranchDelivery(t, s, repo.Canonical, p.SourceRef); got != "landed" {
+	if got := readBranchDelivery(t, s, repo.Canonical, p.SourceRef); got != "merged" {
 		t.Fatal(got)
 	}
 }
@@ -211,7 +211,7 @@ func TestIssueEvidenceRefreshOutlivesItsReader(t *testing.T) {
 		requireOK(t, conn.Close())
 	}
 	<-run.done
-	if got := readBranchDelivery(t, s, repo.Canonical, p.SourceRef); run.err != nil || got != "landed" {
+	if got := readBranchDelivery(t, s, repo.Canonical, p.SourceRef); run.err != nil || got != "merged" {
 		t.Fatal("abandoned refresh did not publish", run.err, got)
 	}
 }

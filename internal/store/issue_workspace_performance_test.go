@@ -45,7 +45,7 @@ func workspacePerformanceStore(b testing.TB) *Store {
 }
 
 func workspacePerformanceIssue(i int64, now time.Time) model.Issue {
-	v := model.Issue{ID: i, Revision: 1, Kind: model.IssueManual, Title: "workspace performance", Body: strings.Repeat("b", 4096), State: model.IssueClosed, WorkStatus: model.IssueTodo, Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-24 * time.Hour), Milestone: new(int64(2231 + i%10))}
+	v := model.Issue{ID: i, Revision: 1, Kind: model.IssueManual, Title: "workspace performance", Body: strings.Repeat("b", 4096), State: model.IssueClosed, WorkStatus: model.IssueWorkStatus(""), Upstream: "origin", Repo: "origin/team/repo", CreatedAt: now.Add(-48 * time.Hour), UpdatedAt: now.Add(-24 * time.Hour), Milestone: new(int64(2231 + i%10))}
 	if i > 2035 {
 		v.State = model.IssueOpen
 		v.WorkStatus = totalsStatus(int(i))
@@ -64,13 +64,13 @@ func workspacePerformanceLease(v model.Issue, now time.Time) (model.IssueLock, b
 	} else if v.ID%2 == 0 {
 		lock.ExpiresAt = now.Add(time.Hour)
 	}
-	observed := v.State == model.IssueOpen && (!released || v.WorkStatus == model.IssueActive)
+	observed := v.State == model.IssueOpen && !released
 	return lock, released, observed
 }
 
 func BenchmarkIssueWorkspaceProduction(b *testing.B) {
 	s := workspacePerformanceStore(b)
-	f := model.IssueFilter{State: "open", Limit: 50, Workspace: true, Windows: model.IssueWindows{Active: 2 * time.Hour, General: 24 * time.Hour}}
+	f := model.IssueFilter{State: "open", Limit: 50, Workspace: true}
 	for b.Loop() {
 		page, err := s.ScopedIssues(b.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, f)
 		if err != nil || page.Total != 195 || len(page.Issues) != 50 || len(page.Workspace.Milestones) != 10 {
@@ -89,10 +89,15 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 	var work map[int64]model.IssueLock
 	measureLeaseRead(t, "lease metadata", func() { work, err = s.issueWork(t.Context(), tx, scope, s.options.Clock()) })
 	requireOK(t, err)
-	list := issueList{tx: tx, filter: f, work: work}
-	list.set, list.args = issueDeliverySet(scope, f, s.options.Clock(), nil)
-	list.set, list.args = list.workSet(list.set, list.args, s.options.Clock())
-	query := `SELECT id,stale,working FROM (` + list.set + `)`
+	list := issueList{tx: tx, filter: f, work: work, now: s.options.Clock()}
+	facts, ok := s.snapshotFacts(t.Context(), tx)
+	if !ok {
+		t.Fatal("facts")
+	}
+	requireOK(t, list.observeWorkspace(t.Context(), s, scope, facts))
+	list.set, list.args = issueDeliverySet(scope, f, nil)
+	list.set, list.args = list.viewSet(list.set, list.args)
+	query := `SELECT id,working FROM (` + list.set + `)`
 	plan := boundQueryPlan(t, s, query, list.args)
 	t.Logf("%d observations; workspace observation plan:\n%s", len(work), plan)
 	measureLeaseRead(t, "rows", func() { _, err = list.rows(t.Context()) })

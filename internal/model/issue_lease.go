@@ -131,14 +131,6 @@ func (v *Issue) Release(now time.Time) bool {
 	return true
 }
 
-func (l IssueLock) Stale(now time.Time) bool {
-	end := l.ExpiresAt
-	if l.EndedAt != nil {
-		end = *l.EndedAt
-	}
-	return !l.Live(now) && now.After(end.Add(2*time.Hour))
-}
-
 func (p IssuePatch) ReleasesLease() bool {
 	return p.WorkStatus != nil && (*p.WorkStatus == IssueReview || *p.WorkStatus == IssueWaiting)
 }

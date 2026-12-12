@@ -19,7 +19,7 @@ func TestIssueEvidenceFakeReadsExistingFacts(t *testing.T) {
 	f.data.publications["land"] = model.Publication{ID: "land", Repo: b.Repo, Ref: p.TargetRef, PromotionID: p.ID, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered}
 	f.data.publications["push"] = model.Publication{ID: "push", Repo: b.Repo, RunID: "run", Ref: b.Ref, CreatedAt: now, Actor: "pusher", Status: model.PublicationDelivered}
 	got := f.data.issueDelivery(b)
-	if got != "landed" {
+	if got != "merged" {
 		t.Fatal(got)
 	}
 	f.data.publications["release"] = model.Publication{Repo: b.Repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{CommitSHA: "result"}}
@@ -81,7 +81,7 @@ func TestIssueDeliveryFakeOpeningFloors(t *testing.T) {
 	source := seed("fresh", stepmodel.RunPassed)
 	p.SourceRunID, p.SourceSHA = source.ID, *source.CommitSHA
 	f.data.promotions[p.ID] = p
-	assertFakeIssueDelivery(t, f, b, "landed")
+	assertFakeIssueDelivery(t, f, b, "merged")
 	closeRequest := stateport.IssueClose{ID: manual.ID, Revision: manual.Revision}
 	if err := f.CloseIssue(t.Context(), stateport.Action{Actor: "worker"}, closeRequest); err != nil {
 		t.Fatal(err)

@@ -89,7 +89,7 @@ func TestVocabulariesGrantNothingAtZero(t *testing.T) {
 	vocabulary(t, []EventKind{EventIssueLeased, EventIssueReleased, EventIssueUpdated, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated})
 	vocabulary(t, []IssueKind{IssueManual, IssueCI})
 	vocabulary(t, []IssueState{IssueOpen, IssueClosed})
-	vocabulary(t, []IssueWorkStatus{IssueTodo, IssueActive, IssueWaiting, IssueReview})
+	vocabulary(t, []IssueWorkStatus{IssueWorkStatus(""), IssueWorkStatus(""), IssueWaiting, IssueReview})
 }
 func vocabulary[T interface {
 	~string

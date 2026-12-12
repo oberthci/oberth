@@ -29,7 +29,7 @@ func (m *runMemory) issueDelivery(b stateport.IssueBranch) string {
 			return "released"
 		}
 	}
-	return "landed"
+	return "merged"
 }
 
 func (m *runMemory) issueLanded(p model.Promotion) bool {

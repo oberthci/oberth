@@ -18,10 +18,10 @@ func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
 	p := issueUpstreamPeople(t, true)
 	p.f.restart(t)
 	root := seedWorkspaceDeliveries(t, p)
-	seedWorkspacePromotion(t, p, "landed", false)
+	seedWorkspacePromotion(t, p, "merged", false)
 	seedWorkspacePromotion(t, p, "released", true)
 	page := workspaceRead(t, p, apicontract.IssueListArgs{Milestone: root.ID, Limit: 1})
-	want := model.IssueCounts{Open: 136, Closed: 69, Todo: 68, Landed: 68}
+	want := model.IssueCounts{Open: 136, Closed: 69, Backlog: 68, Merged: 68, Views: map[string]int{"backlog": 68, "closed": 69, "merged": 68}}
 	if !reflect.DeepEqual(page.Counts, want) || page.Total != 136 || page.Finished.Count != 68 || page.Finished.OldestAt == nil {
 		t.Fatal(page)
 	}
@@ -35,9 +35,9 @@ func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
 
 func checkWorkspaceDeliveryPages(t *testing.T, p *peopleFixture, milestone int64) {
 	t.Helper()
-	q := apicontract.IssueListArgs{Milestone: milestone, WorkStatus: "landed", Limit: 1}
+	q := apicontract.IssueListArgs{Milestone: milestone, WorkStatus: "merged", Limit: 1}
 	first := workspaceRead(t, p, q)
-	if first.Total != 68 || first.Issues[0].Delivery != "landed" || first.NextBefore == 0 {
+	if first.Total != 68 || first.Issues[0].Delivery != "merged" || first.NextBefore == 0 {
 		t.Fatal(first)
 	}
 	q.Before = first.NextBefore
@@ -59,7 +59,7 @@ func seedWorkspaceDeliveries(t *testing.T, p *peopleFixture) model.Issue {
 	child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Child", Kind: "milestone", Upstream: "origin", Milestone: &root.ID})
 	var first model.Issue
 	for i := range 205 {
-		v := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: fmt.Sprintf("Task %d", i), Repo: repository, Branch: []string{"landed", "released", "todo"}[i%3], Milestone: &child.ID})
+		v := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: fmt.Sprintf("Task %d", i), Repo: repository, Branch: []string{"merged", "released", "todo"}[i%3], Milestone: &child.ID})
 		if i == 0 {
 			first = v
 		}
@@ -78,7 +78,7 @@ func checkEmptyWorkspaceDelivery(t *testing.T, p *peopleFixture, q apicontract.I
 	if len(empty.Issues) != 0 || empty.Total != 68 || empty.Offset != 0 {
 		t.Fatal(empty)
 	}
-	q.After, q.WorkStatus = 0, "todo"
+	q.After, q.WorkStatus = 0, "backlog"
 	todo := workspaceRead(t, p, q)
 	if todo.Total != 68 || todo.Issues[0].Delivery != "none" {
 		t.Fatal(todo)

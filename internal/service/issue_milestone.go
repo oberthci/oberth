@@ -64,7 +64,7 @@ func (s *Service) workspaceUpstream(ctx context.Context, a actor.Actor, issue mo
 }
 
 func (s *Service) issueCodePatch(ctx context.Context, a actor.Actor, issue model.Issue, q apicontract.IssueUpdateArgs) (apicontract.IssueUpdateArgs, error) {
-	if q.WorkStatus != nil && (*q.WorkStatus == "landed" || *q.WorkStatus == "released") {
+	if q.WorkStatus != nil && (*q.WorkStatus == "merged" || *q.WorkStatus == "released") {
 		rows := []model.Issue{issue}
 		s.observeDelivery(ctx, a, rows)
 		return q, issueDeliveryRefusal(a, rows[0], *q.WorkStatus)
@@ -131,11 +131,11 @@ func (s *Service) issueLinkHead(ctx context.Context, issue model.Issue, patch mo
 	return observed
 }
 
-func (s *Service) issueMilestoneSummary(ctx context.Context, a actor.Actor, id *int64, windows model.IssueWindows) (*model.IssueMilestoneSummary, error) {
+func (s *Service) issueMilestoneSummary(ctx context.Context, a actor.Actor, id *int64) (*model.IssueMilestoneSummary, error) {
 	if id == nil {
 		return nil, nil
 	}
-	page, err := s.c.People.Issues.ScopedIssues(ctx, issueReadScope(a), model.IssueFilter{Workspace: true, View: "all", WorkspaceMilestone: *id, Milestone: *id, Limit: 1, Windows: windows})
+	page, err := s.c.People.Issues.ScopedIssues(ctx, issueReadScope(a), model.IssueFilter{Workspace: true, View: "all", WorkspaceMilestone: *id, Milestone: *id, Limit: 1})
 	if err != nil {
 		return nil, err
 	}
@@ -150,12 +150,12 @@ func (s *Service) issueMilestoneSummary(ctx context.Context, a actor.Actor, id *
 	return nil, nil
 }
 
-func (s *Service) observeIssueMilestone(ctx context.Context, a actor.Actor, v *model.Issue, windows model.IssueWindows) {
+func (s *Service) observeIssueMilestone(ctx context.Context, a actor.Actor, v *model.Issue) {
 	id := v.Milestone
 	if v.Kind == model.IssueMilestone {
 		id = &v.ID
 	}
-	summary, err := s.issueMilestoneSummary(ctx, a, id, windows)
+	summary, err := s.issueMilestoneSummary(ctx, a, id)
 	if err != nil {
 		v.MilestoneSummaryReason = "Milestone progress unavailable"
 		return

@@ -14,7 +14,7 @@ import (
 
 func TestIssueDeliveryActivityAndPresenceInCLI(t *testing.T) {
 	b := fake.Bindings()
-	issue := model.Issue{ID: 1, Title: "Branch work", Repo: "origin/team/repo", Branch: "topic", Delivery: "released"}
+	issue := model.Issue{ID: 1, Title: "Branch work", Repo: "origin/team/repo", Branch: "topic", Delivery: "released", View: "merged"}
 	issue.Activity = []model.IssueActivity{{Time: time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC), Kind: "mcp", Summary: "last call 1s ago", Status: "online", Actor: "worker", Calls: 8}}
 	get := &fake.Handler[apicontract.IssueGetArgs, model.Issue]{Value: issue}
 	b.IssueGet.Handler = get
@@ -34,7 +34,7 @@ func TestIssueDeliveryActivityAndPresenceInCLI(t *testing.T) {
 	if strings.Contains(out.String(), "agents / by actor") {
 		t.Fatal("presence disclosed actor identities", out.String())
 	}
-	for _, want := range []string{"released", "agents / count: 1", "agents / by vendor / other: 1", "finished / count: 1"} {
+	for _, want := range []string{"merged", "agents / count: 1", "agents / by vendor / other: 1", "finished / count: 1"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(want, out.String())
 		}

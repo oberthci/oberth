@@ -21,7 +21,7 @@ const CITextBytes = 4096
 func (v Issue) WithCIOutcome(p CIIssueOutcome) Issue {
 	status := v.WorkStatus
 	if !status.Valid() {
-		status = IssueTodo
+		status = ""
 	}
 	created := v.CreatedAt
 	if created.IsZero() {

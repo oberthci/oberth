@@ -14,8 +14,7 @@ import (
 )
 
 // issueFact is what list totals read from one issue revision. Work status and
-// kind keep only JSON strings; julianday is computed by the database, so the
-// stale rule compares the same doubles as the scan.
+// kind keep only JSON strings; delivery timestamps use database precision.
 type issueFact struct {
 	id, revision                int64
 	upstream, repo, state       string
@@ -141,63 +140,33 @@ func (s *Store) commitWrite(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func countIssue(c *model.IssueCounts, v *issueFact, stale bool) {
-	switch v.state {
-	case string(model.IssueOpen):
-		c.Open++
-		switch model.IssueWorkStatus(v.workStatus) {
-		case model.IssueTodo:
-			c.Todo++
-		case model.IssueActive:
-			c.Active++
-			if stale {
-				c.StaleActive++
-			}
-		case model.IssueWaiting:
-			c.Waiting++
-		case model.IssueReview:
-			c.Review++
-		case "landed":
-			c.Landed++
-		case "released":
-			c.Released++
-		}
-	case string(model.IssueClosed):
-		c.Closed++
-	}
-	if stale {
-		c.Stale++
-	}
-}
-
 // snapshotFacts pins the read snapshot and returns the facts that match it
-// with the stale cutoffs as julian days; false sends the read to the scan.
-func (s *Store) snapshotFacts(ctx context.Context, tx *sql.Tx, cutoffs []any) ([]issueFact, [2]sql.NullFloat64, bool) {
-	var cut [2]sql.NullFloat64
+// false declines a snapshot whose facts could not be read.
+func (s *Store) snapshotFacts(ctx context.Context, tx *sql.Tx) ([]issueFact, bool) {
 	var head int64
 	c := &s.issueFacts
 	c.mu.Lock()
-	err := tx.QueryRowContext(ctx, `SELECT julianday(?), julianday(?), (SELECT id FROM audit_head WHERE singleton=1)`, cutoffs...).Scan(&cut[0], &cut[1], &head)
+	err := tx.QueryRowContext(ctx, `SELECT id FROM audit_head WHERE singleton=1`).Scan(&head)
 	facts, audit, generation := c.facts, c.audit, c.generation
 	c.mu.Unlock()
 	if err != nil {
-		return nil, cut, false
+		return nil, false
 	}
 	if audit != head {
 		facts = nil
 	}
 	if same, err := sameIssueKeys(ctx, tx, facts); err != nil || same {
-		return facts, cut, err == nil
+		return facts, err == nil
 	}
 	if facts, err = readIssueFacts(ctx, tx, nil); err != nil {
-		return nil, cut, false
+		return nil, false
 	}
 	c.mu.Lock()
 	if c.generation == generation {
 		c.facts, c.audit = facts, head
 	}
 	c.mu.Unlock()
-	return facts, cut, true
+	return facts, true
 }
 
 // sameIssueKeys compares the snapshot's issue IDs and revisions with facts.
@@ -226,7 +195,7 @@ func sameIssueKeys(ctx context.Context, tx *sql.Tx, facts []issueFact) (bool, er
 
 // cachedTotals applies the scan's totals rules to facts. It declines a text
 // query and a malformed issue in the set, which only the scan reports.
-func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cut [2]sql.NullFloat64, now time.Time) bool {
+func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact) bool {
 	newer := newerThan(page.Issues, l.filter)
 	var c model.IssueCounts
 	var oldest string
@@ -241,16 +210,11 @@ func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cu
 		if !listed {
 			continue
 		}
-		stale, working := l.observeFact(&v, cut, now)
-		countIssue(&c, &v, stale)
-		c.CountView(l.views[v.id], 1)
-		if working {
-			c.Working++
-		}
+		c.CountIssue(l.views[v.id], v.delivery, 1)
 		if v.finished() && (oldest == "" || v.updated.Float64 < oldestDay) {
 			oldest, oldestDay = v.updatedAt, v.updated.Float64
 		}
-		if l.selects(&v, stale, working) {
+		if l.selects(&v) {
 			total++
 			if v.id > newer {
 				offset++
@@ -263,25 +227,9 @@ func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact, cu
 		if err != nil {
 			return false
 		}
-		page.Finished = &model.IssueFinished{Count: c.Landed + c.Released, OldestAt: &at}
+		page.Finished = &model.IssueFinished{Count: c.Merged, OldestAt: &at}
 	}
 	return true
-}
-
-// Apply observations to a reader's copy, preserving the shared authored facts.
-// Lease staleness follows authored active status even when delivery overrides it.
-func (l issueList) observeFact(v *issueFact, cut [2]sql.NullFloat64, now time.Time) (stale, working bool) {
-	authoredActive := v.workStatus == "active"
-	if v.delivery == "landed" || v.delivery == "released" {
-		v.workStatus = v.delivery
-	}
-	stale = v.stale(cut)
-	lock, observed := l.work[v.id]
-	working = observed && lock.Live(now)
-	if observed && authoredActive {
-		stale = v.state == "open" && lock.Stale(now)
-	}
-	return stale, working
 }
 
 // lists is the set rule: scope, repository, then kind; a malformed record in
@@ -297,20 +245,15 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 }
 
 // selects is the selection rule over a listed record.
-func (l issueList) selects(v *issueFact, stale, working bool) bool {
+func (l issueList) selects(v *issueFact) bool {
 	f := l.filter
 	state := f.State == "" || f.State == "all" || v.state == f.State
 	view := f.MatchesView(l.views[v.id])
-	return view && state && (f.WorkStatus == "" || v.workStatus == string(f.WorkStatus)) && (!f.Working || working) && (!f.Stale || stale) && (!f.ExcludeStale || !stale)
-}
-
-// stale is issueSet's stale rule; cut holds the active and general cutoffs.
-func (v *issueFact) stale(cut [2]sql.NullFloat64) bool {
-	window := cut[1]
-	if model.IssueWorkStatus(v.workStatus) == model.IssueActive || v.workStatus == "landed" || v.workStatus == "released" {
-		window = cut[0]
+	status := l.views[v.id]
+	if f.WorkStatus == "released" && status == "merged" && v.delivery == "released" {
+		status = "released"
 	}
-	return v.state == "open" && v.updated.Valid && window.Valid && v.updated.Float64 <= window.Float64
+	return view && state && (f.WorkStatus == "" || status == string(f.WorkStatus)) && (!f.Working || l.views[v.id] == "working")
 }
 
 // snapshotDelivery applies scope and each issue's floor to repository evidence.
@@ -346,15 +289,21 @@ func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueF
 }
 
 func (v *issueFact) visibleBranch(scope issueScope) bool {
-	if !v.hasBranch() || !scope.in(v) {
+	if !v.hasBranch() {
 		return false
 	}
-	upstream, _, _ := strings.Cut(v.repo, "/")
-	code := issueFact{repo: v.repo, upstream: upstream}
+	return v.visibleRepository(scope)
+}
+
+func (v *issueFact) visibleRepository(scope issueScope) bool {
+	if v.repo == "" || !scope.in(v) {
+		return false
+	}
+	code := issueFact{repo: v.repo, upstream: upstreamOf(v.repo)}
 	return scope.in(&code)
 }
 
 func (v issueFact) finished() bool {
-	return v.state == "open" && (v.delivery == "landed" || v.delivery == "released")
+	return v.state == "open" && (v.delivery == "merged" || v.delivery == "released")
 }
 func (v issueFact) hasBranch() bool { return v.kind == "manual" && v.repo != "" && v.branch != "" }

@@ -792,20 +792,10 @@
         "Position": 0
       },
       {
-        "Name": "active_stale_after",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
         "Name": "id",
         "Sensitive": false,
         "Position": 1,
         "Positional": true
-      },
-      {
-        "Name": "stale_after",
-        "Sensitive": false,
-        "Position": 0
       }
     ],
     "SensitiveResult": null
@@ -817,19 +807,9 @@
     "CommandFlow": false,
     "Arguments": [
       {
-        "Name": "active_stale_after",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
         "Name": "ids",
         "Sensitive": false,
         "Position": 1
-      },
-      {
-        "Name": "stale_after",
-        "Sensitive": false,
-        "Position": 0
       }
     ],
     "SensitiveResult": null
@@ -842,11 +822,6 @@
     "Arguments": [
       {
         "Name": "view",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "exclude_stale",
         "Sensitive": false,
         "Position": 0
       },
@@ -886,11 +861,6 @@
         "Position": 0
       },
       {
-        "Name": "active_stale_after",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
         "Name": "after",
         "Sensitive": false,
         "Position": 0
@@ -917,16 +887,6 @@
       },
       {
         "Name": "repo",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "stale",
-        "Sensitive": false,
-        "Position": 0
-      },
-      {
-        "Name": "stale_after",
         "Sensitive": false,
         "Position": 0
       },

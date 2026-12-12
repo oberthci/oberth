@@ -83,10 +83,9 @@ func issuePage(set []model.Issue, q model.IssueFilter, now time.Time) stateport.
 	page := stateport.IssuePage{Issues: []model.Issue{}, Finished: &model.IssueFinished{}}
 	selected := []model.Issue{}
 	for _, v := range set {
-		v.Stale = q.Windows.Stale(v, now)
-		v.View = q.ViewFor(v, now)
+		v.View = v.WorkspaceView(now)
 		countIssue(&page.Counts, v)
-		if v.State == model.IssueOpen && (v.Delivery == "landed" || v.Delivery == "released") {
+		if v.State == model.IssueOpen && (v.Delivery == "merged" || v.Delivery == "released") {
 			page.Finished.Count++
 			if page.Finished.OldestAt == nil || v.UpdatedAt.Before(*page.Finished.OldestAt) {
 				page.Finished.OldestAt = new(v.UpdatedAt)
@@ -132,38 +131,18 @@ func issueWindow(selected []model.Issue, q model.IssueFilter) []model.Issue {
 }
 
 func issueWorking(v model.Issue) bool {
-	return v.Lock != nil && (v.Lock.SecondsLeft > 0 || v.Lock.RunLive)
+	return v.View == "working"
 }
 
 func countIssue(c *model.IssueCounts, v model.Issue) {
-	c.CountView(v.View, 1)
-	if issueWorking(v) {
-		c.Working++
+	c.CountIssue(v.View, v.Delivery, 1)
+	if issueWorking(v) && v.Lock != nil {
 		c.AddAgent(v.Lock.Session().Key())
-	}
-	if v.State != model.IssueOpen {
-		c.Closed++
-		return
-	}
-	c.Open++
-	for status, count := range map[model.IssueWorkStatus]*int{model.IssueTodo: &c.Todo, model.IssueActive: &c.Active, model.IssueWaiting: &c.Waiting, model.IssueReview: &c.Review, "landed": &c.Landed, "released": &c.Released} {
-		if issueStatus(v) == status {
-			*count++
-		}
-	}
-	if v.Stale {
-		c.Stale++
-		if issueStatus(v) == model.IssueActive {
-			c.StaleActive++
-		}
 	}
 }
 
 func issueStatus(v model.Issue) model.IssueWorkStatus {
-	if v.Delivery == "landed" || v.Delivery == "released" {
-		return model.IssueWorkStatus(v.Delivery)
-	}
-	return v.WorkStatus
+	return model.IssueWorkStatus(v.View)
 }
 
 func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueScope, q model.IssueFilter, now time.Time) *model.IssueWorkspace {
@@ -174,11 +153,10 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 			continue
 		}
 		v = m.withIssueWork(ctx, m.withIssueDelivery(v, scope), scope, now)
-		if q.Working && (v.Lock == nil || !v.Lock.Live(now)) {
+		if q.Working && v.WorkspaceView(now) != "working" {
 			continue
 		}
-		v.Stale = q.Windows.Stale(v, now)
-		v.View = q.ViewFor(v, now)
+		v.View = v.WorkspaceView(now)
 		countIssue(&out.Counts, v)
 		if v.Milestone == nil {
 			countIssue(&out.Unassigned, v)

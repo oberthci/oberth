@@ -122,3 +122,10 @@ issue session index. Expiry, revision, timestamps and the audit chain are preser
 The schema18 fixture was produced from the public schema-18 tree with its public readers;
 its builder resolves receive payload references before capturing the prior API oracle.
 Upgrade and injected rollback tests pin existing locks without extending them.
+
+Schema 22-to-23 removes authored todo/active and obsolete stale observations from
+issue JSON in the version transaction. Waiting without a reason is cleared;
+reasoned waiting and review remain authored. Issue revisions, times, bodies,
+source attribution, lease history and audit stay intact. The schema-22 fixture
+comes from the preceding source tree and contains both removed authored values.
+The step adds no tables or indexes; live issue reads reuse run_repo_status.

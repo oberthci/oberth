@@ -33,7 +33,7 @@ func TestIssueLeaseRunRequiresHolderBranchRepoAndTime(t *testing.T) {
 
 func TestIssueLeaseCoordinatorBranchAndStale(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	v := Issue{ID: 2211, Repo: "origin/team/repo", State: IssueOpen, WorkStatus: IssueActive, Lock: &IssueLock{Owner: "holder", AcquiredAt: at, ExpiresAt: at.Add(time.Hour)}}
+	v := Issue{ID: 2211, Repo: "origin/team/repo", State: IssueOpen, WorkStatus: IssueWorkStatus(""), Lock: &IssueLock{Owner: "holder", AcquiredAt: at, ExpiresAt: at.Add(time.Hour)}}
 	r := IssueLeaseRun{Repo: v.Repo, Ref: "refs/heads/fix/2210-2211-backout-issuer", Actor: "holder", Trigger: "branch", State: "running", CreatedAt: at}
 	if !r.Keeps(v) {
 		t.Error("second leading issue number must keep lease")
@@ -42,12 +42,8 @@ func TestIssueLeaseCoordinatorBranchAndStale(t *testing.T) {
 	if r.Keeps(v) {
 		t.Error("issue number in slug must not keep lease")
 	}
-	w := IssueWindows{Active: time.Hour}
-	if w.Stale(v, at.Add(2*time.Hour)) {
-		t.Error("expired lease becomes stale only after two hours idle")
-	}
-	if !w.Stale(v, at.Add(3*time.Hour+time.Nanosecond)) {
-		t.Error("expired active lease must become stale")
+	if v.WorkspaceView(at.Add(time.Hour)) != "idle" {
+		t.Fatal("ended claim must be idle at expiry")
 	}
 }
 

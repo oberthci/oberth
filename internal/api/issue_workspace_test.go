@@ -23,15 +23,15 @@ func TestIssueWorkspaceMCPArguments(t *testing.T) {
 	if !slices.Equal(q.Labels, []string{"ready"}) {
 		t.Fatal(q)
 	}
-	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": "ready", "kind": "manual", "workspace": true, "workspace_milestone": 7, "unassigned": true, "exclude_stale": true, "upstreams": []string{"origin"}}))
+	assertSuccess(t, rpc(f, "issue_list", map[string]any{"milestone": 7, "label": "ready", "kind": "manual", "workspace": true, "workspace_milestone": 7, "unassigned": true, "upstreams": []string{"origin"}}))
 	listed, _, _ := f.bindings.IssueList.Handler.(*fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]).Observed()
-	want := apicontract.IssueListArgs{Milestone: 7, Label: "ready", Kind: "manual", Workspace: true, WorkspaceMilestone: 7, Unassigned: true, ExcludeStale: true, Upstreams: []string{"origin"}}
+	want := apicontract.IssueListArgs{Milestone: 7, Label: "ready", Kind: "manual", Workspace: true, WorkspaceMilestone: 7, Unassigned: true, Upstreams: []string{"origin"}}
 	if !reflect.DeepEqual(listed[0], want) {
 		t.Fatal(listed)
 	}
-	assertSuccess(t, request(f, "GET", "/api/issues?milestone=7&label=ready&exclude_stale=true", nil))
+	assertSuccess(t, request(f, "GET", "/api/issues?milestone=7&label=ready&view=idle", nil))
 	web, _, _ := issues.Observed()
-	if !web[0].ExcludeStale {
+	if web[0].View != "idle" {
 		t.Fatal("HTTP selector was dropped", web)
 	}
 }

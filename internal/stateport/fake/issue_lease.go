@@ -4,12 +4,14 @@ import (
 	"context"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"slices"
 	"strings"
 	"time"
 )
 
 func (m *runMemory) withIssueWork(ctx context.Context, v model.Issue, scope stateport.IssueScope, now time.Time) model.Issue {
 	v = v.Clone()
+	v.RunLive = m.issueRunLive(v, scope)
 	if v.Lock == nil {
 		return v
 	}
@@ -68,4 +70,22 @@ func issueLeaseEvidence(run stateport.Run) model.IssueLeaseRun {
 	r := model.IssueLeaseRun{ID: run.ID, Repo: run.Repo, Ref: run.Ref, Actor: run.Origin.Actor, Trigger: string(run.Origin.Trigger), CreatedAt: run.CreatedAt, State: stateport.IssueLeaseRunState(run.Status, run.Steps, run.DisplayReason)}
 	r.Step, r.ActivityAt = stateport.IssueLeaseRunActivity(run.Steps, r.CreatedAt, r.State)
 	return r
+}
+
+func (m *runMemory) issueRunLive(v model.Issue, scope stateport.IssueScope) bool {
+	code := model.Issue{Repo: v.Repo, Upstream: strings.SplitN(v.Repo, "/", 2)[0]}
+	if v.State == model.IssueOpen && issueInScope(code, scope) {
+		for _, run := range m.runs {
+			r := issueLeaseEvidence(run)
+			if r.Repo != v.Repo || r.Trigger != "branch" || !slices.Contains([]string{"queued", "running", "held", "lock_wait"}, r.State) {
+				continue
+			}
+			ids, _ := model.FixBranchIssues(r.Ref)
+			if v.Branch != "" && r.Ref == "refs/heads/"+strings.TrimPrefix(v.Branch, "refs/heads/") || slices.Contains(ids, v.ID) {
+				return true
+			}
+		}
+	}
+
+	return false
 }

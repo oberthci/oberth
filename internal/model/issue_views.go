@@ -7,21 +7,21 @@ import (
 	"unicode/utf8"
 )
 
-// IssueView assigns one workspace view without changing authored work status.
-// A live claim wins; deliberate handoffs and delivery win over idle history.
-func IssueView(state IssueState, status string, lock *IssueLock, now time.Time) string {
+// view assigns one workspace view without changing authored work status.
+// Delivery and handoffs win over live work; ended claims are immediately idle.
+func (v Issue) view(status string, lock *IssueLock, now time.Time) string {
 	switch {
-	case state == IssueClosed:
+	case v.State == IssueClosed:
 		return "closed"
-	case lock != nil && lock.Live(now):
-		return "working"
 	case status == "review":
 		return "review"
 	case status == "waiting":
 		return "blocked"
-	case status == "landed" || status == "released":
+	case status == "merged" || status == "released":
 		return "merged"
-	case lock != nil && !lock.Migrated && lock.Stale(now):
+	case v.RunLive || lock != nil && lock.Live(now):
+		return "working"
+	case lock != nil && !lock.Live(now):
 		return "idle"
 	default:
 		return "backlog"
@@ -57,29 +57,45 @@ func (v Issue) WorkspaceView(now time.Time) string {
 		lock = v.LastWorker
 	}
 	status := string(v.WorkStatus)
-	if v.Delivery == "landed" || v.Delivery == "released" {
+	if v.Delivery == "merged" || v.Delivery == "released" {
 		status = v.Delivery
 	}
-	return IssueView(v.State, status, lock, now)
+	return v.view(status, lock, now)
 }
 
 func (f IssueFilter) MatchesView(view string) bool {
 	return f.View == "" || f.View == "all" || f.View == view
 }
 
-func (f IssueFilter) ViewFor(v Issue, now time.Time) string {
-	if f.View == "" {
-		return ""
-	}
-	return v.WorkspaceView(now)
-}
-
-func (c *IssueCounts) CountView(view string, n int) {
-	if view == "" || n == 0 {
+// CountIssue counts the same disjoint view printed by every issue surface.
+func (c *IssueCounts) CountIssue(view, delivery string, n int) {
+	if n == 0 {
 		return
 	}
 	if c.Views == nil {
 		c.Views = map[string]int{}
 	}
 	c.Views[view] += n
+	if view == "closed" {
+		c.Closed += n
+		return
+	}
+	c.Open += n
+	switch view {
+	case "working":
+		c.Working += n
+	case "review":
+		c.Review += n
+	case "blocked":
+		c.Blocked += n
+	case "idle":
+		c.Idle += n
+	case "backlog":
+		c.Backlog += n
+	case "merged":
+		c.Merged += n
+		if delivery == "released" {
+			c.Released += n
+		}
+	}
 }

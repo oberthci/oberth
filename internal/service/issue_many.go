@@ -16,10 +16,6 @@ func (s *Service) PrepareIssueGetMany(ctx context.Context, c apicontract.Caller,
 	if err != nil {
 		return nil, err
 	}
-	windows, err := s.issueWindows(q.StaleAfter, q.ActiveStaleAfter)
-	if err != nil {
-		return nil, err
-	}
 	ids := slices.Clone(q.IDs)
 	return bounded(func(ctx context.Context) (apicontract.IssueManyResult, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_get_many"}, func(ctx context.Context, a actor.Actor) (apicontract.IssueManyResult, error) {
@@ -36,12 +32,12 @@ func (s *Service) PrepareIssueGetMany(ctx context.Context, c apicontract.Caller,
 				out.Issues = append(out.Issues, row)
 			}
 			s.observeDelivery(ctx, a, rows)
-			return finishIssueMany(out, rows, windows, s.c.Now())
+			return finishIssueMany(out, rows, s.c.Now())
 		})
 	}), nil
 }
 
-func finishIssueMany(out apicontract.IssueManyResult, rows []model.Issue, windows model.IssueWindows, now time.Time) (apicontract.IssueManyResult, error) {
+func finishIssueMany(out apicontract.IssueManyResult, rows []model.Issue, now time.Time) (apicontract.IssueManyResult, error) {
 	remaining := issueBytes - 32 - len(rows)*512
 	if len(rows) == 1 {
 		remaining = issueReadBytes
@@ -51,7 +47,6 @@ func finishIssueMany(out apicontract.IssueManyResult, rows []model.Issue, window
 			continue
 		}
 		rows[i].View = rows[i].WorkspaceView(now)
-		rows[i].Stale = windows.Stale(rows[i], now)
 		raw, err := json.Marshal(rows[i])
 		if err != nil {
 			return out, err

@@ -56,13 +56,16 @@ func TestTrimMCPRunViews(t *testing.T) {
 func TestTrimIssueListTableAndDetail(t *testing.T) {
 	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	page := apicontract.IssuePage{Counts: model.IssueCounts{Open: 5}, Total: 6, Issues: []model.Issue{
-		{ID: 1, State: model.IssueOpen, WorkStatus: model.IssueTodo, Title: "long\n" + strings.Repeat("title ", 25), Body: "body-SENTINEL", UpdatedAt: at},
-		{ID: 2, State: model.IssueOpen, WorkStatus: model.IssueActive, Title: "working", Lock: &model.IssueLock{Owner: "owner", Agent: "agent", Host: "host"}, UpdatedAt: at},
-		{ID: 3, State: model.IssueOpen, WorkStatus: model.IssueReview, Delivery: "landed", Title: "delivered", UpdatedAt: at},
-		{ID: 4, State: model.IssueClosed, WorkStatus: model.IssueTodo, Title: "closed", UpdatedAt: at},
-		{ID: 5, State: model.IssueOpen, WorkStatus: model.IssueWaiting, Stale: true, Title: "stale", UpdatedAt: at},
+		{ID: 1, State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), Title: "long\n" + strings.Repeat("title ", 25), Body: "body-SENTINEL", UpdatedAt: at},
+		{ID: 2, State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), Title: "working", Lock: &model.IssueLock{Owner: "owner", Agent: "agent", Host: "host"}, UpdatedAt: at},
+		{ID: 3, State: model.IssueOpen, WorkStatus: model.IssueReview, Delivery: "merged", Title: "delivered", UpdatedAt: at},
+		{ID: 4, State: model.IssueClosed, WorkStatus: model.IssueWorkStatus(""), Title: "closed", UpdatedAt: at},
+		{ID: 5, State: model.IssueOpen, WorkStatus: model.IssueWaiting, Title: "blocked", UpdatedAt: at},
 		{ID: 6, State: model.IssueOpen, WorkStatus: model.IssueReview, Delivery: "released", Title: "released", LastWorker: &model.IssueLock{Owner: "previous"}, UpdatedAt: at},
 	}}
+	for i := range page.Issues {
+		page.Issues[i].View = []string{"backlog", "working", "merged", "closed", "blocked", "merged"}[i]
+	}
 	b := fake.Bindings()
 	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: page}
 	app, out, diag := fixture(t, b)
@@ -90,7 +93,7 @@ func TestTrimIssueListTableAndDetail(t *testing.T) {
 
 func assertTrimIssueRows(t *testing.T, lines []string) {
 	t.Helper()
-	for i, want := range []string{"1 todo -", "2 active agent@host", "3 landed -", "4 closed -", "5 waiting -", "6 released was previous"} {
+	for i, want := range []string{"1 backlog -", "2 working agent@host", "3 merged -", "4 closed -", "5 blocked -", "6 merged was previous"} {
 		row := strings.Join(strings.Fields(lines[i+3]), " ")
 		if !strings.HasPrefix(row, want) || !strings.Contains(row, "2026-12-10T12:00:00Z") {
 			t.Fatal(want, row)

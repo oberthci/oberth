@@ -49,7 +49,7 @@ func currentSchema() schemaDefinition {
 	}}, 20: {baseline: baseline20, apply: migrateReceivedHeads}, 21: {baseline: baseline21, apply: func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, holdCandidateIndex)
 		return err
-	}}}}
+	}}, 22: {baseline: baseline22, apply: migrateIssueState}}}
 }
 
 // Archive verification uses the recorded layout without applying any step.

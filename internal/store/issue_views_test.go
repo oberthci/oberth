@@ -15,7 +15,7 @@ func TestIssueWorkspaceViewsPartitionAndScan(t *testing.T) {
 	s := testStore(t)
 	now := s.options.Clock().UTC()
 	want := map[string]int{}
-	for _, status := range []string{"todo", "active", "review", "waiting", "landed", "released"} {
+	for _, status := range []string{"", "review", "waiting"} {
 		for _, claim := range []string{"live", "ended", "expired", "recent", "never"} {
 			for _, migrated := range []bool{false, true} {
 				view := seedViewFixture(t, s, viewClaimFixture{status: status, claim: claim, migrated: migrated}, now)
@@ -67,7 +67,7 @@ func seedViewFixture(t *testing.T, s *Store, f viewClaimFixture, now time.Time) 
 	}
 	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET value=? WHERE id=?`, encode(issue.Content()), issue.ID)
 	requireOK(t, err)
-	return model.IssueView(issue.State, f.status, lock, now)
+	return (model.Issue{State: issue.State, WorkStatus: model.IssueWorkStatus(f.status), Lock: lock}).WorkspaceView(now)
 }
 
 func viewFixtureLock(f viewClaimFixture, now time.Time) *model.IssueLock {
@@ -97,17 +97,17 @@ func compareViewTotals(t *testing.T, s *Store, scope issueScope, f model.IssueFi
 	requireOK(t, err)
 	defer func() { _ = tx.Rollback() }()
 	l := issueList{tx: tx, filter: f, in: scope.in, now: s.options.Clock()}
-	l.set, l.args = issueSet(scope.sql, scope.args, f, l.now)
-	facts, cut, ok := s.snapshotFacts(t.Context(), tx, l.args[:2])
+	l.set, l.args = issueSet(scope.sql, scope.args, f)
+	facts, ok := s.snapshotFacts(t.Context(), tx)
 	if !ok {
 		t.Fatal("facts")
 	}
 	l.work, err = s.issueWork(t.Context(), tx, scope, l.now)
 	requireOK(t, err)
 	requireOK(t, l.readViews(t.Context(), scope, facts))
-	l.set, l.args = l.workSet(l.set, l.args, l.now)
+	l.set, l.args = l.viewSet(l.set, l.args)
 	cached, scan := stateport.IssuePage{}, stateport.IssuePage{}
-	if !l.cachedTotals(&cached, facts, cut, l.now) {
+	if !l.cachedTotals(&cached, facts) {
 		t.Fatal("cache declined")
 	}
 	requireOK(t, l.totals(t.Context(), &scan))
@@ -346,7 +346,7 @@ func TestIssueReleaseEndsClaimWithEvent(t *testing.T) {
 func TestIssueOpenReleasedMergedCounts(t *testing.T) {
 	s := testStore(t)
 	now := s.options.Clock()
-	for _, status := range []string{"landed", "released", "todo"} {
+	for _, status := range []string{"merged", "released", "todo"} {
 		seedViewFixture(t, s, viewClaimFixture{status: status, claim: "never"}, now)
 	}
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{View: "merged", State: "open", Workspace: true, Limit: 200})

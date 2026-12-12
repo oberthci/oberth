@@ -11,16 +11,16 @@ import (
 
 func TestIssueListLeadsWithCountsAndContinuesBothWays(t *testing.T) {
 	b := fake.Bindings()
-	page := apicontract.IssuePage{Issues: []model.Issue{{ID: 51, Title: "queued work", State: model.IssueOpen, WorkStatus: model.IssueTodo}},
-		Counts: model.IssueCounts{Open: 1236, Closed: 480, Todo: 900, Active: 12, Waiting: 4, Review: 320, Stale: 77}, Total: 1236, Offset: 50, NextBefore: 51, NextAfter: 51}
+	page := apicontract.IssuePage{Issues: []model.Issue{{ID: 51, Title: "queued work", View: "backlog", State: model.IssueOpen, WorkStatus: model.IssueWorkStatus("")}},
+		Counts: model.IssueCounts{Open: 1236, Closed: 480, Backlog: 900, Working: 12, Blocked: 4, Review: 320}, Total: 1236, Offset: 50, NextBefore: 51, NextAfter: 51}
 	list := &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: page}
 	b.IssueList.Handler = list
 	app, out, diagnostic := fixture(t, b)
-	if code := app.run(t.Context(), []string{"issue", "list", "--after", "101", "--stale"}); code != 0 {
+	if code := app.run(t.Context(), []string{"issue", "list", "--after", "101", "--view", "idle"}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
-	if lines[0] != "1236 open (900 todo, 12 active, 4 waiting, 320 review, 77 stale), 480 closed" || lines[1] != "Showing 51-51 of 1236." {
+	if lines[0] != "1236 open (12 working, 320 review, 4 blocked, 0 idle, 0 merged, 900 backlog), 480 closed" || lines[1] != "Showing 51-51 of 1236." {
 		t.Fatalf("count summary is not first:\n%s", out.String())
 	}
 	// Commands stand on lines of their own, whole and copyable.
@@ -28,7 +28,7 @@ func TestIssueListLeadsWithCountsAndContinuesBothWays(t *testing.T) {
 		t.Fatalf("page or continuations missing:\n%s", out.String())
 	}
 	inputs, _, _ := list.Observed()
-	if len(inputs) != 1 || inputs[0].After != 101 || !inputs[0].Stale {
+	if len(inputs) != 1 || inputs[0].After != 101 || inputs[0].View != "idle" {
 		t.Fatalf("flags did not reach issue_list: %+v", inputs)
 	}
 }
@@ -38,7 +38,7 @@ func TestIssueListTextShowsWorkspaceAndUnknownDelivery(t *testing.T) {
 	long := strings.Repeat("a long milestone title ", 5) + "end"
 	page := apicontract.IssuePage{DeliveryIncomplete: true, Counts: model.IssueCounts{Open: 3, DeliveryIncomplete: true}, Issues: []model.Issue{}, Workspace: &apicontract.IssueWorkspace{
 		Milestones: []apicontract.IssueMilestone{
-			{Issue: model.Issue{ID: 7, Title: long, Due: "2026-12-20"}, Counts: &model.IssueCounts{Open: 2, Closed: 5, Landed: 4}},
+			{Issue: model.Issue{ID: 7, Title: long, Due: "2026-12-20"}, Counts: &model.IssueCounts{Open: 2, Closed: 5, Merged: 4}},
 			{Issue: model.Issue{ID: 8, Title: "next"}, Counts: &model.IssueCounts{Open: 1, DeliveryIncomplete: true}},
 		},
 		Unassigned: model.IssueCounts{Open: 1, DeliveryIncomplete: true},
@@ -51,7 +51,7 @@ func TestIssueListTextShowsWorkspaceAndUnknownDelivery(t *testing.T) {
 	lines := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\n")
 	want := []string{
 		"delivery unknown: evidence was not read in time; read again",
-		"milestone #7 " + long + " (due 2026-12-20): 2 open, 5 closed, 4 landed, 0 released",
+		"milestone #7 " + long + " (due 2026-12-20): 2 open, 5 closed, 4 merged, 0 released",
 		"milestone #8 next: 1 open, 0 closed, delivery unknown",
 		"unassigned: 1 open, 0 closed, delivery unknown",
 	}

@@ -3,7 +3,7 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function ownerIssues(client) {
  const fixture=workspaceFixture(),issue=fixture.issues[0];delete issue.milestone;
  issue.activity=[{time:'2026-11-16T20:20:00Z',kind:'delivery',summary:'Published release v1',status:'released'},
-  {time:'2026-11-15T20:20:00Z',kind:'delivery',summary:'Merged to main',status:'landed'},
+  {time:'2026-11-15T20:20:00Z',kind:'delivery',summary:'Merged to main',status:'merged'},
   {time:'2026-11-14T20:20:00Z',kind:'note',summary:'Recorded progress note',status:''}];
  const blank=fixture.issues[1];delete blank.milestone;blank.activity=[];
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`

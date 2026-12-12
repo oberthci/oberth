@@ -29,10 +29,10 @@ func TestIssueDeliveryRefusalsNameNextCall(t *testing.T) {
 		name, branch, status, reason, next string
 		incomplete                         bool
 	}{
-		{"branch missing", "", "landed", "Issue branch is missing.", "issue_update", false},
-		{"incomplete", "topic", "landed", "Delivery evidence is incomplete.", "issue_get", true},
+		{"branch missing", "", "merged", "Issue branch is missing.", "issue_update", false},
+		{"incomplete", "topic", "merged", "Delivery evidence is incomplete.", "issue_get", true},
 		{"unpublished", "topic", "released", "Release is not yet published.", "publication_list", false},
-		{"read only", "topic", "landed", "Delivery is read-only.", "issue_get", false},
+		{"read only", "topic", "merged", "Delivery is read-only.", "issue_get", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			// Evidence budgets observe logical time rather than host scheduling.
@@ -99,7 +99,7 @@ func TestIssueIncompleteDeliverySurvivesAllReads(t *testing.T) {
 		t.Fatal(page)
 	}
 	// Empty delivery remains distinct from failed observation.
-	if page.Issues[0].Issue.WorkStatus != model.IssueTodo {
+	if page.Issues[0].Issue.WorkStatus != model.IssueWorkStatus("") {
 		t.Fatal(page)
 	}
 }

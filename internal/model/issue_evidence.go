@@ -80,14 +80,12 @@ func (c *IssueCounts) Add(v IssueCounts) {
 	c.Working += v.Working
 	c.Open += v.Open
 	c.Closed += v.Closed
-	c.Todo += v.Todo
-	c.Active += v.Active
-	c.Waiting += v.Waiting
+	c.Blocked += v.Blocked
+	c.Idle += v.Idle
+	c.Backlog += v.Backlog
 	c.Review += v.Review
-	c.Landed += v.Landed
+	c.Merged += v.Merged
 	c.Released += v.Released
-	c.Stale += v.Stale
-	c.StaleActive += v.StaleActive
 	c.DeliveryIncomplete = c.DeliveryIncomplete || v.DeliveryIncomplete
 }
 

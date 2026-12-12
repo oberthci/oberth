@@ -142,6 +142,7 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 			want.Run.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: "held", Step: want.Assistance.Cycles[0].Step}
 		}
 	}
+	want.Issues = migrationIssueStates(number, want.Issues)
 	runRead, auditRead := migrationRecordReaders(s, number)
 	run, err := runRead(t.Context(), want.Run.ID)
 	requireOK(t, err)
@@ -298,7 +299,12 @@ func migrationIssues(ctx context.Context, s *Store, number int) ([]model.Issue, 
 		return nil, err
 	}
 	if leases != 0 {
-		return s.Issues(ctx, nil, model.IssueFilter{Limit: 100})
+		issues, err := s.Issues(ctx, nil, model.IssueFilter{Limit: 100})
+		for i := range issues {
+			issues[i].View = ""
+			issues[i].RunLive = false
+		}
+		return issues, err
 	}
 	rows, err := s.readers.QueryContext(ctx, `SELECT value FROM issues ORDER BY id DESC LIMIT 100`)
 	if err != nil {
@@ -318,4 +324,16 @@ func migrationIssues(ctx context.Context, s *Store, number int) ([]model.Issue, 
 		return nil
 	})
 	return out, err
+}
+
+func migrationIssueStates(number int, issues []model.Issue) []model.Issue {
+	if number >= 23 {
+		issues = append([]model.Issue{}, issues...)
+		for i := range issues {
+			if issues[i].WorkStatus == "todo" || issues[i].WorkStatus == "active" {
+				issues[i].WorkStatus = ""
+			}
+		}
+	}
+	return issues
 }

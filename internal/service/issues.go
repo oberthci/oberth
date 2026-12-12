@@ -37,22 +37,6 @@ func issueReadScope(a actor.Actor) stateport.IssueScope {
 	return stateport.IssueScope{Upstreams: scope, Global: a.Admin && len(a.Scope) == 0}
 }
 
-// issueWindows resolves a read's stale windows. An explicit stale_after sets
-// the general window, and the active one too unless active_stale_after is
-// given; a window the caller omits is the installation's.
-func (s *Service) issueWindows(stale, active string) (model.IssueWindows, error) {
-	w := s.c.People.IssueWindows
-	general, err := issueWindow(stale, w.General, "stale_after")
-	if err != nil {
-		return w, err
-	}
-	if stale != "" {
-		w.Active = general
-	}
-	w.General = general
-	w.Active, err = issueWindow(active, w.Active, "active_stale_after")
-	return w, err
-}
 func issueWindow(raw string, fallback time.Duration, field string) (time.Duration, error) {
 	if raw == "" {
 		return fallback, nil
@@ -74,10 +58,6 @@ func withoutExpiredLock(v model.Issue, now time.Time) model.Issue {
 }
 func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q apicontract.IssueGetArgs) (apicontract.Call[model.Issue], error) {
 	a, err := s.peopleAllow(ctx, c.Actor, "issue_get")
-	if err != nil {
-		return nil, err
-	}
-	windows, err := s.issueWindows(q.StaleAfter, q.ActiveStaleAfter)
 	if err != nil {
 		return nil, err
 	}
@@ -103,9 +83,8 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			s.observeDelivery(ctx, a, rows)
 			v = rows[0]
 			v.View = v.WorkspaceView(now)
-			v.Stale = windows.Stale(v, now)
 			if q.Activity == "all" {
-				s.observeIssueMilestone(ctx, a, &v, windows)
+				s.observeIssueMilestone(ctx, a, &v)
 			}
 			if q.Activity != "" {
 				_ = s.issueActivity(ctx, a, &v, stateport.IssueActivityQuery{All: q.Activity == "all", Since: now.Add(-activity), Until: now})
@@ -137,7 +116,7 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		}
 		q.Repo = r.Canonical
 	}
-	f := model.IssueFilter{View: q.View, Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Stale: q.Stale, ExcludeStale: q.ExcludeStale, Before: q.Before, After: q.After, Limit: q.Limit}
+	f := model.IssueFilter{View: q.View, Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
 	f.Working = q.Working
 	f.Unassigned = q.Unassigned
 	f.Workspace, f.WorkspaceMilestone = q.Workspace, q.WorkspaceMilestone
@@ -150,11 +129,9 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 			f.State = "closed"
 		}
 	}
-	windows, err := s.issueWindows(q.StaleAfter, q.ActiveStaleAfter)
-	if err = errors.Join(issueSelectors(f), err); err != nil {
+	if err := issueSelectors(f); err != nil {
 		return nil, err
 	}
-	f.Windows = windows
 	return bounded(func(ctx context.Context) (apicontract.IssuePage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "issue_list"}, func(ctx context.Context, a actor.Actor) (apicontract.IssuePage, error) {
 			scope := selectedIssueScope(a, selected)

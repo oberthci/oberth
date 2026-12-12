@@ -52,7 +52,7 @@ func TestIssueDeliveryDerivation(t *testing.T) {
 		{"passed but not delivered", model.PromotionPassed, model.PublicationPending, false, "none"},
 		{"abandoned", model.PromotionPassed, model.PublicationAbandoned, false, "none"},
 		{"failed", model.PromotionFailed, model.PublicationDelivered, false, "none"},
-		{"landed", model.PromotionPassed, model.PublicationDelivered, false, "landed"},
+		{"merged", model.PromotionPassed, model.PublicationDelivered, false, "merged"},
 		{"released", model.PromotionPassed, model.PublicationDelivered, true, "released"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -91,7 +91,7 @@ func TestIssueDeliveryRequiresRecordedContainment(t *testing.T) {
 	b := stateport.IssueBranch{Repo: p.Repo, Ref: p.SourceRef}
 	got, err := readDeliveryEvidence(t, s, []stateport.IssueBranch{b})
 	requireOK(t, err)
-	if got[b] != "landed" {
+	if got[b] != "merged" {
 		t.Fatal(got)
 	}
 	p.ID, p.SourceRef, p.BaseSHA, p.ResultSHA = "next", "refs/heads/another", "first", "second"

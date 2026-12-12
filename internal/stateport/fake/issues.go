@@ -124,7 +124,7 @@ func (f *Runs) CreateIssue(ctx context.Context, a stateport.Action, v model.Issu
 			return err
 		}
 		v.Revision = 1
-		v.WorkStatus = model.IssueTodo
+		v.WorkStatus = ""
 		v.Occurrences = 1
 		v.CreatedAt = f.clock()
 		v.UpdatedAt = v.CreatedAt
@@ -293,7 +293,11 @@ func issueSelected(v model.Issue, q model.IssueFilter) bool {
 	if q.State != "" && q.State != "all" && q.State != string(v.State) {
 		return false
 	}
-	return (q.WorkStatus == "" || q.WorkStatus == issueStatus(v)) && (!q.Stale || v.Stale) && (!q.ExcludeStale || !v.Stale) && (!q.Working || issueWorking(v))
+	status := issueStatus(v)
+	if q.WorkStatus == "released" && v.View == "merged" && v.Delivery == "released" {
+		status = "released"
+	}
+	return (q.WorkStatus == "" || q.WorkStatus == status) && (!q.Working || issueWorking(v))
 }
 
 func patchIssue(v model.Issue, p model.IssuePatch) model.Issue {

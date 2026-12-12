@@ -50,6 +50,15 @@ func (s *Store) ScopedIssue(ctx context.Context, scope stateport.IssueScope, id 
 			v.Lock = &lock
 		}
 	}
+	facts, err := readIssueFacts(ctx, tx, []int64{id})
+	if err != nil {
+		return v, databaseError(err)
+	}
+	running, err := issueRunning(ctx, tx, upstreamIssueScope(scope), facts)
+	if err != nil {
+		return v, err
+	}
+	v.RunLive = running[id]
 	return v, nil
 }
 

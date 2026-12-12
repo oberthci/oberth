@@ -114,11 +114,9 @@ type SecretWriter interface {
 
 // People groups required people/authority dependencies; none can silently fall
 // back to an unaudited implementation. Backup options bind the current store port.
-// IssueWindows are the installation's stale windows for reads that name none.
 type People struct {
 	// PendingGrants inspects configured workflows at one current default head.
 	PendingGrants  func(context.Context, actor.Actor, stateport.Repository) ([]admissioncontract.Finding, error)
-	IssueWindows   model.IssueWindows
 	StateMetadata  StateMetadata
 	SecretWriter   SecretWriter
 	SourcePolicy   []byte

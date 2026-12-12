@@ -24,7 +24,7 @@ func TestIssueFiltersAndStalenessAreReadOnly(t *testing.T) {
 	requireOK(t, err)
 	_, err = s.CreateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.Issue{Kind: model.IssueManual, Title: "another", Repo: "origin/team/repo", Upstream: "origin"})
 	requireOK(t, err)
-	page, err := s.Issues(t.Context(), []string{"origin/team/repo"}, model.IssueFilter{Query: "needle", Kind: model.IssueManual, WorkStatus: model.IssueTodo, Limit: 1})
+	page, err := s.Issues(t.Context(), []string{"origin/team/repo"}, model.IssueFilter{Query: "needle", Kind: model.IssueManual, WorkStatus: model.IssueWorkStatus(""), Limit: 1})
 	requireOK(t, err)
 	if len(page) != 1 || page[0].ID != first.ID {
 		t.Fatal("filter ran after pagination")
@@ -33,9 +33,9 @@ func TestIssueFiltersAndStalenessAreReadOnly(t *testing.T) {
 	before, err := s.Issue(t.Context(), first.ID)
 	requireOK(t, err)
 	for range 2 {
-		rows, err := s.Issues(t.Context(), []string{"origin/team/repo"}, model.IssueFilter{Windows: model.IssueWindows{General: time.Hour, Active: time.Minute}, Limit: 200})
+		rows, err := s.Issues(t.Context(), []string{"origin/team/repo"}, model.IssueFilter{Limit: 200})
 		requireOK(t, err)
-		if len(rows) != 2 || !rows[0].Stale || !rows[1].Stale {
+		if len(rows) != 2 {
 			t.Fatal("staleness boundary was not observed")
 		}
 	}

@@ -81,7 +81,7 @@ func issueDeliveryRefusal(a actor.Actor, v model.Issue, wanted string) error {
 			detail = fmt.Sprintf("Next: publication_list {\"repo\":%q}; confirm the release tag receipt before reading issue_get again.", v.Repo)
 		}
 	}
-	problem := publicerr.New(publicerr.InvalidTransition, reason, "Keep work_status as todo, active, waiting or review; observe delivery separately.", nil)
+	problem := publicerr.New(publicerr.InvalidTransition, reason, "Use waiting, review or an empty work_status; observe delivery separately.", nil)
 	problem.Detail = detail
 	return problem
 }

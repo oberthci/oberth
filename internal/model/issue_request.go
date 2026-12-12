@@ -55,7 +55,7 @@ func (v IssuePatch) Validate() error {
 		errs = append(errs, publicerr.New(publicerr.InvalidInput, "invalid expected revision", "supply a positive expected_revision or omit it", nil))
 	}
 	if v.WorkStatus != nil && !v.WorkStatus.Valid() {
-		errs = append(errs, publicerr.New(publicerr.InvalidInput, "invalid work_status", "use todo, active, waiting or review", nil))
+		errs = append(errs, publicerr.New(publicerr.InvalidInput, "invalid work_status", "use waiting, review or an empty string", nil))
 	}
 	err := errors.Join(errs...)
 	if err == nil {
@@ -66,12 +66,10 @@ func (v IssuePatch) Validate() error {
 
 // IssueFilter selects one page of an issue list; scope is supplied by Actor,
 // never by a caller-selected list of visible upstreams. State is open, closed
-// or all; Stale keeps only stale open issues under Windows. Before pages to
-// older issues and After to newer ones, by issue ID. Empty selectors and zero
+// or all. Before pages to older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
 	View               string          `json:"view,omitempty"`
-	ExcludeStale       bool            `json:"exclude_stale,omitempty"`
 	Working            bool            `json:"working,omitempty"`
 	Workspace          bool            `json:"-"`
 	WorkspaceMilestone int64           `json:"-"`
@@ -83,9 +81,7 @@ type IssueFilter struct {
 	Kind               IssueKind       `json:"kind,omitempty"`
 	State              string          `json:"state,omitempty"`
 	Query              string          `json:"query,omitempty"`
-	Stale              bool            `json:"stale,omitempty"`
 	Before             int64           `json:"before,omitempty"`
 	After              int64           `json:"after,omitempty"`
 	Limit              int             `json:"limit,omitempty"`
-	Windows            IssueWindows    `json:"-"`
 }

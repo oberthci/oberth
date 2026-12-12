@@ -118,7 +118,7 @@ func reviewScaleStore(b testing.TB, times int) *Store {
 
 func seedReviewScale(exec func(string, ...any), repo stateport.Repository, now time.Time, times int) {
 	for i := 1; i <= 2040; i++ {
-		v := model.Issue{ID: int64(i), Revision: 1, Kind: model.IssueManual, Title: "review fixture", Body: strings.Repeat("b", 1024), State: model.IssueOpen, WorkStatus: model.IssueTodo, Upstream: "origin", Repo: repo.Canonical, Branch: fmt.Sprintf("refs/heads/topic%d", i-40), CreatedAt: now.Add(-time.Hour), UpdatedAt: now, Milestone: new(int64(1 + (i-41+40)%40))}
+		v := model.Issue{ID: int64(i), Revision: 1, Kind: model.IssueManual, Title: "review fixture", Body: strings.Repeat("b", 1024), State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), Upstream: "origin", Repo: repo.Canonical, Branch: fmt.Sprintf("refs/heads/topic%d", i-40), CreatedAt: now.Add(-time.Hour), UpdatedAt: now, Milestone: new(int64(1 + (i-41+40)%40))}
 		if i <= 40 {
 			v.Kind = model.IssueMilestone
 			v.Repo = ""

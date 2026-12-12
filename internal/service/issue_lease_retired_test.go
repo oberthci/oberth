@@ -14,7 +14,7 @@ func TestReviewIdleResumePreservesStaleWindow(t *testing.T) {
 	p.f.offset.Add(int64(3 * time.Hour))
 	first := createTask(t, p, "origin", "initial active work")
 	m.claim(first.ID)
-	m.call("issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Agent: "lane", Host: "node", WorkStatus: new("active")})
+	m.call("issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Agent: "lane", Host: "node", WorkStatus: new("")})
 	wantEnd := p.f.c.Now().Add(model.IssueLeaseDuration)
 	p.f.offset.Add(int64(model.IssueLeaseDuration + time.Minute))
 	fresh := createTask(t, p, "origin", "fresh work")
@@ -26,8 +26,8 @@ func TestReviewIdleResumePreservesStaleWindow(t *testing.T) {
 	if old.Lock != nil || old.LastWorker == nil {
 		t.Fatal("ended-work setup failed")
 	}
-	if old.Stale || old.LastWorker.EndedAt == nil || !old.LastWorker.EndedAt.Equal(wantEnd) {
-		t.Fatalf("one minute after idle end: stale=%v ended=%v want_end=%v acquired=%v", old.Stale, old.LastWorker.EndedAt, wantEnd, old.LastWorker.AcquiredAt)
+	if old.LastWorker.EndedAt == nil || !old.LastWorker.EndedAt.Equal(wantEnd) {
+		t.Fatalf("one minute after idle end: ended=%v want_end=%v acquired=%v", old.LastWorker.EndedAt, wantEnd, old.LastWorker.AcquiredAt)
 	}
 }
 
@@ -43,7 +43,7 @@ func checkRetiredBridgeRestart(t *testing.T, closed bool) {
 	p.f.offset.Add(int64(3 * time.Hour))
 	first := createTask(t, p, "origin", "active work before retirement")
 	m.claim(first.ID)
-	m.call("issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Agent: "lane", Host: "node", WorkStatus: new("active")})
+	m.call("issue_update", apicontract.IssueUpdateArgs{ID: first.ID, Agent: "lane", Host: "node", WorkStatus: new("")})
 	wantEnd := p.f.c.Now().Add(model.IssueLeaseDuration)
 	if closed {
 		p.f.offset.Add(int64(time.Minute))
@@ -64,17 +64,17 @@ func checkRetiredBridgeRestart(t *testing.T, closed bool) {
 	m.checkRetiredWindow(first.ID, wantEnd, true)
 }
 
-func (m *leaseMCP) checkRetiredWindow(id int64, wantEnd time.Time, wantStale bool) {
+func (m *leaseMCP) checkRetiredWindow(id int64, wantEnd time.Time, _ bool) {
 	m.t.Helper()
 	var old model.Issue
 	if err := json.Unmarshal(m.call("issue_get", apicontract.IssueGetArgs{ID: id}), &old); err != nil {
 		m.t.Fatal(err)
 	}
-	if old.Lock != nil || old.LastWorker == nil || old.LastWorker.EndedAt == nil || !old.LastWorker.EndedAt.Equal(wantEnd) || old.Stale != wantStale {
-		m.t.Fatalf("retired end/stale changed after restart: %+v last=%+v wantEnd=%v wantStale=%v", old, old.LastWorker, wantEnd, wantStale)
+	if old.Lock != nil || old.LastWorker == nil || old.LastWorker.EndedAt == nil || !old.LastWorker.EndedAt.Equal(wantEnd) {
+		m.t.Fatalf("retired end/stale changed after restart: %+v last=%+v wantEnd=%v ", old, old.LastWorker, wantEnd)
 	}
 	var page apicontract.IssuePage
-	if err := json.Unmarshal(m.call("issue_list", apicontract.IssueListArgs{Stale: true}), &page); err != nil {
+	if err := json.Unmarshal(m.call("issue_list", apicontract.IssueListArgs{}), &page); err != nil {
 		m.t.Fatal(err)
 	}
 	found := false
@@ -83,7 +83,7 @@ func (m *leaseMCP) checkRetiredWindow(id int64, wantEnd time.Time, wantStale boo
 			found = true
 		}
 	}
-	if found != wantStale {
-		m.t.Fatal("list and get disagree on retired stale window", found, wantStale)
+	if !found || old.View != "idle" {
+		m.t.Fatal("list and get disagree on retired stale window", found)
 	}
 }

@@ -57,7 +57,7 @@ export async function issueDetailWhole(client,only) {
  const results=[];
  for(const name of ['facts','activity']) {
   if(only&&only!==name)continue;
-  for(const variant of name==='facts'?['plain','released','landed','ended','ended-long']:['events']) {
+  for(const variant of name==='facts'?['plain','released','merged','ended','ended-long']:['events']) {
    const fixture=workspaceFixture(name==='facts'),issue=fixture.issues[0];
    issue.labels=['security review','verified in walk','whole chip'];
    if(variant!=='plain') {
@@ -65,8 +65,8 @@ export async function issueDetailWhole(client,only) {
     Object.assign(issue.lock,{agent:'build-bot',host:'worker',run_live:true,run_state:'held',run_id:'22222222abcdef'});
    }
    if(variant==='released')issue.repo='origin/oberthci/oberth';
-   if(variant==='landed')issue.branch='codex/rw_uidetail_milestone_progress_2328_2329';
-   if(variant==='released'||variant==='landed')Object.assign(issue,{delivery:variant==='released'?'released':'landed',released_in:variant==='released'?'refs/tags/v0.30.46':''});
+   if(variant==='merged')issue.branch='codex/rw_uidetail_milestone_progress_2328_2329';
+   if(variant==='released'||variant==='merged')Object.assign(issue,{delivery:variant==='released'?'released':'merged',released_in:variant==='released'?'refs/tags/v0.30.46':''});
    if(variant==='ended-long')Object.assign(issue.lock,{agent:'worker-'.repeat(3)+'xyz',host:'host-'.repeat(8)});
    if(variant.startsWith('ended')){issue.last_worker={...issue.lock,run_live:false,ended_at:'2026-11-16T20:17:00Z'};issue.lock=null;}
    issue.activity=[{time:issue.updated_at,kind:'delivery',summary:'Released; issue closed',release_tag:'refs/tags/v0.30.46',status:'released'}, {time:issue.updated_at,kind:'push',summary:'Branch publication',status:'passed',run_id:'22222222'}];
@@ -86,7 +86,7 @@ export async function issueDetailWhole(client,only) {
       const context=JSON.stringify({name,variant,width,gutter,tab,palette,state});
       check(!state.overflow,'detail page fits '+context);
       if(name==='facts') {
-       const delivery=['released','landed'].includes(variant),keys=['Status','Agent','Milestone','Code',...(delivery?['Delivery']:[]),'Labels','Source','Created','Updated'];
+       const delivery=['released','merged'].includes(variant),keys=['Status','Agent','Milestone','Code',...(delivery?['Delivery']:[]),'Labels','Source','Created','Updated'];
        assertIssueFacts(state.facts,{name,variant,width,gutter,tab,palette});
        check(JSON.stringify(state.facts.map(f=>f.key))===JSON.stringify(keys),'detail fact keys '+context);
        check(JSON.stringify(state.facts.find(f=>f.key==='Labels').chips.map(c=>c.text))===JSON.stringify(issue.labels),'detail keeps every label '+context);
@@ -95,7 +95,7 @@ export async function issueDetailWhole(client,only) {
        check(state.repo===issue.repo.split('/').at(-1)&&state.repoTitle===issue.repo,'detail uses the list repo name '+context);
        check(state.facts.find(f=>f.key==='Code').text===state.repo+' · '+issue.branch,'detail keeps the full Code value '+context);
        const link=new URL(state.codeLink,'http://test');check(link.pathname==='/runs'&&link.searchParams.get('repos')===issue.repo&&link.searchParams.get('ref')===issue.branch,'detail keeps full branch scope '+context);
-       if(delivery)check(state.delivery===(variant==='released'?'released v0.30.46':'landed')&&state.deliveryClass===(variant==='released'?'release-version':'delivery'),'delivery has its own correctly styled fact '+context);
+       if(delivery)check(state.delivery===(variant==='released'?'released v0.30.46':'merged')&&state.deliveryClass===(variant==='released'?'release-version':'delivery'),'delivery has its own correctly styled fact '+context);
       } else check(state.events.length===2&&state.events.every(e=>e.whole&&e.height===37&&e.time===(width>=600))&&state.events[0].text==='Released; issue closed · v0.30.46','Activity names remain whole with narrow time hidden '+context);
       if(name==='facts'&&variant==='released'&&[320,1440].includes(width)&&gutter===17&&palette==='light'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/whole-'+width+'-'+tab+'.png',Buffer.from(shot.data,'base64'));}
       results.push({name,variant,width,gutter,tab,palette,...state});

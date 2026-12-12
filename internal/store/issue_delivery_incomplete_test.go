@@ -26,10 +26,10 @@ func TestIssueDeliveryIncompleteIsExplicit(t *testing.T) {
 	}
 	raw, err := json.Marshal(page.Counts)
 	requireOK(t, err)
-	if !strings.Contains(string(raw), `"landed":null`) || !strings.Contains(string(raw), `"released":null`) {
+	if !strings.Contains(string(raw), `"merged":null`) || !strings.Contains(string(raw), `"released":null`) {
 		t.Fatal(string(raw))
 	}
-	for _, status := range []model.IssueWorkStatus{"landed", "released"} {
+	for _, status := range []model.IssueWorkStatus{"merged", "released"} {
 		f.WorkStatus = status
 		_, err = s.ScopedIssues(t.Context(), scope, f)
 		problem := publicerr.Classify(err)

@@ -34,7 +34,7 @@ func checkReleasedBridge(t *testing.T, real bool, operation string) {
 	holder.LeaseSession = "open-bridge"
 	v := createTask(t, p, "origin", operation)
 	leaseClaim(t, p, holder, apicontract.IssueLockArgs{ID: v.ID, Agent: "lane", Host: "node"})
-	leaseStatus(t, p, holder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node", WorkStatus: new("active")})
+	leaseStatus(t, p, holder, apicontract.IssueUpdateArgs{ID: v.ID, Agent: "lane", Host: "node", WorkStatus: new("")})
 	(coordinatorLeaseCase{p: p, holder: holder, v: v}).release(t, operation)
 	ctx := stateport.WithSessionEnds(t.Context(), openLeaseBridge{})
 	call, err := p.f.s.PrepareIssueList(ctx, holder, apicontract.IssueListArgs{State: "all", Working: true, Workspace: true})
@@ -48,6 +48,6 @@ func checkReleasedBridge(t *testing.T, real bool, operation string) {
 		t.Fatal("released bridge lost its recorded end", after, err)
 	}
 	if operation != "holder-close" {
-		leaseStatus(t, p, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new(string(model.IssueTodo))})
+		leaseStatus(t, p, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new(string(model.IssueWorkStatus("")))})
 	}
 }

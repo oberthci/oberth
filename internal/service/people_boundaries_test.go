@@ -205,7 +205,7 @@ func TestIssueLockExpiryBoundary(t *testing.T) {
 	}
 	for _, offset := range []time.Duration{time.Hour - time.Nanosecond, time.Hour} {
 		p.f.offset.Store(int64(offset))
-		call, e := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("active")})
+		call, e := p.f.s.PrepareIssueUpdate(ctx, adminCaller(), apicontract.IssueUpdateArgs{ID: v.ID, WorkStatus: new("")})
 		_, e = execute(ctx, call, e)
 		if (e != nil) != (offset < time.Hour) {
 			t.Fatal("one hour lease boundary", offset, e)

@@ -25,11 +25,11 @@ box.paintMilestones = () => {};
 const issues = [];
 for (const repo of ['', 'github/team/widget']) for (const assigned of [false, true]) for (const account of ['', 'dev*@ex*.com']) {
  const issue = box.workspaceIssue({id: issues.length + 1, title: 'Task', repo, upstream: 'github',
-  state: 'open', work_status: 'todo', updated_at: '2026-11-16T20:20:00Z',
+  state: 'open', view: 'backlog', updated_at: '2026-11-16T20:20:00Z',
   ...(assigned ? {lock: {agent:'agent-b',host: 'builder', vendor: 'chatgpt', account,expires_at:'2026-11-16T20:25:00Z'}} : {})});
  const row = box.issueRow(issue, '', Date.parse('2026-11-16T20:22:00Z'));
  assert.equal(row.children.length, 6, 'one cell per column');
- assert.deepEqual(row.children.map(cell => cell.textContent), ['#' + issue.id, 'Task', repo ? 'widget' : '—', 'Backlog', assigned ? 'agent-b@builder · 3m left' : '—', '2m ago']);
+ assert.deepEqual(row.children.map(cell => cell.textContent), ['#' + issue.id, 'Task', repo ? 'widget' : '—', 'Backlog', assigned ? 'agent-b@builder · 3m left' : '—', 'Updated 2m ago']);
  assert.equal(row.children[2].attrs.title, repo || '—');
  assert.equal(row.children[2].children.length, 1, 'repo has no upstream prefix or new tags');
  issues.push(issue);
@@ -60,9 +60,9 @@ assert.ok(JSON.stringify(box.main).includes('released v1.2.3'));
 assert.equal(shipped.activityRows[0].what,'Released; issue closed · v1.2.3');
 assert.equal(shipped.released_in,'refs/tags/v1.2.3','wire release ref stays canonical');
 assert.equal(shipped.activity[0].release_tag,'refs/tags/v1.2.3','wire activity ref stays canonical');
-for(const delivery of ['landed','none','unknown',undefined]){
+for(const delivery of ['merged','none','unknown',undefined]){
  const issue=box.workspaceIssue({delivery,released_in:'refs/tags/v1.2.3'});
- assert.equal(issue.code.delivery,delivery==='landed'?'landed':null,'version requires observed release');
+ assert.equal(issue.code.delivery,delivery==='merged'?'merged':null,'version requires observed release');
 }
 assert.equal(box.workspaceIssue({delivery:'released'}).code.delivery,'released');
 // Detail milestone progress comes from the issue read's server summary, in the same view counts as the list.
