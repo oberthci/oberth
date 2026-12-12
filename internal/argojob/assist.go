@@ -126,9 +126,9 @@ func configureHoldSourceTiming(t *wf.Template, patch *core.PodSpec) {
 			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_SOURCE", Value: "1"})
 			main.Env = canonicalHoldEnv(main.Env, core.EnvVar{Name: "OBERTH_HOLD_EXCLUDES", Value: argoworkflow.HoldOutputExcludes(t, main)})
 		}
-		if input.Plugin != nil && input.Plugin.Name == "oberth" {
-			patch.InitContainers = []core.Container{{Name: "init-artifact-oberth", Env: []core.EnvVar{{Name: "OBERTH_ASSIST_STATE", Value: "1"}}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-state", MountPath: holdState}, {Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory}}}}
-		}
+	}
+	if continuityKind(t) == "source" {
+		patch.InitContainers = []core.Container{{Name: "init-artifact-oberth", Env: []core.EnvVar{{Name: "OBERTH_ASSIST_STATE", Value: "1"}}, VolumeMounts: []core.VolumeMount{{Name: "oberth-hold-state", MountPath: holdState}, {Name: "oberth-hold-timing", MountPath: sourcecontract.HoldTimingDirectory}}}}
 	}
 }
 
