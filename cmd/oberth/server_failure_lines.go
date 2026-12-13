@@ -39,6 +39,9 @@ func failureSearchHint(id string, q apicontract.RunLogsArgs, request runlog.Read
 	return "Failure search: oberth log " + target + " --pattern 'FAIL|FAILED|panic:|Error:|error:'"
 }
 
-func failureSearchNeeded(request runlog.ReadRequest, err error) bool {
-	return err == nil && request.EarlierFailures && request.Filter.Pattern == ""
+func failureSearchNeeded(request runlog.ReadRequest, body []byte, meta runlog.Meta, err error) bool {
+	if err != nil || !request.EarlierFailures || request.Filter.Pattern != "" || !meta.Truncated || meta.Detail != "" || meta.Reason != "" && !meta.LivePreview {
+		return false
+	}
+	return !runlog.HasFailureMarker(body)
 }

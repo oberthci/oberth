@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -80,9 +79,8 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 		meta = endedLogMeta(r, steps, request.Selector, meta)
 		err = nil
 	}
-	if failureSearchNeeded(request, err) {
-		hint := failureSearchHint(r.ID, q, request, steps)
-		meta.Detail = strings.TrimSpace(meta.Detail + "\n" + hint)
+	if failureSearchNeeded(request, body, meta, err) {
+		meta.Detail = failureSearchHint(r.ID, q, request, steps)
 	}
 	return apicontract.LogResult{Selection: request.Selector, ID: r.ID, Content: string(body), Meta: meta, Containers: containers}, err
 }

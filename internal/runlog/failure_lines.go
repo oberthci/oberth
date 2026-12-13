@@ -47,7 +47,7 @@ type failureRecord struct {
 
 func (r *failureRecord) append(fragment []byte) {
 	boundary := append(r.suffix, fragment[:min(len(fragment), 8)]...)
-	r.marked = r.marked || failureMarker(fragment) || failureMarker(boundary)
+	r.marked = r.marked || HasFailureMarker(fragment) || HasFailureMarker(boundary)
 	r.suffix = append(r.suffix[:0], fragment[max(0, len(fragment)-8):]...)
 	if len(r.line)+len(fragment) > failureLinesBytes {
 		r.long = true
@@ -56,8 +56,8 @@ func (r *failureRecord) append(fragment []byte) {
 	}
 }
 
-// Failure markers are text hints only; they never classify a step or its status.
-func failureMarker(line []byte) bool {
+// HasFailureMarker recognizes text hints only; it never classifies a step or its status.
+func HasFailureMarker(line []byte) bool {
 	for _, marker := range []string{"--- FAIL:", "FAIL\t", "panic:", "FAILED", "Error:", "error:"} {
 		if bytes.Contains(line, []byte(marker)) {
 			return true
@@ -142,7 +142,7 @@ func tailFailureLines(tail []byte) map[string]struct{} {
 	lines := make(map[string]struct{})
 	for len(tail) > 0 {
 		record, rest, _ := bytes.Cut(tail, []byte("\n"))
-		if len(record) < failureLinesBytes && failureMarker(record) {
+		if len(record) < failureLinesBytes && HasFailureMarker(record) {
 			lines[string(record)] = struct{}{}
 		}
 		tail = rest
