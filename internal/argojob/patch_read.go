@@ -117,11 +117,7 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 		return model.LiveHold{}, problem
 	}
 	if p.query.Step != "" && len(selected) == 0 {
-		remedy := "No step is held now; read the patch after the run ends: oberth run patch <run>."
-		if len(rows) > 0 {
-			remedy = "Read the combined patch from a held step: oberth run patch <run> --step <step>."
-		}
-		problem := publicerr.New(publicerr.InvalidTransition, "Selected step is not held.", remedy, nil)
+		problem := publicerr.New(publicerr.InvalidTransition, "Selected step is not held.", missingPatchHoldRemedy(len(rows)), nil)
 		problem.ID = "assist_patch"
 		return model.LiveHold{}, problem
 	}
@@ -145,6 +141,17 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 		return model.LiveHold{}, assistpatch.Unavailable()
 	}
 	return h, nil
+}
+
+func missingPatchHoldRemedy(count int) string {
+	switch count {
+	case 0:
+		return "No step is held now; read the patch after the run ends: oberth run patch <run>."
+	case 1:
+		return "Read the combined patch: oberth run patch <run>."
+	default:
+		return "List held steps: oberth run hold list <run>."
+	}
 }
 
 func patchHoldRows(rows []model.LiveHold, step string) []model.LiveHold {

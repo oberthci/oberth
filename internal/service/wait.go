@@ -61,11 +61,13 @@ func (s *Service) wait(ctx context.Context, r stateport.RunState, o waitOptions)
 			initialHolds = observed.holds
 			first = false
 		}
-		if waitReady(observed.state, o.until, initial) || waitHoldsReady(o.until, observed.holds, initialHolds) {
-			if err := s.authorizeWaitDelivery(ctx, &o); err != nil {
-				return apicontract.WaitResult{}, err
-			}
-			return observed.result, nil
+		if waitReady(observed, o.until, initial, initialHolds) {
+			return s.deliverWait(ctx, &o, observed.result)
+		}
+		var recheck <-chan time.Time
+		if observed.unusableHold {
+			// Live hold eligibility can change without a stored run change.
+			recheck = time.After(time.Second)
 		}
 		select {
 		case <-s.ctx.Done():
@@ -73,14 +75,16 @@ func (s *Service) wait(ctx context.Context, r stateport.RunState, o waitOptions)
 		case <-wait.Done():
 			return s.waitTimeout(ctx, &o)
 		case <-o.changed:
+		case <-recheck:
 		}
 	}
 }
 
 type observedWait struct {
-	state  stateport.RunState
-	result apicontract.WaitResult
-	holds  []model.HeldNotice
+	state        stateport.RunState
+	result       apicontract.WaitResult
+	holds        []model.HeldNotice
+	unusableHold bool
 }
 
 func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (observedWait, error) {
@@ -109,7 +113,7 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	}
 	out.result.UnarmedSteps = unarmedSteps(o.run)
 	out.state, out.result.Run = r, &current
-	out.holds, err = waitHolds(r, o, live)
+	out.holds, out.unusableHold, err = waitHolds(r, o, live)
 	return out, err
 }
 
@@ -121,11 +125,15 @@ func (s *Service) waitTimeout(ctx context.Context, o *waitOptions) (apicontract.
 	if err != nil {
 		return apicontract.WaitResult{}, err
 	}
+	out.result.TimedOut = true
+	return s.deliverWait(ctx, o, out.result)
+}
+
+func (s *Service) deliverWait(ctx context.Context, o *waitOptions, result apicontract.WaitResult) (apicontract.WaitResult, error) {
 	if err := s.authorizeWaitDelivery(ctx, o); err != nil {
 		return apicontract.WaitResult{}, err
 	}
-	out.result.TimedOut = true
-	return out.result, nil
+	return result, nil
 }
 
 func (s *Service) authorizeWait(ctx context.Context, o *waitOptions) error {
@@ -148,24 +156,29 @@ func (s *Service) authorizeWaitDelivery(ctx context.Context, o *waitOptions) err
 	return nil
 }
 
-func waitReady(r stateport.RunState, until string, initial stateport.RunState) bool {
-	return terminal(r.Status) || until == "any" && !reflect.DeepEqual(r, initial)
+func waitReady(observed observedWait, until string, initial stateport.RunState, initialHolds []model.HeldNotice) bool {
+	return terminal(observed.state.Status) || until == "any" && !reflect.DeepEqual(observed.state, initial) || waitHoldsReady(until, observed.holds, initialHolds)
 }
-func waitHolds(r stateport.RunState, o *waitOptions, live holdSnapshot) ([]model.HeldNotice, error) {
+func waitHolds(r stateport.RunState, o *waitOptions, live holdSnapshot) ([]model.HeldNotice, bool, error) {
 	if o.until != "held" && o.until != "any" || !o.run.Origin.AssistRequested || terminal(r.Status) {
-		return nil, nil
+		return nil, false, nil
 	}
 	if live.err != nil {
-		return nil, live.err
+		return nil, false, live.err
 	}
 	out := make([]model.HeldNotice, 0, len(live.holds))
+	unusable := false
 	for _, h := range live.holds {
-		if !heldStepBinding(r.ID, h) || !h.Actionable {
+		if !heldStepBinding(r.ID, h) {
+			continue
+		}
+		if !h.Actionable {
+			unusable = true
 			continue
 		}
 		out = append(out, h.HeldNotice)
 	}
-	return out, nil
+	return out, unusable, nil
 }
 
 func (s *Service) waitReadFailure(ctx, wait context.Context, o *waitOptions, err error) (apicontract.WaitResult, error) {
