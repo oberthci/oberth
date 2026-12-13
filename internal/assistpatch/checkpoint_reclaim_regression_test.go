@@ -27,7 +27,11 @@ func TestFiftyLargestSavedRepairsAndFiveLiveRunsSurviveRestart(t *testing.T) {
 	if stored+checkpointBytesLimit > GlobalBytes {
 		t.Fatal("maximal replacement lacks disk headroom", stored)
 	}
-	t.Logf("persisted checkpoint bytes=%d; disk cap=%d", stored, GlobalBytes)
+	// Keep the smallest 100 MiB-rounded cap with a full replacement allowance.
+	if stored+checkpointBytesLimit <= GlobalBytes-(100<<20) {
+		t.Fatal("disk cap exceeds the measured workload by another 100 MiB", stored, GlobalBytes)
+	}
+	t.Logf("persisted checkpoint bytes=%d; replacement allowance=%d; required peak=%d; disk cap=%d", stored, checkpointBytesLimit, stored+checkpointBytesLimit, GlobalBytes)
 
 	runtime.GC()
 	var after runtime.MemStats
@@ -73,11 +77,11 @@ func largestCheckpointStates(t *testing.T) (State, State) {
 
 func saveLargestCheckpoints(t *testing.T, c *Checkpoints, s, second State) {
 	t.Helper()
-	ended := func(_ context.Context, run string) (time.Time, error) {
+	ended := func(_ context.Context, run string) (time.Time, func(), error) {
 		if strings.HasPrefix(run, "saved-") {
-			return time.Unix(1, 0), nil
+			return time.Unix(1, 0), nil, nil
 		}
-		return time.Time{}, nil
+		return time.Time{}, nil, nil
 	}
 	for i := 0; i < 55; i++ {
 		r := Recovery{Manifest: s.Manifest(largestCheckpointName(i), "commit", "native", "pod"), Files: s.Overlay, CheckedDigest: s.Metadata.Digest, ExportParts: map[string]ExportPart{"checks": {Files: s.Overlay, CheckedDigest: s.Metadata.Digest}}}

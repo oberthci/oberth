@@ -38,15 +38,15 @@ func TestSavedPatchPressureExplainsLossAndReleasesSource(t *testing.T) {
 		}
 	}
 	rec.Manifest.Run = "incoming-repair"
-	if err := f.config.PatchStore.SaveRetaining(t.Context(), assistpatch.EmptyChain(), rec, func(ctx context.Context, id string) (time.Time, error) {
+	if err := f.config.PatchStore.SaveRetaining(t.Context(), assistpatch.EmptyChain(), rec, func(ctx context.Context, id string) (time.Time, func(), error) {
 		r, err := f.o.c.store.Run(ctx, id)
 		if err != nil {
-			return time.Time{}, err
+			return time.Time{}, nil, err
 		}
 		if terminalRun(r.Status) && r.FinishedAt != nil {
-			return *r.FinishedAt, nil
+			return *r.FinishedAt, nil, nil
 		}
-		return time.Time{}, nil
+		return time.Time{}, nil, nil
 	}); err != nil {
 		t.Fatal(err)
 	}

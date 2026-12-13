@@ -56,14 +56,21 @@ func (e *Executor) dropPatch(_ context.Context, t *tracking) {
 	e.patches.Drop(id)
 }
 
-// Terminal status is durable and never transitions back to a live repair.
-func (e *Executor) endedPatch(ctx context.Context, id string) (time.Time, error) {
+// Terminal metadata may precede the final capture/save. Keep the operation
+// gate until eviction is synced, without waiting under the storage mutex.
+func (e *Executor) endedPatch(ctx context.Context, id string) (time.Time, func(), error) {
+	release, ok := e.patches.TryLock(id)
+	if !ok {
+		return time.Time{}, nil, nil
+	}
 	r, err := e.config.Runs.Run(ctx, id)
 	if err != nil {
-		return time.Time{}, err
+		release()
+		return time.Time{}, nil, err
 	}
 	if terminalChild(r) && r.FinishedAt != nil {
-		return *r.FinishedAt, nil
+		return *r.FinishedAt, release, nil
 	}
-	return time.Time{}, nil
+	release()
+	return time.Time{}, nil, nil
 }

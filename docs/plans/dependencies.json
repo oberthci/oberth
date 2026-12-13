@@ -196,6 +196,7 @@
       "internal/gitoid",
       "internal/gitport",
       "internal/gitssh",
+      "internal/logcontract",
       "internal/model",
       "internal/publicerr",
       "internal/pushretry",
@@ -1205,6 +1206,7 @@
       "consumers": [
         "C1",
         "C2",
+        "C6",
         "C7",
         "C8",
         "C9",
@@ -1317,6 +1319,7 @@
       "internal/containerimage",
       "internal/gitoid",
       "internal/gitport",
+      "internal/logcontract",
       "internal/model",
       "internal/publicerr",
       "internal/pushretry",
@@ -1603,6 +1606,7 @@
       "internal/workflowpolicy"
     ],
     "internal/assistpatch": [
+      "internal/logcontract",
       "internal/model",
       "internal/publicerr",
       "internal/sourcecontract",

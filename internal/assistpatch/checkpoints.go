@@ -25,9 +25,12 @@ type Checkpoints struct {
 	directory  string
 	mu         sync.Mutex
 	sweepAfter string
+	freeSpace  func(string) (int64, error)
 }
 
-func NewCheckpoints(directory string) *Checkpoints { return &Checkpoints{directory: directory} }
+func NewCheckpoints(directory string) *Checkpoints {
+	return &Checkpoints{directory: directory, freeSpace: checkpointFreeSpace}
+}
 
 // CheckpointName identifies a run without trusting the checkpoint contents.
 func CheckpointName(run string) string { return sourcecontract.Digest([]byte(run)) + ".json" }
@@ -82,8 +85,10 @@ func (c *Checkpoints) Save(ctx context.Context, before string, r Recovery) error
 }
 
 // SaveRetaining prioritizes live repairs. A nonzero finish time authorizes
-// eviction of an ended run; unknown or live owners remain untouched.
-func (c *Checkpoints) SaveRetaining(ctx context.Context, before string, r Recovery, ended func(context.Context, string) (time.Time, error)) error {
+// eviction of an ended run; unknown or live owners remain untouched. The lookup
+// returns a release function for its nonblocking operation gate. Removal keeps
+// that gate through directory sync; discovery releases it immediately.
+func (c *Checkpoints) SaveRetaining(ctx context.Context, before string, r Recovery, ended func(context.Context, string) (time.Time, func(), error)) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := ctx.Err(); err != nil {

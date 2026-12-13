@@ -24,7 +24,7 @@ const (
 	MaxWire       = 2 * MaxBytes // Base64 bodies plus bounded path metadata.
 	// Disk only: fifty maximal saved runs plus bounded live-write headroom;
 	// source-delivery concurrency is independent.
-	GlobalBytes    = 3 << 30
+	GlobalBytes    = 2200 << 20
 	WorkBytes      = 72 << 20
 	MemoryBytes    = 5*(WorkBytes+3*MaxBytes+MaxPatchBytes) + 6<<20
 	ManifestHeader = "Oberth-Assist-Manifest"

@@ -33,7 +33,7 @@ func TestPatchExportLiveOnlyCapacityNamesLimitAndRemedy(t *testing.T) {
 	}
 	err = f.fold(t, h)
 	p := publicerr.Classify(err)
-	if err == nil || p.Reason() != "assist checkpoint limit reached" || !strings.Contains(p.Remedy(), "3 GiB / 256 runs") || !strings.Contains(p.Remedy(), "Cancel") {
+	if err == nil || p.Reason() != "assist checkpoint limit reached" || !strings.Contains(p.Remedy(), "2200 MiB / 256 runs") || !strings.Contains(p.Remedy(), "Cancel") {
 		t.Fatal("live-only capacity refusal is not actionable", err)
 	}
 }

@@ -36,12 +36,12 @@ func checkOldestReclaim(t *testing.T, mode string) {
 	}
 	fillCheckpointPressure(t, c, mode, len(body))
 	c = NewCheckpoints(c.directory)
-	ended := func(_ context.Context, run string) (time.Time, error) {
+	ended := func(_ context.Context, run string) (time.Time, func(), error) {
 		order := map[string]int64{"oldest": 1, "middle": 2, "newer": 3}
 		if n := order[run]; n != 0 {
-			return time.Unix(n, 0), nil
+			return time.Unix(n, 0), nil, nil
 		}
-		return time.Time{}, nil
+		return time.Time{}, nil, nil
 	}
 	if err := c.SaveRetaining(t.Context(), EmptyChain(), next, ended); err != nil {
 		t.Fatal(err)
@@ -99,7 +99,9 @@ func TestCheckpointPressureUnknownOwnerKeepsAllContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	fillCheckpointPressure(t, c, "runs", 0)
-	err := c.SaveRetaining(t.Context(), EmptyChain(), checkpointRecord(t, "next", "source\n"), func(context.Context, string) (time.Time, error) { return time.Time{}, context.DeadlineExceeded })
+	err := c.SaveRetaining(t.Context(), EmptyChain(), checkpointRecord(t, "next", "source\n"), func(context.Context, string) (time.Time, func(), error) {
+		return time.Time{}, nil, context.DeadlineExceeded
+	})
 	if err == nil {
 		t.Fatal("unconfirmed owner removed")
 	}

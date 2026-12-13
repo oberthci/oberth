@@ -3,7 +3,6 @@ package assistpatch
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"sort"
 	"time"
 
@@ -11,24 +10,32 @@ import (
 )
 
 func checkpointCapacityRefusal(err error) bool {
-	return publicerr.Classify(err).Reason() == "assist checkpoint limit reached"
+	reason := publicerr.Classify(err).Reason()
+	return reason == "assist checkpoint limit reached" || reason == "state volume is full"
 }
 
 func checkpointLimit() error {
-	e := publicerr.New(publicerr.InvalidTransition, "assist checkpoint limit reached", "Cancel a live repair to free checkpoint space (3 GiB / 256 runs); ask an administrator if it stays full.", nil)
+	e := publicerr.New(publicerr.InvalidTransition, "assist checkpoint limit reached", "Cancel a live repair to free checkpoint space (2200 MiB / 256 runs); ask an administrator if it stays full.", nil)
 	e.ID = "assist_patch"
 	return e
 }
 
 type endedCheckpoint struct {
 	name     string
+	run      string
 	finished time.Time
 }
 
 // The caller holds the storage mutex. Read only one bounded body at a time;
 // sorting retains names and finish times, never all saved patch bytes.
-func (c *Checkpoints) reclaimEnded(ctx context.Context, name string, size int, ended func(context.Context, string) (time.Time, error)) error {
+func (c *Checkpoints) reclaimEnded(ctx context.Context, name string, size int, ended func(context.Context, string) (time.Time, func(), error)) error {
+	// Capacity removes unpublished crash temporaries before the physical sample.
 	err := c.capacity(name, size)
+	free, spaceErr := c.freeSpace(c.directory)
+	if spaceErr != nil {
+		return checkpointVolumeFull(spaceErr)
+	}
+	err = checkpointSpaceFits(err, size, free)
 	if err == nil || !checkpointCapacityRefusal(err) || ended == nil {
 		return err
 	}
@@ -46,21 +53,20 @@ func (c *Checkpoints) reclaimEnded(ctx context.Context, name string, size int, e
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := os.Remove(filepath.Join(c.directory, candidate.name)); err != nil {
-			return Unavailable()
-		}
-		if err := syncCheckpointDirectory(c.directory); err != nil {
+		freed, err := c.removeEnded(ctx, candidate, ended)
+		if err != nil {
 			return err
 		}
-		err := c.capacity(name, size)
+		free += freed
+		err = c.admitCheckpoint(name, size, free)
 		if err == nil || !checkpointCapacityRefusal(err) {
 			return err
 		}
 	}
-	return c.capacity(name, size)
+	return c.admitCheckpoint(name, size, free)
 }
 
-func (c *Checkpoints) endedCheckpoints(ctx context.Context, name string, ended func(context.Context, string) (time.Time, error)) ([]endedCheckpoint, error) {
+func (c *Checkpoints) endedCheckpoints(ctx context.Context, name string, ended func(context.Context, string) (time.Time, func(), error)) ([]endedCheckpoint, error) {
 	entries, err := os.ReadDir(c.directory)
 	if err != nil {
 		return nil, Unavailable()
@@ -77,7 +83,10 @@ func (c *Checkpoints) endedCheckpoints(ctx context.Context, name string, ended f
 			}
 			continue
 		}
-		finished, err := ended(ctx, run)
+		finished, release, err := ended(ctx, run)
+		if release != nil {
+			release()
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -85,7 +94,7 @@ func (c *Checkpoints) endedCheckpoints(ctx context.Context, name string, ended f
 			continue
 		}
 		if !finished.IsZero() {
-			candidates = append(candidates, endedCheckpoint{entry.Name(), finished})
+			candidates = append(candidates, endedCheckpoint{name: entry.Name(), run: run, finished: finished})
 		}
 	}
 	return candidates, nil
