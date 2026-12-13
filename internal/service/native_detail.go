@@ -20,7 +20,7 @@ func NativeLogMeta(step stepmodel.RunStep, meta logcontract.Meta) logcontract.Me
 	meta.Reason = diagnosticReason(step.DisplayReason, step.Diagnostic)
 	meta.Detail, _ = projectNativeDetail(step.Detail, step.Diagnostic, step.FinishedAt)
 	// This projection answers a log that could not be read, so it cannot point at one.
-	if failureReason(step.Status == stepmodel.StepFailed, meta.Reason, meta.Detail, step.Diagnostic) == noticeNoCause {
+	if causeUnknown(step.Status, meta.Reason, meta.Detail, step.Diagnostic) {
 		meta.Reason = noticeNoLog
 	}
 	meta.Follow = false
@@ -99,7 +99,9 @@ func projectNativeSummary(v *stepmodel.RunSummary, admin bool, workflowUID strin
 		}
 		step.Detail, step.Diagnostic = projectFailureDetail(step.Detail, step.Diagnostic, step.FinishedAt, failureEvidenceAccess{admin, workflowUID})
 		step.Detail = credentialDetail(step.DisplayReason, step.Detail)
-		step.DisplayReason = failureReason(step.Status == stepmodel.StepFailed, step.DisplayReason, step.Detail, step.Diagnostic)
+		if causeUnknown(step.Status, step.DisplayReason, step.Detail, step.Diagnostic) {
+			step.DisplayReason = noticeNoCause
+		}
 		if step.Diagnostic == nil {
 			step.Logs = nil
 			for j := range step.Attempts {
@@ -114,11 +116,9 @@ func projectNativeSummary(v *stepmodel.RunSummary, admin bool, workflowUID strin
 	}
 }
 
-func failureReason(failed bool, reason, detail string, diagnostic *stepmodel.NativeDiagnostic) string {
-	if failed && reason == "" && detail == "" && (diagnostic == nil || diagnostic.Evidence == "" && len(diagnostic.FailureFacts) == 0) {
-		return noticeNoCause
-	}
-	return reason
+func causeUnknown(status stepmodel.StepStatus, reason, detail string, diagnostic *stepmodel.NativeDiagnostic) bool {
+	return status == stepmodel.StepFailed && reason == "" && detail == "" &&
+		(diagnostic == nil || diagnostic.Evidence == "" && len(diagnostic.FailureFacts) == 0)
 }
 
 type failureEvidenceAccess struct {
