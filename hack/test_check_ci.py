@@ -27,7 +27,7 @@ class CIShards(unittest.TestCase):
         self.assertEqual(set(packages), {p for selected, _, _ in plan.values() for p in selected})
         self.assertEqual(plan, check_go.ci_package_plan(list(reversed(packages))))
         self.assertEqual(([check_go.CLI.removesuffix('cmd/oberth') + 'cmd/oberth-release'], 1, 0), plan['release-0'])
-        for group, count in (('cli', 14), ('installer', 6), ('store', 10), ('service', 3), ('argojob', 2), ('gitcache', 2)):
+        for group, count in (('cli', 8), ('installer', 4), ('store', 6), ('service', 3), ('argojob', 2), ('gitcache', 1)):
             self.assertEqual(count, plan[group + '-0'][1])
             names = [plan[group + '-0'][0][0] + ' TestProbe' + str(i) for i in range(80)]
             subdivisions = check_go.shard_plan(names, count)
@@ -58,7 +58,7 @@ class CIShards(unittest.TestCase):
                     self.assertIn('-parallel=2', args)
                     self.assertIn('-timeout=12m', args)
                     self.assertNotIn(check_go.CLI, args)
-                    chosen = [n for n in names if check_go.INSTALLER + " " + n in check_go.shard_plan([check_go.INSTALLER + " " + n for n in names], 6)[0]]
+                    chosen = [n for n in names if check_go.INSTALLER + " " + n in check_go.shard_plan([check_go.INSTALLER + " " + n for n in names], 4)[0]]
                     events = [{'Test': n, 'Action': a} for n in chosen for a in ('run', 'pass')]
                     if broken == 'missing-event':
                         events = events[1:]
@@ -311,7 +311,7 @@ class MeasuredStoreWeights(unittest.TestCase):
         weights = {prefix + name: seconds for name, seconds in measured.items()}
         names = [*weights, *(prefix + 'TestSmall' + str(i) for i in range(80))]
         count = json.loads((check_go.ROOT / 'hack/ci-shards.json').read_text())['store']['test_shards']
-        self.assertGreaterEqual(count, 8)
+        self.assertEqual(count, 6)
         plan = check_go.shard_plan(names, count, weights)
         self.assertEqual(Counter(names), Counter(name for shard in plan for name in shard))
         self.assertEqual(plan, check_go.shard_plan(list(reversed(names)), count, weights))

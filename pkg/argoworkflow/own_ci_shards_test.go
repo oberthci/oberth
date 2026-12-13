@@ -32,8 +32,8 @@ func TestOwnCIShardsFitProductionAndStayArmed(t *testing.T) {
 	}
 	assertCIShardTargets(t, group, want)
 	for _, task := range group.DAG.Tasks {
-		if !want[task.Name] || task.Depends != "" {
-			t.Fatal("shard missing or serialized", task)
+		if !want[task.Name] || task.Depends != ciCompilationDependency(task.Name) {
+			t.Fatal("shard missing or compilation dependency changed", task)
 		}
 		delete(want, task.Name)
 		assertCIShardCall(t, w, task)
@@ -41,10 +41,21 @@ func TestOwnCIShardsFitProductionAndStayArmed(t *testing.T) {
 	assertCIShardsArmed(t, w, raw)
 }
 
+func ciCompilationDependency(name string) string {
+	switch {
+	case name == "compile-go":
+		return ""
+	case strings.HasPrefix(name, "browser-"):
+		return "compile-browser.Succeeded"
+	default:
+		return "compile-go.Succeeded"
+	}
+}
+
 func assertCIShardTargets(t *testing.T, group *wf.Template, want map[string]bool) {
 	t.Helper()
 	targets := strings.Fields(group.DAG.Target)
-	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "python service-0 argojob-0 installer-0 support-0" {
+	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "compile-go compile-browser browser-go support-0 argojob-0" {
 		t.Fatal("all targets must be offered longest first", targets)
 	}
 	seen := map[string]bool{}
@@ -69,7 +80,7 @@ func ciShardNames(t *testing.T) map[string]bool {
 	if err := json.Unmarshal(body, &weights); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"plans": true, "python": true, "browser-go": true, "browser-ui-0": true, "browser-ui-1": true}
+	want := map[string]bool{"compile-go": true, "compile-browser": true, "plans": true, "python": true, "browser-go": true, "browser-ui-0": true, "browser-ui-1": true}
 	for name, item := range weights {
 		for i := range item.TestShards {
 			want[name+"-"+strconv.Itoa(i)] = true
@@ -111,6 +122,19 @@ func assertCICriticalReservations(t *testing.T, w *wf.Workflow) {
 
 func assertCIShardCall(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	t.Helper()
+	if strings.HasPrefix(task.Name, "compile-") {
+		leaf, err := defaults.Template(w.Spec.TemplateDefaults, w.GetTemplateByName(task.Template))
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCIShardBudgets(t, leaf, "950m")
+		kind := strings.TrimPrefix(task.Name, "compile-")
+		if task.Template != kind+"-prepare" || strings.Join(leaf.Container.Command, " ") != "bash hack/ci-prepare.sh" || strings.Join(leaf.Container.Args, " ") != kind {
+			t.Fatal("compilation must fail before consumers can run", task)
+		}
+		assertCICompiledInputs(t, leaf, kind, false)
+		return
+	}
 	if strings.HasPrefix(task.Name, "browser-") {
 		assertCIBrowser(t, w, task)
 		return
@@ -125,6 +149,24 @@ func assertCIShardCall(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	assertCIShardBudgets(t, leaf, "950m")
 	assertCIShardSharedMemory(t, leaf)
 	assertCIShardEnvironment(t, leaf)
+	assertCICompiledInputs(t, leaf, "go", true)
+}
+
+func assertCICompiledInputs(t *testing.T, leaf *wf.Template, kind string, readOnly bool) {
+	t.Helper()
+	env := map[string]string{}
+	for _, variable := range leaf.Container.Env {
+		env[variable.Name] = variable.Value
+	}
+	if env["CI_PREPARED"] != "/work/shared/ci/"+kind || env["CI_EXECUTOR"] != kind {
+		t.Fatal("compiled inputs lost their executor identity", leaf.Name, env)
+	}
+	for _, mount := range leaf.Container.VolumeMounts {
+		if mount.Name == "work" && mount.MountPath == "/work/shared" && mount.ReadOnly == readOnly {
+			return
+		}
+	}
+	t.Fatal("compiled inputs lost their run-local mount or identity", leaf.Name)
 }
 
 func assertCIShardBudgets(t *testing.T, leaf *wf.Template, cpu string) {
@@ -205,7 +247,7 @@ func assertCIShardsArmed(t *testing.T, w *wf.Workflow, raw []byte) {
 		if !entry.HoldEligible || entry.HoldRefusal != "" || string(entry.HoldPatchOnly) != mode {
 			t.Fatal("CI leaf lost its hold mode", entry.Name, entry.HoldEligible, entry.HoldRefusal, entry.HoldPatchOnly)
 		}
-		if entry.SecretRoute != (mode == "reads a secret") || (shards[entry.Name] && !slices.Contains([]string{"go-shard", "browser"}, entry.Template)) {
+		if entry.SecretRoute != (mode == "reads a secret") || (shards[entry.Name] && !slices.Contains([]string{"go-shard", "browser", "go-prepare", "browser-prepare"}, entry.Template)) {
 			t.Fatal("CI leaf changed secret route or shard template", entry.Name)
 		}
 		delete(want, entry.Name)
@@ -223,6 +265,7 @@ func assertCIBrowser(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	}
 	assertCIShardBudgets(t, leaf, "950m")
 	assertCIShardSharedMemory(t, leaf)
+	assertCICompiledInputs(t, leaf, "browser", true)
 	cache, part := ciBrowserEnvironment(leaf)
 	if cache != "/cache/browser-build" {
 		t.Fatal("browser compiler cache must belong to its pinned executor", cache)

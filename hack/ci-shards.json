@@ -3,25 +3,25 @@
     "packages": [
       "cmd/oberth"
     ],
-    "test_shards": 14
+    "test_shards": 8
   },
   "installer": {
     "packages": [
       "internal/installer"
     ],
-    "test_shards": 6
+    "test_shards": 4
   },
   "store": {
     "packages": [
       "internal/store"
     ],
-    "test_shards": 10
+    "test_shards": 6
   },
   "gitcache": {
     "packages": [
       "internal/gitcache"
     ],
-    "test_shards": 2
+    "test_shards": 1
   },
   "service": {
     "packages": [

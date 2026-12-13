@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,7 @@ import (
 
 func workflowCheckFixture(t *testing.T, dir string) {
 	t.Helper()
-	for _, name := range []string{"check_go.py", "ci-shards.json", "ci-test-weights.json"} {
+	for _, name := range []string{"check_go.py", "ci_artifacts.py", "ci-inputs.sh", "ci-prepare.sh", "ci-shards.json", "ci-test-weights.json"} {
 		copyFile(t, "../../hack/"+name, filepath.Join(dir, "hack/"+name))
 	}
 	file := filepath.Join(dir, "bin/python3")
@@ -19,7 +20,7 @@ func workflowCheckFixture(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body = []byte(strings.Replace(string(body), "exit 0", "case \"$*\" in *hack/check_go.py*) exec '"+fixtureExecutable(t, "python3")+"' -I \"$@\";; esac\nexit 0", 1))
+	body = []byte(strings.Replace(string(body), "exit 0", "case \"$*\" in *hack/check_go.py*|*hack/ci_artifacts.py*) exec '"+fixtureExecutable(t, "python3")+"' -I \"$@\";; esac\nexit 0", 1))
 	if err := os.WriteFile(file, body, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -34,29 +35,32 @@ func executeCIShardGroup(t *testing.T, wf *wfv1.Workflow, parent wfv1.DAGTask) {
 		t.Fatal("race tests lost their base predecessor")
 	}
 	group := wf.GetTemplateByName(parent.Template)
+	t.Run("wrong-base-pin", func(t *testing.T) { prepareCIShardGroup(t, wf, true) })
+	values := prepareCIShardGroup(t, wf, false)
 	executed, ordering := 0, false
 	for _, task := range group.DAG.Tasks {
 		// CheckFlow covers the separate plans, Python and vet lane dispatch.
-		if task.Name == "plans" || task.Name == "python" || task.Name == "vet" || strings.HasPrefix(task.Name, "browser-") {
+		if task.Name == "plans" || task.Name == "python" || task.Name == "vet" || strings.HasPrefix(task.Name, "browser-") || strings.HasPrefix(task.Name, "compile-") {
 			continue
 		}
 		executed++
 		ordering = ordering || task.Name == "workflow-0"
-		t.Run(task.Name, func(t *testing.T) {
-			t.Run("pass", func(t *testing.T) { executeCIShardStep(t, wf, task, false) })
-			t.Run("wrong-base-pin", func(t *testing.T) { executeCIShardStep(t, wf, task, true) })
-		})
+		t.Run(task.Name, func(t *testing.T) { executeCIShardStep(t, wf, task, values) })
 	}
 	if executed < 2 || !ordering {
 		t.Fatal("written scripts must exercise Go and ordering lanes")
 	}
 }
 
-func executeCIShardStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask, broken bool) {
+func prepareCIShardGroup(t *testing.T, wf *wfv1.Workflow, broken bool) map[string]string {
 	t.Helper()
 	dir := workflowFixture(t)
 	values := workflowValues(dir)
-	values["CI_SHARD"] = task.Arguments.Parameters[0].Value.String()
+	private := t.TempDir()
+	values["GOTMPDIR"], values["TMPDIR"] = private, private
+	values["BUILD_LOG"] = filepath.Join(private, "build.log")
+	values["CHECK_ARTIFACTS"] = filepath.Join(private, "logs")
+	values["CI_PREPARED"] = filepath.Join(private, "compiled")
 	configureBaseFixture(t, dir)
 	if output, err := executeWorkflowTemplate(t, wf, wf.GetTemplateByName("prepare-base"), values); err != nil {
 		t.Fatal("written base predecessor failed", err, string(output))
@@ -66,20 +70,39 @@ func executeCIShardStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask, brok
 			t.Fatal(err)
 		}
 	}
-	output, err := executeWorkflowTemplate(t, wf, wf.GetTemplateByName(task.Template), values)
+	output, err := executeWorkflowTemplate(t, wf, wf.GetTemplateByName("go-prepare"), values)
 	if broken {
 		if err == nil {
 			t.Fatal("bad base pin reached race tests", string(output))
 		}
-		if _, err := os.Stat(filepath.Join(dir, "shard-calls.jsonl")); !os.IsNotExist(err) {
-			t.Fatal("tests ran before base refusal", err)
+		if _, statErr := os.Stat(values["CI_PREPARED"]); !os.IsNotExist(statErr) {
+			t.Fatal("failed compilation published its handoff", statErr)
 		}
-		return
+		return nil
 	}
+	if err != nil {
+		t.Fatal("written compilation predecessor failed", err, string(output))
+	}
+	return values
+}
+
+func executeCIShardStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask, prepared map[string]string) {
+	t.Helper()
+	values := maps.Clone(prepared)
+	private := t.TempDir()
+	values["CI_SHARD"] = task.Arguments.Parameters[0].Value.String()
+	values["GOTMPDIR"], values["TMPDIR"] = private, private
+	values["BUILD_LOG"] = filepath.Join(private, "build.log")
+	values["CHECK_ARTIFACTS"] = filepath.Join(private, "logs")
+	values["SHARD_CALLS_FILE"] = filepath.Join(private, "shard-calls.jsonl")
+	output, err := executeWorkflowTemplate(t, wf, wf.GetTemplateByName(task.Template), values)
 	if err != nil {
 		t.Fatal("written shard script failed", err, string(output))
 	}
-	assertTestsUseBaseGit(t, dir, task.Name)
+	assertTestsUseBaseGit(t, values["SHARD_CALLS_FILE"], task.Name, private)
+	if _, err := os.Stat(values["BUILD_LOG"]); !os.IsNotExist(err) {
+		t.Fatal("unchanged-source consumer rebuilt its product or base helper", err)
+	}
 }
 
 const workflowCheckGo = `import json, os, re, sys
@@ -90,11 +113,13 @@ module = 'github.com/oberthci/oberth/'
 names = ['TestWorkflowFixture'+str(i) for i in range(64)]
 weights = json.loads((root/'hack/ci-test-weights.json').read_text())
 names += sorted({name for measured in weights.values() for name in measured})
-if args == ['list', './...']:
+if args == ['list', './...'] or args[:3] == ['list', '-race', '-json=ImportPath,TestGoFiles,XTestGoFiles']:
     plan = json.loads((root/'hack/ci-shards.json').read_text())
     for item in plan.values():
         for p in item['packages']: (root/p).mkdir(parents=True, exist_ok=True)
-    print('\n'.join(module+p for item in plan.values() for p in item['packages']))
+    for item in plan.values():
+        for p in item['packages']:
+            print(json.dumps({'ImportPath':module+p,'TestGoFiles':['fixture_test.go']}) if '-race' in args else module+p)
 elif args[:2] == ['run', '-race']:
     binary = Path(args[-1])/'oberth-fixture.test'
     binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")
@@ -121,7 +146,7 @@ else:
         if re.search(pattern, name):
             for action in ['run','pass']:
                 print(json.dumps({'Action':action,'Package':package,'Test':name}))
-    with (root/'shard-calls.jsonl').open('a') as log:
+    with Path(os.environ['SHARD_CALLS_FILE']).open('a') as log:
         log.write(json.dumps({'Shard':os.environ.get('CI_SHARD',''),'Git':os.environ.get('OBERTH_TEST_GIT',''),'Args':args})+'\n')
     print(json.dumps({'Action':'pass','Package':package,'Elapsed':0.01}))
 `

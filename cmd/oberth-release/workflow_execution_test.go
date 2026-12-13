@@ -54,7 +54,9 @@ exit 1
 		t.Fatal(err)
 	}
 	body = []byte(strings.Replace(string(body), "case \"$*\" in", `case "$*" in
-  'list ./...'|'run -race ../../hack/checkfixture/main.go '*|'tool test2json '*|'test -race '*|'test -json '*|'-C test/ordering test '*) exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" "$@";;
+  'env -json '*) printf '%s\n' '{"GOVERSION":"go1.26.10","GOOS":"fixture","GOARCH":"fixture","CGO_ENABLED":"1","GOWORK":""}'; exit;;
+  'mod edit -json') printf '{}'; exit;;
+  'list -race -json=ImportPath,TestGoFiles,XTestGoFiles ./...'|'list ./...'|'run -race ../../hack/checkfixture/main.go '*|'tool test2json '*|'test -race '*|'test -json '*|'-C test/ordering test '*) exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" "$@";;
   *'version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}"; exit;;
   'env GOARCH') echo amd64; exit;;
   'test '*) printf '%s' "${OBERTH_TEST_GIT:-}" > "$FIXTURE_ROOT/test-git"; exit;;
@@ -159,14 +161,10 @@ func executeGoStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask) string {
 }
 
 // The pipeline's Git cache tests run the Git the release ships, not the build image's.
-func assertTestsUseBaseGit(t *testing.T, dir, shard string) {
+func assertTestsUseBaseGit(t *testing.T, callsFile, shard, scratch string) {
 	t.Helper()
-	exported := filepath.Join(dir, "tmp/go/git/git")
-	body, err := os.ReadFile(exported)
-	if err != nil || !bytes.Equal(body, fixtureGit(runtime.GOARCH)) {
-		t.Fatal("test step did not export the checked base Git", err)
-	}
-	calls, err := os.ReadFile(filepath.Join(dir, "shard-calls.jsonl"))
+	exported := ""
+	calls, err := os.ReadFile(callsFile)
 	if err != nil || len(calls) == 0 {
 		t.Fatal("shard executed no tests", err)
 	}
@@ -179,6 +177,10 @@ func assertTestsUseBaseGit(t *testing.T, dir, shard string) {
 		if err := json.Unmarshal([]byte(line), &call); err != nil {
 			t.Fatal(err)
 		}
+		if exported == "" {
+			exported = call.Git
+			assertPrivateBaseGit(t, exported, scratch)
+		}
 		if call.Shard != shard || call.Git != exported {
 			t.Fatal("tests lost selected shard or checked-base Git", call, shard, exported)
 		}
@@ -188,6 +190,14 @@ func assertTestsUseBaseGit(t *testing.T, dir, shard string) {
 		t.Fatal("combined leaf omitted ordering")
 	}
 }
+func assertPrivateBaseGit(t *testing.T, exported, scratch string) {
+	t.Helper()
+	body, err := os.ReadFile(exported)
+	if !strings.HasPrefix(exported, filepath.Join(scratch, "ci-inputs.")) || filepath.Base(exported) != "git" || err != nil || !bytes.Equal(body, fixtureGit(runtime.GOARCH)) {
+		t.Fatal("test step did not privately copy the checked base Git", err)
+	}
+}
+
 func assertCompileCaches(t *testing.T, dir string, want map[string]int) {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(dir, "build.log"))

@@ -170,8 +170,13 @@ func expandBuildTestSteps(t *testing.T, want []string) []string {
 	var expanded []string
 	for _, name := range want {
 		if name == "go-tests-pass-with-race" {
-			for _, task := range wf.GetTemplateByName("go-tests").DAG.Tasks {
-				expanded = append(expanded, task.Name)
+			// The plan keeps declaration order within these three dependency levels.
+			for _, predecessor := range []string{"", "compile-go.Succeeded", "compile-browser.Succeeded"} {
+				for _, task := range wf.GetTemplateByName("go-tests").DAG.Tasks {
+					if task.Depends == predecessor {
+						expanded = append(expanded, task.Name)
+					}
+				}
 			}
 		} else {
 			expanded = append(expanded, name)

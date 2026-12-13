@@ -1,0 +1,195 @@
+"""Exercise source-bound compilation handoffs with real Go test binaries."""
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import check_go
+import ci_artifacts
+
+
+class CompiledChecks(unittest.TestCase):
+    def setUp(self):
+        temporary = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root, self.output, self.logs = (temporary / name for name in ('source', 'compiled', 'logs'))
+        for path in (self.root, self.output, self.logs):
+            path.mkdir()
+        (self.root / 'internal/example').mkdir(parents=True)
+        (self.root / 'hack').mkdir()
+        (self.root / 'go.mod').write_text('module github.com/oberthci/oberth\n\ngo 1.26.10\n')
+        (self.root / 'hack/ci-shards.json').write_text(json.dumps({'support': {'packages': ['internal/example'], 'test_shards': 2}}))
+        (self.root / 'hack/ci-test-weights.json').write_text('{}')
+        (self.root / 'internal/example/value.go').write_text('package example\nfunc Value() int { return 1 }\n')
+        (self.root / 'internal/example/value_test.go').write_text('package example\nimport ("os";"testing")\nfunc TestValue(t *testing.T){if os.Getenv("CI_PREPARED")!="" {t.Fatal("outer CI inputs leaked")};if Value()!=1 {t.Fatal("CHANGED_SOURCE_EXECUTED")}}\nfunc TestOther(t *testing.T){}\n')
+        for name in ('oberth', 'git'):
+            (self.output / name).write_text('#!/bin/sh\nexit 0\n')
+            (self.output / name).chmod(0o555)
+        for args in (['init', '-q'], ['add', '.'], ['-c', 'user.name=owner', '-c', 'user.email=owner@oberth.ci', 'commit', '-qm', 'Fixture source']):
+            subprocess.run(['git', *args], cwd=self.root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        scratch = temporary / 'tmp'
+        scratch.mkdir()
+        self.base = dict(os.environ, GOTMPDIR=str(scratch), TMPDIR=str(scratch), CI_PREPARED=str(self.output), CHECK_PARALLEL='2')
+        root = self.root
+        class FixtureRunner(check_go.Runner):
+            def run(self, name, args, env, cwd=None, capture=False):
+                return super().run(name, args, env, cwd or root, capture)
+        self.runner = FixtureRunner(self.logs)
+        self.enterContext(patch.object(check_go, 'ROOT', self.root))
+
+    def prepare(self):
+        (self.output / 'context.json').write_text(json.dumps(ci_artifacts.context(self.root, self.base)))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            status = check_go.prepare_ci(self.runner, self.base)
+        self.assertEqual(0, status, output.getvalue())
+        return json.loads((self.output / 'manifest.json').read_text())
+
+    def test_consumers_use_one_binary_and_cover_each_test_once(self):
+        prepared = self.prepare()
+        before = {name: ci_artifacts.file_digest(self.output / name) for name in prepared['files']}
+        selected = []
+        calls = []
+        original = self.runner.run
+        def observed(name, args, env, cwd=None, capture=False):
+            calls.append(args)
+            return original(name, args, env, cwd, capture)
+        with patch.object(self.runner, 'run', observed), contextlib.redirect_stdout(io.StringIO()) as output:
+            for index in range(2):
+                # The written check.sh adds these flags via steps.sh.
+                consumer = dict(self.base, GOFLAGS=self.base.get('GOFLAGS', '') + ' -p=1 -buildvcs=false')
+                self.assertEqual(0, check_go.run_ci_shard(self.runner, consumer, 'support-' + str(index)), output.getvalue())
+                selected.extend(json.loads((self.logs / 'ci-inventory.json').read_text())['selected'])
+        self.assertEqual(2, len(selected))
+        self.assertEqual(2, len(set(selected)))
+        self.assertFalse(any(args[:2] in (['go', 'test'], ['go', 'run'], ['go', 'build'], ['go', 'list']) for args in calls), calls)
+        self.assertEqual(before, {name: ci_artifacts.file_digest(self.output / name) for name in before})
+
+    def test_source_change_with_the_same_head_executes_current_source(self):
+        self.prepare()
+        (self.root / 'internal/example/value.go').write_text('package example\nfunc Value() int { return 2 }\n')
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            statuses = [check_go.run_ci_shard(self.runner, self.base, 'support-' + str(i)) for i in range(2)]
+        self.assertIn(1, statuses, output.getvalue())
+        self.assertIn('CHANGED_SOURCE_EXECUTED', output.getvalue())
+
+    def test_changed_commit_invalidates_identical_source_bytes(self):
+        prepared = self.prepare()
+        subprocess.run(['git', '-c', 'user.name=owner', '-c', 'user.email=owner@oberth.ci', 'commit', '--allow-empty', '-qm', 'Changed identity'], cwd=self.root, check=True)
+        self.assertEqual(prepared['context']['source']['sha256'], ci_artifacts.source(self.root)['sha256'])
+        self.assertIsNone(ci_artifacts.load(self.output, self.root, self.base))
+
+    def test_git_ignored_go_source_is_compiled_after_preparation(self):
+        (self.root / '.gitignore').write_text('ignored.go\n')
+        subprocess.run(['git', 'add', '.gitignore'], cwd=self.root, check=True)
+        subprocess.run(['git', '-c', 'user.name=owner', '-c', 'user.email=owner@oberth.ci', 'commit', '-qm', 'Ignored compiler input'], cwd=self.root, check=True)
+        prepared = self.prepare()
+        ignored = self.root / 'internal/example/ignored.go'
+        ignored.write_text('package example\nfunc init(){panic("IGNORED_SOURCE_EXECUTED")}\n')
+        subprocess.run(['git', 'check-ignore', '-q', str(ignored)], cwd=self.root, check=True)
+        self.assertEqual(prepared['context']['source']['commit'], ci_artifacts.source(self.root)['commit'])
+        self.assertIsNone(ci_artifacts.load(self.output, self.root, self.base))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertNotEqual(0, check_go.run_ci_shard(self.runner, self.base, 'support-0'))
+        self.assertIn('IGNORED_SOURCE_EXECUTED', output.getvalue())
+
+    def test_corrupt_binary_fails_before_execution(self):
+        prepared = self.prepare()
+        relative = next(row['binary'] for row in prepared['packages'].values())
+        binary = self.output / relative
+        binary.chmod(0o755)
+        with binary.open('ab') as stream:
+            stream.write(b'changed')
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, 'artifact digest differs'):
+            for i in range(2):
+                check_go.run_ci_shard(self.runner, self.base, 'support-' + str(i))
+
+    def test_failed_compilation_publishes_no_manifest(self):
+        (self.root / 'internal/example/value.go').write_text('package example\nfunc Value() int { return "wrong type" }\n')
+        (self.output / 'context.json').write_text(json.dumps(ci_artifacts.context(self.root, self.base)))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertNotEqual(0, check_go.prepare_ci(self.runner, self.base), output.getvalue())
+        self.assertFalse((self.output / 'manifest.json').exists())
+        with self.assertRaises(FileNotFoundError):
+            ci_artifacts.load(self.output, self.root, self.base)
+
+    def test_build_context_and_overlay_changes_require_fresh_compilation(self):
+        self.prepare()
+        self.assertIsNone(ci_artifacts.load(self.output, self.root, dict(self.base, GOFLAGS=self.base.get('GOFLAGS', '') + ' -trimpath')))
+        self.assertIsNone(ci_artifacts.load(self.output, self.root, dict(self.base, GOFLAGS='-overlay=/new.json')))
+        self.assertIsNone(ci_artifacts.load(self.output, self.root, dict(self.base, GOFLAGS='-modfile=/new.mod')))
+        self.assertIsNone(ci_artifacts.load(self.output, self.root, dict(self.base, CI_EXECUTOR='other-image')))
+
+    def test_product_and_git_are_verified_private_copies(self):
+        prepared = self.prepare()
+        private = self.logs / 'private'
+        ci_artifacts.copy_tools(self.output, prepared, private)
+        for name in ('oberth', 'git'):
+            self.assertEqual(ci_artifacts.file_digest(self.output / name), ci_artifacts.file_digest(private / name))
+            (private / name).chmod(0o755)
+            (private / name).write_text('private edit')
+            self.assertNotEqual(ci_artifacts.file_digest(self.output / name), ci_artifacts.file_digest(private / name))
+        (self.output / 'oberth').chmod(0o755)
+        (self.output / 'oberth').write_text('another product')
+        with self.assertRaisesRegex(ValueError, 'artifact digest differs'):
+            ci_artifacts.copy_tools(self.output, prepared, private)
+
+    def test_added_test_is_discovered_and_executed_after_preparation(self):
+        self.prepare()
+        (self.root / 'internal/example/added_test.go').write_text('package example\nimport "testing"\nfunc TestAdded(t *testing.T){t.Fatal("NEW_TEST_EXECUTED")}\n')
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            statuses = [check_go.run_ci_shard(self.runner, self.base, 'support-' + str(i)) for i in range(2)]
+        self.assertIn(1, statuses, output.getvalue())
+        self.assertIn('NEW_TEST_EXECUTED', output.getvalue())
+
+    def test_caller_overlay_executes_changed_source_instead_of_cached_binary(self):
+        self.prepare()
+        replacement = self.logs / 'replacement.go'
+        replacement.write_text('package example\nfunc Value() int { return 2 }\n')
+        overlay = self.logs / 'overlay.json'
+        overlay.write_text(json.dumps({'Replace': {str(self.root / 'internal/example/value.go'): str(replacement)}}))
+        env = dict(self.base, GOFLAGS=self.base.get('GOFLAGS', '') + ' -overlay=' + str(overlay))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            statuses = [check_go.run_ci_shard(self.runner, env, 'support-' + str(i)) for i in range(2)]
+        self.assertIn(1, statuses, output.getvalue())
+        self.assertIn('CHANGED_SOURCE_EXECUTED', output.getvalue())
+
+    def test_browser_handoff_executes_only_excluded_tests_without_compiling_again(self):
+        (self.root / 'internal/example/browser_test.go').write_text('//go:build !ci_go\n\npackage example\nimport "testing"\nfunc TestBrowser(t *testing.T){}\n')
+        self.prepare()
+        browser = self.logs / 'browser-compiled'
+        browser.mkdir()
+        env = dict(self.base, CI_PREPARED=str(browser), CI_NATIVE_INVENTORY=str(self.output),
+                   CI_EXECUTOR='browser', CI_TEST_BINARIES=str(self.logs / 'private-browser'))
+        (browser / 'context.json').write_text(json.dumps(ci_artifacts.context(self.root, env)))
+        package = check_go.CLI.removesuffix('cmd/oberth') + 'internal/example'
+        with patch.object(check_go, 'BROWSER_PACKAGES', (('example', package),)), contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(0, check_go.prepare_browser_ci(self.runner, env), output.getvalue())
+            with patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+                self.assertEqual(0, check_go.run_browser(self.runner, env), output.getvalue())
+            commands = [call.args[1] for call in called.call_args_list]
+        self.assertFalse(any(args[:2] in (['go', 'test'], ['go', 'run'], ['go', 'list']) for args in commands), commands)
+        self.assertIn('browser tests run: 1/1 (exact-once=true)', output.getvalue())
+
+    def test_symlink_inputs_cannot_receive_a_source_seal(self):
+        (self.root / 'external').symlink_to(self.logs, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'symbolic links'):
+            ci_artifacts.context(self.root, self.base)
+
+    def test_external_module_source_cannot_receive_a_source_seal(self):
+        with (self.root / 'go.mod').open('a') as stream:
+            stream.write('\nreplace example.test/outside => ' + str(self.logs) + '\n')
+        before = ci_artifacts.context(self.root, self.base)
+        with self.assertRaisesRegex(ValueError, 'inputs changed'):
+            ci_artifacts.publish(self.output, self.root, self.base, before, {})
+        self.assertFalse((self.output / 'manifest.json').exists())
+
+    def test_output_changes_during_compilation_cannot_be_sealed(self):
+        before = ci_artifacts.context(self.root, self.base)
+        (self.root / 'new-input').write_text('changed')
+        with self.assertRaisesRegex(ValueError, 'inputs changed'):
+            ci_artifacts.publish(self.output, self.root, self.base, before, {})
+        self.assertFalse((self.output / 'manifest.json').exists())

@@ -13,6 +13,10 @@ import sys
 import threading
 import time
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ci_artifacts
+
 ROOT = Path(__file__).resolve().parents[1]
 CLI = "github.com/oberthci/oberth/cmd/oberth"
 INSTALLER = "github.com/oberthci/oberth/internal/installer"
@@ -185,7 +189,7 @@ def run_shards(runner, base, count, parallel, index=None):
         return runner.run(f"cli-shard-{slot}", ["go", "tool", "test2json", "-t", "-p", CLI, binary,
                           "-test.v=test2json", "-test.count=1", "-test.timeout=" + ("30m" if index is None else "12m"),
                           f"-test.parallel={parallel}", "-test.run=" + run_pattern(selected)],
-                          lane_environment(env, f"shard-{slot}"), ROOT / "cmd/oberth")
+                          ci_artifacts.test_environment(lane_environment(env, f"shard-{slot}")), ROOT / "cmd/oberth")
 
     with ThreadPoolExecutor(max_workers=count) as pool:
         futures = [pool.submit(shard, slot, selected) for slot, selected in enumerate(plan) if selected and (index is None or slot == index)]
@@ -225,46 +229,63 @@ def ci_shard(name, packages):
 
 
 def run_ci_shard(runner, base, name):
+    prepared = ci_artifacts.load(base["CI_PREPARED"], ROOT, base) if base.get("CI_PREPARED") else None
     env = lane_environment(base, name)
     env["GOFLAGS"] = env.get("GOFLAGS", "") + " -tags=ci_go"
-    status, _, listing = runner.run("go-list", ["go", "list", "./..."], env, capture=True)
-    if status:
-        return status
-    packages, count, index = ci_shard(name, listing.splitlines())
-    if not packages:
-        return 0
-    if packages == [CLI]:
+    if prepared is None:
+        status, _, listing = runner.run("go-list", ["go", "list", "./..."], env, capture=True)
+        if status:
+            return status
+        listed = listing.splitlines()
+    else:
+        listed = list(prepared["packages"])
+    packages, count, index = ci_shard(name, listed)
+    if packages == [CLI] and prepared is None:
         return run_shards(runner, dict(base, GOFLAGS=env["GOFLAGS"]), count, int(base["CHECK_PARALLEL"]), index)
-    # Listing and execution use the same race build and flags. Partition by fully
-    # qualified test identity, so equal names in separate packages never collide.
     common = ["go", "test", "-race", "-count=1", "-timeout=12m", "-parallel=" + base["CHECK_PARALLEL"]]
-    status, _, listing = runner.run("ci-list", [*common, "-json", "-list=.", *packages], env, capture=True)
-    if status:
-        return status
     tests = {package: [] for package in packages}
-    for line in listing.splitlines():
-        event = json.loads(line)
-        test = event.get("Output", "").strip()
-        if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", test):
-            tests[event["Package"]].append(test)
+    if prepared is not None:
+        tests = {package: prepared["packages"][package]["names"] for package in packages}
+    else:
+        status, _, listing = runner.run("ci-list", [*common, "-json", "-list=.", *packages], env, capture=True)
+        if status:
+            return status
+        for line in listing.splitlines():
+            event = json.loads(line)
+            test = event.get("Output", "").strip()
+            if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", test):
+                tests[event["Package"]].append(test)
     expected = [package + " " + test for package, names in tests.items() for test in names]
     weights = {}
     if len(packages) == 1:
         relative = packages[0].removeprefix(CLI.removesuffix('cmd/oberth'))
         measured = json.loads((ROOT / "hack/ci-test-weights.json").read_text()).get(relative, {})
-        weights = {packages[0] + " " + name: seconds for name, seconds in measured.items()}
+        weights = {packages[0] + " " + test: seconds for test, seconds in measured.items()}
     selected = shard_plan(expected, count, weights)[index] if expected else []
     (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")
-    result = 0
-    failed = []
+    result, failed = 0, []
     for package, names in tests.items():
         chosen = [test for test in names if package + " " + test in selected]
-        # Packages without tests still compile once, and empty partitions match
-        # nothing. Never let an empty regex turn into Go's default complete suite.
         if not chosen and (names or index != 0):
             continue
-        status, events, _ = runner.run("ci-" + package.replace("/", "_"),
-                                      [*common, "-json", "-run=" + run_pattern(chosen), package], env)
+        cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
+        command = [*common, "-json", "-run=" + run_pattern(chosen), package]
+        if prepared is not None:
+            relative = prepared["packages"][package]["binary"]
+            if relative is None:
+                continue  # This no-test package compiled successfully in preparation.
+            binary = ci_artifacts.copy_file(base["CI_PREPARED"], prepared, relative, Path(env["GOTMPDIR"]) / relative)
+            status, _, listing = runner.run("list-" + package.replace("/", "_"),
+                                            [str(binary), "-test.timeout=12m", "-test.list=."],
+                                            ci_artifacts.test_environment(env), cwd, capture=True)
+            if status:
+                return status
+            if Counter(test_names(listing)) != Counter(names):
+                raise ValueError("compiled CI test inventory differs: " + package)
+            command = ["go", "tool", "test2json", "-t", "-p", package, str(binary),
+                       "-test.v=test2json", "-test.count=1", "-test.timeout=12m",
+                       "-test.parallel=" + base["CHECK_PARALLEL"], "-test.run=" + run_pattern(chosen)]
+        status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, ci_artifacts.test_environment(env), cwd)
         valid, line = coverage(chosen, events)
         print(package + ": " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid:
@@ -277,6 +298,65 @@ def run_ci_shard(runner, base, name):
 
 def test_names(raw):
     return sorted(line for line in raw.splitlines() if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", line))
+
+
+def prepare_ci(runner, base):
+    """Compile each ordinary race binary once before native shards start."""
+    directory = Path(base["CI_PREPARED"])
+    directory.mkdir(exist_ok=True)
+    if (directory / "manifest.json").exists():
+        raise ValueError("CI compilation output exists; use a fresh run directory")
+    before = json.loads((directory / "context.json").read_text())
+    env = lane_environment(base, "prepare")
+    env["GOFLAGS"] = env.get("GOFLAGS", "") + " -tags=ci_go"
+    status, _, listing = runner.run("prepare-packages", ["go", "list", "-race", "-json=ImportPath,TestGoFiles,XTestGoFiles", "./..."], env, capture=True)
+    if status:
+        return status
+    test_files = package_test_files(listing)
+    packages = list(test_files)
+    ci_package_plan(packages)
+    def compile_package(package):
+        name = hashlib.sha256(package.encode()).hexdigest()
+        target = directory / name
+        target.mkdir()
+        cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
+        if package in (CLI, INSTALLER):
+            status, _, raw = runner.run(name + "-compile", ["go", "run", "-race", "../../hack/checkfixture/main.go", str(target)], env, cwd, capture=True)
+            binary = Path(json.loads(raw)["binary"]) if not status else None
+        else:
+            binary = target / "package.test"
+            status, _, _ = runner.run(name + "-compile", ["go", "test", "-race", "-c", "-o", str(binary), package], env)
+        if status:
+            return status, None
+        names = []
+        if not binary.is_file() and test_files[package]:
+            raise ValueError("CI compilation did not produce its test binary: " + package)
+        if binary.is_file():
+            status, _, raw = runner.run(name + "-list", [str(binary), "-test.timeout=12m", "-test.list=."], ci_artifacts.test_environment(env), cwd, capture=True)
+            if status:
+                return status, None
+            names = test_names(raw)
+        return 0, {"binary": str(binary.relative_to(directory)) if binary.is_file() else None,
+                         "names": names, "cwd": str(cwd.relative_to(ROOT))}
+
+    rows = {}
+    # Warm the broad CLI dependency graph before two bounded link/list workers.
+    # At most two Go commands use the existing six-CPU/eight-GiB Pod limit.
+    if CLI in packages:
+        status, rows[CLI] = compile_package(CLI)
+        if status:
+            return status
+    result = 0
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = {package: pool.submit(compile_package, package) for package in sorted(packages) if package != CLI}
+        for package, future in pending.items():
+            status, row = future.result()
+            result = result or status
+            rows[package] = row
+    if result:
+        return result
+    ci_artifacts.publish(directory, ROOT, base, before, rows)
+    return 0
 
 
 def package_test_files(raw):
@@ -328,6 +408,14 @@ def prepare_browser(runner, base):
     directory = Path(base["CI_TEST_BINARIES"]) / "browser"
     directory.mkdir()
     env = lane_environment(base, "browser-prepare")
+    ordinary = None
+    if base.get("CI_NATIVE_INVENTORY"):
+        ordinary = json.loads((Path(base["CI_NATIVE_INVENTORY"]) / "manifest.json").read_text())
+        current = ci_artifacts.context(ROOT, base)
+        identity = ordinary["context"]
+        if identity["source"] != current["source"] or identity["flags"] != current["flags"] or any(
+                identity["go"][key] != current["go"][key] for key in ("GOVERSION", "GOOS", "GOARCH", "CGO_ENABLED")):
+            raise ValueError("browser and ordinary CI compilation inputs differ")
     rows = []
     for name, package in BROWSER_PACKAGES:
         cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
@@ -343,12 +431,15 @@ def prepare_browser(runner, base):
             status, _, _ = runner.run("browser-" + name + "-compile", ["go", "test", "-race", "-c", "-o", str(binary), package], env)
             if status:
                 return status
-        status, _, full = runner.run("browser-" + name + "-list", [str(binary), "-test.list=."], env, cwd, capture=True)
+        status, _, full = runner.run("browser-" + name + "-list", [str(binary), "-test.list=."], ci_artifacts.test_environment(env), cwd, capture=True)
         if status:
             return status
         command = ["go", "test", "-race", "-list=.", package]
         native_env = dict(env, GOFLAGS=env.get("GOFLAGS", "") + " -tags=ci_go")
-        status, _, native = runner.run("browser-" + name + "-native-list", command, native_env, cwd, capture=True)
+        if ordinary is None:
+            status, _, native = runner.run("browser-" + name + "-native-list", command, native_env, cwd, capture=True)
+        else:
+            status, native = 0, "\n".join(ordinary["packages"][package]["names"])
         if status:
             return status
         full, native = test_names(full), test_names(native)
@@ -362,18 +453,33 @@ def prepare_browser(runner, base):
 
 
 def run_browser(runner, base):
-    status = prepare_browser(runner, base)
+    prepared = ci_artifacts.load(base["CI_PREPARED"], ROOT, base) if base.get("CI_PREPARED") else None
+    status = prepare_browser(runner, base) if prepared is None else 0
     if status:
         return status
-    rows = json.loads((Path(base["CI_TEST_BINARIES"]) / "browser/inventory.json").read_text())
+    if prepared is not None and set(prepared["packages"]) != {p for _, p in BROWSER_PACKAGES}:
+        raise ValueError("compiled browser package inventory differs")
+    rows = (json.loads((Path(base["CI_TEST_BINARIES"]) / "browser/inventory.json").read_text())
+            if prepared is None else list(prepared["packages"].values()))
     result = 0
     failed = []
     for row in rows:
-        command = ["go", "tool", "test2json", "-t", "-p", row["package"], row["binary"],
+        binary = row["binary"]
+        if prepared is not None:
+            binary = str(ci_artifacts.copy_file(base["CI_PREPARED"], prepared, binary,
+                                               Path(base["CI_TEST_BINARIES"]) / binary))
+            status, _, listing = runner.run("browser-list-" + row["cwd"].replace("/", "_"),
+                                            [binary, "-test.timeout=12m", "-test.list=."],
+                                            ci_artifacts.test_environment(base), ROOT / row["cwd"], capture=True)
+            if status:
+                return status
+            if Counter(test_names(listing)) != Counter(row["all"]):
+                raise ValueError("compiled browser test inventory differs")
+        command = ["go", "tool", "test2json", "-t", "-p", row["package"], binary,
                    "-test.v=test2json", "-test.count=1", "-test.timeout=12m", "-test.parallel=2",
                    "-test.run=" + run_pattern(row["browser"])]
         status, events, _ = runner.run("browser-" + row["cwd"].replace("/", "_"), command,
-                                      lane_environment(base, "browser-run"), ROOT / row["cwd"])
+                                      ci_artifacts.test_environment(lane_environment(base, "browser-run")), ROOT / row["cwd"])
         valid, line = coverage(row["browser"], events)
         print(row["package"] + ": browser " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid or any(event.get("Action") == "skip" for event in events):
@@ -384,6 +490,30 @@ def run_browser(runner, base):
     return result
 
 
+def prepare_browser_ci(runner, base):
+    directory = Path(base["CI_PREPARED"])
+    directory.mkdir(exist_ok=True)
+    before = json.loads((directory / "context.json").read_text())
+    ordinary = json.loads((Path(base["CI_NATIVE_INVENTORY"]) / "manifest.json").read_text())
+    if ordinary["context"]["source"] != before["source"]:
+        raise ValueError("browser preparation source differs")
+    ci_artifacts.copy_tools(base["CI_NATIVE_INVENTORY"], ordinary, directory)
+    # The product crosses pinned executor images; fail here if its loader/ABI
+    # cannot run in the browser image, before any consumer can receive it.
+    status, _, _ = runner.run("browser-product-runtime", [str(directory / "oberth"), "--help"],
+                              ci_artifacts.test_environment(base))
+    if status:
+        return status
+    status = prepare_browser(runner, dict(base, CI_TEST_BINARIES=str(directory)))
+    if status:
+        return status
+    rows = json.loads((directory / "browser/inventory.json").read_text())
+    for row in rows:
+        row["binary"] = str(Path(row["binary"]).relative_to(directory))
+    ci_artifacts.publish(directory, ROOT, base, before, {row["package"]: row for row in rows})
+    return 0
+
+
 def main(ci=None):
     base = dict(os.environ)
     artifacts = Path(base["CHECK_ARTIFACTS"])
@@ -392,6 +522,12 @@ def main(ci=None):
     for received in (signal.SIGTERM, signal.SIGINT):
         signal.signal(received, runner.stop)
     try:
+        if ci == "prepare":
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(prepare_ci, runner, base).result()
+        if ci == "prepare-browser":
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(prepare_browser_ci, runner, base).result()
         if ci == "browser":
             with ThreadPoolExecutor(max_workers=1) as pool:
                 return pool.submit(run_browser, runner, base).result()

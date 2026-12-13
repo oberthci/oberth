@@ -65,55 +65,44 @@ spec:
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests
       dag:
-        target: python service-0 argojob-0 installer-0 support-0 browser-go browser-ui-0 browser-ui-1 gitcache-0 argojob-1 service-1 service-2 release-0 installer-1 installer-2 installer-3 installer-4 installer-5 gitcache-1 store-0 store-1 store-2 store-3 store-4 store-5 store-6 store-7 store-8 store-9 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 cli-8 cli-9 cli-10 cli-11 cli-12 cli-13 plans core-0 workflow-0
+        target: compile-go compile-browser browser-go support-0 argojob-0 argojob-1 core-0 python browser-ui-0 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 store-0 store-1 store-2 store-3 store-4 store-5 installer-0 installer-1 installer-2 installer-3 gitcache-0 workflow-0 service-0 service-1 service-2 browser-ui-1 plans release-0
         failFast: false
         tasks:
-          - {name: python, template: go-shard, arguments: {parameters: [{name: shard, value: python}]}}
-          - {name: service-0, template: go-shard, arguments: {parameters: [{name: shard, value: service-0}]}}
-          - {name: argojob-0, template: go-shard, arguments: {parameters: [{name: shard, value: argojob-0}]}}
-          - {name: installer-0, template: go-shard, arguments: {parameters: [{name: shard, value: installer-0}]}}
-          - {name: support-0, template: go-shard, arguments: {parameters: [{name: shard, value: support-0}]}}
-          - {name: browser-go, template: browser, arguments: {parameters: [{name: part, value: go}]}}
-          - {name: browser-ui-0, template: browser, arguments: {parameters: [{name: part, value: ui-0}]}}
-          - {name: browser-ui-1, template: browser, arguments: {parameters: [{name: part, value: ui-1}]}}
-          - {name: gitcache-0, template: go-shard, arguments: {parameters: [{name: shard, value: gitcache-0}]}}
-          - {name: argojob-1, template: go-shard, arguments: {parameters: [{name: shard, value: argojob-1}]}}
-          - {name: service-1, template: go-shard, arguments: {parameters: [{name: shard, value: service-1}]}}
-          - {name: service-2, template: go-shard, arguments: {parameters: [{name: shard, value: service-2}]}}
-          - {name: release-0, template: go-shard, arguments: {parameters: [{name: shard, value: release-0}]}}
-          - {name: installer-1, template: go-shard, arguments: {parameters: [{name: shard, value: installer-1}]}}
-          - {name: installer-2, template: go-shard, arguments: {parameters: [{name: shard, value: installer-2}]}}
-          - {name: installer-3, template: go-shard, arguments: {parameters: [{name: shard, value: installer-3}]}}
-          - {name: installer-4, template: go-shard, arguments: {parameters: [{name: shard, value: installer-4}]}}
-          - {name: installer-5, template: go-shard, arguments: {parameters: [{name: shard, value: installer-5}]}}
-          - {name: gitcache-1, template: go-shard, arguments: {parameters: [{name: shard, value: gitcache-1}]}}
-          - {name: store-0, template: go-shard, arguments: {parameters: [{name: shard, value: store-0}]}}
-          - {name: store-1, template: go-shard, arguments: {parameters: [{name: shard, value: store-1}]}}
-          - {name: store-2, template: go-shard, arguments: {parameters: [{name: shard, value: store-2}]}}
-          - {name: store-3, template: go-shard, arguments: {parameters: [{name: shard, value: store-3}]}}
-          - {name: store-4, template: go-shard, arguments: {parameters: [{name: shard, value: store-4}]}}
-          - {name: store-5, template: go-shard, arguments: {parameters: [{name: shard, value: store-5}]}}
-          - {name: store-6, template: go-shard, arguments: {parameters: [{name: shard, value: store-6}]}}
-          - {name: store-7, template: go-shard, arguments: {parameters: [{name: shard, value: store-7}]}}
-          - {name: store-8, template: go-shard, arguments: {parameters: [{name: shard, value: store-8}]}}
-          - {name: store-9, template: go-shard, arguments: {parameters: [{name: shard, value: store-9}]}}
-          - {name: cli-0, template: go-shard, arguments: {parameters: [{name: shard, value: cli-0}]}}
-          - {name: cli-1, template: go-shard, arguments: {parameters: [{name: shard, value: cli-1}]}}
-          - {name: cli-2, template: go-shard, arguments: {parameters: [{name: shard, value: cli-2}]}}
-          - {name: cli-3, template: go-shard, arguments: {parameters: [{name: shard, value: cli-3}]}}
-          - {name: cli-4, template: go-shard, arguments: {parameters: [{name: shard, value: cli-4}]}}
-          - {name: cli-5, template: go-shard, arguments: {parameters: [{name: shard, value: cli-5}]}}
-          - {name: cli-6, template: go-shard, arguments: {parameters: [{name: shard, value: cli-6}]}}
-          - {name: cli-7, template: go-shard, arguments: {parameters: [{name: shard, value: cli-7}]}}
-          - {name: cli-8, template: go-shard, arguments: {parameters: [{name: shard, value: cli-8}]}}
-          - {name: cli-9, template: go-shard, arguments: {parameters: [{name: shard, value: cli-9}]}}
-          - {name: cli-10, template: go-shard, arguments: {parameters: [{name: shard, value: cli-10}]}}
-          - {name: cli-11, template: go-shard, arguments: {parameters: [{name: shard, value: cli-11}]}}
-          - {name: cli-12, template: go-shard, arguments: {parameters: [{name: shard, value: cli-12}]}}
-          - {name: cli-13, template: go-shard, arguments: {parameters: [{name: shard, value: cli-13}]}}
-          - {name: plans, template: go-shard, arguments: {parameters: [{name: shard, value: plans}]}}
-          - {name: core-0, template: go-shard, arguments: {parameters: [{name: shard, value: core-0}]}}
-          - {name: workflow-0, template: go-shard, arguments: {parameters: [{name: shard, value: workflow-0}]}}
+          - {name: compile-go, template: go-prepare}
+          - {name: compile-browser, template: browser-prepare, depends: compile-go.Succeeded}
+          - {name: browser-go, template: browser, depends: compile-browser.Succeeded, arguments: {parameters: [{name: part, value: go}]}}
+          - {name: support-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: support-0}]}}
+          - {name: argojob-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: argojob-0}]}}
+          - {name: argojob-1, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: argojob-1}]}}
+          - {name: core-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: core-0}]}}
+          - {name: python, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: python}]}}
+          - {name: browser-ui-0, template: browser, depends: compile-browser.Succeeded, arguments: {parameters: [{name: part, value: ui-0}]}}
+          - {name: cli-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-0}]}}
+          - {name: cli-1, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-1}]}}
+          - {name: cli-2, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-2}]}}
+          - {name: cli-3, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-3}]}}
+          - {name: cli-4, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-4}]}}
+          - {name: cli-5, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-5}]}}
+          - {name: cli-6, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-6}]}}
+          - {name: cli-7, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-7}]}}
+          - {name: store-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: store-0}]}}
+          - {name: store-1, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: store-1}]}}
+          - {name: store-2, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: store-2}]}}
+          - {name: store-3, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: store-3}]}}
+          - {name: store-4, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: store-4}]}}
+          - {name: store-5, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: store-5}]}}
+          - {name: installer-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: installer-0}]}}
+          - {name: installer-1, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: installer-1}]}}
+          - {name: installer-2, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: installer-2}]}}
+          - {name: installer-3, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: installer-3}]}}
+          - {name: gitcache-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: gitcache-0}]}}
+          - {name: workflow-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: workflow-0}]}}
+          - {name: service-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: service-0}]}}
+          - {name: service-1, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: service-1}]}}
+          - {name: service-2, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: service-2}]}}
+          - {name: browser-ui-1, template: browser, depends: compile-browser.Succeeded, arguments: {parameters: [{name: part, value: ui-1}]}}
+          - {name: plans, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: plans}]}}
+          - {name: release-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: release-0}]}}
     - name: go-shard
       activeDeadlineSeconds: 2700
       inputs:
@@ -130,6 +119,7 @@ spec:
       container:
         volumeMounts: &test-mounts
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
+          - {name: work, mountPath: /work/shared, readOnly: true}
           - {name: test-tmp, mountPath: /tmp}
           - {name: test-shm, mountPath: /dev/shm}
         resources: &test-resources {requests: {cpu: 950m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
@@ -140,14 +130,14 @@ spec:
           - {name: GOMEMLIMIT, value: 2GiB}
           - {name: GOTMPDIR, value: /tmp/go}
           - {name: CI_SHARD, value: '{{inputs.parameters.shard}}'}
+          - {name: CI_PREPARED, value: /work/shared/ci/go}
+          - {name: CI_EXECUTOR, value: go}
         command: [bash, -ec]
         args:
           - |
             source hack/gate-tools.sh
             gate_tools go
             mkdir -p "$GOTMPDIR"
-            bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$GOTMPDIR/git"
-            export OBERTH_TEST_GIT="$GOTMPDIR/git/git"
             bash hack/check.sh ci-shard "$CI_SHARD"
     # Tool-dependent race tests execute only with the pinned Node and Chromium.
     - name: browser
@@ -162,11 +152,48 @@ spec:
         resources: {requests: {cpu: 950m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
         env:
           - {name: BROWSER_PART, value: '{{inputs.parameters.part}}'}
+          - {name: CI_PREPARED, value: /work/shared/ci/browser}
+          - {name: CI_EXECUTOR, value: browser}
           - {name: GOCACHE, value: /cache/browser-build}
           - {name: GOMAXPROCS, value: '4'}
           - {name: GOMEMLIMIT, value: 2GiB}
           - {name: GOTMPDIR, value: /tmp/go}
         command: [bash, hack/browser-ci.sh]
+    # Compile into the run-local work volume before read-only consumers start.
+    - name: go-prepare
+      activeDeadlineSeconds: 2700
+      inputs:
+        artifacts: *source-artifacts
+      container:
+        volumeMounts:
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
+        resources: *test-resources
+        env:
+          - {name: GOMAXPROCS, value: '4'}
+          - {name: GOMEMLIMIT, value: 2GiB}
+          - {name: GOTMPDIR, value: /tmp/go}
+          - {name: CI_PREPARED, value: /work/shared/ci/go}
+          - {name: CI_EXECUTOR, value: go}
+        command: [bash, hack/ci-prepare.sh]
+        args: [go]
+    - name: browser-prepare
+      activeDeadlineSeconds: 2700
+      inputs:
+        artifacts: *source-artifacts
+      container:
+        image: docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3
+        volumeMounts:
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
+        resources: *test-resources
+        env:
+          - {name: GOMAXPROCS, value: '4'}
+          - {name: GOMEMLIMIT, value: 2GiB}
+          - {name: GOTMPDIR, value: /tmp/go}
+          - {name: CI_PREPARED, value: /work/shared/ci/browser}
+          - {name: CI_NATIVE_INVENTORY, value: /work/shared/ci/go}
+          - {name: CI_EXECUTOR, value: browser}
+        command: [bash, hack/ci-prepare.sh]
+        args: [browser]
     - name: go
       inputs:
         parameters: [{name: target}]

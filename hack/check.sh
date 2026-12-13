@@ -8,6 +8,11 @@ mkdir -p "$GOTMPDIR"
 source hack/steps.sh
 source hack/check-group.sh
 CHECK_LINT_CACHE=${GOLANGCI_LINT_CACHE:-}
+if [[ -n ${CI_INPUT_ROOT:-} && $CI_INPUT_ROOT != "$PWD" ]]; then
+    unset CI_PREPARED CI_PRODUCT CI_INPUT_ROOT CI_NATIVE_INVENTORY CI_EXECUTOR
+fi
+
+unset CI_PRODUCT
 
 store_check() {
     command -v bao >/dev/null || failure 1 'store-check requires bao on PATH'
@@ -37,6 +42,10 @@ plan_tests() {
     checks_finish
 }
 build_cli() {
+    if [[ -n ${CI_PRODUCT:-} ]]; then
+        [[ $OBERTH_CLI = "$CI_PRODUCT" && -x $OBERTH_CLI ]] || failure 1 'Verified CI product is missing'
+        return 0
+    fi
     # One fresh product belongs to this check; caller handoffs are never reused.
     mkdir -p "$(dirname "$OBERTH_CLI")"
     run go build -p=1 -o "$OBERTH_CLI" ./cmd/oberth
@@ -105,7 +114,7 @@ init_check() {
     CHECK_ARTIFACTS=$(mktemp -d "${CHECK_ARTIFACTS:-$PWD/.cache/check}/run.XXXXXX")
     export CHECK_ARTIFACTS
     CHECK_PIDS=()
-    export OBERTH_CLI="$CHECK_ROOT/product/oberth"
+    export OBERTH_CLI="${CI_PRODUCT:-$CHECK_ROOT/product/oberth}"
     # Give each lane a process group, including gates that run sequentially.
     set -m
     trap finish_check EXIT
@@ -201,8 +210,10 @@ tails() {
 case ${1:-check} in
     test) init_check; lane plans plan_tests; lane vet vet; tails "${OBERTH_REQUIRE_HOLD_NAMESPACES:-0}" ;;
     ci-shard)
+        if [[ -n ${CI_PREPARED:-} ]]; then source hack/ci-inputs.sh; ci_inputs; fi
         init_check
         lane go build_cli
+        case ${2:-} in plans|python) unset CI_PREPARED CI_PRODUCT CI_INPUT_ROOT CI_NATIVE_INVENTORY CI_EXECUTOR ;; esac
         case ${2:?CI shard name required} in
             plans) lane plans plan_tests ;;
             python) lane python python_tests ;;

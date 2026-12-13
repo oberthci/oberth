@@ -270,7 +270,7 @@ class CheckFlow(unittest.TestCase):
         directory.mkdir()
         (directory / "hack").mkdir()
         (directory / "bin").mkdir()
-        for name in ("check.sh", "steps.sh", "check-group.sh", "check_go.py", "gate-tools.sh"):
+        for name in ("check.sh", "steps.sh", "check-group.sh", "check_go.py", "ci_artifacts.py", "gate-tools.sh"):
             shutil.copyfile(ROOT / "hack" / name, directory / "hack" / name)
         (directory / "hack/gate-pins").write_text("GO_VERSION=1.26.10\nLINT_VERSION=v2.8.0\n")
         (directory / "hack/ui-check.sh").write_text('#!/bin/bash\npython3 ui\n')
