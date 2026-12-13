@@ -105,7 +105,6 @@ func compareViewTotals(t *testing.T, s *Store, scope issueScope, f model.IssueFi
 	l.work, err = s.issueWork(t.Context(), tx, scope, l.now)
 	requireOK(t, err)
 	requireOK(t, l.readViews(t.Context(), scope, facts))
-	l.set, l.args = l.viewSet(l.set, l.args)
 	cached, scan := stateport.IssuePage{}, stateport.IssuePage{}
 	if !l.cachedTotals(&cached, facts) {
 		t.Fatal("cache declined")

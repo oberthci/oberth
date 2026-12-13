@@ -9,7 +9,7 @@ import (
 // Read claim history as well as observed live claims: handoffs can retain a
 // last worker without joining a live lease session. Migrated locks remain historical.
 func (l *issueList) readViews(ctx context.Context, scope issueScope, facts []issueFact) error {
-	members, err := queryLeaseMembers(ctx, l.tx, `issue_leases l JOIN issues ON issues.id=l.issue_id WHERE (`+scope.sql+`)`, scope.args)
+	members, err := queryLeaseMembers(ctx, l.tx, `issue_leases l JOIN issues ON issues.id=l.issue_id WHERE (`+scope.sql+`) AND issues.state='open'`, scope.args)
 	if err != nil {
 		return err
 	}
@@ -20,6 +20,7 @@ func (l *issueList) readViews(ctx context.Context, scope issueScope, facts []iss
 	for id, lock := range l.work {
 		locks[id] = lock
 	}
+	l.facts = facts
 	l.locks = locks
 	l.views = map[int64]string{}
 	for _, v := range facts {
@@ -47,7 +48,8 @@ func (l issueList) viewSet(set string, args []any) (string, []any) {
 
 func (l *issueList) observeWorkspace(ctx context.Context, s *Store, scope issueScope, facts []issueFact) error {
 	var err error
-	l.work, err = s.issueWork(ctx, l.tx, scope, l.now)
+	l.facts = facts
+	l.work, err = l.readWork(ctx, s, scope)
 	if err != nil {
 		return err
 	}
@@ -56,4 +58,43 @@ func (l *issueList) observeWorkspace(ctx context.Context, s *Store, scope issueS
 		return err
 	}
 	return l.readViews(ctx, scope, facts)
+}
+
+func (l issueList) observedSet() (string, []any) {
+	set, args := withIssueDelivery(l.set, l.args, l.delivery)
+	return l.viewSet(set, args)
+}
+
+// Scalar filters use the snapshot's existing facts and view rule. The rowid
+// lookup fetches bodies only for the chosen page, without sorting authored JSON.
+func (l issueList) pageIDs() ([]int64, bool) {
+	f := l.filter
+	if l.facts == nil || l.in == nil || f.Query != "" || f.Milestone != 0 || f.Label != "" || f.Unassigned {
+		return nil, false
+	}
+	ids := []int64{}
+	for i := range l.facts {
+		v := &l.facts[i]
+		listed, known := l.lists(v, l.in)
+		if !known {
+			return nil, false
+		}
+		if listed && l.selects(v) {
+			ids = append(ids, v.id)
+		}
+	}
+	return ids, true
+}
+
+func (l issueList) pageBounds() (string, []any) {
+	where, args := "1", []any{}
+	if l.filter.Before > 0 {
+		where += " AND id<?"
+		args = append(args, l.filter.Before)
+	}
+	if l.filter.After > 0 {
+		where += " AND id>?"
+		args = append(args, l.filter.After)
+	}
+	return where, args
 }

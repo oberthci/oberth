@@ -21,7 +21,11 @@ func issueLeaseScope(id int64) issueScope {
 // the same snapshot. A session's live run keeps every member live; run details
 // remain bounded by the reader's repository scope.
 func (s *Store) issueWork(ctx context.Context, tx *sql.Tx, scope issueScope, now time.Time) (map[int64]model.IssueLock, error) {
-	members, err := readLeaseMembers(ctx, tx, scope)
+	return (issueList{tx: tx, now: now}).readWork(ctx, s, scope)
+}
+
+func (l issueList) readWork(ctx context.Context, s *Store, scope issueScope) (map[int64]model.IssueLock, error) {
+	members, err := readLeaseMembers(ctx, l.tx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -29,14 +33,14 @@ func (s *Store) issueWork(ctx context.Context, tx *sql.Tx, scope issueScope, now
 	if len(members) == 0 {
 		return out, nil
 	}
-	members, err = relatedLeaseMembers(ctx, tx, members)
+	members, err = relatedLeaseMembers(ctx, l.tx, members)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.observeMergedClaims(ctx, tx, members, now); err != nil {
+	if err := l.observeMergedClaims(ctx, s, members); err != nil {
 		return nil, err
 	}
-	runs, err := readLeaseRuns(ctx, tx, members)
+	runs, err := readLeaseRuns(ctx, l.tx, members)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +50,7 @@ func (s *Store) issueWork(ctx context.Context, tx *sql.Tx, scope issueScope, now
 	live := liveLeaseRuns(members, runs, scope)
 	for _, v := range members {
 		if scope.in(&issueFact{repo: v.Repo, upstream: v.Upstream}) {
-			out[v.ID] = observedIssueLock(*v.Lock, live, now)
+			out[v.ID] = observedIssueLock(*v.Lock, live, l.now)
 		}
 	}
 	return out, nil
@@ -227,8 +231,7 @@ func leaseBranchFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact
 		if err := rows.Scan(&f.id, &f.repo, &f.upstream, &f.branch, &f.floor); err != nil {
 			return err
 		}
-		ids, _ := model.FixBranchIssues(f.branch)
-		if slices.Contains(ids, f.id) {
+		if leaseBranchFact(f) {
 			facts = append(facts, f)
 		}
 		return nil
@@ -236,18 +239,40 @@ func leaseBranchFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact
 	return facts, err
 }
 
-func (s *Store) observeMergedClaims(ctx context.Context, tx *sql.Tx, members []model.Issue, now time.Time) error {
+func (l issueList) observeMergedClaims(ctx context.Context, s *Store, members []model.Issue) error {
 	ids := make([]int64, 0, len(members))
 	for _, v := range members {
 		ids = append(ids, v.ID)
 	}
-	merged, err := s.mergedLeaseIssues(ctx, tx, ids)
+	var merged map[int64]bool
+	var err error
+	if l.facts == nil {
+		merged, err = s.mergedLeaseIssues(ctx, l.tx, ids)
+	} else {
+		branches := []issueFact{}
+		membersByID := map[int64]bool{}
+		for _, id := range ids {
+			membersByID[id] = true
+		}
+		for _, f := range l.facts {
+			if !membersByID[f.id] {
+				continue
+			}
+			if f.malformed {
+				return refuse(corrupt, nil)
+			}
+			if leaseBranchFact(f) {
+				branches = append(branches, f)
+			}
+		}
+		merged, err = s.mergedLeaseFacts(ctx, l.tx, branches)
+	}
 	if err != nil {
 		return err
 	}
 	for i := range members {
 		if merged[members[i].ID] {
-			members[i].Lock.EndedAt = &now
+			members[i].Lock.EndedAt = &l.now
 		}
 	}
 
@@ -259,7 +284,11 @@ func (s *Store) mergedLeaseIssues(ctx context.Context, tx *sql.Tx, ids []int64) 
 	if err != nil {
 		return nil, err
 	}
-	facts, _, err = s.snapshotDelivery(ctx, tx, facts, issueScope{in: func(*issueFact) bool { return true }})
+	return s.mergedLeaseFacts(ctx, tx, facts)
+}
+
+func (s *Store) mergedLeaseFacts(ctx context.Context, tx *sql.Tx, facts []issueFact) (map[int64]bool, error) {
+	facts, _, err := s.snapshotDelivery(ctx, tx, facts, issueScope{in: func(*issueFact) bool { return true }})
 	if err != nil {
 		return nil, err
 	}
@@ -268,4 +297,9 @@ func (s *Store) mergedLeaseIssues(ctx context.Context, tx *sql.Tx, ids []int64) 
 		merged[f.id] = f.finished()
 	}
 	return merged, nil
+}
+
+func leaseBranchFact(f issueFact) bool {
+	ids, _ := model.FixBranchIssues(f.branch)
+	return f.kind == "manual" && f.branch != "" && slices.Contains(ids, f.id)
 }

@@ -97,8 +97,7 @@ func compareLeaseFactTotals(t *testing.T, s *Store, scope issueScope, f model.Is
 		facts[i].delivery = list.delivery[facts[i].id]
 	}
 	requireOK(t, list.observeWorkspace(t.Context(), s, scope, facts))
-	list.set, list.args = issueDeliverySet(scope, f, list.delivery)
-	list.set, list.args = list.viewSet(list.set, list.args)
+	list.set, list.args = issueSet(scope.sql, scope.args, f)
 	issues, err := list.rows(t.Context())
 	requireOK(t, err)
 	cached, scan := stateport.IssuePage{Issues: issues}, stateport.IssuePage{Issues: issues}

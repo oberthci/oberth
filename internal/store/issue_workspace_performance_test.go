@@ -89,16 +89,16 @@ func TestIssueWorkspaceProductionQueryCost(t *testing.T) {
 	var work map[int64]model.IssueLock
 	measureLeaseRead(t, "lease metadata", func() { work, err = s.issueWork(t.Context(), tx, scope, s.options.Clock()) })
 	requireOK(t, err)
-	list := issueList{tx: tx, filter: f, work: work, now: s.options.Clock()}
+	list := issueList{tx: tx, filter: f, in: scope.in, work: work, now: s.options.Clock()}
 	facts, ok := s.snapshotFacts(t.Context(), tx)
 	if !ok {
 		t.Fatal("facts")
 	}
 	requireOK(t, list.observeWorkspace(t.Context(), s, scope, facts))
-	list.set, list.args = issueDeliverySet(scope, f, nil)
-	list.set, list.args = list.viewSet(list.set, list.args)
-	query := `SELECT id,working FROM (` + list.set + `)`
-	plan := boundQueryPlan(t, s, query, list.args)
+	list.set, list.args = issueSet(scope.sql, scope.args, f)
+	observed, observedArgs := list.observedSet()
+	query := `SELECT id,working FROM (` + observed + `)`
+	plan := boundQueryPlan(t, s, query, observedArgs)
 	t.Logf("%d observations; workspace observation plan:\n%s", len(work), plan)
 	measureLeaseRead(t, "rows", func() { _, err = list.rows(t.Context()) })
 	requireOK(t, err)

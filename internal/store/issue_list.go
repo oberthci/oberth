@@ -63,6 +63,7 @@ func upstreamIssueScope(scope stateport.IssueScope) issueScope {
 // issueList is one list read: the issue set (scope, repository, kind and
 // query) inside a read-only transaction, and the filter that pages it.
 type issueList struct {
+	facts    []issueFact
 	views    map[int64]string
 	locks    map[int64]model.IssueLock
 	running  map[int64]bool
@@ -113,8 +114,6 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	}
 	page.LeaseAgents = model.IssueAgents(list.work, now)
 	list.delivery = delivery
-	list.set, list.args = issueDeliverySet(scope, f, delivery)
-	list.set, list.args = list.viewSet(list.set, list.args)
 	if err = list.readPage(ctx, &page, facts); err != nil {
 		return page, err
 	}
@@ -182,20 +181,26 @@ func (l issueList) selection() (string, []any) {
 	return where, args
 }
 
-func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
-	where, args := l.selection()
+func (l issueList) pageQuery() (string, []any) {
+	bounds, boundArgs := l.pageBounds()
 	order := "DESC"
-	if l.filter.Before > 0 {
-		where += ` AND id<?`
-		args = append(args, l.filter.Before)
-	}
 	if l.filter.After > 0 {
-		where += ` AND id>?`
-		args = append(args, l.filter.After)
 		order = "ASC"
 	}
-	query := `SELECT value FROM (` + l.set + `) WHERE ` + where + ` ORDER BY id ` + order + ` LIMIT ?`
-	rows, err := l.tx.QueryContext(ctx, query, slices.Concat(l.args, args, []any{l.filter.Limit})...)
+	if ids, indexed := l.pageIDs(); indexed {
+		page := `SELECT id FROM issues WHERE id IN (SELECT value FROM json_each(?)) AND ` + bounds + ` ORDER BY id ` + order + ` LIMIT ?`
+		query := `SELECT value FROM issues WHERE id IN (` + page + `) ORDER BY id ` + order
+		return query, slices.Concat([]any{encode(ids)}, boundArgs, []any{l.filter.Limit})
+	}
+	where, args := l.selection()
+	set, setArgs := l.observedSet()
+	query := `SELECT value FROM (` + set + `) WHERE ` + where + ` AND (` + bounds + `) ORDER BY id ` + order + ` LIMIT ?`
+	return query, slices.Concat(setArgs, args, boundArgs, []any{l.filter.Limit})
+}
+
+func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
+	query, args := l.pageQuery()
+	rows, err := l.tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -232,7 +237,8 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 // without bodies, so each issue's record is decoded once.
 func (l issueList) totals(ctx context.Context, page *stateport.IssuePage) error {
 	where, args := l.selection()
-	query := `WITH listed AS MATERIALIZED (SELECT id,state,work_status,working,issue_view FROM (` + l.set + `)) SELECT count(*) FILTER (WHERE ` + where + `),count(*) FILTER (WHERE ` + where + ` AND id>?)`
+	set, setArgs := l.observedSet()
+	query := `WITH listed AS MATERIALIZED (SELECT id,state,work_status,working,issue_view FROM (` + set + `)) SELECT count(*) FILTER (WHERE ` + where + `),count(*) FILTER (WHERE ` + where + ` AND id>?)`
 	dest := []any{&page.Total, &page.Offset}
 	views := []string{"working", "review", "blocked", "idle", "merged", "backlog", "closed"}
 	values := make([]int, len(views))
@@ -243,7 +249,7 @@ func (l issueList) totals(ctx context.Context, page *stateport.IssuePage) error 
 	var released int
 	query += `,count(*) FILTER (WHERE issue_view='merged' AND work_status='released')`
 	dest = append(dest, &released)
-	err := l.tx.QueryRowContext(ctx, query+` FROM listed`, slices.Concat(l.args, args, args, []any{newerThan(page.Issues, l.filter)})...).Scan(dest...)
+	err := l.tx.QueryRowContext(ctx, query+` FROM listed`, slices.Concat(setArgs, args, args, []any{newerThan(page.Issues, l.filter)})...).Scan(dest...)
 	for i, view := range views {
 		page.Counts.CountIssue(view, "", values[i])
 	}
@@ -287,8 +293,7 @@ func validIssuePaging(f model.IssueFilter) bool {
 }
 
 // The delivery projection feeds the shared counts and cursors.
-func issueDeliverySet(scope issueScope, f model.IssueFilter, delivery map[int64]string) (string, []any) {
-	set, args := issueSet(scope.sql, scope.args, f)
+func withIssueDelivery(set string, args []any, delivery map[int64]string) (string, []any) {
 	query := `WITH delivery AS MATERIALIZED (SELECT cast(key AS INTEGER) id,value status FROM json_each(?))
  SELECT i.id,i.value,i.state,coalesce(nullif(d.status,'none'),i.work_status) work_status,0 working
  FROM (` + set + `) i LEFT JOIN delivery d ON d.id=i.id`
@@ -319,7 +324,8 @@ func (l issueList) finishPage(ctx context.Context, page *stateport.IssuePage, ca
 		}
 		if !cached && page.Finished.Count > 0 {
 			var oldest sql.NullString
-			err := l.tx.QueryRowContext(ctx, `SELECT min(json_extract(value,'$.updated_at')) FROM (`+l.set+`) WHERE state='open' AND work_status IN ('merged','released')`, l.args...).Scan(&oldest)
+			set, args := l.observedSet()
+			err := l.tx.QueryRowContext(ctx, `SELECT min(json_extract(value,'$.updated_at')) FROM (`+set+`) WHERE state='open' AND work_status IN ('merged','released')`, args...).Scan(&oldest)
 			if err != nil {
 				return databaseError(err)
 			}

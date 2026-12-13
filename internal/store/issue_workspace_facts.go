@@ -1,0 +1,76 @@
+package store
+
+import (
+	"database/sql"
+	"github.com/oberthci/oberth/internal/model"
+)
+
+func factMilestone(f issueFact) (int64, error) {
+	var id sql.NullInt64
+	if err := id.Scan(f.milestone); err != nil {
+		return 0, databaseError(err)
+	}
+	return id.Int64, nil
+}
+
+func (l issueList) workspaceParents(id int64) (map[int64]bool, error) {
+	if id == 0 {
+		return nil, nil
+	}
+	parents := map[int64]bool{id: true}
+	for _, f := range l.facts {
+		if f.kind != "milestone" {
+			continue
+		}
+		parent, err := factMilestone(f)
+		if err != nil {
+			return nil, err
+		}
+		if parent == id {
+			parents[f.id] = true
+		}
+	}
+	return parents, nil
+}
+
+func (l issueList) milestoneIDs(scope issueScope, id int64) ([]int64, error) {
+	wanted := map[int64]bool{id: true}
+	if id > 0 {
+		for _, f := range l.facts {
+			if f.id != id {
+				continue
+			}
+			parent, err := factMilestone(f)
+			if err != nil {
+				return nil, err
+			}
+			wanted[parent] = true
+		}
+	}
+	ids := []int64{}
+	for _, f := range l.facts {
+		if f.kind == "milestone" && scope.in(&f) && (id == 0 || wanted[f.id]) {
+			ids = append(ids, f.id)
+		}
+	}
+	return ids, nil
+}
+
+func (l issueList) workspaceGroup(f issueFact, scope issueScope, parents map[int64]bool) (int64, bool, error) {
+	all := issueList{filter: model.IssueFilter{}}
+	listed, known := all.lists(&f, scope.in)
+	if !known {
+		return 0, false, refuse(corrupt, nil)
+	}
+	if !listed {
+		return 0, false, nil
+	}
+	parent, err := factMilestone(f)
+	if err != nil {
+		return 0, false, err
+	}
+	if parents != nil && !parents[parent] || l.filter.Working && l.views[f.id] != "working" {
+		return 0, false, nil
+	}
+	return parent, true, nil
+}

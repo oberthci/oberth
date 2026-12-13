@@ -50,55 +50,40 @@ func (l issueList) fillMilestoneCounts(out *model.IssueWorkspace, groups map[int
 }
 
 func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now time.Time) (map[int64]model.IssueCounts, error) {
-	f := model.IssueFilter{Milestone: l.filter.WorkspaceMilestone}
-	set, args := issueDeliverySet(scope, f, l.delivery)
-	set, args = l.viewSet(set, args)
-	if l.filter.Working {
-		set = `SELECT * FROM (` + set + `) WHERE working`
-	}
-	// Sort scalar observations, rather than carrying authored bodies into the
-	// grouping sorter and evaluating their JSON expressions again afterwards.
-	query := `WITH observed AS MATERIALIZED (SELECT coalesce(json_extract(value,'$.milestone'),0) milestone,state,work_status,working,issue_view,lease_agent FROM (` + set + `))
- SELECT milestone,state,work_status,issue_view,count(*),json_group_array(DISTINCT CASE WHEN working AND lease_agent!='' THEN lease_agent END) FROM observed GROUP BY 1,2,3,4`
-	rows, err := l.tx.QueryContext(ctx, query, args...)
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, databaseError(err)
 	}
-	defer func() { _ = rows.Close() }()
-	groups := map[int64]model.IssueCounts{}
-	for rows.Next() {
-		var id int64
-		var state, view string
-		var status any
-		var n int
-		var agents string
-		if err = rows.Scan(&id, &state, &status, &view, &n, &agents); err != nil {
-			return nil, databaseError(err)
-		}
-		c := groups[id]
-		value, _ := status.(string)
-		c.CountIssue(view, value, n)
-		var keys []*string
-		if err := json.Unmarshal([]byte(agents), &keys); err != nil {
-			return nil, refuse(corrupt, err)
-		}
-		for _, key := range keys {
-			if key != nil {
-				c.AddAgent(*key)
-			}
-		}
-		groups[id] = c
+	parents, err := l.workspaceParents(l.filter.WorkspaceMilestone)
+	if err != nil {
+		return nil, err
 	}
-	return groups, databaseError(rows.Err())
+	groups := map[int64]model.IssueCounts{}
+	for _, f := range l.facts {
+		parent, listed, err := l.workspaceGroup(f, scope, parents)
+		if err != nil {
+			return nil, err
+		}
+		if !listed {
+			continue
+		}
+		view := l.views[f.id]
+		count := groups[parent]
+		count.CountIssue(view, f.delivery, 1)
+		if lock, ok := l.work[f.id]; ok && view == "working" && lock.Live(now) {
+			count.AddAgent(lock.Session().Key())
+		}
+		groups[parent] = count
+	}
+	return groups, nil
 }
 
 func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) ([]model.MilestoneProgress, error) {
-	query := `SELECT value FROM issues WHERE ` + scope.sql + ` AND json_extract(value,'$.kind')='milestone'`
-	args := append([]any{}, scope.args...)
-	if id > 0 {
-		query += ` AND (id=? OR id=(SELECT json_extract(value,'$.milestone') FROM issues WHERE id=?))`
-		args = append(args, id, id)
+	ids, err := l.milestoneIDs(scope, id)
+	if err != nil {
+		return nil, err
 	}
+	query := `SELECT value FROM issues WHERE id IN (SELECT value FROM json_each(?))`
+	args := []any{encode(ids)}
 	rows, err := l.tx.QueryContext(ctx, query+` ORDER BY id DESC`, args...)
 	if err != nil {
 		return nil, databaseError(err)

@@ -25,7 +25,6 @@ func totalsPair(t *testing.T, s *Store, set issueScope, f model.IssueFilter) (ca
 	facts, ok := s.snapshotFacts(t.Context(), tx)
 	list.now = s.options.Clock()
 	requireOK(t, list.observeWorkspace(t.Context(), s, set, facts))
-	list.set, list.args = list.viewSet(list.set, list.args)
 	rows, err := list.rows(t.Context())
 	if err != nil {
 		return cached, scan, false, err
