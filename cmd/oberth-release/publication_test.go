@@ -110,6 +110,42 @@ func TestPublicationResumesAnEarlierDraft(t *testing.T) {
 	}
 }
 
+// A rerun signs the same manifest again with other signature bytes. It passes
+// over a published release, whose signature stays, and over nothing else.
+func TestPublicationRerunKeepsThePublishedSignature(t *testing.T) {
+	for _, tc := range []struct {
+		name, changed string
+		draft         bool
+		want          error
+	}{
+		{"published signature", "SHA256SUMS.sigstore.json", false, nil},
+		{"published manifest", "SHA256SUMS", false, immutable},
+		{"draft signature", "SHA256SUMS.sigstore.json", true, immutable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, fake := githubFixture(t)
+			release := fake.add("v1.0.0", tc.draft)
+			release.put("artifact", []byte("release bytes"))
+			for _, name := range []string{"SHA256SUMS", "SHA256SUMS.sigstore.json"} {
+				release.put(name, []byte("first "+name))
+				body := "first " + name
+				if name == tc.changed {
+					body = "again " + name
+				}
+				if err := os.WriteFile(filepath.Join(p.dir, name), []byte(body), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := p.publishFiles(t.Context(), "v1.0.0", fakeCommit); !errors.Is(err, tc.want) {
+				t.Fatal("rerun result differs", err)
+			}
+			if len(fake.writes()) != 0 || string(release.bytes[tc.changed]) != "first "+tc.changed {
+				t.Fatal("a rerun changed the release", fake.writes())
+			}
+		})
+	}
+}
+
 // A draft becomes public only when it holds exactly the signed names and each
 // asset equals the local bytes.
 func TestPublicationConfirmsTheDraftBeforePublishing(t *testing.T) {

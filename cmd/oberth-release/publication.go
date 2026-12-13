@@ -15,6 +15,9 @@ import (
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
+// signatureAsset is the published signature of SHA256SUMS.
+const signatureAsset = "SHA256SUMS.sigstore.json"
+
 type verification struct {
 	Version string `json:"version"`
 	Commit  string `json:"commit"`
@@ -123,7 +126,9 @@ func (p publication) publishFiles(ctx context.Context, tag, commit string) error
 }
 
 // addMissing compares every asset the release holds before uploading the
-// missing names in order; published bytes are never replaced.
+// missing names in order; published bytes are never replaced. Signing the same
+// manifest again gives other signature bytes, so a rerun keeps the signature a
+// release was published with; the clean Pod checks it against the pinned key.
 func (p publication) addMissing(ctx context.Context, release githubRelease, names []string) error {
 	existing := make(map[string]githubAsset, len(release.Assets))
 	for _, asset := range release.Assets {
@@ -131,6 +136,9 @@ func (p publication) addMissing(ctx context.Context, release githubRelease, name
 	}
 	for _, name := range names {
 		if asset, ok := existing[name]; ok {
+			if !release.Draft && name == signatureAsset {
+				continue
+			}
 			if err := p.sameAsset(ctx, asset); err != nil {
 				return err
 			}
@@ -258,7 +266,7 @@ func publicationRank(name string) int {
 		return 1
 	case "SHA256SUMS":
 		return 2
-	case "SHA256SUMS.sigstore.json":
+	case signatureAsset:
 		return 3
 	}
 	return 0
