@@ -18,7 +18,7 @@ export async function logPane(client) {
   check(initial.text.includes('command attempt two')&&!initial.notice.includes('no output')&&initial.sources?.[0]?.container==='main'&&initial.size==='log 2048 B','main command container was not displayed '+JSON.stringify({state,initial}));
   const combined=await client.evaluate(`get('/api/runs/${id}/logs?step=x-test&raw=true')`);
   check(combined.content.includes('command attempt one')&&combined.content.includes('command attempt two'),'fixture must expose aggregate unscoped logs');
-  for(const width of [1440,1100,700,375,320])for(const palette of ['auto','mono']) {
+  for(const width of [1440,1100,700,375,320])for(const palette of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    const metrics=await client.evaluate(`(async()=>{
     theme(${JSON.stringify(palette)});dispatchEvent(new Event('resize'));await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -54,7 +54,7 @@ export async function logPane(client) {
    results.push({state,width,palette,metrics,priorities});
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  await client.evaluate(`theme('auto');document.querySelector('.step-attempt select').value='0';document.querySelector('.step-attempt select').dispatchEvent(new Event('change'));`);
+  await client.evaluate(`theme('dark');document.querySelector('.step-attempt select').value='0';document.querySelector('.step-attempt select').dispatchEvent(new Event('change'));`);
   await ready(client);
   const picked=await client.evaluate(`(async()=>{
    const before=screen.logRegions.output.textContent;await screen.logReload();await screen.read();await screen.logReload();

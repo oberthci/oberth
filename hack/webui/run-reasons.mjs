@@ -22,7 +22,7 @@ export async function runReasons(client) {
   await client.loaded('/runs/22222222','.log-line');
   const reasons=await client.evaluate(`['refused','timed out waiting for CPU','cancelled by operator','lost'].map(display_reason=>runNotice({status:'failed',display_reason})?.textContent)`);
   check(JSON.stringify(reasons)===JSON.stringify(['refused','timed out waiting for CPU','cancelled by operator','lost']),'terminal run without a failed step lost its short cause '+JSON.stringify(reasons));
-  for(const width of [1440,1000,700,375,320])for(const theme of ['auto','dark','light','mono','color'])for(const scene of ['failed','running','held']) {
+  for(const width of [1440,1000,700,375,320])for(const theme of ['dark','light'])for(const scene of ['failed','running','held']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs/22222222','.log-line');
    await client.evaluate(`(async()=>{reasonScene=${JSON.stringify(scene)};theme(${JSON.stringify(theme)});await route();})()`);

@@ -27,7 +27,7 @@ export async function tallerDraw(client,context,selector='main .row,main .settin
  })()`);
  check(!grown.length,'row height depends on font metrics '+JSON.stringify({context,grown}));
 }
-const themes=['auto','dark','light','mono','color'];
+const themes=['dark','light'];
 export function assertWorkspaceReads(client) {
   check(!client.requests.some(request=>request.path==='/mcp'&&/issue_(create|update|close|lock)/.test(request.body||'')),'workspace made a mutation');
 }
@@ -90,7 +90,7 @@ export async function oneLineRows(client) {
  try {
   for(const view of ['all','working','review','blocked','idle','merged','backlog','closed'])for(const width of [320,375,700,1000,1440]){
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.loaded('/issues?view='+view,'.issues a.row');
-   for(const palette of ['auto','dark','light','mono','color']){
+   for(const palette of ['dark','light']){
     await client.evaluate(`theme(${JSON.stringify(palette)})`);
     const geometry=await client.evaluate(`(()=>{
      const rows=[...document.querySelectorAll('.issues a.row')],heads=[...document.querySelectorAll('.column-heading')].map(n=>n.textContent);
@@ -138,7 +138,7 @@ export async function oneLineRows(client) {
   assertWorkspaceReads(client);
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:scene.identifier});
-  await client.evaluate(`theme('auto')`);
+  await client.evaluate(`theme('dark')`);
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
  await client.loaded('/issues?view=merged','.issues .empty');

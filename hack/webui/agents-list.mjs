@@ -21,7 +21,7 @@ export async function agentsList(client) {
   check(opened.agents===expected,'online link count must equal agent rows '+JSON.stringify({expected,...opened}));
   for(const width of [320,375,380,381,600,601,700,760,761,1000,1001,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
-   for(const palette of ['auto','dark','light','mono','color']) {
+   for(const palette of ['dark','light']) {
     await client.evaluate(`theme(${JSON.stringify(palette)})`);await classicScrollbar(client);
     const geometry=await client.evaluate(`(()=>{
      const headerLabel=${headerLabel.toString()},head=document.querySelector('.agents-list .head');

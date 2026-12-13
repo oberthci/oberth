@@ -19,7 +19,7 @@ export async function scopedRunRows(client) {
   };`});
  const results=[];
  try {
- for(const width of [320,375,399,400,599,600,768,1280])for(const palette of ['light','dark','mono']) {
+ for(const width of [320,375,399,400,599,600,768,1280])for(const palette of ['light','dark']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   let allColumns;
   for(const [scope,query] of [['all',''],['single','&repos='+encodeURIComponent(repos[0])],['multiple','&repos='+encodeURIComponent(repos.slice(0,2).join(','))]]) {

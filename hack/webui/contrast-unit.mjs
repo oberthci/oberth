@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import {test} from 'node:test';
+
+const directory=new URL('../../internal/api/ui/',import.meta.url);
+const sheets=readdirSync(directory).filter(name=>name.endsWith('.css')).map(name=>readFileSync(new URL(name,directory),'utf8'));
+const css=sheets.join('\n');
+const themeBlock=/\[data-theme="(light|dark)"\] \{([^}]*)\}/g;
+const declarations=source=>new Map([...source.matchAll(/--([a-z][a-z0-9-]*):\s*([^;]+);/g)].map(m=>[m[1],m[2]]));
+const overrides=new Map([...css.matchAll(themeBlock)].map(m=>[m[1],declarations(m[2])]));
+const tokens=declarations(css.replace(themeBlock,''));
+const token=(name,palette)=>overrides.get(palette)?.get(name)??tokens.get(name);
+const textTokens=[...new Set([...css.matchAll(/(?:^|[;{]\s*)color:\s*var\(--([a-z-]+)\)/gm)].map(m=>m[1]))].sort();
+function split(value){
+ let depth=0,start=0;const parts=[];
+ for(let i=0;i<value.length;i++){if(value[i]==='(')depth++;if(value[i]===')')depth--;if(value[i]===','&&!depth){parts.push(value.slice(start,i).trim());start=i+1;}}
+ return [...parts,value.slice(start).trim()];
+}
+function resolve(value,palette,current=[0,0,0,1]){
+ value=value.trim();
+ if(value.startsWith('var('))return resolve(token(value.slice(6,-1),palette),palette,current);
+ if(value.startsWith('light-dark('))return resolve(split(value.slice(11,-1))[palette==='light'?0:1],palette,current);
+ if(value.startsWith('color-mix(')){
+  const [,a,b]=split(value.slice(10,-1));
+  const [,tone,weight]=a.match(/^(.*)\s+(var\(--[^)]+\)|\d+(?:\.\d+)?%)$/)||[];
+  assert.ok(tone,'unhandled color mix '+value);
+  const x=resolve(tone,palette,current),y=resolve(b,palette,current),w=parseFloat(weight.startsWith('var(')?resolve(weight,palette):weight)/100,alpha=x[3]*w+y[3]*(1-w);
+  return [...x.slice(0,3).map((v,i)=>alpha?(v*x[3]*w+y[i]*y[3]*(1-w))/alpha:0),alpha];
+ }
+ if(value==='transparent')return [0,0,0,0];
+ if(value==='currentColor')return current;
+ if(/^\d+%$/.test(value))return value;
+ assert.match(value,/^#[a-f0-9]{6}$/,'unhandled CSS color '+value);
+ return [...[1,3,5].map(i=>parseInt(value.slice(i,i+2),16)),1];
+}
+function colour(name,palette){return resolve(token(name,palette),palette);}
+function over(front,back){return [...front.slice(0,3).map((v,i)=>v*front[3]+back[i]*(1-front[3])),1];}
+function luminance(c){return c.slice(0,3).reduce((sum,v,i)=>{v/=255;return sum+(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)*[.2126,.7152,.0722][i];},0);}
+function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+function tinted(tone,percent,surface,palette){return over(resolve(`color-mix(in srgb, ${tone} ${percent}, transparent)`,palette),surface);}
+
+test('every stylesheet text/status token is covered by the contrast matrix',()=>{
+ assert.deepEqual(textTokens,['accent','assist','dim','failed','fg','merged','muted','other-status','passed','running','taccent','tfailed','tfg','tmuted']);
+});
+test('light tokens match the published Primer 11.10.1 light theme',()=>{
+ // @primer/primitives/dist/css/functional/themes/light.css, verified from npm.
+ const expected={bg:'#f6f8fa',panel:'#ffffff',fg:'#1f2328',muted:'#59636e',line:'#d1d9e0',accent:'#0969da',passed:'#1a7f37',failed:'#d1242f',running:'#9a6700',assist:'#9a6700',tbg:'#25292e'};
+ for(const [name,value] of Object.entries(expected))assert.deepEqual(colour(name,'light'),resolve(value,'light'),name);
+});
+// #2390 owner decision: preserve dark exactly and report its existing failures.
+// These exact ratios pin the existing defects; new or worsened defects fail.
+const existingDarkFailures=[
+ 'other-status on repository other status bar: 3.422',
+ 'dim on bg: 3.026',
+ 'failed on bg status failed: 3.931',
+ 'dim on panel: 3.356',
+ 'failed on panel status failed: 4.341',
+ 'dim on panel2: 2.817',
+ 'failed on panel2: 4.219',
+ 'accent on panel2 status accent: 4.448',
+ 'failed on panel2 status failed: 3.676',
+ 'dim on .jump-option[aria-selected="true"]: 2.410',
+ 'failed on .jump-option[aria-selected="true"]: 3.609',
+ 'dim on .ms-row[aria-current="true"]: 2.713',
+ 'failed on .ms-row[aria-current="true"]: 4.062',
+ 'tfailed on log error highlight: 4.341',
+];
+for(const palette of ['light','dark'])test(`${palette}: contrast audit of every text/status token and surface`,t=>{
+ const failures=[];
+ const check=(name,surface,background)=>{const ratio=contrast(colour(name,palette),background);if(ratio<4.5)failures.push(`${name} on ${surface}: ${ratio.toFixed(3)}`);};
+ const normal=[...textTokens.filter(name=>!name.startsWith('t')&&name!=='other-status'),'review'];
+ check('other-status','repository other status bar',colour('panel',palette));
+ for(const surface of ['bg','panel','panel2']){
+  const background=colour(surface,palette);
+  for(const name of normal)check(name,surface,background);
+  for(const name of ['muted','accent','passed','failed','running','assist','merged','review']){
+   const tint=resolve(token('state-tint',palette),palette);
+   check(name,`${surface} status ${name}`,tinted(`var(--${name})`,tint,background,palette));
+  }
+ }
+ // Selections and reason boxes can contain secondary text, links and status marks.
+ for(const [selector,expression] of [...css.matchAll(/([^{}]+)\{[^{}]*background:\s*(color-mix\([^;]+\))[^{}]*\}/g)].map(m=>[m[1].trim(),m[2]])){
+  if(expression.includes('currentColor'))continue;
+  const background=over(resolve(expression,palette),colour('panel',palette));
+  const names=selector.includes('.step-reason')?['fg','muted','accent',selector.includes('.held')?'running':'failed']
+   :selector.includes('.chip')?['accent']:selector.includes('.repo-filter')||selector.includes('header nav')?['fg']
+   :selector.includes('.issue-group')?['fg','muted']:normal;
+  for(const name of names)check(name,selector,background);
+ }
+ for(const name of ['tfg','tmuted','taccent','tfailed'])check(name,'log',colour('tbg',palette));
+ check('tfailed','log error highlight',tinted('var(--tfailed)',resolve(token('state-tint',palette),palette),colour('tbg',palette),palette));
+ if(palette==='dark')for(const failure of failures)t.diagnostic('existing dark contrast below 4.5:1: '+failure);
+ assert.deepEqual(failures,palette==='dark'?existingDarkFailures:[],'unexpected contrast below 4.5:1:\n'+failures.join('\n'));
+});
+
+test('Dracula color tokens remain unchanged',()=>{
+ const expected={bg:'#282a36',panel:'#21222c',fg:'#f8f8f2',muted:'#b0b8d1',line:'#44475a',accent:'#bd93f9',passed:'#50fa7b',failed:'#ff5555',running:'#f0c040',assist:'#f0c040',merged:'#8be9fd',dim:'#6272a4',review:'#ff92d0'};
+ for(const [name,value] of Object.entries(expected))assert.deepEqual(colour(name,'dark'),resolve(value,'dark'),name);
+});
+test('light-dark only receives color values',()=>{
+ for(const match of css.matchAll(/light-dark\(/g)){
+  const start=match.index+match[0].length;let end=start,depth=1;
+  for(;depth;end++){if(css[end]==='(')depth++;if(css[end]===')')depth--;}
+  for(const expression of split(css.slice(start,end-1)))assert.ok(Array.isArray(resolve(expression,'dark')),'light-dark requires colors: '+expression);
+ }
+});

@@ -6,7 +6,7 @@ export async function assistedSteps(client) {
  await client.loaded('/runs/22222222', '.steps .row');
  const results=[];
  // The wrench survived design A: retain its four-state labels, tokens and exact size.
- for(const width of [320,375,700,1000,1440])for(const palette of ['auto','light','dark','mono','color']) {
+ for(const width of [320,375,700,1000,1440])for(const palette of ['dark','light']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   const marks=await client.evaluate(`(()=>{
    theme(${JSON.stringify(palette)});const probe=h('div',{class:'steps'}),states=['picked-up','fixed','gave-up',''];

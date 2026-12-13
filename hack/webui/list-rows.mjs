@@ -41,7 +41,7 @@ export async function listRows(client) {
   };`});
  const results=[...scoped];
  try {
-  for(const width of [1280,1440,1920,1279,1024,900,899,760,600,500,499,400,399,375,360,320])for(const theme of ['auto','light','dark','mono','color']) {
+  for(const width of [1280,1440,1920,1279,1024,900,899,760,600,500,499,400,399,375,360,320])for(const theme of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
    for(const [path,selector] of [['/repos','.repos a.row'],['/runs','.runs a.row'],['/issues','.issues a.row'],['/status','.setting-row']]) {
@@ -73,7 +73,7 @@ export async function listRows(client) {
        facts:[...row.querySelectorAll('.state,.message-reason,.key-reason,.repo-why')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,title:cell.title,whole:whole(cell),overflow:getComputedStyle(cell).textOverflow}))};
      })};
     })()`);
-    if(['light','mono'].includes(theme))await ruleLayout(client,{path,width,theme,rowProfile:'lists',fixture:'long lists'});
+    if(['light','dark'].includes(theme))await ruleLayout(client,{path,width,theme,rowProfile:'lists',fixture:'long lists'});
     const context=JSON.stringify({width,theme,path,...metrics});
     check(metrics.rows.length>0&&!metrics.overflow,'list fixture missing or page overflow '+context);
     check(!metrics.tableOverflow,'list scrolls horizontally '+context);
@@ -105,7 +105,7 @@ export async function listRows(client) {
   // letter) wider and the repository list scrolled sideways. Draw the lists with text .12em wider than this
   // browser does, at the narrowest width of every layout: from 600px up no list may scroll sideways and every
   // reason stays whole.
-  for(const width of [1440,1340,1280,1000,900,680,600])for(const theme of ['light','mono']) {
+  for(const width of [1440,1340,1280,1000,900,680,600])for(const theme of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
    for(const [path,selector] of [['/repos','.repos a.row'],['/repos?view=all','.repos a.row'],['/runs?view=all','.runs a.row'],['/status','.setting-row']]) {
@@ -120,7 +120,7 @@ export async function listRows(client) {
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
-  await client.evaluate(`theme('auto')`);
+  await client.evaluate(`theme('dark')`);
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
 }

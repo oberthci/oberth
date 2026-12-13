@@ -22,33 +22,20 @@ func luminance(hex string) float64 {
 	return value
 }
 
-// palettes reads each token's value per theme: light and dark from the paired
-// tokens, then one value from each added theme's own block, which must set
-// every token exactly once.
+// palettes reads the two published stylesheet palette values.
 func palettes(t *testing.T, css string) (map[string][]string, int) {
 	t.Helper()
 	colours := map[string][]string{}
 	for _, pair := range regexp.MustCompile(`--([a-z]+): light-dark\(#([0-9a-f]{6}), #([0-9a-f]{6})\)`).FindAllStringSubmatch(css, -1) {
 		colours[pair[1]] = []string{pair[2], pair[3]}
 	}
-	blocks := regexp.MustCompile(`:root\[data-theme="[a-z]+"\] \{([^}]*)\}`).FindAllStringSubmatch(css, -1)
-	for index, block := range blocks {
-		for _, value := range regexp.MustCompile(`(?m)^ --([a-z]+): #([0-9a-f]{6});$`).FindAllStringSubmatch(block[1], -1) {
-			colours[value[1]] = append(colours[value[1]], value[2])
-		}
-		for name, values := range colours {
-			if len(values) != 3+index {
-				t.Fatalf("%s has %d values", name, len(values))
-			}
-		}
-	}
-	return colours, 2 + len(blocks)
+	return colours, 2
 }
 func TestUIColourTokens(t *testing.T) {
 	_, _, css := uiSources(t)
 	colours, found := palettes(t, css)
-	const themes = 4 // light, dark, mono, color
-	if len(colours) != 10 || found != themes || len(regexp.MustCompile(`#[0-9a-f]{6}`).FindAllString(css, -1)) != 10*themes {
+	const themes = 2 // light, dark
+	if len(colours) != 10 || found != themes || len(regexp.MustCompile(`#[0-9a-f]{6}`).FindAllString(css, -1)) != 10*themes+6 {
 		t.Fatal("colour outside paired tokens")
 	}
 	for _, name := range []string{"fg", "muted", "accent", "passed", "failed", "running", "assist"} {

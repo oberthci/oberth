@@ -39,10 +39,10 @@ async function milestoneTones(client) {
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
-  for(const palette of ['auto','dark','light','mono','color']) {
+  for(const palette of ['dark','light']) {
    const tones=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});return ['blocked','idle'].map(view=>({view,bar:getComputedStyle(document.querySelector('.segment-'+view)).backgroundColor,tab:getComputedStyle(document.querySelector('.ltab.'+view+' b')).color}));})()`);
    check(tones.every(t=>t.bar===t.tab),'milestone segment must share its view tab tone '+JSON.stringify({palette,tones}));
-   if(palette!=='mono')check(tones[0].bar!==tones[1].bar,'Blocked and Idle need distinct tones '+JSON.stringify({palette,tones}));
+   check(tones[0].bar!==tones[1].bar,'Blocked and Idle need distinct tones '+JSON.stringify({palette,tones}));
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

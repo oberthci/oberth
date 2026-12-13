@@ -1,13 +1,15 @@
 import {writeFile} from 'node:fs/promises';
 import {check,assertBrowserEvents} from './cdp.mjs';
+import {themeBehavior} from './theme-browser.mjs';
 
 export async function captures(client){
  const {cdp,evaluate,loaded,events,origin}=client,shots=client.artifacts;
+const themeChecks=await themeBehavior(client);
 const results=[];
  let runRowHeight;
  for(const width of [360,1280]){
   await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-  for(const theme of ['light','dark','mono','color']){
+  for(const theme of ['light','dark']){
    await cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:theme==='light'?'light':'dark'},{name:'prefers-reduced-motion',value:'reduce'}]});
    for(const [page,path,selector] of [['runs','/runs?view=all','.runs a.row'],['issues','/issues?view=all','.issues a.row'],['issue','/issues/42','.issue h1']]){
     await loaded(path,selector);
@@ -51,15 +53,15 @@ const results=[];
      check(metrics.issue.back==='/issues?upstreams=*'&&metrics.issue.facts.includes('Working')&&metrics.issue.agent.includes('editor')&&metrics.issue.agents===1&&metrics.issue.tab.startsWith('Description'),'issue page pieces missing '+JSON.stringify(metrics.issue));
     }
     metrics.fonts=await evaluate(`({body:getComputedStyle(document.body).fontFamily,log:document.querySelector('.terminal > pre')?getComputedStyle(document.querySelector('.terminal > pre')).fontFamily:null})`);
-    if(theme==='light'||theme==='dark'){
+    {
      // The default design is monospace throughout: every element that carries text, and every control.
      metrics.fonts.text=await evaluate(`Array.from(new Set(Array.from(document.querySelectorAll('body *')).filter(node=>node.matches('button,select,input,option')||Array.from(node.childNodes).some(child=>child.nodeType===3&&child.textContent.trim())).map(node=>getComputedStyle(node).fontFamily)))`);
      check(metrics.fonts.body.includes('monospace')&&!metrics.fonts.body.includes('system-ui')&&metrics.fonts.text.length&&metrics.fonts.text.every(family=>family.includes('monospace')&&!/system-ui|sans-serif/.test(family)),'default design is not monospace throughout '+JSON.stringify(metrics.fonts));
-    } else check(metrics.fonts.body.includes('system-ui')&&(page!=='run'||Boolean(metrics.fonts.log?.includes('monospace'))),'font scope is wrong');
+    }
     metrics.textCharacters=await evaluate(`Array.from(new Set(Array.from(document.body.textContent).filter(character=>character.codePointAt(0)>127&&!['·','×','—'].includes(character))))`);
     check(!metrics.textCharacters.length,'unlisted page character '+JSON.stringify(metrics.textCharacters));
     metrics.marks=await evaluate(`Array.from(document.querySelectorAll('a.row .state > .mark,a.row .state > .status-info,.issue-detail-workspace .page-fact .state > .mark')).map(mark=>{const style=getComputedStyle(mark),box=mark.getBoundingClientRect();return {info:mark.classList.contains('status-info'),text:mark.textContent,width:box.width,height:box.height,radius:style.borderRadius,border:style.borderTopStyle};})`);
-    check(metrics.marks.length===({runs:4,run:4,issues:50,issue:1})[page]&&metrics.marks.every(mark=>!mark.text&&mark.width===(mark.info?12:7)&&mark.height===(mark.info?12:7)&&mark.radius===(mark.info&&['mono','color'].includes(theme)?'0px':'50%')&&mark.border==='solid'),'status marks/help controls missing '+JSON.stringify({page,width,theme,marks:metrics.marks}));
+    check(metrics.marks.length===({runs:4,run:4,issues:50,issue:1})[page]&&metrics.marks.every(mark=>!mark.text&&mark.width===(mark.info?12:7)&&mark.height===(mark.info?12:7)&&mark.radius==='50%'&&mark.border==='solid'),'status marks/help controls missing '+JSON.stringify({page,width,theme,marks:metrics.marks}));
     const clip=await evaluate(`({x:0,y:0,width:innerWidth,height:Math.max(innerHeight,document.documentElement.scrollHeight),scale:1})`);
     const capture=await cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip});
     await writeFile(`${shots}/${page}-${width}-${theme}.png`,Buffer.from(capture.data,'base64'));
@@ -204,6 +206,6 @@ const results=[];
  check(auth.reason.includes('Caller credentials are invalid.')&&auth.reason.includes('Reconnect with a current bearer')&&auth.hidden&&auth.password==='password','401 form or refusal lost '+JSON.stringify(auth));
  const {errors,origins}=assertBrowserEvents(events,origin);
  await writeFile(`${shots}/browser-checks.json`,JSON.stringify({results,scriptErrors:errors.length,externalRequests:origins,interaction,streamBounds,auth,liveCheck,logEdges,intermediate,rerun,promotion,formats},null,2));
- return {results,formats};
+ return {results,formats,themeChecks};
 
 }

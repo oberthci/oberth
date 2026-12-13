@@ -20,7 +20,7 @@ export async function issueDetailReview(client,only) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
     const path='/issues/12154?tab='+tab+(name==='window'?'&activity_page=3':'')+(name==='agent'?'&agent_state='+agentMode:'');
     await client.loaded(path,'.issue h1');await client.evaluate('screen.reading');if(gutter)await classicScrollbar(client,gutter);
-    for(const palette of ['auto','light','dark','mono','color']) {
+    for(const palette of ['dark','light']) {
      await client.evaluate(`theme(${JSON.stringify(palette)})`);
      const state=await client.evaluate(`(()=>{
       const side=document.querySelector('[aria-label="This issue"]'),panel=document.querySelector('.issue-list'),rows=[...side.querySelectorAll('.page-fact')],fact=key=>rows.find(n=>n.firstChild.textContent===key),value=fact('Agent').lastChild,holder=value.querySelector('.holder'),suffix=holder?.querySelector('.holder-age'),glyph=holder?.querySelector('svg'),name=holder?.querySelector('.holder-name');
@@ -37,7 +37,7 @@ export async function issueDetailReview(client,only) {
       check(state.position==='41-50 of latest 50'&&state.links.length===10&&state.links[0]==='/runs/run-40'&&state.links.at(-1)==='/runs/run-49','Activity describes the capped window '+context);
       const href=new URL(state.olderHref,'http://test');check(state.terminalKey===null&&state.older==='Branch runs'&&href.pathname==='/runs'&&href.searchParams.get('repos')===issue.repo&&href.searchParams.get('ref')===issue.branch,'Activity window ends with honest branch navigation '+context);
      }
-     if(name==='window'&&width===320&&palette==='auto'){await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight'});check(await client.evaluate(`location.pathname==='/issues/12154'&&new URLSearchParams(location.search).get('activity_page')==='3'`),'terminal arrow stays on the issue');}
+     if(name==='window'&&width===320&&palette==='dark'){await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight'});check(await client.evaluate(`location.pathname==='/issues/12154'&&new URLSearchParams(location.search).get('activity_page')==='3'`),'terminal arrow stays on the issue');}
      if(name==='reasons')check(state.reasonWhole&&state.status.includes(waitingReason)&&state.reasonCount===1&&state.summaryReasons===1&&!state.body.includes(waitingReason)&&(tab==='activity'||state.body.includes('full waiting detail')),'status and aggregate reasons have one fact home '+context);
      check(state.page&&state.rows.every(h=>h>=37),'detail fact row geometry '+context);
      results.push({name,agentMode,width,gutter,palette,tab,...state});

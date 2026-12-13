@@ -151,7 +151,7 @@ function readableCases(detail, wholeText) {
   while(n=walk.nextNode())if(n.parentElement.checkVisibility())text+=n.textContent;
   return text;
  };
- for(const [sans,mono] of [['Nimbus Sans','Noto Mono'],['Liberation Sans','Liberation Mono']])for(const gutter of [15,17])for(const palette of ['auto','dark','light','mono','color']){
+ for(const [sans,mono] of [['Nimbus Sans','Noto Mono'],['Liberation Sans','Liberation Mono']])for(const gutter of [15,17])for(const palette of ['dark','light']){
   readableSheet.replaceSync(':root{--mono:"'+mono+'";overflow-y:scroll!important;scrollbar-gutter:stable!important}body{font-family:"'+sans+'"}.blocked-reason{font-family:"'+mono+'"}html::-webkit-scrollbar{width:'+gutter+'px;height:'+gutter+'px}');
   theme(palette);dispatchEvent(new Event('resize'));
   const holders=[...document.querySelectorAll(detail?'.issue .holder':'.issues a.row > .holder')];
@@ -224,7 +224,7 @@ async function blockedReasonHome(client,id,reason) {
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:900,deviceScaleFactor:1,mobile:false});
  await client.loaded('/issues/'+id,'.issue');await client.evaluate('screen.reading');
  await client.evaluate(`const sheet=new CSSStyleSheet();sheet.replaceSync('html{overflow-y:scroll!important;scrollbar-gutter:stable!important}html::-webkit-scrollbar{width:17px}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,sheet]`);
- for(const palette of ['auto','dark','light','mono','color']) {
+ for(const palette of ['dark','light']) {
   const value=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});const n=document.querySelector('.fact-reason');return {text:n?.textContent,whole:!!n&&(${paintedWhole.toString()})(n),font:n&&parseFloat(getComputedStyle(n).fontSize)};})()`);
   check(value.text===reason&&value.whole&&value.font>=11,'blocked reason must remain whole in its detail home '+JSON.stringify({palette,value}));
  }

@@ -66,6 +66,6 @@ export async function phoneRunRows(client) {
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
-  await client.cdp('Emulation.clearDeviceMetricsOverride');await client.evaluate('theme("auto")');
+  await client.cdp('Emulation.clearDeviceMetricsOverride');await client.evaluate('theme("dark")');
  }
 }

@@ -74,3 +74,10 @@ webui:run-actions-controls.mjs:control:downstream-retry # #2372 moved the depend
 webui:run-actions-controls.mjs:control:off-page-upstream-availability # #2372 removed the browser's search of the loaded page; TestRunGetRerunFromFactUsesCurrentHoldAndStepPage pins an offer while the held step is on another page.
 webui:run-actions-controls.mjs:control:unarmed-retry # #2372 moved this refusal to the server; TestResumeFromStepRefusals/unarmed and /ineligible pin it, and log-pane control step-specific-refusal pins the shown reason.
 webui:test:step retry only invites an armed passed dependency of a live hold # #2372 renamed to "step retry only invites the server-approved dependency of a live hold"; controls server-offer and offer-needs-live-hold pin both halves.
+
+# #2390: theme-only styling removed; general layout controls retain dark/light coverage.
+webui:narrow-viewport-controls.mjs:control:theme-room # #2390 removes mono/color's 40px/72px page padding; narrowViewport still pins dark/light frame padding.
+webui:narrow-viewport-controls.mjs:control:phone-themed-capitals # #2390 removes mono/color uppercase labels; phone-brand-readable and shared header-label controls retain readable controls in dark/light.
+webui:rule-input-controls.mjs:control:M8 mono-only long repository names # #2390 moves the one-line repository rule to M8 dark long repository names in rule-input-controls.mjs.
+webui:rule-input-controls.mjs:control:M9 color-only header overflow # #2390 moves document/header overflow to M9 light header overflow in rule-input-controls.mjs.
+webui:rule-input-controls.mjs:control:mono workspace event rows # #2390 moves one-line issue activity rows to dark workspace event rows in rule-input-controls.mjs.

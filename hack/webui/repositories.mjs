@@ -51,22 +51,22 @@ export async function repositories(client){
  }
  results.push({lifecycle:await repositoryBranchLifecycle(client)});
  results.push({defaultReasons:await repositoryDefaultReasons(client)});
- // The four colours are drawn: one bar of each kind has its own visible fill.
- const light=await barLooks(client,'light');
- check(new Set(light.map(bar=>bar.fill)).size===4&&light.every(bar=>bar.fill!=='rgba(0, 0, 0, 0)'),'bar colours not four visible fills '+JSON.stringify(light));
- // The mono theme draws running hollow, as its status mark, so it differs from white failed.
- const mono=await barLooks(client,'mono'),look=bar=>bar.fill+'|'+bar.edge,running=mono.find(bar=>bar.kind==='running');
- check(new Set(mono.map(look)).size===4&&running.fill==='rgba(0, 0, 0, 0)'&&running.edge.startsWith('solid ')&&mono.every(bar=>bar.fill!=='rgba(0, 0, 0, 0)'||bar.edge.startsWith('solid ')),'mono bars not four visible looks '+JSON.stringify(mono));
+ // Each retained palette draws four distinct visible bar fills.
+ const looks=[];
+ for(const palette of ['light','dark']){
+  const bars=await barLooks(client,palette);looks.push({palette,bars});
+  check(new Set(bars.map(bar=>bar.fill)).size===4&&bars.every(bar=>bar.fill!=='rgba(0, 0, 0, 0)'),'bar colours not four visible fills '+JSON.stringify({palette,bars}));
+ }
  // A pass that is not evidence is drawn as a cancelled run (other), never as a pass or a failure,
- // in the light and the mono theme.
+ // in both themes.
  const noResult=[];
- for(const theme of ['light','mono'])noResult.push({theme,...await client.evaluate(`(()=>{document.documentElement.dataset.theme=${JSON.stringify(theme)};
+ for(const theme of ['light','dark'])noResult.push({theme,...await client.evaluate(`(()=>{document.documentElement.dataset.theme=${JSON.stringify(theme)};
   const look=node=>{const style=getComputedStyle(node);return style.backgroundColor+'|'+style.borderTopStyle+' '+style.borderTopColor;};
   const bar=(repo,index)=>document.querySelectorAll('.repos a.row[data-key="'+repo+'"] .bar')[index];
   const out={assisted:look(bar('origin/team/web',2)),cancelled:look(bar('origin/team/api',5)),passed:look(bar('origin/team/api',0)),failed:look(bar('origin/team/api',1))};
   document.documentElement.dataset.theme='light';return out;})()`)});
  check(noResult.every(look=>look.assisted===look.cancelled&&look.assisted!==look.passed&&look.assisted!==look.failed),'not-evidence pass not drawn as other '+JSON.stringify(noResult));
- results.push({light,mono,noResult});
+ results.push({looks,noResult});
  // A row link's accessible name is its text cells, as on a page without bars: aria-hidden does not
  // take descendants out of a name, so the row names itself and no bar title may appear in it. An
  // unread default branch leaves no gap in the label (the tree collapses spaces, so the label is read too).

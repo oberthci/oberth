@@ -383,14 +383,10 @@ function action(label, task, view, options = {}) {
  (view.actionButtons ||= []).push(node);
  return node;
 }
-const themes = ["auto", "light", "dark", "mono", "color"], themeButton = document.querySelector("#theme");
-function theme(value) {
- document.documentElement.dataset.theme = value;
- themeButton.textContent = "Theme: " + value; storeValue("oberth.theme", value);
- fitTabs(main); fitHeaderJump();
-}
-theme(themes.includes(stored("oberth.theme")) ? stored("oberth.theme") : "auto");
-themeButton.addEventListener("click", () => theme(themes[(themes.indexOf(document.documentElement.dataset.theme) + 1) % themes.length]));
+const themeButton = document.querySelector("#theme");
+document.addEventListener("themechange", () => { fitTabs(main); fitHeaderJump(); });
+paintTheme();
+themeButton.addEventListener("click", () => theme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 // Escape leaves an issue for the issue list it came from, and on a run list
 // filtered to one repository drops only that filter.
 function escapeTarget() {

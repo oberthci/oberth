@@ -26,7 +26,7 @@ export async function issueColumns(client) {
   for (const width of [1920,1600,1580,1579,1340,1339,920,919,820,819,680,679,520,519,411,410,430,360,320]) {
    await client.cdp('Emulation.setDeviceMetricsOverride', {width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=all', '.issues a.row');
-   for (const theme of ['light','dark','mono','color']) {
+   for (const theme of ['light','dark']) {
     const metrics = await client.evaluate(`(() => {
      theme(${JSON.stringify(theme)});
      const cells = row => [...row.children].map(cell => {
@@ -59,7 +59,7 @@ export async function issueColumns(client) {
   }
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument', {identifier:injection.identifier});
-  await client.evaluate(`theme('auto')`);
+  await client.evaluate(`theme('dark')`);
   await client.cdp('Emulation.setDeviceMetricsOverride', {width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
  return results;
@@ -72,7 +72,7 @@ async function widerIssueColumns(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
  await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
- for(const palette of ['auto','dark','light','mono','color']) {
+ for(const palette of ['dark','light']) {
   let previous=[];
   for(const width of [1100,1150,1200,1280,1339,1340,1410,1439,1440,1600,1920]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -93,7 +93,7 @@ async function issueLabelRoom(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
   await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
-  for(const width of [1200,1280,1340,1600,1920])for(const palette of ['dark','light','mono','color']) {
+  for(const width of [1200,1280,1340,1600,1920])for(const palette of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    const facts=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);const zero=document.createElement('canvas').getContext('2d');return [...document.querySelectorAll('.issues a.row')].map(row=>{
     const title=row.querySelector('.title'),box=row.querySelector('.labels').getBoundingClientRect(),place=row.querySelector('.place');zero.font=getComputedStyle(place).font;
@@ -110,7 +110,7 @@ async function issueRepositoryRoom(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
   await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
-  for(const width of [1440,1600,1920])for(const palette of ['dark','light','mono','color']) {
+  for(const width of [1440,1600,1920])for(const palette of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    const names=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelectorAll('.issues a.row > .place')].map(n=>({text:n.textContent,visible:n.checkVisibility(),width:n.clientWidth,scroll:n.scrollWidth}));})()`);
    check(names.length===3&&names.every(n=>n.visible&&n.scroll<=n.width),'repository names must stay whole when the list fits '+JSON.stringify({width,palette,names}));
@@ -124,13 +124,13 @@ export async function issueTitleRoom(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  try {
   await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
-  for(const width of [1920,1440,1100,375,320])for(const palette of ['auto','dark','light','mono','color']){
+  for(const width of [1920,1440,1100,375,320])for(const palette of ['dark','light']){
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    const rows=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelectorAll('.issues a.row')].map(row=>{const cell=row.querySelector('.issue-title'),title=cell.querySelector('.title');return {gap:cell.getBoundingClientRect().left-row.querySelector('.issue-id').getBoundingClientRect().right,available:cell.clientWidth,title:title.getBoundingClientRect().width,height:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};});})()`);
    check(rows.every(row=>!row.overflow&&row.height===37&&row.title>=row.available-1),'issue title must use its available column '+JSON.stringify({width,palette,rows}));
    if(width>=360)check(rows.every(row=>row.gap>=3),'issue number must stay apart from its title '+JSON.stringify({width,palette,rows}));
    results.push({width,palette,rows});
-   if(palette==='auto'&&[1440,320].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/issue-title-'+width+'.png',Buffer.from(shot.data,'base64'));}
+   if(palette==='dark'&&[1440,320].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/issue-title-'+width+'.png',Buffer.from(shot.data,'base64'));}
   }
   await writeFile(client.artifacts+'/issue-title-room.json',JSON.stringify(results,null,2)+'\n');
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
@@ -146,7 +146,7 @@ async function issuePhoneFacts(client) {
  try {
   for(const view of ['working','blocked']) {
    await client.loaded('/issues?view='+view,'.issues a.row');await client.evaluate('screen.reading');
-   for(const width of view==='working'?[320,360,375,390,414]:Object.keys(floor).map(Number))for(const palette of ['dark','mono']) {
+   for(const width of view==='working'?[320,360,375,390,414]:Object.keys(floor).map(Number))for(const palette of ['dark','light']) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
     const rows=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);const ruler=document.createElement('canvas').getContext('2d');return [...document.querySelectorAll('.issues a.row')].map(row=>{const title=row.querySelector('.title');ruler.font=getComputedStyle(title).font;return {agent:row.querySelector('.agent').checkVisibility(),room:title.clientWidth,needs:ruler.measureText(title.textContent.slice(0,${floor[width]||0})+'…').width,gap:title.getBoundingClientRect().left-row.querySelector('.issue-id').getBoundingClientRect().right,height:row.getBoundingClientRect().height};});})()`),context=JSON.stringify({view,width,palette,rows});
     check(rows.length>0&&rows.every(row=>row.height===37&&(width<360||row.gap>=3)),'phone issue rows must stay one readable line '+context);

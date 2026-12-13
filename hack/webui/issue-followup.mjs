@@ -42,7 +42,7 @@ export async function issueFollowup(client) {
   await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   const jump=await client.evaluate(`({path:location.pathname,query:Object.fromEntries(new URLSearchParams(location.search))})`);
   check(jump.path==='/issues'&&jump.query.repo==='origin/team/api'&&jump.query.view==='all'&&jump.query.milestone==='105'&&jump.query.label==='ready'&&jump.query.query==='authored'&&jump.query.returnView==='working'&&!['before','after','state','work_status','stale','repos'].some(k=>k in jump.query),'repository Jump lost issue filters '+JSON.stringify(jump));
-  for(const width of [1440,1100,400])for(const palette of ['dark','light','mono','color'])for(const path of ['/issues?view=all','/issues/12154','/runs','/repos','/status']) {
+  for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const path of ['/issues?view=all','/issues/12154','/runs','/repos','/status']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,path.startsWith('/issues/')?'.issue h1':path.startsWith('/issues')?'.ms-row':path==='/status'?'.server-facts':path==='/repos'?'.repos a.row':'.runs a.row');
    await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);

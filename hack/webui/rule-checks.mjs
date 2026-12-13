@@ -7,7 +7,7 @@ import {ruleFailures,ruleCoverage} from './rule-assertions.mjs';
 import {ruleFixtures} from './rule-fixtures.mjs';
 
 export const ruleWidths=[320,375,700,1000,1440];
-export const ruleThemes=['auto','dark','light','mono','color'];
+export const ruleThemes=['dark','light'];
 export const ruleFonts=[['Nimbus Sans','Noto Mono'],['Liberation Sans','Liberation Mono']];
 export const ruleGutters=[15,17];
 export const ruleViews=[
@@ -92,7 +92,7 @@ export async function ruleChecks(client) {
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
   await client.cdp('Emulation.clearDeviceMetricsOverride');
-  await client.loaded('/runs','#main');await client.evaluate('theme("auto")');
+  await client.loaded('/runs','#main');await client.evaluate('theme("dark")');
  }
  const seconds=(performance.now()-started)/1000;
  await writeFile(client.artifacts+'/rule-checks.json',JSON.stringify({seconds,fixtures,results},null,2)+'\n');

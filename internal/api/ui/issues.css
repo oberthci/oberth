@@ -1,5 +1,5 @@
 /* The workspace uses the product palette; cyan means delivered, still open. */
-:root { --merged: light-dark(#06697b, #8be9fd); --dim: light-dark(#526078, #6272a4); --review: light-dark(#ab2868, #ff92d0); }
+:root { --merged: light-dark(#06697b, #8be9fd); --dim: light-dark(#59636e, #6272a4); --review: light-dark(#ab2868, #ff92d0); }
 :root main:has(.workspace, .issue) { max-width: 1600px; }
 .workspace-stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .ms-title .workspace-stat { margin-left: auto; color: var(--muted); font-weight: 400; }
@@ -108,7 +108,7 @@
 .holder .vendor-glyph { margin-right: 6px; }
 .holder-name { flex: none; }
 .holder-age { flex: none; white-space: pre; }
-.issues .issue-group.scoped { color: var(--fg); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
+.issues .issue-group.scoped { color: var(--fg); background: color-mix(in srgb, var(--accent) var(--selection-tint), var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .milestones { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px; }
 .milestones .ms-title { display: flex; block-size: var(--bar); align-items: center; background: var(--panel2); font-size: 12px; font-weight: 700; }
 .milestones .head { letter-spacing: 0; font-size: 11px; }
@@ -117,7 +117,7 @@
 .done-bar { border-radius: 2px; overflow: hidden; display: inline-flex; width: 36px; height: 4px; background: var(--line); flex: none; }
 .ms-row { color: var(--fg); white-space: nowrap; }
 .ms-row.quiet, .ms-row.quiet .ms-count { color: var(--dim); }
-.ms-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); box-shadow: inset 3px 0 var(--accent); }
+.ms-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) var(--selection-tint), var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .ms-row[aria-current="true"] .ms-name { font-weight: 700; }
 
 @media (max-width: 760px) {

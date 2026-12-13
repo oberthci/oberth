@@ -22,7 +22,7 @@ export async function statusPills(client) {
  try {
   for(const width of [320,360,400,500,600,760,840,899,900,1024,1280]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   for(const theme of ['light','dark','mono','color']) {
+   for(const theme of ['light','dark']) {
     await client.loaded('/runs','.runs a.row');
     await client.evaluate(`theme(${JSON.stringify(theme)})`);
     const runs=await client.evaluate(`(()=>{
@@ -88,7 +88,7 @@ export async function statusPills(client) {
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-  await client.evaluate(`theme('auto')`);
+  await client.evaluate(`theme('dark')`);
  }
 }
 

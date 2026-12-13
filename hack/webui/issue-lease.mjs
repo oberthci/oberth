@@ -82,7 +82,7 @@ async function stuckRowsFit(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    for(const view of ['idle','all','blocked','working']) {
     await client.loaded('/issues?view='+view,'.issues a.row');
-    for(const palette of ['dark','light','mono','color']) {
+    for(const palette of ['dark','light']) {
      await client.evaluate(`theme(${JSON.stringify(palette)})`);
      const metrics=await client.evaluate(`({page:document.documentElement.scrollWidth<=innerWidth,room:document.querySelector('.issues').classList.contains('agent-room'),hidden:document.querySelector('.issues').classList.contains('agent-hidden'),rows:[...document.querySelectorAll('.issues a.row')].map(row=>{
       const box=row.getBoundingClientRect(),state=row.querySelector('.state'),quiet=row.querySelector('.touched'),holder=row.querySelector('.holder');
@@ -106,7 +106,7 @@ async function stuckRowsFit(client) {
    }
    for(const id of [2267,2266,2265,2264]) {
     await client.loaded('/issues/'+id,'.issue-detail-workspace .page-fact .holder');
-    for(const palette of ['dark','light','mono','color']) {
+    for(const palette of ['dark','light']) {
      await client.evaluate(`theme(${JSON.stringify(palette)})`);
      const fact=await client.evaluate(`(()=>{const holder=document.querySelector('.issue-detail-workspace .page-fact .holder'),row=holder.closest('.page-fact');return {text:holder.textContent,title:holder.title,
       font:parseFloat(getComputedStyle(holder).fontSize),page:document.documentElement.scrollWidth<=document.documentElement.clientWidth,height:row.getBoundingClientRect().height,scroll:row.scrollWidth,client:row.clientWidth};})()`);
@@ -121,7 +121,7 @@ async function stuckRowsFit(client) {
   check(!failures.length,failures.join('\n'));
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
-  await client.evaluate(`theme('auto')`);
+  await client.evaluate(`theme('dark')`);
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
  return results;

@@ -1,26 +1,31 @@
-/* The previous dashboard's look: night palette by default where the viewer
-   prefers dark, a cool light palette otherwise; cards, pills and a terminal
-   log pane. Every colour comes from the ten paired tokens below. */
+/* Light: @primer/primitives 11.10.1, dist/css/functional/themes/light.css.
+   Dark: the existing Dracula palette. */
 :root {
  --bar: 44px; --head: 38px; --row: 37px;
  color-scheme: light dark;
- --bg: light-dark(#f6f7fb, #282a36);
+ --bg: light-dark(#f6f8fa, #282a36);
  --panel: light-dark(#ffffff, #21222c);
- --fg: light-dark(#151c2c, #f8f8f2);
- --muted: light-dark(#526078, #b0b8d1);
- --line: light-dark(#d3d9e8, #44475a);
- --accent: light-dark(#6842b7, #bd93f9);
- --passed: light-dark(#116329, #50fa7b);
- --failed: light-dark(#cf222e, #ff5555);
- --running: light-dark(#8a5f00, #f0c040);
- --assist: light-dark(#8a5f00, #f0c040);
- --panel2: color-mix(in srgb, var(--line) 35%, var(--panel));
+ --fg: light-dark(#1f2328, #f8f8f2);
+ --muted: light-dark(#59636e, #b0b8d1);
+ --line: light-dark(#d1d9e0, #44475a);
+ --accent: light-dark(#0969da, #bd93f9);
+ --passed: light-dark(#1a7f37, #50fa7b);
+ --failed: light-dark(#d1242f, #ff5555);
+ --running: light-dark(#9a6700, #f0c040);
+ --assist: light-dark(#9a6700, #f0c040);
+ --panel2: light-dark(var(--bg), color-mix(in srgb, var(--line) 35%, var(--panel)));
  --edge: color-mix(in srgb, var(--line) 60%, var(--muted));
  --shadow: color-mix(in srgb, var(--fg) 7%, transparent);
- --tbg: light-dark(var(--fg), var(--panel));
- --tfg: light-dark(var(--bg), var(--fg));
- --tline: light-dark(var(--fg), var(--line));
- --tbar: color-mix(in srgb, var(--tbg) 88%, var(--tfg));
+ --state-tint: 12%;
+ --selection-tint: 12%;
+ --jump-tint: 18%;
+ --other-status: light-dark(var(--muted), var(--edge));
+ --reason-tint: 9%;
+ --tbg: #21222c;
+ --tfg: #f8f8f2;
+ --tmuted: #b0b8d1;
+ --taccent: #bd93f9;
+ --tfailed: #ff5555;
  font: 13px/1.65 var(--mono);
  --mono: ui-monospace, monospace;
  color: var(--fg); background: var(--bg);
@@ -78,7 +83,7 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 .empty p { margin: 2px 0; }
 
 /* status pill with its CSS mark */
-.state { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, currentColor 12%, transparent); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: middle; }
+.state { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, currentColor var(--state-tint), transparent); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: middle; }
 .runs .state, .repos .state { inline-size: 13ch; justify-content: center; flex: none; padding-inline: 6px; font-family: var(--mono); font-size: 12px; }
 .mark { display: inline-block; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; flex: none; }
 .mark.passed, .mark.failed, .mark.held { background: currentColor; }
@@ -123,7 +128,7 @@ time { font-variant-numeric: tabular-nums; }
    newest sits at the right edge so rows line up by recency. */
 .recent { display: flex; justify-content: flex-end; gap: 2px; height: 16px; }
 .bar { flex: none; width: 5px; border-radius: 1px; background: currentColor; }
-.bar.other { color: var(--edge); }
+.bar.other { color: var(--other-status); }
 .recent:hover .bar:not(:hover) { opacity: .45; }
 
 /* one run: header band, step list, terminal log */
@@ -242,7 +247,7 @@ a.repo-group .chevron { visibility: hidden; }
 }
 /* The default themes use a 1440px list, lowercase tabs, 22px status chips,
    and shared status chips. */
-:root:not([data-theme="mono"], [data-theme="color"]) {
+:root {
  main { max-width: 1440px; }
  nav a { text-transform: lowercase; }
  .runs .state, .repos .state, .issues .state { height: 22px; }
@@ -253,63 +258,8 @@ a.repo-group .chevron { visibility: hidden; }
   nav a { padding: 0 2px; font-size: 11px; }
  }
 }
-[data-theme="light"] { color-scheme: light; }
+[data-theme="light"] { color-scheme: light; --tbg: #25292e; --state-tint: 1%; --reason-tint: 1%; --selection-tint: 1%; --jump-tint: 1%; }
 [data-theme="dark"] { color-scheme: dark; }
-
-/* Two more themes: type, hairlines and one light, plus the yellow assistance
-   mark. Each sets the ten colour tokens; the shared rules after them only
-   take things away (fills, corners, shadows, pills, the bar on the log) and
-   set labels as small spaced capitals. */
-:root[data-theme="mono"] {
- color-scheme: dark;
- --bg: #0b0b0c;
- --panel: #0b0b0c;
- --fg: #e8e7e2;
- --muted: #9a9994;
- --line: #2e2e2f;
- --accent: #ffffff;
- --passed: #b4b3ad;
- --failed: #ffffff;
- --running: #ffffff;
- --assist: #f0c040;
-}
-:root[data-theme="color"] {
- color-scheme: dark;
- --bg: #081014;
- --panel: #081014;
- --fg: #e9e2d4;
- --muted: #8fa09d;
- --line: #1c2f36;
- --accent: #f0a45c;
- --passed: #5fd3c6;
- --failed: #ff5fa8;
- --running: #f0a45c;
- --assist: #f0c040;
-}
-:root:is([data-theme="mono"], [data-theme="color"]) {
- font-family: system-ui, sans-serif;
- --shadow: transparent;
- :not(.mark, .step-icon) { border-radius: 0 !important; }
- /* labels */
- nav a, button, label, #signin label, summary, .back, .row.head, .card-name, .steps-head, main > h1, #signin h1 { font-size: 11px; font-weight: 400; letter-spacing: .2em; text-transform: uppercase; }
- input, select { font-size: 12px; }
- /* group names are identifiers and keep their case */
- .repo-group { font-size: 12px; font-weight: 700; letter-spacing: 0; text-transform: none; }
- h1, h2, h3, .brand, .repos a.row > span:first-child, .issues .title, .issue-id b { font-weight: 400; }
- /* status: a mark and the word; active and failed states light the word */
- .state { padding: 0; border: 0; background: none; font-weight: 600; }
- .state:not(.failed, .running, .held) { color: var(--muted); }
- .mark.running, .mark.held, .bar.running { background: none; }
- .bar.running { border: 1px solid currentColor; }
- .runs a.row:has(.failed) { box-shadow: inset 2px 0 var(--failed); }
- /* surfaces: frames, no fills, no bar on the log */
- .row.head { background: none; font-family: system-ui, sans-serif; }
- /* room */
- main { padding-block: 40px 72px; }
- main > h1 { margin-bottom: 28px; }
- .cards { align-items: start; }
- .card-value { font-size: 30px; font-weight: 400; }
-}
 
 /* The upstream selector uses the header's controls and palette. */
 #upstream-picker { position: relative; font-family: var(--mono); }
@@ -330,7 +280,6 @@ header .brand { margin-right: 0; }
 header > button, #upstream-toggle { padding-inline: 9px; }
 header nav { flex: none; align-self: stretch; gap: 2px; }
 header nav a { height: auto; min-width: 0; padding: 0 10px; border: 0; border-radius: 0; font-size: 13px; }
-:root:is([data-theme="mono"], [data-theme="color"]) header nav a { letter-spacing: clamp(0px, calc(1vw - 13px), .2em); }
 header nav a:hover { background: var(--panel2); }
 :root header nav a[aria-current="page"] { color: var(--fg); border: 0; font-weight: 700; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 0 -3px var(--accent); }
 .jump { position: relative; flex: 0 1 360px; min-width: 100px; margin-left: auto; }
@@ -340,15 +289,15 @@ header nav a:hover { background: var(--panel2); }
 .jump:focus-within kbd { display: none; }
 .jump-list { position: absolute; top: calc(100% + 6px); left: 0; min-width: 360px; width: 100%; border: 1px solid var(--edge); border-radius: 8px; padding: 4px; background: var(--panel); box-shadow: 0 16px 40px var(--shadow); z-index: 20; }
 .jump-option { display: flex; align-items: center; gap: 16px; padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; white-space: nowrap; }
-.jump-option[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.jump-option[aria-selected="true"] { background: color-mix(in srgb, var(--accent) var(--jump-tint), transparent); }
 .jump-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .jump-label mark { background: none; color: var(--accent); font-weight: 700; }
 @media (min-width: 760px) {
- :root:not([data-theme="mono"], [data-theme="color"]) .brand { flex: 0 0 214px; margin-right: 0; }
+ :root .brand { flex: 0 0 214px; margin-right: 0; }
 }
 @media (min-width: 1000px) and (max-width: 1299px) {
  header { gap: 8px; padding-inline: 12px; }
- :root:not([data-theme="mono"], [data-theme="color"]) header .brand { flex: 0 0 auto; }
+ :root header .brand { flex: 0 0 auto; }
  header nav a { padding-inline: 8px; font-size: 12px; }
  :root[data-theme] header nav a { letter-spacing: 0; }
  header > button, #upstream-toggle { padding-inline: clamp(1px, calc(4vw - 39px), 6px); }

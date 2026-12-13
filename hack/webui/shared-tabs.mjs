@@ -14,7 +14,7 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
  };`;
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source}),results=[];
  try {
-  for(const width of [900,1100,1150,1440,320,360,380,400,600,768,760,820,1340])for(const palette of ['dark','light','mono','color']) {
+  for(const width of [900,1100,1150,1440,320,360,380,400,600,768,760,820,1340])for(const palette of ['dark','light']) {
    const pages=[];
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    for(const [page,path,label] of [['runs','/runs?view=all','Run views'],['repos','/repos?view=all','Repository views'],['issues','/issues?view=all','Issue views']]) {
@@ -106,13 +106,13 @@ async function detailTabsAndOverflow(client) {
 
 async function narrowRepositoryViews(client) {
  const results=[];
- for(const width of [361,380,400,600])for(const palette of ['dark','light','mono','color'])for(const view of ['all','attention','healthy']) {
+ for(const width of [361,380,400,600])for(const palette of ['dark','light'])for(const view of ['all','attention','healthy']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/repos?view='+view,'.lens-tabs');await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
   const geometry=await client.evaluate(`(()=>{const strip=document.querySelector('.lens-tabs'),archive=strip.querySelector('.archive-choice'),r=strip.getBoundingClientRect();return {width:r.width,menu:!!strip.querySelector('.tab-more')?.checkVisibility(),menuWidth:strip.querySelector('.tab-more')?.getBoundingClientRect().width,scroll:strip.scrollWidth>strip.clientWidth,archive:archive.checkVisibility(),whole:archive.getBoundingClientRect().right<=r.right+1,pieces:[...strip.children].filter(n=>n.checkVisibility()).map(n=>({text:n.textContent.slice(0,20),width:n.getBoundingClientRect().width}))};})()`);
   check(geometry.archive&&geometry.whole&&!geometry.scroll&&(!geometry.menu||geometry.menuWidth>=72),'narrow repository views must keep archive reachable '+JSON.stringify({width,palette,view,geometry}));
   results.push({width,palette,view,...geometry});
-  if(width===361&&palette==='mono'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/archive-${view}-361-mono.png`,Buffer.from(shot.data,'base64'));}
+  if(width===361&&palette==='dark'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/archive-${view}-361-dark.png`,Buffer.from(shot.data,'base64'));}
  }
  return results;
 }

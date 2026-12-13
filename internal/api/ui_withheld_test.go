@@ -16,7 +16,7 @@ func TestWebUIWithheldPassUsesNeutralStatusAndBar(t *testing.T) {
 		t.Fatal("node is not installed")
 	}
 	var source []byte
-	for _, name := range []string{"ui/upstreams.js", "ui/lists.js", "ui/app.js"} {
+	for _, name := range []string{"ui/theme.js", "ui/upstreams.js", "ui/lists.js", "ui/app.js"} {
 		part, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -27,7 +27,7 @@ func TestWebUIWithheldPassUsesNeutralStatusAndBar(t *testing.T) {
 	reasons, _ := json.Marshal([]string{admissioncontract.CredentialWithheldReason, admissioncontract.CredentialUnverifiedReason, "passed before patch", "passed before patch; not predictive"})
 	program := fmt.Sprintf(`const vm=require('node:vm');
 function element(){return {attrs:{},children:[],dataset:{},append(...children){this.children.push(...children)},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},querySelector(){return element()}}}
-const box={document:{createElement:element,querySelector:element,querySelectorAll(){return []},documentElement:element(),addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem(){return null},setItem(){}},setInterval(){},fitTabs(){},fitHeaderJump(){}};
+const box={Event,matchMedia(){return {matches:false,addEventListener(){}}},document:{createElement:element,querySelector:element,querySelectorAll(){return []},documentElement:element(),addEventListener(){},dispatchEvent(){}},window:{addEventListener(){}},localStorage:{getItem(){return null},setItem(){}},setInterval(){},fitTabs(){},fitHeaderJump(){}};
 box.URL=URL;box.URLSearchParams=URLSearchParams;box.location??={pathname:'/runs',search:'',href:'http://localhost/runs'};box.history??={replaceState(){},pushState(){}};box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);
 vm.runInContext(%s.replace(/\n(?:initUpstreams\(\);\s*)?route\(\);\s*$/,''),box);
 for(const reason of %s){

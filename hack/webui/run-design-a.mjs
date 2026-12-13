@@ -25,7 +25,7 @@ export async function runDesignA(client) {
   await client.loaded('/runs/22222222','.log-line');
   const unavailable=await client.evaluate(`(()=>{releaseActions(screen);return document.querySelector('.log-tools button').disabled;})()`);
   check(unavailable,'action refresh enabled an unavailable step retry');
-  for(const width of [1440,1000,700,375,320])for(const theme of ['auto','light','dark','mono','color'])for(const state of ['passed','failed']) {
+  for(const width of [1440,1000,700,375,320])for(const theme of ['dark','light'])for(const state of ['passed','failed']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs/22222222','.steps a.row');
    await client.evaluate(`(async()=>{designState=${JSON.stringify(state)};theme(${JSON.stringify(theme)});await route();})()`);

@@ -36,7 +36,7 @@ export async function tabLayout(client,{baseline=false}={}) {
   for(const width of [320,400,768,1100,1299,1300,1301,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=all','.lens-tabs');await client.evaluate('screen.reading');await classicScrollbar(client);
-   for(const palette of ['auto','dark','light','mono','color']) {
+   for(const palette of ['dark','light']) {
     await client.evaluate(`theme(${JSON.stringify(palette)})`);await settle();
     const nav=await client.evaluate(`(()=>{
      const node=document.querySelector('header nav'),links=[...node.querySelectorAll('a')],boxes=links.map(n=>n.getBoundingClientRect()),text=links.map(n=>{const r=document.createRange();r.selectNodeContents(n);return r.getBoundingClientRect();});
@@ -85,7 +85,7 @@ export async function tabLayout(client,{baseline=false}={}) {
    const painted=await inspect();
    if(!baseline)check(painted.fits===!painted.more,'paint must refit tabs '+JSON.stringify({page,width,painted}));
    await client.evaluate('theme("dark");fitTabs(main)');await settle();
-   for(const palette of ['mono','dark']) {
+   for(const palette of ['dark','light']) {
     const geometry=await inspect(palette);
     if(!baseline){
      check(geometry.fits===!geometry.more,'theme switch must refit tabs '+JSON.stringify({page,width,palette,geometry}));
@@ -96,7 +96,7 @@ export async function tabLayout(client,{baseline=false}={}) {
    }
   }
   // Floating cards share .milestones, but must retain their released title inset.
-  for(const [page,path,selector] of [['status','/status','aside.milestones']])for(const palette of ['dark','light','mono','color']) {
+  for(const [page,path,selector] of [['status','/status','aside.milestones']])for(const palette of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:800,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,selector);await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);await settle();
    const panel=await client.evaluate(`(()=>{const side=document.querySelector(${JSON.stringify(selector)}),s=getComputedStyle(side);return {top:s.top,padding:parseFloat(s.paddingTop),inset:side.querySelector('.ms-title').getBoundingClientRect().top-side.getBoundingClientRect().top,border:parseFloat(s.borderTopWidth)};})()`);

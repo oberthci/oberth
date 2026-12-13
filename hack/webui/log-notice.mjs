@@ -9,7 +9,7 @@ export const noticeReady=client=>deadline('notice command output',()=>client.eva
 export async function noticeShot(client,state,width) {
  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
  const info=await client.evaluate(`(async()=>{
-  theme('auto');dispatchEvent(new Event('resize'));await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  theme('dark');dispatchEvent(new Event('resize'));await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   document.querySelector('.log-line').scrollIntoView({block:'center'});
   const block=document.querySelector('.step-reason'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);
   return {state:screen.logStep.status,blocks:document.querySelectorAll('.step-reason').length,reason:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5),detail:screen.logStep.detail,notice:document.querySelector('.log-status').textContent,output:screen.logRegions.output.textContent,sources:screen.logStep.logs};
@@ -135,7 +135,7 @@ async function headerNotice(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    for(const gutter of [15,17]) {
     await classicScrollbar(client,gutter);
-    for(const font of ['Noto Mono','Liberation Mono'])for(const palette of ['auto','light','dark','mono','color']) {
+    for(const font of ['Noto Mono','Liberation Mono'])for(const palette of ['dark','light']) {
      const metrics=await client.evaluate(`(async()=>{
       theme(${JSON.stringify(palette)});main.style.setProperty('--mono',${JSON.stringify(font)});await document.fonts.ready;dispatchEvent(new Event('resize'));await new Promise(r=>requestAnimationFrame(r));
       const original=screen.logStep,result=[];

@@ -7,7 +7,7 @@ import {headerLabel,renderedJumpPlaceholder,assertJumpListSizing} from './header
 import {pageOverflow} from './page-overflow.mjs';
 
 const pages=[['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
-const palettes=['auto','dark','light','mono','color'];
+const palettes=['dark','light'];
 const edges=[320,359,360,399,400,599,600,759,760,999];
 const releaseWidths=[1000,1001,1039,1040,1066,1067,1099];
 export const narrowWidths=[...new Set([...Array.from({length:17},(_,index)=>320+index*40),...edges,768,...releaseWidths,1100,1180,1199,1200,1210,1215,1219,1220,1221,1225,1240,1260,1279,1280,1281,1299,1300,1301,1440])].sort((a,b)=>a-b);
@@ -17,10 +17,10 @@ const cases=[];
 const add=(page,width,variants)=>{const [,path,selector]=pages.find(([name])=>name===page);for(const variant of variants)cases.push({page,path,selector,width,...variant});};
 // Repositories makes the longest tab active. Other routes need route coverage,
 // not another copy of the complete shared-header palette/scrollbar matrix.
-for(const [index,width] of narrowWidths.entries())add('repos',width,fullWidths.has(width)?matrix:[{palette:width===1000?'auto':palettes[index%palettes.length],gutter:17}]);
+for(const [index,width] of narrowWidths.entries())add('repos',width,fullWidths.has(width)?matrix:[{palette:width===1000?'dark':palettes[index%palettes.length],gutter:17}]);
 for(const width of [320,359,360,399,400,599,600,768,999,1440])add('status',width,palettes.map(palette=>({palette,gutter:17})));
-for(const width of [320,600])add('status',width,[{palette:'auto',gutter:15}]);
-for(const [index,[page]] of pages.entries())if(page!=='repos')for(const width of [320,999,1000,1099,1220,1440])add(page,width,[{palette:width===1220?'auto':page==='issue-detail'&&width===320?'light':palettes[index%palettes.length],gutter:17}]);
+for(const width of [320,600])add('status',width,[{palette:'dark',gutter:15}]);
+for(const [index,[page]] of pages.entries())if(page!=='repos')for(const width of [320,999,1000,1099,1220,1440])add(page,width,[{palette:width===1220?'dark':page==='issue-detail'&&width===320?'light':palettes[index%palettes.length],gutter:17}]);
 add('issues',320,palettes.map(palette=>({palette,gutter:17})));
 for(const width of [340,360])add('issue-detail',width,[{palette:'light',gutter:17}]);
 export const viewportCases=[...new Map(cases.map(item=>[[item.page,item.width,item.gutter,item.palette].join('/'),item])).values()];
@@ -63,7 +63,7 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
     const version=document.querySelector('.server-facts .page-fact .fact-value');
     if(version){version.textContent='v0.30.100-rc.12';version.title=version.textContent;}    }
 `);
-   if(!baseline)for(const palette of ['light','color']){
+   if(!baseline)for(const palette of ['light','dark']){
     await client.evaluate(`theme(${JSON.stringify(palette)});dispatchEvent(new Event('resize'))`);
     await ruleLayout(client,{path,width,gutter,palette,release:'v0.30.100-rc.12',fixture:'release label and breakpoint edges'});
    }
@@ -102,14 +102,13 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      }
      if(width===320)check(geometry.headerGap==='1px'&&geometry.headerPadding==='4px','320px must keep compact header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
      if(width===360)check(geometry.headerGap==='3px'&&geometry.headerPadding==='8px','360px must use the wider header spacing '+JSON.stringify({page,width,gutter,palette,geometry}));
-     const typographic=['mono','color'].includes(palette);
-     if(width<400)check(geometry.brandSize===13&&(!['mono','color'].includes(palette)||geometry.controlCase.every(value=>value==='uppercase')),'phone header must retain readable brand and themed capitals '+JSON.stringify({width,palette,geometry}));
+     if(width<400)check(geometry.brandSize===13,'phone header must retain readable brand '+JSON.stringify({width,palette,geometry}));
      if(page==='run-detail')check(geometry.topPadding===(width<700?12:18)&&geometry.bottomPadding===geometry.topPadding,'design A page frame differs '+JSON.stringify({page,width,gutter,palette,geometry}));
-     else check(geometry.topPadding===(typographic?40:width<760?12:16)&&(!typographic||geometry.bottomPadding===72),'intentional theme room must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
+     else check(geometry.topPadding===(width<760?12:16),'intentional theme room must stay unchanged '+JSON.stringify({page,width,gutter,palette,geometry}));
     }
     tracking.set([page,gutter,palette].join('/'),{width,values:geometry.navTracking});
     results.push({page,width,gutter,palette,...geometry,...(facts?{facts}:{}),...(fonts?{fonts}:{})});
-    if((width===1220&&gutter===17&&palette==='auto')||(page==='status'&&[320,600].includes(width)&&gutter===17&&palette==='color')||(page==='repos'&&width===999&&gutter===17&&palette==='color')){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/R10-classic-${page}-${width}-${gutter}-${palette}.png`,Buffer.from(shot.data,'base64'));}
+    if((width===1220&&gutter===17&&palette==='dark')||(page==='status'&&[320,600].includes(width)&&gutter===17&&palette==='light')||(page==='repos'&&width===999&&gutter===17&&palette==='light')){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/R10-classic-${page}-${width}-${gutter}-${palette}.png`,Buffer.from(shot.data,'base64'));}
    }
   }
   if(!baseline){
@@ -120,7 +119,7 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
   await classicScrollbar(client,15);
   await client.evaluate("document.querySelector('header').hidden=true;document.querySelector('main').hidden=true;document.querySelector('#signin').hidden=false;");
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:800,deviceScaleFactor:1,mobile:false});
-  for(const palette of ['auto','dark','light','mono','color']) {
+  for(const palette of ['dark','light']) {
    await client.evaluate(`theme(${JSON.stringify(palette)})`);await client.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
    const geometry=await client.evaluate('({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth})');
    if(!baseline)check(geometry.client===305&&geometry.scroll<=geometry.client,'sign-in must fit the usable width '+JSON.stringify({palette,geometry}));
@@ -129,11 +128,11 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:countFixture.identifier});
-  await client.evaluate('theme("auto")');
+  await client.evaluate('theme("dark")');
   await client.cdp('Emulation.clearDeviceMetricsOverride');
   await client.loaded('/issues','.issues');await client.evaluate('screen.reading');
   const reset=await client.evaluate('({theme:document.documentElement.dataset.theme,saved:localStorage.getItem("oberth.theme"),width:innerWidth,nativeWidth:outerWidth})');
-  check(reset.theme==='auto'&&reset.saved==='auto'&&reset.width===reset.nativeWidth,'narrow viewport must reset theme and device metrics '+JSON.stringify(reset));
+  check(reset.theme==='dark'&&reset.saved==='dark'&&reset.width===reset.nativeWidth,'narrow viewport must reset theme and device metrics '+JSON.stringify(reset));
   results.push({reset});
   step('UI narrow-viewport: '+((performance.now()-started)/1000).toFixed(2)+'s ('+viewportCases.length+' cases)');
  }
@@ -166,7 +165,7 @@ export async function headerJumpLabels(client) {
   await writeFile(client.artifacts+'/header-jump-metrics.json',JSON.stringify(results,null,2)+'\n');
   return results;
  } finally {
-  await client.evaluate('theme("auto")');await client.cdp('Emulation.clearDeviceMetricsOverride');
+  await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');
  }
 }
 
@@ -197,7 +196,7 @@ export async function openJumpList(client) {
        check(result.fractionalEdges.filter(n=>n.inHeader).every(n=>n.right<=result.headerRight),'phone header fractional edges must fit its padding '+JSON.stringify(result));
       }
       check(result.top>=result.fieldBottom&&result.top<=result.fieldBottom+16&&result.bottom<=800,'jump list must stay below its field and in view '+JSON.stringify(result));
-      if(width===320&&palette==='auto'&&query==='42'){
+      if(width===320&&palette==='dark'&&query==='42'){
        const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/open-jump-'+gutter+'.png',Buffer.from(shot.data,'base64'));
       }
       await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
@@ -208,7 +207,7 @@ export async function openJumpList(client) {
   }
   return results;
  } finally {
-  await client.evaluate('theme("auto")');await client.cdp('Emulation.clearDeviceMetricsOverride');
+  await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');
  }
 }
 
@@ -251,7 +250,7 @@ export async function headerRoomSweep(client) {
   return results;
  }finally{
   await writeFile(client.artifacts+'/header-room-metrics.json',JSON.stringify(results,null,2)+'\n');
-  await client.evaluate('theme("auto")');await client.cdp('Emulation.clearDeviceMetricsOverride');
+  await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');
  }
 }
 
@@ -273,5 +272,5 @@ export async function headerPaintFit(client) {
   await writeFile(client.artifacts+'/header-paint-fit.json',JSON.stringify(result,null,2)+'\n');
   check(result.before.client===400&&result.before.text===result.before.hint&&result.client===385,'header paint fixture must introduce a 15px scrollbar '+JSON.stringify(result));
   check(result.label.whole&&!result.label.clipped,'header placeholder must refit before the painted read returns '+JSON.stringify(result));
- }finally{await client.evaluate('theme("auto")');await client.cdp('Emulation.clearDeviceMetricsOverride');}
+ }finally{await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');}
 }

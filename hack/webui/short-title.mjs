@@ -16,7 +16,7 @@ export async function shortTitle(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
    await applyFontSet(client,font);await classicScrollbar(client,gutter);
-   for(const palette of ['dark','light','mono','color']) {
+   for(const palette of ['dark','light']) {
     const value=await client.evaluate(`(()=>{
      theme(${JSON.stringify(palette)});fitIssueHolders(main);
      const rows=[...document.querySelectorAll('.issues a.row')],row=rows.find(n=>n.dataset.key==='12154'),name=row.querySelector('.title'),fallback=rows.find(n=>n.dataset.key==='12153').querySelector('.title'),label=row.querySelector('.issue-label'),facts=['.place','.status-word','.agent'].every(s=>rows.every(n=>n.querySelector(s).checkVisibility()));
@@ -62,7 +62,7 @@ export async function shortTitle(client) {
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-  await client.evaluate('theme("auto")');
+  await client.evaluate('theme("dark")');
  }
  return results;
 }

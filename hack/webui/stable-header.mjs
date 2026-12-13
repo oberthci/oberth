@@ -3,7 +3,7 @@ import {check,deadline} from './cdp.mjs';
 // The removed Detail/disclosure layout has no checks here. Pin the new header and live log nodes.
 export async function stableHeader(client) {
  const results=[];
- for(const width of [1440,375])for(const theme of ['auto','light','dark','mono','color']) {
+ for(const width of [1440,375])for(const theme of ['dark','light']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   await client.loaded('/runs/22222222','.terminal pre');
   await deadline('stable log output',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector('.terminal pre').textContent)resolve();else requestAnimationFrame(test);};test();})`));

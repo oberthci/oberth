@@ -10,7 +10,7 @@ export async function wholeStepNames(client,state) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   for(const gutter of [15,17]) {
   await classicScrollbar(client,gutter);
-  for(const font of ['Noto Mono','Liberation Mono'])for(const palette of ['auto','light','dark','mono','color']) {
+  for(const font of ['Noto Mono','Liberation Mono'])for(const palette of ['dark','light']) {
    const cases=await client.evaluate(`(async()=>{
     theme(${JSON.stringify(palette)});main.style.setProperty('--mono',${JSON.stringify(font)});await document.fonts.ready;
     const original=screen.logStep,result=[],rail=document.querySelector('.run-workspace .steps');

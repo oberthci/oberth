@@ -107,7 +107,7 @@ export async function pagesDesign(client) {
  check(scope.repos==='Repositories3, 3 upstreams'&&scope.requests.includes('/api/runs/hold-stats')===false,'status scope changed with picker');
  await writeFile(client.artifacts+'/pages-metrics.json',JSON.stringify({results,notReady,scope},null,2)+'\n');
  await client.loaded('/runs?upstreams=*','#main');
- await client.evaluate(`theme('auto')`);
+ await client.evaluate(`theme('dark')`);
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  return {captures:results.length,rows:results.reduce((n,r)=>n+r.rows.length,0),notReady,scope};
 }
@@ -136,7 +136,7 @@ async function listPagers(client) {
   for(const [path,selector,first,second] of [['/runs?view=all','.runs a.row','1-50 of 120','51-100 of 120'],['/runs/22222222?view=all','.steps a.row','Steps 1-100 of 340','Steps 101-200 of 340'],['/issues/42?tab=activity','.issue-history','1-20 of 45','21-40 of 45']]){
    await client.loaded(path,selector);
    check(await position()===first,'shared list pager missing '+path+' '+await position());
-   for(const width of [1440,1000,700,375,320])for(const theme of ['auto','light','dark','mono','color']) {
+   for(const width of [1440,1000,700,375,320])for(const theme of ['dark','light']) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(theme)})`);
     const measure=()=>client.evaluate(`(()=>{const pager=document.querySelector('.pages');pager.scrollIntoView({block:'center'});const box=pager.getBoundingClientRect(),parent=pager.parentElement.getBoundingClientRect(),buttons=[...pager.querySelectorAll('a,[aria-disabled]')];return {width:box.width,parent:pager.parentElement.clientWidth,left:box.left,right:box.right,parentLeft:parent.left,parentRight:parent.right,viewport:document.documentElement.clientWidth,insideRows:pager.parentElement.matches('.runs'),position:pager.querySelector('.position').textContent,title:pager.querySelector('.position').title,buttons:buttons.map(node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,hit:node.contains(document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2))};})};})()`);
     const pin=async()=>{const placement=await measure();check(placement.title===placement.position&&!!placement.title&&!placement.insideRows&&placement.width>=placement.parent-2&&placement.left>=placement.parentLeft-.5&&placement.right<=Math.min(placement.parentRight,placement.viewport)+.5&&placement.buttons.every(b=>b.left>=placement.left-.5&&b.right<=placement.right+.5&&b.hit&&Math.abs(b.top-placement.buttons[0].top)<1),'shared pager is clipped or wraps '+JSON.stringify({path,width,theme,placement}));return placement;};
@@ -152,5 +152,5 @@ async function listPagers(client) {
   const issueFirst=await position();
   await key('ArrowRight');await deadline('issue older page',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(new URLSearchParams(location.search).has('before')&&document.querySelector('.pages .position')?.textContent!==${JSON.stringify(issueFirst)}&&document.querySelector('.pages a[aria-keyshortcuts="ArrowLeft"]'))resolve();else requestAnimationFrame(test);};test();})`));
   await key('ArrowLeft');await deadline('issue newer page',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(new URLSearchParams(location.search).has('after')&&document.querySelector('.pages .position')?.textContent===${JSON.stringify(issueFirst)})resolve();else requestAnimationFrame(test);};test();})`));
- } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injected.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme('auto')`);}
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injected.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme('dark')`);}
 }

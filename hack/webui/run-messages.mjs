@@ -23,7 +23,7 @@ export async function runMessages(client) {
   };`});
  const results=[];
  try {
-  for(const width of [1440,1000,700,600,400])for(const theme of ['light','dark','mono','color']) {
+  for(const width of [1440,1000,700,600,400])for(const theme of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs?view=all','.runs a.row');
    const metrics=await client.evaluate(`(()=>{
@@ -79,7 +79,7 @@ export async function runMessages(client) {
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
-  await client.evaluate(`theme('auto')`);
+  await client.evaluate(`theme('dark')`);
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
 }

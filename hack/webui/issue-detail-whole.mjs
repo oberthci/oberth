@@ -75,7 +75,7 @@ export async function issueDetailWhole(client,only) {
     for(const width of name==='facts'?[320,375,700,1000,1440]:[320,359,375,599,600,1440])for(const gutter of [0,15,17])for(const tab of name==='facts'?['description','activity']:['activity']) {
      await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
      await client.loaded('/issues/12154?tab='+tab,'.issue h1');await client.evaluate('screen.reading');if(gutter)await classicScrollbar(client,gutter);
-     for(const palette of ['auto','light','dark','mono','color']) {
+     for(const palette of ['dark','light']) {
       await client.evaluate(`theme(${JSON.stringify(palette)})`);
       const state=await client.evaluate(`(()=>{
        const whole=(${wholeDetailValue.toString()});

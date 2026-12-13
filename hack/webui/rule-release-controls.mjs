@@ -27,7 +27,7 @@ await test('matrix measures the long release after a real status poll resets it'
   return evaluate(expression);
  };
  try {
-  const context={ruleViews:[['/runs?view=all','.runs']],ruleWidths:[1000],ruleFonts:[['Nimbus Sans','Noto Mono']],ruleGutters:[15],ruleThemes:['mono'],
+  const context={ruleViews:[['/runs?view=all','.runs']],ruleWidths:[1000],ruleFonts:[['Nimbus Sans','Noto Mono']],ruleGutters:[15],ruleThemes:['dark'],
    ruleFixtures,ruleGeometry,ruleCoverage,ruleFailures,destinationCount,headerLabel,performance,step:()=>{},check,console:{log(){}},
    writeFile:async(path,text)=>{written=JSON.parse(text);await writeFile(path,text);}};
   vm.createContext(context);vm.runInContext(source.slice(source.indexOf('export async function ruleChecks')).replace('export ',''),context);

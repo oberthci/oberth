@@ -8,7 +8,7 @@ test('matrix rejects a stale measured release; removing its guard admits it',asy
  const run=async text=>{
   const facts={};let written=false;
   const client={artifacts:'/fixture',cdp:async()=>({identifier:'fixture'}),loaded:async()=>{},evaluate:async expression=>expression.includes('const closed=')?[{
-   palette:'auto',themeControl:'Theme: auto',release:'1',gutter:15,actualGutter:15,menu:true,noticeMeasured:true,closed:facts,open:facts
+   palette:'dark',themeControl:'Theme: dark',release:'1',gutter:15,actualGutter:15,menu:true,noticeMeasured:true,closed:facts,open:facts
   }]:undefined};
   const context={ruleViews:[['/runs?view=all','.runs']],ruleWidths:[1440],ruleFonts:[],ruleThemes:[],ruleGutters:[],
    ruleFixtures:async()=>true,destinationCount:async()=>undefined,ruleCoverage:()=>[],ruleFailures:()=>[],

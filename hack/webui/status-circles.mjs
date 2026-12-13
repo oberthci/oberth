@@ -15,7 +15,7 @@ export async function statusCircles(client) {
    run.step_count=5;delete run.next_step_offset;return new Response(JSON.stringify(run));
   };`});
  try {
-  for(const width of [1440,375])for(const palette of ['auto','light','dark','mono','color']) {
+  for(const width of [1440,375])for(const palette of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    for(const [path,selector] of [['/runs','.runs .mark.running'],['/issues/42','.issue-detail-workspace .mark.working']]) {
     await client.loaded(path,selector);
@@ -36,7 +36,7 @@ export async function statusCircles(client) {
     results.push({width,palette,forced,marks});
    }
    await client.cdp('Emulation.setEmulatedMedia',{features:[{name:'forced-colors',value:'none'}]});
-   if(['light','dark','mono'].includes(palette))for(const status of states) {
+   if(['light','dark'].includes(palette))for(const status of states) {
     await client.evaluate(`document.querySelector('.steps [data-key="${status}"]').click()`);
     const shot=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
     await writeFile(`${client.artifacts}/circles-${width}-${palette}-${status}.png`,Buffer.from(shot.data,'base64'));

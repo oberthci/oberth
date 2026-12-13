@@ -10,7 +10,7 @@ export async function statusSettings(client) {
  try {
   for (const width of [320,360,600,1024,1440]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   for (const theme of ['auto','light','dark','mono','color']) {
+   for (const theme of ['dark','light']) {
     await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
     await client.loaded('/status','.setting-row');
     const homes=await client.evaluate(`({facts:[...document.querySelectorAll('.server-facts .page-fact')].map(row=>({name:row.firstElementChild.textContent,links:[...row.querySelectorAll('a')].map(a=>a.pathname+a.search)})),summary:document.querySelector('.stats-details summary').textContent,server:document.querySelector('#server a.server-home')?.pathname,reloads:[...document.querySelectorAll('#server .reload,#upgrade a')].map(a=>a.pathname+a.search)})`);
@@ -118,7 +118,7 @@ export async function serverNeighbours(client) {
  for(const width of [320,360,375,600,700,759,760,999,1000])for(const path of ['/status','/repos?view=all','/runs?view=all']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   await client.loaded(path,'header:not([hidden])');await client.evaluate('screen.reading');
-  for(const palette of ['auto','light','dark','mono','color']) {
+  for(const palette of ['dark','light']) {
    const hits=await client.evaluate(`(()=>{
     theme(${JSON.stringify(palette)});const saved=server.dataset.state,checks=[];
     try {for(const state of ['ready','unreachable']) {

@@ -13,7 +13,7 @@ import {tallerDraw} from './one-line-rows.mjs';
 
 const client=await launch(),results=[];
 try {
- for(const [file,fn,path,palette] of [['one-line-rows','oneLineRows','/issues/12154?tab=activity','auto'],['list-rows','listRows','/repos','mono']]) {
+ for(const [file,fn,path,palette] of [['one-line-rows','oneLineRows','/issues/12154?tab=activity','dark'],['list-rows','listRows','/repos','dark']]) {
   const stop=Symbol('target checked');let reached=false;
   const source=await readFile(new URL('./'+file+'.mjs',import.meta.url),'utf8');
   const context={Buffer,console,workspaceFixture,workspaceInjection,classicScrollbar,inlineFontDraw,wholeDetailValue,check:()=>{},step:()=>{},writeFile:async()=>{},
@@ -63,11 +63,11 @@ try {
      await browser.evaluate(`window.removalSheet=new CSSStyleSheet();removalSheet.replaceSync('.repository-workspace .repos.needs-attention{grid-template-columns:minmax(0,1fr) max-content}.repository-workspace .repos.needs-attention .row > .repo-why{display:block}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,removalSheet]`);
      const removed=await measureRuleLayout(browser,input);
      check(removed.failures.some(f=>f.rule==='G2'&&f.selector.includes('repos'))&&removed.failures.some(f=>f.rule==='G1'&&f.sideways),'restoring the phone Why column must reproduce G1/G2');
-     const shot=await browser.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/repos-removed-320-mono.png',Buffer.from(shot.data,'base64'));
+     const shot=await browser.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/repos-removed-320-dark.png',Buffer.from(shot.data,'base64'));
      await browser.evaluate('document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==removalSheet)');
      const restored=await measureRuleLayout(browser,input);
      check(!restored.failures.length,'restored phone columns must pass');
-     const after=await browser.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/repos-restored-320-mono.png',Buffer.from(after.data,'base64'));
+     const after=await browser.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/repos-restored-320-dark.png',Buffer.from(after.data,'base64'));
      results.push({name:'D2 phone columns',input,before,removed,restored});
     }
     throw stop;
@@ -104,15 +104,15 @@ try {
  await client.evaluate('statusProbe.remove();document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==statusMutation)');await tallerDraw(client,statusInput);
  results.push({name:'Status facts retain font stress',input:statusInput,removed:stressFailure,restored:'PASS'});
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:900,deviceScaleFactor:1,mobile:false});
- await client.loaded('/repos','.repos');await client.evaluate('theme("mono")');
+ await client.loaded('/repos','.repos');await client.evaluate('theme("dark")');
  const headerStates=[];
- for(const palette of ['auto','light','dark','mono','color'])for(const selected of [null,[]]){
+ for(const palette of ['dark','light'])for(const selected of [null,[]]){
   await client.evaluate(`theme(${JSON.stringify(palette)});upstreamSelection=${JSON.stringify(selected)};paintUpstreams()`);
   const state=await measureRuleLayout(client);check(!state.failures.length,'phone header must keep all/none whole '+JSON.stringify({palette,selected,state}));headerStates.push({palette,selected,...state});
  }
- await client.evaluate('theme("mono");upstreamSelection=null;paintUpstreams()');
+ await client.evaluate('theme("dark");upstreamSelection=null;paintUpstreams()');
  results.push({name:'header all and none states',width:320,states:headerStates});
- const headerInput={path:'/repos',width:320,theme:'mono'};
+ const headerInput={path:'/repos',width:320,theme:'dark'};
  check(!(await measureRuleLayout(client,headerInput)).failures.length,'phone header must pass');
  await client.evaluate(`for(const node of document.querySelectorAll('#upstream-toggle,#theme,#signout'))node.style.paddingInline='5px';Object.assign(document.querySelector('#upstream-toggle').style,{whiteSpace:'normal',width:'65px',maxWidth:'65px'})`);
  const headerRemoved=await measureRuleLayout(client,headerInput);
@@ -121,7 +121,7 @@ try {
  check(!(await measureRuleLayout(client,headerInput)).failures.length,'restored header must pass');
  results.push({name:'upstream control stays one line',input:headerInput,removed:headerRemoved,restored:'PASS'});
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:360,height:900,deviceScaleFactor:1,mobile:false});
- await client.loaded('/status','.setting-row');await client.evaluate('theme("mono");document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
+ await client.loaded('/status','.setting-row');await client.evaluate('theme("dark");document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
  check(!(await measureRuleLayout(client)).failures.length,'painted Status header must fit');
  await client.evaluate(`document.querySelector('#header-jump input').placeholder='Jump to a repo'`);
  const placeholderRemoved=await measureRuleLayout(client);

@@ -27,12 +27,12 @@ try {
   // and activity-name rules, rather than being ignored by CSS specificity.
   {name:'M7 issue-detail event rows',file:'one-line-rows',fn:'oneLineRows',path:'/issues/12154?tab=activity',widths:[500,519],
    css:'@media (min-width:500px) and (max-width:519px){.issues a.row>*,.issue-event>*,.issue-events .issue-event>*{white-space:normal}}',select:f=>f.rule==='G1'&&f.selector.includes('issue-event')&&(!f.oneLine||f.singleRow===false)},
-  {name:'M8 mono-only long repository names',file:'list-rows',fn:'listRows',path:'/runs',widths:[1440],theme:'mono',
-   css:'@media (min-width:1430px) and (max-width:1450px){[data-theme=mono] .runs .row>.repo{white-space:normal}}',select:f=>f.rule==='G1'&&f.singleRow===false},
-  {name:'M9 color-only header overflow',file:'narrow-viewport',fn:'narrowViewport',path:'/repos?view=all',widths:[1220],theme:'color',
-   css:'@media (min-width:1215px) and (max-width:1225px){[data-theme=color] header{min-width:1500px}}',select:f=>f.rule==='G2'&&f.selector==='document'},
-  {name:'mono workspace event rows',file:'one-line-rows',fn:'oneLineRows',path:'/issues/12154?tab=activity',widths:[500,519],theme:'mono',
-   css:'@media (min-width:500px) and (max-width:519px){[data-theme=mono] .issue-events .issue-event>*{white-space:normal}}',select:f=>f.rule==='G1'&&f.selector.includes('issue-event')&&f.singleRow===false},
+  {name:'M8 dark long repository names',file:'list-rows',fn:'listRows',path:'/runs',widths:[1440],theme:'dark',
+   css:'@media (min-width:1430px) and (max-width:1450px){[data-theme=dark] .runs .row>.repo{white-space:normal}}',select:f=>f.rule==='G1'&&f.singleRow===false},
+  {name:'M9 light header overflow',file:'narrow-viewport',fn:'narrowViewport',path:'/repos?view=all',widths:[1220],theme:'light',
+   css:'@media (min-width:1215px) and (max-width:1225px){[data-theme=light] header{min-width:1500px}}',select:f=>f.rule==='G2'&&f.selector==='document'},
+  {name:'dark workspace event rows',file:'one-line-rows',fn:'oneLineRows',path:'/issues/12154?tab=activity',widths:[500,519],theme:'dark',
+   css:'@media (min-width:500px) and (max-width:519px){[data-theme=dark] .issue-events .issue-event>*{white-space:normal}}',select:f=>f.rule==='G1'&&f.selector.includes('issue-event')&&f.singleRow===false},
  ])await test(name+' uses the actual input generator and shared predicate',async()=>{
   const seen=new Set(),stop=Symbol('all target inputs checked');let clippedChipsChecked=false;
   const source=await readFile(new URL('./'+file+'.mjs',import.meta.url),'utf8');

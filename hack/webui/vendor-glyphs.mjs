@@ -27,7 +27,7 @@ export async function vendorGlyphs(client) {
  });return {glyphs,overflow:document.documentElement.scrollWidth>innerWidth};})()`;
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:950,deviceScaleFactor:1,mobile:false});
-  for(const palette of ['auto','light','dark','mono','color']) {
+  for(const palette of ['dark','light']) {
    await client.loaded('/issues?view=all','.issues a.row');
    await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const list=await client.evaluate(inspect);
@@ -69,7 +69,7 @@ export async function vendorGlyphs(client) {
   }
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
-  await client.evaluate(`theme('auto')`);
+  await client.evaluate(`theme('dark')`);
  }
  return results;
 }
@@ -86,7 +86,7 @@ async function vendorPresenceFixture(client) {
   const data={...workspaceFixture(),...page,milestones:page.workspace.milestones||[]},vendor=page.issues[0].lock.vendor;
   const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(data)});
   try {
-   for(const palette of ['auto','light','dark','mono','color']) {
+   for(const palette of ['dark','light']) {
     await client.loaded('/issues?view=all','.issues a.row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
     const value=await client.evaluate(`(()=>{const row=document.querySelector('.issues a.row'),rows=[...document.querySelectorAll('.issues a.row')],stats=document.querySelector('a.workspace-stat[href*="agents=online"]'),vendor=workspaceData.issues[0].lock.vendor;return {
      breakdown:stats?.title,online:stats?.textContent,glyph:rows.length===workspaceData.issues.length&&rows.every(row=>{const record=workspaceData.issues.find(i=>i.id===Number(row.dataset.key));return row.querySelector('.vendor-glyph path')?.getAttribute('d')===vendorGlyph(record.lock.vendor).querySelector('path').getAttribute('d');}),expected:vendorName[vendor]+' 1',

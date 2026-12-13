@@ -36,7 +36,7 @@ export async function holdStats(client) {
    })()`);
    check((unknown||reads.opened===1)&&reads.live===reads.opened&&reads.disclosure===reads.opened+1,'fix-resume statistics read on a live refresh or not on disclosure '+JSON.stringify(reads));
    // Geometry shares the mounted disclosure across themes and widths; the two data variants each exercise its read lifecycle.
-   for(const width of [320,375,700,1000,1100,1440,1920])for(const palette of ([1100,1920].includes(width)?['auto','mono']:['auto','dark','light','mono','color'])) {
+   for(const width of [320,375,700,1000,1100,1440,1920])for(const palette of ([1100,1920].includes(width)?['dark','light']:['dark','light'])) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`theme(${JSON.stringify(palette)})`);
    await client.evaluate('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
@@ -95,7 +95,7 @@ export async function holdStats(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:950,deviceScaleFactor:1,mobile:false});
   for(const repository of ['github/oberthci/oberth-colors','github/oberthci/oberth-release']) {
   const canonical=await client.evaluate(`(async()=>{
-   theme('auto');window.uiStatsRepo=${JSON.stringify(repository)};window.uiStatsUnknown=false;screen.stats=null;await refresh(screen);await screen.reading;
+   theme('dark');window.uiStatsRepo=${JSON.stringify(repository)};window.uiStatsUnknown=false;screen.stats=null;await refresh(screen);await screen.reading;
    const node=[...document.querySelectorAll('.stats-sub .stats-repo')].find(n=>n.title===uiStatsRepo),box=node.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(node);
    return {text:node.textContent,title:node.title,client:node.clientWidth,scroll:node.scrollWidth,padding:getComputedStyle(node).paddingLeft,ink:range.getBoundingClientRect().right,right:box.right};
   })()`);
@@ -107,7 +107,7 @@ export async function holdStats(client) {
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
-  await client.evaluate('theme("auto")');
+  await client.evaluate('theme("dark")');
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
 }
