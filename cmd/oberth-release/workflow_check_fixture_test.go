@@ -125,7 +125,7 @@ elif args[:2] == ['run', '-race']:
     binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")
     binary.chmod(0o700)
     print(json.dumps({'binary':str(binary),'GOFLAGS':os.environ.get('GOFLAGS','')}))
-elif '-c' in args:
+elif '-c' in args and args[:2] != ['tool', 'test2json']:
     assert '-race' in args, args
     binary = Path(args[args.index('-o')+1])
     binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")

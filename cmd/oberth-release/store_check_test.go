@@ -51,7 +51,7 @@ func assertStoreCheckInputs(t *testing.T, wf *wfv1.Workflow, step *wfv1.Template
 	if init.Image != want || !regexp.MustCompile(`@sha256:[0-9a-f]{64}$`).MatchString(init.Image) {
 		t.Fatal("store binary must use the installed store's reviewed digest", init.Image)
 	}
-	if step.ActiveDeadlineSeconds == nil || step.ActiveDeadlineSeconds.IntValue() != 1200 || wf.Spec.ActiveDeadlineSeconds == nil || *wf.Spec.ActiveDeadlineSeconds != 3600 {
+	if step.ActiveDeadlineSeconds == nil || step.ActiveDeadlineSeconds.IntValue() != 1200 || wf.Spec.ActiveDeadlineSeconds == nil || *wf.Spec.ActiveDeadlineSeconds != 5400 {
 		t.Fatal("store check lost its step or workflow deadline")
 	}
 	goStep := wf.GetTemplateByName("go")

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"encoding/pem"
 	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"net"
@@ -301,7 +302,8 @@ func composeForgeChannel(ctx context.Context, channel ssh.NewChannel, g *gittest
 		native.Stdin, native.Stdout, native.Stderr = stream, stream, stream.Stderr()
 		native.WaitDelay = time.Second
 		status := uint32(0)
-		if native.Run() != nil {
+		// A client still indexing the pack keeps its input open past the delay.
+		if err := native.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 			status = 1
 		}
 		_, _ = stream.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{status}))
