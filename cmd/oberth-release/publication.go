@@ -124,6 +124,9 @@ func (p publication) publishFiles(ctx context.Context, tag, commit string) error
 	if err := p.confirmDraft(ctx, release.ID, names); err != nil {
 		return err
 	}
+	// GitHub has no lock between this check and the publication. Whoever swaps
+	// a file here can also change the release directly; the clean verification
+	// reads the public files before latest moves.
 	return p.publishDraft(ctx, release.ID, tag)
 }
 

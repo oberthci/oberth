@@ -228,8 +228,8 @@ func (p publication) tagPublished(ctx context.Context, tag, commit string) error
 }
 
 // releaseFor returns the tag's release, a draft left by an earlier attempt, or
-// a new draft. A draft is not reachable by its tag, so it is looked for among
-// the newest releases, where it may have become public since the first look.
+// a new draft. A draft is not reachable by its tag, so it is looked for in the
+// release list, where it may have become public since the first look.
 func (p publication) releaseFor(ctx context.Context, tag string) (githubRelease, error) {
 	var release githubRelease
 	call := get(p.repo("/releases/tags/%s", url.PathEscape(tag)))
@@ -240,20 +240,39 @@ func (p publication) releaseFor(ctx context.Context, tag string) (githubRelease,
 	if status != http.StatusNotFound {
 		return release, refused(status, call)
 	}
-	var newest []githubRelease
-	if err := p.expect(ctx, get(p.repo("/releases?per_page=10")), http.StatusOK, &newest); err != nil {
-		return release, err
-	}
-	for _, candidate := range newest {
-		if candidate.Tag == tag {
-			return candidate, nil
-		}
+	listed, err := p.listedRelease(ctx, tag)
+	if err != nil || listed.ID != 0 {
+		return listed, err
 	}
 	create, err := jsonCall(http.MethodPost, p.repo("/releases"), map[string]any{"tag_name": tag, "name": tag, "draft": true, "prerelease": workflowpolicy.IsReleasePrerelease(tag)})
 	if err != nil {
 		return release, err
 	}
 	return release, p.expect(ctx, create, http.StatusCreated, &release)
+}
+
+// maxReleasePages bounds the search for a draft to 1,000 releases. Ten
+// releases with their notes and assets keep one answer far below MaxMetadata.
+const maxReleasePages = 100
+
+// listedRelease returns the tag's release from GitHub's list, or an empty one
+// after the list's end. A search that stops earlier proves nothing: it refuses.
+func (p publication) listedRelease(ctx context.Context, tag string) (githubRelease, error) {
+	for page := 1; page <= maxReleasePages; page++ {
+		var releases []githubRelease
+		if err := p.expect(ctx, get(p.repo("/releases?per_page=10&page=%d", page)), http.StatusOK, &releases); err != nil {
+			return githubRelease{}, err
+		}
+		if len(releases) == 0 {
+			return githubRelease{}, nil
+		}
+		for _, candidate := range releases {
+			if candidate.Tag == tag {
+				return candidate, nil
+			}
+		}
+	}
+	return githubRelease{}, fmt.Errorf("%w: searched %d pages for %s", releaseListBound, maxReleasePages, tag)
 }
 
 func (p publication) upload(ctx context.Context, id int64, name string) error {

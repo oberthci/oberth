@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -74,7 +75,7 @@ func (f *githubFake) serve(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(path, "/releases/assets/"):
 		f.assetCall(w, r, path)
 	case r.Method == http.MethodGet:
-		f.read(w, path)
+		f.read(w, r, path)
 	case r.Method == http.MethodPost && path == "/releases":
 		f.create(w, r)
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/assets"):
@@ -86,14 +87,14 @@ func (f *githubFake) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (f *githubFake) read(w http.ResponseWriter, path string) {
+func (f *githubFake) read(w http.ResponseWriter, r *http.Request, path string) {
 	var release *fakeRelease
 	switch {
 	case strings.HasPrefix(path, "/git/ref/tags/"), strings.HasPrefix(path, "/git/tags/"):
 		f.tagObject(w, path)
 		return
 	case path == "/releases":
-		f.answer(w, true, f.list())
+		f.answer(w, true, f.list(r.URL.Query()))
 		return
 	case strings.HasPrefix(path, "/releases/tags/"):
 		release = f.find(strings.TrimPrefix(path, "/releases/tags/"), false)
@@ -149,12 +150,20 @@ func (f *githubFake) byID(path string) *fakeRelease {
 	return nil
 }
 
-func (f *githubFake) list() []githubRelease {
+// list answers one page, newest release first; after the last page it is empty.
+func (f *githubFake) list(query url.Values) []githubRelease {
 	releases := []githubRelease{}
 	for index := len(f.releases) - 1; index >= 0; index-- {
 		releases = append(releases, f.releases[index].githubRelease)
 	}
-	return releases
+	size, sizeErr := strconv.Atoi(query.Get("per_page"))
+	page, pageErr := strconv.Atoi(query.Get("page"))
+	if sizeErr != nil || pageErr != nil || size < 1 || page < 1 {
+		f.t.Error("release list without a page", query)
+		return nil
+	}
+	start := min((page-1)*size, len(releases))
+	return releases[start:min(start+size, len(releases))]
 }
 
 func (f *githubFake) body(r *http.Request) map[string]any {

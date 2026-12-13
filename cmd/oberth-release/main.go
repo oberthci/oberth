@@ -56,6 +56,7 @@ const (
 	tagElsewhere        refusal = "Release tag on GitHub points at another commit."
 	originDiffers       refusal = "Release origin differs from the canonical address."
 	assetsDiffer        refusal = "Release draft holds other assets than the signed files."
+	releaseListBound    refusal = "GitHub lists too many releases to rule out a draft for this tag."
 	draftSignature      refusal = "Release draft holds a signature that does not verify."
 	tokenInside         refusal = "Release token file is inside the release directory."
 )
@@ -97,6 +98,7 @@ func (r refusal) Remedy() string {
 		tagElsewhere:        "Push the tag of the signed commit to GitHub, then retry publication.",
 		originDiffers:       "Pass --origin https://github.com/oberthci/oberth/releases/download.",
 		assetsDiffer:        "Delete the assets that are not signed files from the GitHub draft, then retry.",
+		releaseListBound:    "Delete any draft of this tag on GitHub, create an empty draft for it there, then rerun the release.",
 		draftSignature:      "Delete the draft named in Detail on GitHub, keep its tag, then rerun the release.",
 		tokenInside:         "Move the token file out of the release directory, then retry.",
 	}[r]
