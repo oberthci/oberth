@@ -26,6 +26,7 @@
  --tmuted: #b0b8d1;
  --taccent: #bd93f9;
  --tfailed: #ff5555;
+ --tassist: #f0c040;
  font: 13px/1.65 var(--mono);
  --mono: ui-monospace, monospace;
  color: var(--fg); background: var(--bg);

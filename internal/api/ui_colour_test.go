@@ -35,7 +35,7 @@ func TestUIColourTokens(t *testing.T) {
 	_, _, css := uiSources(t)
 	colours, found := palettes(t, css)
 	const themes = 2 // light, dark
-	if len(colours) != 10 || found != themes || len(regexp.MustCompile(`#[0-9a-f]{6}`).FindAllString(css, -1)) != 10*themes+6 {
+	if len(colours) != 10 || found != themes || len(regexp.MustCompile(`#[0-9a-f]{6}`).FindAllString(css, -1)) != 10*themes+7 {
 		t.Fatal("colour outside paired tokens")
 	}
 	for _, name := range []string{"fg", "muted", "accent", "passed", "failed", "running", "assist"} {

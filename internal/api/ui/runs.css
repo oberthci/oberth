@@ -191,3 +191,6 @@
 @media (max-width: 699px) { .log-line > .step-status { margin-left: 4px; } }
 
 .run-workspace .terminal a { color: var(--taccent); }
+
+.run-workspace .terminal .assist-banner { color: var(--tmuted); }
+.run-workspace .terminal .assist-log-mark { color: var(--tassist); }

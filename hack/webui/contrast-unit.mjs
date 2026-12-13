@@ -40,7 +40,7 @@ function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)
 function tinted(tone,percent,surface,palette){return over(resolve(`color-mix(in srgb, ${tone} ${percent}, transparent)`,palette),surface);}
 
 test('every stylesheet text/status token is covered by the contrast matrix',()=>{
- assert.deepEqual(textTokens,['accent','assist','dim','failed','fg','merged','muted','other-status','passed','running','taccent','tfailed','tfg','tmuted']);
+ assert.deepEqual(textTokens,['accent','assist','dim','failed','fg','merged','muted','other-status','passed','running','taccent','tassist','tfailed','tfg','tmuted']);
 });
 test('light tokens match the published Primer 11.10.1 light theme',()=>{
  // @primer/primitives/dist/css/functional/themes/light.css, verified from npm.
@@ -87,7 +87,7 @@ for(const palette of ['light','dark'])test(`${palette}: contrast audit of every 
    :selector.includes('.issue-group')?['fg','muted']:normal;
   for(const name of names)check(name,selector,background);
  }
- for(const name of ['tfg','tmuted','taccent','tfailed'])check(name,'log',colour('tbg',palette));
+ for(const name of ['tfg','tmuted','taccent','tassist','tfailed'])check(name,'log',colour('tbg',palette));
  check('tfailed','log error highlight',tinted('var(--tfailed)',resolve(token('state-tint',palette),palette),colour('tbg',palette),palette));
  if(palette==='dark')for(const failure of failures)t.diagnostic('existing dark contrast below 4.5:1: '+failure);
  assert.deepEqual(failures,palette==='dark'?existingDarkFailures:[],'unexpected contrast below 4.5:1:\n'+failures.join('\n'));
@@ -102,5 +102,26 @@ test('light-dark only receives color values',()=>{
   const start=match.index+match[0].length;let end=start,depth=1;
   for(;depth;end++){if(css[end]==='(')depth++;if(css[end]===')')depth--;}
   for(const expression of split(css.slice(start,end-1)))assert.ok(Array.isArray(resolve(expression,'dark')),'light-dark requires colors: '+expression);
+ }
+});
+
+// Read the winning declaration for each context, including its inherited fallback.
+function contextual(selectors,property){
+ for(const selector of selectors){
+  const blocks=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].trim()===selector);
+  for(const block of blocks.reverse()){
+   const value=block[2].split(';').map(part=>part.trim()).find(part=>part.startsWith(property+':'));
+   if(value)return value.slice(property.length+1).trim();
+  }
+ }
+ assert.fail('missing '+property+' for '+selectors.join(', '));
+}
+test('light assist banner and status mark contrast on the log surface',()=>{
+ for(const selectors of [
+  ['.run-workspace .terminal .assist-banner','.assist-banner'],
+  ['.run-workspace .terminal .assist-log-mark','.assist-mark'],
+ ]){
+  const foreground=resolve(contextual(selectors,'color'),'light');
+  assert.ok(contrast(foreground,colour('tbg','light'))>=4.5,selectors[0]);
  }
 });
