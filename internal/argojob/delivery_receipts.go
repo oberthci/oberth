@@ -33,14 +33,21 @@ func DeliveryIdentity(w *wf.Workflow, p *core.Pod) (runlog.InfrastructureReceipt
 	node := p.Annotations["workflows.argoproj.io/node-id"]
 	n, ok := w.Status.Nodes[node]
 	id := deliveryRunID(w)
+	var path nativePath
+	if ok {
+		if n.Type != wf.NodeTypePod || !podOwned(w, n, p) {
+			return runlog.InfrastructureReceipt{}, ownership(nil)
+		}
+		var known bool
+		path, known = indexPaths(w)[n.ID]
+		if !known {
+			return runlog.InfrastructureReceipt{}, ownership(nil)
+		}
+	}
 	if pending := deliveryPending(w, p, node, id); pending != nil {
 		return runlog.InfrastructureReceipt{}, unavailable(pending)
 	}
-	if !ok || n.Type != wf.NodeTypePod || !podOwned(w, n, p) || id == "" {
-		return runlog.InfrastructureReceipt{}, ownership(nil)
-	}
-	path, known := indexPaths(w)[n.ID]
-	if !known {
+	if !ok || id == "" {
 		return runlog.InfrastructureReceipt{}, ownership(nil)
 	}
 	return runlog.InfrastructureReceipt{RunID: id, WorkflowUID: string(w.UID), NodeID: n.ID, Step: path.name, PodUID: string(p.UID), PodRestarts: n.FailedPodRestarts}, nil
@@ -51,7 +58,7 @@ func deliveryPending(w *wf.Workflow, p *core.Pod, node, id string) error {
 	if node == "" || !controlledBy(w, p) {
 		return nil
 	}
-	if w.Labels[nativebinding.RunLabel] == "" && w.Labels[nativebinding.NativeCronLabel] != "" {
+	if w.Labels[nativebinding.RunLabel] == "" && w.Labels[nativebinding.NativeCronLabel] != "" && w.Annotations[nativebinding.RunIDAnnotation] == "" {
 		return ErrDeliveryMetadataPending
 	}
 	if _, ok := w.Status.Nodes[node]; !ok && id != "" {

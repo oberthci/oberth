@@ -102,3 +102,31 @@ func TestScheduledMetadataSourceDeliveryRetries(t *testing.T) {
 		t.Fatal("same Pod could not get source after repair", after.Code, stages)
 	}
 }
+
+func TestScheduledMetadataSecretDeliveryKeepsNodeRefusal(t *testing.T) {
+	parent, err := nativebinding.CronName(1, "nightly")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newDeliveryFixtureFor(t, parent+"-123")
+	w := f.w.DeepCopy()
+	w.Labels[nativebinding.NativeCronLabel] = parent
+	delete(w.Labels, nativebinding.RunLabel)
+	delete(w.Annotations, nativebinding.RunIDAnnotation)
+	if _, err = f.o.cluster.Argo.ArgoprojV1alpha1().Workflows(w.Namespace).Update(t.Context(), w, meta.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	p := f.pod.DeepCopy()
+	p.Annotations["workflows.argoproj.io/node-name"] = "foreign"
+	if _, err = f.o.cluster.Kube.CoreV1().Pods(p.Namespace).Update(t.Context(), p, meta.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	response := deliveryRequest(t, f.handler(t), f.jwt, `{"path":"registry/value"}`)
+	if response.Code != http.StatusForbidden || response.Header().Get(secretstore.BrokerOutcomeHeader) != "denied" || response.Header().Get("Retry-After") != "" {
+		t.Fatal("missing metadata hid a permanent node refusal", response.Code, response.Header())
+	}
+	receipts, err := f.o.c.logs.Deliveries(t.Context(), f.run.ID)
+	if err != nil || len(receipts) != 0 {
+		t.Fatal("refused node wrote delivery evidence", receipts, err)
+	}
+}
