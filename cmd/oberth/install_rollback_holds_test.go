@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -185,5 +186,24 @@ func TestRollbackCommandContinuesBehindDeadServerProxy(t *testing.T) {
 func activeWorkflowTransport() testTransport {
 	return func(*http.Request) (*http.Response, error) {
 		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"apiVersion":"argoproj.io/v1alpha1","kind":"WorkflowList","items":[{"metadata":{"name":"active"},"status":{"phase":"Running"}}]}`))}, nil
+	}
+}
+
+// A single-container run holds a node without a step name. The refusal names
+// the node; the printed command must leave the step out to select that hold.
+func TestMaintenanceReleaseCommandSelectsUnnamedStep(t *testing.T) {
+	id := fmt.Sprintf("%08x%024x", 1, 0)
+	for _, command := range []string{"upgrade", "rollback"} {
+		t.Run(command, func(t *testing.T) {
+			bindings := maintenanceTextBindings(1)
+			bindings.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{
+				Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{NodeID: "single-node", PodUID: "held", Generation: 1}}},
+			}}
+			code, text := runHeldMaintenance(t, command, bindings)
+			if code != 1 || !strings.Contains(text, "step single-node;") {
+				t.Fatal("unnamed hold lost its node", code, text)
+			}
+			assertMaintenanceReleaseCommand(t, text, id, "")
+		})
 	}
 }

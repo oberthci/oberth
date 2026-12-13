@@ -86,7 +86,7 @@ Custom status line in `/experimental`, restart and select Oberth runs in `/statu
 ## Upgrade
 Upgrade (including dry run) and rollback refuse live holds. Refusals list up to five run IDs, steps,
 time left and exact release commands, then the remaining count; release or wait for expiry.
-Server away: about a minute; running and queued work continues. The workflow controller restarts.
+Server away: about a minute; running and queued work continues. The workflow controller may restart.
 New pushes, log follow and commands may wait or fail during that time.
 When the review shows a schema change, take a storage-level copy of the data volume before applying.
 Review with `oberth upgrade --dry-run`; apply with `oberth upgrade --yes`.

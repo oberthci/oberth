@@ -36,11 +36,27 @@ func TestMaintenanceHoldRefusalNamesRunsForUpgradeAndRollback(t *testing.T) {
 
 func maintenanceHoldTextCase(t *testing.T, command string, count int) string {
 	t.Helper()
+	code, diagnostic := runHeldMaintenance(t, command, maintenanceTextBindings(count))
+	if count == 0 {
+		if code != 0 {
+			t.Fatal("no holds refused maintenance", code, diagnostic)
+		}
+		return ""
+	}
+	if code != 1 {
+		t.Fatal("live holds did not refuse maintenance", code, diagnostic)
+	}
+	return assertMaintenanceHoldRows(t, diagnostic, count)
+}
+
+// runHeldMaintenance runs the whole command while one Workflow is active.
+func runHeldMaintenance(t *testing.T, command string, bindings apicontract.Bindings) (int, string) {
+	t.Helper()
 	f := signedMaintenanceFixture(t)
 	if command == "rollback" {
 		upgradeSignedFixture(t, &f)
 	}
-	remoteApp, _, _ := installationTestRemote(t, maintenanceTextBindings(count))
+	remoteApp, _, _ := installationTestRemote(t, bindings)
 	transport := remoteApp.config.Transport
 	// The in-memory API uses synthetic bearer auth instead of the profile's TLS.
 	remoteApp.config.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
@@ -59,17 +75,7 @@ func maintenanceHoldTextCase(t *testing.T, command string, count int) string {
 	if command == "upgrade" {
 		args = []string{"upgrade", "--version", "v0.30.25", "--release-dir", f.target, "--no-backup", "--dry-run"}
 	}
-	code := app.run(t.Context(), args)
-	if count == 0 {
-		if code != 0 {
-			t.Fatal("no holds refused maintenance", code, diagnostic)
-		}
-		return ""
-	}
-	if code != 1 {
-		t.Fatal("live holds did not refuse maintenance", code, diagnostic)
-	}
-	return assertMaintenanceHoldRows(t, diagnostic.String(), count)
+	return app.run(t.Context(), args), diagnostic.String()
 }
 
 func assertMaintenanceHoldRows(t *testing.T, text string, count int) string {

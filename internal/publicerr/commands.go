@@ -88,8 +88,13 @@ func RunListCommand(repo, ref string) string {
 }
 
 // HoldReleaseCommand ends one held step for an explicit installation change.
+// A run with a single container has no step name; its only hold needs no flag.
 func HoldReleaseCommand(run, step, profile string) string {
-	c := newLine("run hold release").arg(run).flag("step", step).word("--category", "infra").flag("reason", "installation maintenance")
+	c := newLine("run hold release").arg(run)
+	if step != "" {
+		c.flag("step", step)
+	}
+	c.word("--category", "infra").flag("reason", "installation maintenance")
 	if profile != "" {
 		c.words = append([]string{"OBERTH_PROFILE=" + quote(profile)}, c.words...)
 	}

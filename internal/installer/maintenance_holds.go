@@ -9,7 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-const maintenanceNotice = "Server away: about a minute; running and queued work continues. The workflow controller restarts.\nNew pushes, log follow and commands may wait or fail during that time."
+const maintenanceNotice = "Server away: about a minute; running and queued work continues. The workflow controller may restart.\nNew pushes, log follow and commands may wait or fail during that time."
 const maintenanceHoldLimit = 5
 
 // HoldSummary counts every armed hold while retaining bounded refusal detail.
@@ -40,7 +40,7 @@ func (s HoldSummary) refusal() error {
 		if step == "" {
 			step = hold.NodeID
 		}
-		lines = append(lines, fmt.Sprintf("Run %s; step %s; time left %s.", short, step, maintenanceHoldRemaining(hold)), publicerr.HoldReleaseCommand(hold.RunID, step, s.Profile))
+		lines = append(lines, fmt.Sprintf("Run %s; step %s; time left %s.", short, step, maintenanceHoldRemaining(hold)), publicerr.HoldReleaseCommand(hold.RunID, hold.Step, s.Profile))
 	}
 	if s.Count > shown {
 		lines = append(lines, fmt.Sprintf("and %d more", s.Count-shown))

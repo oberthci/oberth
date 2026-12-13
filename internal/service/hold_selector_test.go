@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -113,6 +114,46 @@ func TestImplicitHoldActionIgnoresReleasedSibling(t *testing.T) {
 			}
 			if err != nil || !selected {
 				t.Fatal("implicit action did not select live sibling", selected, err)
+			}
+		})
+	}
+}
+
+// A single-container run has no step name; leaving the step out selects its hold.
+func TestUnnamedHoldStepIsSelectedWithoutStep(t *testing.T) {
+	for _, action := range []string{"exec", "abandon"} {
+		t.Run(action, func(t *testing.T) {
+			f := heldFixture(t)
+			r, err := f.store.Run(t.Context(), runID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r.Admission.Plan.Entries = []admissioncontract.PlanEntry{{HoldEligible: true, HoldArmed: true}}
+			f.store.native.SeedRun(r)
+			unnamed := fixtureHold(runID)
+			unnamed.Step, unnamed.NodeID, unnamed.PodUID = "", "single-node", "single-uid"
+			f.holds.setLive(runID, []model.LiveHold{unnamed})
+			if err := f.s.Held(t.Context(), unnamed.HeldNotice); err != nil {
+				t.Fatal(err)
+			}
+			selected := ""
+			f.holds.Execute = func(_ context.Context, _ stateport.Run, h model.LiveHold, _ apicontract.RunHoldExecArgs) (apicontract.ExecResult, error) {
+				selected = h.PodUID
+				return apicontract.ExecResult{}, nil
+			}
+			f.holds.Stop = func(_ context.Context, _ stateport.Run, h model.LiveHold) error {
+				selected = h.PodUID
+				return nil
+			}
+			if action == "exec" {
+				call, prepareErr := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{ID: runID, Argv: []string{"true"}})
+				_, err = execute(t.Context(), call, prepareErr)
+			} else {
+				call, prepareErr := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Category: "infra", Reason: "installation maintenance"})
+				_, err = execute(t.Context(), call, prepareErr)
+			}
+			if err != nil || selected != unnamed.PodUID {
+				t.Fatal("unnamed hold was not selected", selected, err)
 			}
 		})
 	}
