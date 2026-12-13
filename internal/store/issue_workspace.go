@@ -114,13 +114,8 @@ func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) (
 		if err = json.Unmarshal([]byte(body), &v.Issue); err != nil {
 			return nil, refuse(corrupt, err)
 		}
-		v.Lock, v.LastWorker = nil, nil
-		if lock, ok := l.locks[v.ID]; ok {
-			if lock.Live(l.now) {
-				v.Lock = &lock
-			} else {
-				v.LastWorker = &lock
-			}
+		if err := l.readRowLease(ctx, &v.Issue); err != nil {
+			return nil, err
 		}
 		v.View = l.views[v.ID]
 		v.Body, v.History = "", nil
