@@ -1,5 +1,6 @@
 import {runSelectedControls} from './removal-controls.mjs';
 const controls=[
+ {only:'run-review',name:'unknown-hold-action',file:'run.js',from:'hold && !view.holdsUnknown && !hold.availability_unknown',to:'hold',failure:'held action invitation or single fact home is wrong'},
  {"only":"hold-release","name":"phone-release","file":"runs.css","from":".step-reason .hold-release { display: inline-block; }","to":".step-reason .hold-release { display: none; }","failure":"live Release is unreachable at this width"},
  {"only":"run-review","name":"truthful-attempt","file":"app.js","from":"{step: step.plan_path, node_id: chosen.node_id, tail: true, limit: 500}","to":"{node_id: chosen.node_id, container: \"main\"}","failure":"default attempt header does not describe its first log read"},
  {"only": "run-review", "name": "tablet-attempt", "file": "runs.css", "from": ".step-attempt select { height: 24px;", "to": ".step-attempt { display: none; } .step-attempt select { height: 24px;", "failure": "attempt selector hidden or header clipped"},

@@ -72,11 +72,11 @@ export async function runReview(client) {
     step.status=status;
     const hold={step:'held',pod_uid:'uid',hold_generation:7,actionable,availability_unknown:unknown,ttl_seconds:120,remaining_seconds:120},view={run,holds:[hold],controller:new AbortController()},probe=h('section',{},runHeader(run,h('div')),h('div',{class:'loghead'},stepHeader(step,view)));main.append(probe);
     const primary=probe.querySelector('.log-tools .primary'),text=probe.textContent,reason=probe.querySelector('.step-reason').textContent;
-    results.push({actionable,unknown,disabled:primary.disabled,label:primary.textContent,held:(text.match(/held for a fix/gi)||[]).length,invites:reason.includes('or resume from here'),visible:reason.includes(unknown?'hold availability unknown':!actionable?'cannot resume':'120s left')});probe.remove();
+    results.push({actionable,unknown,offered:!!primary,disabled:primary?.disabled,label:primary?.textContent,held:(text.match(/held for a fix/gi)||[]).length,invites:reason.includes('or resume from here'),visible:reason.includes(unknown?'hold availability unknown':!actionable?'cannot resume':'120s left')});probe.remove();
    }
    return results;
   })()`);
-  check(guidance.every(item=>item.label==='Resume from here'&&item.disabled===(!item.actionable||item.unknown)&&item.held===1&&item.visible&&item.invites===!item.disabled),'held action invitation or single fact home is wrong '+JSON.stringify(guidance));
+  check(guidance.every(item=>item.offered===!item.unknown&&(!item.offered||item.label==='Resume from here'&&item.disabled===!item.actionable)&&item.held===1&&item.visible&&item.invites===(item.offered&&!item.disabled)),'held action invitation or single fact home is wrong '+JSON.stringify(guidance));
   const offers=await client.evaluate(`(()=>{
    const results=[];
    for(const allowed of [undefined,false,true]) {
