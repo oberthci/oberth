@@ -25,7 +25,7 @@ type Checkpoints struct {
 	directory  string
 	mu         sync.Mutex
 	sweepAfter string
-	freeSpace  func(string) (int64, error)
+	freeSpace  func(string) (checkpointSpace, error)
 }
 
 func NewCheckpoints(directory string) *Checkpoints {

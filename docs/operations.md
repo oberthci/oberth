@@ -67,7 +67,7 @@ patch is stale. [Fix/resume](../internal/api/skills/oberth-ci/references/fix-res
 artifact inputs refuse resume. `oberth run cancel <run>` stops work. Purge:
 `oberth run purge --id <run> --what logs --reason <reason>`; reread after lost replies.
 Saved patch checkpoints use at most 2,200 MiB, including the old file during atomic replacement;
-saves preserve the existing 8 MiB state-volume transfer reserve. Pressure removes only the oldest
+saves preserve 8 MiB and a free inode for colocated state writes. Pressure removes only the oldest
 ended patches whose final operation has finished. Before rollback to v0.30.51, export needed
 patches and preserve a state-volume copy: its startup sweep drops checkpoint files above 16 MiB,
 and new repairs are refused while stored checkpoints exceed 64 MiB. Database backups omit patches.

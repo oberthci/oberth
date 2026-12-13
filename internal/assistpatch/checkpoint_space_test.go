@@ -3,6 +3,7 @@ package assistpatch
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,12 +27,12 @@ func TestCheckpointVolumePressureReclaimsOnlyEnoughEndedSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	reads := 0
-	c.freeSpace = func(path string) (int64, error) {
+	c.freeSpace = func(path string) (checkpointSpace, error) {
 		reads++
 		if path != c.directory {
 			t.Fatal("measured a different filesystem", path)
 		}
-		return logcontract.ArchiveTransferReserve + int64(len(body)) - 1, nil
+		return checkpointSpace{bytes: logcontract.ArchiveTransferReserve + int64(len(body)) - 1, inodes: math.MaxUint64}, nil
 	}
 
 	if err := c.SaveRetaining(t.Context(), EmptyChain(), next, volumeEndedOwner); err != nil {
@@ -49,7 +50,7 @@ func TestCheckpointVolumePressureReclaimsOnlyEnoughEndedSpace(t *testing.T) {
 }
 
 func TestCheckpointVolumeRefusalPreservesPriorHead(t *testing.T) {
-	for _, mode := range []string{"live", "unknown", "statfs"} {
+	for _, mode := range []string{"live", "unknown", "statfs", "inodes"} {
 		t.Run(mode, func(t *testing.T) {
 			checkCheckpointVolumeRefusal(t, mode)
 		})
@@ -86,11 +87,14 @@ func checkCheckpointVolumeRefusal(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	next := checkpointRecord(t, "run", "next repair\n")
-	c.freeSpace = func(string) (int64, error) {
-		if mode == "statfs" {
-			return 0, errors.New("cannot inspect volume")
+	c.freeSpace = func(string) (checkpointSpace, error) {
+		if mode == "inodes" {
+			return checkpointSpace{bytes: GlobalBytes, inodes: 1}, nil
 		}
-		return logcontract.ArchiveTransferReserve, nil
+		if mode == "statfs" {
+			return checkpointSpace{}, errors.New("cannot inspect volume")
+		}
+		return checkpointSpace{bytes: logcontract.ArchiveTransferReserve, inodes: 2}, nil
 	}
 	ended := func(context.Context, string) (time.Time, func(), error) {
 		if mode == "unknown" {
@@ -118,7 +122,9 @@ func checkCheckpointEvictionGate(t *testing.T, busy bool) {
 	if err := c.Save(t.Context(), EmptyChain(), old); err != nil {
 		t.Fatal(err)
 	}
-	c.freeSpace = func(string) (int64, error) { return logcontract.ArchiveTransferReserve, nil }
+	c.freeSpace = func(string) (checkpointSpace, error) {
+		return checkpointSpace{bytes: logcontract.ArchiveTransferReserve, inodes: 2}, nil
+	}
 	calls, releases := 0, 0
 	ended := func(context.Context, string) (time.Time, func(), error) {
 		calls++
@@ -148,6 +154,30 @@ func assertCheckpointGateRelease(t *testing.T, c *Checkpoints, calls int) {
 	}
 }
 
+func TestCheckpointInodePressurePreservesStateReserve(t *testing.T) {
+	c := privateCheckpoints(t)
+	for _, run := range []string{"oldest", "newer", "live", "unknown"} {
+		if err := c.Save(t.Context(), EmptyChain(), checkpointRecord(t, run, "retained\n")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reads := 0
+	c.freeSpace = func(string) (checkpointSpace, error) {
+		reads++
+		return checkpointSpace{bytes: GlobalBytes, inodes: 1}, nil
+	}
+	err := c.SaveRetaining(t.Context(), EmptyChain(), checkpointRecord(t, "next", "new repair\n"), volumeEndedOwner)
+	if err != nil || reads != 1 {
+		t.Fatal("inode pressure did not use one admission sample", reads, err)
+	}
+	for _, run := range []string{"oldest", "newer", "live", "unknown", "next"} {
+		exists, err := c.Exists(run)
+		if err != nil || exists != (run != "oldest") {
+			t.Fatal("inode pressure consumed the state reserve or removed a protected owner", run, exists, err)
+		}
+	}
+}
+
 func TestCheckpointFreeSpaceSampleFollowsCrashCleanup(t *testing.T) {
 	c := privateCheckpoints(t)
 	first := checkpointRecord(t, "saved", "saved repair\n")
@@ -158,11 +188,11 @@ func TestCheckpointFreeSpaceSampleFollowsCrashCleanup(t *testing.T) {
 	if err := os.WriteFile(orphan, []byte("unpublished"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	c.freeSpace = func(string) (int64, error) {
+	c.freeSpace = func(string) (checkpointSpace, error) {
 		if _, err := os.Stat(orphan); !os.IsNotExist(err) {
 			t.Fatal("free-space sample still charges the removed crash temporary", err)
 		}
-		return 1 << 30, nil
+		return checkpointSpace{bytes: 1 << 30, inodes: 2}, nil
 	}
 	if err := c.Save(t.Context(), EmptyChain(), checkpointRecord(t, "incoming", "new repair\n")); err != nil {
 		t.Fatal(err)

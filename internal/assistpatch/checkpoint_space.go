@@ -12,15 +12,20 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func checkpointFreeSpace(path string) (int64, error) {
+type checkpointSpace struct {
+	bytes  int64
+	inodes uint64
+}
+
+func checkpointFreeSpace(path string) (checkpointSpace, error) {
 	var stat syscall.Statfs_t
 	if err := syscall.Statfs(path, &stat); err != nil {
-		return 0, err
+		return checkpointSpace{}, err
 	}
 	if stat.Bsize <= 0 || stat.Bavail > uint64(math.MaxInt64/int64(stat.Bsize)) {
-		return 0, Unavailable()
+		return checkpointSpace{}, Unavailable()
 	}
-	return int64(stat.Bavail) * int64(stat.Bsize), nil
+	return checkpointSpace{bytes: int64(stat.Bavail) * int64(stat.Bsize), inodes: stat.Ffree}, nil
 }
 
 func checkpointVolumeFull(cause error) error {
@@ -29,44 +34,44 @@ func checkpointVolumeFull(cause error) error {
 	return e
 }
 
-func (c *Checkpoints) admitCheckpoint(name string, size int, free int64) error {
+func (c *Checkpoints) admitCheckpoint(name string, size int, free checkpointSpace) error {
 	return checkpointSpaceFits(c.capacity(name, size), size, free)
 }
 
-func checkpointSpaceFits(err error, size int, free int64) error {
+func checkpointSpaceFits(err error, size int, free checkpointSpace) error {
 	if err != nil && !checkpointCapacityRefusal(err) {
 		return err
 	}
 	// Keep the existing archive-transfer reserve for colocated state writes.
-	// Charge the entire temporary replacement while the prior head still exists.
-	if free < int64(size)+logcontract.ArchiveTransferReserve {
+	// Charge the temporary file and leave one inode for colocated state writes.
+	if free.bytes < int64(size)+logcontract.ArchiveTransferReserve || free.inodes < 2 {
 		return checkpointVolumeFull(nil)
 	}
 	return err
 }
 
-func (c *Checkpoints) removeEnded(ctx context.Context, candidate endedCheckpoint, ended func(context.Context, string) (time.Time, func(), error)) (int64, error) {
+func (c *Checkpoints) removeEnded(ctx context.Context, candidate endedCheckpoint, ended func(context.Context, string) (time.Time, func(), error)) (checkpointSpace, error) {
 	finished, release, err := ended(ctx, candidate.run)
 	if release != nil {
 		defer release()
 	}
 	if err != nil || finished.IsZero() {
-		return 0, ctx.Err() // Busy, live and unknown owners remain protected.
+		return checkpointSpace{}, ctx.Err() // Busy, live and unknown owners remain protected.
 	}
 	path := filepath.Join(c.directory, candidate.name)
 	info, err := os.Lstat(path)
 	if err != nil {
-		return 0, Unavailable()
+		return checkpointSpace{}, Unavailable()
 	}
 	allocated, known := logcontract.FileStorage(info)
 	if !known {
-		return 0, Unavailable()
+		return checkpointSpace{}, Unavailable()
 	}
 	if err := os.Remove(path); err != nil {
-		return 0, Unavailable()
+		return checkpointSpace{}, Unavailable()
 	}
 	if err := syncCheckpointDirectory(c.directory); err != nil {
-		return 0, err
+		return checkpointSpace{}, err
 	}
-	return allocated.Allocated, nil
+	return checkpointSpace{bytes: allocated.Allocated, inodes: 1}, nil
 }
