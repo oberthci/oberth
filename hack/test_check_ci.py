@@ -56,7 +56,7 @@ class CIShards(unittest.TestCase):
                     if name == 'ci-list':
                         return (9 if broken == 'list' else 0), [], '\n'.join(json.dumps({'Package': check_go.INSTALLER, 'Output': n}) for n in names)
                     self.assertIn('-parallel=2', args)
-                    self.assertIn('-timeout=12m', args)
+                    self.assertIn('-timeout=25m', args)
                     self.assertNotIn(check_go.CLI, args)
                     chosen = [n for n in names if check_go.INSTALLER + " " + n in check_go.shard_plan([check_go.INSTALLER + " " + n for n in names], 4)[0]]
                     events = [{'Test': n, 'Action': a} for n in chosen for a in ('run', 'pass')]
@@ -83,14 +83,14 @@ class CIShards(unittest.TestCase):
                     if name == "cli-list":
                         return (9 if broken == name else 0), [], "\n".join(names)
                     self.assertEqual("cli-shard-2", name)
-                    self.assertIn("-test.timeout=12m", args)
+                    self.assertIn("-test.timeout=25m", args)
                     self.assertIn("-test.parallel=2", args)
-                    chosen = check_go.shard_plan(names, 6)[2]
+                    chosen = check_go.shard_plan(names, 6, {names[0]: 121})[2]
                     self.assertIn("-test.run=" + check_go.run_pattern(chosen), args)
                     events = [{"Test": n, "Action": a} for n in chosen for a in ("run", "pass")]
                     return (9 if broken == name else 0), events[1:] if broken == "missing-event" else events, ""
                 base = dict(os.environ, GOTMPDIR=directory, TMPDIR=str(root / "tmp"))
-                with patch.object(check_go.Runner, "run", probe):
+                with patch.object(check_go.Runner, "run", probe), patch.object(check_go, "measured_seconds", lambda package: {names[0]: 121}):
                     result = check_go.run_shards(check_go.Runner(root), base, 6, 2, index=2)
                 self.assertEqual(0 if not broken else (1 if broken == "missing-event" else 9), result)
                 if not broken:
@@ -186,7 +186,7 @@ class CurrentSource(unittest.TestCase):
                 if name == 'cli-list':
                     return 0, [], 'TestRecovery\n'
                 return 0, [{'Test': 'TestRecovery', 'Action': a} for a in ('run', 'pass')], ''
-            with patch.object(check_go.Runner, 'run', compile_probe):
+            with patch.object(check_go.Runner, 'run', compile_probe), patch.object(check_go, 'measured_seconds', lambda package: {}):
                 for expected in (9, 0):
                     try:
                         status = check_go.run_shards(check_go.Runner(root), base, 1, 2, index=0)
@@ -221,7 +221,7 @@ class BrowserPartition(unittest.TestCase):
                 row = {'package': package, 'binary': 'fixture', 'cwd': 'internal/service', 'browser': ['TestBrowser']}
                 (root / 'browser/inventory.json').write_text(json.dumps([row]))
                 def probe(runner, name, args, env, cwd=None, capture=False):
-                    self.assertIn('-test.timeout=12m', args)
+                    self.assertIn('-test.timeout=25m', args)
                     self.assertIn('-test.run=^(TestBrowser)$', args)
                     events = [{'Test': 'TestBrowser', 'Action': a} for a in ('run', 'skip' if broken == 'skip' else 'pass')]
                     if broken == 'missing': events.pop()
@@ -260,6 +260,17 @@ class BrowserPartition(unittest.TestCase):
                                 self.assertEqual(Counter(row['all']), Counter(row['go'] + row['browser']))
                     audit.assert_called_once()
 
+class MeasuredCommandWeights(unittest.TestCase):
+    def test_command_leaves_are_balanced_and_name_existing_tests(self):
+        measured = check_go.measured_seconds('cmd/oberth')
+        sources = ''.join(path.read_text() for path in sorted((check_go.ROOT / 'cmd/oberth').glob('*_test.go')))
+        names = re.findall(r'^func ((?:Test(?!Main\b)|Fuzz|Example)\w*)\(', sources, re.M)
+        self.assertEqual(set(), set(measured) - set(names), 'remove the weight of a renamed test')
+        count = json.loads((check_go.ROOT / 'hack/ci-shards.json').read_text())['cli']['test_shards']
+        loads = [sum(measured.get(name, 1) for name in shard) for shard in check_go.shard_plan(names, count, measured)]
+        self.assertLess(max(loads) - min(loads), 60, loads)
+
+
 class MeasuredServiceWeights(unittest.TestCase):
     def test_service_pods_use_node_weights_and_complete_the_partition(self):
         package = check_go.CLI.removesuffix('cmd/oberth') + 'internal/service'
@@ -284,7 +295,7 @@ class MeasuredServiceWeights(unittest.TestCase):
                         return 0, [], '\n'.join(json.dumps({'Package': package, 'Output': n}) for n in names)
                     pattern = next(arg.removeprefix('-run=') for arg in args if arg.startswith('-run='))
                     self.assertEqual(set(chosen), {n for n in names if re.fullmatch(pattern, n)}, 'service node weights were ignored')
-                    self.assertIn('-timeout=12m', args)
+                    self.assertIn('-timeout=25m', args)
                     return 0, [{'Test': n, 'Action': action} for n in chosen for action in ('run', 'pass')], ''
                 base = dict(os.environ, GOTMPDIR=directory, TMPDIR=directory, CHECK_PARALLEL='8')
                 with patch.object(check_go.Runner, 'run', probe):
@@ -293,17 +304,9 @@ class MeasuredServiceWeights(unittest.TestCase):
 
 
 class MeasuredStoreWeights(unittest.TestCase):
-    def test_long_tests_fit_exactly_and_require_room_for_other_work(self):
-        names = ['TestSlow', 'TestSlower']
-        weights = {'TestSlow': 121, 'TestSlower': 240}
-        try:
-            plan = check_go.shard_plan(names, 2, weights)
-        except ValueError as error:
-            self.fail('fully dedicated partition was refused: ' + str(error))
-        self.assertEqual([['TestSlower'], ['TestSlow']], plan)
-        for count in (1, 2):
-            with self.assertRaisesRegex(ValueError, 'dedicated leaves'):
-                check_go.shard_plan([*names, 'TestOther'], count, weights)
+    def test_longest_tests_spread_before_the_small_ones_fill_up(self):
+        plan = check_go.shard_plan(['TestA', 'TestB', 'TestC', 'TestSlow', 'TestSlower'], 2, {'TestSlow': 3, 'TestSlower': 5})
+        self.assertEqual([['TestC', 'TestSlower'], ['TestA', 'TestB', 'TestSlow']], [sorted(shard) for shard in plan])
 
     def test_measured_heavy_store_tests_are_balanced_without_coverage_loss(self):
         prefix = check_go.CLI.removesuffix('cmd/oberth') + 'internal/store '
@@ -315,9 +318,6 @@ class MeasuredStoreWeights(unittest.TestCase):
         plan = check_go.shard_plan(names, count, weights)
         self.assertEqual(Counter(names), Counter(name for shard in plan for name in shard))
         self.assertEqual(plan, check_go.shard_plan(list(reversed(names)), count, weights))
-        for name, seconds in weights.items():
-            if seconds > 120:
-                self.assertIn([name], plan, name + ' needs its own leaf')
         loads = [sum(weights.get(name, 1) for name in shard) for shard in plan]
         self.assertLess(max(loads), 480, loads)
         for invalid in ({'TestMissing': 1}, {names[0]: 0}, {names[0]: True}, {names[0]: float('inf')}, {names[0]: float('nan')}):

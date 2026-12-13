@@ -20,6 +20,9 @@ import ci_artifacts
 ROOT = Path(__file__).resolve().parents[1]
 CLI = "github.com/oberthci/oberth/cmd/oberth"
 INSTALLER = "github.com/oberthci/oberth/internal/installer"
+# A leaf shares the node with up to seven others, so its tests take several times
+# their solo duration. This bound stops a hang; the 45-minute step deadline stays above it.
+LEAF_TIMEOUT = "25m"
 BROWSER_PACKAGES = (("cli", CLI), ("api", CLI.removesuffix("cmd/oberth") + "internal/api"),
                     ("service", CLI.removesuffix("cmd/oberth") + "internal/service"))
 
@@ -31,16 +34,9 @@ def shard_plan(names, count, weights=None):
     if weights:
         if set(weights) - set(names) or any(type(value) not in (int, float) or not 0 < value < float("inf") for value in weights.values()):
             raise ValueError("test weights require known names and finite positive seconds")
-        long = sorted((name for name in weights if weights[name] > 120), key=lambda name: (-weights[name], name))
-        if len(long) > count or (len(long) == count and len(long) < len(names)):
-            raise ValueError("long tests need dedicated leaves plus a shard for the remaining tests")
-        for slot, name in enumerate(long):
-            shards[slot].append(name)
         loads = [0] * count
         for name in sorted(names, key=lambda name: (-weights.get(name, 1), name)):
-            if name in long:
-                continue
-            slot = min(range(len(long), count), key=lambda slot: (loads[slot], len(shards[slot]), slot))
+            slot = min(range(count), key=lambda slot: (loads[slot], len(shards[slot]), slot))
             shards[slot].append(name)
             loads[slot] += weights.get(name, 1)
         return [sorted(shard) for shard in shards]
@@ -48,6 +44,10 @@ def shard_plan(names, count, weights=None):
         slot = int.from_bytes(hashlib.sha256(name.encode()).digest()[:8], "big") % count
         shards[slot].append(name)
     return shards
+
+
+def measured_seconds(package):
+    return json.loads((ROOT / "hack/ci-test-weights.json").read_text()).get(package, {})
 
 
 def run_pattern(names):
@@ -175,19 +175,19 @@ def run_shards(runner, base, count, parallel, index=None):
     # Only the test executable embeds the fixture pin. Product builds keep caller overlays.
     env["GOFLAGS"] = fixture["GOFLAGS"]
     binary = fixture["binary"]
-    status, _, listing = runner.run("cli-list", [binary, "-test.timeout=" + ("30m" if index is None else "12m"), "-test.list=."],
+    status, _, listing = runner.run("cli-list", [binary, "-test.timeout=" + ("30m" if index is None else LEAF_TIMEOUT), "-test.list=."],
                                     env, ROOT / "cmd/oberth", capture=True)
     if status:
         return status
     names = [name for name in listing.splitlines() if name.startswith(("Test", "Fuzz", "Example"))]
-    plan = shard_plan(names, count)
+    plan = shard_plan(names, count, None if index is None else measured_seconds("cmd/oberth"))
     expected = names if index is None else plan[index]
     (runner.artifacts / "cli-before.txt").write_text("\n".join(sorted(expected)) + "\n")
     (runner.artifacts / "cli-shards.json").write_text(json.dumps(plan, indent=2) + "\n")
 
     def shard(slot, selected):
         return runner.run(f"cli-shard-{slot}", test_events(CLI, binary) + [
-                          "-test.v=test2json", "-test.count=1", "-test.timeout=" + ("30m" if index is None else "12m"),
+                          "-test.v=test2json", "-test.count=1", "-test.timeout=" + ("30m" if index is None else LEAF_TIMEOUT),
                           f"-test.parallel={parallel}", "-test.run=" + run_pattern(selected)],
                           ci_artifacts.test_environment(lane_environment(env, f"shard-{slot}")), ROOT / "cmd/oberth")
 
@@ -242,7 +242,7 @@ def run_ci_shard(runner, base, name):
     packages, count, index = ci_shard(name, listed)
     if packages == [CLI] and prepared is None:
         return run_shards(runner, dict(base, GOFLAGS=env["GOFLAGS"]), count, int(base["CHECK_PARALLEL"]), index)
-    common = ["go", "test", "-race", "-count=1", "-timeout=12m", "-parallel=" + base["CHECK_PARALLEL"]]
+    common = ["go", "test", "-race", "-count=1", "-timeout=" + LEAF_TIMEOUT, "-parallel=" + base["CHECK_PARALLEL"]]
     tests = {package: [] for package in packages}
     if prepared is not None:
         tests = {package: prepared["packages"][package]["names"] for package in packages}
@@ -259,8 +259,7 @@ def run_ci_shard(runner, base, name):
     weights = {}
     if len(packages) == 1:
         relative = packages[0].removeprefix(CLI.removesuffix('cmd/oberth'))
-        measured = json.loads((ROOT / "hack/ci-test-weights.json").read_text()).get(relative, {})
-        weights = {packages[0] + " " + test: seconds for test, seconds in measured.items()}
+        weights = {packages[0] + " " + test: seconds for test, seconds in measured_seconds(relative).items()}
     selected = shard_plan(expected, count, weights)[index] if expected else []
     (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")
     result, failed = 0, []
@@ -276,14 +275,14 @@ def run_ci_shard(runner, base, name):
                 continue  # This no-test package compiled successfully in preparation.
             binary = ci_artifacts.copy_file(base["CI_PREPARED"], prepared, relative, Path(env["GOTMPDIR"]) / relative)
             status, _, listing = runner.run("list-" + package.replace("/", "_"),
-                                            [str(binary), "-test.timeout=12m", "-test.list=."],
+                                            [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."],
                                             ci_artifacts.test_environment(env), cwd, capture=True)
             if status:
                 return status
             if Counter(test_names(listing)) != Counter(names):
                 raise ValueError("compiled CI test inventory differs: " + package)
             command = test_events(package, binary) + [
-                       "-test.v=test2json", "-test.count=1", "-test.timeout=12m",
+                       "-test.v=test2json", "-test.count=1", "-test.timeout=" + LEAF_TIMEOUT,
                        "-test.parallel=" + base["CHECK_PARALLEL"], "-test.run=" + run_pattern(chosen)]
         status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, ci_artifacts.test_environment(env), cwd)
         valid, line = coverage(chosen, events)
@@ -339,7 +338,7 @@ def prepare_ci(runner, base):
         if not binary.is_file() and test_files[package]:
             raise ValueError("CI compilation did not produce its test binary: " + package)
         if binary.is_file():
-            status, _, raw = runner.run(name + "-list", [str(binary), "-test.timeout=12m", "-test.list=."], ci_artifacts.test_environment(env), cwd, capture=True)
+            status, _, raw = runner.run(name + "-list", [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."], ci_artifacts.test_environment(env), cwd, capture=True)
             if status:
                 return status, None
             names = test_names(raw)
@@ -476,14 +475,14 @@ def run_browser(runner, base):
             binary = str(ci_artifacts.copy_file(base["CI_PREPARED"], prepared, binary,
                                                Path(base["CI_TEST_BINARIES"]) / binary))
             status, _, listing = runner.run("browser-list-" + row["cwd"].replace("/", "_"),
-                                            [binary, "-test.timeout=12m", "-test.list=."],
+                                            [binary, "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."],
                                             ci_artifacts.test_environment(base), ROOT / row["cwd"], capture=True)
             if status:
                 return status
             if Counter(test_names(listing)) != Counter(row["all"]):
                 raise ValueError("compiled browser test inventory differs")
         command = test_events(row["package"], binary) + [
-                   "-test.v=test2json", "-test.count=1", "-test.timeout=12m", "-test.parallel=2",
+                   "-test.v=test2json", "-test.count=1", "-test.timeout=" + LEAF_TIMEOUT, "-test.parallel=2",
                    "-test.run=" + run_pattern(row["browser"])]
         status, events, _ = runner.run("browser-" + row["cwd"].replace("/", "_"), command,
                                       ci_artifacts.test_environment(lane_environment(base, "browser-run")), ROOT / row["cwd"])
