@@ -265,6 +265,7 @@ func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBindi
 
 func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRequest) (*wf.Workflow, error) {
 	b, h := q.binding, q.hold
+	h.RerunFrom = nil
 	r, err := e.config.Runs.Run(ctx, b.RunID)
 	if err != nil {
 		return nil, err
@@ -299,6 +300,7 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 	if err = e.heldReceipts(ctx, r.ID, in, *h); err != nil {
 		return w, err
 	}
+	h.RerunFrom = rerunFromSteps(ctx, w, r.Admission.Plan, *h)
 	return w, nil
 }
 

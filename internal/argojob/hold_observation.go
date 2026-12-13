@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -75,6 +76,7 @@ func (e *Executor) cachedHold(p *core.Pod, candidate model.LiveHold, published b
 		}
 		if sameHoldCandidate(h, candidate) {
 			h.Results = slices.Clone(h.Results)
+			h.RerunFrom = maps.Clone(h.RerunFrom)
 			return h, memo.probeError
 		}
 	}

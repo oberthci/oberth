@@ -198,6 +198,7 @@ counts. Unknown evidence stays unknown. Run success and publication are distinct
 `object_sha` is the accepted object; `commit_sha` is the tested checkout commit.
 Steps stay in plan order. Attempt receipts carry the native `node_id` and `attempt` number; an explicit upstream restart retains earlier receipts in history and opens a fresh attempt under the same node ID. Each step carries `credential_intent` and optional positive `parallel_group` from its plan entry;
 views show one `secret` tag without exposing a secret name or value.
+Optional `rerun_from: true` marks an armed, passed native dependency of a current live hold; dispatch still validates the full retry plan.
 
 Status reasons are complete phrases of at most 40 characters, most important
 word first. Refusal/error reasons are one sentence of at most 80 characters;

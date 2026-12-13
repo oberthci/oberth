@@ -49,16 +49,9 @@ function updateSelectedStep(view, selected) {
 function selectedHold(view, step) { return view.holds?.find(hold => hold.step === step.plan_path); }
 function stepRetry(view, step, hold) {
  const source = hold || view.holds?.find(candidate => candidate.actionable && !candidate.availability_unknown);
- let refusal = view.holdsUnknown ? "hold availability unknown. List holds or retry." : !source ? "Restarting from a step requires an actionable live hold. Use Rerun for the whole plan." : source.availability_unknown ? "hold availability unknown. List holds or retry." : !source.actionable ? source.remedy || "This hold cannot resume. List holds or retry." : "";
- let specific = false;
- if (!hold && source) {
-  const unarmed = view.run?.unarmed_steps?.find(item => item.step === step.plan_path);
-  const steps = view.run?.steps || [], from = steps.findIndex(item => item.plan_path === step.plan_path), held = steps.findIndex(item => item.plan_path === source.step);
-  if (unarmed) refusal = unarmed.reason;
-  else if (from < 0 || held >= 0 && from >= held || step.status !== "passed") refusal = "Choose a passed dependency before the held step.";
-  specific = Boolean(refusal && source.actionable && !source.availability_unknown && !view.holdsUnknown);
- }
- return {source, refusal, specific};
+ const refusal = view.holdsUnknown ? "hold availability unknown. List holds or retry." : !source ? "Restarting from a step requires an actionable live hold. Use Rerun for the whole plan." : source.availability_unknown ? "hold availability unknown. List holds or retry." : !source.actionable ? source.remedy || "This hold cannot resume. List holds or retry." : "";
+ const offered = Boolean(hold || !view.holds?.length && !view.holdsUnknown || !refusal && step.status === "passed" && step.rerun_from === true);
+ return {source, refusal, offered};
 }
 // The cause and remedy in a step's detail; the timing record after them stays in Raw and in oberth log --detail.
 // A live hold carries its own diagnosis and remedy.
@@ -75,12 +68,14 @@ function stepHeader(step, view = {}) {
  const tools = h("div", {class: "log-tools"});
  let release, unavailable = "", stepRefusal = "";
  if (view.run) {
-  const {source, refusal, specific} = stepRetry(view, step, hold); unavailable = refusal; if (specific || view.holdsUnknown) stepRefusal = refusal;
+  const {source, refusal, offered} = stepRetry(view, step, hold); unavailable = refusal; if (view.holdsUnknown) stepRefusal = refusal;
   view.actionButtons = (view.actionButtons || []).filter(node => node.isConnected);
-  const resume = action(hold ? "Resume from here" : "Rerun from here", () => call("run_resume", {id: view.run.id, step: source.step, pod_uid: source.pod_uid, hold_generation: source.hold_generation, ...(hold ? {} : {from_step: step.plan_path})}, view.controller.signal), view);
-  resume.classList.add("primary");
-  if (unavailable) { resume.unavailable = true; resume.disabled = true; resume.title = unavailable; }
-  tools.append(resume);
+  if (offered) {
+   const resume = action(hold ? "Resume from here" : "Rerun from here", () => call("run_resume", {id: view.run.id, step: source.step, pod_uid: source.pod_uid, hold_generation: source.hold_generation, ...(hold ? {} : {from_step: step.plan_path})}, view.controller.signal), view);
+   resume.classList.add("primary");
+   if (unavailable) { resume.unavailable = true; resume.disabled = true; resume.title = unavailable; }
+   tools.append(resume);
+  }
   if (hold) {
    release = action("Release", input => call("run_hold_abandon", {id: view.run.id, reason: "web UI", step: hold.step, ...input}, view.controller.signal), view, {input: () => {
    const category = prompt(copy.abandon[0]);

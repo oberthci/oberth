@@ -18,6 +18,7 @@ type RunStep struct {
 	Path                    string            `json:"plan_path"`
 	Name                    string            `json:"name"`
 	ParallelGroup           int               `json:"parallel_group,omitempty"`
+	RerunFrom               bool              `json:"rerun_from,omitempty"` // Passed dependency selectable for the current live hold.
 	CredentialIntent        bool              `json:"credential_intent"`
 	HoldAvailabilityUnknown bool              `json:"-"` // Live projection only; independent of credential qualification.
 	AssistCount             int64             `json:"assist_count,omitempty"`

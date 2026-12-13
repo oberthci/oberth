@@ -77,14 +77,14 @@ export async function runReview(client) {
    return results;
   })()`);
   check(guidance.every(item=>item.label==='Resume from here'&&item.disabled===(!item.actionable||item.unknown)&&item.held===1&&item.visible&&item.invites===!item.disabled),'held action invitation or single fact home is wrong '+JSON.stringify(guidance));
-  const refusals=await client.evaluate(`(()=>{
+  const offers=await client.evaluate(`(()=>{
    const results=[];
-   for(const status of ['passed','failed'])for(const live of [false,true]){
-    const step={plan_path:'producer',name:'producer',status,display_reason:status==='failed'?'exit 2':''},held={plan_path:'live',name:'live',status:'held'},run={...screen.run,steps:[step,held],unarmed_steps:[{step:'producer',reason:'credential route'}]},view={run,holds:live?[{step:'live',actionable:true,pod_uid:'uid',hold_generation:1}]:[],controller:new AbortController()},probe=h('div',{class:'loghead'},stepHeader(step,view));main.append(probe);
-    results.push({status,live,banners:probe.querySelectorAll(':scope > p').length,blocks:probe.querySelectorAll(':scope > p,:scope > .step-reason').length,text:probe.textContent,title:probe.querySelector('.primary').title});probe.remove();
+   for(const allowed of [undefined,false,true]) {
+    const step={plan_path:'producer',name:'producer',status:'passed',rerun_from:allowed},hold={step:'live',actionable:true,pod_uid:'uid',hold_generation:1},view={run:{...screen.run,steps:[step]},holds:[hold],controller:new AbortController()},probe=h('div',{class:'loghead'},stepHeader(step,view));main.append(probe);
+    results.push({allowed:allowed===true,offered:!!probe.querySelector('.primary'),label:probe.querySelector('.primary')?.textContent,blocks:probe.querySelectorAll(':scope > p,:scope > .step-reason').length});probe.remove();
    }return results;
   })()`);
-  check(refusals.every(item=>item.blocks===(item.status==='failed'||item.live?1:0)&&item.banners===(item.status==='passed'&&item.live?1:0)&&(item.live?item.text.includes('credential route'):!item.text.includes('actionable live hold'))),'step-specific refusal did not share the one reason block '+JSON.stringify(refusals));
+  check(offers.every(item=>item.offered===item.allowed&&item.blocks===0&&(!item.offered||item.label==='Rerun from here')),'rerun action diverged from server eligibility '+JSON.stringify(offers));
   const messages=[];
   for(const view of ['all','held','failed']) {
    await client.loaded('/runs?view='+view,'.runs .held-message');
@@ -94,6 +94,6 @@ export async function runReview(client) {
     check(message.text==='held for a fix · test failed: exit 2'&&message.whole&&message.row===37,'held message leaves the visible list at phone width '+JSON.stringify({view,width,font,gutter,palette,message}));messages.push({view,width,font,gutter,palette});
    }
   }
-  return {first,followed,followedAgain,retained,fallback,results,selected,guidance,refusals,messages};
+  return {first,followed,followedAgain,retained,fallback,results,selected,guidance,offers,messages};
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

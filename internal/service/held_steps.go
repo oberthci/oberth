@@ -23,6 +23,13 @@ func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, l
 	if unknown {
 		projectUnknownHoldSummary(view, steps, live)
 	}
+	for i := range view.Steps {
+		for _, h := range live.holds {
+			if h.Actionable && holdSummaryBinding(view.ID, steps, h) && h.RerunFrom[view.Steps[i].Path] {
+				view.Steps[i].RerunFrom = true
+			}
+		}
+	}
 	projectHeldSteps(view, steps, live.holds)
 	if verified {
 		view.DisplayReason = stepmodel.ReasonHeld

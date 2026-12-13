@@ -20,14 +20,21 @@ type fromStepInput struct {
 	templates []admissioncontract.TemplateSnapshot
 }
 
+func rerunFromSteps(ctx context.Context, w *wf.Workflow, plan admissioncontract.Plan, h model.LiveHold) map[string]bool {
+	allowed := map[string]bool{}
+	for _, entry := range plan.Entries {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if _, err := fromStepSelection(w, fromStepInput{plan: plan, hold: h, from: entry.Path}); err == nil {
+			allowed[entry.Path] = true
+		}
+	}
+	return allowed
+}
+
 func planFromStep(ctx context.Context, w *wf.Workflow, in fromStepInput) (*wf.Workflow, []string, error) {
-	if err := checkFromPlan(in.plan, in.from); err != nil {
-		return nil, nil, err
-	}
-	if w.Spec.Suspend != nil && *w.Spec.Suspend {
-		return nil, nil, resumeRefusal("upstream retry unavailable", "Workflow is suspended")
-	}
-	id, err := fromStepNode(w, in)
+	id, err := fromStepSelection(w, in)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -60,6 +67,16 @@ func planFromStep(ctx context.Context, w *wf.Workflow, in fromStepInput) (*wf.Wo
 		return nil, nil, err
 	}
 	return out, pods, nil
+}
+
+func fromStepSelection(w *wf.Workflow, in fromStepInput) (string, error) {
+	if err := checkFromPlan(in.plan, in.from); err != nil {
+		return "", err
+	}
+	if w.Spec.Suspend != nil && *w.Spec.Suspend {
+		return "", resumeRefusal("upstream retry unavailable", "Workflow is suspended")
+	}
+	return fromStepNode(w, in)
 }
 
 func checkFromPlan(plan admissioncontract.Plan, from string) error {
