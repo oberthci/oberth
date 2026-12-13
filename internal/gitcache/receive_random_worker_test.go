@@ -220,7 +220,7 @@ func rsClaim(control, stream, what string) (int, error) {
 		return 0, err
 	}
 	n++
-	if err = os.WriteFile(seq, []byte(strconv.Itoa(n)+"\n"), 0600); err != nil {
+	if err = rsWriteFile(seq, []byte(strconv.Itoa(n)+"\n")); err != nil {
 		return 0, err
 	}
 	return n, rsAppend(filepath.Join(control, "events"), fmt.Sprintf("%s%d go %d %s\n", stream, n, os.Getpid(), what), false)
@@ -344,7 +344,7 @@ func rsCount(path string) (int, error) {
 
 func rsWrite(t *testing.T, path, body string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte(body+"\n"), 0600); err != nil {
+	if err := rsWriteFile(path, []byte(body+"\n")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -383,12 +383,16 @@ func rsOpen(t *testing.T, cfg gitcache.Config) *gitcache.Cache {
 
 // rsEvent is the wrappers' copy of rsClaim plus the stop.
 const rsEvent = `ev() {
-	local n t
+	local n t tmp
 	exec 9>>"$R/seq.lock"
-	/usr/bin/flock 9
-	read -r n < "$R/seq"
+	/usr/bin/flock 9 || exit 3
+	if ! IFS= read -r n < "$R/seq" || [[ ! "$n" =~ ^(0|[1-9][0-9]*)$ ]]; then
+		echo 'event sequence: invalid counter' >&2
+		exit 3
+	fi
 	n=$((n + 1))
-	echo "$n" > "$R/seq"
+	tmp=$(/usr/bin/mktemp "$R/.seq-XXXXXXXXXX") || exit 3
+	printf '%s\n' "$n" > "$tmp" && /bin/mv -fT -- "$tmp" "$R/seq" || exit 3
 	echo "$n $1 $$ $2" >> "$R/events"
 	exec 9>&-
 	read -r t < "$R/target"
