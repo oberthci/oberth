@@ -1722,7 +1722,8 @@
       "internal/publicerr"
     ],
     "internal/identityname": [
-      "internal/publicerr"
+      "internal/publicerr",
+      "internal/reponame"
     ],
     "internal/reponame": [
       "internal/publicerr"

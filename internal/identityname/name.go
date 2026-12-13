@@ -58,7 +58,8 @@ func (e *InvalidKeyError) Remedy() string {
 
 // Name derives the service-account and role name trusted by identity providers.
 // Repository names hash the slash-joined repository; step names hash the NUL-joined
-// upstream, organization, repository, file and step. CI changes only the prefix.
+// upstream, organization, repository, file and step. CI changes only the prefix,
+// unless that aliases the release name; then its kind separates the hash domain.
 // Default-only steps also separate the hash domain to prevent prefix aliases.
 // Callers validate repository/file authority; deriving a name grants nothing.
 func Name(key Key, kind Kind) (string, error) {
@@ -84,7 +85,14 @@ func Name(key Key, kind Kind) (string, error) {
 		readable += "-" + key.File + "-" + key.Step
 		fallback = "step"
 	}
-	return formatName(prefix, input, readable, fallback), nil
+	name := formatName(prefix, input, readable, fallback)
+	if kind == PipelineCI || kind == StepCI {
+		releasePrefix := strings.TrimSuffix(prefix, "ci-")
+		if name == formatName(releasePrefix, input, readable, fallback) {
+			name = formatName(prefix, string(kind)+"\x00"+input, readable, fallback)
+		}
+	}
+	return name, nil
 }
 
 func formatName(prefix, input, readable, fallback string) string {
