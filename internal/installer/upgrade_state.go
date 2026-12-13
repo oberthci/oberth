@@ -190,6 +190,10 @@ func (m Maintenance) completeUpgrade(ctx context.Context, p *UpgradePlan) (Resul
 	if err != nil {
 		return Result{}, err
 	}
+	profile, err = m.Engine.completeProfile(profile, p.Plan.Digest())
+	if err != nil {
+		return Result{}, err
+	}
 	record := *p.complete
 	record.State = "completed"
 	if err := m.saveRecord(record); err != nil {

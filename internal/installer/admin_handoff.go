@@ -27,6 +27,16 @@ func (e *Engine) activateProfile(profile Profile, id string) (Profile, error) {
 	return profile, nil
 }
 
+func (e *Engine) completeProfile(profile Profile, id string) (Profile, error) {
+	if !profile.Ready {
+		profile.Ready = true
+		if err := e.Credentials.saveProfile(profile, id); err != nil {
+			return Profile{}, err
+		}
+	}
+	return profile, nil
+}
+
 func (p Profile) activatedAdministrator() Profile {
 	p.BootstrapPending = false
 	p.PreviousAdminKey = ""

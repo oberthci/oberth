@@ -92,11 +92,9 @@ func (e *Engine) apply(ctx context.Context, p *Plan, approved string, progress P
 	if err != nil {
 		return Result{}, err
 	}
-	if !profile.Ready {
-		profile.Ready = true
-		if err = e.Credentials.saveProfile(profile, p.admin.id); err != nil {
-			return Result{}, err
-		}
+	profile, err = e.completeProfile(profile, p.admin.id)
+	if err != nil {
+		return Result{}, err
 	}
 	reminder := "Copy " + profile.BackupKey + " off this machine."
 	reminder += "\nCopy the profile's backup_public_key off this machine too."
