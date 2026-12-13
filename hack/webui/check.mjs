@@ -65,16 +65,12 @@ import {browserWorkers} from './browser-workers.mjs';
 
 const timings=[],jobs=[],requests=[],failures=[],reported=new Map();
 const artifacts=process.env.OBERTH_UI_ARTIFACTS;
-let selection,workspaceFailure;
+let selection;
 function reportFailure(name,error) {
  const seen=reported.get(name)||new Set();if(seen.has(error))return;seen.add(error);reported.set(name,seen);
  failures.push({name,message:error?.message||String(error),stack:error?.stack});
  // Write now: a later hang or crash must not hide this failure. ui-check.sh lists stderr at the end.
  console.error('ui-browser: FAIL ('+name+': '+String(error?.message||error).replace(/\s+/g,' ')+')');
-}
-function auditWorkspace(reads) {
- try{assertWorkspaceReads({requests:reads});}
- catch(error){workspaceFailure ||= error;reportFailure('workspaceAudit',workspaceFailure);}
 }
 function included(name) {
  if(!selection)return true;
@@ -89,26 +85,28 @@ const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','pa
 function recordTiming(name,started) {
  const seconds=(Date.now()-started)/1000;timings.push({name,seconds});console.log('UI lane '+name+': '+seconds.toFixed(2)+'s');
 }
-async function execute(group) {
- const clients=[];
+// A shared client outlives its lane, except after a failure.
+async function execute(group,shared) {
+ const clients=[];let failed=false;
  await withStepScope(group[0].name,async()=>{
   let client,completed=0;const launched=Date.now();
   try {
-   if(!withoutClient.has(group[0].name))client=await launch({artifacts:artifacts+'/'+group[0].name});
+   if(!withoutClient.has(group[0].name))client=shared?await shared.open():await launch({artifacts:artifacts+'/'+group[0].name});
    for(const job of group){
     const started=Date.now();
     try{
      step(job.name);
      if(job.name==='repositories')await client.loaded('/runs','#main');
      job.result=await job.task(client);
-    }catch(error){reportFailure(job.name,error);}
+    }catch(error){failed=true;reportFailure(job.name,error);}
     finally{completed++;recordTiming(job.name,started);}
    }
   }catch(error){
-   reportFailure(group[0].name,error);
+   failed=true;reportFailure(group[0].name,error);
    for(const job of group.slice(completed))recordTiming(job.name,launched);
   }finally{
-   await finishClients(clients,group[0].name);
+   await finishClients(clients.filter(owned=>owned!==shared?.client),group[0].name);
+   if(failed&&shared)await shared.close();
   }
  },clients);
 }
@@ -120,40 +118,22 @@ async function finishClients(clients,name) {
  }
 }
 
-// v0.30.49's main/auxiliary scheduling, including its audit checkpoint and
-// shared main client. Keep this on fractional-CPU shards; the host uses the queue.
+// v0.30.49's scheduling for fractional-CPU shards: one main chain on a shared
+// client, one auxiliary chain, busy alone at the end. The host uses the queue.
 async function executeReleasedShard(checkpoint) {
- const auxiliary=new Set(['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','logPane','progress','panelState','waitingLog','waitingPace']);
- let background=Promise.resolve(),main,generation=0;
- const mainClients=[];
- const closeMain=async()=>{await finishClients(mainClients.splice(0),'main');main=undefined;};
- async function runMain(job) {
-  const clients=[];let failed=false;const started=Date.now();
-  await withStepScope(job.name,async()=>{
-   try {
-    if(!main)main=await launch({artifacts:artifacts+'/main-'+generation++});
-    job.result=await job.task(main);
-   }catch(error){failed=true;reportFailure(job.name,error);}
-   finally{recordTiming(job.name,started);}
-  },clients);
-  // The first launch belongs to the shared main lifetime; nested clients keep
-  // their per-call lifetime and are audited after that call.
-  if(!mainClients.length&&main){mainClients.push(main);clients.splice(clients.indexOf(main),1);}
-  await finishClients(clients,job.name);
-  if(failed)await closeMain();
- }
+ const auxiliary=new Set([...withoutClient,'narrowViewport','sharedTabs','issueTabs','logPane']);
+ let background=Promise.resolve(),generation=0;
+ const shared={client:undefined,
+  open:async()=>shared.client ||= await launch({artifacts:artifacts+'/main-'+generation++}),
+  close:async()=>{const client=shared.client;shared.client=undefined;if(client)await finishClients([client],'main');}};
  try {
   for(const [index,job] of jobs.entries()) {
-   if(index===checkpoint){
-    await background;
-    if(!selection.names.has('oneLineRows'))auditWorkspace([...requests,...(main?.requests||[])]);
-   }
-   if(auxiliary.has(job.name))background=background.then(()=>execute([job])).catch(error=>reportFailure(job.name,error));
-   else if(job.name==='busy'){await background;await closeMain();await execute([job]);}
-   else await runMain(job);
+   if(index===checkpoint)await background;
+   if(job.name==='busy'){await background;await shared.close();await execute([job]);}
+   else if(auxiliary.has(job.name))background=background.then(()=>execute([job])).catch(error=>reportFailure(job.name,error));
+   else await execute([job],shared);
   }
-  await background;
- }finally{await background;await closeMain();}
+ }finally{await background;await shared.close();}
 }
 
 function resolveResult(value){
@@ -292,7 +272,7 @@ try {
   outcomes.forEach((outcome,index)=>{if(outcome.status==='rejected')reportFailure(batch[index][0].name,outcome.reason);});
  }
  }
- auditWorkspace(requests);
+ try{assertWorkspaceReads({requests});}catch(error){reportFailure('workspaceAudit',error);}
  if(!only)try{assertBrowserLaneCoverage(timings,selection,process.argv.includes('--behavior-only'));}catch(error){reportFailure('inventory',error);}
  for(const [key,value] of Object.entries(result))result[key]=resolveResult(value);
  if(selection)for(const [key,value] of Object.entries(result))if(value===undefined||Array.isArray(value)&&value.every(item=>item===undefined))delete result[key];

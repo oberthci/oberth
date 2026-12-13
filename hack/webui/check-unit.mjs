@@ -189,6 +189,39 @@ test('quota shards overlap the released main and auxiliary chains',{timeout:5000
  const pending=run(['--shard=1'],source,{workers:1,beforeTask:async name=>{if(name==='issueTabs'){tabs();await blocked;}if(name==='issueLease'){lease();await blocked;}}});
  await Promise.all(both);release();const result=await pending;assert.equal(result.exitCode,undefined);closedOnce(result);
 });
+test('quota shards wait for auxiliary lanes at the checkpoint and run busy alone',async()=>{
+ for(const part of [0,1]) {
+  const active=new Set(),late=part?'oneLineRows':'listRows';let alone=false;
+  const result=await run(['--shard='+part],source,{workers:1,beforeTask:async name=>{
+   if(name===late)assert.deepEqual([...active],[],'released auxiliary checkpoint');
+   if(name==='busy'){alone=true;assert.deepEqual([...active],[],'busy runs alone');}
+   active.add(name);if(releasedAuxiliary.has(name))await new Promise(resolve=>setTimeout(resolve,5));active.delete(name);
+  }});
+  assert.deepEqual(result.errors,[]);assert.equal(alone,part===0);
+  if(part===0){
+   const at=(kind,artifacts)=>result.events.findIndex(event=>event[0]===kind&&event[1]===artifacts);
+   assert.ok(at('isolated-close','/artifacts/main-0')<at('isolated-launch','/artifacts/busy'),'busy starts after the main client closes');
+  }
+ }
+});
+test('a failed main lane gives the next lane a fresh client',async()=>{
+ const seen=new Map(),result=await run(['--shard=1'],source,{workers:1,fail:'issueLease',beforeTask:async(name,browser)=>{seen.set(name,browser.artifacts);}});
+ assert.equal(result.exitCode,1);closedOnce(result);
+ assert.equal(seen.get('issueLease'),'/artifacts/main-0');assert.equal(seen.get('relativeTimes'),'/artifacts/main-1');assert.equal(seen.get('upstreams'),'/artifacts/main-1');
+});
+test('a failed main launch is reported once and later lanes still run',async()=>{
+ const result=await run(['--shard=1'],source,{workers:1,failLaunch:'main-0'});
+ assert.equal(result.exitCode,1);closedOnce(result);
+ const expected=full.filter(name=>browserLanePlan()[1].includes(name));
+ assert.equal(result.calls.length,expected.length-1);assert.equal(result.logs.filter(line=>line.startsWith('UI lane ')).length,expected.length);
+ assert.equal(result.errors.filter(message=>message.includes('injected launch failure')).length,1);
+});
+test('only quota shards use the released scheduling',async()=>{
+ for(const [args,options,released] of [[['--shard=1'],{workers:1},true],[['--shard=1'],{workers:2},false],[[],{workers:1},false],[['--only=polish'],{workers:1},false]]) {
+  const result=await run(args,source,options);assert.deepEqual(result.errors,[]);closedOnce(result);
+  assert.equal(result.events.some(event=>event[1]==='/artifacts/main-0'),released,JSON.stringify([args,options]));
+ }
+});
 test('released scheduling keeps later lanes and the final audit after a main failure',async()=>{
  const result=await run(['--shard=1'],source,{workers:1,fail:'issueLease',beforeTask:async(name,browser)=>{
   if(name==='issueLease'){const close=browser.close;browser.close=async()=>{await close();browser.requests.push({path:'/mcp',body:'issue_update'});};}
