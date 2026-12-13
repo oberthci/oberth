@@ -20,6 +20,9 @@ const reasonTransport = "Git SSH transport is unavailable"
 const reasonPins = "no usable Git host key pin"
 
 type Config struct {
+	// WaitForServer enables the client shim's unsent connection-refusal wait.
+	// Forge-side callers retain their own operation deadlines.
+	WaitForServer                                            bool
 	Host, User, Port, Command, Identity, KnownHosts, Scratch string
 	Now                                                      func() time.Time
 	Dial                                                     func(context.Context, string) (net.Conn, error)

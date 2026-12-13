@@ -6,7 +6,6 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"golang.org/x/crypto/ssh/knownhosts"
 	"io"
-	"net"
 	"strings"
 	"time"
 
@@ -49,13 +48,7 @@ func Run(ctx context.Context, c Config, streams IO) (result error) {
 		return err
 	}
 	defer cleanup()
-	dial := c.Dial
-	if dial == nil {
-		dial = func(ctx context.Context, address string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "tcp", address)
-		}
-	}
-	conn, err := dial(ctx, c.address())
+	conn, err := c.connect(ctx, streams.Diagnostics)
 	if err != nil {
 		return interrupted(ctx, c.Command, unanswered)
 	}
@@ -161,9 +154,9 @@ func interrupted(ctx context.Context, command string, stage int) error {
 	case unanswered:
 		return publicerr.New(publicerr.Unavailable, ReasonUnanswered, again, nil)
 	case ended:
-		return publicerr.New(publicerr.Unavailable, ReasonEnded, verb+" again in a moment; if it repeats, ask the administrator to check this identity.", nil)
+		return publicerr.New(publicerr.Unavailable, ReasonEnded, "No Git command was sent; check the server status, then retry.", nil)
 	case refused:
-		return publicerr.New(publicerr.Unavailable, ReasonRefused, verb+" again in a moment; if it repeats, ask the administrator to check this identity.", nil)
+		return publicerr.New(publicerr.Unavailable, ReasonRefused, "Check repository access and server status before retrying.", nil)
 	}
 	return publicerr.New(publicerr.Unavailable, ReasonLost, again, nil)
 }

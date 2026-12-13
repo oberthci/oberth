@@ -358,3 +358,10 @@ permission rule, with no other access or group execute on files; new state remai
 bytes refuse; the agent follows the reviewed-patch fresh-run remedy. Ordinary fresh F delivery
 has no overlay, cycle or resumed origin. Only main-source consumers in the assisted R receive
 C+overlay. Patch bodies never enter Git cache, SQL, backups, logs, events or audit records.
+
+The client Git SSH helper retries only a proved refused initial TCP dial for at most
+75 seconds, with one diagnostic after two seconds and cancellation throughout. Its
+forge-side invocation retains its existing bound. Pins precede dial; DNS, handshake,
+identity and Git-session failures never restart this loop. Startup/drain refuses before
+Git or receive auditing; a lost push reply says unknown and names `git ls-remote oberth`
+to compare current refs before deciding to repeat. Native Git transports are not wrapped.

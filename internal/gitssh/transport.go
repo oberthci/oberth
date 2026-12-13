@@ -8,7 +8,7 @@ import "strings"
 // (ReasonRefused), or a connection the server ended before Git began
 // (ReasonEnded, which an identity refusal can look like).
 const (
-	ReasonUnanswered = "The Git server did not answer."
+	ReasonUnanswered = "Server is not answering."
 	ReasonLost       = "The Git server went away during the transfer."
 	ReasonTransport  = "Git SSH transport is unavailable."
 	ReasonEnded      = "The Git server ended the connection before Git began."

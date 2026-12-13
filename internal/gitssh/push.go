@@ -1,6 +1,7 @@
 package gitssh
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -31,8 +32,8 @@ const PushLocalReason = "Local transport failed"
 const PushLocalRefusal = "Push could not start its connection."
 const PushLocalRemedy = "Fix the reported local SSH command or key path, then run the push again."
 const PushUnknownReason = "Push outcome unknown"
-const PushUnknownRefusal = "The connection ended before the push result arrived."
-const PushUnknownRemedy = "Check the ref and run history before deciding whether to push again."
+const PushUnknownRefusal = "Push result is unknown; the connection ended before its reply."
+const PushUnknownRemedy = "Run git ls-remote oberth; compare the pushed refs before pushing again."
 
 // PushDiagnostic scopes caller wording to the client shim. Cache forge readers
 // continue to classify Run's underlying transport and refusal reasons.
@@ -41,7 +42,7 @@ func PushDiagnostic(err error) error {
 	if !errors.As(err, &boundary) {
 		return err
 	}
-	if !boundary.submitted && RefusalFailure(err.Error()) {
+	if !boundary.submitted && (RefusalFailure(err.Error()) || TransportFailure(err.Error()) || strings.Contains(err.Error(), ReasonEnded) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
 		return err
 	}
 	refusal, remedy := PushLocalRefusal, PushLocalRemedy
@@ -51,5 +52,9 @@ func PushDiagnostic(err error) error {
 	// This replaces the transport wording at the client boundary. Keeping its
 	// public error as a child would merge two remedies during classification.
 	// Forge readers still receive Run's original error tree.
-	return publicerr.New(publicerr.Unavailable, refusal, remedy, nil)
+	var cause error
+	if errors.Is(err, context.Canceled) {
+		cause = context.Canceled
+	}
+	return publicerr.New(publicerr.Unavailable, refusal, remedy, cause)
 }

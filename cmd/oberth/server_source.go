@@ -67,6 +67,12 @@ func (o *serverOwners) sshIdentity(ctx context.Context, key ssh.PublicKey) (sshs
 	return sshserver.Identity{Actor: who.Identity, Fingerprint: who.Fingerprint, CanAccess: who.CanTouchRepository}, nil
 }
 func (o *serverOwners) gitSession(ctx context.Context, s sshserver.Session) (result error) {
+	o.c.health.mu.RLock()
+	started := o.c.health.started
+	o.c.health.mu.RUnlock()
+	if !started {
+		return publicerr.New(publicerr.Unavailable, "Server is not ready; Git did not start.", "Wait for the server to be ready, then retry the Git command.", nil)
+	}
 	cacheOwnsRefusal := false
 	defer func() {
 		if result != nil && !cacheOwnsRefusal {

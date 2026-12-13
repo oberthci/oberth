@@ -121,6 +121,7 @@ func packSSHArguments(args []string) ([]string, error) {
 }
 
 func (a application) streamGitSSH(ctx context.Context, cfg gitssh.Config) error {
+	cfg.WaitForServer = a.env(gitssh.ConfigEnvironment) == ""
 	if a.env(gitssh.ConfigEnvironment) == "" {
 		if err := client.CheckUplinkExpiry(cfg.Identity, a.config.Time()); err != nil {
 			return err

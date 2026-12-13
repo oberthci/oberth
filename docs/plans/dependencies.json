@@ -200,6 +200,7 @@
       "internal/publicerr",
       "internal/pushretry",
       "internal/reponame",
+      "internal/restartretry",
       "internal/runtimeconfig",
       "internal/serverstate",
       "internal/sourcecontract",
@@ -939,10 +940,11 @@
     "internal/restartretry": {
       "owner": "C11",
       "kind": "runtime",
-      "contents": "Public-client reconnect budgets, unsent refusal classification and cancellable timer waits",
+      "contents": "Public-client reconnect budgets, unsent TCP refusals and cancellable timer waits",
       "consumers": [
-        "C11",
-        "C9"
+        "C6",
+        "C9",
+        "C11"
       ]
     },
     "internal/staticgit": {
@@ -1444,7 +1446,8 @@
     "pkg/argoworkflow/defaults": [],
     "pkg/argoworkflow/specsize": [],
     "internal/gitssh": [
-      "internal/publicerr"
+      "internal/publicerr",
+      "internal/restartretry"
     ],
     "internal/gitcache": [
       "internal/admissioncontract",

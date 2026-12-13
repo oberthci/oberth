@@ -36,6 +36,12 @@ func TestGitSSHTransportFailureReachesTheClassifier(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, _, diagnostic := fixture(t, fake.Bindings())
+	app.env = func(name string) string {
+		if name == gitssh.ConfigEnvironment {
+			return config
+		}
+		return ""
+	}
 	args := []string{"--config", config, "git@127.0.0.1", "git-upload-pack 'origin/team/widget.git'"}
 	if code := app.gitSSH(t.Context(), args); code != 1 || !gitssh.TransportFailure(diagnostic.String()) {
 		t.Fatal("a server that did not answer was not read as a transport failure", code, diagnostic.String())

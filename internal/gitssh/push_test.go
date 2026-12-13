@@ -133,8 +133,8 @@ func TestPushBoundaryRequiresEvidenceBeforeAdvisingAnotherPush(t *testing.T) {
 		name, want string
 		serve      func(net.Conn)
 	}{
-		{"dial", PushLocalRefusal, nil},
-		{"handshake", PushLocalRefusal, func(c net.Conn) { _ = c.Close() }},
+		{"dial", ReasonUnanswered, nil},
+		{"handshake", ReasonEnded, func(c net.Conn) { _ = c.Close() }},
 		{"ambiguous start", PushUnknownRefusal, serveAmbiguousStart(host)},
 		{"after send", PushUnknownRefusal, serveThenDrop(host, true)},
 		{"identity refused", ReasonIdentityRefused, serveThenDrop(host, false)},
