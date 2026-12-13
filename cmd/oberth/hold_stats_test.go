@@ -162,15 +162,20 @@ func checkHoldStatsHumanDurations(t *testing.T, output string) {
 		}
 		return
 	}
-	if !strings.Contains(out.String(), "refusal reasons recorded since 2026-12-12T18:26:51Z\n") {
-		t.Fatal("human refusal time must use RFC3339", out.String())
-	}
-	if output == "detail" && (!strings.Contains(out.String(), "Median run duration uses completed unassisted runs") || strings.Contains(out.String(), "Median run minutes")) {
-		t.Fatal("human duration note must name the displayed duration", out.String())
-	}
+	checkHoldStatsHumanFooter(t, out.String(), output == "detail")
 	for _, want := range []string{"Median pickup to resume: 7s", "Median run: 2m8s", "Exec sessions: 0; 1.5 median/run"} {
 		if strings.Count(out.String(), want) != 2 {
 			t.Fatal(want, out.String())
 		}
+	}
+}
+
+func checkHoldStatsHumanFooter(t *testing.T, text string, detail bool) {
+	t.Helper()
+	if !strings.Contains(text, "refusal reasons recorded since 2026-12-12T18:26:51Z\n") {
+		t.Fatal("human refusal time must use RFC3339", text)
+	}
+	if detail && (!strings.Contains(text, "Median run duration uses completed unassisted runs") || strings.Contains(text, "Median run minutes")) {
+		t.Fatal("human duration note must name the displayed duration", text)
 	}
 }
