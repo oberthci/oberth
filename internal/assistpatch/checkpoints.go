@@ -15,6 +15,8 @@ import (
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
+const checkpointSourceHeadroom = 2 * MaxWire // Reserved before optional export admission.
+
 const checkpointBytesLimit = 4 * MaxWire // Two source heads plus bounded export snapshots.
 
 // Checkpoints keeps private, bounded write-ahead patch bytes beside server state.
@@ -92,7 +94,7 @@ func (c *Checkpoints) Save(ctx context.Context, before string, r Recovery) error
 		return err
 	}
 	name := CheckpointName(r.Manifest.Run)
-	body, err = c.fitExportSnapshots(name, body, r)
+	body, err = c.fitExportSnapshots(ctx, name, body, r)
 	if err != nil {
 		return err
 	}
@@ -140,6 +142,10 @@ func decodeCheckpoint(body []byte) ([]Recovery, error) {
 	return records, nil
 }
 
+type checkpointRunLimit struct{ error }
+
+func (e *checkpointRunLimit) Unwrap() error { return e.error }
+
 func (c *Checkpoints) capacity(name string, size int) error {
 	entries, err := os.ReadDir(c.directory)
 	if err != nil {
@@ -164,7 +170,10 @@ func (c *Checkpoints) capacity(name string, size int) error {
 			count++
 		}
 	}
-	if total > GlobalBytes || count > 256 {
+	if count > 256 {
+		return &checkpointRunLimit{Refuse("assist checkpoint limit reached")}
+	}
+	if total > GlobalBytes {
 		return Refuse("assist checkpoint limit reached")
 	}
 	return nil
@@ -250,6 +259,7 @@ func (c *Checkpoints) candidate(ctx context.Context, before string, r Recovery) 
 	r.SealedFormats = nil
 	for _, old := range records {
 		if old.Manifest.Chain == before {
+			inheritExportRestriction(&r, old)
 			if before != r.Manifest.Chain {
 				next = append(next, old)
 			}
