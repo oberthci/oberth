@@ -134,6 +134,7 @@ esac
         with tarfile.open(self.fixture / "trusted.tar") as archive:
             for name in files:
                 self.assertIn(name, changed.split())
+                self.assertIn(name, archive.getnames())
                 self.assertEqual(archive.extractfile(name).read(), self.git("show", f"main:{name}"))
             if addition:
                 self.assertIn(addition, changed.split())
