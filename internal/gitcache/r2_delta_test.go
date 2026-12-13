@@ -267,15 +267,26 @@ func TestDeltaExportBatchAndCrash(t *testing.T) {
 		t.Fatal(e)
 	}
 	joined := make(chan error, 1)
-	go func() { joined <- worker.Wait() }()
+	finished := make(chan struct{})
+	go func() {
+		joined <- worker.Wait()
+		close(finished)
+	}()
+	defer func() {
+		_ = worker.Process.Kill()
+		<-finished
+	}()
 	reviewKill(t, f)
+	// Startup has its own fault-point wait; time only the killed process joining.
+	stopped := (clock.RealClock{}).Now()
 	select {
 	case e = <-joined:
+		t.Logf("killed export worker joined after %s", (clock.RealClock{}).Now().Sub(stopped))
 		if e != nil {
 			t.Error("export worker", e)
 		}
-	case <-time.After(1500 * time.Millisecond):
-		t.Error("killed cat-file left Stage stuck beyond 500ms caller deadline; stopping own test worker")
+	case <-time.After(500 * time.Millisecond):
+		t.Error("killed cat-file left Stage stuck after native startup; stopping own test worker")
 		_ = worker.Process.Kill()
 		<-joined
 	}
@@ -310,9 +321,7 @@ func TestDeltaExportCrashWorker(t *testing.T) {
 	cfg := reviewConfig(t, f)
 	cfg.Binary = filepath.Join(root, "git-wrapper")
 	c := reviewNew(t, cfg)
-	ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
-	defer cancel()
-	stage, e := c.Stage(ctx, f.Bindings(os.Getenv("DELTA_EXPORT_COMMIT"))[0])
+	stage, e := c.Stage(t.Context(), f.Bindings(os.Getenv("DELTA_EXPORT_COMMIT"))[0])
 	if stage.Body != nil {
 		_ = stage.Body.Close()
 	}
