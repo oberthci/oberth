@@ -42,7 +42,7 @@ func TestAgentsOnlineRunStepAndScope(t *testing.T) {
 		t.Fatal(online)
 	}
 	// The linked run may keep a session alive across scopes, but disclose no run facts there.
-	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET upstream='private',repo='',value=json_set(value,'$.upstream','private','$.repo','') WHERE id=?`, two.ID)
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET revision=revision+1,upstream='private',repo='',value=json_set(value,'$.upstream','private','$.repo','') WHERE id=?`, two.ID)
 	requireOK(t, err)
 	page, err = s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"private"}}, model.IssueFilter{Limit: 1})
 	requireOK(t, err)

@@ -212,7 +212,7 @@ func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact) bo
 		if !listed {
 			continue
 		}
-		c.CountIssue(l.views[v.id], v.delivery, 1)
+		c.CountIssue(l.views[v.id], v.observedStatus(), 1)
 		if v.finished() && (oldest == "" || v.updated.Float64 < oldestDay) {
 			oldest, oldestDay = v.updatedAt, v.updated.Float64
 		}
@@ -252,7 +252,7 @@ func (l issueList) selects(v *issueFact) bool {
 	state := f.State == "" || f.State == "all" || v.state == f.State
 	view := f.MatchesView(l.views[v.id])
 	status := l.views[v.id]
-	if f.WorkStatus == "released" && status == "merged" && v.delivery == "released" {
+	if f.WorkStatus == "released" && status == "merged" && v.observedStatus() == "released" {
 		status = "released"
 	}
 	return view && state && (f.WorkStatus == "" || status == string(f.WorkStatus)) && (!f.Working || l.views[v.id] == "working")
@@ -309,3 +309,11 @@ func (v issueFact) finished() bool {
 	return v.state == "open" && (v.delivery == "merged" || v.delivery == "released")
 }
 func (v issueFact) hasBranch() bool { return v.kind == "manual" && v.repo != "" && v.branch != "" }
+
+// observedStatus matches the delivery projection used by SQL selections.
+func (v issueFact) observedStatus() string {
+	if v.delivery != "" && v.delivery != "none" {
+		return v.delivery
+	}
+	return v.workStatus
+}

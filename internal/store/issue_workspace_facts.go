@@ -13,13 +13,13 @@ func factMilestone(f issueFact) (int64, error) {
 	return id.Int64, nil
 }
 
-func (l issueList) workspaceParents(id int64) (map[int64]bool, error) {
+func (l issueList) workspaceParents(scope issueScope, id int64) (map[int64]bool, error) {
 	if id == 0 {
 		return nil, nil
 	}
 	parents := map[int64]bool{id: true}
 	for _, f := range l.facts {
-		if f.kind != "milestone" {
+		if !scope.in(&f) || f.kind != "milestone" {
 			continue
 		}
 		parent, err := factMilestone(f)
@@ -37,7 +37,7 @@ func (l issueList) milestoneIDs(scope issueScope, id int64) ([]int64, error) {
 	wanted := map[int64]bool{id: true}
 	if id > 0 {
 		for _, f := range l.facts {
-			if f.id != id {
+			if f.id != id || !scope.in(&f) {
 				continue
 			}
 			parent, err := factMilestone(f)

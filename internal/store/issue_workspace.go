@@ -53,7 +53,7 @@ func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now ti
 	if err := ctx.Err(); err != nil {
 		return nil, databaseError(err)
 	}
-	parents, err := l.workspaceParents(l.filter.WorkspaceMilestone)
+	parents, err := l.workspaceParents(scope, l.filter.WorkspaceMilestone)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +68,7 @@ func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now ti
 		}
 		view := l.views[f.id]
 		count := groups[parent]
-		count.CountIssue(view, f.delivery, 1)
+		count.CountIssue(view, f.observedStatus(), 1)
 		if lock, ok := l.work[f.id]; ok && view == "working" && lock.Live(now) {
 			count.AddAgent(lock.Session().Key())
 		}

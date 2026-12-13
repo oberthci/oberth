@@ -1,0 +1,50 @@
+package store
+
+import (
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestIssueListTimeScopedMilestoneScalar(t *testing.T) {
+	s := testStore(t)
+	importIssue(t, s, spec{"origin", "origin/team/repo", "", false, time.Hour}.record(1))
+	scope := stateport.IssueScope{Upstreams: []string{"origin/team/repo"}}
+	filter := model.IssueFilter{Limit: 10, Workspace: true, WorkspaceMilestone: 1}
+	before, err := s.ScopedIssues(t.Context(), scope, filter)
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(2,1,'other','other/team/repo','open','{"id":2,"kind":"milestone","milestone":"invalid"}')`)
+	requireOK(t, err)
+	after, err := s.ScopedIssues(t.Context(), scope, filter)
+	requireOK(t, err)
+	a, err := json.Marshal(before)
+	requireOK(t, err)
+	b, err := json.Marshal(after)
+	requireOK(t, err)
+	if string(a) != string(b) {
+		t.Fatal("out-of-scope milestone changed the workspace")
+	}
+}
+
+func TestIssueListTimeRetainedReleasedRows(t *testing.T) {
+	s := testStore(t)
+	seedViewFixture(t, s, viewClaimFixture{status: "released", claim: "never"}, s.options.Clock())
+	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Limit: 10, WorkStatus: "released"})
+	requireOK(t, err)
+	if len(page.Issues) != 1 {
+		t.Fatalf("released row missing: %d rows", len(page.Issues))
+	}
+}
+
+func TestIssueListTimeRetainedReleasedWorkspace(t *testing.T) {
+	s := testStore(t)
+	seedViewFixture(t, s, viewClaimFixture{status: "released", claim: "never"}, s.options.Clock())
+	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{}, model.IssueFilter{Limit: 10, Workspace: true})
+	requireOK(t, err)
+	if page.Workspace.Counts.Released != 1 {
+		t.Fatalf("released workspace count = %d", page.Workspace.Counts.Released)
+	}
+}
