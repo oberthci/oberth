@@ -41,10 +41,9 @@ The release pipeline prepares the base and signer, builds, signs, pushes both im
 registry, publishes the tag's GitHub release (`-rc.N` is a prerelease, never latest), verifies
 in a clean Pod and advances `latest`. The build checks source; only signing gets the long-lived key,
 only the image push the registry key, only publish/finalize the GitHub token. Branch CI reaches
-neither those credentials nor the release cache. Oberth puts the tag on GitHub when it admits the
-release, before the run; that uses the version: rerun a failed run or release the next one.
-Only an administrator may rerun a release run; agents can release the next version.
-A rerun builds and signs again: it keeps a published release and its signature, and completes a draft.
+neither credentials nor the release cache. Admission creates the GitHub tag, using the version.
+Only admins may rerun releases; agents can release the next version. Reruns rebuild and sign again,
+keep published releases and their signatures, and complete drafts.
 
 Edit [resources](../.oberth/pipeline-resources.yaml): storage and HTTPS origin; apply in the
 pipeline namespace. Set both .oberth/release.yaml mutexes to `upstream/org/repo/release-publish`.
