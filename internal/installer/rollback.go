@@ -191,7 +191,17 @@ func (m Maintenance) finishRollback(ctx context.Context, r Record, rolled bool) 
 	waiting, cancel := context.WithTimeout(ctx, m.Engine.waitLimit())
 	defer cancel()
 	rollbackStep(ctx, "verify earlier server", "Deployment "+r.Namespace+"/oberth", false)
-	if err = m.Engine.waitReady(waiting, profile, "", nil); err == nil && rolled {
+	if err = m.Engine.waitReady(waiting, profile, "", nil); err != nil {
+		return described("upgrade-failed", err, "Retry: oberth rollback")
+	}
+	raw, _ := json.Marshal(r)
+	profile, err = m.Engine.activateProfile(profile, publicDigest(raw))
+	if err != nil {
+		return err
+	}
+	// Rollback retains every credential file while switching the ready identity.
+	_, _ = m.Engine.repointGit(ctx, profile)
+	if rolled {
 		rollbackStep(ctx, "verify earlier controller", "Deployment "+r.Namespace+"/workflow-controller", false)
 		err = m.Engine.waitController(waiting, r.Namespace)
 	}
@@ -206,13 +216,10 @@ func (m Maintenance) finishRollback(ctx context.Context, r Record, rolled bool) 
 	if err = m.Engine.releaseRunFinalizers(ctx, FinalizerScope{Namespace: pipeline, Instance: r.Namespace}); err != nil {
 		return err
 	}
-	raw, _ := json.Marshal(r)
 	rollbackStep(ctx, "save restored profile", m.Engine.Credentials.path, true)
 	if err = m.Engine.Credentials.saveProfile(profile, publicDigest(raw)); err != nil {
 		return err
 	}
-	// Rollback keeps every credential file, so a helper that cannot be repointed loses nothing.
-	_, _ = m.Engine.repointGit(ctx, profile)
 	r.State = "done"
 	rollbackStep(ctx, "save rollback completion", m.Engine.Credentials.pathFor("rollback.json"), true)
 	return m.saveRecord(r)

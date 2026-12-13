@@ -88,12 +88,15 @@ func (e *Engine) apply(ctx context.Context, p *Plan, approved string, progress P
 	if err != nil {
 		return Result{}, err
 	}
-	if err = e.finish(ctx, p, profile, progress); err != nil {
-		return Result{}, err
-	}
-	profile, err = e.readyProfile(ctx, profile, p.admin.id)
+	profile, err = e.finish(ctx, p, profile, progress)
 	if err != nil {
 		return Result{}, err
+	}
+	if !profile.Ready {
+		profile.Ready = true
+		if err = e.Credentials.saveProfile(profile, p.admin.id); err != nil {
+			return Result{}, err
+		}
 	}
 	reminder := "Copy " + profile.BackupKey + " off this machine."
 	reminder += "\nCopy the profile's backup_public_key off this machine too."
@@ -184,10 +187,10 @@ func (e *Engine) repointGit(ctx context.Context, p Profile) ([]string, bool) {
 	}
 	return e.GitHelper(ctx, p)
 }
-func (e *Engine) finish(ctx context.Context, p *Plan, profile Profile, progress Progress) error {
+func (e *Engine) finish(ctx context.Context, p *Plan, profile Profile, progress Progress) (Profile, error) {
 	rolled := e.watchController(ctx, p.choices.Namespace)
 	if err := e.applyChart(ctx, p, progress); err != nil {
-		return err
+		return Profile{}, err
 	}
 	limit := e.waitLimit()
 	var rollout *serverRollout
@@ -200,23 +203,27 @@ func (e *Engine) finish(ctx context.Context, p *Plan, profile Profile, progress 
 		reason = Phase("waiting for server rollout")
 	}
 	if err := emit(progress, reason); err != nil {
-		return err
+		return Profile{}, err
 	}
 	waiting, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	if err := e.waitReady(waiting, profile, p.previous.ServerURL, rollout); err != nil {
-		return err
+		return Profile{}, err
+	}
+	profile, err := e.readyProfile(ctx, profile, p.admin.id)
+	if err != nil {
+		return Profile{}, err
 	}
 	// A changed controller is ready only when no Pod of the earlier one serves.
 	if rolled() {
 		if err := e.waitController(waiting, p.choices.Namespace); err != nil {
-			return err
+			return Profile{}, err
 		}
 	}
 	if err := emit(progress, Endpoint); err != nil {
-		return err
+		return Profile{}, err
 	}
-	return emit(progress, Installed)
+	return profile, emit(progress, Installed)
 }
 func (e *Engine) applyChart(ctx context.Context, p *Plan, progress Progress) error {
 	chart, cancel := context.WithTimeout(ctx, e.chartLimit())

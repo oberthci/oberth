@@ -4,14 +4,22 @@ import "context"
 
 // Retire local files only after the replacement server accepts the profile.
 func (e *Engine) readyProfile(ctx context.Context, profile Profile, id string) (Profile, error) {
+	profile, err := e.activateProfile(profile, id)
+	if err != nil {
+		return Profile{}, err
+	}
 	helper, repointed := e.repointGit(ctx, profile)
 	if repointed {
 		if err := e.Credentials.prune(profile, helper); err != nil {
 			return Profile{}, err
 		}
 	}
-	if !profile.Ready {
-		profile.Ready = true
+	return profile, nil
+}
+
+func (e *Engine) activateProfile(profile Profile, id string) (Profile, error) {
+	if profile.BootstrapPending {
+		profile = profile.activatedAdministrator()
 		if err := e.Credentials.saveProfile(profile, id); err != nil {
 			return Profile{}, err
 		}
@@ -19,13 +27,14 @@ func (e *Engine) readyProfile(ctx context.Context, profile Profile, id string) (
 	return profile, nil
 }
 
+func (p Profile) activatedAdministrator() Profile {
+	p.BootstrapPending = false
+	p.PreviousAdminKey = ""
+	return p
+}
+
 func (e *Engine) completeAdministrator(ctx context.Context, profile Profile, a admin) (Profile, error) {
-	if err := e.bootstrap(ctx, profile.Namespace, a, profile.PreviousAdminKey); err != nil {
-		return Profile{}, err
-	}
-	profile.BootstrapPending = false
-	profile.PreviousAdminKey = ""
-	return profile, e.Credentials.saveProfile(profile, a.id)
+	return profile, e.bootstrap(ctx, profile.Namespace, a, profile.PreviousAdminKey)
 }
 
 func (e *Engine) administratorRollout(r Record) bool {

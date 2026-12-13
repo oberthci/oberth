@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -19,12 +20,7 @@ func TestRV1ReadyCompletionRepairsRealGitHelper(t *testing.T) {
 	f.wireGitHelper(&app, clients["completion"])
 	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
 	plan := planSignedFixture(t, &f)
-	_, err := m.Upgrade(t.Context(), plan, plan.Plan.Digest(), func(phase installer.Phase) error {
-		if phase == installer.Installed {
-			return errors.New("interrupted before local completion")
-		}
-		return nil
-	})
+	err := interruptAdminActivation(t, m, plan)
 	if err == nil {
 		t.Fatal("fixture did not interrupt")
 	}
@@ -58,12 +54,7 @@ func TestReadyCompletionHelperFailureNamesRepair(t *testing.T) {
 	f.session.engine.GitHelper = session.repointGit
 	m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options}
 	plan := planSignedFixture(t, &f)
-	_, err := m.Upgrade(t.Context(), plan, plan.Plan.Digest(), func(phase installer.Phase) error {
-		if phase == installer.Installed {
-			return errors.New("interrupted before local completion")
-		}
-		return nil
-	})
+	err := interruptAdminActivation(t, m, plan)
 	if err == nil || diagnostic.Len() != 0 {
 		t.Fatal("fixture did not stop before helper repair", err, diagnostic)
 	}
@@ -84,4 +75,18 @@ func TestReadyCompletionHelperFailureNamesRepair(t *testing.T) {
 	if kept, err := installer.EarlierCredentials(installedProfile(t, app)); err != nil || len(kept) != 0 {
 		t.Fatal("successful repair retained earlier files", kept, err)
 	}
+}
+
+func interruptAdminActivation(t *testing.T, m installer.Maintenance, plan *installer.UpgradePlan) error {
+	t.Helper()
+	ready := m.Engine.CheckEndpoint
+	defer func() { m.Engine.CheckEndpoint = ready }()
+	m.Engine.CheckEndpoint = func(ctx context.Context, p installer.Profile) error {
+		if err := ready(ctx, p); err != nil {
+			return err
+		}
+		return context.Canceled
+	}
+	_, err := m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil)
+	return err
 }

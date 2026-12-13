@@ -42,12 +42,12 @@ func (a application) gitSSH(ctx context.Context, args []string) int {
 	if len(args) >= 2 && args[0] == "--config" {
 		path, args = args[1], args[2:]
 	}
-	cfg, err := a.configureGitSSH(path, args)
+	cfg, administrator, err := a.configureGitSSH(path, args)
 	if err != nil {
 		return a.failed(a.gitSSHProblem(err))
 	}
 	cfg.Now, cfg.Scratch = a.config.Time, filepath.Dir(path)
-	err = a.streamGitSSH(ctx, cfg)
+	err = a.administratorGitProblem(a.streamGitSSH(ctx, cfg), administrator, cfg)
 	if err == nil {
 		return 0
 	}
@@ -58,7 +58,7 @@ func (a application) gitSSH(ctx context.Context, args []string) int {
 	return a.failed(err)
 }
 
-func (a application) configureGitSSH(path string, args []string) (gitssh.Config, error) {
+func (a application) configureGitSSH(path string, args []string) (gitssh.Config, gitAdministrator, error) {
 	cfg, err := parseGitSSH(args)
 	if err == nil && a.env(gitssh.ConfigEnvironment) != "" {
 		cfg.ReadFile = func(file string, private bool) ([]byte, error) {
@@ -73,30 +73,43 @@ func (a application) configureGitSSH(path string, args []string) (gitssh.Config,
 	if err == nil {
 		cfg, err = gitssh.Configure(path, cfg)
 	}
-	if err == nil && len(args) > 0 && args[0] == "--pack" && a.env(gitssh.ConfigEnvironment) == "" {
-		dir := filepath.Dir(path)
-		// Standalone sidecars have no installation record and keep their explicit
-		// identity. A present but invalid profile must still refuse the command.
-		if _, statErr := os.Lstat(filepath.Join(dir, "installation.json")); !errors.Is(statErr, os.ErrNotExist) {
-			cfg.Identity, err = profileGitIdentity(dir)
-		}
+	if err != nil || a.env(gitssh.ConfigEnvironment) != "" {
+		return cfg, gitAdministrator{}, err
 	}
-	return cfg, err
+	return a.configureProfileGitSSH(path, cfg, len(args) > 0 && args[0] == "--pack")
+}
+
+func (a application) configureProfileGitSSH(path string, cfg gitssh.Config, pack bool) (gitssh.Config, gitAdministrator, error) {
+	dir := filepath.Dir(path)
+	// Standalone sidecars retain their explicit identity. An invalid bound
+	// profile cannot silently downgrade a pack command to standalone access.
+	if _, err := os.Lstat(filepath.Join(dir, "installation.json")); errors.Is(err, os.ErrNotExist) {
+		return cfg, gitAdministrator{}, nil
+	}
+	identity, administrator, profileErr := a.profileGitIdentity(dir)
+	if pack {
+		cfg.Identity = identity
+		return cfg, administrator, profileErr
+	}
+	if profileErr != nil || cfg.Identity != identity {
+		administrator = gitAdministrator{}
+	}
+	return cfg, administrator, nil
 }
 
 // Checkout pack commands use the profile's current identity across rotations.
-func profileGitIdentity(dir string) (string, error) {
+func (a application) profileGitIdentity(dir string) (string, gitAdministrator, error) {
 	profile, _, err := client.SelectedProfile(filepath.Dir(dir), filepath.Base(dir))
 	if err != nil {
-		return "", err
+		return "", gitAdministrator{}, err
 	}
 	if profile.Uplink {
-		return filepath.Join(dir, client.UplinkPushKeyFile), nil
+		return filepath.Join(dir, client.UplinkPushKeyFile), gitAdministrator{}, nil
 	}
 	if profile.AdminKey == "" {
-		return "", flowError("contract", nil)
+		return "", gitAdministrator{}, flowError("contract", nil)
 	}
-	return profile.AdminKey, nil
+	return a.administratorGitIdentity(dir)
 }
 
 func parseGitSSH(args []string) (gitssh.Config, error) {

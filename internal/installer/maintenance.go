@@ -258,6 +258,9 @@ func (m Maintenance) repairUpgrade(ctx context.Context, p *UpgradePlan) (Record,
 	p.Plan.history = h
 	p.Plan.request.bindHistory(h)
 	p.Plan.request.Recovery = nil
+	// This approved rollback activated the same staged key. Keep every other
+	// reviewed identity field for the revalidation before target application.
+	p.Plan.previous = p.Plan.previous.activatedAdministrator()
 	r := p.record
 	r.Source = h.Deployed
 	r.Source.Values = h.Choices.Values

@@ -35,7 +35,22 @@ func readyCompletionHandoff(t *testing.T, schema int) {
 		return nil, true
 	}
 	target := loadFixture(t, releaseFor(t, "v0.30.25", schema))
-	interruptUpgradeAtReadiness(t, m, f, target)
+	ready := f.engine.CheckEndpoint
+	f.engine.CheckEndpoint = func(ctx context.Context, p installer.Profile) error {
+		if err := ready(ctx, p); err != nil {
+			return err
+		}
+		return context.Canceled
+	}
+	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plan.Plan.Close()
+	if _, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), nil); !errors.Is(err, context.Canceled) {
+		t.Fatal("fixture did not stop before activation", err)
+	}
+	f.engine.CheckEndpoint = ready
 	staged := savedRotationProfile(t, f)
 	if staged.AdminKey == first.AdminKey || repairs != 0 {
 		t.Fatal("fixture did not stop before helper repair")
@@ -80,22 +95,4 @@ func completeReadyUpgrade(t *testing.T, m installer.Maintenance, f fixture, targ
 		t.Fatal("completion applied a chart or changed backups")
 	}
 	return result
-}
-
-func interruptUpgradeAtReadiness(t *testing.T, m installer.Maintenance, f fixture, target installer.Release) {
-	t.Helper()
-	plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer plan.Plan.Close()
-	_, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), func(phase installer.Phase) error {
-		if phase == installer.Installed {
-			return errors.New("interrupted after target readiness")
-		}
-		return nil
-	})
-	if err == nil {
-		t.Fatal("fixture did not interrupt")
-	}
 }

@@ -15,6 +15,21 @@ func (c *ConfigDir) PreviousAdministrator(now time.Time) (Profile, error) {
 	if err != nil || !p.BootstrapPending || p.PreviousAdminKey == "" {
 		return Profile{}, problem("custody", err)
 	}
+	return c.previousAdministrator(p, now)
+}
+
+// GitAdministrator keeps the predecessor active until replacement readiness.
+// Both the selected identity and the pending fact come from one profile read.
+func (c *ConfigDir) GitAdministrator(now time.Time) (Profile, bool, error) {
+	p, err := c.profile()
+	if err != nil || !p.BootstrapPending || p.PreviousAdminKey == "" || p.PreviousAdminKey == p.AdminKey {
+		return p, false, err
+	}
+	p, err = c.previousAdministrator(p, now)
+	return p, err == nil, err
+}
+
+func (c *ConfigDir) previousAdministrator(p Profile, now time.Time) (Profile, error) {
 	key, err := c.read(filepath.Base(p.PreviousAdminKey))
 	if err != nil {
 		return Profile{}, problem("custody", err)

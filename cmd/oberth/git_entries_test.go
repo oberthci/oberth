@@ -29,14 +29,14 @@ func TestProfileGitIdentityUsesBoundProfile(t *testing.T) {
 		if uplink {
 			want = filepath.Join(dir, client.UplinkPushKeyFile)
 		}
-		if got, err := profileGitIdentity(dir); err != nil || got != want {
+		if got, _, err := command.app.profileGitIdentity(dir); err != nil || got != want {
 			t.Fatal("Git used a different profile or identity kind", got, want, err)
 		}
 		checkPackProfileIdentity(t, command.app, dir, want)
 		if err = os.Remove(filepath.Join(dir, "installation.json")); err != nil {
 			t.Fatal(err)
 		}
-		if _, err = profileGitIdentity(dir); err == nil {
+		if _, _, err = command.app.profileGitIdentity(dir); err == nil {
 			t.Fatal("missing bound profile did not refuse")
 		}
 	}
@@ -50,7 +50,7 @@ func checkPackProfileIdentity(t *testing.T, app application, dir, want string) {
 		t.Fatal(err)
 	}
 	for _, verb := range []string{"git-upload-pack", "git-receive-pack"} {
-		cfg, err := app.configureGitSSH(path, []string{"--pack", "git@oberth.local", verb, "/origin/team/widget.git"})
+		cfg, _, err := app.configureGitSSH(path, []string{"--pack", "git@oberth.local", verb, "/origin/team/widget.git"})
 		if err != nil || cfg.Identity != want {
 			t.Fatal("pack command did not refresh the bound identity", cfg.Identity, want, err)
 		}
@@ -66,7 +66,7 @@ func TestGitSSHPackStandaloneSidecar(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, verb := range []string{"git-upload-pack", "git-receive-pack"} {
-		cfg, err := command.app.configureGitSSH(path, []string{"--pack", "git@oberth.local", verb, "/origin/team/widget.git"})
+		cfg, _, err := command.app.configureGitSSH(path, []string{"--pack", "git@oberth.local", verb, "/origin/team/widget.git"})
 		if err != nil || cfg.Identity != key || cfg.KnownHosts != hosts || cfg.Port != "2222" {
 			t.Fatal("standalone pack command lost its explicit connection", cfg, err)
 		}
@@ -77,7 +77,7 @@ func TestGitSSHPackStandaloneSidecar(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{"--pack", "git@oberth.local", "git-receive-pack", "/origin/team/widget.git"}
-	if _, err := command.app.configureGitSSH(path, args); err == nil {
+	if _, _, err := command.app.configureGitSSH(path, args); err == nil {
 		t.Fatal("invalid profile fell back to the sidecar identity")
 	}
 	if err := os.Remove(profile); err != nil {
@@ -86,7 +86,7 @@ func TestGitSSHPackStandaloneSidecar(t *testing.T) {
 	if err := os.Symlink("missing-profile", profile); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := command.app.configureGitSSH(path, args); err == nil {
+	if _, _, err := command.app.configureGitSSH(path, args); err == nil {
 		t.Fatal("dangling profile link fell back to the sidecar identity")
 	}
 }
