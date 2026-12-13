@@ -9,6 +9,7 @@ const titleRelease=JSON.parse(await readFile(new URL('./issue-title-release.json
 export async function issueColumns(client) {
  await issueTitleRoom(client);
  await issueProductionTitleFloor(client);
+ await issuePhoneFacts(client);
  await issueLabelRoom(client);
  await issueRepositoryRoom(client);
  await widerIssueColumns(client);
@@ -134,6 +135,25 @@ export async function issueTitleRoom(client) {
  return results;
 }
 
+
+// v0.30.48 shows these on every phone: who works on an issue, and this many title characters beside a 30-character reason.
+async function issuePhoneFacts(client) {
+ const fixture=issueTitleFixture(workspaceFixture),reason='waits for shop 1.0.373 in June',floor={400:20,414:21,430:23};
+ for(const issue of fixture.issues)if(issue.work_status==='waiting')issue.waiting_reason=reason;
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
+ try {
+  for(const view of ['working','blocked']) {
+   await client.loaded('/issues?view='+view,'.issues a.row');await client.evaluate('screen.reading');
+   for(const width of view==='working'?[320,360,375,390,414]:Object.keys(floor).map(Number))for(const palette of ['dark','mono']) {
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    const rows=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);const ruler=document.createElement('canvas').getContext('2d');return [...document.querySelectorAll('.issues a.row')].map(row=>{const title=row.querySelector('.title');ruler.font=getComputedStyle(title).font;return {agent:row.querySelector('.agent').checkVisibility(),room:title.clientWidth,needs:ruler.measureText(title.textContent.slice(0,${floor[width]||0})+'…').width,gap:title.getBoundingClientRect().left-row.querySelector('.issue-id').getBoundingClientRect().right,height:row.getBoundingClientRect().height};});})()`),context=JSON.stringify({view,width,palette,rows});
+    check(rows.length>0&&rows.every(row=>row.height===37&&(width<360||row.gap>=3)),'phone issue rows must stay one readable line '+context);
+    if(view==='working')check(rows.every(row=>row.agent),'Agent must stay on phones where v0.30.48 shows it '+context);
+    else check(rows.every(row=>row.room+1>=row.needs),'issue titles must keep their room beside a blocked reason '+context);
+   }
+  }
+ } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+}
 
 export async function issueProductionTitleFloor(client) {
  const fixture=issueTitleFixture(workspaceFixture);for(const issue of fixture.issues)delete issue.waiting_reason;

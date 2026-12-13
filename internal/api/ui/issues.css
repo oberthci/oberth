@@ -266,10 +266,14 @@
 
 @media (max-width: 399px) {
  :root main:has(.filter-workspace, .repository-workspace) { padding-inline: 4px; }
+}
+@media (max-width: 519px) {
  .issues .row { padding-inline: 0; gap: 1px; font-size: 11px; }
+}
+@media (max-width: 679px) {
  .issues .blocked-reason { margin-left: 0; letter-spacing: -.5px; }
 }
-@media (min-width: 360px) and (max-width: 399px) { .issues .issue-id { margin-inline: 2px 3px; } }
+@media (min-width: 360px) and (max-width: 519px) { .issues .issue-id { margin-inline: 2px 3px; } }
 
 @media (min-width: 1100px) { .issues .blocked-reason { letter-spacing: -.25px; } }
 /* Before Repo joins at 1200px, preserve release title room beside readable facts. */
