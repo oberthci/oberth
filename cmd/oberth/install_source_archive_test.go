@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"testing"
 	"testing/synctest"
@@ -24,6 +25,7 @@ func archivedUpgradeDefaultSourceSizing(t *testing.T) {
 	}{{nil, false}, {new(4), false}, {new(30), true}} {
 		f, previous := archivedServicePortMaintenance(t)
 		m := installer.Maintenance{Engine: f.session.engine, Options: f.session.options, AuthorityGrants: func(ctx context.Context) ([]stateport.GrantChange, error) { return nil, ctx.Err() }}
+		m.ReleaseFiles = func(context.Context, string) (fs.FS, error) { return os.DirFS(f.previous), nil }
 		upgradeServicePortFixture(t, m, servicePortUpgrade{f.target, "v0.30.18", 8443})
 		c := installer.Choices{Context: f.session.engine.Cluster.Context, SourceConcurrentRuns: tc.runs}
 		// Persist the choice on the current chart, then select the archived chart

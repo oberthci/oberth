@@ -148,7 +148,7 @@ func (m *Maintenance) selectUpgradeState(ctx context.Context, target Release, c 
 	if m.Engine == nil || !m.Engine.configured() {
 		return nil, problem("wiring", nil)
 	}
-	repair, err := m.interrupted(ctx, c.Namespace)
+	repair, err := m.interrupted(ctx, c.Namespace, target.Version())
 	if err != nil {
 		return nil, err
 	}
@@ -225,21 +225,7 @@ func (m *Maintenance) selectCompletedUpgrade(ctx context.Context, target Release
 func (m Maintenance) upgradeRoute(ctx context.Context, p *Plan, r Release, repair *Record) (*UpgradePlan, *Record, error) {
 	if repair != nil && repair.State == "completed" {
 		if repair.TargetVersion == r.Version() && p.history.Latest.Status == "deployed" {
-			if changedSourceDelivery(p) {
-				return nil, nil, problem("source-delivery-completion", nil)
-			}
-			saved := deployedChoices(Choices{}, p.history.Choices.Values)
-			if !slices.Equal(p.choices.WebURLs, saved.WebURLs) {
-				return nil, nil, problem("web-url-completion", nil)
-			}
-			// Completion applies no chart, so a pin change would be reviewed and dropped.
-			if p.choices.ClearSourcePins || len(p.choices.SourcePins) > 0 {
-				return nil, nil, problem("source-pins-completion", nil)
-			}
-			if err := m.Engine.storeReady(ctx, p); err != nil {
-				return nil, nil, err
-			}
-			return completedUpgradePlan(p, *repair), nil, nil
+			return m.completionRoute(ctx, p, repair)
 		}
 		repair = nil
 	}
@@ -247,6 +233,32 @@ func (m Maintenance) upgradeRoute(ctx context.Context, p *Plan, r Release, repai
 		return nil, nil, m.Engine.upgradeStore(ctx, p)
 	}
 	return nil, repair, nil
+}
+
+func (m Maintenance) completionRoute(ctx context.Context, p *Plan, repair *Record) (*UpgradePlan, *Record, error) {
+	reapply, err := m.reapplyCompleted(p, *repair)
+	if err != nil {
+		return nil, nil, err
+	}
+	if reapply {
+		repair.State = "pending"
+		return nil, repair, nil
+	}
+	if changedSourceDelivery(p) {
+		return nil, nil, problem("source-delivery-completion", nil)
+	}
+	saved := deployedChoices(Choices{}, p.history.Choices.Values)
+	if !slices.Equal(p.choices.WebURLs, saved.WebURLs) {
+		return nil, nil, problem("web-url-completion", nil)
+	}
+	// Completion applies no chart, so a pin change would be reviewed and dropped.
+	if p.choices.ClearSourcePins || len(p.choices.SourcePins) > 0 {
+		return nil, nil, problem("source-pins-completion", nil)
+	}
+	if err := m.Engine.storeReady(ctx, p); err != nil {
+		return nil, nil, err
+	}
+	return completedUpgradePlan(p, *repair), nil, nil
 }
 
 func completedUpgradePlan(p *Plan, r Record) *UpgradePlan {

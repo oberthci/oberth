@@ -68,6 +68,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	if complete != nil {
+		complete.Plan.review = append(complete.Plan.review, upgradeRunsReview(count))
 		complete.Plan.review = append(complete.Plan.review, m.Engine.reviewBackup(ctx, complete.Plan)...)
 		complete.Plan.rehash()
 		return complete, nil
@@ -217,12 +218,12 @@ func (m Maintenance) readRecord() (Record, error) {
 	}
 	return r, nil
 }
-func (m Maintenance) interrupted(ctx context.Context, namespace string) (*Record, error) {
+func (m Maintenance) interrupted(ctx context.Context, namespace, target string) (*Record, error) {
 	r, err := m.readRecord()
 	if isAbsent(err) {
 		return nil, nil
 	}
-	if err != nil || r.State == "done" || r.State == "completed" {
+	if err != nil || r.finishedFor(target) {
 		return nil, err
 	}
 	namespace, err = m.Engine.installationNamespace(namespace)
@@ -242,7 +243,16 @@ func (m Maintenance) interrupted(ctx context.Context, namespace string) (*Record
 	if !rollbackLineage(r, h.Latest) {
 		return nil, changedRevision(h.Latest.Number, nil)
 	}
+	// Retrying the recorded target keeps its earlier rollback source, even
+	// when a rollback stopped before changing the deployed server.
+	if r.State == "completed" {
+		r.State = "pending"
+	}
 	return &r, nil
+}
+
+func (r Record) finishedFor(target string) bool {
+	return r.State == "done" || r.State == "completed" && r.TargetVersion != target
 }
 func (m Maintenance) repairUpgrade(ctx context.Context, p *UpgradePlan) (Record, error) {
 	if err := m.rollback(ctx); err != nil {
