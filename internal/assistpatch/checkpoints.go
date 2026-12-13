@@ -15,6 +15,8 @@ import (
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
+const checkpointBytesLimit = 4 * MaxWire // Two source heads plus bounded export snapshots.
+
 // Checkpoints keeps private, bounded write-ahead patch bytes beside server state.
 // Each run retains the durable head and one candidate, so a failed metadata
 // transaction cannot destroy the prior head. Metadata alone authorizes recovery.
@@ -123,12 +125,12 @@ func (c *Checkpoints) checkpointBytes(ctx context.Context, name string) ([]byte,
 		return nil, err
 	}
 	defer f.Close()
-	return io.ReadAll(io.LimitReader(&contextReader{ctx: ctx, r: f}, 2*MaxWire+1))
+	return io.ReadAll(io.LimitReader(&contextReader{ctx: ctx, r: f}, checkpointBytesLimit+1))
 }
 
 func decodeCheckpoint(body []byte) ([]Recovery, error) {
 	var records []Recovery
-	if len(body) > 2*MaxWire || json.Unmarshal(body, &records) != nil || len(records) > 2 {
+	if len(body) > checkpointBytesLimit || json.Unmarshal(body, &records) != nil || len(records) > 2 {
 		return nil, Unavailable()
 	}
 	return records, nil
@@ -255,7 +257,7 @@ func (c *Checkpoints) candidate(ctx context.Context, before string, r Recovery) 
 	}
 	next = append(next, r)
 	body, err := json.Marshal(next)
-	if err != nil || len(next) > 2 || len(body) > 2*MaxWire {
+	if err != nil || len(next) > 2 || len(body) > checkpointBytesLimit {
 		return nil, Unavailable()
 	}
 	return body, nil

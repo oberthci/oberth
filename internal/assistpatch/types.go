@@ -53,7 +53,17 @@ type Capture struct {
 	Changes   map[string]Change `json:"changes"`
 	Delivered map[string]Stamp  `json:"delivered"`
 }
+
+// ExportPart is server-owned provenance for one step's contribution. It never
+// enters helper manifests. Files are bounded optional export snapshots.
+type ExportPart struct {
+	Files         map[string]File
+	CheckedDigest string
+	Reason        string
+}
+
 type Recovery struct {
+	ExportParts map[string]ExportPart `json:"ExportParts,omitempty"`
 	// CheckedDigest is written only by the server after checking the whole patch.
 	CheckedDigest string `json:"CheckedDigest,omitempty"`
 	Manifest      Manifest

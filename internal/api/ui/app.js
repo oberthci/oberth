@@ -370,7 +370,7 @@ function action(label, task, view, options = {}) {
    const receipt = await task(answer);
    if (view.controller.signal.aborted) return;
    if (options.rerun && receipt.id) navigate("/runs/" + encodeURIComponent(receipt.id));
-   else { notice.replaceChildren(empty(copy.accepted), h("p", {}, receipt.warning || "")); view.actionAccepted = true; await refresh(view); }
+   else { notice.replaceChildren(empty(copy.accepted), h("p", {}, receipt.warning || (receipt.mode === "held" ? receipt.detail : "") || "")); view.actionAccepted = true; await refresh(view); }
   } catch (error) {
    if (!view.controller.signal.aborted) showError(error);
    if (error.refused) { releaseActions(view); node.disabled = false; }

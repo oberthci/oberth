@@ -40,7 +40,12 @@ func (e *Executor) RunPatch(ctx context.Context, b nativebinding.RunBinding, q a
 		if err != nil {
 			return err
 		}
-		if candidate.CheckedDigest != candidate.Metadata.Digest {
+		if len(candidate.ExportParts) > 0 {
+			candidate, err = e.exportPatchPart(ctx, r, candidate, q.Step)
+			if err != nil {
+				return err
+			}
+		} else if candidate.CheckedDigest != candidate.Metadata.Digest {
 			if err := e.checkPatchSecrets(ctx, r, &candidate); err != nil {
 				return err
 			}
@@ -92,7 +97,11 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 	if cycle.Sequence > 0 {
 		seq = cycle.Sequence
 	}
-	return e.composeHeldPatch(ctx, p.run, *s, heldCapture{sequence: seq, capture: capture})
+	next, err := e.composeHeldPatch(ctx, p.run, *s, heldCapture{sequence: seq, capture: capture})
+	if err == nil {
+		e.recordPatchExport(ctx, p.run, HoldResumeRequest{Binding: p.binding, Hold: h}, *s, &next, capture)
+	}
+	return next, err
 }
 
 func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.LiveHold, error) {
@@ -161,7 +170,7 @@ func (e *Executor) patchSecrets(ctx context.Context, r stateport.Run) ([][]byte,
 }
 
 func retainedPatch(p patchRead, s assistpatch.State, present bool) bool {
-	return terminalChild(p.run) && retainedPatchStep(p) && present && s.Metadata.State == "sealed" && p.run.Assistance.Patch.State == "sealed" && s.Metadata.Digest == p.run.Assistance.Patch.Digest && s.Metadata.Version == p.run.Assistance.Patch.Version
+	return terminalChild(p.run) && (p.query.Step == "" || len(s.ExportParts) > 0 || retainedPatchStep(p)) && present && s.Metadata.State == "sealed" && p.run.Assistance.Patch.State == "sealed" && s.Metadata.Digest == p.run.Assistance.Patch.Digest && s.Metadata.Version == p.run.Assistance.Patch.Version
 }
 
 func (e *Executor) checkRetainedPatch(ctx context.Context, p patchRead) error {

@@ -94,3 +94,14 @@ assert(calls.length===0,'advice submitted work');
 assert(region.children.filter(node=>node.label).map(node=>node.label).join(',')==='Rerun','existing rerun action changed');
 `)
 }
+
+func TestUIResumeShowsExportNote(t *testing.T) {
+	runUIActionContract(t, `
+const view=reset(),note='Step "checks": patch secret check unavailable.';
+let shown=[];notice.replaceChildren=(...nodes)=>{shown=nodes};
+const resume=action('Resume',async()=>({mode:'held',detail:note}),view);
+await resume.click();
+assert(text(h('section',{},...shown)).includes(note),'accepted resume hid export note');
+assert(view.actionAccepted&&errors.length===0,'export note refused the resume');
+`)
+}

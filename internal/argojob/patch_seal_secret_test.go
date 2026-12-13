@@ -32,23 +32,10 @@ func TestPatchSecretCheckBelongsToSeal(t *testing.T) {
 				return [][]byte{[]byte("invented credential")}, nil
 			}
 			err := f.fold(t, h)
-			if mode != "clean" {
-				want := assistpatch.SecretReason
-				if mode == "unavailable" {
-					want = "patch secret check unavailable"
-				}
-				if err == nil || publicerr.Classify(err).Reason() != want {
-					t.Fatalf("seal: %v, want %s", err, want)
-				}
-				r, _ := f.runs.Run(t.Context(), h.RunID)
-				if r.Assistance.Patch.State == "sealed" {
-					t.Fatal("unchecked patch sealed")
-				}
-				return
-			}
 			if err != nil {
-				t.Fatal(err)
+				t.Fatal("export check refused repair", err)
 			}
+
 			r, _ := f.runs.Run(t.Context(), h.RunID)
 			r.Status, r.FinishedAt = stepmodel.RunPassed, new(f.e.config.Now())
 			f.runs.SeedRun(r)
@@ -61,7 +48,15 @@ func TestPatchSecretCheckBelongsToSeal(t *testing.T) {
 			}
 			f.e = New(config)
 			got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
-			if err != nil || got.Metadata.Digest != r.Assistance.Patch.Digest || got.Patch == "" {
+			if mode != "clean" {
+				want := assistpatch.SecretReason
+				if mode == "unavailable" {
+					want = "patch secret check unavailable"
+				}
+				if err == nil || publicerr.Classify(err).Detail != `Step "a": `+want+"." || got.Patch != "" {
+					t.Fatal("unchecked export accepted", err)
+				}
+			} else if err != nil || got.Metadata.Digest != r.Assistance.Patch.Digest || got.Patch == "" {
 				t.Fatal("checked patch lost", got, err)
 			}
 		})

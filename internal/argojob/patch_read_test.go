@@ -113,12 +113,18 @@ func TestAssistPatchSecretResolutionFailureHasNoDetail(t *testing.T) {
 	r.Admission.Plan.Entries[0].SecretRoute = true
 	f.runs.SeedRun(r)
 	err := f.fold(t, h)
-	if err == nil || publicerr.Classify(err).Reason() != "patch secret check unavailable" {
-		t.Fatal("seal accepted unavailable resolution", err)
+	if err != nil {
+		t.Fatal("export uncertainty refused repair", err)
 	}
 	r, _ = f.runs.Run(t.Context(), h.RunID)
-	if r.Assistance.Patch.State == "sealed" {
-		t.Fatal("unchecked patch was sealed")
+	if r.Assistance.Patch.State != "sealed" {
+		t.Fatal("repair was not sealed")
+	}
+	r.Status, r.FinishedAt = stepmodel.RunPassed, new(f.e.config.Now())
+	f.runs.SeedRun(r)
+	got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
+	if err == nil || got.Patch != "" || publicerr.Classify(err).Detail != `Step "a": `+secretCaptureReason+"." {
+		t.Fatal("unchecked export accepted", err)
 	}
 }
 

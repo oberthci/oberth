@@ -155,7 +155,7 @@ func setInvalidCheckpoint(t *testing.T, path, mode string) {
 			t.Fatal(err)
 		}
 	case "oversized":
-		if err := os.WriteFile(path, []byte(strings.Repeat("x", 2*MaxWire+1)), 0600); err != nil {
+		if err := os.WriteFile(path, []byte(strings.Repeat("x", checkpointBytesLimit+1)), 0600); err != nil {
 			t.Fatal(err)
 		}
 	case "symlink":

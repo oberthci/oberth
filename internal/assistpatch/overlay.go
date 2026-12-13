@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	ExportParts    map[string]ExportPart
 	CheckedDigest  string
 	Overlay, Base  map[string]File
 	Patch          []byte
@@ -39,6 +40,12 @@ func (s State) Manifest(run, commit, native, pod string) Manifest {
 }
 func (s State) Size() int {
 	n := len(s.Patch) + 4096
+	for step, part := range s.ExportParts {
+		n += len(step) + len(part.Reason) + len(part.CheckedDigest) + 128
+		for path, file := range part.Files {
+			n += len(path) + len(file.Data) + 128
+		}
+	}
 	for chain := range s.SealedFormats {
 		n += len(chain) + 128
 	}
@@ -82,6 +89,7 @@ func (s State) FoldForFormat(seq int64, c Capture, base Base, format PatchFormat
 
 func (s State) foldFiles(c Capture, base Base) (State, error) {
 	out := Empty()
+	out.ExportParts = s.ExportParts
 	out.SealedFormats = s.SealedFormats
 	if s.Metadata.State == "sealed" {
 		out.SealedFormats = recordFormat(s.SealedFormats, s.Chain, s.PatchFormat)

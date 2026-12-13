@@ -15,7 +15,7 @@ func (e *Executor) checkpointPatch(ctx context.Context, q HoldResumeRequest, bef
 	// Persist the server check alongside the exact sealed bytes. Helper recovery
 	// cannot supply this evidence or authorize export after credentials expire.
 	m := next.Manifest(q.Binding.RunID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID)
-	return e.config.PatchStore.Save(ctx, before.Chain, assistpatch.Recovery{Manifest: m, Files: next.Overlay, CheckedDigest: next.CheckedDigest})
+	return e.config.PatchStore.Save(ctx, before.Chain, assistpatch.Recovery{Manifest: m, Files: next.Overlay, CheckedDigest: next.CheckedDigest, ExportParts: next.ExportParts})
 }
 
 func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding, r stateport.Run) (assistpatch.Recovery, error) {
@@ -40,6 +40,7 @@ func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding
 	// Older checkpoints may have metadata only. Keep verified held-Pod recovery
 	// for those runs; never substitute an unpatched source stream.
 	rec, err := e.checkpointPatchPod(ctx, b, r)
+	rec.ExportParts = nil
 	rec.CheckedDigest = "" // A Pod cannot attest its own patch is safe to export.
 	return rec, err
 }

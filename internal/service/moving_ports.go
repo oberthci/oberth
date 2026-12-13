@@ -51,6 +51,7 @@ type HoldStore interface {
 }
 
 type HoldResumption struct {
+	ExportNote     func(string)
 	FromStep       string
 	Patch          string
 	BeforeResume   func(context.Context) (string, error)

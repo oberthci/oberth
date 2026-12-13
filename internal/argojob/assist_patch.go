@@ -187,7 +187,7 @@ func (e *Executor) rebuildPatch(ctx context.Context, r stateport.Run, rec assist
 	if err != nil || head.AfterDigest != rec.Manifest.Chain {
 		return assistpatch.State{}, assistpatch.Unavailable()
 	}
-	return assistpatch.State{CheckedDigest: rec.CheckedDigest, Overlay: rec.Files, Base: base.Files, Patch: patch, PatchFormat: rec.Manifest.PatchFormat, SealedFormats: rec.SealedFormats, Metadata: p, Chain: rec.Manifest.Chain, Ignores: base.Ignores, IgnoredTracked: base.IgnoredTracked, Tracked: holdTrackedOutputs(r.Admission.Workflow, base.Tracked)}, nil
+	return assistpatch.State{CheckedDigest: rec.CheckedDigest, ExportParts: rec.ExportParts, Overlay: rec.Files, Base: base.Files, Patch: patch, PatchFormat: rec.Manifest.PatchFormat, SealedFormats: rec.SealedFormats, Metadata: p, Chain: rec.Manifest.Chain, Ignores: base.Ignores, IgnoredTracked: base.IgnoredTracked, Tracked: holdTrackedOutputs(r.Admission.Workflow, base.Tracked)}, nil
 }
 func patchPaths(files map[string]assistpatch.File) map[string]bool {
 	wanted := map[string]bool{}
@@ -226,6 +226,9 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return err
 	}
 	if cycle.Patch.State == "sealed" {
+		if q.ExportNote != nil {
+			q.ExportNote(patchExportNote(*s))
+		}
 		return e.ensureSealedCapture(ctx, q, r, sealedCapture{cycle: cycle, head: *s})
 	}
 	var capture assistpatch.Capture
@@ -256,13 +259,14 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 	if err != nil {
 		return err
 	}
-	if err = e.checkPatchSecrets(ctx, r, &next); err != nil {
-		return err
-	}
+	e.recordPatchExport(ctx, r, q, *s, &next, capture)
 	if err = e.sealHeldPatch(ctx, q, cycle, heldPatchFold{before: *s, next: next, source: patchFlight{run: r, workflow: w, captured: captured, changed: !bytes.Equal(s.Patch, next.Patch), deliveries: deliveries}}); err != nil {
 		return err
 	}
 	*s = next
+	if q.ExportNote != nil {
+		q.ExportNote(patchExportNote(next))
+	}
 	prepared = true
 	return nil
 }

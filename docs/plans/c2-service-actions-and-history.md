@@ -294,14 +294,20 @@ run state or helper lifetime. Terminal reads require matching sealed bytes and t
 the retained private checkpoint; collection and restart keep its 24-hour window.
 No patch body enters events, notices, errors, audits, history, backups or a spool.
 
-Before sealing, resolve only this run's declared/resolved secret values transiently
-and clear them after scanning the whole buffer; persist the checked digest. An exact match refuses with
-`patch holds a run secret` and
-`Remove the run secret from the workspace and request the patch again.`
-The server's write-only secret-store role cannot resolve secret-route material;
-that case refuses sealing with `patch secret check unavailable` and the reviewed-patch
-remedy. No additional read role or helper secret access is granted. This guard
-makes no claim about transformed, encoded or undeclared values.
+Export is scoped to the contributing step's sealed secret-route and exact grant facts,
+including native environment/volume and declared secret-derived artifact taint. An unrelated
+step's grant never blocks a secret-free contributor. Patch-only helpers return only the
+server-submitted candidate, including retries; they never capture workspace bytes. Explicit
+submissions also match server reconstruction. Secret-bearing workspace captures stay private.
+Export-check failures never refuse sealing or resume: accepted resume Detail names each
+blocked step, CLI shows it by default and web shows it beside acceptance. Combined export
+requires every contribution; otherwise it names the blocker and offers other parts with --step.
+A configured PatchSecrets resolver additionally scans the whole buffer and its parts, clears
+values, and records checked digests without adding production value-read authority. Matches
+refuse export with "patch holds a run secret"; unavailability restricts export only. The guard
+makes no claim about transformed, encoded or undeclared values. Patch readers and exec share
+current Push, repository, owning-identity and default-hold policy. Declared artifact taint already
+restricts exec; undeclared flows grant no new audience and are not certified secret-free.
 
 Run views read cycle metadata from C7: exact count, steps in first-cycle order,
 current digest-chain metadata and bounded sequence pages with actors and fixed

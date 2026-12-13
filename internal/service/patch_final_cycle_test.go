@@ -8,6 +8,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -71,5 +72,26 @@ func TestPatchFactsLatestCycleUsesFinalDigest(t *testing.T) {
 				t.Fatal("list disagrees", rows, err)
 			}
 		})
+	}
+}
+
+func TestResumeReturnsExportNoteWithoutRefusal(t *testing.T) {
+	f := heldFixture(t)
+	h := fixtureHold(runID)
+	const note = `Step "build": patch captures secret-bearing source.`
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		if _, err := q.BeforeResume(ctx); err != nil {
+			return err
+		}
+		q.ExportNote(note)
+		return q.BeforeDispatch(ctx)
+	}
+	call, err := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := call(t.Context())
+	if err != nil || got.Detail != note || got.Cycle != 1 {
+		t.Fatal("export uncertainty changed resume", got, err)
 	}
 }

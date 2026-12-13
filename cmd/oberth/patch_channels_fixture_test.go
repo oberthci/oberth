@@ -24,6 +24,7 @@ import (
 	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/runtimeconfig"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -112,6 +113,7 @@ func preparePatchChannel(t *testing.T, f deliveryFixture, diagnostics io.Writer)
 }
 
 type holdWorkflowFixture struct {
+	grants        []admissioncontract.GrantEvidence
 	runID, commit string
 	document      string
 	defaultHold   bool
@@ -128,12 +130,28 @@ func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer,
 	config := argojob.Config{Runs: db, Progress: db, Workflows: workflows,
 		Accounts: argofake.Accounts{Names: map[string]string{name: "pipeline-uid"}},
 		Now:      f.o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(diagnostics, nil))}
+	policy := argoworkflow.Policy{}
+	helperImage := "oberth.ci/helper:1"
+	if len(input.grants) > 0 {
+		ca, _ := authority(t, f.o.c.clock.Now())
+		config.SecretStore = runtimeconfig.SecretDelivery{Address: "https://store.invalid", ServerName: "store.invalid", CAPEM: string(ca), Access: runtimeconfig.SecretStoreAccess{Mount: "test", AuthMount: "kubernetes", WriterRole: "test-writer", StepRole: "test-step", ServerNamespace: "server", PipelineNamespace: "runs", ServerAccount: "server", Audience: "test-store"}}
+		accounts := config.Accounts.(argofake.Accounts)
+		for _, grant := range input.grants {
+			account, err := identityname.Name(grant.Key(), identityname.StepCI)
+			if err != nil {
+				t.Fatal(err)
+			}
+			accounts.Names[account] = "secret-step-uid"
+		}
+		policy.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
+		helperImage = "oberth.ci/helper@sha256:" + strings.Repeat("a", 64)
+	}
 	preparer := argojob.New(config)
 	ttl := time.Minute
 	if input.defaultHold {
 		ttl = 180 * time.Second
 	}
-	hooks := preparer.Hooks(nativebinding.Preparation{Repository: f.run.Repo, File: ".oberth/build.yaml", Assist: true, HelperImage: "oberth.ci/helper:1", HoldTTL: ttl})
+	hooks := preparer.Hooks(nativebinding.Preparation{Repository: f.run.Repo, File: ".oberth/build.yaml", Assist: true, HelperImage: helperImage, HoldTTL: ttl})
 	document := []byte(input.document)
 	sha := cmp.Or(input.commit, strings.Repeat("a", 40))
 	runID := cmp.Or(input.runID, "abcdef1234567890abcdef1234567890")
@@ -144,10 +162,10 @@ func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer,
 	}
 	request := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: f.run.Repo,
 		RunID: runID, Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, FileBlob: sha, Trigger: model.TriggerBranch,
-		SelectedFile: ".oberth/build.yaml", Document: document,
+		SelectedFile: ".oberth/build.yaml", Document: document, Grants: input.grants,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: revision, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: sha, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: f.o.c.config.PipelineNamespace, PipelineAccount: name}}
-	prepared, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{}, hooks)
+	prepared, err := argoworkflow.Prepare(t.Context(), request, policy, hooks)
 	if err != nil {
 		t.Fatal(err)
 	}
