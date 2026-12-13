@@ -110,40 +110,76 @@ func TestPublicationResumesAnEarlierDraft(t *testing.T) {
 	}
 }
 
-// A rerun signs the same manifest again with other signature bytes. It passes
-// over a published release, whose signature stays, and over nothing else.
+// A rerun signs the same manifest again with other signature bytes. It keeps
+// the signature of a published release and replaces nothing else there.
 func TestPublicationRerunKeepsThePublishedSignature(t *testing.T) {
+	for changed, want := range map[string]error{signatureAsset: nil, "SHA256SUMS": immutable} {
+		t.Run(changed, func(t *testing.T) {
+			p, fake, release := rerunFixture(t, changed, false)
+			if err := p.publishFiles(t.Context(), "v1.0.0", fakeCommit); !errors.Is(err, want) {
+				t.Fatal("rerun result differs", err)
+			}
+			if len(fake.writes()) != 0 || string(release.bytes[changed]) != "first "+changed {
+				t.Fatal("a rerun changed the published release", fake.writes())
+			}
+		})
+	}
+}
+
+// A draft is not public: a rerun replaces its earlier signature and unfinished
+// uploads, and still refuses finished files with other bytes.
+func TestPublicationRerunCompletesADraft(t *testing.T) {
 	for _, tc := range []struct {
 		name, changed string
-		draft         bool
+		unfinished    bool
 		want          error
 	}{
-		{"published signature", "SHA256SUMS.sigstore.json", false, nil},
-		{"published manifest", "SHA256SUMS", false, immutable},
-		{"draft signature", "SHA256SUMS.sigstore.json", true, immutable},
+		{"signature", signatureAsset, false, nil},
+		{"unfinished upload", "SHA256SUMS", true, nil},
+		{"manifest", "SHA256SUMS", false, immutable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, fake := githubFixture(t)
-			release := fake.add("v1.0.0", tc.draft)
-			release.put("artifact", []byte("release bytes"))
-			for _, name := range []string{"SHA256SUMS", "SHA256SUMS.sigstore.json"} {
-				release.put(name, []byte("first "+name))
-				body := "first " + name
-				if name == tc.changed {
-					body = "again " + name
-				}
-				if err := os.WriteFile(filepath.Join(p.dir, name), []byte(body), 0644); err != nil {
-					t.Fatal(err)
-				}
+			p, fake, release := rerunFixture(t, tc.changed, true)
+			index := slices.IndexFunc(release.Assets, func(a githubAsset) bool { return a.Name == tc.changed })
+			id := release.Assets[index].ID
+			if tc.unfinished {
+				release.Assets[index].State, release.Assets[index].Digest = "starter", ""
 			}
 			if err := p.publishFiles(t.Context(), "v1.0.0", fakeCommit); !errors.Is(err, tc.want) {
 				t.Fatal("rerun result differs", err)
 			}
-			if len(fake.writes()) != 0 || string(release.bytes[tc.changed]) != "first "+tc.changed {
-				t.Fatal("a rerun changed the release", fake.writes())
+			if tc.want != nil {
+				if len(fake.writes()) != 0 || !release.Draft {
+					t.Fatal("a refused rerun wrote", fake.writes())
+				}
+				return
+			}
+			want := []string{fmt.Sprintf("DELETE %s/releases/assets/%d", fakeRepository, id), "POST " + fakeRepository + "/releases/1/assets?name=" + tc.changed, "PATCH " + fakeRepository + "/releases/1"}
+			if !reflect.DeepEqual(fake.writes(), want) || release.Draft || string(release.bytes[tc.changed]) != "again "+tc.changed {
+				t.Fatal("the draft was not completed", fake.writes())
 			}
 		})
 	}
+}
+
+// rerunFixture is a release left by a first attempt and a second attempt whose
+// changed file has other bytes.
+func rerunFixture(t *testing.T, changed string, draft bool) (publication, *githubFake, *fakeRelease) {
+	t.Helper()
+	p, fake := githubFixture(t)
+	release := fake.add("v1.0.0", draft)
+	release.put("artifact", []byte("release bytes"))
+	for _, name := range []string{"SHA256SUMS", signatureAsset} {
+		release.put(name, []byte("first "+name))
+		body := "first " + name
+		if name == changed {
+			body = "again " + name
+		}
+		if err := os.WriteFile(filepath.Join(p.dir, name), []byte(body), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return p, fake, release
 }
 
 // A draft becomes public only when it holds exactly the signed names and each

@@ -140,11 +140,39 @@ func TestCleanVerificationUsesAuthenticatedDownloads(t *testing.T) {
 	}
 }
 
+// One broken answer must not end the clean check of a release already public.
+func TestCleanVerificationRepeatsAFailedDownload(t *testing.T) {
+	files, public := signedDownloads(t)
+	env := cleanScriptEnvironment(t, files, public)
+	failures := 2
+	configureDownloads(t, env, func(w http.ResponseWriter, r *http.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/v1.2.3/")
+		if name == "oberth-linux-amd64" && failures > 0 {
+			failures--
+			if failures == 0 {
+				w.WriteHeader(http.StatusBadGateway)
+				return
+			}
+			w.Header().Set("Content-Length", "1000000")
+			_, _ = w.Write(files[name])
+			panic(http.ErrAbortHandler)
+		}
+		_, _ = w.Write(files[name])
+	})
+	if output, err := releaseScript(t, "verify", env); err != nil {
+		t.Fatal("a repeated download failed", err, string(output))
+	}
+	if failures != 0 {
+		t.Fatal("no download was repeated")
+	}
+	assertCleanDirectory(t, env)
+}
+
 // configureDownloadOrigin serves the files below the version path or, with a
 // redirect prefix, answers there with a redirect to prefix+name as GitHub does.
 func configureDownloadOrigin(t *testing.T, files map[string][]byte, env map[string]string, redirect string) {
 	t.Helper()
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	configureDownloads(t, env, func(w http.ResponseWriter, r *http.Request) {
 		name, versioned := strings.CutPrefix(r.URL.Path, "/v1.2.3/")
 		if redirect != "" && versioned {
 			http.Redirect(w, r, redirect+name, http.StatusFound)
@@ -161,7 +189,13 @@ func configureDownloadOrigin(t *testing.T, files map[string][]byte, env map[stri
 		if _, err := w.Write(body); err != nil {
 			t.Error(err)
 		}
-	}))
+	})
+}
+
+// configureDownloads makes the script's download address reach serve.
+func configureDownloads(t *testing.T, env map[string]string, serve http.HandlerFunc) {
+	t.Helper()
+	server := httptest.NewTLSServer(serve)
 	t.Cleanup(server.Close)
 	ca := filepath.Join(env["RELEASE_SHARED"], "ca.pem")
 	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600); err != nil {

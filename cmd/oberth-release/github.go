@@ -38,6 +38,7 @@ type githubRelease struct {
 }
 
 type githubAsset struct {
+	ID     int64  `json:"id"`
 	Name   string `json:"name"`
 	State  string `json:"state"`
 	Digest string `json:"digest"`

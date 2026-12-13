@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -125,24 +126,38 @@ func (p publication) publishFiles(ctx context.Context, tag, commit string) error
 	return p.publishDraft(ctx, release.ID, tag)
 }
 
-// addMissing compares every asset the release holds before uploading the
-// missing names in order; published bytes are never replaced. Signing the same
-// manifest again gives other signature bytes, so a rerun keeps the signature a
-// release was published with; the clean Pod checks it against the pinned key.
+// addMissing compares every asset the release holds before any write, then
+// uploads the missing names in order; published bytes are never replaced.
+// Signing the same manifest again gives other signature bytes, so a rerun keeps
+// the signature a release was published with: the clean Pod checks it against
+// the pinned key. A draft is not public, so there a rerun replaces the earlier
+// signature and uploads that GitHub never finished.
 func (p publication) addMissing(ctx context.Context, release githubRelease, names []string) error {
 	existing := make(map[string]githubAsset, len(release.Assets))
 	for _, asset := range release.Assets {
 		existing[asset.Name] = asset
 	}
+	var stale []githubAsset
 	for _, name := range names {
-		if asset, ok := existing[name]; ok {
-			if !release.Draft && name == signatureAsset {
-				continue
-			}
-			if err := p.sameAsset(ctx, asset); err != nil {
-				return err
-			}
+		asset, ok := existing[name]
+		if !ok || !release.Draft && name == signatureAsset {
+			continue
 		}
+		err := p.sameAsset(ctx, asset)
+		if release.Draft && (errors.Is(err, assetUnconfirmed) || name == signatureAsset && errors.Is(err, immutable)) {
+			stale = append(stale, asset)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+	}
+	for _, asset := range stale {
+		call := apiCall{method: http.MethodDelete, address: p.repo("/releases/assets/%d", asset.ID)}
+		if err := p.expect(ctx, call, http.StatusNoContent, nil); err != nil {
+			return err
+		}
+		delete(existing, asset.Name)
 	}
 	for _, name := range names {
 		if _, ok := existing[name]; !ok {

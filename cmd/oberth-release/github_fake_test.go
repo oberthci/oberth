@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -69,6 +70,8 @@ func (f *githubFake) serve(w http.ResponseWriter, r *http.Request) {
 		f.create(w, r)
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/assets"):
 		f.upload(w, r, path)
+	case r.Method == http.MethodDelete && strings.HasPrefix(path, "/releases/assets/"):
+		f.remove(w, path)
 	case r.Method == http.MethodPatch && strings.HasPrefix(path, "/releases/"):
 		f.update(w, r, path)
 	default:
@@ -199,10 +202,25 @@ func (f *githubFake) upload(w http.ResponseWriter, r *http.Request, path string)
 	w.WriteHeader(http.StatusCreated)
 }
 
+// remove deletes an asset by its ID, as GitHub does only before publication.
+func (f *githubFake) remove(w http.ResponseWriter, path string) {
+	for _, release := range f.releases {
+		for i, asset := range release.Assets {
+			if release.Draft && path == fmt.Sprintf("/releases/assets/%d", asset.ID) {
+				delete(release.bytes, asset.Name)
+				release.Assets = slices.Delete(release.Assets, i, i+1)
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+	}
+	w.WriteHeader(http.StatusNotFound)
+}
+
 func (r *fakeRelease) put(name string, body []byte) {
 	r.bytes[name] = body
 	digest := fmt.Sprintf("sha256:%x", sha256.Sum256(body))
-	r.Assets = append(r.Assets, githubAsset{Name: name, State: "uploaded", Digest: digest, Size: int64(len(body))})
+	r.Assets = append(r.Assets, githubAsset{ID: int64(len(r.Assets) + 1), Name: name, State: "uploaded", Digest: digest, Size: int64(len(body))})
 }
 
 func (f *githubFake) update(w http.ResponseWriter, r *http.Request, path string) {

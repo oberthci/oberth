@@ -60,7 +60,7 @@ download() {
     local address=$RELEASE_ORIGIN/$version/$1 hops=0 reply limit
     limit=$(sed -n 's/^const MaxRedirects = \([0-9]*\)$/\1/p' internal/releaseverify/origin.go)
     while :; do
-        reply=$(curl --proto '=https' --fail --silent --show-error --max-time 60 --max-filesize "$2" --max-redirs 0 \
+        reply=$(curl --proto '=https' --fail --silent --show-error --retry 3 --retry-all-errors --max-time 60 --max-filesize "$2" --max-redirs 0 \
             --write-out '%{http_code} %{redirect_url}' --output "$clean/$1" "$address") || fail 'Release download failed; check the release address and version.'
         [[ ${reply%% *} = 3* ]] || return 0
         address=${reply#* }

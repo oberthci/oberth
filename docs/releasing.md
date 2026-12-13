@@ -44,8 +44,7 @@ only the image push the registry key, only publish/finalize the GitHub token. Br
 neither those credentials nor the release cache. Oberth puts the tag on GitHub when it admits the
 release, before the run; that uses the version: rerun a failed run or release the next one.
 Only an administrator may rerun a release run; agents can release the next version.
-A rerun builds and signs again; it keeps a published release and its signature. If the failed run
-left a draft that already holds `SHA256SUMS.sigstore.json`, delete that draft on GitHub first.
+A rerun builds and signs again: it keeps a published release and its signature, and completes a draft.
 
 Edit [resources](../.oberth/pipeline-resources.yaml): storage and HTTPS origin; apply in the
 pipeline namespace. Set both .oberth/release.yaml mutexes to `upstream/org/repo/release-publish`.
