@@ -472,7 +472,10 @@ func (s *sourceSession) fillCandidate(ctx context.Context) error {
 	s.source, s.cancel, s.timeout, s.life, s.release = c.source, c.cancel, c.timeout, c.life, c.release
 	s.pending, s.readOffset, s.eof, s.final, s.native = c.pending, c.readOffset, c.eof, c.final, c.native
 	s.prefix, s.hashOffset, s.expectedPrefix, s.prefixChanged = c.prefix, c.hashOffset, nil, false
-	s.skip, s.prefixRecordBytes, s.dropPartial, s.restartCount = 0, c.prefixRecordBytes, c.dropPartial, c.restartCount
+	s.skip, s.restartCount = 0, c.restartCount
+	if s.offset == c.offset {
+		s.prefixRecordBytes, s.dropPartial = c.prefixRecordBytes, c.dropPartial
+	}
 	s.buffer = append(s.buffer, c.buffer...)
 	if len(c.buffer) > 0 {
 		s.emptyReopens = 0
