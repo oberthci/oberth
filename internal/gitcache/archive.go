@@ -47,9 +47,19 @@ func (c *Cache) removable(ctx context.Context, p string, snapshot collection) er
 	if err != nil {
 		return err
 	}
-	if len(refs) > 0 {
-		owner := strings.Split(refs[0], "/")[3]
-		return &RetainedError{Owner: owner, PatchUntil: snapshot.patchUntil[owner]}
+	var retained *RetainedError
+	for _, ref := range refs {
+		owner := strings.Split(ref, "/")[3]
+		until := snapshot.patchUntil[owner]
+		if until.IsZero() {
+			return &RetainedError{Owner: owner}
+		}
+		if retained == nil || until.After(retained.PatchUntil) {
+			retained = &RetainedError{Owner: owner, PatchUntil: until}
+		}
+	}
+	if retained != nil {
+		return retained
 	}
 	if receivePending(p) {
 		return refuse("pending receive")
