@@ -80,7 +80,7 @@ func TestSamePodGuidanceRetainsEnablementAndEvidence(t *testing.T) {
 		`run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`,
 		"Patch reads require the same current authority as run_hold_exec",
 		"including headers and page boundaries", "never mix snapshots or use a partial patch",
-		"Sealed patch bytes survive server restart in private, bounded checkpoints until collection or native loss",
+		"Sealed patches stay in private, bounded checkpoints for 24 hours after finish, across collection, native loss and restart.",
 		"Missing or corrupt bytes refuse", "Keep the local copy before resuming",
 		"A refusal after acceptance counts zero when no rerun was dispatched",
 		"refused after accept, no dispatch", "hold-report warning in run_get detail",
