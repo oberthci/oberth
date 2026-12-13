@@ -194,3 +194,5 @@
 
 .run-workspace .terminal .assist-banner { color: var(--tmuted); }
 .run-workspace .terminal .assist-log-mark { color: var(--tassist); }
+
+[data-theme="light"] .repo-dimmed { opacity: 1; color: var(--muted); }

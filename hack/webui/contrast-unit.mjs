@@ -125,3 +125,18 @@ test('light assist banner and status mark contrast on the log surface',()=>{
   assert.ok(contrast(foreground,colour('tbg','light'))>=4.5,selectors[0]);
  }
 });
+
+test('light selectable dimmed rows retain text and status contrast',()=>{
+ const opacity=Number(contextual(['[data-theme="light"] .repo-dimmed','.repo-dimmed'],'opacity'));
+ for(const name of ['fg','muted','dim','accent','passed','failed','running','merged','review'])for(const surface of ['panel','panel2']){
+  const foreground=[...colour(name,'light').slice(0,3),opacity],background=colour(surface,'light');
+  assert.ok(contrast(over(foreground,background),background)>=4.5,name+' in dimmed row on '+surface);
+ }
+});
+test('light hovered history retains every status colour',()=>{
+ const opacity=Number(contextual(['[data-theme="light"] .recent:hover .bar:not(:hover)','.recent:hover .bar:not(:hover)'],'opacity'));
+ for(const name of ['passed','failed','running','other-status'])for(const surface of ['panel','panel2']){
+  const foreground=[...colour(name,'light').slice(0,3),opacity],background=colour(surface,'light');
+  assert.ok(contrast(over(foreground,background),background)>=4.5,name+' in hovered history on '+surface);
+ }
+});

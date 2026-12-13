@@ -349,3 +349,5 @@ header nav a:hover { background: var(--panel2); }
 /* Active work uses one ring-and-dot mark in every view, including forced colors. */
 :is(.mark.running, .mark.working, .step-icon.running) { position: relative; background: none; }
 :is(.mark.running, .mark.working, .step-icon.running)::after { content: ""; position: absolute; width: 3px; height: 3px; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1.5px solid currentColor; border-radius: 50%; box-sizing: border-box; }
+
+[data-theme="light"] .recent:hover .bar:not(:hover) { opacity: 1; }
