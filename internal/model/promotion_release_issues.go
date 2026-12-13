@@ -49,27 +49,39 @@ func (p Promotion) batchContained(seen map[issueDeliveryCommit]bool) bool {
 
 func invalidatedBatchIssues(promotions []Promotion, seen map[issueDeliveryCommit]bool, parents map[issueDeliveryCommit][]issueDeliveryCommit) map[string]map[int64]bool {
 	out := map[string]map[int64]bool{}
+	bases := []Promotion{}
+	for _, p := range promotions {
+		if p.batchContained(seen) && len(p.IssueCommits) > 0 {
+			bases = append(bases, p)
+		}
+	}
 	for _, later := range promotions {
 		if !later.batchContained(seen) || !later.BatchUncertain && len(later.RevertedCommits) == 0 {
 			continue
 		}
-		before := promotionReleaseAncestors(parents, issueDeliveryCommit{later.Repo, later.ResultSHA})
-		invalidateBatchAncestors(promotions, later, before, out)
+		invalidateBatchAncestors(bases, later, parents, out)
 	}
 	return out
 }
 
-func invalidateBatchAncestors(promotions []Promotion, later Promotion, before map[issueDeliveryCommit]bool, invalid map[string]map[int64]bool) {
+func invalidateBatchAncestors(promotions []Promotion, later Promotion, parents map[issueDeliveryCommit][]issueDeliveryCommit, invalid map[string]map[int64]bool) {
 	reverted := map[string]bool{}
 	for _, sha := range later.RevertedCommits {
 		reverted[sha] = true
 	}
+	var before map[issueDeliveryCommit]bool
 	for _, p := range promotions {
-		if !p.batchContained(before) || p.TargetRef != later.TargetRef || p.ResultSHA == later.ResultSHA || p.IssueCommits == nil {
+		if p.TargetRef != later.TargetRef || p.ResultSHA == later.ResultSHA {
 			continue
 		}
 		for _, id := range p.IssueIDs {
-			if later.BatchUncertain || slices.ContainsFunc(p.IssueCommits[id], func(sha string) bool { return reverted[sha] }) {
+			if !invalid[p.TargetRef][id] && (later.BatchUncertain || slices.ContainsFunc(p.IssueCommits[id], func(sha string) bool { return reverted[sha] })) {
+				if before == nil {
+					before = promotionReleaseAncestors(parents, issueDeliveryCommit{later.Repo, later.ResultSHA})
+				}
+				if !p.batchContained(before) {
+					continue
+				}
 				if invalid[p.TargetRef] == nil {
 					invalid[p.TargetRef] = map[int64]bool{}
 				}
