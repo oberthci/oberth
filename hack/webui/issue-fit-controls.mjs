@@ -33,7 +33,7 @@ const priorFont=process.env.OBERTH_UI_FONT_SET;
 try {
  process.env.OBERTH_UI_FONT_SET='nimbus';
  await runControls('narrow-viewport',[
-  {name:'fractional-phone-header-room',file:'app.css',from:' #theme, #signout, #upstream-toggle { padding-inline: 1px; }',to:' #theme, #signout, #upstream-toggle { padding-inline: 3px; }',failure:'phone header fractional edges must fit its padding'},
+  {name:'fractional-phone-header-room',file:'app.css',from:'@media (max-width: 359px) {',to:'@media (max-width: 399px) { #theme, #signout, #upstream-toggle { padding-inline: 3px; } }\n@media (max-width: 359px) {',failure:'phone header fractional edges must fit its padding'},
  ]);
 }finally{
  if(priorFont===undefined)delete process.env.OBERTH_UI_FONT_SET;else process.env.OBERTH_UI_FONT_SET=priorFont;

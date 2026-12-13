@@ -15,6 +15,6 @@ const controls=[
  {"only":"narrow-viewport","name":"phone-header-padding","file":"app.css","from":"column-gap: 1px; padding-inline: 4px;","to":"column-gap: 1px;","failure":"320px must keep compact header spacing"},
  {"only":"narrow-viewport","name":"theme-room","file":"app.css","from":"main { padding-block: 40px 72px; }","to":"main { padding-block: 16px 72px; }","failure":"intentional theme room must stay unchanged"},
  {only:'narrow-viewport',name:'phone-brand-readable',file:'app.css',from:'header .brand { grid-column: 1; grid-row: 1; font-size: 13px;',to:'header .brand { grid-column: 1; grid-row: 1; font-size: 11px;',failure:'phone header must retain readable brand and themed capitals'},
- {only:'narrow-viewport',name:'phone-themed-capitals',file:'app.css',from:' #theme, #signout, #upstream-toggle { padding-inline: 1px; }',to:' #theme, #signout, #upstream-toggle { padding-inline: 1px; text-transform: none; }',failure:'phone header must retain readable brand and themed capitals'},
+ {only:'narrow-viewport',name:'phone-themed-capitals',file:'app.css',from:'@media (max-width: 359px) {',to:'@media (max-width: 399px) { #theme, #signout, #upstream-toggle { padding-inline: 1px; text-transform: none; } }\n@media (max-width: 359px) {',failure:'phone header must retain readable brand and themed capitals'},
 ];
 await runSelectedControls(controls);
