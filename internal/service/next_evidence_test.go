@@ -72,6 +72,9 @@ func unchangedGitFix(t *testing.T) string {
 	git("init", "--initial-branch=topic", work)
 	git("-C", work, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "fixed")
 	git("-C", work, "remote", "add", "oberth", remote)
+	// Git still writes the option of an unchanged push after receive-pack may
+	// have ended; reading to the end keeps that write from breaking the pipe.
+	git("-C", work, "config", "remote.oberth.receivepack", `sh -c 'git receive-pack "$@"; status=$?; cat >/dev/null; exit $status' receive-pack`)
 	hook := filepath.Join(remote, "hooks", "pre-receive")
 	marker := filepath.Join(remote, "received")
 	if err := os.WriteFile(hook, []byte("#!/bin/sh\ncat > received\n"), 0700); err != nil {
