@@ -1,6 +1,9 @@
 package argoworkflow
 
-import "slices"
+import (
+	"cmp"
+	"slices"
+)
 
 // executionOrder places DAG tasks by dependency level, retaining declaration
 // order within each level. Steps calls retain their declared group order.
@@ -42,15 +45,22 @@ func executionOrder(calls []*call) []*call {
 type planPosition struct {
 	parallel bool
 	level    int
+	declared []int
 	serial   bool
 	anchor   int
+}
+
+// compare orders by start level, then by declaration: the walk follows
+// dependencies, so its own order does not keep declared ties.
+func (x planPosition) compare(y planPosition) int {
+	return cmp.Or(cmp.Compare(x.level, y.level), slices.Compare(x.declared, y.declared))
 }
 
 // lastPosition attaches a hook to the last leaf of its invocation after sorting.
 func (p *planner) lastPosition(start int) int {
 	last := -1
 	for i := start; i < len(p.plan.Entries); i++ {
-		if p.positions[i].anchor == 0 && (last < 0 || p.positions[i].level >= p.positions[last].level) {
+		if p.positions[i].anchor == 0 && (last < 0 || p.positions[i].compare(p.positions[last]) >= 0) {
 			last = i
 		}
 	}

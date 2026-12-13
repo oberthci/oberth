@@ -130,7 +130,7 @@ func TestCompleteLogicalPlanDeclarationOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"[0].first", "[0].first.onExit", "[0].second", "[1].third", "onExit", "hooks.running"}
+	want := []string{"[0].first", "[0].first.onExit", "[0].second", "[1].third", "hooks.running", "onExit"}
 	var paths []string
 	for _, entry := range plan.Entries {
 		paths = append(paths, entry.Path)

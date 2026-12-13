@@ -27,7 +27,8 @@ func (g *graph) templateCalls(t *wfv1.Template, where string) []*call {
 	if t.DAG != nil {
 		calls = append(calls, g.dagCalls(t.DAG, where)...)
 	}
-	for _, c := range calls {
+	for i, c := range calls {
+		c.declared = i
 		c.serial = t.Parallelism != nil && *t.Parallelism == 1 ||
 			g.workflow.Spec.Parallelism != nil && *g.workflow.Spec.Parallelism == 1
 	}

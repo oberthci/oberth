@@ -27,6 +27,7 @@ type call struct {
 	readFailed         bool
 	inspectionOnly     bool
 	stepGroup          int
+	declared           int
 	serial             bool
 	dag                bool
 	candidates         []*node

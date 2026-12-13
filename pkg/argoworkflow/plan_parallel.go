@@ -1,7 +1,6 @@
 package argoworkflow
 
 import (
-	"cmp"
 	"slices"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -19,7 +18,7 @@ func (p *planner) orderEntries() {
 			attached[anchor-1] = append(attached[anchor-1], i)
 		}
 	}
-	slices.SortStableFunc(indices, func(a, b int) int { return cmp.Compare(p.positions[a].level, p.positions[b].level) })
+	slices.SortStableFunc(indices, func(a, b int) int { return p.positions[a].compare(p.positions[b]) })
 	p.groupLevels(indices)
 	entries := make([]admissioncontract.PlanEntry, 0, len(indices))
 	for _, i := range indices {

@@ -113,3 +113,19 @@ func TestWorkflowExitHandlerFollowsLifecycleHooks(t *testing.T) {
 		t.Fatalf("workflow exit is not last: got %q want %q", planPaths(p), want)
 	}
 }
+
+func TestPlanLevelTiesKeepDeclarationOrder(t *testing.T) {
+	w := planDAG()
+	w.Spec.Templates[0].DAG.Tasks = []wf.DAGTask{{Name: "after-a", Template: "leaf", Dependencies: []string{"a"}}, {Name: "a", Template: "leaf"}, {Name: "nested", Template: "nested"}}
+	w.Spec.OnExit = "leaf"
+	w.Spec.Templates = append(w.Spec.Templates, wf.Template{Name: "nested", Steps: []wf.ParallelSteps{
+		{Steps: []wf.WorkflowStep{{Name: "first", Template: "leaf"}}}, {Steps: []wf.WorkflowStep{{Name: "second", Template: "leaf"}}},
+	}})
+	p, err := planFixture(t.Context(), w, admissionFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"a", "nested[0].first", "after-a", "nested[1].second", "onExit"}; !slices.Equal(planPaths(p), want) {
+		t.Fatalf("got %q want %q", planPaths(p), want)
+	}
+}

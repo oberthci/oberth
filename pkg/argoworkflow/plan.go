@@ -23,6 +23,7 @@ type planner struct {
 	level, end        int
 	serial            bool
 	anchor            int
+	declared          []int
 	positions         map[int]planPosition
 	active            map[*node]bool
 	credentialIntent  bool
@@ -180,9 +181,10 @@ func (p *planner) visit(n *node, path, name string) bool {
 	defer delete(p.active, n)
 	ordered := executionOrder(n.calls)
 	base, end, previous, stepGroup := p.level, p.level, p.level, -1
+	declared := p.declared
 	ends := map[string]int{}
 	for _, c := range ordered {
-		p.level = base
+		p.level, p.declared = base, append(slices.Clone(declared), c.declared)
 		if c.dag {
 			for _, dependency := range c.after {
 				p.level = max(p.level, ends[dependency])
@@ -196,13 +198,13 @@ func (p *planner) visit(n *node, path, name string) bool {
 		if !p.invoke(c, path) {
 			p.plan.Entries = p.plan.Entries[:start]
 			p.bytes = size
-			p.level, p.end = base, base+1
+			p.level, p.end, p.declared = base, base+1, declared
 			return p.placeholder(path, name, n)
 		}
 		ends[c.name] = p.end
 		end = max(end, p.end)
 	}
-	p.level, p.end = base, end
+	p.level, p.end, p.declared = base, end, declared
 	return true
 }
 func (p *planner) placeholder(path, name string, n *node) bool {
@@ -242,7 +244,7 @@ func (p *planner) append(entry admissioncontract.PlanEntry, parallel bool) bool 
 	if p.positions == nil {
 		p.positions = map[int]planPosition{}
 	}
-	p.positions[len(p.plan.Entries)] = planPosition{level: p.level, serial: p.serial, anchor: p.anchor, parallel: parallel}
+	p.positions[len(p.plan.Entries)] = planPosition{level: p.level, declared: p.declared, serial: p.serial, anchor: p.anchor, parallel: parallel}
 	p.plan.Entries = append(p.plan.Entries, entry)
 	p.bytes += extra
 	return true
