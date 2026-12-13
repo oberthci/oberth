@@ -2,11 +2,13 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -31,7 +33,7 @@ func requestFailure(d apicontract.Definition, err error) error {
 		return err
 	}
 	key := failureClass(err)
-	if d.Mutation && !failedInitialDial(err) && (key == "connect" || key == "deadline" || key == "cancelled") {
+	if d.Mutation && !failedInitialDial(err) && (key == "connect" || key == "tls" || key == "deadline" || key == "cancelled") {
 		return uncertain(d, err)
 	}
 	return failure(key, err)
@@ -85,8 +87,20 @@ func failureClass(err error) string {
 		key = "expired"
 	case errors.As(err, &network) && network.Timeout():
 		key = "deadline"
+	case tlsConnectionFailure(err):
+		key = "tls"
 	}
 	return key
+}
+
+func tlsConnectionFailure(err error) bool {
+	var record tls.RecordHeaderError
+	var verification *tls.CertificateVerificationError
+	if errors.As(err, &record) || errors.As(err, &verification) || errors.Is(err, http.ErrSchemeMismatch) {
+		return true
+	}
+	var operation *net.OpError
+	return errors.As(err, &operation) && (operation.Op == "remote error" || operation.Op == "local error") && operation.Err != nil && strings.HasPrefix(operation.Err.Error(), "tls:")
 }
 
 func refusedClientCertificate(err error) bool {
