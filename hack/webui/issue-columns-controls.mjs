@@ -1,5 +1,6 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('one-line-rows',[
+ {name:'narrow-desktop-title-room',file:'issues.css',from:'@media (min-width: 1100px) and (max-width: 1199px) { .issues .row { padding-inline: 5px; } }',to:'',failure:'issue titles must retain v0.30.48 characters'},
  {name:'phone-title-priority',file:'issues.js',from:'(innerWidth < 400 ? 40 : 16) * measure.measureText("0").width',to:'16 * measure.measureText("0").width',failure:'issue titles must retain v0.30.48 characters'},
  {name:'desktop-reason-tracking',file:'issues.css',from:'@media (min-width: 1100px) { .issues .blocked-reason { letter-spacing: -.25px; } }',to:'',failure:'issue titles must retain v0.30.48 characters'},
  {name:'labels-before-title',file:'issues.css',from:'.issues.title-room .labels { flex: none; margin-left: auto; }',to:'',failure:'production labels must retain their release visibility'},
