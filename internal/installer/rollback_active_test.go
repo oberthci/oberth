@@ -27,7 +27,7 @@ func upgradedRollbackFixture(t *testing.T) (fixture, installer.Maintenance) {
 func TestRollbackRefusesLiveHoldsWithoutWritesThenCanContinue(t *testing.T) {
 	f, m := upgradedRollbackFixture(t)
 	holds := 2
-	m.LiveHolds = func(context.Context) (int, error) { return holds, nil }
+	m.LiveHolds = func(context.Context) (installer.HoldSummary, error) { return installer.HoldSummary{Count: holds}, nil }
 	finalizers := 0
 	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error { finalizers++; return nil }
 	before, history, applies := directoryBytes(t, f.dir), f.charts.History, len(f.charts.Applies)
@@ -55,7 +55,7 @@ func TestRollbackRefusesLiveHoldsWithoutWritesThenCanContinue(t *testing.T) {
 func TestRollbackHoldReadFailureStopsBeforeFinalizers(t *testing.T) {
 	f, m := upgradedRollbackFixture(t)
 	failure := errors.New("hold query unavailable")
-	m.LiveHolds = func(context.Context) (int, error) { return 0, failure }
+	m.LiveHolds = func(context.Context) (installer.HoldSummary, error) { return installer.HoldSummary{}, failure }
 	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error {
 		t.Fatal("unreadable holds changed finalizers")
 		return nil
@@ -91,7 +91,10 @@ func TestRollbackFinalizerStopNamesCauseAndCanBeRestarted(t *testing.T) {
 func TestRollbackRechecksLiveHoldsBeforeWrites(t *testing.T) {
 	f, m := upgradedRollbackFixture(t)
 	checks := 0
-	m.LiveHolds = func(context.Context) (int, error) { checks++; return 2 * (checks - 1), nil }
+	m.LiveHolds = func(context.Context) (installer.HoldSummary, error) {
+		checks++
+		return installer.HoldSummary{Count: 2 * (checks - 1)}, nil
+	}
 	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error {
 		t.Fatal("new hold did not stop finalizers")
 		return nil

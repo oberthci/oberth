@@ -14,6 +14,7 @@ func TestCommandsQuoteEveryValueAsOneShellWord(t *testing.T) {
 		{PromoteCommand("origin/team/widget", "abc12345"), "oberth promote 'abc12345' --repo 'origin/team/widget'"},
 		{WaitCommand("origin/team/it's", "abc12345"), `oberth commit wait --repo 'origin/team/it'\''s' --sha 'abc12345'`},
 		{RunListCommand("origin/team/it's", "refs/heads/it's"), `oberth run list --repo 'origin/team/it'\''s' --ref 'refs/heads/it'\''s'`},
+		{HoldReleaseCommand("11111111222222223333333344444444", "it's-step"), `oberth run hold release '11111111222222223333333344444444' --step 'it'\''s-step' --category infra --reason 'installation maintenance'`},
 		{IssueDeleteCommand(42), "oberth issue delete 42"},
 		{ReceiveRetryCommand("origin/team/widget"), "oberth receive outbox retry --repo 'origin/team/widget'"},
 		{RepoAddCommand("ssh://git@forge/team/widget.git", ""), "oberth repo add 'ssh://git@forge/team/widget.git'"},

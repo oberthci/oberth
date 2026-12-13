@@ -88,7 +88,7 @@ func TestUpgradeIntroducesControllerInstanceWithOneRollout(t *testing.T) {
 			t.Fatal(e)
 		}
 		t.Cleanup(p.Plan.Close)
-		if !strings.Contains(strings.Join(p.Plan.Review(), "\n"), "unlabelled runs not adopted; finish before upgrade.") {
+		if !strings.Contains(strings.Join(p.Plan.Review(), "\n"), "unlabelled runs not adopted; finish those first.") {
 			t.Fatal("upgrade promises to adopt unlabelled runs")
 		}
 		if _, e = m.Upgrade(t.Context(), p, p.Plan.Digest(), nil); e != nil {

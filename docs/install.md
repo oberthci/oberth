@@ -84,7 +84,10 @@ The installed setup skill includes CLI fallback when MCP Tasks are unavailable. 
 `codex mcp add oberth -- <line>` ([setup](agents.md#connect-the-tools)). For the footer, enable
 Custom status line in `/experimental`, restart and select Oberth runs in `/statusline`.
 ## Upgrade
-Upgrade/dry run refuse live holds; release or wait for holds to expire.
+Upgrade, including dry run, and rollback refuse live holds. Each refusal lists up to five run IDs, steps,
+time left and exact release commands, then the remaining count; release or wait for expiry.
+Server away: about a minute; running and queued work continues. The workflow controller restarts too.
+New pushes, log follow and commands may wait or fail during that time.
 When the review shows a schema change, take a storage-level copy of the data volume before applying.
 ```sh
 oberth upgrade --dry-run
@@ -96,7 +99,8 @@ wrappers to it. Use signed releases; local charts use `oberth install --chart <d
 `--release-dir <directory>` reads signed files or version directories;
 versions override flat files; invalid directories refuse. Same-schema repair needs both releases
 in their parent. Review preserves settings and names defaults, schema/revision and Helm edits.
-JSON has images. Install/upgrade replace Helm edits; rollback/repair refuse. Finish unlabelled
+JSON keeps its keys and images; review text and its approval digest include this notice.
+Install/upgrade replace Helm edits; rollback/repair refuse. Finish unlabelled
 Workflows first (not adopted). Controller-restart step failures need `oberth run rerun <id>`.
 Profile backups use version/UTC time; copy off-machine. Success keeps three, failure keeps recovery.
 `--no-backup` opts out. Records bind cluster UID/revisions/versions and backup digest; completion/
@@ -123,6 +127,7 @@ path "auth/token/revoke-self" { capabilities = ["update"] }
 GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the session:
 `oberth secretstore check --config <config> --ca-file <ca> --token-file <operator-session>`.
 ## Roll back
+Before changing the installation, the review shows the same notice as upgrade above.
 Review the saved record with `oberth rollback --dry-run`, then run `oberth rollback --yes` with its
 original profile. A different schema, cluster UID or unexpected revision refuses before writes.
 Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed

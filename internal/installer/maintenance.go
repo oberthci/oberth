@@ -18,7 +18,7 @@ type Maintenance struct {
 	LiveState       func(context.Context) (stateport.Options, error)
 	Source          SnapshotPort
 	ActiveRuns      func(context.Context, string) (int, error)
-	LiveHolds       func(context.Context) (int, error)
+	LiveHolds       func(context.Context) (HoldSummary, error)
 	AuthorityGrants func(context.Context) ([]stateport.GrantChange, error)
 	Options         stateport.Options
 
@@ -98,6 +98,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 	if err = m.Engine.reviewPendingStore(p); err != nil {
 		return fail(err)
 	}
+	p.review = append(p.review, strings.Split(maintenanceNotice, "\n")...)
 	p.review = append(p.review, upgradeRunsReview(count),
 		"Log backfill: one-time storage up to 64 MiB per finished run.",
 		"Rollback and uninstall release archive finalizers first; preserve needed logs before either.",
@@ -370,8 +371,8 @@ func (m Maintenance) upgradeRuns(ctx context.Context, namespace string) (int, er
 	if err != nil {
 		return 0, err
 	}
-	if holds > 0 {
-		return 0, described("holds-live", nil, fmt.Sprintf("%d holds are live; release or wait for holds to expire.", holds))
+	if holds.Count > 0 {
+		return 0, holds.refusal()
 	}
 	return count, nil
 }

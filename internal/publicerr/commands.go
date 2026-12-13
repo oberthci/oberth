@@ -87,6 +87,11 @@ func RunListCommand(repo, ref string) string {
 	return newLine("run list").flag("repo", repo).flag("ref", ref).String()
 }
 
+// HoldReleaseCommand ends one held step for an explicit installation change.
+func HoldReleaseCommand(run, step string) string {
+	return newLine("run hold release").arg(run).flag("step", step).word("--category", "infra").flag("reason", "installation maintenance").String()
+}
+
 // IssueDeleteCommand deletes one issue; issue IDs start at 1.
 func IssueDeleteCommand(id int64) string {
 	if id < 1 {

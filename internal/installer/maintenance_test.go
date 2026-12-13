@@ -57,7 +57,7 @@ func TestRollbackLineage(t *testing.T) {
 	}
 	defer plan.Plan.Close()
 	text := strings.Join(plan.Plan.Review(), "\n")
-	if !strings.Contains(text, "Runs: 3; unlabelled runs not adopted; finish before upgrade.") {
+	if !strings.Contains(text, "Runs: 3; unlabelled runs not adopted; finish those first.") {
 		t.Fatal("adoption warning missing", text)
 	}
 	_, err = m.Upgrade(t.Context(), plan, plan.Plan.Digest(), func(phase installer.Phase) error {

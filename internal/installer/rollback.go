@@ -291,6 +291,9 @@ func (m Maintenance) RollbackReview() ([]string, error) {
 	if recovery := schemaRecoveryReview(r); len(recovery) > 0 {
 		return append(lines, recovery...), nil
 	}
+	if r.State != "done" {
+		lines = append(lines, strings.Split(maintenanceNotice, "\n")...)
+	}
 	lines = append(lines,
 		"If interrupted, rerun oberth rollback --release-dir <verified-source-dir> --yes with the same profile.",
 		"Before downgrading, cancel non-terminal resumed runs or wait for them to finish.",

@@ -39,7 +39,7 @@ func TestUpgradeCountsLiveHoldsAcrossRunPages(t *testing.T) {
 	}}
 	_, remote, _ := installationTestRemote(t, bindings)
 	count, err := (&installationSnapshot{remote: remote}).liveHolds(t.Context())
-	if err != nil || count != 4 || pages != 2 || lists != 2 {
+	if err != nil || count.Count != 4 || pages != 2 || lists != 2 {
 		t.Fatal("upgrade did not count every hold", count, pages, lists, err)
 	}
 }
@@ -60,7 +60,7 @@ func TestUpgradeLiveHoldsPreviousAdministrator(t *testing.T) {
 			s := &installationSnapshot{remote: remote, connectPrevious: func() (*client.Client, error) { connections++; return previous, nil }}
 			for range 2 {
 				count, err := s.liveHolds(t.Context())
-				if err != nil || count != 1 || connections != 1 {
+				if err != nil || count.Count != 1 || connections != 1 {
 					t.Fatal("previous administrator did not preserve the hold check", count, connections, err)
 				}
 			}
@@ -113,10 +113,10 @@ func TestUpgradeLiveHoldsUnreachableServer(t *testing.T) {
 				t.Fatal("unreachable server blocked recovery", err)
 			}
 			if fallback == "held" {
-				if count != 1 || notes.Len() != 0 {
+				if count.Count != 1 || notes.Len() != 0 {
 					t.Fatal("fallback hold was skipped", count, notes.String())
 				}
-			} else if count != 0 || !strings.Contains(notes.String(), "Live hold check skipped: server unreachable") || strings.Count(notes.String(), "\n") != 1 {
+			} else if count.Count != 0 || !strings.Contains(notes.String(), "Live hold check skipped: server unreachable") || strings.Count(notes.String(), "\n") != 1 {
 				t.Fatal("offline skip lost its one-line note", count, notes.String())
 			}
 		})

@@ -25,7 +25,7 @@ const (
 )
 
 func upgradeRunsReview(count int) string {
-	return fmt.Sprintf("Runs: %d; unlabelled runs not adopted; finish before upgrade.", count)
+	return fmt.Sprintf("Runs: %d; unlabelled runs not adopted; finish those first.", count)
 }
 
 // Problem separates a stable refusal from its complete diagnostic.
