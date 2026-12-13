@@ -57,7 +57,7 @@ test('each view delegates one stream and preserves paging in both directions',as
 });
 test('All always counts and reads open issues, including in a milestone',async()=>{
  assert.equal(box.issueViewCount({views:{working:4}},'working'),4);
- assert.equal(box.issueViewCount({landed:null,views:{merged:2}},'merged'),2);
+ assert.equal(box.issueViewCount({merged:null,views:{merged:2}},'merged'),2);
  for(const choice of [{},{milestone:'7'},{unassigned:'true'}]){
   assert.equal(box.issueViewState('all',choice),'open');
   assert.equal(box.issueViewCount({open:24,closed:3},'all',choice),24);
@@ -71,7 +71,7 @@ test('zero view counts are disabled text and positive tabs keep explicit view li
  box.tabGlossary=()=>box.h('button',{class:'status-info'});
  box.number=value=>String(value||0);
  box.params=values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null&&v!=='')).toString();
- const controls=box.issueViewTabs({counts:{open:2,waiting:1}},{view:'working'},0),tabs=controls.children.filter(n=>n.attrs?.class?.startsWith('ltab'));
+ const controls=box.issueViewTabs({counts:{open:2,blocked:1,views:{blocked:1,backlog:1}}},{view:'working'},0),tabs=controls.children.filter(n=>n.attrs?.class?.startsWith('ltab'));
  assert.equal(controls.children.filter(n=>n?.attrs?.class==='status-info').length,1);
  assert.ok(tabs.every(n=>!n.children.some(c=>c?.tag==='button')),'tabs have no individual glossary controls');
  assert.equal(tabs.length,8);
@@ -144,7 +144,7 @@ test('Blocked title preserves the complete reason and legacy fallback',()=>{
 
 test('row pills use the server view even when authored active has no claim',async()=>{
  const adapter={};vm.createContext(adapter);vm.runInContext(await uiSource('issue-data.js'),adapter);
- assert.equal(adapter.workspaceIssue({work_status:'active',view:'backlog'}).status,'backlog');
+ assert.equal(adapter.workspaceIssue({work_status:'',view:'backlog'}).status,'backlog');
  assert.equal(adapter.workspaceIssue({work_status:'review',view:'working'}).status,'working');
 });
 

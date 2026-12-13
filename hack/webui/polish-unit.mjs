@@ -19,13 +19,13 @@ test('done and breakdown use disjoint workspace counts',()=>{
  assert.equal(box.milestoneCount({views:{merged:5,backlog:22}}),'5/27');
  assert.equal(box.milestoneBreakdown({views:{closed:1,merged:5}}),'1 Closed · 5 Merged');
  assert.equal(box.milestoneBreakdown({}), '');
- assert.equal(box.milestoneCount({open:27,released:null,landed:null}),'0/0');
+ assert.equal(box.milestoneCount({open:27,released:null,merged:null}),'0/0');
  assert.deepEqual(box.milestoneBar({views:{closed:1,merged:5,review:4,working:5}}).children.map(n=>n.attrs.class),['segment-closed','segment-merged','segment-review','segment-working']);
 });
 test('last activity is neutral, compact and local with an offset for every issue',()=>{
  const now=Date.parse('2026-11-16T20:22:00Z');
- for(const stale of [false,true])for(const [hours,age] of [[26,'26h ago'],[48,'2d ago']]){
-  const at=new Date(now-hours*3600000).toISOString(),node=box.touched({updated_at:at,stale},now,true);
+ for(const view of ['working','idle'])for(const [hours,age] of [[26,'26h ago'],[48,'2d ago']]){
+  const at=new Date(now-hours*3600000).toISOString(),node=box.touched({updated_at:at,view},now,true);
   assert.equal(node.textContent,age);assert.equal(node.attrs.class,'touched');assert.match(node.attrs.title,/GMT[+-]\d{4}/);
  }
  const at=new Date(now-26*3600000).toISOString(),stamp=box.touched({updated_at:at},now);
@@ -62,13 +62,13 @@ test('multiple disjoint milestone pages keep totals, view counts and both paging
  box.upstreamIssues=async q=>{
   reads.push(q);const selected=rows.filter(i=>i.milestone===Number(q.milestone));let issues=selected.filter(i=>(!q.before||i.id<q.before)&&(!q.after||i.id>q.after));
   issues=q.after?issues.slice(-q.limit):issues.slice(0,q.limit);
-  return {issues,total:selected.length,offset:issues.length?selected.findIndex(i=>i.id===issues[0].id):0,counts:{open:selected.length,views:{review:selected.length},landed:null},workspace:{milestones:[]}};
+  return {issues,total:selected.length,offset:issues.length?selected.findIndex(i=>i.id===issues[0].id):0,counts:{open:selected.length,views:{review:selected.length},merged:null},workspace:{milestones:[]}};
  };
  for(const choice of [{},{before:151},{after:100}]){
   reads.length=0;const page=await box.readIssuePage({milestones:'2,3',view:'review',limit:50,...choice},{},true);
   let wanted=rows.filter(i=>(!choice.before||i.id<choice.before)&&(!choice.after||i.id>choice.after));wanted=choice.after?wanted.slice(-50):wanted.slice(0,50);
   assert.deepEqual(Array.from(page.issues,i=>i.id),wanted.map(i=>i.id));assert.equal(page.total,123);assert.equal(page.offset,rows.findIndex(i=>i.id===wanted[0].id));
-  assert.equal(page.counts.views.review,123);assert.equal(page.counts.landed,null);
+  assert.equal(page.counts.views.review,123);assert.equal(page.counts.merged,null);
   assert.equal(Boolean(page.next_after),page.offset>0);assert.equal(Boolean(page.next_before),page.offset+page.issues.length<123);
   assert.equal(reads.length,2);assert.ok(reads.every(q=>q.limit===50&&!q.milestones));assert.equal(reads.filter(q=>q.workspace).length,1);
  }

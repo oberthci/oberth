@@ -1,15 +1,13 @@
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
-import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {workspaceFixture,workspaceInjection,fixtureIssueCounts} from './workspace-fixture.mjs';
 
 export async function issueAll(client) {
  step('All landing and open milestone navigation');
  const fixture=workspaceFixture(),base=fixture.issues[0],failures=[],results=[];
- const tally=rows=>rows.reduce((c,i)=>{if(i.state==='closed')c.closed++;else{c.open++;c[i.work_status]++;if(i.lock)c.working++;}return c;},{working:0,open:0,closed:0,active:0,review:0,waiting:0,todo:0});
- const statuses=[...Array(4).fill('active'),...Array(2).fill('review'),...Array(2).fill('waiting'),...Array(16).fill('todo')];
- fixture.issues=Array.from({length:27},(_,k)=>({...base,id:1000-k,title:'G1 task '+k,milestone:7,state:[2,7,26].includes(k)?'closed':'open',work_status:[2,7,26].includes(k)?'todo':statuses.shift(),delivery:'none',stale:false}));
- fixture.issues.push(...['open','closed','open'].map((state,k)=>({...base,id:900-k,title:'Other task '+k,milestone:8,state,work_status:'todo',delivery:'none',stale:false})));
- fixture.issues.forEach(i=>{if(i.state!=='open'||i.work_status!=='active')i.lock=null;});
+ const tally=fixtureIssueCounts,statuses=[...Array(4).fill('working'),...Array(2).fill('review'),...Array(2).fill('waiting'),...Array(16).fill('backlog')];
+ fixture.issues=Array.from({length:27},(_,k)=>{const state=[2,7,26].includes(k)?'closed':'open',view=state==='closed'?'closed':statuses.shift();return {...base,id:1000-k,title:'G1 task '+k,milestone:7,state,work_status:['review','waiting'].includes(view)?view:'',delivery:'none',lock:view==='working'?base.lock:null};});
+ fixture.issues.push(...['open','closed','open'].map((state,k)=>({...base,id:900-k,title:'Other task '+k,milestone:8,state,work_status:'',delivery:'none',lock:null})));
  fixture.milestones=[7,8].map(id=>({id,title:id===7?'G1':'G2',state:'open',kind:'milestone',counts:tally(fixture.issues.filter(i=>i.milestone===id))}));
  fixture.counts=tally(fixture.issues);fixture.unassigned={};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`const allFetch=fetch;window.allReads=[];window.fetch=(path,options)=>{const u=new URL(path,location.href);if(u.pathname==='/api/issues')allReads.push(Object.fromEntries(u.searchParams));return allFetch(path,options);};`});

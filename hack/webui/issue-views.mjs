@@ -3,15 +3,11 @@ import {check,step,deadline} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection,fixtureIssueView} from './workspace-fixture.mjs';
 export async function issueViews(client) {
  const fixture=workspaceFixture();fixture.milestones[0].title='G11';fixture.milestones[1].title='G2';fixture.milestones[2].title='G1';
- fixture.issues[0].work_status='active';fixture.issues[0].stale=true;fixture.issues[0].lock=null;fixture.issues[0].last_worker={agent:'idle-worker',ended_at:'2026-11-16T16:00:00Z',expires_at:'2026-11-16T17:00:00Z'};
- fixture.milestones[0].counts.stale++;fixture.milestones[1].counts.stale++;fixture.milestones[0].counts.stale_active++;fixture.milestones[1].counts.stale_active++;
- fixture.milestones[0].counts.active++;fixture.milestones[0].counts.todo--;fixture.milestones[1].counts.active++;fixture.milestones[1].counts.todo--;
- fixture.counts.active++;fixture.counts.todo--;fixture.counts.stale++;fixture.counts.stale_active++;
- fixture.issues[6].work_status='review';fixture.issues[6].lock=null;fixture.counts.todo--;fixture.counts.review=1;fixture.milestones[0].counts.todo--;fixture.milestones[0].counts.review=1;fixture.milestones[3].counts.todo--;fixture.milestones[3].counts.review=1;
- fixture.issues[3].work_status='waiting';fixture.issues[3].lock=null;fixture.issues[3].waiting_reason='W'.repeat(40);fixture.issues[3].waiting_detail='Longer detail is separate from the compact row.';fixture.milestones[0].counts.todo--;fixture.milestones[2].counts.todo--;fixture.counts.todo--;fixture.counts.waiting=1;fixture.milestones[0].counts.waiting=1;fixture.milestones[2].counts.waiting=1;
+ fixture.issues[0].lock=null;fixture.issues[0].last_worker={agent:'idle-worker',ended_at:'2026-11-16T16:00:00Z',expires_at:'2026-11-16T17:00:00Z'};
+ fixture.issues[6].work_status='review';fixture.issues[6].lock=null;
+ fixture.issues[3].work_status='waiting';fixture.issues[3].lock=null;fixture.issues[3].waiting_reason='W'.repeat(40);fixture.issues[3].waiting_detail='Longer detail is separate from the compact row.';
  // Keep the selected milestone nonempty when delivery takes precedence over a claim.
  fixture.issues[5].milestone=102;
- for(const m of fixture.milestones) m.counts.working=fixture.issues.filter(i=>i.state==='open'&&i.lock&&(i.milestone===m.id||fixture.milestones.find(x=>x.id===i.milestone)?.milestone===m.id)).length;
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  const load=(path,selector='.lens-tabs [aria-current="page"]')=>client.loaded(path,selector);
  const settle=expression=>deadline('issue view update',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(${expression}){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`));
@@ -61,8 +57,9 @@ export async function issueViews(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});await load('/issues?view=working&milestone=102');
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/issues-scoped.png',Buffer.from(shot.data,'base64'));
   for(const [path,selector] of [['/runs','.runs a.row'],['/repos','.repos a.row'],['/status','.server-facts']]){await client.loaded(path,selector);check(await client.evaluate(`!document.querySelector('main h1')&&!!document.querySelector('#header-jump input')`),'list title or header jump wrong '+path);}
-  // All remains the default with or without stale work.
-  for(const [stale,expected] of [[2,'all'],[0,'all']]){const change=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`workspaceData.issues=workspaceData.issues.filter(i=>i.work_status!=='active');workspaceData.issues.forEach((i,k)=>i.stale=${stale}>0&&k===0);`});try{await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')===${JSON.stringify(expected)}`),'All default '+expected);}finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:change.identifier});}}
+  // All remains the default with and without ended claims.
+  for(const [ended,expected] of [[true,'all'],[false,'all']]){const change=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`workspaceData.issues=workspaceData.issues.filter(i=>!i.lock);if(!${ended})workspaceData.issues.forEach(i=>i.last_worker=null);`});try{await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')===${JSON.stringify(expected)}`),'All default '+expected);}finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:change.identifier});}}
+
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
  return results;
 }

@@ -9,7 +9,7 @@ export async function issueLease(client) {
  await leaseMilestoneWidth(client);
  step('live issue lease and working view');
  const data=workspaceFixture(),live={...data.issues[0],milestone:7,lock:{agent:'lane-1',host:'builder',vendor:'other',owner:'shared',expires_at:'2026-11-16T21:22:00Z',run_live:true,run_id:'22222222abcdef',run_state:'held'}},
- expired={...data.issues[1],id:99,milestone:8,lock:null,last_worker:{agent:'lane-2',expires_at:'2026-11-16T20:20:00Z'}};
+ expired={...data.issues[1],id:99,milestone:8,delivery:'none',lock:null,last_worker:{agent:'lane-2',expires_at:'2026-11-16T20:20:00Z'}};
  data.issues=[live,expired];data.counts={working:1,open:2};data.unassigned={working:0,open:0};data.milestones=[{id:7,title:'Live work',state:'open',counts:{working:1,agents:1,open:1}},{id:8,title:'Idle work',state:'open',counts:{working:0,open:1}}];
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(data)}),results=[];
  try {
@@ -72,8 +72,8 @@ async function stuckRowsFit(client) {
   {lock:ended},
   {work_status:'waiting'},
  ].map((worker,i)=>({...base,lock:null,last_worker:null,assignment:null,id:2267-i,milestone:7,title:'Holder facts keep this issue on one line',
-  state:'open',work_status:'todo',delivery:'none',stale:true,updated_at:'2026-11-16T04:22:00Z',...worker}));
- data.milestones=[{id:7,title:'Fit rows',state:'open',counts:{open:5,waiting:5,stale:5,working:1,agents:1}}];
+  state:'open',work_status:'',delivery:'none',updated_at:'2026-11-16T04:22:00Z',...worker}));
+ data.milestones=[{id:7,title:'Fit rows',state:'open',counts:{open:5,blocked:5,working:1,agents:1}}];
  data.counts=data.milestones[0].counts;data.unassigned={};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(data)});
  const pin=(ok,message,state)=>{if(!ok)failures.push(message+' '+JSON.stringify(state));};

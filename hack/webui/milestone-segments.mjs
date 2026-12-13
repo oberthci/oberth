@@ -1,15 +1,15 @@
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
-import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {workspaceFixture,workspaceInjection,fixtureIssueCounts} from './workspace-fixture.mjs';
 
 export async function milestoneSegments(client) {
  await milestoneTones(client);
  step('minimum milestone segment visibility in detail and sidebar');
  const results=[];
- for(const [name,distribution] of [['detail-regression',{landed:99,active:1}],['small-final',{closed:1,released:1,landed:996,review:1,active:1}],['small-leading',{closed:1,released:1,landed:1,review:1,active:996}]]) {
+ for(const [name,distribution] of [['detail-regression',{merged:99,working:1}],['small-final',{closed:1,released:1,merged:996,review:1,working:1}],['small-leading',{closed:1,released:1,merged:1,review:1,working:996}]]) {
   const fixture=workspaceFixture(),base=fixture.issues[0];
-  fixture.issues=Object.entries(distribution).flatMap(([kind,count])=>Array.from({length:count},()=>({...base,state:kind==='closed'?'closed':'open',work_status:['active','review'].includes(kind)?kind:'todo',delivery:['landed','released'].includes(kind)?kind:'none',milestone:102,stale:false,lock:kind==='active'?base.lock:null}))).map((issue,i)=>({...issue,id:2000-i,title:'Milestone work '+i}));
-  const counts={open:fixture.issues.filter(i=>i.state==='open').length,closed:0,released:0,landed:0,review:0,active:0,waiting:0,todo:0,stale:0,...distribution};
+  fixture.issues=Object.entries(distribution).flatMap(([kind,count])=>Array.from({length:count},()=>({...base,state:kind==='closed'?'closed':'open',work_status:kind==='review'?'review':'',delivery:['merged','released'].includes(kind)?kind:'none',milestone:102,lock:kind==='working'?base.lock:null}))).map((issue,i)=>({...issue,id:2000-i,title:'Milestone work '+i}));
+  const counts=fixtureIssueCounts(fixture.issues);
   fixture.counts=counts;fixture.unassigned={};fixture.milestones=[{id:102,title:'G1',state:'open',kind:'milestone',counts}];
   const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
   try {
@@ -20,7 +20,7 @@ export async function milestoneSegments(client) {
     results.push({name,width,palette,detail,...state});
     check(state.bars.length===(detail?0:width>=1100?1:0),'milestone segment caller coverage '+JSON.stringify(results.at(-1)));
     for(const bar of state.bars) {
-     check(bar.segments.length===new Set(Object.keys(distribution).map(k=>({landed:'merged',released:'merged',active:'working'}[k]||k))).size,'nonzero milestone segment missing');
+     check(bar.segments.length===new Set(Object.keys(distribution).map(k=>(k==='released'?'merged':k))).size,'nonzero milestone segment missing');
      check(bar.segments.every(s=>s.width>=2-1/64&&s.visible>=s.width-1/64),'nonzero milestone segment clipped or below minimum '+JSON.stringify(results.at(-1)));
     }
     check(!state.overflow&&state.rows.every(h=>detail?h>=37:h===37),'minimum milestone segments wrap rows '+JSON.stringify(results.at(-1)));

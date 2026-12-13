@@ -86,19 +86,19 @@ test('unused search rules and empty copy are removed',async()=>{
 
 test('explicit and cursored working snapshots select leases across statuses and retain one metadata read',async()=>{
  const {box,view,nodes}=await screen();box.vendorGlyph=()=>element('svg');
- const issues=[['review',false,7,true],['review',true,7,true],['active',false,8,false],['active',true,8,false]].map(([status,stale,milestone,working],i)=>({...box.workspaceIssue({id:40-i,title:'Work',state:'open',work_status:status,milestone,updated_at:'2026-11-16T20:20:00Z',lock:working?{owner:'worker',agent:'lane-'+i,host:'node',expires_at:'2026-11-16T21:20:00Z'}:null}),stale}));
- const counts={open:4,working:2,views:{working:2},active:2,review:2,stale:2},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,working:2,views:{working:2},agents:1,review:2,stale:1}},{id:8,title:'Active work',state:'open',counts:{open:2,active:2,stale:1}}];
+ const issues=[['review',false,7,true],['review',true,7,true],['',false,8,false],['',true,8,false]].map(([status,older,milestone,working],i)=>box.workspaceIssue({id:40-i,title:'Work',state:'open',view:working?'working':'idle',work_status:status,milestone,updated_at:older?'2026-11-01T20:20:00Z':'2026-11-16T20:20:00Z',lock:working?{owner:'worker',agent:'lane-'+i,host:'node',expires_at:'2026-11-16T21:20:00Z'}:null,last_worker:working?null:{owner:'previous',ended_at:'2026-11-01T20:20:00Z'}}));
+ const counts={open:4,working:2,views:{working:2,idle:2},idle:2},milestones=[{id:7,title:'Review work',state:'open',counts:{open:2,working:2,views:{working:2},agents:2}},{id:8,title:'Other work',state:'open',counts:{open:2,idle:2,views:{idle:2}}}];
  const reads=[];
  box.readIssuePage=async q=>{
   reads.push(q);
-  let selected=issues.filter(i=>(q.view!=='working'||i.lock)&&(!q.work_status||i.status===q.work_status)&&(!q.stale||i.stale));
+  let selected=issues.filter(i=>(q.view!=='working'||i.lock)&&(!q.work_status||i.status===q.work_status));
   const total=selected.length;
   if(q.before)selected=selected.filter(i=>i.id<Number(q.before));
   selected=selected.slice(0,q.limit||50);
   return {issues:selected,total,offset:0,counts,allCounts:counts,milestones,unassigned:{},next_before:0,next_after:0};
  };
  box.location.search='?view=working';await view.read();
- assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and stale rows, excludes idle active rows');
+ assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and older rows, excludes ended claims');
  assert.equal(view.jumpData.page.total,2);assert.equal(reads.length,2,'explicit working starts rows and metadata together');
  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Working2');
  assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['2'],'Working shows issue counts');

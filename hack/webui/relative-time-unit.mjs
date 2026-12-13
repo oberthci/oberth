@@ -78,7 +78,7 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
  const scenes = [ ['run list', box.when(run), 1], ['Runs When', box.runWhen(run), 1],
   ['queued', box.runWhen({...run, started_at: null}), 1], ['run facts', box.runFacts(run), 1],
   ['repository', box.repoRow({repo: run.repo, latest_run: run, recent_runs: []}), 1],
-  ['issue list', box.touched(issue, now), 1], ['stale issue', box.touched({...issue, stale: true}, now), 1],
+  ['issue list', box.touched(issue, now), 1], ['idle issue', box.touched({...issue,view:'idle'}, now), 1],
   ['idle issue', box.issueRow({...issue, id: 1}, '', now, 'idle'), 1],
   ['activity', h('div', {}, box.issueActivity(issue,new URLSearchParams())), 1], ['imported source', box.importedSource(issue), 3] ];
  for (const [name, node, count] of scenes) await t.test(name, () => {

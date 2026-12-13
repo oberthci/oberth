@@ -27,7 +27,7 @@ export async function milestoneView(client) {
 
 async function milestonePageCounts(client) {
  const fixture=workspaceFixture(),base=fixture.issues[0];
- fixture.issues=Array.from({length:137},(_,i)=>({...base,id:3000-i,milestone:i<120?7:8,state:i>=130?'closed':'open',work_status:i<80?'active':i<90?'review':i<100?'waiting':'todo',delivery:i>=100&&i<110?'released':'none',
+ fixture.issues=Array.from({length:137},(_,i)=>({...base,id:3000-i,milestone:i<120?7:8,state:i>=130?'closed':'open',work_status:i<90&&i>=80?'review':i<100&&i>=90?'waiting':'',delivery:i>=100&&i<110?'released':'none',
   lock:i<80?base.lock:null,last_worker:i>=110&&i<120?{agent:'previous',ended_at:'2026-11-16T17:22:00Z'}:null}));
  fixture.milestones=[7,8].map(id=>({id,title:'Milestone '+id,state:'open',counts:{open:fixture.issues.filter(i=>i.milestone===id&&i.state==='open').length,closed:fixture.issues.filter(i=>i.milestone===id&&i.state==='closed').length}}));
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];

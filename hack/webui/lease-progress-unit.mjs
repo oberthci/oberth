@@ -2,7 +2,7 @@ import {uiSource} from '../test-support/ui-source.mjs';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-const reads=[],box={URLSearchParams,Math,readIssuePage:async q=>{reads.push(q);return {issues:[],total:2,offset:0,counts:{working:2,views:{working:2},active:0}};}};
+const reads=[],box={URLSearchParams,Math,readIssuePage:async q=>{reads.push(q);return {issues:[],total:2,offset:0,counts:{working:2,views:{working:2},idle:0}};}};
 vm.createContext(box);
 vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
 const tabs=JSON.parse(vm.runInContext('JSON.stringify(issueViews)',box));
@@ -11,7 +11,7 @@ await box.readIssueView({view:'working'},'working',{aborted:false},0);
 assert.equal(reads.length,1,'In progress must use one bounded working read');
 assert.equal(reads[0].view,'working','In progress must select live leases');
 assert.equal(Object.hasOwn(reads[0],'work_status'),false,'working leases need not have active work_status');
-assert.equal(box.issueViewCount({working:2,views:{working:2},active:0},'working',0),2);
+assert.equal(box.issueViewCount({working:2,views:{working:2},idle:0},'working',0),2);
 console.log('shipped issue tabs retain lease-backed In progress');
 
 // Metadata and lease rows start together; row-only replies cannot erase workspace data.

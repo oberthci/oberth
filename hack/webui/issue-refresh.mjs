@@ -1,13 +1,12 @@
 import {writeFile} from 'node:fs/promises';
 import {check,step,deadline} from './cdp.mjs';
-import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {workspaceFixture,workspaceInjection,refreshFixtureCounts} from './workspace-fixture.mjs';
 
 function progressFixture() {
  const fixture=workspaceFixture(),base=fixture.issues[0];
- fixture.milestones=[{id:7,title:'G1',state:'open',kind:'milestone',counts:{open:25,closed:0,landed:3,released:0,review:5,active:4,waiting:6,todo:7,stale:0,stale_active:0}},{id:8,title:'Other work',state:'open',kind:'milestone',counts:{open:400,closed:0,active:340,todo:60,stale:340,stale_active:340}}];
- fixture.issues=['merged','merged','merged',...Array(5).fill('review'),...Array(4).fill('active'),...Array(6).fill('waiting'),...Array(7).fill('todo'), ...Array(340).fill('active'),...Array(60).fill('todo')].map((status,k)=>({...base,id:1000-k,title:'Delivery task '+k,milestone:k<25?7:8,work_status:['merged','released'].includes(status)?'todo':status,delivery:['merged','released'].includes(status)?status:'none',stale:k>=25&&k<365,lock:status==='active'?base.lock:null}));
- for(const milestone of fixture.milestones){milestone.counts.working=milestone.counts.open;milestone.counts.agents=1;}
- fixture.counts={working:425,agents:1,open:425,closed:0,landed:3,released:0,review:5,active:344,waiting:6,todo:67,stale:340,stale_active:340};fixture.unassigned={};
+ fixture.milestones=[{id:7,title:'G1',state:'open',kind:'milestone'},{id:8,title:'Other work',state:'open',kind:'milestone'}];
+ fixture.issues=[...Array(3).fill('merged'),...Array(5).fill('review'),...Array(4).fill('working'),...Array(6).fill('blocked'),...Array(7).fill('backlog'),...Array(340).fill('working'),...Array(60).fill('backlog')].map((view,k)=>({...base,id:1000-k,title:'Delivery task '+k,milestone:k<25?7:8,work_status:view==='blocked'?'waiting':view==='review'?'review':'',delivery:view==='merged'?'merged':'none',lock:view==='working'?base.lock:null}));
+ refreshFixtureCounts(fixture);
  return fixture;
 }
 const breakdown='3 Merged · 5 Review · 4 Working · 6 Blocked · 7 Backlog';

@@ -6,16 +6,16 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
  const fixture=workspaceFixture();
  const base=fixture.issues[0];
  fixture.issues=[
-  {...base,id:301,milestone:102,title:'Check the new release',work_status:'active'},
+  {...base,id:301,milestone:102,title:'Check the new release',work_status:''},
   {...base,id:302,milestone:103,title:'Review the release notes',lock:null,work_status:'review'},
   {...base,id:303,milestone:104,title:'Wait for credentials',lock:null,work_status:'waiting',waiting_reason:'needs repository credentials'},
   {...base,id:304,milestone:105,title:'Resume the documentation',lock:null,last_worker:{owner:'writer',ended_at:'2026-11-14T18:22:00Z'},updated_at:'2026-11-15T18:22:00Z'},
-  {...base,id:305,milestone:102,title:'Publish the CLI',lock:null,delivery:'landed'},
+  {...base,id:305,milestone:102,title:'Publish the CLI',lock:null,delivery:'merged'},
   {...base,id:306,milestone:103,title:'Completed milestone work',state:'closed',lock:null},
  ];
  fixture.issues.push(...[[301,401,105],[303,403,105],[304,404,104]].map(([from,id,milestone])=>({...fixture.issues.find(i=>i.id===from),id,milestone})));
  fixture.milestones.find(m=>m.id===105).title='A very long milestone title that must give the progress columns their fixed space';
- fixture.milestones=fixture.milestones.filter(m=>m.state==='open').map((m,i)=>({...m,counts:{open:[27,5,4,29,29][i],closed:i===4?2017:0,released:i===0?2:0,landed:i===0?3:0,review:i===0?1:0,active:1,working:1,agents:1}}));
+ fixture.milestones=fixture.milestones.filter(m=>m.state==='open');
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  try {
   for(const view of ['working','idle','blocked','all','review','merged','closed','runs']) {

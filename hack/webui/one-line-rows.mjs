@@ -83,7 +83,7 @@ export async function oneLineRows(client) {
  // Every workspace tab uses the same columns and keeps complete reasons on one line.
  const allViews=workspaceFixture(),base=allViews.issues[0];
  allViews.issues=['working','review','blocked','idle','merged','backlog','closed'].map((view,i)=>({...base,id:700-i,milestone:102,state:view==='closed'?'closed':'open',
-  work_status:view==='review'?'review':['blocked','merged'].includes(view)?'waiting':'todo',delivery:view==='merged'?'released':'none',released_in:view==='merged'?'refs/tags/v0.30.46':undefined,
+  work_status:view==='review'?'review':['blocked','merged'].includes(view)?'waiting':'',delivery:view==='merged'?'released':'none',released_in:view==='merged'?'refs/tags/v0.30.46':undefined,
   waiting_reason:['blocked','merged'].includes(view)?'W'.repeat(40):undefined,lock:view==='working'?{agent:'agent-b',host:'builder',vendor:'chatgpt',expires_at:'2026-11-16T20:25:00Z'}:null,
   last_worker:view==='idle'?{agent:'previous',host:'builder',ended_at:'2026-11-16T17:22:00Z'}:null}));
  const viewsInjection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(allViews)});

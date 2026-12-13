@@ -27,7 +27,7 @@ for (const selection of [null, ['mirror'], [], ['empty','mirror','origin']]) {
  reads.length=0;
  box.get=async path=>{reads.push(path);return {issues:[{id:10000}],next_before:9950,total:10000,counts:{open:10000}};};
  vm.runInContext('upstreamSelection='+JSON.stringify(selection),box);
- const choice={state:'closed',work_status:'active',stale:'true',query:'flaky',before:9950};
+ const choice={state:'closed',work_status:'review',label:'regression',query:'flaky',before:9950};
  box.choice=choice;
  await vm.runInContext('upstreamIssues(choice,{aborted:false})',box);
  assert.equal(reads.length,1);

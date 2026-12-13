@@ -32,7 +32,7 @@ for(const prior of [
 ])assert.equal(box.holder(prior,now).textContent,'was agent-b@builder, 3h');
 const priorIssue={...issue,lock:null,last_worker:{...lock,ended_at:'2026-11-16T17:22:00Z'}};
 for(const view of ['all','working','review','blocked','idle','merged','backlog','closed']) {
- const priorRow=box.issueRow({...priorIssue,work_status:view==='blocked'?'waiting':'todo',delivery:view==='merged'?'released':'none',released_in:'refs/tags/v0.30.46'},'',now,view);
+ const priorRow=box.issueRow({...priorIssue,work_status:view==='blocked'?'waiting':'',delivery:view==='merged'?'released':'none',released_in:'refs/tags/v0.30.46'},'',now,view);
  assert.ok(!priorRow.children[1].textContent.includes('was agent-b@builder'),'prior Agent must stay out of the title');
  assert.equal(priorRow.children.at(-2).textContent,'was agent-b@builder, 3h',view+' prior Agent belongs in the Agent cell');
 }

@@ -87,7 +87,7 @@ async function widerIssueColumns(client) {
 
 async function issueLabelRoom(client) {
  const fixture=workspaceFixture(),title='[cart][api] The delivery calendar service uses one time zone for each region it serves';
- fixture.issues=fixture.issues.slice(0,4).map((issue,i)=>({...issue,state:'open',title,repo:'origin/team/storefront-price',labels:[['bug'],['p1'],[],[]][i],lock:null,delivery:'none',work_status:i===3?'waiting':'todo',waiting_reason:'waits for the price update in June'}));
+ fixture.issues=fixture.issues.slice(0,4).map((issue,i)=>({...issue,state:'open',title,repo:'origin/team/storefront-price',labels:[['bug'],['p1'],[],[]][i],lock:null,delivery:'none',work_status:i===3?'waiting':'',waiting_reason:'waits for the price update in June'}));
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
   await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
@@ -118,7 +118,7 @@ async function issueRepositoryRoom(client) {
 
 export async function issueTitleRoom(client) {
  const fixture=workspaceFixture();
- fixture.issues=fixture.issues.slice(0,4).map(issue=>({...issue,title:'An issue title that uses the available space beside it '.repeat(4),labels:[],work_status:'active',waiting_reason:'',delivery:'',released_in:''}));
+ fixture.issues=fixture.issues.slice(0,4).map(issue=>({...issue,title:'An issue title that uses the available space beside it '.repeat(4),labels:[],work_status:'',waiting_reason:'',delivery:'',released_in:''}));
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  try {
   await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');

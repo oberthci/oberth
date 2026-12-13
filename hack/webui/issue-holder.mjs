@@ -205,7 +205,7 @@ export function holderBoundaryFixture() {
  check(identities[0].agent.length+identities[0].host.length+1===33&&identities[1].agent.length===24&&identities[1].host.length===40,'holder fixtures must match 33 and API maximum');
  const variants=identities.flatMap(identity=>['working','idle','blocked','merged','backlog','closed'].map(view=>({view,identity})));
  fixture.issues=variants.map(({view,identity},i)=>({...base,id:8000-i,milestone:102,state:view==='closed'?'closed':'open',title:'Readable identity '+i,
-  work_status:view==='blocked'?'waiting':'todo',waiting_reason:view==='blocked'?'A'.repeat(40):undefined,
+  work_status:view==='blocked'?'waiting':'',waiting_reason:view==='blocked'?'A'.repeat(40):undefined,
   delivery:view==='merged'?'released':'none',released_in:view==='merged'?'refs/tags/v0.30.46':undefined,
   lock:view==='working'?{...identity,vendor:'other',expires_at:'2026-11-16T20:25:00Z'}:null,
   last_worker:view==='working'?null:{...identity,vendor:'other',ended_at:view==='backlog'?'2026-11-16T20:21:00Z':'2026-11-16T04:22:00Z',expires_at:'2026-11-16T04:22:00Z'}}));
@@ -214,7 +214,7 @@ export function holderBoundaryFixture() {
   {...fixture.issues[0],id:103,title:'33-character holder',kind:'milestone',milestone:null,counts:{open:0,closed:0}}
  ];
  // Ended claims are Idle; include never-claimed rows for Backlog as well.
- fixture.issues.push(...identities.map((_,i)=>({...base,id:7988-i,milestone:102,state:'open',title:'Unclaimed identity '+i,work_status:'todo',delivery:'none',lock:null,last_worker:null})));
+ fixture.issues.push(...identities.map((_,i)=>({...base,id:7988-i,milestone:102,state:'open',title:'Unclaimed identity '+i,work_status:'',delivery:'none',lock:null,last_worker:null})));
  fixture.milestones[0].counts.open=12;
  fixture.counts={open:12,closed:2};fixture.agents={count:2,by_vendor:{other:2}};
  return fixture;

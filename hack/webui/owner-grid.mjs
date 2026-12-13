@@ -1,17 +1,17 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
-import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {workspaceFixture,workspaceInjection,fixtureIssueCounts} from './workspace-fixture.mjs';
 
 // Port of the approved prototype's guide overlay: compare every side row edge
 // within the main panel's height against the main row edges, within one pixel.
 export async function ownerGrid(client) {
- const fixture=workspaceFixture();fixture.milestones[0].counts={open:26,closed:2000};
+ const fixture=workspaceFixture(),wideCounts=fixtureIssueCounts([...Array.from({length:26},()=>({state:'open'})),...Array.from({length:2000},()=>({state:'closed'}))]);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
 const gridFetch=fetch;window.ownerGridReads=[];fetch=async(path,options)=>{
  const url=new URL(path,location.href);if(url.pathname.startsWith("/api/")&&url.pathname!=="/api/events/wait")ownerGridReads.push(url.pathname);
  const response=await gridFetch(path,options);
  if(url.pathname!=="/api/issues")return response;
- const page=await response.json();page.workspace.milestones[0].counts.views={closed:2000,backlog:26};
+ const page=await response.json();page.workspace.milestones[0].counts=${JSON.stringify(wideCounts)};
  return new Response(JSON.stringify(page));
 };`}),results=[];
  try {

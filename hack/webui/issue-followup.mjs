@@ -31,12 +31,11 @@ export async function issueFollowup(client) {
  await releasedLink(client);
  step('issue follow-up visibility and keyboard geometry');
  const fixture=workspaceFixture(),results=[];
- const milestone=fixture.milestones.find(m=>m.id===105);milestone.counts={open:25,closed:0,landed:3,released:2,review:5,active:4,todo:11};
  fixture.issues[6].lock=null;fixture.issues[6].work_status='review';
  fixture.agents={count:1,by_vendor:{other:1}};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
-  await client.loaded('/issues?view=all&milestone=105&label=ready&query=authored&returnView=working&before=999&state=closed&work_status=active&stale=true','.lens-tabs');
+  await client.loaded('/issues?view=all&milestone=105&label=ready&query=authored&returnView=working&before=999&state=closed&work_status=review&stale=true','.lens-tabs');
   await client.evaluate('screen.reading');
   await client.evaluate(`(()=>{const n=document.querySelector('#header-jump input');n.focus();n.value='origin/team/api';n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});

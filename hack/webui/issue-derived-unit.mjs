@@ -9,4 +9,4 @@ for (const view of ['working','review','blocked','idle','merged','backlog','clos
  assert.equal(issue.status,view,'web must use the server view');
  assert.equal(box.workChip(issue.status).textContent,vm.runInContext('issueViewTitle('+JSON.stringify(view)+')',box),'one view vocabulary');
 }
-assert.equal(box.workspaceIssue({work_status:'active'}).status,undefined,'no legacy status fallback');
+assert.equal(box.workspaceIssue({work_status:'review'}).status,undefined,'no legacy status fallback');

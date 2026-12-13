@@ -1,3 +1,4 @@
+import {fixtureIssueCounts,fixtureIssueView} from './workspace-fixture.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline,step} from './cdp.mjs';
 
@@ -251,11 +252,11 @@ export async function upstreams(client) {
     window.budgetReads.issues++;
     const reply=await originalBudgetFetch(path,options),base=(await reply.json()).issues[0];
     const choice=url.searchParams.get('upstreams'),names=choice===null||choice==='*'?null:choice.split(','),working=new URLSearchParams(location.search).get('view')==='working';
-    const all=Array.from({length:10000},(_,i)=>({...base,id:i+1,repo:(i%2?'mirror/tools/cli':'origin/team/api'),upstream:i%2?'mirror':'origin',state:i%3===0?'closed':'open',work_status:working?'active':'todo',stale:false})).reverse().filter(issue=>names===null||names.includes(issue.upstream));
-    const open=all.filter(issue=>issue.state==='open').length,closed=all.length-open;
-    const selected=all.filter(issue=>issue.state===(url.searchParams.get('state')||'open')&&(!url.searchParams.get('work_status')||issue.work_status===url.searchParams.get('work_status')));
+    const all=Array.from({length:10000},(_,i)=>({...base,id:i+1,repo:(i%2?'mirror/tools/cli':'origin/team/api'),upstream:i%2?'mirror':'origin',state:i%3===0?'closed':'open',work_status:'',delivery:'none',run_live:false,last_worker:null,lock:working?{owner:'fixture-worker',expires_at:'2026-11-16T21:22:00Z'}:null})).reverse().filter(issue=>names===null||names.includes(issue.upstream));
+    for(const issue of all)issue.view=(${fixtureIssueView.toString()})(issue);
+    const selected=all.filter(issue=>(url.searchParams.get('state')==='all'||issue.state===(url.searchParams.get('state')||'open'))&&(!url.searchParams.get('work_status')||issue.work_status===url.searchParams.get('work_status')));
     const before=Number(url.searchParams.get('before')),offset=before?selected.filter(issue=>issue.id>=before).length:0,issues=selected.slice(offset,offset+Number(url.searchParams.get('limit')||50));
-    return new Response(JSON.stringify({issues,counts:{open,closed,todo:working?0:open,active:working?open:0,waiting:0,review:0,stale:0},total:selected.length,offset,next_before:offset+issues.length<selected.length?issues.at(-1).id:0,next_after:offset?issues[0].id:0}));
+    return new Response(JSON.stringify({issues,counts:(${fixtureIssueCounts.toString()})(all,${fixtureIssueView.toString()}),total:selected.length,offset,next_before:offset+issues.length<selected.length?issues.at(-1).id:0,next_after:offset?issues[0].id:0}));
    };`});
   try {
    let allReads,allRequests,allNextRequests,allStatusRequests;

@@ -1,5 +1,6 @@
 import {runControls} from './removal-controls.mjs';
-import {readFile,writeFile,mkdir,cp} from 'node:fs/promises';
+import {readFile,writeFile,mkdir} from 'node:fs/promises';
+import {writableCopy} from './writable-copy-unit.mjs';
 import {resolve} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -16,12 +17,12 @@ await runControls('issue-holder',[
 ]);
 
 const source=resolve('internal/api/ui'),root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','compact-activity-control');
-await mkdir(root,{recursive:true});await cp(source,root+'/ui',{recursive:true});
+await mkdir(root,{recursive:true});await writableCopy(source,root+'/ui');
 const file=root+'/ui/issues.js',original=await readFile(file,'utf8');
 const from='return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);';
 assert.equal(original.split(from).length,2,'compact timestamp control target');
 await writeFile(file,original.replace(from,'return h("span", {class:"touched"}, "Updated ", time(issue.updated_at, {"data-compact":"true"}, now));'));
-const result=spawnSync(process.execPath,['--test','hack/webui/polish-unit.mjs'],{env:{...process.env,POLISH_UI_DIR:root+'/ui'},encoding:'utf8'});
+const result=spawnSync(process.execPath,['--test','--test-reporter=tap','hack/webui/polish-unit.mjs'],{env:{...process.env,POLISH_UI_DIR:root+'/ui'},encoding:'utf8'});
 await writeFile(root+'/check.log',result.stdout+result.stderr);
 assert.equal(result.status,1,'compact timestamp mutation survived');
 assert.match(result.stdout+result.stderr,/not ok.*last activity is neutral, compact and local/);
