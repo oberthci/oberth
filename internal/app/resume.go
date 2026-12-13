@@ -102,7 +102,11 @@ func (s *Submitter) dispatchResume(ctx context.Context, prepared *admissioncontr
 }
 
 func resumeChanged(cause error) error {
-	return publicerr.New(publicerr.InvalidTransition, "pipeline changed; push for a full run", "Push the fix with -o oberth.run=1 for a full unassisted run.", cause)
+	problem := publicerr.New(publicerr.InvalidTransition, "pipeline changed; push for a full run", "Push the fix with -o oberth.run=1 for a full unassisted run.", cause)
+	if cause != nil {
+		problem.Context = publicerr.Classify(cause).Context
+	}
+	return problem
 }
 
 func resumeReplyDetail(old, commit string, plan nativebinding.ResumePlan) string {
