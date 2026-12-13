@@ -248,6 +248,13 @@
 .issues.agent-room.agent-hidden { grid-template-columns: max-content minmax(0, 1fr); }
 .issues.agent-room.agent-hidden.lens-all { grid-template-columns: max-content minmax(0, 1fr) max-content; }
 .issues.agent-hidden .agent { display: none; }
+@media (min-width: 1100px) {
+ .issues.agent-room { grid-template-columns: max-content minmax(0, 1fr) repeat(2, max-content); }
+ .issues.agent-room.lens-all { grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content); }
+ .issues.agent-room .touched { display: block; }
+ .issues.agent-room.agent-hidden { grid-template-columns: max-content minmax(0, 1fr) max-content; }
+ .issues.agent-room.agent-hidden.lens-all { grid-template-columns: max-content minmax(0, 1fr) repeat(2, max-content); }
+}
 
 /* Detail facts retain the complete identity at a readable size. */
 .issue .row:has(.holder) { block-size: auto; min-block-size: var(--row); grid-template-columns: max-content minmax(0, 1fr); padding-block: 7px; }
