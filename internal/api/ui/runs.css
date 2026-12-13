@@ -145,10 +145,10 @@
  .loghead { padding-inline: 6px; }
  .log-line { gap: 0; }
  .log-line .log-tools { gap: 1px; }
- .log-line .log-tools button { padding-inline: 0; border-inline: 0; font-size: 10px; }
+ .log-line .log-tools button { padding-inline: 0; border-inline: 0; font-size: 11px; }
  .log-who { gap: 3px; flex: 0 1 auto; min-width: calc(17px + 4ch); }
  .log-line h2 { font-size: 12px; }
- .log-line > .step-status { font-size: 10px; }
+ .log-line > .step-status { font-size: 11px; }
  .run-workspace .terminal { overflow-x: hidden; }
  .run-workspace .terminal > pre { overflow-x: hidden; }
 }
@@ -176,7 +176,7 @@
 .log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 3px; font-size: 11px; }
 @media (max-width: 899px) {
 .log-line:has(.log-tools > :nth-child(4)) { gap: 3px; }
-.log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 2px; font-size: 10px; }
+.log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 2px; font-size: 11px; }
 }
 
 .step-reason p { margin: 0; }
@@ -185,8 +185,13 @@
 
 .step-action-status { margin: 0 0 10px; padding: 7px 10px; overflow-wrap: anywhere; font: 12px/1.65 var(--mono); white-space: normal; }
 
+@media (max-width: 399px) {
+ :root main:has(> .run-workspace) { padding-inline: 6px; }
+ .loghead { padding-inline: 4px; }
+}
+
 @media (max-width: 359px) {
- .loghead { padding-inline: 5px; }
+ .loghead { padding-inline: 3px; }
  .log-line .step-status .duration { display: none; }
 }
 .step-actions { display: flex; flex-wrap: wrap; column-gap: 1ch; }
