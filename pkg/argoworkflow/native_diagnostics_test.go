@@ -142,13 +142,14 @@ func TestNativeInvalidTailHasBoundedResponseTime(t *testing.T) {
 	t.Logf("invalid-tail bytes=%d templates=%d", len(r.Document), len(w.Spec.Templates))
 	done := make(chan error, 1)
 	go func() { _, err := Prepare(t.Context(), r, Policy{}, identityHooks()); done <- err }()
-	timer := time.NewTimer(5 * time.Second)
+	// 0.5s alone, 4s to 5s with race instrumentation on a busy node.
+	timer := time.NewTimer(20 * time.Second)
 	defer timer.Stop()
 	select {
 	case err := <-done:
 		assertNativeLocations(t, err, []string{`spec.templates["t1499"]`})
 	case <-timer.C:
-		t.Fatal("1500-template native diagnostic exceeded 5s")
+		t.Fatal("1500-template native diagnostic exceeded 20s")
 	}
 }
 
