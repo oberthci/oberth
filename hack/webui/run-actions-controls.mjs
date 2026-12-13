@@ -6,9 +6,8 @@ import assert from 'node:assert/strict';
 import {runControls} from './removal-controls.mjs';
 const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','run-actions-controls');await mkdir(root,{recursive:true});
 for(const c of [
- {name:'unarmed-retry',from:'if (unarmed) refusal = unarmed.reason;',to:'if (false) refusal = unarmed.reason;',failure:'credential route'},
- {name:'downstream-retry',from:'from >= held',to:'false',failure:'before the held step'},
- {name:'off-page-upstream-availability',from:'held >= 0 && from >= held',to:'held < 0 || from >= held',failure:'passed producer stays reachable'},
+ {name:'server-offer',from:'!refusal && step.rerun_from',to:'!refusal',failure:'only the server offers a step'},
+ {name:'offer-needs-live-hold',from:'!refusal && step.rerun_from',to:'step.rerun_from',failure:'a closed hold takes the offer away'},
  {name:'failed-hold-lookup',from:'view.holdsUnknown ? "hold availability unknown. List holds or retry." : ',to:'',failure:'hold availability unknown'},
  {name:'list-title-agreement',from:'return run.held && (',to:'return true && (',failure:'true !== false'},
 ]) {

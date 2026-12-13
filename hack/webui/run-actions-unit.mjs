@@ -11,13 +11,12 @@ test('step retry only invites the server-approved dependency of a live hold',()=
  assert.equal(retry(box.view.run.steps[0]).refusal,'');
  assert.equal(retry(box.view.run.steps[1],hold).refusal,'');
  assert.equal(retry(box.view.run.steps[0]).offered,true);
- assert.equal(retry(box.view.run.steps[2]).offered,false);
+ assert.equal(retry(box.view.run.steps[2]).offered,false,'only the server offers a step');
  const sibling={plan_path:'sibling',status:'passed'};box.view.run.steps.splice(1,0,sibling);assert.equal(retry(sibling).offered,false);box.view.run.steps.splice(1,1);
- assert.equal(retry({plan_path:'upstream',status:'failed'}).offered,false);
  const all=box.view.run.steps;box.view.run.steps=[all[0]];assert.equal(retry(all[0]).refusal,'','passed producer stays reachable when its hold is on another page');box.view.run.steps=all;
  delete box.view.run.steps[0].rerun_from;assert.equal(retry(box.view.run.steps[0]).offered,false,'old server never grants a dependency');
  hold.availability_unknown=true;assert.match(retry(box.view.run.steps[1],hold).refusal,/hold availability unknown/);
- hold.availability_unknown=false;hold.actionable=false;assert.match(retry(box.view.run.steps[1],hold).refusal,/cannot resume/);
+ hold.availability_unknown=false;hold.actionable=false;assert.match(retry(box.view.run.steps[1],hold).refusal,/cannot resume/);assert.equal(retry({plan_path:'upstream',status:'passed',rerun_from:true}).offered,false,'a closed hold takes the offer away');
  box.view.holds=[];assert.match(retry(box.view.run.steps[0]).refusal,/actionable live hold/);
  box.view.holdsUnknown=true;assert.equal(retry(box.view.run.steps[0]).refusal,'hold availability unknown. List holds or retry.');
 });

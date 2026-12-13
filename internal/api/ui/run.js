@@ -50,7 +50,7 @@ function selectedHold(view, step) { return view.holds?.find(hold => hold.step ==
 function stepRetry(view, step, hold) {
  const source = hold || view.holds?.find(candidate => candidate.actionable && !candidate.availability_unknown);
  const refusal = view.holdsUnknown ? "hold availability unknown. List holds or retry." : !source ? "Restarting from a step requires an actionable live hold. Use Rerun for the whole plan." : source.availability_unknown ? "hold availability unknown. List holds or retry." : !source.actionable ? source.remedy || "This hold cannot resume. List holds or retry." : "";
- const offered = Boolean(hold || !view.holds?.length && !view.holdsUnknown || !refusal && step.status === "passed" && step.rerun_from === true);
+ const offered = Boolean(hold || !view.holds?.length && !view.holdsUnknown || !refusal && step.rerun_from);
  return {source, refusal, offered};
 }
 // The cause and remedy in a step's detail; the timing record after them stays in Raw and in oberth log --detail.
