@@ -73,15 +73,45 @@ func checkFailureWindowsUnchanged(t *testing.T, reader serverLogs, run stateport
 	}
 }
 
+// The store keeps a held step running; only the live hold list names it held.
 func TestHeldStepTailKeepsEarlyFailuresBeforeExec(t *testing.T) {
-	reader, run, pods, entry := liveServerLogReader(t)
-	saveReaderStep(t, reader, run, stepmodel.RunStep{Path: entry.Step, Name: "build", Status: stepmodel.StepHeld, AttemptCount: 1, Attempts: []stepmodel.StepAttempt{{NodeID: entry.NodeID, PodName: entry.PodName, Status: stepmodel.StepHeld}}})
+	f, pods, caller := heldLogReader(t)
+	steps, err := f.owner.c.store.Steps(t.Context(), f.run.ID)
+	if err != nil || len(steps) != 1 || steps[0].Status != stepmodel.StepRunning {
+		t.Fatal("fixture must store the held step as running", steps, err)
+	}
 	pods.text = "--- FAIL: TestHeld\n" + strings.Repeat("later output\n", 4000)
-	result, err := reader.Read(liveLogContext(t), run, apicontract.RunLogsArgs{ID: run.ID, Step: "build", Tail: new(true), Limit: new(200)})
-	if err != nil || result.Meta.Detail != "Earlier failure lines:\n--- FAIL: TestHeld" || result.Content != strings.Repeat("later output\n", 200) {
-		t.Fatal("held preview lost early failure", result, err)
+	const want = "Earlier failure lines:\n--- FAIL: TestHeld"
+	var result apicontract.LogResult
+	raw := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_logs", map[string]any{"id": f.run.ID, "step": "build"})
+	if err := json.Unmarshal(raw, &result); err != nil || result.Meta.Detail != want || result.Content != strings.Repeat("later output\n", 200) {
+		t.Fatal("MCP held tail lost early failure", result, err)
 	}
 	assertLivePreview(t, result.Meta)
+	app, _, _ := fixtureCaller(t, f.svc.Bindings(), caller)
+	request := httptest.NewRequest("GET", "https://127.0.0.1/api/runs/"+f.run.ID+"/logs?step=build&tail=true&limit=200", nil)
+	request.Header.Set("Authorization", "Bearer valid")
+	response, err := app.config.Transport.RoundTrip(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil || result.Meta.Detail != want {
+		t.Fatal("HTTP held tail lost early failure", result, err)
+	}
+	checkHeldTailCLI(t, f, caller, want)
+	pods.text = strings.Repeat("later output\n", 4000)
+	checkHeldTailCLI(t, f, caller, "Failure search: oberth log "+f.run.ID+" build --pattern")
+}
+
+func checkHeldTailCLI(t *testing.T, f *heldStatusFixture, caller apicontract.Caller, want string) {
+	t.Helper()
+	for _, limit := range []string{"20", "120"} {
+		app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), caller)
+		if code := app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--limit", limit}); code != 0 || !strings.Contains(strings.Join(strings.Fields(out.String()), " "), strings.Join(strings.Fields(want), " ")) {
+			t.Fatal("CLI held tail shows neither failure nor search", limit, code, out.String(), diagnostic.String())
+		}
+	}
 }
 
 func TestFailureSummaryOnlyForSelectedFailedOrHeldStep(t *testing.T) {

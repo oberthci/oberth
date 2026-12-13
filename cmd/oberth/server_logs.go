@@ -67,7 +67,7 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	var body []byte
 	var meta runlog.Meta
 	if notStarted == nil && heldLogSource(r, request.Selector, entries, q.Raw) {
-		body, meta, err = l.readArmedLog(ctx, r, request, entries)
+		body, meta, err = l.readArmedLog(ctx, r, &request, entries)
 	} else {
 		body, meta, err = l.owner.c.logs.Read(ctx, r.ID, request)
 	}

@@ -68,7 +68,7 @@ func advanceLogCursor(logs apicontract.LogResult, cursor *logCursor) error {
 }
 
 func logPageDetail(logs apicontract.LogResult) string {
-	if (logs.Meta.LivePreview || logs.Meta.Tail && !logs.Meta.Follow && strings.HasPrefix(logs.Meta.Reason, "Live log ")) && logs.Meta.Detail != "" {
+	if (logs.Meta.LivePreview || !logs.Meta.Follow && strings.HasPrefix(logs.Meta.Reason, "Live log ")) && logs.Meta.Detail != "" {
 		return logs.Meta.Reason + "\n" + logs.Meta.Detail
 	}
 	if strings.HasPrefix(logs.Meta.Detail, "Earlier failure lines:\n") || strings.Contains(logs.Meta.Detail, "Failure search: oberth log ") {

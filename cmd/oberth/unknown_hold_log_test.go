@@ -112,7 +112,7 @@ func TestUnknownHoldLookupStaysWithSelectedTail(t *testing.T) {
 		if mode == "other container" {
 			request.Selector.Container = "wait"
 		}
-		held, unknown := (serverLogs{f.owner}).heldTailSource(t.Context(), f.run, request, entries)
+		held, unknown := (serverLogs{f.owner}).heldSource(t.Context(), f.run, request, entries)
 		if held || unknown != (mode == "tail") {
 			t.Fatal("hold lookup failure crossed the selected tail", mode, held, unknown)
 		}

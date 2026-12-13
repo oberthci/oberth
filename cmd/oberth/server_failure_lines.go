@@ -7,9 +7,14 @@ import (
 	"slices"
 )
 
+func plainTail(f runlog.Filter) bool {
+	return f.Tail && f.Pattern == "" && f.Offset == 0 && f.ByteOffset == nil
+}
+
+// failedStepTail covers stored failures. A held step stays running in the
+// store; readArmedLog recognizes it by its live hold.
 func failedStepTail(steps []stepmodel.RunStep, request runlog.ReadRequest) bool {
-	f := request.Filter
-	if !f.Tail || f.Pattern != "" || f.Offset != 0 || f.ByteOffset != nil {
+	if !plainTail(request.Filter) {
 		return false
 	}
 	for _, step := range steps {
@@ -17,7 +22,7 @@ func failedStepTail(steps []stepmodel.RunStep, request runlog.ReadRequest) bool 
 		if request.Selector.NodeID != "" {
 			matches = slices.ContainsFunc(step.Attempts, func(a stepmodel.StepAttempt) bool { return a.NodeID == request.Selector.NodeID })
 		}
-		if matches && (step.Status == stepmodel.StepFailed || step.Status == stepmodel.StepHeld) {
+		if matches && step.Status == stepmodel.StepFailed {
 			return true
 		}
 	}

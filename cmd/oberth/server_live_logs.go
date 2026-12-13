@@ -39,24 +39,32 @@ func heldLogSource(r stateport.Run, selector runlog.Selector, entries []runlog.C
 	return false
 }
 
-// Preserve retained cursor metadata when an unknown hold cannot provide a live tail.
-func (l serverLogs) readArmedLog(ctx context.Context, r stateport.Run, request runlog.ReadRequest, entries []runlog.ContainerLog) ([]byte, runlog.Meta, error) {
-	body, meta, err := l.owner.c.logs.Read(ctx, r.ID, request)
-	if request.Filter.ByteOffset != nil {
-		return body, meta, err
+// readArmedLog brings the retained log of a held step up to date for every form
+// of read; a byte cursor pages the retained copy without native access.
+// A held tail selects earlier failures in the caller's request, as a failed one does.
+// Retained cursor metadata survives when an unknown hold has no live tail.
+func (l serverLogs) readArmedLog(ctx context.Context, r stateport.Run, selected *runlog.ReadRequest, entries []runlog.ContainerLog) ([]byte, runlog.Meta, error) {
+	if selected.Filter.ByteOffset != nil {
+		return l.owner.c.logs.Read(ctx, r.ID, *selected)
 	}
-	held, unknown := l.heldTailSource(ctx, r, request, entries)
-	if request.Filter.Tail && err == nil && meta.Follow && !unknown {
+	held, unknown := l.heldSource(ctx, r, *selected, entries)
+	selected.EarlierFailures = selected.EarlierFailures || held && plainTail(selected.Filter)
+	request := *selected
+	body, meta, err := l.owner.c.logs.Read(ctx, r.ID, request)
+	if (held || request.Filter.Tail && !unknown) && err == nil && meta.Follow {
 		for _, entry := range entries {
 			if liveLogEntry(entry, request.Selector) && entry.AssistSequence > 0 {
 				if refreshErr := l.refreshAssistLog(ctx, r, entry); refreshErr != nil {
-					return body, meta, refreshErr
+					if request.Filter.Tail {
+						return body, meta, refreshErr
+					}
+					return body, liveLogMissing(meta, refreshErr), nil
 				}
 				return l.owner.c.logs.Read(ctx, r.ID, request)
 			}
 		}
 	}
-	return l.readArmedPreview(ctx, r, request, armedLogRead{body: body, meta: meta, err: err, held: held, unknown: unknown})
+	return l.readArmedPreview(ctx, r, request, armedLogRead{body: body, meta: meta, err: err, held: held && request.Filter.Tail, unknown: unknown})
 }
 
 type armedLogRead struct {
@@ -84,10 +92,8 @@ func (l serverLogs) readArmedPreview(ctx context.Context, r stateport.Run, reque
 		return live, liveMeta, nil
 	}
 	if read.unknown && !errors.As(liveErr, new(argojob.ErrLogNotReady)) {
-		failure := liveLogFailure(liveErr)
-		read.meta.Reason, read.meta.Detail = failure.Reason(), failure.Remedy()
-		read.meta.Tail, read.meta.Follow, read.meta.Copying, read.meta.Waiting = true, false, false, false
-		return read.body, read.meta, nil
+		read.meta.Tail = true
+		return read.body, liveLogMissing(read.meta, liveErr), nil
 	}
 	if read.held {
 		return nil, runlog.Meta{}, liveLogFailure(liveErr)
@@ -95,21 +101,28 @@ func (l serverLogs) readArmedPreview(ctx context.Context, r stateport.Run, reque
 	return read.body, read.meta, read.err
 }
 
-func (l serverLogs) heldTailSource(ctx context.Context, r stateport.Run, request runlog.ReadRequest, entries []runlog.ContainerLog) (bool, bool) {
-	if !request.Filter.Tail {
-		return false, false
-	}
+// liveLogMissing keeps the retained page and says why newer output is absent.
+func liveLogMissing(meta runlog.Meta, cause error) runlog.Meta {
+	failure := liveLogFailure(cause)
+	meta.Reason, meta.Detail = failure.Reason(), failure.Remedy()
+	meta.Follow, meta.Copying, meta.Waiting = false, false, false
+	return meta
+}
+
+// heldSource reports whether the selected source is held, and for a tail
+// whether its hold is unknown: only a tail falls back to a live preview.
+func (l serverLogs) heldSource(ctx context.Context, r stateport.Run, request runlog.ReadRequest, entries []runlog.ContainerLog) (bool, bool) {
 	holds, err := l.owner.native.LiveHolds(ctx, r)
 	for _, source := range entries {
 		if !liveLogEntry(source, request.Selector) {
 			continue
 		}
 		if err != nil {
-			return false, true
+			return false, request.Filter.Tail
 		}
 		for _, hold := range holds {
 			if hold.NodeID == source.NodeID && hold.PodUID == source.PodUID && hold.Step == source.Step {
-				return hold.State == "held" && !hold.AvailabilityUnknown, hold.AvailabilityUnknown
+				return hold.State == "held" && !hold.AvailabilityUnknown, hold.AvailabilityUnknown && request.Filter.Tail
 			}
 		}
 	}
@@ -185,7 +198,7 @@ func (l serverLogs) refreshAssistLog(ctx context.Context, r stateport.Run, entry
 	if !found {
 		return liveLogFailure(nil)
 	}
-	source, err := l.owner.native.OpenLogPreview(ctx, binding, entry, false)
+	source, err := l.owner.native.OpenLog(ctx, binding, entry, false)
 	if err != nil {
 		return liveLogFailure(err)
 	}
