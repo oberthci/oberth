@@ -77,6 +77,9 @@ func TestCollectionPatchFencesConcurrentReplacement(t *testing.T) {
 		reports := 1
 		e := argojob.New(argojob.Config{Runs: s, Progress: s, Logs: fake.Logs{ArchiveFunc: func(context.Context, string, []runlog.ContainerLog) (bool, error) { return true, nil }}, Workflows: f, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object.DeepCopy(), PodObjects: []*core.Pod{pod}}, Now: compositionClock, Reporter: collectionReporter(t, s, f, &reports)})
 		_ = e.Run(ctx)
+		if f.Object.Annotations["oberth.ci/collection-deadline"] != "" {
+			t.Errorf("unfenced %s patch wrote collection deadline %q", field, f.Object.Annotations["oberth.ci/collection-deadline"])
+		}
 		if f.Patches != 1 || !slices.Contains(f.Object.Finalizers, nativebinding.RecordFinalizer) {
 			t.Fatal("collection patched a changed native object", field, b, f.Patches, f.Object.Finalizers)
 		}
