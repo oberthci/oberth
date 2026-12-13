@@ -7,7 +7,7 @@ import (
 
 const (
 	maxContainmentEdits = 256
-	maxContainmentWork  = 4 * MaxFile
+	maxContainmentWork  = 4 << 20
 )
 
 func alreadyAccepted(original, latest File, change Change) bool {
@@ -38,7 +38,7 @@ func containedLines(original, latest, changed []byte) bool {
 	if !ok {
 		return false
 	}
-	c := lineComparison{after: candidate, work: maxContainmentWork}
+	c := lineComparison{after: candidate, work: comparisonWork(max(len(original), len(latest), len(changed)))}
 	states, from := []int{0}, 0
 	for _, h := range edits {
 		states = c.advance(states, base, from, h.beforeStart)
@@ -123,9 +123,12 @@ func lineEdits(before, after patchLines) ([]lineEdit, bool) {
 }
 
 func compareLines(before, after patchLines, substitutions bool) ([]lineEdit, bool) {
-	c := lineComparison{before: before, after: after, work: maxContainmentWork, substitutions: substitutions}
+	c := lineComparison{before: before, after: after, work: comparisonWork(max(len(before.data), len(after.data))), substitutions: substitutions}
 	return c.edits()
 }
+
+// Keep the canonical work floor; larger permitted files scale within their byte bound.
+func comparisonWork(size int) int { return max(maxContainmentWork, 4*size) }
 
 func (c lineComparison) edits() ([]lineEdit, bool) {
 	v := emptyDiagonals()

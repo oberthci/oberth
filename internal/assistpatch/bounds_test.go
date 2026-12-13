@@ -42,6 +42,17 @@ func TestPatchBoundsGuideAndMemoryBudget(t *testing.T) {
 	}
 }
 
+func TestComparisonBudgetPreservesRecordedSmallFiles(t *testing.T) {
+	for _, size := range []int{0, 1, 100000, 1 << 20} {
+		if comparisonWork(size) != 4<<20 {
+			t.Fatal("recorded canonical work floor changed", size)
+		}
+	}
+	if comparisonWork(MaxFile) != 4*MaxFile {
+		t.Fatal("larger file work did not scale")
+	}
+}
+
 func TestLargeGeneratedDiffAllocationBudget(t *testing.T) {
 	base := File{Data: bytes.Repeat([]byte{'\n'}, MaxFile)}
 	fixed := File{Data: bytes.Clone(base.Data)}
