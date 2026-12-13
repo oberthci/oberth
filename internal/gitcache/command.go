@@ -19,11 +19,13 @@ import (
 )
 
 type command struct {
-	dir         string
-	refWrites   []string
-	refDeletes  bool
-	args        []string
-	input       io.Reader
+	dir        string
+	refWrites  []string
+	refDeletes bool
+	args       []string
+	input      io.Reader
+	// client is input from a peer that may stay open after the process exits.
+	client      io.Reader
 	output      io.Writer
 	remote      *Remote
 	hooks       bool
@@ -66,6 +68,12 @@ func (c *Cache) run(ctx context.Context, s command) error {
 	cmd, detail := c.nativeCommand(s, progress, cancel)
 	owned := commandResources(s)
 	var err error
+	if s.client != nil {
+		err = forwardInput(cmd, commandReader{Reader: s.client, progress: progress})
+	}
+	if err != nil {
+		return c.commandFailure(s, detail, err)
+	}
 	if s.exchange != nil {
 		err = progress.exchange(ctx, cmd, s.exchange)
 	} else {
@@ -76,6 +84,18 @@ func (c *Cache) run(ctx context.Context, s command) error {
 	}
 	return nil
 }
+
+// forwardInput feeds the process without making its exit wait for the peer:
+// Git closes its side only after indexing the pack it received.
+func forwardInput(cmd *exec.Cmd, peer io.Reader) error {
+	pipe, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	go func() { _, _ = io.Copy(pipe, peer); _ = pipe.Close() }()
+	return nil
+}
+
 func (
 	c *Cache,
 ) nativeCommand(

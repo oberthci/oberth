@@ -60,7 +60,7 @@ func (c *Cache) uploadTransport(ctx context.Context, dir string, streams Service
 	}()
 	stop := context.AfterFunc(ctx, func() { _ = streams.Input.Close() })
 	defer stop()
-	return c.run(ctx, command{dir: dir, args: []string{"upload-pack", "."}, input: streams.Input, output: streams.Output})
+	return c.run(ctx, command{dir: dir, args: []string{"upload-pack", "."}, client: streams.Input, output: streams.Output})
 }
 func (c *Cache) uploadSnapshot(ctx context.Context, p, dir string) (string, error) {
 	if err := c.lockRead(ctx, p); err != nil {
