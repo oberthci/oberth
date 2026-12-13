@@ -57,7 +57,7 @@ func TestIssueAllActivityCachedHistoryUpdatesAndSnapshots(t *testing.T) {
 	seedIssuePublication(t, s, model.Publication{ID: "land-cache", Repo: r.Canonical, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Status: model.PublicationDelivered, Actor: "merger", CreatedAt: now.Add(-time.Hour)})
 	read := func() []model.IssueActivity {
 		t.Helper()
-		rows, err := s.issueDeliveryActivity(t.Context(), r.Canonical, p.SourceRef)
+		rows, err := s.issueDeliveryActivity(t.Context(), r.Canonical, p.SourceRef, 0)
 		requireOK(t, err)
 		return rows
 	}

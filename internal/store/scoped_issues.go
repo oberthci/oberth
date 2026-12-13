@@ -82,7 +82,7 @@ func (s *Store) IssueDelivery(ctx context.Context, scope stateport.IssueScope, i
 	if err != nil {
 		delivery = map[int64]string{}
 		for _, f := range facts {
-			if f.visibleBranch(set) {
+			if f.visibleDelivery(set) {
 				delivery[f.id] = "unknown"
 			}
 		}

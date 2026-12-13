@@ -8,8 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// Only an explicit code link accepts a release older than the issue. Imports
-// and release-time closure retain their creation/reopen floor.
+// Only an explicit code link accepts a release older than the issue.
 func (s *Store) closeExplicitlyLinkedIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, action stateport.Action) error {
 	if issue.State != model.IssueOpen || issue.Kind != model.IssueManual || issue.Repo == "" || issue.Branch == "" {
 		return nil

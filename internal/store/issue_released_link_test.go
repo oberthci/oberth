@@ -173,7 +173,6 @@ func checkExplicitLinkLifecycle(t *testing.T, s *Store, linked model.Issue, move
 	if edited.State != model.IssueOpen {
 		t.Fatal("ordinary edit closed reopened issue")
 	}
-	requireOK(t, fresh.reconcileReleasedIssues(t.Context()))
 	assertIssueDelivery(t, fresh, b, "none")
 	relinked, err := fresh.UpdateIssue(t.Context(), a, model.IssuePatch{ID: linked.ID, Branch: &b.Ref})
 	requireOK(t, err)
@@ -266,7 +265,6 @@ func TestIssueEarlierReleaseCreationAndImportStayOpen(t *testing.T) {
 	v.Repo, v.Branch, v.Upstream, v.CreatedAt, v.UpdatedAt = run.Repo, run.Ref, "origin", now, now
 	_, err = s.ImportIssues(t.Context(), importAdmin(), q)
 	requireOK(t, err)
-	requireOK(t, s.reconcileReleasedIssues(t.Context()))
 	for _, id := range []int64{issue.ID, v.ID} {
 		got, err := s.Issue(t.Context(), id)
 		requireOK(t, err)

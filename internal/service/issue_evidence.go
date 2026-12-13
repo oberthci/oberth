@@ -50,7 +50,7 @@ func repositoryIssueActivity(a actor.Actor, repo string, rows []model.IssueActiv
 func (s *Service) observeDelivery(ctx context.Context, a actor.Actor, rows []model.Issue) {
 	ids := []int64{}
 	for _, v := range rows {
-		if v.Kind == model.IssueManual && v.Repo != "" && v.Branch != "" && a.CanTouchRepository(v.Repo) {
+		if v.Kind == model.IssueManual && v.Repo != "" && a.CanTouchRepository(v.Repo) {
 			ids = append(ids, v.ID)
 		}
 	}

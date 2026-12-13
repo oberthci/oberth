@@ -116,7 +116,6 @@ func TestIssueExplicitLinkReleaseArrivalOrders(t *testing.T) {
 			_, err = s.UpdateIssue(t.Context(), a, model.IssuePatch{ID: v.ID, Branch: &run.Ref})
 			requireOK(t, err)
 			seedIssuePublication(t, s, model.Publication{ID: "next-release", Repo: run.Repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{Tag: "v-next", CommitSHA: "result-" + run.ID}})
-			requireOK(t, s.reconcileReleasedIssues(t.Context()))
 			var count int
 			requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM events WHERE json_extract(value,'$.issue_id')=? AND json_extract(value,'$.summary')='Released; issue closed'`, v.ID).Scan(&count))
 			if count != 1 {

@@ -57,12 +57,15 @@ func landingHistory(publications []Publication, passed map[string]Promotion, add
 		if landed[key] == nil {
 			landed[key] = map[string]bool{}
 		}
-		landed[key][p.SourceRef] = true
-		at := d.UpdatedAt
-		if at.IsZero() {
-			at = d.CreatedAt
+		refs := PromotionDeliveryRefs(p.SourceRef, p.IssueIDs)
+		for _, ref := range refs {
+			landed[key][ref] = true
+			at := d.UpdatedAt
+			if at.IsZero() {
+				at = d.CreatedAt
+			}
+			add(p.Repo, ref, IssueActivity{Time: at, Kind: "delivery", Summary: "Merged to main", Status: "merged", Actor: d.Actor, PromotionID: p.ID})
 		}
-		add(p.Repo, p.SourceRef, IssueActivity{Time: at, Kind: "delivery", Summary: "Merged to main", Status: "merged", Actor: d.Actor, PromotionID: p.ID})
 	}
 	return landed
 }

@@ -48,7 +48,8 @@ func (c *Cache) PreparePromotion(ctx context.Context, r gitport.PromotionRequest
 	if err = c.keep(ctx, p, owner, []string{base}); err != nil {
 		return gitport.Promotion{}, err
 	}
-	return result, nil
+	result.Commits, err = c.promotionCommits(ctx, p, r)
+	return result, err
 }
 
 // merge writes the merge of base and source. Its identity and date come only

@@ -19,12 +19,14 @@ func (s *Store) issueAllActivity(ctx context.Context, q stateport.IssueActivityQ
 	}
 	q.Repo, q.Ref = v.Repo, v.Branch
 	out := []model.IssueActivity{}
-	if v.Repo != "" && v.Branch != "" {
-		out, err = s.issueBranchActivity(ctx, q)
-		if err != nil {
-			return nil, err
+	if v.Repo != "" {
+		if v.Branch != "" {
+			out, err = s.issueBranchActivity(ctx, q)
+			if err != nil {
+				return nil, err
+			}
 		}
-		delivery, err := s.issueDeliveryActivity(ctx, v.Repo, v.Branch)
+		delivery, err := s.issueDeliveryActivity(ctx, v.Repo, v.Branch, v.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -50,7 +52,7 @@ func (s *Store) issueAllActivity(ctx context.Context, q stateport.IssueActivityQ
 	return out[:min(model.IssueActivityLimit, len(out))], databaseError(rows.Err())
 }
 
-func (s *Store) issueDeliveryActivity(ctx context.Context, repo, ref string) ([]model.IssueActivity, error) {
+func (s *Store) issueDeliveryActivity(ctx context.Context, repo, ref string, id int64) ([]model.IssueActivity, error) {
 	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, databaseError(err)
@@ -60,5 +62,11 @@ func (s *Store) issueDeliveryActivity(ctx context.Context, repo, ref string) ([]
 	if err != nil {
 		return nil, err
 	}
-	return slices.Clone(evidence.history[repo][ref]), nil
+	rows := slices.Clone(evidence.history[repo][ref])
+	for _, row := range evidence.history[repo][model.IssueDeliveryKey(id)] {
+		if !slices.Contains(rows, row) {
+			rows = append(rows, row)
+		}
+	}
+	return rows, nil
 }

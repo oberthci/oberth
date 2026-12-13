@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"github.com/oberthci/oberth/internal/model"
 	"time"
 )
 
@@ -10,6 +12,7 @@ type deliveryCommit struct{ repo, sha string }
 type deliveryPromotion struct {
 	repo, id, ref, target, result, base, source string
 	created                                     sql.NullFloat64
+	issues                                      []int64
 }
 
 // deliveryReceipt is one delivered publication that can prove a landing, a
@@ -28,7 +31,7 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (m
 		filter = " AND id IN (SELECT value FROM json_each(?))"
 		args = append(args, encode(ids))
 	}
-	rows, err := tx.QueryContext(ctx, `WITH p AS MATERIALIZED (SELECT repo_id,id,jsonb(value) value FROM promotions WHERE status='passed' AND repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter+`) SELECT r.canonical,p.id,json_extract(p.value,'$.source_ref'),json_extract(p.value,'$.target_ref'),json_extract(p.value,'$.result_sha'),json_extract(p.value,'$.base_sha'),json_extract(p.value,'$.source_sha'),
+	rows, err := tx.QueryContext(ctx, `WITH p AS MATERIALIZED (SELECT repo_id,id,jsonb(value) value FROM promotions WHERE status='passed' AND repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter+`) SELECT r.canonical,p.id,json_extract(p.value,'$.source_ref'),json_extract(p.value,'$.target_ref'),json_extract(p.value,'$.result_sha'),json_extract(p.value,'$.base_sha'),json_extract(p.value,'$.source_sha'),coalesce(json_extract(p.value,'$.issue_ids'),'[]'),
  CASE WHEN source.repo_id=p.repo_id AND json_extract(source.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha') THEN
  (SELECT julianday(json_extract(first.summary,'$.created_at')) FROM runs first INDEXED BY run_commit
  WHERE first.repo_id=p.repo_id AND json_extract(first.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha')
@@ -43,8 +46,12 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (m
 	out := map[string]*deliveryPromotion{}
 	for rows.Next() {
 		p := &deliveryPromotion{}
-		if err = rows.Scan(&p.repo, &p.id, &p.ref, &p.target, &p.result, &p.base, &p.source, &p.created); err != nil {
+		var ids string
+		if err = rows.Scan(&p.repo, &p.id, &p.ref, &p.target, &p.result, &p.base, &p.source, &ids, &p.created); err != nil {
 			return nil, databaseError(err)
+		}
+		if err = json.Unmarshal([]byte(ids), &p.issues); err != nil {
+			return nil, refuse(corrupt, err)
 		}
 		out[p.id] = p
 	}
@@ -167,14 +174,17 @@ func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string
 		if newest[p.repo] == nil {
 			newest[p.repo] = map[string]deliveryDate{}
 		}
-		d := newest[p.repo][p.ref]
-		d.anyLanded = true
-		d.landed = max(d.landed, p.created.Float64)
-		if released[deliveryCommit{p.repo, p.result}] {
-			d.anyReleased = true
-			d.released = max(d.released, p.created.Float64)
+		refs := model.PromotionDeliveryRefs(p.ref, p.issues)
+		for _, ref := range refs {
+			d := newest[p.repo][ref]
+			d.anyLanded = true
+			d.landed = max(d.landed, p.created.Float64)
+			if released[deliveryCommit{p.repo, p.result}] {
+				d.anyReleased = true
+				d.released = max(d.released, p.created.Float64)
+			}
+			newest[p.repo][ref] = d
 		}
-		newest[p.repo][p.ref] = d
 	}
 	return newest
 }

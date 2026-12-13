@@ -303,6 +303,7 @@ func migrationIssues(ctx context.Context, s *Store, number int) ([]model.Issue, 
 		for i := range issues {
 			issues[i].View = ""
 			issues[i].RunLive = false
+			issues[i].Delivery = ""
 		}
 		return issues, err
 	}

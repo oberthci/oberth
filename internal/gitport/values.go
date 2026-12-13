@@ -1,6 +1,9 @@
 package gitport
 
-import "slices"
+import (
+	"maps"
+	"slices"
+)
 
 // PromotionRequest binds one exact tested source and an exact target base.
 // An empty target object means the target must still be absent.
@@ -14,14 +17,16 @@ type PromotionRequest struct {
 // Promotion retains exact tested source, base, result and conflict paths.
 // An empty Result with nonempty Conflicts is evidence, not a publishable result.
 type Promotion struct {
-	Request   PromotionRequest `json:"request"`
-	Result    Ref              `json:"result"`
-	Tree      string           `json:"tree"`
-	Conflicts []string         `json:"conflicts"`
+	Request   PromotionRequest  `json:"request"`
+	Result    Ref               `json:"result"`
+	Tree      string            `json:"tree"`
+	Conflicts []string          `json:"conflicts"`
+	Commits   map[string]string `json:"-"`
 }
 
 func (p Promotion) Clone() Promotion {
 	p.Conflicts = slices.Clone(p.Conflicts)
+	p.Commits = maps.Clone(p.Commits)
 	return p
 }
 

@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"time"
 
@@ -112,29 +113,33 @@ func (v Publication) Clone() Publication {
 // Promotion retains one source and the exact tested default-branch result.
 // Caller is private durable attribution for bounded successor preparation.
 type Promotion struct {
-	RequestedAt   *time.Time      `json:"requested_at,omitempty"`
-	FinishedAt    *time.Time      `json:"finished_at,omitempty"`
-	ID            string          `json:"id"`
-	Repo          string          `json:"repo"`
-	SourceRunID   string          `json:"source_run_id"`
-	SourceSHA     string          `json:"source_sha"`
-	SourceRef     string          `json:"source_ref"`
-	TargetRef     string          `json:"target_ref"`
-	BaseSHA       string          `json:"base_sha"`
-	ResultSHA     string          `json:"result_sha"`
-	RunID         string          `json:"run_id"`
-	PredecessorID string          `json:"predecessor_id"`
-	Actor         string          `json:"actor"`
-	Reason        string          `json:"reason"`
-	Detail        string          `json:"detail,omitempty"`
-	Revision      int64           `json:"revision"`
-	Successors    int             `json:"successors"`
-	Status        PromotionStatus `json:"status"`
-	Caller        actor.Actor     `json:"-"`
+	RequestedAt   *time.Time        `json:"requested_at,omitempty"`
+	FinishedAt    *time.Time        `json:"finished_at,omitempty"`
+	ID            string            `json:"id"`
+	Repo          string            `json:"repo"`
+	SourceRunID   string            `json:"source_run_id"`
+	SourceSHA     string            `json:"source_sha"`
+	SourceRef     string            `json:"source_ref"`
+	TargetRef     string            `json:"target_ref"`
+	BaseSHA       string            `json:"base_sha"`
+	ResultSHA     string            `json:"result_sha"`
+	RunID         string            `json:"run_id"`
+	PredecessorID string            `json:"predecessor_id"`
+	Actor         string            `json:"actor"`
+	Reason        string            `json:"reason"`
+	Detail        string            `json:"detail,omitempty"`
+	Revision      int64             `json:"revision"`
+	Successors    int               `json:"successors"`
+	Status        PromotionStatus   `json:"status"`
+	Caller        actor.Actor       `json:"-"`
+	Commits       map[string]string `json:"-"`
+	IssueIDs      []int64           `json:"issue_ids,omitempty"`
 }
 
 func (p Promotion) Clone() Promotion {
 	p.Caller = p.Caller.Clone()
+	p.Commits = maps.Clone(p.Commits)
+	p.IssueIDs = slices.Clone(p.IssueIDs)
 	p.RequestedAt = copyPointer(p.RequestedAt)
 	p.FinishedAt = copyPointer(p.FinishedAt)
 	return p

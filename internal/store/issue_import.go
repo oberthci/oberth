@@ -86,50 +86,5 @@ func (s *Store) publishImportedIssues(ctx context.Context, tx *sql.Tx, stage str
 	if q.DryRun {
 		return nil
 	}
-	return s.closeImportedReleasedIssues(ctx, tx, q)
-}
-
-func (s *Store) closeImportedReleasedIssues(ctx context.Context, tx *sql.Tx, q stateport.IssueImport) error {
-	imported := make(map[int64]bool, len(q.Records))
-	for _, v := range q.Records {
-		imported[v.ID] = true
-	}
-	seen := map[string]bool{}
-	for i, v := range q.Records {
-		if v.State != model.IssueOpen || v.Repo == "" || v.Branch == "" || seen[v.Repo] {
-			continue
-		}
-		seen[v.Repo] = true
-		if err := s.closeImportedRepoIssues(ctx, tx, v.Repo, imported); err != nil {
-			return stateport.ImportContext(err, q.Line(i), v.ID)
-		}
-	}
-	return nil
-}
-
-func (s *Store) closeImportedRepoIssues(ctx context.Context, tx *sql.Tx, repo string, imported map[int64]bool) error {
-	var released bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM publications p INDEXED BY released_tag JOIN repositories r ON r.id=p.repo_id WHERE r.canonical=? AND p.status='delivered' AND json_extract(p.value,'$.release') IS NOT NULL)`, repo).Scan(&released); err != nil {
-		return databaseError(err)
-	}
-	if !released {
-		return nil
-	}
-	ids, err := releasedIssueIDs(ctx, tx, repo)
-	if err != nil {
-		return err
-	}
-	for _, id := range ids {
-		if !imported[id] {
-			continue
-		}
-		issue, err := readIssue(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if err := s.closeReleasedIssue(ctx, tx, issue, "system"); err != nil {
-			return err
-		}
-	}
 	return nil
 }

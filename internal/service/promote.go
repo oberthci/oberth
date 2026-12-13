@@ -218,7 +218,7 @@ func (s *Service) createPromotion(ctx context.Context, d promotionDecision, opti
 	if result.Validate() != nil || result.Name != d.head.Name || result.ObjectSHA != result.CommitSHA {
 		return apicontract.PromoteResult{}, refuse(promotionEvidence)
 	}
-	p := model.Promotion{ID: id, Repo: d.repo.Canonical, SourceRunID: source.ID, SourceSHA: *source.CommitSHA, SourceRef: source.Ref, TargetRef: d.head.Name, BaseSHA: d.head.ObjectSHA, ResultSHA: result.CommitSHA, PredecessorID: options.predecessor, Actor: d.caller.Identity, Caller: d.caller, Successors: options.successors, Revision: 1, Status: model.PromotionPending}
+	p := model.Promotion{Commits: prepared.Commits, ID: id, Repo: d.repo.Canonical, SourceRunID: source.ID, SourceSHA: *source.CommitSHA, SourceRef: source.Ref, TargetRef: d.head.Name, BaseSHA: d.head.ObjectSHA, ResultSHA: result.CommitSHA, PredecessorID: options.predecessor, Actor: d.caller.Identity, Caller: d.caller, Successors: options.successors, Revision: 1, Status: model.PromotionPending}
 	if err := s.c.Promotions.PreparePromotion(ctx, stateport.Action{Actor: d.caller.Identity, Reason: options.reason}, p); err != nil {
 		return apicontract.PromoteResult{}, err
 	}

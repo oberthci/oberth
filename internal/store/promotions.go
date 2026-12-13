@@ -29,6 +29,10 @@ func (s *Store) PreparePromotion(ctx context.Context, a stateport.Action, p mode
 		if err != nil {
 			return err
 		}
+		p.IssueIDs, err = s.promotionIssues(ctx, tx, p)
+		if err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO promotions(id,repo_id,revision,status,caller,value) VALUES(?,?,?,?,?,?)`, p.ID, id, p.Revision, p.Status, encode(p.Caller), encode(p))
 		if err != nil {
 			return refuse(conflict, err)

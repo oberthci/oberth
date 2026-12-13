@@ -77,10 +77,11 @@ func TestIssueDeliveryManualCreationAndReopenFloors(t *testing.T) {
 	now = now.Add(time.Hour)
 	issue, err = s.Issue(t.Context(), issue.ID)
 	requireOK(t, err)
-	if issue.State != model.IssueClosed {
-		t.Fatal("release did not close issue")
+	if issue.State != model.IssueOpen {
+		t.Fatal("release changed issue state")
 	}
 	assertIssueDelivery(t, s, b, "released")
+	requireOK(t, s.CloseIssue(t.Context(), action, stateport.IssueClose{ID: issue.ID, Revision: issue.Revision}))
 	closed, err := s.Issue(t.Context(), issue.ID)
 	requireOK(t, err)
 	requireOK(t, s.ReopenIssue(t.Context(), action, stateport.IssueClose{ID: issue.ID, Revision: closed.Revision}))

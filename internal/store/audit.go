@@ -248,9 +248,6 @@ func (s *Store) commitMutation(ctx context.Context, tx *sql.Tx, m mutation, even
 	if err := s.appendAudit(ctx, tx, m); err != nil {
 		return time.Time{}, err
 	}
-	if err := s.closeReleasedIssues(ctx, tx, m); err != nil {
-		return time.Time{}, err
-	}
 	if err := s.purgeMutationStep(m, "after-audit"); err != nil {
 		return time.Time{}, err
 	}

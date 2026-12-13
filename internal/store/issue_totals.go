@@ -264,7 +264,7 @@ func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueF
 	repos := []string{}
 	for i := range facts {
 		f := &facts[i]
-		if f.visibleBranch(scope) && !slices.Contains(repos, f.repo) {
+		if f.visibleDelivery(scope) && !slices.Contains(repos, f.repo) {
 			repos = append(repos, f.repo)
 		}
 	}
@@ -276,25 +276,29 @@ func (s *Store) snapshotDelivery(ctx context.Context, tx *sql.Tx, facts []issueF
 	facts = slices.Clone(facts)
 	for i := range facts {
 		f := &facts[i]
-		if !f.visibleBranch(scope) {
+		if !f.visibleDelivery(scope) {
 			continue
 		}
 		f.delivery = "none"
 		if f.state == "closed" && f.releasedIn != "" {
 			f.delivery = "released"
 		} else if f.floor.Valid {
-			f.delivery = evidence[f.repo][f.branch].after(f.floor.Float64, false)
+			d := deliveryDate{}
+			if f.branch != "" {
+				d = evidence[f.repo][f.branch]
+			}
+			batch := evidence[f.repo][model.IssueDeliveryKey(f.id)]
+			d.landed = max(d.landed, batch.landed)
+			d.released = max(d.released, batch.released)
+			f.delivery = d.after(f.floor.Float64, false)
 		}
 		delivery[f.id] = f.delivery
 	}
 	return facts, delivery, nil
 }
 
-func (v *issueFact) visibleBranch(scope issueScope) bool {
-	if !v.hasBranch() {
-		return false
-	}
-	return v.visibleRepository(scope)
+func (v *issueFact) visibleDelivery(scope issueScope) bool {
+	return v.kind == "manual" && v.visibleRepository(scope)
 }
 
 func (v *issueFact) visibleRepository(scope issueScope) bool {
@@ -308,7 +312,6 @@ func (v *issueFact) visibleRepository(scope issueScope) bool {
 func (v issueFact) finished() bool {
 	return v.state == "open" && (v.delivery == "merged" || v.delivery == "released")
 }
-func (v issueFact) hasBranch() bool { return v.kind == "manual" && v.repo != "" && v.branch != "" }
 
 // observedStatus matches the delivery projection used by SQL selections.
 func (v issueFact) observedStatus() string {
