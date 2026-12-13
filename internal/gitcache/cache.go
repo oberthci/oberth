@@ -97,7 +97,7 @@ type Cache struct {
 	unscoped     *Cache
 	hookIdentity *trustedHook
 	// Receive boundaries permit deterministic fault injection.
-	receivePrepared, receiveReturned func()
+	receivePrepared, receiveReturned, publicationWaiting func()
 	// Evidence boundaries permit deterministic ordering tests.
 	evidenceReady func(string)
 }

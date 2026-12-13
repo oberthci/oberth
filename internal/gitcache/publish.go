@@ -29,15 +29,12 @@ func (c *Cache) Publish(ctx context.Context, r model.Publication) (gitport.Publi
 	if err = c.lock(ctx, p); err != nil {
 		return gitport.PublicationReceipt{}, err
 	}
-	busy := c.publicationRefBusy(p, r.Ref)
-	if !busy {
-		c.setPublication(p+"\x00"+r.Ref, true)
-	}
+	end := c.beginPublication(p, r.Ref)
 	c.unlock(p)
-	if busy {
+	if end == nil {
 		return gitport.PublicationReceipt{}, unavailable("publish", errors.New(reasonPublishing))
 	}
-	defer c.setPublication(p+"\x00"+r.Ref, false)
+	defer end()
 	err = c.publishCached(ctx, p, remote, &r)
 	if err != nil {
 		return gitport.PublicationReceipt{}, err
@@ -51,7 +48,7 @@ func (c *Cache) Publish(ctx context.Context, r model.Publication) (gitport.Publi
 	if r.CommitSHA != nil {
 		ref.CommitSHA = *r.CommitSHA
 	}
-	c.setPublication(p+"\x00"+r.Ref, false)
+	end()
 	c.changed(ctx, r.Repo, []RefUpdate{{Ref: r.Ref, OldSHA: *r.PreviousSHA, NewSHA: r.ObjectSHA}})
 	return gitport.PublicationReceipt{Repository: r.Repo, ActionReceipt: r.ID, Refs: []gitport.Ref{ref}}, nil
 }

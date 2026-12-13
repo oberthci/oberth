@@ -44,9 +44,7 @@ func HoldReceiveRepository(ctx context.Context, c *Cache, repo string) (func(), 
 
 func HoldReceivePublication(c *Cache, repo, ref string) func() {
 	store, _ := c.path(repo)
-	key := store + "\x00" + ref
-	c.setPublication(key, true)
-	return func() { c.setPublication(key, false) }
+	return c.beginPublication(store, ref)
 }
 
 type failedGateReply struct {
@@ -178,6 +176,11 @@ func TestLostGateReplyDoesNotInventAcceptance(t *testing.T) {
 }
 
 func BeforeReceivePreparation(c *Cache, hook func()) { c.receivePrepared = hook }
+
+// OnPublicationWait runs hook each time a push starts to wait for a publication.
+func OnPublicationWait(c *Cache, hook func()) { c.publicationWaiting = hook }
+
+func SetPublicationWait(c *Cache, wait time.Duration) { c.budgets.publicationWait = wait }
 
 func AfterReceiveTransport(c *Cache, hook func()) {
 	var once sync.Once

@@ -15,12 +15,13 @@ import (
 // Root ownership excludes other server processes before recovery touches Git
 // locks. Repository gates serialize only operations on the same store.
 type repositoryGates struct {
-	mu         sync.Mutex
-	kept       map[string]uint64
-	sequence   uint64
-	sweeps     int
-	repos      map[string]chan struct{}
-	publishing map[string]bool
+	mu       sync.Mutex
+	kept     map[string]uint64
+	sequence uint64
+	sweeps   int
+	repos    map[string]chan struct{}
+	// publishing holds one channel per ref being published, closed at its end.
+	publishing map[string]chan struct{}
 }
 
 func (c *Cache) repositoryGate(p string) chan struct{} {
@@ -121,44 +122,75 @@ func (c *Cache) noteKeep(owner string) {
 	}
 }
 
-func (c *Cache) publicationBusy(p string) bool {
+func (c *Cache) storePublication(p string) <-chan struct{} {
 	c.gates.mu.Lock()
 	defer c.gates.mu.Unlock()
-	for key := range c.gates.publishing {
+	for key, ended := range c.gates.publishing {
 		if strings.HasPrefix(key, p+"\x00") {
-			return true
+			return ended
 		}
 	}
-	return false
+	return nil
 }
-func (c *Cache) publicationRefBusy(p, ref string) bool {
+func (c *Cache) refPublication(p, ref string) <-chan struct{} {
 	c.gates.mu.Lock()
 	defer c.gates.mu.Unlock()
 	return c.gates.publishing[p+"\x00"+ref]
 }
-func (c *Cache) receivePublicationBusy(p string) bool {
+
+// receivePublication returns the end of a publication that blocks this receive,
+// or nil when none runs.
+func (c *Cache) receivePublication(p string) <-chan struct{} {
 	r, err := readReservation(p)
 	if err != nil {
-		return c.publicationBusy(p)
+		return c.storePublication(p)
 	}
 	for _, u := range r.Event.Updates {
-		if c.publicationRefBusy(p, u.Ref) {
-			return true
+		if ended := c.refPublication(p, u.Ref); ended != nil {
+			return ended
 		}
 	}
-	return false
+	return nil
 }
-func (c *Cache) setPublication(p string, active bool) {
+
+// waitPublication gives a publication of a pushed ref a short time to end. It
+// takes no lock, since the publication needs the store and the ref to finish,
+// and decides nothing: the prepared phase refuses a ref that is still busy.
+func (c *Cache) waitPublication(ctx context.Context, p string) {
+	ctx, cancel := context.WithTimeout(ctx, c.budgets.publicationWait)
+	defer cancel()
+	for ended := c.receivePublication(p); ended != nil; ended = c.receivePublication(p) {
+		if c.publicationWaiting != nil {
+			c.publicationWaiting()
+		}
+		select {
+		case <-ended:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// beginPublication marks a ref busy, or returns nil when it already is. Only
+// the returned function ends this publication; calling it again does nothing.
+func (c *Cache) beginPublication(p, ref string) func() {
 	c.gates.mu.Lock()
 	defer c.gates.mu.Unlock()
+	key := p + "\x00" + ref
+	if c.gates.publishing[key] != nil {
+		return nil
+	}
 	if c.gates.publishing == nil {
-		c.gates.publishing = make(map[string]bool)
+		c.gates.publishing = make(map[string]chan struct{})
 	}
-	if active {
-		c.gates.publishing[p] = true
-	} else {
-		delete(c.gates.publishing, p)
-	}
+	ended := make(chan struct{})
+	c.gates.publishing[key] = ended
+	return sync.OnceFunc(func() {
+		c.gates.mu.Lock()
+		defer c.gates.mu.Unlock()
+		delete(c.gates.publishing, key)
+		close(ended)
+	})
 }
 
 func (c *Cache) beginCollection() uint64 {

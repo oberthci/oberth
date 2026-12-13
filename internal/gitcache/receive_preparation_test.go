@@ -52,6 +52,7 @@ func checkReferencePreparation(t *testing.T, tc referencePreparationCase) {
 		return nil
 	}
 	c := thirdInit(t, cfg)
+	gitcache.SetPublicationWait(c, time.Millisecond)
 	f.Git(t, f.Store(), "update-ref", "refs/heads/topic", f.Commit)
 	next := f.Commit
 	if tc.input == "change" {

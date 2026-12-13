@@ -98,7 +98,9 @@ func (c *Cache) gateOperation(ctx context.Context, session gateSession, request 
 	case "":
 		return c.admitReceive(ctx, session, request)
 	case "preparing":
-		// Git has not locked refs; publication locking begins at prepared.
+		// Git has not locked refs, so a running publication can still finish;
+		// publication locking begins at prepared.
+		c.waitPublication(ctx, session.store)
 		return nil
 	case "prepared":
 		return c.prepareTransaction(ctx, session, request, held)
@@ -128,7 +130,7 @@ func (c *Cache) prepareTransaction(ctx context.Context, session gateSession, req
 		return err
 	}
 	*held = 1
-	if c.receivePublicationBusy(session.store) {
+	if c.receivePublication(session.store) != nil {
 		c.unlock(session.store)
 		*held = 0
 		return &gateError{code: "unavailable", detail: reasonPublishing + ". " + remedyPublishing}

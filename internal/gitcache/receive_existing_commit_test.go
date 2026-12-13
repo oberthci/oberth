@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
@@ -137,6 +138,7 @@ func checkPublicationGateFeedback(t *testing.T, partial bool) {
 		return nil
 	}
 	c := thirdInit(t, cfg)
+	gitcache.SetPublicationWait(c, time.Millisecond)
 	f.Git(t, f.Bare, "update-ref", "refs/heads/topic", f.Commit)
 	f.Git(t, f.Store(), "update-ref", "refs/heads/second", f.Commit)
 	before := publicReceiveRefs(t, f)

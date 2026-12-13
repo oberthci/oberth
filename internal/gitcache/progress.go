@@ -13,10 +13,14 @@ import (
 	"k8s.io/utils/clock"
 )
 
-type gitBudgets struct{ idle, local, transfer, cleanup, background, refreshWait, headWait time.Duration }
+type gitBudgets struct {
+	idle, local, transfer, cleanup, background, refreshWait, headWait time.Duration
+	// publicationWait bounds a push that waits for its ref's publication.
+	publicationWait time.Duration
+}
 
 func defaultGitBudgets() gitBudgets {
-	return gitBudgets{idle: time.Minute, local: 10 * time.Minute, transfer: time.Hour, cleanup: time.Minute, background: backgroundBound, refreshWait: gitport.ForgeWaitLimit, headWait: gitport.CachedHeadWait}
+	return gitBudgets{idle: time.Minute, local: 10 * time.Minute, transfer: time.Hour, cleanup: time.Minute, background: backgroundBound, refreshWait: gitport.ForgeWaitLimit, headWait: gitport.CachedHeadWait, publicationWait: 10 * time.Second}
 }
 func transferCommand(args []string) bool {
 	switch nativeOperation(args) {
