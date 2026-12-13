@@ -41,3 +41,24 @@ func TestReconnectNoticeDuringPendingDial(t *testing.T) {
 		<-done
 	})
 }
+
+func TestReconnectNoticeEndsWhenConnected(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, _, requests := stalledTLSClient(t, 0, time.Second, 10*time.Second)
+		var diagnostic bytes.Buffer
+		c.diagnostic = &diagnostic
+		native := c.http.Transport.(*http.Transport)
+		dial, refused := native.DialContext, false
+		native.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+			if !refused {
+				refused = true
+				return nil, refusedConnection()
+			}
+			return dial(ctx, network, address)
+		}
+		_, _, err := c.Call(t.Context(), definition(t, "run_cancel"), json.RawMessage(`{"id":"12345678"}`))
+		if err != nil || !refused || requests.Load() != 1 || diagnostic.Len() != 0 {
+			t.Fatalf("refused=%t requests=%d diagnostic=%q error=%v", refused, requests.Load(), diagnostic.String(), err)
+		}
+	})
+}

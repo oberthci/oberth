@@ -35,7 +35,7 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 	for {
 		var connected atomic.Bool
 		left := reconnectWindow - c.now().Sub(started)
-		response, err := c.connectionAttempt(req, &connected, left)
+		response, err := c.connectionAttempt(req, &connected, left, feedback.notice)
 		if response != nil || connected.Load() || !restartretry.RefusedDial(err) {
 			return response, err
 		}
@@ -152,7 +152,8 @@ func readReconnectContext(parent, current context.Context, stopCurrent context.C
 }
 
 // Trace connection acquisition so an error cannot authorize replay after HTTP.
-func (c *Client) connectionAttempt(req *http.Request, connected *atomic.Bool, left time.Duration) (*http.Response, error) {
+// A connected request is never tried again, so its notice ends there too.
+func (c *Client) connectionAttempt(req *http.Request, connected *atomic.Bool, left time.Duration, notice *restartretry.Notice) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(req.Context())
 	ctx = context.WithValue(ctx, connectBudgetKey{}, left)
 	var expired, handshaking atomic.Bool
@@ -171,7 +172,7 @@ func (c *Client) connectionAttempt(req *http.Request, connected *atomic.Bool, le
 		}
 	}
 	trace := &httptrace.ClientTrace{
-		GotConn:           func(httptrace.GotConnInfo) { connected.Store(true); stop() },
+		GotConn:           func(httptrace.GotConnInfo) { connected.Store(true); stop(); notice.Stop() },
 		TLSHandshakeStart: func() { handshaking.Store(true) },
 	}
 	response, err := c.http.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
