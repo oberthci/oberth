@@ -75,6 +75,9 @@ func (c *Checkpoints) Format(ctx context.Context, run, chain string) (PatchForma
 	return 0, Unavailable()
 }
 
+// Save prioritizes source recovery under the existing disk bound. It may discard
+// optional export bodies and replace entries in the caller-owned ExportParts map
+// with restrictive decisions; the repair caller must report these before dispatch.
 func (c *Checkpoints) Save(ctx context.Context, before string, r Recovery) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
