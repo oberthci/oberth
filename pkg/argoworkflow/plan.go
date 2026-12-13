@@ -40,9 +40,13 @@ func (g *graph) planWithOmissions(omitted map[*call]bool) admissioncontract.Plan
 		}
 		p.credentialIntent = p.credentialIntent || p.credentials[n]
 	}
-	for i, c := range g.roots {
+	end := 0
+	for i, c := range workflowOrder(g.roots) {
 		if i > 0 {
 			p.anchor = p.lastPosition(0)
+			if c.suffix == "onExit" {
+				p.level = end
+			}
 		}
 		if !p.invoke(c, "") {
 			p.plan.Entries = nil
@@ -53,6 +57,7 @@ func (g *graph) planWithOmissions(omitted map[*call]bool) admissioncontract.Plan
 			p.placeholder("", g.workflow.Spec.Entrypoint, g.roots[0].target)
 			break
 		}
+		end = max(end, p.end)
 	}
 	p.orderEntries()
 	// Group IDs are display facts, but still count toward the sealed byte bound.
@@ -96,9 +101,7 @@ func (p *planner) invoke(c *call, parent string) bool {
 	} else {
 		success = p.one(c, base)
 	}
-	end = p.end
 	if success && p.groupHooks(c, base, start) {
-		p.end = end
 		return true
 	}
 	p.plan.Entries = p.plan.Entries[:start]
@@ -118,16 +121,16 @@ func (p *planner) one(c *call, path string) bool {
 	if len(c.hooks) == 0 {
 		return true
 	}
-	end, anchor := p.end, p.anchor
+	level, end, anchor := p.level, p.end, p.anchor
 	if p.anchor == 0 {
 		p.anchor = p.lastPosition(start)
 	}
-	defer func() { p.end, p.anchor = end, anchor }()
+	defer func() { p.level, p.end, p.anchor = level, end, anchor }()
 	for _, hook := range c.hooks {
 		if c.dag && hook.suffix != "onExit" {
 			continue
 		}
-		if !p.invoke(hook, path) {
+		if !p.invokeHook(hook, path, level, &end) {
 			return false
 		}
 	}
@@ -137,16 +140,16 @@ func (p *planner) groupHooks(c *call, base string, start int) bool {
 	if !c.dag || len(c.hooks) == 0 {
 		return true
 	}
-	anchor := p.anchor
+	level, end, anchor := p.level, p.end, p.anchor
 	if p.anchor == 0 {
 		p.anchor = p.lastPosition(start)
 	}
-	defer func() { p.anchor = anchor }()
+	defer func() { p.level, p.end, p.anchor = level, end, anchor }()
 	for _, h := range c.hooks {
 		if h.suffix == "onExit" && len(c.items) == 0 {
 			continue
 		}
-		if !p.invoke(h, base) {
+		if !p.invokeHook(h, base, level, &end) {
 			return false
 		}
 	}

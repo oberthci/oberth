@@ -77,3 +77,39 @@ func TestPlanNestedLoopHooksAndSerialLevels(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanDependenciesWaitForExitHookLevels(t *testing.T) {
+	w := planDAG()
+	w.Spec.Templates[0].DAG.Tasks = []wf.DAGTask{
+		{Name: "a", Template: "leaf", OnExit: "leaf"},
+		{Name: "peer", Template: "nested"},
+		{Name: "b", Template: "leaf", Dependencies: []string{"a"}},
+	}
+	w.Spec.Templates = append(w.Spec.Templates, wf.Template{Name: "nested", Steps: []wf.ParallelSteps{
+		{Steps: []wf.WorkflowStep{{Name: "x", Template: "leaf"}}}, {Steps: []wf.WorkflowStep{{Name: "y", Template: "leaf"}}},
+	}})
+	p, err := planFixture(t.Context(), w, admissionFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"a", "a.onExit", "peer[0].x", "peer[1].y", "b"}
+	if !slices.Equal(planPaths(p), want) {
+		t.Fatalf("got %q want %q", planPaths(p), want)
+	}
+	if p.Entries[3].ParallelGroup != 0 || p.Entries[4].ParallelGroup != 0 {
+		t.Fatal("dependent grouped before exit hook finishes", p)
+	}
+}
+
+func TestWorkflowExitHandlerFollowsLifecycleHooks(t *testing.T) {
+	w := planDAG()
+	w.Spec.OnExit = "leaf"
+	w.Spec.Hooks = wf.LifecycleHooks{"running": {Template: "leaf", Expression: "workflow.status == 'Running'"}}
+	p, err := planFixture(t.Context(), w, admissionFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"run", "hooks.running", "onExit"}; !slices.Equal(planPaths(p), want) {
+		t.Fatalf("workflow exit is not last: got %q want %q", planPaths(p), want)
+	}
+}

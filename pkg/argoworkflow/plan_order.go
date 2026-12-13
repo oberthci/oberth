@@ -55,3 +55,32 @@ func (p *planner) lastPosition(start int) int {
 	}
 	return last + 1
 }
+
+// Workflow exit runs after the entrypoint and expression-triggered lifecycle hooks.
+func workflowOrder(calls []*call) []*call {
+	ordered := slices.Clone(calls)
+	slices.SortStableFunc(ordered, func(a, b *call) int {
+		if (a.suffix == "onExit") == (b.suffix == "onExit") {
+			return 0
+		}
+		if a.suffix == "onExit" {
+			return 1
+		}
+		return -1
+	})
+	return ordered
+}
+
+// Exit hooks are a completion barrier; expression hooks can begin with their owner.
+// Both keep their owner's display anchor instead of joining ordinary level groups.
+func (p *planner) invokeHook(c *call, parent string, level int, end *int) bool {
+	p.level = level
+	if c.suffix == "onExit" {
+		p.level = *end
+	}
+	if !p.invoke(c, parent) {
+		return false
+	}
+	*end = max(*end, p.end)
+	return true
+}
