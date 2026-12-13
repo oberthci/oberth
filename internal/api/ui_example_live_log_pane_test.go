@@ -69,7 +69,11 @@ func (s *livePaneState) advance(kind string) {
 		return
 	}
 	n := len(s.sources) + 1
-	s.sources = append(s.sources, &heldLogState{content: fmt.Sprintf("live attempt %d\n", n), finished: kind == "finished" || kind == "carried" || kind == "notice-failed", changed: make(chan struct{})})
+	content := fmt.Sprintf("live attempt %d\n", n)
+	if kind == "notice-cpu" {
+		content = ""
+	}
+	s.sources = append(s.sources, &heldLogState{content: content, finished: kind == "finished" || kind == "carried" || noticeFailure(kind), changed: make(chan struct{})})
 }
 
 func (s *livePaneState) record() apicontract.RunRecord {
@@ -110,7 +114,7 @@ func livePaneStep(kind string, sources []*heldLogState) stepmodel.RunStep {
 	switch {
 	case strings.HasPrefix(kind, "queued"):
 		status = stepmodel.StepQueued
-	case kind == "notice-failed":
+	case noticeFailure(kind):
 		status = stepmodel.StepFailed
 	case finished:
 		status = stepmodel.StepPassed
@@ -140,6 +144,8 @@ func livePaneStep(kind string, sources []*heldLogState) stepmodel.RunStep {
 	return step
 }
 
+func noticeFailure(kind string) bool { return kind == "notice-failed" || kind == "notice-cpu" }
+
 func logNoticeStep(step stepmodel.RunStep, kind string) stepmodel.RunStep {
 	step.Name = "store-0"
 	started := time.Date(2026, 11, 16, 20, 9, 20, 0, time.UTC)
@@ -148,8 +154,12 @@ func logNoticeStep(step stepmodel.RunStep, kind string) stepmodel.RunStep {
 	if kind == "notice-held" {
 		step.DisplayReason = stepmodel.ReasonHeld
 	}
-	if kind == "notice-failed" {
+	if noticeFailure(kind) {
 		step.Status, step.DisplayReason = stepmodel.StepFailed, "exited with code 2"
+	}
+	if kind == "notice-cpu" {
+		step.DisplayReason = "Timed out waiting for CPU"
+		step.Detail = logNoticeCause + logNoticeDetail[strings.Index(logNoticeDetail, "\nNative timing"):]
 	}
 	return step
 }
@@ -184,8 +194,11 @@ func (s *livePaneState) result(q apicontract.RunLogsArgs) (apicontract.LogResult
 		return apicontract.LogResult{}, err
 	}
 	result := livePaneResult(source, node, true)
-	if kind == "notice-failed" {
-		result.Meta.Reason = "exited with code 2"
+	if noticeFailure(kind) {
+		result.Meta.Reason = logNoticeStep(stepmodel.RunStep{}, kind).DisplayReason
+	}
+	if kind == "notice-cpu" {
+		result.Meta.Reason = "no log: step never ran"
 	}
 	if q.NodeID == "" && !result.Meta.Follow {
 		result.Content = ""
@@ -320,3 +333,9 @@ last observed: 2026-12-12T23:04:31Z
 command started: 2026-12-12T23:02:06Z
 command finished: unknown
 Some native timing evidence was not retained within the per-run budget.`
+
+const logNoticeCause = `The native deadline expired before any container started.
+The scheduler reports insufficient CPU.
+Waited 57 min for scheduling.
+Pod requested 4 CPU (including the Argo sidecar).
+Lower the CPU request in YAML to typical use if appropriate.`

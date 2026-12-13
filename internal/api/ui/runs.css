@@ -172,8 +172,12 @@
 .step-reason button { height: auto; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; }
 @media (max-width: 1099px) { .run-workflow { display: none; } }
 
+.log-line:has(.log-tools > :nth-child(4)) { gap: 5px; }
+.log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 3px; font-size: 11px; }
+@media (max-width: 899px) {
 .log-line:has(.log-tools > :nth-child(4)) { gap: 3px; }
 .log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 2px; font-size: 10px; }
+}
 
 .step-reason p { margin: 0; }
 

@@ -29,6 +29,7 @@ export async function logNotice(client) {
  check(results.every(r=>!r.reason.includes('native detail restricted')&&!r.reason.includes('Native timing')&&r.whole&&(r.state==='held'?r.reason.includes('resume from here'):r.state==='failed'?r.reason.includes('exited with code 2'):!r.reason&&!r.blocks)),'notice block must contain only exit reason and next action '+JSON.stringify(results));
  check(results.filter(r=>r.state==='failed').every(r=>r.notice==='exited with code 2'),'failed log metadata reason disappeared '+JSON.stringify(results));
  check(results.filter(r=>r.state==='held').every(r=>!r.notice),'held step repeats the running log notice '+JSON.stringify(results));
+ await causeNotice(client);
  await advanceNotice(client,'notice-empty');await client.loaded('/runs/'+id,'.log-line');
  await deadline('empty running notice',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelector('.log-status').textContent)resolve();else requestAnimationFrame(test);};test();})`));
  const waiting=await client.evaluate(`({status:screen.logStep.status,text:screen.logRegions.output.textContent,notice:document.querySelector('.log-status').textContent,detail:screen.logStep.detail})`);
@@ -41,6 +42,18 @@ export async function logNotice(client) {
   const probe=(step,holds=[],extra={})=>{const view={...screen,run:{...screen.run,held:false,steps:[step]},holds,...extra},node=h('div',{class:'loghead'},stepHeader(step,view));main.append(node);const block=node.querySelector('.step-reason'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);const result={text:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5)};node.remove();return result;};
   for(const status of ['failed','held','cancelled','skipped','unknown','queued','running']) {
    const reason='exited with code 2147483647',step={...original,status,display_reason:reason};results.push({source:'step.display_reason/'+status,want:reason,...probe(step)});
+  }
+  for(const [status,reason,detail] of [
+   ['failed','Scratch volume full','A scratch volume exceeded its sizeLimit.\\nRaise its sizeLimit in the pipeline YAML, or write less to it.'],
+   ['failed','PriorityClass not found','PriorityClass "oberth-batch-low-production-shard" not found.\\nCorrect the workflow reference or ask an operator to restore the missing object before starting a new run.'],
+   ['failed','secret delivery failed','A required secret could not be delivered to this admitted step.'],
+   ['queued','waiting for a node','The scheduler reports that this Pod cannot currently be placed.\\nThe scheduler reports insufficient memory.'],
+   ['passed','credential withheld: default unverified','Check the forge connection and default branch, then request a rerun.'],
+   ['running','hold closed','Wait for this command to finish, or cancel the run.'],
+   ['passed','','Passed before patch. This check did not validate the patched source.'],
+  ]) {
+   const step={...original,status,display_reason:reason,detail:detail+original.detail.slice(original.detail.indexOf('\\nNative timing'))};
+   results.push({source:'step.detail/'+(reason||'passed before patch'),want:detail,...probe(step)});
   }
   results.push({source:'skipped fallback',want:'Not run: a required step did not pass.',...probe({...original,status:'skipped',display_reason:''})});
   for(const [field,value] of [['reason','hold result reporting unavailable'],['detail','The command exited with code 137.'],['clock_reason','hold clock unavailable'],['remedy','Read the current hold, then resume.']]) {
@@ -66,6 +79,16 @@ export async function logNotice(client) {
  return results;
 }
 
+
+
+export async function causeNotice(client) {
+ await advanceNotice(client,'notice-cpu');await client.loaded('/runs/'+id,'.log-line');
+ await deadline('failed step cause',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();})`));
+ const results=[];
+ for(const width of [1440,375])results.push(await noticeShot(client,'failed-cpu',width));
+ await writeFile(client.artifacts+'/cause-cases.json',JSON.stringify(results,null,2)+'\n');
+ check(results.every(r=>r.state==='failed'&&r.whole&&!r.output&&r.notice==='no log: step never ran'&&r.reason.includes('The scheduler reports insufficient CPU.')&&r.reason.includes('Waited 57 min for scheduling.')&&r.reason.includes('Pod requested 4 CPU (including the Argo sidecar).')&&r.reason.includes('Lower the CPU request in YAML to typical use if appropriate.')&&!r.reason.includes('Native timing')&&r.detail.includes('Native timing')),'failed step lost its cause or remedy '+JSON.stringify(results));
+}
 
 async function resumeNotice(client) {
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
