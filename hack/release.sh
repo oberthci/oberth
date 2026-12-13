@@ -10,7 +10,8 @@ version_pattern=$(cat internal/workflowpolicy/release-version.pattern) || fail '
 [[ $version =~ $version_pattern ]] || fail 'Release tag is invalid; use vX.Y.Z, vX.Y.Z-rN or vX.Y.Z-rc.N (N >= 1).'
 dir=${RELEASE_DIR:-/work/shared/dist}
 work=${RELEASE_SHARED:-/work/shared}
-private=${RELEASE_PRIVATE:-/run/private}
+# A Pod cannot change the mode of a mounted volume's root, so keep to a directory below it.
+private=${RELEASE_PRIVATE:-/run/private/release}
 tool=${RELEASE_TOOL:-/work/shared/oberth-release}
 case $operation in
     check)

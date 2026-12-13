@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -398,6 +401,49 @@ func TestReleaseCredentialVolumes(t *testing.T) {
 		if volume.Projected != nil {
 			t.Fatal("verify has a token")
 		}
+	}
+}
+
+// Kubernetes owns a mounted volume's root, so the release user can create a
+// private directory below it but cannot change the mode of the root itself.
+func TestReleasePrivateDirectoryIsBelowAMount(t *testing.T) {
+	script, err := os.ReadFile("../../hack/release.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := regexp.MustCompile(`(?m)^private=\$\{RELEASE_PRIVATE:-(/[^}]+)\}$`).FindSubmatch(script)
+	if found == nil {
+		t.Fatal("release script has no default private directory")
+	}
+	wf, err := argoworkflow.Decode(ownWorkflow(t, "release"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, template := range wf.Spec.Templates {
+		if template.Container == nil || !slices.Contains([]string{"release-files-signed", "release-published-immutable", "release-verifies-from-clean-pod", "latest-advanced-monotonic"}, template.Name) {
+			continue
+		}
+		checked++
+		private := string(found[1])
+		for _, value := range template.Container.Env {
+			if value.Name == "RELEASE_PRIVATE" {
+				private = value.Value
+			}
+		}
+		below := false
+		for _, mount := range slices.Concat(wf.Spec.TemplateDefaults.Container.VolumeMounts, template.Container.VolumeMounts) {
+			if filepath.Clean(private) == filepath.Clean(mount.MountPath) {
+				t.Errorf("%s: private directory %s is a mount", template.Name, private)
+			}
+			below = below || strings.HasPrefix(private, mount.MountPath+"/")
+		}
+		if !below {
+			t.Errorf("%s: private directory %s is outside every mount", template.Name, private)
+		}
+	}
+	if checked != 4 {
+		t.Fatalf("checked %d release steps", checked)
 	}
 }
 
