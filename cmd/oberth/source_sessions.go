@@ -22,6 +22,7 @@ const sourceReadBytes = 32 << 10
 const sourceReadTimeout = 5 * time.Second
 const sourceBufferBytes = int(runlog.MaxScanBytes / 8)
 const sourceCursorsPerIdentity = 8
+const sourceEOFReopens = 10
 
 type sourceSessions struct {
 	mu      sync.Mutex
@@ -65,6 +66,8 @@ type sourceSession struct {
 	archiveState                   runlog.CaptureState
 	dropPartial                    bool
 	timer                          *time.Timer
+	reopenTimer                    *time.Timer
+	emptyReopens                   int
 	lastOffset                     int64
 	last                           apicontract.LogResult
 }
@@ -253,6 +256,10 @@ func (s *sourceSession) finishInput() {
 }
 
 func (s *sourceSession) closeInput() {
+	if s.reopenTimer != nil {
+		s.reopenTimer.Stop()
+		s.reopenTimer = nil
+	}
 	if s.source == nil {
 		return
 	}
@@ -354,6 +361,9 @@ func (s *sourceSession) appendChunk(chunk sourceChunk) {
 	if s.skip == 0 && s.expectedPrefix != nil {
 		s.prefixChanged = !bytes.Equal(s.prefix.Sum(nil), s.expectedPrefix)
 		s.expectedPrefix = nil
+	}
+	if int64(len(chunk.body)) > skip {
+		s.emptyReopens = 0
 	}
 	s.buffer = append(s.buffer, chunk.body[skip:]...)
 }

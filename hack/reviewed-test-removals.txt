@@ -59,3 +59,7 @@ webui:log-notice-controls.mjs:control:phone-header-padding-room # UI2365-R2 F7: 
 webui:run-reasons-controls.mjs:control:exact-step-prefix # OWNERUI #2369 explicitly removes the joined run paragraph and its step prefix; terminal-cause and owner-no-joined-paragraph pin the short terminal exception and removal.
 
 go:cmd/oberth:TestHeldCLIContractDropsOldActionsAndStdin # FIXFLOW #2379 replaces the obsolete stdin rejection with TestHoldExecPipedStdin; TestHeldCLIContractDropsOldActionsAndPatchRoot retains removed-action and patch-root checks.
+go:cmd/oberth:TestSourceEOFWithoutCheckpointReportsLiveReadFailure # LOGEND #2376: renamed to TestSourceEOFWithoutCheckpointContinues; live EOF now resumes at the verified cursor without requiring a capture checkpoint.
+go:cmd/oberth:TestSourceFirstEOFWithoutProgressReportsLiveReadFailure # LOGEND #2376: renamed to TestSourceFirstEOFWithoutProgressWaitsForRecordedStop; empty and partial EOF pages wait for completion and flush the final fragment.
+go:cmd/oberth:TestSourceNativeEOFIdleCallCounts # LOGEND #2376: renamed to TestSourceNativeEOFReopensOncePerPoll; pins one reopen with Pod ownership verification and unchanged source identity per poll.
+go:cmd/oberth:TestSourceWireEOFIdlePollHasNoNativeIO # LOGEND #2376: renamed to TestSourceWireEOFIdlePollReopensAtCursor; pins empty following MCP pages and one verified reopen per poll.

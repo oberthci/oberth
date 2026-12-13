@@ -92,10 +92,21 @@ type runningTailFixture struct {
 
 func newRunningTailFixture(t *testing.T) *runningTailFixture {
 	t.Helper()
+	f := newRunningTailStateFixture(t)
+	f.bindApplication(t)
+	return f
+}
+
+func newRunningTailStateFixture(t *testing.T) *runningTailFixture {
+	t.Helper()
 	reader, run, pods, entry := liveServerLogReader(t)
 	pods.Object.Status.ContainerStatuses[0].Ready = false
 	pods.text = "first live line\n"
-	f := &runningTailFixture{reader: reader, run: run, pods: pods, entry: entry, status: stepmodel.StepRunning}
+	return &runningTailFixture{reader: reader, run: run, pods: pods, entry: entry, status: stepmodel.StepRunning}
+}
+
+func (f *runningTailFixture) bindApplication(t *testing.T) {
+	t.Helper()
 	b := fake.Bindings()
 	b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
 		return func(ctx context.Context) (apicontract.LogResult, error) {
@@ -112,7 +123,6 @@ func newRunningTailFixture(t *testing.T) *runningTailFixture {
 		return apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: f.run.ID, Status: f.run.Status, Steps: []stepmodel.RunStep{f.step()}}}, nil
 	}}
 	f.app, f.out, f.diagnostic = fixture(t, b)
-	return f
 }
 
 func (f *runningTailFixture) step() stepmodel.RunStep {

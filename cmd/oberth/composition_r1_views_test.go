@@ -62,7 +62,7 @@ func checkCompositionViews(t *testing.T, open bool) {
 			t.Fatal("retained log missing", body)
 		}
 	}
-	finish := f.pendingNativeLog(t, run)
+	finish := f.pendingNativeLog(t, run, "fake logs\n")
 	if !open {
 		finish()
 	}

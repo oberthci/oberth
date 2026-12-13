@@ -10,6 +10,7 @@ import (
 	core "k8s.io/api/core/v1"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -69,38 +70,42 @@ func TestSourceRotationDrainsBufferedLines(t *testing.T) {
 }
 
 func TestSourceEOFIdlePollKeepsPrefix(t *testing.T) {
-	var sessions sourceSessions
-	defer sessions.closeRun("")
-	prefix := strings.Repeat("old\n", 20000)
-	opens, reads := 0, 0
-	open := func(context.Context, bool) (io.ReadCloser, error) {
-		opens++
-		return &countedEOFSource{Reader: strings.NewReader(prefix), count: &reads}, nil
-	}
-	read := testSourceRead()
-	session, err := sessions.session(liveLogContext(t), read, open)
-	if err != nil {
-		t.Fatal(err)
-	}
-	page, err := session.page(liveLogContext(t), read, open)
-	if err != nil || page.Content != prefix {
-		t.Fatal("setup", len(page.Content), err)
-	}
-	read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = page.Meta.SourceUID, new(page.Meta.SourceOffset), new(page.Meta.FollowGeneration)
-	for poll := 2; poll <= 3; poll++ {
-		beforeOpens, beforeReads := opens, reads
-		page, err = session.page(liveLogContext(t), read, open)
-		if err == nil || publicerr.Classify(err).Code() != publicerr.Unavailable && (poll == 2 || publicerr.Classify(err).Code() != publicerr.Conflict) {
-			t.Fatal("ended live transport did not fail", page, err)
+	synctest.Test(t, func(t *testing.T) {
+		var sessions sourceSessions
+		defer sessions.closeRun("")
+		prefix := strings.Repeat("old\n", 20000)
+		opens, reads := 0, 0
+		open := func(context.Context, bool) (io.ReadCloser, error) {
+			opens++
+			return &countedEOFSource{Reader: strings.NewReader(prefix), count: &reads}, nil
 		}
-		t.Logf("poll=%d new_connections=%d bytes_read=%d output_bytes=%d", poll, opens-beforeOpens, reads-beforeReads, len(page.Content))
-		if opens != beforeOpens || reads != beforeReads {
-			t.Error("idle EOF poll reopened and re-read historical prefix")
+		read := testSourceRead()
+		session, err := sessions.session(liveLogContext(t), read, open)
+		if err != nil {
+			t.Fatal(err)
 		}
-	}
+		page, err := session.page(liveLogContext(t), read, open)
+		if err != nil || page.Content != prefix {
+			t.Fatal("setup", len(page.Content), err)
+		}
+		read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = page.Meta.SourceUID, new(page.Meta.SourceOffset), new(page.Meta.FollowGeneration)
+		for poll := 2; poll <= 3; poll++ {
+			<-time.After(time.Second)
+			beforeOpens, beforeReads := opens, reads
+			page, err = session.page(liveLogContext(t), read, open)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertEmptySourcePoll(t, page, read.args)
+			t.Logf("poll=%d new_connections=%d bytes_read=%d output_bytes=%d", poll, opens-beforeOpens, reads-beforeReads, len(page.Content))
+			if opens != beforeOpens+1 || reads != beforeReads+len(prefix) {
+				t.Error("idle EOF must reopen once and verify its prefix")
+			}
+		}
+	})
 }
 
-func TestSourceNativeEOFIdleCallCounts(t *testing.T) {
+func TestSourceNativeEOFReopensOncePerPoll(t *testing.T) {
 	f, pods, _ := heldLogReader(t)
 	prefix := strings.Repeat("old\n", 20000)
 	pods.text = prefix
@@ -110,23 +115,28 @@ func TestSourceNativeEOFIdleCallCounts(t *testing.T) {
 	gets := 0
 	pods.GetFunc = func() (*core.Pod, error) { gets++; return pods.Object.DeepCopy(), nil }
 	reader := serverLogs{f.owner}
-	q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceOffset: new(int64(0))}
-	first, err := reader.Read(liveLogContext(t), f.run, q)
-	if err != nil || first.Content != prefix {
-		t.Fatal("setup", len(first.Content), err)
-	}
-	q.SourceUID, q.SourceOffset, q.SourceGeneration = first.Meta.SourceUID, new(first.Meta.SourceOffset), new(first.Meta.FollowGeneration)
-	for poll := 2; poll <= 3; poll++ {
-		beforeGets, beforeOpens, beforeBytes := gets, transport.opens, transport.bytes
-		page, err := reader.Read(liveLogContext(t), f.run, q)
-		if err == nil || publicerr.Classify(err).Code() != publicerr.Unavailable && (poll == 2 || publicerr.Classify(err).Code() != publicerr.Conflict) {
-			t.Fatal("ended live transport did not fail", page, err)
+	synctest.Test(t, func(t *testing.T) {
+		defer f.owner.sources.closeRun("")
+		q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceOffset: new(int64(0))}
+		first, err := reader.Read(liveLogContext(t), f.run, q)
+		if err != nil || first.Content != prefix {
+			t.Fatal("setup", len(first.Content), err)
 		}
-		t.Logf("poll=%d pod_gets=%d pod_logs=%d bytes_read=%d output_bytes=%d", poll, gets-beforeGets, transport.opens-beforeOpens, transport.bytes-beforeBytes, len(page.Content))
-		if gets != beforeGets || transport.opens != beforeOpens || transport.bytes != beforeBytes {
-			t.Error("EOF poll repeats historical I/O and native calls")
+		q.SourceUID, q.SourceOffset, q.SourceGeneration = first.Meta.SourceUID, new(first.Meta.SourceOffset), new(first.Meta.FollowGeneration)
+		for poll := 2; poll <= 3; poll++ {
+			<-time.After(time.Second)
+			beforeGets, beforeOpens, beforeBytes := gets, transport.opens, transport.bytes
+			page, err := reader.Read(liveLogContext(t), f.run, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertEmptySourcePoll(t, page, q)
+			t.Logf("poll=%d pod_gets=%d pod_logs=%d bytes_read=%d output_bytes=%d", poll, gets-beforeGets, transport.opens-beforeOpens, transport.bytes-beforeBytes, len(page.Content))
+			if gets != beforeGets+2 || transport.opens != beforeOpens+1 || transport.bytes != beforeBytes+len(prefix) {
+				t.Error("EOF poll must verify Pod ownership and reopen once")
+			}
 		}
-	}
+	})
 }
 
 func TestTailRotationDrainsBufferedLines(t *testing.T) {
@@ -200,5 +210,12 @@ func assertSourceGenerationConflict(t *testing.T, session *sourceSession, read s
 	t.Helper()
 	if _, err := session.page(liveLogContext(t), read, open); err == nil || publicerr.Classify(err).ID != "log_source_changed" {
 		t.Fatal("source generation crossed the owned buffer", err)
+	}
+}
+
+func assertEmptySourcePoll(t *testing.T, page apicontract.LogResult, q apicontract.RunLogsArgs) {
+	t.Helper()
+	if page.Content != "" || !page.Meta.Follow || page.Meta.HasMore || page.Meta.SourceOffset != *q.SourceOffset || page.Meta.SourceUID != q.SourceUID || page.Meta.FollowGeneration != *q.SourceGeneration {
+		t.Fatal("idle EOF lost its following cursor", page)
 	}
 }

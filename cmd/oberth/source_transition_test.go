@@ -103,7 +103,7 @@ func largerRetainedSourceStore(t *testing.T, reader serverLogs, id string) {
 	}
 }
 
-func TestSourceEOFWithoutCheckpointReportsLiveReadFailure(t *testing.T) {
+func TestSourceEOFWithoutCheckpointContinues(t *testing.T) {
 	f, pods, _ := heldLogReader(t)
 	pods.Object.Status.ContainerStatuses[0].Ready = false
 	pods.text = "first\nsecond\n"
@@ -122,15 +122,15 @@ func TestSourceEOFWithoutCheckpointReportsLiveReadFailure(t *testing.T) {
 	pods.text += "third\n"
 	beforeOpens, beforeBytes := transport.opens, transport.bytes
 	page, err := reader.Read(liveLogContext(t), f.run, q)
-	if err == nil || publicerr.Classify(err).Code() != publicerr.Unavailable || publicerr.Classify(err).Reason() != "Live log is unavailable." || page.Meta.Follow {
-		t.Fatal("ended transport advertised an inert following cursor", page, err)
+	if err != nil || page.Content != "third\n" || !page.Meta.Follow || page.Meta.SourceUID != q.SourceUID || page.Meta.FollowGeneration != *q.SourceGeneration {
+		t.Fatal("ended transport did not resume at the cursor", page, err)
 	}
-	if transport.opens != beforeOpens || transport.bytes != beforeBytes || len(f.owner.sources.entries) != 0 {
-		t.Fatal("EOF failure repeated native I/O or retained its cursor")
+	if transport.opens != beforeOpens+1 || transport.bytes != beforeBytes+len(pods.text) || len(f.owner.sources.entries) != 1 {
+		t.Fatal("EOF continuation did not reopen once")
 	}
 }
 
-func TestSourceFirstEOFWithoutProgressReportsLiveReadFailure(t *testing.T) {
+func TestSourceFirstEOFWithoutProgressWaitsForRecordedStop(t *testing.T) {
 	for _, test := range []struct{ name, body string }{{"empty", ""}, {"fragment", "unfinished"}} {
 		t.Run(test.name, func(t *testing.T) {
 			f, pods, _ := heldLogReader(t)
@@ -141,8 +141,13 @@ func TestSourceFirstEOFWithoutProgressReportsLiveReadFailure(t *testing.T) {
 			f.owner.native = argojob.New(f.config)
 			q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceOffset: new(int64(0))}
 			page, err := (serverLogs{f.owner}).Read(liveLogContext(t), f.run, q)
-			if err == nil || publicerr.Classify(err).Code() != publicerr.Unavailable || page.Meta.Follow || len(f.owner.sources.entries) != 0 {
-				t.Fatal("first ended transport advertised an inert following cursor", page, err)
+			if err != nil || page.Content != "" || !page.Meta.Follow || page.Meta.SourceOffset != 0 || len(f.owner.sources.entries) != 1 {
+				t.Fatal("first EOF did not wait for recorded completion", page, err)
+			}
+			q.SourceUID, q.SourceStopped = page.Meta.SourceUID, true
+			page, err = (serverLogs{f.owner}).Read(liveLogContext(t), f.run, q)
+			if err != nil || page.Content != test.body || page.Meta.Follow {
+				t.Fatal("recorded completion did not flush the fragment", page, err)
 			}
 		})
 	}

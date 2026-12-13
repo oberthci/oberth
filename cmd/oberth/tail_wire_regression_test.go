@@ -6,6 +6,8 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -59,7 +61,7 @@ func TestSourceWireRotationKeepsBufferedLine(t *testing.T) {
 	}
 }
 
-func TestSourceWireEOFIdlePollHasNoNativeIO(t *testing.T) {
+func TestSourceWireEOFIdlePollReopensAtCursor(t *testing.T) {
 	f, pods, _ := heldLogReader(t)
 	pods.Object.Status.ContainerStatuses[0].Ready = false
 	prefix := strings.Repeat("old\n", 20000)
@@ -69,23 +71,29 @@ func TestSourceWireEOFIdlePollHasNoNativeIO(t *testing.T) {
 	f.owner.native = argojob.New(f.config)
 	gets := 0
 	pods.GetFunc = func() (*core.Pod, error) { gets++; return pods.Object.DeepCopy(), nil }
-	server := wireSourceAPI(t, serverLogs{f.owner}, f.run.ID)
-	q := map[string]any{"id": f.run.ID, "node_id": "node", "container": "main", "source_offset": 0}
-	first := sourceWireRead(t, server, q)
-	if first.Content != prefix {
-		t.Fatal("live prefix missing", len(first.Content))
-	}
-	q["source_uid"], q["source_offset"], q["source_generation"] = first.Meta.SourceUID, first.Meta.SourceOffset, first.Meta.FollowGeneration
-	for range 2 {
-		beforeGets, beforeOpens, beforeBytes := gets, transport.opens, transport.bytes
-		payload, refused := heldStatusToolReply(t, server, "run_logs", q)
-		if !refused || !strings.Contains(string(payload), "Live log is unavailable.") && !strings.Contains(string(payload), "Log source cursor expired.") {
-			t.Fatal("ended transport did not surface live-read failure", string(payload))
+	synctest.Test(t, func(t *testing.T) {
+		server := wireSourceAPI(t, serverLogs{f.owner}, f.run.ID)
+		defer f.owner.sources.closeRun("")
+		q := map[string]any{"id": f.run.ID, "node_id": "node", "container": "main", "source_offset": 0}
+		first := sourceWireRead(t, server, q)
+		if first.Content != prefix {
+			t.Fatal("live prefix missing", len(first.Content))
 		}
-		if gets != beforeGets || transport.opens != beforeOpens || transport.bytes != beforeBytes {
-			t.Fatal("EOF polling repeated native I/O", string(payload), gets-beforeGets, transport.opens-beforeOpens, transport.bytes-beforeBytes)
+		q["source_uid"], q["source_offset"], q["source_generation"] = first.Meta.SourceUID, first.Meta.SourceOffset, first.Meta.FollowGeneration
+		for range 2 {
+			<-time.After(time.Second)
+			beforeGets, beforeOpens, beforeBytes := gets, transport.opens, transport.bytes
+			payload, refused := heldStatusToolReply(t, server, "run_logs", q)
+			var page apicontract.LogResult
+			if refused || json.Unmarshal(payload, &page) != nil {
+				t.Fatal("ended transport did not return an empty following page", string(payload))
+			}
+			assertEmptySourcePoll(t, page, apicontract.RunLogsArgs{SourceUID: first.Meta.SourceUID, SourceOffset: new(first.Meta.SourceOffset), SourceGeneration: new(first.Meta.FollowGeneration)})
+			if gets != beforeGets+2 || transport.opens != beforeOpens+1 || transport.bytes != beforeBytes+len(prefix) {
+				t.Fatal("EOF polling did not reopen once", string(payload), gets-beforeGets, transport.opens-beforeOpens, transport.bytes-beforeBytes)
+			}
 		}
-	}
+	})
 }
 
 func wireSourceAPI(t *testing.T, reader serverLogs, id string) *api.Server {

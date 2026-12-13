@@ -26,9 +26,10 @@ import (
 type liveLogPods struct {
 	readBytes int64
 	fake.Pods
-	text    string
-	closed  bool
-	options core.PodLogOptions
+	text      string
+	closed    bool
+	endFollow bool
+	options   core.PodLogOptions
 }
 
 func (p *liveLogPods) Logs(_ context.Context, _ string, options core.PodLogOptions) (io.ReadCloser, error) {
@@ -40,7 +41,7 @@ func (p *liveLogPods) Logs(_ context.Context, _ string, options core.PodLogOptio
 	if p.OnLogs != nil {
 		p.OnLogs()
 	}
-	if options.Follow {
+	if options.Follow && !p.endFollow {
 		return &followingLogSource{pods: p}, nil
 	}
 	text := p.text

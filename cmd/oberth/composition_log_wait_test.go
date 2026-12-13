@@ -20,7 +20,7 @@ import (
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-func (f *composedFixture) pendingNativeLog(t *testing.T, run stateport.Run) func() {
+func (f *composedFixture) pendingNativeLog(t *testing.T, run stateport.Run, body string) func() {
 	t.Helper()
 	pod, err := f.kube.CoreV1().Pods(f.config.PipelineNamespace).Get(t.Context(), run.Origin.WorkflowName, meta.GetOptions{})
 	if err != nil {
@@ -40,7 +40,7 @@ func (f *composedFixture) pendingNativeLog(t *testing.T, run stateport.Run) func
 	}()
 	t.Cleanup(func() { cancel(); _ = reader.Close(); _ = writer.Close(); <-done })
 	return func() {
-		if _, err := io.WriteString(writer, "fake logs\n"); err != nil {
+		if _, err := io.WriteString(writer, body); err != nil {
 			t.Fatal(err)
 		}
 		if err := writer.Close(); err != nil {

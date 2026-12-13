@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/testwait"
@@ -74,6 +75,7 @@ func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
 	f := composeFixture(t, composeBinary(t))
 	text := &atomic.Pointer[string]{}
 	text.Store(new("before restart\n"))
+	var finishCapture func()
 	native := f.deps.constructors.NativeNew
 	f.deps.constructors.NativeNew = func(ctx context.Context, c *composition) (Part, error) {
 		c.owners.cluster.Kube = cursorLogCluster{Interface: f.kube, text: text}
@@ -108,6 +110,11 @@ func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
 			text.Store(new("before restart\nafter restart\n"))
 			if ended {
 				f.finishNative(t, run)
+				build := f.deps.constructors.NativeNew
+				f.deps.constructors.NativeNew = func(ctx context.Context, c *composition) (Part, error) {
+					finishCapture = f.pendingNativeLog(t, run, *text.Load())
+					return build(ctx, c)
+				}
 			}
 			phase = 1
 		case 1:
@@ -122,7 +129,8 @@ func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
 			phase = 2
 		case 2:
 			if ended {
-				return context.DeadlineExceeded
+				completeCursorCapture(t, f, run, finishCapture)
+				return nil
 			}
 			requireCursorLogLine(t, out.String(), "after restart\n")
 			f.finishNative(t, run)
@@ -134,7 +142,7 @@ func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
 		return nil
 	}
 	code := app.run(t.Context(), []string{"log", run.ID, "build"})
-	if code != 0 || phase < 2 {
+	if code != 0 || phase < 2 || diagnostic.Len() != 0 {
 		t.Fatal("restart lost or repeated a line", code, phase, out.String(), diagnostic.String())
 	}
 	requireCursorLogLine(t, out.String(), "before restart\n")
@@ -161,4 +169,14 @@ func stopCursorServer(t *testing.T, stop context.CancelFunc, done <-chan error) 
 	case <-deadline.Done():
 		t.Fatal("server did not stop", deadline.Err())
 	}
+}
+
+func completeCursorCapture(t *testing.T, f *composedFixture, run stateport.Run, finish func()) {
+	t.Helper()
+	entries, err := f.owners.c.logs.Containers(t.Context(), run.ID)
+	if err != nil || len(entries) != 1 || entries[0].State != runlog.Copying || finish == nil {
+		t.Fatal("terminal projection did not precede capture", entries, err)
+	}
+	t.Log("terminal run and source page observed while capture is still copying")
+	finish()
 }

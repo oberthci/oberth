@@ -38,6 +38,7 @@ func (s *sourceSession) prepare(ctx context.Context, read sourceRead, open func(
 		return sourceChanged(false)
 	}
 	s.closeInput()
+	s.emptyReopens = 0
 	s.buffer, s.offset, s.skip, s.eof, s.reset, s.lastOffset = nil, 0, 0, false, false, -1
 	s.prefix, s.hashOffset, s.expectedPrefix, s.prefixChanged, s.dropPartial = sha256.New(), 0, nil, false, false
 	s.archiveBytes, s.archiveState = read.entry.SourceBytes, read.entry.State
@@ -70,10 +71,29 @@ func (s *sourceSession) refreshInput(ctx context.Context, read sourceRead, open 
 	if read.args.SourceStopped && !s.final {
 		return s.reopen(ctx, open, true)
 	}
-	if s.liveEOF() && read.entry.SourceBytes > s.archiveBytes && bytes.IndexByte(s.buffer, '\n') < 0 {
+	if s.liveEOF() && bytes.IndexByte(s.buffer, '\n') < 0 {
 		s.archiveBytes = read.entry.SourceBytes
-		return s.reopen(ctx, open, false)
+		return s.recoverEOF(ctx, open)
 	}
+	return nil
+}
+
+func (s *sourceSession) recoverEOF(ctx context.Context, open func(context.Context, bool) (io.ReadCloser, error)) error {
+	if s.emptyReopens >= sourceEOFReopens {
+		return liveLogFailure(io.EOF)
+	}
+	if s.reopenTimer != nil {
+		select {
+		case <-s.reopenTimer.C:
+		default:
+			return nil
+		}
+	}
+	s.emptyReopens++
+	if err := s.reopen(ctx, open, false); err != nil {
+		return err
+	}
+	s.reopenTimer = time.NewTimer(time.Second)
 	return nil
 }
 
@@ -94,9 +114,6 @@ func (s *sourceSession) page(ctx context.Context, read sourceRead, open func(con
 		return apicontract.LogResult{}, err
 	}
 	out, err := s.window(ctx, read)
-	if err == nil && s.liveEOF() && out.Meta.SourceOffset == offset {
-		return apicontract.LogResult{}, liveLogFailure(io.EOF)
-	}
 	s.lastOffset, s.last = offset, out
 	if s.final && s.eof && !out.Meta.HasMore {
 		s.closeInput()
