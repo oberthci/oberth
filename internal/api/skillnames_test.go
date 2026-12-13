@@ -73,7 +73,7 @@ func TestSkillFollowsNextActionAndRunConsent(t *testing.T) {
 	entry := skillManifest(t, f)
 	skill := strings.Join(strings.Fields(readSkillText(t, f, entry.URI)), " ")
 	repair := strings.Join(strings.Fields(readSkillText(t, f, strings.TrimSuffix(entry.URI, "SKILL.md")+"references/fix-resume.md")), " ")
-	requireGuidance(t, skill, "Follow the server's next line", "Held-step assistance is enabled for eligible branch runs by default", "oberth.assist=0", "An assisted push is consent for exec and resume in that run", "Ask again before commit, push or promote")
+	requireGuidance(t, skill, "Follow next", "Held-step assistance is enabled for eligible branch runs by default", "oberth.assist=0", "An assisted push is consent for exec and resume in that run", "Ask again before commit, push or promote")
 	for _, obsolete := range []string{"only when live held-step", "Terminal failures: terminal retry", "do not call status"} {
 		if strings.Contains(skill, obsolete) {
 			t.Errorf("contradictory guidance: %s", obsolete)
@@ -83,7 +83,7 @@ func TestSkillFollowsNextActionAndRunConsent(t *testing.T) {
 	if strings.Contains(repair, "With consent:") {
 		t.Error("live repair still asks per operation")
 	}
-	requireGuidance(t, skill, "none: read run_logs", "only when the next line names run_resume")
+	requireGuidance(t, skill, "none: read failed_step logs", "only when the next line names run_resume")
 	for _, name := range []string{"run_hold_exec", "run_resume"} {
 		for _, d := range apicontract.Definitions(f.bindings) {
 			if d.Name == name && !strings.Contains(d.Description, "Reuse assisted push consent for this run") {

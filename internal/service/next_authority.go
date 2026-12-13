@@ -12,8 +12,8 @@ import (
 // Advice consumes permission facts; the action owners still enforce them at
 // execution. Unknown authority yields a scoped read, never an authorization probe.
 type nextPermissions struct {
-	push, resume, rerun, promote, patch bool
-	newer                               string
+	push, resume, rerun, promote, patch, pushOnly bool
+	newer                                         string
 }
 
 func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {
@@ -31,12 +31,12 @@ func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.
 	}
 	advice := s.actionAdvice(ctx, a, r)
 	advice.newer = p.newer
-	advice.resume = advice.resume && latest == r.ID
+	advice.resume = advice.resume && latest == r.ID && (!a.PushOnly() || pushResumable(a, r, s.c.Now()))
 	return advice
 }
 
 func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {
-	p := nextPermissions{patch: defaultHoldPolicy(a, r) == nil}
+	p := nextPermissions{patch: holdToolPolicy(a, r) == nil, pushOnly: a.PushOnly()}
 	if !terminal(r.Status) {
 		return p
 	}

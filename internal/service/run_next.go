@@ -64,7 +64,7 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) str
 	switch r.Failure.Class {
 	case stepmodel.FailureInfrastructure:
 		if p.rerun {
-			return "oberth run rerun " + publicerr.ShellWord(r.ID)
+			return nextAction(p, "rerun", "oberth run rerun "+publicerr.ShellWord(r.ID))
 		}
 	case stepmodel.FailureAuthor:
 		return nextAuthorFailure(r, v, p)
@@ -80,6 +80,9 @@ func nextAuthorFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermission
 		return nextReadCommand(r)
 	}
 	command := "git push oberth HEAD # run_resume " + publicerr.ShellWord(r.ID)
+	if p.pushOnly {
+		return "git push oberth HEAD -o oberth.resume=1"
+	}
 	if v.Exact && v.Total > 0 && v.Passed < v.Total {
 		return boundedNext(command+fmt.Sprintf("; ~%d/%d steps", v.Total-v.Passed, v.Total), command)
 	}
@@ -93,7 +96,7 @@ func nextResume(r stateport.Run) bool {
 func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
 	if r.Origin.Resumed() {
 		if p.rerun {
-			return "oberth run rerun " + publicerr.ShellWord(r.ID)
+			return nextAction(p, "rerun", "oberth run rerun "+publicerr.ShellWord(r.ID))
 		}
 		return nextReadCommand(r)
 	}
@@ -101,13 +104,16 @@ func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) stri
 		return nextReadCommand(r)
 	}
 	if (r.Origin.HasAssistance() || len(v.PassedBeforePatch) > 0) && p.patch {
+		if p.pushOnly && p.push {
+			return nextFullRun + " # review patch and commit first"
+		}
 		if !p.push {
 			return "oberth run patch " + publicerr.ShellWord(r.ID)
 		}
 		return boundedNext("oberth run patch "+publicerr.ShellWord(r.ID)+" #commit; push -o oberth.run=1", "oberth run patch "+publicerr.ShellWord(r.ID))
 	}
 	if p.promote && v.DisplayReason == "" {
-		return "oberth promote " + publicerr.ShellWord(*r.CommitSHA)
+		return nextAction(p, "promote", "oberth promote "+publicerr.ShellWord(*r.CommitSHA))
 	}
 	return nextReadCommand(r)
 }
@@ -135,4 +141,11 @@ func nextReadCommand(r stateport.Run) string {
 		return "oberth run get " + publicerr.ShellWord(r.ID) + " --detail"
 	}
 	return "oberth log " + publicerr.ShellWord(r.ID)
+}
+
+func nextAction(p nextPermissions, action, command string) string {
+	if p.pushOnly {
+		return "Ask an operator to " + action + "."
+	}
+	return command
 }

@@ -137,7 +137,7 @@ func checkResumeBranch(r stateport.Run, currentDefault func() (string, error)) e
 
 func resumeToolPolicy(a actor.Actor, r stateport.Run) error {
 	if a.PushOnly() && terminal(r.Status) {
-		return refuse(forbidden)
+		return publicerr.New(publicerr.Forbidden, "Terminal API retry is unavailable.", "Only if advised by run_get: git push oberth HEAD -o oberth.resume=1 or git push oberth HEAD -o oberth.run=1.", nil)
 	}
 	if err := pushHoldPolicy(a, r); err != nil {
 		return err

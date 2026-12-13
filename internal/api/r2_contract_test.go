@@ -29,15 +29,15 @@ func TestServerSkillTeachesPushWaitLogsFixPromoteRelease(t *testing.T) {
 	instructions := strings.Join(strings.Fields(servedSkillText(t, f)), " ")
 
 	for _, phrase := range []string{
-		"parked and creates no run", "-o oberth.run=1", "one run_wait with until finished",
-		"after_task naming the finished observer", "all retained notices",
-		"Partial pages are never drained", "Hosts retain handles", "read run_get; if cancelled",
-		"run_rerun once per code change", "then stop and tell the person", "none: read run_logs",
-		"retry_hint.detail", "if the logs show a code fault", "show the reason, detail and log lines to the person and stop",
-		"if cancelled, show who cancelled and stop without fixing code or rerunning",
-		"wait (with after), retry_publication, or an unknown hint", "do not take an automatic action",
+		"pushes park without a run", "-o oberth.run=1", "run_wait until finished",
+		"after_task names the finished observer", "retained/released notices",
+		"Partial pages are never drained", "Hosts keep handles", "read `run_get",
+		"run_rerun once per code change", "then stop and tell the person", "none: read failed_step logs",
+		"retry_hint.detail", "code fault: fix locally", "show reason/detail/log lines to the person and stop",
+		"If cancelled, show who cancelled and stop without fixing code or rerunning",
+		"wait (with after), retry_publication, unknown hint", "never act automatically",
 		"run_hold_list for current availability", "Exec may fix eligible held branch runs", "last hold before final resume",
-		"Use a passed unassisted run for the exact commit.", "keep run observers independent",
+		"Use a passed unassisted run for the exact commit.", "Keep run observers independent",
 		"the server's resume advice",
 		"only for the latest non-default branch failure with resume available and push allowed; otherwise",
 		"Default, superseded, expired or unknown eligibility takes that full-run route.",

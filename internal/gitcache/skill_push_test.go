@@ -2,6 +2,7 @@ package gitcache
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -9,18 +10,30 @@ import (
 )
 
 func TestSkillPushOptionsMatchReceiver(t *testing.T) {
-	text, err := os.ReadFile("../api/skills/oberth-ci/SKILL.md")
+	paths, err := filepath.Glob("../api/skills/oberth-ci/references/*.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	options := regexp.MustCompile("-o ([^\\s`;]+)").FindAllSubmatch(text, -1)
+	var text []byte
+	for _, path := range append(paths, "../api/skills/oberth-ci/SKILL.md") {
+		part, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text = append(text, part...)
+	}
+	options := regexp.MustCompile("-o ([^\\s`;]+)(`?)").FindAllSubmatch(text, -1)
 	if len(options) == 0 {
 		t.Fatal("skill omits its CI push option")
 	}
-	want := map[string]PushOptions{"oberth.agent=lane": {Agent: "lane"}, "oberth.run=1": {Run: true}, "oberth.resume=1": {Run: true, Resume: true}, "oberth.assist=0": {Assist: new(false)}}
+	want := map[string]PushOptions{"oberth.agent=lane": {Agent: "lane"}, "oberth.run=1": {Run: true}, "oberth.resume=1": {Run: true, Resume: true}, "oberth.assist=0": {Assist: new(false)}, "oberth.assist=1": {Assist: new(true)}}
 	for _, option := range options {
-		got, err := ParsePushOptions([]string{string(option[1])})
-		expected, ok := want[string(option[1])]
+		value := string(option[1])
+		if string(option[2]) != "`" {
+			value = strings.TrimSuffix(value, ".") // Unquoted prose can end a sentence.
+		}
+		got, err := ParsePushOptions([]string{value})
+		expected, ok := want[value]
 		if err != nil || !ok || !reflect.DeepEqual(got, expected) {
 			t.Fatalf("skill push option differs from receiver: %s %v %v", option[1:], got, err)
 		}
