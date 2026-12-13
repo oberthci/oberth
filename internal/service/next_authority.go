@@ -6,7 +6,6 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -17,7 +16,6 @@ type nextPermissions struct {
 	push, resume, rerun, promote, patch, pushOnly bool
 	newer                                         string
 	savedPatch                                    bool
-	patchUnavailable                              string
 }
 
 func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run, v stepmodel.RunSummary) nextPermissions {
@@ -45,7 +43,7 @@ func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.R
 		return p
 	}
 	if p.patch {
-		p.savedPatch, p.patchUnavailable = s.savedPatchAdvice(ctx, a, r, v.AssistPatch)
+		p.savedPatch = s.savedPatchAdvice(ctx, a, r, v.AssistPatch)
 	}
 	repo, err := s.resolveRepo(ctx, a, r.Repo)
 	if err != nil || repo.Archived {
@@ -90,9 +88,9 @@ func (s *Service) adviceRerun(ctx context.Context, a actor.Actor, r stateport.Ru
 
 // Probe the same local read as run_patch, including checkpoint and secret checks.
 // A list never calls this; a single-run view does not promise unreadable bytes.
-func (s *Service) savedPatchAdvice(ctx context.Context, a actor.Actor, r stateport.Run, expected *stepmodel.AssistPatch) (bool, string) {
+func (s *Service) savedPatchAdvice(ctx context.Context, a actor.Actor, r stateport.Run, expected *stepmodel.AssistPatch) bool {
 	if expected == nil || expected.State != "sealed" {
-		return false, ""
+		return false
 	}
 	ctx, cancel := context.WithDeadline(ctx, ctx.Value(nextReadKey{}).(*nextRead).deadline)
 	defer cancel()
@@ -101,15 +99,5 @@ func (s *Service) savedPatchAdvice(ctx context.Context, a actor.Actor, r statepo
 	if err == nil {
 		patch, err = read(ctx)
 	}
-	if err != nil {
-		reason := publicerr.Classify(err).Reason()
-		if reason == stateport.AssistPatchExpired || reason == stateport.AssistPatchSourceGone {
-			return false, reason
-		}
-		return false, stateport.AssistPatchUnavailable
-	}
-	if !patch.Available || patch.SHA256 != expected.PatchDigest || patch.Version != expected.Version {
-		return false, stateport.AssistPatchUnavailable
-	}
-	return true, ""
+	return err == nil && patch.Available && patch.SHA256 == expected.PatchDigest && patch.Version == expected.Version
 }

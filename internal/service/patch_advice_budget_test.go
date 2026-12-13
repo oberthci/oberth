@@ -44,7 +44,7 @@ func checkSavedPatchReadBudget(t *testing.T, reader string, limit time.Duration)
 	if err != nil || elapsed != min(gitport.CachedHeadWait, limit/2) || ctx.Err() != nil || len(rows) != 1 {
 		t.Fatalf("patch advice consumed %s: elapsed=%s err=%v request=%v", reader, elapsed, err, ctx.Err())
 	}
-	requireNextAdvice(t, rows[0], stateport.AssistPatchUnavailable)
+	requireNextAdvice(t, rows[0], "oberth log "+runID)
 }
 
 func TestSavedPatchList1240NoPatchReads(t *testing.T) {

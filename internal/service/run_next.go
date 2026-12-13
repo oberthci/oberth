@@ -18,8 +18,6 @@ const nextFullRun = "git push oberth HEAD -o oberth.run=1"
 func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, permissions nextPermissions) string {
 	var command string
 	switch {
-	case permissions.patchUnavailable != "":
-		command = permissions.patchUnavailable
 	case permissions.savedPatch && permissions.pushOnly && permissions.push:
 		command = nextFullRun + " # review patch and commit first"
 	case permissions.savedPatch:

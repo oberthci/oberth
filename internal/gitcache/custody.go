@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
@@ -22,23 +23,25 @@ type OwnerPage struct {
 type Owner struct {
 	ID       string
 	Bindings []sourcecontract.Binding
+	// PatchUntil is nonzero only for an ended run's retained saved patch.
+	PatchUntil time.Time
 }
 
 // Keep is idempotent and additive. A run's sealed roots never change. Each
 // repository transaction verifies all roots before making any ref visible.
 func (c *Cache) Keep(ctx context.Context, owner string, bindings []sourcecontract.Binding) error {
-	return c.keepOwner(ctx, owner, bindings)
+	return c.keepOwner(ctx, Owner{ID: owner, Bindings: bindings})
 }
-func (c *Cache) keepOwner(ctx context.Context, owner string, bindings []sourcecontract.Binding) error {
-	if !ValidOwner(owner) {
+func (c *Cache) keepOwner(ctx context.Context, owner Owner) error {
+	if !ValidOwner(owner.ID) {
 		return refuse("source owner")
 	}
-	for _, b := range bindings {
+	for _, b := range owner.Bindings {
 		if err := b.Validate(); err != nil {
 			return err
 		}
 	}
-	for repo, roots := range bindingRoots(bindings) {
+	for repo, roots := range bindingRoots(owner.Bindings) {
 		p, err := c.path(repo)
 		if err != nil {
 			return err
@@ -46,9 +49,10 @@ func (c *Cache) keepOwner(ctx context.Context, owner string, bindings []sourceco
 		if err = c.lock(ctx, p); err != nil {
 			return err
 		}
-		err = c.keepRoots(ctx, p, owner, roots)
+		roots.skipGone = !owner.PatchUntil.IsZero()
+		err = c.keepRoots(ctx, p, owner.ID, roots)
 		if err == nil {
-			c.noteKeep(owner)
+			c.noteKeep(owner.ID)
 		}
 		c.unlock(p)
 		if err != nil {
@@ -61,7 +65,10 @@ func (c *Cache) keep(ctx context.Context, p, owner string, objects []string) err
 	return c.keepRoots(ctx, p, owner, keepRoots{commits: objects})
 }
 
-type keepRoots struct{ commits, objects []string }
+type keepRoots struct {
+	commits, objects []string
+	skipGone         bool
+}
 
 func (c *Cache) keepRoots(ctx context.Context, p, owner string, roots keepRoots) error {
 	slices.Sort(roots.commits)
@@ -72,18 +79,23 @@ func (c *Cache) keepRoots(ctx context.Context, p, owner string, roots keepRoots)
 		objects []string
 		check   func(context.Context, string, string) error
 	}{{roots.commits, c.commit}, {roots.objects, c.object}}
+	var present []string
 	for _, check := range checks {
 		for _, oid := range check.objects {
 			if err := check.check(ctx, p, oid); err != nil {
 				if isAbsent(err) {
+					if roots.skipGone {
+						continue
+					}
 					failure := &sourcedelivery.Failure{Code: "gone"}
 					return &RefusalError{reason: failure.Error(), remedy: failure.Remedy(), Field: goneField}
 				}
 				return err
 			}
+			present = append(present, oid)
 		}
 	}
-	return c.pinObjects(ctx, p, owner, append(roots.commits, roots.objects...))
+	return c.pinObjects(ctx, p, owner, present)
 }
 
 const goneField = "recorded source"

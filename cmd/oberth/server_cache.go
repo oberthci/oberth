@@ -122,8 +122,12 @@ func (o *serverOwners) liveOwners(ctx context.Context, cursor string) (gitcache.
 		if err != nil {
 			return out, err
 		}
-		if !terminalRun(full.Status) || full.RetainsAssistPatch(now) {
-			out.Owners = append(out.Owners, gitcache.Owner{ID: r.ID, Bindings: full.Admission.SourceBindings})
+		owner := gitcache.Owner{ID: r.ID, Bindings: full.Admission.SourceBindings}
+		if !terminalRun(full.Status) {
+			out.Owners = append(out.Owners, owner)
+		} else if full.RetainsAssistPatch(now) {
+			owner.PatchUntil = full.FinishedAt.Add(stateport.AssistPatchRetention)
+			out.Owners = append(out.Owners, owner)
 		}
 	}
 	if len(rows) == 128 {

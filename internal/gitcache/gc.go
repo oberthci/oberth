@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // GC first restores every live owner's roots, then deletes orphan refs and
@@ -45,18 +46,24 @@ func (c *Cache) withOwners(ctx context.Context, visit func(collection) error) er
 	snapshot.epoch = epoch
 	return visit(snapshot)
 }
-func (c *Cache) refreshRetention(ctx context.Context, p string) error {
+func (c *Cache) refreshRetention(ctx context.Context, p string) (collection, error) {
+	var snapshot collection
 	if c.config.LiveOwners == nil {
-		return nil
+		return snapshot, nil
 	}
-	return c.withOwners(ctx, func(snapshot collection) error { return c.collect(ctx, p, snapshot) })
+	err := c.withOwners(ctx, func(current collection) error {
+		snapshot = current
+		return c.collect(ctx, p, snapshot)
+	})
+	return snapshot, err
 }
 
 type collection struct {
-	live     map[string]bool
-	archives map[[sha256.Size]byte]bool
-	stalled  map[string]error // cleaned repository path -> a live owner's gone source
-	epoch    uint64
+	live       map[string]bool
+	patchUntil map[string]time.Time
+	archives   map[[sha256.Size]byte]bool
+	stalled    map[string]error // cleaned repository path -> a live owner's gone source
+	epoch      uint64
 }
 
 func (c *Cache) collect(ctx context.Context, p string, snapshot collection) error {
@@ -117,7 +124,7 @@ func (c *Cache) logExpirations(owners map[string]bool) {
 }
 
 func (c *Cache) restoreOwners(ctx context.Context) (collection, error) {
-	snapshot := collection{live: make(map[string]bool), archives: make(map[[sha256.Size]byte]bool), stalled: make(map[string]error)}
+	snapshot := collection{live: make(map[string]bool), patchUntil: make(map[string]time.Time), archives: make(map[[sha256.Size]byte]bool), stalled: make(map[string]error)}
 	cursor := ""
 	seen := make(map[string]bool)
 	for {
@@ -132,7 +139,7 @@ func (c *Cache) restoreOwners(ctx context.Context) (collection, error) {
 			return collection{}, refuse("owner page")
 		}
 		for _, owner := range page.Owners {
-			err = c.keepOwner(ctx, owner.ID, owner.Bindings)
+			err = c.keepOwner(ctx, owner)
 			if err != nil && !sourceGone(err) {
 				return collection{}, err
 			}
@@ -154,6 +161,7 @@ func (c *Cache) restoreOwners(ctx context.Context) (collection, error) {
 
 func (s collection) recordOwner(owner Owner) {
 	s.live[owner.ID] = true
+	s.patchUntil[owner.ID] = owner.PatchUntil
 	for _, binding := range owner.Bindings {
 		s.archives[archiveIdentity(binding)] = true
 	}
@@ -188,25 +196,39 @@ func (c *Cache) Remove(ctx context.Context, repo string) error {
 	if err != nil {
 		return err
 	}
-	if err = c.refreshRetention(ctx, p); err != nil {
+	snapshot, err := c.refreshRetention(ctx, p)
+	if err != nil {
 		return err
 	}
 	if err = c.lock(ctx, p); err != nil {
 		return err
 	}
 	defer c.unlock(p)
-	if err = c.removable(ctx, p); err != nil {
+	if err = c.removable(ctx, p, snapshot); err != nil {
 		return err
 	}
 	c.forgetEvidence(p)
 	return os.RemoveAll(p)
 }
 
-type RetainedError struct{ Owner string }
+type RetainedError struct {
+	Owner      string
+	PatchUntil time.Time
+}
 
 func (e *RetainedError) Error() string { return e.Reason() + ". " + e.Remedy() + " Owner: " + e.Owner }
-func (*RetainedError) Reason() string  { return reasonRetained }
-func (*RetainedError) Remedy() string  { return remedyRetained }
+func (e *RetainedError) Reason() string {
+	if !e.PatchUntil.IsZero() {
+		return reasonPatchRetained
+	}
+	return reasonRetained
+}
+func (e *RetainedError) Remedy() string {
+	if !e.PatchUntil.IsZero() {
+		return fmt.Sprintf("Retry at %s, after the saved patch expires.", e.PatchUntil.UTC().Format(time.RFC3339Nano))
+	}
+	return remedyRetained
+}
 
 func (c *Cache) restoreReceive(ctx context.Context, p string, live map[string]bool) (bool, error) {
 	record, err := readReservation(p)

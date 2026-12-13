@@ -21,14 +21,15 @@ func (c *Cache) Archive(ctx context.Context, repo string) (io.ReadCloser, error)
 	if err != nil {
 		return nil, err
 	}
-	if err = c.refreshRetention(ctx, p); err != nil {
+	snapshot, err := c.refreshRetention(ctx, p)
+	if err != nil {
 		return nil, err
 	}
 	if err = c.lock(ctx, p); err != nil {
 		return nil, err
 	}
 	defer c.unlock(p)
-	if err = c.removable(ctx, p); err != nil {
+	if err = c.removable(ctx, p, snapshot); err != nil {
 		return nil, err
 	}
 	dir, err := os.MkdirTemp(c.config.Scratch, "oberth-export-archive-")
@@ -41,13 +42,14 @@ func (c *Cache) Archive(ctx context.Context, repo string) (io.ReadCloser, error)
 	}
 	return body, err
 }
-func (c *Cache) removable(ctx context.Context, p string) error {
+func (c *Cache) removable(ctx context.Context, p string, snapshot collection) error {
 	refs, err := c.keepRefs(ctx, p)
 	if err != nil {
 		return err
 	}
 	if len(refs) > 0 {
-		return &RetainedError{Owner: strings.Split(refs[0], "/")[3]}
+		owner := strings.Split(refs[0], "/")[3]
+		return &RetainedError{Owner: owner, PatchUntil: snapshot.patchUntil[owner]}
 	}
 	if receivePending(p) {
 		return refuse("pending receive")

@@ -153,7 +153,7 @@ func checkPatchKeepLifetime(t *testing.T, status stepmodel.RunStatus, restart bo
 		t.Fatal(err)
 	}
 	f.timer.Step(time.Nanosecond)
-	f.offer(t, svc, stateport.AssistPatchExpired)
+	f.offer(t, svc, "oberth log "+f.id)
 	expired, err := read(t.Context())
 	if err == nil || publicerr.Classify(err).Reason() != stateport.AssistPatchExpired || expired.Patch != "" {
 		t.Fatal("expired patch remained readable", expired, err)
@@ -166,10 +166,10 @@ func TestPatchKeepUpgradeAlreadyGoneSource(t *testing.T) {
 	// The old collector removed the commit before upgrade. Upgrade cannot recover it.
 	f.git.Git(t, f.storePath, "gc", "--prune=now")
 	svc := f.service(t, true)
-	if err := f.o.cache.GC(t.Context()); err == nil {
-		t.Fatal("missing owner source was silently ignored")
+	if err := f.o.cache.GC(t.Context()); err != nil {
+		t.Fatal("gone saved-patch source blocked collection", err)
 	}
-	f.offer(t, svc, stateport.AssistPatchSourceGone)
+	f.offer(t, svc, "oberth log "+f.id)
 	read, err := svc.PrepareRunPatch(t.Context(), patchKeepCaller(), apicontract.RunPatchArgs{ID: f.id})
 	if err != nil {
 		t.Fatal(err)
@@ -223,7 +223,7 @@ func checkUnavailableSavedPatch(t *testing.T, mode string) {
 	if err := f.o.cache.GC(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	f.offer(t, svc, stateport.AssistPatchUnavailable)
+	f.offer(t, svc, "oberth log "+f.id)
 	read, err := svc.PrepareRunPatch(t.Context(), patchKeepCaller(), apicontract.RunPatchArgs{ID: f.id})
 	if err != nil {
 		t.Fatal(err)

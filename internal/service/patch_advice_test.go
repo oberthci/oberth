@@ -18,12 +18,12 @@ func TestSavedPatchAdviceRequiresSuccessfulCurrentRead(t *testing.T) {
 		reads      int
 	}{
 		{"readable", "oberth run patch " + runID + " #commit; push -o oberth.run=1", 3},
-		{"expired", stateport.AssistPatchExpired, 3},
-		{"gone source", stateport.AssistPatchSourceGone, 3},
-		{"missing checkpoint", stateport.AssistPatchUnavailable, 3},
-		{"secret", stateport.AssistPatchUnavailable, 3},
-		{"changed digest", stateport.AssistPatchUnavailable, 3},
-		{"not available", stateport.AssistPatchUnavailable, 3},
+		{"expired", "oberth log " + runID, 3},
+		{"gone source", "oberth log " + runID, 3},
+		{"missing checkpoint", "oberth log " + runID, 3},
+		{"secret", "oberth log " + runID, 3},
+		{"changed digest", "oberth log " + runID, 3},
+		{"not available", "oberth log " + runID, 3},
 		{"wrong owner", "oberth log " + runID, 0},
 	} {
 		t.Run(tc.mode, func(t *testing.T) { checkSavedPatchAdvice(t, tc.mode, tc.want, tc.reads) })
@@ -49,7 +49,7 @@ func checkSavedPatchAdvice(t *testing.T, mode, want string, reads int) {
 		if current.ID != r.ID || q.MaxBytes != 1 {
 			t.Fatal("offer bypassed canonical patch selection", current.ID, q)
 		}
-		return savedPatchAdviceReply(mode, want)
+		return savedPatchAdviceReply(mode)
 	}
 	for _, v := range readNextViews(t, f, r) {
 		requireNextAdvice(t, v, want)
@@ -59,10 +59,14 @@ func checkSavedPatchAdvice(t *testing.T, mode, want string, reads int) {
 	}
 }
 
-func savedPatchAdviceReply(mode, want string) (apicontract.RunPatch, error) {
+func savedPatchAdviceReply(mode string) (apicontract.RunPatch, error) {
 	switch mode {
 	case "expired", "gone source":
-		return apicontract.RunPatch{}, publicerr.New(publicerr.InvalidTransition, want, "Push your reviewed patch for a fresh run.", nil)
+		reason := stateport.AssistPatchExpired
+		if mode == "gone source" {
+			reason = stateport.AssistPatchSourceGone
+		}
+		return apicontract.RunPatch{}, publicerr.New(publicerr.InvalidTransition, reason, "Push your reviewed patch for a fresh run.", nil)
 	case "missing checkpoint", "secret":
 		return apicontract.RunPatch{}, publicerr.New(publicerr.InvalidTransition, "Patch read refused.", "Push your reviewed patch for a fresh run.", nil)
 	case "changed digest":
@@ -107,9 +111,9 @@ func TestSavedPatchPushAdviceRequiresOwnedReadablePatch(t *testing.T) {
 			want, reads := "git push oberth HEAD -o oberth.run=1 # review patch and commit first", 3
 			switch mode {
 			case "expired":
-				want = stateport.AssistPatchExpired
+				want = "oberth log " + runID
 			case "missing checkpoint":
-				want = stateport.AssistPatchUnavailable
+				want = "oberth log " + runID
 			case "foreign":
 				r.Origin.Actor = "other"
 				want, reads = "oberth log "+runID, 0
@@ -118,7 +122,7 @@ func TestSavedPatchPushAdviceRequiresOwnedReadablePatch(t *testing.T) {
 			calls := 0
 			f.holds.PatchFunc = func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
 				calls++
-				return savedPatchAdviceReply(mode, want)
+				return savedPatchAdviceReply(mode)
 			}
 			for _, v := range readNextViewsAs(t, f, r, a) {
 				requireNextAdvice(t, v, want)

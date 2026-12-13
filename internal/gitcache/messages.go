@@ -73,6 +73,7 @@ const (
 	reasonInvalid         = "Git source input is invalid"
 	remedyInvalid         = "Use an exact repository, object, ref and clean relative path."
 	reasonRetained        = "repository source is still retained"
+	reasonPatchRetained   = "saved patch still retains source"
 	remedyRetained        = "Wait for the named run or Git operation to finish, then retry."
 	reasonDefault         = "default branch requires promotion"
 	remedyDefault         = "Push a branch, then promote its tested commit."
