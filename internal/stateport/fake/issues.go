@@ -282,7 +282,14 @@ func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
 	if q.Repo != "" && q.Repo != v.Repo || !q.IncludesKind(v.Kind) {
 		return false
 	}
-	return q.Query == "" || strings.Contains(strings.ToLower(v.Title+" "+v.ShortTitle+" "+v.Body), strings.ToLower(q.Query))
+	if q.Query == "" {
+		return true
+	}
+	text := v.Title + " " + v.Body
+	if v.ShortTitle != "" {
+		text += " " + v.ShortTitle
+	}
+	return strings.Contains(strings.ToLower(text), strings.ToLower(q.Query))
 }
 
 // issueSelected matches the filter's state, work status and stale choice.

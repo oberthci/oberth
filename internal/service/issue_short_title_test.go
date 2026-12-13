@@ -3,6 +3,7 @@ package service_test
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -94,11 +95,17 @@ func TestIssueShortTitleImportAndExport(t *testing.T) {
 
 func checkShortTitleSearch(t *testing.T, server *api.Server, got model.Issue) {
 	t.Helper()
-	for _, query := range []string{"Updated transport", "Full invented"} {
-		var page apicontract.IssuePage
+	for _, query := range []string{"Updated transport", "Full invented", "transport Description"} {
 		body := scopeMCPBody(t, scopedMCPRequest(server, "issue_list", fmt.Sprintf(`{"query":%q}`, query)))
-		if err := json.Unmarshal([]byte(body), &page); err != nil || len(page.Issues) != 1 || page.Issues[0].ShortTitle != got.ShortTitle || page.Issues[0].Title != got.Title {
-			t.Fatal("list/search lost authored names", body, err)
+		response := scopedHTTPRequest(server, "GET", "/api/issues?query="+url.QueryEscape(query), "")
+		if response.Code != 200 {
+			t.Fatal("HTTP issue search refused", response.Code)
+		}
+		for _, raw := range []string{body, response.Body.String()} {
+			var page apicontract.IssuePage
+			if err := json.Unmarshal([]byte(raw), &page); err != nil || len(page.Issues) != 1 || page.Issues[0].ShortTitle != got.ShortTitle || page.Issues[0].Title != got.Title {
+				t.Fatal("list/search lost authored names", raw, err)
+			}
 		}
 	}
 }

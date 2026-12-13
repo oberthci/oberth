@@ -733,6 +733,11 @@
         "Position": 2
       },
       {
+        "Name": "short_title",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "title",
         "Sensitive": false,
         "Position": 1
@@ -1054,6 +1059,11 @@
         "Sensitive": false,
         "Position": 1,
         "Positional": true
+      },
+      {
+        "Name": "short_title",
+        "Sensitive": false,
+        "Position": 0
       },
       {
         "Name": "title",

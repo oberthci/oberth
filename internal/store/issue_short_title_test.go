@@ -93,3 +93,23 @@ func TestIssueShortTitleAuditAndActivity(t *testing.T) {
 		t.Fatal("short title edit lost public activity", rows)
 	}
 }
+
+func TestIssueShortTitleSearchPreservesTitleBodyPhrase(t *testing.T) {
+	s := testStore(t)
+	a := stateport.Action{Actor: "operator"}
+	v, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "Full invented task", Body: "Description"})
+	requireOK(t, err)
+	for _, short := range []string{"", "Compact name", ""} {
+		raw, err := json.Marshal(map[string]any{"id": v.ID, "short_title": short})
+		requireOK(t, err)
+		var patch model.IssuePatch
+		requireOK(t, json.Unmarshal(raw, &patch))
+		v, err = s.UpdateIssue(t.Context(), a, patch)
+		requireOK(t, err)
+		rows, err := s.Issues(t.Context(), nil, model.IssueFilter{Query: "task Description", Limit: 50})
+		requireOK(t, err)
+		if len(rows) != 1 || rows[0].ID != v.ID {
+			t.Fatal("short title changed an existing title/body phrase match")
+		}
+	}
+}
