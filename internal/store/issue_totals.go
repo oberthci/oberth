@@ -305,7 +305,11 @@ func (v *issueFact) visibleRepository(scope issueScope) bool {
 	if v.repo == "" || !scope.in(v) {
 		return false
 	}
-	code := issueFact{repo: v.repo, upstream: upstreamOf(v.repo)}
+	upstream := upstreamOf(v.repo)
+	if v.upstream == upstream {
+		return true
+	}
+	code := issueFact{repo: v.repo, upstream: upstream}
 	return scope.in(&code)
 }
 
