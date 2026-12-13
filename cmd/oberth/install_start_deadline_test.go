@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"io"
+	"k8s.io/utils/clock"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/oberthci/oberth/internal/runtimeconfig"
@@ -73,4 +77,20 @@ func checkSecretCommandCutoff(t *testing.T, tc secretStartCase, start time.Time)
 	} else if !os.IsNotExist(statErr) || len(ack) != 0 {
 		t.Error("refused callback launched or acknowledged user command", statErr, ack)
 	}
+}
+
+func TestSecretDeliveryCutoffLeavesExecutionContextAlive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cutoff := (clock.RealClock{}).Now().Add(3 * time.Second)
+		app := application{env: func(string) string { return cutoff.Format(time.RFC3339Nano) }}
+		fetch, cancel, err := app.secretDeliveryContext(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cancel()
+		<-fetch.Done()
+		if !errors.Is(fetch.Err(), context.DeadlineExceeded) || t.Context().Err() != nil || (clock.RealClock{}).Now() != cutoff {
+			t.Fatal("startup cutoff changed execution context", fetch.Err(), t.Context().Err())
+		}
+	})
 }

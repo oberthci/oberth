@@ -115,6 +115,11 @@ func (a application) runSecretStep(ctx context.Context, r installationRequest, i
 	if err != nil {
 		return err
 	}
+	fetchCtx, cancel, err := a.secretDeliveryContext(ctx)
+	if err != nil {
+		return err
+	}
+	defer cancel()
 	var started *os.File
 	if a.env(runtimeconfig.HoldCommandFDEnv) == "3" {
 		started = os.NewFile(3, "hold-command-started")
@@ -132,33 +137,63 @@ func (a application) runSecretStep(ctx context.Context, r installationRequest, i
 		return err
 	}
 	defer clear(token)
-	delivery := secretstore.Delivery{Parent: inputs.scratch, Token: token, Paths: inputs.paths, Run: func(ctx context.Context, dir string) error {
+	// The startup cutoff bounds delivery; the user command keeps its own budget.
+	delivery := secretstore.Delivery{Parent: inputs.scratch, Token: token, Paths: inputs.paths, Run: func(_ context.Context, dir string) error {
 		command := exec.CommandContext(ctx, r.args[0], r.args[1:]...)
 		command.WaitDelay = 5 * time.Second
 		command.Stdin, command.Stdout, command.Stderr = in, out, a.diagnostic
 		command.Env = append(os.Environ(), "OBERTH_SECRETS_DIR="+dir)
 		return a.runDeliveredSecretCommand(ctx, command, started, clock.RealClock{}.Now)
 	}}
-	return store.DeliverBroker(ctx, delivery)
+	err = store.DeliverBroker(fetchCtx, delivery)
+	if ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded) && fetchCtx.Err() != nil {
+		return errSecretStartExpired
+	}
+	return err
 }
 
 var errSecretStartExpired = errors.New("command startup timed out")
 var errSecretStartInvalid = errors.New("invalid command startup deadline")
 
+func (a application) secretDeliveryContext(ctx context.Context) (context.Context, context.CancelFunc, error) {
+	cutoff, err := a.secretCommandStartDeadline()
+	if err != nil {
+		return nil, nil, err
+	}
+	if cutoff.IsZero() {
+		return ctx, func() {}, nil
+	}
+	if !(clock.RealClock{}).Now().Before(cutoff) {
+		return nil, nil, errSecretStartExpired
+	}
+	fetch, cancel := context.WithDeadline(ctx, cutoff)
+	return fetch, cancel, nil
+}
+
+func (a application) secretCommandStartDeadline() (time.Time, error) {
+	raw := a.env(runtimeconfig.HoldStartDeadlineEnv)
+	if raw == "" {
+		return time.Time{}, nil
+	}
+	deadline, err := time.Parse(time.RFC3339Nano, raw)
+	if err != nil || deadline.IsZero() {
+		return time.Time{}, errSecretStartInvalid
+	}
+	return deadline, nil
+}
+
 func (a application) runDeliveredSecretCommand(ctx context.Context, command *exec.Cmd, started *os.File, now func() time.Time) error {
 	command.Env = slices.DeleteFunc(command.Environ(), func(v string) bool {
 		return strings.HasPrefix(v, runtimeconfig.HoldCommandFDEnv+"=") || strings.HasPrefix(v, runtimeconfig.HoldStartDeadlineEnv+"=")
 	})
-	if raw := a.env(runtimeconfig.HoldStartDeadlineEnv); raw != "" {
-		deadline, err := time.Parse(time.RFC3339Nano, raw)
-		if err != nil || deadline.IsZero() {
-			return errSecretStartInvalid
-		}
-		if !now().Before(deadline) {
-			return errSecretStartExpired
-		}
+	deadline, err := a.secretCommandStartDeadline()
+	if err != nil {
+		return err
 	}
-	err := command.Start()
+	if !deadline.IsZero() && !now().Before(deadline) {
+		return errSecretStartExpired
+	}
+	err = command.Start()
 	if err == nil {
 		if started != nil {
 			_, _ = started.Write([]byte{1})
