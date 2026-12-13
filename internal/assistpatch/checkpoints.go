@@ -89,7 +89,8 @@ func (c *Checkpoints) Save(ctx context.Context, before string, r Recovery) error
 		return err
 	}
 	name := CheckpointName(r.Manifest.Run)
-	if err = c.capacity(name, len(body)); err != nil {
+	body, err = c.fitExportSnapshots(name, body, r)
+	if err != nil {
 		return err
 	}
 	return c.replace(ctx, name, body)
