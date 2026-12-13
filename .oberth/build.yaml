@@ -119,6 +119,8 @@ spec:
       container:
         volumeMounts: &test-mounts
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
+          # Argo decodes defaults over this list by index; keep the writable cache before work.
+          - {name: cache, mountPath: /cache}
           - {name: work, mountPath: /work/shared, readOnly: true}
           - {name: test-tmp, mountPath: /tmp}
           - {name: test-shm, mountPath: /dev/shm}
