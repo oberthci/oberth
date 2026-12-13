@@ -276,8 +276,11 @@ function listScope(search) {
  query.sort();
  return query.toString();
 }
+function repositoryChoice(search) { const query = new URLSearchParams(search); return (query.get("repo") || "") + "&" + (query.get("repos") || ""); }
 async function route(inPlace = false) {
  if (inPlace && screen?.requery && screen.pathname === location.pathname && listScope(screen.search) === listScope(location.search)) {
+  // Another page of the same choice starts at its top; a repository choice keeps the scroll position.
+  if (repositoryChoice(screen.search) === repositoryChoice(location.search)) scrollTo(0, 0);
   screen.revision = (screen.revision || 0) + 1;
   screen.readController?.abort(); screen.reading = null;
   screen.requery(); updateReloadLinks();

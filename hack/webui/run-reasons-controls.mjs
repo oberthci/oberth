@@ -1,7 +1,7 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('run-reasons',[
  {name:'one-unknown-hold-message',file:'run.js',from:': step.status === "held" && !view.holdsUnknown ? (runHeld',to:': step.status === "held" ? (runHeld',failure:'unknown hold availability must have one visible home'},
- {name:'terminal-cause',file:'run.js',from:'return ["failed", "cancelled"].includes(run.status) && !failedStep && run.display_reason ? summaryLine(run.display_reason, "run-notice") : null;',to:'return null;',failure:'terminal run without a failed step lost its short cause'},
+ {name:'terminal-cause',file:'run.js',from:'return run.status === "failed" && !failedStep ? summaryLine(run.display_reason || detail.find(line => line && line !== "Failure evidence:"), "run-notice") : null;',to:'return null;',failure:'terminal run without a failed step lost its short cause'},
  {name:'whole-reason',file:'runs.css',from:'font: 12.5px/1.65 var(--mono); white-space: pre-wrap;',to:'font: 12.5px/1.65 var(--mono); white-space: nowrap;',failure:'run reason is cut or hidden behind a popover'},
 ]);
 await runControls('run-design-a',[

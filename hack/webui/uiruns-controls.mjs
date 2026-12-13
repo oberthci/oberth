@@ -4,8 +4,8 @@ await runControls('run-header',[
  {name:'run-facts-commit',file:'run-views.js',from:'run.commit_sha?.slice(0, 12)',to:'run.commit_sha',failure:'run facts lost their one home'},
 ]);
 await runControls('run-views',[
- {name:'bare-held-default',file:'run-views.js',from:'scopedHeld.held ? "held" : "all"',to:'"all"',failure:'bare runs default tab rule broken'},
- {name:'landing-tab-stays',file:'run-views.js',from:'if (!query.has("view")) { query.set("view", current); history.replaceState(null, "", "/runs?" + query); }',to:'',failure:'runs landing tab moved during live refresh'},
+ {name:'bare-held-default',file:'run-views.js',from:'const key = query.get("view") || "all";',to:'const key = query.get("view") || (!query.has("repos") && scopedHeld.held && !executing ? "held" : "all");',failure:'runs landing tab moved during live refresh'},
+ {name:'landing-tab-stays',file:'run-views.js',from:'const key = query.get("view") || "all";',to:'const key = query.get("view") || (painted && !query.has("repos") ? "running" : "all");',failure:'runs landing tab moved during live refresh'},
 ]);
 await runControls('run-messages',[
  {name:'held-message-prefix',file:'run.js',from:'run.held && cause !== "held for a fix" ? "held for a fix" : ""',to:'""',failure:'run message repeats state or assistance'},

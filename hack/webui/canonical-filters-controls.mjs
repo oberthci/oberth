@@ -4,7 +4,7 @@ await runControls('issue-all',[
 ]);
 await runControls('run-header',[
  {name:'canonical-run-link',file:'run.js',from:'params({repos: run.repo, ref: run.ref})',to:'params({repo: run.repo, ref: run.ref})',failure:'run header links lost scope'},
- {name:'canonical-run-reader',file:'run-views.js',from:'query.get("repos") || ""',to:'""',failure:'run branch link did not select branch runs'},
+ {name:'canonical-run-reader',file:'run-views.js',from:'(query.get("repos") || "").split',to:'"".split',failure:'run branch link did not select branch runs'},
 ]);
 
 await runControls('upstreams',[

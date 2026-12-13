@@ -56,6 +56,16 @@ export async function ownerUI(client) {
  })()`);
  check(!compactScope.repo&&compactScope.view==='failed','compact view tab restored the removed repository choice '+JSON.stringify(compactScope));
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ // A removed chip leaves at once, so a second click cannot select its repository again.
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:375,height:900,deviceScaleFactor:1,mobile:false});
+ await client.loaded('/runs?view=all&repos=origin/team/api','.repo-chip');
+ const removedChip=await client.evaluate(`(async()=>{await screen.reading;const chip=main.querySelector('.repo-chip'),shown=chip.checkVisibility();chip.click();const visible=chip.checkVisibility();await screen.reading;return {shown,visible,repos:new URLSearchParams(location.search).get('repos'),chips:main.querySelectorAll('.repo-chip').length};})()`);
+ check(removedChip.shown&&!removedChip.visible&&!removedChip.repos&&!removedChip.chips,'a second click on a removed repository chip would select it again '+JSON.stringify(removedChip));
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ // Older and Newer keep the workspace but show the next page from its top.
+ await client.loaded('/runs?view=all','.runs a.row');
+ const paged=await client.evaluate(`(async()=>{await screen.reading;main.style.minHeight='1800px';scrollTo(0,300);const before=scrollY;navigate('/runs?view=all&before='+screen.jumpData.runs.at(-1).id);await screen.reading;const after=scrollY;main.style.minHeight='';return {before,after};})()`);
+ check(paged.before>0&&paged.after===0,'another page must start at its top '+JSON.stringify(paged));
  // The issue repository filter uses the same mounted list and history behavior.
  await client.loaded('/issues?view=all&repo=origin/team/api','.issues');
  const issueFilter=await client.evaluate(`(async()=>{
@@ -77,5 +87,5 @@ export async function ownerUI(client) {
   const explicit=new URL(href,client.origin).searchParams.get('view');
   check(tab===(explicit||'all'),'runs entry point selected an implicit tab '+JSON.stringify({href,tab}));
  }
- return {landing,rapid,result,back,forward,tabScope,compactScope,issueFilter,links:[...links]};
+ return {landing,rapid,result,back,forward,tabScope,compactScope,removedChip,paged,issueFilter,links:[...links]};
 }

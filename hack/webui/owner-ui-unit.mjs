@@ -13,6 +13,14 @@ test('run notice leaves failure and assistance at their step and omits CPU advic
  for(const [status,reason] of [['failed','refused'],['failed','timed out waiting for CPU'],['cancelled','cancelled by operator'],['failed','lost']]) {
   assert.equal(box.runNotice({status,display_reason:reason,detail:'private detail',next:'command',advisory:'CPU warning',steps:[]}).textContent,reason);
  }
+ // A cancellation names who stopped the run, also after it killed a step and when the name exceeds the reason.
+ const detail='Cancelled by a-coordinator-with-a-long-name-here.\nPush a new commit or request a rerun to run again.';
+ assert.equal(box.runNotice({status:'cancelled',failed:1,display_reason:'cancelled by operator',detail,steps:[{status:'failed',display_reason:'stopped'}]}).textContent,'cancelled by operator');
+ assert.equal(box.runNotice({status:'cancelled',display_reason:'run cancelled',detail,steps:[]}).textContent,'Cancelled by a-coordinator-with-a-long-name-here.');
+ assert.equal(box.runNotice({status:'cancelled',display_reason:'run cancelled',detail:'Push a new commit.',steps:[]}).textContent,'run cancelled');
+ // Without a failed step and a reason, the first line of the evidence is the only cause.
+ assert.equal(box.runNotice({status:'failed',display_reason:'',detail:'Failure evidence:\nWorkflow: volume claim refused\nmore',steps:[]}).textContent,'Workflow: volume claim refused');
+ assert.equal(box.runNotice({status:'failed',display_reason:'',detail:'',steps:[]}).textContent,undefined);
  assert.equal(box.runNotice({status:'running',display_reason:'waiting for CPU'}),null);
  assert.equal(box.runNotice({status:'passed',display_reason:'resumed; not evidence'}),null);
  assert.equal(box.runNotice({status:'failed',failure:{failed_step:'outside-page'},display_reason:'failed',steps:[]}),null);

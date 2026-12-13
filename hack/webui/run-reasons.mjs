@@ -5,13 +5,18 @@ export async function runReasons(client) {
  await unknownHoldMessage(client);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   window.reasonScene='failed';const reasonFetch=fetch;
-  window.fetch=async(path,options)=>{const response=await reasonFetch(path,options);if(new URL(path,location.href).pathname!=='/api/runs/22222222')return response;
+  window.fetch=async(path,options)=>{const response=await reasonFetch(path,options);
+   if(reasonScene==='lost'&&new URL(path,location.href).pathname==='/mcp'&&JSON.parse(options.body).params.name==='run_hold_list'){const reply=await response.json();reply.result.structuredContent={holds:[]};return new Response(JSON.stringify(reply));}
+   if(new URL(path,location.href).pathname!=='/api/runs/22222222')return response;
    const run=await response.json();run.status=reasonScene==='failed'?'failed':'running';run.held=reasonScene==='held';run.assist_requested=false;
    run.display_reason=reasonScene==='failed'?'test failed: exit 2':reasonScene==='held'?'held for a fix':'waiting for an available build node soon';
    run.next='Read the complete step output and check the authored command before trying this run again.';
    run.advisory='Fix locally; push with -o oberth.resume=1 to try failed steps. Assisted; finish with a full unassisted run.';
    run.findings=[{advisory:true,path:'.oberth/build.yaml',reason:'CPU request exceeds typical use',remedy:'Check the measured use, then adjust the authored request.'}];
-   run.assistance_header={reason:'hold state unknown',step:'test'};return new Response(JSON.stringify(run));};`});
+   run.assistance_header={reason:'hold state unknown',step:'test'};
+   if(reasonScene==='stopped'){run.status='cancelled';run.failed=1;run.display_reason='run cancelled';run.detail='Cancelled by coordinator-with-a-name-of-35-letters.\\nPush a new commit or request a rerun to run again.';run.steps.forEach((step,i)=>{step.status=i?'skipped':'failed';step.display_reason=i?'':'stopped';step.detail='';});}
+   if(reasonScene==='lost'){run.status='failed';run.failed=0;run.display_reason='unknown';run.failure={failed_step:'lost-step',failed_step_name:'lost-step'};run.steps.forEach((step,i)=>{step.status='passed';step.display_reason='';step.detail='';step.started_at=run.started_at;if(!i)Object.assign(step,{plan_path:'lost-step',name:'lost-step',status:'unknown',display_reason:'execution evidence unavailable'});});}
+   return new Response(JSON.stringify(run));};`});
  const results=[];
  try {
   await client.loaded('/runs/22222222','.log-line');
@@ -34,6 +39,13 @@ export async function runReasons(client) {
    check(!await client.evaluate(`!!document.querySelector('.run-notice')`),'run header repeats the step diagnosis');
    check(!metrics.messages.some(message=>message.text.includes('CPU request exceeds typical use')),'CPU advice remains on run page '+JSON.stringify(metrics));
    results.push({width,theme,scene,...metrics});
+  }
+  for(const width of [1440,320])for(const scene of ['stopped','lost']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await client.evaluate(`(async()=>{reasonScene=${JSON.stringify(scene)};await route();await screen.reading;})()`);
+   const cause=await client.evaluate(`({notice:document.querySelector('.run-notice')?.textContent,step:document.querySelector('.log-line h2').textContent,reason:document.querySelector('.step-reason')?.textContent||'',overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth})`);
+   if(scene==='stopped')check(cause.notice==='Cancelled by coordinator-with-a-name-of-35-letters.'&&cause.reason.includes('stopped')&&!cause.overflow,'a cancelled run must name who stopped it '+JSON.stringify({width,cause}));
+   else check(cause.step==='lost-step'&&cause.reason.includes('evidence unavailable'),'a lost step must be selected with its reason '+JSON.stringify({width,cause}));
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  return results;

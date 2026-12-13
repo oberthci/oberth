@@ -27,8 +27,11 @@ function runHeader(run, actions) {
   runNotice(run)].filter(Boolean);
 }
 function runNotice(run) {
+ const detail = (run.detail || "").split("\n");
+ // A cancellation names who stopped the run, also when it killed a step. The detail keeps a name too long for the reason.
+ if (run.status === "cancelled") return summaryLine(run.display_reason !== "run cancelled" && run.display_reason || detail.find(line => line.startsWith("Cancelled by ")) || run.display_reason, "run-notice");
  const failedStep = run.failed > 0 || run.held || run.failure?.failed_step || run.failure?.failed_step_name || run.steps?.some(step => step.status === "failed" || step.status === "held");
- return ["failed", "cancelled"].includes(run.status) && !failedStep && run.display_reason ? summaryLine(run.display_reason, "run-notice") : null;
+ return run.status === "failed" && !failedStep ? summaryLine(run.display_reason || detail.find(line => line && line !== "Failure evidence:"), "run-notice") : null;
 }
 function updateSelectedStep(view, selected) {
  const changed = JSON.stringify(selected) !== JSON.stringify(view.logStep);
