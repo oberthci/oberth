@@ -1,6 +1,7 @@
 package argojob_test
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -23,6 +24,11 @@ import (
 
 func secretDelivery() runtimeconfig.SecretDelivery {
 	return runtimeconfig.SecretDelivery{Address: "https://store.oberth.svc", ServerName: "store.oberth.svc", CAPEM: storeTestCA, Access: runtimeconfig.SecretStoreAccess{Mount: "oberth", AuthMount: "kubernetes", WriterRole: "oberth-writer", StepRole: "oberth-step", ServerNamespace: "oberth", PipelineNamespace: "ci", ServerAccount: "oberth", Audience: "store-audience"}}
+}
+
+// Native delivery fixtures model values already stored for their grants.
+func storedSecretFixture(context.Context, admissioncontract.GrantEvidence) (bool, error) {
+	return true, nil
 }
 
 func secretWorkflow() *wf.Workflow {
@@ -50,7 +56,7 @@ func prepareSecretWorkflow(t *testing.T, repository string, assisted ...bool) (*
 	file := ".oberth/build.yaml"
 	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: repo, RunID: "run-0000000000000001", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: file, FileBlob: blob, Document: document, SourceReceipt: sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: repo, Commit: sha}, ObjectSHA: sha, File: file, Blob: blob, DocumentDigest: sourcecontract.Digest(document)}, IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: account(t, identityname.PipelineCI, "")}, Grants: []admissioncontract.GrantEvidence{{Repository: repository, File: file, Step: "private", Kind: "secret", Path: "public/key", Revision: "1", State: admissioncontract.StateVerified}}}
 	e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", account(t, identityname.StepCI, "private"): "step-uid"}}})
-	return argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{}, e.Hooks(preparation))
+	return argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{SecretPresent: storedSecretFixture}, e.Hooks(preparation))
 }
 
 func TestBareSecretExecGainsOnlyItsOwnPublicConfigAndMounts(t *testing.T) {
