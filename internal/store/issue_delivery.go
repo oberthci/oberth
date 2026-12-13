@@ -243,15 +243,16 @@ func releasedBatchIssues(promotions map[string]*deliveryPromotion, receipts map[
 	for _, p := range promotions {
 		records = append(records, p.record())
 	}
-	out := map[string][]string{}
+	releases := map[string][]string{}
 	for _, receipt := range receipts {
-		if receipt.release == "" {
-			continue
+		if receipt.release != "" {
+			releases[receipt.repo] = append(releases[receipt.repo], receipt.release)
 		}
-		for id, issues := range model.PromotionReleaseIssues(records, receipt.repo, receipt.release) {
-			for _, issue := range issues {
-				out[id] = append(out[id], model.IssueDeliveryKey(issue))
-			}
+	}
+	out := map[string][]string{}
+	for id, issues := range model.ReleasedPromotionIssues(records, releases) {
+		for _, issue := range issues {
+			out[id] = append(out[id], model.IssueDeliveryKey(issue))
 		}
 	}
 	return out
