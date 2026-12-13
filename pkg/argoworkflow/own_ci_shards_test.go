@@ -69,7 +69,7 @@ func ciShardNames(t *testing.T) map[string]bool {
 	if err := json.Unmarshal(body, &weights); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"plans": true, "python": true, "vet": true, "ordering": true, "browser": true}
+	want := map[string]bool{"plans": true, "python": true, "vet": true, "ordering": true, "browser-go": true, "browser-ui-0": true, "browser-ui-1": true}
 	for name, item := range weights {
 		for i := range item.TestShards {
 			want[name+"-"+strconv.Itoa(i)] = true
@@ -111,7 +111,7 @@ func assertCICriticalReservations(t *testing.T, w *wf.Workflow) {
 
 func assertCIShardCall(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	t.Helper()
-	if task.Name == "browser" {
+	if strings.HasPrefix(task.Name, "browser-") {
 		assertCIBrowser(t, w, task)
 		return
 	}
@@ -232,7 +232,7 @@ func assertCIBrowser(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	if cache != "/cache/browser-build" {
 		t.Fatal("browser compiler cache must belong to its pinned executor", cache)
 	}
-	if task.Template != "browser" || len(task.Arguments.Parameters) != 0 || leaf.Container.Image != "docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3" || strings.Join(leaf.Container.Command, " ") != "bash hack/browser-ci.sh" {
+	if task.Template != "browser" || len(task.Arguments.Parameters) != 1 || task.Arguments.Parameters[0].Name != "part" || task.Arguments.Parameters[0].Value.String() != strings.TrimPrefix(task.Name, "browser-") || strings.Join(leaf.Container.Args, " ") != "{{inputs.parameters.part}}" || leaf.Container.Image != "docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3" || strings.Join(leaf.Container.Command, " ") != "bash hack/browser-ci.sh" {
 		t.Fatal("browser tests require the pinned tool executor", task)
 	}
 }

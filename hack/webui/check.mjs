@@ -52,20 +52,27 @@ import {heldLog} from './held-log.mjs';
 import {logPane} from './log-pane.mjs';
 import {logHandoff} from './log-handoff.mjs';
 import {statusPills} from './status-pills.mjs';
-import {oneLineRows} from './one-line-rows.mjs';
+import {oneLineRows,assertWorkspaceReads} from './one-line-rows.mjs';
+import {browserLaneSelection,assertBrowserLaneCoverage} from './suite-lanes.mjs';
 import {stableHeader} from './stable-header.mjs';
 import {holdRelease} from './hold-release.mjs';
 import {milestoneView} from './milestone-view.mjs';
 import {milestonePicker} from './milestone-picker.mjs';
 
 const timings=[],pending=[],isolatedRequests=[];
-let background=Promise.resolve(),client;
+let background=Promise.resolve(),client,selection;
 const reported=new Set();
 function reportFailure(error) {
  if(reported.has(error))return;
  reported.add(error);console.error('ui-browser: FAIL ('+error.message+')');process.exitCode=1;
 }
+function included(name) {
+ if(!selection)return true;
+ check(selection.all.has(name),'unregistered browser lane '+name);
+ return selection.names.has(name);
+}
 async function checked(name, task) {
+ if(!included(name))return;
  return withStepScope(name,async()=>{
   const started=Date.now();
   try { return await task(); } catch(error) { error.message = name + ": " + error.message; throw error; }
@@ -80,6 +87,7 @@ async function checked(name, task) {
 // One auxiliary lane at a time. Shared-page checks get a fresh browser/server;
 // lifecycle checks already own theirs. Never share a CDP session or fixture.
 function enqueue(name, task, ownsClient=false) {
+ if(!included(name))return;
  const run=()=>checked(name,async()=>{
   if(!ownsClient)return task();
   const isolated=await launch({artifacts:client.artifacts+'/'+name});
@@ -102,6 +110,7 @@ try {
  client=await launch();
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
+ selection=browserLaneSelection(process.argv.slice(2));
  if(only)check([
   'agents-list',
   'agents-list-status',
@@ -189,7 +198,7 @@ try {
  if(only==='repositories'){await client.loaded('/runs','#main');result.repositories=await checked("repositories", () => repositories(client));}
  // Preserve the cumulative request audit in oneLineRows across the moved clients.
  // Finish prior auxiliary reads before taking the same audit checkpoint.
- if(!only){await background;client.requests.push(...isolatedRequests.flat());}
+ if(!only){await background;client.requests.push(...isolatedRequests.flat());if(selection&&!selection.names.has('oneLineRows'))assertWorkspaceReads(client);}
  if(!only||only==='one-line-rows')result.oneLineRows=await checked("oneLineRows", () => oneLineRows(client));
  if(!only||only==='list-rows')result.listRows=await checked("listRows", () => listRows(client));
  if(!only||only==='held-log')result.heldLog=only?await checked('heldLog',()=>heldLog()):enqueue('heldLog',heldLog);
@@ -221,6 +230,8 @@ try {
  client.checkFatal();
  await client.close();
  if(!process.argv.includes('--behavior-only')&&!only){step('busy server');result.busy=await checked("busy", () => busy());}
+ if(!only)assertBrowserLaneCoverage(timings,selection,process.argv.includes('--behavior-only'));
+ if(selection)for(const [key,value] of Object.entries(result))if(value===undefined||Array.isArray(value)&&value.every(item=>item===undefined))delete result[key];
  await writeFile(client.artifacts+'/checks.json',JSON.stringify(result,null,2)+'\n');
  await writeFile(client.artifacts+'/lane-timings.json',JSON.stringify(timings,null,2)+'\n');
  console.log('UI browser assertions passed. Artifacts: '+client.artifacts);

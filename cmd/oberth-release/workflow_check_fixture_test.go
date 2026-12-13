@@ -37,7 +37,7 @@ func executeCIShardGroup(t *testing.T, wf *wfv1.Workflow, parent wfv1.DAGTask) {
 	executed, ordering := 0, false
 	for _, task := range group.DAG.Tasks {
 		// CheckFlow covers the separate plans, Python and vet lane dispatch.
-		if task.Name == "plans" || task.Name == "python" || task.Name == "vet" || task.Name == "browser" {
+		if task.Name == "plans" || task.Name == "python" || task.Name == "vet" || strings.HasPrefix(task.Name, "browser-") {
 			continue
 		}
 		executed++

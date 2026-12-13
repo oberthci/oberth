@@ -1,4 +1,6 @@
 import {assertBrowserEvents} from './cdp.mjs';
+import {assertWorkspaceReads} from './one-line-rows.mjs';
+import {browserLanes,browserLanePlan,assertBrowserPartition,browserLaneSelection,assertBrowserLaneCoverage} from './suite-lanes.mjs';
 import {readFile,writeFile,mkdtemp,rm,readdir,mkdir,chmod,lstat} from 'node:fs/promises';
 import {writableCopy} from './writable-copy-unit.mjs';
 import {tmpdir} from 'node:os';
@@ -139,7 +141,7 @@ async function run(args=[],text=source,{fail,beforeTask}={}) {
   if(!withoutClient.has(name))assert.ok(args[0]===client||isolated.has(name)&&owned.has(args[0]),name+' owns its client');
   calls.push(name);await beforeTask?.(name,args[0]);if(name===fail||Array.isArray(fail)&&fail.includes(name))throw new Error('injected failure');return name;
  };
- Object.assign(box,{launch:async options=>{
+ Object.assign(box,{browserLaneSelection,assertBrowserLaneCoverage,assertWorkspaceReads,launch:async options=>{
    if(!options){events.push(['launch']);return client;}
    const browser={artifacts:options.artifacts,requests:[],events:[],origin:'http://isolated.example',checkFatal:()=>events.push(['isolated-fatal',options.artifacts]),close:async()=>events.push(['isolated-close',options.artifacts])};
    assert.ok([...isolated].some(name=>options.artifacts==='/artifacts/'+name));owned.add(browser);events.push(['isolated-launch',options.artifacts]);return browser;
@@ -249,8 +251,8 @@ test('browser check module inventory',async()=>{
  assert.deepEqual(missing,[],'unregistered browser check modules: '+missing.join(', '));
  const dispatched=new Set((await Promise.all([run(),...Object.keys(selections).map(name=>run(['--only='+name]))])).flatMap(result=>result.calls));
  for(const match of source.matchAll(/^import \{([^}]+)\} from '(\.\/[^']+)';$/gm)){
-  if(match[2]==='./cdp.mjs')continue;
-  for(const name of match[1].split(',').map(name=>name.trim()))assert.ok(dispatched.has(name),'undispatched browser check: '+name);
+  if(['./cdp.mjs','./suite-lanes.mjs'].includes(match[2]))continue;
+  for(const name of match[1].split(',').map(name=>name.trim()))if(name!=='assertWorkspaceReads')assert.ok(dispatched.has(name),'undispatched browser check: '+name);
  }
 });
 test('inventory guard refuses unregistered and imported but undispatched modules',async()=>{
@@ -317,4 +319,43 @@ test('fixture copies are writable without changing a read-only source',async()=>
   assert.equal((await lstat(join(input,'file'))).mode&0o777,0o400);
   assert.equal(await readFile(join(input,'file'),'utf8'),'original');
  } finally {await chmod(input,0o700);await chmod(destination,0o700).catch(error=>{if(error.code!=='ENOENT')throw error;});await rm(root,{recursive:true});}
+});
+
+test('weighted UI halves execute the complete browser corpus exactly once',async()=>{
+ const halves=browserLanePlan(),calls=[];
+ const estimates=halves.map(names=>browserLanes.filter(lane=>names.includes(lane.name)).reduce((sum,lane)=>sum+lane.seconds*lane.calls,0));
+ assert.ok(Math.max(...estimates)<600,'node-weighted UI halves must fit their unchanged budget: '+estimates);
+ assert.notEqual(halves.findIndex(names=>names.includes('listRows')),halves.findIndex(names=>names.includes('issueTabs')),'the two longest UI lanes must be separated');
+ for(let index=0;index<2;index++) {
+  const result=await run(['--shard='+index]);assert.deepEqual(result.errors,[]);
+  assert.deepEqual([...result.calls].sort(),full.filter(name=>halves[index].includes(name)).sort());
+  assert.deepEqual(Object.values(result.writes[0][1]).flat().sort(),[...result.calls].sort());
+  calls.push(...result.calls);
+ }
+ assert.deepEqual(calls.sort(),[...full].sort(),'UI halves must neither omit nor duplicate any invocation');
+ assert.ok(halves.every(half=>half.length>0));
+});
+test('UI partition rejects missing, duplicate and unregistered lanes, including later additions',async()=>{
+ const halves=browserLanePlan();
+ assert.throws(()=>assertBrowserPartition([halves[0].slice(1),halves[1]]),/cover every registered lane/);
+ assert.throws(()=>assertBrowserPartition([halves[0],[...halves[1],halves[0][0]]]),/both halves/);
+ assert.throws(()=>assertBrowserPartition(halves,[...browserLanes,{name:'futureLane',seconds:1,calls:1}]),/cover every registered lane/);
+ const extra=source.replace(" const result={};"," const result={}; await checked('futureLane',()=>Promise.resolve());");
+ const omitted=source.replace("result.issueLease=await checked(\"issueLease\", () => issueLease(client));","result.issueLease=undefined;");
+ for(const [text,message] of [[extra,'unregistered browser lane futureLane'],[omitted,'complete inventory']]) {
+  const results=await Promise.all([run(['--shard=0'],text),run(['--shard=1'],text)]);
+  assert.ok(results.some(result=>result.exitCode===1&&result.errors.some(error=>error.includes(message))));
+  assert.ok(results.filter(result=>result.exitCode===1).every(result=>!result.writes.length));
+ }
+ for(const args of [['--shard=2'],['--shard=0','--only=polish'],['--shard=0','--behavior-only'],['--shard=0','--shard=1']]) {
+  const result=await run(args);assert.equal(result.exitCode,1);assert.deepEqual(result.calls,[]);assert.deepEqual(result.writes,[]);
+ }
+});
+test('each UI half preserves the cumulative read-only request audit',async()=>{
+ const index=browserLanePlan().findIndex(names=>!names.includes('oneLineRows'));let injected=false;
+ const result=await run(['--shard='+index],source,{beforeTask:async(name,browser)=>{
+  if(!injected&&browser?.requests){browser.requests.push({path:'/mcp',body:'{"params":{"name":"issue_update"}}'});injected=true;}
+ }});
+ assert.ok(injected);assert.equal(result.exitCode,1);assert.deepEqual(result.writes,[]);
+ assert.ok(result.errors.some(message=>message.includes('workspace made a mutation')));
 });

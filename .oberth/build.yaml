@@ -65,7 +65,7 @@ spec:
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests
       dag:
-        target: python service-0 argojob-0 gitcache-0 store-0 browser service-1 service-2 release-0 store-1 store-2 store-3 store-4 store-5 store-6 store-7 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 cli-8 cli-9 plans installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
+        target: python service-0 argojob-0 gitcache-0 store-0 browser-go browser-ui-0 browser-ui-1 service-1 service-2 release-0 store-1 store-2 store-3 store-4 store-5 store-6 store-7 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 cli-8 cli-9 plans installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
         failFast: false
         tasks:
           - {name: cli-0, template: go-shard, arguments: {parameters: [{name: shard, value: cli-0}]}}
@@ -99,7 +99,9 @@ spec:
           - {name: core-0, template: go-shard, arguments: {parameters: [{name: shard, value: core-0}]}}
           - {name: support-0, template: go-shard, arguments: {parameters: [{name: shard, value: support-0}]}}
           - {name: release-0, template: go-shard, arguments: {parameters: [{name: shard, value: release-0}]}}
-          - {name: browser, template: browser}
+          - {name: browser-go, template: browser, arguments: {parameters: [{name: part, value: go}]}}
+          - {name: browser-ui-0, template: browser, arguments: {parameters: [{name: part, value: ui-0}]}}
+          - {name: browser-ui-1, template: browser, arguments: {parameters: [{name: part, value: ui-1}]}}
           - {name: plans, template: go-shard, arguments: {parameters: [{name: shard, value: plans}]}}
           - {name: python, template: go-shard, arguments: {parameters: [{name: shard, value: python}]}}
           - {name: vet, template: go-shard, arguments: {parameters: [{name: shard, value: vet}]}}
@@ -143,6 +145,7 @@ spec:
     - name: browser
       activeDeadlineSeconds: 2700
       inputs:
+        parameters: [{name: part}]
         artifacts: *source-artifacts
       volumes: *test-volumes
       container:
@@ -155,6 +158,7 @@ spec:
           - {name: GOMEMLIMIT, value: 2GiB}
           - {name: GOTMPDIR, value: /tmp/go}
         command: [bash, hack/browser-ci.sh]
+        args: ['{{inputs.parameters.part}}']
     - name: go
       inputs:
         parameters: [{name: target}]

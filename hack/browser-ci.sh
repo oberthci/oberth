@@ -3,6 +3,8 @@ set -Eeuo pipefail
 cd "${BASH_SOURCE[0]%/*}/.."
 source hack/gate-tools.sh
 source hack/check-group.sh
+part=${1:?Browser task required}
+case $part in go|ui-0|ui-1) ;; *) echo 'Unknown browser task.' >&2; exit 2 ;; esac
 gate_tools go
 : "${GOTMPDIR:?Private scratch required}"
 mkdir -p "$GOTMPDIR/bin"
@@ -26,12 +28,20 @@ export PATH="$GOTMPDIR/bin:$PATH"
 export CHROMIUM_BIN="$GOTMPDIR/bin/chromium"
 export FONTCONFIG_FILE
 FONTCONFIG_FILE=$(bash hack/browser-fonts.sh "$CI_TEST_BINARIES/fonts")
-export CHECK_ARTIFACTS="${CHECK_ARTIFACTS:-$GOTMPDIR/browser-artifacts}"
+artifact_base=${CHECK_ARTIFACTS:-$GOTMPDIR/browser-artifacts}
+mkdir -p "$artifact_base"
+export CHECK_ARTIFACTS
+CHECK_ARTIFACTS=$(mktemp -d "$artifact_base/$part.XXXXXX")
 export TMPDIR="${TMPDIR:-/tmp}"
 export OBERTH_CLI="$CI_TEST_BINARIES/oberth"
 export OBERTH_UI_ARTIFACTS="$CHECK_ARTIFACTS/ui"
 checks_begin
 check_one product go build -p=1 -o "$OBERTH_CLI" ./cmd/oberth
-check_one browser-go python3 -I hack/check_go.py --ci-shard browser
-check_one browser-ui bash hack/ui-check.sh
+case $part in
+    go)
+        check_one browser-go python3 -I hack/check_go.py --ci-shard browser
+        check_one browser-units python3 -I -m unittest discover -s hack -p test_ui.py
+        ;;
+    ui-*) check_one browser-ui bash hack/ui-check.sh "--shard=${part#ui-}" ;;
+esac
 checks_finish

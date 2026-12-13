@@ -28,6 +28,10 @@ export async function tallerDraw(client,context,selector='main .row,main .settin
  check(!grown.length,'row height depends on font metrics '+JSON.stringify({context,grown}));
 }
 const themes=['auto','dark','light','mono','color'];
+export function assertWorkspaceReads(client) {
+  check(!client.requests.some(request=>request.path==='/mcp'&&/issue_(create|update|close|lock)/.test(request.body||'')),'workspace made a mutation');
+}
+
 export async function oneLineRows(client) {
  const columns=await issueColumns(client);
  step('workspace one-line rows');
@@ -126,7 +130,7 @@ export async function oneLineRows(client) {
    await writeFile(`${client.artifacts}/IWS-INT-${page}-${width}.png`,Buffer.from(capture.data,'base64'));
   }
   check(await client.evaluate(`[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Agent').textContent.includes('builder')&&document.querySelectorAll('.issue-events a').length===2&&!document.querySelector('main button:not(.status-info)')`),'detail evidence, links or read-only behavior wrong');
-  check(!client.requests.some(request=>request.path==='/mcp'&&/issue_(create|update|close|lock)/.test(request.body||'')),'workspace made a mutation');
+  assertWorkspaceReads(client);
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:scene.identifier});
   await client.evaluate(`theme('auto')`);

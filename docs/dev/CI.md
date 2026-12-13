@@ -35,8 +35,9 @@ The tests in `hack/test_check.py` and `hack/test_check_ci.py` pin runner coverag
 Exact-once checks reject missing/duplicated events. Retain their removal controls.
 
 1. Host-tool tests belong to their executor: the Go build tag excludes Node/Chrome tests
-   from Go Pods; the mandatory browser task runs their exact inventory with
-   pinned Go, Node and Chrome, followed by the complete UI browser suite.
+   from Go Pods; the browser Go task runs their exact inventory and Python/unit checks.
+   Two UI tasks partition the shared lane registry with node weights and exact coverage;
+   each retains the 600-second budget, pinned tools and separate private artifacts.
    Local/landing suites stay untagged and require the tools. Missing tools and
    browser skips fail. The browser compiler cache belongs to its pinned executor.
    Font archives have fixed checksums; only regular data enters private scratch.
@@ -49,4 +50,4 @@ Exact-once checks reject missing/duplicated events. Retain their removal control
    Unknown tests retain weight 1. Laptop timings do not qualify node speed.
 3. Independent checks use `hack/check-group.sh` to finish and report every failure.
    Inventory/tool/credential prerequisites still fail closed before dependent work.
-   Python/UI unit tests have existing Python/guards owners; the browser adds no third copy.
+   Python/UI unit tests retain their standalone Python/guards owners.
