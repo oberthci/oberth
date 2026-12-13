@@ -105,11 +105,11 @@ func checkRetainedCLIState(t *testing.T, reader serverLogs, mode string, args []
 
 func checkRetainedCLIFollow(t *testing.T, mode string, code, waits int) {
 	t.Helper()
-	want := 1
+	wantCode, wantWaits := 130, 1 // The fake waiter cancels ordinary following.
 	if mode == "finished" {
-		want = 0
+		wantCode, wantWaits = 0, 0
 	}
-	if code != want || waits != want {
+	if code != wantCode || waits != wantWaits {
 		t.Fatal("retained read changed ordinary following", mode, code, waits)
 	}
 }
