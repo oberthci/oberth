@@ -16,9 +16,11 @@ test('step retry only invites the server-approved dependency of a live hold',()=
  const all=box.view.run.steps;box.view.run.steps=[all[0]];assert.equal(retry(all[0]).refusal,'','passed producer stays reachable when its hold is on another page');box.view.run.steps=all;
  delete box.view.run.steps[0].rerun_from;assert.equal(retry(box.view.run.steps[0]).offered,false,'old server never grants a dependency');
  hold.availability_unknown=true;assert.match(retry(box.view.run.steps[1],hold).refusal,/hold availability unknown/);
+ assert.equal(retry(box.view.run.steps[1],hold).offered,false,'unknown selected hold has no resume offer');
  hold.availability_unknown=false;hold.actionable=false;assert.match(retry(box.view.run.steps[1],hold).refusal,/cannot resume/);assert.equal(retry({plan_path:'upstream',status:'passed',rerun_from:true}).offered,false,'a closed hold takes the offer away');
  box.view.holds=[];assert.match(retry(box.view.run.steps[0]).refusal,/actionable live hold/);
  box.view.holdsUnknown=true;assert.equal(retry(box.view.run.steps[0]).refusal,'hold availability unknown. List holds or retry.');
+ box.view.holds=[hold];hold.actionable=true;assert.equal(retry(box.view.run.steps[1],hold).offered,false,'unknown list suppresses a cached selected hold');
 });
 test('run title marks only a currently projected hold that the list also marks',()=>{
  const box=context();for(const [run,expected] of [[{held:false,steps:[{status:'held'}]},false],[{held:true,steps:[{status:'running'}]},false],[{held:true,steps:[{status:'held'}]},true]]){box.run=run;assert.equal(vm.runInContext('runHeld(run)',box),expected);}

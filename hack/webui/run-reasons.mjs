@@ -67,5 +67,23 @@ async function unknownHoldMessage(client) {
   const text=await client.evaluate('main.textContent');
   check((text.match(/availability unknown/gi)||[]).length===1&&text.includes('List holds or retry.'),'unknown hold availability must have one visible home '+JSON.stringify(text));
   check(await client.evaluate('!document.querySelector(".log-tools .primary")'),'unknown hold must not offer a resume action');
+  const returned=await client.evaluate(`(()=>{
+   const results=[];
+   for(const kind of ['unknown row','unknown list with row','actionable']) {
+    screen.holdsUnknown=kind==='unknown list with row';
+    screen.holds=[{step:screen.logStep.plan_path,actionable:kind!=='unknown row',availability_unknown:kind==='unknown row',reason:kind==='unknown row'?'availability unknown':'',remaining_seconds:120}];
+    replace(screen.logHeader,stepHeader(screen.logStep,screen));
+    const button=screen.logHeader.querySelector('.primary');
+    results.push({kind,text:screen.logHeader.textContent,offered:!!button,disabled:button?.disabled});
+   }
+   return results;
+  })()`);
+  for(const row of returned) {
+   if(row.kind==='actionable')check(row.offered&&!row.disabled,'actionable selected hold must keep resume '+JSON.stringify(row));
+   else {
+    check(row.text.split('availability unknown').length===2,'unknown selected hold must keep one explanation '+JSON.stringify(row));
+    check(!row.offered,'unknown selected hold must not offer a resume action '+JSON.stringify(row));
+   }
+  }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }
