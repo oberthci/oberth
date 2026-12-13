@@ -199,8 +199,8 @@ func (m Maintenance) finishRollback(ctx context.Context, r Record, rolled bool) 
 	if err != nil {
 		return err
 	}
-	// Rollback retains every credential file while switching the ready identity.
-	_, _ = m.Engine.repointGit(ctx, profile)
+	// Retain earlier files until the rest of rollback has completed.
+	helper, repointed := m.Engine.repointGit(ctx, profile)
 	if rolled {
 		rollbackStep(ctx, "verify earlier controller", "Deployment "+r.Namespace+"/workflow-controller", false)
 		err = m.Engine.waitController(waiting, r.Namespace)
@@ -218,6 +218,9 @@ func (m Maintenance) finishRollback(ctx context.Context, r Record, rolled bool) 
 	}
 	rollbackStep(ctx, "save restored profile", m.Engine.Credentials.path, true)
 	if err = m.Engine.Credentials.saveProfile(profile, publicDigest(raw)); err != nil {
+		return err
+	}
+	if err = m.Engine.retireProfileCredentials(profile, helper, repointed); err != nil {
 		return err
 	}
 	r.State = "done"

@@ -9,12 +9,17 @@ func (e *Engine) readyProfile(ctx context.Context, profile Profile, id string) (
 		return Profile{}, err
 	}
 	helper, repointed := e.repointGit(ctx, profile)
-	if repointed {
-		if err := e.Credentials.prune(profile, helper); err != nil {
-			return Profile{}, err
-		}
+	if err := e.retireProfileCredentials(profile, helper, repointed); err != nil {
+		return Profile{}, err
 	}
 	return profile, nil
+}
+
+func (e *Engine) retireProfileCredentials(profile Profile, helper []string, repointed bool) error {
+	if !repointed {
+		return nil
+	}
+	return e.Credentials.prune(profile, helper)
 }
 
 func (e *Engine) activateProfile(profile Profile, id string) (Profile, error) {
