@@ -1,5 +1,7 @@
 import {runSelectedControls} from './removal-controls.mjs';
 await runSelectedControls([
+ {only:'log-pane',name:'step-specific-refusal',file:'run.js',from:'view.run.unarmed_steps?.find(item => item.step === step.plan_path)?.reason || ""',to:'""',failure:'reason source lost or clipped'},
+ {only:'log-pane',name:'one-unknown-hold-home',file:'run.js',from:'if (!hold) stepRefusal =',to:'if (true) stepRefusal =',failure:'reason source lost or clipped'},
  {
   "only": "log-pane",
   "name": "failed-step-cause",
@@ -22,7 +24,7 @@ await runSelectedControls([
   "file": "run.js",
   "from": "if (value === \"without-action\") more.prepend(...tools.children);",
   "to": "",
-  "failure": "authored step name must stay whole beside first action"
+  "failure": "header facts and actions must not touch"
  },
  {
   "only": "log-pane",

@@ -66,6 +66,6 @@ async function unknownHoldMessage(client) {
   await client.loaded('/runs/33333333','.log-line');await client.evaluate('screen.reading');
   const text=await client.evaluate('main.textContent');
   check((text.match(/availability unknown/gi)||[]).length===1&&text.includes('List holds or retry.'),'unknown hold availability must have one visible home '+JSON.stringify(text));
-  check(await client.evaluate('document.querySelector(".log-tools .primary").disabled'),'unknown hold must keep resume disabled');
+  check(await client.evaluate('!document.querySelector(".log-tools .primary")'),'unknown hold must not offer a resume action');
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }

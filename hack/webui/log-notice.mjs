@@ -40,7 +40,7 @@ export async function logNotice(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   sources.push(...await client.evaluate(`(()=>{
   const results=[],original=screen.logStep;
-  const probe=(step,holds=[],extra={})=>{const view={...screen,run:{...screen.run,held:false,steps:[step]},holds,...extra},node=h('div',{class:'loghead'},stepHeader(step,view));main.append(node);const block=node.querySelector('.step-reason'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);const result={text:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5)};node.remove();return result;};
+  const probe=(step,holds=[],extra={})=>{const view={...screen,run:{...screen.run,held:false,steps:[step]},holds,...extra},node=h('div',{class:'loghead'},stepHeader(step,view));main.append(node);const block=node.querySelector('.step-reason,.step-action-status'),box=block?.getBoundingClientRect(),range=document.createRange();if(block)range.selectNodeContents(block);const result={text:block?.textContent||'',whole:!block||[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5)};node.remove();return result;};
   for(const status of ['failed','held','cancelled','skipped','unknown','queued','running']) {
    const reason='exited with code 2147483647',step={...original,status,display_reason:reason};results.push({source:'step.display_reason/'+status,want:reason,...probe(step)});
   }
@@ -68,12 +68,14 @@ export async function logNotice(client) {
    ['unavailable hold',{}, {actionable:false},'This hold cannot resume. List holds or retry.']]) {
    const step={...original,status:'held',display_reason:''};results.push({source:label,want,...probe(step,[{step:step.plan_path,...hold}],extra)});
   }
-  const producer={...original,status:'failed',display_reason:'exited with code 2'},held={plan_path:'next',status:'held'};
-  results.push({source:'step-specific refusal',want:'credential route',...probe(producer,[{step:'next',actionable:true}],{run:{...screen.run,steps:[producer,held],unarmed_steps:[{step:producer.plan_path,reason:'credential route'}]}})});
+  for(const status of ['failed','passed']) {
+   const producer={...original,status,display_reason:status==='failed'?'exited with code 2':'',detail:''},held={plan_path:'next',status:'held'};
+   results.push({source:'step-specific refusal/'+status,want:'credential route',...probe(producer,[{step:'next',actionable:true}],{run:{...screen.run,steps:[producer,held],unarmed_steps:[{step:producer.plan_path,reason:'credential route'}]}})});
+  }
   return results;
  })()`));
  }
- check(sources.every(r=>r.whole&&r.text.includes(r.want)),'reason source lost or clipped '+JSON.stringify(sources));
+ check(sources.every(r=>r.whole&&r.text.split(r.want).length===2),'reason source lost or clipped '+JSON.stringify(sources));
  await writeFile(client.artifacts+'/reason-sources.json',JSON.stringify(sources,null,2)+'\n');
  await resumeNotice(client);
  await headerNotice(client);
