@@ -27,14 +27,7 @@ func TestInspectionAcceptsThePipelineAccountSubmissionCreates(t *testing.T) {
 			r.Mode, r.IdentityRequest.Mode = tc.mode, tc.mode
 			hooks := identityHooks()
 			hooks.VerifyIdentities = func(_ context.Context, q admissioncontract.IdentityRequest) (admissioncontract.IdentityEvidence, error) {
-				e := admissioncontract.IdentityEvidence{Namespace: q.Namespace, Pipeline: admissioncontract.AccountEvidence{Name: q.PipelineAccount}, State: tc.state}
-				if tc.pipeline != "" {
-					e.Pipeline.Name = tc.pipeline
-				}
-				if q.ResourceAccount != "" {
-					e.Resource = &admissioncontract.AccountEvidence{Name: q.ResourceAccount, UID: "resource-uid"}
-				}
-				return e, nil
+				return uncreatedAccountEvidence(q, tc.pipeline, tc.state), nil
 			}
 			prepared, err := prepareFixture(t.Context(), r, submitPolicy(), hooks)
 			if (err == nil) != tc.prepared {
@@ -53,4 +46,16 @@ func TestInspectionAcceptsThePipelineAccountSubmissionCreates(t *testing.T) {
 			}
 		})
 	}
+}
+
+// uncreatedAccountEvidence names the pipeline account without a UID.
+func uncreatedAccountEvidence(q admissioncontract.IdentityRequest, pipeline string, state admissioncontract.EvidenceState) admissioncontract.IdentityEvidence {
+	e := admissioncontract.IdentityEvidence{Namespace: q.Namespace, Pipeline: admissioncontract.AccountEvidence{Name: q.PipelineAccount}, State: state}
+	if pipeline != "" {
+		e.Pipeline.Name = pipeline
+	}
+	if q.ResourceAccount != "" {
+		e.Resource = &admissioncontract.AccountEvidence{Name: q.ResourceAccount, UID: "resource-uid"}
+	}
+	return e
 }

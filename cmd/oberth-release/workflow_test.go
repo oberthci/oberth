@@ -431,19 +431,24 @@ func TestReleasePrivateDirectoryIsBelowAMount(t *testing.T) {
 				private = value.Value
 			}
 		}
-		below := false
-		for _, mount := range slices.Concat(wf.Spec.TemplateDefaults.Container.VolumeMounts, template.Container.VolumeMounts) {
-			if filepath.Clean(private) == filepath.Clean(mount.MountPath) {
-				t.Errorf("%s: private directory %s is a mount", template.Name, private)
-			}
-			below = below || strings.HasPrefix(private, mount.MountPath+"/")
-		}
-		if !below {
-			t.Errorf("%s: private directory %s is outside every mount", template.Name, private)
-		}
+		checkPrivateBelowMount(t, wf.Spec.TemplateDefaults, &template, private)
 	}
 	if checked != 4 {
 		t.Fatalf("checked %d release steps", checked)
+	}
+}
+
+func checkPrivateBelowMount(t *testing.T, defaults, template *wfv1.Template, private string) {
+	t.Helper()
+	below := false
+	for _, mount := range slices.Concat(defaults.Container.VolumeMounts, template.Container.VolumeMounts) {
+		if filepath.Clean(private) == filepath.Clean(mount.MountPath) {
+			t.Errorf("%s: private directory %s is a mount", template.Name, private)
+		}
+		below = below || strings.HasPrefix(private, mount.MountPath+"/")
+	}
+	if !below {
+		t.Errorf("%s: private directory %s is outside every mount", template.Name, private)
 	}
 }
 

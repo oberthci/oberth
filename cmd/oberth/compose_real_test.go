@@ -301,7 +301,12 @@ func (f *composedFixture) checkInspectionNoWrites(t *testing.T) {
 	if err != nil || !result.OK || len(result.Checks) == 0 || result.Checks[0].State != string(admissioncontract.StateCreatedByRun) {
 		t.Fatal("check refused a repository whose first run creates its account", result, err)
 	}
-	for _, action := range f.kube.Actions()[actions:] {
+	requireReadActions(t, f.kube.Actions()[actions:])
+}
+
+func requireReadActions(t *testing.T, actions []ktest.Action) {
+	t.Helper()
+	for _, action := range actions {
 		if action.GetVerb() != "get" && action.GetVerb() != "list" && action.GetVerb() != "watch" {
 			t.Fatalf("inspection wrote native state: %s %s", action.GetVerb(), action.GetResource().Resource)
 		}
