@@ -1,4 +1,6 @@
 import {writeFile} from 'node:fs/promises';
+import {milestonePending} from './milestone-pending.mjs';
+import {milestoneFocus} from './milestone-focus.mjs';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function milestoneView(client) {
@@ -22,6 +24,8 @@ export async function milestoneView(client) {
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/milestone-table.png',Buffer.from(shot.data,'base64'));
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
  results.push({pages:await milestonePageCounts(client)});
+ results.push({focus:await milestoneFocus(client)});
+ results.push({pending:await milestonePending(client)});
  return results;
 }
 

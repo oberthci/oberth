@@ -45,7 +45,7 @@ function paintMilestones(sidebar, picker, page, choice) {
   ...entries.map(item => {
    const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, choice.view, {milestone: item.id === "none" ? null : item.id});
    const toggle = () => navigate(milestoneSelection(choice, chosen ? selected.filter(value => value !== id) : [...selected, id], page.milestones));
-   return h("a", {class: "row ms-row" + (hits === 0 ? " quiet" : "") + (selected.length && !chosen ? " repo-dimmed" : ""), href: url(item.id), "aria-current": chosen ? "true" : null, "aria-pressed": String(!selected.length || chosen), role: "button",
+   return h("a", {"data-key": id, class: "row ms-row" + (hits === 0 ? " quiet" : "") + (selected.length && !chosen ? " repo-dimmed" : ""), href: url(item.id), "aria-current": chosen ? "true" : null, "aria-pressed": String(!selected.length || chosen), role: "button",
     onclick: event => { if (!event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); toggle(); } },
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); toggle(); } },
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},

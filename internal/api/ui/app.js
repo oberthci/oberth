@@ -286,6 +286,8 @@ async function route(inPlace = false) {
   screen.requery(); updateReloadLinks();
   return refresh(screen);
  }
+ const active = inPlace ? document.activeElement.closest(".ms-row, .milestone-picker") : null;
+ const focus = active?.matches(".ms-row") ? `.ms-row[data-key="${active.dataset.key}"]` : active ? ".milestone-picker" : null;
  screen?.controller.abort(); screen?.logs?.abort();
  const view = {controller: new AbortController(), filter: {}, pathname: location.pathname}; screen = view;
  main.replaceChildren(); notice.replaceChildren();
@@ -302,6 +304,7 @@ async function route(inPlace = false) {
   else if (parts[0] === "status") statusScreen(view);
   if (view.controller.signal.aborted) return;
   await refresh(view);
+  if (!view.controller.signal.aborted && document.activeElement === document.body && focus) main.querySelector(focus)?.focus({preventScroll: true});
   if (!view.controller.signal.aborted && (upstreamNames === null || jumpRepos === null)) await get("/api/repos?names_only=true", view.controller.signal);
   if (view.filter) live(view);
  } catch (error) {

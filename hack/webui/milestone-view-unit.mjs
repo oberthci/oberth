@@ -21,7 +21,7 @@ test('finished milestone defaults to Closed; explicit view wins and unrelated sc
  for(const state of ['open','closed']){
   const {box,nodes}=await screen('?milestone=7&query=Delivered&label=ready&repo=origin/team/api&upstreams=origin',{state});
   const q=new URLSearchParams(box.location.search);assert.equal(q.get('view'),'closed');assert.equal(q.get('milestone'),'7');assert.equal(q.get('query'),'Delivered');assert.equal(q.get('upstreams'),'origin');
-  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Closed2');assert.equal(nodes(n=>n.attrs?.['data-key']).length,2);
+  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Closed2');assert.equal(nodes(n=>n.attrs?.['data-key']&&!cls('ms-row')(n)).length,2);
  }
  assert.equal(new URLSearchParams((await screen('?milestone=7&view=all')).box.location.search).get('view'),'all');
 });
