@@ -19,7 +19,7 @@ const GitMetadataReason = "git metadata changed in hold"
 func gitMetadataStamp(ctx context.Context, root string) (Stamp, error) {
 	h := sha256.New()
 	entries := 0
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+	err := walkInventory(ctx, root, MaxInventory-1, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return Unavailable()
 		}

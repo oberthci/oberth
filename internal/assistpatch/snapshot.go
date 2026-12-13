@@ -34,7 +34,8 @@ func SnapshotRoot(ctx context.Context, root string) (Snapshot, error) {
 	return inv.snapshot()
 }
 func (i *inventory) snapshot() (Snapshot, error) {
-	err := filepath.WalkDir(i.root, i.visit)
+	// The source inventory excludes the separately bounded .git entry.
+	err := walkInventory(i.ctx, i.root, MaxInventory+MaxFiles+1, i.visit)
 	return i.files, err
 }
 func (i *inventory) visit(p string, d fs.DirEntry, err error) error {
