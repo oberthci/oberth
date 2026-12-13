@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -49,23 +50,35 @@ func stalledTLSClient(t *testing.T, stalls int32, timeout, responseDelay time.Du
 	go func() { done <- server.ServeTLS(listener, "", "") }()
 	t.Cleanup(func() { _ = server.Close(); _ = listener.Close(); <-done })
 	var peers []net.Conn
+	var peersMu sync.Mutex
+	remember := func(conn net.Conn) {
+		peersMu.Lock()
+		defer peersMu.Unlock()
+		peers = append(peers, conn)
+	}
 	transport := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "listener.test", Time: fake.NewClock().Now}, TLSHandshakeTimeout: timeout, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 		if calls.Add(1) <= stalls {
 			client, peer := net.Pipe()
-			peers = append(peers, peer)
+			remember(peer)
 			return client, nil
 		}
-		return listener.dial(ctx, network, address)
+		conn, err := listener.dial(ctx, network, address)
+		if err == nil {
+			remember(conn)
+		}
+		return conn, err
 	}}
 	c, err := New(Config{Options: Options{URL: "https://listener.test"}, Transport: transport})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		c.Close()
+		peersMu.Lock()
 		for _, peer := range peers {
 			_ = peer.Close()
 		}
+		peersMu.Unlock()
+		c.Close()
 	})
 	return c, calls, requests
 }
