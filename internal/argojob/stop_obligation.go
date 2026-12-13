@@ -16,8 +16,15 @@ import (
 // This never reads historical run lists or restores an ended run's tracker.
 const stopQueuePrefix = "stop:"
 
+// Shutdown is not a failed stop: the saved obligation is replayed after restart.
 func (e *Executor) stopCurrent(ctx context.Context, name string) {
+	if ctx.Err() != nil {
+		return
+	}
 	err := e.stopCurrentAttempt(ctx, name)
+	if ctx.Err() != nil {
+		return
+	}
 	if err == nil {
 		e.queue.Forget(stopQueuePrefix + name)
 		return
