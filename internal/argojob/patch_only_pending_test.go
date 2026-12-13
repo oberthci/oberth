@@ -157,7 +157,8 @@ func checkPendingSubmissionExport(t *testing.T, f *patchFixture, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current.Status = stepmodel.RunPassed
+	finished := f.e.config.Now()
+	current.Status, current.FinishedAt = stepmodel.RunPassed, &finished
 	f.runs.SeedRun(current)
 	f.e.patches = assistpatch.NewMemory()
 	exported, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
