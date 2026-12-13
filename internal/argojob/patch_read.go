@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -110,6 +111,11 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 		return model.LiveHold{}, err
 	}
 	selected := patchHoldRows(rows, p.query.Step)
+	if p.query.Step != "" && len(selected) == 0 {
+		problem := publicerr.New(publicerr.InvalidTransition, "Selected step is not held.", "Run oberth run patch <run> without --step, or select a held step.", nil)
+		problem.ID = "assist_patch"
+		return model.LiveHold{}, problem
+	}
 	if len(selected) != 1 {
 		return model.LiveHold{}, assistpatch.Refuse("select one held step")
 	}
