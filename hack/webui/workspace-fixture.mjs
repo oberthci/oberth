@@ -1,12 +1,11 @@
 export function fixtureIssueView(issue) {
- const now=Date.parse('2026-11-16T20:22:00Z');
+ const now=Date.parse('2026-11-16T20:22:00Z'),lock=issue.lock||issue.last_worker;
  if(issue.state==='closed')return 'closed';
- if(issue.lock&&!issue.lock.ended_at&&(issue.lock.run_live||Date.parse(issue.lock.expires_at)>now))return 'working';
- const status=['landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status;
- if(status==='review')return 'review';if(status==='waiting')return 'blocked';if(status==='landed'||status==='released')return 'merged';
- const lock=issue.lock||issue.last_worker;
- if(lock&&!lock.migrated&&now-Date.parse(lock.ended_at||lock.expires_at)>7200000)return 'idle';
- return 'backlog';
+ const status=['merged','landed','released'].includes(issue.delivery)?issue.delivery:issue.work_status;
+ if(status==='review')return 'review';if(status==='waiting')return 'blocked';
+ if(['merged','landed','released'].includes(status))return 'merged';
+ if(issue.run_live||lock&&!lock.ended_at&&(lock.run_live||Date.parse(lock.expires_at)>now))return 'working';
+ return lock?'idle':'backlog';
 }
 // Invented evidence using the integrated API wire format.
 export function workspaceFixture(long = false) {
@@ -16,7 +15,7 @@ export function workspaceFixture(long = false) {
  const names=['Beacon accepts ML-KEM key shares','Wrapper offers the hybrid key exchange','Hybrid connection passes e2e tests','Operator rolls out the PQ default','Chart exposes the PQ rollout switch','Walk: install a new cluster','Walk: rollback keeps live sessions','CLI warns when versions are skewed','Helm hook waits for the new leader','Operator drains before it restarts','Main: e2e upgrade job fails','Flaky DNS lookup in the wrapper tests'];
  const issues=names.map((title,i)=>({id:12154-i,title:long?'W'.repeat(40):title,kind:i===10?'ci':'manual',state:i===2?'closed':'open',work_status:i%3===0||i===11?'todo':'active',upstream:'origin',repo:'origin/team/'+['api','web','cli'][i%3],milestone:[102,102,102,103,103,104,104,105,105,105,null,null][i],labels:i%2?['verified in walk']:['security review'],updated_at:i===11?'2026-11-10T20:20:00Z':at,created_at:'2026-11-15T11:00:00Z',stale:i===11,body:'Accept a hybrid key share alongside the classical exchange.\n\nDone when both connection modes pass the end-to-end checks.',occurrences:1,
   ...(i!==11?{lock:{...agents[i%4],owner:'worker-'+i,acquired_at:at,expires_at:'2026-11-16T20:25:00Z'},branch:'feat/hybrid-exchange'}:{}),
-  delivery:i===1?'released':[4,9].includes(i)?'landed':'none'}));
+  delivery:i===1?'released':[4,9].includes(i)?'merged':'none'}));
  issues[11].last_worker={agent:'previous-worker',owner:'previous-worker',ended_at:'2026-11-10T20:20:00Z',expires_at:'2026-11-10T20:20:00Z'};
  issues[0].activity=[['mcp','last call 40s ago','online'],['run','Branch run','running'],['push','Branch publication','delivered'],['promote','Promotion finished','failed'],['hold','Waiting for a fix','held'],['resume','Resume requested','requested']].map(([kind,what,result],i)=>({time:at,kind,summary:long?'W'.repeat(40):what,status:result,actor:i===0?'worker-0':'worker-'+i,calls:i===0?8:undefined,run_id:i===1||i===3?'22222222':undefined,promotion_id:i===3?'promotion-1':undefined}));
  if(long) for(const item of issues) { item.repo='origin/team/'+'repository-'.repeat(12); if(item.lock)item.lock={...item.lock,host:'host-'.repeat(8),account:'abc*de@ex*.technology'}; }

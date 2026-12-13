@@ -1,3 +1,4 @@
+import {fixtureIssueView} from './workspace-fixture.mjs';
 import {uiSource} from '../test-support/ui-source.mjs';
 import {readFile,readdir} from 'node:fs/promises';
 import vm from 'node:vm';
@@ -188,3 +189,18 @@ test('every issue view shares columns with Status only on Open',()=>{
   const views=await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8');
   assert.doesNotMatch(views,/['"]released ['"]|releaseVersion\(/,'title must reuse the detail release text producer');
  });
+
+test('workspace fixtures keep delivery and handoffs ahead of live work and ended claims idle',()=>{
+ const live={expires_at:'2026-11-16T20:25:00Z'},ended={...live,ended_at:'2026-11-16T20:21:59Z'};
+ for(const [issue,want] of [
+  [{state:'closed',delivery:'merged',lock:live},'closed'],
+  [{work_status:'review',lock:live},'review'],
+  [{work_status:'waiting',lock:live},'blocked'],
+  [{delivery:'merged',work_status:'review',lock:live},'merged'],
+  [{delivery:'released',lock:live},'merged'],
+  [{lock:live},'working'],[{run_live:true},'working'],
+  [{lock:ended},'idle'],[{last_worker:ended},'idle'],
+  [{lock:{expires_at:'2026-11-16T20:21:59Z',migrated:true}},'idle'],
+  [{},'backlog'],
+ ])assert.equal(fixtureIssueView(issue),want,JSON.stringify(issue));
+});
