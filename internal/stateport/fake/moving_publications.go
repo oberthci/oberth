@@ -31,6 +31,11 @@ func (f *Runs) changePublication(ctx context.Context, q publicationChange) (mode
 			return err
 		}
 		m.publications[p.ID] = p.Clone()
+		if p.Status == model.PublicationDelivered {
+			if err := m.closeReleasedIssues(p.Repo, q.action.Actor); err != nil {
+				return err
+			}
+		}
 		m.record(q.action.Actor, q.operation, p.ID, q.action.Reason)
 		result = p.Clone()
 		return nil

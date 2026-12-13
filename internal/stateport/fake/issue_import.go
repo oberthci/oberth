@@ -42,6 +42,9 @@ func (f *Runs) ImportIssues(ctx context.Context, a stateport.Action, q stateport
 		if q.DryRun {
 			return noRunChange{}
 		}
+		if err := m.closeImportedReleasedIssues(q); err != nil {
+			return err
+		}
 		details, _ := json.Marshal(struct {
 			SHA256 string `json:"sha256"`
 			Count  int    `json:"count"`
@@ -50,4 +53,13 @@ func (f *Runs) ImportIssues(ctx context.Context, a stateport.Action, q stateport
 		return nil
 	})
 	return r, stateport.ImportContext(err, 1, 0)
+}
+
+func (m *runMemory) closeImportedReleasedIssues(q stateport.IssueImport) error {
+	for _, v := range q.Records {
+		if err := m.closeLinkedReleasedIssue(m.issues[v.ID], "system"); err != nil {
+			return err
+		}
+	}
+	return nil
 }

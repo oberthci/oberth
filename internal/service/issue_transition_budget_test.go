@@ -100,13 +100,10 @@ func checkServiceIssueTransition(t *testing.T, p *peopleFixture, before model.Is
 	if transition == "reopen" {
 		want.State, want.ClosedAt, want.ReopenedAt = model.IssueOpen, nil, new(want.UpdatedAt)
 	}
-	if transition == "release" {
-		want = before.Clone()
-	}
 	if !reflect.DeepEqual(after, want) {
 		t.Fatal("transition changed authored fields or lost state metadata")
 	}
-	if transition != "release" && model.CheckIssueBudget(after) == nil {
+	if model.CheckIssueBudget(after) == nil {
 		t.Fatal("transition did not exceed authored cap")
 	}
 	return after

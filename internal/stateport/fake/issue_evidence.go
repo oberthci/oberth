@@ -14,9 +14,14 @@ import (
 )
 
 func (m *runMemory) issueDelivery(b stateport.IssueBranch) string {
+	return m.issueDeliveryFor(b, b.IssueID)
+}
+
+// An attribution ID of zero retains branch-only evidence for automatic closure.
+func (m *runMemory) issueDeliveryFor(b stateport.IssueBranch, attributionID int64) string {
 	contained := map[string]bool{}
 	for _, p := range m.promotions {
-		if p.Repo == b.Repo && p.DeliversIssue(b.Ref, b.IssueID) && m.issueAfterFloor(b, p) && m.issueLanded(p) {
+		if p.Repo == b.Repo && p.DeliversIssue(b.Ref, attributionID) && m.issueAfterFloor(b, p) && m.issueLanded(p) {
 			contained[p.ResultSHA] = true
 		}
 	}
@@ -221,6 +226,27 @@ func (m *runMemory) issueHistoryActivity(q stateport.IssueActivityQuery) []model
 		}
 	}
 	return append(out, model.IssueDeliveryHistory(slices.Collect(maps.Values(m.promotions)), slices.Collect(maps.Values(m.publications)))[q.Repo][q.Ref]...)
+}
+
+func (m *runMemory) closeReleasedIssues(repo, actor string) error {
+	for _, v := range m.issues {
+		if v.Repo == repo {
+			if err := m.closeLinkedReleasedIssue(v, actor); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (m *runMemory) closeLinkedReleasedIssue(v model.Issue, actor string) error {
+	if v.State != model.IssueOpen || v.Kind != model.IssueManual || v.Repo == "" || v.Branch == "" {
+		return nil
+	}
+	if m.issueDeliveryFor(stateport.IssueBranch{IssueID: v.ID, Repo: v.Repo, Ref: v.Branch}, 0) != "released" {
+		return nil
+	}
+	return m.closeReleasedIssue(v, actor)
 }
 
 func (m *runMemory) closeReleasedIssue(v model.Issue, actor string) error {

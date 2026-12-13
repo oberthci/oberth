@@ -44,8 +44,8 @@ func TestIssueBatchBeforeUpgrade(t *testing.T) {
 	seedIssuePublication(t, s, model.Publication{ID: "batch-release", Repo: p.Repo, Status: model.PublicationDelivered, Release: &model.ReleaseReceipt{Tag: "v1", CommitSHA: p.ResultSHA}})
 	first, err := s.Issue(t.Context(), issues[0].ID)
 	requireOK(t, err)
-	if first.State != model.IssueOpen {
-		t.Fatal("release changed issue state")
+	if first.State != model.IssueClosed {
+		t.Fatal("directly linked release did not close issue")
 	}
 }
 

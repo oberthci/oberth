@@ -21,8 +21,8 @@ func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
 	seedWorkspacePromotion(t, p, "merged", false)
 	seedWorkspacePromotion(t, p, "released", true)
 	page := workspaceRead(t, p, apicontract.IssueListArgs{Milestone: root.ID, Limit: 1})
-	want := model.IssueCounts{Open: 204, Closed: 1, Backlog: 68, Merged: 136, Released: 68, Views: map[string]int{"backlog": 68, "closed": 1, "merged": 136}}
-	if !reflect.DeepEqual(page.Counts, want) || page.Total != 204 || page.Finished.Count != 136 || page.Finished.OldestAt == nil {
+	want := model.IssueCounts{Open: 136, Closed: 69, Backlog: 68, Merged: 68, Views: map[string]int{"backlog": 68, "closed": 69, "merged": 68}}
+	if !reflect.DeepEqual(page.Counts, want) || page.Total != 136 || page.Finished.Count != 68 || page.Finished.OldestAt == nil {
 		t.Fatal(page)
 	}
 	for _, m := range page.Workspace.Milestones {
@@ -37,7 +37,7 @@ func checkWorkspaceDeliveryPages(t *testing.T, p *peopleFixture, milestone int64
 	t.Helper()
 	q := apicontract.IssueListArgs{Milestone: milestone, WorkStatus: "merged", Limit: 1}
 	first := workspaceRead(t, p, q)
-	if first.Total != 136 || first.Issues[0].Delivery != "merged" || first.NextBefore == 0 {
+	if first.Total != 68 || first.Issues[0].Delivery != "merged" || first.NextBefore == 0 {
 		t.Fatal(first)
 	}
 	q.Before = first.NextBefore
@@ -75,7 +75,7 @@ func checkEmptyWorkspaceDelivery(t *testing.T, p *peopleFixture, q apicontract.I
 	t.Helper()
 	q.After = firstID + 1000
 	empty := workspaceRead(t, p, q)
-	if len(empty.Issues) != 0 || empty.Total != 136 || empty.Offset != 0 {
+	if len(empty.Issues) != 0 || empty.Total != 68 || empty.Offset != 0 {
 		t.Fatal(empty)
 	}
 	q.After, q.WorkStatus = 0, "backlog"
