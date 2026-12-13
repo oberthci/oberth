@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 const source=new URL('../../internal/api/ui/log.js',import.meta.url),original=await readFile(source,'utf8');
 const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','log-pane-unit-controls');
 const controls=[
+ {name:"ended-run-log-copy",from:"ended ? copy.unstoredAttemptLog : copy.waitingAttemptLog",to:"copy.waitingAttemptLog"},
  {
   "name": "missing-explanation",
   "from": "regions.status.replaceChildren(empty(message)); regions.update?.({meta: {reason: message[0]}});",

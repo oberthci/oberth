@@ -73,15 +73,15 @@ test('a node-scoped step read uses logs and an explicit container read uses cont
 
 
 test('missing attempt logs explain the wait, wake on changes, and stop only without a Pod after completion',async()=>{
- for(const [status,pod,retries] of [['running',false,true],['held',false,true],['failed',false,false],['passed',false,false],['cancelled',false,false],['failed',true,true],['failed','selector',true]]) {
+ for(const [status,pod,retries,runStatus] of [['running',false,true],['held',false,true],['failed',false,false],['passed',false,false],['cancelled',false,false],['failed',true,true],['failed','selector',true],['failed',true,true,'failed'],['passed','selector',true,'passed'],['failed',false,false,'failed']]) {
   const box=context(),waits=[],updates=[];
   const controller=new AbortController(),step={status,logs:pod==='selector'?[{node_id:'chosen',container:'main'}]:[],attempts:[{node_id:'chosen',status,...(pod===true?{pod_name:'pod'}:{})}]};
-  box.view={logs:controller,logStep:step,logAttempt:0,logNotice:'step is running'};
+  box.view={logs:controller,logStep:step,logAttempt:0,runStatus,logNotice:'step is running'};
   box.regions={output:{textContent:''},status:{replaceChildren(node){this.text=node;}},controls:{}};
-  Object.assign(box,{AbortController,document:{hidden:false},copy:{waitingAttemptLog:['Waiting for this attempt\'s log.'],absentAttemptLog:['No log was created for this attempt.']},empty:words=>words[0],trouble:()=>false,params:()=>'',get:async()=>{throw {code:'not_found'};},showError:()=>assert.fail('step log 404 used generic error'),waitRetry:async()=>assert.fail('step log wait must wake on a step change'),waitLogRetry:async(view,ms)=>{waits.push(ms);controller.abort();}});
+  Object.assign(box,{AbortController,document:{hidden:false},copy:{waitingAttemptLog:['Waiting for this attempt\'s log.'],absentAttemptLog:['No log was created for this attempt.'],unstoredAttemptLog:['Stored log is not available yet.']},empty:words=>words[0],trouble:()=>false,params:()=>'',get:async()=>{throw {code:'not_found'};},showError:()=>assert.fail('step log 404 used generic error'),waitRetry:async()=>assert.fail('step log wait must wake on a step change'),waitLogRetry:async(view,ms)=>{waits.push(ms);controller.abort();}});
   box.regions.update=result=>{updates.push(result.meta.reason);box.view.logNotice=result.meta.reason;};
   await vm.runInContext('loadLog(view,"/api/run",{step:"build",node_id:"chosen"},regions,false)',box);
-  assert.equal(box.regions.status.text,retries?"Waiting for this attempt's log.":'No log was created for this attempt.',status+' pod='+pod);
+  assert.equal(box.regions.status.text,retries?(["passed","failed","cancelled"].includes(runStatus)?"Stored log is not available yet.":"Waiting for this attempt's log."):'No log was created for this attempt.',status+' pod='+pod);
   assert.equal(waits.length,retries?1:0,status+' pod='+pod);
   assert.equal(box.view.logBusy,false);
   assert.equal(box.view.logNotice,box.regions.status.text);
