@@ -345,7 +345,9 @@ func (s *sourceSession) appendChunk(chunk sourceChunk) {
 			record = record[end+1:]
 		}
 		s.prefixRecordBytes += int64(len(record))
-		s.dropPartial = s.prefixRecordBytes > runlog.MaxRecordBytes
+		if s.hashOffset+skip >= s.offset {
+			s.dropPartial = s.prefixRecordBytes > runlog.MaxRecordBytes
+		}
 		_, _ = s.prefix.Write(chunk.body[:skip])
 		s.hashOffset += skip
 	}
