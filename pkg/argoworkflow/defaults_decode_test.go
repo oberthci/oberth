@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -224,4 +225,20 @@ func TestDefaultsDecodeReplaysWorkflowParameters(t *testing.T) {
 		}
 		requireCode(t, err, "defaults_decode")
 	}
+}
+
+// Run under the race detector: admissions share the native library's state.
+func TestDefaultsDecodeConcurrentAdmissions(t *testing.T) {
+	var all sync.WaitGroup
+	for range 16 {
+		all.Go(func() {
+			w := simpleWorkflow()
+			w.Spec.Arguments.Parameters = []wf.Parameter{{Name: "flag", Value: wf.AnyStringPtr("set")}}
+			w.Spec.TemplateDefaults = &wf.Template{Container: &core.Container{Env: []core.EnvVar{{Name: "MODE", Value: "{{workflow.parameters.flag}}"}}}}
+			if _, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), identityHooks()); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	all.Wait()
 }

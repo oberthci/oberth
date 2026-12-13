@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"maps"
 	"reflect"
 	"slices"
@@ -64,7 +63,7 @@ func controllerDefaults(ctx context.Context, spec wf.WorkflowSpec) (*wf.Template
 			values["workflow.parameters."+p.Name] = p.Value.String()
 		}
 	}
-	ctx = logging.WithLogger(ctx, logging.NewSlogLoggerCustom(logging.Error, logging.Text, io.Discard))
+	ctx = logging.WithLogger(ctx, silentNativeLogger())
 	text, err := template.Replace(ctx, string(raw), values, true)
 	if err != nil {
 		return nil, err

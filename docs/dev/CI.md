@@ -1,8 +1,9 @@
 # Own branch CI
 
 `.oberth/build.yaml` runs the complete race suite through native Argo tasks.
-The workflow deadline is 3600 seconds. Each test Pod has a 2700-second native
-budget for one live fix and rerun; Go tests retain their 12-minute timeout.
+The workflow deadline is 5400 seconds. Each test Pod has a 2700-second native
+budget for one live fix and rerun. Go tests stop after 25 minutes: seven leaves
+share one node, so a healthy leaf can take several times its solo duration.
 
 Every invocation builds the product CLI and test executables from current
 source in private scratch. Go's build cache shares compilation work; executable
@@ -30,7 +31,7 @@ its allocations count against the same 8Gi memory limit. Disk `/tmp` is capped a
 
 Every leaf is a native DAG target. Build/lint are offered before the race backlog;
 requests control admission, and Kubernetes may start fitting Pods in another order.
-No Oberth scheduler, retry or increased test timeout is involved.
+No Oberth scheduler or retry is involved.
 The tests in `hack/test_check.py` and `hack/test_check_ci.py` pin runner coverage;
 `pkg/argoworkflow` pins resources, source/grant admission and hold arming.
 Exact-once checks reject missing/duplicated events. Retain their removal controls.

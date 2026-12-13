@@ -6,6 +6,7 @@ import (
 	"io"
 	"regexp"
 	"strings"
+	"sync"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/util/logging"
@@ -38,6 +39,14 @@ func ValidateNativeSchema(ctx context.Context, wf *wfv1.Workflow, request admiss
 	return validateNativeSchema(ctx, wf, request, nil)
 }
 
+// Creating a native logger writes library-wide state without a lock, so all
+// admissions share one.
+//
+//nolint:gochecknoglobals // One process-wide logger is the point.
+var silentNativeLogger = sync.OnceValue(func() logging.Logger {
+	return logging.NewSlogLoggerCustom(logging.Error, logging.Text, io.Discard)
+})
+
 func validateNativeSchema(ctx context.Context, wf *wfv1.Workflow, request admissioncontract.PrepareRequest, g *graph) error {
 	select {
 	case nativeSchemaGate <- struct{}{}:
@@ -62,8 +71,7 @@ func validateNativeSchema(ctx context.Context, wf *wfv1.Workflow, request admiss
 		obj.Namespace = s.Namespace
 		objects[s.Name] = obj
 	}
-	logger := logging.NewSlogLoggerCustom(logging.Error, logging.Text, io.Discard)
-	nativeContext := logging.WithLogger(ctx, logger)
+	nativeContext := logging.WithLogger(ctx, silentNativeLogger())
 	if g == nil {
 		selected, release, err := workflowpolicy.Select(nil, workflowpolicy.SelectionRequest{File: request.SelectedFile})
 		if err != nil {
