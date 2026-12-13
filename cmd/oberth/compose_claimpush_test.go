@@ -7,11 +7,13 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 type pushClaimFixture struct {
@@ -50,13 +52,27 @@ func (c *pushClaimFixture) push(t *testing.T, label string, options ...string) s
 	c.git.CommitFile(t, "claim work")
 	args := append([]string{"-C", c.git.Work, "push"}, options...)
 	args = append(args, "oberth", "HEAD:"+c.ref)
-	command := exec.CommandContext(t.Context(), c.git.Binary, args...)
-	command.Env = []string{"PATH=/usr/bin:/bin", "HOME=/nonexistent", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "OBERTH_AGENT=" + label}
-	out, err := command.CombinedOutput()
-	if err != nil {
-		t.Fatalf("push failed: %s: %v", out, err)
+	wait, stop := testwait.Context(t)
+	defer stop()
+	retry := time.NewTicker(100 * time.Millisecond)
+	defer retry.Stop()
+	for {
+		command := exec.CommandContext(t.Context(), c.git.Binary, args...)
+		command.Env = []string{"PATH=/usr/bin:/bin", "HOME=/nonexistent", "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "OBERTH_AGENT=" + label}
+		out, err := command.CombinedOutput()
+		if err == nil {
+			return string(out)
+		}
+		// The previous push of this branch may still be on its way upstream.
+		if !strings.Contains(string(out), "another push is in progress") {
+			t.Fatalf("push failed: %s: %v", out, err)
+		}
+		select {
+		case <-retry.C:
+		case <-wait.Done():
+			t.Fatalf("publication never ended: %s", out)
+		}
 	}
-	return string(out)
 }
 
 func (c *pushClaimFixture) startClaim(t *testing.T) model.Issue {

@@ -74,15 +74,16 @@ func waitForSocket(t *testing.T, path string) {
 	t.Helper()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
-	timeout := time.After(time.Second)
+	timeout := time.After(10 * time.Second)
 	for {
-		if _, err := os.Stat(path); err == nil {
+		// The server narrows the mode after creating the socket.
+		if info, err := os.Stat(path); err == nil && info.Mode().Perm() == 0600 {
 			return
 		}
 		select {
 		case <-tick.C:
 		case <-timeout:
-			t.Fatal("plugin socket not created")
+			t.Fatal("plugin socket not created with mode 0600")
 		}
 	}
 }
