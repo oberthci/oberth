@@ -44,6 +44,7 @@ const selections={
  'one-line-rows':['oneLineRows'],
  'pages':['pagesDesign'],
  'panel-state':['panelState'],
+ 'parallel':['parallel'],
  'polish':['polish'],
  'progress':['progress'],
  'relative-times':['relativeTimes'],
