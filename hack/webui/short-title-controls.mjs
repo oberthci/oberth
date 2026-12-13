@@ -1,6 +1,7 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('one-line-rows',[
- {name:'full-heading-wrap',file:'issues.css',from:'line-height: 30px; white-space: normal; overflow-wrap: anywhere;',to:'line-height: 30px; overflow: hidden; text-overflow: ellipsis;',failure:'full issue heading must wrap readably on phones'},
+ {name:'heading-line-height',file:'issues.css',from:'font-size: 18px; white-space: normal;',to:'font-size: 18px; line-height: 30px; white-space: normal;',failure:'wrapped issue heading must use the page heading line height'},
+ {name:'full-heading-wrap',file:'issues.css',from:'font-size: 18px; white-space: normal; overflow-wrap: anywhere;',to:'font-size: 18px; overflow: hidden; text-overflow: ellipsis;',failure:'full issue heading must wrap readably on phones'},
  {name:'short-list-name',file:'issue-data.js',from:'const issueListTitle = issue => issue.short_title || issue.title;',to:'const issueListTitle = issue => issue.title;',failure:'short title list choice or full hover lost'},
  {name:'desktop-short-name-room',file:'issues.js',from:'   if (innerWidth >= 1280 && title.hasAttribute("data-short-title")) return true;',to:'',failure:'60-character short title and row label must fit at 1280'},
  {name:'short-name-room-step',file:'issues.js',from:'   if (!clipped()) continue;\n   list.classList.remove("name-room");',to:'   list.classList.remove("name-room");',failure:'60-character short title and row label must fit at 1280'},

@@ -119,6 +119,9 @@ func TestIssueShortTitleMCPRefusalsMatchCLIClient(t *testing.T) {
 		c := milestoneRefusalCase{name: tool, tool: tool, raw: fmt.Sprintf(`{"short_title":%q}`, strings.Repeat("界", 61)), reason: "short_title limit is 60 characters; got 61"}
 		c.raw = milestoneRefusalArgs(t, c, v.ID)
 		assertMCPMilestoneRefusal(t, server, remote, c)
+		c = milestoneRefusalCase{name: tool + " invisible name", tool: tool, raw: `{"short_title":"\u200b"}`, reason: "short_title is invisible"}
+		c.raw = milestoneRefusalArgs(t, c, v.ID)
+		assertMCPMilestoneRefusal(t, server, remote, c)
 	}
 }
 

@@ -54,7 +54,7 @@
 .segment-review { background: var(--review); }
 .segment-working { background: var(--accent); }
 .issue-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; white-space: nowrap; }
-.issue-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 30px; white-space: normal; overflow-wrap: anywhere; }
+.issue-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; white-space: normal; overflow-wrap: anywhere; }
 .issue-states { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
 .issue-states .issue-fit { justify-content: flex-end; font-size: 12px; }
 .issue-states .issue-fit > * { margin-left: 12px; }

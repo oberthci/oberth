@@ -69,3 +69,13 @@ func TestIssueShortTitleLeavesStoredFullTitleAlone(t *testing.T) {
 		t.Fatal("legacy full title blocked an unrelated edit", err)
 	}
 }
+
+func TestIssueShortTitleInvisibleRefusal(t *testing.T) {
+	const want = "invalid_input: short_title is invisible - Add visible text, or clear it."
+	for _, value := range []string{"  ", "\u200b", " \u200d\u2060\ufeff ", "\u0301\ufe0f", "\u115f\u1160\u3164\uffa0\u2800"} {
+		err := ValidateIssueShortTitle(value)
+		if err == nil || err.Error() != want {
+			t.Fatalf("invisible name refusal = %v; want %q", err, want)
+		}
+	}
+}

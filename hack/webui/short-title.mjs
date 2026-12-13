@@ -1,4 +1,5 @@
 import {check,step} from './cdp.mjs';
+import {writeFile} from 'node:fs/promises';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
 import {applyFontSet} from './font-sets.mjs';
@@ -48,8 +49,12 @@ export async function shortTitle(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate('document.fonts.ready');
    const fact=await client.evaluate(`(()=>{const row=[...document.querySelectorAll('.page-fact')].find(n=>n.firstChild.textContent==='Short title'),range=document.createRange();range.selectNodeContents(row.lastChild);const text=range.getBoundingClientRect(),name=row.firstChild.getBoundingClientRect();range.selectNodeContents(row.firstChild);return {clear:text.left>=range.getBoundingClientRect().right,inside:text.right<=row.getBoundingClientRect().right,label:name.width,text:text.left};})()`);
-   const heading=await client.evaluate(`(()=>{const h=document.querySelector('.issue h1'),r=document.createRange();r.selectNodeContents(h);return {whole:h.scrollWidth<=h.clientWidth&&h.scrollHeight<=h.clientHeight,lines:r.getClientRects().length,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};})()`);
+   const heading=await client.evaluate(`(()=>{const h=document.querySelector('.issue h1'),r=document.createRange();r.selectNodeContents(h);return {whole:h.scrollWidth<=h.clientWidth&&h.scrollHeight<=h.clientHeight,lines:r.getClientRects().length,height:h.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(h).lineHeight),fontSize:parseFloat(getComputedStyle(h).fontSize),overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};})()`);
    check(heading.whole&&heading.lines>1&&!heading.overflow,'full issue heading must wrap readably on phones '+JSON.stringify({width,...heading}));
+   check(heading.lineHeight===heading.fontSize*1.25&&heading.height===heading.lines*heading.lineHeight,'wrapped issue heading must use the page heading line height '+JSON.stringify({width,...heading}));
+   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+   await writeFile(`${client.artifacts}/issue-heading-${width}.png`,Buffer.from(shot.data,'base64'));
+   results.push({width,heading});
    check(fact.clear&&fact.inside,'detail short title must not cover its label '+JSON.stringify({width,...fact}));
   }
   await client.loaded('/issues/12153','.issue h1');await client.evaluate('screen.reading');
