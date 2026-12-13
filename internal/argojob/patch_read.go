@@ -193,6 +193,9 @@ func (e *Executor) checkRetainedPatch(ctx context.Context, p patchRead) error {
 		}
 		return assistpatch.Refuse(stateport.AssistPatchExpired)
 	}
+	if err := e.checkRetainedCheckpoint(p.run.ID); err != nil {
+		return err
+	}
 	if e.config.Workflows != nil {
 		w, err := e.config.Workflows.Get(ctx, p.binding.Workflow.Name, meta.GetOptions{})
 		if !apierrors.IsNotFound(err) && (err != nil || e.verifyObserved(ctx, p.binding, w) != nil) {
@@ -230,5 +233,19 @@ func (e *Executor) checkPatchSecrets(ctx context.Context, r stateport.Run, s *as
 		return err
 	}
 	s.CheckedDigest = s.Metadata.Digest
+	return nil
+}
+
+func (e *Executor) checkRetainedCheckpoint(id string) error {
+	if e.config.PatchStore == nil {
+		return nil
+	}
+	exists, err := e.config.PatchStore.Exists(id)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return assistpatch.Refuse(stateport.AssistPatchUnavailable)
+	}
 	return nil
 }

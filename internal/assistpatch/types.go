@@ -15,14 +15,16 @@ import (
 )
 
 const (
-	MaxFiles       = 256
-	MaxFile        = 5 << 20
-	MaxBytes       = 7 << 20 // Each complete preimage/replacement set.
-	MaxPatchBytes  = 4 << 20 // Exported diff, independent of file bodies.
-	MaxInventory   = sourcecontract.MaxTreeEntries
-	MaxManifest    = 64 << 10
-	MaxWire        = 2 * MaxBytes // Base64 bodies plus bounded path metadata.
-	GlobalBytes    = 64 << 20     // Disk checkpoint bound.
+	MaxFiles      = 256
+	MaxFile       = 5 << 20
+	MaxBytes      = 7 << 20 // Each complete preimage/replacement set.
+	MaxPatchBytes = 4 << 20 // Exported diff, independent of file bodies.
+	MaxInventory  = sourcecontract.MaxTreeEntries
+	MaxManifest   = 64 << 10
+	MaxWire       = 2 * MaxBytes // Base64 bodies plus bounded path metadata.
+	// Disk only: fifty maximal saved runs plus bounded live-write headroom;
+	// source-delivery concurrency is independent.
+	GlobalBytes    = 3 << 30
 	WorkBytes      = 72 << 20
 	MemoryBytes    = 5*(WorkBytes+3*MaxBytes+MaxPatchBytes) + 6<<20
 	ManifestHeader = "Oberth-Assist-Manifest"

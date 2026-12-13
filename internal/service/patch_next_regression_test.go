@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -36,8 +37,16 @@ func TestUnavailableSavedPatchPreservesTerminalAdvice(t *testing.T) {
 				}
 				for _, v := range readNextViews(t, f, r) {
 					requireNextAdvice(t, v, want)
+					requireSavedPatchReason(t, v.Detail, reason)
 				}
 			})
 		}
+	}
+}
+
+func requireSavedPatchReason(t *testing.T, detail, reason string) {
+	t.Helper()
+	if !strings.Contains(detail, reason) {
+		t.Fatal("single view hides missing saved patch", detail)
 	}
 }

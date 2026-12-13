@@ -77,7 +77,7 @@ func newPatchKeepFixture(t *testing.T, status stepmodel.RunStatus, mode string) 
 		configureProductionPatch(t, f.deliveryFixture, &config, w)
 	}
 	config.AssistSource = f.o.assistPatchSource
-	f.dir = filepath.Join(t.TempDir(), "patches")
+	f.dir = filepath.Join(filepath.Dir(f.o.c.config.DatabaseFile), "assist-patches")
 	config.PatchStore = assistpatch.NewCheckpoints(f.dir)
 	switch mode {
 	case "production":

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/app"
+	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
@@ -126,6 +127,13 @@ func (o *serverOwners) liveOwners(ctx context.Context, cursor string) (gitcache.
 		if !terminalRun(full.Status) {
 			out.Owners = append(out.Owners, owner)
 		} else if full.RetainsAssistPatch(now) {
+			exists, err := assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(o.c.config.DatabaseFile), "assist-patches")).Exists(full.ID)
+			if err != nil {
+				return out, err
+			}
+			if !exists {
+				continue
+			}
 			owner.PatchUntil = full.FinishedAt.Add(stateport.AssistPatchRetention)
 			out.Owners = append(out.Owners, owner)
 		}

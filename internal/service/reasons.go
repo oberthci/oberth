@@ -289,7 +289,9 @@ func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r state
 		return stepmodel.RunSummary{}, err
 	}
 	qualifyPatchPasses(&v, origin)
-	v.Next = runNext(r, v, live, s.nextAuthority(ctx, a, r, v))
+	permissions := s.nextAuthority(ctx, a, r, v)
+	v.Next = runNext(r, v, live, permissions)
+	v.Detail = patchAvailabilityDetail(v.Detail, permissions.savedPatchReason)
 	return v, nil
 }
 
@@ -367,4 +369,11 @@ func nativeWaitingDetail(r stateport.Run) string {
 		}
 	}
 	return "A step is waiting; other work may continue."
+}
+
+func patchAvailabilityDetail(detail, reason string) string {
+	if reason == "" {
+		return detail
+	}
+	return strings.TrimSpace(detail + "\n" + reason)
 }

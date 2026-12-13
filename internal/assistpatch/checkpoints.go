@@ -10,12 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/oberthci/oberth/internal/serverstate"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
-
-const checkpointSourceHeadroom = 2 * MaxWire // Reserved before optional export admission.
 
 const checkpointBytesLimit = 4 * MaxWire // Two source heads plus bounded export snapshots.
 
@@ -77,10 +76,14 @@ func (c *Checkpoints) Format(ctx context.Context, run, chain string) (PatchForma
 	return 0, Unavailable()
 }
 
-// Save prioritizes source recovery under the existing disk bound. It may discard
-// optional export bodies and replace entries in the caller-owned ExportParts map
-// with restrictive decisions; the repair caller must report these before dispatch.
+// Save protects all existing owners when no terminal ownership lookup is available.
 func (c *Checkpoints) Save(ctx context.Context, before string, r Recovery) error {
+	return c.SaveRetaining(ctx, before, r, nil)
+}
+
+// SaveRetaining prioritizes live repairs. A nonzero finish time authorizes
+// eviction of an ended run; unknown or live owners remain untouched.
+func (c *Checkpoints) SaveRetaining(ctx context.Context, before string, r Recovery, ended func(context.Context, string) (time.Time, error)) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -94,8 +97,7 @@ func (c *Checkpoints) Save(ctx context.Context, before string, r Recovery) error
 		return err
 	}
 	name := CheckpointName(r.Manifest.Run)
-	body, err = c.fitExportSnapshots(ctx, name, body, r)
-	if err != nil {
+	if err := c.reclaimEnded(ctx, name, len(body), ended); err != nil {
 		return err
 	}
 	return c.replace(ctx, name, body)
@@ -142,10 +144,6 @@ func decodeCheckpoint(body []byte) ([]Recovery, error) {
 	return records, nil
 }
 
-type checkpointRunLimit struct{ error }
-
-func (e *checkpointRunLimit) Unwrap() error { return e.error }
-
 func (c *Checkpoints) capacity(name string, size int) error {
 	entries, err := os.ReadDir(c.directory)
 	if err != nil {
@@ -171,10 +169,10 @@ func (c *Checkpoints) capacity(name string, size int) error {
 		}
 	}
 	if count > 256 {
-		return &checkpointRunLimit{Refuse("assist checkpoint limit reached")}
+		return checkpointLimit()
 	}
 	if total > GlobalBytes {
-		return Refuse("assist checkpoint limit reached")
+		return checkpointLimit()
 	}
 	return nil
 }
@@ -224,6 +222,20 @@ func syncCheckpointDirectory(directory string) error {
 		return Unavailable()
 	}
 	return nil
+}
+
+// Exists checks durable custody without loading any patch bodies.
+func (c *Checkpoints) Exists(run string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	info, err := os.Lstat(filepath.Join(c.directory, CheckpointName(run)))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil || !c.privateDirectory() || !serverstate.Safe(info, false) {
+		return false, Unavailable()
+	}
+	return true, nil
 }
 
 func (c *Checkpoints) Drop(run string) error {

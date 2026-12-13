@@ -231,7 +231,7 @@ func (e *Executor) patchPartState(ctx context.Context, r stateport.Run, s assist
 func (e *Executor) exportPatchPart(ctx context.Context, r stateport.Run, s assistpatch.State, step string) (assistpatch.State, error) {
 	if step == "" {
 		if note := patchExportNote(s); note != "" {
-			return assistpatch.State{}, patchExportRefusal(note)
+			return assistpatch.State{}, patchExportRefusal(note, s.ExportParts)
 		}
 		if s.CheckedDigest != s.Metadata.Digest {
 			return assistpatch.State{}, assistpatch.Unavailable()
@@ -243,7 +243,7 @@ func (e *Executor) exportPatchPart(ctx context.Context, r stateport.Run, s assis
 		return assistpatch.State{}, assistpatch.Refuse("step has no patch contribution")
 	}
 	if part.Reason != "" {
-		return assistpatch.State{}, patchExportRefusal(fmt.Sprintf("Step %q: %s.", step, part.Reason))
+		return assistpatch.State{}, patchExportRefusal(fmt.Sprintf("Step %q: %s.", step, part.Reason), s.ExportParts)
 	}
 	candidate, err := e.patchPartState(ctx, r, s, part)
 	if err != nil {
@@ -266,8 +266,15 @@ func patchExportNote(s assistpatch.State) string {
 	return strings.Join(blocked, " ")
 }
 
-func patchExportRefusal(note string) error {
-	e := publicerr.New(publicerr.InvalidTransition, "patch export unavailable", "Read other parts with oberth run patch <run> --step <step>.", nil)
+func patchExportRefusal(note string, parts map[string]assistpatch.ExportPart) error {
+	remedy := "Push your reviewed patch for a fresh run."
+	for _, part := range parts {
+		if part.Reason == "" && len(part.Files) > 0 && part.CheckedDigest != "" {
+			remedy = "Read other parts with oberth run patch <run> --step <step>."
+			break
+		}
+	}
+	e := publicerr.New(publicerr.InvalidTransition, "patch export unavailable", remedy, nil)
 	e.ID, e.Detail = "assist_patch", note
 	return e
 }

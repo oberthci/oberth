@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/nativebinding"
@@ -15,7 +16,7 @@ func (e *Executor) checkpointPatch(ctx context.Context, q HoldResumeRequest, bef
 	// Persist the server check alongside the exact sealed bytes. Helper recovery
 	// cannot supply this evidence or authorize export after credentials expire.
 	m := next.Manifest(q.Binding.RunID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID)
-	return e.config.PatchStore.Save(ctx, before.Chain, assistpatch.Recovery{Manifest: m, Files: next.Overlay, CheckedDigest: next.CheckedDigest, ExportParts: next.ExportParts})
+	return e.config.PatchStore.SaveRetaining(ctx, before.Chain, assistpatch.Recovery{Manifest: m, Files: next.Overlay, CheckedDigest: next.CheckedDigest, ExportParts: next.ExportParts}, e.endedPatch)
 }
 
 func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding, r stateport.Run) (assistpatch.Recovery, error) {
@@ -53,4 +54,16 @@ func (e *Executor) dropPatch(_ context.Context, t *tracking) {
 	t.patchCleanupDone = true
 	id := t.binding.RunID
 	e.patches.Drop(id)
+}
+
+// Terminal status is durable and never transitions back to a live repair.
+func (e *Executor) endedPatch(ctx context.Context, id string) (time.Time, error) {
+	r, err := e.config.Runs.Run(ctx, id)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if terminalChild(r) && r.FinishedAt != nil {
+		return *r.FinishedAt, nil
+	}
+	return time.Time{}, nil
 }

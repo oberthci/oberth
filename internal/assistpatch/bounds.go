@@ -24,6 +24,9 @@ func boundRefusal(reason, path string, size, limit int64) error {
 	// A quoted path stays one line and cannot inject a helper reply marker.
 	name := strings.ReplaceAll(strconv.Quote(path), ":", `\x3a`)
 	e.Detail = fmt.Sprintf("%s: %d %s; limit %d %s.", name, size, unit, limit, unit)
+	if reason == TotalBoundsReason {
+		e.Detail = fmt.Sprintf("After %s: total %d bytes; limit %d bytes.", name, size, limit)
+	}
 	return e
 }
 
