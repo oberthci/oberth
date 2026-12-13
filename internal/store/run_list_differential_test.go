@@ -282,3 +282,28 @@ func TestRunListUnreadableAdmissionKeepsMixedPage(t *testing.T) {
 		}
 	}
 }
+
+func TestRunListHistoricalFallbackUsesSelectedRow(t *testing.T) {
+	s, _ := listDifferentialFixture(t)
+	for _, id := range []string{"diff-1", "diff-25", "diff-50"} {
+		var sequence int64
+		var repo string
+		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT runs.sequence,repositories.canonical FROM runs
+JOIN repositories ON repositories.id=runs.repo_id WHERE runs.id=?`, id).Scan(&sequence, &repo))
+		body := fmt.Sprintf("{plan:{entries:[{credential_reason:%q}]}}", id)
+		_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET revision=revision+1,status='passed',admission=?,summary=json_set(summary,'$.status','passed') WHERE id=?`, body, id)
+		requireOK(t, err)
+		f := stateport.RunFilter{Repositories: []string{repo}, Before: sequence + 1, AfterSequence: sequence - 1, Limit: 1}
+		rows, err := s.Runs(t.Context(), f)
+		requireOK(t, err)
+		if len(rows) != 1 || rows[0].ID != id || rows[0].DisplayReason != id {
+			t.Fatal("historical qualification came from another run", id, rows)
+		}
+		f.Repositories = []string{"origin/team/absent"}
+		rows, err = s.Runs(t.Context(), f)
+		requireOK(t, err)
+		if len(rows) != 0 {
+			t.Fatal("historical lookup escaped the selected page", rows)
+		}
+	}
+}

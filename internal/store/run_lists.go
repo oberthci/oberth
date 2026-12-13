@@ -132,12 +132,15 @@ func runHistoryQuery(page string, newer bool) string {
 	advice := binary.Replace(strings.ReplaceAll(runAdviceAdmission, runAdviceBody, "runs.advice_body"))
 	branch := binary.Replace(strings.ReplaceAll(runDefaultBranch, runAdviceBody, "runs.advice_body"))
 	// Only readable bodies reach the display reader; retain historical JSON5/JSONB
-	// and otherwise let the saved summary reason or empty fallback apply.
-	summary := binary.Replace(strings.ReplaceAll(qualifiedRunSummary, "runs.admission", "coalesce(runs.advice_body,CASE WHEN json_valid(runs.admission,10) THEN runs.admission END)"))
+	// and otherwise let the saved summary reason or empty fallback apply. Read the
+	// original by primary key only when the converted body cannot serve it.
+	fallback := `(SELECT CASE WHEN json_valid(raw.admission,10) THEN raw.admission END
+FROM runs AS raw WHERE raw.sequence=runs.sequence)`
+	summary := binary.Replace(strings.ReplaceAll(qualifiedRunSummary, "runs.admission", "coalesce(runs.advice_body,"+fallback+")"))
 	columns := strings.Replace(historyPayloadColumns, "summary", summary+" AS summary", 1)
 	return `WITH page AS MATERIALIZED (` + page + `), admitted AS MATERIALIZED (
 SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission,
-runs.admission,jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body
+jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body
 FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence)
 SELECT ` + columns + `,has_admission,` + advice + `,` + branch + `
 FROM admitted AS runs ORDER BY runs.sequence` + order

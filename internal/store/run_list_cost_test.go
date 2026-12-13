@@ -84,6 +84,7 @@ func listAdmissionWork(t *testing.T, s *Store, q string, args []any) int64 {
 			q = strings.ReplaceAll(q, function+"("+body+",", function+"(oberth_test_list_admission("+body+",0),")
 		}
 	}
+	q = strings.ReplaceAll(q, "json_valid(raw.admission,10)", "json_valid(oberth_test_list_admission(raw.admission,0),10)")
 	listAdmissionVisits.Store(0)
 	listAdmissionConversions.Store(0)
 	rows, err := s.readers.QueryContext(t.Context(), q, args...)
@@ -147,6 +148,7 @@ func checkListAdmissionWork(t *testing.T, s *Store, f stateport.RunFilter) {
 	rows, err := s.Runs(t.Context(), f)
 	requireOK(t, err)
 	q, args := runListQuery(f, 0)
+	checkHistoryMaterializationBound(t, s, q, args)
 	parsed := listAdmissionWork(t, s, q, args)
 	if conversions := listAdmissionConversions.Load(); conversions != int64(len(rows)) {
 		t.Fatalf("conversions observed=%d rows=%d", conversions, len(rows))
@@ -206,4 +208,41 @@ func realisticListAdmission(t *testing.T, s *Store) any {
 		t.Fatalf("admission size=%d; want production-like 30 KB", size)
 	}
 	return admission
+}
+
+// Observe the actual materialized rows, before their history projection. One
+// admission plus the small summary/origin fields fits; two whole bodies do not.
+func checkHistoryMaterializationBound(t *testing.T, s *Store, query string, args []any) {
+	t.Helper()
+	var bodyBytes int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), "SELECT max(length(admission)) FROM runs").Scan(&bodyBytes))
+	query = query[:strings.LastIndex(query, "\nSELECT ")] + "\nSELECT * FROM admitted"
+	rows, err := s.readers.QueryContext(t.Context(), query, args...)
+	requireOK(t, err)
+	defer func() { _ = rows.Close() }()
+	columns, err := rows.Columns()
+	requireOK(t, err)
+	values, destinations := make([]any, len(columns)), make([]any, len(columns))
+	for i := range values {
+		destinations[i] = &values[i]
+	}
+	for rows.Next() {
+		requireOK(t, rows.Scan(destinations...))
+		bytes := 0
+		for _, v := range values {
+			switch v := v.(type) {
+			case string:
+				bytes += len(v)
+			case []byte:
+				bytes += len(v)
+			default:
+				bytes += 8
+			}
+		}
+		if bytes > bodyBytes+2048 {
+			t.Fatalf("materialized row retains redundant admission: bytes=%d budget=%d", bytes, bodyBytes+2048)
+		}
+	}
+	requireOK(t, rows.Err())
+	requireOK(t, rows.Close())
 }
