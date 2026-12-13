@@ -121,6 +121,7 @@ func (a application) runSecretStep(ctx context.Context, r installationRequest, i
 		syscall.CloseOnExec(3)
 		defer started.Close()
 	}
+	inputs.connection.Diagnostic = a.diagnostic
 	store, err := secretstore.New(inputs.connection)
 	if err != nil {
 		return err

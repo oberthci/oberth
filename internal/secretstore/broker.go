@@ -37,6 +37,13 @@ func (c *Client) fetchBroker(ctx context.Context, jwt []byte, paths []string) (v
 		return nil, err
 	}
 	values = map[string][]byte{}
+	var notice *restartretry.Notice
+	defer func() { notice.Stop() }()
+	notify := func() {
+		if notice == nil {
+			notice = restartretry.NewNotice(2*time.Second, c.diagnostic, "Server is not answering; trying again for up to 120 s.")
+		}
+	}
 	defer func() {
 		if err != nil {
 			for _, v := range values {
@@ -47,7 +54,8 @@ func (c *Client) fetchBroker(ctx context.Context, jwt []byte, paths []string) (v
 	}()
 	for _, path := range paths {
 		var response BrokerResponse
-		_, failure := c.brokerJSON(ctx, jwt, path, &response)
+		request := Request{Method: "POST", Path: brokerPath, Token: jwt, Body: BrokerRequest{Path: path}, Accept: http.StatusNotFound}
+		_, failure := c.brokerJSON(ctx, request, &response, notify)
 		if errors.Is(failure, errBrokerMissing) {
 			return values, missingValue(path)
 		}
@@ -87,12 +95,16 @@ func brokerResponseFailure(resp *http.Response) error {
 	return refuse("broker", nil)
 }
 
-func (c *Client) brokerJSON(ctx context.Context, jwt []byte, path string, out *BrokerResponse) (int, error) {
+func (c *Client) brokerJSON(ctx context.Context, request Request, out *BrokerResponse, notify func()) (int, error) {
 	backoff := time.Second
 	for {
-		status, err := c.JSON(ctx, Request{Method: "POST", Path: brokerPath, Token: jwt, Body: BrokerRequest{Path: path}, Accept: http.StatusNotFound}, out)
-		if !errors.Is(err, errBrokerCapacity) && !restartretry.RefusedDial(err) {
+		status, err := c.JSON(ctx, request, out)
+		refused := restartretry.RefusedDial(err)
+		if !errors.Is(err, errBrokerCapacity) && !refused {
 			return status, err
+		}
+		if refused {
+			notify()
 		}
 		if err := restartretry.Wait(ctx, backoff); err != nil {
 			return status, refuse("broker", err)

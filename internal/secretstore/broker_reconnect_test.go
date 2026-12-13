@@ -1,6 +1,7 @@
 package secretstore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -148,4 +149,43 @@ func TestBrokerReconnectDeliversBeforeStartingStep(t *testing.T) {
 			t.Fatal("private delivery retained after step", err)
 		}
 	})
+}
+
+func TestBrokerReconnectAnnouncesOnlyPendingRefusals(t *testing.T) {
+	for _, pending := range []bool{false, true} {
+		t.Run(map[bool]string{false: "quick", true: "waiting"}[pending], func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				checkBrokerReconnectNotice(t, pending)
+			})
+		})
+	}
+}
+
+func checkBrokerReconnectNotice(t *testing.T, pending bool) {
+	t.Helper()
+	var diagnostic bytes.Buffer
+	calls := 0
+	c, err := New(Connection{URL: "https://broker.invalid", Diagnostic: &diagnostic, Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+		calls++
+		limit := 2
+		if pending {
+			limit = 3
+		}
+		if calls < limit {
+			return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"value":"Zml4dHVyZQ=="}`))}, nil
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_, err = c.fetchBroker(t.Context(), []byte("fixture"), []string{"one/value", "two/value"})
+	want := ""
+	if pending {
+		want = "Server is not answering; trying again for up to 120 s.\n"
+	}
+	if err != nil || diagnostic.String() != want {
+		t.Fatalf("notice=%q err=%v", diagnostic.String(), err)
+	}
 }

@@ -2,7 +2,6 @@ package gitssh
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net"
 	"time"
@@ -46,16 +45,5 @@ func (c Config) connect(ctx context.Context, diagnostics io.Writer) (net.Conn, e
 
 // Join a fired notice before the caller starts writing its final diagnostic.
 func connectionNotice(out io.Writer) func() {
-	done := make(chan struct{})
-	timer := time.AfterFunc(2*time.Second, func() {
-		if out != nil {
-			_, _ = fmt.Fprintln(out, serverWaitNotice)
-		}
-		close(done)
-	})
-	return func() {
-		if !timer.Stop() {
-			<-done
-		}
-	}
+	return restartretry.NewNotice(2*time.Second, out, serverWaitNotice).Stop
 }

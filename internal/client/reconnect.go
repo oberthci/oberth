@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -32,6 +31,7 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 	}
 	started := c.now()
 	feedback := reconnectFeedback{started: started}
+	defer func() { feedback.notice.Stop() }()
 	for {
 		var connected atomic.Bool
 		left := reconnectWindow - c.now().Sub(started)
@@ -45,6 +45,9 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 		}
 		if !replayableBody(req) {
 			return nil, err
+		}
+		if feedback.notice == nil {
+			feedback.notice = restartretry.NewNotice(max(2*time.Second-c.now().Sub(started), 0), c.diagnostic, reconnectNotice)
 		}
 		if waitErr := c.waitReconnect(req.Context(), left, &feedback); waitErr != nil {
 			return nil, &net.OpError{Op: "dial", Err: waitErr}
@@ -91,21 +94,20 @@ func reconnectTimeout(ctx context.Context, d apicontract.Definition, input json.
 }
 
 type reconnectFeedback struct {
-	started   time.Time
-	announced bool
+	started time.Time
+	notice  *restartretry.Notice
 }
 
 func (c *Client) waitReconnect(ctx context.Context, left time.Duration, f *reconnectFeedback) error {
 	delay := min(time.Second, left)
-	if !f.announced {
-		delay = min(delay, max(2*time.Second-c.now().Sub(f.started), 0))
+	if untilNotice := 2*time.Second - c.now().Sub(f.started); untilNotice > 0 {
+		delay = min(delay, untilNotice)
 	}
 	if err := c.wait(ctx, delay); err != nil {
 		return err
 	}
-	if !f.announced && c.now().Sub(f.started) >= 2*time.Second {
-		f.announced = true
-		if _, err := fmt.Fprintln(c.diagnostic, reconnectNotice); err != nil {
+	if c.now().Sub(f.started) >= 2*time.Second {
+		if err := f.notice.Show(); err != nil {
 			return err
 		}
 	}

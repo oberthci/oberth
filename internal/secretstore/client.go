@@ -26,6 +26,7 @@ const MaxValueBytes = model.MaxSecretValueBytes
 const maxBody = 2 << 20
 
 type Connection struct {
+	Diagnostic io.Writer
 	URL        string
 	ServerName string
 	CA         []byte
@@ -39,6 +40,7 @@ type Connection struct {
 	BeforeProbeCancel func(net.Addr)
 }
 type Client struct {
+	diagnostic        io.Writer
 	http              *http.Client
 	address           string
 	beforeProbeCancel func(net.Addr)
@@ -65,7 +67,7 @@ func New(c Connection) (*Client, error) {
 		dial := storeDialer(c.RetryConnect, net.DefaultResolver.LookupIPAddr)
 		transport = &http.Transport{DialContext: dial, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: c.ServerName}}
 	}
-	return &Client{address: strings.TrimSuffix(c.URL, "/"), beforeProbeCancel: c.BeforeProbeCancel, http: &http.Client{
+	return &Client{diagnostic: c.Diagnostic, address: strings.TrimSuffix(c.URL, "/"), beforeProbeCancel: c.BeforeProbeCancel, http: &http.Client{
 		Transport: transport, Timeout: 30 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
