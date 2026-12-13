@@ -100,10 +100,9 @@ files below `OBERTH_SECRETS_DIR` without exporting values. Check local YAML agai
 
 ## First release by hand
 Use Linux amd64, Go **go1.26.10**, Python 3, curl, Git, make, grep and `sha256sum` in a clean tree.
-The registry recipe also needs GNU `stat`, shell `test` and `find`.
-Keep work private. Allow 12 GiB and eight minutes (more cold), plus 0.7 GiB in `$TMPDIR`.
-Have registry write access and a repository release-write token. Choose a release tag as above
-above `latest` (404 means no floor):
+The registry recipe also needs GNU `stat`, shell `test` and `find`. Keep work private. Allow 12 GiB
+and eight minutes (more cold), plus 0.7 GiB in `$TMPDIR`. Have registry write access and a
+repository release-write token. Choose a release tag as above above `latest` (404 means no floor):
 ```sh
 export RELEASE_ORIGIN=https://github.com/oberthci/oberth/releases/download
 curl --silent https://api.github.com/repos/oberthci/oberth/releases/latest | grep '"tag_name"'
@@ -178,15 +177,14 @@ bash hack/release.sh verify
 "$RELEASE_TOOL" finalize --dir "$RELEASE_DIR" --version "$VERSION" --origin "$RELEASE_ORIGIN" \
   --token-file "<github-token-file>" --receipt "$RELEASE_SHARED/verified.json"
 ```
-Clean verification compares registry digests with the record's images.
-Push the tag to GitHub first, at the
-signed commit. Publish checks it, public image reads and existing assets before uploading a draft.
-It confirms and publishes without making it latest; it prints version, file count and destination.
-Clean verification prints “Release verified.” and writes the receipt. Finalize prints where `latest`
-points; if it stays newer, nothing moved and exit 0 is intentional. Keep signed bytes for identical
-retries; other bytes for a published asset refuse. Retain the receipt and build evidence.
-By hand the token reaches the tool only as `--token-file <path>`: a file only you can read (mode
-600) outside `$RELEASE_DIR`, else it refuses. Publish uploads only the ten signed file names.
+Clean verification compares registry digests with the record's images. Push the tag to GitHub first,
+at the signed commit. Publish checks it, public image reads and existing assets before uploading a
+draft. It confirms and publishes without making it latest; it prints version, file count and
+destination. Clean verification prints “Release verified.” and writes the receipt. Finalize prints
+where `latest` points; if it stays newer, nothing moved and exit 0 is intentional. Keep signed bytes
+for identical retries; other bytes for a published asset refuse. Retain the receipt and build
+evidence. By hand the token reaches the tool only as `--token-file <path>`: a file only you can read
+(mode 600) outside `$RELEASE_DIR`, else it refuses. Publish uploads only the ten signed file names.
 After confirming encrypted offline key custody, delete both plaintext copies:
 
 ```sh

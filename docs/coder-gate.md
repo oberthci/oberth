@@ -7,7 +7,6 @@ Lint, byte budgets, agent guidance, docs, remedies, parity and commit attributio
 Each step reports its result and seconds; GOFLAGS is `-p=2 -buildvcs=false`; logs use `.cache`.
 Git globals use `/dev/null` and system config is off; private Go/lint caches use `.cache`.
 `make rw-gate BASE=<base-sha>` runs the same gate in the current worktree.
-Check reports with `bash hack/report-check.sh <report>`, or:
-`make report-check REPORT=<report>`.
+Check reports with `bash hack/report-check.sh <report>` or `make report-check REPORT=<report>`.
 Use FIX.md sections COMMITS, BLAST RADIUS, CONTROLS, TRIZ and GATES; include VERDICT and HEAD.
 Paste the gate metadata, step results and RESULT: PASS from one completed run for HEAD.
