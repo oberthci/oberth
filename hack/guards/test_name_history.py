@@ -1,5 +1,7 @@
 """Private additions cannot be laundered by cleaning a later tree."""
 import os
+import io
+from contextlib import redirect_stdout
 from pathlib import Path
 import subprocess
 import unittest
@@ -82,6 +84,26 @@ class NameHistory(unittest.TestCase):
         self.assertIn('commit/' + commit + '/', rows[0])
         self.assertIn('\\udcff', rows[0])
         self.assertNotIn('fixture-screen-name', rows[0])
+
+    def test_summary_resolves_both_bases_and_counts_empty_commits(self):
+        base = self.git('rev-parse', 'HEAD').strip()
+        self.git('tag', 'v1.2.3')
+        self.git('commit', '--allow-empty', '-qm', 'Empty fixture')
+        self.write('clean.txt', 'ordinary text\n')
+        self.commit()
+        self.git('commit', '--allow-empty', '-qm', 'Another empty fixture')
+        self.git('tag', 'v9.9.9')
+        for mode in ('remote', 'tag', 'complete'):
+            with self.subTest(mode=mode):
+                if mode == 'tag':
+                    self.git('update-ref', '-d', 'refs/remotes/origin/HEAD')
+                if mode == 'complete':
+                    self.git('tag', '-d', 'v1.2.3')
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual([], test_run.GUARDS.names())
+                expected = f'base={base} commits=3' if mode != 'complete' else 'base=ROOT commits=4'
+                self.assertEqual('names history: ' + expected + '\n', output.getvalue())
 
     def test_renamed_private_path_is_masked_and_public_rename_has_no_new_text(self):
         self.write('fixture-screen-name.txt', 'ordinary text\n')

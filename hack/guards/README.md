@@ -76,6 +76,8 @@ and added lines in unpublished history. One streaming Git log compares every
 merge parent and preserves binary bytes and NUL-delimited paths. A remote
 default HEAD supplies the public base; delivered checkouts fall back to an
 earlier canonical release tag. With neither, complete history is scanned.
+The output prints the resolved base commit and number of scanned commits,
+including empty commits; without a known base it prints ROOT.
 Shallow history refuses; cleaning the final tree cannot hide earlier additions. A plugin docs allowance starts at the first unfenced level-2
 "Agent plugins" heading and ends at the next level-1 or level-2 heading;
 duplicate or wrong-level headings are findings. JSON and YAML plugin manifests

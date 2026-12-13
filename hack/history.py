@@ -121,7 +121,9 @@ def names_base(head, release):
     tag = subprocess.run(['git', '--no-replace-objects', 'describe', '--tags', '--abbrev=0', '--match=v[0-9]*', head + '^'],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     name = tag.stdout.strip().decode('utf-8', errors='replace')
-    return name if tag.returncode == 0 and release.fullmatch(name) else None
+    if tag.returncode == 0 and release.fullmatch(name):
+        return subprocess.check_output(['git', '--no-replace-objects', 'rev-parse', '--verify', '--end-of-options', name + '^{commit}'], stderr=subprocess.DEVNULL).strip().decode('ascii')
+    return None
 
 
 def name_zero(stream):
@@ -133,7 +135,7 @@ def name_zero(stream):
     return bytes(value)
 
 
-def name_records(stream):
+def name_records(stream, commits):
     serial = 0
     while stream.peek(1):
         if stream.read(1) != b'\0':
@@ -141,6 +143,7 @@ def name_records(stream):
         commit = name_zero(stream).decode('ascii')
         if not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', commit) or stream.read(1) != b'\0':
             raise ValueError('Invalid names history commit.')
+        commits.add(commit)
         if stream.peek(1)[:1] == b'\n':
             stream.read(1)
         paths = []
@@ -194,6 +197,7 @@ def name_records(stream):
 
 
 def names_lines(head, published):
+    commits = set()
     args = ['git', '--no-replace-objects', '-c', 'diff.suppressBlankEmpty=false', 'log',
             '--format=%x00%H%x00', '--raw', '-z', '--no-abbrev', '--patch', '--root',
             '--diff-merges=separate', '--full-history', '--find-renames', '--rename-empty', '--text',
@@ -205,9 +209,10 @@ def names_lines(head, published):
     args += ['--']
     with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
         try:
-            yield from name_records(process.stdout)
+            yield from name_records(process.stdout, commits)
             if process.wait():
                 raise ValueError('Unable to read names history.')
+            print(f"names history: base={published or 'ROOT'} commits={len(commits)}")
         finally:
             if process.poll() is None:
                 process.kill()
