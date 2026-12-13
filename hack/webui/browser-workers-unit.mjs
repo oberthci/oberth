@@ -15,3 +15,13 @@ test('an ancestor quota and either cgroup-v1 mount can reduce available CPUs',()
  for(const directory of ['cpu','cpu,cpuacct'])assert.equal(workers({['/sys/fs/cgroup/'+directory+'/cpu.cfs_quota_us']:'95000',['/sys/fs/cgroup/'+directory+'/cpu.cfs_period_us']:'100000'}),1);
  assert.equal(workers({'/sys/fs/cgroup/cpu.max':'invalid input'}),2);
 });
+
+
+test('nested cgroup-v1 quotas include both the process group and its ancestors',()=>{
+ for(const directory of ['cpu','cpu,cpuacct'])for(const group of ['team','team/leaf']){
+  const files={'/proc/self/cgroup':'4:cpu,cpuacct:/team/leaf',
+   ['/sys/fs/cgroup/'+directory+'/'+group+'/cpu.cfs_quota_us']:'95000',
+   ['/sys/fs/cgroup/'+directory+'/'+group+'/cpu.cfs_period_us']:'100000'};
+  assert.equal(workers(files),1,directory+'/'+group);
+ }
+});

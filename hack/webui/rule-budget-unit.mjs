@@ -25,7 +25,7 @@ test('matrix records a fake 120-second elapsed time without a per-check budget',
  const writes=[],logs=[];let tick=0;
  const client={artifacts:'/fixture',cdp:async()=>({identifier:'fixture'}),loaded:async()=>{},evaluate:async()=>{}};
  const context={ruleViews:[],ruleFixtures:async()=>true,performance:{now:()=>tick++*120000},
-  writeFile:async(path,text)=>writes.push(JSON.parse(text)),check:assert.ok,console:{log:text=>logs.push(text)}};
+  writeFile:async(path,text)=>writes.push(JSON.parse(text)),check:assert.ok,step:text=>logs.push(text),console:{log:()=>assert.fail('matrix diagnostics must use scoped progress')}};
  vm.createContext(context);vm.runInContext(source.slice(source.indexOf('export async function ruleChecks')).replace('export ',''),context);
  await assert.doesNotReject(context.ruleChecks(client));
  assert.equal(writes[0].seconds,120);assert.match(logs[0],/120\.00s/);

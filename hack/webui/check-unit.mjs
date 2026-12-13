@@ -128,14 +128,14 @@ const full=[
  'busy',
 ];
 const behavior=full.filter(name=>!['statusSettings','runHeader','parallel','captures','repositories','busy'].includes(name));
-const auxiliary=['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','logPane','progress','panelState','waitingLog','waitingPace'];
-const isolated=new Set(['narrowViewport','sharedTabs','issueTabs','logPane']);
 const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
 
-async function run(args=[],text=source,{fail,beforeTask,workers=2}={}) {
+async function run(args=[],text=source,{fail,beforeTask,workers=2,failLaunch,failWrite}={}) {
  const calls=[],events=[],errors=[],writes=[],logs=[],owned=new Set(),active=new Set(),scopes=new AsyncLocalStorage();let maximum=0;
  const box={process:{argv:['node','check.mjs',...args],env:{OBERTH_UI_ARTIFACTS:'/artifacts'}},console:{log:line=>logs.push(line),error:message=>errors.push(message)}};
  const launch=async options=>{
+  if(options.artifacts==='/artifacts/'+failLaunch)throw Error('injected launch failure');
+  assert.ok(scopes.getStore(),'client launch belongs to its lane scope');
   let closed=false;
   const browser={artifacts:options.artifacts,requests:[],events:[],origin:'http://lane.example',loaded:async(...args)=>events.push(['loaded',...args]),
    checkFatal:()=>events.push(['isolated-fatal',options.artifacts]),close:async()=>{if(!closed){closed=true;events.push(['isolated-close',options.artifacts]);}}};
@@ -150,7 +150,7 @@ async function run(args=[],text=source,{fail,beforeTask,workers=2}={}) {
  };
  Object.assign(box,{browserLanes,browserLaneSelection,assertBrowserLaneCoverage,assertWorkspaceReads,launch,runLaneQueue,browserWorkers:()=>workers,mkdir:async()=>{},step:()=>{},assertBrowserEvents,
   withStepScope:async(name,task,clients)=>scopes.run(clients,async()=>{active.add(name);maximum=Math.max(maximum,active.size);try{return await task();}finally{active.delete(name);}}),
-  check:(ok,message)=>assert.ok(ok,message),writeFile:async(path,data)=>writes.push([path,JSON.parse(data)])});
+  check:(ok,message)=>assert.ok(ok,message),writeFile:async(path,data)=>{if(path==='/artifacts/'+failWrite)throw Error('injected '+failWrite+' write failure');writes.push([path,JSON.parse(data)]);}});
  await vm.runInNewContext('(async()=>{'+text.replace(/^import .+;$/gm,'')+'})()',box);
  return {calls,events,errors,writes,logs,maximum,exitCode:box.process.exitCode,owned};
 }
@@ -184,6 +184,17 @@ test('main and auxiliary failures refuse success artifacts and close every owned
   assert.deepEqual([...result.calls].sort(),[...full].sort(),'every lane runs after a failure');closedOnce(result);
  }
 });
+test('launch failures report every attempted invocation and leave later lanes running',async()=>{
+ for(const failLaunch of ['issueLease','startingRun']){
+  const result=await run([],source,{failLaunch});
+  assert.equal(result.exitCode,1);assert.equal(success(result),undefined);closedOnce(result);
+  assert.equal(result.errors.length,1);assert.match(result.errors[0],new RegExp(failLaunch+': injected launch failure'));
+  assert.deepEqual([...result.calls].sort(),full.filter(name=>name!==failLaunch).sort());
+  assert.equal(result.logs.length,full.length,'one timing line for each attempted invocation');
+  assert.equal(result.calls.at(-1),'busy');
+ }
+});
+
 test('all failed lanes are printed once even when the main lane fails',async()=>{
  for(const fail of [['narrowViewport','sharedTabs','issueLease'],['heldLog','waitingPace']]){
   const result=await run([],source,{fail});
@@ -192,6 +203,18 @@ test('all failed lanes are printed once even when the main lane fails',async()=>
   for(const name of fail)assert.equal(result.errors.filter(message=>message.includes(name+': injected failure')).length,1,name);
  }
 });
+test('artifact write failures preserve the complete lane failure list',async()=>{
+ const result=await run([],source,{fail:['issueLease','narrowViewport'],failWrite:'failures.json'});
+ assert.equal(result.exitCode,1);assert.equal(success(result),undefined);closedOnce(result);
+ assert.deepEqual([...result.calls].sort(),[...full].sort());
+ assert.equal(result.errors.length,3);
+ for(const name of ['issueLease','narrowViewport'])assert.equal(result.errors.filter(line=>line.includes(name+': injected failure')).length,1);
+ assert.ok(result.errors.some(line=>line.includes('artifacts: injected failures.json write failure')));
+ const timing=await run([],source,{failWrite:'lane-timings.json'});
+ assert.equal(timing.exitCode,1);assert.equal(success(timing),undefined);
+ assert.ok(timing.errors.some(line=>line.includes('injected lane-timings.json write failure')));
+});
+
 test('isolated lanes retain the existing cumulative read-only audit',async()=>{
  for(const lane of ['issueTabs','heldLog','busy']){
   const result=await run([],source,{beforeTask:async(name,browser)=>{

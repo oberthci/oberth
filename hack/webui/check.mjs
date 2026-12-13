@@ -80,26 +80,35 @@ function checked(name,task) {
  const job={name,task,result:undefined};jobs.push(job);return {job};
 }
 const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
+function recordTiming(name,started) {
+ const seconds=(Date.now()-started)/1000;timings.push({name,seconds});console.log('UI lane '+name+': '+seconds.toFixed(2)+'s');
+}
 async function execute(group) {
- let client;const clients=[];
- try {
-  if(!withoutClient.has(group[0].name)){client=await launch({artifacts:artifacts+'/'+group[0].name});clients.push(client);}
-  for(const job of group){
-   const started=Date.now();
-   try{await withStepScope(job.name,async()=>{
-    if(job.name==='repositories')await client.loaded('/runs','#main');
-    job.result=await job.task(client);
-   },clients);}catch(error){reportFailure(job.name,error);}
-   finally{const seconds=(Date.now()-started)/1000;timings.push({name:job.name,seconds});console.log('UI lane '+job.name+': '+seconds.toFixed(2)+'s');}
+ const clients=[];
+ await withStepScope(group[0].name,async()=>{
+  let client,completed=0;const launched=Date.now();
+  try {
+   if(!withoutClient.has(group[0].name))client=await launch({artifacts:artifacts+'/'+group[0].name});
+   for(const job of group){
+    const started=Date.now();
+    try{
+     step(job.name);
+     if(job.name==='repositories')await client.loaded('/runs','#main');
+     job.result=await job.task(client);
+    }catch(error){reportFailure(job.name,error);}
+    finally{completed++;recordTiming(job.name,started);}
+   }
+  }catch(error){
+   reportFailure(group[0].name,error);
+   for(const job of group.slice(completed))recordTiming(job.name,launched);
+  }finally{
+   for(const owned of clients){
+    try{await owned.close();owned.checkFatal();assertBrowserEvents(owned.events,owned.origin);}
+    catch(error){reportFailure(group[0].name,error);}
+    requests.push(...owned.requests);
+   }
   }
- }catch(error){reportFailure(group[0].name,error);}
- finally{
-  for(const owned of clients){
-   try{await owned.close();owned.checkFatal();assertBrowserEvents(owned.events,owned.origin);}
-   catch(error){reportFailure(group[0].name,error);}
-   requests.push(...owned.requests);
-  }
- }
+ },clients);
 }
 function resolveResult(value){
  if(value?.job)return value.job.result;
@@ -240,7 +249,8 @@ try {
  if(!failures.length)await writeFile(artifacts+'/checks.json',JSON.stringify(result,null,2)+'\n');
 }catch(error){reportFailure('suite',error);}
 if(failures.length){
- if(jobs.length)await writeFile(artifacts+'/failures.json',JSON.stringify(failures,null,2)+'\n');
+ try{if(jobs.length)await writeFile(artifacts+'/failures.json',JSON.stringify(failures,null,2)+'\n');}
+ catch(error){reportFailure('artifacts',error);}
  for(const failure of failures)console.error('ui-browser: FAIL ('+failure.name+': '+failure.message.replace(/\s+/g,' ')+')');
  process.exitCode=1;
 }
