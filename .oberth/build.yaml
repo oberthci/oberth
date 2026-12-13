@@ -60,7 +60,7 @@ spec:
           - {name: prepare-base, template: prepare-base, depends: cache-warm.Succeeded}
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
-          - {name: cache-save, template: cache-save, depends: "release-bytes-build.Succeeded && go-tests-pass-with-race.Succeeded && store-check.Succeeded"}
+          - {name: cache-save, template: cache-save, depends: "release-bytes-build.Succeeded && go-tests-pass-with-race.Succeeded && store-check.Succeeded && lint-and-guards-pass.Succeeded"}
     # Small reservations admit seven race Pods; limits allow idle-CPU bursts.
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests

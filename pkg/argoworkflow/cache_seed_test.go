@@ -60,7 +60,7 @@ func assertSeedOrdering(t *testing.T, w *wf.Workflow, file string) {
 		if task.Name == "cache-save" {
 			want := "release-bytes-build.Succeeded"
 			if file == "build" {
-				want += " && go-tests-pass-with-race.Succeeded && store-check.Succeeded"
+				want += " && go-tests-pass-with-race.Succeeded && store-check.Succeeded && lint-and-guards-pass.Succeeded"
 			}
 			if task.Depends != want {
 				t.Fatal("save must wait for all public cache writers", task)
