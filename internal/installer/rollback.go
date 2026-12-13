@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -71,7 +72,7 @@ func (m Maintenance) rollback(ctx context.Context) (err error) {
 
 func (m Maintenance) rollbackSource(ctx context.Context, r Record, history History) error {
 	if sourceUnchanged(r, history.Latest) && !m.Engine.administratorRollout(r) {
-		return m.finishRollback(ctx, r, false)
+		return m.finishRollback(ctx, r, nil, false)
 	}
 	if !sourceUnchanged(r, history.Latest) && !rollbackLineage(r, history.Latest) {
 		return changedRevision(history.Latest.Number, nil)
@@ -112,7 +113,7 @@ func (m Maintenance) applyRollback(ctx context.Context, r Record) error {
 	if err = m.revertChart(ctx, r, plan); err != nil {
 		return err
 	}
-	return m.finishRollback(ctx, r, rolled())
+	return m.finishRollback(ctx, r, plan, rolled())
 }
 func (m Maintenance) rollbackPlan(ctx context.Context, r Record) (*Plan, error) {
 	if m.ReleaseFiles == nil {
@@ -181,11 +182,18 @@ func (m Maintenance) revertChart(ctx context.Context, r Record, plan *Plan) erro
 
 // finishRollback waits for the restored server and, when the rollback changed
 // the controller, for the restored controller, within one readiness deadline.
-func (m Maintenance) finishRollback(ctx context.Context, r Record, rolled bool) error {
+func (m Maintenance) finishRollback(ctx context.Context, r Record, plan *Plan, rolled bool) error {
 	rollbackStep(ctx, "read current profile", m.Engine.Credentials.path, false)
 	profile, err := m.Engine.Credentials.profile()
 	if err != nil {
 		return err
+	}
+	if plan != nil {
+		var host []byte
+		profile, host = m.Engine.Credentials.profileEndpoint(profile, plan.choices, plan.identities.Host.Data["public"])
+		if err = m.Engine.Credentials.save(filepath.Base(profile.KnownHosts), host); err != nil {
+			return err
+		}
 	}
 	profile.ServerVersion = r.Source.Version
 	waiting, cancel := context.WithTimeout(ctx, m.Engine.waitLimit())

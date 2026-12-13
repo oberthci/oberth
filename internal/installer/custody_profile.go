@@ -50,11 +50,7 @@ func (e *Engine) saveProfile(ctx context.Context, p *Plan, i Identities, a admin
 		return Profile{}, err
 	}
 	profile.CAPin = clientcert.Pin(cert)
-	u, _ := url.Parse(p.choices.URL)
-	address := net.JoinHostPort(u.Hostname(), strconv.Itoa(p.choices.SSHPort))
-	profile.SSHURL = "ssh://git@" + address
-	host := []byte("[" + u.Hostname() + "]:" + strconv.Itoa(p.choices.SSHPort) + " " + string(i.Host.Data["public"]))
-	hostName := "known_hosts-" + publicDigest(host)
+	profile, host := c.profileEndpoint(profile, p.choices, i.Host.Data["public"])
 	caName := "ca-" + publicDigest(i.CA.Data["tls.crt"]) + ".crt"
 	// A pending handoff keeps its staged key; completed applies rotate it.
 	keyName, certName := "admin-"+publicDigest(a.public)+".key", "admin-"+a.id+".crt"
@@ -63,7 +59,7 @@ func (e *Engine) saveProfile(ctx context.Context, p *Plan, i Identities, a admin
 		return Profile{}, err
 	}
 	for name, data := range map[string][]byte{
-		certName: a.cert, caName: i.CA.Data["tls.crt"], hostName: host,
+		certName: a.cert, caName: i.CA.Data["tls.crt"], filepath.Base(profile.KnownHosts): host,
 	} {
 		if err = c.save(name, data); err != nil {
 			return Profile{}, err
@@ -80,7 +76,7 @@ func (e *Engine) saveProfile(ctx context.Context, p *Plan, i Identities, a admin
 	defer clear(signing)
 	profile.BackupPublicKey = base64.StdEncoding.EncodeToString(signing[32:])
 	profile.AdminKey, profile.AdminCert = c.pathFor(keyName), c.pathFor(certName)
-	profile.CAFile, profile.KnownHosts = c.pathFor(caName), c.pathFor(hostName)
+	profile.CAFile = c.pathFor(caName)
 	profile.BackupKey = c.pathFor("backup.agekey")
 	if err = c.saveProfile(profile, a.id); err != nil {
 		return Profile{}, err
@@ -90,12 +86,11 @@ func (e *Engine) saveProfile(ctx context.Context, p *Plan, i Identities, a admin
 func (e *Engine) profileForPlan(p *Plan) (Profile, error) {
 	profile := Profile{
 		Identity: "admin", Version: 1, ServerVersion: p.release.Version(), Context: p.choices.Context,
-		ClusterUID: p.uid, ServerURL: p.choices.URL, MCPURL: p.choices.URL + "/mcp",
+		ClusterUID:        p.uid,
 		BootstrapPending:  true,
 		Ready:             p.previous.Ready,
 		Namespace:         p.choices.Namespace,
-		HTTPSServicePort:  p.choices.HTTPSServicePort,
-		PipelineNamespace: p.choices.PipelineNamespace, HTTPSNodePort: p.choices.HTTPSNodePort, SSHNodePort: p.choices.SSHNodePort,
+		PipelineNamespace: p.choices.PipelineNamespace,
 	}
 	profile.PreviousAdminKey = p.previous.AdminKey
 	if p.previous.BootstrapPending {
@@ -109,6 +104,17 @@ func (e *Engine) profileForPlan(p *Plan) (Profile, error) {
 		profile.RecoveryKey = e.Credentials.pathFor("recovery")
 	}
 	return profile, nil
+}
+
+func (c *ConfigDir) profileEndpoint(profile Profile, choices Choices, hostKey []byte) (Profile, []byte) {
+	profile.ServerURL, profile.MCPURL = choices.URL, choices.URL+"/mcp"
+	profile.HTTPSServicePort = choices.HTTPSServicePort
+	profile.HTTPSNodePort, profile.SSHNodePort = choices.HTTPSNodePort, choices.SSHNodePort
+	u, _ := url.Parse(choices.URL)
+	profile.SSHURL = "ssh://git@" + net.JoinHostPort(u.Hostname(), strconv.Itoa(choices.SSHPort))
+	host := []byte("[" + u.Hostname() + "]:" + strconv.Itoa(choices.SSHPort) + " " + string(hostKey))
+	profile.KnownHosts = c.pathFor("known_hosts-" + publicDigest(host))
+	return profile, host
 }
 
 func publicDigest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
