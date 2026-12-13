@@ -31,13 +31,3 @@ func TestPublicationRefusesAnUnverifiableFinishedDraftAsset(t *testing.T) {
 		t.Fatalf("unverifiable finished file: err=%v writes=%v", err, fake.writes())
 	}
 }
-
-func TestPublicationReplacesUnverifiableDraftSignature(t *testing.T) {
-	p, fake, release := rerunFixture(t, signatureAsset, true)
-	index := slices.IndexFunc(release.Assets, func(a githubAsset) bool { return a.Name == signatureAsset })
-	release.Assets[index].Digest = ""
-	err := p.publishFiles(t.Context(), "v1.0.0", fakeCommit)
-	if err != nil || release.Draft || string(release.bytes[signatureAsset]) != "again "+signatureAsset {
-		t.Fatalf("draft signature not replaced: err=%v writes=%v", err, fake.writes())
-	}
-}

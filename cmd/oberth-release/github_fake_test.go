@@ -9,8 +9,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,12 +28,16 @@ type githubFake struct {
 	corrupt   string
 	calls     []string
 	bodies    []map[string]any
+	assetIDs  int64
+	// before runs ahead of each answer, to change GitHub between two calls.
+	before func(*http.Request)
 }
 
 type fakeRelease struct {
 	githubRelease
 	Prerelease bool `json:"prerelease"`
 	bytes      map[string][]byte
+	nextID     func() int64
 }
 
 const fakeRepository = "/repos/oberthci/oberth"
@@ -62,16 +66,19 @@ func (f *githubFake) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
+	if f.before != nil {
+		f.before(r)
+	}
 	path := strings.TrimPrefix(r.URL.Path, fakeRepository)
 	switch {
+	case strings.HasPrefix(path, "/releases/assets/"):
+		f.assetCall(w, r, path)
 	case r.Method == http.MethodGet:
 		f.read(w, path)
 	case r.Method == http.MethodPost && path == "/releases":
 		f.create(w, r)
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/assets"):
 		f.upload(w, r, path)
-	case r.Method == http.MethodDelete && strings.HasPrefix(path, "/releases/assets/"):
-		f.remove(w, path)
 	case r.Method == http.MethodPatch && strings.HasPrefix(path, "/releases/"):
 		f.update(w, r, path)
 	default:
@@ -174,7 +181,7 @@ func (f *githubFake) create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *githubFake) add(tag string, draft bool) *fakeRelease {
-	release := &fakeRelease{githubRelease: githubRelease{ID: int64(len(f.releases) + 1), Tag: tag, Draft: draft}, bytes: map[string][]byte{}}
+	release := &fakeRelease{githubRelease: githubRelease{ID: int64(len(f.releases) + 1), Tag: tag, Draft: draft}, bytes: map[string][]byte{}, nextID: func() int64 { f.assetIDs++; return f.assetIDs }}
 	f.releases = append(f.releases, release)
 	return release
 }
@@ -202,25 +209,60 @@ func (f *githubFake) upload(w http.ResponseWriter, r *http.Request, path string)
 	w.WriteHeader(http.StatusCreated)
 }
 
-// remove deletes an asset by its ID, as GitHub does only before publication.
-func (f *githubFake) remove(w http.ResponseWriter, path string) {
+func (f *githubFake) assetCall(w http.ResponseWriter, r *http.Request, path string) {
+	switch r.Method {
+	case http.MethodGet:
+		f.download(w, r, path)
+	case http.MethodDelete:
+		f.remove(w, path)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+// asset finds an asset by its ID, which is unique across releases.
+func (f *githubFake) asset(path string) (*fakeRelease, int) {
 	for _, release := range f.releases {
 		for i, asset := range release.Assets {
-			if release.Draft && path == fmt.Sprintf("/releases/assets/%d", asset.ID) {
-				delete(release.bytes, asset.Name)
-				release.Assets = slices.Delete(release.Assets, i, i+1)
-				w.WriteHeader(http.StatusNoContent)
-				return
+			if path == fmt.Sprintf("/releases/assets/%d", asset.ID) {
+				return release, i
 			}
 		}
 	}
-	w.WriteHeader(http.StatusNotFound)
+	return nil, 0
+}
+
+// remove deletes an asset by its ID. GitHub does that on a public release too,
+// unless the repository has turned on immutable releases.
+func (f *githubFake) remove(w http.ResponseWriter, path string) {
+	release, i := f.asset(path)
+	if release == nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	delete(release.bytes, release.Assets[i].Name)
+	release.Assets = slices.Delete(release.Assets, i, i+1)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// download answers with a finished asset's bytes when they are asked for.
+func (f *githubFake) download(w http.ResponseWriter, r *http.Request, path string) {
+	release, i := f.asset(path)
+	if release == nil || release.Assets[i].State != "uploaded" {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if r.Header.Get("Accept") != "application/octet-stream" {
+		f.answer(w, true, release.Assets[i])
+		return
+	}
+	_, _ = w.Write(release.bytes[release.Assets[i].Name])
 }
 
 func (r *fakeRelease) put(name string, body []byte) {
 	r.bytes[name] = body
 	digest := fmt.Sprintf("sha256:%x", sha256.Sum256(body))
-	r.Assets = append(r.Assets, githubAsset{ID: int64(len(r.Assets) + 1), Name: name, State: "uploaded", Digest: digest, Size: int64(len(body))})
+	r.Assets = append(r.Assets, githubAsset{ID: r.nextID(), Name: name, State: "uploaded", Digest: digest, Size: int64(len(body))})
 }
 
 func (f *githubFake) update(w http.ResponseWriter, r *http.Request, path string) {

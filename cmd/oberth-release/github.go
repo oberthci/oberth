@@ -5,8 +5,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,6 +30,7 @@ const (
 type publication struct {
 	api, uploads, repository, token, dir string
 	client                               *http.Client
+	verify                               func(context.Context, fs.FS) error
 }
 
 type githubRelease struct {
@@ -70,7 +73,7 @@ func publicationFor(o options) (publication, error) {
 		return publication{}, inputs
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return publication{api: githubAPI, uploads: githubUploads, repository: repository, token: strings.TrimSpace(string(token)), dir: o.dir, client: client}, nil
+	return publication{api: githubAPI, uploads: githubUploads, repository: repository, token: strings.TrimSpace(string(token)), dir: o.dir, client: client, verify: releaseverify.VerifySignature}, nil
 }
 
 // privateTokenFile accepts the token file only when group and others have no
@@ -226,7 +229,7 @@ func (p publication) tagPublished(ctx context.Context, tag, commit string) error
 
 // releaseFor returns the tag's release, a draft left by an earlier attempt, or
 // a new draft. A draft is not reachable by its tag, so it is looked for among
-// the newest releases.
+// the newest releases, where it may have become public since the first look.
 func (p publication) releaseFor(ctx context.Context, tag string) (githubRelease, error) {
 	var release githubRelease
 	call := get(p.repo("/releases/tags/%s", url.PathEscape(tag)))
@@ -242,7 +245,7 @@ func (p publication) releaseFor(ctx context.Context, tag string) (githubRelease,
 		return release, err
 	}
 	for _, candidate := range newest {
-		if candidate.Draft && candidate.Tag == tag {
+		if candidate.Tag == tag {
 			return candidate, nil
 		}
 	}
@@ -266,6 +269,60 @@ func (p publication) upload(ctx context.Context, id int64, name string) error {
 	address := fmt.Sprintf("%s/repos/%s/releases/%d/assets?name=%s", p.uploads, p.repository, id, url.QueryEscape(name))
 	call := apiCall{method: http.MethodPost, address: address, contentType: "application/octet-stream", body: file, size: info.Size()}
 	return p.expect(ctx, call, http.StatusCreated, nil)
+}
+
+// assetBytes downloads one finished asset by its ID, so a draft's asset too.
+// GitHub answers with the bytes or with a redirect to its asset host, which
+// never receives the token.
+func (p publication) assetBytes(ctx context.Context, id int64) ([]byte, error) {
+	address, token := p.repo("/releases/assets/%d", id), p.token
+	for range releaseverify.MaxRedirects + 1 {
+		body, target, err := p.assetAnswer(ctx, address, token)
+		if err != nil || target == nil {
+			return body, err
+		}
+		if !releaseverify.RedirectAllowed(target) {
+			return nil, fmt.Errorf("%w: asset %d redirects to host %s", storeFailure, id, target.Host)
+		}
+		address, token = target.String(), ""
+	}
+	return nil, fmt.Errorf("%w: asset %d redirects too often", storeFailure, id)
+}
+
+// assetAnswer returns the bytes of one answer, or the redirect it names.
+func (p publication) assetAnswer(ctx context.Context, address, token string) ([]byte, *url.URL, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	request.Header.Set("Accept", "application/octet-stream")
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+		request.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	}
+	// Messages name the address without its query, which is a signed grant.
+	place := request.URL.Host + request.URL.Path
+	response, err := p.client.Do(request)
+	if err != nil {
+		var transport *url.Error
+		if errors.As(err, &transport) {
+			err = transport.Err
+		}
+		return nil, nil, fmt.Errorf("GET %s: %w", place, err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode/100 == 3 {
+		target, err := response.Location()
+		return nil, target, err
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, nil, fmt.Errorf("%w: GitHub answered %d to GET %s", storeFailure, response.StatusCode, place)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, releaseverify.MaxMetadata+1))
+	if err == nil && len(body) > releaseverify.MaxMetadata {
+		err = releaseverify.Limit
+	}
+	return body, nil, err
 }
 
 // publishDraft makes the release public without making it latest; only

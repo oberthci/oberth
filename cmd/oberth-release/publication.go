@@ -127,60 +127,88 @@ func (p publication) publishFiles(ctx context.Context, tag, commit string) error
 }
 
 // addMissing compares every asset the release holds before any write, then
-// uploads the missing names in order; published bytes are never replaced.
-// Signing the same manifest again gives other signature bytes, so a rerun keeps
-// the signature a release was published with: the clean Pod checks it against
-// the pinned key. A draft is not public, so there a rerun replaces the earlier
-// signature and uploads that GitHub never finished.
+// uploads the missing names in order. A finished asset is never deleted or
+// replaced, whatever the release's state was when it was read: anyone may
+// publish a draft at any time. Only an upload that GitHub never finished, and
+// so never served, is removed, by its ID.
 func (p publication) addMissing(ctx context.Context, release githubRelease, names []string) error {
-	existing := make(map[string]githubAsset, len(release.Assets))
-	for _, asset := range release.Assets {
-		existing[asset.Name] = asset
+	missing, unfinished, err := p.compareAssets(ctx, release, names)
+	if err != nil {
+		return err
 	}
-	var stale []githubAsset
-	for _, name := range names {
-		asset, ok := existing[name]
-		if !ok {
-			if !release.Draft {
-				return fmt.Errorf("%w: asset %s is missing", immutable, name)
-			}
-			continue
-		}
-		replace, err := p.staleAsset(ctx, asset, release.Draft)
-		if err != nil {
-			return err
-		}
-		if replace {
-			stale = append(stale, asset)
-		}
-	}
-	for _, asset := range stale {
+	for _, asset := range unfinished {
 		call := apiCall{method: http.MethodDelete, address: p.repo("/releases/assets/%d", asset.ID)}
 		if err := p.expect(ctx, call, http.StatusNoContent, nil); err != nil {
 			return err
 		}
-		delete(existing, asset.Name)
 	}
-	for _, name := range names {
-		if _, ok := existing[name]; !ok {
-			if err := p.upload(ctx, release.ID, name); err != nil {
-				return err
-			}
+	for _, name := range missing {
+		if err := p.upload(ctx, release.ID, name); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// staleAsset separates replaceable draft uploads from immutable assets.
-func (p publication) staleAsset(ctx context.Context, asset githubAsset, draft bool) (bool, error) {
-	if !draft && asset.Name == signatureAsset {
-		return false, nil
+// compareAssets returns the names to upload in order and the unfinished
+// uploads in their way. Only a draft may have either.
+func (p publication) compareAssets(ctx context.Context, release githubRelease, names []string) (missing []string, unfinished []githubAsset, err error) {
+	existing := make(map[string]githubAsset, len(release.Assets))
+	for _, asset := range release.Assets {
+		existing[asset.Name] = asset
 	}
-	err := p.sameAsset(ctx, asset)
-	if draft && (asset.State == "starter" || asset.Name == signatureAsset && (errors.Is(err, immutable) || errors.Is(err, assetUnconfirmed))) {
-		return true, nil
+	for _, name := range names {
+		asset, ok := existing[name]
+		switch {
+		case !ok && !release.Draft:
+			return nil, nil, fmt.Errorf("%w: asset %s is missing", immutable, name)
+		case !ok:
+			missing = append(missing, name)
+		case release.Draft && asset.State == "starter":
+			missing, unfinished = append(missing, name), append(unfinished, asset)
+		default:
+			if err := p.finishedAsset(ctx, release, asset); err != nil {
+				return nil, nil, err
+			}
+		}
 	}
-	return false, err
+	return missing, unfinished, nil
+}
+
+func (p publication) finishedAsset(ctx context.Context, release githubRelease, asset githubAsset) error {
+	if asset.Name == signatureAsset && asset.State == "uploaded" {
+		if err := p.keepSignature(ctx, release, asset); err != nil {
+			return err
+		}
+	}
+	return p.sameAsset(ctx, asset)
+}
+
+// keepSignature makes the signature the release already holds this attempt's
+// signature. Signing the same manifest again gives other bytes, so an earlier
+// signature counts when the pinned key verifies it for exactly the local
+// SHA256SUMS. It is written to the staged publication, never to the build.
+func (p publication) keepSignature(ctx context.Context, release githubRelease, asset githubAsset) error {
+	bundle, err := p.assetBytes(ctx, asset.ID)
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(p.dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	if err := root.WriteFile(signatureAsset, bundle, 0600); err != nil {
+		return err
+	}
+	err = p.verify(ctx, root.FS())
+	if !errors.Is(err, releaseverify.Signature) && !errors.Is(err, releaseverify.Metadata) {
+		return err
+	}
+	if release.Draft {
+		return fmt.Errorf("%w: draft %s, release ID %d", draftSignature, release.Tag, release.ID)
+	}
+	return fmt.Errorf("%w: asset %s does not verify", immutable, asset.Name)
 }
 
 // confirmDraft re-reads the draft and requires exactly the signed names, each

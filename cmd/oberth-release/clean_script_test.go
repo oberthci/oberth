@@ -49,16 +49,23 @@ func signedDownloadFiles(t *testing.T, overrides map[string][]byte) (map[string]
 		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(files[name]), name)
 	}
 	files["SHA256SUMS"] = []byte(sums.String())
-	digest := sha256.Sum256(files["SHA256SUMS"])
+	files[signatureAsset] = signedBundle(t, key, files["SHA256SUMS"])
+	return files, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+}
+
+// signedBundle signs the manifest; each call gives other signature bytes.
+func signedBundle(t *testing.T, key *ecdsa.PrivateKey, sums []byte) []byte {
+	t.Helper()
+	digest := sha256.Sum256(sums)
 	signature, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	files["SHA256SUMS.sigstore.json"], err = json.Marshal(map[string]any{"messageSignature": map[string]any{"signature": signature}})
+	bundle, err := json.Marshal(map[string]any{"messageSignature": map[string]any{"signature": signature}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return files, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	return bundle
 }
 func cleanScriptEnvironment(t *testing.T, files map[string][]byte, public []byte) map[string]string {
 	t.Helper()
