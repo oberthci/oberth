@@ -30,8 +30,12 @@ func holdReadiness(err error) error {
 }
 
 func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *model.LiveHold) {
+	offers := &t.rerunOffers
+	if e.config.PatchStore == nil {
+		offers = nil // resumeFromStep refuses every step without a checkpoint store.
+	}
 	h.RerunFrom = nil
-	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: t.binding, hold: h, observed: true, offers: &t.rerunOffers})
+	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: t.binding, hold: h, observed: true, offers: offers})
 	holdAvailability(h, err)
 	key := h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
 	diagnostic := h.Reason + "/" + h.Detail

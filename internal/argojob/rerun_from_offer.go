@@ -18,6 +18,9 @@ type rerunOffers struct {
 }
 
 func (o *rerunOffers) steps(ctx context.Context, w *wf.Workflow, in fromStepInput) map[string]bool {
+	if o == nil {
+		return nil
+	}
 	key := model.HeldNotice{NodeID: in.hold.NodeID, PodUID: in.hold.PodUID, Generation: in.hold.Generation}
 	if w.ResourceVersion == "" || o.version != w.ResourceVersion || o.hold != key {
 		allowed := rerunFromSteps(ctx, w, in)

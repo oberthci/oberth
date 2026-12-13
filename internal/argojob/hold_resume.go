@@ -300,9 +300,7 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 	if err = e.heldReceipts(ctx, r.ID, in, *h); err != nil {
 		return w, err
 	}
-	if q.offers != nil && e.config.PatchStore != nil {
-		h.RerunFrom = q.offers.steps(ctx, w, fromStepInput{plan: r.Admission.Plan, hold: *h, templates: r.Admission.Templates})
-	}
+	h.RerunFrom = q.offers.steps(ctx, w, fromStepInput{plan: r.Admission.Plan, hold: *h, templates: r.Admission.Templates})
 	return w, nil
 }
 
