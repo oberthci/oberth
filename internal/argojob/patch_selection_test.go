@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -26,16 +27,22 @@ func TestPatchMissingSelectedHoldNamesCombinedRead(t *testing.T) {
 			if p.ID != "assist_patch" || p.Remedy() != want || len(p.Reason()) > 80 || len(p.Remedy()) > 120 {
 				t.Fatalf("selected-step refusal has no usable remedy: %q / %q", p.Reason(), p.Remedy())
 			}
-			if held {
-				got, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: f.request.Hold.Step})
-				if err != nil || !strings.Contains(got.Patch, "reviewable edit") {
-					t.Fatal("recommended held-step read failed", got, err)
-				}
-			} else {
-				if _, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{}); err == nil {
-					t.Fatal("live run without holds unexpectedly readable")
-				}
-			}
+			patchAdviceWorks(t, f, e, held)
 		})
+	}
+}
+
+// The advised held-step read answers; a live run without holds refuses every read.
+func patchAdviceWorks(t *testing.T, f *liveResumeFixture, e *argojob.Executor, held bool) {
+	t.Helper()
+	if !held {
+		if _, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{}); err == nil {
+			t.Fatal("live run without holds unexpectedly readable")
+		}
+		return
+	}
+	got, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: f.request.Hold.Step})
+	if err != nil || !strings.Contains(got.Patch, "reviewable edit") {
+		t.Fatal("recommended held-step read failed", got, err)
 	}
 }
