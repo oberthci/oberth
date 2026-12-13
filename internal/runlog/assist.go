@@ -10,7 +10,7 @@ import (
 )
 
 type AssistCapture struct {
-	Refresh  bool // Append newly observed bytes without opening another assist cycle.
+	Refresh  bool // Append from the supplied entry snapshot without opening another assist cycle.
 	Source   io.ReadCloser
 	Sequence int64
 	Banner   string
@@ -74,13 +74,19 @@ func (r *Reservation) assistCheckpoint(ctx context.Context, input stagedCapture)
 		}
 		return nil
 	}
-	if input.assist.Refresh && (saved.Containers[at].AssistSequence != input.assist.Sequence || saved.Containers[at].State != Following) {
+	if input.assist.Refresh && staleAssistRefresh(saved.Containers[at], entry, input.assist.Sequence) {
 		return nil
 	}
 	if _, active := s.active.Load(copyKey(id, entry)); active {
 		return storage(containerCaptureHasNoPendingReceiptReason, nil)
 	}
 	return r.commitBytes(saved, input)
+}
+
+// A refresh can only commit against the cursor observed before its source opened.
+// A newer writer must not make an older snapshot look like source rotation.
+func staleAssistRefresh(current, observed ContainerLog, sequence int64) bool {
+	return current.AssistSequence != sequence || current.State != Following || current.SourceBytes != observed.SourceBytes || current.SourceSHA256 != observed.SourceSHA256 || current.SourceGeneration != observed.SourceGeneration
 }
 
 func (r *Reservation) commitAssist(file *os.File, saved index, at int, input AssistCapture) error {

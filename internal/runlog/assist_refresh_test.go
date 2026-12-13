@@ -22,6 +22,11 @@ func TestAssistRefreshKeepsFailedAttemptsAndBound(t *testing.T) {
 			source += output
 			want += output
 			for range 2 {
+				entries, err := s.Containers(t.Context(), "run")
+				if err != nil {
+					t.Fatal(err)
+				}
+				entry = entries[0]
 				if err := s.Assist(t.Context(), "run", entry, AssistCapture{Source: io.NopCloser(strings.NewReader(source)), Sequence: cycle, Refresh: true}); err != nil {
 					t.Fatal(err)
 				}
