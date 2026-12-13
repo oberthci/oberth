@@ -7,7 +7,7 @@ const root=await mkdtemp(join(tmpdir(),'polish-controls-'));
 const controls=[
  ['done','milestones.js','(views.closed || 0) + (views.merged || 0)','(views.closed || 0)','done and breakdown use disjoint workspace counts'],
  ['breakdown','milestones.js','.filter(key => counts.views?.[key] > 0)','','done and breakdown use disjoint workspace counts'],
- ['activity','issues.js','return time(issue.updated_at, {class: "touched", "data-compact": "true"}, now);','return time(issue.updated_at, {class: "touched", "data-compact": null}, now);','last activity is neutral'],
+ ['activity','issues.js','"data-compact":"true"','"data-compact":null','last activity is neutral'],
  ['row-icons','issues.js','h("span", {class: "mark " + word, "aria-hidden": "true"})','statusInfo(word)','status descriptions are short'],
  ['run-row-icons','app.js','}, mark, status + \" \");','}, statusInfo(status) || mark, status + \" \");','status descriptions are short'],
  ['activity-tick','app.js','relativeAge(node.dateTime, now, node.dataset.compact)','relativeAge(node.dateTime, now)','last activity is neutral'],
