@@ -84,7 +84,7 @@ func brokerReconnectBound(t *testing.T, stop bool) {
 		want = 2 * time.Second
 	}
 	elapsed := time.Since(started) //nolint:forbidigo // synctest owns the clock.
-	if values != nil || err == nil || elapsed != want || calls > 33 {
+	if values != nil || err == nil || elapsed != want || calls > 63 {
 		t.Fatal(calls, elapsed, err)
 	}
 	if stop && !errors.Is(err, context.Canceled) {
@@ -169,7 +169,7 @@ func checkBrokerReconnectNotice(t *testing.T, pending bool) {
 		calls++
 		limit := 2
 		if pending {
-			limit = 3
+			limit = 4
 		}
 		if calls < limit {
 			return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}

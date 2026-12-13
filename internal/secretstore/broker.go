@@ -3,6 +3,7 @@ package secretstore
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"net/http"
 	"time"
 
@@ -106,7 +107,10 @@ func (c *Client) brokerJSON(ctx context.Context, request Request, out *BrokerRes
 		if refused {
 			notify()
 		}
-		if err := restartretry.Wait(ctx, backoff); err != nil {
+		// Spread a restarted population while respecting the broker's one-second
+		// Retry-After floor and the existing four-second backoff ceiling.
+		delay := max(time.Second, backoff/2+time.Duration(rand.Int64N(int64(backoff/2))))
+		if err := restartretry.Wait(ctx, delay); err != nil {
 			return status, refuse("broker", err)
 		}
 		backoff = min(backoff*2, 4*time.Second)

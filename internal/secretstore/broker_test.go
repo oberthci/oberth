@@ -34,7 +34,7 @@ func TestBrokerCapacityRetriesAreBoundedByCallerAndTransportDeadline(t *testing.
 				start := time.Now() //nolint:forbidigo // synctest owns this clock; no wall time elapses.
 				_, err = c.fetchBroker(ctx, []byte("private fixture"), []string{"registry/value"})
 				elapsed := time.Since(start) //nolint:forbidigo // Measure the clock controlled by synctest.
-				if err == nil || elapsed != bound || calls < 2 || calls > 33 {
+				if err == nil || elapsed != bound || calls < 2 || calls > 63 {
 					t.Fatal("unbounded or absent capacity retry", calls, elapsed, err)
 				}
 				if publicerr.Classify(err).Reason() != "Secret delivery is unavailable." {
