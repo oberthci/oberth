@@ -13,7 +13,7 @@ func IssueClaimLine(id int64, reason string) string {
 		path = "issue reopen"
 	case "in review", "waiting":
 		path = "issue update"
-	case "branch differs", "branch merged":
+	case "branch differs", "branch merged", "issue full; not claimed":
 		path = "issue get"
 	default:
 		return fmt.Sprintf("#%d %s", id, reason)
@@ -24,6 +24,9 @@ func IssueClaimLine(id int64, reason string) string {
 	}
 	if reason == "branch merged" {
 		reason += "; use a new fix branch"
+	}
+	if reason == "issue full; not claimed" {
+		reason += "; shorten text"
 	}
 	return reason + "; " + command.String()
 }

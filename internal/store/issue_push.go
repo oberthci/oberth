@@ -155,17 +155,27 @@ func (s *Store) claimPushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatc
 		v.Branch = branch
 		v.Revision++
 		v.UpdatedAt = now
-		err = s.saveAuthoredIssue(ctx, tx, &v, false)
+		reason, err = s.savePushedIssueLink(ctx, tx, &v)
 	} else {
 		err = s.saveIssueLease(ctx, tx, v)
 	}
-	if err != nil {
-		return "", err
+	if reason != "" || err != nil {
+		return reason, err
 	}
 	if err := s.appendAudit(ctx, tx, mutation{b.Actor.Identity, "issue.lock", "issue", formatID(id), map[string]any{"receive_id": b.ReceiveID, "request": q}}); err != nil {
 		return "", err
 	}
 	return "claimed for 60m", nil
+}
+
+func (s *Store) savePushedIssueLink(ctx context.Context, tx *sql.Tx, v *model.Issue) (string, error) {
+	if err := model.CheckIssueBudget(*v); err != nil {
+		if publicerr.Classify(err).Code() == publicerr.InvalidInput {
+			return "issue full; not claimed", nil
+		}
+		return "", err
+	}
+	return "", s.saveAuthoredIssue(ctx, tx, v, false)
 }
 
 // ReceiveClaims reads the immutable claim receipt, including on delivery replay.
