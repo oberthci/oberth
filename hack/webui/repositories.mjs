@@ -8,7 +8,7 @@ import {check,deadline} from './cdp.mjs';
 // stays one line at every width. A pass that is not evidence (a) is drawn as other
 // runs that are no result, with its reason ending the bar title and as the
 // latest-run cell's title; the cell keeps the status word.
-const spelled={'origin/team/api':'pfpppcfppppfrppppqfp','origin/team/web':'ppapr','mirror/tools/cli':''};
+const spelled={'origin/team/api':'pfpppcfppppfrppppqfp','origin/team/web':'ppapa','mirror/tools/cli':''};
 const why={'origin/team/api':'','origin/team/web':'','mirror/tools/cli':'no branches synced'};
 const colour={p:'passed',a:'other',f:'failed',r:'running',q:'running',c:'other'};
 
@@ -30,7 +30,7 @@ export async function repositories(client){
    const letters=spelled[row.key],reason=why[row.key];
    check(row.count.text===reason,'repository Why cell wrong '+JSON.stringify(row));
    check(JSON.stringify(row.bars.map(bar=>bar.colour))===JSON.stringify([...letters].map(letter=>colour[letter])),'bars out of order or miscoloured '+JSON.stringify(row));
-   check(row.bars.every((bar,index)=>bar.href==='/runs/'+(0x7700+index).toString(16).padStart(32,'0')+'?upstreams=*'&&bar.label===null&&bar.title.split(' · ')[1]==='topic-'+index&&bar.tab===-1&&(width<1280||bar.width===5&&bar.height===16)&&(width<1280||!index||bar.left>row.bars[index-1].left)),'bar link, title or shape wrong '+JSON.stringify(row.bars));
+   check(row.bars.every((bar,index)=>bar.href==='/runs/'+(0x7700+index).toString(16).padStart(32,'0')+'?upstreams=*'&&bar.label===null&&bar.title.split(' · ')[1]==='main'&&bar.tab===-1&&(width<1280||bar.width===5&&bar.height===16)&&(width<1280||!index||bar.left>row.bars[index-1].left)),'bar link, title or shape wrong '+JSON.stringify(row.bars));
    // The bars live inside the row's link: the strip is hidden from the accessibility tree, so the
    // bars are no separate nodes in it (the row's name is checked below).
    check(row.hidden==='true','bar strip exposed inside the row link '+JSON.stringify(row));
@@ -44,7 +44,7 @@ export async function repositories(client){
   check(api.latest==='passed'&&api.when==='1d ago'&&api.branch==='main','latest run or default branch not shown as a branch name '+JSON.stringify(api));
   const web=page.rows.find(row=>row.key==='origin/team/web');
   check(web.latest==='passed'&&web.latestTitle==='assisted; not evidence'&&web.latestKind==='other'&&api.latestTitle===''&&web.bars[2].title.endsWith(' · assisted; not evidence')&&!web.bars[1].title.includes('evidence'),'not-evidence pass not named '+JSON.stringify(web));
-  check(api.bars[0].title.startsWith('passed · topic-0 · Sun Nov 15 2026 19:00:00 GMT+0100')&&api.bars[19].title.startsWith('passed · topic-19 · Mon Nov 16 2026 14:00:00 GMT+0100')&&api.bars[5].title.startsWith('cancelled · ')&&api.bars[17].title.startsWith('queued · '),'bar titles wrong '+JSON.stringify(api.bars.map(bar=>bar.title)));
+  check(api.bars[0].title.startsWith('passed · main · Sat Nov 14 2026 20:00:00 GMT+0100')&&api.bars[19].title.startsWith('passed · main · Sun Nov 15 2026 15:00:00 GMT+0100')&&api.bars[5].title.startsWith('cancelled · ')&&api.bars[17].title.startsWith('queued · '),'bar titles wrong '+JSON.stringify(api.bars.map(bar=>bar.title)));
   const capture=await client.cdp('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width,height:Math.max(900,await client.evaluate('document.documentElement.scrollHeight')),scale:1}});
   await writeFile(`${client.artifacts}/repositories-strip-${width}-light.png`,Buffer.from(capture.data,'base64'));
   results.push({width,...page});
@@ -76,7 +76,7 @@ export async function repositories(client){
  const names=nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
  const rowText=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>Array.from(row.children).filter(cell=>!cell.matches('.recent')).map(cell=>cell.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' '))`);
  const labels=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>row.getAttribute('aria-labelledby')?.split(' ').map(id=>document.getElementById(id).textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' ') || row.getAttribute('aria-label'))`);
- check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no run on main — no branches synced')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · topic-')),'row link names are not their text cells '+JSON.stringify({rowText,names}));
+ check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no run on main — no branches synced')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · main · ')),'row link names are not their text cells '+JSON.stringify({rowText,names}));
  results.push({rowNames:rowText});
  // Advance the same connected rows without a read; the real accessibility tree must follow.
  const tick=await client.evaluate(`(()=>{
@@ -88,7 +88,7 @@ export async function repositories(client){
  const refreshed=await client.cdp('Accessibility.getFullAXTree');
  const refreshedNames=refreshed.nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
  const expected=rowText.find(text=>text.startsWith('api ')).replace('1d ago','3d ago');
- check(tick.visible==='3d ago'&&tick.sameRow&&tick.newReads===0&&refreshedNames.includes(expected)&&!refreshedNames.some(name=>name.includes(' · topic-')),'repository accessible name did not advance with visible age '+JSON.stringify({tick,expected,refreshedNames}));
+ check(tick.visible==='3d ago'&&tick.sameRow&&tick.newReads===0&&refreshedNames.includes(expected)&&!refreshedNames.some(name=>name.includes(' · main · ')),'repository accessible name did not advance with visible age '+JSON.stringify({tick,expected,refreshedNames}));
  results.push({accessibleTick:{...tick,name:expected}});
  // Keep source and refusal reasons in the real name, without key fingerprints.
  await client.evaluate(`(()=>{
@@ -167,7 +167,7 @@ async function repositoryDefaultReasons(client) {
     const page=await response.json(),repo=page.repositories[0];
     repo.default_branch=${JSON.stringify(scenario==='default-unknown'?'':'refs/heads/main')};
     repo.branch_count=${scenario==='default-unknown'?'null':'2'};
-    repo.recent_runs=[{id:'feature',ref:'refs/heads/feature',status:'failed',created_at:'2026-11-16T14:00:00Z'}];
+    repo.recent_runs=${scenario==='default-idle'?"[{...repo.recent_runs.at(-1),created_at:'2026-11-08T14:00:00Z'}]":'[]'};
     repo.latest_run=${scenario==='default-idle'?"{...repo.latest_run,created_at:'2026-11-08T14:00:00Z'}":'null'};
     page.repositories=[repo];return new Response(JSON.stringify(page));
    };`});
@@ -176,7 +176,7 @@ async function repositoryDefaultReasons(client) {
    const row=await client.evaluate(`(()=>{const row=document.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent.trim(),why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,height:row.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth};})()`);
    const reason=scenario==='feature-only'?'no run on main':scenario==='default-unknown'?'default branch unknown':'default branch idle 7d';
    check(row.why===reason&&(scenario==='default-idle'?row.latest==='passed':row.latest===reason),'repository default-branch reason is false '+JSON.stringify({scenario,row}));
-   check(row.bars===1&&row.height<=44&&row.scroll<=width&&reason.length<=40,'default-branch reason lost history or whole words '+JSON.stringify({width,scenario,row}));
+   check(row.bars===(scenario==='default-idle'?1:0)&&row.height<=44&&row.scroll<=width&&reason.length<=40,'default-branch reason lost history or whole words '+JSON.stringify({width,scenario,row}));
    results.push({width,scenario,...row});
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  }

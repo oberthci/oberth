@@ -15,8 +15,8 @@ export async function runReasons(client) {
  const results=[];
  try {
   await client.loaded('/runs/22222222','.log-line');
-  const reasons=await client.evaluate(`['build failed: exit 2','build: exit 2','build-image failed','builder failed'].map(display_reason=>runNotice({display_reason,failure:{failed_step_name:'build'}}).textContent)`);
-  check(JSON.stringify(reasons)===JSON.stringify(['build failed: exit 2','build: exit 2','build · build-image failed','build · builder failed']),'run reason treats a partial step name as an exact prefix '+JSON.stringify(reasons));
+  const reasons=await client.evaluate(`['refused','timed out waiting for CPU','cancelled by operator','lost'].map(display_reason=>runNotice({status:'failed',display_reason})?.textContent)`);
+  check(JSON.stringify(reasons)===JSON.stringify(['refused','timed out waiting for CPU','cancelled by operator','lost']),'terminal run without a failed step lost its short cause '+JSON.stringify(reasons));
   for(const width of [1440,1000,700,375,320])for(const theme of ['auto','dark','light','mono','color'])for(const scene of ['failed','running','held']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs/22222222','.log-line');
@@ -31,7 +31,8 @@ export async function runReasons(client) {
     })};
    })()`);
    check(!metrics.overflow&&!metrics.popups&&metrics.messages.length>0&&metrics.messages.every(message=>message.whole&&!message.ellipsis),'run reason is cut or hidden behind a popover '+JSON.stringify({width,theme,scene,metrics}));
-   check(metrics.messages.some(message=>message.text.includes('CPU request exceeds typical use')&&message.text.includes('hold state unknown')&&message.text.includes('-o oberth.resume=1')),'run advice or exclusion was lost '+JSON.stringify(metrics));
+   check(!await client.evaluate(`!!document.querySelector('.run-notice')`),'run header repeats the step diagnosis');
+   check(!metrics.messages.some(message=>message.text.includes('CPU request exceeds typical use')),'CPU advice remains on run page '+JSON.stringify(metrics));
    results.push({width,theme,scene,...metrics});
   }
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}

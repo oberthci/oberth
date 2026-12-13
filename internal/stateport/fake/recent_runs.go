@@ -9,8 +9,8 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// RecentRuns keeps each named repository's newest RecentRunLimit runs, oldest first.
-func (f *Runs) RecentRuns(ctx context.Context, repositories []string) (map[string][]stateport.RunMark, error) {
+// RecentRuns keeps each repository's newest RecentRunLimit runs on its selected branch, oldest first.
+func (f *Runs) RecentRuns(ctx context.Context, repositories map[string]stateport.RunHistory) (map[string][]stateport.RunMark, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.before(ctx, "RecentRuns", false); err != nil {
@@ -21,7 +21,7 @@ func (f *Runs) RecentRuns(ctx context.Context, repositories []string) (map[strin
 	}
 	rows := make([]stateport.Run, 0)
 	for _, r := range f.data.runs {
-		if slices.Contains(repositories, r.Repo) {
+		if scope, ok := repositories[r.Repo]; ok && scope.Ref == r.Ref && r.Sequence <= scope.Through {
 			rows = append(rows, r)
 		}
 	}

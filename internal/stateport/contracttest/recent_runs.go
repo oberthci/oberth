@@ -21,7 +21,7 @@ func checkRecentRuns(t *testing.T, f RunFixture) {
 	statuses := []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled, stepmodel.RunQueued}
 	var want []stateport.Run
 	for i := range stateport.RecentRunLimit + 2 {
-		r := acceptOneRun(t, f, RunCase{ID: fmt.Sprint("main-", i), Ref: fmt.Sprintf("refs/heads/topic-%d", i)})
+		r := acceptOneRun(t, f, RunCase{ID: fmt.Sprint("main-", i), Ref: "refs/heads/main"})
 		if status := statuses[i%len(statuses)]; status != stepmodel.RunQueued {
 			if status == stepmodel.RunPassed {
 				r.DisplayReason = admissioncontract.CredentialUnverifiedReason
@@ -30,20 +30,32 @@ func checkRecentRuns(t *testing.T, f RunFixture) {
 			r.Status = status
 		}
 		want = append(want, r)
+		acceptOneRun(t, f, RunCase{ID: fmt.Sprint("mixed-feature-", i), Ref: "refs/heads/feature"})
 		acceptOneRun(t, f, RunCase{ID: fmt.Sprint("hidden-", i), Repo: hidden})
 	}
+	// A new run admitted after the latest-cell snapshot must not move its last bar.
+	acceptOneRun(t, f, RunCase{ID: "after-snapshot", Ref: "refs/heads/main"})
 	lone := acceptOneRun(t, f, RunCase{ID: "quiet", Repo: quiet})
-	got, err := f.Port.RecentRuns(t.Context(), []string{quiet, main, idle})
+	got, err := f.Port.RecentRuns(t.Context(), map[string]stateport.RunHistory{quiet: {Ref: lone.Ref, Through: lone.Sequence}, main: {Ref: "refs/heads/main", Through: want[len(want)-1].Sequence}, idle: {Ref: "refs/heads/main", Through: lone.Sequence}})
 	mustRun(t, err)
 	if len(got) != 2 || len(got[quiet]) != 1 || got[quiet][0].ID != lone.ID || got[idle] != nil || got[hidden] != nil {
 		t.Fatal("recent runs crossed repositories or invented an entry", got)
 	}
 	checkMarks(t, got[main], want[2:])
-	for _, names := range [][]string{nil, make([]string, stateport.RunPageLimit+1)} {
+	checkRecentRunScope(t, f, lone.Sequence)
+}
+
+func checkRecentRunScope(t *testing.T, f RunFixture, through int64) {
+	t.Helper()
+	tooMany := map[string]stateport.RunHistory{}
+	for i := range stateport.RunPageLimit + 1 {
+		tooMany[fmt.Sprint(i)] = stateport.RunHistory{Ref: "refs/heads/main", Through: through}
+	}
+	for _, names := range []map[string]stateport.RunHistory{nil, tooMany} {
 		_, err := f.Port.RecentRuns(t.Context(), names)
 		runCode(t, err, publicerr.InvalidInput)
 	}
-	got, err = f.Port.RecentRuns(t.Context(), []string{})
+	got, err := f.Port.RecentRuns(t.Context(), map[string]stateport.RunHistory{})
 	mustRun(t, err)
 	if len(got) != 0 {
 		t.Fatal("empty scope widened", got)

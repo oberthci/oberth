@@ -159,9 +159,12 @@ func exampleRepositories(runs []apicontract.RunRecord, at time.Time) []apicontra
 	api, web := runs[1].RunSummary, runs[2].RunSummary
 	api.Ref, api.Status, api.CreatedAt = "refs/heads/main", stepmodel.RunPassed, at.Add(-24*time.Hour)
 	web.Ref, web.Status, web.DisplayReason = "refs/heads/main", stepmodel.RunPassed, "assisted; not evidence"
+	apiMarks, webMarks := exampleMarks(at.Add(-23*time.Hour), "pfpppcfppppfrppppqfp"), exampleMarks(at, "ppapa")
+	api.ID, web.ID = apiMarks[len(apiMarks)-1].ID, webMarks[len(webMarks)-1].ID
+	web.CreatedAt = webMarks[len(webMarks)-1].CreatedAt
 	return []apicontract.Repository{
-		{Repo: runs[0].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(3), LatestRun: &api, RecentRuns: exampleMarks(at, "pfpppcfppppfrppppqfp")},
-		{Repo: runs[2].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(1), LatestRun: &web, RecentRuns: exampleMarks(at, "ppapr")},
+		{Repo: runs[0].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(3), LatestRun: &api, RecentRuns: apiMarks},
+		{Repo: runs[2].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(1), LatestRun: &web, RecentRuns: webMarks},
 		{Repo: runs[3].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(0)},
 		{Repo: "origin/team/archived", Archived: true, DefaultBranch: "refs/heads/main", BranchCount: new(1)},
 	}
@@ -174,7 +177,7 @@ func exampleMarks(at time.Time, spelled string) []stateport.RunMark {
 	statuses := map[rune]stepmodel.RunStatus{'p': stepmodel.RunPassed, 'a': stepmodel.RunPassed, 'f': stepmodel.RunFailed, 'r': stepmodel.RunRunning, 'q': stepmodel.RunQueued, 'c': stepmodel.RunCancelled}
 	marks := []stateport.RunMark{}
 	for i, letter := range spelled {
-		mark := stateport.RunMark{ID: fmt.Sprintf("%032x", 0x7700+i), Status: statuses[letter], Ref: "refs/heads/topic-" + fmt.Sprint(i), CreatedAt: at.Add(time.Duration(i-len(spelled)) * time.Hour)}
+		mark := stateport.RunMark{ID: fmt.Sprintf("%032x", 0x7700+i), Status: statuses[letter], Ref: "refs/heads/main", CreatedAt: at.Add(time.Duration(i-len(spelled)) * time.Hour)}
 		if letter == 'a' {
 			mark.DisplayReason = "assisted; not evidence"
 		}

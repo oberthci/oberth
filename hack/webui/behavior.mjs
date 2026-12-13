@@ -325,6 +325,7 @@ async function repositoryListAndChips(client){
  const mark=client.requests.length;
  await client.evaluate(clickRepo('origin/team/api'));
  await settle(client,`new URLSearchParams(location.search).get('repos')==='origin/team/api'&&Boolean(document.querySelector('.runs a.row'))`,'repository choice');
+ await client.evaluate('screen.reading');
  const side=await client.evaluate(sideLinks);
  check(side.some(([repo,current])=>repo==='origin/team/api'&&current==='true'),'chosen repository not marked '+JSON.stringify(side));
  check(client.requests.slice(mark).some(request=>request.path==='/api/runs'&&new URL(request.url).searchParams.get('repos')==='origin/team/api'),'repository did not filter the server read');

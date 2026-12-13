@@ -89,7 +89,7 @@ func TestUIResumeAdviceDoesNotSubmit(t *testing.T) {
 	runUIActionContract(t, `
 const view=reset(),advisory='Fix locally; push with -o oberth.resume=1 to try failed steps. Assisted; finish with a full unassisted run.';
 const region=runActions(view,{...run,status:'failed',advisory},[],[]),notice=runNotice({...run,status:'failed',advisory});
-assert(text(notice).includes(advisory),'failed run lost resume advice');
+assert(!text(notice).includes(advisory),'run header repeated resume advice');
 assert(calls.length===0,'advice submitted work');
 assert(region.children.filter(node=>node.label).map(node=>node.label).join(',')==='Rerun','existing rerun action changed');
 `)

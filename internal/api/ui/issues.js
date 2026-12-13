@@ -94,28 +94,31 @@ function issuesScreen(view, id) {
  const sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
  const picker = h("select", {class: "milestone-picker", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
  main.append(scope, filterWorkspace(tabs, [picker, region, bottom], sidebar, "issues-workspace"));
+ view.requery = () => {};
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
-  const query = new URLSearchParams(location.search), choice = issueChoice(query);
+  const readSignal = view.readController?.signal || signal;
+  const revision = view.revision, query = new URLSearchParams(location.search), choice = issueChoice(query);
   if (choice.milestones) {
-   const metadata = await readIssuePage({...choice, milestones: null, milestone: null, unassigned: null, limit: 1}, signal, true);
+   const metadata = await readIssuePage({...choice, milestones: null, milestone: null, unassigned: null, limit: 1}, readSignal, true);
    const canonical = new URL(milestoneSelection(choice, selectedMilestones(choice), metadata.milestones), location.href);
    Object.assign(choice, issueChoice(canonical.searchParams), {before: choice.before, after: choice.after});
    for (const key of ["milestones", "milestone", "unassigned"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
   }
+  if (signal.aborted || view.revision !== revision) return;
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : null, initialState = issueViewState(requested || "all", choice);
-  const initialRead = readIssuePage({...choice, view: "all", state: initialState, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, signal, true);
-  const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, signal) : null;
+  const initialRead = readIssuePage({...choice, view: "all", state: initialState, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, readSignal, true);
+  const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, readSignal) : null;
   const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
-  if (signal.aborted) return;
+  if (signal.aborted || view.revision !== revision) return;
   choice.view = requested || milestoneDefaultView(initial.milestones?.find(item => String(item.id) === choice.milestone));
   query.set("view", choice.view);
   if (!choice.query) { choice.returnView = null; query.delete("returnView"); }
   history.replaceState(null, "", "/issues?" + query);
   let page = ["all", "closed"].includes(choice.view) ? initial : pendingPage;
-  if (!requested && choice.view === "closed") page = await readIssueView(choice, "closed", signal);
+  if (!requested && choice.view === "closed") page = await readIssueView(choice, "closed", readSignal);
   page = {...page, milestones: initial.milestones, counts: initial.counts, unassigned: initial.unassigned, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
-  if (signal.aborted) return;
+  if (signal.aborted || view.revision !== revision) return;
   const now = Date.now();
   view.jumpData = {page, choice};
   replace(scope, [page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,

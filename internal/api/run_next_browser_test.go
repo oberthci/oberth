@@ -30,7 +30,7 @@ func TestRunNextWebHeaderUsesServerTextWithoutChangingListMessage(t *testing.T) 
 		Header struct{ Text, Kind string }
 		List   string
 	}
-	if err := json.Unmarshal(data, &got); err != nil || got.Header.Text != "test failed · next: oberth log 12345678 test" || got.List != "test failed" {
+	if err := json.Unmarshal(data, &got); err != nil || got.Header.Text != "test failed" || got.List != "test failed" {
 		t.Fatal(string(data), err)
 	}
 }

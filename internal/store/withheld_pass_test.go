@@ -58,7 +58,7 @@ admission=json_set(admission,'$.plan.entries[0].credential_reason',?) WHERE id=?
 	if state.DisplayReason != want {
 		t.Fatal("wait state lost qualification", state, want)
 	}
-	marks, err := s.RecentRuns(t.Context(), []string{r.Repo})
+	marks, err := s.RecentRuns(t.Context(), map[string]stateport.RunHistory{r.Repo: {Ref: r.Ref, Through: r.Sequence}})
 	requireOK(t, err)
 	if len(marks[r.Repo]) != 1 || marks[r.Repo][0].DisplayReason != want {
 		t.Fatal("strip lost qualification", marks, want)

@@ -19,7 +19,7 @@ const paint=async()=>{
   document.querySelector('.steps').replaceChildren(...render.stepRows({},steps,'/api/runs/22222222',pane));
   pane.replaceChildren(...render.stepHeader(steps[2]));
   for(const node of document.querySelectorAll('.summary-text,.run-fact,.run-notice,.run-trigger'))node.remove();
-  document.querySelector('.run-head').append(render.runFacts({trigger:'push',step_count:4}),render.runNotice({display_reason:'Step failed',next:'Push a fix'}));
+  document.querySelector('.run-head').append(render.runFacts({trigger:'push',step_count:4}),render.runNotice({status:'failed',display_reason:'Input refused'}));
  })()`);
 };
 try {

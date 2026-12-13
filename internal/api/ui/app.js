@@ -165,21 +165,25 @@ function replace(region, nodes) {
  focused?.focus({preventScroll: true});
 }
 
-function navigate(path) { history.pushState(null, "", upstreamURL(path)); route(); }
+function navigate(path) { history.pushState(null, "", upstreamURL(path)); route(true); }
 document.addEventListener("click", event => {
  const link = event.target.closest("a");
  if (event.defaultPrevented || !link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.origin !== location.origin || link.hash) return;
  event.preventDefault(); navigate(link.pathname + link.search);
 });
-window.addEventListener("popstate", route);
+window.addEventListener("popstate", () => route(true));
 window.addEventListener("resize", () => { fitTabs(main); fitHeaderJump(); placeStepRelease(); });
 function refresh(view, spaced = false) {
  view.dirty = true; view.urgent ||= !spaced;
  if (!spaced) view.readPause?.abort();
- view.reading ||= redraw(view, spaced).finally(() => {
-  view.reading = null;
-  if (view.dirty && !document.hidden && !view.controller.signal.aborted) refresh(view);
- });
+ if (!view.reading) {
+  const reading = redraw(view, spaced).finally(() => {
+   if (view.reading !== reading) return;
+   view.reading = null;
+   if (view.dirty && !document.hidden && !view.controller.signal.aborted) refresh(view);
+  });
+  view.reading = reading;
+ }
  return view.reading;
 }
 async function redraw(view, spaced) {
@@ -188,7 +192,14 @@ async function redraw(view, spaced) {
   while (view.dirty && !signal.aborted) {
    if (signal.aborted || document.hidden) return false;
    const immediate = view.urgent; view.urgent = false; view.dirty = false;
-   try { await view.read(); } finally { fitTabs(main); updateReloadLinks(); }
+   const revision = view.revision, reader = view.requery ? new AbortController() : null;
+   const stop = () => reader?.abort();
+   if (reader) { view.readController = reader; signal.addEventListener("abort", stop, {once: true}); }
+   try { await view.read(); }
+   catch (error) { if (revision === view.revision) throw error; }
+   finally { signal.removeEventListener("abort", stop); fitTabs(main); updateReloadLinks(); }
+   if (revision !== view.revision) return false;
+   view.search = location.search;
    fitHeaderJump();
    view.readSucceeded = true;
    view.readError?.remove(); view.liveError?.remove();
@@ -259,9 +270,21 @@ document.addEventListener("visibilitychange", async () => {
  if (document.hidden) screen.waiting?.abort();
  else { const view = screen; await refresh(view); if (view.filter) live(view); }
 });
-async function route() {
+function listScope(search) {
+ const query = new URLSearchParams(search);
+ for (const key of ["repo", "repos", "before", "after"]) query.delete(key);
+ query.sort();
+ return query.toString();
+}
+async function route(inPlace = false) {
+ if (inPlace && screen?.requery && screen.pathname === location.pathname && listScope(screen.search) === listScope(location.search)) {
+  screen.revision = (screen.revision || 0) + 1;
+  screen.readController?.abort(); screen.reading = null;
+  screen.requery(); updateReloadLinks();
+  return refresh(screen);
+ }
  screen?.controller.abort(); screen?.logs?.abort();
- const view = {controller: new AbortController(), filter: {}}; screen = view;
+ const view = {controller: new AbortController(), filter: {}, pathname: location.pathname}; screen = view;
  main.replaceChildren(); notice.replaceChildren();
  readUpstreamURL();
  updateReloadLinks();

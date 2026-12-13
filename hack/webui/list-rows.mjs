@@ -30,7 +30,8 @@ export async function listRows(client) {
     page.repositories.push({...page.repositories[0],repo:longRepo+'-long-refusal',ssh_identity:{display_reason:'R'.repeat(40),remedy:'Ask an administrator to inspect the repository key.'}});
    }
    if(selected)page.repositories=page.repositories.filter(repo=>repo.repo===selected);
-   if(route==='/api/runs')page.runs.forEach((run,index)=>{run.repo=longRepo;run.ref=longRef;run.selected_file=index%2?'.oberth/release-pipeline.yaml':'';run.assist_count=index%2?3:0;run.display_reason=index%2?'R'.repeat(40):'';});
+   // Ordinary maximum-length reasons; scopedRunRows and runReview separately stress held messages.
+   if(route==='/api/runs')page.runs.forEach((run,index)=>{run.held=false;run.repo=longRepo;run.ref=longRef;run.selected_file=index%2?'.oberth/release-pipeline.yaml':'';run.assist_count=index%2?3:0;run.display_reason=index%2?'R'.repeat(40):'';});
    if(route==='/api/issues')page.issues.forEach(issue=>{
     issue.repo=longRepo;issue.title='Long issue title '.repeat(12);
     if(issue.lock)issue.lock.owner='owner-'.repeat(16);

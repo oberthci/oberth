@@ -29,6 +29,13 @@ type Run struct {
 	Assistance         model.AssistHistory `json:"-"`
 }
 
+// RunHistory selects one branch through the latest run already read by the caller.
+// The bound keeps a repository's strip and latest-run cell on the same snapshot.
+type RunHistory struct {
+	Ref     string
+	Through int64
+}
+
 // RunFilter applies repository scope before history cursors and metadata decoding.
 type RunFilter struct {
 	// Newer seeks the nearest newer cursor page, still returned newest first.

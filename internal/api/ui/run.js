@@ -1,5 +1,4 @@
 "use strict";
-function assistStep(step) { return step || "root"; }
 function assistSummary(run) {
  if (run.assist_count > 0) return "assisted ×" + run.assist_count;
  return run.assist_requested && !run.assistance_exclusion && !(run.display_reason || "").endsWith("; not evidence") ? "assist available (unused)" : "";
@@ -21,22 +20,15 @@ function summaryLine(text, kind) {
  return text ? h("p", {class: "summary-line " + kind, "data-key": kind}, text) : null;
 }
 function runHeld(run) { return run.held && (run.display_reason === "held for a fix" || run.steps?.some(step => step.status === "held")); }
-function runHeader(run, actions, holdsUnknown = false) {
+function runHeader(run, actions) {
  return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repos: run.repo})}, run.repo.split("/").at(-1))),
   h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), (runHeld(run) ? h("span", {class: "state held", title: "held for a fix"}, "held for a fix") : state(run.status, run.display_reason)), actions),
   runFacts(run),
-  runNotice(run, holdsUnknown)].filter(Boolean);
+  runNotice(run)].filter(Boolean);
 }
-function holdHeader(run) {
- const cause = run.assistance_header?.reason === "held" && runHeld(run) ? null : run.assistance_header;
- return cause ? cause.reason + " · " + assistStep(cause.step) : "";
-}
-function runNotice(run, holdsUnknown = false) {
- const reason = [assistSummary(run), runHeld(run) && run.display_reason === "held for a fix" ? "" : run.display_reason].filter(Boolean).join(" · ");
- const failed = reason && run.failure && (run.failure.failed_step_name || run.failure.failed_step);
- const summary = failed && ![failed + " ", failed + ":"].some(prefix => run.display_reason?.startsWith(prefix)) ? failed + " · " + reason : reason;
- const parts = [summary, holdsUnknown ? "hold availability unknown. List holds or retry." : "", run.detail && run.detail !== run.display_reason && !(runHeld(run) && run.detail === "An admitted Pod is held for a fix.") ? run.detail : "", run.next ? "next: " + run.next : "", run.advisory, ...(run.findings || []).filter(f => f.advisory).map(f => "Warning · " + f.path + " · " + f.reason + " · " + f.remedy), holdHeader(run)].filter(Boolean);
- return parts.length ? summaryLine(parts.join(" · "), "run-notice") : null;
+function runNotice(run) {
+ const failedStep = run.failure?.failed_step || run.failure?.failed_step_name || run.steps?.some(step => step.status === "failed" || step.status === "held");
+ return ["failed", "cancelled"].includes(run.status) && !failedStep && run.display_reason ? summaryLine(run.display_reason, "run-notice") : null;
 }
 function updateSelectedStep(view, selected) {
  const changed = JSON.stringify(selected) !== JSON.stringify(view.logStep);
@@ -65,10 +57,10 @@ function stepRetry(view, step, hold) {
  return {source, refusal, specific};
 }
 // The cause and remedy in a step's detail; the timing record after them stays in Raw and in oberth log --detail.
-// The run header already shows the primary failure's detail, and a live hold carries its own.
+// A live hold carries its own diagnosis and remedy.
 function stepDiagnosis(step, view, hold) {
  const text = (step.detail || "").split("Native timing (observation coverage may be incomplete):")[0].trimEnd();
- return text === step.display_reason || view.run?.failure && text === view.run.detail || hold && step.status === "held" ? "" : text;
+ return text === step.display_reason || hold && step.status === "held" ? "" : text;
 }
 function stepHeader(step, view = {}) {
  const hold = selectedHold(view, step), count = Math.max(step.attempt_count || 0, step.attempts?.length || 0, 0);
@@ -79,7 +71,7 @@ function stepHeader(step, view = {}) {
  const tools = h("div", {class: "log-tools"});
  let release, unavailable = "", stepRefusal = "";
  if (view.run) {
-  const {source, refusal, specific} = stepRetry(view, step, hold); unavailable = refusal; if (specific) stepRefusal = refusal;
+  const {source, refusal, specific} = stepRetry(view, step, hold); unavailable = refusal; if (specific || view.holdsUnknown) stepRefusal = refusal;
   view.actionButtons = (view.actionButtons || []).filter(node => node.isConnected);
   const resume = action(hold ? "Resume from here" : "Rerun from here", () => call("run_resume", {id: view.run.id, step: source.step, pod_uid: source.pod_uid, hold_generation: source.hold_generation, ...(hold ? {} : {from_step: step.plan_path})}, view.controller.signal), view);
   resume.classList.add("primary");

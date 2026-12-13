@@ -1,3 +1,4 @@
+import {ownerUI} from './owner-ui.mjs';
 import {renderedJumpPlaceholder} from './header-labels.mjs';
 import {currentFailures} from './current-failures.mjs';
 import {ownerRepos} from './owner-repos.mjs';
@@ -9,6 +10,7 @@ import {strayText,cellOverlap,columnAlignment} from './layout-checks.mjs';
 import {tallerDraw} from './one-line-rows.mjs';
 
 export async function runViews(client) {
+ await ownerUI(client);
  await optionalRepositoryFacts(client);
  await runIssueLink(client);
  await currentFailures(client);
@@ -87,8 +89,8 @@ export async function runViews(client) {
   const state=()=>({tab:document.querySelector('[aria-label="Run views"] [aria-current="page"]').textContent,url:location.search,rows:document.querySelectorAll('.runs a.row').length,empty:document.querySelector('.runs .empty')?.textContent});
   try {const before=state();ended=true;await screen.read();const after=state();await route();return {before,after,reloaded:state()};}finally{window.fetch=original;}
  })()`);
- check(behavior.before.tab.startsWith('Running')&&new URLSearchParams(behavior.before.url).get('view')==='running'&&behavior.after.tab.startsWith('Running')&&behavior.after.rows===0&&behavior.after.empty&&behavior.reloaded.tab.startsWith('Running')&&behavior.reloaded.empty===behavior.after.empty,'runs landing tab moved during live refresh '+JSON.stringify(behavior));
- // The bare landing route chooses Held when nothing executes, otherwise All.
+ check(behavior.before.tab.startsWith('All runs')&&!new URLSearchParams(behavior.before.url).has('view')&&behavior.after.tab.startsWith('All runs')&&behavior.after.rows===behavior.before.rows&&behavior.reloaded.tab.startsWith('All runs'),'runs landing tab moved during live refresh '+JSON.stringify(behavior));
+ // A bare landing always shows All, with or without held or executing runs.
  const defaults=[];
  for(const expected of ['held','all']) {
   const injected=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`const landingFetch=fetch;window.fetch=async(path,options)=>{
@@ -103,8 +105,8 @@ export async function runViews(client) {
   };`});
   try {
    await client.loaded('/runs','.runs a.row');
-   const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),tab:document.querySelector('[aria-label="Run views"] [aria-current="page"]').classList.contains(${JSON.stringify(expected)}),rows:document.querySelectorAll('.runs a.row').length})`);
-   check(state.view===expected&&state.tab&&state.rows===1,'bare runs default tab rule broken '+JSON.stringify({expected,state}));defaults.push(state);
+   const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),tab:document.querySelector('[aria-label="Run views"] [aria-current="page"]').classList.contains('all'),rows:document.querySelectorAll('.runs a.row').length})`);
+   check(state.view===null&&state.tab&&state.rows===1,'bare runs default tab rule broken '+JSON.stringify({expected,state}));defaults.push(state);
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injected.identifier});}
  }
  // The live wait starts right after the list read, with no serial read in between, so no update is missed during the initial load.

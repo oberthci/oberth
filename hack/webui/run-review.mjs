@@ -17,7 +17,7 @@ export async function runReview(client) {
    if(url.pathname!=='/api/runs/22222222')return response;
    if(reviewScene==='long')(window.reviewPlanReads||=[]).push({view:url.searchParams.get('view'),limit:url.searchParams.get('step_limit')});
    const run=await response.json();run.failed=0;run.held=false;run.display_reason='';run.assistance_header=null;run.next='';run.advisory='';run.findings=[];run.detail='';
-   if(reviewScene==='empty'){run.steps=[];run.detail='DETAIL-ONLY: plan could not be prepared because the workflow input was refused. Read the input and try again.';}
+   if(reviewScene==='empty'){run.steps=[];run.status='failed';run.failure=null;run.display_reason='workflow input refused';run.detail='DETAIL-ONLY: obsolete paragraph';}
    else if(reviewScene==='long'){
     const failed={plan_path:'p201',name:'failed after first page',status:'failed',display_reason:'exit 2',attempts:[{node_id:'n201'}]};
     run.failed=1;run.steps=url.searchParams.get('view')==='failed'?[failed]:Array.from({length:100},(_,i)=>({plan_path:'p'+i,name:'p'+i,status:'passed',started_at:run.started_at}));run.step_count=250;
@@ -53,7 +53,7 @@ export async function runReview(client) {
     if(scene!=='empty')await deadline('neutral log notice',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy&&document.querySelector('.log-line'))resolve();else requestAnimationFrame(test);};test();})`));
     const info=await client.evaluate(`(()=>{const detail=document.querySelector('.run-notice'),status=document.querySelector('.log-status'),range=document.createRange();if(detail)range.selectNodeContents(detail);const box=detail?.getBoundingClientRect();return {banners:document.querySelectorAll('.loghead > .step-action-status').length,blocks:document.querySelectorAll('.loghead > p,.loghead > .step-reason').length,reason:document.querySelector('.step-reason')?.textContent,status:status?.textContent,detail:detail?.textContent,whole:detail&&[...range.getClientRects()].filter(r=>r.width).every(r=>r.left>=box.left-.5&&r.right<=box.right+.5),steps:document.querySelectorAll('.steps a.row').length};})()`);
     check(!info.banners&&info.blocks<=1,'hold-free step header adds a generic block '+JSON.stringify({width,theme,scene,info}));
-    if(scene==='empty')check(info.detail?.includes('DETAIL-ONLY:')&&info.whole&&info.steps===0,'no-step run detail is unreachable or clipped '+JSON.stringify({width,theme,info}));
+    if(scene==='empty')check(info.detail==='workflow input refused'&&info.whole&&info.steps===0,'no-step run detail is unreachable or clipped '+JSON.stringify({width,theme,info}));
     else check((scene==='failed'?info.reason?.includes('exit 2'):scene==='held'?info.reason&&!info.reason.includes('step is running')&&!info.reason.includes('This step wrote no output.'):!info.reason)&&info.status===(['running','held'].includes(scene)?'step is running':'This step wrote no output.'),'informational log notice styled as failure '+JSON.stringify({width,theme,scene,info}));
    }
    await client.evaluate(`(async()=>{reviewScene='attempt';await route();})()`);

@@ -28,7 +28,7 @@ type RunPort interface {
 	RunByRef(context.Context, []string, string) (stateport.Run, error)
 	RunCountGroups(context.Context, stateport.RunFilter) ([]stateport.RunCountGroup, error)
 	Runs(context.Context, stateport.RunFilter) ([]stateport.Run, error)
-	RecentRuns(context.Context, []string) (map[string][]stateport.RunMark, error)
+	RecentRuns(context.Context, map[string]stateport.RunHistory) (map[string][]stateport.RunMark, error)
 	Steps(context.Context, string) ([]stepmodel.RunStep, error)
 	SaveProgress(context.Context, string, stateport.Progress) error
 	BeginPurge(context.Context, stateport.Action, string, string) error

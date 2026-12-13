@@ -1,0 +1,51 @@
+import {runSelectedControls} from './removal-controls.mjs';
+await runSelectedControls([
+ {
+  "only": "run-views",
+  "name": "owner-all-default",
+  "file": "run-views.js",
+  "from": "const key = query.get(\"view\") || \"all\";",
+  "to": "const key = query.get(\"view\") || (executing ? \"running\" : scopedHeld.held ? \"held\" : \"all\");",
+  "failure": "owner bare runs must show All with active and held runs"
+ },
+ {
+  "only": "run-views",
+  "name": "owner-filter-in-place",
+  "file": "app.js",
+  "from": "if (inPlace && screen?.requery",
+  "to": "if (false && inPlace && screen?.requery",
+  "failure": "repository filter remounted workspace"
+ },
+ {
+  "only": "run-reasons",
+  "name": "owner-no-joined-paragraph",
+  "file": "run.js",
+  "from": "function runNotice(run) {\n const failedStep = run.failure?.failed_step || run.failure?.failed_step_name || run.steps?.some(step => step.status === \"failed\" || step.status === \"held\");\n return [\"failed\", \"cancelled\"].includes(run.status) && !failedStep && run.display_reason ? summaryLine(run.display_reason, \"run-notice\") : null;\n}\n",
+  "to": "function holdHeader(run) {\n const cause = run.assistance_header?.reason === \"held\" && runHeld(run) ? null : run.assistance_header;\n return cause ? cause.reason + \" \u00b7 \" + assistStep(cause.step) : \"\";\n}\nfunction runNotice(run, holdsUnknown = false) {\n const reason = [assistSummary(run), runHeld(run) && run.display_reason === \"held for a fix\" ? \"\" : run.display_reason].filter(Boolean).join(\" \u00b7 \");\n const failed = reason && run.failure && (run.failure.failed_step_name || run.failure.failed_step);\n const summary = failed && ![failed + \" \", failed + \":\"].some(prefix => run.display_reason?.startsWith(prefix)) ? failed + \" \u00b7 \" + reason : reason;\n const parts = [summary, holdsUnknown ? \"hold availability unknown. List holds or retry.\" : \"\", run.detail && run.detail !== run.display_reason && !(runHeld(run) && run.detail === \"An admitted Pod is held for a fix.\") ? run.detail : \"\", run.next ? \"next: \" + run.next : \"\", run.advisory, ...(run.findings || []).filter(f => f.advisory).map(f => \"Warning \u00b7 \" + f.path + \" \u00b7 \" + f.reason + \" \u00b7 \" + f.remedy), holdHeader(run)].filter(Boolean);\n return parts.length ? summaryLine(parts.join(\" \u00b7 \"), \"run-notice\") : null;\n}\nfunction assistStep(step) { return step || \"root\"; }\n",
+  "failure": "run header repeats the step diagnosis"
+ },
+ {
+  "only": "run-views",
+  "name": "owner-ignore-late-choice",
+  "file": "run-views.js",
+  "from": "const stale = () => signal.aborted || view.revision !== revision;",
+  "to": "const stale = () => signal.aborted;",
+  "failure": "repository filter lost focus/scroll or accepted a stale result"
+ },
+ {
+  "only": "run-views",
+  "name": "owner-start-new-choice",
+  "file": "app.js",
+  "from": "screen.readController?.abort(); screen.reading = null;",
+  "to": "screen.readController?.abort();",
+  "failure": "newer repository choice before older response timed out"
+ },
+ {
+  "only": "run-views",
+  "name": "owner-pending-tab-scope",
+  "file": "run-views.js",
+  "from": "if (tab.tagName === \"OPTION\") tab.value = url; else tab.href = url;",
+  "to": "",
+  "failure": "immediate view tab lost the pending repository choice"
+ }
+]);

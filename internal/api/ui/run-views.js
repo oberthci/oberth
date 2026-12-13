@@ -15,30 +15,53 @@ const runViewCount = (counts, key) => key === "running" ? (counts.queued || 0) +
 function runViewURL(query, patch = {}) { return "/runs?" + params({...Object.fromEntries(query), before: null, after: null, ...patch}); }
 async function runsScreen(view) {
  let painted = false;
- const query = new URLSearchParams(location.search), signal = view.controller.signal;
+ const signal = view.controller.signal;
  const tabs = h("div"), rows = h("div", {class: "runs"}), pages = h("div", {class: "run-pages"}), scope = h("div", {class: "run-scope"});
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
  const seenRepos = new Set();
  main.append(scope, filterWorkspace(tabs, [rows, pages], side, "runs-workspace"));
  // Discover repository names alongside the first reads, so route() starts the live wait without one more serial read.
  const discover = () => {
-  const pending = view.discovery ||= Promise.all([get("/api/repos?names_only=true&archived=include", signal), resolveRunRepos(query, signal)]);
+  const pending = view.discovery ||= get("/api/repos?names_only=true&archived=include", signal);
   // Discovery can reject before the count reads settle, including on sign-out.
   // Keep the rejection for this reader and let a later refresh discover again.
   pending.catch(() => { view.discovery = null; });
   return pending;
  };
  discover();
+ view.requery = () => {
+  const query = new URLSearchParams(location.search), selected = selectedRunRepos(query);
+  for (const tab of tabs.querySelectorAll("a.ltab, .tab-more option")) {
+   const value = tab.tagName === "OPTION" ? tab.value : tab.href;
+   if (!value) continue;
+   const key = new URL(value, location.href).searchParams.get("view"), url = runViewURL(query, {view: key, status: null});
+   if (tab.tagName === "OPTION") tab.value = url; else tab.href = url;
+  }
+  for (const row of side.querySelectorAll("[data-repo]")) {
+   row.classList.toggle("repo-dimmed", selected.length > 0 && !selected.includes(row.dataset.repo));
+   row.setAttribute("aria-pressed", String(!selected.length || selected.includes(row.dataset.repo)));
+  }
+ };
  view.read = async () => {
-  const discovery = discover(), base = {ref: query.get("ref"), by_repo: true};
-  const all = await get("/api/runs/counts?" + upstreamParams(base), signal);
+  const readSignal = view.readController?.signal || signal;
+  const revision = view.revision, query = new URLSearchParams(location.search);
+  const stale = () => signal.aborted || view.revision !== revision;
+  const selector = query.get("repos") || "";
+  if (view.repoSelector !== selector) {
+   view.repoSelector = selector;
+   const selection = view.selection = resolveRunRepos(query, signal);
+   selection.catch(() => { if (view.selection === selection) view.repoSelector = undefined; });
+  }
+  const discovery = Promise.all([discover(), view.selection]), base = {ref: query.get("ref"), by_repo: true};
+  discovery.catch(() => {});
+  const all = await get("/api/runs/counts?" + upstreamParams(base), readSignal);
   const since = new Date(Date.parse(all.server_time) - 86400000).toISOString();
   const [today, failures, held, [catalog, selected]] = await Promise.all([
-   get("/api/runs/counts?" + upstreamParams({...base, since}), signal),
-   get("/api/runs/counts?" + upstreamParams({...base, since, latest: true}), signal),
-   get("/api/runs/counts?" + upstreamParams({...base, held: true}), signal),
+   get("/api/runs/counts?" + upstreamParams({...base, since}), readSignal),
+   get("/api/runs/counts?" + upstreamParams({...base, since, latest: true}), readSignal),
+   get("/api/runs/counts?" + upstreamParams({...base, held: true}), readSignal),
    discovery]);
-  if (signal.aborted) return;
+  if (stale()) return;
   let repos = catalog;
   for (const repo of repos.repositories) seenRepos.add(repo.repo);
   const missing = (all.repositories || []).filter(group => !seenRepos.has(group.repo));
@@ -46,26 +69,30 @@ async function runsScreen(view) {
    // Consume each new identity before reading: refusals or an incomplete
    // catalog must not cause another discovery read on every live refresh.
    for (const group of missing) seenRepos.add(group.repo);
-   repos = await get("/api/repos?names_only=true&archived=include", signal);
-   view.discovery = Promise.resolve([repos, selected]);
+   repos = await get("/api/repos?names_only=true&archived=include", readSignal);
+   if (stale()) return;
+   view.discovery = Promise.resolve(repos);
   }
-  if (signal.aborted) return;
+  if (stale()) return;
   const scopedAll = selectedRunCounts(all, selected), scopedToday = selectedRunCounts(today, selected), scopedFailures = selectedRunCounts(failures, selected), scopedHeld = selectedRunCounts(held, selected);
   const executing = Math.max(0, runViewCount(scopedAll, "running") - runViewCount(scopedHeld, "running"));
-  const key = query.get("view") || (executing ? "running" : scopedHeld.held ? "held" : "all");
+  const key = query.get("view") || "all";
   const current = runViews.some(([name]) => name === key) ? key : "all";
-  if (!query.has("view")) { query.set("view", current); history.replaceState(null, "", "/runs?" + query); }
   const counts = {...scopedAll, queued: 0, running: executing, failed: scopedFailures.failed, passed: scopedToday.passed, held: scopedHeld.held};
   let listError, repositoryError;
   const [page, repository] = await Promise.all([upstreamRuns({limit: 50, repos: selected, ref: base.ref, before: query.get("before"), after: query.get("after"),
    view: ["running", "held"].includes(current) ? current : null,
    status: ["failed", "passed"].includes(current) ? current : null, latest: current === "failed" ? true : null,
-   since: ["failed", "passed"].includes(current) ? since : null}, signal).catch(error => { if (painted) throw error; listError = error; return null; }),
-   selected.length === 1 ? get("/api/repos?" + params({repo: selected[0], archived: "include"}), signal).then(page => page.repositories[0]).catch(error => { repositoryError = error; return null; }) : null]);
-  if (signal.aborted) return;
+   since: ["failed", "passed"].includes(current) ? since : null}, readSignal).catch(error => { if (painted) throw error; listError = error; return null; }),
+   selected.length === 1 ? get("/api/repos?" + params({repo: selected[0], archived: "include"}), readSignal).then(page => page.repositories[0]).catch(error => { repositoryError = error; return null; }) : null]);
+  if (stale()) return;
   // After the first paint, a failed read keeps tabs, rows and side together.
   replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? scopedAll : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);
-  const toggleRepo = repo => { const next = selected.includes(repo) ? selected.filter(name => name !== repo) : [...selected, repo]; navigate(runViewURL(query, {repos: next.join(",")})); };
+  const toggleRepo = repo => {
+   const liveQuery = new URLSearchParams(location.search), picked = selectedRunRepos(liveQuery).map(name => selected.find(repo => repo === name || repo.endsWith("/" + name)) || name);
+   const next = picked.includes(repo) ? picked.filter(name => name !== repo) : [...picked, repo];
+   navigate(runViewURL(liveQuery, {repos: next.join(",")}));
+  };
   replace(scope, [...selected.map(repo => h("button", {type: "button", class: "repo-chip", title: repo, onclick: () => toggleRepo(repo), "aria-label": "Remove " + repo}, repo.split("/").at(-1) + " ×")),
    ...["ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all")))]);
   view.jumpData = {runs: page?.runs || []};
@@ -78,8 +105,8 @@ async function runsScreen(view) {
   const heldByRepo = new Map((held.repositories || []).map(group => [group.repo, group.counts]));
   const hits = new Map((groups || []).map(group => [group.repo, current === "held" ? countRuns(group.counts) : Math.max(0, runViewCount(group.counts, current) - (current === "running" ? runViewCount(heldByRepo.get(group.repo) || {}, "running") : 0))]));
   const members = repos.repositories.filter(repo => visibleRepo(repo.repo));
-  const repoRow = repo => h("div", {class: "row ms-row" + (selected.length && !selected.includes(repo.repo) ? " repo-dimmed" : "") + " repo-toggle", title: repo.repo, role: "button", tabindex: "0", "data-repo": repo.repo, "aria-pressed": String(!selected.length || selected.includes(repo.repo)),
-   onclick: event => { if (!event.target.closest("a")) toggleRepo(repo.repo); }, onkeydown: event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); toggleRepo(repo.repo); } }},
+  const repoRow = repo => h("div", {class: "row ms-row" + (selected.length && !selected.includes(repo.repo) ? " repo-dimmed" : "") + " repo-toggle", title: repo.repo, role: "button", tabindex: "0", "data-repo": repo.repo, "data-key": repo.repo, "aria-pressed": String(!selected.length || selected.includes(repo.repo)),
+   onclick: event => { if (!event.target.closest("a")) { event.currentTarget.focus({preventScroll: true}); toggleRepo(repo.repo); } }, onkeydown: event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); toggleRepo(repo.repo); } }},
    h("span", {class: "ms-name"}, labels.get(repo.repo)),
    h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)));
   replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(runViewURL(query, {repos: null}))}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
@@ -119,7 +146,7 @@ function runScreen(view, id) {
   const [repositories, holds] = await Promise.all([view.repositories, call("run_hold_list", {id}, signal).catch(() => ({holds: [], unknown: true}))]);
   if (signal.aborted) return;
   view.run = run; view.holds = holds.holds; view.holdsUnknown = holds.unknown;
-  replace(header, runHeader(run, runActions(view, run, repositories.repositories), view.holdsUnknown));
+  replace(header, runHeader(run, runActions(view, run, repositories.repositories)));
   const visible = run.steps || [];
   let outside;
   if (!query.has("step_offset") && !visible.some(step => step.plan_path === view.selected) && (run.failed || holds.unknown && run.held || holds.holds.some(hold => hold.actionable || hold.availability_unknown)) && !visible.some(step => ["failed", "held"].includes(step.status))) {

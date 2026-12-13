@@ -10,6 +10,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -31,7 +32,7 @@ func TestRepoListReadsEveryStripInOneStoreCall(t *testing.T) {
 		strips[r.Repo] = r.RecentRuns
 	}
 	checkStrip(t, strips[repository], widget[3:])
-	if one := strips[names[1]]; len(one) != 1 || one[0].Ref != "refs/heads/fix" || one[0].Status != stepmodel.RunFailed {
+	if one := strips[names[1]]; len(one) != 0 {
 		t.Fatal("single run strip wrong", one)
 	}
 	if _, listed := strips[hiddenRepository]; listed || strips[names[2]] == nil || len(strips[names[2]]) != 0 {
@@ -141,8 +142,8 @@ func TestRepoLatestRunUsesDefaultBranchAndKeepsAllRefBars(t *testing.T) {
 	if repo.LatestRun == nil || repo.LatestRun.Ref != repo.DefaultBranch || repo.LatestRun.Status != stepmodel.RunPassed {
 		t.Fatalf("feature failure changed default-branch health: %+v", repo.LatestRun)
 	}
-	if len(repo.RecentRuns) != 2 || repo.RecentRuns[1].Status != stepmodel.RunFailed {
-		t.Fatal("all-ref bars lost", repo.RecentRuns)
+	if len(repo.RecentRuns) != 1 || repo.RecentRuns[0].ID != repo.LatestRun.ID || repo.RecentRuns[0].Status != stepmodel.RunPassed {
+		t.Fatal("default-branch bars disagree with latest", repo.RecentRuns)
 	}
 }
 
@@ -163,9 +164,40 @@ func TestRepoDefaultBranchMissingRunFacts(t *testing.T) {
 			}
 			f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: fmt.Sprintf("%032x", 1), Repo: repository, Ref: ref, Status: stepmodel.RunPassed, CreatedAt: at()}})
 			repo := listRepos(t, f, workerCaller(), true).Repositories[0]
-			if repo.LatestRun != nil || len(repo.RecentRuns) != 1 || (repo.DefaultBranch == "") != unknown {
+			if repo.LatestRun != nil || len(repo.RecentRuns) != 0 || (repo.DefaultBranch == "") != unknown {
 				t.Fatalf("default selection must distinguish unknown from no default run: %+v", repo)
 			}
 		})
 	}
+}
+
+// A run may finish between the latest-cell and strip reads; both displays use
+// the same already selected snapshot for that run.
+func TestRepoLastBarKeepsLatestSnapshotWhenRunFinishes(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunRunning)
+	r.Ref = "refs/heads/main"
+	f.store.native.SeedRun(r)
+	r, err := f.store.native.Run(t.Context(), r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store.RunStore = finishingRecentStore{RunStore: f.store.native, finish: func() {
+		r.Status = stepmodel.RunPassed
+		f.store.native.SeedRun(r)
+	}}
+	repo := listRepos(t, f, workerCaller(), true).Repositories[0]
+	if repo.LatestRun == nil || len(repo.RecentRuns) != 1 || repo.RecentRuns[0].ID != repo.LatestRun.ID || repo.RecentRuns[0].Status != repo.LatestRun.Status {
+		t.Fatalf("latest cell and final bar use different snapshots: %+v %+v", repo.LatestRun, repo.RecentRuns)
+	}
+}
+
+type finishingRecentStore struct {
+	service.RunStore
+	finish func()
+}
+
+func (s finishingRecentStore) RecentRuns(ctx context.Context, scope map[string]stateport.RunHistory) (map[string][]stateport.RunMark, error) {
+	s.finish()
+	return s.RunStore.RecentRuns(ctx, scope)
 }

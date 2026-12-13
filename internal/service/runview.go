@@ -358,40 +358,44 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 }
 
 // runFacts gives each repository its latest default-branch run and, when asked,
-// its recent runs: one strip read for the whole page, under the names already
+// its recent default-branch runs: one strip read for the whole page, under the names already
 // narrowed to the caller's scope, as for the run list. Asked for, a repository
 // without runs carries an empty list, so every reader can say "no runs".
 func (s *Service) runFacts(ctx context.Context, a actor.Actor, repos []apicontract.Repository, wanted bool) ([]apicontract.Repository, error) {
-	scope := make([]string, len(repos))
-	for i, r := range repos {
-		scope[i] = r.Repo
-	}
 	latest, err := s.defaultRuns(ctx, repos)
 	if err != nil {
 		return nil, err
 	}
 	var recent map[string][]stateport.RunMark
 	if wanted {
+		scope := make(map[string]stateport.RunHistory, len(latest))
+		for _, run := range latest {
+			scope[run.Repo] = stateport.RunHistory{Ref: run.Ref, Through: run.Sequence}
+		}
 		if recent, err = s.c.Runs.RecentRuns(ctx, scope); err != nil {
 			return nil, err
 		}
 	}
 	for i, r := range repos {
 		v := &repos[i]
-		v.RecentRuns = markReasons(recent[r.Repo])
+		var latestMark stateport.RunMark
+		v.RecentRuns = recent[r.Repo]
 		if wanted && v.RecentRuns == nil {
 			v.RecentRuns = []stateport.RunMark{}
 		}
 		for _, run := range latest {
-			if run.Repo == r.Repo {
-				latest, err := s.view(ctx, a, run)
-				if err != nil {
-					return nil, err
-				}
-				v.LatestRun = &latest
-				break
+			if run.Repo != r.Repo {
+				continue
 			}
+			latest, err := s.view(ctx, a, run)
+			if err != nil {
+				return nil, err
+			}
+			v.LatestRun = &latest
+			latestMark = stateport.RunMark{ID: run.ID, Ref: run.Ref, Status: latest.Status, CreatedAt: latest.CreatedAt, Origin: run.Origin, DisplayReason: latest.DisplayReason}
+			break
 		}
+		v.RecentRuns = repositoryMarks(v.RecentRuns, latestMark)
 	}
 	return repos, nil
 }
@@ -415,8 +419,12 @@ func (s *Service) defaultRuns(ctx context.Context, repos []apicontract.Repositor
 	return latest, nil
 }
 
-// markReasons keeps the qualifications that distinguish a pass in a strip.
-func markReasons(marks []stateport.RunMark) []stateport.RunMark {
+// repositoryMarks uses the latest-cell snapshot for the final bar and keeps
+// the qualifications that distinguish a pass in the strip.
+func repositoryMarks(marks []stateport.RunMark, latest stateport.RunMark) []stateport.RunMark {
+	if n := len(marks); n > 0 {
+		marks[n-1] = latest
+	}
 	for i := range marks {
 		if reason := marks[i].DisplayReason; reason != admissioncontract.CredentialWithheldReason && reason != admissioncontract.CredentialUnverifiedReason {
 			marks[i].DisplayReason = ""
