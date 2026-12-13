@@ -40,7 +40,8 @@ func TestSavedPatchRepositoryRefusalNamesExpiry(t *testing.T) {
 			if !errors.As(err, &retained) || retained.Owner != f.id {
 				t.Fatal("saved patch did not refuse repository action", err)
 			}
-			if retained.Reason() != "saved patch still retains source" || retained.Remedy() != "Retry at "+until+", after the saved patch expires." || !strings.Contains(err.Error(), f.id) {
+			want := "saved patch still retains source. Retry at " + until + ", after the saved patch expires. Owner: " + f.id
+			if err.Error() != want {
 				t.Fatal("refusal lost its actual reason, owner or retry time", err)
 			}
 			if utf8.RuneCountInString(retained.Reason()) > 40 || utf8.RuneCountInString(retained.Remedy()) > 120 || strings.ContainsAny(retained.Remedy(), "\r\n") {
