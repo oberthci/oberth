@@ -8,6 +8,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -24,7 +25,7 @@ func acceptClaim(t *testing.T, s *Store, b stateport.BatchAcceptance, want strin
 	requireOK(t, err)
 	lines, err := s.ReceiveClaims(t.Context(), b.ReceiveID)
 	requireOK(t, err)
-	if len(lines) != 1 || lines[0] != want || len(lines[0]) > 40 {
+	if len(lines) != 1 || lines[0] != want || len(lines[0]) > 80 {
 		t.Fatalf("claim receipt: %q, want %q", lines, want)
 	}
 }
@@ -99,7 +100,7 @@ func TestPushClaimRefusalsAndNonFixControls(t *testing.T) {
 			if reason != "" {
 				lines, err := s.ReceiveClaims(t.Context(), b.ReceiveID)
 				requireOK(t, err)
-				if len(lines) != 1 || lines[0] != fmt.Sprintf("#%d %s", v.ID, reason) {
+				if len(lines) != 1 || lines[0] != publicerr.IssueClaimLine(v.ID, reason) {
 					t.Fatal(lines)
 				}
 			}
@@ -124,11 +125,11 @@ func configureClaimRefusal(t *testing.T, s *Store, v model.Issue, mode string) (
 		reason = "held; not claimed"
 	case "closed":
 		requireOK(t, s.CloseIssue(t.Context(), stateport.Action{Actor: "operator"}, stateport.IssueClose{ID: v.ID, Revision: v.Revision}))
-		reason = "not open for work"
+		reason = "closed"
 	case "review", "waiting":
 		_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.IssuePatch{ID: v.ID, WorkStatus: new(model.IssueWorkStatus(mode)), WaitingReason: new("review needed")})
 		requireOK(t, err)
-		reason = "not open for work"
+		reason = map[string]string{"review": "in review", "waiting": "waiting"}[mode]
 	case "branch":
 		_, err := s.UpdateIssue(t.Context(), stateport.Action{Actor: "operator"}, model.IssuePatch{ID: v.ID, Branch: new("different")})
 		requireOK(t, err)

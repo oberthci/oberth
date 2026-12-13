@@ -9,6 +9,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -171,18 +172,25 @@ func checkClaimLandingEvidence(t *testing.T, receiptFirst, foreign bool) {
 	if foreign {
 		want = "claimed for 60m"
 	}
-	acceptClaim(t, s, b, fmt.Sprintf("#%d %s", v.ID, want))
+	acceptClaim(t, s, b, publicerr.IssueClaimLine(v.ID, want))
 }
 
 func prepareClaimLanding(t *testing.T, s *Store, repo, ref string) (stateport.PromotionUpdate, stateport.PublicationResult) {
 	t.Helper()
-	sha := strings.Repeat("a", 40)
-	q := model.CIRequest{ReceiveID: "landing-source", Repo: repo, Ref: ref, ObjectSHA: sha, CommitSHA: &sha, Actor: actor.Actor{Identity: "promoter", AuthMethod: "cert"}, Trigger: model.TriggerBranch}
-	r, err := acceptForTest(t.Context(), s, stateport.Acceptance{Request: q, Prepared: serviceAdmission(t, "landing-source", q)})
+	return prepareClaimLandingNamed(t, s, claimLandingInput{repo, ref, "landing", strings.Repeat("a", 40)})
+}
+
+type claimLandingInput struct{ repo, ref, id, sha string }
+
+func prepareClaimLandingNamed(t *testing.T, s *Store, in claimLandingInput) (stateport.PromotionUpdate, stateport.PublicationResult) {
+	t.Helper()
+	repo, ref, id, sha := in.repo, in.ref, in.id, in.sha
+	q := model.CIRequest{ReceiveID: id + "-source", Repo: repo, Ref: ref, ObjectSHA: sha, CommitSHA: &sha, Actor: actor.Actor{Identity: "promoter", AuthMethod: "cert"}, Trigger: model.TriggerBranch}
+	r, err := acceptForTest(t.Context(), s, stateport.Acceptance{Request: q, Prepared: serviceAdmission(t, id+"-source", q)})
 	requireOK(t, err)
-	p := model.Promotion{ID: "landing", Repo: repo, SourceRunID: r.ID, SourceSHA: *r.CommitSHA, SourceRef: ref, TargetRef: "refs/heads/main", ResultSHA: strings.Repeat("b", 40), Actor: "promoter", Caller: actor.Actor{Identity: "promoter"}}
+	p := model.Promotion{ID: id, Repo: repo, SourceRunID: r.ID, SourceSHA: *r.CommitSHA, SourceRef: ref, TargetRef: "refs/heads/main", ResultSHA: strings.Repeat("b", 40), Actor: "promoter", Caller: actor.Actor{Identity: "promoter"}}
 	requireOK(t, s.PreparePromotion(t.Context(), stateport.Action{Actor: p.Actor}, p))
-	pub := model.Publication{ID: "landing-pub", Repo: repo, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Actor: "publisher", PreviousSHA: new("")}
+	pub := model.Publication{ID: id + "-pub", Repo: repo, PromotionID: p.ID, Ref: p.TargetRef, ObjectSHA: p.ResultSHA, CommitSHA: new(p.ResultSHA), Actor: "publisher", PreviousSHA: new("")}
 	requireOK(t, s.PreparePublication(t.Context(), stateport.Action{Actor: pub.Actor}, stateport.PublicationIntent{Publication: pub}))
 	_, err = s.StartPublicationAttempt(t.Context(), stateport.Action{Actor: pub.Actor}, stateport.PublicationAttempt{ID: pub.ID})
 	requireOK(t, err)

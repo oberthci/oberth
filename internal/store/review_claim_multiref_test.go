@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func TestReviewLinkedClaimRenewalIgnoresRefOrder(t *testing.T) {
@@ -74,7 +75,7 @@ func checkMultiRefFinalResult(t *testing.T, mode string) {
 	audits := 1
 	if mode == "all-refused" {
 		b.Received = []model.CIRequest{other, another}
-		want = fmt.Sprintf("#%d branch differs", v.ID)
+		want = publicerr.IssueClaimLine(v.ID, "branch differs")
 		audits = 0
 	}
 	acceptClaim(t, s, b, want)

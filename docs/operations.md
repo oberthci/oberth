@@ -89,7 +89,7 @@ Only review and waiting are authored; waiting requires a reason. Clear work_stat
 ## Issue work leases
 `OBERTH_AGENT`: CLI/bridge/push label ([lanes](dev/LANES.md)); push: `-o oberth.agent=lane`.
 Agents online = distinct live owner+agent/host claims; no access by label. Helper/CLI share host.
-Push `fix/<n>[-<n>...]-slug` claims open repository issues, linking empty branches; no takeover.
+Push `fix/<n>[-<n>...]-slug` claims open repo issues; merged/deleted links relink, without takeover.
 Holder writes/fix pushes renew 1h; queued/running/held/lock-waiting runs keep claims live.
 8 scoped `--repos`/`--branches` mappings (`repo:branch` elsewhere). Reads never renew; no heartbeat.
 Review/waiting/close, release, deletion/merge ends claims. New work after an end gets a new claim.

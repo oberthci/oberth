@@ -5,9 +5,10 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
+	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -33,7 +34,7 @@ func (s *Store) claimReceivedIssues(ctx context.Context, tx *sql.Tx, b preparedB
 			if err != nil {
 				return nil, err
 			}
-			line := fmt.Sprintf("#%d %s", id, reason)
+			line := publicerr.IssueClaimLine(id, reason)
 			if at, ok := positions[id]; ok {
 				lines[at] = line
 			} else {
@@ -60,28 +61,69 @@ func (s *Store) pushedIssue(ctx context.Context, tx *sql.Tx, b preparedBatch, at
 	if err != nil {
 		return v, "", err
 	}
-	reason := pushIssueRefusal(v, at.Ref)
+	reason := pushIssueRefusal(v)
 	if reason != "" {
 		return v, reason, nil
 	}
-	if v.Branch != "" {
-		merged, err := s.mergedLeaseIssues(ctx, tx, []int64{at.IssueID})
+	if v.Branch == "" {
+		return v, "", nil
+	}
+	if v.Branch != at.Ref {
+		ended, err := s.pushedLinkEnded(ctx, tx, b, v)
 		if err != nil {
 			return v, "", err
 		}
-		if merged[at.IssueID] {
-			return v, "branch merged", nil
+		if !ended {
+			return v, "branch differs", nil
 		}
+		v.Branch, v.Lock = "", nil
+		return v, "", nil
+	}
+	merged, err := s.mergedLeaseIssues(ctx, tx, []int64{at.IssueID})
+	if err != nil {
+		return v, "", err
+	}
+	if merged[at.IssueID] {
+		return v, "branch merged", nil
 	}
 	return v, "", nil
 }
 
-func pushIssueRefusal(v model.Issue, ref string) string {
-	if v.State != model.IssueOpen || v.WorkStatus == model.IssueReview || v.WorkStatus == model.IssueWaiting {
-		return "not open for work"
+func (s *Store) pushedLinkEnded(ctx context.Context, tx *sql.Tx, b preparedBatch, v model.Issue) (bool, error) {
+	var head string
+	var ended bool
+	err := tx.QueryRowContext(ctx, `SELECT h.object_sha,h.deleted FROM receive_heads h JOIN repositories r ON r.id=h.repo_id WHERE r.canonical=? AND h.ref=?`, v.Repo, v.Branch).Scan(&head, &ended)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return false, databaseError(err)
 	}
-	if v.Branch != "" && v.Branch != ref {
-		return "branch differs"
+	for _, r := range b.Received {
+		if r.Ref == v.Branch {
+			head, ended = r.ObjectSHA, r.ObjectSHA == ""
+		}
+	}
+	if ended || head == "" {
+		return ended, nil
+	}
+	evidence := evidenceState{}
+	if err := evidence.load(ctx, tx, nil, []string{v.Repo}); err != nil {
+		return false, err
+	}
+	promotions, receipts := evidence.records()
+	promotions = slices.DeleteFunc(promotions, func(p model.Promotion) bool {
+		return p.Repo != v.Repo || p.SourceRef != v.Branch || p.SourceSHA != head
+	})
+	return len(model.IssueDeliveryHistory(promotions, receipts)[v.Repo][v.Branch]) != 0, nil
+}
+
+func pushIssueRefusal(v model.Issue) string {
+	if v.State != model.IssueOpen {
+		return "closed"
+	}
+	if v.WorkStatus == model.IssueReview {
+		return "in review"
+	}
+	if v.WorkStatus == model.IssueWaiting {
+		return "waiting"
 	}
 	return ""
 }
