@@ -47,7 +47,7 @@ Holds occupy Pod/run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds); default offers use
 assist.default_ttl_seconds (shipped as 1800 seconds). remaining_seconds is remaining time;
 ttl_seconds is configured. Read expiry.
-Running/pending siblings permit resume; pre-patch checkouts qualify if they pass.
+Running/pending siblings permit resume; old checkouts do not validate the final patch.
 Both offers pause idle TTL for siblings, capped at four hours from first failure.
 Under 60s left skips the offer. Resume needs command duration plus 1s.
 Lists cap remaining time by the earliest native deadline; short budgets refuse:
@@ -62,7 +62,7 @@ At the last hold before final resume, keep the complete combined patch inline:
 `oberth run patch <run> --json`.
 For several holds select `oberth run patch <run> --step <step> --json`. Continue with
 `oberth run patch <run> --sha256 <digest> --byte-offset <next> --json` using the same step.
-Sealed patches survive restart until collection/native loss. Keep a copy; compare its
+Sealed patches: 24h after finish across collection/native loss/restart. Compare
 sha256 against the final run_get patch_digest from `oberth run get <run> --json`;
 apply and verify at base_commit.
 Never mix digests/partial patches. Show the complete patch to the person for
