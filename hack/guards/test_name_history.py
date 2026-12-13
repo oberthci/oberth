@@ -130,6 +130,68 @@ class NameHistory(unittest.TestCase):
         for ref in ('', 'HEAD'):
             self.assertEqual([], test_run.GUARDS.names(ref))
 
+    def test_public_substrings_are_not_whole_lines(self):
+        for size in (0, 40000):
+            with self.subTest(size=size):
+                term = 'fixture-screen-name-' + str(size)
+                self.policy(term)
+                line = term + 'x' * size
+                self.write('public.txt', 'prefix ' + line + ' suffix\n')
+                self.commit()
+                self.publish()
+                self.git('rm', '-q', 'public.txt')
+                self.commit()
+                self.write('new.txt', line + '\n')
+                commit = self.commit()
+                for ref in ('', 'HEAD'):
+                    self.assertEqual(['new.txt:1: [NAME]', f'commit/{commit}/new.txt:1: [NAME]'], test_run.GUARDS.names(ref))
+                self.git('rm', '-q', 'new.txt')
+                self.commit()
+                self.assertEqual([f'commit/{commit}/new.txt:1: [NAME]'], test_run.GUARDS.names())
+
+    def test_public_lines_share_normalization_across_encodings(self):
+        for index, (before, after) in enumerate((('utf-16-le', 'utf-8'), ('utf-16-be', 'utf-8'),
+                                               ('utf-8', 'utf-16-le'), ('utf-8', 'utf-16-be'), ('invalid', 'invalid'), ('cr', 'cr'))):
+            with self.subTest(before=before, after=after):
+                term = 'fixture-screen-name-' + str(index)
+                self.policy(term)
+                def encoded(encoding):
+                    if encoding == 'invalid': return term.encode() + b'\xff\n'
+                    if encoding == 'cr': return ('prefix\r' + term + '\n').encode()
+                    return (term + '\n').encode(encoding)
+                Path('public.txt').write_bytes(encoded(before))
+                self.git('add', 'public.txt')
+                self.commit()
+                self.publish()
+                for ref in ('', 'HEAD'):
+                    self.assertEqual([], test_run.GUARDS.names(ref))
+                self.git('rm', '-q', 'public.txt')
+                self.commit()
+                Path('new.txt').write_bytes(encoded(after))
+                self.git('add', 'new.txt')
+                self.commit()
+                for ref in ('', 'HEAD'):
+                    self.assertEqual([], test_run.GUARDS.names(ref))
+                self.git('rm', '-q', 'new.txt')
+                self.commit()
+                self.assertEqual([], test_run.GUARDS.names())
+
+    def test_public_lightweight_tags_do_not_reintroduce_metadata(self):
+        self.git('commit', '--allow-empty', '-qm', 'fixture-screen-name')
+        self.git('tag', 'v1.2.3')
+        self.publish()
+        self.git('commit', '--allow-empty', '-qm', 'Unrelated work')
+        self.assertEqual([], test_run.GUARDS.names())
+        self.git('checkout', '-qb', 'side')
+        self.git('commit', '--allow-empty', '-qm', 'fixture-screen-name')
+        private = self.git('rev-parse', 'HEAD').strip()
+        self.git('tag', 'saved')
+        self.git('checkout', '-q', 'main')
+        self.git('branch', '-D', 'side')
+        rows = test_run.GUARDS.names()
+        self.assertEqual(1, len(rows), rows)
+        self.assertTrue(rows[0].startswith(f'commit/{private}:'))
+
     def test_public_revert_tree_and_metadata_are_not_new(self):
         self.write('public.txt', 'fixture-screen-name\n')
         self.git('commit', '-qm', 'fixture-screen-name')

@@ -60,7 +60,9 @@ def objects(identifiers):
 
 def metadata(head, published=None):
     commits = subprocess.check_output(["git", "--no-replace-objects", "rev-list", head, "--tags", *(["--not", published] if published else [])], stderr=subprocess.PIPE).splitlines()
-    tags = subprocess.check_output(["git", "for-each-ref", "--format=%(objectname)", "refs/tags"], stderr=subprocess.PIPE).splitlines()
+    tags = subprocess.check_output(["git", "for-each-ref", "--format=%(objecttype) %(objectname)", "refs/tags"], stderr=subprocess.PIPE).splitlines()
+    # rev-list owns commit selection, including lightweight tag targets.
+    tags = [tag.split()[1] for tag in tags if tag.startswith(b"tag ")]
     pending, seen = list(dict.fromkeys(commits+tags)), set()
     while pending:
         following = []
@@ -232,22 +234,16 @@ class NamePolicy:
         return "/".join("[masked]" if "[masked]" in part else part for part in self.patterns[0].sub("[masked]", name).split("/"))
 
     def public_line(self, text):
-        encoded = "\0" in text
         text = text.replace("\0", "").rstrip("\r\n")
         if not self.published or not text: return False
         if text not in self.known:
-            if encoded or len(text.encode('utf-8', errors='replace')) > 32768:
-                changes = names_lines(self.published, None, summary=False)
-                try:
-                    self.known[text] = bool(sum(raw.decode(errors='replace').replace("\0", "").rstrip("\r\n") == text
-                                               for _, _, _, line, _, raw in changes if line > 0))
-                finally:
-                    changes.close()
-            else:
-                result = subprocess.run(['git', '--no-replace-objects', 'log', '-1', '--format=%H', '--full-history', '--diff-merges=separate', '--text', '-S'+text, self.published, '--'],
-                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                if result.returncode: raise ValueError('Unable to check public text.')
-                self.known[text] = bool(result.stdout)
+            changes = names_lines(self.published, None, summary=False)
+            try:
+                self.known[text] = bool(sum(value.replace("\0", "").rstrip("\r\n") == text
+                                           for _, _, _, line, _, raw in changes if line > 0
+                                           for value in raw.decode(errors='replace').splitlines()))
+            finally:
+                changes.close()
         return self.known[text]
 
     def hits(self, pattern, place, value, offset=0, public=False):
