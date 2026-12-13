@@ -123,8 +123,13 @@ def untracked_files(root):
     return set(git(root, "ls-files", "--others", "--exclude-standard", "-z").decode().split("\0")) - {""}
 
 
-def test_litter(root, before=()):
-    created = sorted(untracked_files(root) - set(before))
+def test_litter(root, before=(), artifacts=None):
+    created = untracked_files(root) - set(before)
+    if artifacts is not None:
+        # Check logs are intentional output, including logs from concurrent lanes.
+        directory = artifacts.resolve()
+        created = {name for name in created if not (root.resolve() / name).is_relative_to(directory)}
+    created = sorted(created)
     if created:
         print("Tests left untracked source files: " + repr(created), file=sys.stderr)
     return bool(created)

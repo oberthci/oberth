@@ -68,6 +68,24 @@ class CompiledChecks(unittest.TestCase):
         self.assertEqual(7, status)
         self.assertIn('internal/example/result.json', output.getvalue())
 
+    def test_runner_allows_its_in_tree_artifacts_but_not_ignored_receipts(self):
+        self.runner.artifacts = self.root / '.cache/check/run.fixture'
+        self.runner.artifacts.mkdir(parents=True)
+        (self.root / '.gitignore').write_text('.cache/\nresult.json\n')
+        command = [check_go.sys.executable, '-I', '-c']
+        for capture in (False, True):
+            with self.subTest(capture=capture), contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
+                # Another lane may create output under the same artifact root.
+                status, _, _ = self.runner.run('clean-' + str(capture), command + [
+                    "from pathlib import Path; Path('.cache/check/run.fixture/other.log').write_text('log')"],
+                    self.base, capture=capture)
+                self.assertEqual(0, status, output.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
+            status, _, _ = self.runner.run('receipt', command + [
+                "from pathlib import Path; Path('result.json').write_text('receipt')"], self.base)
+        self.assertEqual(1, status, output.getvalue())
+        self.assertIn('result.json', output.getvalue())
+
     def test_compiled_tests_keep_default_interrupts(self):
         probe = self.output.parent / 'interrupts'
         probe.write_text("#!/bin/sh\ntrap 'echo interrupted' INT\nkill -INT $$\n")

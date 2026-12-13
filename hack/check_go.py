@@ -152,7 +152,7 @@ class Runner:
                     with self.lock:
                         self.children.discard(child)
         status = status if status >= 0 else 128 - status
-        if test_litter(ROOT, before):
+        if test_litter(ROOT, before, self.artifacts):
             status = status or 1
         self.clock("stage=" + name, time.monotonic() - started, status)
         if capture and status:
