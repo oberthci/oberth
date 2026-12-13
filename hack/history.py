@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Verify contributor identity and attribution across reachable commit history."""
+"""Verify names, contributor identity and attribution in repository history."""
 import re
 import json
+from itertools import groupby
 import subprocess
 import sys
 
@@ -22,14 +23,24 @@ def source_attribution(text, hosts):
     return bool((credit and hosts.search(line)) or (author and hosts.search(author[1])))
 
 
-def structured_credit(raw, hosts):
+def credit_values(raw, hosts):
     try: data = json.loads(raw)
-    except (ValueError, UnicodeError): return False
+    except (ValueError, UnicodeError): return set()
     def credited(value):
         if isinstance(value, dict):
-            return any((re.fullmatch(CREDIT_KEYS,key,re.I) and hosts.search(json.dumps(item))) or credited(item) for key,item in value.items())
-        return isinstance(value,list) and any(credited(item) for item in value)
-    return bool(credited(data))
+            for key, item in value.items():
+                if re.fullmatch(CREDIT_KEYS, key, re.I) and hosts.search(json.dumps(item)):
+                    yield json.dumps(item, sort_keys=True)
+                yield from credited(item)
+        elif isinstance(value, list):
+            for item in value:
+                yield from credited(item)
+    return set(credited(data))
+
+
+def structured_credit(raw, hosts):
+    return bool(credit_values(raw, hosts))
+
 
 IDENTITY = re.compile(rb"(?m)^(author|committer|tagger) (.*) <([^>\n]*)> (-?[0-9]+ [+-][0-9]{4})$")
 
@@ -89,6 +100,204 @@ def verify(head):
     if errors:
         raise ValueError("\n".join(errors))
     print(f"history: {count} commits verified")
+
+
+
+class IncompleteHistory(ValueError):
+    pass
+
+
+def names_base(head, release):
+    if subprocess.check_output(['git', '--no-replace-objects', 'rev-parse', '--is-shallow-repository'], stderr=subprocess.DEVNULL).strip() != b'false':
+        raise IncompleteHistory('Names history requires a complete checkout.')
+    remote = subprocess.run(['git', '--no-replace-objects', 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD^{commit}'],
+                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if remote.returncode == 0:
+        return remote.stdout.strip().decode('ascii')
+    if remote.returncode != 1:
+        raise ValueError('Unable to resolve the published branch.')
+    # Delivered archives have tags but no remote HEAD. A tag on the candidate
+    # itself may be the proposed release, so search from its first parent.
+    tag = subprocess.run(['git', '--no-replace-objects', 'describe', '--tags', '--abbrev=0', '--match=v[0-9]*', head + '^'],
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    name = tag.stdout.strip().decode('utf-8', errors='replace')
+    return name if tag.returncode == 0 and release.fullmatch(name) else None
+
+
+def name_zero(stream):
+    value = bytearray()
+    while (byte := stream.read(1)) != b'\0':
+        if not byte:
+            raise ValueError('Incomplete names history record.')
+        value.extend(byte)
+    return bytes(value)
+
+
+def name_records(stream):
+    serial = 0
+    while stream.peek(1):
+        if stream.read(1) != b'\0':
+            raise ValueError('Invalid names history header.')
+        commit = name_zero(stream).decode('ascii')
+        if not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', commit) or stream.read(1) != b'\0':
+            raise ValueError('Invalid names history commit.')
+        if stream.peek(1)[:1] == b'\n':
+            stream.read(1)
+        paths = []
+        while stream.peek(1)[:1] == b':':
+            metadata = name_zero(stream).split()
+            if len(metadata) != 5 or not re.fullmatch(rb'[AMDT]|R[0-9]+', metadata[-1]):
+                raise ValueError('Invalid names history path record.')
+            name = name_zero(stream)
+            if metadata[-1].startswith(b'R'):
+                name = name_zero(stream)
+            paths.append((name.decode('utf-8', errors='surrogateescape'), metadata[-1].startswith((b'A', b'R'))))
+            if metadata[-1] == b'T':
+                paths.append((name.decode('utf-8', errors='surrogateescape'), False))
+        if not paths:
+            continue
+        if stream.read(1) != b'\0':
+            raise ValueError('Invalid names history patch boundary.')
+        index, old, new, number, before = -1, 0, 0, 0, 0
+        while stream.peek(1) and (old or new or stream.peek(1)[:1] != b'\0'):
+            line = stream.readline()
+            if line.startswith(b'\\ '):
+                continue
+            if old or new:
+                kind, value = line[:1], line[1:]
+                if kind not in (b' ', b'+', b'-'):
+                    raise ValueError('Invalid names history hunk line.')
+                old -= kind != b'+'
+                new -= kind != b'-'
+                if min(old, new) < 0:
+                    raise ValueError('Invalid names history hunk length.')
+                if kind == b'-':
+                    yield serial, commit, paths[index][0], -before, False, value
+                if kind != b'+':
+                    before += 1
+                if kind != b'-':
+                    yield serial, commit, paths[index][0], number, kind == b'+', value
+                    number += 1
+            elif line.startswith(b'diff --git '):
+                index += 1
+                if index >= len(paths):
+                    raise ValueError('Unexpected names history patch.')
+                serial += 1
+                yield serial, commit, paths[index][0], 0, paths[index][1], b''
+            elif line.startswith(b'@@ '):
+                match = re.match(rb'@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@', line)
+                if not match or index < 0:
+                    raise ValueError('Invalid names history hunk.')
+                before, old, number, new = int(match[1]), int(match[2] or 1), int(match[3]), int(match[4] or 1)
+        if old or new or index + 1 != len(paths):
+            raise ValueError('Incomplete names history patch.')
+
+
+def names_lines(head, published):
+    args = ['git', '--no-replace-objects', '-c', 'diff.suppressBlankEmpty=false', 'log',
+            '--format=%x00%H%x00', '--raw', '-z', '--no-abbrev', '--patch', '--root',
+            '--diff-merges=separate', '--full-history', '--find-renames', '--rename-empty', '--text',
+            '--no-ext-diff', '--no-textconv', '--no-show-signature', '--color=never',
+            '--word-diff=none', '--output-indicator-new=+', '--output-indicator-old=-',
+            '--output-indicator-context= ', '--unified=2147483647', head]
+    if published:
+        args += ['--not', published]
+    args += ['--']
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+        try:
+            yield from name_records(process.stdout)
+            if process.wait():
+                raise ValueError('Unable to read names history.')
+        finally:
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+
+
+def name_pattern(terms, indices):
+    return re.compile("|".join(re.escape(t) for i, t in enumerate(terms, 1) if i in indices) or r"(?!)", re.I)
+
+
+class NamePolicy:
+    """One text/host/credit policy for current contents and historical additions."""
+    def __init__(self, patterns, scope, allowed, finding, yaml):
+        self.patterns, self.scope, self.allowed = patterns, scope, allowed
+        self.finding, self.yaml = finding, yaml
+
+    def mask(self, name):
+        return "/".join("[masked]" if "[masked]" in part else part for part in self.patterns[0].sub("[masked]", name).split("/"))
+
+    def hits(self, pattern, place, value, offset=0):
+        return [self.finding("NAME", place, line) for line, text in enumerate(value.splitlines(), offset+1) if pattern.search(text)]
+
+    def text(self, name, lines, rows, prefix=""):
+        patterns, scope, allowed, finding = self.patterns, self.scope, self.allowed, self.finding
+        pattern, plain, host = patterns
+        place = prefix + self.mask(name)
+        depth, fence, seen = 0, "", False
+        for line, value, added in lines:
+            boundary = re.match(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$", value)
+            if boundary and (not fence or re.fullmatch(re.escape(fence[0])+"{"+str(len(fence))+r",}\s*", value.strip())):
+                fence = "" if fence else boundary[1]
+            heading = re.match(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?)(?:[ \t]+#+)?)?[ \t]*$",value) if not fence and not boundary else None
+            if heading and name in scope["sections"]:
+                if len(heading[1]) <= 2: depth = 0
+                if heading[2] == scope["sections"][name]:
+                    if added and (seen or len(heading[1]) != 2):
+                        rows.append(finding("NAME-SECTION", place,line,
+                                            "duplicate Agent plugins heading" if seen else "Agent plugins heading must be level 2"))
+                    depth, seen = (2 if not seen and len(heading[1]) == 2 else 0), True
+            if added: rows.extend(self.hits(plain if allowed(name) or depth else pattern,place,value,line-1))
+            if added and source_attribution(value,host) and (credit := finding("CREDIT",place,line)) not in rows:
+                rows.append(credit)
+
+
+    def added(self, head, published):
+        patterns, scope, allowed, finding = self.patterns, self.scope, self.allowed, self.finding
+        changes = names_lines(head, published)
+        rows, manifests, manifest_places, total = [], [], [], 0
+        try:
+            for _, group in groupby(changes, key=lambda row: row[0]):
+                _, commit, name, _, created, _ = next(group)
+                prefix = "commit/" + commit + "/"
+                if created:
+                    rows.extend(self.hits(patterns[1] if allowed(name) else patterns[0],
+                                          prefix + self.mask(name), name))
+                manifest = allowed(name) and name.endswith((".json", ".yaml", ".yml")) and patterns[2].pattern != r"(?!)"
+                content, previous, changed = [], [], []
+                def scanned():
+                    nonlocal total
+                    for _, _, _, line, added, raw in group:
+                        value = raw.decode(errors="replace")
+                        if manifest:
+                            total += len(raw)
+                            if total > 64 * 1024 * 1024:
+                                raise ValueError("Plugin manifest history exceeds the parsing budget.")
+                            if line < 0 or not added: previous.append(value)
+                            if line > 0: content.append(value)
+                            if added: changed.append(value)
+                        if line > 0: yield line, value, added
+                self.text(name, scanned(), rows, prefix)
+                if manifest and changed:
+                    value = "".join(content)
+                    # JSON is already parsed by the credit owner. YAML uses that
+                    # owner's existing Go decoder, in one batch for the range.
+                    place = prefix + self.mask(name)
+                    if name.endswith(".json"):
+                        if credit_values(value, patterns[2]) - credit_values("".join(previous), patterns[2]) and (credit := finding("CREDIT", place)) not in rows:
+                            rows.append(credit)
+                    else:
+                        manifests.extend(("".join(previous), value))
+                        manifest_places.append(place)
+        finally:
+            changes.close()
+        if manifests:
+            values = self.yaml(manifests)
+            for index, place in enumerate(manifest_places):
+                before, after = values[2*index:2*index+2]
+                if credit_values(json.dumps(after), patterns[2]) - credit_values(json.dumps(before), patterns[2]) and (credit := finding("CREDIT", place)) not in rows:
+                    rows.append(credit)
+        return rows
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ Input: issue, public base, branch, requirements. Output: commits and report.
 ## Hygiene
 15. No push, remote changes, VMs, clusters or cloud unless explicitly authorized by the brief.
 16. Never use recursive force removal; use `find <dir> -depth -delete`. No cd in compound commands.
-17. Never print keys, tokens or invitation contents; use metadata, a hash or a fingerprint.
+17. Never print secrets; use hashes. Check unpublished added lines with `hack/guards/run.py`.
 18. Choose securely within scope; explain in the report; do not wait for guidance.
 ## Report
 Write one report per round with the five [REVIEW](REVIEW.md#triz) answers; run `hack/report-check.sh <report>` before READY and write the verdict last.

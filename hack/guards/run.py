@@ -1,6 +1,7 @@
 """Run plan-backed source, text, history and reachability checks."""
 import ast
 import json
+from itertools import groupby
 import os
 from pathlib import Path
 import re
@@ -54,23 +55,23 @@ def checked_bytes(args, data=None):
     if result.returncode: raise ValueError("Unable to read or parse guard input.")
     return result.stdout
 
-def name_hits(pattern, place, value, offset=0):
-    return [finding("NAME", place, line) for line, text in enumerate(value.splitlines(), offset+1) if pattern.search(text)]
-
-def masked_path(pattern, name):
-    return "/".join("[masked]" if "[masked]" in part else part for part in pattern.sub("[masked]", name).split("/"))
-
-def name_pattern(terms, indices):
-    return re.compile("|".join(re.escape(t) for i, t in enumerate(terms, 1) if i in indices) or r"(?!)", re.I)
-
 def name_matches(head, ref, terms):
     selected = [*terms, *history.CREDIT_TEXT, "#", "`", "~"]
     result = command(["git", "grep", "--threads=2", "-a", "-n", "-z", "-i", "-F", "-f", "-", *([head] if ref else []), "--", ":/"],("\n".join(selected)+"\n").encode(),binary=True)
     if result.returncode not in (0, 1): raise ValueError("Unable to read tracked contents.")
     return sorted(re.findall(rb"([^\0]*)\0([0-9]+)\0([^\n]*)\n", result.stdout),key=lambda row:(row[0],int(row[1])))
 
+def yaml_documents(inputs):
+    raw = checked_bytes(["go", "-C", str(ROOT), *GO.args(ROOT, "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml")[1:]],
+                        json.dumps(inputs).encode())
+    result = json.loads(raw)
+    if len(result) != len(inputs): raise ValueError("Incomplete plugin YAML result.")
+    return result
+
 def names(ref=""):
     try: return name_rows(ref)
+    except history.IncompleteHistory:
+        raise NamesError("Names history requires a complete checkout.") from None
     except Exception:
         raise NamesError from None
 
@@ -84,50 +85,38 @@ def name_rows(ref):
     if not terms or any(not term.strip() for term in terms):
         return [finding("NAME-POLICY", detail="names: empty file or blank pattern")]
     hosts = {i for i, term in enumerate(raw, 1) if term.startswith("host:")}
-    pattern, plain, host = name_pattern(terms, set(range(1,len(terms)+1))), name_pattern(terms, set(range(1,len(terms)+1))-hosts), name_pattern(terms,hosts)
+    pattern, plain, host = history.name_pattern(terms, set(range(1,len(terms)+1))), history.name_pattern(terms, set(range(1,len(terms)+1))-hosts), history.name_pattern(terms,hosts)
     scope = json.loads((ROOT/"hack/guards/host_paths.json").read_text())
     files = {template.format(host=terms[i-1].casefold()) for i in hosts for template in scope["files"]}
     allowed = lambda name: name.startswith(tuple(scope["prefixes"])) or name in files
+    policy = history.NamePolicy((pattern, plain, host), scope, allowed, finding, yaml_documents)
     head = checked_bytes(["git", "rev-parse", "--verify", "--end-of-options", (ref or "HEAD")+"^{commit}"]).decode().strip()
     paths = ["git", "ls-tree", "-rz", "--full-tree", head] if ref else ["git", "ls-files", "--full-name", "-z", "--", ":/"]
     rows = []
     for entry in filter(None, checked_bytes(paths).decode(errors="surrogateescape").split("\0")):
         metadata, name = entry.split("\t", 1) if ref else ("", entry)
-        place = masked_path(pattern, name)
-        rows.extend(name_hits(plain if allowed(name) else pattern, place, name))
+        place = policy.mask(name)
+        rows.extend(policy.hits(plain if allowed(name) else pattern, place, name))
         if metadata.startswith("120000 "):
-            rows.extend(name_hits(plain if allowed(name) else pattern, place, checked_bytes(["git", "cat-file", "blob", metadata.split()[2]]).decode(errors="replace")))
+            rows.extend(policy.hits(plain if allowed(name) else pattern, place, checked_bytes(["git", "cat-file", "blob", metadata.split()[2]]).decode(errors="replace")))
         elif not ref and (root/name).is_symlink():
-            rows.extend(name_hits(plain if allowed(name) else pattern, place, os.readlink(root/name)))
+            rows.extend(policy.hits(plain if allowed(name) else pattern, place, os.readlink(root/name)))
         elif allowed(name) and name.endswith((".json", ".yaml", ".yml")) and (metadata.startswith("100") if ref else (root/name).is_file()):
             raw = checked_bytes(["git","cat-file","blob",metadata.split()[2]]) if ref else (root/name).read_bytes()
             if name.endswith((".yaml", ".yml")):
-                raw = checked_bytes(["go", "-C", str(ROOT), *GO.args(ROOT, "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml")[1:]], raw)
+                raw = json.dumps(yaml_documents([raw.decode(errors="replace")])[0])
             if history.structured_credit(raw,host): rows.append(finding("CREDIT",place))
-    document, depth, fence, seen = "", 0, "", False
-    for name, line, text in name_matches(head,ref,terms):
-        name = name.decode(errors="surrogateescape").removeprefix(head+":")
-        value = text.decode(errors="replace")
-        if name != document: document, depth, fence, seen = name, 0, "", False
-        boundary = re.match(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$", value)
-        if boundary and (not fence or re.fullmatch(re.escape(fence[0])+"{"+str(len(fence))+r",}\s*", value.strip())):
-            fence = "" if fence else boundary[1]
-        heading = re.match(r"^ {0,3}(#{1,6})(?:[ \t]+(.*?)(?:[ \t]+#+)?)?[ \t]*$",value) if not fence and not boundary else None
-        if heading and name in scope["sections"]:
-            if len(heading[1]) <= 2: depth = 0
-            if heading[2] == scope["sections"][name]:
-                if seen or len(heading[1]) != 2:
-                    rows.append(finding("NAME-SECTION", masked_path(pattern,name),int(line),
-                                        "duplicate Agent plugins heading" if seen else "Agent plugins heading must be level 2"))
-                depth, seen = (2 if not seen and len(heading[1]) == 2 else 0), True
-        rows.extend(name_hits(plain if allowed(name) or depth else pattern,masked_path(pattern,name),value,int(line)-1))
-        if history.source_attribution(value,host) and (credit := finding("CREDIT",masked_path(pattern,name),int(line))) not in rows:
-            rows.append(credit)
+    matched = ((name.decode(errors="surrogateescape").removeprefix(head+":"), int(line), text.decode(errors="replace"))
+               for name, line, text in name_matches(head, ref, terms))
+    for name, group in groupby(matched, key=lambda row: row[0]):
+        policy.text(name, ((line, text, True) for _, line, text in group), rows)
+    release = re.compile((ROOT/"internal/workflowpolicy/release-version.pattern").read_text().strip())
+    rows.extend(policy.added(head, history.names_base(head, release)))
     address = command(["git", "config", "--get", "user.email"], binary=True).stdout.strip()
     for sha, kind, raw in history.metadata(head):
-        rows.extend(name_hits(pattern, kind.decode()+"/"+sha, history.public_metadata(raw, address).decode(errors="replace")))
+        rows.extend(policy.hits(pattern, kind.decode()+"/"+sha, history.public_metadata(raw, address).decode(errors="replace")))
     for tag in checked_bytes(["git", "for-each-ref", "--format=%(refname)", "refs/tags"]).decode().splitlines():
-        rows.extend(name_hits(pattern, masked_path(pattern, tag), tag))
+        rows.extend(policy.hits(pattern, policy.mask(tag), tag))
     return rows
 
 def tool_output(rule, result, test=""):
@@ -238,7 +227,7 @@ if __name__ == "__main__":
         result = names(sys.argv[2]) + pins(sys.argv[2]) if mode == "names" else deadcode(*analysis()) if mode == "deadcode" else checks()
         print("\n".join(result))
         sys.exit(any(RULE.search(line) for line in result))
-    except NamesError:
-        sys.exit(finding("TOOL"))
+    except NamesError as error:
+        sys.exit(finding("TOOL", detail=str(error)))
     except (ValueError, KeyError, TypeError, OSError, AssertionError, SyntaxError, subprocess.SubprocessError) as error:
         sys.exit(finding("TOOL", detail=str(error)))

@@ -77,6 +77,7 @@ tool_paths=(
     hack/devloop/placeholder/main_test.go
     hack/gate.sh
     hack/history.py
+    internal/workflowpolicy/release-version.pattern
     hack/gate-pins
     hack/gate-tools.sh
     hack/test_check_pins.py

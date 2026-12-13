@@ -89,16 +89,13 @@ func main() {
 		panic("Provide module path and tracked files on stdin.")
 	}
 	if os.Args[1] == "--yaml" {
-		var documents []any
-		decoder := yaml.NewDecoder(bytes.NewReader(tracked))
-		for {
-			var value any
-			if err := decoder.Decode(&value); errors.Is(err, io.EOF) {
-				break
-			} else if err != nil {
-				panic("Plugin YAML cannot be parsed.")
-			}
-			documents = append(documents, value)
+		var inputs []string
+		if json.Unmarshal(tracked, &inputs) != nil {
+			panic("Provide plugin YAML inputs as JSON strings.")
+		}
+		documents := make([][]any, 0, len(inputs))
+		for _, input := range inputs {
+			documents = append(documents, yamlDocuments([]byte(input)))
 		}
 		if err := json.NewEncoder(os.Stdout).Encode(documents); err != nil {
 			panic("Plugin YAML cannot be encoded.")
@@ -111,6 +108,20 @@ func main() {
 	}
 	os.Exit(min(1, len(c.findings)))
 }
+func yamlDocuments(raw []byte) []any {
+	var documents []any
+	decoder := yaml.NewDecoder(bytes.NewReader(raw))
+	for {
+		var value any
+		if err := decoder.Decode(&value); errors.Is(err, io.EOF) {
+			return documents
+		} else if err != nil {
+			panic("Plugin YAML cannot be parsed.")
+		}
+		documents = append(documents, value)
+	}
+}
+
 func (c *inspection) dependencies(p policy) {
 	seen, mains := map[string]bool{}, map[string]bool{}
 	for _, f := range c.files {

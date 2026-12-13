@@ -12,7 +12,13 @@ import test_run
 
 class NameTests(unittest.TestCase):
     setUp = test_run.RepositoryFixture.setUp
-    git = test_run.RepositoryFixture.git
+    def git(self, *args):
+        result = test_run.RepositoryFixture.git(self, *args)
+        # These cases isolate tree/metadata policy on published snapshots.
+        if args[0] in ("commit", "merge"):
+            test_run.RepositoryFixture.git(self, "update-ref", "refs/remotes/origin/trunk", "HEAD")
+            test_run.RepositoryFixture.git(self, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        return result
     write = test_run.RepositoryFixture.write
 
     def policy(self, term="fixture-screen-name"):

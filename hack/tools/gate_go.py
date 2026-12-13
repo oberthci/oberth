@@ -33,7 +33,7 @@ check:
 	go test -mod=readonly -c -p=1 -o /dev/null ./internal/argojob
 	bash hack/check.sh lint
 lint-selftest:
-	python3 -I -c 'import runpy, subprocess; f=runpy.run_path("hack/guards/test_binary.py"); subprocess.run([f["compiled_guard"](), "--yaml"], input="", text=True, check=True)'
+	python3 -I -c 'import runpy, subprocess; f=runpy.run_path("hack/guards/test_binary.py"); subprocess.run([f["compiled_guard"](), "--yaml"], input="[]", text=True, check=True)'
 '''
         (self.fixture / "Makefile").write_text(make)
         self.git("add", "go.mod", "go.sum", "Makefile")
@@ -93,11 +93,11 @@ if os.environ.get("OBERTH_TOOLS_MODFILE"):
     assert not g["names"]()
 e = g["command"](["go", "env", "GOWORK", "GOFLAGS"])
 print(e.stdout)
-r = g["command"](g["GO"].args(g["ROOT"], "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml"), "")
+r = g["command"](g["GO"].args(g["ROOT"], "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml"), "[]")
 print(r.stdout)
 if r.returncode: sys.exit(r.returncode)
 f = runpy.run_path("hack/guards/test_binary.py")
-subprocess.run([f["compiled_guard"](), "--yaml"], input="", text=True, check=True)
+subprocess.run([f["compiled_guard"](), "--yaml"], input="[]", text=True, check=True)
 '''
         body = '''if [[ $* == "-f Makefile check" ]]; then
     printf "%s %s\\n" "$PWD" "${OBERTH_TOOLS_MODFILE-unset}" >> "$GATE_CHECKS.env"

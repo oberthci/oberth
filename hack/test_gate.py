@@ -43,7 +43,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         go.write_text('#!/bin/sh\n'
                       'if [ "$*" = "env GOVERSION" ]; then echo "$PROBE_GO"; exit; fi\n'
                       'printf "%s %s\\n" "$GOTOOLCHAIN" "$*" >> "$PROBE_WORK"\n'
-                      'printf "{}\\n"\n')
+                      'printf "[[]]\\n"\n')
         go.chmod(0o755)
         with patch.dict(os.environ, {"PROBE_GO": "go1.27.3", "PROBE_WORK": str(log),
                                       "GOTOOLCHAIN": "go1.27.3+auto"}):

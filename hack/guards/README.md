@@ -71,8 +71,12 @@ Retired vocabulary uses exact word-boundary selectors and per-check directory
 exemptions in retired.json. There is no named-exception mechanism.
 Markers use the linter's plain keyword list. Empty test skips are refused.
 
-Names use an outside-repository file and search tracked text and commit
-messages. A plugin docs allowance starts at the first unfenced level-2
+Names use an outside-repository file and search tracked text, commit metadata
+and added lines in unpublished history. One streaming Git log compares every
+merge parent and preserves binary bytes and NUL-delimited paths. A remote
+default HEAD supplies the public base; delivered checkouts fall back to an
+earlier canonical release tag. With neither, complete history is scanned.
+Shallow history refuses; cleaning the final tree cannot hide earlier additions. A plugin docs allowance starts at the first unfenced level-2
 "Agent plugins" heading and ends at the next level-1 or level-2 heading;
 duplicate or wrong-level headings are findings. JSON and YAML plugin manifests
 receive the same structured authorship check, including owners and maintainers.
