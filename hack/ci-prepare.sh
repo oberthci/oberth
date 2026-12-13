@@ -5,8 +5,10 @@ source hack/gate-tools.sh
 kind=${1:?CI compilation kind required}
 output=${CI_PREPARED:?CI compilation output required}
 [[ ! -e $output ]] || { echo 'CI compilation output exists; use a fresh run.' >&2; exit 1; }
+export TMPDIR="$GOTMPDIR"
 mkdir -p "$GOTMPDIR" "${output%/*}" "${CHECK_ARTIFACTS:?}"
 stage=$(mktemp -d "${output%/*}/.compile.XXXXXX")
+trap 'find "$stage" -depth -delete' EXIT
 export CHECK_ARTIFACTS
 CHECK_ARTIFACTS=$(mktemp -d "$CHECK_ARTIFACTS/compile-$kind.XXXXXX")
 timed() {
@@ -32,3 +34,4 @@ case $kind in
     *) echo 'Unknown CI compilation kind.' >&2; exit 2 ;;
 esac
 mv "$stage" "$output"
+trap - EXIT
