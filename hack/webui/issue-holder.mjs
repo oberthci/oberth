@@ -68,6 +68,7 @@ export async function holderPriority(client) {
     for(const c of cases){const context=JSON.stringify({maximum,view,width,...c});
      check(c.rows.length===(view==='all'?4:1),'priority fixture must retain every issue '+context);
      check(c.rows.every(r=>r.issueVisible&&r.reasonVisible&&r.reasonWhole),'Issue titles and reasons must stay visible and whole '+context);
+     check(c.rows.every(r=>r.statusWhole),'status marks must stay visible on every Issue row '+context);
      check(c.rows.every(r=>!r.overlap),'Issue reason and Agent ink must never overlap '+context);
      check(c.rows.every(r=>!r.visible||r.titleWidth+.5>=r.titleFloor),'Agent must yield before title falls below 16ch '+context);
      check((!c.hidden||!c.secondary)&&c.rows.every(r=>r.visible===!c.hidden&&(!r.visible||r.whole&&r.name===r.expected)),'Agent must be whole or its column hidden '+context);
@@ -126,6 +127,7 @@ export async function holderReadable(client) {
      check(c.rows.length>0&&c.rows.length===c.items,'every issue must draw Agent once '+context);
      check(c.rows.every(r=>r.visible===!c.hidden),'Agent must stay visible until its final fallback '+context);
      check(c.rows.every(r=>r.issueVisible&&r.reasonVisible&&r.reasonWhole),'Issue titles and reasons must stay visible and whole '+context);
+     check(c.rows.every(r=>r.statusWhole),'status marks must stay visible on every Issue row '+context);
      check(c.rows.every(r=>!r.overlap),'Issue reason and Agent ink must never overlap '+context);
      check(c.rows.every(r=>!r.visible||r.titleWidth+.5>=r.titleFloor),'Agent must yield before title falls below 16ch '+context);
      check(c.rows.every(r=>r.fonts.every(size=>size>=11)),'Agent text must be at least 11 px '+context);
@@ -162,15 +164,18 @@ function readableCases(detail, wholeText) {
    const title=row.querySelector('.issue-title'),caption=title?.querySelector('.title'),reason=title?.querySelector('.blocked-reason,.issue-reason');
    if(caption)ruler.style.font=getComputedStyle(caption).font;
    const titleWidth=caption?.clientWidth||0,titleFloor=caption?Math.min(caption.scrollWidth,ruler.getBoundingClientRect().width):0;
+   // Filtered tabs omit Status; every mark in the All view is a primary fact.
+   const mark=row.querySelector('.state > .mark,.state > .status-info'),markBox=mark?.getBoundingClientRect(),markSize=mark?.classList.contains('status-info')?12:7;
+   const statusWhole=detail||(!row.closest(".lens-all")&&!mark)||!!mark&&mark.checkVisibility()&&markBox.width===markSize&&markBox.height===markSize&&markBox.left>=box.left-.5&&markBox.right<=box.right+.5;
    const agentBox=holder.getBoundingClientRect(),ink=document.createRange();if(reason)ink.selectNodeContents(reason);
    const overlap=!!reason&&holder.checkVisibility()&&[...ink.getClientRects()].some(r=>Math.min(r.right,agentBox.right)-Math.max(r.left,agentBox.left)>.5&&Math.min(r.bottom,agentBox.bottom)-Math.max(r.top,agentBox.top)>.5);
-   return {id,full,expected,overlap,titleWidth,titleFloor,name:name?visibleText(name):holder.textContent,visible:holder.checkVisibility(),title:holder.title||'—',rowTitle:detail?holder.title:row.title,
+   return {id,full,expected,overlap,statusWhole,titleWidth,titleFloor,name:name?visibleText(name):holder.textContent,visible:holder.checkVisibility(),title:holder.title||'—',rowTitle:detail?holder.title:row.title,
     issueVisible:detail||!!caption&&caption.checkVisibility()&&caption.getBoundingClientRect().width>0,reasonVisible:!reason||reason.checkVisibility(),reasonWhole:!reason||wholeText(reason),
     titleFits:!title||!title.checkVisibility()||title.scrollWidth<=title.clientWidth,
     fonts:[holder,...holder.querySelectorAll('.holder-name,.holder-name *,.holder-age')].filter(n=>n.checkVisibility()).map(n=>parseFloat(getComputedStyle(n).fontSize)),
     whole,height:box.height,scroll:row.scrollWidth,client:row.clientWidth};
   });
-  results.push({sans,gutter,palette,hidden:!detail&&document.querySelector('.issues').classList.contains('agent-hidden'),secondary:!detail&&[...document.querySelectorAll('.issues :is(.place,.touched,.labels,.state,.state-heading)')].some(n=>n.checkVisibility()),actualGutter:innerWidth-document.documentElement.clientWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,items:detail?1:document.querySelectorAll('.issues a.row').length,rows});
+  results.push({sans,gutter,palette,hidden:!detail&&document.querySelector('.issues').classList.contains('agent-hidden'),secondary:!detail&&[...document.querySelectorAll('.issues :is(.place,.touched,.labels)')].some(n=>n.checkVisibility()),actualGutter:innerWidth-document.documentElement.clientWidth,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,items:detail?1:document.querySelectorAll('.issues a.row').length,rows});
  }
  ruler.remove();return results;
 }

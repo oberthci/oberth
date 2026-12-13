@@ -240,8 +240,13 @@
 /* Keep primary Issue facts; secondary columns, then Agent, yield when needed. */
 .issues.labels-hidden .labels { display: none; }
 .issues.agent-room { grid-template-columns: max-content minmax(0, 1fr) max-content; }
-.issues.agent-room :is(.place, .touched, .labels, .state, .state-heading) { display: none; }
+.issues.agent-room.lens-all { grid-template-columns: max-content minmax(0, 1fr) max-content max-content; }
+.issues.agent-room .state { inline-size: 7px; gap: 0; }
+.issues.agent-room .status-word { display: none; }
+.issues.agent-room .state-heading { inline-size: 7px; visibility: hidden; }
+.issues.agent-room :is(.place, .touched, .labels) { display: none; }
 .issues.agent-room.agent-hidden { grid-template-columns: max-content minmax(0, 1fr); }
+.issues.agent-room.agent-hidden.lens-all { grid-template-columns: max-content minmax(0, 1fr) max-content; }
 .issues.agent-hidden .agent { display: none; }
 
 /* Detail facts retain the complete identity at a readable size. */
@@ -262,7 +267,7 @@
 @media (max-width: 399px) {
  :root main:has(.filter-workspace, .repository-workspace) { padding-inline: 4px; }
  .issues .row { padding-inline: 0; gap: 1px; font-size: 11px; }
- .issues .blocked-reason { margin-left: 0; letter-spacing: -.25px; }
+ .issues .blocked-reason { margin-left: 0; letter-spacing: -.5px; }
 }
 @media (min-width: 360px) and (max-width: 399px) { .issues .issue-id { margin-inline: 2px 3px; } }
 

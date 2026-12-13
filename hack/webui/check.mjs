@@ -11,6 +11,7 @@ import {issueAll} from './issue-all.mjs';
 import {issueFollowup} from './issue-followup.mjs';
 import {pagesDesign} from './pages.mjs';
 import {issueLease} from './issue-lease.mjs';
+import {issueHolder} from './issue-holder.mjs';
 import {issueRefresh,issueProgress} from './issue-refresh.mjs';
 import {milestoneSegments} from './milestone-segments.mjs';
 import {uiNits} from './ui-nits.mjs';
@@ -105,12 +106,14 @@ try {
   'agents-list',
   'agents-list-status',
   'assisted-steps',
+  'captures',
   'event-reads',
   'held-log',
   'hold-release',
   'hold-stats',
   'issue-all',
   'issue-followup',
+  'issue-holder',
   'issue-lease',
   'issue-progress',
   'issue-refresh',
@@ -206,6 +209,8 @@ try {
  if(!only||only==='waiting-pace')result.waitingPace=only?await checked('waitingPace',()=>waitingPace()):enqueue('waitingPace',waitingPace);
  if(!only||only==='liveness')result.liveness=await checked("liveness", () => liveness(client));
  if(only==='run-header')result.runHeader=await checked("runHeader", () => runHeader(client));
+ if(only==='captures')result.captures=await checked("captures", () => captures(client));
+ if(only==='issue-holder')result.issueHolder=await checked("issueHolder", () => issueHolder(client));
  if(!only||only==='run-rows')result.runRows=await checked("runRows", () => runRows(client));
  if(!only)result.behavior=await checked("behavior", () => behavior(client));
  if(!only){step('selected workflow views');result.selectedWorkflow=await checked("selectedWorkflow", () => selectedWorkflow(client));}

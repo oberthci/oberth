@@ -9,6 +9,8 @@ import {test} from 'node:test';
 
 const source=await readFile(new URL('./check.mjs',import.meta.url),'utf8');
 const selections={
+ captures:['captures'],
+ 'issue-holder':['issueHolder'],
  'vendor-glyphs':['vendorGlyphs'],
  'agents-list':['agentsList'],
  'agents-list-status':['agentsListStatus'],
