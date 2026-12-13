@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -38,10 +39,13 @@ func fastestDeliveryRead(t *testing.T, s *Store, wanted []stateport.IssueBranch)
 	t.Helper()
 	fastest := time.Hour
 	for range 3 {
-		start := time.Now() //nolint:forbidigo // Measure the real delivery latency regression.
-		got, err := readDeliveryEvidence(t, s, wanted)
-		fastest = min(fastest, time.Since(start)) //nolint:forbidigo // The performance bound is wall-clock time.
+		// Each read opens the store again: the evidence cache would hide a slow load.
+		cold, err := Open(t.Context(), s.path, testOptions())
 		requireOK(t, err)
+		start := time.Now() //nolint:forbidigo // Measure the real delivery latency regression.
+		got, err := readDeliveryEvidence(t, cold, wanted)
+		fastest = min(fastest, time.Since(start)) //nolint:forbidigo // The performance bound is wall-clock time.
+		requireOK(t, errors.Join(err, cold.Close()))
 		for _, b := range wanted {
 			if got[b] != "released" {
 				t.Fatal(b, got[b])
