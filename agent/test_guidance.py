@@ -113,7 +113,8 @@ def check_git_push(command):
                  ["-C", str(source), "remote", "add", "oberth", str(remote)])
         for args in setup:
             docs_guard.run(["git", *args], env=env, timeout=10)
-        result = subprocess.run(["git", "-C", str(source), *words[1:], "--dry-run"],
+        # A dry run with push options can die of SIGPIPE inside Git; the remote is ours.
+        result = subprocess.run(["git", "-C", str(source), *words[1:]],
                                 env=env, capture_output=True, text=True, timeout=10)
         if result.returncode:
             raise ValueError("invalid Git push:\nstdout:\n" + result.stdout + "\nstderr:\n" + result.stderr)
