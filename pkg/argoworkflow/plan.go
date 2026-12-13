@@ -20,6 +20,10 @@ type planner struct {
 	plan              admissioncontract.Plan
 	visits, bytes     int
 	nextGroup         int
+	level, end        int
+	serial            bool
+	anchor            int
+	positions         map[int]planPosition
 	active            map[*node]bool
 	credentialIntent  bool
 }
@@ -36,76 +40,113 @@ func (g *graph) planWithOmissions(omitted map[*call]bool) admissioncontract.Plan
 		}
 		p.credentialIntent = p.credentialIntent || p.credentials[n]
 	}
-	for _, c := range g.roots {
-		if !p.invoke(c, "", 0) {
+	for i, c := range g.roots {
+		if i > 0 {
+			p.anchor = p.lastPosition(0)
+		}
+		if !p.invoke(c, "") {
 			p.plan.Entries = nil
 			for _, root := range g.roots {
 				p.omit(root)
 			}
-			p.bytes = 0
-			p.placeholder("", g.workflow.Spec.Entrypoint, g.roots[0].target, 0)
+			p.bytes, p.anchor = 0, 0
+			p.placeholder("", g.workflow.Spec.Entrypoint, g.roots[0].target)
 			break
 		}
 	}
+	p.orderEntries()
+	// Group IDs are display facts, but still count toward the sealed byte bound.
+	if raw, _ := json.Marshal(p.plan); len(raw) > admissioncontract.MaxPlanBytes {
+		p.plan.Entries, p.bytes, p.anchor = nil, 0, 0
+		for _, root := range g.roots {
+			p.omit(root)
+		}
+		p.placeholder("", g.workflow.Spec.Entrypoint, g.roots[0].target)
+	}
 	return p.plan
 }
-func (p *planner) invoke(c *call, parent string, group int) bool {
+func (p *planner) invoke(c *call, parent string) bool {
 	if c.inspectionOnly {
 		return true
 	}
+	level, serial := p.level, p.serial
+	defer func() { p.level, p.serial = level, serial }()
+	p.serial = p.serial || c.serial
+	p.end = p.level + 1
 	base := invocationPath(parent, c.suffix)
 	start, size := len(p.plan.Entries), p.bytes
 	dynamic := c.dynamic || dynamicItems(c.items)
-	group = p.fanOutGroup(c, group, dynamic)
 	if dynamic {
 		p.omit(c)
-		return p.collapsedCall(c, base, group)
+		return p.collapsedCall(c, base)
 	}
-	success := true
+	success, end := true, p.level
 	if len(c.items) > 0 {
 		for i, item := range c.items {
-			if !p.one(c, loopPath(base, i, item), group) {
+			if !p.one(c, loopPath(base, i, item)) {
 				success = false
 				break
 			}
+			end = max(end, p.end)
+			if p.serial {
+				p.level = end
+			}
 		}
+		p.end = end
 	} else {
-		success = p.one(c, base, group)
+		success = p.one(c, base)
 	}
-	if success && p.groupHooks(c, base) {
+	end = p.end
+	if success && p.groupHooks(c, base, start) {
+		p.end = end
 		return true
 	}
 	p.plan.Entries = p.plan.Entries[:start]
 	p.bytes = size
 	p.omit(c)
-	return p.collapsedCall(c, base, group)
+	p.level, p.end = level, level+1
+	return p.collapsedCall(c, base)
 }
-func (p *planner) one(c *call, path string, group int) bool {
+func (p *planner) one(c *call, path string) bool {
 	if c.target == nil || p.active[c.target] {
-		return p.placeholder(path, c.name, c.target, group)
+		return p.placeholder(path, c.name, c.target)
 	}
-	if !p.visit(c.target, path, c.name, group) {
+	start := len(p.plan.Entries)
+	if !p.visit(c.target, path, c.name) {
 		return false
 	}
+	if len(c.hooks) == 0 {
+		return true
+	}
+	end, anchor := p.end, p.anchor
+	if p.anchor == 0 {
+		p.anchor = p.lastPosition(start)
+	}
+	defer func() { p.end, p.anchor = end, anchor }()
 	for _, hook := range c.hooks {
 		if c.dag && hook.suffix != "onExit" {
 			continue
 		}
-		if !p.invoke(hook, path, 0) {
+		if !p.invoke(hook, path) {
 			return false
 		}
 	}
 	return true
 }
-func (p *planner) groupHooks(c *call, base string) bool {
-	if !c.dag {
+func (p *planner) groupHooks(c *call, base string, start int) bool {
+	if !c.dag || len(c.hooks) == 0 {
 		return true
 	}
+	anchor := p.anchor
+	if p.anchor == 0 {
+		p.anchor = p.lastPosition(start)
+	}
+	defer func() { p.anchor = anchor }()
 	for _, h := range c.hooks {
 		if h.suffix == "onExit" && len(c.items) == 0 {
 			continue
 		}
-		if !p.invoke(h, base, 0) {
+		if !p.invoke(h, base) {
 			return false
 		}
 	}
@@ -119,35 +160,52 @@ func dynamicItems(items []wfv1.Item) bool {
 	}
 	return false
 }
-func (p *planner) visit(n *node, path, name string, group int) bool {
+func (p *planner) visit(n *node, path, name string) bool {
 	if p.visits >= admissioncontract.MaxPlannerVisits {
 		return false
 	}
 	p.visits++
 	if leaf(n.template) {
+		p.end = p.level + 1
 		if name == "" {
 			name = n.template.Name
 		}
-		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, SourceScope: p.graph.planSourceScope(n), ParallelGroup: group, CredentialIntent: p.credentials[n], CredentialReason: p.credentialReasons[n]})
+		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, SourceScope: p.graph.planSourceScope(n), CredentialIntent: p.credentials[n], CredentialReason: p.credentialReasons[n]})
 	}
 	start, size := len(p.plan.Entries), p.bytes
 	p.active[n] = true
 	defer delete(p.active, n)
-	ordered, levels := executionOrder(n.calls)
-	groups := p.parallelCalls(ordered, levels)
+	ordered := executionOrder(n.calls)
+	base, end, previous, stepGroup := p.level, p.level, p.level, -1
+	ends := map[string]int{}
 	for _, c := range ordered {
-		if !p.invoke(c, path, groups[c]) {
+		p.level = base
+		if c.dag {
+			for _, dependency := range c.after {
+				p.level = max(p.level, ends[dependency])
+			}
+		} else {
+			if c.stepGroup != stepGroup {
+				previous, stepGroup = end, c.stepGroup
+			}
+			p.level = previous
+		}
+		if !p.invoke(c, path) {
 			p.plan.Entries = p.plan.Entries[:start]
 			p.bytes = size
-			return p.placeholder(path, name, n, 0)
+			p.level, p.end = base, base+1
+			return p.placeholder(path, name, n)
 		}
+		ends[c.name] = p.end
+		end = max(end, p.end)
 	}
+	p.level, p.end = base, end
 	return true
 }
-func (p *planner) placeholder(path, name string, n *node, group int) bool {
-	return p.append(p.dynamicEntry(path, name, n, group))
+func (p *planner) placeholder(path, name string, n *node) bool {
+	return p.append(p.dynamicEntry(path, name, n))
 }
-func (p *planner) dynamicEntry(path, name string, n *node, group int) admissioncontract.PlanEntry {
+func (p *planner) dynamicEntry(path, name string, n *node) admissioncontract.PlanEntry {
 	p.plan.Exact = false
 	template := ""
 	credentialReason := p.credentialReason
@@ -160,7 +218,7 @@ func (p *planner) dynamicEntry(path, name string, n *node, group int) admissionc
 			name = n.template.Name
 		}
 	}
-	return admissioncontract.PlanEntry{Path: path, Name: name, Template: template, Dynamic: true, ParallelGroup: group, CredentialIntent: p.credentialIntent, CredentialReason: credentialReason}
+	return admissioncontract.PlanEntry{Path: path, Name: name, Template: template, Dynamic: true, CredentialIntent: p.credentialIntent, CredentialReason: credentialReason}
 }
 func (p *planner) append(entry admissioncontract.PlanEntry) bool {
 	raw, err := json.Marshal(entry)
@@ -178,6 +236,10 @@ func (p *planner) append(entry admissioncontract.PlanEntry) bool {
 	if len(p.plan.Entries) >= admissioncontract.MaxPlanEntries || p.bytes+extra+overhead > admissioncontract.MaxPlanBytes {
 		return false
 	}
+	if p.positions == nil {
+		p.positions = map[int]planPosition{}
+	}
+	p.positions[len(p.plan.Entries)] = planPosition{level: p.level, serial: p.serial, anchor: p.anchor}
 	p.plan.Entries = append(p.plan.Entries, entry)
 	p.bytes += extra
 	return true

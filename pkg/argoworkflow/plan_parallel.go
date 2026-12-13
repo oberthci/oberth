@@ -1,51 +1,78 @@
 package argoworkflow
 
-// parallelCalls assigns plan-global IDs to leaf siblings at the same local DAG
-// dependency level, or in the same structured steps group. Nested templates compute their
-// own groups so serial descendants and exit hooks never share a parallel border.
-func (p *planner) parallelCalls(ordered []*call, levels map[*call]int) map[*call]int {
-	keys := map[*call]int{}
-	counts := map[int]int{}
-	for _, c := range ordered {
-		key := c.stepGroup
-		if c.dag {
-			key = levels[c]
-		}
-		if parallelLeaf(c) && !c.serial {
-			keys[c] = key
-			counts[key]++
+import (
+	"cmp"
+	"slices"
+
+	"github.com/oberthci/oberth/internal/admissioncontract"
+)
+
+// Entries with the same global start level share a group across nested templates.
+// Serial calls and attached hooks never share a parallel border.
+func (p *planner) orderEntries() {
+	indices := make([]int, len(p.plan.Entries))
+	attached := map[int][]int{}
+	for i := range indices {
+		indices[i] = i
+		p.plan.Entries[i].ParallelGroup = 0
+		if anchor := p.positions[i].anchor; anchor > 0 {
+			attached[anchor-1] = append(attached[anchor-1], i)
 		}
 	}
-	groups := map[int]int{}
-	out := map[*call]int{}
-	for _, c := range ordered {
-		key, ok := keys[c]
-		if !ok || counts[key] < 2 {
+	slices.SortStableFunc(indices, func(a, b int) int { return cmp.Compare(p.positions[a].level, p.positions[b].level) })
+	p.groupLevels(indices)
+	entries := make([]admissioncontract.PlanEntry, 0, len(indices))
+	for _, i := range indices {
+		if p.positions[i].anchor > 0 {
 			continue
 		}
-		if groups[key] == 0 {
-			p.nextGroup++
-			groups[key] = p.nextGroup
+		entries = append(entries, p.plan.Entries[i])
+		// Every descendant of a hook inherits its ordinary owner's anchor.
+		for _, hook := range attached[i] {
+			entries = append(entries, p.plan.Entries[hook])
 		}
-		out[c] = groups[key]
 	}
-	return out
+	p.plan.Entries = entries
+}
+
+func (p *planner) groupLevels(indices []int) {
+	p.nextGroup = 0
+	for start := 0; start < len(indices); {
+		end := start + 1
+		for end < len(indices) && p.positions[indices[end]].level == p.positions[indices[start]].level {
+			end++
+		}
+		p.groupLevel(indices[start:end])
+		start = end
+	}
+}
+
+func (p *planner) groupLevel(indices []int) {
+	count, group := 0, 0
+	for _, i := range indices {
+		if pos := p.positions[i]; pos.anchor == 0 && !pos.serial {
+			count++
+		}
+	}
+	for _, i := range indices {
+		entry, pos := &p.plan.Entries[i], p.positions[i]
+		if pos.anchor > 0 || pos.serial || count < 2 && !entry.FanOut {
+			continue
+		}
+		if group == 0 {
+			p.nextGroup++
+			group = p.nextGroup
+		}
+		entry.ParallelGroup = group
+	}
 }
 
 func parallelLeaf(c *call) bool {
 	return c.target != nil && leaf(c.target.template)
 }
 
-func (p *planner) fanOutGroup(c *call, group int, dynamic bool) int {
-	if group == 0 && !c.serial && parallelLeaf(c) && (dynamic || len(c.items) > 1) {
-		p.nextGroup++
-		return p.nextGroup
-	}
-	return group
-}
-
-func (p *planner) collapsedCall(c *call, path string, group int) bool {
-	entry := p.dynamicEntry(path, c.name, c.target, group)
+func (p *planner) collapsedCall(c *call, path string) bool {
+	entry := p.dynamicEntry(path, c.name, c.target)
 	entry.FanOut = parallelLeaf(c) && (c.dynamic || len(c.items) > 0)
 	return p.append(entry)
 }

@@ -1,9 +1,12 @@
 package argoworkflow
 
 import (
+	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	core "k8s.io/api/core/v1"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -68,4 +71,35 @@ func changedResumeView(t *testing.T, scenario string, request admissioncontract.
 		v.Plan.Entries[0].HoldArmed = true
 	}
 	return v
+}
+
+func TestResumePlanPresentationDoesNotChangeExecution(t *testing.T) {
+	w := planDAG()
+	w.Spec.Templates[0].DAG.Tasks = append(w.Spec.Templates[0].DAG.Tasks,
+		wfv1.DAGTask{Name: "peer", Template: "leaf"})
+	p, err := Prepare(t.Context(), requestFor(t, w), Policy{}, identityHooks())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, fresh := p.View(), p.View()
+	slices.Reverse(old.Plan.Entries)
+	for i := range old.Plan.Entries {
+		old.Plan.Entries[i].ParallelGroup = 42
+	}
+	before := old.Clone()
+	if !SameExecution(old, fresh) || !reflect.DeepEqual(old, before) {
+		t.Fatal("presentation changed execution or comparison mutated stored plan")
+	}
+	for _, change := range []func(*admissioncontract.PlanEntry){
+		func(e *admissioncontract.PlanEntry) { e.Path = "other" },
+		func(e *admissioncontract.PlanEntry) { e.Name = "other" },
+		func(e *admissioncontract.PlanEntry) { e.HoldArmed = !e.HoldArmed },
+		func(e *admissioncontract.PlanEntry) { e.CredentialIntent = !e.CredentialIntent },
+	} {
+		altered := fresh.Clone()
+		change(&altered.Plan.Entries[0])
+		if SameExecution(old, altered) {
+			t.Fatal("execution field ignored", altered.Plan)
+		}
+	}
 }

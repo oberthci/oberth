@@ -1,0 +1,79 @@
+package argoworkflow
+
+import (
+	"slices"
+	"testing"
+
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+)
+
+func TestPlanLevelsCrossNestedDAGAndSteps(t *testing.T) {
+	for _, stepsRoot := range []bool{false, true} {
+		t.Run(map[bool]string{false: "steps-in-DAG", true: "DAG-in-steps"}[stepsRoot], func(t *testing.T) {
+			w := planDAG()
+			root := &w.Spec.Templates[0]
+			root.DAG.Tasks = []wf.DAGTask{{Name: "nested", Template: "nested"}, {Name: "peer", Template: "leaf"}, {Name: "finish", Template: "leaf", Dependencies: []string{"nested", "peer"}}}
+			nested := wf.Template{Name: "nested", Steps: []wf.ParallelSteps{
+				{Steps: []wf.WorkflowStep{{Name: "a", Template: "leaf"}}},
+				{Steps: []wf.WorkflowStep{{Name: "b", Template: "leaf"}}},
+			}}
+			want := []string{"nested[0].a", "peer", "nested[1].b", "finish"}
+			if stepsRoot {
+				root.DAG = nil
+				root.Steps = []wf.ParallelSteps{{Steps: []wf.WorkflowStep{{Name: "nested", Template: "nested"}, {Name: "peer", Template: "leaf"}}}, {Steps: []wf.WorkflowStep{{Name: "finish", Template: "leaf"}}}}
+				nested.Steps = nil
+				nested.DAG = &wf.DAGTemplate{Tasks: []wf.DAGTask{{Name: "b", Template: "leaf", Dependencies: []string{"a"}}, {Name: "a", Template: "leaf"}}}
+				want = []string{"[0].nested.a", "[0].peer", "[0].nested.b", "[1].finish"}
+			}
+			w.Spec.Templates = append(w.Spec.Templates, nested)
+			p, err := planFixture(t.Context(), w, admissionFixture{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(planPaths(p), want) {
+				t.Fatalf("got %q want %q", planPaths(p), want)
+			}
+			if p.Entries[0].ParallelGroup == 0 || p.Entries[0].ParallelGroup != p.Entries[1].ParallelGroup || p.Entries[2].ParallelGroup != 0 || p.Entries[3].ParallelGroup != 0 {
+				t.Fatal(p)
+			}
+		})
+	}
+}
+
+func TestPlanNestedLoopHooksAndSerialLevels(t *testing.T) {
+	w := planDAG()
+	w.Spec.OnExit = "leaf"
+	w.Spec.Templates[0].DAG.Tasks = []wf.DAGTask{
+		{Name: "nested", Template: "nested", OnExit: "leaf", WithItems: loopItems()},
+		{Name: "peer", Template: "leaf"},
+		{Name: "finish", Template: "leaf", Dependencies: []string{"nested"}},
+	}
+	w.Spec.Templates = append(w.Spec.Templates, wf.Template{Name: "nested", Steps: []wf.ParallelSteps{
+		{Steps: []wf.WorkflowStep{{Name: "a", Template: "leaf"}}},
+		{Steps: []wf.WorkflowStep{{Name: "b", Template: "leaf"}}},
+	}})
+	p, err := planFixture(t.Context(), w, admissionFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"nested(0:a)[0].a", "nested(1:b)[0].a", "peer", "nested(0:a)[1].b", "nested(0:a).onExit", "nested(1:b)[1].b", "nested(1:b).onExit", "nested.onExit", "finish", "onExit"}
+	if !slices.Equal(planPaths(p), want) {
+		t.Fatalf("got %q want %q", planPaths(p), want)
+	}
+	for _, e := range p.Entries {
+		if e.Name == "onExit" && e.ParallelGroup != 0 {
+			t.Fatal("hook grouped", e)
+		}
+	}
+	one := int64(1)
+	w.Spec.Templates[2].Parallelism = &one
+	p, err = planFixture(t.Context(), w, admissionFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range p.Entries {
+		if e.ParallelGroup != 0 {
+			t.Fatal("serial descendant grouped", e)
+		}
+	}
+}

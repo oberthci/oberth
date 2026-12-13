@@ -102,3 +102,18 @@ func TestMutuallyExclusiveWhenBranchesKeepStaticGrouping(t *testing.T) {
 		t.Fatal("conditions changed static grouping", plan)
 	}
 }
+
+func TestTemplateSerialLimitFollowsNestedCalls(t *testing.T) {
+	w := workflowParallelismFixture(false)
+	one := int64(1)
+	w.Spec.Templates[0].Parallelism = &one
+	p, err := planFixture(t.Context(), w, admissionFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range p.Entries {
+		if entry.ParallelGroup != 0 {
+			t.Fatal("serial ancestor joined a group", entry)
+		}
+	}
+}

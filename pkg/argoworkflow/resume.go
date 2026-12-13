@@ -1,7 +1,10 @@
 package argoworkflow
 
 import (
+	"cmp"
 	"encoding/json"
+	"slices"
+
 	"github.com/oberthci/oberth/internal/sourcecontract"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -53,7 +56,17 @@ func ResumeAdmission(fresh *admissioncontract.PreparedAdmission, old admissionco
 	return admissioncontract.Seal(v)
 }
 
-func sameResumePlan(a, b admissioncontract.Plan) bool { return sameResumeJSON(a, b) }
+// Position and parallel borders describe display, not execution authority.
+func sameResumePlan(a, b admissioncontract.Plan) bool {
+	a.Entries, b.Entries = slices.Clone(a.Entries), slices.Clone(b.Entries)
+	for _, plan := range []*admissioncontract.Plan{&a, &b} {
+		for i := range plan.Entries {
+			plan.Entries[i].ParallelGroup = 0
+		}
+		slices.SortFunc(plan.Entries, func(x, y admissioncontract.PlanEntry) int { return cmp.Compare(x.Path, y.Path) })
+	}
+	return sameResumeJSON(a, b)
+}
 
 func sameResumeJSON(a, b any) bool {
 	x, xe := json.Marshal(a)

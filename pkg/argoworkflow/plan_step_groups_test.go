@@ -20,10 +20,12 @@ func TestStepsGroupingUsesStructuredIndex(t *testing.T) {
 	for _, c := range calls {
 		c.suffix = "unrelated-presentation"
 	}
-	ordered, levels := executionOrder(calls)
-	p := planner{}
-	groups := p.parallelCalls(ordered, levels)
-	if len(calls) != 4 || groups[calls[0]] == 0 || groups[calls[0]] != groups[calls[1]] || groups[calls[2]] == 0 || groups[calls[2]] != groups[calls[3]] || groups[calls[0]] == groups[calls[2]] {
-		t.Fatal("formatted paths decide grouping", groups)
+	plan := g.plan()
+	if len(plan.Entries) != 4 {
+		t.Fatal(plan)
+	}
+	a, b, c, d := plan.Entries[0], plan.Entries[1], plan.Entries[2], plan.Entries[3]
+	if a.ParallelGroup == 0 || a.ParallelGroup != b.ParallelGroup || c.ParallelGroup == 0 || c.ParallelGroup != d.ParallelGroup || a.ParallelGroup == c.ParallelGroup {
+		t.Fatal("formatted paths decide grouping", plan)
 	}
 }

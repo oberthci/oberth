@@ -1,6 +1,8 @@
+import {stepGroupGeometry} from './step-group-geometry.mjs';
 import {check} from './cdp.mjs';
 
 export async function parallel(client) {
+ await stepGroupGeometry(client);
  const results=[];
  for(const width of [1440,700,320]) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});

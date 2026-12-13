@@ -73,9 +73,11 @@
 .run-workspace { display: grid; grid-template-columns: minmax(max-content, 240px) minmax(0, 1fr); align-items: start; gap: 16px; }
 .run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); position: sticky; top: 60px; overflow: hidden; }
 .run-workspace .steps-head { display: flex; align-items: center; height: 42px; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/16px var(--mono); text-transform: none; letter-spacing: normal; }
-.run-workspace .steps .row { text-transform: none; letter-spacing: normal; display: grid; grid-template-columns: 16px max-content minmax(0, 1fr); align-items: center; justify-content: start; gap: 8px; height: 36px; block-size: 36px; min-height: 36px; padding: 0 12px; border: 0; border-left: 3px solid transparent; font: 13px/22px var(--mono); color: var(--fg); white-space: nowrap; }
-.run-workspace .steps .row + .row { border-top: 1px solid var(--line); }
-.run-workspace .steps .row[aria-current="step"] { border-left-color: var(--accent); background: var(--panel2); font-weight: 700; }
+.run-workspace .steps .row { text-transform: none; letter-spacing: normal; display: grid; grid-template-columns: 16px max-content minmax(0, 1fr); align-items: center; justify-content: start; gap: 8px; height: 36px; block-size: 36px; min-height: 36px; padding: 0 12px 0 15px; position: relative; border: 0; border-top: 1px solid var(--line); border-radius: 0; font: 13px/22px var(--mono); color: var(--fg); white-space: nowrap; }
+.run-workspace .steps-head + .row, .run-workspace .steps-head + .parallel-steps > .row:first-of-type { border-top: 0; }
+.run-workspace .steps > .row:last-child, .run-workspace .steps > .parallel-steps:last-child > .row:last-child { border-radius: 0 0 7px 7px; }
+.run-workspace .steps .row[aria-current="step"] { background: var(--panel2); font-weight: 700; }
+.run-workspace .steps .row[aria-current="step"]::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); z-index: 2; }
 .step-icon { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 50%; font: 12px/1 var(--mono); }
 .step-icon:is(.pending,.queued,.skipped,.unknown) { color: var(--muted); border-style: dotted; }
 .run-workspace .step-name { overflow: visible; text-overflow: clip; flex: none; }
@@ -158,9 +160,8 @@
 .step-label { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .step-label .step-name { min-width: 0; }
 .step-label .assist-mark, .step-label .secret { flex: none; }
-.parallel-steps { position: relative; margin-left: 5px; padding-left: 1px; }
-.parallel-rail { position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--muted); pointer-events: none; }
-.run-workspace .steps .parallel-steps .row { padding-left: 6px; }
+.parallel-steps { position: relative; }
+.parallel-rail { position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--muted); z-index: 1; pointer-events: none; }
 .run-workflow { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .step-reason button { height: auto; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; }
 @media (max-width: 1099px) { .run-workflow { display: none; } }

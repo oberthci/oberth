@@ -100,19 +100,22 @@ func TestPlanParallelGroupsRespectNestedSerialStepsAndHooks(t *testing.T) {
 }
 
 func TestParallelLevelsIncludeDifferentDependenciesAndKeepPlanOrder(t *testing.T) {
-	t.Parallel()
-	p := planner{}
-	leaf := &node{template: &wf.Template{Suspend: &wf.SuspendTemplate{}}}
-	calls := []*call{
-		{name: "a", dag: true, target: leaf},
-		{name: "b", dag: true, target: leaf},
-		{name: "c", dag: true, target: leaf, after: []string{"a"}},
-		{name: "d", dag: true, target: leaf, after: []string{"b", "Succeeded"}},
-		{name: "e", dag: true, target: leaf, after: []string{"c", "d"}},
+	w := planDAG()
+	w.Spec.Templates[0].DAG.Tasks = []wf.DAGTask{
+		{Name: "a", Template: "leaf"}, {Name: "b", Template: "leaf"},
+		{Name: "c", Template: "leaf", Dependencies: []string{"a"}},
+		{Name: "d", Template: "leaf", Depends: "b.Succeeded"},
+		{Name: "e", Template: "leaf", Dependencies: []string{"c", "d"}},
 	}
-	ordered, levels := executionOrder(calls)
-	groups := p.parallelCalls(ordered, levels)
-	if groups[calls[0]] == 0 || groups[calls[0]] != groups[calls[1]] || groups[calls[2]] == 0 || groups[calls[2]] != groups[calls[3]] || groups[calls[4]] != 0 || groups[calls[0]] == groups[calls[2]] {
-		t.Fatal("groups do not follow dependency levels", groups)
+	p, err := planFixture(t.Context(), w, admissionFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(planPaths(p), []string{"a", "b", "c", "d", "e"}) {
+		t.Fatal(p)
+	}
+	a, b, c, d, e := p.Entries[0], p.Entries[1], p.Entries[2], p.Entries[3], p.Entries[4]
+	if a.ParallelGroup == 0 || a.ParallelGroup != b.ParallelGroup || c.ParallelGroup == 0 || c.ParallelGroup != d.ParallelGroup || e.ParallelGroup != 0 || a.ParallelGroup == c.ParallelGroup {
+		t.Fatal(p)
 	}
 }

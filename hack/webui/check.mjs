@@ -183,6 +183,7 @@ try {
   'relative-times',
   'repositories',
   'rule-checks',
+  'parallel',
   'run-design-a',
   'run-header',
   'run-messages',
@@ -208,6 +209,7 @@ try {
  if(!only||only==='agents-list')result.agentsList=await checked('agentsList',client=>agentsList(client));
  if(!only||only==='run-review')result.runReview=await checked('runReview',client=>runReview(client));
  if(!only||only==='run-reasons')result.runReasons=await checked('runReasons',client=>runReasons(client));
+ if(only==='parallel')result.parallel=await checked('parallel',client=>parallel(client));
  if(!only||only==='run-design-a')result.runDesignA=await checked('runDesignA',client=>runDesignA(client));
  if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',client=>narrowViewport(client));
  if(!only||only==='shared-tabs')result.sharedTabs=await checked('sharedTabs',client=>sharedTabs(client));
