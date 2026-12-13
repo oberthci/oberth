@@ -1607,7 +1607,9 @@
     "internal/strictjson": [
       "internal/publicerr"
     ],
-    "internal/actor": [],
+    "internal/actor": [
+      "internal/reponame"
+    ],
     "internal/reponame": [],
     "internal/sourcecontract": [
       "internal/gitoid",

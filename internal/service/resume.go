@@ -42,7 +42,7 @@ func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunRe
 	if err != nil {
 		return out, err
 	}
-	if err = resumePolicy(a, r); err != nil {
+	if err = resumeToolPolicy(a, r); err != nil {
 		return out, err
 	}
 	if !resumableBranch(r) {
@@ -133,4 +133,14 @@ func checkResumeBranch(r stateport.Run, currentDefault func() (string, error)) e
 		return runResumeRefusal(r, "default branch cannot resume")
 	}
 	return nil
+}
+
+func resumeToolPolicy(a actor.Actor, r stateport.Run) error {
+	if a.PushOnly() && terminal(r.Status) {
+		return refuse(forbidden)
+	}
+	if err := pushHoldPolicy(a, r); err != nil {
+		return err
+	}
+	return resumePolicy(a, r)
 }

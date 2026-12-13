@@ -2,7 +2,8 @@
 Each lane host uses its own push-only uplink and the exact repository scope
 `[":push","upstream/organization/name"]`. The restriction is not an upstream grant.
 It permits Git pushes and repository/run list, get, log, status and wait reads.
-Other tools, including hold exec, resume, promotion, access changes and renewal, refuse.
+It also permits exact issue get/append under the identity’s live claim and hold list/exec,
+live resume and patch on its own runs. Terminal API retry, hold abandon and other tools refuse.
 A fix can still request retry through the push option `oberth.resume=1`.
 Log reads do not pick up a hold or record assistance. Agent default-branch rules remain.
 
@@ -22,9 +23,10 @@ at most 24 ASCII letters, digits, dots, hyphens or underscores; use the host's r
 profile for CLI calls and its SSH key for pushes. The remote launcher must set this on
 the destination host. Supply this brief after those credentials are installed:
 
-Work on `fix/<id>-slug`. Push it to the configured Oberth remote after the first commit
-and on every fix. Request CI explicitly with `-o oberth.run=1`; an ordinary agent push
-parks. Read the returned run ID and observe it with `oberth run wait <run>` and
+For an authorized lane task, park `fix/<id>-slug` at the base before editing; require the claim receipt, then read `issue_get` for the task ID.
+Append a concise result and next step after each check/fix round and before handoff; resolve uncertain replies from the issue.
+After an authorized CI push, follow the receipt’s exact run with `run_wait`, read failure logs and repair eligible own holds via the loaded `oberth-ci` skill using existing consent.
+Push each committed fix. Request CI explicitly with `-o oberth.run=1`; an ordinary agent push parks. Read the returned run ID and observe it with `oberth run wait <run>` and
 `oberth log <run> <step>`. To retry a failed branch after a committed fix, push with
 `-o oberth.resume=1`; use `-o oberth.run=1` for the final full unassisted evidence run.
 Surface refusals for operator action. Keep the host identity and lane label distinct.

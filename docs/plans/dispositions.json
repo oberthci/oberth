@@ -9390,13 +9390,13 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "c8ef7b6abcd2a8fc1c99fc70d33f05e7dcc4fe7202e14159718d6a81abf4f1ed",
+    "docs/plans/c1-transport-and-tool-registry.md": "f88bc6ebb94636ac3259cad771ec734b1beaafda33c657ac980f42c87e3a6cb4",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
     "docs/plans/c11-cli-and-server-composition.md": "47c628828b57a9627925614a061ab8abf37052cda5d3cc3ec6a6f03a9ab82c76",
     "docs/plans/c12-agent-client.md": "ce9007ee7cd178fafcd05f7e898a1a7f14b1983b93c72cb1b53b36dd106f60ba",
     "docs/plans/c13-own-pipelines.md": "05f57a1705036758370d6c1dd4004c7a9ada3438da539b7b2886eb2eb3be64aa",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "33830163646993473336d372a1c52cca7f6c9fa54920970f8553d23e90245853",
+    "docs/plans/c2-service-actions-and-history.md": "8fce331e363978b68573bc844c89e922fd3f64703cba6813d023fcdcbe2078fe",
     "docs/plans/c3-wiring-and-submission.md": "2004eb1e84c8cc075a065cd9af936a326518f4c8b99f1fe3dec135fc899e1a8b",
     "docs/plans/c4-admission-rules-and-plan.md": "99e8bb10566e8b9731e8f166eb671367ddd0877ea25291544f62f038a2ee030a",
     "docs/plans/c5-native-execution.md": "62805010883d63598eb757df93da786cc6f010f143ec5aad111a42fd33056c85",
@@ -10173,6 +10173,44 @@
           "reason": "Steps remain in plan order with a credential_intent secret tag; logs appear as returned.",
           "basis": "**Delta:** C1 never writes a secret, token or private key to logs, events, diagnostics or command output. Server diagnostics use a fixed field list. The UI shows a new pushed run within five seconds and preserves the CLI's run, step and log identities. Steps stay in plan order; consecutive runs of at least two rows with the same positive `parallel_group` share an inset rail with visible ends and at least 3:1 panel contrast, keeping one line per row at one text level. The CLI and agent block use `┌ │ └` for each group; single rows carry no mark. `credential_intent` shows one `secret` tag without secret names or values. Issue bodies are plain text. Imported issues show their original author, closer, ordered history and imported mark through the same issue view. The status screen shows one reason, its detail and run counts. Executor-noise lines appear as returned by the log read; the bundled controller disables informational executor diagnostics at their source. List rows stay on one line; names retain full titles, and status and reasons remain whole. Below 1280 px, hide lower-priority columns; scroll required columns on the smallest screens. The script has no folding rule. Live web updates use the separate HTTP event-wait route to trigger reads. Browser event requests with `after_id` batch commits for 250 ms before service reads, bounding a serial follower to four resumed requests per second; cancellation or drain releases the wait. Initial subscriptions capture their cursor immediately. Explicit reads and MCP observations bypass this interval. Read the returned events immediately; coalesce page reads at the cursor while its read and one-second burst interval finish. Preserve open Details and log selections when their content is unchanged. Step reasons add diagnostics beyond the status; reads do not invent status sentences. Only a changed selected-step projection reloads a settled log; waiting output retries while the run and step are running, from 250 ms doubling to 5 s, reset on selected-step or output progress; hidden tabs pause log reads. Signed-out visitors see only the sign-in card. The header starts hidden and appears only after an accepted bearer or browser certificate sign-in; a 401 hides it. Navigation keeps the sign-in card until the server answers. Visible signed-in pages make a bounded status read every two seconds, including idle pages. Connection trouble shows the reconnecting notice and changes the server light; an available answer clears both on every route. First-load trouble also shows the notice while the header and sign-in card are both hidden.",
           "item": 37
+        }
+      ]
+    },
+    {
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:352",
+      "markers": [
+        "**Delta:**"
+      ],
+      "basis": "The shared declarative `:push` class retains its existing repository/run reads and Git push.",
+      "scope": "behaviour",
+      "rows": [
+        {
+          "category": "MCP tools",
+          "name": "issue_get",
+          "disposition": "CHANGE",
+          "item": 2371,
+          "reason": "Live claim or stored run actor required for :push."
+        },
+        {
+          "category": "MCP tools",
+          "name": "issue_append",
+          "disposition": "CHANGE",
+          "item": 2371,
+          "reason": "Live claim or stored run actor required for :push."
+        },
+        {
+          "category": "MCP tools",
+          "name": "run_hold_list",
+          "disposition": "CHANGE",
+          "item": 2371,
+          "reason": "Live claim or stored run actor required for :push."
+        },
+        {
+          "category": "MCP tools",
+          "name": "run_hold_exec",
+          "disposition": "CHANGE",
+          "item": 2371,
+          "reason": "Live claim or stored run actor required for :push."
         }
       ]
     },

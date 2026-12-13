@@ -1,6 +1,7 @@
 package actor
 
 import (
+	"github.com/oberthci/oberth/internal/reponame"
 	"slices"
 	"strings"
 )
@@ -35,3 +36,6 @@ func (a Actor) CanTouchRepository(repository string) bool {
 	}
 	return len(a.Scope) == 0 || slices.Contains(a.Scope, upstream) || slices.Contains(a.Scope, repository)
 }
+
+// PushOnly identifies the restricted lane authority class.
+func (a Actor) PushOnly() bool { return slices.Contains(a.Scope, reponame.PushOnlyScope) }

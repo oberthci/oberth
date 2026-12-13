@@ -15,7 +15,7 @@ func (s *Service) PrepareRunPatch(ctx context.Context, c apicontract.Caller, q a
 	if err != nil {
 		return nil, err
 	}
-	if err = defaultHoldPolicy(a, r); err != nil {
+	if err = holdToolPolicy(a, r); err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context) (apicontract.RunPatch, error) {
@@ -24,7 +24,7 @@ func (s *Service) PrepareRunPatch(ctx context.Context, c apicontract.Caller, q a
 			if err != nil {
 				return apicontract.RunPatch{}, err
 			}
-			if err = defaultHoldPolicy(a, r); err != nil {
+			if err = holdToolPolicy(a, r); err != nil {
 				return apicontract.RunPatch{}, err
 			}
 			return s.c.Holds.Patch(ctx, r, q)

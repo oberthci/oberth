@@ -176,7 +176,14 @@ func (a Action) LeaseOnly(kind model.EventKind) {
 // CanRenewLease keeps automatic renewal inside an existing transport generation.
 // A different generation joins work only through an explicit claim.
 func (a Action) CanRenewLease(lock *model.IssueLock) bool {
-	return lock != nil && lock.EndedAt == nil && lock.HeldBy(a.IssueSession.ForActor(a.Actor)) && (a.LeaseSession == "" || a.LeaseSession == lock.SessionRef)
+	if lock == nil || lock.EndedAt != nil {
+		return false
+	}
+	holder := lock.HeldBy(a.IssueSession.ForActor(a.Actor))
+	if a.Caller.PushOnly() {
+		holder = lock.Owner == a.Actor
+	}
+	return holder && (a.LeaseSession == "" || a.LeaseSession == lock.SessionRef)
 }
 
 // RenewLease applies the shared holder-only renewal rule, independent of content revisions.

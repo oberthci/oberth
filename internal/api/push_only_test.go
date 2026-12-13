@@ -27,7 +27,7 @@ func checkPushOnlyCredentials(t *testing.T, credential, origin string) {
 	who := admin()
 	who.Actor.Admin, who.Actor.Scope = false, []string{":push", "origin/team/widget"}
 	f.auth.Set(who, nil)
-	for _, tool := range []string{"run_get", "run_cancel"} {
+	for _, tool := range []string{"run_get", "issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_cancel"} {
 		w := pushOnlyCredentialRequest(f, credential, origin, tool)
 		if credential != "bearer" && origin == "https://web.example" {
 			if w.Code != 403 {
@@ -35,7 +35,7 @@ func checkPushOnlyCredentials(t *testing.T, credential, origin string) {
 			}
 			continue
 		}
-		if tool == "run_get" {
+		if tool != "run_cancel" {
 			assertSuccess(t, w)
 		} else {
 			assertPushOnlyRefusal(t, w)
@@ -48,7 +48,23 @@ func checkPushOnlyCredentials(t *testing.T, credential, origin string) {
 }
 
 func pushOnlyCredentialRequest(f *fixture, credential, origin, tool string) *httptest.ResponseRecorder {
-	r := wireRequest("tools/call", map[string]any{"name": tool, "arguments": map[string]any{"id": "11111111"}})
+	args := map[string]any{"id": "11111111"}
+	switch tool {
+	case "issue_get":
+		args["id"] = 1
+	case "issue_append":
+		args["id"] = 1
+		args["text"] = "progress"
+	case "run_hold_exec":
+		args["step"] = "build"
+		args["argv"] = []string{"pwd"}
+		args["reason"] = "diagnose"
+	case "run_resume":
+		args["step"] = "build"
+		args["pod_uid"] = "pod"
+		args["hold_generation"] = 1
+	}
+	r := wireRequest("tools/call", map[string]any{"name": tool, "arguments": args})
 	r.Header.Del("Authorization")
 	if credential != "certificate" {
 		r.Header.Set("Authorization", "Bearer valid")
@@ -66,11 +82,67 @@ func pushOnlyCredentialRequest(f *fixture, credential, origin, tool string) *htt
 
 func assertPushOnlyRefusal(t *testing.T, w *httptest.ResponseRecorder) {
 	t.Helper()
-	payload, refused, _, err := apicontract.ToolPayloadForID(w.Body.Bytes(), json.RawMessage(`"wire"`))
+	assertPushOnlyRefusalID(t, w, json.RawMessage(`"wire"`))
+}
+func assertPushOnlyRefusalID(t *testing.T, w *httptest.ResponseRecorder, id json.RawMessage) {
+	t.Helper()
+	payload, refused, _, err := apicontract.ToolPayloadForID(w.Body.Bytes(), id)
 	var problem struct {
 		Code string `json:"code"`
 	}
 	if err != nil || !refused || json.Unmarshal(payload, &problem) != nil || problem.Code != "forbidden" {
 		t.Fatal("push-only control accepted", w.Code, w.Body.String(), err)
+	}
+}
+
+func TestPushOwnershipToolsListedFromSharedPolicy(t *testing.T) {
+	r, err := api.Builtin(fake.Bindings())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := admin()
+	c.Actor.Admin = false
+	c.Actor.Scope = []string{":push", "origin/team/widget"}
+	listed := map[string]bool{}
+	for _, m := range listTools(t, r, c) {
+		listed[m.Name] = true
+	}
+	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_get", "repo_list", "run_logs", "run_wait"} {
+		if !listed[name] {
+			t.Error("push tool missing", name)
+		}
+	}
+	for _, name := range []string{"issue_list", "issue_update", "run_cancel", "run_hold_abandon", "secret_set", "uplink_add"} {
+		if listed[name] {
+			t.Error("unrelated push tool listed", name)
+		}
+	}
+}
+
+func TestPushTasksKeepSameOwnershipToolClass(t *testing.T) {
+	f := setup(t, nil)
+	c := admin()
+	c.Actor.Admin = false
+	c.Actor.Scope = []string{":push", "origin/team/widget"}
+	f.auth.Set(c, nil)
+	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_patch", "run_resume", "run_hold_abandon", "issue_update"} {
+		args := map[string]any{"id": "12345678"}
+		if name == "issue_get" || name == "issue_append" || name == "issue_update" {
+			args["id"] = 1
+		}
+		if name == "issue_append" {
+			args["text"] = "progress"
+		}
+		if name == "run_resume" {
+			args["step"] = "build"
+			args["pod_uid"] = "pod"
+			args["hold_generation"] = 1
+		}
+		w := taskRequest(f, "tools/call", map[string]any{"name": name, "arguments": args}, true)
+		if name == "run_hold_abandon" || name == "issue_update" {
+			assertPushOnlyRefusalID(t, w, json.RawMessage("1"))
+		} else {
+			assertSuccess(t, w)
+		}
 	}
 }

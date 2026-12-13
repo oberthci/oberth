@@ -292,7 +292,7 @@ func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issu
 	if edit.patch.ExpectedRevision != nil && *edit.patch.ExpectedRevision != issue.Revision {
 		return refuse(issueChanged, nil)
 	}
-	if edit.patch.WorkStatus == nil {
+	if edit.patch.WorkStatus == nil && !edit.action.Caller.PushOnly() {
 		return nil
 	}
 	work, err := s.issueWork(ctx, tx, issueLeaseScope(issue.ID), s.options.Clock())
@@ -300,7 +300,11 @@ func (s *Store) checkIssueEdit(ctx context.Context, tx *sql.Tx, issue model.Issu
 		return err
 	}
 	lock := work[issue.ID]
-	if issue.State == model.IssueClosed {
+	issue.Lock = &lock
+	if err := edit.action.CheckIssueClaim(issue, s.options.Clock()); err != nil {
+		return err
+	}
+	if edit.patch.WorkStatus == nil || issue.State == model.IssueClosed {
 		return nil
 	}
 	return edit.action.CheckWorkHolder(&lock, s.options.Clock())

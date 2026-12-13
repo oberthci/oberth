@@ -17,7 +17,7 @@ func TestPushReadsKeepDailyCLIGroup(t *testing.T) {
 		t.Fatal("daily help missing")
 	}
 	daily, _, _ = strings.Cut(daily, "Administration:\n")
-	for _, name := range []string{"commit status", "commit wait", "log", "run get", "run list", "run wait"} {
+	for _, name := range []string{"commit status", "commit wait", "log", "run get", "run list", "run wait", "issue get", "issue append", "run hold list", "run hold exec", "run resume", "run patch"} {
 		if !strings.Contains(daily, name+": ") {
 			t.Error("CI read moved out of daily help", name)
 		}

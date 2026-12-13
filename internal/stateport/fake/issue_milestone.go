@@ -124,6 +124,9 @@ func (m *runMemory) inWorkspace(v model.Issue, q model.IssueFilter) bool {
 }
 
 func checkIssueWorkEdit(v model.Issue, p model.IssuePatch, a stateport.Action, now time.Time) error {
+	if err := a.CheckIssueClaim(v, now); err != nil {
+		return err
+	}
 	if p.WorkStatus == nil {
 		return nil
 	}

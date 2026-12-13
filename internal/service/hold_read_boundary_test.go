@@ -2,13 +2,11 @@ package service_test
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	ports "github.com/oberthci/oberth/internal/service/contracttest"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -92,11 +90,6 @@ func readHeldRun(t *testing.T, f *fixture, c apicontract.Caller, kind string) {
 		}
 		return
 	case "list":
-		if slices.Contains(c.Actor.Scope, ":push") {
-			_, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
-			requireCode(t, err, publicerr.Forbidden)
-			return
-		}
 		call, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
 		out, err := execute(t.Context(), call, err)
 		if err != nil || len(out.Holds) != 1 {

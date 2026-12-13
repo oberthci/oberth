@@ -1,47 +1,47 @@
 # FIX: implement one change
-Input: issue, public base, branch, requirements. Output: commits and report.
+Input: issue/base/branch/requirements. Output: commits/report.
 ## Start
-1. Create your worktree and branch at the brief's exact public base:
+1. Create worktree and branch at the exact public base:
    `git -C <repo> worktree add <worktree> -b <branch> <base-sha>`.
-   If the base is missing, report BLOCKED; never substitute another commit.
+   Missing base: report BLOCKED; never substitute.
+   Authorized lane: park `fix/<id>-slug` at the base before editing; require its claim receipt, then read `issue_get`.
 2. Build only the requested change. Put other work under OPEN POINTS.
-3. Follow the [product rules](../../AGENTS.md). Security belongs at the boundary, in one layer.
+3. Follow [product rules](../../AGENTS.md); security stays at the boundary in one layer.
 ## Change
 4. Trace producers/callers, queries, flags, adapter I/O, enrollment and fixtures.
-   Pin detail/filter variants, real JSON/MCP producers, adapter failures as unchanged/intended; share scoped rules. Control real-adapter commands and over-capacity caches.
-   Freeze executable reachable inventories; default inspections stay unarmed without a locator.
-   Reset preflight pins sealed definitions absent from native caches.
+   Pin detail/filter variants, real JSON/MCP producers and adapter failures; share scoped rules. Control real-adapter commands and over-capacity caches.
+   Freeze executable reachable inventories; default inspections stay unarmed without a locator. Reset preflight pins sealed definitions absent from native caches.
 5. Test regressions first: fail now, pass on release; check UI shadow boxes with `header-labels.mjs`.
-   Restore released code for untouched paths; inspect `git diff <tag> -- <files>`; add no logic there.
-6. Pin durable input recovery. Behavior changes need real-producer deciding tests and removal controls: undo, fail, restore. Pin page order and presence. Persisted encodings need release fixtures; replay older seals after sibling advances, pruned before/after writer upgrades.
+   Restore untouched released paths; inspect `git diff <tag> -- <files>`.
+6. Pin durable input recovery, page order/presence. Behavior changes need real-producer deciding tests and removal controls: undo, fail, restore. Persisted encodings need release fixtures; replay older seals after sibling advances, pruned before/after writer upgrades.
    Observer tests pin armed live-to-terminal lifecycles, failures, saved late evidence and same-node retry history before consumer recreation via real store/service.
    UI fixtures in `hack/ui-check.sh`: edges/interiors, classic gutters, fonts, helper-first containers, long pods. Pin labels per read, header spare/tracking, overflow (`page-overflow.mjs`), word breaks (`header-labels.mjs`) and same-branch ages (`scoped-run-rows.mjs`).
-7. Changed a message? Find and update tests asserting the old text:
+7. Changed a message? Update old-text tests:
    `git grep -n 'old text' -- '*_test.go'`; run whole packages and TestUICopyCatalogue for client copy; pin field removals with TestAssistStatsRemovedFieldsHaveNoConsumers.
    Parse printed recipes with real parsers, including option dependencies; docs quote error codes.
-8. Keep skill/docs byte and line budgets and phrases required by tests; run docs tests and budgets.
-   AGENTS.md is an index of at most 40 lines; each docs/dev Markdown file is at most 60 lines and
-   4500 bytes. Keep all development guidance free of private paths, hosts, accounts and identities.
-9. A new package includes its OWNER, package Spec comment and dependencies.json guard declarations.
+8. Keep skill/docs budgets and required phrases; run docs tests and budgets.
+   AGENTS.md: at most 40 lines; docs/dev Markdown: at most 60 lines, 4500 bytes. No private paths, hosts, accounts or identities.
+9. New packages need OWNER, Spec comment and dependencies.json declarations.
 10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load. Native I/O uses live clocks after readiness.
-11. Put each process lesson in one numbered rule in the playbook where it happened.
-    Enforce scriptable rules in tooling; name the script in the playbook.
-    Merge/remove old rules to fit; do not duplicate in briefs or indexes.
+11. Put each process lesson in one numbered rule where it happened. Enforce scriptable rules in tooling; name the script.
+    Merge/remove old rules; no duplication.
 ## Gate
+Append result/next step after each check/fix round and before handoff; resolve uncertain replies from the issue.
+After authorized CI push, `run_wait` on the receipt’s run, read failure logs, repair eligible own holds via loaded `oberth-ci` using existing consent.
 12. Run `hack/rw-gate.sh <worktree> <base-sha>` on the committed final tree.
-    Runs whole packages with -race -count=1, lint, guards, docs, parity, guidance, budgets and
-    attribution. Use `hack/rw-gate.sh --dry-run <worktree> <base-sha>` to inspect the plan.
-    Run lint and inspect every started focused check's full result before the final gate.
-13. Report platform gaps: on macOS, Linux-only tests do not run; landing must rerun them on Linux.
+    Whole packages: -race -count=1; lint, guards, docs, parity, guidance, budgets, attribution.
+    Use `hack/rw-gate.sh --dry-run <worktree> <base-sha>` to inspect the plan.
+    Run lint; inspect every started focused check’s full result before the final gate.
+13. Report platform gaps: macOS skips Linux-only tests; landing reruns them on Linux.
 14. Use the project commit identity; no AI attribution.
     Set RW_GATE_IDENTITY to that identity for the gate's author and committer check.
 ## Hygiene
 15. No push, remote changes, VMs, clusters or cloud unless explicitly authorized by the brief.
 16. Never use recursive force removal; use `find <dir> -depth -delete`. No cd in compound commands.
 17. Never print secrets; use hashes. Check unpublished added lines with `hack/guards/run.py`.
-18. Choose securely within scope; explain in the report; do not wait for guidance.
+18. Choose securely within scope; report why; proceed.
 ## Report
-Write one report per round with the five [REVIEW](REVIEW.md#triz) answers; run `hack/report-check.sh <report>` before READY and write the verdict last.
+Report each round with five [REVIEW](REVIEW.md#triz) answers; run `hack/report-check.sh <report>` before READY; write verdict last.
 ```text
 VERDICT: READY|BLOCKED
 HEAD: <full sha> <branch>

@@ -25,6 +25,12 @@ func (s *Service) issue(ctx context.Context, a actor.Actor, id int64) (model.Iss
 	if isMissing(err) {
 		return model.Issue{}, refuse(issueMissing)
 	}
+	if err == nil {
+		err = (stateport.Action{Actor: a.Identity, Caller: a}).CheckIssueClaim(v, s.c.Now())
+	}
+	if err != nil {
+		return model.Issue{}, err
+	}
 	v = publicIssueLease(v, a)
 	v.Next = model.ClaimNext(v, a.Identity, s.c.Now())
 	return v, err
@@ -93,7 +99,7 @@ func (s *Service) PrepareIssueGet(ctx context.Context, c apicontract.Caller, q a
 			if e == nil && len(raw) > issueReadBytes {
 				return model.Issue{}, refuse(issueTooLarge)
 			}
-			return v, e
+			return v, s.checkIssueDelivery(ctx, a, q.ID, e)
 		})
 	}), nil
 }
@@ -279,6 +285,10 @@ func (s *Service) PrepareIssueAppend(ctx context.Context, c apicontract.Caller, 
 		return nil, e
 	}
 	return bounded(func(ctx context.Context) (apicontract.IssueResult, error) {
+		a, err := s.peopleAllow(ctx, a, "issue_append")
+		if err != nil {
+			return apicontract.IssueResult{}, err
+		}
 		v, err := s.issue(ctx, a, q.ID)
 		if err != nil {
 			return apicontract.IssueResult{}, err
@@ -454,4 +464,12 @@ func issueLockDisplayError(display model.IssueLockDisplay) error {
 		return bad("lock display identity")
 	}
 	return nil
+}
+
+func (s *Service) checkIssueDelivery(ctx context.Context, a actor.Actor, id int64, err error) error {
+	if err != nil || !a.PushOnly() {
+		return err
+	}
+	_, err = s.issue(ctx, a, id)
+	return err
 }

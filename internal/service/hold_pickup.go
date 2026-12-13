@@ -13,7 +13,7 @@ import (
 )
 
 func (s *Service) agentHoldReader(ctx context.Context, a actor.Actor, r stateport.Run) (bool, error) {
-	if !r.Origin.AssistRequested || terminal(r.Status) {
+	if a.PushOnly() || !r.Origin.AssistRequested || terminal(r.Status) {
 		return false, nil
 	}
 	request, err := s.prepareHold(ctx, apicontract.Caller{Actor: a}, r.ID, "run_hold_exec")

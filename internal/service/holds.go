@@ -181,6 +181,9 @@ func (s *Service) holdAction(ctx context.Context, q holdRequest) (holdLease, err
 }
 func (s *Service) auditHoldAction(ctx context.Context, q holdRequest, lease holdLease) error {
 	r, h := lease.run, lease.hold
+	if _, err := s.prepareHold(ctx, apicontract.Caller{Actor: q.actor}, r.ID, "run_hold_"+q.kind); err != nil {
+		return err
+	}
 	reason := reasonAssisted
 	if q.kind == "abandon" {
 		reason = reasonHoldAbandon
@@ -206,6 +209,9 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 	if err != nil {
 		return nil, err
 	}
+	if err := pushHoldPolicy(a, r); err != nil {
+		return nil, err
+	}
 	// Active assisted runs need the sealed admission for live hold discovery.
 	// Supplying it here avoids native candidate decompression and a fallback read.
 	if r.Origin.AssistRequested && !terminal(r.Status) {
@@ -217,6 +223,9 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 	return bounded(func(ctx context.Context) (apicontract.HoldPage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "run_hold_list"}, func(ctx context.Context, current actor.Actor) (apicontract.HoldPage, error) {
 			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
+				return apicontract.HoldPage{}, err
+			}
+			if err := pushHoldPolicy(current, r); err != nil {
 				return apicontract.HoldPage{}, err
 			}
 			unarmed := unarmedSteps(r)
@@ -240,7 +249,7 @@ func (s *Service) prepareHold(ctx context.Context, c apicontract.Caller, id, act
 	}
 	r, err := s.resolveRun(ctx, a, runQuery{ID: id})
 	if err == nil {
-		err = defaultHoldPolicy(a, r)
+		err = holdToolPolicy(a, r)
 	}
 	return holdRequest{actor: a, run: r}, err
 }
@@ -331,3 +340,16 @@ func defaultHoldPolicy(a actor.Actor, r stateport.Run) error {
 }
 
 func omittedReleasedHold(h model.LiveHold) bool { return h.Reason == model.HoldReleasedReason }
+
+func pushHoldPolicy(a actor.Actor, r stateport.Run) error {
+	if a.PushOnly() && a.Identity != r.Origin.Actor {
+		return publicerr.New(publicerr.Forbidden, "Run requires its owning identity.", "Use the identity that started this run.", nil)
+	}
+	return nil
+}
+func holdToolPolicy(a actor.Actor, r stateport.Run) error {
+	if err := pushHoldPolicy(a, r); err != nil {
+		return err
+	}
+	return defaultHoldPolicy(a, r)
+}

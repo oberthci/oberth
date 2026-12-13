@@ -347,3 +347,6 @@ No patch bytes enter logs, events, notices or durable history.
 The versioned skill requires last-hold complete read, final digest confirmation, person review,
 one fix commit and an unassisted pushed run before exact-commit promotion.
 `TestAssistPatchReviewBeforeCommit` and the manifest/guidance contracts guard that text.
+
+### Push identity ownership
+**Delta:** The shared declarative `:push` class retains its existing repository/run reads and Git push. It additionally exposes exact `issue_get` and `issue_append` under the identity’s live claim, and `run_hold_list`, `run_hold_exec`, `run_resume`, `run_patch` only for its stored run actor, for default and explicit offers. Terminal API resume and hold abandon stay denied; agent/host/account labels grant no authority. MCP discovery, HTTP, CLI and Tasks share this declaration.

@@ -51,7 +51,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	if err = s.ReconcileHold(ctx, h); err != nil {
 		return out, err
 	}
-	attempt := heldResumeAttempt{service: s, actor: a.Identity, intent: heldResumeIntent(r, h, q.Note)}
+	attempt := heldResumeAttempt{service: s, actor: a.Identity, caller: a, intent: heldResumeIntent(r, h, q.Note)}
 	attempt.intent.FromStep = q.FromStep
 	err = s.c.Holds.Resume(ctx, r, h, HoldResumption{Patch: q.Patch, FromStep: q.FromStep, BeforeResume: attempt.reserve, BeforeDispatch: attempt.dispatch})
 	out.Cycle = attempt.sequence

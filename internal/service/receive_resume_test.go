@@ -133,3 +133,24 @@ func TestFailedBranchViewAdvisesOnePushWithoutEffects(t *testing.T) {
 		}
 	}
 }
+
+func TestPushOwnershipExtensionKeepsGitResume(t *testing.T) {
+	f := setup(t)
+	r := seedResumeAdvice(f)
+	r.CommitSHA, r.ObjectSHA = new(strings.Repeat("b", 40)), strings.Repeat("b", 40)
+	r.Origin.Actor = "other-worker"
+	r.Origin.AssistDefault = false
+	f.store.native.SeedRun(r)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "test", Status: stepmodel.StepFailed}})
+	f.c.Git = resumeGit{f.c.Git, true}
+	f.restart(t)
+	e := update()
+	e.Actor.Scope = []string{":push", repository}
+	e.Resume = true
+	e.Run = false
+	f.store.Actors[e.Actor.Fingerprint] = e.Actor
+	d, err := f.s.Decide(t.Context(), e)
+	if err != nil || d.Resume == nil || d.Resume.ID != r.ID {
+		t.Fatal("existing Git resume changed", d, err)
+	}
+}

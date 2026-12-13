@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -13,6 +15,7 @@ import (
 type heldResumeAttempt struct {
 	service    *Service
 	actor      string
+	caller     actor.Actor
 	intent     stateport.HoldAction
 	sequence   int64
 	dispatched bool
@@ -28,6 +31,9 @@ func (a *heldResumeAttempt) reserve(ctx context.Context) (string, error) {
 }
 
 func (a *heldResumeAttempt) dispatch(ctx context.Context) error {
+	if _, err := a.service.prepareHold(ctx, apicontract.Caller{Actor: a.caller}, a.intent.RunID, "run_resume"); err != nil {
+		return err
+	}
 	a.intent.Cycle.Operation = "resume"
 	_, err := a.service.acceptHeldCycle(ctx, a.actor, a.intent)
 	a.dispatched = err == nil

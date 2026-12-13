@@ -359,3 +359,6 @@ List filters include issues in a parent's child milestones and scope every row a
 Milestones appear only with kind=milestone. Open issues require an open milestone,
 including when reopened; closed milestones refuse new open links.
 Manual issue creation accepts a repository; milestone creation has no repository.
+
+### Push ownership boundary
+For `:push`, issue reads recheck the live claim before delivery; append checks the same claim owner in the mutation transaction. Released, expired, foreign and unclaimed issues refuse with a parked-push remedy. Own-run hold tools retain native identity/generation, secret-route, current authority and audit fences; explicit and default offers use the same owner check. Existing passive run/log reads remain unchanged.
