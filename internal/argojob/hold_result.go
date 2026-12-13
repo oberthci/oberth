@@ -59,6 +59,9 @@ func (o *holdOwner) terminalResultLocked() holdTerminalResult {
 }
 
 func saveTerminalResult(root string, result holdTerminalResult) {
+	if root == "" {
+		return
+	}
 	body, err := json.Marshal(result)
 	if err != nil {
 		return

@@ -13,6 +13,18 @@ import (
 	core "k8s.io/api/core/v1"
 )
 
+func TestHoldReceiptMissingRootLeavesWorkingDirectoryUntouched(t *testing.T) {
+	t.Chdir(t.TempDir())
+	saveTerminalResult("", holdTerminalResult{OriginalExit: 7, PodUID: "uid", Generation: 1})
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("missing root wrote into working directory: %v", entries)
+	}
+}
+
 func TestHoldReceiptOccupiedPathCannotDelayExpiry(t *testing.T) {
 	f := fixLoopFixture(t)
 	path := filepath.Join(f.runtime.root, "result.json")

@@ -184,7 +184,7 @@ class CoderGate(unittest.TestCase):
         result = self.gate("--dry-run")
         self.assertEqual(0, result.returncode, result.stderr)
         lines = result.stdout.splitlines()
-        self.assertIn(["go", "test", "-race", "-count=1", "./p"], [shlex.split(line) for line in lines])
+        self.assertIn(["python3", "-I", str(ROOT / "hack/rw_gate.py"), "--test-tree", str(self.repo), "go", "test", "-race", "-count=1", "./p"], [shlex.split(line) for line in lines])
         for fragment in ("make lint", "go test ./internal/api -run Budget",
                          "-s agent -p test_guidance.py", "-s hack -p test_docs.py",
                          "hack/plans/parity.py --check", "hack/test_names.py", "--attribution", "GOTMPDIR=", "GOLANGCI_LINT_CACHE=",
@@ -379,6 +379,21 @@ class CoderGate(unittest.TestCase):
         calls = [json.loads(line) for line in log.read_text().splitlines()]
         self.assertIn(["test", "-count=1", "-timeout=120s", "./cmd/oberth", "-run", "^TestRemediesThatWork$"],
                       [args for tool, args, *_ in calls if tool == "go"])
+
+    def test_test_tree_guard_rejects_litter_and_preserves_command_failure(self):
+        helper = str(ROOT / 'hack/rw_gate.py')
+        # Ignored pre-existing files are allowed; new ignored files still fail.
+        self.write('.cache/existing', 'caller data')
+        for code in (0, 7):
+            with self.subTest(code=code):
+                result = subprocess.run([sys.executable, '-I', helper, '--test-tree', str(self.repo),
+                    sys.executable, '-I', '-c',
+                    "from pathlib import Path; Path('.cache/result.json').write_text('receipt'); raise SystemExit(" + str(code) + ")"],
+                    text=True, capture_output=True)
+                self.assertEqual(code or 1, result.returncode, result.stderr)
+                self.assertIn('.cache/result.json', result.stderr)
+                self.assertNotIn('.cache/existing', result.stderr)
+                (self.repo / '.cache/result.json').unlink()
 
     def test_dirty_worktree_fails(self):
         env, _ = self.fake_environment()

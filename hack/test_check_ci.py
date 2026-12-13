@@ -106,7 +106,9 @@ class CurrentSource(unittest.TestCase):
         import contextlib
         import io
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory) / "source"
+            root.mkdir()
+            check_go.subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             (root / 'hack').mkdir()
             (root / 'go.mod').write_text('module github.com/oberthci/oberth\n\ngo 1.26.10\n')
             packages = ['internal/first', 'internal/second']
@@ -120,7 +122,7 @@ class CurrentSource(unittest.TestCase):
                 def run(self, name, args, env, cwd=None, capture=False):
                     return super().run(name, args, env, cwd or root, capture)
             with patch.object(check_go, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()) as output:
-                status = check_go.run_ci_shard(FixtureRunner(root), base, 'support-0')
+                status = check_go.run_ci_shard(FixtureRunner(root.parent), base, 'support-0')
             self.assertEqual(1, status, output.getvalue())
             for name in ('first', 'second'):
                 self.assertTrue((root / 'internal' / name / 'ran').is_file(), name + ' did not execute')
@@ -133,7 +135,9 @@ class CurrentSource(unittest.TestCase):
         import io
         import subprocess
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            root = Path(directory) / "source"
+            root.mkdir()
+            check_go.subprocess.run(["git", "init", "-q"], cwd=root, check=True)
             (root / 'internal/store').mkdir(parents=True)
             (root / 'hack').mkdir()
             (root / 'shared').mkdir()
@@ -154,7 +158,7 @@ class CurrentSource(unittest.TestCase):
             class FixtureRunner(check_go.Runner):
                 def run(self, name, args, env, cwd=None, capture=False):
                     return super().run(name, args, env, cwd or root, capture)
-            runner = FixtureRunner(root)
+            runner = FixtureRunner(root.parent)
             with patch.object(check_go, 'ROOT', root):
                 for changed in ('initial', 'production', 'restored', 'test', 'recovered'):
                     with self.subTest(changed=changed), contextlib.redirect_stdout(io.StringIO()) as output:

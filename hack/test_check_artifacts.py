@@ -48,6 +48,27 @@ class CompiledChecks(unittest.TestCase):
         self.assertEqual(0, status, output.getvalue())
         return json.loads((self.output / 'manifest.json').read_text())
 
+    def test_runner_refuses_source_tree_litter_even_after_failed_tests(self):
+        source = self.root / 'internal/example/value_test.go'
+        source.write_text('package example\nimport ("os";"testing")\nfunc TestLitter(t *testing.T){os.WriteFile("result.json", []byte("receipt"), 0600)}\n')
+        for args in (['add', '.'], ['-c', 'user.name=owner', '-c', 'user.email=owner@oberth.ci', 'commit', '-qm', 'Litter fixture']):
+            subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)
+        # A pre-existing caller file is neither ours to remove nor new test litter.
+        (source.parent / 'existing.txt').write_text('caller data')
+        (self.root / '.gitignore').write_text('result.json\n')
+        with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
+            status, _, _ = self.runner.run('litter', ['go', 'test', '-count=1', '.'], self.base, source.parent)
+        self.assertNotEqual(0, status, output.getvalue())
+        self.assertIn('internal/example/result.json', output.getvalue())
+        self.assertNotIn('existing.txt', output.getvalue())
+        (source.parent / 'result.json').unlink()
+        with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
+            status, _, _ = self.runner.run('failed-litter', [check_go.sys.executable, '-I', '-c',
+                "from pathlib import Path; Path('result.json').write_text('receipt'); raise SystemExit(7)"],
+                self.base, source.parent)
+        self.assertEqual(7, status)
+        self.assertIn('internal/example/result.json', output.getvalue())
+
     def test_compiled_tests_keep_default_interrupts(self):
         probe = self.output.parent / 'interrupts'
         probe.write_text("#!/bin/sh\ntrap 'echo interrupted' INT\nkill -INT $$\n")

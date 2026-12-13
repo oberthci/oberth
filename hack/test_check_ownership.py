@@ -78,7 +78,9 @@ class BrowserOwnership(unittest.TestCase):
     def test_future_exclusion_in_existing_or_new_package_is_not_silent(self):
         for relative in ('internal/testwait', 'internal/future'):
             with self.subTest(package=relative), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+                root = Path(directory) / "source"
+                root.mkdir()
+                check_go.subprocess.run(["git", "init", "-q"], cwd=root, check=True)
                 (root / 'hack').mkdir()
                 package = root / relative
                 package.mkdir(parents=True)
@@ -96,10 +98,10 @@ class BrowserOwnership(unittest.TestCase):
                         if name.endswith('-list') and name.startswith('browser-'):
                             return 0, [], 'TestOrdinary\n' if name.endswith('-native-list') else 'TestOrdinary\nTestKnownBrowser\n'
                         return super().run(name, args, env, cwd or root, capture)
-                (root / 'scratch').mkdir()
-                base = dict(os.environ, GOTMPDIR=directory, TMPDIR=str(root / 'scratch'), CI_TEST_BINARIES=directory, CHECK_PARALLEL='2')
+                (root.parent / 'scratch').mkdir()
+                base = dict(os.environ, GOTMPDIR=directory, TMPDIR=str(root.parent / 'scratch'), CI_TEST_BINARIES=directory, CHECK_PARALLEL='2')
                 with patch.object(check_go, 'ROOT', root), contextlib.redirect_stdout(io.StringIO()) as output:
-                    runner = FixtureRunner(root)
+                    runner = FixtureRunner(root.parent)
                     self.assertEqual(0, check_go.run_ci_shard(runner, base, 'support-0'))
                     status, _, _ = runner.run('full', ['go', 'test', '-race', '-count=1', './' + relative], base)
                     self.assertEqual(1, status)

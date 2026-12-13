@@ -23,8 +23,8 @@ Input: issue/base/branch/requirements. Output: commits/report.
    AGENTS.md: at most 40 lines; docs/dev Markdown: at most 60 lines, 4500 bytes. No private paths, hosts, accounts or identities.
 9. New packages need OWNER, Spec comment and dependencies.json declarations.
 10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load. Native I/O uses live clocks after readiness.
-11. Put each process lesson in one numbered rule where it happened. Enforce scriptable rules in tooling; name the script.
-    Merge/remove old rules; no duplication.
+11. Keep each process lesson in one rule; merge duplicates and enforce it in tooling.
+    Check post-test litter with `hack/check_go.py` and `hack/rw-gate.sh`.
 ## Gate
 Append result/next step after each check/fix round and before handoff; resolve uncertain replies from the issue.
 After authorized CI push, `run_wait` on the receipt’s run, read failure logs, repair eligible own holds via loaded `oberth-ci` using existing consent.

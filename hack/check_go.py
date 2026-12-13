@@ -16,6 +16,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ci_artifacts
+from rw_gate import test_litter, untracked_files
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = "github.com/oberthci/oberth/cmd/oberth"
@@ -112,6 +113,7 @@ class Runner:
 
     def run(self, name, args, env, cwd=ROOT, capture=False):
         started = time.monotonic()
+        before = untracked_files(ROOT)
         events, output = [], []
         with ExitStack() as resources:
             diagnostics = resources.enter_context((self.artifacts / (name + ".stderr.log")).open("w+")) if capture else None
@@ -150,6 +152,8 @@ class Runner:
                     with self.lock:
                         self.children.discard(child)
         status = status if status >= 0 else 128 - status
+        if test_litter(ROOT, before):
+            status = status or 1
         self.clock("stage=" + name, time.monotonic() - started, status)
         if capture and status:
             print("".join(output), end="", flush=True)

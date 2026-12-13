@@ -103,7 +103,7 @@ fi
 step test-names python3 -I "$WT/hack/test_names.py" "$WT" "$BASE" "$HEAD_SHA"
 step tree-clean bash -c 'status=$(git status --porcelain); if [ -n "$status" ]; then printf "%s\n" "$status"; exit 1; fi'
 if [ ${#PKGS[@]} -gt 0 ]; then
-    step race go test -race -count=1 "${PKGS[@]}"
+    step race python3 -I "$HELPER" --test-tree "$WT" go test -race -count=1 "${PKGS[@]}"
 else
     if [ "$DRY" = 1 ]; then step race bash -c ": 'no changed Go packages'"; else step race no_packages; fi
 fi

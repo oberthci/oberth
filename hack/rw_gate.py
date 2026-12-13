@@ -118,7 +118,25 @@ def cache_root(root):
     return cache.resolve()
 
 
+def untracked_files(root):
+    # Include ignored files: result.json must not disappear behind an ignore rule.
+    return set(git(root, "ls-files", "--others", "-z").decode().split("\0")) - {""}
+
+
+def test_litter(root, before=()):
+    created = sorted(untracked_files(root) - set(before))
+    if created:
+        print("Tests left untracked source files: " + repr(created), file=sys.stderr)
+    return bool(created)
+
+
 def main():
+    if len(sys.argv) > 3 and sys.argv[1] == "--test-tree":
+        root = Path(sys.argv[2])
+        before = untracked_files(root)
+        status = subprocess.run(sys.argv[3:], cwd=root).returncode
+        litter = test_litter(root, before)
+        return (128 - status if status < 0 else status) or int(litter)
     if len(sys.argv) == 3 and sys.argv[1] == "--cache-root":
         try:
             print(cache_root(Path(sys.argv[2])))
@@ -132,7 +150,7 @@ def main():
         for package in packages(Path(sys.argv[2]), sys.argv[3]):
             print(package)
         return 0
-    print("usage: rw_gate.py --packages <worktree> <base> | --attribution <base> | --cache-root <worktree>", file=sys.stderr)
+    print("usage: rw_gate.py --packages <worktree> <base> | --attribution <base> | --cache-root <worktree> | --test-tree <worktree> <command...>", file=sys.stderr)
     return 2
 
 

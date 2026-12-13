@@ -273,15 +273,16 @@ class CheckFlow(unittest.TestCase):
     def fixture(self, p="3", browser=True):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory())) / ("checkout-" + "x" * 80)
         directory.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=directory, check=True)
         (directory / "hack").mkdir()
         (directory / "bin").mkdir()
-        for name in ("check.sh", "steps.sh", "check-group.sh", "check_go.py", "ci_artifacts.py", "gate-tools.sh"):
+        for name in ("check.sh", "steps.sh", "check-group.sh", "check_go.py", "ci_artifacts.py", "rw_gate.py", "gate-tools.sh"):
             shutil.copyfile(ROOT / "hack" / name, directory / "hack" / name)
         (directory / "hack/gate-pins").write_text("GO_VERSION=1.26.10\nLINT_VERSION=v2.8.0\n")
         (directory / "hack/ui-check.sh").write_text('#!/bin/bash\npython3 ui\n')
         (directory / "block.py").write_text(BLOCK)
         (directory / "runner.py").write_text(RUNNER)
-        for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find", "ps", "awk", "sleep", "chmod"):
+        for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find", "ps", "awk", "sleep", "chmod", "git"):
             (directory / "bin" / name).symlink_to(shutil.which(name))
         for name in ("go", "python3", "linter", "bao", *(["chromium"] if browser else [])):
             path = directory / "bin" / name
