@@ -75,9 +75,18 @@ func TestAssistStateMultipleCycles(t *testing.T) {
 	if !r.Origin.Assisted {
 		t.Fatal("live fix lost run taint")
 	}
+	checkPassedRepairHeader(t, f)
 	// The final native step failure outranks an earlier successful helper receipt.
 	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed}})
 	assistState(t, f, "gave-up")
+}
+
+func checkPassedRepairHeader(t *testing.T, f *fixture) {
+	t.Helper()
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+	if err != nil || got.Status != stepmodel.RunRunning || got.AssistanceHeader.Reason != "" || got.AssistanceExclusion.Reason != model.AssistanceHeld {
+		t.Fatal("passed repair retained a live held header or lost exclusion", got, err)
+	}
 }
 
 func failThenPass(f *fixture, hold *model.LiveHold) {

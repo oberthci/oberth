@@ -50,6 +50,9 @@ func checkPublicFrozenExclusion(t *testing.T, phase stepmodel.RunStatus) {
 	server := liveLogAPI(t, f.svc.Bindings())
 	raw := heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: r.ID})
 	t.Run("MCP", func(t *testing.T) { checkFrozenPublicRun(t, raw) })
+	t.Run("web", func(t *testing.T) {
+		checkFrozenPublicRun(t, siblingWebRead(t, server, "/api/runs/"+r.ID+"?view=dashboard", ""))
+	})
 	out, diagnostic, code := runAgreementCLI(t, f, []string{"run", "get", r.ID, "--json"})
 	if code != 0 {
 		t.Fatal(code, diagnostic)
@@ -57,8 +60,7 @@ func checkPublicFrozenExclusion(t *testing.T, phase stepmodel.RunStatus) {
 	t.Run("CLI JSON", func(t *testing.T) { checkFrozenPublicRun(t, []byte(out)) })
 	out, diagnostic, code = runAgreementCLI(t, f, []string{"run", "get", r.ID})
 	t.Run("CLI text", func(t *testing.T) {
-		wantHeader := phase == stepmodel.RunRunning
-		if code != 0 || strings.Contains(out, "held · root") != wantHeader {
+		if code != 0 || strings.Contains(out, "held · root") {
 			t.Fatal("CLI held header disagrees with run status", code, out, diagnostic)
 		}
 	})
@@ -71,9 +73,6 @@ func checkFrozenPublicRun(t *testing.T, raw []byte) {
 		t.Fatal("wire changed frozen exclusion", string(raw), err)
 	}
 	wantHeader := model.AssistanceExclusion{}
-	if r.Status == stepmodel.RunRunning {
-		wantHeader = r.AssistanceExclusion
-	}
 	if r.AssistanceHeader != wantHeader {
 		t.Fatal("display header changed frozen evidence or retained terminal hold", string(raw))
 	}

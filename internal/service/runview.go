@@ -141,6 +141,7 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
+	unknown, _, _ := summarizeHoldSnapshot(r.ID, r.Steps, live)
 	record := apicontract.RunRecord{Held: live.present(), Holds: slices.DeleteFunc(live.holds, func(h model.LiveHold) bool {
 		return omittedReleasedHold(h) || !holdSummaryBinding(r.ID, r.Steps, h)
 	}), RunSummary: v, Advisory: resourceWaitAdvisory(v, s.c.Now()), RunCause: r.Origin.RunCause, SelectedFile: r.Origin.RequestedFile, Findings: advisoryFindings(r.Findings)}
@@ -159,22 +160,8 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 	if options.detail && r.Origin.HasAssistance() {
 		record.AssistanceExclusion = r.Origin.AssistanceExclusion
 	}
-	record.AssistanceHeader = assistanceHeader(record)
+	record.AssistanceHeader = assistanceHeader(record, unknown)
 	return record, nil
-}
-
-func assistanceHeader(record apicontract.RunRecord) model.AssistanceExclusion {
-	if !terminal(record.Status) && record.DisplayReason == stepmodel.ReasonHeld {
-		for _, hold := range record.Holds {
-			if hold.Actionable && !hold.AvailabilityUnknown {
-				return model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: hold.Step}
-			}
-		}
-	}
-	if terminal(record.Status) && record.AssistanceExclusion.Reason == model.AssistanceHeld {
-		return model.AssistanceExclusion{}
-	}
-	return record.AssistanceExclusion
 }
 
 func advisoryFindings(findings []admissioncontract.Finding) []apicontract.Finding {

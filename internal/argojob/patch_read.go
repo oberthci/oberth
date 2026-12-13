@@ -111,6 +111,11 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 		return model.LiveHold{}, err
 	}
 	selected := patchHoldRows(rows, p.query.Step)
+	if p.query.Step == "" && len(rows) == 0 {
+		problem := publicerr.New(publicerr.InvalidTransition, "Patch is readable after the run ends.", "Read the patch after the run ends: oberth run patch <run>.", nil)
+		problem.ID = "assist_patch"
+		return model.LiveHold{}, problem
+	}
 	if p.query.Step != "" && len(selected) == 0 {
 		remedy := "No step is held now; read the patch after the run ends: oberth run patch <run>."
 		if len(rows) > 0 {

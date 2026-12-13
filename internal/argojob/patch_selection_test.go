@@ -32,6 +32,19 @@ func TestPatchMissingSelectedHoldNamesCombinedRead(t *testing.T) {
 	}
 }
 
+func TestPatchRunningWithoutHoldNamesTerminalRead(t *testing.T) {
+	f, e := patchNative(t)
+	f.config.Cache.(*fake.Cache).PodObjects = nil
+	page, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
+	p := publicerr.Classify(err)
+	if err == nil || page.Patch != "" || p.Reason() != "Patch is readable after the run ends." || p.Remedy() != "Read the patch after the run ends: oberth run patch <run>." || strings.ContainsAny(err.Error(), "\r\n") {
+		t.Fatal("running patch read needs a truthful next step", page, err)
+	}
+	if f.writes != 0 || f.dispatches != 0 {
+		t.Fatal("patch read changed execution", f.writes, f.dispatches)
+	}
+}
+
 // The advised held-step read answers; a live run without holds refuses every read.
 func patchAdviceWorks(t *testing.T, f *liveResumeFixture, e *argojob.Executor, held bool) {
 	t.Helper()
