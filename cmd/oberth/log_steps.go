@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -32,8 +33,9 @@ func (s *flowSession) logRunInfo(id string) (stepmodel.RunSummary, error) {
 }
 
 type logSelection struct {
-	shown    map[string]bool
-	snapshot bool
+	shown     map[string]bool
+	snapshot  bool
+	followRun bool
 }
 
 func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
@@ -41,7 +43,8 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 	if err != nil {
 		return err
 	}
-	selection := logSelection{shown: map[string]bool{}, snapshot: s.heldLogSnapshot(run, request)}
+	selection := logSelection{shown: map[string]bool{}, followRun: followWholeRun(request, run)}
+	selection.snapshot = !selection.followRun && s.heldLogSnapshot(run, request)
 	if err := s.checkLogStep(request, run); err != nil {
 		return err
 	}
@@ -51,7 +54,7 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 			return s.logSummary(run)
 		}
 		if found {
-			run, err = s.printLogStep(request, step, run, &selection)
+			run, err = s.logSelectedStep(request, step, run, &selection)
 		} else {
 			run, err = s.waitLogRun(request.ID)
 		}
@@ -76,18 +79,47 @@ func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
 	return s.showNext(run.Next)
 }
 
+func followWholeRun(request apicontract.RunLogsArgs, run stepmodel.RunSummary) bool {
+	return request.Step == "" && !tailSnapshot(request) && !logRunFinished(run)
+}
+
+func (s *flowSession) logSelectedStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
+	if selection.followRun {
+		if logStepNotStarted(step) && !logRunFinished(run) {
+			return s.waitLogRun(request.ID)
+		}
+		_, available := stepLogRequest(request, step)
+		if !available || logStepNotStarted(step) {
+			selection.shown[step.Path] = true
+			notice := "step not started"
+			if step.Status == stepmodel.StepSkipped {
+				notice = "step skipped"
+			}
+			return run, s.fact("%s: %s", step.Name, notice)
+		}
+	}
+	next, err := s.printLogStep(request, step, run, selection)
+	if selection.followRun && unstartedLogReply(err) && !logRunFinished(run) {
+		return s.waitLogRun(request.ID)
+	}
+	return next, err
+}
+
 func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
 	read, available := stepLogRequest(request, step)
-	if err := s.fact("== %s ==", step.Name); err != nil {
-		return run, err
+	if !selection.followRun {
+		if err := s.fact("== %s ==", step.Name); err != nil {
+			return run, err
+		}
 	}
 	if !available && selection.snapshot {
 		selection.shown[step.Path] = true
 		return run, s.unstartedLogNotice(step, run.DisplayReason)
 	}
 	if available {
-		next, err := s.readLogStep(read, step, run, selection.snapshot)
+		next, err := s.readLogStep(read, step, run, selection)
 		if err != nil {
+
 			if selection.snapshot && unstartedLogReply(err) {
 				selection.shown[step.Path] = true
 				return run, s.unstartedLogNotice(step, run.DisplayReason)
@@ -204,11 +236,28 @@ func notStartedLog(step stepmodel.RunStep, runReason string) error {
 	return problem
 }
 
-func (s *flowSession) readLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, snapshot bool) (stepmodel.RunSummary, error) {
-	if snapshot || !s.logFollow && heldTailStep(step) {
+func (s *flowSession) readLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
+	if selection.snapshot || !selection.followRun && !s.logFollow && heldTailStep(step) {
 		return s.tailStepLog(request, step)
 	}
-	return s.followStepLog(request, step, !logRunFinished(run))
+	return s.followStepLog(request, step, !logRunFinished(run), selection.followRun)
+}
+
+func (s *flowSession) waitWholeRunHeld(cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
+	if err := s.endLogLine(cursor); err != nil {
+		return run, err
+	}
+	if err := s.fact("%s: %s; inspect with oberth run get %s", step.Name, logHeldReason(run, step.Path), publicerr.ShellWord(run.ID)); err != nil {
+		return run, err
+	}
+	for logStepHeld(run, step.Path) && !logRunFinished(run) {
+		var err error
+		run, err = s.waitLogRun(run.ID)
+		if err != nil {
+			return run, err
+		}
+	}
+	return run, nil
 }
 
 // Snapshot presentation follows the authoritative read's refusal, not step state.
@@ -261,4 +310,47 @@ func (s *flowSession) heldLogSnapshot(run stepmodel.RunSummary, request apicontr
 }
 func (s *flowSession) heldTailComplete(selection logSelection, run stepmodel.RunSummary, request apicontract.RunLogsArgs) bool {
 	return !s.logFollow && !selection.snapshot && heldTailSnapshot(run, request)
+}
+
+func (s *flowSession) logStatus(logs apicontract.LogResult, id string, cursor *logCursor) (stepmodel.RunSummary, error) {
+	var err error
+	var run stepmodel.RunSummary
+	if !s.options.json {
+		if cursor.followRun && cursor.heading != "" {
+			if err = s.fact("== %s ==", cursor.heading); err != nil {
+				return run, err
+			}
+			cursor.heading = ""
+		}
+		if detail := logPageDetail(logs); detail != "" {
+			if err = s.fact("%s", detail); err != nil {
+				return run, err
+			}
+		}
+		if logs.Content != "" {
+			cursor.openLine = !strings.HasSuffix(logs.Content, "\n")
+		}
+		if _, err = s.app.out.Write([]byte(logs.Content)); err != nil {
+			return run, err
+		}
+	}
+	return s.logRunInfo(id)
+}
+
+func wholeRunLogHeld(followRun bool, run stepmodel.RunSummary, path string, meta logcontract.Meta) bool {
+	return followRun && !logRunFinished(run) && logStepHeld(run, path) && !meta.Copying && (!meta.Follow || meta.SourceUID == "")
+}
+
+func (s *flowSession) pauseLogFollow(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
+	if cursor.followRun {
+		return s.waitWholeRunHeld(cursor, run, step)
+	}
+	return s.waitHeldLog(logs, cursor, run, step.Path)
+}
+
+func (s *flowSession) finishRunLogPage(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (bool, error) {
+	if cursor.followRun && logRunFinished(run) && logOutputFinished(run, step.Path, logs.Meta, cursor.runWasActive) {
+		return true, s.finishLogStep(logs, cursor, run, step.Path)
+	}
+	return s.finishFollowPage(logs, cursor, run, step)
 }

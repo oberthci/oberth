@@ -111,7 +111,7 @@ func TestLogRefusesAPlannedStepBeforeWaiting(t *testing.T) {
 	b.RunLogs.Handler = logs
 	app, out, diagnostic := fixture(t, b)
 	app.config.Wait = func(context.Context, time.Duration) error { waits++; return nil }
-	if code := app.run(t.Context(), []string{"log", "run"}); code != 1 || waits != 0 || !strings.Contains(diagnostic.String(), "Step has not started.") {
+	if code := app.run(t.Context(), []string{"log", "run", "build"}); code != 1 || waits != 0 || !strings.Contains(diagnostic.String(), "Step has not started.") {
 		t.Fatal(code, waits, out.String(), diagnostic.String())
 	}
 	if _, _, reads := logs.Observed(); reads != 1 {
