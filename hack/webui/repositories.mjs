@@ -1,5 +1,5 @@
 import {writeFile} from 'node:fs/promises';
-import {check} from './cdp.mjs';
+import {check,deadline} from './cdp.mjs';
 
 // The repositories page: each row shows its last runs as bars, oldest left, in
 // the example's spelled order (p passed, f failed, r running, q queued, c
@@ -102,8 +102,10 @@ export async function repositories(client){
  await client.evaluate(`document.querySelector('#ui-key-names').remove()`);
  results.push({keyNames:keyNames.filter(name=>name.startsWith('key ')||name.startsWith('refused '))});
  // A bar opens its own run, not the row's run list.
+ const navigated=client.nextEvent('Page.navigatedWithinDocument');
  await client.evaluate(`document.querySelector('.repos a.row[data-key="origin/team/web"] .bar:last-child').click()`);
- const path=await client.evaluate(`new Promise(resolve=>{const test=()=>location.pathname.startsWith('/runs/')&&resolve(location.pathname+location.search);test();setTimeout(()=>resolve(location.pathname+location.search),1000);})`);
+ await deadline('repository bar navigation',()=>navigated);
+ const path=await client.evaluate('location.pathname+location.search');
  check(path==='/runs/'+(0x7704).toString(16).padStart(32,'0')+'?upstreams=*','bar did not open its run '+path);
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  return results;
