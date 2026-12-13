@@ -136,8 +136,11 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 	resumed := len(resumes) > 0 || f.Run.Origin.Resumed()
 	if f.Run.Origin.Resumed() {
 		a.counts.Resumes++
-		if f.Run.Status == stepmodel.RunPassed && terminalResumeRan(f.Run) {
+		if terminalResumeRan(f.Run) {
 			a.counts.RerunsAvoided++
+			if f.Run.Status == stepmodel.RunPassed {
+				a.counts.SuccessfulContinuations++
+			}
 		}
 	}
 	failedAgain, err := a.resumedCycles(ctx, f, resumes)
@@ -168,6 +171,9 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 		failedAgain = failedAgain || c.Outcome == "failed"
 		if observedContinuation(f.Run.Status, c) {
 			a.counts.RerunsAvoided++
+			if c.Outcome != "failed" {
+				a.counts.SuccessfulContinuations++
+			}
 		}
 		a.resumedCycle(c, v)
 	}
@@ -199,7 +205,7 @@ func terminalResumeRan(r Run) bool {
 
 func observedContinuation(status stepmodel.RunStatus, c model.AssistCycle) bool {
 	switch c.Outcome {
-	case "passed":
+	case "passed", "failed":
 		return true
 	case "", "open", "unknown", "lost":
 		return status == stepmodel.RunPassed && c.Cause != "generation_advanced"

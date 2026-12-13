@@ -78,6 +78,7 @@ function holdStatsRows(stats) {
   row("Failed after resume", c.resumed_failed_runs, false, sub),
   row("Resume outcome unknown", c.resumed_unknown_runs, false, sub),
   row("Reruns avoided", c.reruns_avoided, false, sub),
+  row("Successful continuations", c.successful_continuations, false, sub),
   row("Median unassisted run", seconds(c.median_run_minutes == null ? null : c.median_run_minutes * 60), false, sub),
   row("Released holds", c.released_holds, false, sub),
   ...reasonRows("Abandon reasons", c.abandon_reasons, sub),
@@ -98,7 +99,7 @@ function holdStatsRows(stats) {
  return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
   ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),
   h("p", {}, "Totals and repository counts cover loaded assisted runs. Run duration medians use completed unassisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
-  h("p", {}, "Reruns avoided count successful live continuations and passed terminal resumes whose steps ran. A final unassisted run is still required; saved minutes are not inferred."),
+  h("p", {}, "Reruns avoided count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed. A final unassisted run is still required; saved minutes are not inferred."),
   h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),
   ...(stats.partial ? [h("p", {}, "partial: " + stats.partial_reason)] : []),
   h("p", {}, "Refusal reasons recorded since ", time(stats.refusals_since) || "unknown", ". Earlier input refusal history: unknown.")];

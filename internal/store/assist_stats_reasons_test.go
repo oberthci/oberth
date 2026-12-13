@@ -61,6 +61,7 @@ func assertUnrecordedStats(t *testing.T, s *Store, r stateport.Run, reason strin
 		AbandonReasons: []model.AssistReasonCount{},
 	}
 	if r.Origin.Resumed() {
+		want.RerunsAvoided = 1
 		want.Resumes = 1
 		want.ResumedFailedRuns = 1
 		want.MedianResumesPerRun = new(1.0)

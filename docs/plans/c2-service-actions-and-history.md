@@ -329,8 +329,10 @@ resolved path or native attempt, so default focus and display names cannot mark 
 Lists and waits carry summary metadata; only run get carries cycle pages.
 Pickup statistics count a hold once when pickup, exec, patch capture or resume is recorded.
 A cycle's attributed actor also proves pickup. Reservations and refused requests do not.
-Reruns avoided count successful live continuations and passed terminal resumes whose
-steps ran; failed continuations do not save reruns or replace the final unassisted run.
+Reruns avoided retain the released observed-continuation count, regardless of pass or
+failure; terminal resumes require a resumed-step container start. Successful continuations
+are a separate passing subset: passed live continuations and passed terminal resumes whose
+steps ran. Neither count replaces the final unassisted run.
 Tests: `TestAssistPatchEqualPrivilegeOnly`, `TestAssistPatchRequiresHoldExecAuthority`,
 `TestAssistPatchReadDoesNotResume`, `TestAssistPatchMemoryLifetime`,
 `TestAssistPatchMetadataOnly`, `TestAssistPatchRefusesRunSecret`,

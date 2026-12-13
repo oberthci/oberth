@@ -79,10 +79,13 @@ type AssistStatsCounts struct {
 	HoldToResumeSeconds            *float64            `json:"hold_to_resume_seconds"`
 	HoldToResumeSamples            int                 `json:"hold_to_resume_samples"`
 	HoldToResumeUnknown            int                 `json:"hold_to_resume_unknown"`
-	// RerunsAvoided counts successful live continuations and passed terminal resumes whose steps ran.
-	// It does not imply a full run saved or replace the final unassisted run.
+	// RerunsAvoided counts observed live continuations and terminal resumes whose
+	// resumed-step container started, regardless of the eventual verdict.
 	RerunsAvoided int `json:"reruns_avoided"`
-	FailedSteps   int `json:"failed_steps"`
+	// SuccessfulContinuations is the passing subset, not a count of whole runs saved.
+	// Neither counter replaces the final unassisted run.
+	SuccessfulContinuations int `json:"successful_continuations"`
+	FailedSteps             int `json:"failed_steps"`
 	// MedianRunMinutes uses completed unassisted runs in the selected window.
 	MedianRunMinutes *float64 `json:"median_run_minutes"`
 }

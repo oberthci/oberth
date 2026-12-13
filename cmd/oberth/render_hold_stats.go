@@ -24,7 +24,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	var text string
 	text += fmt.Sprintf("Fix-resume stats: %s to %s\n", stats.Since.Format(time.RFC3339), stats.Until.Format(time.RFC3339))
 	text += holdStatsSummary(stats, detail)
-	text += "Reruns avoided count successful live continuations and passed terminal resumes whose steps ran; the final unassisted run is still required.\n"
+	text += "Reruns avoided count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed; the final unassisted run is still required.\n"
 	if stats.CoveredThrough != nil {
 		text += "covered through " + stats.CoveredThrough.Format(time.RFC3339Nano) + "\n"
 	} else {
@@ -87,7 +87,7 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	}
 	s += statsReasonRows("Refusal %s: %d\n", c.Refusals) + statsReasonRows("Abandon %s: %d\n", c.AbandonReasons)
 	s += fmt.Sprintf("Median pickup to resume: %s (%d resumes; %d unknown)\n", statsDuration(c.HoldToResumeSeconds, time.Second), c.HoldToResumeSamples, c.HoldToResumeUnknown)
-	s += fmt.Sprintf("Reruns avoided: %d\nMedian run: %s (completed unassisted runs)\n", c.RerunsAvoided, statsDuration(c.MedianRunMinutes, time.Minute))
+	s += fmt.Sprintf("Reruns avoided: %d\nSuccessful continuations: %d\nMedian run: %s (completed unassisted runs)\n", c.RerunsAvoided, c.SuccessfulContinuations, statsDuration(c.MedianRunMinutes, time.Minute))
 	return s
 }
 

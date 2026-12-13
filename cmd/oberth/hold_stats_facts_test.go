@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +14,13 @@ import (
 )
 
 func TestPatchFactsStatsAgreeAcrossCLIMCPAndWeb(t *testing.T) {
+	for _, outcome := range []string{"passed", "failed"} {
+		t.Run(outcome, func(t *testing.T) { checkRepairStatsSurfaces(t, outcome) })
+	}
+}
+
+func checkRepairStatsSurfaces(t *testing.T, outcome string) {
+	t.Helper()
 	f := newHeldStatusFixture(t)
 	// The cohort's upper bound excludes a run admitted at exactly the same instant.
 	now := f.owner.c.clock.Now().Add(time.Second)
@@ -22,7 +31,7 @@ func TestPatchFactsStatsAgreeAcrossCLIMCPAndWeb(t *testing.T) {
 	if err := (nativeReporter{owner: &serverOwners{service: f.svc}}).HoldResult(t.Context(), h); err != nil {
 		t.Fatal(err)
 	}
-	recordFailedRepairStats(t, f, h)
+	recordRepairStats(t, f, h, outcome)
 	server := liveLogAPI(t, f.svc.Bindings())
 	mcp := heldStatusTool(t, server, "run_hold_stats", apicontract.RunHoldStatsArgs{})
 	request := httptest.NewRequest("GET", "/api/runs/hold-stats", nil)
@@ -36,19 +45,29 @@ func TestPatchFactsStatsAgreeAcrossCLIMCPAndWeb(t *testing.T) {
 	if code != 0 {
 		t.Fatal(code, diagnostic)
 	}
+	successful := 0
+	if outcome == "passed" {
+		successful = 1
+	}
 	for _, raw := range [][]byte{mcp, web.Body.Bytes(), []byte(cli)} {
-		var got apicontract.RunHoldStats
-		if err := json.Unmarshal(raw, &got); err != nil {
-			t.Fatal(err)
-		}
-		c := got.Totals
-		if c.HoldsOffered != 1 || c.HoldsPickedUp != 1 || c.HoldsNotPickedUp != 0 || c.Resumes != 1 || c.RerunsAvoided != 0 {
-			t.Fatal("surface changed repair facts", c)
-		}
+		assertRepairStatsSurface(t, raw, successful)
 	}
 }
 
-func recordFailedRepairStats(t *testing.T, f *heldStatusFixture, h model.LiveHold) {
+func assertRepairStatsSurface(t *testing.T, raw []byte, successful int) {
+	t.Helper()
+	var got apicontract.RunHoldStats
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	c := got.Totals
+	values := []int{c.HoldsOffered, c.HoldsPickedUp, c.HoldsNotPickedUp, c.Resumes, c.RerunsAvoided, c.SuccessfulContinuations}
+	if !slices.Equal(values, []int{1, 1, 0, 1, 1, successful}) || !bytes.Contains(raw, []byte(`"successful_continuations"`)) {
+		t.Fatal("surface changed continuation facts", c)
+	}
+}
+
+func recordRepairStats(t *testing.T, f *heldStatusFixture, h model.LiveHold, outcome string) {
 	t.Helper()
 	for _, op := range []string{"exec", "resume", "finish"} {
 		r, err := f.owner.c.store.Run(t.Context(), f.run.ID)
@@ -57,8 +76,11 @@ func recordFailedRepairStats(t *testing.T, f *heldStatusFixture, h model.LiveHol
 		}
 		c := &stateport.AssistCycleChange{Operation: op, NativeUID: r.Origin.NativeUID(), Generation: 1}
 		if op == "finish" {
-			c.Outcome = "failed"
-			c.Exit = new(7)
+			c.Outcome = outcome
+			c.Exit = new(0)
+			if outcome == "failed" {
+				c.Exit = new(7)
+			}
 		}
 		q := stateport.HoldAction{RunID: r.ID, Revision: r.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: c}
 		if op == "exec" {

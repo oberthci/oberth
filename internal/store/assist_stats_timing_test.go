@@ -19,9 +19,6 @@ func TestAssistStatsResumeTimingScopeAndBudget(t *testing.T) {
 	timing := stepmodel.NativeTiming{WorkflowUID: r.Origin.NativeUID(), Process: "observed", Sequence: 1,
 		Attempts: []stepmodel.NativeAttemptTiming{{Containers: []stepmodel.NativeContainerTiming{{Name: "main", Started: new(r.CreatedAt)}}}}}
 	requireOK(t, s.SaveNativeTiming(t.Context(), stateport.NativeTimingBatch{RunID: r.ID, Workflow: timing, Steps: map[string]stepmodel.NativeTiming{path: timing}}))
-	// A started terminal resume saves a rerun only after its successful verdict.
-	_, err = s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.status','passed'),status='passed' WHERE id=?`, r.ID)
-	requireOK(t, err)
 	// Unselected steps and diagnostic text must not be decoded by statistics.
 	_, err = s.writer.ExecContext(t.Context(), `INSERT INTO native_timing VALUES(?,'step','outside','invalid'),(?,'detail','private','invalid')`, r.ID, r.ID)
 	requireOK(t, err)
@@ -29,7 +26,7 @@ func TestAssistStatsResumeTimingScopeAndBudget(t *testing.T) {
 	head := independentHead(t, s.readers)
 	got, err := s.AssistStats(t.Context(), q)
 	requireOK(t, err)
-	if got.Partial || got.Totals.RerunsAvoided != 1 || independentHead(t, s.readers) != head {
+	if got.Partial || got.Totals.RerunsAvoided != 1 || got.Totals.SuccessfulContinuations != 0 || independentHead(t, s.readers) != head {
 		t.Fatal("selected container receipt must count without writes", got)
 	}
 	// The new evidence read shares the existing payload/coverage boundary.

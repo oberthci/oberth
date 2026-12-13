@@ -102,6 +102,7 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.HoldToResumeUnknown += v.counts.HoldToResumeUnknown
 	a.counts.FailedSteps += v.counts.FailedSteps
 	a.counts.RerunsAvoided += v.counts.RerunsAvoided
+	a.counts.SuccessfulContinuations += v.counts.SuccessfulContinuations
 	for _, pair := range [][2]map[string]int{{a.notPickedUp, v.notPickedUp}, {a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.abandonReasons, v.abandonReasons}, {a.fromSteps, v.fromSteps}} {
 		for reason, count := range pair[1] {
 			pair[0][reason] += count
