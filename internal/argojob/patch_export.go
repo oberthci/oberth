@@ -85,6 +85,9 @@ func preserveExportDigest(before assistpatch.State, next *assistpatch.State) {
 }
 
 func patchContribution(before, next assistpatch.State, capture assistpatch.Capture, part assistpatch.ExportPart) assistpatch.ExportPart {
+	if unknownPatchOrigin(part) {
+		return part
+	}
 	priorReason := part.Reason
 	part.Files = maps.Clone(part.Files)
 	if part.Files == nil {
@@ -118,9 +121,18 @@ func patchContribution(before, next assistpatch.State, capture assistpatch.Captu
 	return part
 }
 
+func unknownPatchOrigin(part assistpatch.ExportPart) bool {
+	return part.Reason != "" && len(part.Files) == 0
+}
+
 // A blocked predecessor cannot donate bytes or diff context through a later edit.
 func opaquePatchPreimage(before assistpatch.State, parts map[string]assistpatch.ExportPart, step string, capture assistpatch.Capture) bool {
 	for owner, prior := range parts {
+		// Eviction removes payload bytes, never the restriction. Without the paths,
+		// every subsequent edit may inherit that contribution, including its owner.
+		if unknownPatchOrigin(prior) {
+			return true
+		}
 		if owner == step || prior.Reason == "" {
 			continue
 		}
