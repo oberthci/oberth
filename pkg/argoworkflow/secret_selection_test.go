@@ -43,7 +43,7 @@ func TestPreparationSelectsExactSecretGrantsBeforeWildcard(t *testing.T) {
 				selected = input
 				return nil
 			}
-			if _, err := Prepare(t.Context(), r, Policy{}, hooks); err != nil {
+			if _, err := Prepare(t.Context(), r, Policy{SecretPresent: fixtureSecretPresent}, hooks); err != nil {
 				t.Fatal(err)
 			}
 			if !reflect.DeepEqual(selected.SecretGrants["main"], []admissioncontract.GrantEvidence{tc.want}) || selected.CredentialSteps["main"] != tc.want.Step {
@@ -67,13 +67,13 @@ func TestWildcardSecretGrantCannotFillExactStepGap(t *testing.T) {
 		transforms++
 		return nil
 	}
-	prepared, err := Prepare(t.Context(), r, Policy{}, hooks)
+	prepared, err := Prepare(t.Context(), r, Policy{SecretPresent: fixtureSecretPresent}, hooks)
 	const want = `.oberth/build.yaml: spec.templates["main"].secrets[public/key]: credential declaration has no exact operator grant; oberth secret put --repo 'forge/org/repo' --file '.oberth/build.yaml' --step 'main' 'public/key' < <value-file>`
 	if err == nil || err.Error() != want || prepared != nil || transforms != 0 {
 		t.Fatalf("wildcard filled exact grant gap: sealed=%v, error=%v, transforms=%d; want %s", prepared != nil, err, transforms, want)
 	}
 	r.Grants = append(r.Grants, clusterGrant("main", "secret", "public/key"))
-	prepared, err = Prepare(t.Context(), r, Policy{}, hooks)
+	prepared, err = Prepare(t.Context(), r, Policy{SecretPresent: fixtureSecretPresent}, hooks)
 	if err != nil || prepared == nil || transforms != 1 {
 		t.Fatalf("exact grant did not admit the same document: sealed=%v, error=%v, transforms=%d", prepared != nil, err, transforms)
 	}

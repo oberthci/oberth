@@ -121,6 +121,7 @@ func prepareShippedHold(t *testing.T, file string, raw []byte) *admissioncontrac
 		r.SourceReceipt.Revision.Repository = r.Repository
 	}
 	policy := argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "ci", SecretstoreAddress: secretDelivery().Address, PVCClaims: map[string]bool{"build-cache": true, "build-lint-cache": true, "walk-cache": true, "release-cache": true}}
+	policy.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
 	release := strings.HasSuffix(file, "release.yaml")
 	if release {
 		r.SelectedFile = ".oberth/release.yaml"
@@ -128,7 +129,6 @@ func prepareShippedHold(t *testing.T, file string, raw []byte) *admissioncontrac
 		r.Ref = "refs/tags/v0.1.0"
 		r.Trigger = "tag"
 		policy.Release = true
-		policy.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
 		name, err := identityname.Name(identityname.Key{Repository: r.Repository}, identityname.Pipeline)
 		compositionOK(t, err)
 		r.IdentityRequest.PipelineAccount = name

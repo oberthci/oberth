@@ -131,7 +131,7 @@ func pushRegistryIndex(ctx context.Context, ref name.Tag, image v1.ImageIndex, a
 	if err != nil {
 		return inputs
 	}
-	opts := []remote.Option{remote.WithContext(ctx), remote.WithAuth(auth)}
+	opts := []remote.Option{remote.WithContext(ctx), remote.WithAuth(auth), remote.WithTransport(newRegistryTransport(remote.DefaultTransport))}
 	current, err := remote.Head(ref, opts...)
 	if err == nil {
 		if current.Digest != digest {

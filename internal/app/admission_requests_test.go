@@ -100,8 +100,10 @@ func newAdmissionCluster(t *testing.T, budget int) *admissionCluster {
 	c.kube.PrependReactor("*", "*", c.budget.react)
 	c.accounts = &slowAccounts{Accounts: c.kube.CoreV1().ServiceAccounts("runs")}
 	executor := argojob.New(argojob.Config{Accounts: c.accounts, SecretStore: scheduleStore(t), Runs: f.runs.Store, Progress: f.runs.Store, Workflows: &nativefake.Workflows{}, Now: landedClock})
-	authority, err := app.NewAuthority(app.AuthorityConfig{Namespace: "runs", ServerNamespace: "oberth", ArgoNamespace: "argo", ImagePrefixes: []string{"oberth.ci/"}, Grants: f.runs.Grants, EnsureAccount: executor.EnsureAccount,
-		Templates: func(context.Context, string) (*wf.WorkflowTemplate, error) { return nil, errors.New("unexpected template read") }})
+	authority, err := app.NewAuthority(app.AuthorityConfig{SecretPresent: storedSecretFixture, Namespace: "runs", ServerNamespace: "oberth", ArgoNamespace: "argo", ImagePrefixes: []string{"oberth.ci/"}, Grants: f.runs.Grants, EnsureAccount: executor.EnsureAccount,
+		Templates: func(context.Context, string) (*wf.WorkflowTemplate, error) {
+			return nil, errors.New("unexpected template read")
+		}})
 	landedOK(t, err)
 	f.authority.LoadFunc = authority.Load
 	deps := f.d
@@ -224,8 +226,8 @@ func TestAccountRefusalNamesItsCause(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, want, not string
-		budget         int
-		create         ktest.ReactionFunc
+		budget          int
+		create          ktest.ReactionFunc
 	}{
 		{name: "ensure rate limited", budget: 1, want: timeout, not: install},
 		{name: "verify rate limited", budget: 2, want: timeout, not: install},

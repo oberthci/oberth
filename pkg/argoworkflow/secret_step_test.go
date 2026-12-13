@@ -37,7 +37,7 @@ func prepareSecretSteps(t *testing.T, w *wfv1.Workflow, grants ...admissioncontr
 		input = in
 		return nil
 	}
-	_, err := Prepare(t.Context(), r, Policy{}, hooks)
+	_, err := Prepare(t.Context(), r, Policy{SecretPresent: fixtureSecretPresent}, hooks)
 	return input, err
 }
 
@@ -150,7 +150,7 @@ func TestTemplateDefaultsCannotDeclareSecretPaths(t *testing.T) {
 func TestDeclarationOnTemplateWithoutContainerIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"dag", "suspend", "resource"} {
-		w, policy := twoSecretSteps(), Policy{}
+		w, policy := twoSecretSteps(), Policy{SecretPresent: fixtureSecretPresent}
 		target := &w.Spec.Templates[0]
 		switch kind {
 		case "suspend":

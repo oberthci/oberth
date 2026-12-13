@@ -26,7 +26,7 @@ func TestScheduleEnsuresAccountsWithoutAnyPush(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	accounts := map[string]string{}
-	authority, err := app.NewAuthority(app.AuthorityConfig{Namespace: "runs", ServerNamespace: "oberth", ArgoNamespace: "argo", Grants: f.runs.Grants,
+	authority, err := app.NewAuthority(app.AuthorityConfig{SecretPresent: storedSecretFixture, Namespace: "runs", ServerNamespace: "oberth", ArgoNamespace: "argo", Grants: f.runs.Grants,
 		Templates: func(context.Context, string) (*wf.WorkflowTemplate, error) {
 			t.Fatal("unexpected template read")
 			return nil, nil
@@ -100,3 +100,6 @@ func scheduleStore(t *testing.T) runtimeconfig.SecretDelivery {
 	}
 	return runtimeconfig.SecretDelivery{Address: "https://store.oberth.svc", ServerName: "store.oberth.svc", CAPEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), Access: runtimeconfig.SecretStoreAccess{Mount: "oberth", AuthMount: "kubernetes", WriterRole: "writer", StepRole: "step", ServerNamespace: "oberth", PipelineNamespace: "runs", ServerAccount: "oberth", Audience: "store"}}
 }
+
+// The scheduled/admission fixtures model values already stored by the owner.
+func storedSecretFixture(context.Context, string, string) (bool, error) { return true, nil }

@@ -75,24 +75,38 @@ func (g *graph) selectSecretGrants() {
 }
 
 func (g *graph) checkSecretPresence() error {
-	if !g.policy.Release {
-		return nil
-	}
+	checked := map[admissioncontract.GrantEvidence]string{}
 	for _, n := range g.nodes {
 		for _, grant := range deliveredGrants(g.secretGrants[n.key]) {
-			reason := "Secret presence check failed."
-			if g.policy.SecretPresent != nil {
-				present, err := g.policy.SecretPresent(g.ctx, grant)
-				if err == nil && present {
-					continue
-				}
-				if err == nil {
-					reason = "Secret value is absent."
-				}
+			// Every path delivered to a conditioned CI Pod uses its default-only account.
+			grant.DefaultBranchOnly = grant.DefaultBranchOnly || (!g.policy.Release && g.nodeReceivesConditionedCredential(n))
+			key := grant
+			key.Revision = ""
+			reason, seen := checked[key]
+			if !seen {
+				reason = g.secretPresenceReason(grant)
+				checked[key] = reason
+			}
+			if reason == "" {
+				continue
 			}
 			g.missingGrant(n, "secret", grant.Path, n.path+".secrets["+grant.Path+"]")
 			g.findings[len(g.findings)-1].Reason = reason
 		}
 	}
 	return g.err()
+}
+
+func (g *graph) secretPresenceReason(grant admissioncontract.GrantEvidence) string {
+	if g.policy.SecretPresent == nil {
+		return "Secret presence check failed."
+	}
+	present, err := g.policy.SecretPresent(g.ctx, grant)
+	if err != nil {
+		return "Secret presence check failed."
+	}
+	if !present {
+		return "Secret value is absent."
+	}
+	return ""
 }

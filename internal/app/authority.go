@@ -78,7 +78,9 @@ func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.
 			return q, p, err
 		}
 	}
-	p.SecretPresent = a.releaseSecretPresence
+	p.SecretPresent = func(ctx context.Context, grant admissioncontract.GrantEvidence) (bool, error) {
+		return a.secretPresence(ctx, grant, s.Release)
+	}
 	if s.executes() {
 		return q, p, a.prepareAccounts(ctx, q, p.Release)
 	}
@@ -197,12 +199,12 @@ func (s Scope) executes() bool {
 	return s.Mode == admissioncontract.ModeSubmit || s.Trigger == string(model.TriggerSchedule)
 }
 
-// Release preflight lists selected key names; the writer never reads a value.
-func (a *AuthorityReader) releaseSecretPresence(ctx context.Context, g admissioncontract.GrantEvidence) (bool, error) {
+// Preflight lists selected key names in the execution tier; never a value.
+func (a *AuthorityReader) secretPresence(ctx context.Context, g admissioncontract.GrantEvidence, release bool) (bool, error) {
 	if a.config.SecretPresent == nil {
 		return false, refusal("config", nil)
 	}
-	account, err := stepAuthority(g, true)
+	account, err := stepAuthority(g, release)
 	if err != nil {
 		return false, err
 	}

@@ -120,6 +120,9 @@ func documentationDocument(r admissioncontract.PrepareRequest, raw []byte) admis
 
 func prepareDocumentation(t *testing.T, r admissioncontract.PrepareRequest, p Policy, hooks admissioncontract.PrepareHooks) (*admissioncontract.PreparedAdmission, error) {
 	t.Helper()
+	if p.SecretPresent == nil {
+		p.SecretPresent = fixtureSecretPresent
+	}
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return boundEvidence(r, d), nil
 	}

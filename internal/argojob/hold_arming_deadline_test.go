@@ -185,6 +185,7 @@ func armingRequest(t *testing.T, document []byte) admissioncontract.PrepareReque
 
 func prepareArmingRequest(t *testing.T, r admissioncontract.PrepareRequest, policy argoworkflow.Policy, templates ...*wf.WorkflowTemplate) *admissioncontract.PreparedAdmission {
 	t.Helper()
+	policy.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
 	for _, path := range []string{"oberth/policy/names", "oberth/policy/identity"} {
 		r.Grants = append(r.Grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: "policy-names-pass", Kind: "secret", Path: path, Revision: "operator-approval", State: admissioncontract.StateVerified})
 	}

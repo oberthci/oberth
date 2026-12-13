@@ -40,7 +40,7 @@ func TestNamesPolicyUsesGrantedStepAndBuiltCLI(t *testing.T) {
 	r := ownRequest(ownWorkflow(t, "build"), "build", model.TriggerBranch)
 	r.Grants = policyGrants(r)
 	p := ownPolicy()
-	p.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return false, nil }
+	p.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
 	prepared, err := argoworkflow.Prepare(t.Context(), r, p, ownHooks(t, r))
 	if err != nil {
 		t.Fatal(err)

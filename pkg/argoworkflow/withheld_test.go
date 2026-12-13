@@ -45,7 +45,7 @@ func assertWithheldCredentials(t *testing.T, mixed bool, reason string) {
 		input = in
 		return nil
 	}
-	prepared, err := Prepare(t.Context(), r, Policy{}, hooks)
+	prepared, err := Prepare(t.Context(), r, Policy{SecretPresent: fixtureSecretPresent}, hooks)
 	if err != nil || prepared == nil {
 		t.Fatal("withheld credential refused admission", err)
 	}
@@ -81,7 +81,7 @@ func TestWithheldApprovalDoesNotApproveMissingDeclarations(t *testing.T) {
 	r.Grants = []admissioncontract.GrantEvidence{withheldGrant("main", "public/withheld")}
 	hooks := identityHooks()
 	hooks.LoginAudience = "login"
-	if prepared, err := Prepare(t.Context(), r, Policy{}, hooks); err == nil || prepared != nil {
+	if prepared, err := Prepare(t.Context(), r, Policy{SecretPresent: fixtureSecretPresent}, hooks); err == nil || prepared != nil {
 		t.Fatal("missing approval was treated as withheld", err)
 	}
 }
@@ -118,7 +118,7 @@ func assertWithheldIdentity(t *testing.T, inline bool, reason string) {
 	g.Kind, g.Audience = "identity", "publisher"
 	g.WithheldReason = reason
 	r.Grants = []admissioncontract.GrantEvidence{g}
-	prepared, err := Prepare(t.Context(), r, Policy{}, identityHooks())
+	prepared, err := Prepare(t.Context(), r, Policy{SecretPresent: fixtureSecretPresent}, identityHooks())
 	if err != nil || prepared == nil {
 		t.Fatal("withheld identity refused admission", err)
 	}
@@ -137,7 +137,7 @@ func TestUnusedWithheldGrantDoesNotMarkOtherPaths(t *testing.T) {
 	r.Grants = []admissioncontract.GrantEvidence{clusterGrant("main", "secret", "public/delivered"), withheldGrant("main", "public/unused")}
 	hooks := identityHooks()
 	hooks.LoginAudience = "login"
-	prepared, err := Prepare(t.Context(), r, Policy{}, hooks)
+	prepared, err := Prepare(t.Context(), r, Policy{SecretPresent: fixtureSecretPresent}, hooks)
 	if err != nil || prepared == nil {
 		t.Fatal("unused conditional grant refused the file", err)
 	}
@@ -151,7 +151,7 @@ func TestWithheldReasonStaysWithItsDynamicTemplate(t *testing.T) {
 	w.Spec.Templates[0].DAG.Tasks[1].WithParam = "{{workflow.parameters.items}}"
 	r := requestFor(t, w)
 	r.Grants = []admissioncontract.GrantEvidence{withheldGrant("sign", "team/signing"), clusterGrant("push", "secret", "team/registry")}
-	plan, err := plannedSteps(t.Context(), w, r, Policy{})
+	plan, err := plannedSteps(t.Context(), w, r, Policy{SecretPresent: fixtureSecretPresent})
 	if err != nil || len(plan.Entries) != 2 {
 		t.Fatal("dynamic plan could not be read", plan, err)
 	}

@@ -24,7 +24,7 @@ type Policy struct {
 	PVCClaims          map[string]bool
 	Capability         *Capability
 	TemplateGetter     TemplateGetter
-	// SecretPresent lists only selected release key names; nil refuses their preflight.
+	// SecretPresent lists only selected delivered key names; nil refuses their preflight.
 	SecretPresent func(context.Context, admissioncontract.GrantEvidence) (bool, error)
 }
 

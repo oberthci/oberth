@@ -34,6 +34,9 @@ func (d *checkDocument) sync(t *testing.T) {
 	d.request.Document = mustDocument(t, d.wf)
 	d.request.SourceReceipt.DocumentDigest = sourcecontract.Digest(d.request.Document)
 	d.hooks.BindSource = bindingHook(d.bindings...)
+	if d.policy.SecretPresent == nil {
+		d.policy.SecretPresent = fixtureSecretPresent
+	}
 }
 func (d *checkDocument) template() *wfv1.Template { return &d.wf.Spec.Templates[0] }
 func (d *checkDocument) volume(source corev1.VolumeSource) {

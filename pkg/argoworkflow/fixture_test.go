@@ -22,6 +22,9 @@ func planFixture(ctx context.Context, wf *wfv1.Workflow, f admissionFixture) (ad
 }
 func prepareFixture(ctx context.Context, r admissioncontract.PrepareRequest, f admissionFixture, hooks admissioncontract.PrepareHooks) (*admissioncontract.PreparedAdmission, error) {
 	hooks.LoginAudience = f.LoginAudience
+	if f.SecretPresent == nil {
+		f.SecretPresent = fixtureSecretPresent
+	}
 	return Prepare(ctx, r, f.Policy, hooks)
 }
 
@@ -65,4 +68,9 @@ func plannedSteps(ctx context.Context, wf *wfv1.Workflow, r admissioncontract.Pr
 	}
 	g.selectSecretGrants()
 	return g.plan(), nil
+}
+
+// These fixtures model a store containing the declared, granted values.
+func fixtureSecretPresent(context.Context, admissioncontract.GrantEvidence) (bool, error) {
+	return true, nil
 }
