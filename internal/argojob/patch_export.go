@@ -200,7 +200,7 @@ func (e *Executor) onlySubmittedPatch(ctx context.Context, input patchExportCapt
 	return err == nil && sameCaptureChanges(submitted, capture)
 }
 
-// Optional per-step snapshots share a 4 MiB / 256-file budget. Dropping only the
+// Optional per-step snapshots share a 7 MiB / 256-file budget. Dropping only the
 // new export snapshot preserves source recovery and the other exportable parts.
 func exportPartsBounded(parts map[string]assistpatch.ExportPart) bool {
 	bytes, files := 0, 0
