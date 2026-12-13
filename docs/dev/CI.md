@@ -10,10 +10,11 @@ paths are never shared across Pods or live-fix invocations. Failed compilation
 can be repaired and invoked again without colliding with an earlier attempt.
 
 The Go package inventory in `hack/ci-shards.json` must match `go list ./...`
-exactly once. CLI has ten test partitions; installer has four and store has eight.
-Service has three weighted partitions; gitcache, argojob and workflow have one each.
-Release has its own leaf; core and support hold the rest. Plans/runner tests, other Python
-suites, vet and the ordering module each have separate tasks. Every partition
+exactly once. CLI has fourteen partitions; installer has six and store has ten.
+Service has three weighted partitions; gitcache and argojob have two each.
+Release, core and support have separate leaves. The workflow/API leaf also runs
+vet and ordering, reporting every failure. Plans/runner and other Python have
+separate tasks. Every partition
 compares listed test names with actual starts and completions, including seeds.
 
 Post-prepare compute Pods request 950m CPU so a larger request cannot wait

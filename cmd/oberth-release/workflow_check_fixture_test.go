@@ -41,7 +41,7 @@ func executeCIShardGroup(t *testing.T, wf *wfv1.Workflow, parent wfv1.DAGTask) {
 			continue
 		}
 		executed++
-		ordering = ordering || task.Name == "ordering"
+		ordering = ordering || task.Name == "workflow-0"
 		t.Run(task.Name, func(t *testing.T) {
 			t.Run("pass", func(t *testing.T) { executeCIShardStep(t, wf, task, false) })
 			t.Run("wrong-base-pin", func(t *testing.T) { executeCIShardStep(t, wf, task, true) })
@@ -122,6 +122,6 @@ else:
             for action in ['run','pass']:
                 print(json.dumps({'Action':action,'Package':package,'Test':name}))
     with (root/'shard-calls.jsonl').open('a') as log:
-        log.write(json.dumps({'Shard':os.environ.get('CI_SHARD',''),'Git':os.environ.get('OBERTH_TEST_GIT','')})+'\n')
+        log.write(json.dumps({'Shard':os.environ.get('CI_SHARD',''),'Git':os.environ.get('OBERTH_TEST_GIT',''),'Args':args})+'\n')
     print(json.dumps({'Action':'pass','Package':package,'Elapsed':0.01}))
 `

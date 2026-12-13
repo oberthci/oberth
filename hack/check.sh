@@ -54,6 +54,13 @@ vet() {
     check_one base-image run go vet -tags base_image_qualification ./internal/sshserver ./cmd/oberth-release
     checks_finish
 }
+workflow_checks() {
+    local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
+    check_one workflow run python3 -I hack/check_go.py --ci-shard workflow-0
+    check_one vet vet
+    check_one ordering run go -C test/ordering test -json -race -count=1 -timeout=10m ./...
+    checks_finish
+}
 lint() {
     local pin tool
     pin=$LINT_VERSION
@@ -201,6 +208,7 @@ case ${1:-check} in
             python) lane python python_tests ;;
             vet) lane vet vet ;;
             ordering) lane ordering run go -C test/ordering test -json -race -count=1 -timeout=10m ./... ;;
+            workflow-0) lane workflow workflow_checks ;;
             *) lane go run python3 -I hack/check_go.py --ci-shard "$2" ;;
         esac
         ;;

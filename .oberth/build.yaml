@@ -65,9 +65,38 @@ spec:
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests
       dag:
-        target: python service-0 argojob-0 gitcache-0 store-0 browser-go browser-ui-0 browser-ui-1 service-1 service-2 release-0 store-1 store-2 store-3 store-4 store-5 store-6 store-7 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 cli-8 cli-9 plans installer-0 installer-1 installer-2 installer-3 core-0 support-0 workflow-0 vet ordering
+        target: python service-0 argojob-0 installer-0 support-0 browser-go browser-ui-0 browser-ui-1 gitcache-0 argojob-1 service-1 service-2 release-0 installer-1 installer-2 installer-3 installer-4 installer-5 gitcache-1 store-0 store-1 store-2 store-3 store-4 store-5 store-6 store-7 store-8 store-9 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 cli-8 cli-9 cli-10 cli-11 cli-12 cli-13 plans core-0 workflow-0
         failFast: false
         tasks:
+          - {name: python, template: go-shard, arguments: {parameters: [{name: shard, value: python}]}}
+          - {name: service-0, template: go-shard, arguments: {parameters: [{name: shard, value: service-0}]}}
+          - {name: argojob-0, template: go-shard, arguments: {parameters: [{name: shard, value: argojob-0}]}}
+          - {name: installer-0, template: go-shard, arguments: {parameters: [{name: shard, value: installer-0}]}}
+          - {name: support-0, template: go-shard, arguments: {parameters: [{name: shard, value: support-0}]}}
+          - {name: browser-go, template: browser, arguments: {parameters: [{name: part, value: go}]}}
+          - {name: browser-ui-0, template: browser, arguments: {parameters: [{name: part, value: ui-0}]}}
+          - {name: browser-ui-1, template: browser, arguments: {parameters: [{name: part, value: ui-1}]}}
+          - {name: gitcache-0, template: go-shard, arguments: {parameters: [{name: shard, value: gitcache-0}]}}
+          - {name: argojob-1, template: go-shard, arguments: {parameters: [{name: shard, value: argojob-1}]}}
+          - {name: service-1, template: go-shard, arguments: {parameters: [{name: shard, value: service-1}]}}
+          - {name: service-2, template: go-shard, arguments: {parameters: [{name: shard, value: service-2}]}}
+          - {name: release-0, template: go-shard, arguments: {parameters: [{name: shard, value: release-0}]}}
+          - {name: installer-1, template: go-shard, arguments: {parameters: [{name: shard, value: installer-1}]}}
+          - {name: installer-2, template: go-shard, arguments: {parameters: [{name: shard, value: installer-2}]}}
+          - {name: installer-3, template: go-shard, arguments: {parameters: [{name: shard, value: installer-3}]}}
+          - {name: installer-4, template: go-shard, arguments: {parameters: [{name: shard, value: installer-4}]}}
+          - {name: installer-5, template: go-shard, arguments: {parameters: [{name: shard, value: installer-5}]}}
+          - {name: gitcache-1, template: go-shard, arguments: {parameters: [{name: shard, value: gitcache-1}]}}
+          - {name: store-0, template: go-shard, arguments: {parameters: [{name: shard, value: store-0}]}}
+          - {name: store-1, template: go-shard, arguments: {parameters: [{name: shard, value: store-1}]}}
+          - {name: store-2, template: go-shard, arguments: {parameters: [{name: shard, value: store-2}]}}
+          - {name: store-3, template: go-shard, arguments: {parameters: [{name: shard, value: store-3}]}}
+          - {name: store-4, template: go-shard, arguments: {parameters: [{name: shard, value: store-4}]}}
+          - {name: store-5, template: go-shard, arguments: {parameters: [{name: shard, value: store-5}]}}
+          - {name: store-6, template: go-shard, arguments: {parameters: [{name: shard, value: store-6}]}}
+          - {name: store-7, template: go-shard, arguments: {parameters: [{name: shard, value: store-7}]}}
+          - {name: store-8, template: go-shard, arguments: {parameters: [{name: shard, value: store-8}]}}
+          - {name: store-9, template: go-shard, arguments: {parameters: [{name: shard, value: store-9}]}}
           - {name: cli-0, template: go-shard, arguments: {parameters: [{name: shard, value: cli-0}]}}
           - {name: cli-1, template: go-shard, arguments: {parameters: [{name: shard, value: cli-1}]}}
           - {name: cli-2, template: go-shard, arguments: {parameters: [{name: shard, value: cli-2}]}}
@@ -78,34 +107,13 @@ spec:
           - {name: cli-7, template: go-shard, arguments: {parameters: [{name: shard, value: cli-7}]}}
           - {name: cli-8, template: go-shard, arguments: {parameters: [{name: shard, value: cli-8}]}}
           - {name: cli-9, template: go-shard, arguments: {parameters: [{name: shard, value: cli-9}]}}
-          - {name: installer-0, template: go-shard, arguments: {parameters: [{name: shard, value: installer-0}]}}
-          - {name: installer-1, template: go-shard, arguments: {parameters: [{name: shard, value: installer-1}]}}
-          - {name: installer-2, template: go-shard, arguments: {parameters: [{name: shard, value: installer-2}]}}
-          - {name: installer-3, template: go-shard, arguments: {parameters: [{name: shard, value: installer-3}]}}
-          - {name: store-0, template: go-shard, arguments: {parameters: [{name: shard, value: store-0}]}}
-          - {name: store-1, template: go-shard, arguments: {parameters: [{name: shard, value: store-1}]}}
-          - {name: store-2, template: go-shard, arguments: {parameters: [{name: shard, value: store-2}]}}
-          - {name: store-3, template: go-shard, arguments: {parameters: [{name: shard, value: store-3}]}}
-          - {name: store-4, template: go-shard, arguments: {parameters: [{name: shard, value: store-4}]}}
-          - {name: store-5, template: go-shard, arguments: {parameters: [{name: shard, value: store-5}]}}
-          - {name: store-6, template: go-shard, arguments: {parameters: [{name: shard, value: store-6}]}}
-          - {name: store-7, template: go-shard, arguments: {parameters: [{name: shard, value: store-7}]}}
-          - {name: argojob-0, template: go-shard, arguments: {parameters: [{name: shard, value: argojob-0}]}}
-          - {name: gitcache-0, template: go-shard, arguments: {parameters: [{name: shard, value: gitcache-0}]}}
-          - {name: service-0, template: go-shard, arguments: {parameters: [{name: shard, value: service-0}]}}
-          - {name: service-1, template: go-shard, arguments: {parameters: [{name: shard, value: service-1}]}}
-          - {name: service-2, template: go-shard, arguments: {parameters: [{name: shard, value: service-2}]}}
-          - {name: workflow-0, template: go-shard, arguments: {parameters: [{name: shard, value: workflow-0}]}}
-          - {name: core-0, template: go-shard, arguments: {parameters: [{name: shard, value: core-0}]}}
-          - {name: support-0, template: go-shard, arguments: {parameters: [{name: shard, value: support-0}]}}
-          - {name: release-0, template: go-shard, arguments: {parameters: [{name: shard, value: release-0}]}}
-          - {name: browser-go, template: browser, arguments: {parameters: [{name: part, value: go}]}}
-          - {name: browser-ui-0, template: browser, arguments: {parameters: [{name: part, value: ui-0}]}}
-          - {name: browser-ui-1, template: browser, arguments: {parameters: [{name: part, value: ui-1}]}}
+          - {name: cli-10, template: go-shard, arguments: {parameters: [{name: shard, value: cli-10}]}}
+          - {name: cli-11, template: go-shard, arguments: {parameters: [{name: shard, value: cli-11}]}}
+          - {name: cli-12, template: go-shard, arguments: {parameters: [{name: shard, value: cli-12}]}}
+          - {name: cli-13, template: go-shard, arguments: {parameters: [{name: shard, value: cli-13}]}}
           - {name: plans, template: go-shard, arguments: {parameters: [{name: shard, value: plans}]}}
-          - {name: python, template: go-shard, arguments: {parameters: [{name: shard, value: python}]}}
-          - {name: vet, template: go-shard, arguments: {parameters: [{name: shard, value: vet}]}}
-          - {name: ordering, template: go-shard, arguments: {parameters: [{name: shard, value: ordering}]}}
+          - {name: core-0, template: go-shard, arguments: {parameters: [{name: shard, value: core-0}]}}
+          - {name: workflow-0, template: go-shard, arguments: {parameters: [{name: shard, value: workflow-0}]}}
     - name: go-shard
       activeDeadlineSeconds: 2700
       inputs:

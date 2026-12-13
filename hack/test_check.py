@@ -426,6 +426,7 @@ class CheckFlow(unittest.TestCase):
                 ("plans", ["product", "plans", "check-tests"], "check-tests"),
                 ("python", ["product"] + ["python"] * 7, "python"),
                 ("vet", ["product"] + ["vet"] * 4, "vet"),
+                ("workflow-0", ["product", "go"] + ["vet"] * 4 + ["store"], "go"),
                 ("ordering", ["product", "store"], "store")):
             for broken in ("", failing):
                 with self.subTest(shard=shard, broken=broken):

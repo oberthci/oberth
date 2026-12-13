@@ -170,14 +170,22 @@ func assertTestsUseBaseGit(t *testing.T, dir, shard string) {
 	if err != nil || len(calls) == 0 {
 		t.Fatal("shard executed no tests", err)
 	}
+	ordering := false
 	for _, line := range strings.Split(strings.TrimSpace(string(calls)), "\n") {
-		var call struct{ Shard, Git string }
+		var call struct {
+			Shard, Git string
+			Args       []string
+		}
 		if err := json.Unmarshal([]byte(line), &call); err != nil {
 			t.Fatal(err)
 		}
 		if call.Shard != shard || call.Git != exported {
 			t.Fatal("tests lost selected shard or checked-base Git", call, shard, exported)
 		}
+		ordering = ordering || len(call.Args) >= 3 && strings.Join(call.Args[:3], " ") == "-C test/ordering test"
+	}
+	if shard == "workflow-0" && !ordering {
+		t.Fatal("combined leaf omitted ordering")
 	}
 }
 func assertCompileCaches(t *testing.T, dir string, want map[string]int) {
