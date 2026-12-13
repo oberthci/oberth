@@ -247,8 +247,9 @@ def run_ci_shard(runner, base, name):
             tests[event["Package"]].append(test)
     expected = [package + " " + test for package, names in tests.items() for test in names]
     weights = {}
-    if len(packages) == 1 and packages[0].endswith("/internal/store"):
-        measured = json.loads((ROOT / "hack/ci-test-weights.json").read_text())["internal/store"]
+    if len(packages) == 1:
+        relative = packages[0].removeprefix(CLI.removesuffix('cmd/oberth'))
+        measured = json.loads((ROOT / "hack/ci-test-weights.json").read_text()).get(relative, {})
         weights = {packages[0] + " " + name: seconds for name, seconds in measured.items()}
     selected = shard_plan(expected, count, weights)[index] if expected else []
     (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")

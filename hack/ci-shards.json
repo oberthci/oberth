@@ -27,7 +27,7 @@
     "packages": [
       "internal/service"
     ],
-    "test_shards": 1
+    "test_shards": 3
   },
   "workflow": {
     "packages": [
@@ -81,7 +81,6 @@
   },
   "support": {
     "packages": [
-      "cmd/oberth-release",
       "cmd/oberth-store-backup",
       "hack/guards",
       "internal/actor",
@@ -121,6 +120,12 @@
       "pkg/argoworkflow/controllertest",
       "pkg/argoworkflow/specsize",
       "test/fakes/githubfake/cmd/githubfake"
+    ],
+    "test_shards": 1
+  },
+  "release": {
+    "packages": [
+      "cmd/oberth-release"
     ],
     "test_shards": 1
   },

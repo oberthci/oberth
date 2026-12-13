@@ -89,7 +89,7 @@ root = Path(os.environ['FIXTURE_ROOT'])
 module = 'github.com/oberthci/oberth/'
 names = ['TestWorkflowFixture'+str(i) for i in range(64)]
 weights = json.loads((root/'hack/ci-test-weights.json').read_text())
-names += list(weights['internal/store'])
+names += sorted({name for measured in weights.values() for name in measured})
 if args == ['list', './...']:
     plan = json.loads((root/'hack/ci-shards.json').read_text())
     for item in plan.values():

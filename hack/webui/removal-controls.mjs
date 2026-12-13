@@ -1,4 +1,5 @@
-import {cp,readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
+import {writableCopy} from './writable-copy-unit.mjs';
+import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {check} from './cdp.mjs';
@@ -12,7 +13,7 @@ export async function runControls(only,controls) {
  for(const control of controls) {
   const artifacts=resolve(root,control.name),copy=resolve(artifacts,'ui');
   await mkdir(artifacts,{recursive:true});
-  await cp(source,copy,{recursive:true});
+  await writableCopy(source,copy);
   for(const change of control.changes||[control]) {
    const file=resolve(copy,change.file),text=await readFile(file,'utf8');
    check(text.split(change.from).length===2,'control target missing or ambiguous: '+control.name);

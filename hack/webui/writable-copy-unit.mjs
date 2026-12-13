@@ -13,4 +13,3 @@ export async function writableCopy(source,destination) {
  }
  await writable(destination);
 }
-

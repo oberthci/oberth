@@ -4,6 +4,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import threading
 import unittest
@@ -25,7 +26,8 @@ class CIShards(unittest.TestCase):
         self.assertEqual(len(packages), len(set(packages)))
         self.assertEqual(set(packages), {p for selected, _, _ in plan.values() for p in selected})
         self.assertEqual(plan, check_go.ci_package_plan(list(reversed(packages))))
-        for group, count in (('cli', 10), ('installer', 4), ('store', 8)):
+        self.assertEqual(([check_go.CLI.removesuffix('cmd/oberth') + 'cmd/oberth-release'], 1, 0), plan['release-0'])
+        for group, count in (('cli', 10), ('installer', 4), ('store', 8), ('service', 3)):
             self.assertEqual(count, plan[group + '-0'][1])
             names = [plan[group + '-0'][0][0] + ' TestProbe' + str(i) for i in range(80)]
             subdivisions = check_go.shard_plan(names, count)
@@ -256,6 +258,38 @@ class BrowserPartition(unittest.TestCase):
                             self.assertEqual(3, len(rows))
                             for row in rows:
                                 self.assertEqual(Counter(row['all']), Counter(row['go'] + row['browser']))
+
+class MeasuredServiceWeights(unittest.TestCase):
+    def test_service_pods_use_node_weights_and_complete_the_partition(self):
+        package = check_go.CLI.removesuffix('cmd/oberth') + 'internal/service'
+        measured = json.loads((check_go.ROOT / 'hack/ci-test-weights.json').read_text())['internal/service']
+        count = json.loads((check_go.ROOT / 'hack/ci-shards.json').read_text())['service']['test_shards']
+        self.assertEqual(3, count, 'service needs three leaves')
+        self.assertEqual(72.29, measured['TestReviewHeldCountsHistoryCost'])
+        names = [*measured, *('TestSmall' + str(i) for i in range(931))]
+        weights = {package + ' ' + name: seconds for name, seconds in measured.items()}
+        plan = check_go.shard_plan([package + ' ' + name for name in names], count, weights)
+        self.assertEqual(Counter(names), Counter(name.split(' ', 1)[1] for shard in plan for name in shard))
+        self.assertEqual(plan, check_go.shard_plan([package + ' ' + name for name in reversed(names)], count, weights))
+        loads = [sum(weights.get(name, 1) for name in shard) for shard in plan]
+        self.assertLess(max(loads), 480, loads)
+        for index in range(count):
+            with self.subTest(index=index), tempfile.TemporaryDirectory() as directory:
+                chosen = [name.split(' ', 1)[1] for name in plan[index]]
+                def probe(runner, name, args, env, cwd=None, capture=False):
+                    if name == 'go-list':
+                        return 0, [], '\n'.join(CIShards().packages())
+                    if name == 'ci-list':
+                        return 0, [], '\n'.join(json.dumps({'Package': package, 'Output': n}) for n in names)
+                    pattern = next(arg.removeprefix('-run=') for arg in args if arg.startswith('-run='))
+                    self.assertEqual(set(chosen), {n for n in names if re.fullmatch(pattern, n)}, 'service node weights were ignored')
+                    self.assertIn('-timeout=12m', args)
+                    return 0, [{'Test': n, 'Action': action} for n in chosen for action in ('run', 'pass')], ''
+                base = dict(os.environ, GOTMPDIR=directory, TMPDIR=directory, CHECK_PARALLEL='8')
+                with patch.object(check_go.Runner, 'run', probe):
+                    result = check_go.run_ci_shard(check_go.Runner(Path(directory)), base, 'service-' + str(index))
+                self.assertEqual(0, result)
+
 
 class MeasuredStoreWeights(unittest.TestCase):
     def test_long_tests_fit_exactly_and_require_room_for_other_work(self):

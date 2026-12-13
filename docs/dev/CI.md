@@ -11,8 +11,8 @@ can be repaired and invoked again without colliding with an earlier attempt.
 
 The Go package inventory in `hack/ci-shards.json` must match `go list ./...`
 exactly once. CLI has ten test partitions; installer has four and store has eight.
-Gitcache, service, argojob and workflow each have a separate package shard.
-Core and support hold the remaining packages. Plans/runner tests, other Python
+Service has three weighted partitions; gitcache, argojob and workflow have one each.
+Release has its own leaf; core and support hold the rest. Plans/runner tests, other Python
 suites, vet and the ordering module each have separate tasks. Every partition
 compares listed test names with actual starts and completions, including seeds.
 
@@ -42,8 +42,10 @@ Exact-once checks reject missing/duplicated events. Retain their removal control
    Font archives have fixed checksums; only regular data enters private scratch.
    No system install or package script runs. Native fixtures remove outer Oberth
    bindings through controllertest.Environment, then append explicit inputs.
-2. Store weights use execution-node receipts, including interrupted-test lower bounds.
-   Tests over 120 seconds get a leaf alone; target eight minutes within the 12-minute limit.
+   Mutation controls share writableCopy for private copies of read-only inputs.
+2. Weights use execution-node receipts, including interrupted-test lower bounds.
+   Tests over 120 seconds get a leaf alone; every leaf targets eight minutes
+   within the unchanged 12-minute limit.
    Unknown tests retain weight 1. Laptop timings do not qualify node speed.
 3. Independent checks use `hack/check-group.sh` to finish and report every failure.
    Inventory/tool/credential prerequisites still fail closed before dependent work.

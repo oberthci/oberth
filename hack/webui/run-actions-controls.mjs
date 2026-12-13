@@ -1,3 +1,4 @@
+import {writableCopy} from './writable-copy-unit.mjs';
 import {cp,mkdir,readFile,writeFile,mkdtemp} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
@@ -12,7 +13,7 @@ for(const c of [
  {name:'list-title-agreement',from:'return run.held && (',to:'return true && (',failure:'true !== false'},
 ]) {
  const dir=await mkdtemp(root+'/'+c.name+'-');await mkdir(dir+'/hack/webui',{recursive:true});await mkdir(dir+'/internal/api',{recursive:true});
- await cp('internal/api/ui',dir+'/internal/api/ui',{recursive:true});await cp('hack/webui/run-actions-unit.mjs',dir+'/hack/webui/run-actions-unit.mjs');
+ await writableCopy('internal/api/ui',dir+'/internal/api/ui');await cp('hack/webui/run-actions-unit.mjs',dir+'/hack/webui/run-actions-unit.mjs');
  const path=dir+'/internal/api/ui/run.js',source=await readFile(path,'utf8');assert.equal(source.split(c.from).length,2,c.name+' target');await writeFile(path,source.replace(c.from,c.to));
  const result=spawnSync('node',['--test',dir+'/hack/webui/run-actions-unit.mjs'],{encoding:'utf8'}),output=result.stdout+result.stderr;await writeFile(dir+'/test.log',output);
  assert.equal(result.status,1,c.name+' must fail');assert.ok(output.includes(c.failure),c.name+' deciding assertion: '+output);console.log('Removal control passed: '+c.name);

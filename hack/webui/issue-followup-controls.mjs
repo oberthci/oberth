@@ -1,4 +1,5 @@
-import {cp,mkdir,readFile,writeFile,mkdtemp} from 'node:fs/promises';
+import {writableCopy} from './writable-copy-unit.mjs';
+import {mkdir,readFile,writeFile,mkdtemp} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import assert from 'node:assert/strict';
@@ -17,7 +18,7 @@ for(const c of [
  {name:'dead-helper',file:'upstreams.js',from:'"use strict";',to:'"use strict"; function hasViewFilters() {}',failure:'doesNotMatch'},
 ]) {
  const dir=await mkdtemp(artifacts+'/'+c.name+'-');
- await cp('internal/api/ui',dir+'/ui',{recursive:true});
+ await writableCopy('internal/api/ui',dir+'/ui');
  const path=dir+'/ui/'+c.file,text=await readFile(path,'utf8');assert.equal(text.split(c.from).length,2,c.name+' target');await writeFile(path,text.replace(c.from,c.to));
  const result=spawnSync('node',['--test','hack/webui/issue-followup-unit.mjs'],{env:{...process.env,OBERTH_UNIT_UI_DIR:dir+'/ui'},encoding:'utf8'}),output=result.stdout+result.stderr;await writeFile(dir+'/test.log',output);
  assert.equal(result.status,1,c.name+' must fail');assert.ok(output.includes(c.failure),c.name+' deciding assertion: '+output);console.log('Removal control passed: '+c.name);
