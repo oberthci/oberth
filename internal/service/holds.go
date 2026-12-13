@@ -33,7 +33,7 @@ type holdLease struct {
 }
 
 func (s *Service) liveHolds(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
-	if terminal(r.Status) || !r.Origin.AssistRequested || r.Origin.NativeUID() == "" {
+	if !r.Origin.AssistRequested || r.Origin.NativeUID() == "" {
 		return []model.LiveHold{}, nil
 	}
 	holds, err := s.c.Holds.List(ctx, r)

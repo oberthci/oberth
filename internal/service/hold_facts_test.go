@@ -1,13 +1,24 @@
 package service_test
 
 import (
+	"context"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"testing"
 )
 
 func TestPatchFactsHoldListAndGetUseCurrentRun(t *testing.T) {
 	f := heldFixture(t)
+	// The native observer closes the hold. A terminal summary alone cannot
+	// prove that a helper has exited, including after a native failure.
+	f.holds.Listing = func(_ context.Context, r stateport.Run) ([]model.LiveHold, error) {
+		if r.Status == stepmodel.RunPassed {
+			return nil, nil
+		}
+		return []model.LiveHold{fixtureHold(r.ID)}, nil
+	}
 	list, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
 	if err != nil {
 		t.Fatal(err)
