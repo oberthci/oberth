@@ -236,13 +236,14 @@ export async function headerRoomSweep(client) {
      return ${JSON.stringify(palettes)}.map(palette=>{
       document.querySelector('#server .ver').textContent='v0.30.100-rc.12';theme(palette);dispatchEvent(new Event('resize'));
       const root=document.documentElement,h=document.querySelector('header');
-      return {palette,room:(${headerRoom.toString()})(h,root.clientWidth),client:root.clientWidth,scroll:root.scrollWidth,labels:[...h.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth))};
+      return {palette,padding:[...h.querySelectorAll('#theme,#signout,#upstream-toggle')].map(n=>parseFloat(getComputedStyle(n).paddingLeft)),room:(${headerRoom.toString()})(h,root.clientWidth),client:root.clientWidth,scroll:root.scrollWidth,labels:[...h.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth))};
      });
     })()`);
     for(const sample of samples){
      const row={width,gutter,...sample};results.push(row);
      check(row.client===width-gutter&&row.scroll<=row.client,'header room probe must use the usable width '+JSON.stringify(row));
      check(row.room>=16,'header must reserve at least 16px for wider fonts '+JSON.stringify(row));
+     check(row.padding.length===3&&row.padding.every(value=>value>=4.9),'header buttons must keep their side padding where room permits '+JSON.stringify(row));
      check(row.labels.every(label=>label.whole&&!label.breaks.length),'header room must keep whole labels '+JSON.stringify(row));
     }
    }

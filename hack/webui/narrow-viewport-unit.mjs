@@ -81,7 +81,7 @@ test('header room edges retain every palette and both classic gutters',async t=>
   if(method==='Page.getFrameTree')return {frameTree:{frame:{id:'frame'}}};
   if(method==='CSS.createStyleSheet')return {styleSheetId:'sheet'};
   if(method==='CSS.setStyleSheetText')gutter=Number(args.text.match(/width:(\d+)px/)[1]);
- },evaluate:async text=>text.includes('.map(palette=>')?['auto','dark','light','mono','color'].map(palette=>({palette,room:32,client:width-gutter,scroll:width-gutter,labels:[]})):undefined};
+ },evaluate:async text=>text.includes('.map(palette=>')?['auto','dark','light','mono','color'].map(palette=>({palette,padding:[5,5,5],room:32,client:width-gutter,scroll:width-gutter,labels:[]})):undefined};
  const samples=await headerRoomSweep(client);assert.equal(samples.length,20);
  assert.equal(JSON.parse(await readFile(directory+'/header-room-metrics.json','utf8')).length,20);
  rows.push(...samples.map(row=>({...row,page:'/repos?view=all'})));
