@@ -19,11 +19,14 @@ func (l issueList) workspaceParents(scope issueScope, id int64) (map[int64]bool,
 	}
 	parents := map[int64]bool{id: true}
 	for _, f := range l.facts {
-		if !scope.in(&f) || f.kind != "milestone" {
+		if f.kind != "milestone" {
 			continue
 		}
 		parent, err := factMilestone(f)
 		if err != nil {
+			if !scope.in(&f) {
+				continue
+			}
 			return nil, err
 		}
 		if parent == id {

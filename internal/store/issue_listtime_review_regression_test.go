@@ -48,3 +48,20 @@ func TestIssueListTimeRetainedReleasedWorkspace(t *testing.T) {
 		t.Fatalf("released workspace count = %d", page.Workspace.Counts.Released)
 	}
 }
+
+func TestIssueListTimeNestedMilestoneScope(t *testing.T) {
+	s := testStore(t)
+	a := stateport.Action{Actor: "operator"}
+	root, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Root", Upstream: "origin"})
+	requireOK(t, err)
+	sub, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "Sub", Upstream: "origin", Milestone: &root.ID})
+	requireOK(t, err)
+	_, err = s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "Visible work", Upstream: "origin", Repo: "origin/team/repo", Milestone: &sub.ID})
+	requireOK(t, err)
+	scope := stateport.IssueScope{Upstreams: []string{"origin/team/repo"}}
+	p, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{Limit: 10, Workspace: true, Milestone: root.ID, WorkspaceMilestone: root.ID})
+	requireOK(t, err)
+	if len(p.Issues) != 1 || p.Total != 1 || p.Workspace.Counts.Open != 1 {
+		t.Fatalf("visible nested issue missing: rows=%d total=%d open=%d", len(p.Issues), p.Total, p.Workspace.Counts.Open)
+	}
+}
