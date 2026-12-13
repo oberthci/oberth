@@ -141,7 +141,8 @@ func checkHoldStatsHumanDurations(t *testing.T, output string) {
 	t.Helper()
 	b := fake.Bindings()
 	counts := model.AssistStatsCounts{MedianRunMinutes: new(2.1386021323833333), HoldToResumeSeconds: new(7.1622517844999996), MedianExecSessionsPerRun: new(1.5)}
-	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Totals: counts, Repositories: []model.AssistRepoStats{{Repo: "origin/team/api", AssistStatsCounts: counts}}}}
+	at := time.Date(2026, 12, 12, 18, 26, 51, 996361193, time.UTC)
+	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{RefusalsSince: &at, Totals: counts, Repositories: []model.AssistRepoStats{{Repo: "origin/team/api", AssistStatsCounts: counts}}}}
 	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: value}
 	app, out, diagnostic := fixture(t, b)
 	args := []string{"run", "hold", "stats"}
@@ -160,6 +161,12 @@ func checkHoldStatsHumanDurations(t *testing.T, output string) {
 			t.Fatal(err, out.String())
 		}
 		return
+	}
+	if !strings.Contains(out.String(), "refusal reasons recorded since 2026-12-12T18:26:51Z\n") {
+		t.Fatal("human refusal time must use RFC3339", out.String())
+	}
+	if output == "detail" && (!strings.Contains(out.String(), "Median run duration uses completed unassisted runs") || strings.Contains(out.String(), "Median run minutes")) {
+		t.Fatal("human duration note must name the displayed duration", out.String())
 	}
 	for _, want := range []string{"Median pickup to resume: 7s", "Median run: 2m8s", "Exec sessions: 0; 1.5 median/run"} {
 		if strings.Count(out.String(), want) != 2 {

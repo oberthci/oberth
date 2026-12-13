@@ -33,7 +33,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	if stats.RefusalsSince == nil {
 		text += "refusal reasons recorded since unknown\n"
 	} else {
-		text += "refusal reasons recorded since " + stats.RefusalsSince.Format(time.RFC3339Nano) + "\n"
+		text += "refusal reasons recorded since " + stats.RefusalsSince.Format(time.RFC3339) + "\n"
 	}
 	text += "Earlier input refusal history: unknown; refusal timing covers loaded cohort audits.\n"
 	if stats.Partial {
@@ -55,7 +55,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 		text += "Unrecorded hold reasons describe saved evidence; missing records do not prove a refused offer.\n"
 		text += "Repeats within 60 s per run, actor, reason and step count once.\n"
 		text += "Pickup-to-resume measures recorded cycle opening to resume intent.\n"
-		text += "Median run minutes use completed unassisted runs in this window; missing or inconsistent timestamps are excluded.\n"
+		text += "Median run duration uses completed unassisted runs in this window; missing or inconsistent timestamps are excluded.\n"
 	}
 	_, err = io.WriteString(out, text)
 	return err
