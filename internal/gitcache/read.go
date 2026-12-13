@@ -53,22 +53,11 @@ func (c *Cache) readBlobEntry(ctx context.Context, p, path string, data []byte) 
 }
 
 func (c *Cache) commit(ctx context.Context, p, oid string) error {
-	data, err := c.capture(
-		ctx,
-		command{
-			dir:   p,
-			args:  []string{"cat-file", "--batch-check=%(objecttype)"},
-			input: strings.NewReader(oid + "\n"),
-		},
-		128,
-	)
+	kind, err := c.objectType(ctx, p, oid)
 	if err != nil {
 		return err
 	}
-	if string(data) == oid+" missing" {
-		return &gitport.AbsentError{Ref: oid}
-	}
-	if string(data) != "commit" {
+	if kind != "commit" {
 		return refuse("commit type")
 	}
 	return nil

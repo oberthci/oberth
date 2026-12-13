@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
@@ -134,22 +133,8 @@ func writeArchiveFile(ctx context.Context, tw *tar.Writer, entry archiveEntry) (
 }
 
 func (c *Cache) object(ctx context.Context, p, oid string) error {
-	data, err := c.capture(
-		ctx,
-		command{
-			dir:   p,
-			args:  []string{"cat-file", "--batch-check=%(objecttype)"},
-			input: strings.NewReader(oid + "\n"),
-		},
-		128,
-	)
-	if err != nil {
-		return err
-	}
-	if string(data) == oid+" missing" {
-		return &gitport.AbsentError{Ref: oid}
-	}
-	return nil
+	_, err := c.objectType(ctx, p, oid)
+	return err
 }
 func repositoryConfig(format string, bare bool) []byte {
 	text := "[core]\n bare=false\n"
