@@ -62,7 +62,9 @@ func TestCurrentRefReadsUseIndexedLivenessAtTwentyThousandReceives(t *testing.T)
 	f.LatestRepository = false
 	query, args := runCountGroupsQuery(f)
 	requireCurrentRefPlan(t, s, query, args)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	// The plan above proves the cost. Race instrumentation alone makes this
+	// count take 4.5s instead of 0.15s, so the deadline only stops a hang.
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	groups, err := s.RunCountGroups(ctx, f)
 	requireOK(t, err)

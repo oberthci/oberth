@@ -13,6 +13,8 @@ ci_inputs() {
             *) return "$result" ;;
         esac
     fi
-    bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$GOTMPDIR/git"
-    export OBERTH_TEST_GIT="$GOTMPDIR/git/git"
+    # A resumed step keeps its scratch; the Git output must be a new directory.
+    private=$(mktemp -d "$GOTMPDIR/ci-git.XXXXXX")
+    bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$private/git"
+    export OBERTH_TEST_GIT="$private/git/git"
 }

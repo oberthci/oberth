@@ -19,13 +19,8 @@ export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache"
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
 
 unset CI_PRODUCT
-if [[ -n ${CI_PREPARED:-} ]]; then
-    source hack/ci-inputs.sh
-    ci_inputs
-else
-    bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$GOTMPDIR/git"
-    export OBERTH_TEST_GIT="$GOTMPDIR/git/git"
-fi
+source hack/ci-inputs.sh
+ci_inputs
 command -v node >/dev/null || { echo 'Pinned Node executable is missing.' >&2; exit 1; }
 node -e 'if (Number(process.versions.node.split(".")[0]) < 22 || typeof WebSocket !== "function") process.exit(1)' || { echo 'Node requires version 22 and WebSocket.' >&2; exit 1; }
 # The executor ships Chrome; expose the existing Chromium command contract.

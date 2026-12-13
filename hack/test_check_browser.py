@@ -16,7 +16,7 @@ class BrowserExecutor(unittest.TestCase):
         tools.mkdir()
         scratch.mkdir()
         source = Path(__file__).resolve().parent
-        for name in ('browser-ci.sh', 'gate-tools.sh', 'gate-pins', 'check-group.sh'):
+        for name in ('browser-ci.sh', 'ci-inputs.sh', 'gate-tools.sh', 'gate-pins', 'check-group.sh'):
             shutil.copyfile(source / name, checkout / 'hack' / name)
         (checkout / 'hack/base-image/check.sh').write_text('#!/bin/bash\nexit 0\n')
         (checkout / 'hack/browser-fonts.sh').write_text('#!/bin/bash\n[[ ${BROKEN:-} != fonts ]] || exit 29\nprintf \"%s/fonts.conf\\n\" \"$1\"\n')

@@ -244,8 +244,9 @@ spec:
             source hack/gate-tools.sh
             gate_tools go
             mkdir -p "$GOTMPDIR"
-            bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$RELEASE_SHARED/store-git"
-            export OBERTH_TEST_GIT="$RELEASE_SHARED/store-git/git"
+            private=$(mktemp -d "$RELEASE_SHARED/store-git.XXXXXX")
+            bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$private/git"
+            export OBERTH_TEST_GIT="$private/git/git"
             export PATH="$RELEASE_SHARED/store-tools:$PATH"
             make store-check
     - name: policy-names-pass

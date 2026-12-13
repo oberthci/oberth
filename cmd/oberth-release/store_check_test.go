@@ -125,9 +125,13 @@ fi
 	if err != nil {
 		t.Fatal("real-store test was not invoked", err, string(output))
 	}
-	for _, want := range []string{"-race -count=1 -timeout=10m ./cmd/oberth -run ^TestComposedStoreRefusesConditionedPathFromBranchPod$", "-tags=store_integration", dir + "/shared/store-git/git", dir + "/shared/store-tools/bao"} {
+	for _, want := range []string{"-race -count=1 -timeout=10m ./cmd/oberth -run ^TestComposedStoreRefusesConditionedPathFromBranchPod$", "-tags=store_integration", dir + "/shared/store-git.", dir + "/shared/store-tools/bao"} {
 		if !strings.Contains(string(invocation), want) {
 			t.Fatal("store check lost its pinned tools or real-store test", want, string(invocation))
 		}
+	}
+	// A resumed step keeps its directories; a second run must still build its Git.
+	if output, err := executeWorkflowTemplate(t, wf, step, values); (err == nil) != (state == "pass") {
+		t.Fatal("repeated store check failed on its own leftovers", state, err, string(output))
 	}
 }
