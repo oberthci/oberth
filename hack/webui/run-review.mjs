@@ -20,7 +20,7 @@ export async function runReview(client) {
    if(reviewScene==='empty'){run.steps=[];run.status='failed';run.failure=null;run.display_reason='workflow input refused';run.detail='DETAIL-ONLY: obsolete paragraph';}
    else if(reviewScene==='long'){
     const failed={plan_path:'p201',name:'failed after first page',status:'failed',display_reason:'exit 2',attempts:[{node_id:'n201'}]};
-    run.failed=1;run.steps=url.searchParams.get('view')==='failed'?[failed]:Array.from({length:100},(_,i)=>({plan_path:'p'+i,name:'p'+i,status:'passed',started_at:run.started_at}));run.step_count=250;
+    run.failed=1;run.failure=null;run.display_reason='step failed outside first page';run.steps=url.searchParams.get('view')==='failed'?[failed]:Array.from({length:100},(_,i)=>({plan_path:'p'+i,name:'p'+i,status:'passed',started_at:run.started_at}));run.step_count=250;
    }else{
     run.steps=[{plan_path:'review',name:'test',status:reviewScene==='held'?'held':['attempt','running'].includes(reviewScene)?'running':reviewScene==='failed'?'failed':'passed',display_reason:reviewScene==='failed'?'exit 2':'',started_at:run.started_at,attempt_count:2,attempts:[{node_id:'review-one',pod_name:'first-pod'},{node_id:'review-two',pod_name:'last-pod'}],logs:[{node_id:'review-one',container:'main'},{node_id:'review-two',container:'main'}]}];
    }
@@ -60,7 +60,8 @@ export async function runReview(client) {
    results.push({width,theme});
   }
   await client.evaluate(`(async()=>{reviewScene='long';reviewPlanReads=[];await route();})()`);
-  const plan=await client.evaluate(`({selected:screen.selected,reads:reviewPlanReads})`),selected=plan.selected;check(selected==='p201','failed step past page 100 was not selected '+selected);
+  const plan=await client.evaluate(`({selected:screen.selected,reads:reviewPlanReads,notice:!!document.querySelector('.run-notice')})`),selected=plan.selected;check(selected==='p201','failed step past page 100 was not selected '+selected);
+  check(!plan.notice,'paged failed step repeated a run-level cause');
   check(JSON.stringify(plan.reads)===JSON.stringify([{view:'dashboard',limit:'100'},{view:'failed',limit:'1'}]),'failure selection read undisplayed plan pages '+JSON.stringify(plan));
   const manual=await client.evaluate(`(async()=>{document.querySelector('.steps [data-key="p0"]').click();await screen.read();return {selected:screen.selected,reads:reviewPlanReads};})()`);
   check(manual.selected==='p0'&&manual.reads.length===3,'long-plan refresh overrode a manual step selection '+JSON.stringify(manual));

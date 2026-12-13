@@ -27,7 +27,7 @@ function runHeader(run, actions) {
   runNotice(run)].filter(Boolean);
 }
 function runNotice(run) {
- const failedStep = run.failure?.failed_step || run.failure?.failed_step_name || run.steps?.some(step => step.status === "failed" || step.status === "held");
+ const failedStep = run.failed > 0 || run.held || run.failure?.failed_step || run.failure?.failed_step_name || run.steps?.some(step => step.status === "failed" || step.status === "held");
  return ["failed", "cancelled"].includes(run.status) && !failedStep && run.display_reason ? summaryLine(run.display_reason, "run-notice") : null;
 }
 function updateSelectedStep(view, selected) {
