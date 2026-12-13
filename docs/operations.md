@@ -33,42 +33,43 @@ settings](install.md#review-and-install) and [Workflow TTL settings](../charts/o
 All bodies count; protected ones stay. Timing expires 30 days after finish during daily maintenance.
 Passing and publication are separate; check publication if a tag has not reached the forge.
 ## Wait, retry and assist
-Fix locally; push `-o oberth.resume=1` for Argo retry of the latest failed branch run.
-Receipts explain full-run fallback. Assisted runs need a final full unassisted run before promotion.
-Wait: `oberth run wait <run>`; rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits; CLI
-adds 30s for summary. MCP callers call again. Timeout leaves work running: exit 0;
-failed/cancelled/refused: 1. Caller interruption wins. Reruns create runs; moved refs may need push.
-Admins rerun releases. [Retry](agents.md). Exec/patch failure, refusal or unavailability: exit 1.
-Hold notice: 300s (assist.notice_ttl_seconds); first exec/logs/patch/resume grants TTL (1800s).
-Hold logs: `oberth-hold: command exited N`, idle UTC deadline and release guidance; pusher/admin.
-`- failed: exit N`: recorded failed-command code; `unknown (exit code not recorded)`: no resume
-audit record. Opt out: -o oberth.assist=0. `oberth run hold list <run>`: exact steps/eligibility.
-`run wait --until held`: actionable; copy its printed next-hold command to skip known generations.
-Held logs finish; `oberth log <run> <step> --follow` waits. Exec stdin: 65536 bytes/60s max.
-Older helpers refuse input before recording inspection. Ready steps accept exec while sibling
-receipts settle. For read-only sources, write a sibling temporary file; mv. Release:
-`oberth run hold release <run> --step <step> --category outside-container`. Idle holds use Pod/run
-capacity for TTL; pauses cap at 4h from first failure. H=min(notice+assist, 4h): Pod budget N+H;
-command budget N. Init/source delivery may last N+H but cannot start the user command late.
-Timeout holds: patch-only (no exec); explicit resume resets N. Workflow deadlines/cancellation win.
-Refusal: `native deadline too soon`. Outside templates: sealed `{{workflow.parameters.x}}`. Consent:
-`run hold exec`; run_resume reruns current hold_generation, same run/Pod, while siblings run.
-Never commit or push between live fixes. Fix live in the held step; resume to learn whether the fix
-works; then commit the fix and push unassisted. At the last hold before final resume, save the
-complete combined patch with run_patch. Check sha256 against the final run_get patch_digest; apply
-and verify at base_commit C. Show the complete patch to the person for review before committing.
-Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no interventions
-stays ordinary evidence. run_get freezes assistance_exclusion cause and step. An assisted run is
-never promotion evidence. assist_count counts attempted interventions, including no-exec resume and
-unknown dispatch; refusals without rerun dispatch count zero. Revert the binary change before
-release. Never print secrets, credential files or the environment during assistance. Passed before
-patch is stale. [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Changed
-artifact inputs refuse resume. `oberth run cancel <run>` stops work. Purge:
-`oberth run purge --id <run> --what logs --reason <reason>`; reread after lost replies.
-Saved patches use at most 2,200 MiB, with the old file during atomic replacement; saves keep 8 MiB
-and an inode free for colocated state writes. Pressure removes only the oldest ended patches whose
-final operation has finished. Before rollback to v0.30.51, export needed patches and copy the state
-volume: its startup drops patch files above 16 MiB and it refuses new repairs above 64 MiB stored.
+Local fixes: push `-o oberth.resume=1`; receipts explain full-run fallback. [Retry](agents.md).
+Rerun: `oberth run rerun <run>`. `--timeout-s` spans 600s waits plus 30s for summary; MCP calls
+again. Timeout leaves work running (exit 0); failure/refusal/unavailability: 1. Caller interruption
+wins. Live repair: replace placeholders from the hold list; use the printed resume line after
+reviewing and saving the patch. Repeat on failure; never commit or push between live fixes.
+```sh
+oberth run wait <run> --until held
+oberth run hold list <run>
+oberth run hold exec --id <run> --step '<step>' --argv '["pwd"]'
+oberth run patch <run> --json
+oberth run resume <run> --step '<step>' --pod-uid <pod-uid> --hold-generation <generation>
+oberth run wait <run>
+```
+Usable holds print resume. `Next hold:` skips known generations; it needs notices and text output.
+Held logs finish; `oberth log <run> <step> --follow` waits. Hold notice: 300s
+(assist.notice_ttl_seconds); first exec/logs/patch/resume grants TTL (1800s). Exec stdin: 65536
+bytes/60s max; older helpers refuse before recording inspection. Exec accepts ready steps while
+siblings settle. Read-only sources: write a sibling file; mv. Release: `oberth run hold release
+<run> --step <step> --category outside-container`. Idle holds use Pod/run capacity for TTL; pauses
+cap at 4h. H=min(notice+assist, 4h): Pod budget N+H; command budget N. Init/source delivery may last
+N+H but cannot start the user command late. Timeout holds: patch-only (no exec); explicit resume
+resets N. Workflow deadlines/cancellation win. Fix live in the held step; resume to learn whether
+the fix works; then commit the fix and push unassisted. At the last hold before final resume, save
+the complete combined patch with run_patch. Check sha256 against the final run_get patch_digest;
+apply and verify at base_commit C. Show the complete patch to the person for review before
+committing. Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no
+interventions stays ordinary evidence. An assisted run is never promotion evidence. assist_count
+counts attempted interventions, including no-exec resume and unknown dispatch; refusals without
+rerun dispatch count zero. Revert the binary change before release. Never print secrets, credential
+files or the environment during assistance. Passed before patch is stale. Changed artifact inputs
+refuse resume. [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Cancel:
+`oberth run cancel <run>`; purge: `oberth run purge --id <run> --what logs --reason <reason>`. Saved
+patches use at most 2,200 MiB, with the old file during atomic replacement; saves keep 8 MiB and an
+inode free for state writes. Pressure removes only oldest ended patches with no unfinished
+operation. Before rollback to v0.30.51, export needed patches and copy the state volume: its startup
+drops patch files above 16 MiB and it refuses new repairs above 64 MiB stored.
+
 ## Browser access
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)

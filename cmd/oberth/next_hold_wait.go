@@ -26,7 +26,7 @@ func (a application) currentWaitHolds(ctx context.Context, deadline time.Time, r
 	return remote.Call(ctx, row.definition, input)
 }
 
-func (a application) nextHoldCommand(data json.RawMessage) error {
+func (a application) nextHoldCommand(data json.RawMessage, resume bool) error {
 	var result apicontract.WaitResult
 	if err := json.Unmarshal(data, &result); err != nil {
 		return err
@@ -39,6 +39,12 @@ func (a application) nextHoldCommand(data json.RawMessage) error {
 		key := waitHoldKey(h)
 		if !slices.Contains(keys, key) {
 			keys = append(keys, key)
+			if resume && !result.TimedOut && result.Run.Status == stepmodel.RunRunning {
+				h.RunID = result.Run.ID
+				if err := renderHoldResume(a.out, h); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	body, _ := json.Marshal(keys)

@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 )
 
@@ -168,8 +170,15 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 }
 
 func (a application) remoteResultExit(row command, data []byte, options commonOptions) int {
+	if row.definition.Name == "run_hold_list" && !options.json {
+		if err := a.holdListCommands(data); err != nil {
+			return a.failedDetail(err, options.detail)
+		}
+	}
 	if row.definition.Name == "run_wait" && !options.json {
-		if err := a.nextHoldCommand(data); err != nil {
+		var args apicontract.RunWaitArgs
+		_ = json.Unmarshal(options.input, &args)
+		if err := a.nextHoldCommand(data, args.Until == "held"); err != nil {
 			return a.failedDetail(err, options.detail)
 		}
 	}
