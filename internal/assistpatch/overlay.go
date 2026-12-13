@@ -243,11 +243,9 @@ type Memory struct {
 	cached int // Sum of retained run-slot charges.
 }
 
-const workBytes = 72 << 20
-
 func NewMemory() *Memory { return &Memory{runs: map[string]*slot{}} }
 func (m *Memory) With(ctx context.Context, id string, fn func(*State, bool) error) error {
-	return m.with(ctx, id, workBytes, fn)
+	return m.with(ctx, id, WorkBytes, fn)
 }
 
 // Delivery shares the sealing/collection gate and caches the run's source policy
@@ -319,7 +317,7 @@ func (m *Memory) acquire(id string, reservation int) (*slot, error) {
 // reservation. Transient pressure discards this cache attempt, not future ones.
 func (m *Memory) commit(s *slot, current State, reservation int) {
 	charge := current.Size()
-	if reservation == 0 && (m.cached-s.charge+charge+workBytes > MemoryBytes || m.used-s.charge+charge > MemoryBytes) {
+	if reservation == 0 && (m.cached-s.charge+charge+WorkBytes > MemoryBytes || m.used-s.charge+charge > MemoryBytes) {
 		return
 	}
 	m.cached += charge - s.charge

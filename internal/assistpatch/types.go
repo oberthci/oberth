@@ -23,7 +23,8 @@ const (
 	MaxManifest    = 64 << 10
 	MaxWire        = 2 * MaxBytes // Base64 bodies plus bounded path metadata.
 	GlobalBytes    = 64 << 20     // Disk checkpoint bound.
-	MemoryBytes    = 5*(workBytes+2*MaxBytes+MaxPatchBytes) + 6<<20
+	WorkBytes      = 72 << 20
+	MemoryBytes    = 5*(WorkBytes+2*MaxBytes+MaxPatchBytes) + 6<<20
 	ManifestHeader = "Oberth-Assist-Manifest"
 	ManifestFile   = "assist-manifest.json"
 	// HoldDeadlineFile and HoldStartFile carry authenticated native Pod timing.

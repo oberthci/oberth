@@ -34,10 +34,10 @@ func TestPatchBoundsGuideAndMemoryBudget(t *testing.T) {
 		t.Fatal("guide differs from code:", want)
 	}
 	// Offsets for both newline-dense files, both bodies and output growth.
-	if workBytes < 8*MaxFile+2*MaxBytes+2*MaxPatchBytes {
+	if WorkBytes < 8*MaxFile+2*MaxBytes+2*MaxPatchBytes {
 		t.Fatal("work reservation is below bounded comparison storage")
 	}
-	if 5*(workBytes+2*MaxBytes+MaxPatchBytes)+5*4096 > MemoryBytes {
+	if 5*(WorkBytes+2*MaxBytes+MaxPatchBytes)+5*4096 > MemoryBytes {
 		t.Fatal("five maximum repairs exceed aggregate accounting")
 	}
 }
@@ -64,10 +64,10 @@ func TestLargeGeneratedDiffAllocationBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if allocated := after.TotalAlloc - before.TotalAlloc; allocated+2*MaxBytes+2*MaxPatchBytes > workBytes {
-		t.Fatalf("comparison allocated %d; reservation %d", allocated, workBytes)
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated+2*MaxBytes+2*MaxPatchBytes > WorkBytes {
+		t.Fatalf("comparison allocated %d; reservation %d", allocated, WorkBytes)
 	}
-	t.Logf("diff allocations=%d; body/output allowance=%d; reservation=%d bytes", after.TotalAlloc-before.TotalAlloc, 2*MaxBytes+2*MaxPatchBytes, workBytes)
+	t.Logf("diff allocations=%d; body/output allowance=%d; reservation=%d bytes", after.TotalAlloc-before.TotalAlloc, 2*MaxBytes+2*MaxPatchBytes, WorkBytes)
 	if len(patch) > 1024 {
 		t.Fatal("localized edits became a whole-file patch", len(patch))
 	}

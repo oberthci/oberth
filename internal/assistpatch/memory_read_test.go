@@ -124,7 +124,7 @@ func TestFreshDeliveryWithFullRunCache(t *testing.T) {
 
 func TestDeliveryPolicyCacheLeavesOnePatchReservation(t *testing.T) {
 	m := NewMemory()
-	policy := make([]byte, (MemoryBytes-workBytes)/2-4096-len(".gitignore")-128)
+	policy := make([]byte, (MemoryBytes-WorkBytes)/2-4096-len(".gitignore")-128)
 	for _, id := range []string{"first", "second", "overflow"} {
 		if err := m.Delivery(t.Context(), id, func(s *State, _ bool) error {
 			s.PolicyChecked = true
@@ -139,7 +139,7 @@ func TestDeliveryPolicyCacheLeavesOnePatchReservation(t *testing.T) {
 	}); !errors.Is(err, context.Canceled) {
 		t.Fatal("cached fresh policies crowded out patch work", err)
 	}
-	if _, exists := m.runs["overflow"]; m.used != MemoryBytes-workBytes || exists {
+	if _, exists := m.runs["overflow"]; m.used != MemoryBytes-WorkBytes || exists {
 		t.Fatal("policy overflow lost headroom or retained a temporary refusal", m.used)
 	}
 	m.Drop("first")

@@ -131,7 +131,7 @@ func TestAssistPatchAppliesAtC(t *testing.T) {
 }
 func TestAssistMemoryBoundAndCollection(t *testing.T) {
 	m := NewMemory()
-	m.used = MemoryBytes - workBytes + 1
+	m.used = MemoryBytes - WorkBytes + 1
 	if err := m.With(t.Context(), "refused", func(*State, bool) error { t.Fatal("over-cap work admitted"); return nil }); err == nil {
 		t.Fatal("global memory cap removed")
 	}

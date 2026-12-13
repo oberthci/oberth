@@ -22,7 +22,7 @@ type policyPressureCase struct {
 func TestFreshAssistPolicyRetriesCapacityPressure(t *testing.T) {
 	for name, c := range map[string]policyPressureCase{
 		"one-reservation":         {reservations: 1, reads: 1},
-		"full-work-reservations":  {reservations: assistpatch.MemoryBytes / (32 << 20), reads: 2},
+		"full-work-reservations":  {reservations: assistpatch.MemoryBytes / assistpatch.WorkBytes, reads: 2},
 		"source-capacity-refusal": {reservations: 1, reads: 2, backendCapacity: true},
 	} {
 		t.Run(name, func(t *testing.T) { checkFreshPolicyPressure(t, c) })
@@ -72,6 +72,7 @@ func checkFreshPolicyPressure(t *testing.T, c policyPressureCase) {
 
 func reservePolicyWork(t *testing.T, m *assistpatch.Memory, count int) func() {
 	t.Helper()
+	unpin := pinPolicyRemainder(t, m, count)
 	entered, release, done := make(chan struct{}, count), make(chan struct{}), make(chan error, count)
 	for i := range count {
 		go func() {
@@ -92,10 +93,26 @@ func reservePolicyWork(t *testing.T, m *assistpatch.Memory, count int) func() {
 					t.Error("patch reservation did not release", err)
 				}
 			}
+			unpin()
 		})
 	}
 	t.Cleanup(finish)
 	return finish
+}
+
+func pinPolicyRemainder(t *testing.T, m *assistpatch.Memory, count int) func() {
+	t.Helper()
+	remaining := assistpatch.MemoryBytes - count*assistpatch.WorkBytes
+	header := (assistpatch.State{}).Size()
+	if count != assistpatch.MemoryBytes/assistpatch.WorkBytes || remaining < header {
+		return func() {}
+	}
+	// Model other pinned deliveries so the full-pressure case fills the cap.
+	release, err := m.Pin(assistpatch.State{Patch: make([]byte, remaining-header)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return release
 }
 
 func TestAssistCapacityPolicyRefusalRemainsTransient(t *testing.T) {
