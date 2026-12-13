@@ -300,11 +300,12 @@ def run_ci_shard(runner, base, name):
 def test_events(package, binary, env):
     # test2json ignores INT and QUIT, and its child inherits that. Restore them,
     # so interrupt tests see what "go test" gives them.
-    # go tool exports computed Go settings; go test uses the caller environment.
-    # Carry it privately, never in the printed command or a file.
-    env['_OBERTH_TEST_ENV'] = json.dumps(env)
-    restore = "import json,os,signal,sys; original=json.loads(os.environ['_OBERTH_TEST_ENV']); [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGINT, signal.SIGQUIT)]; os.execve(sys.argv[1], sys.argv[1:], original)"
-    return ["go", "tool", "test2json", "-t", "-p", package, sys.executable, "-I", "-c", restore, str(binary), "-test.paniconexit0"]
+    # Resolve without launching through cmd/go, which adds Go/Git environment
+    # defaults. Direct execution preserves the caller map without a secret carrier.
+    tool = subprocess.check_output(["go", "tool", "-n", "test2json"], env=env, text=True, timeout=30).strip()
+    restore = "import os,signal,sys; [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGINT, signal.SIGQUIT)]; os.execv(sys.argv[1], sys.argv[1:])"
+    return [tool, "-t", "-p", package, sys.executable, "-I", "-c", restore, str(binary), "-test.paniconexit0"]
+
 
 
 def test_names(raw):

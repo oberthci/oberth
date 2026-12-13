@@ -136,6 +136,19 @@ func TestOriginalEnvironment(t *testing.T) {
                     statuses = [check_go.run_ci_shard(self.runner, env, 'support-' + str(i)) for i in range(2)]
                 self.assertEqual([0, 0], statuses, output.getvalue())
 
+    def test_test_events_preserves_large_environment_without_carrier(self):
+        probe = self.output.parent / 'environment-probe'
+        probe.write_text('#!' + check_go.sys.executable + '\nimport os\nassert all(len(os.environ[key]) == 48000 for key in ("TEST_ENV_FIRST", "TEST_ENV_SECOND", "TEST_ENV_THIRD"))\nprint("environment intact")\n')
+        probe.chmod(0o755)
+        env = dict(self.base, TEST_ENV_FIRST='a' * 48000, TEST_ENV_SECOND='b' * 48000, TEST_ENV_THIRD='c' * 48000)
+        before = dict(env)
+        command = check_go.test_events('example', probe, env)
+        result = subprocess.run(command, cwd=self.root, env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn('environment intact', result.stdout)
+        self.assertTrue(env == before, 'command construction changed caller environment')
+        self.assertTrue(all(value not in ' '.join(command) for key, value in env.items() if key.startswith('TEST_ENV_')))
+
     def test_consumers_use_one_binary_and_cover_each_test_once(self):
         prepared = self.prepare()
         before = {name: ci_artifacts.file_digest(self.output / name) for name in prepared['files']}

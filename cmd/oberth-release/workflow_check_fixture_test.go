@@ -15,6 +15,9 @@ func workflowCheckFixture(t *testing.T, dir string) {
 	for _, name := range []string{"check_go.py", "ci_artifacts.py", "ci-inputs.sh", "ci-prepare.sh", "ci-shards.json", "ci-test-weights.json"} {
 		copyFile(t, "../../hack/"+name, filepath.Join(dir, "hack/"+name))
 	}
+	writeFixtureCommand(t, filepath.Join(dir, "bin/test2json"), `exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" tool test2json "$@"
+`)
+
 	file := filepath.Join(dir, "bin/python3")
 	body, err := os.ReadFile(file)
 	if err != nil {
