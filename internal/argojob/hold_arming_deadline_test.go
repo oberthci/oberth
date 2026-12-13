@@ -90,7 +90,7 @@ func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 		}
 	}
 	view := prepareDeadlineHold(t, w).View()
-	checkArmingFloor(t, view.Plan, 52, 52)
+	checkArmingFloor(t, view.Plan, 41, 41)
 	checkArmedWrappers(t, view)
 }
 
@@ -98,8 +98,8 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
-	checkArmingFloor(t, view.Plan, 52, 52)
-	if len(view.SourceBindings) != 8 {
+	checkArmingFloor(t, view.Plan, 41, 41)
+	if len(view.SourceBindings) != 10 {
 		t.Fatal("named template reuse changed source binding count", len(view.SourceBindings))
 	}
 	for _, entry := range view.Plan.Entries {

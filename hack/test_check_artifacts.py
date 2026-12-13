@@ -15,7 +15,7 @@ import ci_artifacts
 
 class CompiledChecks(unittest.TestCase):
     def setUp(self):
-        temporary = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        temporary = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.root, self.output, self.logs = (temporary / name for name in ('source', 'compiled', 'logs'))
         for path in (self.root, self.output, self.logs):
             path.mkdir()
