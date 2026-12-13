@@ -177,7 +177,7 @@ func (p publication) staleAsset(ctx context.Context, asset githubAsset, draft bo
 		return false, nil
 	}
 	err := p.sameAsset(ctx, asset)
-	if draft && (errors.Is(err, assetUnconfirmed) || asset.Name == signatureAsset && errors.Is(err, immutable)) {
+	if draft && (asset.State == "starter" || asset.Name == signatureAsset && (errors.Is(err, immutable) || errors.Is(err, assetUnconfirmed))) {
 		return true, nil
 	}
 	return false, err
