@@ -46,7 +46,7 @@ IDENTITY = re.compile(rb"(?m)^(author|committer|tagger) (.*) <([^>\n]*)> (-?[0-9
 
 
 def objects(identifiers):
-    data = subprocess.check_output(["git", "cat-file", "--batch"], input=b"\n".join(identifiers)+b"\n", stderr=subprocess.PIPE)
+    data = subprocess.check_output(["git", "--no-replace-objects", "cat-file", "--batch"], input=b"\n".join(identifiers)+b"\n", stderr=subprocess.PIPE)
     offset = 0
     for expected in identifiers:
         end = data.index(b"\n", offset)
@@ -58,8 +58,8 @@ def objects(identifiers):
         yield sha.decode(), kind, data[start:offset-1]
 
 
-def metadata(head):
-    commits = subprocess.check_output(["git", "rev-list", head, "--tags"], stderr=subprocess.PIPE).splitlines()
+def metadata(head, published=None):
+    commits = subprocess.check_output(["git", "--no-replace-objects", "rev-list", head, "--tags", *(["--not", published] if published else [])], stderr=subprocess.PIPE).splitlines()
     tags = subprocess.check_output(["git", "for-each-ref", "--format=%(objectname)", "refs/tags"], stderr=subprocess.PIPE).splitlines()
     pending, seen = list(dict.fromkeys(commits+tags)), set()
     while pending:
@@ -107,22 +107,19 @@ class IncompleteHistory(ValueError):
     pass
 
 
-def names_base(head, release):
+def names_base(head):
     if subprocess.check_output(['git', '--no-replace-objects', 'rev-parse', '--is-shallow-repository'], stderr=subprocess.DEVNULL).strip() != b'false':
         raise IncompleteHistory('Names history requires a complete checkout.')
-    remote = subprocess.run(['git', '--no-replace-objects', 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD^{commit}'],
-                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    if remote.returncode == 0:
-        return remote.stdout.strip().decode('ascii')
-    if remote.returncode != 1:
-        raise ValueError('Unable to resolve the published branch.')
-    # Delivered archives have tags but no remote HEAD. A tag on the candidate
-    # itself may be the proposed release, so search from its first parent.
-    tag = subprocess.run(['git', '--no-replace-objects', 'describe', '--tags', '--abbrev=0', '--match=v[0-9]*', head + '^'],
-                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    name = tag.stdout.strip().decode('utf-8', errors='replace')
-    if tag.returncode == 0 and release.fullmatch(name):
-        return subprocess.check_output(['git', '--no-replace-objects', 'rev-parse', '--verify', '--end-of-options', name + '^{commit}'], stderr=subprocess.DEVNULL).strip().decode('ascii')
+    # Own CI archives export the repository's main ref and a detached HEAD.
+    for ref in ('refs/remotes/origin/HEAD', 'refs/heads/main'):
+        if ref == 'refs/heads/main' and (subprocess.check_output(['git', 'remote'], stderr=subprocess.DEVNULL).strip() or subprocess.run(['git', 'symbolic-ref', '--quiet', 'HEAD'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode != 1):
+            break
+        result = subprocess.run(['git', '--no-replace-objects', 'rev-parse', '--verify', '--quiet', ref+'^{commit}'],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        if result.returncode == 0:
+            return result.stdout.strip().decode('ascii')
+        if result.returncode != 1:
+            raise ValueError('Unable to resolve the published branch.')
     return None
 
 
@@ -196,7 +193,7 @@ def name_records(stream, commits):
             raise ValueError('Incomplete names history patch.')
 
 
-def names_lines(head, published):
+def names_lines(head, published, summary=True):
     commits = set()
     args = ['git', '--no-replace-objects', '-c', 'diff.suppressBlankEmpty=false', 'log',
             '--format=%x00%H%x00', '--raw', '-z', '--no-abbrev', '--patch', '--root',
@@ -212,7 +209,8 @@ def names_lines(head, published):
             yield from name_records(process.stdout, commits)
             if process.wait():
                 raise ValueError('Unable to read names history.')
-            print(f"names history: base={published or 'ROOT'} commits={len(commits)}")
+            note = ' (no public base; scanned all history)' if not published else ' (already public; no unpublished range)' if head == published else ''
+            if summary: print(f"names history: base={published or 'ROOT'} commits={len(commits)}{note}")
         finally:
             if process.poll() is None:
                 process.kill()
@@ -228,12 +226,33 @@ class NamePolicy:
     def __init__(self, patterns, scope, allowed, finding, yaml):
         self.patterns, self.scope, self.allowed = patterns, scope, allowed
         self.finding, self.yaml = finding, yaml
+        self.published, self.known = None, {}
 
     def mask(self, name):
         return "/".join("[masked]" if "[masked]" in part else part for part in self.patterns[0].sub("[masked]", name).split("/"))
 
-    def hits(self, pattern, place, value, offset=0):
-        return [self.finding("NAME", place, line) for line, text in enumerate(value.splitlines(), offset+1) if pattern.search(text)]
+    def public_line(self, text):
+        encoded = "\0" in text
+        text = text.replace("\0", "").rstrip("\r\n")
+        if not self.published or not text: return False
+        if text not in self.known:
+            if encoded or len(text.encode('utf-8', errors='replace')) > 32768:
+                changes = names_lines(self.published, None, summary=False)
+                try:
+                    self.known[text] = bool(sum(raw.decode(errors='replace').replace("\0", "").rstrip("\r\n") == text
+                                               for _, _, _, line, _, raw in changes if line > 0))
+                finally:
+                    changes.close()
+            else:
+                result = subprocess.run(['git', '--no-replace-objects', 'log', '-1', '--format=%H', '--full-history', '--diff-merges=separate', '--text', '-S'+text, self.published, '--'],
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                if result.returncode: raise ValueError('Unable to check public text.')
+                self.known[text] = bool(result.stdout)
+        return self.known[text]
+
+    def hits(self, pattern, place, value, offset=0, public=False):
+        return [self.finding("NAME", place, line) for line, text in enumerate(value.splitlines(), offset+1)
+                if pattern.search(text.replace("\0", "")) and not (public and self.public_line(text))]
 
     def text(self, name, lines, rows, prefix=""):
         patterns, scope, allowed, finding = self.patterns, self.scope, self.allowed, self.finding
@@ -241,6 +260,8 @@ class NamePolicy:
         place = prefix + self.mask(name)
         depth, fence, seen = 0, "", False
         for line, value, added in lines:
+            raw = value
+            value = value.replace("\0", "")
             boundary = re.match(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})(.*)$", value)
             if boundary and (not fence or re.fullmatch(re.escape(fence[0])+"{"+str(len(fence))+r",}\s*", value.strip())):
                 fence = "" if fence else boundary[1]
@@ -252,12 +273,13 @@ class NamePolicy:
                         rows.append(finding("NAME-SECTION", place,line,
                                             "duplicate Agent plugins heading" if seen else "Agent plugins heading must be level 2"))
                     depth, seen = (2 if not seen and len(heading[1]) == 2 else 0), True
-            if added: rows.extend(self.hits(plain if allowed(name) or depth else pattern,place,value,line-1))
+            if added: rows.extend(self.hits(plain if allowed(name) or depth else pattern,place,raw,line-1,public=True))
             if added and source_attribution(value,host) and (credit := finding("CREDIT",place,line)) not in rows:
                 rows.append(credit)
 
 
     def added(self, head, published):
+        self.published = published
         patterns, scope, allowed, finding = self.patterns, self.scope, self.allowed, self.finding
         changes = names_lines(head, published)
         rows, manifests, manifest_places, total = [], [], [], 0

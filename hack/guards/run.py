@@ -55,9 +55,8 @@ def checked_bytes(args, data=None):
     if result.returncode: raise ValueError("Unable to read or parse guard input.")
     return result.stdout
 
-def name_matches(head, ref, terms):
-    selected = [*terms, *history.CREDIT_TEXT, "#", "`", "~"]
-    result = command(["git", "grep", "--threads=2", "-a", "-n", "-z", "-i", "-F", "-f", "-", *([head] if ref else []), "--", ":/"],("\n".join(selected)+"\n").encode(),binary=True)
+def name_matches(head, ref):
+    result = command(["git", "grep", "--threads=2", "-a", "-n", "-z", "-e", "", *([head] if ref else []), "--", ":/"],binary=True)
     if result.returncode not in (0, 1): raise ValueError("Unable to read tracked contents.")
     return sorted(re.findall(rb"([^\0]*)\0([0-9]+)\0([^\n]*)\n", result.stdout),key=lambda row:(row[0],int(row[1])))
 
@@ -91,6 +90,7 @@ def name_rows(ref):
     allowed = lambda name: name.startswith(tuple(scope["prefixes"])) or name in files
     policy = history.NamePolicy((pattern, plain, host), scope, allowed, finding, yaml_documents)
     head = checked_bytes(["git", "rev-parse", "--verify", "--end-of-options", (ref or "HEAD")+"^{commit}"]).decode().strip()
+    policy.published = history.names_base(head)
     paths = ["git", "ls-tree", "-rz", "--full-tree", head] if ref else ["git", "ls-files", "--full-name", "-z", "--", ":/"]
     rows = []
     for entry in filter(None, checked_bytes(paths).decode(errors="surrogateescape").split("\0")):
@@ -98,22 +98,21 @@ def name_rows(ref):
         place = policy.mask(name)
         rows.extend(policy.hits(plain if allowed(name) else pattern, place, name))
         if metadata.startswith("120000 "):
-            rows.extend(policy.hits(plain if allowed(name) else pattern, place, checked_bytes(["git", "cat-file", "blob", metadata.split()[2]]).decode(errors="replace")))
+            rows.extend(policy.hits(plain if allowed(name) else pattern, place, checked_bytes(["git", "cat-file", "blob", metadata.split()[2]]).decode(errors="replace"), public=True))
         elif not ref and (root/name).is_symlink():
-            rows.extend(policy.hits(plain if allowed(name) else pattern, place, os.readlink(root/name)))
+            rows.extend(policy.hits(plain if allowed(name) else pattern, place, os.readlink(root/name), public=True))
         elif allowed(name) and name.endswith((".json", ".yaml", ".yml")) and (metadata.startswith("100") if ref else (root/name).is_file()):
             raw = checked_bytes(["git","cat-file","blob",metadata.split()[2]]) if ref else (root/name).read_bytes()
             if name.endswith((".yaml", ".yml")):
                 raw = json.dumps(yaml_documents([raw.decode(errors="replace")])[0])
             if history.structured_credit(raw,host): rows.append(finding("CREDIT",place))
     matched = ((name.decode(errors="surrogateescape").removeprefix(head+":"), int(line), text.decode(errors="replace"))
-               for name, line, text in name_matches(head, ref, terms))
+               for name, line, text in name_matches(head, ref))
     for name, group in groupby(matched, key=lambda row: row[0]):
         policy.text(name, ((line, text, True) for _, line, text in group), rows)
-    release = re.compile((ROOT/"internal/workflowpolicy/release-version.pattern").read_text().strip())
-    rows.extend(policy.added(head, history.names_base(head, release)))
+    rows.extend(policy.added(head, policy.published))
     address = command(["git", "config", "--get", "user.email"], binary=True).stdout.strip()
-    for sha, kind, raw in history.metadata(head):
+    for sha, kind, raw in history.metadata(head, policy.published):
         rows.extend(policy.hits(pattern, kind.decode()+"/"+sha, history.public_metadata(raw, address).decode(errors="replace")))
     for tag in checked_bytes(["git", "for-each-ref", "--format=%(refname)", "refs/tags"]).decode().splitlines():
         rows.extend(policy.hits(pattern, policy.mask(tag), tag))

@@ -11,14 +11,11 @@ import test_run
 
 
 class NameTests(unittest.TestCase):
-    setUp = test_run.RepositoryFixture.setUp
-    def git(self, *args):
-        result = test_run.RepositoryFixture.git(self, *args)
-        # These cases isolate tree/metadata policy on published snapshots.
-        if args[0] in ("commit", "merge"):
-            test_run.RepositoryFixture.git(self, "update-ref", "refs/remotes/origin/trunk", "HEAD")
-            test_run.RepositoryFixture.git(self, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
-        return result
+    def setUp(self):
+        # Added-history coverage uses the unmocked entry point in NameHistory.
+        test_run.RepositoryFixture.setUp(self)
+        self.enterContext(patch.object(test_run.GUARDS.history.NamePolicy, "added", return_value=[]))
+    git = test_run.RepositoryFixture.git
     write = test_run.RepositoryFixture.write
 
     def policy(self, term="fixture-screen-name"):
@@ -161,12 +158,12 @@ class NameTests(unittest.TestCase):
                 self.git("commit", "--allow-empty", "-qm", "Changed case")
             self.assertEqual(1, len(test_run.GUARDS.names()))
 
-    def test_literal_guard_does_not_decode_or_join_lines(self):
+    def test_literal_guard_matches_utf16_without_joining_lines(self):
         self.policy()
         self.write("split.txt", "fixture-screen-\nname")
         Path("encoded.txt").write_bytes("fixture-screen-name".encode("utf-16"))
         self.git("add", "encoded.txt")
-        self.assertEqual([], test_run.GUARDS.names())
+        self.assertEqual(["encoded.txt:1: [NAME]"], test_run.GUARDS.names())
 
     def test_subdirectory_invocation_covers_the_whole_tree_and_policy_boundary(self):
         self.policy()
@@ -238,7 +235,7 @@ class NameTests(unittest.TestCase):
         env = {**os.environ, "PATH": str(self.root/"bin")+os.pathsep+os.environ["PATH"]}
         for stage in ("rev-list", "for-each-ref", "cat-file"):
             with self.subTest(stage=stage):
-                binary.write_text('#!/bin/sh\nif [ "$1" = '+stage+' ]; then\n  printf "%s\\n" '+term+'\n  printf "%s\\n" '+term+' >&2\n  exit 2\nfi\nexec '+real_git+' "$@"\n')
+                binary.write_text('#!/bin/sh\nif [ "$1" = --no-replace-objects ]; then shift; fi\nif [ "$1" = '+stage+' ]; then\n  printf "%s\\n" '+term+'\n  printf "%s\\n" '+term+' >&2\n  exit 2\nfi\nexec '+real_git+' "$@"\n')
                 binary.chmod(0o700)
                 result = subprocess.run(["bash", "-x", "-c", 'source "$1/hack/steps.sh"; run python3 -I "$1/hack/guards/run.py" names HEAD', "guard-trace",
                                          str(test_run.GUARDS.ROOT)],

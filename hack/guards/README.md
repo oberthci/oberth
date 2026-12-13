@@ -75,10 +75,13 @@ Markers use the linter's plain keyword list. Empty test skips are refused.
 Names use an outside-repository file and search tracked text, commit metadata
 and added lines in unpublished history. One streaming Git log compares every
 merge parent and preserves binary bytes and NUL-delimited paths. A remote
-default HEAD supplies the public base; delivered checkouts fall back to an
-earlier canonical release tag. With neither, complete history is scanned.
+default HEAD supplies the public base; delivered own CI checkouts use their
+exported refs/heads/main. Tags never supply the base. With neither, complete
+history is scanned. A main run at that base has no unpublished range.
 The output prints the resolved base commit and number of scanned commits,
-including empty commits; without a known base it prints ROOT.
+including empty commits; without a known base it prints ROOT and says so.
+Rare name hits already present in the base history are omitted; public commit
+metadata is excluded. Matching also removes NULs to cover UTF-16 text.
 Shallow history refuses; cleaning the final tree cannot hide earlier additions. A plugin docs allowance starts at the first unfenced level-2
 "Agent plugins" heading and ends at the next level-1 or level-2 heading;
 duplicate or wrong-level headings are findings. JSON and YAML plugin manifests

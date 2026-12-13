@@ -120,9 +120,10 @@ class TextGuards(RepositoryFixture):
                 self.write("bad.txt", "fixture-screen-name")
                 self.assertEqual(1, len(GUARDS.names()))
                 self.git("commit", "-qm", "Remove fixture-screen-name from product text")
+                self.assertEqual(3, len(GUARDS.names()))
                 self.git("update-ref", "refs/remotes/origin/trunk", "HEAD")
                 self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
-                self.assertEqual(2, len(GUARDS.names()))
+                self.assertEqual([], GUARDS.names())
 
     def test_names_reject_empty_and_blank_patterns_before_searching(self):
         with tempfile.NamedTemporaryFile(mode="w+", dir=Path(self.directory.name).parent) as external:

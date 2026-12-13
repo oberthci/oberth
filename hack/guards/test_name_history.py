@@ -12,8 +12,8 @@ import test_run
 
 
 class NameHistory(unittest.TestCase):
-    # The tree-policy cases live on published snapshots; these cases freeze the
-    # public ref and exercise subsequent additions through the real entry point.
+    # These cases freeze the public ref and exercise subsequent additions
+    # through the real entry point, alongside the isolated tree-policy cases.
     git = test_run.RepositoryFixture.git
     write = test_run.RepositoryFixture.write
     policy = test_name_policy.NameTests.policy
@@ -55,19 +55,106 @@ class NameHistory(unittest.TestCase):
 
     def test_missing_base_scans_the_complete_history(self):
         self.git('update-ref', '-d', 'refs/remotes/origin/HEAD')
+        self.git('branch', '-m', 'candidate')
         commit = self.removed()
         self.assertEqual([f'commit/{commit}/data.txt:1: [NAME]'], test_run.GUARDS.names())
 
-    def test_delivered_release_tag_is_base_but_candidate_tag_is_not(self):
-        self.git('update-ref', '-d', 'refs/remotes/origin/HEAD')
+    def test_delivered_default_branch_is_base_and_tags_are_not(self):
         self.write('old.txt', 'fixture-screen-name\n')
         self.commit()
-        self.git('tag', 'v1.2.3')
+        base = self.git('rev-parse', 'HEAD').strip()
+        self.git('checkout', '-qb', 'candidate')
+        self.git('update-ref', '-d', 'refs/remotes/origin/HEAD')
         self.git('rm', '-q', 'old.txt')
         self.commit()
-        commit = self.removed()
+        commit = self.removed(content='new fixture-screen-name\n')
         self.git('tag', 'v9.9.9')
+        self.git('commit', '--allow-empty', '-qm', 'After unpublished tag')
+        self.git('checkout', '--detach', '-q')
+        self.assertEqual(base, test_run.GUARDS.history.names_base('HEAD'))
         self.assertEqual([f'commit/{commit}/data.txt:1: [NAME]'], test_run.GUARDS.names())
+
+    def test_delivered_main_run_reports_no_unpublished_range(self):
+        base = self.git('rev-parse', 'HEAD').strip()
+        self.git('update-ref', '-d', 'refs/remotes/origin/HEAD')
+        self.git('checkout', '--detach', '-q')
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual([], test_run.GUARDS.names())
+        self.assertIn(f'base={base} commits=0 (already public; no unpublished range)', output.getvalue())
+
+    def test_tags_do_not_exclude_private_history_without_a_public_ref(self):
+        self.git('branch', '-m', 'candidate')
+        self.git('update-ref', '-d', 'refs/remotes/origin/HEAD')
+        commit = self.removed()
+        self.git('tag', 'v1.2.3')
+        self.git('checkout', '--detach', '-q')
+        self.git('commit', '--allow-empty', '-qm', 'After tag')
+        self.assertEqual([f'commit/{commit}/data.txt:1: [NAME]'], test_run.GUARDS.names())
+
+    def test_utf16_current_and_removed_le_be_with_and_without_bom(self):
+        for encoding in ('utf-16-le', 'utf-16-be'):
+            for bom in (b'', b'\xff\xfe' if encoding.endswith('le') else b'\xfe\xff'):
+                with self.subTest(encoding=encoding, bom=bool(bom)):
+                    term = 'fixture-screen-name-' + encoding + str(len(bom))
+                    self.policy(term)
+                    name = 'encoded.txt'
+                    Path(name).write_bytes(bom + (term+'\n').encode(encoding))
+                    self.git('add', name)
+                    commit = self.commit()
+                    for ref in ('', 'HEAD'):
+                        self.assertIn(f'{name}:1: [NAME]', test_run.GUARDS.names(ref))
+                    self.git('rm', '-q', name)
+                    self.commit()
+                    self.assertEqual([f'commit/{commit}/{name}:1: [NAME]'], test_run.GUARDS.names())
+
+    def test_public_long_and_utf16_lines_are_not_new(self):
+        for content in (('fixture-screen-name'+'x'*40000+'\n').encode(), 'fixture-screen-name\n'.encode('utf-16')):
+            with self.subTest(utf16=b'\0' in content):
+                Path('public.txt').write_bytes(content)
+                self.git('add', 'public.txt')
+                self.commit()
+                self.publish()
+                self.git('commit', '--allow-empty', '-qm', 'Unrelated work')
+                self.assertEqual([], test_run.GUARDS.names())
+                self.git('rm', '-q', 'public.txt')
+                removed = self.commit()
+                self.git('revert', '--no-edit', removed)
+                self.assertEqual([], test_run.GUARDS.names())
+
+    def test_public_symlink_text_is_not_new(self):
+        Path('pointer').symlink_to('fixture-screen-name')
+        self.git('add', 'pointer')
+        self.commit()
+        self.publish()
+        for ref in ('', 'HEAD'):
+            self.assertEqual([], test_run.GUARDS.names(ref))
+
+    def test_public_revert_tree_and_metadata_are_not_new(self):
+        self.write('public.txt', 'fixture-screen-name\n')
+        self.git('commit', '-qm', 'fixture-screen-name')
+        self.publish()
+        self.assertEqual([], test_run.GUARDS.names())
+        self.git('rm', '-q', 'public.txt')
+        removed = self.commit()
+        self.git('revert', '--no-edit', removed)
+        self.assertEqual([], test_run.GUARDS.names())
+        self.git('rm', '-q', 'public.txt')
+        self.commit()
+        self.assertEqual([], test_run.GUARDS.names())
+
+    def test_unpublished_side_and_octopus_branches_are_checked(self):
+        base = self.git('rev-parse', 'HEAD').strip()
+        self.write('main.txt', 'ordinary text\n')
+        self.commit()
+        commits = []
+        for branch in ('side-a', 'side-b'):
+            self.git('checkout', '-qb', branch, base)
+            commits.append(self.removed(branch+'.txt'))
+        self.git('checkout', '-q', 'main')
+        self.git('merge', '--no-ff', '-qm', 'Join sides', 'side-a', 'side-b')
+        self.assertEqual({f'commit/{commit}/{branch}.txt:1: [NAME]' for commit, branch in zip(commits, ('side-a', 'side-b'))},
+                         set(test_run.GUARDS.names()))
 
     def test_binary_long_line_no_newline_and_non_utf8_path(self):
         name = b'odd-\xff:4\n.data'
@@ -88,21 +175,23 @@ class NameHistory(unittest.TestCase):
     def test_summary_resolves_both_bases_and_counts_empty_commits(self):
         base = self.git('rev-parse', 'HEAD').strip()
         self.git('tag', 'v1.2.3')
+        self.git('checkout', '-qb', 'candidate')
         self.git('commit', '--allow-empty', '-qm', 'Empty fixture')
         self.write('clean.txt', 'ordinary text\n')
         self.commit()
         self.git('commit', '--allow-empty', '-qm', 'Another empty fixture')
         self.git('tag', 'v9.9.9')
-        for mode in ('remote', 'tag', 'complete'):
+        for mode in ('remote', 'default', 'complete'):
             with self.subTest(mode=mode):
-                if mode == 'tag':
+                if mode == 'default':
                     self.git('update-ref', '-d', 'refs/remotes/origin/HEAD')
+                    self.git('checkout', '--detach', '-q')
                 if mode == 'complete':
-                    self.git('tag', '-d', 'v1.2.3')
+                    self.git('branch', '-D', 'main')
                 output = io.StringIO()
                 with redirect_stdout(output):
                     self.assertEqual([], test_run.GUARDS.names())
-                expected = f'base={base} commits=3' if mode != 'complete' else 'base=ROOT commits=4'
+                expected = f'base={base} commits=3' if mode != 'complete' else 'base=ROOT commits=4 (no public base; scanned all history)'
                 self.assertEqual('names history: ' + expected + '\n', output.getvalue())
 
     def test_renamed_private_path_is_masked_and_public_rename_has_no_new_text(self):
@@ -121,7 +210,7 @@ class NameHistory(unittest.TestCase):
         self.commit()
         self.assertEqual([], test_run.GUARDS.names())
 
-    def test_all_merge_parents_are_compared(self):
+    def test_public_text_reintroduced_by_merge_is_not_new(self):
         first = self.git('rev-parse', 'HEAD').strip()
         self.write('data.txt', 'fixture-screen-name\n')
         self.commit()
@@ -134,7 +223,7 @@ class NameHistory(unittest.TestCase):
         merge = self.git('rev-parse', 'HEAD').strip()
         self.git('rm', '-q', 'data.txt')
         self.commit()
-        self.assertEqual([f'commit/{merge}/data.txt:1: [NAME]'], test_run.GUARDS.names())
+        self.assertEqual([], test_run.GUARDS.names())
 
     def test_host_sections_use_unchanged_context_and_fences(self):
         self.policy('host:fixture-host\nfixture-vendor')
@@ -225,6 +314,35 @@ class NameHistory(unittest.TestCase):
         self.git('rm', '-q', 'data.bin')
         self.commit()
         self.assertEqual([f'commit/{commit}/data.bin:1: [NAME]'], test_run.GUARDS.names())
+
+
+    def test_replacements_cannot_hide_commit_messages_or_identity(self):
+        for field in ('message', 'author'):
+            with self.subTest(field=field):
+                if field == 'message':
+                    self.git('commit', '--allow-empty', '-qm', 'fixture-screen-name')
+                else:
+                    with patch.dict(os.environ, {'GIT_AUTHOR_NAME': 'fixture-screen-name'}):
+                        self.git('commit', '--allow-empty', '-qm', 'Identity fixture')
+                original = self.git('rev-parse', 'HEAD').strip()
+                raw = self.git('cat-file', 'commit', original)
+                safe = subprocess.check_output(
+                    ['git', 'hash-object', '-w', '-t', 'commit', '--stdin'],
+                    input=raw.replace('fixture-screen-name', 'safe-fixture').encode()).decode().strip()
+                self.git('replace', original, safe)
+                rows = test_run.GUARDS.names('HEAD')
+                self.assertTrue(any(row.startswith('commit/' + original + ':') for row in rows), rows)
+                self.assertTrue(all('fixture-screen-name' not in row for row in rows))
+
+    def test_replacement_graft_cannot_hide_ancestor_metadata(self):
+        base = self.git('rev-parse', 'HEAD').strip()
+        self.git('commit', '--allow-empty', '-qm', 'fixture-screen-name')
+        hidden = self.git('rev-parse', 'HEAD').strip()
+        self.git('commit', '--allow-empty', '-qm', 'Ordinary child')
+        self.git('replace', '--graft', 'HEAD', base)
+        rows = test_run.GUARDS.names('HEAD')
+        self.assertTrue(any(row.startswith('commit/' + hidden + ':') for row in rows), rows)
+        self.assertTrue(all('fixture-screen-name' not in row for row in rows))
 
 
 if __name__ == '__main__':
