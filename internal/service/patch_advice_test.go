@@ -90,3 +90,42 @@ func TestSavedPatchAdviceBoundsLongRunID(t *testing.T) {
 	}
 	requireNextAdvice(t, got.RunSummary, "oberth run list")
 }
+
+func TestSavedPatchPushAdviceRequiresOwnedReadablePatch(t *testing.T) {
+	for _, mode := range []string{"readable", "expired", "missing checkpoint", "foreign"} {
+		t.Run(mode, func(t *testing.T) {
+			f := setup(t)
+			a := caller()
+			a.Scope = []string{":push", repository}
+			f.store.Actors[a.Fingerprint] = a
+			r := f.seed(stepmodel.RunPassed)
+			nextSnapshot(&r)
+			r.Origin.AssistRequested, r.Origin.Assisted = true, true
+			r.Origin.Actor = a.Identity
+			r.FinishedAt = new(f.c.Now())
+			r.Assistance = model.AssistHistory{Count: 1, Patch: model.AssistPatch{State: "sealed", Digest: head, Size: 9, Version: 1}}
+			want, reads := "git push oberth HEAD -o oberth.run=1 # review patch and commit first", 3
+			switch mode {
+			case "expired":
+				want = stateport.AssistPatchExpired
+			case "missing checkpoint":
+				want = stateport.AssistPatchUnavailable
+			case "foreign":
+				r.Origin.Actor = "other"
+				want, reads = "oberth log "+runID, 0
+			}
+			f.store.native.SeedRun(r)
+			calls := 0
+			f.holds.PatchFunc = func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
+				calls++
+				return savedPatchAdviceReply(mode, want)
+			}
+			for _, v := range readNextViewsAs(t, f, r, a) {
+				requireNextAdvice(t, v, want)
+			}
+			if calls != reads {
+				t.Fatal("patch probe bypassed ownership or list scope", calls, reads)
+			}
+		})
+	}
+}

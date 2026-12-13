@@ -94,6 +94,8 @@ func (s *Service) savedPatchAdvice(ctx context.Context, a actor.Actor, r statepo
 	if expected == nil || expected.State != "sealed" {
 		return false, ""
 	}
+	ctx, cancel := context.WithDeadline(ctx, ctx.Value(nextReadKey{}).(*nextRead).deadline)
+	defer cancel()
 	read, err := s.PrepareRunPatch(ctx, apicontract.Caller{Actor: a}, apicontract.RunPatchArgs{ID: r.ID, MaxBytes: 1})
 	var patch apicontract.RunPatch
 	if err == nil {
