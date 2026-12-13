@@ -1,6 +1,7 @@
 """Pin the comparison against real commit trees, including deleted files."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -36,9 +37,17 @@ class TestNames(unittest.TestCase):
             removed, unreviewed = compare(repo, base, head)
             self.assertEqual(removed, unreviewed)
             self.assertEqual(removed, ['go:pkg:TestLost', 'webui:function:lane', 'webui:lane-controls.mjs:control:lost-control', 'webui:test:lost assertion'])
-            (repo / 'hack/reviewed-test-removals.txt').write_text('\n'.join(name + ' # reviewed: retired fixture' for name in removed) + '\n')
+            command = [sys.executable, str(Path(__file__).with_name('test_names.py')), directory, base, head]
+            output = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(output.returncode, 1)
+            self.assertIn('hack/reviewed-test-removals.txt', output.stdout)
+            self.assertIn('<name> # <reason>', output.stdout)
+            (repo / 'hack/reviewed-test-removals.txt').write_text('\n'.join(name + ' # reviewed: retired fixture' for name in removed) + '\nwebui:test:kept assertion # reviewed: returned fixture\n')
             head = commit()
             self.assertEqual(compare(repo, base, head), (removed, []))
+            output = subprocess.run(command[:-1] + [head], capture_output=True, text=True)
+            self.assertEqual(output.returncode, 0)
+            self.assertIn('UNUSED REVIEW webui:test:kept assertion', output.stdout)
             # A bare name is not a review, and a working-tree edit is not in HEAD.
             (repo / 'hack/reviewed-test-removals.txt').write_text('\n'.join(removed))
             self.assertEqual(compare(repo, base, head), (removed, []))

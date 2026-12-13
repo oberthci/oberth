@@ -39,21 +39,32 @@ def compare(repo, base, head):
     base, head = [git(repo, 'rev-parse', '--verify', '--end-of-options', c + '^{commit}').decode().strip()
                   for c in (base, head)]
     removed = sorted(names(repo, base) - names(repo, head))
+    allowed = reviewed_names(repo, head)
+    return removed, [name for name in removed if name not in allowed]
+
+
+def reviewed_names(repo, head):
     path = 'hack/reviewed-test-removals.txt'
     files = git(repo, 'ls-tree', '--name-only', head, '--', path).decode().splitlines()
     reviews = git(repo, 'show', head + ':' + path).decode().splitlines() if files else []
-    allowed = {name.strip() for line in reviews for name, sep, reason in [line.partition(' # ')]
-               if sep and name.strip() and reason.strip()}
-    return removed, [name for name in removed if name not in allowed]
+    return {name.strip() for line in reviews for name, sep, reason in [line.partition(' # ')]
+            if sep and name.strip() and reason.strip()}
 
 
 def main():
     if len(sys.argv) != 4:
         raise SystemExit('usage: test_names.py <worktree> <base> <head>')
-    removed, unreviewed = compare(*sys.argv[1:])
+    repo, base, head = sys.argv[1:]
+    head = git(repo, 'rev-parse', '--verify', '--end-of-options', head + '^{commit}').decode().strip()
+    removed, unreviewed = compare(repo, base, head)
+    unused = sorted(reviewed_names(repo, head) - set(removed))
     for name in removed:
         print(('UNREVIEWED ' if name in unreviewed else 'REVIEWED ') + name)
+    for name in unused:
+        print('UNUSED REVIEW ' + name)
     print(f'test-names: {len(removed)} disappeared, {len(unreviewed)} unreviewed')
+    if unreviewed or unused:
+        print('Review list: hack/reviewed-test-removals.txt; committed line format: <name> # <reason>')
     return bool(unreviewed)
 
 
