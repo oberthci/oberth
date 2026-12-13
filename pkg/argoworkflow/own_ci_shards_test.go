@@ -223,7 +223,16 @@ func assertCIBrowser(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	}
 	assertCIShardBudgets(t, leaf, "950m")
 	assertCIShardSharedMemory(t, leaf)
-	cache, part := "", ""
+	cache, part := ciBrowserEnvironment(leaf)
+	if cache != "/cache/browser-build" {
+		t.Fatal("browser compiler cache must belong to its pinned executor", cache)
+	}
+	if task.Template != "browser" || len(task.Arguments.Parameters) != 1 || task.Arguments.Parameters[0].Name != "part" || task.Arguments.Parameters[0].Value.String() != strings.TrimPrefix(task.Name, "browser-") || part != "{{inputs.parameters.part}}" || len(leaf.Container.Args) != 0 || leaf.Container.Image != "docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3" || strings.Join(leaf.Container.Command, " ") != "bash hack/browser-ci.sh" {
+		t.Fatal("browser tests require the pinned tool executor", task)
+	}
+}
+
+func ciBrowserEnvironment(leaf *wf.Template) (cache, part string) {
 	for _, value := range leaf.Container.Env {
 		switch value.Name {
 		case "GOCACHE":
@@ -232,10 +241,5 @@ func assertCIBrowser(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 			part = value.Value
 		}
 	}
-	if cache != "/cache/browser-build" {
-		t.Fatal("browser compiler cache must belong to its pinned executor", cache)
-	}
-	if task.Template != "browser" || len(task.Arguments.Parameters) != 1 || task.Arguments.Parameters[0].Name != "part" || task.Arguments.Parameters[0].Value.String() != strings.TrimPrefix(task.Name, "browser-") || part != "{{inputs.parameters.part}}" || len(leaf.Container.Args) != 0 || leaf.Container.Image != "docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3" || strings.Join(leaf.Container.Command, " ") != "bash hack/browser-ci.sh" {
-		t.Fatal("browser tests require the pinned tool executor", task)
-	}
+	return cache, part
 }
