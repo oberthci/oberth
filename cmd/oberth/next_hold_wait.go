@@ -68,7 +68,7 @@ func (a application) filterWaitHolds(ctx context.Context, remote *client.Client,
 	}
 	var fresh bool
 	result.HeldNotices, fresh = waitHoldNotices(page.Holds, wait.previous)
-	if len(wait.previous) > 0 && !fresh {
+	if !fresh {
 		result.TimedOut = true
 		if left := wait.deadline.Sub(a.config.Time()); left > 0 {
 			if err := a.config.WaitFor(ctx, min(time.Second, left)); err != nil {
