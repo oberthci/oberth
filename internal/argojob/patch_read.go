@@ -117,19 +117,22 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 		return model.LiveHold{}, problem
 	}
 	if p.query.Step != "" && len(selected) == 0 {
-		problem := publicerr.New(publicerr.InvalidTransition, "Selected step is not held.", missingPatchHoldRemedy(len(rows)), nil)
+		problem := publicerr.New(publicerr.InvalidTransition, "Selected step is not held.", e.missingPatchHoldRemedy(ctx, p, rows), nil)
 		problem.ID = "assist_patch"
 		return model.LiveHold{}, problem
 	}
 	if len(selected) != 1 {
 		return model.LiveHold{}, assistpatch.Refuse("select one held step")
 	}
-	h := selected[0]
+	return e.checkedPatchHold(ctx, p, selected[0])
+}
+
+func (e *Executor) checkedPatchHold(ctx context.Context, p patchRead, h model.LiveHold) (model.LiveHold, error) {
 	h.AvailabilityUnknown = false
-	if err = e.currentHold(ctx, p.binding, &h); err != nil {
+	if err := e.currentHold(ctx, p.binding, &h); err != nil {
 		return model.LiveHold{}, err
 	}
-	_, err = e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: p.binding, hold: &h, observed: true})
+	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: p.binding, hold: &h, observed: true})
 	if holdReadiness(err) != nil {
 		return model.LiveHold{}, err
 	}
@@ -143,15 +146,16 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 	return h, nil
 }
 
-func missingPatchHoldRemedy(count int) string {
-	switch count {
+func (e *Executor) missingPatchHoldRemedy(ctx context.Context, p patchRead, rows []model.LiveHold) string {
+	switch len(rows) {
 	case 0:
 		return "No step is held now; read the patch after the run ends: oberth run patch <run>."
 	case 1:
-		return "Read the combined patch: oberth run patch <run>."
-	default:
-		return "List held steps: oberth run hold list <run>."
+		if _, err := e.checkedPatchHold(ctx, p, rows[0]); err == nil {
+			return "Read the combined patch: oberth run patch <run>."
+		}
 	}
+	return "List held steps: oberth run hold list <run>."
 }
 
 func patchHoldRows(rows []model.LiveHold, step string) []model.LiveHold {
