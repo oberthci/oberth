@@ -126,7 +126,8 @@
  .hold-stats-table .stats-reason { grid-template-columns: minmax(0, 1fr) max-content; }
  .hold-stats-table .setting-row > span:last-child { text-align: right; }
  .hold-stats-table .setting-row > span { padding-inline: 4px; }
- .hold-stats-table .stats-sub > span:first-child { padding-left: 14px; }
+ .hold-stats-table .stats-sub > span:first-child { padding-left: 6px; }
+ .hold-stats-table { grid-template-columns: minmax(0, 1fr) max-content; }
 }
 .issue-detail-workspace .page-side { grid-template-columns: max-content minmax(0, 1fr); }
 .issue-detail-workspace .page-side .page-fact { grid-template-columns: subgrid; }

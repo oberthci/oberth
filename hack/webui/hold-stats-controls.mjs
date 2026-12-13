@@ -1,6 +1,8 @@
 import {runControls} from './removal-controls.mjs';
 
 await runControls('hold-stats',[
+ {name:'stats-narrow-repository-indent',file:'status.css',from:'.hold-stats-table .stats-sub > span:first-child { padding-left: 6px; }',to:'.hold-stats-table .stats-sub > span:first-child { padding-left: 14px; }',failure:'canonical stats repository must stay whole at 320px'},
+ {name:'stats-narrow-value-room',file:'status.css',from:' .hold-stats-table { grid-template-columns: minmax(0, 1fr) max-content; }',to:'',failure:'canonical stats repository must stay whole at 320px'},
  {name:'stats-value-alignment',file:'status.css',from:'.hold-stats-table .setting-row > span:last-child { text-align: right; }',to:'',failure:'stats values must share one value column'},
  {name:'stats-wide-shared-columns',file:'status.css',from:'@media (max-width: 599px) {\n .hold-stats-table .stats-reason',to:'@media (max-width: 1999px) {\n .hold-stats-table .stats-reason',failure:'stats values must share one value column'},
  {name:'stats-long-reason-room',file:'status.css',from:'.hold-stats-table .setting-row > span { padding-inline: 4px; }',to:'',failure:'stats rows overlap, wrap or clip'},

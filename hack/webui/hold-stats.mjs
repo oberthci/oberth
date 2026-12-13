@@ -11,7 +11,7 @@ export async function holdStats(client) {
    const counts={superseded_while_held:1,holds_picked_up:6,holds_not_picked_up:4,expired_holds:3,cancelled_while_held:2,not_picked_up_reasons:[{reason:'expired',count:2},{reason:'run cancelled',count:2}],run_count:4,exec_sessions:12,holds_offered:10,resumes:4,median_exec_sessions_per_run:1,median_holds_offered_per_run:.5,median_resumes_per_run:.5,
     skew_note:'one run exceeds 25% of activity',failed_steps:8,assisted_failed_runs:3,holds_not_offered:2,not_offered_reasons:[{reason:'not armed: reads a secret',count:2}],failed_steps_without_recorded_hold:2,unrecorded_hold_reasons:[{reason:'before hold: failed before starting',count:1},{reason:'before hold: Pod refused by the cluster',count:1}],resumed_passed_runs:2,resumed_failed_runs:1,resumed_unknown_runs:1,reruns_avoided:4,median_run_minutes:2.1386021323833333,refusals:[{reason:'hold changed',count:3}],released_holds:1,abandon_reasons:[{reason:'other: source change',count:1}],patches_captured:2,
     hold_to_resume_seconds:7.1622517844999996,hold_to_resume_samples:2,hold_to_resume_unknown:1,
-    top_exec_runs:[{id:'0123456789abcdef0123456789abcdef',repo:'github/oberthci/oberth-ui-repository',count:10,share_percent:83.333},{id:'11111111111111111111111111111111',repo:'github/oberthci/oberth-ui-repository',count:2,share_percent:16.667}],
+    top_exec_runs:[{id:'0123456789abcdef0123456789abcdef',repo:window.uiStatsRepo||'github/oberthci/oberth-ui-repository',count:10,share_percent:83.333},{id:'11111111111111111111111111111111',repo:'github/oberthci/oberth-ui-repository',count:2,share_percent:16.667}],
     top_hold_runs:[{id:'abcdef0123456789abcdef0123456789',repo:'github/oberthci/oberth-ui-repository',count:9,share_percent:90},{id:'22222222222222222222222222222222',repo:'github/oberthci/'+ 'a'.repeat(100),count:1,share_percent:10}]};
    if(window.uiStatsUnknown)for(const key of ['median_run_minutes','hold_to_resume_seconds'])counts[key]=null;
    return Promise.resolve(new Response(JSON.stringify({jsonrpc:'2.0',id:JSON.parse(options.body).id,result:{structuredContent:{claims:{live_by_source:{push:0,run:2,explicit:3},ended_unrenewed_24h:4},totals:counts,repositories:[{...counts,repo:'github/oberthci/oberth-ui-repository',exec_sessions:9,holds_offered:8,resumes:3,median_exec_sessions_per_run:2,median_holds_offered_per_run:1.5,median_resumes_per_run:1},{...counts,repo:'github/oberthci/'+ 'a'.repeat(100),run_count:1,exec_sessions:1,holds_offered:0,resumes:0,median_exec_sessions_per_run:1,median_holds_offered_per_run:0,median_resumes_per_run:0}],
@@ -87,6 +87,16 @@ export async function holdStats(client) {
    check(result.links.length===4&&result.links.every(link=>link.title.length===32&&link.path==='/runs/'+link.title&&link.text===link.title.slice(0,12)),'short stats IDs lack full hover or link targets '+context);
    }
    }
+  }
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:950,deviceScaleFactor:1,mobile:false});
+  for(const repository of ['github/oberthci/oberth-colors','github/oberthci/oberth-release']) {
+  const canonical=await client.evaluate(`(async()=>{
+   theme('auto');window.uiStatsRepo=${JSON.stringify(repository)};window.uiStatsUnknown=false;screen.stats=null;await refresh(screen);await screen.reading;
+   const node=[...document.querySelectorAll('.stats-sub .stats-repo')].find(n=>n.title===uiStatsRepo),box=node.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(node);
+   return {text:node.textContent,title:node.title,client:node.clientWidth,scroll:node.scrollWidth,padding:getComputedStyle(node).paddingLeft,ink:range.getBoundingClientRect().right,right:box.right};
+  })()`);
+  check(canonical.text===canonical.title&&canonical.scroll<=canonical.client&&canonical.ink<=canonical.right+.5,'canonical stats repository must stay whole at 320px '+JSON.stringify(canonical));
+  results.push({width:320,kind:'canonical-repository',canonical});
   }
   await writeFile(client.artifacts+'/hold-stats-metrics.json',JSON.stringify(results,null,2)+'\n');
   console.log('UI hold-stats: '+((performance.now()-started)/1000).toFixed(2)+'s ('+results.length+' cases, 2 page loads)');
