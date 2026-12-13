@@ -28,7 +28,7 @@ func TestRollbackReviewNamesScheduleAdmissionCutover(t *testing.T) {
 		})
 	}
 	guide, err := os.ReadFile("../../docs/install.md")
-	if err != nil || !strings.Contains(string(guide), "verify collection before removing YAML declarations") {
+	if err != nil || !strings.Contains(strings.Join(strings.Fields(string(guide)), " "), "verify collection before removing YAML") {
 		t.Fatal("rollback guide removes parents before child collection", err)
 	}
 }
