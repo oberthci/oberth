@@ -25,7 +25,7 @@ func TestLiveLogReadPreservesTrustedAssistCheckpoint(t *testing.T) {
 	}
 	pods.text += "rerun output\n"
 	checkpoint, err := reader.Read(liveLogContext(t), run, query)
-	if err != nil || checkpoint.Content != prefix+banner || !checkpoint.Meta.Follow || checkpoint.Meta.FollowSkipBytes != int64(len(prefix)) || !slices.Equal(checkpoint.Meta.AssistLines, []int{2, 3}) || pods.Opens != 1 {
+	if err != nil || checkpoint.Content != prefix+banner+"rerun output\n" || !checkpoint.Meta.Follow || checkpoint.Meta.FollowSkipBytes != int64(len(pods.text)) || !slices.Equal(checkpoint.Meta.AssistLines, []int{2, 3}) || pods.Opens != 2 {
 		t.Fatal("native snapshot replaced the trusted assist checkpoint", checkpoint, pods.Opens, err)
 	}
 }

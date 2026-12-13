@@ -46,32 +46,53 @@ func (l serverLogs) readArmedLog(ctx context.Context, r stateport.Run, request r
 		return body, meta, err
 	}
 	held, unknown := l.heldTailSource(ctx, r, request, entries)
-	if !liveLogAvailable(request, true, meta, err) && (!unknown || err != nil) {
-		return body, meta, err
+	if err == nil && meta.Follow && !unknown {
+		for _, entry := range entries {
+			if liveLogEntry(entry, request.Selector) && entry.AssistSequence > 0 {
+				if refreshErr := l.refreshAssistLog(ctx, r, entry); refreshErr != nil {
+					return body, meta, refreshErr
+				}
+				return l.owner.c.logs.Read(ctx, r.ID, request)
+			}
+		}
+	}
+	return l.readArmedPreview(ctx, r, request, armedLogRead{body: body, meta: meta, err: err, held: held, unknown: unknown})
+}
+
+type armedLogRead struct {
+	body          []byte
+	meta          runlog.Meta
+	err           error
+	held, unknown bool
+}
+
+func (l serverLogs) readArmedPreview(ctx context.Context, r stateport.Run, request runlog.ReadRequest, read armedLogRead) ([]byte, runlog.Meta, error) {
+	if !liveLogAvailable(request, true, read.meta, read.err) && (!read.unknown || read.err != nil) {
+		return read.body, read.meta, read.err
 	}
 	liveContext := ctx
-	if unknown {
+	if read.unknown {
 		var cancel context.CancelFunc
 		liveContext, cancel = context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 	}
 	live, liveMeta, liveErr := l.readLiveLog(liveContext, r, request)
 	if liveErr == nil {
-		if err == nil {
-			return body, meta, nil
+		if read.err == nil {
+			return read.body, read.meta, nil
 		}
 		return live, liveMeta, nil
 	}
-	if unknown && !errors.As(liveErr, new(argojob.ErrLogNotReady)) {
+	if read.unknown && !errors.As(liveErr, new(argojob.ErrLogNotReady)) {
 		failure := liveLogFailure(liveErr)
-		meta.Reason, meta.Detail = failure.Reason(), failure.Remedy()
-		meta.Tail, meta.Follow, meta.Copying, meta.Waiting = true, false, false, false
-		return body, meta, nil
+		read.meta.Reason, read.meta.Detail = failure.Reason(), failure.Remedy()
+		read.meta.Tail, read.meta.Follow, read.meta.Copying, read.meta.Waiting = true, false, false, false
+		return read.body, read.meta, nil
 	}
-	if held {
+	if read.held {
 		return nil, runlog.Meta{}, liveLogFailure(liveErr)
 	}
-	return body, meta, err
+	return read.body, read.meta, read.err
 }
 
 func (l serverLogs) heldTailSource(ctx context.Context, r stateport.Run, request runlog.ReadRequest, entries []runlog.ContainerLog) (bool, bool) {
@@ -148,4 +169,25 @@ func liveLogFailure(cause error) *publicerr.Error {
 		remedy = "Ask the operator to restore pods/log access in the run namespace, then retry the log."
 	}
 	return publicerr.New(publicerr.Unavailable, reason, remedy, cause)
+}
+
+// Refresh the cumulative source through the existing bounded capture and digest cursor.
+func (l serverLogs) refreshAssistLog(ctx context.Context, r stateport.Run, entry runlog.ContainerLog) error {
+	release, err := apicontract.ReserveNativeLog(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	binding, found, err := l.owner.native.Find(ctx, r)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return liveLogFailure(nil)
+	}
+	source, err := l.owner.native.OpenLogPreview(ctx, binding, entry, false)
+	if err != nil {
+		return liveLogFailure(err)
+	}
+	return l.owner.c.logs.Assist(ctx, r.ID, entry, runlog.AssistCapture{Source: source, Sequence: entry.AssistSequence, Refresh: true})
 }

@@ -10,6 +10,7 @@ import (
 )
 
 type AssistCapture struct {
+	Refresh  bool // Append newly observed bytes without opening another assist cycle.
 	Source   io.ReadCloser
 	Sequence int64
 	Banner   string
@@ -64,13 +65,16 @@ func (r *Reservation) assistCheckpoint(ctx context.Context, input stagedCapture)
 		return err
 	}
 	at := position(saved, entry)
-	if saved.Containers[at].AssistSequence >= input.assist.Sequence {
+	if saved.Containers[at].AssistSequence >= input.assist.Sequence && !input.assist.Refresh {
 		if err := s.save(id, saved); err != nil {
 			return err
 		}
 		if saved.Containers[at].State == Following {
 			s.following.Store(followKey(id, entry), saved.Containers[at])
 		}
+		return nil
+	}
+	if input.assist.Refresh && (saved.Containers[at].AssistSequence != input.assist.Sequence || saved.Containers[at].State != Following) {
 		return nil
 	}
 	if _, active := s.active.Load(copyKey(id, entry)); active {
@@ -80,8 +84,10 @@ func (r *Reservation) assistCheckpoint(ctx context.Context, input stagedCapture)
 }
 
 func (r *Reservation) commitAssist(file *os.File, saved index, at int, input AssistCapture) error {
-	if err := r.appendAssistText(file, &saved, input.Banner); err != nil {
-		return err
+	if input.Banner != "" {
+		if err := r.appendAssistText(file, &saved, input.Banner); err != nil {
+			return err
+		}
 	}
 	saved.Containers[at].State = Following
 	saved.Containers[at].AssistSequence = input.Sequence
