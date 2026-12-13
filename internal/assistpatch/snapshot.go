@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
@@ -105,7 +106,7 @@ func fileStamp(ctx context.Context, p string, info fs.FileInfo) (Stamp, error) {
 	if s.Special {
 		return s, nil
 	}
-	f, err := os.Open(p)
+	f, err := regularSourceFile(os.OpenFile(p, sourceReadFlags, 0))
 	if err != nil {
 		return s, Unavailable()
 	}
@@ -220,7 +221,7 @@ func collectFile(ctx context.Context, p sourceFile, old, current Stamp) (File, e
 	return f, nil
 }
 func readText(p sourceFile) ([]byte, error) {
-	file, err := os.Open(p.disk)
+	file, err := regularSourceFile(os.OpenFile(p.disk, sourceReadFlags, 0))
 	if err != nil {
 		return nil, Unavailable()
 	}
@@ -234,6 +235,22 @@ func readText(p sourceFile) ([]byte, error) {
 	}
 	return data, nil
 }
+
+const sourceReadFlags = os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
+
+// Recheck the opened descriptor: an earlier stat cannot rule out replacement.
+func regularSourceFile(file *os.File, err error) (*os.File, error) {
+	if err != nil {
+		return nil, Unavailable()
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		_ = file.Close()
+		return nil, Refuse("patch file type unsupported")
+	}
+	return file, nil
+}
+
 func text(b []byte) bool { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
 
 // Rehydrate verifies delivered files against both the entry snapshot and current bytes.

@@ -131,7 +131,7 @@ func submittedFile(ctx context.Context, root *os.Root, p string) (File, error) {
 	if err := fileBounds(p, info.Size()); err != nil {
 		return File{}, err
 	}
-	file, err := root.Open(p)
+	file, err := regularSourceFile(root.OpenFile(p, sourceReadFlags, 0))
 	if err != nil {
 		return File{}, Unavailable()
 	}
