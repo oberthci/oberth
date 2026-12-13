@@ -13,6 +13,7 @@ import (
 )
 
 type State struct {
+	CheckedDigest  string
 	Overlay, Base  map[string]File
 	Patch          []byte
 	PatchFormat    PatchFormat

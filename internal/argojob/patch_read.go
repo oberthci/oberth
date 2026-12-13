@@ -40,16 +40,12 @@ func (e *Executor) RunPatch(ctx context.Context, b nativebinding.RunBinding, q a
 		if err != nil {
 			return err
 		}
-		values, err := e.patchSecrets(ctx, r)
-		defer func() {
-			for _, v := range values {
-				clear(v)
+		if candidate.CheckedDigest != candidate.Metadata.Digest {
+			if err := e.checkPatchSecrets(ctx, r, &candidate); err != nil {
+				return err
 			}
-		}()
-		if err != nil {
-			return assistpatch.Refuse("patch secret check unavailable")
 		}
-		out, err = assistpatch.Page(candidate, q, values)
+		out, err = assistpatch.Page(candidate, q, nil)
 		return err
 	})
 	if err != nil {
@@ -66,7 +62,7 @@ func patchReadBinding(r stateport.Run, b nativebinding.RunBinding) bool {
 func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpatch.State, present bool) (assistpatch.State, error) {
 	if p.run.Status != stepmodel.RunRunning {
 		// Retention grants availability, never a new role or a helper promise.
-		if e.config.PatchStore != nil && terminalChild(p.run) && p.query.Step == "" {
+		if e.config.PatchStore != nil && terminalChild(p.run) {
 			if err := e.restorePatch(ctx, p.binding, p.run, s); err != nil {
 				return assistpatch.State{}, err
 			}
@@ -165,7 +161,7 @@ func (e *Executor) patchSecrets(ctx context.Context, r stateport.Run) ([][]byte,
 }
 
 func retainedPatch(p patchRead, s assistpatch.State, present bool) bool {
-	return terminalChild(p.run) && p.query.Step == "" && present && s.Metadata.State == "sealed" && p.run.Assistance.Patch.State == "sealed" && s.Metadata.Digest == p.run.Assistance.Patch.Digest && s.Metadata.Version == p.run.Assistance.Patch.Version
+	return terminalChild(p.run) && retainedPatchStep(p) && present && s.Metadata.State == "sealed" && p.run.Assistance.Patch.State == "sealed" && s.Metadata.Digest == p.run.Assistance.Patch.Digest && s.Metadata.Version == p.run.Assistance.Patch.Version
 }
 
 func (e *Executor) checkRetainedPatch(ctx context.Context, p patchRead) error {
@@ -184,5 +180,36 @@ func (e *Executor) checkRetainedPatch(ctx context.Context, p patchRead) error {
 			return assistpatch.Unavailable()
 		}
 	}
+	return nil
+}
+
+// A terminal step locator selects the final combined patch of this run. It must
+// name a contributor; it never reopens a retired Pod or exports a stale sibling.
+func retainedPatchStep(p patchRead) bool {
+	if p.query.Step == "" {
+		return true
+	}
+	for _, c := range p.run.Assistance.Cycles {
+		if c.Step == p.query.Step && c.Patch.State == "sealed" {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Executor) checkPatchSecrets(ctx context.Context, r stateport.Run, s *assistpatch.State) error {
+	values, err := e.patchSecrets(ctx, r)
+	defer func() {
+		for _, v := range values {
+			clear(v)
+		}
+	}()
+	if err != nil {
+		return assistpatch.Refuse("patch secret check unavailable")
+	}
+	if _, err = assistpatch.Page(*s, assistpatch.ReadRequest{Limit: 1}, values); err != nil {
+		return err
+	}
+	s.CheckedDigest = s.Metadata.Digest
 	return nil
 }

@@ -12,11 +12,10 @@ func (e *Executor) checkpointPatch(ctx context.Context, q HoldResumeRequest, bef
 	if e.config.PatchStore == nil {
 		return nil
 	}
-	// This is private resume state, like the held Pod's recovery manifest.
-	// Export still resolves and checks current run secrets before disclosing bytes;
-	// persistence must not require the write-only server role to read secrets.
+	// Persist the server check alongside the exact sealed bytes. Helper recovery
+	// cannot supply this evidence or authorize export after credentials expire.
 	m := next.Manifest(q.Binding.RunID, q.Binding.Revision.Commit, q.Binding.Workflow.UID, q.Hold.PodUID)
-	return e.config.PatchStore.Save(ctx, before.Chain, assistpatch.Recovery{Manifest: m, Files: next.Overlay})
+	return e.config.PatchStore.Save(ctx, before.Chain, assistpatch.Recovery{Manifest: m, Files: next.Overlay, CheckedDigest: next.CheckedDigest})
 }
 
 func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding, r stateport.Run) (assistpatch.Recovery, error) {
@@ -40,7 +39,9 @@ func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding
 	}
 	// Older checkpoints may have metadata only. Keep verified held-Pod recovery
 	// for those runs; never substitute an unpatched source stream.
-	return e.checkpointPatchPod(ctx, b, r)
+	rec, err := e.checkpointPatchPod(ctx, b, r)
+	rec.CheckedDigest = "" // A Pod cannot attest its own patch is safe to export.
+	return rec, err
 }
 
 // Collection releases memory; the checkpoint sweep owns durable retention.

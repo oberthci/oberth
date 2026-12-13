@@ -54,8 +54,10 @@ type Capture struct {
 	Delivered map[string]Stamp  `json:"delivered"`
 }
 type Recovery struct {
-	Manifest Manifest
-	Files    map[string]File
+	// CheckedDigest is written only by the server after checking the whole patch.
+	CheckedDigest string `json:"CheckedDigest,omitempty"`
+	Manifest      Manifest
+	Files         map[string]File
 	// SealedFormats retains canonical encodings after full checkpoints are pruned.
 	SealedFormats map[string]PatchFormat `json:"SealedFormats,omitempty"`
 }

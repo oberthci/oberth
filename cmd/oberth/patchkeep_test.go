@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"errors"
+	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
@@ -69,7 +70,18 @@ func newPatchKeepFixture(t *testing.T, status stepmodel.RunStatus, mode string) 
 	config.AssistSource = f.o.assistPatchSource
 	f.dir = filepath.Join(t.TempDir(), "patches")
 	config.PatchStore = assistpatch.NewCheckpoints(f.dir)
-	f.id = sealEndedServicePatch(t, f.deliveryFixture, config, w)
+	if mode == "checked" {
+		config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
+			return [][]byte{[]byte("invented run credential")}, nil
+		}
+		f.id = sealCheckedServicePatch(t, f.deliveryFixture, config, w)
+		config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
+			t.Error("retained read contacted expired secret resolver")
+			return nil, context.Canceled
+		}
+	} else {
+		f.id = sealEndedServicePatch(t, f.deliveryFixture, config, w)
+	}
 	setOpenPatchKeepMode(t, f, mode)
 	svc := endedPatchService(t, f.deliveryFixture, argojob.New(config))
 	if err := svc.Finished(t.Context(), service.FinishedRun{RunID: f.id, Status: status}); err != nil {
@@ -296,5 +308,90 @@ func assertSavedPatchRetainedError(t *testing.T, id string, err error) {
 	var retained *gitcache.RetainedError
 	if !errors.As(err, &retained) || retained.Owner != id {
 		t.Fatal("saved patch did not protect repository", err, id)
+	}
+}
+
+func sealCheckedServicePatch(t *testing.T, f deliveryFixture, config argojob.Config, w *wf.Workflow, refusal ...string) string {
+	t.Helper()
+	dispatches := checkpointTransport(t, &config)
+	native := argojob.New(config)
+	id := w.Annotations[nativebinding.RunIDAnnotation]
+	r, err := f.o.c.store.Run(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := recordedRunBinding(r)
+	holds, err := native.Holds(t.Context(), binding)
+	if err != nil || len(holds) != 1 {
+		t.Fatal("hold missing", holds, err)
+	}
+	h := holds[0]
+	err = native.HoldResume(t.Context(), argojob.HoldResumeRequest{Binding: binding, Hold: h, BeforeResume: func(ctx context.Context) (string, error) {
+		current, err := f.o.c.store.Run(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		err = f.o.c.store.Assist(ctx, stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: id, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: binding.Workflow.UID, Generation: h.Generation}})
+		return "resume-op", err
+	}, BeforeDispatch: func(context.Context) error { return nil }})
+	if len(refusal) > 0 {
+		current, readErr := f.o.c.store.Run(t.Context(), id)
+		if err == nil || publicerr.Classify(err).Reason() != refusal[0] || *dispatches != 0 || readErr != nil || current.Assistance.Patch.State == "sealed" {
+			t.Fatal("unsafe seal accepted", err, *dispatches, current.Assistance, readErr)
+		}
+		return id
+	}
+	if err != nil || *dispatches != 1 {
+		t.Fatal("checked resume failed", *dispatches, err)
+	}
+	return id
+}
+
+func TestPatchFactsCheckedSealSurvivesEndPodsRestartAndDeletedBranch(t *testing.T) {
+	f := newPatchKeepFixture(t, stepmodel.RunPassed, "checked")
+	svc := f.service(t, true)
+	if err := f.o.cache.GC(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := assistpatch.Empty().Fold(1, assistpatch.Capture{Changes: map[string]assistpatch.Change{patchChannelPath: {File: assistpatch.File{Data: []byte(patchChannelCanary + "\n")}}}}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := f.o.c.store.Run(t.Context(), f.id)
+	if err != nil || len(r.Assistance.Steps) != 1 {
+		t.Fatal("missing captured step", r.Assistance, err)
+	}
+	for _, step := range []string{"", r.Assistance.Steps[0]} {
+		call, err := svc.PrepareRunPatch(t.Context(), patchKeepCaller(), apicontract.RunPatchArgs{ID: f.id, Step: step})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := call(t.Context())
+		if err != nil || !got.Available || got.Patch != string(expected.Patch) || got.SHA256 != expected.Metadata.Digest {
+			t.Fatal("retained checked patch changed", step, got, err)
+		}
+	}
+	f.offer(t, svc, "oberth run patch "+f.id)
+}
+
+func TestPatchFactsComposedSealRefusesSecretOrUnavailableCheck(t *testing.T) {
+	for _, mode := range []string{"secret", "unavailable"} {
+		t.Run(mode, func(t *testing.T) {
+			f := newDeliveryFixture(t)
+			config, w := preparePatchChannel(t, f, io.Discard)
+			configurePatchChannels(t, &config, w, f.o.c.clock.Now)
+			config.PatchStore = assistpatch.NewCheckpoints(filepath.Join(t.TempDir(), "patches"))
+			config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
+				if mode == "secret" {
+					return [][]byte{[]byte(patchChannelCanary)}, nil
+				}
+				return nil, context.Canceled
+			}
+			reason := assistpatch.SecretReason
+			if mode == "unavailable" {
+				reason = "patch secret check unavailable"
+			}
+			sealCheckedServicePatch(t, f, config, w, reason)
+		})
 	}
 }

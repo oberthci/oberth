@@ -24,6 +24,9 @@ func TestAssistCheckpointCleanSecretRunCanSeal(t *testing.T) {
 	}
 	r.Admission.Grants = []admissioncontract.GrantEvidence{{Kind: "secret", Path: "test/key"}}
 	f.runs.SeedRun(r)
+	f.e.config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
+		return [][]byte{[]byte("invented credential")}, nil
+	}
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte("safe fix\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -42,11 +45,11 @@ func TestAssistCheckpointCleanSecretRunCanSeal(t *testing.T) {
 	}
 	r.Status, r.FinishedAt = stepmodel.RunPassed, new(f.e.config.Now())
 	f.runs.SeedRun(r)
-	checkCheckpointExportRefusal(t, f, "patch secret check unavailable")
-	f.e.config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
-		return [][]byte{[]byte("safe fix")}, nil
+	f.e.config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) { return nil, context.Canceled }
+	page, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
+	if err != nil || !strings.Contains(page.Patch, "safe fix") {
+		t.Fatal("checked secret-enabled seal lost", page, err)
 	}
-	checkCheckpointExportRefusal(t, f, assistpatch.SecretReason)
 }
 
 func checkCheckpointExportRefusal(t *testing.T, f *patchFixture, reason string) {

@@ -109,16 +109,16 @@ func TestAssistPatchSecretResolutionFailureHasNoDetail(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte("fix\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.fold(t, h); err != nil {
-		t.Fatal(err)
-	}
 	r, _ := f.runs.Run(t.Context(), h.RunID)
-	r.Status, r.FinishedAt = stepmodel.RunFailed, new(f.e.config.Now())
 	r.Admission.Plan.Entries[0].SecretRoute = true
 	f.runs.SeedRun(r)
-	got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
-	if err == nil || publicerr.Classify(err).Reason() != "patch secret check unavailable" || got.Patch != "" {
-		t.Fatal("unavailable resolution disclosed patch", got, err)
+	err := f.fold(t, h)
+	if err == nil || publicerr.Classify(err).Reason() != "patch secret check unavailable" {
+		t.Fatal("seal accepted unavailable resolution", err)
+	}
+	r, _ = f.runs.Run(t.Context(), h.RunID)
+	if r.Assistance.Patch.State == "sealed" {
+		t.Fatal("unchecked patch was sealed")
 	}
 }
 
