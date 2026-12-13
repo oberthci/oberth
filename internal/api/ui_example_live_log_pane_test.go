@@ -194,11 +194,8 @@ func (s *livePaneState) result(q apicontract.RunLogsArgs) (apicontract.LogResult
 		return apicontract.LogResult{}, err
 	}
 	result := livePaneResult(source, node, true)
-	if noticeFailure(kind) {
-		result.Meta.Reason = logNoticeStep(stepmodel.RunStep{}, kind).DisplayReason
-	}
-	if kind == "notice-cpu" {
-		result.Meta.Reason = "no log: step never ran"
+	if reason := livePaneNoticeReason(kind); reason != "" {
+		result.Meta.Reason = reason
 	}
 	if q.NodeID == "" && !result.Meta.Follow {
 		result.Content = ""
@@ -207,6 +204,16 @@ func (s *livePaneState) result(q apicontract.RunLogsArgs) (apicontract.LogResult
 		}
 	}
 	return result, nil
+}
+
+func livePaneNoticeReason(kind string) string {
+	if kind == "notice-cpu" {
+		return "no log: step never ran"
+	}
+	if noticeFailure(kind) {
+		return logNoticeStep(stepmodel.RunStep{}, kind).DisplayReason
+	}
+	return ""
 }
 
 func (s *livePaneState) nativeResult(q apicontract.RunLogsArgs, kind string) (apicontract.LogResult, error) {
