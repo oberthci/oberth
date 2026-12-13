@@ -42,7 +42,7 @@ func (o *holdOwner) receiptLocked(r holdRequest) holdFrame {
 	return o.heldReply(r, f)
 }
 func (o *holdOwner) statusFrame(id string) holdFrame {
-	f := holdFrame{Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.remainingLocked().Milliseconds()), TTLPaused: !o.pausedAt.IsZero(), OriginalExit: o.originalExit, CommandDurationMS: o.commandDuration.Milliseconds()}
+	f := holdFrame{StdinLimit: model.MaxHoldStdin, Generation: o.generation, OperationID: id, HeldSince: o.since, TTL: int64(o.config.ttl.Seconds()), RemainingMS: max(0, o.remainingLocked().Milliseconds()), TTLPaused: !o.pausedAt.IsZero(), OriginalExit: o.originalExit, CommandDurationMS: o.commandDuration.Milliseconds()}
 	if o.patchOnly() {
 		f.Reason = patchOnlyHoldReason
 	}

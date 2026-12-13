@@ -105,11 +105,40 @@ func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult,
 	if err := e.checkHoldExec(ctx, r); err != nil {
 		return ExecResult{}, err
 	}
+	if err := e.checkHoldExecInput(ctx, r); err != nil {
+		return ExecResult{}, err
+	}
 	if err := r.BeforeExec(ctx); err != nil {
 		return ExecResult{}, err
 	}
-	command := append(holdOperation(r.Hold, "exec", rand.Text()), []string{"--stdin", "true", "--timeout-ms", strconv.FormatInt(r.Timeout.Milliseconds(), 10), "--"}...)
-	return e.relayHold(ctx, r.Hold, ExecRequest{Command: append(command, r.Command...), In: strings.NewReader(r.Stdin)}, r.MaxOutput)
+	command := holdOperation(r.Hold, "exec", rand.Text())
+	request := ExecRequest{}
+	if r.Stdin != "" {
+		command = append(command, "--stdin", "true")
+		request.In = strings.NewReader(r.Stdin)
+	}
+	command = append(command, "--timeout-ms", strconv.FormatInt(r.Timeout.Milliseconds(), 10), "--")
+	request.Command = append(command, r.Command...)
+	return e.relayHold(ctx, r.Hold, request, r.MaxOutput)
+}
+
+func (e *Executor) checkHoldExecInput(ctx context.Context, r HoldExecRequest) error {
+	if r.Stdin == "" {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
+	defer cancel()
+	frame, err := e.holdOperationStatus(ctx, r.Hold, rand.Text())
+	if err != nil {
+		return err
+	}
+	if frame.Type != "held" {
+		return notHeld(nil)
+	}
+	if frame.StdinLimit < len(r.Stdin) {
+		return publicerr.New(publicerr.InvalidTransition, "hold helper cannot accept stdin", "This hold uses an older helper; start a new run to send command stdin.", nil)
+	}
+	return nil
 }
 
 func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, request ExecRequest, limit int) (ExecResult, error) {

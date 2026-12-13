@@ -20,6 +20,17 @@ func TestHoldExecStdinReachesCommand(t *testing.T) {
 	}
 }
 
+func TestHoldStatusAdvertisesInputBound(t *testing.T) {
+	o, path, _ := testHoldOwner(t)
+	o.runtime.socket = path
+	var out, detail bytes.Buffer
+	code := o.runtime.client(t.Context(), []string{"status", "--pod-uid", "uid", "--generation", "1", "--operation-id", "input-support"}, HoldIO{Out: &out, Err: &detail})
+	frame, _, ok := holdReply(detail.Bytes())
+	if code != 0 || !ok || frame.StdinLimit != model.MaxHoldStdin || frame.OperationID != "input-support" || frame.Generation != 1 {
+		t.Fatal("status lost authenticated stdin bound", code, frame)
+	}
+}
+
 func TestHoldExecStdinBoundAndPatchOnly(t *testing.T) {
 	o, _, _ := testHoldOwner(t)
 	var request holdRequest

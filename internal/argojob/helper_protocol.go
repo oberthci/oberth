@@ -32,6 +32,7 @@ type holdRequest struct {
 	ManifestDigest string               `json:"manifest_digest,omitempty"`
 }
 type holdFrame struct {
+	StdinLimit        int                `json:"stdin_limit,omitempty"`
 	Generation        int64              `json:"generation"`
 	OperationID       string             `json:"operation_id"`
 	Results           []model.HoldResult `json:"results,omitempty"`
