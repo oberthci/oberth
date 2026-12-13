@@ -131,7 +131,7 @@ function when(run) {
 // The start (creation while queued) and elapsed time share one line.
 function runWhen(run) {
  const at = run.started_at || run.created_at, word = run.started_at ? null : "queued ";
- return h("span", {class: "when", title: fullTimes(run)}, word && h("span", {class: "at-word"}, word), time(at), run.started_at ? [" · ", clock(run)] : null);
+ return h("span", {class: "when", title: fullTimes(run)}, word && h("span", {class: "at-word"}, word), time(at), run.started_at ? h("span", {class: "run-elapsed"}, " · ", clock(run)) : null);
 }
 function refreshTimes() {
  const now = Date.now();

@@ -43,6 +43,10 @@
 .runs-workspace .held-message > * { flex: none; width: auto; min-width: 0; white-space: pre; overflow: visible; text-overflow: clip; }
 .runs-workspace .held-prefix-only > :not(.held-label) { display: none; }
 
+@media (max-width: 399px) {
+ .runs-workspace .when .run-elapsed { display: none; }
+}
+
 .run-workspace .steps .pages { margin: 0; padding: 8px 6px; gap: 4px; font-size: 11px; }
 .run-workspace .steps .pages > :not(.position) { padding-inline: 4px; font: inherit; letter-spacing: normal; text-transform: none; }
 
