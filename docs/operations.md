@@ -6,9 +6,9 @@ ready results never authorize an upgrade, rollback or restart. Inspect the repor
 remedy; keep observing runs in flight. Maintenance needs explicit authorization for its target and
 changes after reviewing active runs. k3s >=1.32:
 [recipe](../hack/capacity/README.md#s1a-host-profile). Schema 17 → 16: restore pre-upgrade backup
-before starting the older server. Shared payloads remain for the database lifetime, even after
+before starting the older server. Shared payloads remain for the database lifetime, including after
 schedule pruning: runs, receipts and immutable audit details share digests; unreferenced blobs
-consume disk without reference accounting.
+keep consuming disk without reference accounting.
 ## Git during upgrades
 `git-ssh` waits ≤75 s only on initial connection refusal; Ctrl-C stops. DNS/key/pin errors do not.
 "Not ready": wait, retry. Lost push reply (parked too): `git ls-remote oberth`; compare refs before
