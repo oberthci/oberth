@@ -1691,6 +1691,10 @@
     "hack/checkfixture": [
       "internal/releaseverify/verifytest"
     ],
+
+    "internal/gitcache": [
+      "internal/sshserver"
+    ],
     "internal/sshserver": [
       "internal/gitssh"
     ],

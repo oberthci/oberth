@@ -241,7 +241,7 @@ func (c *Cache) receiveTransport(ctx context.Context, p string, r ReceiveRequest
 	if result.err == nil {
 		result.err = c.runReceive(ctx, r, command{
 			dir: p, args: []string{"-c", "receive.advertisePushOptions=true", "receive-pack", "."},
-			input: r.Input, output: r.Output, diagnostics: r.Diagnostics,
+			client: r.Input, output: r.Output, diagnostics: r.Diagnostics,
 			hooks: true, progress: progress,
 			env: []string{"OBERTH_GIT_BINARY=" + c.config.Binary, "OBERTH_RECEIVE_GATE=" + result.gate.address},
 		})
