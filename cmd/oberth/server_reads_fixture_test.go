@@ -3,11 +3,14 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/store"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,33 +24,78 @@ func serverReadEncode(v any) string {
 	}
 	return string(b)
 }
+
+// Seeding 5,000 runs dominates these tests, so one seeded database serves the
+// whole process and every caller opens its own copy.
+//
+//nolint:gochecknoglobals // The seed must outlive each test; the mutex guards it.
+var serverReadSeed struct {
+	sync.Mutex
+	value []byte
+	id    string
+}
+
 func serverReadFixture(t testing.TB) (*store.Store, *sql.DB, string, *atomic.Int64) {
 	t.Helper()
+	value, id := serverReadDatabase(t)
+	path := filepath.Join(t.TempDir(), "state.sqlite")
+	if e := os.WriteFile(path, value, 0600); e != nil {
+		t.Fatal(e)
+	}
 	meter := new(atomic.Int64)
 	options := store.DefaultOptions(serverReadClock)
 	options.ReadStatement = func() { meter.Add(1) }
-	path := filepath.Join(t.TempDir(), "state.sqlite")
-	state, e := store.Create(t.Context(), path, options)
+	state, e := store.Open(t.Context(), path, options)
 	if e != nil {
 		t.Fatal(e)
 	}
+	db := openServerReads(t, path)
 	t.Cleanup(func() {
-		if e := state.Close(); e != nil {
+		if e := errors.Join(db.Close(), state.Close()); e != nil {
 			t.Error(e)
 		}
 	})
+	return state, db, id, meter
+}
+
+func serverReadDatabase(t testing.TB) ([]byte, string) {
+	t.Helper()
+	serverReadSeed.Lock()
+	defer serverReadSeed.Unlock()
+	if serverReadSeed.value != nil {
+		return serverReadSeed.value, serverReadSeed.id
+	}
+	path := filepath.Join(t.TempDir(), "seed.sqlite")
+	state, e := store.Create(t.Context(), path, store.DefaultOptions(serverReadClock))
+	if e != nil {
+		t.Fatal(e)
+	}
+	db := openServerReads(t, path)
+	id := seedServerReads(t, db)
+	// Closing the last connection moves the write-ahead log into the file.
+	if e := errors.Join(db.Close(), state.Close()); e != nil {
+		t.Fatal(e)
+	}
+	if info, e := os.Stat(path + "-wal"); e == nil && info.Size() > 0 {
+		t.Fatal("seeded database still has a write-ahead log")
+	}
+	value, e := os.ReadFile(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	serverReadSeed.value, serverReadSeed.id = value, id
+	return value, id
+}
+
+func openServerReads(t testing.TB, path string) *sql.DB {
+	t.Helper()
 	db, e := sql.Open("sqlite", "file:"+path+"?mode=rw&_pragma=foreign_keys(1)")
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() {
-		if e := db.Close(); e != nil {
-			t.Error(e)
-		}
-	})
-	id := seedServerReads(t, db)
-	return state, db, id, meter
+	return db
 }
+
 func seedServerReads(b testing.TB, db *sql.DB) string {
 	b.Helper()
 	tx, e := db.BeginTx(b.Context(), nil)

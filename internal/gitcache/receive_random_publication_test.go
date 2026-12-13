@@ -30,6 +30,9 @@ func TestReceiveRandomStopPublicationWorker(t *testing.T) {
 			if err := syscall.Kill(os.Getpid(), syscall.SIGSTOP); err != nil {
 				t.Fatal(err)
 			}
+			// Another thread can take the signal, so this one may run on for a
+			// moment. Never let it finish the write before the process stops.
+			time.Sleep(time.Minute) //nolint:forbidigo // The stopped process is killed here.
 		}
 	}
 	if _, err := rsClaim(control, stream, "publication"); err != nil {

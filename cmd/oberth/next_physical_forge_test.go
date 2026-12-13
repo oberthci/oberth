@@ -28,7 +28,10 @@ import (
 func TestNextSingleReadPhysicalForgeBound(t *testing.T) {
 	for _, lookup := range []string{"promotion", "rerun"} {
 		for _, mode := range []string{"cold", "warm", "expired"} {
-			t.Run(lookup+"/"+mode, func(t *testing.T) { singleReadPhysicalForgeBound(t, lookup, mode) })
+			t.Run(lookup+"/"+mode, func(t *testing.T) {
+				t.Parallel()
+				singleReadPhysicalForgeBound(t, lookup, mode)
+			})
 		}
 	}
 }
