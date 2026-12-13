@@ -43,7 +43,7 @@ esac''',
         return root, checkout, tools, scratch, env
 
     def run_task(self, checkout, env, part='go'):
-        return subprocess.run(['/bin/bash', 'hack/browser-ci.sh', part], cwd=checkout, env=env, capture_output=True, text=True, timeout=30)
+        return subprocess.run(['/bin/bash', 'hack/browser-ci.sh'], cwd=checkout, env=env | {'BROWSER_PART': part}, capture_output=True, text=True, timeout=30)
 
     def test_missing_tool_and_failed_compile_or_test_never_pass(self):
         for broken, code in (('node', 1), ('google-chrome-stable', 1), ('compile', 19), ('tests', 23), ('fonts', 29), ('units', 37), ('ui', 31)):

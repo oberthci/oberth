@@ -3,7 +3,7 @@ set -Eeuo pipefail
 cd "${BASH_SOURCE[0]%/*}/.."
 source hack/gate-tools.sh
 source hack/check-group.sh
-part=${1:?Browser task required}
+part=${BROWSER_PART:?Browser task required}
 case $part in go|ui-0|ui-1) ;; *) echo 'Unknown browser task.' >&2; exit 2 ;; esac
 gate_tools go
 : "${GOTMPDIR:?Private scratch required}"
