@@ -120,7 +120,7 @@ def cache_root(root):
 
 def untracked_files(root):
     # Keep declared tooling caches ignored, as in Git status; compare new paths.
-    return set(git(root, "ls-files", "--others", "--exclude-standard", "-z").decode().split("\0")) - {""}
+    return set(git(root, "ls-files", "--others", "--exclude-standard", "-z").decode(errors="surrogateescape").split("\0")) - {""}
 
 
 def test_litter(root, before=(), artifacts=None):

@@ -3,6 +3,7 @@ package assistpatch
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -29,7 +30,7 @@ type inventoryWalker struct {
 
 func (w *inventoryWalker) walk(path string, entry fs.DirEntry) error {
 	if err := w.visit(path, entry, nil); err != nil {
-		if err == filepath.SkipDir && entry.IsDir() {
+		if errors.Is(err, filepath.SkipDir) && entry.IsDir() {
 			return nil
 		}
 		return err
@@ -66,7 +67,7 @@ func (w *inventoryWalker) readDirectory(path string) ([]fs.DirEntry, error) {
 			return nil, Refuse("assist inventory too large")
 		}
 		entries = append(entries, batch...)
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			slices.SortFunc(entries, func(a, b fs.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
 			return entries, nil
 		}

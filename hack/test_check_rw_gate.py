@@ -396,6 +396,19 @@ class CoderGate(unittest.TestCase):
                 self.assertNotIn('.cache/existing', result.stderr)
                 (self.repo / 'result.json').unlink()
 
+    def test_test_tree_guard_preserves_non_utf8_filenames(self):
+        self.write('existing-' + chr(0xdcff), 'caller data')
+        command = [sys.executable, '-I', str(ROOT / 'hack/rw_gate.py'), '--test-tree', str(self.repo),
+                   sys.executable, '-I', '-c']
+        result = subprocess.run(command + ['pass'], text=True, capture_output=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        result = subprocess.run(command + [
+            "from pathlib import Path; Path('new-' + chr(0xdcff)).write_text('receipt')"],
+            text=True, capture_output=True)
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn('new-', result.stderr)
+        self.assertNotIn('existing-', result.stderr)
+
     def test_dirty_worktree_fails(self):
         env, _ = self.fake_environment()
         self.write("seed", "uncommitted\n")
