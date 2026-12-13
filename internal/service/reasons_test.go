@@ -189,7 +189,10 @@ func TestHoldDiagnosticBudgets(t *testing.T) {
 }
 
 func TestNoCauseNoticeFitsOneLine(t *testing.T) {
-	if noticeNoCause != "No cause recorded. Open the log." || len([]rune(noticeNoCause)) > 40 || strings.ContainsAny(noticeNoCause, "\n\r") {
+	if noticeNoCause != "No known cause. Open the log." || len([]rune(noticeNoCause)) > 40 || strings.ContainsAny(noticeNoCause, "\n\r") {
 		t.Fatal("fallback notice wording or one-line budget changed", noticeNoCause)
+	}
+	if len([]rune(noticeNoLog)) > 40 || strings.ContainsAny(noticeNoLog, "\n\r") {
+		t.Fatal("missing-log notice exceeds one line", noticeNoLog)
 	}
 }

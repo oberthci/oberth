@@ -25,7 +25,7 @@ func noCauseStep(kind string) stepmodel.RunStep {
 	case "detail":
 		step.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", Cause: "image"}
 	case "detail-with-notice":
-		step.DisplayReason = "No cause recorded. Open the log."
+		step.DisplayReason = "No known cause. Open the log."
 		step.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", Cause: "image"}
 	case "evidence":
 		step.Diagnostic = &stepmodel.NativeDiagnostic{Source: "pod", Evidence: "Synthetic captured failure"}
@@ -40,7 +40,7 @@ func noCauseStep(kind string) stepmodel.RunStep {
 }
 func checkNoCauseCase(t *testing.T, reader actor.Actor, kind string) {
 	t.Helper()
-	const fallback = "No cause recorded. Open the log."
+	const fallback = "No known cause. Open the log."
 	f := setup(t)
 	r := f.seed(stepmodel.RunFailed)
 	r.DisplayReason = "opaque"
@@ -61,7 +61,7 @@ func checkNoCauseCase(t *testing.T, reader actor.Actor, kind string) {
 		}
 	}
 	meta := service.NativeLogMeta(step, logcontract.Meta{})
-	if (meta.Reason == fallback) != (kind == "empty") {
+	if (meta.Reason == "No cause and no log recorded.") != (kind == "empty") || meta.Reason == fallback {
 		t.Errorf("%s wrong log fallback: %+v", kind, meta)
 	}
 	if strings.Contains(meta.Detail, fallback) {

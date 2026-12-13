@@ -19,7 +19,10 @@ const holdReportWarning = "Hold result reporting unavailable; assistance outcome
 func NativeLogMeta(step stepmodel.RunStep, meta logcontract.Meta) logcontract.Meta {
 	meta.Reason = diagnosticReason(step.DisplayReason, step.Diagnostic)
 	meta.Detail, _ = projectNativeDetail(step.Detail, step.Diagnostic, step.FinishedAt)
-	meta.Reason = failureReason(step.Status == stepmodel.StepFailed, meta.Reason, meta.Detail, step.Diagnostic)
+	// This projection answers a log that could not be read, so it cannot point at one.
+	if failureReason(step.Status == stepmodel.StepFailed, meta.Reason, meta.Detail, step.Diagnostic) == noticeNoCause {
+		meta.Reason = noticeNoLog
+	}
 	meta.Follow = false
 	return meta
 }
