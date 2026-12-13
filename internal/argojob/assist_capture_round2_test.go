@@ -25,7 +25,7 @@ func TestAssistQuotaRefusalCanRetryResume(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte("retryable fix\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	release := reservePolicyWork(t, f.e.patches, assistpatch.MemoryBytes/(32<<20))
+	release := reservePolicyWork(t, f.e.patches, assistpatch.MemoryBytes/assistpatch.WorkBytes)
 	err := f.fold(t, h)
 	release()
 	p := publicerr.Classify(err)
