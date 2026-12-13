@@ -100,6 +100,9 @@ class Shards(unittest.TestCase):
                 root = Path(directory)
                 artifacts = root / "artifacts"
                 artifacts.mkdir()
+                overlay = root / "overlay.json"
+                overlay.write_text(json.dumps({"Replace": {}}))
+                fixture_flags = "-overlay=" + str(overlay)
                 calls = []
 
                 def probe(runner, name, args, env, cwd=None, capture=False):
@@ -108,15 +111,17 @@ class Shards(unittest.TestCase):
                     if name == "go-list":
                         return (19 if broken == name else 0), [], "\n".join([check_go.CLI, check_go.INSTALLER, "probe/other"]) + "\n"
                     if name == "cli-compile":
-                        return (19 if broken == name else 0), [], json.dumps({"binary": str(root / "oberth-fixture.test"), "GOFLAGS": "-overlay=caller"})
+                        return (19 if broken == name else 0), [], json.dumps({"binary": str(root / "oberth-fixture.test"), "GOFLAGS": fixture_flags})
                     if name == "cli-list":
+                        self.assertEqual(str(check_go.ROOT / "cmd/oberth"), env["PWD"])
+                        self.assertFalse(any(key in env for key in check_go.ci_artifacts.HANDOFF_ENV))
                         return (19 if broken == name else 0), [], "\n".join(names + ["BenchmarkNotRun"]) + "\n"
                     events = []
                     if name.startswith("cli-shard-"):
                         pattern = next(arg.removeprefix("-test.run=") for arg in args if arg.startswith("-test.run="))
                         selected = [test for test in names if re.fullmatch(pattern, test)]
                         events = [{"Test": test, "Action": action} for test in selected for action in ("run", "pass")]
-                        self.assertEqual("-overlay=caller", env["GOFLAGS"])
+                        self.assertEqual(fixture_flags, env["GOFLAGS"])
                         self.assertIn("-test.parallel=12", args)
                         self.assertIn("-test.timeout=30m", args)
                     return (19 if broken == name else 0), events, ""

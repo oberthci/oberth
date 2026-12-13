@@ -176,7 +176,7 @@ def run_shards(runner, base, count, parallel, index=None):
     env["GOFLAGS"] = fixture["GOFLAGS"]
     binary = fixture["binary"]
     status, _, listing = runner.run("cli-list", [binary, "-test.timeout=" + ("30m" if index is None else LEAF_TIMEOUT), "-test.list=."],
-                                    env, ROOT / "cmd/oberth", capture=True)
+                                    ci_artifacts.test_environment(env, ROOT / "cmd/oberth"), ROOT / "cmd/oberth", capture=True)
     if status:
         return status
     names = [name for name in listing.splitlines() if name.startswith(("Test", "Fuzz", "Example"))]
