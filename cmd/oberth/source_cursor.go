@@ -73,7 +73,7 @@ func (s *sourceSession) refreshInput(ctx context.Context, read sourceRead, open 
 		return nil
 	}
 	if read.args.SourceStopped && !s.final && s.source != nil {
-		s.closeInput()
+		return s.reopen(ctx, open, true)
 	}
 	if s.needsReopen(read.args.SourceStopped) {
 		s.archiveBytes = read.entry.SourceBytes
