@@ -75,3 +75,6 @@ assert.equal(box.workspaceIssue({delivery:'released'}).code.delivery,'released')
  assert.equal(reads.length,0,'detail makes no workspace read');
  assert.ok(JSON.stringify(box.main).includes('2/5'),'detail milestone progress uses the server views');
 }
+
+// Delivery events carry an activity result, separate from the issue's derived view.
+assert.equal(box.workChip('released').textContent,'Merged');

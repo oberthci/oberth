@@ -8,7 +8,7 @@ function span(milliseconds, up) {
  if (seconds < 3600) return round(seconds / 60) + "m";
  return seconds < 172800 ? round(seconds / 3600) + "h" : round(seconds / 86400) + "d";
 }
-const issueStatusName = {review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog", closed: "Closed"};
+const issueStatusName = {review: "Review", idle: "Idle", working: "Working", blocked: "Blocked", merged: "Merged", backlog: "Backlog", released: "Merged", closed: "Closed"};
 function workChip(word) { return h("span", {class: "state work " + word, title: statusGlossary[word] || issueStatusName[word] || word}, h("span", {class: "mark " + word, "aria-hidden": "true"}), h("span", {class: "status-word"}, issueStatusName[word] || word)); }
 function touched(issue, now) {
  return h("span", {class:"touched"}, "Updated ", time(issue.updated_at, {"data-compact":"true"}, now));
