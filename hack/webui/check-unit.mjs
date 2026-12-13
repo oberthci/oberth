@@ -166,6 +166,38 @@ test('full, behavior-only and empty selection retain all checks and artifacts',a
   assert.equal(result.logs.length,expected.length,'one line per call');
  }
 });
+// Frozen v0.30.49 scheduling contract, independent of the queue implementation.
+const releasedAuxiliary=new Set(['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','logPane','progress','panelState','waitingLog','waitingPace']);
+test('quota shards retain the released shared main client and auxiliary order',async()=>{
+ for(const part of [0,1]) {
+  const seen=new Map(),finished=new Set();
+  const result=await run(['--shard='+part],source,{workers:1,beforeTask:async(name,browser)=>{
+   if(name==='oneLineRows')for(const prior of ['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease'])if(seen.has(prior))assert.ok(finished.has(prior),'released auxiliary checkpoint: '+prior);
+   const clients=seen.get(name)||[];clients.push(browser);seen.set(name,clients);finished.add(name);
+  }});
+  assert.equal(result.exitCode,undefined);closedOnce(result);assert.ok(result.maximum<=2);
+  const expected=full.filter(name=>browserLanePlan()[part].includes(name));
+  const main=expected.filter(name=>!releasedAuxiliary.has(name)&&name!=='busy'),aux=expected.filter(name=>releasedAuxiliary.has(name));
+  assert.deepEqual(result.calls.filter(name=>main.includes(name)),main,'released main order');
+  assert.deepEqual(result.calls.filter(name=>releasedAuxiliary.has(name)),aux,'released auxiliary order');
+  const client=seen.get(main[0])[0];for(const name of main)assert.ok(seen.get(name).every(value=>value===client),'released shared main client: '+name);
+  for(const name of aux)assert.ok(seen.get(name).every(value=>value!==client),'auxiliary client isolation: '+name);
+ }
+});
+test('quota shards overlap the released main and auxiliary chains',{timeout:5000},async()=>{
+ let tabs,lease,release;const both=[new Promise(resolve=>{tabs=resolve;}),new Promise(resolve=>{lease=resolve;})],blocked=new Promise(resolve=>{release=resolve;});
+ const pending=run(['--shard=1'],source,{workers:1,beforeTask:async name=>{if(name==='issueTabs'){tabs();await blocked;}if(name==='issueLease'){lease();await blocked;}}});
+ await Promise.all(both);release();const result=await pending;assert.equal(result.exitCode,undefined);closedOnce(result);
+});
+test('released scheduling keeps later lanes and the final audit after a main failure',async()=>{
+ const result=await run(['--shard=1'],source,{workers:1,fail:'issueLease',beforeTask:async(name,browser)=>{
+  if(name==='issueLease'){const close=browser.close;browser.close=async()=>{await close();browser.requests.push({path:'/mcp',body:'issue_update'});};}
+ }});
+ assert.equal(result.exitCode,1);assert.equal(success(result),undefined);closedOnce(result);
+ assert.deepEqual([...result.calls].sort(),full.filter(name=>browserLanePlan()[1].includes(name)).sort());
+ assert.ok(result.errors.some(message=>message.includes('issueLease: injected failure')));
+ assert.equal(result.errors.filter(message=>message.includes('workspaceAudit: workspace made a mutation')).length,1);
+});
 test('whole lanes overlap within two workers and busy runs after all other lanes',{timeout:5000},async()=>{
  let release,entered;const blocked=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;});let other=false;
  const result=await run([],source,{beforeTask:async name=>{

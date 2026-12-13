@@ -65,12 +65,16 @@ import {browserWorkers} from './browser-workers.mjs';
 
 const timings=[],jobs=[],requests=[],failures=[],reported=new Map();
 const artifacts=process.env.OBERTH_UI_ARTIFACTS;
-let selection;
+let selection,workspaceFailure;
 function reportFailure(name,error) {
  const seen=reported.get(name)||new Set();if(seen.has(error))return;seen.add(error);reported.set(name,seen);
  failures.push({name,message:error?.message||String(error),stack:error?.stack});
  // Write now: a later hang or crash must not hide this failure. ui-check.sh lists stderr at the end.
  console.error('ui-browser: FAIL ('+name+': '+String(error?.message||error).replace(/\s+/g,' ')+')');
+}
+function auditWorkspace(reads) {
+ try{assertWorkspaceReads({requests:reads});}
+ catch(error){workspaceFailure ||= error;reportFailure('workspaceAudit',workspaceFailure);}
 }
 function included(name) {
  if(!selection)return true;
@@ -104,14 +108,54 @@ async function execute(group) {
    reportFailure(group[0].name,error);
    for(const job of group.slice(completed))recordTiming(job.name,launched);
   }finally{
-   for(const owned of clients){
-    try{await owned.close();owned.checkFatal();assertBrowserEvents(owned.events,owned.origin);}
-    catch(error){reportFailure(group[0].name,error);}
-    requests.push(...owned.requests);
-   }
+   await finishClients(clients,group[0].name);
   }
  },clients);
 }
+async function finishClients(clients,name) {
+ for(const owned of clients){
+  try{await owned.close();owned.checkFatal();assertBrowserEvents(owned.events,owned.origin);}
+  catch(error){reportFailure(name,error);}
+  requests.push(...owned.requests);
+ }
+}
+
+// v0.30.49's main/auxiliary scheduling, including its audit checkpoint and
+// shared main client. Keep this on fractional-CPU shards; the host uses the queue.
+async function executeReleasedShard(checkpoint) {
+ const auxiliary=new Set(['narrowViewport','sharedTabs','noticeHold','issueTabs','holdRelease','heldLog','logPane','progress','panelState','waitingLog','waitingPace']);
+ let background=Promise.resolve(),main,generation=0;
+ const mainClients=[];
+ const closeMain=async()=>{await finishClients(mainClients.splice(0),'main');main=undefined;};
+ async function runMain(job) {
+  const clients=[];let failed=false;const started=Date.now();
+  await withStepScope(job.name,async()=>{
+   try {
+    if(!main)main=await launch({artifacts:artifacts+'/main-'+generation++});
+    job.result=await job.task(main);
+   }catch(error){failed=true;reportFailure(job.name,error);}
+   finally{recordTiming(job.name,started);}
+  },clients);
+  // The first launch belongs to the shared main lifetime; nested clients keep
+  // their per-call lifetime and are audited after that call.
+  if(!mainClients.length&&main){mainClients.push(main);clients.splice(clients.indexOf(main),1);}
+  await finishClients(clients,job.name);
+  if(failed)await closeMain();
+ }
+ try {
+  for(const [index,job] of jobs.entries()) {
+   if(index===checkpoint){
+    await background;
+    if(!selection.names.has('oneLineRows'))auditWorkspace([...requests,...(main?.requests||[])]);
+   }
+   if(auxiliary.has(job.name))background=background.then(()=>execute([job])).catch(error=>reportFailure(job.name,error));
+   else if(job.name==='busy'){await background;await closeMain();await execute([job]);}
+   else await runMain(job);
+  }
+  await background;
+ }finally{await background;await closeMain();}
+}
+
 function resolveResult(value){
  if(value?.job)return value.job.result;
  return Array.isArray(value)?value.map(resolveResult):value;
@@ -208,6 +252,7 @@ try {
  if(!only||only==='hold-stats'||only==='ui-nits')result.holdStats=await checked("holdStats", client=>holdStats(client));
  if(!only||only==='hold-release')result.holdRelease=await checked('holdRelease',()=>holdRelease());
  if(only==='repositories'){result.repositories=await checked("repositories", client=>repositories(client));}
+ const releasedCheckpoint=jobs.length;
  if(!only||only==='one-line-rows')result.oneLineRows=await checked("oneLineRows", client=>oneLineRows(client));
  if(!only||only==='list-rows')result.listRows=await checked("listRows", client=>listRows(client));
  if(!only||only==='held-log')result.heldLog=await checked('heldLog',()=>heldLog());
@@ -235,6 +280,8 @@ try {
  if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await checked("statusSettings", client=>statusSettings(client));step('compact run header');result.runHeader=await checked("runHeader", client=>runHeader(client));step('parallel plan groups');result.parallel=await checked("parallel", client=>parallel(client));step('browser captures and assertions');result.captures=await checked("captures", client=>captures(client));step('repository strips');result.repositories=await checked("repositories", client=>repositories(client));}
  if(!only)result.upstreams=await checked("upstreams", client=>upstreams(client));
  if(!process.argv.includes('--behavior-only')&&!only)result.busy=await checked('busy',()=>busy());
+ if(selection&&browserWorkers()===1)await executeReleasedShard(releasedCheckpoint);
+ else {
  // Group repeated invocations so both starting-run paths retain one client.
  const groups=[];
  for(const job of jobs){const group=groups.find(items=>items[0].name===job.name);if(group)group.push(job);else groups.push([job]);}
@@ -244,7 +291,8 @@ try {
   const outcomes=await runLaneQueue(batch,workers,execute);
   outcomes.forEach((outcome,index)=>{if(outcome.status==='rejected')reportFailure(batch[index][0].name,outcome.reason);});
  }
- try{assertWorkspaceReads({requests});}catch(error){reportFailure('workspaceAudit',error);}
+ }
+ auditWorkspace(requests);
  if(!only)try{assertBrowserLaneCoverage(timings,selection,process.argv.includes('--behavior-only'));}catch(error){reportFailure('inventory',error);}
  for(const [key,value] of Object.entries(result))result[key]=resolveResult(value);
  if(selection)for(const [key,value] of Object.entries(result))if(value===undefined||Array.isArray(value)&&value.every(item=>item===undefined))delete result[key];
