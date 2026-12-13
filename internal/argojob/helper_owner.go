@@ -203,7 +203,7 @@ func patchHoldOperation(op string) bool {
 }
 
 func validHoldRequest(r holdRequest) bool {
-	if r.Version != holdProtocol || r.UID == "" || r.TimeoutMS < 0 || r.TimeoutMS > MaxExecTimeout.Milliseconds() || len(r.Argv) > 256 || len(r.OperationID) > 128 || r.Generation < 0 {
+	if len(r.Stdin) > model.MaxHoldStdin || r.Version != holdProtocol || r.UID == "" || r.TimeoutMS < 0 || r.TimeoutMS > MaxExecTimeout.Milliseconds() || len(r.Argv) > 256 || len(r.OperationID) > 128 || r.Generation < 0 {
 		return false
 	}
 	return validHoldOperation(r)
@@ -263,7 +263,7 @@ func (o *holdOwner) admit(ctx context.Context, r holdRequest) (*inspection, hold
 		o.dispatch <- r
 		return nil, holdFrame{Type: "rerunning", Generation: r.Generation, OperationID: r.OperationID}, nil, false
 	}
-	child, err := o.runtime.start(r.Argv)
+	child, err := o.runtime.start(r.Argv, r.Stdin)
 	if err != nil {
 		return nil, holdFrame{Type: "start_failed", Generation: o.generation, OperationID: r.OperationID, Reason: "command could not start"}, nil, false
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"github.com/oberthci/oberth/internal/model"
 	"io"
 	"os"
 	"reflect"
@@ -99,7 +100,7 @@ func toolFlagTakesValue(rest, args []string) bool {
 		return false
 	}
 	field, ok := findField(argumentFields(row.definition.InputType), strings.TrimPrefix(arg, "--"))
-	return ok && argumentType(field).Kind() != reflect.Bool
+	return ok && argumentType(field).Kind() != reflect.Bool && !commandStdin(row, field)
 }
 
 func bearerProblem(o commonOptions, rest []string) string {
@@ -161,6 +162,19 @@ func toolArgs(row command, args []string, in io.Reader, problems []string) ([]by
 	}
 	fields := argumentFields(row.definition.InputType)
 	values := map[string]json.RawMessage{}
+	if row.definition.Name == "run_hold_exec" && slices.Contains(args, "--stdin") {
+		args = slices.Clone(args)
+		at := slices.Index(args, "--stdin")
+		args = slices.Delete(args, at, at+1)
+		input, err := io.ReadAll(io.LimitReader(in, model.MaxHoldStdin+1))
+		if err != nil {
+			problems = append(problems, "cannot read command stdin")
+		} else if len(input) > model.MaxHoldStdin {
+			problems = append(problems, "command stdin exceeds 65536 bytes")
+		} else {
+			values["stdin"], _ = json.Marshal(string(input))
+		}
+	}
 	var positionals []string
 	for i := 0; i < len(args); i++ {
 		if !strings.HasPrefix(args[i], "-") {
@@ -371,4 +385,8 @@ func explicitBoolean(args []string, i int) string {
 		return args[i+1]
 	}
 	return ""
+}
+
+func commandStdin(row command, field argumentField) bool {
+	return row.definition.Name == "run_hold_exec" && field.name == "stdin"
 }

@@ -17,6 +17,12 @@ held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
 `run_hold_exec {"id":"11111111","step":"test","argv":["pwd"]}`. Read-only source: mv a sibling
 temporary file over it. Never change mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
+Pipe a patch (MCP: stdin is a string):
+```sh
+cat fix.patch | oberth run hold exec --id 11111111 --step test --stdin \
+  --argv '["git","apply","-"]'
+```
+Stdin is at most 65536 bytes. Existing write and secret-route guards apply.
 Exec: step identity/mounts. Secret-route exclusion does not mean secret-free. Check inspection
 exit_code: zero never resumes the original command or proves a fix. Lost replies/exits: unknown.
 Never replay an exec after an uncertain reply. Resolve uncertain resume by exact

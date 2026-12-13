@@ -15,7 +15,7 @@ import (
 func TestHeldGeneratorPermissionRemedyAndRepair(t *testing.T) {
 	f, h, root := heldGeneratorFixture(t)
 	command := append(holdOperation(h, "exec", "generator-failure"), "--", "python3", "generate.py")
-	result, err := f.e.relayHold(t.Context(), h, command, DefaultExecOutput)
+	result, err := f.e.relayHold(t.Context(), h, ExecRequest{Command: command}, DefaultExecOutput)
 	if err != nil || result.ExitCode != 1 || !strings.Contains(result.Stderr, "PermissionError") || result.Remedy != generatorRemedy {
 		t.Fatal("generator permission failure lost its remedy", result, err)
 	}
@@ -23,7 +23,7 @@ func TestHeldGeneratorPermissionRemedyAndRepair(t *testing.T) {
 		t.Fatal("exec remedy exceeds message budget", result.Remedy)
 	}
 	command = append(holdOperation(h, "exec", "documented-repair"), "--")
-	result, err = f.e.relayHold(t.Context(), h, append(command, documentedGeneratorArgv(t)...), DefaultExecOutput)
+	result, err = f.e.relayHold(t.Context(), h, ExecRequest{Command: append(command, documentedGeneratorArgv(t)...)}, DefaultExecOutput)
 	if err != nil || result.ExitCode != 0 || result.Remedy != "" {
 		t.Fatal("documented regeneration failed", result, err)
 	}
@@ -61,12 +61,12 @@ func heldGeneratorFixture(t *testing.T) (*patchFixture, model.LiveHold, string) 
 		}
 	}
 	owner := f.pods.owners["a"]
-	owner.runtime.start = func(argv []string) (*inspection, error) {
+	owner.runtime.start = func(argv []string, input string) (*inspection, error) {
 		if os.Geteuid() == 0 {
 			argv = append([]string{"python3", "-c", "import os, sys; os.setgroups([]); os.setgid(1); os.setuid(1); os.execvp(sys.argv[1], sys.argv[1:])"}, argv...)
 		}
 		// Match the Pod's source working directory without changing the test process.
-		return startInspection(append([]string{"sh", "-c", `umask 022 && cd "$1" && shift && exec "$@"`, "sh", root}, argv...))
+		return startInspection(append([]string{"sh", "-c", `umask 022 && cd "$1" && shift && exec "$@"`, "sh", root}, argv...), input)
 	}
 	return f, h, root
 }

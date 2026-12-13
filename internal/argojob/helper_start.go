@@ -28,7 +28,7 @@ type HoldIO struct {
 	Out, Err io.Writer
 }
 type holdRuntime struct {
-	start           func([]string) (*inspection, error)
+	start           func([]string, string) (*inspection, error)
 	quiesce         func(context.Context) error
 	root            string
 	timingRoot      string

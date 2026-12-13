@@ -225,8 +225,8 @@ func reviewSilentInspection(t *testing.T) (*holdOwner, string, *inspection) {
 	// Socket deadlines follow wall time; the test clock only owns hold timers.
 	r.now = clock.RealClock{}.Now
 	started := make(chan *inspection, 1)
-	r.start = func(argv []string) (*inspection, error) {
-		child, err := startInspection(argv)
+	r.start = func(argv []string, input string) (*inspection, error) {
+		child, err := startInspection(argv, input)
 		if err == nil {
 			t.Cleanup(func() {
 				select {

@@ -17,8 +17,8 @@ import (
 func TestBRequestBudgetKillsSilentProcess(t *testing.T) {
 	o, path, clock := testHoldOwner(t)
 	started := make(chan *inspection, 1)
-	o.runtime.start = func(argv []string) (*inspection, error) {
-		child, err := startInspection(argv)
+	o.runtime.start = func(argv []string, input string) (*inspection, error) {
+		child, err := startInspection(argv, input)
 		if err == nil {
 			started <- child
 		}
@@ -177,7 +177,7 @@ func TestBOversizedRequestNeverReachesStart(t *testing.T) {
 	t.Parallel()
 	o, path, _ := testHoldOwner(t)
 	launches := make(chan struct{}, 1)
-	o.runtime.start = func([]string) (*inspection, error) { launches <- struct{}{}; return nil, os.ErrInvalid }
+	o.runtime.start = func([]string, string) (*inspection, error) { launches <- struct{}{}; return nil, os.ErrInvalid }
 	conn, err := net.Dial("unix", path)
 	if err != nil {
 		t.Fatal(err)

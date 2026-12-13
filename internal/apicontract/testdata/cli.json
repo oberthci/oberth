@@ -146,6 +146,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "stdin",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "argv",
         "Sensitive": false,
         "Position": 0

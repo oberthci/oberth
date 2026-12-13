@@ -26,7 +26,10 @@ func TestDeltaHoldDiagnosticChangesOutputWithoutExec(t *testing.T) {
 		return prior(key)
 	}
 	var inspections atomic.Int32
-	r.start = func(argv []string) (*inspection, error) { inspections.Add(1); return startInspection(argv) }
+	r.start = func(argv []string, input string) (*inspection, error) {
+		inspections.Add(1)
+		return startInspection(argv, input)
+	}
 	null, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +73,10 @@ func TestDeltaOriginalDescendantWritesDuringHold(t *testing.T) {
 	}
 	defer null.Close()
 	var inspections atomic.Int32
-	r.start = func(argv []string) (*inspection, error) { inspections.Add(1); return startInspection(argv) }
+	r.start = func(argv []string, input string) (*inspection, error) {
+		inspections.Add(1)
+		return startInspection(argv, input)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	// This is an original-command descendant, never an inspection command.

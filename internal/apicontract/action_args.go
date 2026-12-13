@@ -57,6 +57,7 @@ type RunHoldAbandonArgs struct {
 }
 
 type RunHoldExecArgs struct {
+	Stdin    string   `json:"stdin,omitempty" desc:"Command stdin, at most 65536 bytes. CLI --stdin reads the pipe." sensitive:"false" position:"0"`
 	Argv     []string `json:"argv,omitempty" desc:"Pass an argument vector directly to the held step; no shell command string is constructed." required:"true" maxItems:"256" minItems:"1" sensitive:"false" position:"0"`
 	ID       string   `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"0"`
 	Step     string   `json:"step,omitempty" desc:"Authored step name or unambiguous native identity from the run." sensitive:"false" position:"0"`

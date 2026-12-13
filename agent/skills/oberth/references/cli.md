@@ -24,7 +24,7 @@ Default offers: pusher or administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse assisted push consent; review the current step, argv and timeout:
 `oberth run hold exec --id <run> --step <step> --argv '["pwd"]'`.
-No stdin: redirect with shell argv. Sources are read-only: write a sibling
+Pipe up to 65536 bytes with --stdin; MCP stdin is a string. Sources are read-only: write a sibling
 temporary file and mv it over the source. Never change mounts or replay uncertain exec. Commands use
 step identity and mounts; they can change outputs.
 Never print secrets, credential files or the environment during assistance; accept all refusals.

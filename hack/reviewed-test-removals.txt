@@ -57,3 +57,5 @@ webui:log-notice-controls.mjs:control:long-name-space # UI2365-R2 F7: measured h
 webui:log-notice-controls.mjs:control:phone-header-padding-room # UI2365-R2 F7: measured header fitting replaces obsolete CSS visibility; whole-name/tools checks and current fitting controls retain coverage.
 
 webui:run-reasons-controls.mjs:control:exact-step-prefix # OWNERUI #2369 explicitly removes the joined run paragraph and its step prefix; terminal-cause and owner-no-joined-paragraph pin the short terminal exception and removal.
+
+go:cmd/oberth:TestHeldCLIContractDropsOldActionsAndStdin # FIXFLOW #2379 replaces the obsolete stdin rejection with TestHoldExecPipedStdin; TestHeldCLIContractDropsOldActionsAndPatchRoot retains removed-action and patch-root checks.

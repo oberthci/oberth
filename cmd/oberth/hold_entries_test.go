@@ -60,7 +60,7 @@ func heldExecutable(t *testing.T, binary string, args []string) (string, string,
 	}
 	return out.String(), detail.String(), 0
 }
-func TestHeldCLIContractDropsOldActionsAndStdin(t *testing.T) {
+func TestHeldCLIContractDropsOldActionsAndPatchRoot(t *testing.T) {
 	for _, words := range [][]string{{"run", "continue"}, {"run", "hold", "patch"}, {"run", "hold", "abandon"}} {
 		if _, _, found := findCommand(commands(), words); found {
 			t.Fatal("removed command advertised", words)
@@ -72,7 +72,7 @@ func TestHeldCLIContractDropsOldActionsAndStdin(t *testing.T) {
 		}
 	}
 	row, _, _ := findCommand(commands(), []string{"run", "hold", "exec"})
-	for _, flag := range []string{"--stdin", "--patch-root"} {
+	for _, flag := range []string{"--patch-root"} {
 		_, problems := toolArgs(row, []string{"--id", "12345678", "--argv", `["pwd"]`, flag, "value"}, strings.NewReader(""), nil)
 		if len(problems) == 0 {
 			t.Fatal("removed plumbing accepted", flag)

@@ -58,7 +58,7 @@ func commandFlagSyntax(row command) commandSyntax {
 			continue
 		}
 		arity := 1
-		if argumentType(field).Kind() == reflect.Bool {
+		if argumentType(field).Kind() == reflect.Bool || commandStdin(row, field) {
 			arity = 0
 		}
 		if !field.positional {

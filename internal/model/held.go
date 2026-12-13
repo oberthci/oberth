@@ -6,6 +6,7 @@ import (
 )
 
 const (
+	MaxHoldStdin             = 64 << 10
 	HoldReleasePendingReason = "hold release pending"
 	HoldReleasedReason       = "hold already released"
 	HoldClosedReason         = "hold cycle closed"

@@ -163,7 +163,7 @@ func timeoutHoldRerun(t *testing.T, quiesce func(context.Context) error) (*holdO
 	r, clock := portableTimeoutRuntime(t)
 	r.commandTimeout = time.Minute
 	r.quiesce = quiesce
-	r.start = func([]string) (*inspection, error) { return nil, errors.New("unexpected exec") }
+	r.start = func([]string, string) (*inspection, error) { return nil, errors.New("unexpected exec") }
 	input, write, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

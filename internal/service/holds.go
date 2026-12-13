@@ -285,6 +285,9 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 	if err != nil {
 		return nil, err
 	}
+	if len(q.Stdin) > model.MaxHoldStdin {
+		return nil, publicerr.New(publicerr.InvalidInput, "command stdin exceeds 65536 bytes", "Pipe at most 65536 bytes into this command.", nil)
+	}
 	if q.TimeoutS == 0 {
 		q.TimeoutS = 60
 	}

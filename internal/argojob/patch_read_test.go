@@ -47,7 +47,7 @@ func TestAssistPatchReadDoesNotResume(t *testing.T) {
 		t.Fatal("read mutated durable state")
 	}
 	// Preview must leave arbitrary inspection available.
-	out, err := f.e.relayHold(t.Context(), h, append(holdOperation(h, "exec", "after-read"), "--", "true"), 1024)
+	out, err := f.e.relayHold(t.Context(), h, ExecRequest{Command: append(holdOperation(h, "exec", "after-read"), "--", "true")}, 1024)
 	if err != nil || out.ExitCode != 0 {
 		t.Fatal("preview froze inspection", out, err)
 	}

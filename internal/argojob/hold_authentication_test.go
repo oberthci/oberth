@@ -68,7 +68,7 @@ func TestHoldInspectionStderrReplyText(t *testing.T) {
 		for _, limit := range []int{7, len(payload) + 10} {
 			command := append(holdOperation(h, "exec", fmt.Sprintf("inspect-%d-%d", i, limit)), "--timeout-ms", "5000", "--", "sh", "-c", `printf '%s' "$1" >&2`, "sh", payload)
 			want := payload
-			result, err := e.relayHold(t.Context(), h, command, limit)
+			result, err := e.relayHold(t.Context(), h, ExecRequest{Command: command}, limit)
 			if err != nil || result.ExitCode != 0 || result.Stderr != want[:min(limit, len(want))] || result.Truncated != (len(want) > limit) {
 				t.Fatalf("inspection %d limit=%d marker text changed its reply: exit=%d bytes=%d truncated=%v err=%v", i, limit, result.ExitCode, len(result.Stderr), result.Truncated, err)
 			}

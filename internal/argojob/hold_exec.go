@@ -31,6 +31,7 @@ const (
 type HoldExecRequest struct {
 	Binding    nativebinding.RunBinding
 	Hold       model.LiveHold
+	Stdin      string
 	Command    []string
 	Timeout    time.Duration
 	MaxOutput  int
@@ -107,16 +108,18 @@ func (e *Executor) HoldExec(ctx context.Context, r HoldExecRequest) (ExecResult,
 	if err := r.BeforeExec(ctx); err != nil {
 		return ExecResult{}, err
 	}
-	command := append(holdOperation(r.Hold, "exec", rand.Text()), []string{"--timeout-ms", strconv.FormatInt(r.Timeout.Milliseconds(), 10), "--"}...)
-	return e.relayHold(ctx, r.Hold, append(command, r.Command...), r.MaxOutput)
+	command := append(holdOperation(r.Hold, "exec", rand.Text()), []string{"--stdin", "true", "--timeout-ms", strconv.FormatInt(r.Timeout.Milliseconds(), 10), "--"}...)
+	return e.relayHold(ctx, r.Hold, ExecRequest{Command: append(command, r.Command...), In: strings.NewReader(r.Stdin)}, r.MaxOutput)
 }
 
-func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, command []string, limit int) (ExecResult, error) {
+func (e *Executor) relayHold(ctx context.Context, h model.LiveHold, request ExecRequest, limit int) (ExecResult, error) {
 	budget := &outputBudget{remaining: limit}
 	stdout, stderr := &boundedOutput{limit: limit, budget: budget}, &boundedOutput{limit: limit, budget: budget}
 	decoded := &holdStderr{out: stderr}
 	tail := &holdTail{out: decoded}
-	err := e.execHold(ctx, ExecRequest{Pod: h.PodName, Container: "main", Command: command, Out: stdout, Err: tail})
+	request.Pod, request.Container, request.Out, request.Err = h.PodName, "main", stdout, tail
+	command := request.Command
+	err := e.execHold(ctx, request)
 	if holdRefusal(err) {
 		return ExecResult{}, err
 	}
@@ -191,7 +194,7 @@ func execFailure(result ExecResult, code publicerr.Code, cause error) error {
 }
 
 func validHoldExec(r HoldExecRequest) bool {
-	return r.Timeout > 0 && r.Timeout <= MaxExecTimeout && r.MaxOutput >= 0 && r.MaxOutput <= MaxExecOutput && len(r.Command) > 0 && len(r.Command) <= 256
+	return len(r.Stdin) <= model.MaxHoldStdin && r.Timeout > 0 && r.Timeout <= MaxExecTimeout && r.MaxOutput >= 0 && r.MaxOutput <= MaxExecOutput && len(r.Command) > 0 && len(r.Command) <= 256
 }
 func (e *Executor) checkHoldExec(ctx context.Context, r HoldExecRequest) error {
 	if r.Hold.Generation < 1 {

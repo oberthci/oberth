@@ -71,7 +71,7 @@ func (a application) commandHelp(row command) int {
 	}
 	sensitive := false
 	for _, f := range fields {
-		lines = append(lines, argumentHelp(f))
+		lines = append(lines, commandArgumentHelp(row, f))
 		sensitive = sensitive || f.sensitive
 	}
 	if row.definition.Name == "uplink_add" {
@@ -296,4 +296,11 @@ func commandHint(hint string) string {
 		return ""
 	}
 	return " Did you mean oberth " + strings.TrimPrefix(hint, "oberth help ") + "?"
+}
+
+func commandArgumentHelp(row command, field argumentField) string {
+	if commandStdin(row, field) {
+		return "--stdin: read command stdin from the pipe, at most 65536 bytes."
+	}
+	return argumentHelp(field)
 }

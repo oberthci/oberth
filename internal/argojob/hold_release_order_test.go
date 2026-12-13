@@ -9,8 +9,8 @@ import (
 func TestReleaseStopsExecBeforeReplyCompletes(t *testing.T) {
 	o, path, c := testHoldOwner(t)
 	started := make(chan *inspection, 1)
-	o.runtime.start = func(argv []string) (*inspection, error) {
-		p, err := startInspection(argv)
+	o.runtime.start = func(argv []string, input string) (*inspection, error) {
+		p, err := startInspection(argv, input)
 		if err == nil {
 			started <- p
 		}

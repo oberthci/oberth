@@ -32,8 +32,8 @@ func TestBRequestBudgetDurations(t *testing.T) {
 			o.pickedUp = true
 			o.deadline = clock.Now().Add(test.remaining)
 			start := o.runtime.start
-			o.runtime.start = func(argv []string) (*inspection, error) {
-				child, err := start(argv)
+			o.runtime.start = func(argv []string, input string) (*inspection, error) {
+				child, err := start(argv, input)
 				clock.advance(test.spent)
 				return child, err
 			}

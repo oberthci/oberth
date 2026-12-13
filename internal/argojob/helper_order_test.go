@@ -23,14 +23,14 @@ func checkExecAdmissionBarriers(t *testing.T, release bool) {
 	validated, started, registered := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	allowStart, allowRegister, allowReturn := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var process *os.Process
-	o.runtime.start = func(argv []string) (*inspection, error) {
+	o.runtime.start = func(argv []string, input string) (*inspection, error) {
 		if o.mu.TryLock() {
 			o.mu.Unlock()
 			t.Error("start is outside close mutex")
 		}
 		close(validated)
 		<-allowStart
-		child, err := startInspection(argv)
+		child, err := startInspection(argv, input)
 		if err == nil {
 			process = child.cmd.Process
 		}

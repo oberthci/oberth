@@ -83,13 +83,13 @@ func TestHoldNativeAdapterPreservesSelectionAndResult(t *testing.T) {
 		if !errors.Is(got, err) || len(rows) != 1 || !reflect.DeepEqual(rows[0], p.hold) {
 			t.Fatal("native list changed", rows, got)
 		}
-		q := apicontract.RunHoldExecArgs{ID: p.run.ID, Step: "different-selector", Argv: []string{"printf", "value with spaces"}, TimeoutS: 37}
+		q := apicontract.RunHoldExecArgs{ID: p.run.ID, Step: "different-selector", Argv: []string{"printf", "value with spaces"}, TimeoutS: 37, Stdin: "patch input"}
 		result, got := h.Exec(t.Context(), p.run, p.hold, service.HoldInspection{Args: q, BeforeExec: func(context.Context) error { return fault }})
 		want := apicontract.ExecResult{Stdout: p.result.Stdout, Stderr: p.result.Stderr, Remedy: p.result.Remedy, ExitCode: 23, Truncated: true}
 		if !errors.Is(got, err) || result != want {
 			t.Fatal("native result changed", result, got)
 		}
-		if !reflect.DeepEqual(p.request.Command, q.Argv) || p.request.Timeout != 37*time.Second {
+		if !reflect.DeepEqual(p.request.Command, q.Argv) || p.request.Timeout != 37*time.Second || p.request.Stdin != q.Stdin {
 			t.Fatal("argv or timeout changed", p.request)
 		}
 		checkHoldAuditCallback(t, p.request, fault)

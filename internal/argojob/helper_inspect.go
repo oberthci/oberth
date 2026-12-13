@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -18,8 +19,9 @@ type inspection struct {
 	err         error
 }
 
-func startInspection(argv []string) (*inspection, error) {
+func startInspection(argv []string, input string) (*inspection, error) {
 	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Stdin = strings.NewReader(input)
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, ow, err := os.Pipe()

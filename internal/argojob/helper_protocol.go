@@ -20,6 +20,8 @@ const holdProtocol = 3
 
 type holdRequest struct {
 	Version        int                  `json:"v"`
+	Stdin          string               `json:"stdin,omitempty"`
+	ReadStdin      bool                 `json:"-"`
 	Op             string               `json:"op"`
 	UID            string               `json:"uid"`
 	TimeoutMS      int64                `json:"timeout_ms,omitempty"`

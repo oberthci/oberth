@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/oberthci/oberth/internal/model"
 	"io"
 	"net"
 	"strconv"
@@ -20,6 +21,13 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 	request, probe, err := r.clientRequest(args)
 	if err != nil {
 		return holdDiagnostic(streams.Err, 120, err)
+	}
+	if request.ReadStdin {
+		input, err := io.ReadAll(io.LimitReader(streams.In, model.MaxHoldStdin+1))
+		if err != nil || len(input) > model.MaxHoldStdin {
+			return holdDiagnostic(streams.Err, 120, fmt.Errorf("command stdin exceeds 65536 bytes"))
+		}
+		request.Stdin = string(input)
 	}
 	if request.Op == "apply" {
 		request.Submission = &assistpatch.Capture{}
@@ -113,6 +121,8 @@ func (r holdRuntime) clientRequest(args []string) (holdRequest, bool, error) {
 
 func holdClientOption(request *holdRequest, option, value string) error {
 	switch option {
+	case "--stdin":
+		request.ReadStdin = value == "true"
 	case "--pod-uid":
 		request.UID = value
 	case "--timeout-ms":

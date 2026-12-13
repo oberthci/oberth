@@ -250,7 +250,7 @@ func (e *Executor) Abandon(ctx context.Context, b nativebinding.RunBinding, h mo
 	if err := e.verifyHold(ctx, b, h); err != nil {
 		return err
 	}
-	result, err := e.relayHold(ctx, h, holdOperation(h, "release", "abandon"), DefaultExecOutput)
+	result, err := e.relayHold(ctx, h, ExecRequest{Command: holdOperation(h, "release", "abandon")}, DefaultExecOutput)
 	if err != nil {
 		return err
 	}

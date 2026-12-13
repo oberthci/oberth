@@ -15,8 +15,8 @@ func TestReviewI1987R2DisconnectAfterFramingTimeout(t *testing.T) {
 	r, clock := testHoldRuntime(t)
 	r.now = (realclock.RealClock{}).Now
 	started := make(chan *inspection, 1)
-	r.start = func(argv []string) (*inspection, error) {
-		child, err := startInspection(argv)
+	r.start = func(argv []string, input string) (*inspection, error) {
+		child, err := startInspection(argv, input)
 		if err == nil {
 			started <- child
 		}

@@ -22,7 +22,10 @@ func TestDelta2HeldWorkspaceMakesNextParentAttemptPass(t *testing.T) {
 	}
 	defer null.Close()
 	var inspections atomic.Int32
-	first.start = func(argv []string) (*inspection, error) { inspections.Add(1); return startInspection(argv) }
+	first.start = func(argv []string, input string) (*inspection, error) {
+		inspections.Add(1)
+		return startInspection(argv, input)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	ended := make(chan int, 1)
