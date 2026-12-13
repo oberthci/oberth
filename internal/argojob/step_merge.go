@@ -165,6 +165,9 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 }
 
 func keepHoldDiagnosis(old, current stepmodel.RunStep, oldHold bool) bool {
+	if old.FailureClass != stepmodel.FailureDeadline && failureCause(old.DisplayReason) != "" && failureCause(current.DisplayReason) == "" {
+		return true
+	}
 	return oldHold && (old.Diagnostic.Cause != "" || current.Diagnostic == nil || current.Diagnostic.Cause == "")
 }
 

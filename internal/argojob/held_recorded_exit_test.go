@@ -64,3 +64,24 @@ func TestHeldReceiptFirstRecordedExitSurvivesUpgrade(t *testing.T) {
 		})
 	}
 }
+
+func TestLateHeldOOMReceiptAfterPodCollection(t *testing.T) {
+	in := endedHoldInput(t, "hold released")
+	in.Pods[0].Status.ContainerStatuses[0].State.Terminated.Reason = "OOMKilled"
+	n := in.Workflow.Status.Nodes["held"]
+	receipt := n.Outputs
+	n.Outputs = nil
+	in.Workflow.Status.Nodes[n.ID] = n
+	before := project(t, in)
+	if before.Steps[0].DisplayReason != "out of memory" {
+		t.Fatal("missing Pod diagnosis", before.Steps[0])
+	}
+	in.Previous, in.PreviousNodes, in.Pods = before.Steps, before.Nodes, nil
+	n.Outputs = receipt
+	in.Workflow.Status.Nodes[n.ID] = n
+	after := project(t, in)
+	if after.Steps[0].DisplayReason != "out of memory" {
+		t.Fatal("late receipt hid the retained OOM", after.Steps[0])
+	}
+	checkHoldEndingEvidence(t, after, "hold released")
+}
