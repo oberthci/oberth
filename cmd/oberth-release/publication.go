@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -256,6 +257,15 @@ func (p publication) names() ([]string, error) {
 // sameAsset accepts an existing asset only when GitHub's digest and size equal
 // the local file: published bytes are never replaced.
 func (p publication) sameAsset(ctx context.Context, asset githubAsset) error {
+	// Older release assets may omit the digest. The signature is small and
+	// already verified against the pin; compare its downloaded bytes as well.
+	if asset.Name == signatureAsset && asset.State == "uploaded" && asset.Digest == "" {
+		body, err := p.assetBytes(ctx, asset.ID)
+		if err != nil {
+			return err
+		}
+		asset.Digest = fmt.Sprintf("sha256:%x", sha256.Sum256(body))
+	}
 	if asset.State != "uploaded" || !strings.HasPrefix(asset.Digest, "sha256:") {
 		return fmt.Errorf("%w: asset %s is %s with digest %q", assetUnconfirmed, asset.Name, asset.State, asset.Digest)
 	}
