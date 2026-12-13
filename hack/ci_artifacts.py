@@ -92,8 +92,13 @@ def load(directory, root, env):
     return value
 
 
-def test_environment(env):
-    return {key: value for key, value in env.items() if key not in HANDOFF_ENV}
+def test_environment(env, cwd):
+    result = {key: value for key, value in env.items() if key not in HANDOFF_ENV}
+    # Match cmd/go's test process environment, including nested tool selection.
+    goroot = subprocess.check_output(['go', 'env', 'GOROOT'], cwd=cwd, env=result, text=True, timeout=30).strip()
+    result['PWD'] = str(cwd)
+    result['PATH'] = str(Path(goroot) / 'bin') + os.pathsep + result.get('PATH', '')
+    return result
 
 
 def copy_file(directory, value, relative, destination):

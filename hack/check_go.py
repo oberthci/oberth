@@ -189,7 +189,7 @@ def run_shards(runner, base, count, parallel, index=None):
         return runner.run(f"cli-shard-{slot}", test_events(CLI, binary) + [
                           "-test.v=test2json", "-test.count=1", "-test.timeout=" + ("30m" if index is None else LEAF_TIMEOUT),
                           f"-test.parallel={parallel}", "-test.run=" + run_pattern(selected)],
-                          ci_artifacts.test_environment(lane_environment(env, f"shard-{slot}")), ROOT / "cmd/oberth")
+                          ci_artifacts.test_environment(lane_environment(env, f"shard-{slot}"), ROOT / "cmd/oberth"), ROOT / "cmd/oberth")
 
     with ThreadPoolExecutor(max_workers=count) as pool:
         futures = [pool.submit(shard, slot, selected) for slot, selected in enumerate(plan) if selected and (index is None or slot == index)]
@@ -276,7 +276,7 @@ def run_ci_shard(runner, base, name):
             binary = ci_artifacts.copy_file(base["CI_PREPARED"], prepared, relative, Path(env["GOTMPDIR"]) / relative)
             status, _, listing = runner.run("list-" + package.replace("/", "_"),
                                             [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."],
-                                            ci_artifacts.test_environment(env), cwd, capture=True)
+                                            ci_artifacts.test_environment(env, cwd), cwd, capture=True)
             if status:
                 return status
             if Counter(test_names(listing)) != Counter(names):
@@ -284,7 +284,7 @@ def run_ci_shard(runner, base, name):
             command = test_events(package, binary) + [
                        "-test.v=test2json", "-test.count=1", "-test.timeout=" + LEAF_TIMEOUT,
                        "-test.parallel=" + base["CHECK_PARALLEL"], "-test.run=" + run_pattern(chosen)]
-        status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, ci_artifacts.test_environment(env), cwd)
+        status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, ci_artifacts.test_environment(env, cwd), cwd)
         valid, line = coverage(chosen, events)
         print(package + ": " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid:
@@ -299,7 +299,7 @@ def test_events(package, binary):
     # test2json ignores INT and QUIT, and its child inherits that. Restore them,
     # so interrupt tests see what "go test" gives them.
     restore = "import os,signal,sys; [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGINT, signal.SIGQUIT)]; os.execv(sys.argv[1], sys.argv[1:])"
-    return ["go", "tool", "test2json", "-t", "-p", package, sys.executable, "-I", "-c", restore, str(binary)]
+    return ["go", "tool", "test2json", "-t", "-p", package, sys.executable, "-I", "-c", restore, str(binary), "-test.paniconexit0"]
 
 
 def test_names(raw):
@@ -338,7 +338,7 @@ def prepare_ci(runner, base):
         if not binary.is_file() and test_files[package]:
             raise ValueError("CI compilation did not produce its test binary: " + package)
         if binary.is_file():
-            status, _, raw = runner.run(name + "-list", [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."], ci_artifacts.test_environment(env), cwd, capture=True)
+            status, _, raw = runner.run(name + "-list", [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."], ci_artifacts.test_environment(env, cwd), cwd, capture=True)
             if status:
                 return status, None
             names = test_names(raw)
@@ -437,7 +437,7 @@ def prepare_browser(runner, base):
             status, _, _ = runner.run("browser-" + name + "-compile", ["go", "test", "-race", "-c", "-o", str(binary), package], env)
             if status:
                 return status
-        status, _, full = runner.run("browser-" + name + "-list", [str(binary), "-test.list=."], ci_artifacts.test_environment(env), cwd, capture=True)
+        status, _, full = runner.run("browser-" + name + "-list", [str(binary), "-test.list=."], ci_artifacts.test_environment(env, cwd), cwd, capture=True)
         if status:
             return status
         command = ["go", "test", "-race", "-list=.", package]
@@ -476,7 +476,7 @@ def run_browser(runner, base):
                                                Path(base["CI_TEST_BINARIES"]) / binary))
             status, _, listing = runner.run("browser-list-" + row["cwd"].replace("/", "_"),
                                             [binary, "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."],
-                                            ci_artifacts.test_environment(base), ROOT / row["cwd"], capture=True)
+                                            ci_artifacts.test_environment(base, ROOT / row["cwd"]), ROOT / row["cwd"], capture=True)
             if status:
                 return status
             if Counter(test_names(listing)) != Counter(row["all"]):
@@ -485,7 +485,7 @@ def run_browser(runner, base):
                    "-test.v=test2json", "-test.count=1", "-test.timeout=" + LEAF_TIMEOUT, "-test.parallel=2",
                    "-test.run=" + run_pattern(row["browser"])]
         status, events, _ = runner.run("browser-" + row["cwd"].replace("/", "_"), command,
-                                      ci_artifacts.test_environment(lane_environment(base, "browser-run")), ROOT / row["cwd"])
+                                      ci_artifacts.test_environment(lane_environment(base, "browser-run"), ROOT / row["cwd"]), ROOT / row["cwd"])
         valid, line = coverage(row["browser"], events)
         print(row["package"] + ": browser " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid or any(event.get("Action") == "skip" for event in events):
@@ -507,7 +507,7 @@ def prepare_browser_ci(runner, base):
     # The product crosses pinned executor images; fail here if its loader/ABI
     # cannot run in the browser image, before any consumer can receive it.
     status, _, _ = runner.run("browser-product-runtime", [str(directory / "oberth"), "--help"],
-                              ci_artifacts.test_environment(base))
+                              ci_artifacts.test_environment(base, ROOT))
     if status:
         return status
     status = prepare_browser(runner, dict(base, CI_TEST_BINARIES=str(directory)))

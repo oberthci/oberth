@@ -55,6 +55,51 @@ class CompiledChecks(unittest.TestCase):
         result = subprocess.run(check_go.test_events('example', probe), cwd=self.root, env=self.base, capture_output=True, text=True, timeout=30)
         self.assertIn('interrupted', result.stdout, result)
 
+    def test_compiled_tests_match_go_test_environment(self):
+        probe = self.root / 'internal/example/launch_test.go'
+        probe.write_text('''package example
+import ("os"; "os/exec"; "path/filepath"; "runtime"; "testing")
+func TestLaunchEnvironment(t *testing.T) {
+    cwd, err := os.Getwd(); if err != nil { t.Fatal(err) }
+    if os.Getenv("PWD") != cwd { t.Error("stale PWD", os.Getenv("PWD"), cwd) }
+    tool, err := exec.LookPath("go"); if err != nil { t.Fatal(err) }
+    if tool != filepath.Join(runtime.GOROOT(), "bin", "go") { t.Error("wrong nested Go tool", tool) }
+}
+''')
+        self.prepare()
+        # A wrapper on PATH selects the pinned Go tool; go test puts that
+        # toolchain's bin directory ahead of the wrapper for its test process.
+        tools = self.logs / 'tools'
+        tools.mkdir()
+        real_go = subprocess.check_output(['go', 'env', 'GOROOT'], text=True).strip() + '/bin/go'
+        wrapper = tools / 'go'
+        wrapper.write_text('#!' + check_go.sys.executable + '\nimport os, sys\nos.execv(' + repr(real_go) + ', [' + repr(real_go) + ', *sys.argv[1:]])\n')
+        wrapper.chmod(0o755)
+        env = dict(self.base, PATH=str(tools) + os.pathsep + os.environ['PATH'], PWD=str(self.logs))
+        plain = dict(env)
+        for key in ci_artifacts.HANDOFF_ENV:
+            plain.pop(key, None)
+        result = subprocess.run(['go', 'test', '-race', '-count=1', '-run=^TestLaunchEnvironment$', '.'],
+                                cwd=probe.parent, env=plain, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            statuses = [check_go.run_ci_shard(self.runner, env, 'support-' + str(i)) for i in range(2)]
+        self.assertEqual([0, 0], statuses, output.getvalue())
+
+    def test_compiled_tests_keep_go_test_exit_zero_panic(self):
+        (self.root / 'internal/example/exit_test.go').write_text('''package example
+import ("os"; "testing")
+func TestExitZero(t *testing.T) {
+    defer func() { if recover() == nil { t.Fatal("os.Exit(0) did not panic") } }()
+    os.Exit(0)
+}
+''')
+        self.prepare()
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            statuses = [check_go.run_ci_shard(self.runner, self.base, 'support-' + str(i)) for i in range(2)]
+        self.assertEqual([0, 0], statuses, output.getvalue())
+        self.assertIn('--- PASS: TestExitZero', output.getvalue())
+
     def test_consumers_use_one_binary_and_cover_each_test_once(self):
         prepared = self.prepare()
         before = {name: ci_artifacts.file_digest(self.output / name) for name in prepared['files']}
