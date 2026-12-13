@@ -14,7 +14,8 @@ database before compressing it with gzip (mtime 0). Add the uncompressed
 database's SHA256 and the builder file's SHA256 to the builder's JSON,
 keeping its complete record oracle.
 The source tree must be reachable from the published history; validation
-requires the actual tree object and its recorded schema declaration.
+requires the actual tree object, its recorded schema declaration and membership
+in `git log --format=%T HEAD`; a local object or another branch is insufficient.
 
 Every forward step is indexed by its source schema in currentSchema and pins
 that source's baseline. Add schemaN.sqlite.gz, schemaN.json and its builder

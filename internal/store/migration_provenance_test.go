@@ -52,6 +52,10 @@ func verifyFixtureSources(ctx context.Context, directory string) error {
 	if len(stems) == 0 {
 		return fmt.Errorf("no fixture provenance in %s", directory)
 	}
+	history, err := fixtureSourceHistory(ctx)
+	if err != nil {
+		return err
+	}
 	for _, stem := range slices.Compact(stems) {
 		_, fixture, err := readFixture(directory, stem)
 		if err != nil {
@@ -60,8 +64,23 @@ func verifyFixtureSources(ctx context.Context, directory string) error {
 		if err := fixture.verifySource(ctx); err != nil {
 			return fmt.Errorf("verify fixture %s: %w", stem, err)
 		}
+		if !history[fixture.SourceTree] {
+			return fmt.Errorf("fixture %s source tree is not in HEAD history", stem)
+		}
 	}
 	return nil
+}
+
+func fixtureSourceHistory(ctx context.Context) (map[string]bool, error) {
+	body, err := exec.CommandContext(ctx, "git", "--no-replace-objects", "log", "--format=%T", "HEAD").Output()
+	if err != nil {
+		return nil, fmt.Errorf("read fixture source history: %w", err)
+	}
+	history := make(map[string]bool)
+	for _, tree := range strings.Fields(string(body)) {
+		history[tree] = true
+	}
+	return history, nil
 }
 
 func TestMigrationFixtureSourceDeclaresRecordedSchema(t *testing.T) {

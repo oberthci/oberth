@@ -143,3 +143,39 @@ func TestMigrationReleaseCoverageRefusesUnresolvableProvenance(t *testing.T) {
 		t.Fatal("release coverage did not refuse the unresolved extra fixture", err, string(output))
 	}
 }
+
+func TestFixtureProvenanceRefusesTreesOutsideHeadHistory(t *testing.T) {
+	directory := t.TempDir()
+	for _, suffix := range []string{".json", ".sqlite.gz", "_build_test.go.txt"} {
+		body, err := os.ReadFile("testdata/migrations/schema6" + suffix)
+		requireOK(t, err)
+		requireOK(t, os.WriteFile(filepath.Join(directory, "schema6"+suffix), body, 0600))
+	}
+	_, fixture, err := readFixture(directory, "schema6")
+	requireOK(t, err)
+	entries := fixtureGitObject(t, "ls-tree", "--full-tree", fixture.SourceTree)
+	blob := fixtureGitObject(t, "rev-parse", fixture.SourceTree+":internal/store/schema.go")
+	command := exec.CommandContext(t.Context(), "git", "mktree")
+	command.Stdin = strings.NewReader(entries + "\n100644 blob " + blob + "\tfixture-orphan-marker\n")
+	tree, err := command.Output()
+	requireOK(t, err)
+	fixture.SourceTree = strings.TrimSpace(string(tree))
+	// This real tree declares the right schema and has a commit, but is not published ancestry.
+	requireOK(t, fixture.verifySource(t.Context()))
+	orphan := fixtureGitObject(t, "-c", "user.name=fixture", "-c", "user.email=fixture@oberth.ci", "commit-tree", fixture.SourceTree, "-m", "Fixture orphan")
+	head := fixtureGitObject(t, "rev-parse", "HEAD")
+	objects := fixtureGitObject(t, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+	bare := filepath.Join(t.TempDir(), "repository")
+	fixtureGitObject(t, "init", "--bare", bare)
+	t.Setenv("GIT_DIR", bare)
+	t.Setenv("GIT_ALTERNATE_OBJECT_DIRECTORIES", objects)
+	fixtureGitObject(t, "update-ref", "refs/heads/published", head)
+	fixtureGitObject(t, "symbolic-ref", "HEAD", "refs/heads/published")
+	fixtureGitObject(t, "update-ref", "refs/heads/unpublished", orphan)
+	metadata, err := json.Marshal(fixture)
+	requireOK(t, err)
+	requireOK(t, os.WriteFile(filepath.Join(directory, "schema6.json"), metadata, 0600))
+	if err := verifyFixtureSources(t.Context(), directory); err == nil || !strings.Contains(err.Error(), "source tree is not in HEAD history") {
+		t.Fatal("an unrelated branch made an unpublished fixture source acceptable", err)
+	}
+}
