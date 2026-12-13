@@ -17,6 +17,7 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -296,7 +297,10 @@ func (f *composedFixture) checkInspectionNoWrites(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _ = call(t.Context())
+	result, err := call(t.Context())
+	if err != nil || !result.OK || len(result.Checks) == 0 || result.Checks[0].State != string(admissioncontract.StateCreatedByRun) {
+		t.Fatal("check refused a repository whose first run creates its account", result, err)
+	}
 	for _, action := range f.kube.Actions()[actions:] {
 		if action.GetVerb() != "get" && action.GetVerb() != "list" && action.GetVerb() != "watch" {
 			t.Fatalf("inspection wrote native state: %s %s", action.GetVerb(), action.GetResource().Resource)
@@ -323,6 +327,11 @@ func (f *composedFixture) checkReleasePreflight(t *testing.T, commit string) {
 		t.Fatal(err)
 	}
 	assertReleasePreflight(t, result, commit)
+	// The repository has run CI only: no release has created the release account yet.
+	accounts, err := f.kube.CoreV1().ServiceAccounts(f.config.PipelineNamespace).List(t.Context(), meta.ListOptions{})
+	if err != nil || len(accounts.Items) != 1 || result.Checks[0].State != string(admissioncontract.StateCreatedByRun) {
+		t.Fatal("first release preflight needed or created the release account", result.Checks, accounts, err)
+	}
 
 	if _, err = f.owners.cache.ResolveRef(t.Context(), "origin/team/widget", "refs/tags/v1.0.0"); err == nil {
 		t.Fatal("preflight created a tag")

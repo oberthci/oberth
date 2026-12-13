@@ -59,7 +59,7 @@ func (f *composedFixture) checkExecutorAccount(t *testing.T, run stateport.Run) 
 		t.Fatal("native executor did not use the pipeline account", err)
 	}
 	accounts, err := f.kube.CoreV1().ServiceAccounts(f.config.PipelineNamespace).List(t.Context(), meta.ListOptions{})
-	if err != nil || len(accounts.Items) != 2 {
+	if err != nil || len(accounts.Items) != 1 {
 		t.Fatal("first build required an external executor account", accounts, err)
 	}
 }

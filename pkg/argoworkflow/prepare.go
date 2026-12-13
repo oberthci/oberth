@@ -44,7 +44,7 @@ func Prepare(ctx context.Context, request admissioncontract.PrepareRequest, poli
 	if err != nil {
 		return nil, err
 	}
-	if r.Mode == admissioncontract.ModeInspect && identity.State != admissioncontract.StateVerified {
+	if r.Mode == admissioncontract.ModeInspect && !identity.InspectionReady() {
 		g.refuse("identity", "live")
 	}
 	if err := g.checkResourceIdentity(identity); err != nil {
@@ -203,7 +203,7 @@ func verifyIdentity(ctx context.Context, r admissioncontract.PrepareRequest, hoo
 			return e, err
 		}
 	}
-	if r.Mode == admissioncontract.ModeInspect && e.State != admissioncontract.StateVerified {
+	if r.Mode == admissioncontract.ModeInspect && !e.InspectionReady() {
 		return e, nil
 	}
 	return e, validateIdentity(r.IdentityRequest, e, r.Mode == admissioncontract.ModeSubmit)

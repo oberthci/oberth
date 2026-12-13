@@ -115,7 +115,13 @@ type IdentityEvidence struct {
 	Namespace string           `json:"namespace"`
 	Pipeline  AccountEvidence  `json:"pipeline"`
 	Resource  *AccountEvidence `json:"resource,omitempty"`
-	State     EvidenceState    `json:"state"` // verified|live_required|unknown
+	State     EvidenceState    `json:"state"` // verified|created_by_run|live_required|unknown
+}
+
+// InspectionReady reports whether an inspection knows every account the run
+// will use: each one exists, or only the pipeline account is still to be created.
+func (e IdentityEvidence) InspectionReady() bool {
+	return e.State == StateVerified || e.State == StateCreatedByRun
 }
 
 type GrantEvidence struct {

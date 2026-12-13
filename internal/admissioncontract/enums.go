@@ -24,11 +24,14 @@ const (
 	StateVerified     EvidenceState = "verified"
 	StateLiveRequired EvidenceState = "live_required"
 	StateUnknown      EvidenceState = "unknown"
+	// StateCreatedByRun marks a pipeline account that does not exist yet and
+	// that submission creates; only inspection reports it.
+	StateCreatedByRun EvidenceState = "created_by_run"
 )
 
 func (s EvidenceState) Valid() bool {
 	switch s {
-	case StateVerified, StateLiveRequired, StateUnknown:
+	case StateVerified, StateLiveRequired, StateUnknown, StateCreatedByRun:
 		return true
 	}
 	return false

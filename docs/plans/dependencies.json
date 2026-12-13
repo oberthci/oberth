@@ -588,6 +588,7 @@
           "PreparedAdmission",
           "PreparedView",
           "SealError",
+          "StateCreatedByRun",
           "StateLiveRequired",
           "StateUnknown",
           "StateVerified",

@@ -17,7 +17,7 @@ func TestPreparationEnumerationsAreClosedAndZeroIsInvalid(t *testing.T) {
 			t.Fatalf("accepts %q", mode)
 		}
 	}
-	for _, state := range []EvidenceState{StateVerified, StateLiveRequired, StateUnknown} {
+	for _, state := range []EvidenceState{StateVerified, StateLiveRequired, StateUnknown, StateCreatedByRun} {
 		if !state.Valid() {
 			t.Fatal(state)
 		}

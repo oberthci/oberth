@@ -24,12 +24,10 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
-	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 	"golang.org/x/crypto/ssh"
-	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -86,13 +84,6 @@ func composeFixture(t *testing.T, binary string) *composedFixture {
 		return false, nil, nil
 	}
 	f.kube.PrependReactor("create", "serviceaccounts", stamp)
-	releaseAccount, err := identityname.Name(identityname.Key{Repository: gittest.Repository}, identityname.Pipeline)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.kube.CoreV1().ServiceAccounts(f.config.PipelineNamespace).Create(t.Context(), &core.ServiceAccount{ObjectMeta: meta.ObjectMeta{Name: releaseAccount}}, meta.CreateOptions{}); err != nil {
-		t.Fatal(err)
-	}
 	f.argo.PrependReactor("create", "workflows", stamp)
 	f.argo.PrependReactor("create", "cronworkflows", stamp)
 	sshDir, forgeDir := t.TempDir(), t.TempDir()

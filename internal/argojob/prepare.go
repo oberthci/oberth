@@ -42,8 +42,14 @@ func (e admission) verifyIdentities(ctx context.Context, r admissioncontract.Ide
 			if r.Mode != admissioncontract.ModeInspect || !apierrors.IsNotFound(err) {
 				return out, accountProblem(false, err)
 			}
+			// The server names the pipeline account for this repository and tier, and
+			// every submission creates it through EnsureAccount. Nothing creates a
+			// resource account, so a missing one stays missing evidence.
 			account = admissioncontract.AccountEvidence{Name: name}
-			out.State = admissioncontract.StateLiveRequired
+			out.State = admissioncontract.StateCreatedByRun
+			if i > 0 {
+				out.State = admissioncontract.StateLiveRequired
+			}
 		}
 		if i == 0 {
 			out.Pipeline = account

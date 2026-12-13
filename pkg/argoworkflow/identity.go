@@ -96,7 +96,7 @@ func (b *identityBinding) normalizeMap(value reflect.Value) {
 	}
 }
 func (g *graph) checkResourceIdentity(e admissioncontract.IdentityEvidence) error {
-	if g.offline() && e.State != admissioncontract.StateVerified {
+	if g.offline() && !e.InspectionReady() {
 		return nil
 	}
 	for _, n := range g.nodes {
