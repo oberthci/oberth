@@ -88,7 +88,7 @@ Upgrade (including dry run) and rollback refuse live holds. Refusals list up to 
 time left and exact release commands, then the remaining count; release or wait for expiry.
 Server away: about a minute; running and queued work continues. The workflow controller restarts.
 New pushes, log follow and commands may wait or fail during that time.
-If review shows a schema change, take a storage-level data-volume copy before applying.
+When the review shows a schema change, take a storage-level copy of the data volume before applying.
 Review with `oberth upgrade --dry-run`; apply with `oberth upgrade --yes`.
 After upgrade, use that release's verified administrator CLI; repoint wrappers. Use signed releases.
 Local charts: `oberth install --chart <directory>`. `--version <version>` selects apply.
