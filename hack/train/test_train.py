@@ -1,5 +1,6 @@
 """Exercise the client with real disposable repositories and a recording CLI."""
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -29,7 +30,9 @@ for line in sys.stdin:
         record["status"] = "failed"
     options = [os.environ["GIT_PUSH_OPTION_" + str(i)] for i in range(int(os.environ["GIT_PUSH_OPTION_COUNT"]))]
     record["options"] = options
-    (root / "runs" / (record["id"] + ".json")).write_text(json.dumps(record))
+    pending = root / "runs" / (record["id"] + ".tmp")
+    pending.write_text(json.dumps(record))
+    pending.replace(pending.with_suffix(".json"))
     if mode.get("parallel") and name.endswith(("-L", "-R")):
         peer = name[:-1] + ("R" if name.endswith("L") else "L")
         deadline = time.monotonic() + 8
@@ -119,6 +122,45 @@ os.execv(REAL_GIT, [REAL_GIT, *args])
 
 
 class StateTests(unittest.TestCase):
+    def test_hook_publishes_only_complete_records_to_cli_readers(self):
+        for replacing in (False, True):
+            with self.subTest(replacing=replacing), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                (root / "runs").mkdir()
+                (root / "mode.json").write_text("{}")
+                record = root / "runs/run-topic.json"
+                previous = '{"status":"running"}'
+                if replacing:
+                    record.write_text(previous)
+                visible = [previous] if replacing else []
+                write_text = Path.write_text
+                checkpoints = []
+
+                def paused_write(path, text, *args, **kwargs):
+                    if path.parent != record.parent:
+                        return write_text(path, text, *args, **kwargs)
+                    with path.open("w") as stream:
+                        cut = len(text) // 2
+                        stream.write(text[:cut])
+                        stream.flush()
+                        checkpoints.append(path)
+                        self.assertEqual([p.read_text() for p in record.parent.glob("*.json")], visible,
+                                         "partial hook record exposed to live CLI readers")
+                        stream.write(text[cut:])
+                    return len(text)
+
+                with patch.dict(os.environ, {"TRAIN_FAKE": str(root), "GIT_PUSH_OPTION_COUNT": "0"}), \
+                        patch("sys.stdin", io.StringIO("old " + "a" * 40 + " refs/heads/train/topic\n")), \
+                        patch("sys.stdout", io.StringIO()), \
+                        patch.object(subprocess, "check_output", return_value="good-source\n"), \
+                        patch.object(Path, "write_text", paused_write):
+                    exec(HOOK, {"__name__": "__main__"})
+                self.assertEqual(len(checkpoints), 1)
+                self.assertEqual(json.loads(record.read_text()), {
+                    "id": "run-topic", "commit_sha": "a" * 40, "ref": "refs/heads/train/topic",
+                    "assist_count": 0, "status": "passed", "options": []})
+                self.assertEqual(list(record.parent.iterdir()), [record])
+
     def test_command_preserves_binary_output_and_sanitizes_errors(self):
         code = "import sys; sys.stdout.buffer.write(bytes([13, 10, 255]))"
         reply = API["command"](API["sys"].executable, "-c", code, text=False)
