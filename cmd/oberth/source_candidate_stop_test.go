@@ -23,22 +23,23 @@ func TestSourceRecordedStopWinsAtEOFRecoveryLimit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for i := 0; i <= sourceEOFReopens; i++ {
+		for i := range 1800 {
 			page, err := session.page(liveLogContext(t), read, open)
 			if err != nil || page.Content != "" || !page.Meta.Follow {
 				t.Fatal("ended before final drain", i, page, err)
 			}
 			read.args.SourceOffset = new(page.Meta.SourceOffset)
-			if i < sourceEOFReopens {
-				<-time.After(time.Second)
+			if opens == 11 {
+				break
 			}
+			<-time.After(time.Second)
 		}
-		if opens != sourceEOFReopens+1 {
+		if opens != 11 {
 			t.Fatal("recovery limit was not exercised", opens)
 		}
 		read.args.SourceStopped = true
 		page, err := session.page(liveLogContext(t), read, open)
-		if err != nil || page.Content != "fragment" || page.Meta.Follow || opens != sourceEOFReopens+2 {
+		if err != nil || page.Content != "fragment" || page.Meta.Follow || opens != 12 {
 			t.Fatal("recovery limit blocked the final snapshot", page, err, opens)
 		}
 	})

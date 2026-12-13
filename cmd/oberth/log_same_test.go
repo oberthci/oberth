@@ -48,7 +48,7 @@ func checkLogSameReconnect(t *testing.T, unexpected bool, failures int) {
 				f.run.Status = stepmodel.RunPassed
 				f.setStatus(ctx, t, stepmodel.StepPassed)
 			}
-			if waits > failures+4 {
+			if waits > (2<<failures)+4 {
 				return context.DeadlineExceeded
 			}
 			return nil
@@ -78,7 +78,7 @@ func checkMCPLogSameReconnect(t *testing.T, unexpected bool) {
 		server := sourceCursorAPI(t, f)
 		q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: f.entry.NodeID, Container: f.entry.Container, SourceOffset: new(int64(0))}
 		var output strings.Builder
-		for i := range 8 {
+		for i := range 20 {
 			var page apicontract.LogResult
 			if err := json.Unmarshal(heldStatusTool(t, server, "run_logs", q), &page); err != nil {
 				t.Fatal(err)
@@ -111,16 +111,15 @@ func TestLogSameShortReconnectExhaustsExistingBound(t *testing.T) {
 				q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: f.entry.NodeID, Container: f.entry.Container, SourceOffset: new(int64(0))}
 				for range 20 {
 					page, err := f.reader.Read(liveLogContext(t), f.run, q)
-					if err != nil {
-						if publicerr.Classify(err).Reason() != "Live log is unavailable." || pods.cuts != sourceEOFReopens {
-							t.Fatal("wrong short-stream refusal or bound", err, pods.cuts)
-						}
-						return
+					if err != nil || !page.Meta.Follow || page.Meta.FollowGeneration != 0 {
+						t.Fatal(page, err)
 					}
 					q.SourceUID, q.SourceOffset, q.SourceGeneration = page.Meta.SourceUID, new(page.Meta.SourceOffset), new(page.Meta.FollowGeneration)
 					<-time.After(time.Second)
 				}
-				t.Fatal("short stream recovery was unbounded")
+				if pods.cuts == 0 || pods.cuts > 6 {
+					t.Fatal("short streams escaped the growing pause", pods.cuts)
+				}
 			})
 		})
 	}

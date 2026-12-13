@@ -48,7 +48,7 @@ func (l serverLogs) readNativeSource(ctx context.Context, read sourceRead) (apic
 			source, err := l.openSourceLog(ctx, read.run, read.entry)
 			return retainedSource{source}, err
 		}
-		return l.owner.native.OpenLog(ctx, binding, read.entry, follow)
+		return l.owner.native.OpenLogCursor(ctx, binding, read.entry, follow)
 	}
 	session, err := l.owner.sources.session(ctx, read, open)
 	if err != nil {

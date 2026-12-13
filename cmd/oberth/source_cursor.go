@@ -38,7 +38,7 @@ func (s *sourceSession) prepare(ctx context.Context, read sourceRead, open func(
 		return sourceChanged(false)
 	}
 	s.closeInput()
-	s.emptyReopens = 0
+	s.reopenDelay, s.reopenOffset = 0, 0
 	s.restartCount = nil
 	s.buffer, s.offset, s.skip, s.eof, s.reset, s.lastOffset = nil, 0, 0, false, false, -1
 	s.prefix, s.hashOffset, s.expectedPrefix, s.prefixChanged, s.dropPartial = sha256.New(), 0, nil, false, false
@@ -95,25 +95,6 @@ func (s *sourceSession) followingCandidate(stopped bool) bool {
 
 func (s *sourceSession) needsReopen(stopped bool) bool {
 	return stopped && !s.final || s.source == nil || s.liveEOF() && bytes.IndexByte(s.buffer, '\n') < 0
-}
-
-func (s *sourceSession) recoverEOF(ctx context.Context, open func(context.Context, bool) (io.ReadCloser, error), final bool) error {
-	if s.emptyReopens >= sourceEOFReopens {
-		return liveLogFailure(io.EOF)
-	}
-	if s.reopenTimer != nil {
-		select {
-		case <-s.reopenTimer.C:
-		default:
-			return nil
-		}
-	}
-	s.emptyReopens++
-	if err := s.reopen(ctx, open, final); err != nil {
-		return err
-	}
-	s.reopenTimer = time.NewTimer(time.Second)
-	return nil
 }
 
 func (s *sourceSession) page(ctx context.Context, read sourceRead, open func(context.Context, bool) (io.ReadCloser, error)) (apicontract.LogResult, error) {

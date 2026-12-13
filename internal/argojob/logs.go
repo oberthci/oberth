@@ -50,27 +50,6 @@ func (e *Executor) OpenLog(ctx context.Context, b nativebinding.RunBinding, entr
 	return e.openLog(ctx, b, entry, logReadOptions{follow: follow})
 }
 
-type sourceLog struct {
-	io.ReadCloser
-	restartCount int32
-}
-
-func (s sourceLog) LogRestartCount() int32 { return s.restartCount }
-
-type positionalSourceLog struct {
-	sourceLog
-	io.ReaderAt
-}
-
-func logRestartCount(p *core.Pod, container string) int32 {
-	for _, status := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
-		if status.Name == container {
-			return status.RestartCount
-		}
-	}
-	return 0
-}
-
 // OpenLogPreview requires a ready container in addition to the live binding.
 // Log access depends on source ownership, independently of pods/exec access.
 func (e *Executor) OpenLogPreview(ctx context.Context, b nativebinding.RunBinding, entry runlog.ContainerLog, tail bool) (io.ReadCloser, error) {
@@ -87,7 +66,7 @@ type ErrLogNotReady struct{}
 
 func (ErrLogNotReady) Error() string { return "log preview is not ready" }
 
-type logReadOptions struct{ follow, collection, preview, tail bool }
+type logReadOptions struct{ follow, collection, preview, tail, cursor bool }
 
 func (o logReadOptions) podLogs(container string) core.PodLogOptions {
 	options := core.PodLogOptions{Container: container, Follow: o.follow}
@@ -143,23 +122,21 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 	if err != nil {
 		return nil, err
 	}
-	if err := e.confirmLogStream(ctx, logTarget{w: w, node: n, pod: p.Name, entry: entry, restartCount: logRestartCount(p, entry.Container)}, options); err != nil {
+	if err := e.confirmLogStream(ctx, logTarget{w: w, node: n, pod: p, entry: entry}, options); err != nil {
 		_ = stream.Close()
 		return nil, err
 	}
-	source := sourceLog{ReadCloser: stream, restartCount: logRestartCount(p, entry.Container)}
-	if positional, ok := stream.(io.ReaderAt); ok {
-		return positionalSourceLog{sourceLog: source, ReaderAt: positional}, nil
+	if options.cursor {
+		return cursorLogSource(stream, logRestartCount(p, entry.Container)), nil
 	}
-	return source, nil
+	return stream, nil
 }
 
 type logTarget struct {
-	w            *wf.Workflow
-	node         wf.NodeStatus
-	pod          string
-	entry        runlog.ContainerLog
-	restartCount int32
+	w     *wf.Workflow
+	node  wf.NodeStatus
+	pod   *core.Pod
+	entry runlog.ContainerLog
 }
 
 // confirmLogStream re-verifies the binding and readiness after the stream opened.
@@ -167,9 +144,12 @@ func (e *Executor) confirmLogStream(ctx context.Context, t logTarget, options lo
 	if err := e.logReadBudget(ctx, options.collection); err != nil {
 		return err
 	}
-	again, err := e.config.Pods.Get(ctx, t.pod, meta.GetOptions{})
-	if err != nil || !logBinding(t.w, t.node, again, t.entry) || logRestartCount(again, t.entry.Container) != t.restartCount {
+	again, err := e.config.Pods.Get(ctx, t.pod.Name, meta.GetOptions{})
+	if err != nil || !logBinding(t.w, t.node, again, t.entry) {
 		return ownership(err)
+	}
+	if options.cursor && logRestartCount(again, t.entry.Container) != logRestartCount(t.pod, t.entry.Container) {
+		return logRestarted{}
 	}
 	if !options.ready(again, t.entry.Container) {
 		return unavailable(ErrLogNotReady{})

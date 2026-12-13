@@ -417,11 +417,11 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		if logs == nil {
 			continue
 		}
-		run, err := s.followLogStatus(&request, *logs, &cursor, step.Path)
+		run, more, err := s.followLogStatus(&request, *logs, &cursor, step.Path)
 		if err != nil {
 			return run, err
 		}
-		if s.continueLogPages(&request, *logs, &cursor, run) {
+		if more {
 			continue
 		}
 		if beginSourceFollow(&request, *logs, step, runActive) {

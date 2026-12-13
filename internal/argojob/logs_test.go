@@ -58,7 +58,7 @@ func TestLogStreamCarriesVerifiedRestartCount(t *testing.T) {
 			}
 			e := argojob.New(argojob.Config{Workflows: f, Pods: pods})
 			entry := runlog.ContainerLog{NodeID: n.ID, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: "main"}
-			stream, err := e.OpenLog(t.Context(), b, entry, false)
+			stream, err := e.OpenLogCursor(t.Context(), b, entry, false)
 			if duringOpen {
 				if err == nil || stream != nil {
 					t.Fatal("restart during open was accepted", err)

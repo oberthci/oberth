@@ -22,7 +22,6 @@ const sourceReadBytes = 32 << 10
 const sourceReadTimeout = 5 * time.Second
 const sourceBufferBytes = int(runlog.MaxScanBytes / 8)
 const sourceCursorsPerIdentity = 8
-const sourceEOFReopens = 10
 
 type sourceSessions struct {
 	mu      sync.Mutex
@@ -69,7 +68,8 @@ type sourceSession struct {
 	dropPartial                    bool
 	timer                          *time.Timer
 	reopenTimer                    *time.Timer
-	emptyReopens                   int
+	reopenDelay                    time.Duration
+	reopenOffset                   int64
 	lastOffset                     int64
 	last                           apicontract.LogResult
 }
@@ -130,7 +130,7 @@ func (c *sourceSessions) lookup(read sourceRead) (*sourceSession, error) {
 	if _, err := rand.Read(token); err != nil {
 		return nil, liveLogFailure(err)
 	}
-	s := &sourceSession{identity: read.args.ReaderIdentity, run: read.run.ID, node: read.entry.NodeID, pod: read.entry.PodUID, container: read.entry.Container, generation: read.entry.SourceGeneration, offset: *read.args.SourceOffset, skip: *read.args.SourceOffset, lastOffset: -1, prefix: sha256.New()}
+	s := &sourceSession{identity: read.args.ReaderIdentity, run: read.run.ID, node: read.entry.NodeID, pod: read.entry.PodUID, container: read.entry.Container, generation: read.entry.SourceGeneration, offset: *read.args.SourceOffset, skip: *read.args.SourceOffset, reopenOffset: *read.args.SourceOffset, lastOffset: -1, prefix: sha256.New()}
 	if s.offset > 0 && s.offset == read.entry.SourceBytes && read.entry.SourceSHA256 != "" {
 		expected, err := hex.DecodeString(read.entry.SourceSHA256)
 		if err != nil {
@@ -198,6 +198,10 @@ func (s *sourceSession) open(ctx context.Context, open func(context.Context, boo
 	if err != nil {
 		cancel(err)
 		release()
+		var restarted interface{ LogRestarted() bool }
+		if errors.As(err, &restarted) && restarted.LogRestarted() {
+			return sourceChanged(false)
+		}
 		return liveLogFailure(err)
 	}
 	if identity, ok := source.(interface{ LogRestartCount() int32 }); ok {
@@ -382,9 +386,6 @@ func (s *sourceSession) appendChunk(chunk sourceChunk) {
 	if s.skip == 0 && s.expectedPrefix != nil {
 		s.prefixChanged = !bytes.Equal(s.prefix.Sum(nil), s.expectedPrefix)
 		s.expectedPrefix = nil
-	}
-	if int64(len(chunk.body)) > skip {
-		s.emptyReopens = 0
 	}
 	s.buffer = append(s.buffer, chunk.body[skip:]...)
 }

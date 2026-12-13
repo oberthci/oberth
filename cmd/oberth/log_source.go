@@ -51,15 +51,28 @@ func logHeldReason(run stepmodel.RunSummary, path string) string {
 	return stepmodel.ReasonHeld
 }
 
-func (s *flowSession) followLogStatus(request *apicontract.RunLogsArgs, logs apicontract.LogResult, cursor *logCursor, path string) (stepmodel.RunSummary, error) {
+func (s *flowSession) followLogStatus(request *apicontract.RunLogsArgs, logs apicontract.LogResult, cursor *logCursor, path string) (stepmodel.RunSummary, bool, error) {
 	run, err := s.logStatus(logs, request.ID, cursor)
 	if err != nil {
-		return run, err
+		return run, false, err
 	}
 	if err := s.announceRunningLog(logs, run, path, cursor); err != nil {
-		return run, err
+		return run, false, err
 	}
-	return run, advanceFollowCursor(request, logs, cursor)
+	changed := request.SourceGeneration != nil && *request.SourceGeneration != logs.Meta.FollowGeneration
+	if err := advanceFollowCursor(request, logs, cursor); err != nil {
+		return run, false, err
+	}
+	previous := *request
+	more := moreFollowPages(request, logs, cursor, run)
+	if more && previous.SourceUID != request.SourceUID {
+		s.closeLogSource(previous)
+		changed = true
+	}
+	if changed {
+		err = s.announceLogRestart(cursor)
+	}
+	return run, more, err
 }
 
 func followingHeld(step stepmodel.RunStep, run stepmodel.RunSummary, logs apicontract.LogResult) bool {
@@ -136,16 +149,17 @@ func (s *flowSession) currentFollowPage(request *apicontract.RunLogsArgs, cursor
 	}
 
 	request.SourceOffset, request.SourceGeneration = new(int64(0)), nil
-	return nil, nil
+	return nil, s.announceLogRestart(cursor)
 }
 
-func (s *flowSession) continueLogPages(request *apicontract.RunLogsArgs, logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary) bool {
-	previous := *request
-	more := moreFollowPages(request, logs, cursor, run)
-	if more && previous.SourceUID != request.SourceUID {
-		s.closeLogSource(previous)
+func (s *flowSession) announceLogRestart(cursor *logCursor) error {
+	if s.options.json {
+		return nil
 	}
-	return more
+	if err := s.endLogLine(cursor); err != nil {
+		return err
+	}
+	return s.fact("Log source changed; output starts again.")
 }
 
 func (s *flowSession) waitHeldLog(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, path string) (stepmodel.RunSummary, error) {

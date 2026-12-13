@@ -10,7 +10,6 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
-	"github.com/oberthci/oberth/internal/publicerr"
 	core "k8s.io/api/core/v1"
 )
 
@@ -30,24 +29,22 @@ func TestReviewLogendEmptyEOFMustHaveBound(t *testing.T) {
 			t.Fatal(err)
 		}
 		start := time.Now()
-		for i := 0; i <= 1800; i++ {
-			p, err := s.page(liveLogContext(t), read, open)
-			if err != nil {
-				t.Logf("bounded after %s, opens=%d: %v", time.Since(start), opens, err)
-				if publicerr.Classify(err).Reason() != "Live log is unavailable." || opens > 11 || time.Since(start) > 11*time.Second {
-					t.Fatal("wrong empty-EOF bound", opens, err)
-				}
-				return
+		for range 1800 {
+			page, err := s.page(liveLogContext(t), read, open)
+			if err != nil || !page.Meta.Follow || page.Meta.SourceOffset != 0 {
+				t.Fatal(page, err)
 			}
-			if !p.Meta.Follow {
-				t.Fatal("empty EOF falsely reported completion")
-			}
-			read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = p.Meta.SourceUID, new(p.Meta.SourceOffset), new(p.Meta.FollowGeneration)
-			if i < 1800 {
-				<-time.After(time.Second)
-			}
+			read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = page.Meta.SourceUID, new(page.Meta.SourceOffset), new(page.Meta.FollowGeneration)
+			<-time.After(time.Second)
 		}
-		t.Fatalf("still following after %s: opens=%d, active_sessions=%d; no progress, no terminal state", time.Since(start), opens, len(sessions.entries))
+		if opens > 16 || time.Since(start) != 30*time.Minute {
+			t.Fatal("empty EOF recovery was not paced", opens)
+		}
+		read.args.SourceStopped = true
+		final, err := s.page(liveLogContext(t), read, open)
+		if err != nil || final.Meta.Follow {
+			t.Fatal("recorded completion waited for reopen pacing", final, err)
+		}
 	})
 }
 func TestReviewLogendIdlePrefixCost(t *testing.T) {
@@ -69,26 +66,17 @@ func TestReviewLogendIdlePrefixCost(t *testing.T) {
 		}
 		q.SourceUID, q.SourceOffset, q.SourceGeneration = first.Meta.SourceUID, new(first.Meta.SourceOffset), new(first.Meta.FollowGeneration)
 		initialGets, initialOpens, initialBytes := gets, transport.opens, transport.bytes
-		polls := 0
-		for ; polls < 1800; polls++ {
-			p, err := reader.Read(liveLogContext(t), f.run, q)
-			if err != nil {
-				t.Logf("EOF stopped on poll %d; extra Pod GET=%d log opens=%d prefix bytes=%d error=%v", polls+1, gets-initialGets, transport.opens-initialOpens, transport.bytes-initialBytes, err)
-				if publicerr.Classify(err).Reason() != "Live log is unavailable." || transport.opens > 11 || gets-initialGets > 20 || transport.bytes-initialBytes > 10*len(prefix) || len(f.owner.sources.entries) != 0 {
-					t.Fatal("unbounded EOF recovery", transport.opens, err)
-				}
-				return
-			}
-			if p.Content != "" {
-				t.Fatalf("repeated historical output: %q", p.Content)
+		for range 1800 {
+			page, err := reader.Read(liveLogContext(t), f.run, q)
+			if err != nil || page.Content != "" || !page.Meta.Follow {
+				t.Fatal("idle recovery lost position", page, err)
 			}
 			<-time.After(time.Second)
 		}
-		t.Logf("idle polls=%d extra Pod GET=%d log opens=%d bytes=%d prefix_bytes=%d", polls, gets-initialGets, transport.opens-initialOpens, transport.bytes-initialBytes, len(prefix))
-		if transport.opens > 11 {
-			t.Fatal("idle following repeatedly reopens and replays whole prefix")
+		if transport.opens > 16 || gets-initialGets > 30 || transport.bytes-initialBytes > 15*len(prefix) || len(f.owner.sources.entries) != 1 {
+			t.Fatal("idle recovery replayed without a growing pause", transport.opens, gets-initialGets, transport.bytes-initialBytes)
 		}
-		t.Fatal("EOF recovery never ended")
+		t.Logf("30-minute idle replay: opens=%d bytes=%d", transport.opens-initialOpens, transport.bytes-initialBytes)
 	})
 }
 

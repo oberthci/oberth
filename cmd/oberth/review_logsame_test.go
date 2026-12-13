@@ -84,20 +84,15 @@ func checkReviewLogSameAlternatingEnds(t *testing.T) {
 	}
 	for range 15 {
 		page, err := s.page(liveLogContext(t), read, open)
-		if err != nil {
-			if publicerr.Classify(err).Reason() != "Live log is unavailable." || opens != 11 {
-				t.Fatal(opens, err)
-			}
-			t.Logf("alternating cut/clean EOF refused after %d total opens", opens)
-			return
-		}
-		if page.Meta.FollowGeneration != 0 {
-			t.Fatal(page.Meta)
+		if err != nil || !page.Meta.Follow || page.Meta.FollowGeneration != 0 {
+			t.Fatal(page, err)
 		}
 		read.args.SourceOffset = new(page.Meta.SourceOffset)
 		<-time.After(time.Second)
 	}
-	t.Fatal("unbounded alternating ends")
+	if opens > 6 {
+		t.Fatal("alternating cut and clean EOF bypassed pacing", opens)
+	}
 }
 
 func TestReviewLogSameCutWithinUTF8AndLine(t *testing.T) {

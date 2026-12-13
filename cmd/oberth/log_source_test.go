@@ -290,6 +290,9 @@ func TestSourceFollowerChangesNativeAttemptFromBeginning(t *testing.T) {
 	if code := app.run(t.Context(), []string{"log", "run", "build", "--tail"}); code != 0 || strings.Count(out.String(), "one\n") != 1 || strings.Count(out.String(), "two\n") != 500 {
 		t.Fatal("follow lost a native attempt", code, waits, out.Len(), diagnostic.String())
 	}
+	if strings.Count(out.String(), "Log source changed; output starts again.\n") != 1 {
+		t.Fatal("replacement Pod was not announced", out.String())
+	}
 }
 
 func nativeAttemptLogs(t *testing.T, phase *int) apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult] {

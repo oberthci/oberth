@@ -35,16 +35,15 @@ func TestSourceEOFRecoveryRateLimitsFastPolls(t *testing.T) {
 			t.Fatal(err)
 		}
 		for range 11000 {
-			_, err = session.page(liveLogContext(t), read, open)
-			if err != nil {
-				if opens != 11 {
-					t.Fatal("wrong recovery budget", opens, err)
-				}
-				return
+			page, err := session.page(liveLogContext(t), read, open)
+			if err != nil || !page.Meta.Follow {
+				t.Fatal(page, err)
 			}
 			<-time.After(time.Millisecond)
 		}
-		t.Fatal("fast polling renewed the recovery budget", opens)
+		if opens > 5 {
+			t.Fatal("fast polling bypassed the growing reopen pause", opens)
+		}
 	})
 }
 
@@ -75,7 +74,7 @@ func TestSourceEOFRecoveryResetsOnUnterminatedBytes(t *testing.T) {
 		}
 		read.args.SourceStopped = true
 		page, err := session.page(liveLogContext(t), read, open)
-		if err != nil || page.Content != "xxxx" || page.Meta.Follow || opens != 32 {
+		if err != nil || page.Content != "xxxx" || page.Meta.Follow || opens > 16 {
 			t.Fatal("partial progress or final fragment was lost", page, err, opens)
 		}
 	})
