@@ -7,12 +7,23 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
 )
 
 func TestArtifactInputRetainedAcrossHeldRerun(t *testing.T) {
+	checkArtifactInputRetainedAcrossHeldRerun(t, nil)
+}
+
+func TestArtifactInputRetainedAcrossHeldRerunAfterSetupDelay(t *testing.T) {
+	checkArtifactInputRetainedAcrossHeldRerun(t, func(clock *holdTestClock) { clock.advance(-2 * time.Second) })
+}
+
+func checkArtifactInputRetainedAcrossHeldRerun(t *testing.T, prepareClock func(*holdTestClock)) {
+	t.Helper()
 	f := newPatchFixture(t)
+	f.holdClock = prepareClock
 	archive, manifest := f.deliver(t, "a")
 	h, root := f.hold(t, "a", archive, manifest)
 	input := filepath.Join(t.TempDir(), "built")

@@ -28,6 +28,7 @@ import (
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	utilexec "k8s.io/client-go/util/exec"
+	"k8s.io/utils/clock"
 )
 
 type patchPods struct {
@@ -54,13 +55,14 @@ func (p *patchPods) Exec(ctx context.Context, q ExecRequest) error {
 }
 
 type patchFixture struct {
-	e       *Executor
-	runs    *statefake.Runs
-	pods    *patchPods
-	binding nativebinding.RunBinding
-	base    []byte
-	b       sourcecontract.Binding
-	omitted map[string]int64
+	e         *Executor
+	runs      *statefake.Runs
+	pods      *patchPods
+	binding   nativebinding.RunBinding
+	base      []byte
+	b         sourcecontract.Binding
+	omitted   map[string]int64
+	holdClock func(*holdTestClock)
 }
 
 func patchArchive(t *testing.T, files map[string]string) []byte {
@@ -140,7 +142,12 @@ func (f *patchFixture) hold(t *testing.T, name string, archive []byte, manifest 
 	t.Helper()
 	root := unpackPatchArchive(t, archive)
 	var err error
-	r, _ := testHoldRuntime(t)
+	r, testClock := testHoldRuntime(t)
+	if f.holdClock != nil {
+		f.holdClock(testClock)
+	}
+	// This fixture uses real Unix sockets; their deadlines need a live clock.
+	r.now = clock.RealClock{}.Now
 	r.sourceRoot = root
 	r.submittedRoot = submittedTestRoot(t, root)
 	old := r.env

@@ -23,7 +23,7 @@ Input: issue, public base, branch, requirements. Output: commits and report.
    AGENTS.md is an index of at most 40 lines; each docs/dev Markdown file is at most 60 lines and
    4500 bytes. Keep all development guidance free of private paths, hosts, accounts and identities.
 9. A new package includes its OWNER, package Spec comment and dependencies.json guard declarations.
-10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load. Native I/O watchdogs start after readiness.
+10. Timing tests use fake clocks or synctest, never wall-clock windows that flake under CI load. Native I/O uses live clocks after readiness.
 11. Put each process lesson in one numbered rule in the playbook where it happened.
     Enforce scriptable rules in tooling; name the script in the playbook.
     Merge/remove old rules to fit; do not duplicate in briefs or indexes.
