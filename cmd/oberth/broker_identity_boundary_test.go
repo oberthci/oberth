@@ -36,6 +36,7 @@ func TestBrokerIdentityFailuresRequirePositiveTransientEvidence(t *testing.T) {
 		{"outage", apierrors.NewServiceUnavailable("private-SENTINEL"), true},
 		{"timeout", fmt.Errorf("read: %w", context.DeadlineExceeded), true},
 		{"pending", argojob.ErrDeliveryNodePending, true},
+		{"metadata", argojob.ErrDeliveryMetadataPending, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			err := brokerIdentityFailure(tc.cause)

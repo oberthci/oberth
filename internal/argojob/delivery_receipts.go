@@ -20,6 +20,10 @@ import (
 // the Pod, so the caller answers retryably instead of refusing.
 var ErrDeliveryNodePending = errors.New("delivery node is not saved yet")
 
+// ErrDeliveryMetadataPending marks an owned Pod whose scheduled Workflow has
+// not yet received its run label. It grants no identity before custody repair.
+var ErrDeliveryMetadataPending = errors.New("delivery metadata is not saved yet")
+
 // DeliveryIdentity derives a receipt key from a live bound Pod and its native
 // Workflow node. Request selectors and container contents supply no identity.
 func DeliveryIdentity(w *wf.Workflow, p *core.Pod) (runlog.InfrastructureReceipt, error) {
@@ -29,8 +33,8 @@ func DeliveryIdentity(w *wf.Workflow, p *core.Pod) (runlog.InfrastructureReceipt
 	node := p.Annotations["workflows.argoproj.io/node-id"]
 	n, ok := w.Status.Nodes[node]
 	id := deliveryRunID(w)
-	if !ok && nodePending(w, p, node, id) {
-		return runlog.InfrastructureReceipt{}, unavailable(ErrDeliveryNodePending)
+	if pending := deliveryPending(w, p, node, id); pending != nil {
+		return runlog.InfrastructureReceipt{}, unavailable(pending)
 	}
 	if !ok || n.Type != wf.NodeTypePod || !podOwned(w, n, p) || id == "" {
 		return runlog.InfrastructureReceipt{}, ownership(nil)
@@ -42,9 +46,18 @@ func DeliveryIdentity(w *wf.Workflow, p *core.Pod) (runlog.InfrastructureReceipt
 	return runlog.InfrastructureReceipt{RunID: id, WorkflowUID: string(w.UID), NodeID: n.ID, Step: path.name, PodUID: string(p.UID), PodRestarts: n.FailedPodRestarts}, nil
 }
 
-// nodePending reports an absent node named by a bound run's own Pod.
-func nodePending(w *wf.Workflow, p *core.Pod, node, id string) bool {
-	return node != "" && id != "" && controlledBy(w, p)
+// deliveryPending grants no identity while metadata or a node is unpersisted.
+func deliveryPending(w *wf.Workflow, p *core.Pod, node, id string) error {
+	if node == "" || !controlledBy(w, p) {
+		return nil
+	}
+	if w.Labels[nativebinding.RunLabel] == "" && w.Labels[nativebinding.NativeCronLabel] != "" {
+		return ErrDeliveryMetadataPending
+	}
+	if _, ok := w.Status.Nodes[node]; !ok && id != "" {
+		return ErrDeliveryNodePending
+	}
+	return nil
 }
 
 func deliveryRunID(w *wf.Workflow) string {

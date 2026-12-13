@@ -126,7 +126,7 @@ func (e *Executor) Adopt(ctx context.Context, b nativebinding.RunBinding) (*wf.W
 		return nil, err
 	}
 	if e.config.Cache != nil {
-		if w, ok := e.config.Cache.Workflow(b.Workflow.Name); ok && e.verifyObserved(ctx, b, w) == nil {
+		if w, ok := e.config.Cache.Workflow(b.Workflow.Name); ok && e.verifyObserved(ctx, b, w) == nil && w.Labels[nativebinding.RunLabel] != "" {
 			return w, nil
 		}
 	}
@@ -137,7 +137,10 @@ func (e *Executor) Adopt(ctx context.Context, b nativebinding.RunBinding) (*wf.W
 	if err != nil {
 		return nil, unavailable(err)
 	}
-	return w, e.verifyObserved(ctx, b, w)
+	if err := e.verifyObserved(ctx, b, w); err != nil {
+		return w, err
+	}
+	return e.completeChildRunLabel(ctx, w)
 }
 func verifyWorkflow(b nativebinding.RunBinding, w *wf.Workflow) error {
 	if w == nil {

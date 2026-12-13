@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/argoproj/argo-workflows/v4/workflow/common"
 	"github.com/argoproj/argo-workflows/v4/workflow/packer"
 	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
 	"github.com/oberthci/oberth/internal/nativebinding"
@@ -193,18 +194,41 @@ func (e *Executor) collectionPod(ctx context.Context, w *wf.Workflow, n wf.NodeS
 }
 
 func (e *Executor) lookupBoundPod(ctx context.Context, w *wf.Workflow, n wf.NodeStatus) (*core.Pod, error) {
-	name := argoutil.GeneratePodName(w.Name, n.Name, argoutil.GetTemplateFromNode(n), n.ID, argoutil.GetWorkflowPodNameVersion(w))
-	p, err := e.config.Pods.Get(ctx, name, meta.GetOptions{})
-	if apierrors.IsNotFound(err) {
-		return nil, nil
+	for _, name := range nativePodNames(w, n) {
+		p, err := e.config.Pods.Get(ctx, name, meta.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !podOwned(w, n, p) {
+			return nil, ownership(nil)
+		}
+		return p, nil
 	}
-	if err != nil {
-		return nil, err
+	return nil, nil
+}
+
+// A postponed child also misses Argo's pod-name-format stamp. Its Pod may
+// already exist under either native convention; never stamp our local default
+// onto it. Both bounded candidates still require exact native Pod ownership.
+func nativePodNames(w *wf.Workflow, n wf.NodeStatus) []string {
+	version := argoutil.GetWorkflowPodNameVersion(w)
+	name := argoutil.GeneratePodName(w.Name, n.Name, argoutil.GetTemplateFromNode(n), n.ID, version)
+	names := []string{name}
+	if w.Labels[nativebinding.NativeCronLabel] == "" || w.Annotations[common.AnnotationKeyPodNameVersion] != "" {
+		return names
 	}
-	if !podOwned(w, n, p) {
-		return nil, ownership(nil)
+	alternate := argoutil.PodNameV1
+	if version == alternate {
+		alternate = argoutil.PodNameV2
 	}
-	return p, nil
+	other := argoutil.GeneratePodName(w.Name, n.Name, argoutil.GetTemplateFromNode(n), n.ID, alternate)
+	if other != name {
+		names = append(names, other)
+	}
+	return names
 }
 
 func (s *collectionScan) archiveAbsentNode(ctx context.Context, n wf.NodeStatus, entries []runlog.ContainerLog) ([]runlog.ContainerLog, error) {

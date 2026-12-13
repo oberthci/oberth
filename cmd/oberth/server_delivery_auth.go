@@ -195,7 +195,7 @@ func addressHost(addr string) string {
 func brokerIdentityFailure(err error) error {
 	var failure *sourcedelivery.Failure
 	var public *publicerr.Error
-	if errors.Is(err, argojob.ErrDeliveryNodePending) {
+	if errors.Is(err, argojob.ErrDeliveryNodePending) || errors.Is(err, argojob.ErrDeliveryMetadataPending) {
 		return &sourcedelivery.Failure{Code: "unavailable", Reason: "other"}
 	}
 	if errors.As(err, &failure) || errors.As(err, &public) || apierrors.IsNotFound(err) {

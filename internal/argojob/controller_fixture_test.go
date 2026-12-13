@@ -10,6 +10,7 @@ import (
 
 //nolint:gochecknoglobals // Oracle cases have private inputs and share a read-only executable.
 var holdControllerFixture = controllertest.New(map[string]string{
+	"oberth_slotlabel_test.go":       "testdata/slotlabel_controller_test.go",
 	"oberth_defaults_decode_test.go": "testdata/defaults_decode_controller_test.go",
 	"oberth_common_shapes_test.go":   "testdata/common_shapes_controller_test.go",
 	"oberth_artifact_mirror_test.go": "testdata/artifact_mirror_controller_test.go",
