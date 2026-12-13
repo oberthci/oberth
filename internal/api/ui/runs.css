@@ -73,7 +73,7 @@
 .run-workspace { display: grid; grid-template-columns: minmax(max-content, 240px) minmax(0, 1fr); align-items: start; gap: 16px; }
 .run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); position: sticky; top: 60px; overflow: hidden; }
 .run-workspace .steps-head { display: flex; align-items: center; height: 42px; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/16px var(--mono); text-transform: none; letter-spacing: normal; }
-.run-workspace .steps .row { text-transform: none; letter-spacing: normal; display: grid; grid-template-columns: 16px max-content minmax(0, 1fr); align-items: center; gap: 8px; height: 36px; block-size: 36px; min-height: 36px; padding: 0 12px; border: 0; border-left: 3px solid transparent; font: 13px/22px var(--mono); color: var(--fg); white-space: nowrap; }
+.run-workspace .steps .row { text-transform: none; letter-spacing: normal; display: grid; grid-template-columns: 16px max-content minmax(0, 1fr); align-items: center; justify-content: start; gap: 8px; height: 36px; block-size: 36px; min-height: 36px; padding: 0 12px; border: 0; border-left: 3px solid transparent; font: 13px/22px var(--mono); color: var(--fg); white-space: nowrap; }
 .run-workspace .steps .row + .row { border-top: 1px solid var(--line); }
 .run-workspace .steps .row[aria-current="step"] { border-left-color: var(--accent); background: var(--panel2); font-weight: 700; }
 .step-icon { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 50%; font: 12px/1 var(--mono); }
