@@ -125,5 +125,5 @@ func imagePushCommand(dir, image, target string) string {
 	if err != nil || !info.IsDir() {
 		return ""
 	}
-	return "go tool -modfile=hack/tools/crane.mod crane push " + shellQuote(layout) + " " + shellQuote(target)
+	return `go run ./cmd/oberth-release registry-push --dir "$DOCKER_CONFIG" --layout ` + shellQuote(layout) + " --target " + shellQuote(target)
 }

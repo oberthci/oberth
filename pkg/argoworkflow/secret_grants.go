@@ -73,3 +73,26 @@ func (g *graph) selectSecretGrants() {
 		}
 	}
 }
+
+func (g *graph) checkSecretPresence() error {
+	if !g.policy.Release {
+		return nil
+	}
+	for _, n := range g.nodes {
+		for _, grant := range deliveredGrants(g.secretGrants[n.key]) {
+			reason := "Secret presence check failed."
+			if g.policy.SecretPresent != nil {
+				present, err := g.policy.SecretPresent(g.ctx, grant)
+				if err == nil && present {
+					continue
+				}
+				if err == nil {
+					reason = "Secret value is absent."
+				}
+			}
+			g.missingGrant(n, "secret", grant.Path, n.path+".secrets["+grant.Path+"]")
+			g.findings[len(g.findings)-1].Reason = reason
+		}
+	}
+	return g.err()
+}

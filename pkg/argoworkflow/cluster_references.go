@@ -13,6 +13,9 @@ import (
 // Accounts are replaced by assigned identities and verified by VerifyIdentities
 // and TransformNative; authored account names are never authority for a probe.
 func (g *graph) checkReferences(hooks admissioncontract.PrepareHooks) error {
+	if err := g.checkSecretPresence(); err != nil {
+		return err
+	}
 	refs := nativeClassReferences(g.workflow.Spec, "spec")
 	for _, name := range sortedKeys(g.objects) {
 		refs = append(refs, nativeClassReferences(g.objects[name].Spec, "templates["+name+"].spec")...)

@@ -15,8 +15,8 @@ func TestPatchOnlyNativeArming(t *testing.T) {
 			if reason == "reads a secret" {
 				w.Spec.Volumes = nil
 				w.Spec.Templates[0].Container.VolumeMounts = nil
-				w.Spec.Templates[0].Name = "lint-and-guards-pass"
-				w.Spec.Entrypoint = "lint-and-guards-pass"
+				w.Spec.Templates[0].Name = "policy-names-pass"
+				w.Spec.Entrypoint = "policy-names-pass"
 				w.Spec.Templates[0].Metadata.Annotations = map[string]string{argoworkflow.SecretPathsAnnotation: "oberth/policy/names"}
 				w.Spec.Templates[0].Container.Command = []string{"oberth", "secretstore", "exec"}
 				w.Spec.Templates[0].Container.Args = []string{"--", "false"}

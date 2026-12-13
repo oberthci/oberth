@@ -83,7 +83,7 @@ lint() {
 }
 guards() {
     local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
-    check_one guards run python3 -I hack/guards/run.py
+    check_one guards run python3 -I hack/guards/run.py "$@"
     (
         local -a config=(GIT_CONFIG_COUNT=0)
         local index key value count=0
@@ -227,6 +227,7 @@ case ${1:-check} in
     lint) lint ;;
     lint-selftest) run env GOLANGCI_LINT="${GOLANGCI_LINT:-$PWD/hack/lint-tool.sh}" python3 -I hack/test_lint.py ;;
     guards) guards ;;
+    guards-public) guards public ;;
     check)
         init_check
         lane parity run python3 -I hack/plans/parity.py --check

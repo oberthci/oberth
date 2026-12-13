@@ -13,7 +13,7 @@ Patch reads require the same current authority as run_hold_exec, rechecked each 
 access or a notice grants none. Exact run-secret matching checks the whole patch before any page,
 including headers and page boundaries; encoded, transformed or undeclared secrets are not detected.
 Never print secret values or matches.
-Sealed patches stay in private, bounded checkpoints for 24 hours after finish, across collection,
+With interventions, sealed patches stay in bounded checkpoints for 24 hours after finish, across collection,
 native loss and restart. Reads check authority and run secrets. Missing or corrupt bytes refuse;
 historical sealed metadata promises no retained bytes. Keep the local copy before resuming.
 Revert the binary change before release and request the patch again. Unsupported files or exceeded

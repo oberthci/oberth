@@ -30,6 +30,7 @@ type AuthorityConfig struct {
 	Templates          func(context.Context, string) (*wf.WorkflowTemplate, error)
 	EnsureAccount      func(context.Context, string) error
 	DefaultAncestor    DefaultAncestor
+	SecretPresent      func(context.Context, string, string) (bool, error)
 }
 
 type DefaultAncestor func(context.Context, sourcecontract.Revision) (sourcecontract.Ref, bool, error)
@@ -77,6 +78,7 @@ func (a *AuthorityReader) Load(ctx context.Context, s Scope) (admissioncontract.
 			return q, p, err
 		}
 	}
+	p.SecretPresent = a.releaseSecretPresence
 	if s.executes() {
 		return q, p, a.prepareAccounts(ctx, q, p.Release)
 	}
@@ -193,4 +195,16 @@ func (a *AuthorityReader) ValidateCapability(ctx context.Context, q apicontract.
 
 func (s Scope) executes() bool {
 	return s.Mode == admissioncontract.ModeSubmit || s.Trigger == string(model.TriggerSchedule)
+}
+
+// Release preflight lists selected key names; the writer never reads a value.
+func (a *AuthorityReader) releaseSecretPresence(ctx context.Context, g admissioncontract.GrantEvidence) (bool, error) {
+	if a.config.SecretPresent == nil {
+		return false, refusal("config", nil)
+	}
+	account, err := stepAuthority(g, true)
+	if err != nil {
+		return false, err
+	}
+	return a.config.SecretPresent(ctx, account, g.Path)
 }

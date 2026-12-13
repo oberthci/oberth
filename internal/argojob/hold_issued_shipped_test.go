@@ -128,6 +128,7 @@ func prepareShippedHold(t *testing.T, file string, raw []byte) *admissioncontrac
 		r.Ref = "refs/tags/v0.1.0"
 		r.Trigger = "tag"
 		policy.Release = true
+		policy.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
 		name, err := identityname.Name(identityname.Key{Repository: r.Repository}, identityname.Pipeline)
 		compositionOK(t, err)
 		r.IdentityRequest.PipelineAccount = name
@@ -149,9 +150,9 @@ func prepareShippedHold(t *testing.T, file string, raw []byte) *admissioncontrac
 		accounts[name] = "step-uid"
 	}
 	for _, grant := range []struct{ step, kind, path, audience string }{
-		{"lint-and-guards-pass", "secret", "oberth/policy/names", ""}, {"lint-and-guards-pass", "secret", "oberth/policy/identity", ""},
+		{"policy-names-pass", "secret", "oberth/policy/names", ""}, {"policy-names-pass", "secret", "oberth/policy/identity", ""},
 		{"*", "configmap", "release-config", ""}, {"*", "secret", "oberth/data/release/signing", ""}, {"*", "secret", "oberth/data/release/github-token", ""},
-		{"release-images-pushed", "identity", "identity", "oberth-release-registry"}, {"release-secret-reaches-step", "secret", "release/signing-key", ""},
+		{"release-images-pushed", "secret", "oberth/data/release/registry-key", ""}, {"release-secret-reaches-step", "secret", "release/signing-key", ""},
 	} {
 		r.Grants = append(r.Grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: grant.step, Kind: grant.kind, Path: grant.path, Audience: grant.audience, Revision: "operator-approval", State: admissioncontract.StateVerified})
 	}

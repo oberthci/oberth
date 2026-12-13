@@ -70,7 +70,7 @@ func ownHooks(t *testing.T, request admissioncontract.PrepareRequest) admissionc
 
 // ownPolicy is what any repository's build and release get: claims, no capability.
 func ownPolicy() argoworkflow.Policy {
-	return argoworkflow.Policy{ServerNamespace: "oberth", ArgoNamespace: "argo", PVCClaims: map[string]bool{"build-cache": true, "build-lint-cache": true, "release-cache": true}}
+	return argoworkflow.Policy{SecretPresent: func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }, ServerNamespace: "oberth", ArgoNamespace: "argo", PVCClaims: map[string]bool{"build-cache": true, "build-lint-cache": true, "release-cache": true}}
 }
 
 // walkPolicy adds the VM capability only the walk asks for.
@@ -139,7 +139,7 @@ func TestOwnPlanStaysSmall(t *testing.T) {
 		name string
 		want []string
 	}{
-		{"build", []string{"cache-warm", "prepare-base", "go-tests-pass-with-race", "store-check", "release-bytes-build", "lint-and-guards-pass", "cache-save"}},
+		{"build", []string{"cache-warm", "prepare-base", "go-tests-pass-with-race", "store-check", "release-bytes-build", "policy-names-pass", "lint-and-guards-pass", "cache-save"}},
 		{"walk", []string{"cache-warm", "walk-vm-key-generated", "guest-disk-pin-read", "guest-disk-claimed", "prepare-base", "guest-disk-verified", "release-bytes-build",
 			"walk-vm-boots", "first-run-walk-passes", "cache-save", "walk-vm-deleted", "guest-disk-job-deleted", "guest-disk-claim-deleted"}},
 	} {
@@ -310,7 +310,7 @@ func TestOwnBranchSelection(t *testing.T) {
 			unconditional++
 		}
 	}
-	if unconditional != 7 {
+	if unconditional != 8 {
 		t.Fatal("branch has extra work", unconditional)
 	}
 }
@@ -338,8 +338,7 @@ func releaseGrants(r admissioncontract.PrepareRequest) []admissioncontract.Grant
 	var grants []admissioncontract.GrantEvidence
 	for _, item := range [][4]string{
 		{"release-files-signed", "secret", "oberth/data/release/signing", ""},
-		{"release-images-pushed", "identity", "identity", "oberth-release-registry"},
-		{"release-images-pushed", "configmap", "release-config", ""},
+		{"release-images-pushed", "secret", "oberth/data/release/registry-key", ""},
 		{"release-published-immutable", "secret", "oberth/data/release/github-token", ""},
 		{"release-published-immutable", "configmap", "release-config", ""},
 		{"release-verifies-from-clean-pod", "configmap", "release-config", ""},

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +21,7 @@ func policyPaths() []string {
 func policyGrants(r admissioncontract.PrepareRequest) []admissioncontract.GrantEvidence {
 	grants := []admissioncontract.GrantEvidence{}
 	for _, path := range policyPaths() {
-		grants = append(grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: "lint-and-guards-pass", Kind: "secret", Path: path, Revision: "1", State: admissioncontract.StateVerified})
+		grants = append(grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: "policy-names-pass", Kind: "secret", Path: path, Revision: "1", State: admissioncontract.StateVerified})
 	}
 	return grants
 }
@@ -30,18 +31,22 @@ func TestNamesPolicyUsesGrantedStepAndBuiltCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	step := workflow.GetTemplateByName("lint-and-guards-pass")
+	step := workflow.GetTemplateByName("policy-names-pass")
 	if step == nil || step.Container.Command[0] != "/work/shared/oberth" {
 		t.Fatal("static task does not use its built CLI")
 	}
 	t.Run("native-login", func(t *testing.T) { assertNoAuthoredStoreLogin(t, step) })
 	t.Run("arguments", func(t *testing.T) { assertSigningCLI(t, step.Container) })
-	prepared, err := prepareOwn(t, "build", model.TriggerBranch)
+	r := ownRequest(ownWorkflow(t, "build"), "build", model.TriggerBranch)
+	r.Grants = policyGrants(r)
+	p := ownPolicy()
+	p.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return false, nil }
+	prepared, err := argoworkflow.Prepare(t.Context(), r, p, ownHooks(t, r))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, entry := range prepared.View().Plan.Entries {
-		if entry.CredentialIntent != (entry.Name == "lint-and-guards-pass") {
+		if entry.CredentialIntent != (entry.Name == "policy-names-pass") {
 			t.Fatal("names policy credential intent reached another step", entry.Name)
 		}
 	}
@@ -53,7 +58,7 @@ func TestPolicyMissingGrantRefusesAdmission(t *testing.T) {
 			r := ownRequest(ownWorkflow(t, "build"), "build", model.TriggerBranch)
 			r.Grants = append(policyGrants(r)[:i:i], policyGrants(r)[i+1:]...)
 			prepared, err := argoworkflow.Prepare(t.Context(), r, ownPolicy(), ownHooks(t, r))
-			want := "oberth secret put --repo 'forge/oberthci/oberth' --file '.oberth/build.yaml' --step 'lint-and-guards-pass' '" + path + "' < <value-file>"
+			want := "oberth secret put --repo 'forge/oberthci/oberth' --file '.oberth/build.yaml' --step 'policy-names-pass' '" + path + "' < <value-file>"
 			if prepared != nil || err == nil || !strings.Contains(err.Error(), want) {
 				t.Fatal("missing policy grant did not refuse admission with the exact grant", prepared, err)
 			}
@@ -84,7 +89,7 @@ unset OBERTH_SECRETS_DIR
 exec "$@"
 `)
 	}
-	output, err := executeWorkflowTemplate(t, workflow, workflow.GetTemplateByName("lint-and-guards-pass"), values)
+	output, err := executeWorkflowTemplate(t, workflow, workflow.GetTemplateByName("policy-names-pass"), values)
 	if which != "present" {
 		if err == nil || string(output) != "Names policy is missing; store and grant it for this step.\n" {
 			t.Fatal("missing policy did not refuse", err, string(output))
@@ -128,7 +133,7 @@ func checkStaticIdentity(t *testing.T, workflow *wfv1.Workflow, which, refusal s
 	values := staticFixture(t, dir)
 	values["OBERTH_SECRETS_DIR"], values["EXPECTED_NAMES"] = staticPolicyFile(t, "present")
 	replaceIdentity(t, filepath.Join(values["OBERTH_SECRETS_DIR"], "oberth/policy/identity"), which)
-	output, err := executeWorkflowTemplate(t, workflow, workflow.GetTemplateByName("lint-and-guards-pass"), values)
+	output, err := executeWorkflowTemplate(t, workflow, workflow.GetTemplateByName("policy-names-pass"), values)
 	if refusal != "" {
 		if _, statErr := os.Stat(values["STATIC_LOG"]); err == nil || string(output) != refusal || !os.IsNotExist(statErr) {
 			t.Fatal("identity did not refuse before any command", err, string(output), statErr)
@@ -146,7 +151,7 @@ func replaceIdentity(t *testing.T, file, which string) {
 	t.Helper()
 	contents := map[string]string{"empty": "", "two-lines": fixtureIdentity + "\nOther <other@example.invalid>\n", "no-address": "Fixture Author\n"}
 	if value, ok := contents[which]; ok {
-		writeIdentity(t, file, value)
+		writePrivateFixture(t, file, value)
 	}
 	if which == "absent" || which == "directory" {
 		if err := os.Remove(file); err != nil {
@@ -160,7 +165,7 @@ func replaceIdentity(t *testing.T, file, which string) {
 	}
 }
 
-func writeIdentity(t *testing.T, file, value string) {
+func writePrivateFixture(t *testing.T, file, value string) {
 	t.Helper()
 	if err := os.WriteFile(file, []byte(value), 0600); err != nil {
 		t.Fatal(err)
@@ -170,7 +175,7 @@ func writeIdentity(t *testing.T, file, value string) {
 func assertStaticLog(t *testing.T, values map[string]string) {
 	t.Helper()
 	body, err := os.ReadFile(values["STATIC_LOG"])
-	if err != nil || string(body) != "diff\nlint\nguards\nunits\ndocs\nexamples\nparity\n" {
+	if err != nil || string(body) != "policy\nhistory\n" {
 		t.Fatal("static commands differ", err, string(body))
 	}
 }
@@ -191,7 +196,7 @@ func staticPolicyFile(t *testing.T, which string) (string, string) {
 			t.Fatal(err)
 		}
 	}
-	writeIdentity(t, filepath.Join(delivery, "oberth/policy/identity"), fixtureIdentity+"\n")
+	writePrivateFixture(t, filepath.Join(delivery, "oberth/policy/identity"), fixtureIdentity+"\n")
 	if which == "no-delivery" {
 		delivery = ""
 	}
@@ -210,9 +215,7 @@ echo diff >> "$STATIC_LOG"
 	writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `if [ "$*" = 'env GOVERSION' ]; then . hack/gate-pins; printf 'go%s\n' "$GO_VERSION"; exit; fi
 [ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_SECRETS_DIR:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
 [ -z "${GIT_CONFIG_KEY_1:-}${GIT_CONFIG_VALUE_1:-}${GIT_CONFIG_KEY_2:-}${GIT_CONFIG_VALUE_2:-}" ] || exit 94
-case "$*" in *'version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}";;
- *'run '*./...) [ "$GOTMPDIR" = "$FIXTURE_ROOT/tmp" ] && [ "$TMPDIR" = "$GOTMPDIR" ] && [ "$GOLANGCI_LINT_CACHE" = "$FIXTURE_ROOT/cache/golangci-lint" ] || exit 93
-  echo lint >> "$STATIC_LOG";;
+case "$*" in
  'test -count=1 -timeout=120s ./pkg/argoworkflow -run '*) echo examples >> "$STATIC_LOG";;
  *) exit 98;; esac
 `)
@@ -224,10 +227,12 @@ case "$*" in
   . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}";;
  *'hack/tools/go_tool.py lint run --config .golangci.yml ./...') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
   [ "$GOTMPDIR" = "$FIXTURE_ROOT/tmp" ] && [ "$TMPDIR" = "$GOTMPDIR" ] && [ "$GOLANGCI_LINT_CACHE" = "$FIXTURE_ROOT/cache/golangci-lint" ] || exit 93; echo lint >> "$STATIC_LOG";;
- 'hack/guards/run.py') [ "${OBERTH_GUARDS_NAMES_FILE:-}" = "$EXPECTED_NAMES" ] && [ -s "$OBERTH_GUARDS_NAMES_FILE" ] || exit 97
+ 'hack/guards/run.py public') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_SECRETS_DIR:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97; echo guards >> "$STATIC_LOG";;
+ 'hack/guards/run.py names HEAD') [ "${OBERTH_GUARDS_NAMES_FILE:-}" = "$EXPECTED_NAMES" ] && [ -s "$OBERTH_GUARDS_NAMES_FILE" ] || exit 97
   [ "$GIT_CONFIG_COUNT" = 3 ] && `+git+`--get-all safe.directory | grep -qx /work/src || exit 95
   [ "$(`+git+`user.name) <$(`+git+`user.email)>" = '`+fixtureIdentity+`' ] || exit 94
-  echo guards >> "$STATIC_LOG";;
+  echo policy >> "$STATIC_LOG";;
+ 'hack/history.py HEAD') [ "$GIT_CONFIG_COUNT" = 3 ] || exit 94; echo history >> "$STATIC_LOG";;
  '-m unittest discover -s hack -p test_ui.py') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_CLI:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
   [ -z "${GIT_CONFIG_KEY_1:-}${GIT_CONFIG_VALUE_1:-}${GIT_CONFIG_KEY_2:-}${GIT_CONFIG_VALUE_2:-}" ] || exit 94; echo units >> "$STATIC_LOG";;
  '-m unittest discover -s hack -p test_docs.py') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_CLI:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97

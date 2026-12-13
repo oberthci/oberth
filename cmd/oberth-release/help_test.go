@@ -21,7 +21,7 @@ func TestReleaseHelpListsExecutableFlags(t *testing.T) {
 	if !strings.Contains(want.String(), "--registry <host>") {
 		t.Fatal("registry login usage omits the required host")
 	}
-	for _, operation := range []string{"", "base", "package", "key", "pin", "signature", "verify", "publish", "finalize"} {
+	for _, operation := range []string{"", "base", "package", "key", "pin", "signature", "verify", "publish", "finalize", "registry-login", "registry-push"} {
 		for _, form := range []string{"--help", "-h"} {
 			t.Run(strings.TrimSpace(operation+" "+form), func(t *testing.T) {
 				args := []string{form}

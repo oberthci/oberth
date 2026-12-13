@@ -243,7 +243,7 @@ func assertImageRefusal(t *testing.T, output []byte, dir string, tc imagePublica
 	if !strings.HasPrefix(string(output), want.Error()+"\n"+want.Remedy()+"\n") {
 		t.Fatal("image refusal lost guidance", string(output))
 	}
-	for _, detail := range []string{repository + "/source@sha256:" + strings.Repeat("c", 64), "go tool -modfile=hack/tools/crane.mod crane push " + shellQuote(filepath.Join(dir, "oberth-source-plugin.oci")) + " " + shellQuote(repository+"/source:v1.2.3")} {
+	for _, detail := range []string{repository + "/source@sha256:" + strings.Repeat("c", 64), `go run ./cmd/oberth-release registry-push --dir "$DOCKER_CONFIG" --layout ` + shellQuote(filepath.Join(dir, "oberth-source-plugin.oci")) + " --target " + shellQuote(repository+"/source:v1.2.3")} {
 		if !strings.Contains(string(output), detail) {
 			t.Fatal("refusal omitted exact image or push", detail, string(output))
 		}

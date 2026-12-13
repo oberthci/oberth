@@ -100,7 +100,7 @@ func nestedFailureDependsWorkflow(invocation, wrapper, expression string) (*wf.W
 	}
 	for i := range w.Spec.Templates {
 		if w.Spec.Templates[i].Name == "pipeline" {
-			w.Spec.Templates[i].DAG.Tasks = []wf.DAGTask{call, {Name: "produce", Template: "lint-and-guards-pass", Depends: "inner.Succeeded"}}
+			w.Spec.Templates[i].DAG.Tasks = []wf.DAGTask{call, {Name: "produce", Template: "policy-names-pass", Depends: "inner.Succeeded"}}
 		}
 	}
 	return w, templates

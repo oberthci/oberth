@@ -217,13 +217,13 @@ monotonic latest marking and refusal of different bytes on rerun.
 **Delta:** Injected source/cache/run facts → authored native YAML; fragment expansion →
 native templates; publishing credentials → short-lived delegation; signing key → exact signing grant.
 
-The image-push leaf alone exchanges its exact-audience projected identity through
-cloud federation for a short-lived registry login in private memory scratch. A
-stored JSON key is only an alternative for clouds without federation, never an
-automatic fallback.
-Federation refusals identify configuration, exchange, impersonation or directory
-failure with a bounded remedy; provider responses and credential material stay private.
-Missing provider/account configuration lets the helper start and refuse at the config stage.
+The image-push leaf alone reads the granted service account JSON key and uses
+`_json_key` through a mode-0600 Docker config on memory-backed private scratch.
+Release preflight lists only declared step secrets with the existing
+writer role; absent or unverified values refuse before signing or pushing. It reads no key.
+Invalid JSON and registry refusals give bounded remedies without credential detail.
+The config is deleted on exit; Terraform owns the repository-limited account and
+immutable-tag policy, never the private key. Identical existing tags pass; different digests refuse.
 The push leaf passes its one registry host to login and both image pushes; the helper
 contains no registry host constant. The signed chart repositories must match the pushes.
 

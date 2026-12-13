@@ -485,3 +485,25 @@ class TextGuards(RepositoryFixture):
         self.write("test/walk/walklib.py",'raise RuntimeError("must not execute")\nSTEPS=(Step("push","Assert source",action),)\n')
         self.assertEqual("push",GUARDS.walk_steps("test/walk/walklib.py"))
         self.assertEqual("",GUARDS.walk_steps("other.py"))
+
+
+class PublicGuardScope(unittest.TestCase):
+    def test_public_checks_never_read_private_policy_or_identity(self):
+        calls = []
+        def command(args, *unused, **kwargs):
+            calls.append(args)
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+        with patch.object(GUARDS, "names", return_value=["private policy sentinel"]) as names, \
+             patch.object(GUARDS, "command", side_effect=command), \
+             patch.object(GUARDS, "analysis", return_value=("fixture", {})), \
+             patch.object(GUARDS, "deadcode", return_value=[]), \
+             patch.object(GUARDS, "pins", return_value=[]), \
+             patch.object(GUARDS, "vocabulary", return_value=[]), \
+             patch.object(GUARDS, "hits", return_value=[]), \
+             patch.object(GUARDS, "tool_output", return_value=[]):
+            self.assertEqual([], GUARDS.checks(private=False))
+            names.assert_not_called()
+            self.assertFalse(any("hack/history.py" in row for row in calls))
+            self.assertEqual(["private policy sentinel"], GUARDS.checks())
+            names.assert_called_once()
+            self.assertTrue(any("hack/history.py" in row for row in calls))

@@ -70,7 +70,10 @@ func assertStepGrantDocs(t *testing.T, doc string, workflow *wfv1.Workflow, temp
 	}
 	for _, path := range strings.Split(template.Metadata.Annotations[argoworkflow.SecretPathsAnnotation], ",") {
 		if path = strings.TrimSpace(path); path != "" {
-			assertGrantDocumented(t, doc, "oberth secret put --repo <repo> --file "+file+" --step "+template.Name+" "+path+" < <")
+			command := "oberth secret put --repo <repo> --file " + file + " --step " + template.Name + " " + path
+			if !strings.Contains(doc, command+" < <") && !strings.Contains(doc, "| "+command+" ") {
+				t.Fatal("secret grant has no documented stdin source", command)
+			}
 		}
 	}
 }

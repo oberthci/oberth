@@ -102,6 +102,7 @@ func documentationRequest(t *testing.T, file string, raw []byte) (admissioncontr
 		r.SourceReceipt.File = r.SelectedFile
 		r.Ref, r.Trigger = "refs/tags/v0.1.0", "tag"
 		p.Release = true
+		p.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
 		hooks.LoginAudience = "secretstore"
 		r.Grants = []admissioncontract.GrantEvidence{{Repository: r.Repository, File: r.SelectedFile,
 			Step: "release-secret-reaches-step", Kind: "secret", Path: "release/signing-key",

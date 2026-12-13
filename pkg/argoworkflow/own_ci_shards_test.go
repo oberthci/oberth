@@ -96,7 +96,7 @@ func assertCIShardParent(t *testing.T, w *wf.Workflow) {
 		t.Fatal("workflow must retain its 90-minute deadline")
 	}
 	root := w.GetTemplateByName(w.Spec.Entrypoint)
-	if root.DAG.Target != "lint-and-guards-pass store-check go-tests-pass-with-race cache-save" {
+	if root.DAG.Target != "policy-names-pass lint-and-guards-pass store-check go-tests-pass-with-race cache-save" {
 		t.Fatal("build and lint must be offered before the race backlog")
 	}
 	found := false
@@ -230,7 +230,8 @@ func assertCIShardsArmed(t *testing.T, w *wf.Workflow, raw []byte) {
 	want := map[string]string{
 		"cache-warm":           "shared storage",
 		"cache-save":           "shared storage",
-		"lint-and-guards-pass": "reads a secret",
+		"policy-names-pass":    "reads a secret",
+		"lint-and-guards-pass": "",
 		"prepare-base":         "",
 		"store-check":          "",
 		"release-bytes-build":  "",

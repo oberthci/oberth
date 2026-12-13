@@ -16,7 +16,7 @@ func secretTaintWorkflow(shape string) *wf.Workflow {
 	consumer := w.Spec.Templates[0]
 	consumer.Name = "consumer"
 	producer := *consumer.DeepCopy()
-	producer.Name = "lint-and-guards-pass"
+	producer.Name = "policy-names-pass"
 	producer.Metadata.Annotations = map[string]string{"oberth.ci/secret-paths": "oberth/policy/names"}
 	producer.Container.Command = []string{"oberth", "secretstore", "exec"}
 	producer.Container.Args = []string{"--", "sh", "-ec", `cat "$OBERTH_SECRET_1" > /tmp/data`}

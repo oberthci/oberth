@@ -83,14 +83,14 @@ func TestRepositoryBuildArmsHoldsWithNativeDeadlines(t *testing.T) {
 				}
 			}
 		}
-		if leaf.Name == "lint-and-guards-pass" {
+		if leaf.Name == "policy-names-pass" {
 			delete(leaf.Metadata.Annotations, argoworkflow.SecretPathsAnnotation)
 			leaf.Container.Command = []string{"bash", "hack/static.sh"}
 			leaf.Container.Args = nil
 		}
 	}
 	view := prepareDeadlineHold(t, w).View()
-	checkArmingFloor(t, view.Plan, 41, 41)
+	checkArmingFloor(t, view.Plan, 42, 42)
 	checkArmedWrappers(t, view)
 }
 
@@ -98,8 +98,8 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 	document, err := os.ReadFile("../../.oberth/build.yaml")
 	compositionOK(t, err)
 	view := prepareDeadlineDocument(t, document).View()
-	checkArmingFloor(t, view.Plan, 41, 41)
-	if len(view.SourceBindings) != 10 {
+	checkArmingFloor(t, view.Plan, 42, 42)
+	if len(view.SourceBindings) != 11 {
 		t.Fatal("named template reuse changed source binding count", len(view.SourceBindings))
 	}
 	for _, entry := range view.Plan.Entries {
@@ -107,7 +107,7 @@ func TestRepositoryBuildSharedVolumeArmingFloor(t *testing.T) {
 			checkSeedWriterPatchOnly(t, entry)
 			continue
 		}
-		if entry.Name != "lint-and-guards-pass" {
+		if entry.Name != "policy-names-pass" {
 			checkPublicBuildArmed(t, entry)
 			continue
 		}
@@ -186,9 +186,9 @@ func armingRequest(t *testing.T, document []byte) admissioncontract.PrepareReque
 func prepareArmingRequest(t *testing.T, r admissioncontract.PrepareRequest, policy argoworkflow.Policy, templates ...*wf.WorkflowTemplate) *admissioncontract.PreparedAdmission {
 	t.Helper()
 	for _, path := range []string{"oberth/policy/names", "oberth/policy/identity"} {
-		r.Grants = append(r.Grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: "lint-and-guards-pass", Kind: "secret", Path: path, Revision: "operator-approval", State: admissioncontract.StateVerified})
+		r.Grants = append(r.Grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: "policy-names-pass", Kind: "secret", Path: path, Revision: "operator-approval", State: admissioncontract.StateVerified})
 	}
-	accounts := map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", account(t, identityname.StepCI, "lint-and-guards-pass"): "lint-uid"}
+	accounts := map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", account(t, identityname.StepCI, "policy-names-pass"): "lint-uid"}
 	if policy.Capability != nil {
 		r.IdentityRequest.ResourceAccount = policy.Capability.ServiceAccount
 		accounts[policy.Capability.ServiceAccount] = "resource-uid"

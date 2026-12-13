@@ -126,7 +126,7 @@ func TestManualReleaseGuideCoversTheWholeHandoffWithinBudget(t *testing.T) {
 	for _, fact := range []string{
 		"built commit must be that public pinned commit", "scripts create no tag",
 		"strictly above", "12 GiB", "eight minutes", "0.7 GiB", "$TMPDIR",
-		"404 means no floor", "crane auth login europe-west4-docker.pkg.dev", "--password-stdin", "make, grep and",
+		"404 means no floor", "registry-login --key-file", "--registry europe-west4-docker.pkg.dev", "make, grep and",
 		`grep -E '"commit"|sha256:' "$RELEASE_DIR/release.json"`,
 		"prepare-signing", "sign offline", "Release bytes built.", "Release signature verified.",
 		"Release verified.", "file count and destination", "Finalize prints where `latest` points",
@@ -144,8 +144,8 @@ func TestManualReleaseGuideCoversTheWholeHandoffWithinBudget(t *testing.T) {
 	for _, pair := range []struct{ image, value string }{
 		{"oberth", "imageRepository"}, {"oberth-source-plugin", "sourcePluginImageRepository"},
 	} {
-		command := fmt.Sprintf(`go tool -modfile=hack/tools/crane.mod crane push "$RELEASE_DIR/%s.oci" \ "%s:$VERSION"`, pair.image, chart.Values[pair.value])
-		if !strings.Contains(text, command) {
+		command := fmt.Sprintf(`"$RELEASE_TOOL" registry-push --dir "$DOCKER_CONFIG" --layout "$RELEASE_DIR/%s.oci" --target "%s:$VERSION"`, pair.image, chart.Values[pair.value])
+		if !strings.Contains(strings.Join(strings.Fields(strings.ReplaceAll(string(body), "\\\n", " ")), " "), command) {
 			t.Error("guide push differs from the chart repository", command)
 		}
 	}

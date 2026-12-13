@@ -38,7 +38,7 @@ func assertSeedReaders(t *testing.T, w *wf.Workflow) {
 		wantReadonly := template.Name != "cache-warm" && template.Name != "cache-save"
 		mount := cacheSeedMount(t, effective.Container, "seed")
 		path, subpath := "/cache-seed", ""
-		if slices.Contains([]string{"go", "go-shard", "browser", "go-prepare", "browser-prepare", "store-check", "lint-and-guards-pass", "prepare-base", "release-bytes-build"}, template.Name) {
+		if slices.Contains([]string{"go", "go-shard", "browser", "go-prepare", "browser-prepare", "store-check", "lint-and-guards-pass", "policy-names-pass", "prepare-base", "release-bytes-build"}, template.Name) {
 			path, subpath = "/cache/modules", "modules"
 		}
 		if mount.MountPath != path || mount.SubPath != subpath || mount.ReadOnly != wantReadonly {
@@ -60,7 +60,7 @@ func assertSeedOrdering(t *testing.T, w *wf.Workflow, file string) {
 		if task.Name == "cache-save" {
 			want := "release-bytes-build.Succeeded"
 			if file == "build" {
-				want += " && go-tests-pass-with-race.Succeeded && store-check.Succeeded && lint-and-guards-pass.Succeeded"
+				want += " && go-tests-pass-with-race.Succeeded && store-check.Succeeded && lint-and-guards-pass.Succeeded && policy-names-pass.Succeeded"
 			}
 			if task.Depends != want {
 				t.Fatal("save must wait for all public cache writers", task)

@@ -210,20 +210,20 @@ def deadcode(module, report):
 
 def pins(ref="HEAD"): return tool_output("PIN-POLICY", command(["python3", "-I", "hack/plans/policy.py", ref]))
 
-def checks():
+def checks(private=True):
     policy = command(["python3", "-I", "hack/plans/parity.py", "--check"])
     if policy.returncode: return tool_output("POLICY", policy)
     module, report = analysis()
-    rows = pins() + vocabulary() + names() + tool_output("SCHEMA", command(GO.args(ROOT, *"test -v -p=2 -buildvcs=false -count=1 -timeout=120s ./internal/store -run".split(), "^"+MIGRATION_TEST+"$")), MIGRATION_TEST)
+    rows = pins() + vocabulary() + (names() if private else []) + tool_output("SCHEMA", command(GO.args(ROOT, *"test -v -p=2 -buildvcs=false -count=1 -timeout=120s ./internal/store -run".split(), "^"+MIGRATION_TEST+"$")), MIGRATION_TEST)
     markers = "|".join(s.strip() for s in KEYWORDS.search(Path(".golangci.yml").read_text())[1].split(","))
     rows.extend(hits(["-nIwE", markers, "--", *text_paths("leftovers"), ":!*.go", ":!.golangci.yml"], "LEFTOVER"))
     rows.extend(hits(["-nIE", SKIPS, "--", "*_test.go", *text_paths("leftovers")[1:]], "SKIP"))
-    return rows + tool_output("HISTORY", command(["python3", "-I", "hack/history.py", "HEAD"])) + deadcode(module, report)
+    return rows + (tool_output("HISTORY", command(["python3", "-I", "hack/history.py", "HEAD"])) if private else []) + deadcode(module, report)
 
 if __name__ == "__main__":
     try:
         mode = sys.argv[1] if len(sys.argv) > 1 else ""
-        result = names(sys.argv[2]) + pins(sys.argv[2]) if mode == "names" else deadcode(*analysis()) if mode == "deadcode" else checks()
+        result = names(sys.argv[2]) + pins(sys.argv[2]) if mode == "names" else deadcode(*analysis()) if mode == "deadcode" else checks(mode != "public")
         print("\n".join(result))
         sys.exit(any(RULE.search(line) for line in result))
     except NamesError as error:

@@ -50,12 +50,13 @@ Never commit or push between live fixes. Fix live in the held step; resume to le
 works; then commit the fix and push unassisted. At the last hold before final resume, save the
 complete combined patch with run_patch. Check sha256 against the final run_get patch_digest; apply
 and verify at base_commit C. Show the complete patch to the person for review before committing.
-Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no interventions
-stays ordinary evidence. Sealed patches last 24 hours after finish, across collection, native loss
-and restart. run_get freezes assistance_exclusion cause and step. An assisted run is never promotion
-evidence. assist_count counts attempted interventions, including no-exec resume and unknown
-dispatch; refusals without rerun dispatch count zero. Revert the binary change before release. Never
-print secrets, credential files or the environment during assistance. Passed before patch is stale.
+Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no
+interventions stays ordinary evidence. With interventions, sealed patches last 24 hours after
+finish, across collection, native loss and restart. run_get freezes assistance_exclusion cause and
+step. An assisted run is never promotion evidence. assist_count counts attempted interventions,
+including no-exec resume and unknown dispatch; refusals without rerun dispatch count zero. Revert
+the binary change before release. Never print secrets, credential files or the environment during
+assistance. Passed before patch is stale.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`
 stops work. Purge: `oberth run purge --id <run> --what logs --reason <reason>`; reread after lost
 replies. Changed artifact inputs refuse resume.

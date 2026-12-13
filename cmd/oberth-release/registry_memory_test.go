@@ -15,6 +15,9 @@ func TestRegistryLoginStaysOnPrivateMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir, volumes, mounts := registryLoginStorage(wf)
+	if !mounts["/work/shared"].ReadOnly {
+		t.Fatal("registry credential step may write shared work")
+	}
 	var selected corev1.VolumeMount
 	for _, mount := range mounts {
 		if strings.HasPrefix(dir, mount.MountPath+"/") && len(mount.MountPath) > len(selected.MountPath) {

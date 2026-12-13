@@ -40,7 +40,7 @@ Push green CI, promote, wait for the promotion to deliver, then release strictly
 The release pipeline prepares the base and signer, builds, signs, pushes both images to the
 registry, publishes the tag's GitHub release (`-rc.N` is a prerelease, never latest), verifies
 in a clean Pod and advances `latest`. The build checks source; only signing gets the long-lived key,
-only the image push a federated login, only publish/finalize the GitHub token. Branch CI reaches
+only the image push the registry key, only publish/finalize the GitHub token. Branch CI reaches
 neither those credentials nor the release cache. Oberth puts the tag on GitHub when it admits the
 release, before the run; that uses the version: rerun a failed run or release the next one.
 Only an administrator may rerun a release run; agents can release the next version.
@@ -53,33 +53,31 @@ only unarmed warm/save steps write them. Lint writes its own run claim. Then gra
 oberth access allow --kind pvc --tier ci '<repo>' 'build-cache'
 oberth access allow --kind pvc --tier ci '<repo>' 'walk-cache'
 oberth access allow --kind pvc --tier release '<repo>' 'release-cache'
-oberth access allow --kind identity --audience 'oberth-release-registry' \
-  '<repo>' '.oberth/release.yaml' 'release-images-pushed' 'identity'
-oberth access allow --kind configmap '<repo>' '.oberth/release.yaml' \
-  'release-images-pushed' 'release-config'
 oberth access allow --kind configmap '<repo>' '.oberth/release.yaml' \
   'release-published-immutable' 'release-config'
 oberth access allow --kind configmap '<repo>' '.oberth/release.yaml' \
   'release-verifies-from-clean-pod' 'release-config'
 oberth access allow --kind configmap '<repo>' '.oberth/release.yaml' \
   'latest-advanced-monotonic' 'release-config'
-oberth secret put --repo '<repo>' --file .oberth/build.yaml --step lint-and-guards-pass \
+oberth secret put --repo '<repo>' --file .oberth/build.yaml --step policy-names-pass \
   oberth/policy/names < <private-names-file>
-oberth secret put --repo '<repo>' --file .oberth/build.yaml --step lint-and-guards-pass \
+oberth secret put --repo '<repo>' --file .oberth/build.yaml --step policy-names-pass \
   oberth/policy/identity < <identity-file>
 ```
 Both stay outside Git; pushers can read them. The identity is the commits' one `Name <email>` line.
-Registry pushes use workload identity federation:
-[setup](https://cloud.google.com/iam/docs/workload-identity-federation-with-kubernetes).
-An administrator configures the provider to trust the cluster issuer and audience
-`oberth-release-registry`, restricted to the exact granted release step account's subject.
-Allow that subject to impersonate a registry writer restricted to this image repository.
-Set `release-config.registry-provider` to
-`projects/NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER`
-and `registry-account` to the writer's email. A missing value refuses at the config stage.
-Only the push step mounts a read-only 3600-second identity. `oberth-release registry-login`
-exchanges it with STS, impersonates the writer for one hour and writes a private login in memory.
-Exchange failure stops the push; no stored registry login is used. The release needs two secrets:
+## Registry writer key
+The owner runs Terraform to create the service account, grant writer access only to this image
+repository and enable immutable tags. Terraform must not create or store the private key in state.
+With Google Cloud CLI (`gcloud`), the owner pipes a JSON key directly into the store:
+```sh
+gcloud iam service-accounts keys create /dev/stdout --iam-account '<writer-email>' | \
+  oberth secret put --repo '<repo>' --file .oberth/release.yaml --step release-images-pushed \
+  oberth/data/release/registry-key
+```
+Only that step reads it, using `_json_key` and a mode-0600 Docker config on memory-backed
+`/run/private`; the config is deleted on exit. Rotate by storing a new key, verify a release, then
+revoke the old key in IAM; to stop pushes, revoke its step grant and the key. An existing tag with
+the same digest passes; a different digest refuses. The other release secrets are:
 
 - `oberth/data/release/signing` (step `release-files-signed`): the pinned private
   `$RELEASE_WORK/release.key`.
@@ -102,6 +100,7 @@ files below `OBERTH_SECRETS_DIR` without exporting values. Check local YAML agai
 
 ## First release by hand
 Use Linux amd64, Go **go1.26.10**, Python 3, curl, Git, make, grep and `sha256sum` in a clean tree.
+The registry recipe also needs GNU `stat`, shell `test` and `find`.
 Keep work private. Allow 12 GiB and eight minutes (more cold), plus 0.7 GiB in `$TMPDIR`.
 Have registry write access and a repository release-write token. Choose a release tag as above
 above `latest` (404 means no floor):
@@ -159,28 +158,28 @@ chmod 600 "$OBERTH_SECRETS_DIR/oberth/data/release/signing"
 bash hack/release.sh sign
 "$RELEASE_TOOL" verify --dir "$RELEASE_DIR" --version "$VERSION"
 ```
-Signing prints “Release signature verified.”; local verification prints “Release verified.” Log in
-as `oauth2accesstoken` with a short-lived access token. Only where the cloud has no federation,
-a service-account JSON key may use `_json_key`. For a workflow fallback, replace the identity
-projection and login command with `secretstore exec --`, declare and grant
-`oberth/data/release/registry/config.json` to the push step alone, and set `DOCKER_CONFIG` to its
-delivered directory. Never fall back automatically after a federation failure.
+Signing prints “Release signature verified.”; local verification prints “Release verified.”
+Use the repository-limited JSON key above. Mount `/run/private` as tmpfs before registry login:
 
 ```sh
-export DOCKER_CONFIG="$RELEASE_PRIVATE/registry"
-go tool -modfile=hack/tools/crane.mod crane auth login europe-west4-docker.pkg.dev \
-  -u "<registry-user>" --password-stdin < "<registry-password-file>"
-go tool -modfile=hack/tools/crane.mod crane push "$RELEASE_DIR/oberth.oci" \
-  "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth:$VERSION"
-go tool -modfile=hack/tools/crane.mod crane push "$RELEASE_DIR/oberth-source-plugin.oci" \
-  "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth-source-plugin:$VERSION"
+test "$(stat -f -c %T /run/private)" = tmpfs
+export DOCKER_CONFIG=/run/private/registry
+"$RELEASE_TOOL" registry-login --key-file "<registry-key-file>" \
+  --dir "$DOCKER_CONFIG" --registry europe-west4-docker.pkg.dev
+"$RELEASE_TOOL" registry-push --dir "$DOCKER_CONFIG" --layout "$RELEASE_DIR/oberth.oci" \
+  --target "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth:$VERSION"
+"$RELEASE_TOOL" registry-push --dir "$DOCKER_CONFIG" \
+  --layout "$RELEASE_DIR/oberth-source-plugin.oci" \
+  --target "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth-source-plugin:$VERSION"
+find "$DOCKER_CONFIG" -depth -delete
 "$RELEASE_TOOL" publish --dir "$RELEASE_DIR" --version "$VERSION" --origin "$RELEASE_ORIGIN" \
   --token-file "<github-token-file>"
 bash hack/release.sh verify
 "$RELEASE_TOOL" finalize --dir "$RELEASE_DIR" --version "$VERSION" --origin "$RELEASE_ORIGIN" \
   --token-file "<github-token-file>" --receipt "$RELEASE_SHARED/verified.json"
 ```
-Compare each printed push digest with the record's images. Push the tag to GitHub first, at the
+Clean verification compares registry digests with the record's images.
+Push the tag to GitHub first, at the
 signed commit. Publish checks it, public image reads and existing assets before uploading a draft.
 It confirms and publishes without making it latest; it prints version, file count and destination.
 Clean verification prints “Release verified.” and writes the receipt. Finalize prints where `latest`

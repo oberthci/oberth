@@ -51,6 +51,7 @@ func checkOwnWorkflowSubmit(t *testing.T, file, namespace string) {
 		r.SourceReceipt.Revision.Repository = r.Repository
 		r.Ref, r.Trigger = "refs/tags/v0.1.0", "tag"
 		p.Release = true
+		p.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
 		hooks.LoginAudience = ownChartAudience(t)
 		r.Grants = ownReleaseGrants(r)
 	}
@@ -75,7 +76,7 @@ func ownReleaseGrants(r admissioncontract.PrepareRequest) []admissioncontract.Gr
 	grants := []admissioncontract.GrantEvidence{}
 	for _, entry := range []struct{ step, kind, path, audience string }{
 		{"*", "configmap", "release-config", ""}, {"*", "secret", "oberth/data/release/signing", ""},
-		{"release-images-pushed", "identity", "identity", "oberth-release-registry"},
+		{"release-images-pushed", "secret", "oberth/data/release/registry-key", ""},
 		{"*", "secret", "oberth/data/release/github-token", ""},
 	} {
 		grants = append(grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: entry.step, Kind: entry.kind, Path: entry.path, Audience: entry.audience, Revision: "operator-approval", State: admissioncontract.StateVerified})
@@ -100,8 +101,8 @@ func ownChartAudience(t *testing.T) string {
 
 func ownPolicyGrants(r admissioncontract.PrepareRequest) []admissioncontract.GrantEvidence {
 	return []admissioncontract.GrantEvidence{
-		{Repository: r.Repository, File: r.SelectedFile, Step: "lint-and-guards-pass", Kind: "secret", Path: "oberth/policy/names", Revision: "operator-approval", State: admissioncontract.StateVerified},
-		{Repository: r.Repository, File: r.SelectedFile, Step: "lint-and-guards-pass", Kind: "secret", Path: "oberth/policy/identity", Revision: "operator-approval", State: admissioncontract.StateVerified},
+		{Repository: r.Repository, File: r.SelectedFile, Step: "policy-names-pass", Kind: "secret", Path: "oberth/policy/names", Revision: "operator-approval", State: admissioncontract.StateVerified},
+		{Repository: r.Repository, File: r.SelectedFile, Step: "policy-names-pass", Kind: "secret", Path: "oberth/policy/identity", Revision: "operator-approval", State: admissioncontract.StateVerified},
 	}
 }
 

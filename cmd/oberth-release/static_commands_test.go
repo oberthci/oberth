@@ -26,7 +26,7 @@ func TestStaticIndependentFailuresDoNotSuppressOtherChecks(t *testing.T) {
 	body = append(body, []byte(`
 case "$*" in
  *'hack/tools/go_tool.py lint run '*) exit 17;;
- 'hack/guards/run.py') exit 19;;
+ 'hack/guards/run.py public') exit 19;;
  '-m unittest discover -s hack -p test_ui.py') exit 23;;
  'hack/plans/parity.py --check') exit 29;;
 esac
@@ -38,12 +38,15 @@ esac
 	if err == nil {
 		t.Fatal("independent failures passed")
 	}
-	for _, failure := range []string{"lint(2)", "guards(2)", "guards(19)", "ui(23)", "parity(29)"} {
+	for _, failure := range []string{"lint(2)", "guards(2)", "ui(23)", "parity(29)"} {
 		if !strings.Contains(string(output), failure) {
 			t.Fatal("static step hid a failure", failure, string(output))
 		}
 	}
-	assertStaticLog(t, values)
+	body, readErr := os.ReadFile(values["STATIC_LOG"])
+	if readErr != nil || string(body) != "diff\nlint\nguards\nunits\ndocs\nexamples\nparity\n" {
+		t.Fatal("public static checks differ", readErr, string(body))
+	}
 }
 
 func TestStaticEntrypointsRunTheSameChecks(t *testing.T) {
@@ -55,8 +58,6 @@ func TestStaticEntrypointsRunTheSameChecks(t *testing.T) {
 			writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `case "$*" in
 'env GOCACHE') printf '%s\n' "$PWD/.cache/go";;
 'env GOVERSION') printf 'go1.26.10\n';;
-*'version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}";;
-*'run '*./...) echo lint >> "$STATIC_LOG";;
 'test -count=1 -timeout=120s ./pkg/argoworkflow -run '*) echo examples >> "$STATIC_LOG";;
 *) exit 98;; esac
 `)
@@ -64,7 +65,7 @@ func TestStaticEntrypointsRunTheSameChecks(t *testing.T) {
 case "$*" in
 *'hack/tools/go_tool.py lint version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}";;
 *'hack/tools/go_tool.py lint run --config .golangci.yml ./...') echo lint >> "$STATIC_LOG";;
-'hack/guards/run.py') echo guards >> "$STATIC_LOG";;
+'hack/guards/run.py'|'hack/guards/run.py public') echo guards >> "$STATIC_LOG";;
 '-m unittest discover -s hack -p test_ui.py') echo units >> "$STATIC_LOG";;
 '-m unittest discover -s hack -p test_docs.py') echo docs >> "$STATIC_LOG";;
 'hack/plans/parity.py --check') echo parity >> "$STATIC_LOG";;

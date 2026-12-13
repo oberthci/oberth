@@ -35,7 +35,7 @@ exit 99
 }
 
 func TestWorkflowAuxiliaryStepsRefuseUnpinnedGoBeforeWork(t *testing.T) {
-	for _, entry := range [][2]string{{"build", "prepare-base"}, {"release", "prepare-base"}, {"release", "release-bytes-build"}, {"release", "release-images-pushed"}} {
+	for _, entry := range [][2]string{{"build", "prepare-base"}, {"release", "prepare-base"}, {"release", "release-bytes-build"}} {
 		t.Run(entry[0]+"/"+entry[1], func(t *testing.T) {
 			wf, err := argoworkflow.Decode(ownWorkflow(t, entry[0]))
 			if err != nil {

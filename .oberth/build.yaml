@@ -50,7 +50,7 @@ spec:
   templates:
     - name: build
       dag:
-        target: lint-and-guards-pass store-check go-tests-pass-with-race cache-save
+        target: policy-names-pass lint-and-guards-pass store-check go-tests-pass-with-race cache-save
         tasks:
           # Tests take the shipped Git from the prepared base: if the base pull fails, the push
           # gets no test result. Resource requests govern concurrent Go steps.
@@ -59,8 +59,9 @@ spec:
           - {name: cache-warm, template: cache-warm}
           - {name: prepare-base, template: prepare-base, depends: cache-warm.Succeeded}
           - {name: release-bytes-build, template: go, depends: prepare-base.Succeeded, arguments: {parameters: [{name: target, value: build-bytes}]}}
+          - {name: policy-names-pass, template: policy-names-pass, depends: release-bytes-build.Succeeded}
           - {name: lint-and-guards-pass, template: lint-and-guards-pass, depends: release-bytes-build.Succeeded}
-          - {name: cache-save, template: cache-save, depends: "release-bytes-build.Succeeded && go-tests-pass-with-race.Succeeded && store-check.Succeeded && lint-and-guards-pass.Succeeded"}
+          - {name: cache-save, template: cache-save, depends: "release-bytes-build.Succeeded && go-tests-pass-with-race.Succeeded && store-check.Succeeded && lint-and-guards-pass.Succeeded && policy-names-pass.Succeeded"}
     # Small reservations admit seven race Pods; limits allow idle-CPU bursts.
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests
@@ -247,17 +248,29 @@ spec:
             export OBERTH_TEST_GIT="$RELEASE_SHARED/store-git/git"
             export PATH="$RELEASE_SHARED/store-tools:$PATH"
             make store-check
-    - name: lint-and-guards-pass
+    - name: policy-names-pass
       metadata:
         annotations: {oberth.ci/secret-paths: 'oberth/policy/names,oberth/policy/identity'}
       inputs:
         artifacts: *source-artifacts
       volumes:
-        - {name: lint-tmp, emptyDir: {sizeLimit: 1792Mi}}
+        - {name: policy-cache, emptyDir: {sizeLimit: 2Gi}}
       container:
         command: [/work/shared/oberth, secretstore, exec]
-        args: [--, bash, hack/static.sh]
-        # A credential-bearing Pod must never write the public build cache, even after its users.
+        args: [--, bash, hack/policy-names.sh]
+        volumeMounts:
+          - {name: policy-cache, mountPath: /cache}
+          - {name: work, mountPath: /work/shared, readOnly: true}
+          - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
+        resources: {requests: {cpu: 250m, memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
+    - name: lint-and-guards-pass
+      inputs:
+        artifacts: *source-artifacts
+      volumes:
+        - {name: lint-tmp, emptyDir: {sizeLimit: 1792Mi}}
+      container:
+        command: [bash, hack/static.sh]
+        # Lint keeps a per-run cache and reads the public seed.
         # Keep a separate per-run claim; /cache overrides the path in templateDefaults.
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
