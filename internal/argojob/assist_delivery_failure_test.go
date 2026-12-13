@@ -34,7 +34,7 @@ func TestFreshAssistDeliveryFailuresPreserveSource(t *testing.T) {
 				return io.NopCloser(strings.NewReader("bad")), map[string]int64{}, nil
 			}
 		}, false},
-		{"ignore file too large", "assist policy read failed", "patch file type unsupported", func(f *patchFixture, _ *AssistDelivery) {
+		{"ignore file too large", "assist policy read failed", assistpatch.FileBoundsReason, func(f *patchFixture, _ *AssistDelivery) {
 			f.base = patchArchive(t, map[string]string{".gitignore": strings.Repeat("x", assistpatch.MaxFile+1)})
 		}, false},
 		{"manifest too large", "assist manifest encode failed", "assist manifest too large", largeFreshManifest, false},
