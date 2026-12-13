@@ -38,25 +38,22 @@ Hold notice: 300s (assist.notice_ttl_seconds); first exec/logs/patch/resume gran
 Hold logs: `oberth-hold: command exited N`, idle UTC deadline and release guidance; pusher/admin.
 `- failed: exit N`: recorded failed-command code; `unknown (exit code not recorded)`: no resume
 audit record. Opt out: -o oberth.assist=0. `oberth run hold list <run>`: exact steps/eligibility.
-`run wait --until held`: actionable. Sources read-only: write a sibling file, then mv. Release:
+`run wait --until held`: actionable. Sources read-only: write a sibling temporary file; mv. Release:
 `oberth run hold release <run> --step <step> --category outside-container`. Idle holds use Pod/run
-capacity for TTL; pauses cap at 4h from first failure. H=min(notice+assist, 4h): Pod budget N+H,
+capacity for TTL; pauses cap at 4h from first failure. H=min(notice+assist, 4h): Pod budget N+H;
 command budget N. Init/source delivery may last N+H but cannot start the user command late.
 Timeout holds: patch-only (no exec); explicit resume resets N. Workflow deadlines/cancellation win.
 Refusal: `native deadline too soon`. Outside templates: sealed `{{workflow.parameters.x}}`. Consent:
 `run hold exec`; run_resume reruns current hold_generation, same run/Pod, while siblings run.
-Fix live and resume; never commit/push between fixes. Before final resume, save run_patch; verify
-sha256 against final run_get patch_digest. Apply/verify at base_commit C; review the full patch
-before ONE fix commit; RF: -o oberth.run=1. No interventions: ordinary evidence. Sealed patches last
-24h after finish even if resume never dispatched, across collection/native loss/restart. Until that
-wall-clock expiry, local Git keeps source bindings and full history, including deleted
-files/secrets. Patch limits do not bound Git storage. Read authority/secret checks still apply.
-Expiry stops reads; successful hourly Git GC/10-minute sweep reclaim source/patches. Failed
-lookups/clock reversal delay cleanup; other refs/runs may keep shared source. Backups omit
-patches/Git cache: save patches separately. run_get freezes assistance_exclusion cause/step.
-Assisted runs never count as promotion evidence. assist_count counts attempts, even no-exec
-resume/unknown dispatch; refusals without rerun dispatch count zero. Revert binary changes before
-release. Never print secrets, credential files or the environment. Passed before patch is stale.
+Never commit or push between live fixes. Fix live in the held step; resume, then commit the fix and
+push unassisted. At the last hold before final resume, save the complete combined patch with
+run_patch. Check sha256 against the final run_get patch_digest; apply and verify at base_commit C.
+Show the complete patch to the person for review before committing. Make ONE fix commit; RF: -o
+oberth.run=1. Assist opt-in with all steps passing and no interventions stays ordinary evidence.
+run_get freezes assistance_exclusion cause and step. An assisted run is never promotion evidence.
+assist_count counts attempted interventions, including no-exec resume and unknown dispatch; refusals
+without rerun dispatch count zero. Revert the binary change before release. Never print secrets,
+credential files or the environment during assistance. Passed before patch is stale.
 [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). `oberth run cancel <run>`
 stops work. Purge: `oberth run purge --id <run> --what logs --reason <reason>`; reread after lost
 replies. Changed artifact inputs refuse resume.
@@ -171,11 +168,14 @@ more pages before waiting, skip handled IDs, and resume after the saved cursor o
 gap, reread current run/repository state and resume from the returned cursor. `run.updated` asks
 observers to reread progress; it authorizes no action. Incomplete history is no permanent snapshot.
 ## Retention and publication
-Ordinary events remain 30 days; progress remains 24 hours or the newest 10,000, whichever removes
-first. This changes no terminal, hold or publication retention. Retention and timeouts cancel no
-work. Logs default to 64 MiB per run. Purged, cut, running and empty output differ: read reason and
-detail. A stream ending does not prove completion. `oberth log <run>` follows output and reports the
-observed result; permission refusals keep their remedy. Recheck state after reconnects or removal.
+Sealed patches last 24h after finish, even without resume dispatch, across collection/loss/restart.
+Until wall-clock expiry, local Git retains full source history, including deleted files/secrets.
+No Git byte cap. Reads enforce current authority/secrets and stop at expiry. Cleanup: hourly Git GC,
+10-min patch sweep; failures/clock reversal/other refs delay deletion. Backups omit patches/cache.
+Events: 30 days; progress: 24h or newest 10,000, whichever removes first. Terminal/hold/publication
+retention stays; timeouts/retention cancel no work. Logs: 64 MiB/run. Purged/cut/running/empty
+output differ: read reason/detail. Stream end does not prove completion. `oberth log <run>` follows
+output/reports observed result; refusals keep remedies. Recheck after reconnects/removal.
 `oberth publication list --repo <repo>` shows deliveries. Pending/failed rows form the outbox apart
 from push recovery. `oberth publication retry` retries; `oberth publication abandon` abandons;
 help names ID/reason. Publication follows delivery of the admitted tag, tested commit and receipt.
