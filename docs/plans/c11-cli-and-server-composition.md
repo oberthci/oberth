@@ -102,8 +102,10 @@ consumes those definitions rather than maintaining a second decoder or authority
 Retry a refused initial TCP dial for reads and changes for at most 75 seconds,
 within the original deadline, only before any connection was acquired. Print one
 stderr line after two seconds: "Server is not answering; trying again for up to 75 s."
-Sent requests reconnect only when declared safe reads, within their original deadline.
-Unknown tools and mutations never replay after a lost reply or restart. Installer
+Sent requests reconnect only when declared safe reads, within the caller's deadline.
+A safely retryable read retains at least 75 s of transport allowance from its first
+failure, capped by the original caller deadline. Unknown tools and mutations never
+replay after a lost reply or restart. Installer
 checks retain their own waiting and bypass refusal retries. A lost reply or
 transport failure after a mutation left the client reports "outcome unknown".
 Inspect durable state instead. For `secret put`, check `secret.put.requested` in

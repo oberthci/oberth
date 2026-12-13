@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -125,6 +126,9 @@ func TestVisibleFailureAndCancellationExit(t *testing.T) {
 		{&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, 1, "Cannot reach"},
 	} {
 		app, out, diag := fixture(t, fake.Bindings())
+		clock := fake.NewClock()
+		app.config.Now = clock.Now
+		app.config.Wait = func(_ context.Context, d time.Duration) error { clock.Advance(d); return nil }
 		app.config.Transport = testTransport(func(*http.Request) (*http.Response, error) { return nil, tc.cause })
 		if code := app.run(t.Context(), []string{"repo", "list"}); code != tc.code || !strings.Contains(diag.String(), tc.reason) || out.Len() != 0 {
 			t.Fatalf("wrong visible failure: %d %s", code, diag.String())

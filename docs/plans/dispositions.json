@@ -9392,7 +9392,7 @@
   "spec_sha256": {
     "docs/plans/c1-transport-and-tool-registry.md": "f88bc6ebb94636ac3259cad771ec734b1beaafda33c657ac980f42c87e3a6cb4",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
-    "docs/plans/c11-cli-and-server-composition.md": "388611aaef4c06ce2f11cc052382acab624854c7e4e29280b29e930a9e997408",
+    "docs/plans/c11-cli-and-server-composition.md": "7a5527a4571e700649f05b4e220714dbf175e33b8d81f2ee0b9c1d4bd5948f51",
     "docs/plans/c12-agent-client.md": "ce9007ee7cd178fafcd05f7e898a1a7f14b1983b93c72cb1b53b36dd106f60ba",
     "docs/plans/c13-own-pipelines.md": "718fafeef1c44a8a340535aabda8b3fbc933e71680ecc9ec716815cededd121e",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
@@ -9403,7 +9403,7 @@
     "docs/plans/c6-source-delivery.md": "0e59e671b8eb8ff7e925dcdbdcf5357e36f6fdb42980cb8cb081120f7871fb0f",
     "docs/plans/c7-durable-state.md": "1de29e6c61afbb729094404d607dcb6a376ac47bf0748b8985ae1013b470fb18",
     "docs/plans/c8-logs.md": "a30e1faf1b5159dd6dff1dff011cbcaf6715aefade39163d0c0d4627fdd4cab9",
-    "docs/plans/c9-install-and-upgrade.md": "0fa8a1022896d90c43361bb91cc0f3ae44b736bb1dfd2a5bf2f8ef7afa0db4f0"
+    "docs/plans/c9-install-and-upgrade.md": "71e58cb1b1e296441202a9e50a6e15c749adbf1b2129354ea35a37a42a9fc39c"
   },
   "deltas": [
     {
@@ -10415,7 +10415,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c11-cli-and-server-composition.md:118",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:120",
       "markers": [
         "**Delta:**"
       ],
@@ -10465,7 +10465,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c11-cli-and-server-composition.md:143",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:145",
       "markers": [
         "**Delta:**"
       ],
@@ -10483,7 +10483,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c11-cli-and-server-composition.md:153",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:155",
       "markers": [
         "**Delta:**"
       ],
@@ -10506,7 +10506,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c11-cli-and-server-composition.md:221",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:223",
       "basis": "**Delta:** The server starts each part's background work once and stops parts in reverse order after HTTP drain. Missing parts or settings refuse startup. Composition calls store retention once a day using [C2's event-retention rule](c2-service-actions-and-history.md#events-and-observation)."
     },
     {
@@ -10612,7 +10612,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c11-cli-and-server-composition.md:233",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:235",
       "basis": "**Delta:** Version/status outputs retain their declared formats. Bind version, commit, date and schema to the selected build and database, so identity values vary by installation. Health, readiness and metrics belong to C11; retain readiness verdicts and scenario counters, with typed DTO and metric names as declared here. System status and web share allowlisted effective settings with origins from saved explicit choices and unmarked observations; raw configuration and credentials stay private. Settings are authenticated; registration totals are admin-only. Run cap and origin come from the controller ConfigMap; cap choices do not change server inputs. Backup time is snapshotted on open and committed receipts; status never scans audit history."
     },
     {
@@ -10639,7 +10639,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c11-cli-and-server-composition.md:239",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:241",
       "basis": "**Delta:** The happy path allows `oberth promote <sha>` without a file, pipeline scaffolding, secret storage without cluster access and enrollment without hand-run openssl. Each command uses the same service authority and admission checks as other clients."
     },
     {
@@ -10648,7 +10648,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c11-cli-and-server-composition.md:314",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:316",
       "basis": "**Delta:** `connect` checks generated keys, matching invitation certificates, occupied-path refusal before redemption, a consumed-invitation remedy, selected identity/scope/profile and repository binding, `.local` discovery with TLS still bound to the original name, repo registration/forge acceptance and the smoke push after a fresh join using the returned SSH endpoint. It also checks the bridge's display block, complete reasons and separate detail, all accepted repository-address forms, credential-bearing and prefixed-path refusals, exact preservation of other remotes and browser-only enrollment without an SSH key. `TestBridgeDisplayBlock` tests this over the protocol. `TestServedLeafRenews` checks renewal at two thirds and the served CA chain. `promote` invokes `oberth promote <sha>` without a file and checks the tested run, resulting main commit and new CI run. `TestRemoteTransportFlags` exercises every wrapper with explicit client certificate/key and trust flags. `TestServerShutdownContract` blocks each dependency and proves cancellation, reverse-order join and no duplicate native work. `TestRefuseIncompleteComposition` checks every missing part and required setting. The health inspection separates local liveness from external waits and checks the 90-second database readiness bound."
     },
     {
@@ -14973,7 +14973,7 @@
         "**Delta:**"
       ],
       "scope": "behaviour",
-      "basis": "**Delta:** Store rules are static: the server's writer role can write, delete or list keys only beneath an account (`<mount>/steps/+/*`), never list the steps account index or read step-secret values; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries that response and proved refused initial dials with one-to-four-second backoff within its deadline and a seventy-five-second total ceiling; sent requests and terminal broker refusals never replay. Step files remain private memory, and the step session is revoked before command execution. A missing value refusal retains its path and administrator put command in plain text and structured output; presence checks return no value bytes, lengths, digests or timing measurements. Only the normal error-free empty-list response proves absence; routing errors and malformed listings refuse the check. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
+      "basis": "**Delta:** Store rules are static: the server's writer role can write, delete or list keys only beneath an account (`<mount>/steps/+/*`), never list the steps account index or read step-secret values; a step's templated policy reads only its own account's subtree. The private delivery listener fetches only with the live verified requesting Pod's identity, never the writer role. Conditioned values exist only under a distinct default-only account, issued only after fresh default-ref proof; the store ACL itself refuses an ordinary account reading that subtree. Unconditioned CI values are written to both account scopes, and revoke deletes all scopes. The broker performs no separate condition check; its terminal unavailable failures produce a durable C8 receipt before refusal, and success supersedes old secret failures. Header and bounded body validation, fresh authentication and the live pipeline-namespace check precede delivery slots: one per Pod, four per run, and source-client-burst divided by three globally (at least one). Capacity returns 503 with Retry-After 1 and creates no receipt; the step client retries that response and proved refused initial dials with one-to-four-second backoff within its deadline and a seventy-five-second total ceiling; lost replies and terminal broker refusals never replay. Step files remain private memory, and the step session is revoked before command execution. A missing value refusal retains its path and administrator put command in plain text and structured output; presence checks return no value bytes, lengths, digests or timing measurements. Only the normal error-free empty-list response proves absence; routing errors and malformed listings refuse the check. Grants change no store rule. The server creates step accounts through C5. [C4 store grants](c4-admission-rules-and-plan.md#owned-data-and-public-contract) owns the single-account selection and complete exact-grant coverage. Store setup and checks use C9's verified client; store admin credentials never reach the daemon.",
       "rows": [],
       "predicates": [
         {

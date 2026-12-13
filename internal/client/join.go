@@ -128,7 +128,7 @@ func redeem(ctx context.Context, cfg Config, invitation model.InvitationFile, ke
 	c.endpoint += "/enroll"
 	args := model.InviteRedemption{Secret: invitation.Secret, ServerURL: invitation.ServerURL, CAPin: invitation.CAPin, CSR: string(keys.csr), SSHPublicKey: string(keys.pushPublic)}
 	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "uplink_redeem", "arguments": args}})
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, reconnectWindow)
 	defer cancel()
 	var wrote atomic.Bool
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) }})

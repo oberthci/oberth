@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -295,4 +296,84 @@ func TestReconnectExhaustionAfterLostReadHasNoSecondWindow(t *testing.T) {
 	if err == nil || clock.Now().Sub(start) != 75*time.Second+100*time.Millisecond || calls != 76 {
 		t.Fatal("exhausted refusal entered another retry layer", calls, clock.Now().Sub(start), err)
 	}
+}
+
+func TestReconnectMaintenanceKeepsLostReadDeadline(t *testing.T) {
+	calls := 0
+	var original time.Time
+	c := testClient(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if calls == 1 {
+			original, _ = r.Context().Deadline()
+			return nil, io.EOF
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"jsonrpc":"2.0","id":1,"result":{"structuredContent":{}}}`))}, nil
+	}), func(ctx context.Context, _ time.Duration) error {
+		if got, _ := ctx.Deadline(); got != original {
+			t.Fatal("maintenance read deadline renewed", original, got)
+		}
+		return nil
+	})
+	_, _, err := c.Call(WithoutReconnect(t.Context()), definition(t, "repo_list"), json.RawMessage(`{}`))
+	if err != nil || calls != 2 {
+		t.Fatal(calls, err)
+	}
+}
+
+func TestReconnectEnrollmentUsesSharedWindow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := filepath.Join(t.TempDir(), "agent")
+		fixture := newEnrollment(t, false, dir)
+		base := fixture.config.Transport
+		clock := fake.NewClock()
+		started := clock.Now()
+		fixture.config.Now = clock.Now
+		fixture.config.Wait = func(ctx context.Context, d time.Duration) error { clock.Advance(d); return (Config{}).WaitFor(ctx, d) }
+		fixture.config.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			if clock.Now().Sub(started) < 52*time.Second {
+				return nil, refusedConnection()
+			}
+			return base.RoundTrip(r)
+		})
+		_, err := Join(t.Context(), fixture.config, fixture.invitation, dir)
+		if err != nil || *fixture.calls != 1 {
+			t.Fatal("enrollment deadline cut the shared refusal window", *fixture.calls, err)
+		}
+	})
+}
+
+func TestReconnectMaintenanceGrantReadNeverWaits(t *testing.T) {
+	c := testClient(t, roundTrip(func(*http.Request) (*http.Response, error) { return nil, refusedConnection() }), nil)
+	if _, err := c.InstallationDelegations(t.Context()); err == nil {
+		t.Fatal("maintenance grant probe accepted refusal")
+	}
+}
+
+func TestReconnectReadNeverExtendsCallerDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		calls := 0
+		cfg := Config{}
+		start := cfg.Time()
+		c := testClient(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if calls == 1 {
+				timer := time.NewTimer(30 * time.Second)
+				defer timer.Stop()
+				select {
+				case <-timer.C:
+					return nil, io.EOF
+				case <-r.Context().Done():
+					return nil, r.Context().Err()
+				}
+			}
+			return nil, refusedConnection()
+		}), cfg.WaitFor)
+		c.now = cfg.Time
+		ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+		defer cancel()
+		_, _, err := c.Call(ctx, definition(t, "repo_list"), json.RawMessage(`{}`))
+		if !errors.Is(err, context.DeadlineExceeded) || cfg.Time().Sub(start) != 40*time.Second {
+			t.Fatal("read recovery renewed the caller deadline", cfg.Time().Sub(start), err)
+		}
+	})
 }

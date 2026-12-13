@@ -118,7 +118,9 @@ func TestSafeReadReconnectOnly(t *testing.T) {
 			if name == "repo_archive" {
 				input = json.RawMessage(`{"repo":"project"}`)
 			}
-			_, refused, err := c.Call(context.Background(), definition(t, name), input)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			_, refused, err := c.Call(ctx, definition(t, name), input)
 			assertReconnect(t, bindings, reconnectResult{name, err, refused, attempts, waits})
 		})
 	}

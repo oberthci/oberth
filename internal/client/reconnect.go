@@ -125,3 +125,12 @@ func replayBody(req *http.Request) error {
 func replayableBody(req *http.Request) bool {
 	return req.Body == nil || req.Body == http.NoBody || req.GetBody != nil
 }
+
+// Maintenance retains its original transport deadline, including after a lost read.
+func readReconnectContext(parent, current context.Context, stopCurrent context.CancelFunc, left time.Duration) (context.Context, context.CancelFunc) {
+	if parent.Value(withoutReconnectKey{}) == true {
+		return current, func() {}
+	}
+	stopCurrent()
+	return context.WithTimeout(parent, max(left, reconnectWindow))
+}

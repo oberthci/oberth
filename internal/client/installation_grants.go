@@ -38,7 +38,7 @@ func (c *Client) InstallationDelegations(ctx context.Context) ([]Delegation, err
 
 func (c *Client) installationGrantKind(ctx context.Context, kind string) (apicontract.GrantPage, error) {
 	d, _ := toolDefinition("access_list")
-	ctx, cancel := context.WithTimeout(ctx, callTimeout(d, nil))
+	ctx, cancel := context.WithTimeout(WithoutReconnect(ctx), callTimeout(d, nil))
 	defer cancel()
 	address := strings.TrimSuffix(c.endpoint, "/mcp") + d.Get + "?kind=" + url.QueryEscape(kind)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)

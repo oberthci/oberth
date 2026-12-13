@@ -6,6 +6,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -108,6 +110,42 @@ func TestBrokerReconnectSharesDeadlineAcrossPaths(t *testing.T) {
 		elapsed := time.Since(started) //nolint:forbidigo // synctest owns the clock.
 		if !delivered || values != nil || err == nil || elapsed != 75*time.Second {
 			t.Fatal("per-path retries renewed delivery deadline or returned partial secrets", delivered, elapsed, err)
+		}
+	})
+}
+
+func TestBrokerReconnectDeliversBeforeStartingStep(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		started := time.Now() //nolint:forbidigo // synctest owns the clock.
+		c, err := New(Connection{URL: "https://broker.invalid", Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+			if time.Since(started) < 52*time.Second { //nolint:forbidigo // synctest owns the clock.
+				return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"value":"Zml4dHVyZQ=="}`))}, nil
+		})})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		launched := 0
+		var directory string
+		delivery := Delivery{Parent: t.TempDir(), Token: []byte("fixture"), Paths: []string{"registry/key"}, Run: func(_ context.Context, dir string) error {
+			launched++
+			directory = dir
+			value, err := os.ReadFile(filepath.Join(dir, "registry/key"))
+			if err != nil || string(value) != "fixture" {
+				t.Fatal("step started without its secret", err)
+			}
+			return nil
+		}}
+		err = deliver(t.Context(), delivery, func(string) error { return nil }, func(ctx context.Context) (map[string][]byte, error) {
+			return c.fetchBroker(ctx, delivery.Token, delivery.Paths)
+		})
+		if err != nil || launched != 1 {
+			t.Fatal("upgrade failed the step before command launch", launched, err)
+		}
+		if _, err = os.Stat(directory); !os.IsNotExist(err) {
+			t.Fatal("private delivery retained after step", err)
 		}
 	})
 }

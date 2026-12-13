@@ -102,12 +102,12 @@ func (c *Client) Call(ctx context.Context, d apicontract.Definition, input json.
 }
 
 func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.RawMessage, wire rpcExchange) (json.RawMessage, bool, error) {
+	parent := ctx
 	timeout := reconnectTimeout(ctx, d, input)
 	// The transport allowance belongs to this call, not an earlier parent deadline.
 	pollDeadline := c.now().Add(timeout)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	deadline, _ := ctx.Deadline()
 	var budget *restartretry.Budget
 	var feedback readFeedback
 	for {
@@ -124,6 +124,12 @@ func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.
 		}
 		feedback.lost = feedback.lost || (err != nil && retryRequest(err))
 		if budget == nil {
+			// A late lost read must leave room for the outage. Only this first
+			// safe retry renews the transport allowance; the caller still caps it.
+			next, stop := readReconnectContext(parent, ctx, cancel, pollDeadline.Sub(c.now()))
+			defer stop()
+			ctx = next
+			deadline, _ := ctx.Deadline()
 			feedback.since = c.now()
 			b := restartretry.New(c.now(), deadline)
 			budget = &b
