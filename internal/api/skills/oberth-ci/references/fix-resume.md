@@ -7,7 +7,7 @@ No observer, form, retry advice or inspection starts a rerun.
 
 Read run_hold_list for current availability: `run_hold_list {"id":"11111111"}`. Ended holds:
 history; blocked may show. Read actionable/detail/remedy. Held waits need resume readiness; see
-run_logs. Use names exactly as listed. Default offers: pusher/administrator. Accept refusal/remedy;
+run_logs. Held CLI logs finish now; --follow waits. Use names exactly as listed. Default offers: pusher/administrator. Accept refusal/remedy;
 never bypass through exec. Ask an operator to restore pods/exec access. Failed lookup is not an
 empty list.
 

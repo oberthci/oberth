@@ -47,7 +47,7 @@ func TestFollowHeldLogPrintsCapturedBytesOnce(t *testing.T) {
 		return apicontract.RunRecord{RunSummary: summary}, nil
 	}}
 	app, out, diagnostic := fixture(t, bindings)
-	if code := app.run(t.Context(), []string{"log", run.ID, "build"}); code != 0 {
+	if code := app.run(t.Context(), []string{"log", run.ID, "build", "--follow"}); code != 0 {
 		t.Fatal(code, diagnostic.String())
 	}
 	if reads != 2 || pods.Opens != 0 || strings.Count(out.String(), pods.text) != 1 {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -53,10 +54,7 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	if err != nil {
 		return apicontract.LogResult{}, err
 	}
-	request = selectPlannedStep(r, steps, request)
-	if request.Selector.NodeID == "" && !request.Selector.StepSet {
-		request.Selector = focusLogStep(r, steps, request.Selector)
-	}
+	request = selectOwnedLogStep(r, steps, request)
 	notStarted := notStartedLogSelection(steps, request.Selector, r)
 	entries, err := l.owner.c.logs.Containers(ctx, r.ID)
 	if err != nil {
@@ -81,6 +79,10 @@ func (l serverLogs) readOwnedLogs(ctx context.Context, r stateport.Run, q apicon
 	if err != nil && q.Container == "" && defaultLogUnavailable(err, r, containers) {
 		meta = endedLogMeta(r, steps, request.Selector, meta)
 		err = nil
+	}
+	if failureSearchNeeded(request, err) {
+		hint := failureSearchHint(r.ID, q, request, steps)
+		meta.Detail = strings.TrimSpace(meta.Detail + "\n" + hint)
 	}
 	return apicontract.LogResult{Selection: request.Selector, ID: r.ID, Content: string(body), Meta: meta, Containers: containers}, err
 }
@@ -298,4 +300,12 @@ func focusLogStep(r stateport.Run, steps []stepmodel.RunStep, selector logcontra
 		}
 	}
 	return runlog.SelectStep(selector, failed, running).Selector
+}
+
+func selectOwnedLogStep(r stateport.Run, steps []stepmodel.RunStep, request runlog.ReadRequest) runlog.ReadRequest {
+	request = selectPlannedStep(r, steps, request)
+	if request.Selector.NodeID == "" && !request.Selector.StepSet {
+		request.Selector = focusLogStep(r, steps, request.Selector)
+	}
+	return request
 }

@@ -35,7 +35,8 @@ func flowFlags(name string) *flag.FlagSet {
 		f.String("repo", "", "Bound repository.")
 	case "log":
 		f.Int("limit", 120, "Lines per page; must be positive. Continue automatically with the returned byte cursor.")
-		f.String("pattern", "", "Line filter.")
+		f.String("pattern", "", "Line filter. Held steps print a finite snapshot.")
+		f.Bool("follow", false, "Wait for more output even while a step is held.")
 		f.Bool("tail", false, "Read one snapshot from the end.")
 	}
 	return f

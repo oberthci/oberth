@@ -41,7 +41,7 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 	if err != nil {
 		return err
 	}
-	selection := logSelection{shown: map[string]bool{}, snapshot: request.Step == "" && heldTailSnapshot(run, request)}
+	selection := logSelection{shown: map[string]bool{}, snapshot: s.heldLogSnapshot(run, request)}
 	if err := s.checkLogStep(request, run); err != nil {
 		return err
 	}
@@ -58,7 +58,7 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 		if err != nil {
 			return err
 		}
-		if !selection.snapshot && heldTailSnapshot(run, request) {
+		if s.heldTailComplete(selection, run, request) {
 			return s.logSummary(run)
 		}
 	}
@@ -205,7 +205,7 @@ func notStartedLog(step stepmodel.RunStep, runReason string) error {
 }
 
 func (s *flowSession) readLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, snapshot bool) (stepmodel.RunSummary, error) {
-	if snapshot || tailSnapshot(request) && heldTailStep(step) {
+	if snapshot || !s.logFollow && heldTailStep(step) {
 		return s.tailStepLog(request, step)
 	}
 	return s.followStepLog(request, step, !logRunFinished(run))
@@ -254,4 +254,11 @@ func (s *flowSession) unstartedLogNotice(step stepmodel.RunStep, runReason strin
 		notice += "\nReason: " + reason
 	}
 	return s.fact("%s\nRead the run status and retry the log after the step starts.", notice)
+}
+
+func (s *flowSession) heldLogSnapshot(run stepmodel.RunSummary, request apicontract.RunLogsArgs) bool {
+	return request.Step == "" && !s.logFollow && slices.ContainsFunc(run.Steps, heldTailStep)
+}
+func (s *flowSession) heldTailComplete(selection logSelection, run stepmodel.RunSummary, request apicontract.RunLogsArgs) bool {
+	return !s.logFollow && !selection.snapshot && heldTailSnapshot(run, request)
 }

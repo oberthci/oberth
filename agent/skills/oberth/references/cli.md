@@ -20,6 +20,7 @@ Read `oberth run hold list <run>` for actionable, detail and remedy; blocked hol
 Wait-until-held requires resume readiness; siblings may run. Follow refusals and remedies. Use step
 names exactly as listed, never templates.
 Read failure: `oberth log <run> <step> --tail --pattern <pattern>`.
+Held logs finish now; --follow explicitly waits. Failure tails print a search command.
 Default offers: pusher or administrator.
 Exec may fix eligible held branch runs under current authority and secret-route guards.
 Reuse assisted push consent; review the current step, argv and timeout:

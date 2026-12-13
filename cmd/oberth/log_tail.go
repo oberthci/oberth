@@ -71,8 +71,16 @@ func logPageDetail(logs apicontract.LogResult) string {
 	if (logs.Meta.LivePreview || logs.Meta.Tail && !logs.Meta.Follow && strings.HasPrefix(logs.Meta.Reason, "Live log ")) && logs.Meta.Detail != "" {
 		return logs.Meta.Reason + "\n" + logs.Meta.Detail
 	}
-	if strings.HasPrefix(logs.Meta.Detail, "Earlier failure lines:\n") {
+	if strings.HasPrefix(logs.Meta.Detail, "Earlier failure lines:\n") || strings.Contains(logs.Meta.Detail, "Failure search: oberth log ") {
 		return logs.Meta.Detail
 	}
 	return ""
+}
+
+func (s *flowSession) tailFailureSearch(logs apicontract.LogResult) error {
+	_, command, found := strings.Cut(logs.Meta.Detail, "Failure search: ")
+	if !found {
+		return nil
+	}
+	return s.fact("Failure search: %s", command)
 }

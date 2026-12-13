@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"slices"
@@ -21,4 +22,23 @@ func failedStepTail(steps []stepmodel.RunStep, request runlog.ReadRequest) bool 
 		}
 	}
 	return false
+}
+
+func failureSearchHint(id string, q apicontract.RunLogsArgs, request runlog.ReadRequest, steps []stepmodel.RunStep) string {
+	step := request.Selector.Step
+	if step == "" {
+		step = q.Step
+	}
+	if step == "" && len(steps) == 1 {
+		step = steps[0].Name
+	}
+	target := commandWord(id)
+	if step != "" {
+		target += " " + commandWord(step)
+	}
+	return "Failure search: oberth log " + target + " --pattern 'FAIL|FAILED|panic:|Error:|error:'"
+}
+
+func failureSearchNeeded(request runlog.ReadRequest, err error) bool {
+	return err == nil && request.EarlierFailures && request.Filter.Pattern == ""
 }

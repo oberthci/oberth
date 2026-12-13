@@ -153,6 +153,7 @@ func logRun(s *flowSession, args []string) error {
 	f := flowFlags("log")
 	rest, err := parseFlow(f, args)
 	pattern := flagValue[string](f, "pattern")
+	s.logFollow = *flagValue[bool](f, "follow")
 	tail := flagValue[bool](f, "tail")
 	limit := flagValue[int](f, "limit")
 	if err != nil {
@@ -379,6 +380,9 @@ func (s *flowSession) currentLogPage(request *apicontract.RunLogsArgs, cursor *l
 		return nil, err
 	}
 	if logs.Meta.Tail && logs.Meta.HasMore && cursor.offset == nil {
+		if err := s.tailFailureSearch(logs); err != nil {
+			return nil, err
+		}
 		// Stream retained pages from the beginning before printing any tail bytes.
 		request.Tail, cursor.followTail = new(false), false
 		cursor.offset = new(int64(0))
