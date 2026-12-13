@@ -37,7 +37,8 @@ func TestPromotionCommitRangeCherryPickAndRevert(t *testing.T) {
 	}
 	git("commit", "--allow-empty", "-m", "fix: another repair; see #43")
 	read := func() map[string]string {
-		return promotionCommitRecords([]byte(git("log", "--max-count=1001", "--format=%H%x00%P%x00%B%x00", "HEAD", "^"+base, "--")))
+		commits, _ := promotionCommitRecords([]byte(git("log", "--max-count=1001", "--format=%H%x00%P%x00%B%x00", "HEAD", "^"+base, "--")))
+		return commits
 	}
 	commits := read()
 	ids, _ := model.PromotionCommitIssues(commits)
@@ -55,10 +56,19 @@ func TestPromotionCommitRangeCherryPickAndRevert(t *testing.T) {
 
 func TestPromotionCommitRangeOverflowDeclinesEvidence(t *testing.T) {
 	record := strings.Repeat("a", 40) + "\x00" + strings.Repeat("b", 40) + "\x00fix: repair (#1)\x00\n"
-	if got := promotionCommitRecords([]byte(strings.Repeat(record, 1000))); len(got) != 1 {
+	if got, _ := promotionCommitRecords([]byte(strings.Repeat(record, 1000))); len(got) != 1 {
 		t.Fatal("bounded range declined")
 	}
-	if got := promotionCommitRecords([]byte(strings.Repeat(record, 1001))); got != nil {
+	if got, _ := promotionCommitRecords([]byte(strings.Repeat(record, 1001))); got != nil {
 		t.Fatal("overflow attributed issues", got)
+	}
+}
+
+func TestPromotionMergeRangeDeclinesAttributionAndRetainsReverts(t *testing.T) {
+	a, b, c := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
+	wire := a + "\x00\x00fix: repair (#42)\x00\n" + b + "\x00" + a + "\x00Revert repair\n\nThis reverts commit " + a + ".\x00\n" + c + "\x00" + a + " " + b + "\x00merge repairs\x00\n"
+	commits, reverts := promotionCommitRecords([]byte(wire))
+	if commits != nil || len(reverts) != 1 || reverts[0] != a {
+		t.Fatal("merge provided positive evidence or lost its negative evidence", commits, reverts)
 	}
 }

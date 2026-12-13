@@ -17,16 +17,18 @@ type PromotionRequest struct {
 // Promotion retains exact tested source, base, result and conflict paths.
 // An empty Result with nonempty Conflicts is evidence, not a publishable result.
 type Promotion struct {
-	Request   PromotionRequest  `json:"request"`
-	Result    Ref               `json:"result"`
-	Tree      string            `json:"tree"`
-	Conflicts []string          `json:"conflicts"`
-	Commits   map[string]string `json:"-"`
+	Request         PromotionRequest  `json:"request"`
+	Result          Ref               `json:"result"`
+	Tree            string            `json:"tree"`
+	Conflicts       []string          `json:"conflicts"`
+	Commits         map[string]string `json:"-"`
+	RevertedCommits []string          `json:"-"`
 }
 
 func (p Promotion) Clone() Promotion {
 	p.Conflicts = slices.Clone(p.Conflicts)
 	p.Commits = maps.Clone(p.Commits)
+	p.RevertedCommits = slices.Clone(p.RevertedCommits)
 	return p
 }
 

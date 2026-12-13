@@ -48,7 +48,7 @@ func (c *Cache) PreparePromotion(ctx context.Context, r gitport.PromotionRequest
 	if err = c.keep(ctx, p, owner, []string{base}); err != nil {
 		return gitport.Promotion{}, err
 	}
-	result.Commits, err = c.promotionCommits(ctx, p, r)
+	result.Commits, result.RevertedCommits, err = c.promotionCommits(ctx, p, r, base)
 	return result, err
 }
 

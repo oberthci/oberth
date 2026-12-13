@@ -14,7 +14,7 @@ type issueDeliveryCommit struct{ repo, sha string }
 // retains the complete promotion graph while bounding each branch's rows.
 // Exact landing receipts and recorded ancestry are required; a pass alone is not landing.
 func IssueDeliveryHistory(promotions []Promotion, publications []Publication) map[string]map[string][]IssueActivity {
-	passed, parents := promotionHistoryGraph(promotions)
+	passed, _ := promotionHistoryGraph(promotions)
 	out := map[string]map[string][]IssueActivity{}
 	add := func(repo, ref string, row IssueActivity) {
 		if out[repo] == nil {
@@ -25,7 +25,7 @@ func IssueDeliveryHistory(promotions []Promotion, publications []Publication) ma
 		out[repo][ref] = rows[:min(50, len(rows))]
 	}
 	landed := landingHistory(publications, passed, add)
-	releaseHistory(orderedPublications(publications, false), parents, landed, add)
+	releaseHistory(orderedPublications(publications, false), promotions, landed, add)
 	return out
 }
 
@@ -107,11 +107,17 @@ func comparePublicationReleaseTags(a, b Publication) int {
 
 // Keep every graph edge, but visit each commit for at most 50 releases in the
 // requested order: newest for activity, oldest for an explicit link's first release.
-func releaseHistory(releases []Publication, parents map[issueDeliveryCommit][]issueDeliveryCommit, landed map[issueDeliveryCommit]map[string]bool, add func(string, string, IssueActivity)) {
+func releaseHistory(releases []Publication, promotions []Promotion, landed map[issueDeliveryCommit]map[string]bool, add func(string, string, IssueActivity)) {
+	_, parents := promotionHistoryGraph(promotions)
+	hasBatch := slices.ContainsFunc(promotions, func(p Promotion) bool { return len(p.IssueIDs) > 0 })
 	covered := map[issueDeliveryCommit]int{}
 	for _, d := range releases {
 		if d.Status != PublicationDelivered || d.Release == nil {
 			continue
+		}
+		var batch map[issueDeliveryCommit]map[string]bool
+		if hasBatch {
+			batch = promotionReleaseRefs(promotions, promotionReleaseIssues(promotions, parents, issueDeliveryCommit{d.Repo, d.Release.CommitSHA}))
 		}
 		seen, refs := map[issueDeliveryCommit]bool{}, map[string]bool{}
 		pending := []issueDeliveryCommit{{d.Repo, d.Release.CommitSHA}}
@@ -123,9 +129,7 @@ func releaseHistory(releases []Publication, parents map[issueDeliveryCommit][]is
 			}
 			seen[c] = true
 			covered[c]++
-			for ref := range landed[c] {
-				refs[ref] = true
-			}
+			addLandedReleaseRefs(refs, landed[c], batch[c])
 			pending = append(pending, parents[c]...)
 		}
 		at := d.UpdatedAt
@@ -149,13 +153,34 @@ func IssueReleaseTag(promotions []Promotion, publications []Publication, issue I
 	if head == "" {
 		return "", false
 	}
-	_, parents := promotionHistoryGraph(promotions)
 	landed := map[issueDeliveryCommit]map[string]bool{{issue.Repo, head}: {issue.Branch: true}}
 	tag, found := "", false
-	releaseHistory(orderedPublications(publications, true), parents, landed, func(_ string, _ string, row IssueActivity) {
+	releaseHistory(orderedPublications(publications, true), promotions, landed, func(_ string, _ string, row IssueActivity) {
 		if !found {
 			tag, found = row.ReleaseTag, true
 		}
 	})
 	return tag, found
+}
+
+func promotionReleaseRefs(promotions []Promotion, issues map[string][]int64) map[issueDeliveryCommit]map[string]bool {
+	out := map[issueDeliveryCommit]map[string]bool{}
+	for _, p := range promotions {
+		key := issueDeliveryCommit{p.Repo, p.ResultSHA}
+		for _, id := range issues[p.ID] {
+			if out[key] == nil {
+				out[key] = map[string]bool{}
+			}
+			out[key][IssueDeliveryKey(id)] = true
+		}
+	}
+	return out
+}
+
+func addLandedReleaseRefs(refs, landed, batch map[string]bool) {
+	for ref := range landed {
+		if !strings.HasPrefix(ref, "issue:") || batch[ref] {
+			refs[ref] = true
+		}
+	}
 }

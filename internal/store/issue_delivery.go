@@ -5,14 +5,18 @@ import (
 	"database/sql"
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/model"
+	"slices"
 	"time"
 )
 
 type deliveryCommit struct{ repo, sha string }
 type deliveryPromotion struct {
+	batchUncertain                              bool
 	repo, id, ref, target, result, base, source string
 	created                                     sql.NullFloat64
 	issues                                      []int64
+	issueCommits                                map[int64][]string
+	revertedCommits                             []string
 }
 
 // deliveryReceipt is one delivered publication that can prove a landing, a
@@ -31,7 +35,7 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (m
 		filter = " AND id IN (SELECT value FROM json_each(?))"
 		args = append(args, encode(ids))
 	}
-	rows, err := tx.QueryContext(ctx, `WITH p AS MATERIALIZED (SELECT repo_id,id,jsonb(value) value FROM promotions WHERE status='passed' AND repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter+`) SELECT r.canonical,p.id,json_extract(p.value,'$.source_ref'),json_extract(p.value,'$.target_ref'),json_extract(p.value,'$.result_sha'),json_extract(p.value,'$.base_sha'),json_extract(p.value,'$.source_sha'),coalesce(json_extract(p.value,'$.issue_ids'),'[]'),
+	rows, err := tx.QueryContext(ctx, `WITH p AS MATERIALIZED (SELECT repo_id,id,jsonb(value) value FROM promotions WHERE status='passed' AND repo_id IN (SELECT id FROM repositories WHERE canonical IN (SELECT value FROM json_each(?)))`+filter+`) SELECT r.canonical,p.id,json_extract(p.value,'$.source_ref'),json_extract(p.value,'$.target_ref'),json_extract(p.value,'$.result_sha'),json_extract(p.value,'$.base_sha'),json_extract(p.value,'$.source_sha'),coalesce(json_extract(p.value,'$.issue_ids'),'[]'),coalesce(json_extract(p.value,'$.issue_commits'),'null'),coalesce(json_extract(p.value,'$.reverted_commits'),'[]'),coalesce(json_extract(p.value,'$.batch_uncertain'),0),
  CASE WHEN source.repo_id=p.repo_id AND json_extract(source.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha') THEN
  (SELECT julianday(json_extract(first.summary,'$.created_at')) FROM runs first INDEXED BY run_commit
  WHERE first.repo_id=p.repo_id AND json_extract(first.summary,'$.commit_sha')=json_extract(p.value,'$.source_sha')
@@ -46,11 +50,17 @@ func deliveryPromotions(ctx context.Context, tx *sql.Tx, repos, ids []string) (m
 	out := map[string]*deliveryPromotion{}
 	for rows.Next() {
 		p := &deliveryPromotion{}
-		var ids string
-		if err = rows.Scan(&p.repo, &p.id, &p.ref, &p.target, &p.result, &p.base, &p.source, &ids, &p.created); err != nil {
+		var ids, basis, reverts string
+		if err = rows.Scan(&p.repo, &p.id, &p.ref, &p.target, &p.result, &p.base, &p.source, &ids, &basis, &reverts, &p.batchUncertain, &p.created); err != nil {
 			return nil, databaseError(err)
 		}
 		if err = json.Unmarshal([]byte(ids), &p.issues); err != nil {
+			return nil, refuse(corrupt, err)
+		}
+		if err = json.Unmarshal([]byte(basis), &p.issueCommits); err != nil {
+			return nil, refuse(corrupt, err)
+		}
+		if err = json.Unmarshal([]byte(reverts), &p.revertedCommits); err != nil {
 			return nil, refuse(corrupt, err)
 		}
 		out[p.id] = p
@@ -156,16 +166,9 @@ type deliveryDate struct {
 // branch, which suffices for every issue floor on it. Landing needs the exact
 // promotion receipt; a release covers its recorded promotion ancestry.
 func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string]deliveryReceipt) map[string]map[string]deliveryDate {
-	landed, released := map[string]bool{}, map[deliveryCommit]bool{}
-	for _, v := range receipts {
-		if v.release != "" {
-			released[deliveryCommit{v.repo, v.release}] = true
-		}
-		if p := promotions[v.promotion]; p != nil && v.commit != "" && p.target == v.ref && p.result == v.commit {
-			landed[p.id] = true
-		}
-	}
+	landed, released := deliveryRoots(promotions, receipts)
 	releaseAncestors(promotions, released)
+	batchReleased := releasedBatchIssues(promotions, receipts)
 	newest := map[string]map[string]deliveryDate{}
 	for _, p := range promotions {
 		if !landed[p.id] {
@@ -179,7 +182,7 @@ func deliveryDates(promotions map[string]*deliveryPromotion, receipts map[string
 			d := newest[p.repo][ref]
 			d.anyLanded = true
 			d.landed = max(d.landed, p.created.Float64)
-			if released[deliveryCommit{p.repo, p.result}] {
+			if p.releasedRef(ref, released, batchReleased) {
 				d.anyReleased = true
 				d.released = max(d.released, p.created.Float64)
 			}
@@ -223,4 +226,54 @@ func (d deliveryDate) after(floor float64, unfloored bool) string {
 		return "merged"
 	}
 	return "none"
+}
+
+func releasedBatchIssues(promotions map[string]*deliveryPromotion, receipts map[string]deliveryReceipt) map[string][]string {
+	hasBatch := false
+	for _, p := range promotions {
+		if len(p.issues) > 0 {
+			hasBatch = true
+			break
+		}
+	}
+	if !hasBatch {
+		return nil
+	}
+	records := make([]model.Promotion, 0, len(promotions))
+	for _, p := range promotions {
+		records = append(records, p.record())
+	}
+	out := map[string][]string{}
+	for _, receipt := range receipts {
+		if receipt.release == "" {
+			continue
+		}
+		for id, issues := range model.PromotionReleaseIssues(records, receipt.repo, receipt.release) {
+			for _, issue := range issues {
+				out[id] = append(out[id], model.IssueDeliveryKey(issue))
+			}
+		}
+	}
+	return out
+}
+
+func (p *deliveryPromotion) record() model.Promotion {
+	return model.Promotion{IssueIDs: p.issues, IssueCommits: p.issueCommits, RevertedCommits: p.revertedCommits, BatchUncertain: p.batchUncertain, ID: p.id, Repo: p.repo, SourceRef: p.ref, TargetRef: p.target, ResultSHA: p.result, BaseSHA: p.base, SourceSHA: p.source, Status: model.PromotionPassed}
+}
+
+func deliveryRoots(promotions map[string]*deliveryPromotion, receipts map[string]deliveryReceipt) (map[string]bool, map[deliveryCommit]bool) {
+	landed, released := map[string]bool{}, map[deliveryCommit]bool{}
+	for _, v := range receipts {
+		if v.release != "" {
+			released[deliveryCommit{v.repo, v.release}] = true
+		}
+		if p := promotions[v.promotion]; p != nil && v.commit != "" && p.target == v.ref && p.result == v.commit {
+			landed[p.id] = true
+		}
+	}
+	return landed, released
+}
+
+func (p *deliveryPromotion) releasedRef(ref string, released map[deliveryCommit]bool, batch map[string][]string) bool {
+	return released[deliveryCommit{p.repo, p.result}] && (ref == p.ref || slices.Contains(batch[p.id], ref))
 }

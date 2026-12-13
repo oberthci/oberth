@@ -19,22 +19,41 @@ func (m *runMemory) issueDelivery(b stateport.IssueBranch) string {
 
 // An attribution ID of zero retains branch-only evidence for automatic closure.
 func (m *runMemory) issueDeliveryFor(b stateport.IssueBranch, attributionID int64) string {
-	contained := map[string]bool{}
-	for _, p := range m.promotions {
-		if p.Repo == b.Repo && p.DeliversIssue(b.Ref, attributionID) && m.issueAfterFloor(b, p) && m.issueLanded(p) {
-			contained[p.ResultSHA] = true
-		}
-	}
+	contained, direct, candidates := m.issueLandingCandidates(b, attributionID)
 	if len(contained) == 0 {
 		return "none"
 	}
 	m.issueContainment(b.Repo, contained)
+	m.issueContainment(b.Repo, direct)
 	for _, d := range m.publications {
-		if d.Repo == b.Repo && d.Status == model.PublicationDelivered && d.Release != nil && contained[d.Release.CommitSHA] {
+		if d.Repo != b.Repo || d.Status != model.PublicationDelivered || d.Release == nil || !contained[d.Release.CommitSHA] {
+			continue
+		}
+		if direct[d.Release.CommitSHA] {
 			return "released"
+		}
+		for id, issues := range model.PromotionReleaseIssues(slices.Collect(maps.Values(m.promotions)), b.Repo, d.Release.CommitSHA) {
+			if candidates[id] && slices.Contains(issues, attributionID) {
+				return "released"
+			}
 		}
 	}
 	return "merged"
+}
+
+func (m *runMemory) issueLandingCandidates(b stateport.IssueBranch, attributionID int64) (map[string]bool, map[string]bool, map[string]bool) {
+	contained, direct := map[string]bool{}, map[string]bool{}
+	candidates := map[string]bool{}
+	for _, p := range m.promotions {
+		if p.Repo == b.Repo && p.DeliversIssue(b.Ref, attributionID) && m.issueAfterFloor(b, p) && m.issueLanded(p) {
+			contained[p.ResultSHA] = true
+			candidates[p.ID] = true
+			if b.Ref != "" && p.SourceRef == b.Ref {
+				direct[p.ResultSHA] = true
+			}
+		}
+	}
+	return contained, direct, candidates
 }
 
 func (m *runMemory) issueLanded(p model.Promotion) bool {

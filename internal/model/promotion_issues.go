@@ -8,57 +8,77 @@ import (
 )
 
 var fixingSubject = regexp.MustCompile(`^fix(?:\([^()\r\n]+\))?!?: .+ \(#([1-9][0-9]*)\)$`)
-var revertedCommit = regexp.MustCompile(`(?m)^This reverts commit ([0-9a-f]{40,64})\.$`)
+var revertedCommit = regexp.MustCompile(`(?m)^This reverts commit ([0-9a-f]{40}|[0-9a-f]{64})\.$`)
 
-// PromotionCommitIssues recognizes explicit fixing subjects in a new commit
-// range. Canonical reverts cancel their target; reverting a revert restores it.
-// A range with reverts cannot prove an entire claimed head remains effective.
+// PromotionCommitIssues recognizes only surviving explicit fixing subjects.
+// A revert of a revert is uncertain and never restores batch attribution.
 func PromotionCommitIssues(commits map[string]string) (map[int64]bool, bool) {
-	// Reverse revert edges once; memoization keeps the bounded commit range linear.
-	reverts := map[string][]string{}
-	anyRevert := false
-	for sha, message := range commits {
-		m := revertedCommit.FindStringSubmatch(message)
-		if len(m) > 0 {
-			anyRevert = true
-			reverts[m[1]] = append(reverts[m[1]], sha)
-		}
-	}
-	state := map[string]int{}
-	var active func(string) bool
-	active = func(sha string) bool {
-		switch state[sha] {
-		case 1, 3:
-			return false
-		case 2:
-			return true
-		}
-		state[sha] = 1
-		for _, other := range reverts[sha] {
-			if active(other) {
-				state[sha] = 3
-				return false
-			}
-		}
-		state[sha] = 2
-		return true
-	}
+	evidence, branches := promotionIssueCommits(commits)
 	ids := map[int64]bool{}
+	for id := range evidence {
+		ids[id] = true
+	}
+	return ids, branches
+}
+
+func PromotionRevertedCommits(commits map[string]string) []string {
+	var out []string
+	for _, message := range commits {
+		for _, match := range revertedCommit.FindAllStringSubmatch(message, -1) {
+			out = append(out, match[1])
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func promotionIssueCommits(commits map[string]string) (map[int64][]string, bool) {
+	reverted := PromotionRevertedCommits(commits)
+	ids := map[int64][]string{}
 	for sha, message := range commits {
-		if !active(sha) {
+		if revertedCommit.MatchString(message) {
 			continue
 		}
 		subject, _, _ := strings.Cut(message, "\n")
-		m := fixingSubject.FindStringSubmatch(subject)
-		if len(m) == 0 {
+		match := fixingSubject.FindStringSubmatch(subject)
+		if len(match) == 0 {
 			continue
 		}
-		id, err := strconv.ParseInt(m[1], 10, 64)
+		id, err := strconv.ParseInt(match[1], 10, 64)
 		if err == nil {
-			ids[id] = true
+			ids[id] = append(ids[id], sha)
 		}
 	}
-	return ids, !anyRevert
+	for id, commits := range ids {
+		if slices.ContainsFunc(commits, func(sha string) bool { return slices.Contains(reverted, sha) }) {
+			delete(ids, id)
+		}
+	}
+	return ids, len(reverted) == 0
+}
+
+// RecordIssueCommits seals the selected issues' basis without retaining messages.
+func (p *Promotion) RecordIssueCommits() {
+	p.BatchUncertain = p.Commits == nil
+	subjects, _ := promotionIssueCommits(p.Commits)
+	p.IssueCommits = nil
+	for _, id := range p.IssueIDs {
+		if p.IssueCommits == nil {
+			p.IssueCommits = map[int64][]string{}
+		}
+		basis := slices.Clone(subjects[id])
+		if len(basis) == 0 {
+			// A contained claimed head relies on the range, not on a fixing subject.
+			for sha := range p.Commits {
+				basis = append(basis, sha)
+			}
+		}
+		slices.Sort(basis)
+		p.IssueCommits[id] = basis
+	}
+	p.RevertedCommits = append(slices.Clone(p.RevertedCommits), PromotionRevertedCommits(p.Commits)...)
+	slices.Sort(p.RevertedCommits)
+	p.RevertedCommits = slices.Compact(p.RevertedCommits)
 }
 
 // IssueDeliveryKey shares the repository evidence index with branch refs.

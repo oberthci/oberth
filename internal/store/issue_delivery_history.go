@@ -12,7 +12,7 @@ const deliveryHistoryFields = `coalesce(nullif(json_extract(d.value,'$.updated_a
 func (st *evidenceState) records() ([]model.Promotion, []model.Publication) {
 	promotions := make([]model.Promotion, 0, len(st.promotions))
 	for _, p := range st.promotions {
-		promotions = append(promotions, model.Promotion{IssueIDs: p.issues, ID: p.id, Repo: p.repo, SourceRef: p.ref, TargetRef: p.target, ResultSHA: p.result, BaseSHA: p.base, SourceSHA: p.source, Status: model.PromotionPassed})
+		promotions = append(promotions, p.record())
 	}
 	publications := make([]model.Publication, 0, len(st.receipts))
 	for id, d := range st.receipts {
