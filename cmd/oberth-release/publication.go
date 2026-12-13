@@ -140,16 +140,18 @@ func (p publication) addMissing(ctx context.Context, release githubRelease, name
 	var stale []githubAsset
 	for _, name := range names {
 		asset, ok := existing[name]
-		if !ok || !release.Draft && name == signatureAsset {
+		if !ok {
+			if !release.Draft {
+				return fmt.Errorf("%w: asset %s is missing", immutable, name)
+			}
 			continue
 		}
-		err := p.sameAsset(ctx, asset)
-		if release.Draft && (errors.Is(err, assetUnconfirmed) || name == signatureAsset && errors.Is(err, immutable)) {
-			stale = append(stale, asset)
-			continue
-		}
+		replace, err := p.staleAsset(ctx, asset, release.Draft)
 		if err != nil {
 			return err
+		}
+		if replace {
+			stale = append(stale, asset)
 		}
 	}
 	for _, asset := range stale {
@@ -167,6 +169,18 @@ func (p publication) addMissing(ctx context.Context, release githubRelease, name
 		}
 	}
 	return nil
+}
+
+// staleAsset separates replaceable draft uploads from immutable assets.
+func (p publication) staleAsset(ctx context.Context, asset githubAsset, draft bool) (bool, error) {
+	if !draft && asset.Name == signatureAsset {
+		return false, nil
+	}
+	err := p.sameAsset(ctx, asset)
+	if draft && (errors.Is(err, assetUnconfirmed) || asset.Name == signatureAsset && errors.Is(err, immutable)) {
+		return true, nil
+	}
+	return false, err
 }
 
 // confirmDraft re-reads the draft and requires exactly the signed names, each
