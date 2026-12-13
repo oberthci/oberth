@@ -70,6 +70,7 @@ func boundConnect(rt http.RoundTripper) http.RoundTripper {
 		return rt
 	}
 	bounded := native.Clone()
+	sendOnce(bounded)
 	dial := bounded.DialContext
 	if dial == nil {
 		dial = (&net.Dialer{}).DialContext
@@ -83,6 +84,18 @@ func boundConnect(rt http.RoundTripper) http.RoundTripper {
 		return dial(ctx, network, address)
 	}
 	return bounded
+}
+
+// Go's HTTP/2 client repeats a fully sent request after some stream resets,
+// inside one Do call. HTTP/1.1 repeats a POST only when no byte was written.
+func sendOnce(t *http.Transport) {
+	t.Protocols = new(http.Protocols)
+	t.Protocols.SetHTTP1(true)
+	t.ForceAttemptHTTP2 = false
+	t.TLSNextProto = nil
+	if t.TLSClientConfig != nil {
+		t.TLSClientConfig.NextProtos = []string{"http/1.1"}
+	}
 }
 
 func reconnectTimeout(ctx context.Context, d apicontract.Definition, input json.RawMessage) time.Duration {

@@ -13,6 +13,7 @@ import (
 )
 
 // Config injects time, waiting and an optional HTTP transport for deterministic tests.
+// The client uses its own HTTP/1.1 copy of a native transport.
 type Config struct {
 	// IssueAccount is declared by the user, masked before any network request.
 	IssueAccount string
