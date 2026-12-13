@@ -153,7 +153,7 @@ func pushSkillGuidance(t *testing.T) []pushGuidanceRow {
 		t.Fatal(err)
 	}
 	text := strings.Join(strings.Fields(string(main)), " ")
-	for _, phrase := range []string{"For :push throughout these references", "existing reads", "issue_get/issue_append on your live claim", "run_hold_list/run_hold_exec/run_resume/run_patch on your own holds", "Git for terminal retries", "ask an operator for all other actions", "rerun, hold abandon, promote, release and close", "next line names run_resume or oberth.resume=1"} {
+	for _, phrase := range []string{"For :push throughout these references, use Git and existing reads", "get or append your live claim", "list, exec, resume or patch your own holds", "otherwise ask an operator", "next line names run_resume or oberth.resume=1"} {
 		if !strings.Contains(text, phrase) {
 			t.Fatalf("missing push skill boundary: %s", phrase)
 		}

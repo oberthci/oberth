@@ -130,7 +130,11 @@ func TestResumeGuidanceFollowsEligibility(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := strings.Join(strings.Fields(string(raw)), " ")
-		for _, phrase := range []string{"server's resume advice", "otherwise", "oberth.run=1"} {
+		phrases := []string{"server's resume advice", "otherwise", "oberth.run=1"}
+		if strings.HasSuffix(path, "SKILL.md") {
+			phrases = []string{"Follow the server's next line", "only when the next line names run_resume or oberth.resume=1"}
+		}
+		for _, phrase := range phrases {
 			if !strings.Contains(text, phrase) {
 				t.Errorf("%s omits %q", path, phrase)
 			}

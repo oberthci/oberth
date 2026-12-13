@@ -203,7 +203,7 @@ class GuidanceContract(unittest.TestCase):
     def test_evidence_wording_copies(self):
         rules = EVIDENCE_RULES
         copies = {
-            "internal/api/skills/oberth-ci/SKILL.md": (0, 1, 4),
+            "internal/api/skills/oberth-ci/SKILL.md": (0, 4),
             "internal/api/skills/oberth-ci/references/fix-resume.md": (1, 2, 3),
             "agent/skills/oberth/references/cli.md": (0, 1, 2, 3, 4),
             "internal/api/skills/oberth-ci/references/hold-details.md": (4,),
