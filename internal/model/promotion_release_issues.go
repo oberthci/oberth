@@ -40,6 +40,7 @@ type batchIssue struct {
 type promotionReleaseWork struct {
 	graphBuilds, visitedNodes, visitedEdges int
 	membershipPasses, projectedNodes        int
+	seedWords                               int
 }
 
 type promotionReleaseIndex struct {
@@ -86,11 +87,10 @@ func newPromotionReleaseIndex(promotions []Promotion, parents map[issueDeliveryC
 func (x *promotionReleaseIndex) indexMembership(graph *promotionMembershipGraph, seeds map[issueDeliveryCommit][]int, negative []Promotion) {
 	words := (x.releases + len(negative) + 63) / 64
 	packed := make(map[issueDeliveryCommit][]uint64, len(seeds))
-	slots := x.releases
-	for _, p := range negative {
-		slots += len(graph.parents[issueDeliveryCommit{p.Repo, p.ResultSHA}])
-	}
-	storage := make([]uint64, slots*words)
+	// Each distinct commit receives at most one seed set. Repeated result
+	// records can name the same parent edges many times.
+	storage := make([]uint64, len(graph.group)*words)
+	x.work.seedWords = len(storage)
 	cursor := 0
 	seed := func(c issueDeliveryCommit, bit int) {
 		value := packed[c]
