@@ -49,7 +49,7 @@ class ScratchGate(unittest.TestCase):
         self.assertIn("PASS attribution", result.stdout)
         self.assertTrue(log.exists())
         self.assertFalse((case.repo / ".cache").exists())
-        logs = list((parent.parent / "logs").glob("*/1-tree-clean.log"))
+        logs = list((parent.parent / "logs").glob("*/*-tree-clean.log"))
         self.assertEqual(1, len(logs), result.stdout)
 
     def test_symlinked_temporary_root_into_checkout_is_refused(self):
