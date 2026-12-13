@@ -14,13 +14,14 @@ import (
 func TestFiveParallelAssistReservations(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := NewMemory()
-		// Retain a maximum-size overlay, base and patch for each held run.
+		// Retain maximum-size source, export snapshots and patch for each held run.
 		blob := make([]byte, MaxBytes)
+		files := map[string]File{"large": {Data: blob[:MaxFile]}, "small": {Data: blob[MaxFile:]}}
 		for i := range 5 {
 			if err := m.Delivery(t.Context(), fmt.Sprint(i), func(s *State, _ bool) error {
 				s.Patch = blob[:MaxPatchBytes]
-				s.Overlay = map[string]File{"f": {Data: blob}}
-				s.Base = map[string]File{"f": {Data: blob}}
+				s.Overlay, s.Base = files, files
+				s.ExportParts = map[string]ExportPart{"step": {Files: files}}
 				return nil
 			}); err != nil {
 				t.Fatal(err)

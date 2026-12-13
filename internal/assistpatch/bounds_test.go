@@ -37,7 +37,7 @@ func TestPatchBoundsGuideAndMemoryBudget(t *testing.T) {
 	if WorkBytes < 8*MaxFile+2*MaxBytes+2*MaxPatchBytes {
 		t.Fatal("work reservation is below bounded comparison storage")
 	}
-	if 5*(WorkBytes+2*MaxBytes+MaxPatchBytes)+5*4096 > MemoryBytes {
+	if 5*(WorkBytes+3*MaxBytes+MaxPatchBytes)+5*4096 > MemoryBytes {
 		t.Fatal("five maximum repairs exceed aggregate accounting")
 	}
 }
