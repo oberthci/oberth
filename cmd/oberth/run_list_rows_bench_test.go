@@ -11,6 +11,7 @@ import (
 	"os"
 	"runtime/pprof"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/actor"
@@ -40,19 +41,12 @@ func BenchmarkRunListRows(b *testing.B) {
 }
 
 func benchmarkRunListRows(b *testing.B, transport string, limit int, cold bool) {
-	s, db, _, meter := serverReadFixture(b)
+	s, db, meter := runRowsFixture(b)
 	exec := func(q string, args ...any) {
 		if _, err := db.ExecContext(b.Context(), q, args...); err != nil {
 			b.Fatal(err)
 		}
 	}
-	exec(`DELETE FROM assist_cycles; DELETE FROM native_steps; DELETE FROM events; DELETE FROM runs WHERE sequence>1240`)
-	admission := runRowsAdmission(b, s, db)
-	exec(`DELETE FROM runs WHERE sequence=1`)
-	exec(`UPDATE runs SET repo_id=1+(sequence%19),ref='refs/heads/topic',status='passed',origin='{"actor":"worker","trigger":"branch"}',summary=json_set(summary,'$.repo',(SELECT canonical FROM repositories WHERE id=1+(runs.sequence%19)),'$.ref','refs/heads/topic','$.status','passed','$.detail',?,'$.object_sha',?,'$.commit_sha',?)`, strings.Repeat("d", 2048), strings.Repeat("a", 40), strings.Repeat("a", 40))
-	exec(`DELETE FROM repositories WHERE id>19`)
-	exec(`UPDATE runs SET admission=CAST(? AS BLOB)`, admission)
-	b.Logf("admission=%d bytes", len(admission))
 	svc := newServerBenchService(b, s, db)
 	who := apicontract.Caller{CredentialID: "bench", Actor: actor.Actor{Identity: "worker", AuthMethod: "key", Fingerprint: "bench", Scope: []string{"origin"}}}
 	registry, err := api.Builtin(svc.Bindings())
@@ -106,6 +100,24 @@ func benchmarkRunListRows(b *testing.B, transport string, limit int, cold bool) 
 		read()
 	}
 	b.ReportMetric(float64(meter.Load()-start)/float64(b.N), "SQL/op")
+}
+
+func runRowsFixture(b testing.TB) (*store.Store, *sql.DB, *atomic.Int64) {
+	b.Helper()
+	s, db, _, meter := serverReadFixture(b)
+	exec := func(q string, args ...any) {
+		if _, err := db.ExecContext(b.Context(), q, args...); err != nil {
+			b.Fatal(err)
+		}
+	}
+	exec(`DELETE FROM assist_cycles; DELETE FROM native_steps; DELETE FROM events; DELETE FROM runs WHERE sequence>1240`)
+	admission := runRowsAdmission(b, s, db)
+	exec(`DELETE FROM runs WHERE sequence=1`)
+	exec(`UPDATE runs SET repo_id=1+(sequence%19),ref='refs/heads/topic',status='passed',origin='{"actor":"worker","trigger":"branch"}',summary=json_set(summary,'$.repo',(SELECT canonical FROM repositories WHERE id=1+(runs.sequence%19)),'$.ref','refs/heads/topic','$.status','passed','$.detail',?,'$.object_sha',?,'$.commit_sha',?)`, strings.Repeat("d", 2048), strings.Repeat("a", 40), strings.Repeat("a", 40))
+	exec(`DELETE FROM repositories WHERE id>19`)
+	exec(`UPDATE runs SET admission=CAST(? AS BLOB)`, admission)
+	b.Logf("admission=%d bytes", len(admission))
+	return s, db, meter
 }
 
 func BenchmarkRunRowsNeighbours(b *testing.B) {
@@ -180,4 +192,57 @@ func runRowsAdmission(b testing.TB, s *store.Store, db *sql.DB) []byte {
 		b.Fatalf("admission=%d bytes", len(body))
 	}
 	return body
+}
+
+// One sweep exceeds the entity working set: 13 history pages plus 19 narrow
+// first pages. Invalidation keeps the original and new paths equally cold.
+func BenchmarkRunRowsPaging(b *testing.B) {
+	s, db, meter := runRowsFixture(b)
+	repos := make([]string, 0, 19)
+	for i := 1; i <= 19; i++ {
+		name := fmt.Sprintf("origin/team/repo%d", i)
+		if i == 1 {
+			name = "origin/team/repo"
+		}
+		repos = append(repos, name)
+	}
+
+	runRowsPagingSweep(b, s, repos)
+	start := meter.Load()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		b.StopTimer()
+		if _, err := db.ExecContext(b.Context(), `UPDATE issues SET revision=revision+1 WHERE id=1`); err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+		if pages := runRowsPagingSweep(b, s, repos); pages != 32 {
+			b.Fatal("paging fixture", pages)
+		}
+	}
+	b.ReportMetric(float64(meter.Load()-start)/float64(b.N), "SQL/op")
+}
+
+func runRowsPagingSweep(b testing.TB, s *store.Store, repos []string) int {
+	pages := 0
+	f := stateport.RunFilter{Limit: 100}
+	for {
+		rows, err := s.Runs(b.Context(), f)
+		if err != nil {
+			b.Fatal(err)
+		}
+		pages++
+		if len(rows) < 100 {
+			break
+		}
+		f.Before = rows[len(rows)-1].Sequence
+	}
+	for _, repo := range repos {
+		if _, err := s.Runs(b.Context(), stateport.RunFilter{Repositories: []string{repo}, Limit: 100}); err != nil {
+			b.Fatal(err)
+		}
+		pages++
+	}
+	return pages
 }

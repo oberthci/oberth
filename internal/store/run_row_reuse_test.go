@@ -16,8 +16,8 @@ func TestRunRowsReuseWorkAfterUnrelatedCommit(t *testing.T) {
 	f := stateport.RunFilter{Limit: 100}
 	_, err := s.Runs(t.Context(), f)
 	requireOK(t, err)
-	if meter.decoded.Load() != 100 {
-		t.Fatal("cold projection count", meter.decoded.Load())
+	if meter.decoded.Load() != 100 || meter.queries.Load() != 1 {
+		t.Fatal("cold projection work", meter.decoded.Load(), meter.queries.Load())
 	}
 	commitListNoise(t, s)
 	meter.queries.Store(0)
@@ -33,8 +33,8 @@ func TestRunRowsReuseWorkAfterUnrelatedCommit(t *testing.T) {
 	meter.decoded.Store(0)
 	_, err = s.Runs(t.Context(), f)
 	requireOK(t, err)
-	if meter.decoded.Load() != 1 || meter.queries.Load() != 3 {
-		t.Fatalf("one changed row decoded=%d queries=%d; want 1 decoded and 3 queries", meter.decoded.Load(), meter.queries.Load())
+	if meter.decoded.Load() != 1 || meter.queries.Load() != 2 {
+		t.Fatalf("one changed row decoded=%d queries=%d; want 1 decoded and 2 queries", meter.decoded.Load(), meter.queries.Load())
 	}
 }
 

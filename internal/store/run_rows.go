@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"reflect"
+	"strings"
 	"sync"
 
 	"github.com/oberthci/oberth/internal/stateport"
@@ -75,9 +76,29 @@ func (c *runRowCache) retain(key runRowKey, r stateport.Run, size int) {
 	c.bytes += size
 }
 
-// Read raw inputs without parsing admissions or constructing materialized JSONB
-// bodies. Only changed rows pass through the existing history projection.
+// Only broad, unfiltered first pages share row facts. Paging and narrowed
+// selections use the original single projection; they cannot churn this set.
+func reuseRunFirstPage(f stateport.RunFilter) bool {
+	if len(f.Repositories) == 1 {
+		return false
+	}
+	f.Repositories = nil
+	f.Limit = 0
+	return reflect.DeepEqual(f, stateport.RunFilter{})
+}
+
+func (c *runRowCache) empty() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.values) == 0
+}
+
+// A cold first page projects and seeds in one statement. Warm pages validate
+// raw inputs; only changed rows need a projection, with no second parsing pass.
 func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args []any) ([]stateport.Run, int, error) {
+	if s.runRows.empty() {
+		return s.readCachedHistory(ctx, tx, runHistoryInputQuery(page), args)
+	}
 	query := `WITH page AS MATERIALIZED (` + page + `) SELECT ` + historyPayloadColumns + `,admission,status,admission IS NOT NULL FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence ORDER BY runs.sequence DESC`
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -90,41 +111,67 @@ func (s *Store) readRunRows(ctx context.Context, tx *sql.Tx, page string, args [
 	if len(result.missing) == 0 {
 		return result.rows, result.size, nil
 	}
-	available, err := cacheableRunRows(ctx, tx, result.missing)
+	changed, n, err := s.readCachedHistory(ctx, tx, runHistoryInputQuery(`SELECT value AS page_sequence FROM json_each(?)`), []any{encode(result.missing)})
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err = tx.QueryContext(ctx, runHistoryQuery(`SELECT value AS page_sequence FROM json_each(?)`, false), encode(result.missing))
+	for _, r := range changed {
+		result.rows[result.positions[r.Sequence]] = r
+	}
+	return result.rows, result.size + n - 128, nil
+}
+
+// Completeness reads the same binary body as the projection. Unused malformed
+// bindings decline retention, never change the projection's success or failure.
+func runHistoryCacheable() string {
+	bindings := strings.ReplaceAll(runAdviceBindings, runAdviceBody, "runs.advice_body")
+	bindings = strings.ReplaceAll(bindings, "json_extract(", "jsonb_extract(")
+	return `NOT EXISTS (SELECT 1 FROM jsonb_each(` + bindings + `) AS binding
+ WHERE CASE WHEN binding.type<>'object' THEN 1 ELSE
+ json_extract(binding.value,'$.export."$payload"') IS NOT NULL
+ AND NOT EXISTS (SELECT 1 FROM payloads WHERE payloads.digest=json_extract(binding.value,'$.export."$payload"')) END)`
+}
+
+func runHistoryInputQuery(page string) string {
+	return runHistoryColumns(page, false, `,runs.summary,(SELECT raw.admission FROM runs AS raw WHERE raw.sequence=runs.sequence),runs.status,`+runHistoryCacheable())
+}
+
+func (s *Store) readCachedHistory(ctx context.Context, tx *sql.Tx, query string, args []any) ([]stateport.Run, int, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, 0, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
+	result := make([]stateport.Run, 0)
+	size := 128
 	for rows.Next() {
-		r, n, e := scanHistory(rows)
-		if e != nil {
-			return nil, 0, e
+		var summary, admission []byte
+		var status string
+		var cacheable bool
+		r, n, data, err := scanHistoryFields(rows, &summary, &admission, &status, &cacheable)
+		if err != nil {
+			return nil, 0, err
 		}
-		result.rows[result.positions[r.Sequence]] = r
-		result.size += n
-		// Every referenced export must already be immutable, including bindings
-		// preceding the one which supplied the displayed default branch.
-		if available[r.Sequence] {
-			s.runRows.retain(result.keys[r.Sequence], r, n)
+		result = append(result, r)
+		size += n
+		if cacheable {
+			key := runRowKey{sequence: r.Sequence, revision: r.Revision, repository: r.RepositoryID, counts: r.LogicalStepCounts, status: status, release: r.Release, present: r.HasAdmission,
+				summary: sha256.Sum256(summary), origin: sha256.Sum256([]byte(data.origin)), admission: sha256.Sum256(admission)}
+			s.runRows.retain(key, r, n)
 		}
 	}
-	return result.rows, result.size, databaseError(rows.Err())
+	return result, size, databaseError(rows.Err())
 }
 
 type runRowPage struct {
 	rows      []stateport.Run
-	keys      map[int64]runRowKey
 	positions map[int64]int
 	missing   []int64
 	size      int
 }
 
 func (s *Store) readRunRowInputs(rows *sql.Rows) (runRowPage, error) {
-	result := runRowPage{rows: make([]stateport.Run, 0), keys: make(map[int64]runRowKey), positions: make(map[int64]int), size: 128}
+	result := runRowPage{rows: make([]stateport.Run, 0), positions: make(map[int64]int), size: 128}
 	var err error
 	for rows.Next() {
 		var key runRowKey
@@ -140,7 +187,6 @@ func (s *Store) readRunRowInputs(rows *sql.Rows) (runRowPage, error) {
 		if ok {
 			result.size += n
 		} else {
-			result.keys[key.sequence] = key
 			result.positions[key.sequence] = len(result.rows)
 			result.missing = append(result.missing, key.sequence)
 		}
@@ -153,30 +199,4 @@ func (s *Store) readRunRowInputs(rows *sql.Rows) (runRowPage, error) {
 		err = closeErr
 	}
 	return result, databaseError(err)
-}
-
-// A later payload insertion cannot change a retained projection: every named
-// export is already present and SQLite forbids updates and deletions. Use the
-// same SQLite paths as the projection, including its duplicate-key semantics.
-func cacheableRunRows(ctx context.Context, tx *sql.Tx, sequences []int64) (map[int64]bool, error) {
-	query := `SELECT runs.sequence FROM runs
- WHERE runs.sequence IN (SELECT value FROM json_each(?))
- AND (runs.admission IS NULL OR json_valid(runs.admission))
- AND NOT EXISTS (SELECT 1 FROM json_each(` + runAdviceBindings + `) AS binding
- WHERE json_extract(binding.value,'$.export."$payload"') IS NOT NULL
- AND NOT EXISTS (SELECT 1 FROM payloads WHERE payloads.digest=json_extract(binding.value,'$.export."$payload"')))`
-	rows, err := tx.QueryContext(ctx, query, encode(sequences))
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	defer func() { _ = rows.Close() }()
-	result := make(map[int64]bool)
-	for rows.Next() {
-		var sequence int64
-		if err := rows.Scan(&sequence); err != nil {
-			return nil, databaseError(err)
-		}
-		result[sequence] = true
-	}
-	return result, databaseError(rows.Err())
 }

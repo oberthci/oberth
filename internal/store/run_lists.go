@@ -49,7 +49,7 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 	page, args := runListSelection(filter, before)
 	var result []stateport.Run
 	var size int
-	if filter.LatestRepository {
+	if !reuseRunFirstPage(filter) {
 		// Repository panels keep their existing projection path.
 		result, size, err = readHistoryRows(ctx, tx, runHistoryQuery(page, false), args)
 	} else {
@@ -116,6 +116,10 @@ WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER B
 // to TEXT so jsonb reuses SQLite's validation parse cache. The materialized
 // binary body then serves all three admission consumers without reparsing.
 func runHistoryQuery(page string, newer bool) string {
+	return runHistoryColumns(page, newer, "")
+}
+
+func runHistoryColumns(page string, newer bool, extra string) string {
 	order := " DESC"
 	if newer {
 		order = " ASC"
@@ -134,7 +138,7 @@ FROM runs AS raw WHERE raw.sequence=runs.sequence)`
 SELECT ` + historyPayloadColumns + `,runs.status,runs.admission IS NOT NULL AS has_admission,
 jsonb(` + strings.Replace(runAdviceBody, "THEN runs.admission END", "THEN CAST(runs.admission AS TEXT) END", 1) + `) AS advice_body
 FROM page CROSS JOIN runs ON runs.sequence=page.page_sequence)
-SELECT ` + columns + `,has_admission,` + advice + `,` + branch + `
+SELECT ` + columns + `,has_admission,` + advice + `,` + branch + extra + `
 FROM admitted AS runs ORDER BY runs.sequence` + order
 }
 
@@ -201,22 +205,28 @@ func runPredicateFor(f stateport.RunFilter, table string) (string, []any) {
 	return predicate, args
 }
 
+type historyJSON struct{ summary, origin, admission string }
+
 func scanHistory(rows *sql.Rows) (stateport.Run, int, error) {
+	r, n, _, err := scanHistoryFields(rows)
+	return r, n, err
+}
+
+func scanHistoryFields(rows *sql.Rows, extra ...any) (stateport.Run, int, historyJSON, error) {
 	var r stateport.Run
-	var summary, origin, admission string
-	err := rows.Scan(&r.RepositoryID, &r.Sequence, &r.Revision, &summary, &origin, &r.Release, &r.Total, &r.Exact, &r.Pending,
-		&r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &r.HasAdmission, &admission, &r.DefaultBranchRef)
+	var data historyJSON
+	destinations := []any{&r.RepositoryID, &r.Sequence, &r.Revision, &data.summary, &data.origin, &r.Release, &r.Total, &r.Exact, &r.Pending,
+		&r.Queued, &r.Running, &r.Passed, &r.Failed, &r.Skipped, &r.Unknown, &r.HasAdmission, &data.admission, &r.DefaultBranchRef}
+	err := rows.Scan(append(destinations, extra...)...)
 	if err != nil {
-		return r, 0, databaseError(err)
+		return r, 0, data, databaseError(err)
 	}
 	counts := r.LogicalStepCounts
-	if json.Unmarshal([]byte(summary), &r.RunSummary) != nil || json.Unmarshal([]byte(origin), &r.Origin) != nil || json.Unmarshal([]byte(admission), &r.Admission) != nil {
-		return r, 0, refuse(corrupt, nil)
+	if json.Unmarshal([]byte(data.summary), &r.RunSummary) != nil || json.Unmarshal([]byte(data.origin), &r.Origin) != nil || json.Unmarshal([]byte(data.admission), &r.Admission) != nil {
+		return r, 0, data, refuse(corrupt, nil)
 	}
 	r.LogicalStepCounts = counts
-	// Charge decoded strings, pointers and slices from their input lengths.
-	// No second JSON encoding is needed to size a cache miss.
-	return r, 4 * (len(summary) + len(origin) + len(admission) + len(r.DefaultBranchRef)), nil
+	return r, 4 * (len(data.summary) + len(data.origin) + len(data.admission) + len(r.DefaultBranchRef)), data, nil
 }
 
 func validateRunFilter(f stateport.RunFilter) error {
