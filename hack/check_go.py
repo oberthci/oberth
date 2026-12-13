@@ -16,6 +16,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 CLI = "github.com/oberthci/oberth/cmd/oberth"
 INSTALLER = "github.com/oberthci/oberth/internal/installer"
+BROWSER_PACKAGES = (("cli", CLI), ("api", CLI.removesuffix("cmd/oberth") + "internal/api"),
+                    ("service", CLI.removesuffix("cmd/oberth") + "internal/service"))
 
 
 def shard_plan(names, count, weights=None):
@@ -277,14 +279,57 @@ def test_names(raw):
     return sorted(line for line in raw.splitlines() if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", line))
 
 
+def package_test_files(raw):
+    packages = {}
+    decoder = json.JSONDecoder()
+    while raw.strip():
+        row, end = decoder.raw_decode(raw.lstrip())
+        raw = raw.lstrip()[end:]
+        package = row["ImportPath"]
+        if package in packages:
+            raise ValueError("duplicate Go package inventory: " + package)
+        packages[package] = set(row.get("TestGoFiles", []) + row.get("XTestGoFiles", []))
+    return packages
+
+
+def audit_browser_ownership(runner, base):
+    """Every excluded test file needs the browser executor's declared owner."""
+    env = lane_environment(base, "browser-ownership")
+    inventories = []
+    for name, flags in (("full", ""), ("native", " -tags=ci_go")):
+        status, _, raw = runner.run("browser-packages-" + name,
+                                    ["go", "list", "-race", "-json=ImportPath,TestGoFiles,XTestGoFiles", "./..."],
+                                    dict(env, GOFLAGS=env.get("GOFLAGS", "") + flags), capture=True)
+        if status:
+            return status
+        packages = package_test_files(raw)
+        ci_package_plan(list(packages))
+        inventories.append(packages)
+    full, native = inventories
+    browser_packages = {package for _, package in BROWSER_PACKAGES}
+    if len(browser_packages) != len(BROWSER_PACKAGES) or len({name for name, _ in BROWSER_PACKAGES}) != len(BROWSER_PACKAGES):
+        raise ValueError("browser package owners must be unique")
+    rows = []
+    for package in sorted(full):
+        excluded, added = full[package] - native[package], native[package] - full[package]
+        if added or excluded and package not in browser_packages:
+            raise ValueError("unowned ci_go test files: " + package + " "
+                             + repr({"excluded": sorted(excluded), "added": sorted(added)}))
+        rows.append({"package": package, "go": sorted(native[package]), "browser": sorted(excluded)})
+    (runner.artifacts / "browser-ownership.json").write_text(json.dumps(rows, indent=2) + "\n")
+    return 0
+
+
 def prepare_browser(runner, base):
     """Keep tool tests in the browser executor; derive both lanes from binaries."""
+    status = audit_browser_ownership(runner, base)
+    if status:
+        return status
     directory = Path(base["CI_TEST_BINARIES"]) / "browser"
     directory.mkdir()
     env = lane_environment(base, "browser-prepare")
     rows = []
-    for name, package in (("cli", CLI), ("api", CLI.removesuffix("cmd/oberth") + "internal/api"),
-                          ("service", CLI.removesuffix("cmd/oberth") + "internal/service")):
+    for name, package in BROWSER_PACKAGES:
         cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
         binary = directory / (name + ".test")
         if name == "cli":

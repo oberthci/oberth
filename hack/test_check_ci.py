@@ -247,7 +247,7 @@ class BrowserPartition(unittest.TestCase):
                         self.assertIn('-tags=ci_go', env['GOFLAGS'])
                         return 0, [], 'TestNative\nTestNative\n' if broken == 'duplicate-native' else 'TestAlien\n' if broken == 'lost-native' else 'TestNative\n'
                     return 0, [], 'TestNative\nTestTool\n'
-                with patch.object(check_go.Runner, 'run', probe):
+                with patch.object(check_go.Runner, 'run', probe), patch.object(check_go, 'audit_browser_ownership', return_value=0) as audit:
                     if broken in ('duplicate-native', 'lost-native'):
                         with self.assertRaisesRegex(ValueError, 'partition the complete binary'):
                             check_go.prepare_browser(check_go.Runner(root), base)
@@ -258,6 +258,7 @@ class BrowserPartition(unittest.TestCase):
                             self.assertEqual(3, len(rows))
                             for row in rows:
                                 self.assertEqual(Counter(row['all']), Counter(row['go'] + row['browser']))
+                    audit.assert_called_once()
 
 class MeasuredServiceWeights(unittest.TestCase):
     def test_service_pods_use_node_weights_and_complete_the_partition(self):
