@@ -24,7 +24,7 @@ func (m *runMemory) promotionIssueIDs(ctx context.Context, p model.Promotion) []
 			continue
 		}
 		observed := m.withIssueWork(ctx, v, stateport.IssueScope{Global: true}, m.now)
-		if (stateport.Action{Actor: p.Actor, Caller: p.Caller}).CheckIssueClaim(observed, m.now) == nil {
+		if (stateport.Action{Actor: p.Actor, Caller: p.Caller}).CheckIssueAttribution(observed, m.now) == nil {
 			ids = append(ids, v.ID)
 		}
 	}

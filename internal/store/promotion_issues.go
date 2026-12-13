@@ -43,7 +43,14 @@ func (s *Store) promotionIssues(ctx context.Context, tx *sql.Tx, p model.Promoti
 		if err != nil {
 			return nil, err
 		}
-		if s.checkIssueEdit(ctx, tx, issue, issueEdit{action: stateport.Action{Actor: p.Actor, Caller: p.Caller}, patch: model.IssuePatch{ID: issue.ID}}) != nil {
+		now := s.options.Clock()
+		work, err := s.issueWork(ctx, tx, issueLeaseScope(issue.ID), now)
+		if err != nil {
+			return nil, err
+		}
+		lock := work[issue.ID]
+		issue.Lock = &lock
+		if (stateport.Action{Actor: p.Actor, Caller: p.Caller}).CheckIssueAttribution(issue, now) != nil {
 			continue
 		}
 		ids = append(ids, id)
