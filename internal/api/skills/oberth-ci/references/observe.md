@@ -21,9 +21,13 @@ the verified joined CLI's installed references/cli.md procedure.
 Use events_wait only for explicit event/issue browsing: select issue.updated and
 refresh issue_list or issue_get. Continue next_after_id with unchanged filters; changed filters
 start new history. Its deadline ends waiting, never ID-page eligibility. Gaps need current-state
-reads and incomplete-history reporting. Batches:
+reads and incomplete-history reporting.
+
+Batches:
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`. For issue
-titles, write a short_title of at most 60 characters when the title is longer. Assign:
+titles, write a short_title of at most 60 characters when the title is longer.
+
+Assign:
 `issue_update {"id":2,"milestone":1}`; zero clears, due empty clears. kind is create-only. Issue
 work: issue_lock, issue_get, issue_update repo, branch and expected_revision, push, promote,
 release, issue_close. Delivery is observed, never set; unknown: read again.

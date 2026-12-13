@@ -5,10 +5,10 @@ function jumpSuggestions(text, view, pageName) {
  if (!q) return [];
  const choice = view.jumpData?.choice || issueChoice(new URLSearchParams(location.search)), page = view.jumpData?.page;
  const rank = label => { const name = label.toLowerCase(); return name.startsWith(q) ? 0 : name.split(/[\s/-]+/).some(word => word.startsWith(q)) ? 1 : q.length >= 3 && name.includes(q) ? 2 : 9; };
- const result = [], add = (label, kind, href, order) => { const score = rank(label); if (score < 9) result.push({label, kind, href, score, order}); };
+ const result = [], add = (label, kind, href, order, also = label) => { const score = Math.min(rank(label), rank(also)); if (score < 9) result.push({label, kind, href, score, order}); };
  if (pageName === "issues") {
   for (const [key, title] of issueViews) add(title, "view", issueViewURL(choice, {view: key}), 0);
-  for (const milestone of view.jumpMilestones || page?.milestones || []) add(milestone.title, "milestone", milestoneURL(choice, milestone.id, milestone), 1);
+  for (const milestone of view.jumpMilestones || page?.milestones || []) add(issueListTitle(milestone), "milestone", milestoneURL(choice, milestone.id, milestone), 1, milestone.title);
   for (const label of new Set((page?.issues || []).flatMap(issue => issue.labels || []))) add(label, "label", issueViewURL(choice, {label}), 3);
  }
  if (/^\d+$/.test(q)) result.push({label: "issue #" + q, kind: "issue", href: "/issues/" + q + (pageName === "issues" ? location.search : ""), score: 0, order: -1});

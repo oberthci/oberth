@@ -20,7 +20,7 @@ function milestoneAgents(agents, all = false) {
 }
 function viewMilestones(page, choice) {
  return page.milestones.filter(item => item.state === "open" && (choice.view !== "working" || item.counts?.views?.working || selectedMilestones(choice).includes(String(item.id)))).sort((a, b) =>
-  (issueViewCount(b.counts, choice.view, {milestone: b.id}) || 0) - (issueViewCount(a.counts, choice.view, {milestone: a.id}) || 0) || a.title.localeCompare(b.title, "en", {numeric: true}));
+  (issueViewCount(b.counts, choice.view, {milestone: b.id}) || 0) - (issueViewCount(a.counts, choice.view, {milestone: a.id}) || 0) || issueListTitle(a).localeCompare(issueListTitle(b), "en", {numeric: true}));
 }
 function selectedMilestones(choice) {
  return [...new Set((choice.milestones || (choice.unassigned === "true" ? "none" : choice.milestone) || "").toString().split(",").filter(Boolean))];

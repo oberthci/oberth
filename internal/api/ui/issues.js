@@ -35,7 +35,7 @@ function holder(issue, now) {
 function fitIssueHolders(root) {
  for (const list of root.querySelectorAll(".issues")) {
   const narrow = innerWidth < 1440;
-  list.classList.remove("labels-hidden", "title-room", "agent-room", "agent-hidden");
+  list.classList.remove("labels-hidden", "title-room", "name-room", "agent-room", "agent-hidden");
   list.classList.toggle("repo-short", narrow);
   // Labels are chosen beside a 40ch title; the title then takes the room they leave.
   if ([...list.querySelectorAll(".issue-label")].some(label => {
@@ -58,6 +58,12 @@ function fitIssueHolders(root) {
   if (narrow ? !cutTitle() && !clipped() : !clipped()) continue;
   list.classList.add("repo-short");
   if (!clipped()) continue;
+  // An authored short name first takes the room of Last activity and labels.
+  if (innerWidth >= 1280 && list.querySelector("[data-short-title]")) {
+   list.classList.add("name-room");
+   if (!clipped()) continue;
+   list.classList.remove("name-room");
+  }
   list.classList.add("agent-room");
   if (clipped()) list.classList.add("agent-hidden");
  }
@@ -157,7 +163,7 @@ function issueScreen(view, id) {
    h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
     pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
      issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
-     issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", issue.short_title) : null,
+     issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
      pageFact("Agent", holder(issue, now)), pageFact("Milestone", milestoneValue),
      issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,
      pageFact("Code", codeValue),

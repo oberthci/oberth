@@ -54,3 +54,18 @@ func TestIssueShortTitleCLIWriters(t *testing.T) {
 		t.Fatal("update/clear flag lost", edits)
 	}
 }
+
+func TestIssueShortTitleCLIMilestoneRow(t *testing.T) {
+	b := fake.Bindings()
+	m := model.Issue{ID: 7, Title: "Full invented plan", ShortTitle: "Brief plan"}
+	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{}, Workspace: &apicontract.IssueWorkspace{
+		Milestones: []apicontract.IssueMilestone{{Issue: m, Counts: &model.IssueCounts{Open: 1}}},
+	}}}
+	app, out, diag := fixture(t, b)
+	if code := app.run(t.Context(), []string{"issue", "list", "--workspace"}); code != 0 {
+		t.Fatal(diag.String())
+	}
+	if !strings.Contains(out.String(), "milestone #7 Brief plan: 1 open") || strings.Contains(out.String(), m.Title) {
+		t.Fatal("milestone row did not prefer the short title", out.String())
+	}
+}

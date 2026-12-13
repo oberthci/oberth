@@ -54,7 +54,7 @@
 .segment-review { background: var(--review); }
 .segment-working { background: var(--accent); }
 .issue-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; white-space: nowrap; }
-.issue-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 30px; overflow: hidden; text-overflow: ellipsis; }
+.issue-head h1 { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 18px; line-height: 30px; white-space: normal; overflow-wrap: anywhere; }
 .issue-states { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
 .issue-states .issue-fit { justify-content: flex-end; font-size: 12px; }
 .issue-states .issue-fit > * { margin-left: 12px; }
@@ -279,5 +279,9 @@
 /* Before Repo joins at 1200px, preserve release title room beside readable facts. */
 @media (min-width: 1100px) and (max-width: 1199px) { .issues .row { padding-inline: 5px; } }
 
-/* Authored desktop names keep their labels while secondary columns yield. */
-@media (min-width: 1280px) { .issues.agent-room .row:has(.title[data-short-title]) .labels { display: flex; flex: 1 1 0; } }
+/* Authored desktop names keep the labels that fit; Last activity yields before Repo and Status. */
+.issues.name-room { grid-template-columns: max-content minmax(0, 1fr) repeat(2, max-content); }
+.issues.name-room.lens-all { grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content); }
+.issues.name-room .touched { display: none; }
+.issues.name-room .labels { display: flex; flex: 1 1 0; }
+.issue-detail-workspace .short-title { min-width: 0; white-space: normal; overflow-wrap: anywhere; }

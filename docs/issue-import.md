@@ -27,6 +27,7 @@ After a lost reply, repeat the same file to discover its result.
 upstream, author, closer and ordered comment/state history. Replace its values with source records.
 Each record with its history uses one line. [IssueImportRecord](../internal/model/issue_import.go),
 IssueImportHeader and IssueHistory define the format; the server uses its strict JSON decoder.
+
 The header declares the exact positive count. Each issue needs a unique integer `id` in
 1–9223372036854775806, nonblank `title`, optional single-line `short_title`
 (at most 60 characters; empty clears), `state` (`open` or `closed`), and nonzero RFC3339
@@ -37,10 +38,9 @@ open issues omit it or use null. Optional `body`, `author` and `closer`
 preserve source text, never credentials. Source attribution stays distinct after local edits.
 Omitted `kind`, `work_status` and `occurrences` default to `manual`, empty and 1. Work status
 accepts empty, `review`, or `waiting` with a required `waiting_reason`. `updated_at` defaults to the
-latest supplied time.
-Supplied timestamps/offsets survive; history is never sorted by time. History entries have `kind`
-(`comment`, `append`, `state`), nonzero `at`, author, optional `text`, and `state` (`open`,
-`closed`) only for state entries. Missing attribution/text stays empty.
+latest supplied time. Supplied timestamps/offsets survive; history is never sorted by time. History
+entries have `kind` (`comment`, `append`, `state`), nonzero `at`, author, optional `text`, and
+`state` (`open`, `closed`) only for state entries. Missing attribution/text stays empty.
 ## Conversions, loss and limits
 Only manual issues import. Convert CI issues to manual, starting the body with the original
 repository/ref. Record kind changes and original selectors once per issue in the loss file. Later

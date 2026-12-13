@@ -140,3 +140,11 @@ test('Issue list owns exactly one online Agents link across metadata refreshes a
   }
  }
 });
+
+test('equal-count milestones sort by the visible short name naturally',async()=>{
+ const {box}=await screen('?view=all');
+ const items=[{id:1,title:'A hidden name',short_title:'Plan 11'}, {id:2,title:'Z hidden name',short_title:'Plan 2'}, {id:3,title:'Plan 1'}].map(i=>({...i,state:'open',counts:{open:1}}));
+ assert.deepEqual(Array.from(box.viewMilestones({milestones:items},{view:'all'}),i=>i.id),[3,2,1]);
+ items[0].counts.open=2;
+ assert.deepEqual(Array.from(box.viewMilestones({milestones:items},{view:'all'}),i=>i.id),[1,3,2]);
+});

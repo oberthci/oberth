@@ -3,7 +3,7 @@ import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const box={URLSearchParams,location:{search:'?view=all&upstreams=origin'},visibleRepo:r=>r.startsWith('origin/'),params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString()};vm.createContext(box);
-for(const name of ['issue-views.js','jump.js'])vm.runInContext(await readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8'),box);
+for(const name of ['issue-data.js','issue-views.js','jump.js'])vm.runInContext(await readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8'),box);
 const view={jumpData:{choice:{view:'all',milestone:5,repo:'origin/team/api',label:'ready',before:9},page:{milestones:[{id:2,title:'G11'},{id:1,title:'G2'},{id:3,title:'G1'}],issues:Array.from({length:10},(_,i)=>({id:120+i,title:'An issue',labels:['G1','review']}))}}};
 vm.runInContext(`jumpRepos=[{repo:'origin/team/api'},{repo:'hidden/team/api'}]`,box);
 const options=q=>JSON.parse(JSON.stringify(box.jumpSuggestions(q,view,'issues')));
@@ -121,4 +121,12 @@ test('numeric jumps carry issue filters only when leaving an issue view',()=>{
   box.location.search='?view=working&milestone=7&label=ready';
   assert.equal(box.jumpSuggestions('42',view,'issues').find(o=>o.kind==='issue').href,'/issues/42'+box.location.search);
  } finally {box.location.search=previous;}
+});
+
+test('milestone jump shows the short title and matches either name',()=>{
+ const page={milestones:[{id:7,title:'Quarterly delivery of signed builds',short_title:'Signed builds Q4'}],issues:[]};
+ for(const q of ['Q4','quarterly']) {
+  const found=JSON.parse(JSON.stringify(box.jumpSuggestions(q,{jumpData:{choice:{view:'all'},page}},'issues'))).filter(o=>o.kind==='milestone');
+  assert.deepEqual(found.map(o=>o.label),['Signed builds Q4']);
+ }
 });

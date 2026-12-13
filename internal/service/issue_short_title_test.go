@@ -121,3 +121,17 @@ func TestIssueShortTitleMCPRefusalsMatchCLIClient(t *testing.T) {
 		assertMCPMilestoneRefusal(t, server, remote, c)
 	}
 }
+
+func TestIssueShortTitleMilestoneSummary(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Full invented plan", ShortTitle: "Brief plan", Kind: "milestone", Upstream: "origin"})
+			child := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Task", Upstream: "origin", Milestone: &root.ID})
+			got, _ := readIssueDetail(t, p, child.ID)
+			if got.MilestoneSummary == nil || got.MilestoneSummary.ShortTitle != "Brief plan" || got.MilestoneSummary.Title != root.Title {
+				t.Fatal("milestone summary lost a name", got.MilestoneSummary)
+			}
+		})
+	}
+}

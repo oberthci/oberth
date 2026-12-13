@@ -7,12 +7,12 @@ import (
 )
 
 func TestIssueShortTitleCharactersAndText(t *testing.T) {
-	for _, value := range []string{"", "x", strings.Repeat("界", 60), strings.Repeat("🙂", 60), "Invented <name> & value"} {
+	for _, value := range []string{"", "x", strings.Repeat("界", 60), strings.Repeat("🙂", 60), "Invented <name> & value", "e\u0301", "名\u200d称"} {
 		if err := ValidateIssueShortTitle(value); err != nil {
 			t.Fatalf("valid value refused: %v", err)
 		}
 	}
-	for _, value := range []string{strings.Repeat("界", 61), "\x00", "\t", "one\ntwo", "one\rtwo", "\u0085", "\u2028", "\u2029", "  ", string([]byte{0xff})} {
+	for _, value := range []string{strings.Repeat("界", 61), "\x00", "\t", "one\ntwo", "one\rtwo", "\u0085", "\u2028", "\u2029", "  ", "\u200b", " \u200d\u2060\ufeff ", "\u0301\ufe0f", "\u115f\u1160\u3164\uffa0\u2800", string([]byte{0xff})} {
 		if err := ValidateIssueShortTitle(value); err == nil {
 			t.Fatal("invalid text accepted")
 		}
@@ -58,5 +58,14 @@ func TestIssueShortTitleContentAndCI(t *testing.T) {
 	record := IssueImportRecord{Title: v.Title, ShortTitle: v.ShortTitle}
 	if record.Issue(IssueImportSource{}).ShortTitle != v.ShortTitle {
 		t.Fatal("export/import field lost")
+	}
+}
+
+func TestIssueShortTitleLeavesStoredFullTitleAlone(t *testing.T) {
+	// Historical full titles have no visibility constraint. Unrelated edits must
+	// remain possible without a migration or a complete stored-record inventory.
+	issue := Issue{Kind: IssueManual, Title: "\u200b"}
+	if _, err := (IssuePatch{ShortTitle: new("Visible name")}).ApplyWorkspace(issue); err != nil {
+		t.Fatal("legacy full title blocked an unrelated edit", err)
 	}
 }
