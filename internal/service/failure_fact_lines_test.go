@@ -88,6 +88,8 @@ func TestHoldEndingFactVisibility(t *testing.T) {
 						}
 					} else if !strings.Contains(summary.Detail, "hold ended: "+reason) {
 						t.Fatal("hold ending hidden", summary.Detail)
+					} else if !strings.Contains(summary.Detail, "command exited with code 2") {
+						t.Fatal("original command exit hidden", summary.Detail)
 					}
 				}
 			})

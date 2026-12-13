@@ -188,6 +188,9 @@ func failureFactsDetail(facts []stepmodel.FailureFact) string {
 	var detail strings.Builder
 	for _, fact := range facts {
 		if fact.IsHoldEnding() {
+			if fact.ExitCode != nil {
+				detail.WriteString("\ncommand exited with code " + strconv.FormatInt(int64(*fact.ExitCode), 10))
+			}
 			detail.WriteString("\nhold ended: " + fact.Reason)
 			continue
 		}

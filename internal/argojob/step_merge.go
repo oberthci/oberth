@@ -86,7 +86,7 @@ func mergeStep(row projected, old stepmodel.RunStep, raw map[string]stateport.No
 func retainNativeDetail(current, old stepmodel.RunStep, raw map[string]stateport.Node) {
 	latest := latestNode(current.Attempts)
 	if n, ok := raw[latest]; ok && keepDiagnosis(old, current) {
-		n.Message = old.Detail
+		n.Message = mergeDiagnosis(projected{step: current}, old).step.Detail
 		raw[latest] = n
 	}
 }
@@ -110,9 +110,20 @@ func mergeCurrentDiagnosis(row projected, old stepmodel.RunStep) projected {
 }
 func mergeDiagnosis(row projected, old stepmodel.RunStep) projected {
 	if keepDiagnosis(old, row.step) {
+		current := row.step.Diagnostic
 		row.step.DisplayReason, row.step.FailureClass = old.DisplayReason, old.FailureClass
 		row.step.Detail = old.Detail
 		row.step.Diagnostic = old.Diagnostic.Clone()
+		if current != nil && row.step.Diagnostic != nil {
+			evidence := failureEvidence{facts: row.step.Diagnostic.FailureFacts}
+			for _, fact := range current.FailureFacts {
+				if fact.IsHoldEnding() {
+					evidence.fact(fact)
+					row.step.Detail = heldFailureDetail(row.step.Detail, fact)
+				}
+			}
+			row.step.Diagnostic.FailureFacts = evidence.facts
+		}
 	}
 	// A step that passed since an unfinished observation keeps none of that
 	// observation's waiting detail, such as PodInitializing. A step without an
@@ -134,13 +145,13 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 	if !terminalStep(old.Status) {
 		return false
 	}
-	// A validated hold receipt records the command before the hold ended.
-	// It supersedes provisional native diagnoses and survives later collection.
-	if oldHold, currentHold := holdCommandFailure(old), holdCommandFailure(current); oldHold || currentHold {
-		return oldHold
-	}
 	if retainEviction(old, current) {
 		return true
+	}
+	// Keep the command receipt through collection, but let a later typed native
+	// cause explain the container's death instead of freezing its command exit.
+	if oldHold, currentHold := holdCommandFailure(old), holdCommandFailure(current); oldHold || currentHold {
+		return keepHoldDiagnosis(old, current, oldHold)
 	}
 	// A terminal node can arrive while its Pod still shows startup. An observed
 	// command exit supersedes that provisional diagnosis for the same attempt.
@@ -151,6 +162,10 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 		staleStartupAfterExit(old, current) ||
 		slices.Contains([]string{reasonFailed, reasonUnknown, reasonStopped}, current.DisplayReason) ||
 		!slices.Contains([]stepmodel.FailureClass{"", stepmodel.FailureUnknown}, old.FailureClass) && strings.HasPrefix(current.DisplayReason, "exited with code ")
+}
+
+func keepHoldDiagnosis(old, current stepmodel.RunStep, oldHold bool) bool {
+	return oldHold && (old.Diagnostic.Cause != "" || current.Diagnostic == nil || current.Diagnostic.Cause == "")
 }
 
 func holdCommandFailure(step stepmodel.RunStep) bool {

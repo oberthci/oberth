@@ -24,15 +24,40 @@ func heldCommandDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatus, pod 
 	if !fact.IsHoldEnding() {
 		fact.Reason = "interrupted"
 	}
-	d.reason, d.class, d.exit = fmt.Sprintf(reasonExit, result.OriginalExit), stepmodel.FailureAuthor, new(result.OriginalExit)
-	d.detail = strings.TrimSpace(d.detail + "\nhold ended: " + fact.Reason)
+	// The command's exit precedes the container's exit. Only native termination
+	// evidence belongs in d.exit; a receipt arriving first must not preempt it.
+	d = heldOriginalDiagnosis(d, result.OriginalExit)
 	source := "node"
 	if pod != nil {
 		source = "pod"
 	}
 	// The validated receipt keeps its Pod identity even after Pod collection.
-	d.fact = &stepmodel.NativeDiagnostic{Source: source, NativeUID: retainedUID(result.PodUID), FailureFacts: []stepmodel.FailureFact{fact}}
+	if d.fact == nil {
+		d.fact = nativeDiagnostic(d.reason, d.detail, source)
+		d.fact.NativeUID = retainedUID(result.PodUID)
+	}
+	d.detail = heldFailureDetail(d.detail, fact)
+	d.fact.FailureFacts = append(d.fact.FailureFacts, fact)
 	return d
+}
+
+func heldOriginalDiagnosis(d diagnosis, exit int) diagnosis {
+	if d.class == stepmodel.FailureDeadline || d.fact == nil && failureCause(d.reason) == "" {
+		d.reason, d.class = fmt.Sprintf(reasonExit, exit), stepmodel.FailureAuthor
+		d.fact = nil
+	}
+	return d
+}
+
+func heldFailureDetail(detail string, fact stepmodel.FailureFact) string {
+	if fact.ExitCode == nil {
+		return detail
+	}
+	suffix := fmt.Sprintf("command exited with code %d\nhold ended: %s", *fact.ExitCode, fact.Reason)
+	if strings.Contains(detail, suffix) {
+		return detail
+	}
+	return strings.TrimSpace(detail + "\n" + suffix)
 }
 
 func holdFailurePodUID(in projectionInput, n wf.NodeStatus, pod *core.Pod) string {
