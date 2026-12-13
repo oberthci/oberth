@@ -1,7 +1,7 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('narrow-viewport',[
  {name:'phone-run-columns',changes:[
-  {file:'runs.css',from:' .runs-workspace .runs { grid-template-columns: 11px minmax(0, 1fr); }\n .runs-workspace .runs .row > .message { display: none; }',to:''},
+  {file:'runs.css',from:' .runs-workspace .runs .row > .message { display: none; }',to:''},
   {file:'app.css',from:'grid-template-columns: calc(13ch + 12px) minmax(calc(40ch + 25px), 1fr);',to:'grid-template-columns: calc(13ch + 12px) minmax(calc(40ch + 25px), 1fr); overflow-x: auto;'},
  ],failure:'UI layout rules'},
  {name:'run-tab-folding',changes:[
@@ -10,5 +10,5 @@ await runControls('narrow-viewport',[
  ],failure:'UI layout rules'},
 ]);
 await runControls('list-rows',[
- {name:'phone-run-shrink',file:'runs.css',from:'grid-template-columns: 11px minmax(0, 1fr) minmax(min-content, max-content);',to:'grid-template-columns: 11px minmax(40px, 1fr) minmax(min-content, max-content);',failure:'list must not scroll horizontally'},
+ {name:'phone-run-shrink',file:'runs.css',from:'grid-template-columns: 11px fit-content(40%) minmax(3ch, 1fr) max-content;',to:'grid-template-columns: 11px minmax(240px, 1fr) minmax(3ch, 1fr) max-content;',failure:'list must not scroll horizontally'},
 ]);

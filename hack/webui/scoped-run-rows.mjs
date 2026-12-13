@@ -19,7 +19,7 @@ export async function scopedRunRows(client) {
   };`});
  const results=[];
  try {
- for(const width of [320,399,400,1280])for(const palette of ['light','mono']) {
+ for(const width of [320,375,399,400,599,600,768,1280])for(const palette of ['light','dark','mono']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   let allColumns;
   for(const [scope,query] of [['all',''],['single','&repos='+encodeURIComponent(repos[0])],['multiple','&repos='+encodeURIComponent(repos.slice(0,2).join(','))]]) {
@@ -36,10 +36,10 @@ export async function scopedRunRows(client) {
    check(metrics.scroll<=metrics.client&&metrics.listScroll<=metrics.listClient,'list must not scroll horizontally '+context);
    check(metrics.rows.length&&metrics.rows.every(row=>row.height===37&&row.href.startsWith('/runs/')&&row.aria&&row.name.every(n=>n.title&&n.space==='nowrap'&&(!n.cut||n.overflow==='ellipsis'))),'scoped run rows must retain one-line names and links '+context);
    if(scope==='all')allColumns=metrics.rows[0].columns;
-   if(width<400) {
-    const expected=scope==='single'?['state','ref','when']:['state','repo'];
+   if(width<600) {
+    const expected=['state','repo','ref','when'];
     check(metrics.rows.every(row=>JSON.stringify(row.columns)===JSON.stringify(expected)),'repo-scoped phone rows must show their ref and age '+context);
-    if(scope==='single')check(metrics.rows.length===2&&new Set(metrics.rows.map(row=>row.name[0].text)).size===1&&new Set(metrics.rows.map(row=>row.when.age)).size===2&&metrics.rows.every(row=>row.when.shown&&row.when.whole&&row.when.lines),'same-branch phone runs must have distinct whole ages '+context);
+    if(scope==='single')check(metrics.rows.length===2&&new Set(metrics.rows.map(row=>row.name[1].text)).size===1&&new Set(metrics.rows.map(row=>row.when.age)).size===2&&metrics.rows.every(row=>row.when.shown&&row.when.whole&&row.when.lines),'same-branch phone runs must have distinct whole ages '+context);
     check(metrics.chips===(scope==='all'?0:scope==='single'?1:2),'scope chips must identify selected repositories '+context);
    } else check(metrics.rows.every(row=>JSON.stringify(row.columns)===JSON.stringify(allColumns)),'wider scoped rows must retain the unscoped columns '+context);
    results.push({scope,width,palette,path,...metrics});

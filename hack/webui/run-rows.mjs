@@ -1,8 +1,9 @@
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
+import {phoneRunRows} from './phone-run-rows.mjs';
 
 export async function runRows(client) {
- const results=[];
+ const results=await phoneRunRows(client);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const rowInitialNow=Date.now,rowFetch=fetch;window.rowScene='baseline';
   window.fetch=async(path,options)=>{

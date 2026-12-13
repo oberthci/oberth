@@ -81,12 +81,12 @@ export async function listRows(client) {
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
     check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
     if(path==='/runs'){
-     if(width<400)check(metrics.rows.every(row=>row.cells.length===2&&row.names.length===1&&row.facts.length===0),'phone Runs rows keep only status and repository '+context);
-     check((width<400||metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · '+'R'.repeat(40))))&&metrics.rows.every(row=>row.facts.length===(width<400?0:width<600?1:2)),'40-character reason hidden '+context);
+     if(width<600)check(metrics.rows.every(row=>row.cells.length===4&&row.names.length===2&&row.facts.length===0),'phone Runs rows keep status repository branch and age '+context);
+     check((width<600||metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · '+'R'.repeat(40))))&&metrics.rows.every(row=>row.facts.length===(width<600?0:2)),'40-character reason hidden '+context);
      // The assist count shows whole from 900px up and gives way to the status and reason below.
      check(metrics.rows.some(row=>row.assist)&&metrics.rows.filter(row=>row.assist).every(row=>row.assist.text===' · assisted ×3'&&(width<900?!row.assist.shown:row.assist.shown&&row.assist.whole)),'assist count cut or shown on a phone '+context);
      check(metrics.rows.some(row=>row.prefix)&&metrics.rows.filter(row=>row.prefix).every(row=>row.prefix.title==='.oberth/release-pipeline.yaml selected'&&row.prefix.overflow==='ellipsis'),'selected workflow prefix lacks ellipsis or full title '+context);
-     check(metrics.rows.filter(row=>row.prefix).every(row=>(width<400?row.prefix.width===0:row.prefix.width>=10)),'run prefix has no room for its ellipsis '+context);
+     check(metrics.rows.filter(row=>row.prefix).every(row=>(width<600?row.prefix.width===0:row.prefix.width>=10)),'run prefix has no room for its ellipsis '+context);
     }
     let homes;
     if(path==='/repos'){

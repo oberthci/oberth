@@ -33,7 +33,7 @@ export async function runMessages(client) {
      const message=row.querySelector('.message'),reason=message.querySelector('.message-reason'),parts=[...message.children].filter(node=>node.checkVisibility());
      const text=message.textContent,shown=parts.map(node=>node.textContent).join(''),textWidth=parts.reduce((sum,node)=>{const range=document.createRange();range.selectNodeContents(node);return sum+range.getBoundingClientRect().width;},0);
      const canvas=document.createElement('canvas'),context=canvas.getContext('2d');context.font=getComputedStyle(message).font;
-     return {id:row.dataset.key,text,shown,prefixOnly:message.classList.contains('held-prefix-only'),title:message.title,aria:row.getAttribute('aria-label'),height:row.getBoundingClientRect().height,whole:whole(message)&&parts.every(whole),
+     return {id:row.dataset.key,text,shown,visible:message.checkVisibility(),prefixOnly:message.classList.contains('held-prefix-only'),title:message.title,aria:row.getAttribute('aria-label'),height:row.getBoundingClientRect().height,whole:whole(message)&&parts.every(whole),
       textWidth,fullAtFloor:context.measureText(text).width*11/parseFloat(getComputedStyle(message).fontSize),expectedWidth:context.measureText(shown).width,reasonRight:reason.getBoundingClientRect().right,state:row.querySelector('.state').className,font:parseFloat(getComputedStyle(row).fontSize),messageFont:parseFloat(getComputedStyle(message).fontSize),room:message.clientWidth};
     });
     const list=document.querySelector('.runs'),listBox=list.getBoundingClientRect();
@@ -47,12 +47,13 @@ export async function runMessages(client) {
     const row=metrics.rows.find(row=>row.id===fixture.id);
     check(row.font===metrics.rows.find(r=>r.id==='message-fail').font,'held row changes uniform typography '+context);
     check(row.messageFont>=11,'rendered run message must be at least 11px '+context);
-    if(fixture.held)check(row.prefixOnly===(row.fullAtFloor>row.room+.5),'held reason must show exactly when the full message fits at 11px '+context);
-    if(fixture.held){const natural=row.fullAtFloor*row.font/11;check(natural>row.room+.5||row.messageFont===row.font,'held message shrinks despite fitting '+context);}
+    if(fixture.held&&width>=600)check(row.prefixOnly===(row.fullAtFloor>row.room+.5),'held reason must show exactly when the full message fits at 11px '+context);
+    if(fixture.held&&width>=600){const natural=row.fullAtFloor*row.font/11;check(natural>row.room+.5||row.messageFont===row.font,'held message shrinks despite fitting '+context);}
     check(row.text===fixture.message&&row.title===row.text&&row.aria.endsWith(row.text),'run message repeats state or assistance '+context);
-    // Below 900px the assist count gives way (title, row name and Run page keep it); the reason stays whole on screen.
+    // Phone columns give way to branch and age; wider rows retain complete reasons.
+    check(row.visible===(width>=600),'run message visibility follows phone columns '+context);
     check(row.reasonRight<=metrics.listRight+.5,'assisted run reason leaves the screen '+context);
-    check(row.shown===(fixture.held&&row.prefixOnly?'held for a fix':width<900?fixture.message.replace(/^assisted ×\d+ · /,''):fixture.message),'assisted run message shown wrong at this width '+context);
+    check(row.shown===(width<600?'':fixture.held&&row.prefixOnly?'held for a fix':width<900?fixture.message.replace(/^assisted ×\d+ · /,''):fixture.message),'assisted run message shown wrong at this width '+context);
     check(row.height===37&&row.whole&&Math.abs(row.textWidth-row.expectedWidth)<1,'run message is clipped or separator spaces collapsed '+context);
     check((row.text.match(/assisted/g)||[]).length===Number(!fixture.held)&&!row.text.includes('before patch'),'run message repeats a word or before-patch state '+context);
     check(row.state==='state '+(fixture.status==='passed'?'other':fixture.status),'run message lost evidence or failure state '+context);
@@ -67,7 +68,7 @@ export async function runMessages(client) {
     const result={text:cell.textContent,title:cell.title,assist:cell.querySelector('.message-assist')?.textContent,reason:reason.textContent,width:range.getBoundingClientRect().width,room:reason.clientWidth,expectedWidth:context.measureText(reason.textContent).width};
     cell.replaceWith(original);return result;
    })()`);
-   check(selected.text==='a.yaml selected · assisted ×1 · secret store sealed: unseal it to resume'&&selected.title===selected.text&&selected.assist===' · assisted ×1'&&selected.reason===' · secret store sealed: unseal it to resume'&&selected.width<=selected.room+.5&&Math.abs(selected.width-selected.expectedWidth)<1,'workflow separator spaces collapsed '+JSON.stringify({width,theme,selected}));
+   check(selected.text==='a.yaml selected · assisted ×1 · secret store sealed: unseal it to resume'&&selected.title===selected.text&&selected.assist===' · assisted ×1'&&selected.reason===' · secret store sealed: unseal it to resume'&&(width<600?selected.width===0&&selected.room===0:selected.width<=selected.room+.5&&Math.abs(selected.width-selected.expectedWidth)<1),'workflow separator spaces collapsed '+JSON.stringify({width,theme,selected}));
    await noRowScrollbars(client,{width,theme,path:'/runs'});
    if(theme==='light') {
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
