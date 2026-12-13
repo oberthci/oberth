@@ -69,11 +69,6 @@ WHERE `+predicate+` AND runs.id=?`, append(args, filter.Cursor)...).Scan(&sequen
 	return sequence, databaseError(err)
 }
 
-func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
-	page, args := runListSelection(f, before)
-	return runHistoryQuery(page, f.Newer), args
-}
-
 func runListSelection(f stateport.RunFilter, before int64) (string, []any) {
 	latest := f.LatestRepository || f.Latest && !f.CurrentRefs
 	if latest && (f.HoldFinishedSince == nil || f.Active) {

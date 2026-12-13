@@ -51,3 +51,9 @@ WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER B
 	f.Before = before
 	return runPageQuery(query, args, f, "runs.sequence")
 }
+
+// Current query shape for SQL differential and work controls.
+func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
+	page, args := runListSelection(f, before)
+	return runHistoryQuery(page, f.Newer), args
+}
