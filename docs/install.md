@@ -8,9 +8,8 @@ sh fetch-oberth
 export PATH="$HOME/.local/bin:$PATH"
 oberth version
 ```
-The script comes from `main` over HTTPS; it verifies release checksums with its pinned signing key
-and checks the binary and release record against them. Path: `~/.local/bin`; no plugin needed.
-Release base: `https://github.com/oberthci/oberth/releases/download`.
+The script from `main` verifies [release](https://github.com/oberthci/oberth/releases/download)
+checksums with its pinned key, then binary and release record digests. It is fetched over HTTPS.
 The export applies to this shell; for future macOS zsh login shells, add it to `~/.zprofile`.
 ## Review and install
 `oberth install --context <context>` asks for missing answers/approval; Enter pages a tall review.

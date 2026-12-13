@@ -19,6 +19,7 @@ a starter. Replace angle-bracket placeholders. For an existing cluster, follow t
    The script comes from `main` over HTTPS; it verifies release checksums with its pinned key
    and checks the binary and release record against them. See [installation](docs/install.md).
    The export applies to this shell; for future macOS zsh login shells, add it to `~/.zprofile`.
+
 1. Install. Supply the reachable HTTPS address, read the review and confirm when ready:
    ```sh
    oberth install --context <context> --url <https-url>
