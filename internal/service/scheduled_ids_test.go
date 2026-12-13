@@ -280,7 +280,7 @@ func scheduledResolverCalls(name string, visible bool) int {
 	if !visible && name == "purge" {
 		return 0
 	}
-	if visible && (name == "get" || name == "status") {
+	if visible && (name == "get" || name == "status" || name == "holds") {
 		return 2
 	}
 	return 1

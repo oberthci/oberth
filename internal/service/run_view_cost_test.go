@@ -59,7 +59,7 @@ func TestHoldListSelectsMetadataWithoutAdmission(t *testing.T) {
 	f.restart(t)
 	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: r.ID})
 	got, err := execute(t.Context(), call, err)
-	if err != nil || len(got.Holds) != 0 || reads.lookups != 1 {
+	if err != nil || len(got.Holds) != 0 || reads.lookups != 2 {
 		t.Fatal("hold list decoded the complete admission", got, err, reads.lookups)
 	}
 }
@@ -105,11 +105,11 @@ func TestLiveHoldListSuppliesAdmissionWithoutFallbackRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reads.resolutions != 1 || reads.full != 0 {
-		t.Fatal("active assisted preparation skipped scoped admission", reads.resolutions, reads.full)
+	if reads.resolutions != 0 || reads.full != 0 {
+		t.Fatal("preparation loaded admission before the current-state read", reads.resolutions, reads.full)
 	}
 	got, err := call(t.Context())
-	if err != nil || len(got.Holds) != 1 || listed != 1 || reads.full != 0 {
+	if err != nil || len(got.Holds) != 1 || listed != 1 || reads.full != 0 || reads.resolutions != 1 {
 		t.Fatal("live hold required a second full read", got, err, listed, reads.full)
 	}
 }
@@ -125,7 +125,7 @@ func TestTerminalAssistedHoldListSelectsMetadata(t *testing.T) {
 	f.restart(t)
 	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: r.ID})
 	_, err = execute(t.Context(), call, err)
-	if err != nil || reads.lookups != 1 {
+	if err != nil || reads.lookups != 2 {
 		t.Fatal("terminal assisted read loaded admission", err, reads.lookups)
 	}
 }

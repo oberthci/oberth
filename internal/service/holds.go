@@ -217,12 +217,19 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
 				return apicontract.HoldPage{}, err
 			}
-			r, err := s.c.Runs.ResolveRun(ctx, []string{r.Repo}, r.ID)
+			r, err := s.c.Runs.LookupRun(ctx, []string{r.Repo}, r.ID)
 			if err != nil {
 				return apicontract.HoldPage{}, err
 			}
 			if err := pushHoldPolicy(current, r); err != nil {
 				return apicontract.HoldPage{}, err
+			}
+			// Only active assisted discovery needs the complete sealed admission.
+			if r.Origin.AssistRequested && !terminal(r.Status) {
+				r, err = s.c.Runs.ResolveRun(ctx, []string{r.Repo}, r.ID)
+				if err != nil {
+					return apicontract.HoldPage{}, err
+				}
 			}
 			unarmed := unarmedSteps(r)
 			rows, err := s.liveHolds(ctx, r)
