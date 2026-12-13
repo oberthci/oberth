@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"reflect"
-	"slices"
 	"strings"
 	"time"
 
@@ -47,26 +46,19 @@ func (s *Store) readRunPage(ctx context.Context, filter stateport.RunFilter) ([]
 			before = sequence
 		}
 	}
-	query, args := runListQuery(filter, before)
-	rows, err := tx.QueryContext(ctx, query, args...)
+	page, args := runListSelection(filter, before)
+	var result []stateport.Run
+	var size int
+	if filter.LatestRepository {
+		// Repository panels keep their existing projection path.
+		result, size, err = readHistoryRows(ctx, tx, runHistoryQuery(page, false), args)
+	} else {
+		result, size, err = s.readRunRows(ctx, tx, page, args)
+	}
 	if err != nil {
-		return nil, 0, databaseError(err)
+		return nil, 0, err
 	}
-	defer func() { _ = rows.Close() }()
-	result := make([]stateport.Run, 0)
-	size := 128
-	for rows.Next() {
-		r, bytes, err := scanHistory(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		result = append(result, r)
-		size += bytes
-	}
-	if filter.Newer {
-		slices.Reverse(result)
-	}
-	return result, size + cap(result)*int(reflect.TypeFor[stateport.Run]().Size()), databaseError(rows.Err())
+	return result, size + cap(result)*int(reflect.TypeFor[stateport.Run]().Size()), nil
 }
 
 func runCursor(ctx context.Context, tx *sql.Tx, filter stateport.RunFilter) (int64, error) {
@@ -78,9 +70,14 @@ WHERE `+predicate+` AND runs.id=?`, append(args, filter.Cursor)...).Scan(&sequen
 }
 
 func runListQuery(f stateport.RunFilter, before int64) (string, []any) {
+	page, args := runListSelection(f, before)
+	return runHistoryQuery(page, f.Newer), args
+}
+
+func runListSelection(f stateport.RunFilter, before int64) (string, []any) {
 	latest := f.LatestRepository || f.Latest && !f.CurrentRefs
 	if latest && (f.HoldFinishedSince == nil || f.Active) {
-		return latestRunQuery(f, before)
+		return latestRunSelection(f, before)
 	}
 	predicate, args := runPredicate(f)
 	source, sourceArgs := runReadSource(f)
@@ -97,13 +94,13 @@ FROM ` + source + ` WHERE ` + predicate + `) SELECT sequence AS page_sequence FR
 	}
 	f.Before = before
 	page, args := runPageQuery(query, args, f, "sequence")
-	return runHistoryQuery(page, f.Newer), args
+	return page, args
 }
 
 // Seek one matching sequence per repository or ref before loading any payload.
 // Filters belong inside the seek; the cursor belongs outside so an older run
 // cannot replace a group's latest run on the next page.
-func latestRunQuery(f stateport.RunFilter, before int64) (string, []any) {
+func latestRunSelection(f stateport.RunFilter, before int64) (string, []any) {
 	predicate, args := runPredicateFor(f, "candidate")
 	groups, ref := "", ""
 	if !f.LatestRepository {
@@ -117,7 +114,7 @@ FROM repositories` + groups + ` JOIN runs ON runs.sequence=(SELECT candidate.seq
 WHERE candidate.repo_id=repositories.id` + ref + ` AND ` + predicate + ` ORDER BY candidate.sequence DESC LIMIT 1) WHERE 1`
 	f.Before = before
 	page, args := runPageQuery(query, args, f, "runs.sequence")
-	return runHistoryQuery(page, f.Newer), args
+	return page, args
 }
 
 // Fence page selection before loading any payload. Cast validated UTF-8 BLOBs
@@ -261,4 +258,23 @@ func runReadSource(f stateport.RunFilter) (string, []any) {
 		indexed = " INDEXED BY run_status"
 	}
 	return "runs" + indexed + " JOIN repositories ON repositories.id=runs.repo_id", nil
+}
+
+func readHistoryRows(ctx context.Context, tx *sql.Tx, query string, args []any) ([]stateport.Run, int, error) {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, 0, databaseError(err)
+	}
+	defer func() { _ = rows.Close() }()
+	result := make([]stateport.Run, 0)
+	size := 128
+	for rows.Next() {
+		r, n, err := scanHistory(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		result = append(result, r)
+		size += n
+	}
+	return result, size, databaseError(rows.Err())
 }

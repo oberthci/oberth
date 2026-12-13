@@ -61,6 +61,7 @@ type Store struct {
 	issueWrites                                                 []int64  // held by the write slot
 	auditSpan                                                   [2]int64 // held by the write slot
 	purgeFault                                                  func(string) error
+	runRows                                                     runRowCache
 }
 
 // Create exclusively creates the current baseline. It never upgrades a database.

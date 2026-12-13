@@ -11,10 +11,13 @@ const runAdviceAdmission = `json_object('plan',json_object('entries',json(coales
  THEN json_extract(` + runAdviceBody + `,'$.plan.entries') END)
  WHERE json_extract(value,'$.plan_path')=json_extract(runs.summary,'$.failure.failed_step')),'[]'))))`
 
+// All admission export readers use SQLite's same array and duplicate-key rules.
+const runAdviceBindings = `CASE WHEN json_type(` + runAdviceBody + `,'$.source_bindings')='array'
+ THEN json_extract(` + runAdviceBody + `,'$.source_bindings') END`
+
 // The frozen default head lives in a shared export payload. Extract just its
 // ref in the selected row's query; advice does not load or authorize a checkout.
 const runDefaultBranch = `coalesce((SELECT json_extract(payloads.value,'$.default_branch.ref')
- FROM json_each(CASE WHEN json_type(` + runAdviceBody + `,'$.source_bindings')='array'
- THEN json_extract(` + runAdviceBody + `,'$.source_bindings') END) AS binding JOIN payloads
+ FROM json_each(` + runAdviceBindings + `) AS binding JOIN payloads
  ON payloads.digest=json_extract(binding.value,'$.export."$payload"')
  WHERE json_extract(binding.value,'$.descriptor.kind')='main' LIMIT 1),'')`

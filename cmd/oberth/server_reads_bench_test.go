@@ -12,6 +12,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
@@ -30,6 +31,15 @@ type serverBenchUnused struct {
 	service.Administration
 	service.Issuer
 	service.Schedules
+}
+
+// Read fixtures supply the configured default and local branch catalogue.
+func (serverBenchUnused) DefaultBranch(context.Context, string) (string, error) {
+	return "refs/heads/main", nil
+}
+
+func (serverBenchUnused) RepositoryIdentity(context.Context, stateport.Repository, string) (apicontract.RepositoryIdentity, error) {
+	return apicontract.RepositoryIdentity{Source: "fixture", Fingerprint: "fixture"}, nil
 }
 
 // BenchmarkServerRead includes preparation, live authorization before delivery,
@@ -111,7 +121,9 @@ func newServerBenchService(b testing.TB, s *store.Store, db *sql.DB, holdLists .
 	unused := serverBenchUnused{}
 	authority := currentAuthority{owner: &serverOwners{c: &composition{store: s}}}
 	c := service.Config{Runs: s, Timing: s, Catalog: s, Events: s, Publications: s, Promotions: s, HoldStore: s,
-		Authority: authority, Starter: unused, Source: unused, Exec: unused, Git: ports.GitFuncs{}, MovingGit: ports.MovingGitFuncs{},
+		Authority: authority, Starter: unused, Source: unused, Exec: unused, Git: ports.GitFuncs{ListRefsFunc: func(context.Context, string) ([]gitport.Ref, error) {
+			return []gitport.Ref{{Name: "refs/heads/main"}}, nil
+		}}, MovingGit: ports.MovingGitFuncs{},
 		Holds: ports.HoldExecFuncs{ListFunc: func(context.Context, stateport.Run) ([]model.LiveHold, error) { return []model.LiveHold{}, nil }},
 		Logs: ports.LogsFuncs{UsageFunc: func(_ context.Context, r stateport.Run) (logcontract.Usage, error) {
 			return logcontract.Usage{PhysicalRunID: r.ID}, nil

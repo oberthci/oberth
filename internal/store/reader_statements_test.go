@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -13,7 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-type statementMeter struct{ prepares, closes, queries, controls atomic.Int64 }
+type statementMeter struct{ prepares, closes, queries, controls, decoded atomic.Int64 }
 
 type meteredReaderDriver struct {
 	driver.Driver
@@ -39,14 +40,15 @@ func (c meteredReaderConn) PrepareContext(ctx context.Context, query string) (dr
 	if err != nil {
 		return nil, err
 	}
-	return meteredReaderStmt{sqliteReaderStmt: s.(sqliteReaderStmt), meter: c.meter}, nil
+	return meteredReaderStmt{sqliteReaderStmt: s.(sqliteReaderStmt), meter: c.meter, projection: strings.Contains(query, " AS advice_body")}, nil
 }
 
 func (c meteredReaderConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	// The native one-shot QueryContext prepares one VM on every call.
 	c.meter.prepares.Add(1)
 	c.meter.queries.Add(1)
-	return c.sqliteReaderConn.(driver.QueryerContext).QueryContext(ctx, query, args)
+	rows, err := c.sqliteReaderConn.(driver.QueryerContext).QueryContext(ctx, query, args)
+	return meteredProjectionRows(rows, err, strings.Contains(query, " AS advice_body"), c.meter)
 }
 
 // Transaction control is metered separately from data queries for server costs.
@@ -68,13 +70,15 @@ func (tx meteredReaderTx) Commit() error   { tx.meter.controls.Add(1); return tx
 func (tx meteredReaderTx) Rollback() error { tx.meter.controls.Add(1); return tx.Tx.Rollback() }
 
 type meteredReaderStmt struct {
+	projection bool
 	sqliteReaderStmt
 	meter *statementMeter
 }
 
 func (s meteredReaderStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
 	s.meter.queries.Add(1)
-	return s.sqliteReaderStmt.QueryContext(ctx, args)
+	rows, err := s.sqliteReaderStmt.QueryContext(ctx, args)
+	return meteredProjectionRows(rows, err, s.projection, s.meter)
 }
 
 func (s meteredReaderStmt) Close() error {
@@ -320,4 +324,25 @@ func TestReaderStatementsHotPaths(t *testing.T) {
 			requireOK(t, conn.Close())
 		})
 	}
+}
+
+// Count rows entering the JSON decoder, not a timing-dependent estimate.
+func meteredProjectionRows(rows driver.Rows, err error, projection bool, meter *statementMeter) (driver.Rows, error) {
+	if err != nil || !projection {
+		return rows, err
+	}
+	return projectionRows{Rows: rows, meter: meter}, nil
+}
+
+type projectionRows struct {
+	driver.Rows
+	meter *statementMeter
+}
+
+func (r projectionRows) Next(values []driver.Value) error {
+	err := r.Rows.Next(values)
+	if err == nil {
+		r.meter.decoded.Add(1)
+	}
+	return err
 }
