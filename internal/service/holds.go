@@ -214,37 +214,41 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 	}
 	return bounded(func(ctx context.Context) (apicontract.HoldPage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "run_hold_list"}, func(ctx context.Context, current actor.Actor) (apicontract.HoldPage, error) {
-			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
-				return apicontract.HoldPage{}, err
-			}
-			r, err := s.c.Runs.LookupRun(ctx, []string{r.Repo}, r.ID)
-			if err != nil {
-				return apicontract.HoldPage{}, err
-			}
-			if err := pushHoldPolicy(current, r); err != nil {
-				return apicontract.HoldPage{}, err
-			}
-			// Only active assisted discovery needs the complete sealed admission.
-			if r.Origin.AssistRequested && !terminal(r.Status) {
-				r, err = s.c.Runs.ResolveRun(ctx, []string{r.Repo}, r.ID)
-				if err != nil {
-					return apicontract.HoldPage{}, err
-				}
-			}
-			unarmed := unarmedSteps(r)
-			rows, err := s.liveHolds(ctx, r)
-			if err != nil {
-				return apicontract.HoldPage{}, err
-			}
-			rows = slices.DeleteFunc(rows, omittedReleasedHold)
-			for _, step := range unarmed {
-				rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: step.Step}, Reason: step.Reason})
-			}
-			rows, err = s.failedHoldRows(ctx, r, rows)
-			return apicontract.HoldPage{Holds: rows}, err
+			return s.readRunHoldList(ctx, current, r)
 		})
 	}), nil
 }
+func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r stateport.Run) (apicontract.HoldPage, error) {
+	if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
+		return apicontract.HoldPage{}, err
+	}
+	r, err := s.c.Runs.LookupRun(ctx, []string{r.Repo}, r.ID)
+	if err != nil {
+		return apicontract.HoldPage{}, err
+	}
+	if err := pushHoldPolicy(current, r); err != nil {
+		return apicontract.HoldPage{}, err
+	}
+	// Only active assisted discovery needs the complete sealed admission.
+	if r.Origin.AssistRequested && !terminal(r.Status) {
+		r, err = s.c.Runs.ResolveRun(ctx, []string{r.Repo}, r.ID)
+		if err != nil {
+			return apicontract.HoldPage{}, err
+		}
+	}
+	unarmed := unarmedSteps(r)
+	rows, err := s.liveHolds(ctx, r)
+	if err != nil {
+		return apicontract.HoldPage{}, err
+	}
+	rows = slices.DeleteFunc(rows, omittedReleasedHold)
+	for _, step := range unarmed {
+		rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: step.Step}, Reason: step.Reason})
+	}
+	rows, err = s.failedHoldRows(ctx, r, rows)
+	return apicontract.HoldPage{Holds: rows}, err
+}
+
 func (s *Service) prepareHold(ctx context.Context, c apicontract.Caller, id, action string) (holdRequest, error) {
 	a, err := s.allow(ctx, c.Actor, action)
 	if err != nil {

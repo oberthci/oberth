@@ -131,8 +131,7 @@ func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer,
 		Accounts: argofake.Accounts{Names: map[string]string{name: "pipeline-uid"}},
 		Now:      f.o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(diagnostics, nil))}
 	policy := argoworkflow.Policy{}
-	helperImage := "oberth.ci/helper:1"
-	helperImage = configureHoldFixtureSecrets(t, &config, input.grants, &policy)
+	helperImage := configureHoldFixtureSecrets(t, &config, input.grants, &policy)
 
 	preparer := argojob.New(config)
 	ttl := time.Minute
