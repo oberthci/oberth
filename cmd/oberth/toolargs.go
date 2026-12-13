@@ -173,7 +173,7 @@ func argumentFields(t reflect.Type) []argumentField {
 	return fields
 }
 
-func toolArgs(ctx context.Context, row command, args []string, in io.Reader, problems []string) ([]byte, []string) {
+func (row command) toolArgs(ctx context.Context, args []string, in io.Reader, problems []string) ([]byte, []string) {
 	if row.raw || len(args) > 0 && args[0] == "-" {
 		return rawArgs(row, args, in, problems)
 	}

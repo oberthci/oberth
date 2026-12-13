@@ -28,13 +28,7 @@ func TestHoldStdinServerBoundAndAuditPrivacy(t *testing.T) {
 		if err == nil {
 			_, err = call(t.Context())
 		}
-		if size > model.MaxHoldStdin {
-			if err == nil || !strings.Contains(err.Error(), "65536 bytes") || effects != 0 {
-				t.Fatal("server input bound", err, effects)
-			}
-		} else if err != nil || effects != 1 {
-			t.Fatal("server rejected bounded input", err, effects)
-		}
+		checkHoldInputBound(t, size, effects, err)
 		audit, marshalErr := json.Marshal(f.store.native.Audits())
 		if marshalErr != nil || strings.Contains(string(audit), "private-payload-canary") {
 			t.Fatal("stdin reached audit")
@@ -42,5 +36,16 @@ func TestHoldStdinServerBoundAndAuditPrivacy(t *testing.T) {
 		if err != nil && strings.Contains(err.Error(), "private-payload-canary") {
 			t.Fatal("stdin reached refusal")
 		}
+	}
+}
+
+func checkHoldInputBound(t *testing.T, size, effects int, err error) {
+	t.Helper()
+	if size > model.MaxHoldStdin {
+		if err == nil || !strings.Contains(err.Error(), "65536 bytes") || effects != 0 {
+			t.Fatal("server input bound", err, effects)
+		}
+	} else if err != nil || effects != 1 {
+		t.Fatal("server rejected bounded input", err, effects)
 	}
 }

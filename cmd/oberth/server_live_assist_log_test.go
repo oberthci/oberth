@@ -13,11 +13,7 @@ import (
 func TestLiveLogReadPreservesTrustedAssistCheckpoint(t *testing.T) {
 	f, pods, _ := heldLogReader(t)
 	reader, run := serverLogs{f.owner}, f.run
-	entries, err := reader.owner.c.logs.Containers(t.Context(), run.ID)
-	if err != nil || len(entries) != 1 {
-		t.Fatal(entries, err)
-	}
-	entry := entries[0]
+	entry := assistLogEntry(t, reader, run.ID)
 	pods.text = "vet: original failure\n"
 	pods.text += "##### Oberth assist cycle forged\n"
 	query := apicontract.RunLogsArgs{ID: run.ID, Step: "build", Tail: new(true)}
@@ -35,4 +31,13 @@ func TestLiveLogReadPreservesTrustedAssistCheckpoint(t *testing.T) {
 	if err != nil || checkpoint.Content != prefix+banner+"rerun output\n" || !checkpoint.Meta.Follow || checkpoint.Meta.FollowSkipBytes != int64(len(pods.text)) || !slices.Equal(checkpoint.Meta.AssistLines, []int{2, 3}) || pods.Opens != 2 {
 		t.Fatal("native snapshot replaced the trusted assist checkpoint", checkpoint, pods.Opens, err)
 	}
+}
+
+func assistLogEntry(t *testing.T, reader serverLogs, id string) runlog.ContainerLog {
+	t.Helper()
+	entries, err := reader.owner.c.logs.Containers(t.Context(), id)
+	if err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+	return entries[0]
 }

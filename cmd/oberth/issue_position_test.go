@@ -20,11 +20,11 @@ func TestIssueCommandsTakeTheIssueByPosition(t *testing.T) {
 			if path == "issue append" {
 				extra = []string{"--text", "note"}
 			}
-			data, problems := toolArgs(t.Context(), row, append([]string{"101"}, extra...), strings.NewReader(""), nil)
+			data, problems := row.toolArgs(t.Context(), append([]string{"101"}, extra...), strings.NewReader(""), nil)
 			if len(problems) != 0 || !strings.Contains(string(data), `"id":101`) {
 				t.Fatal("positional issue ID refused", problems, string(data))
 			}
-			_, problems = toolArgs(t.Context(), row, append([]string{"--id", "101"}, extra...), strings.NewReader(""), nil)
+			_, problems = row.toolArgs(t.Context(), append([]string{"--id", "101"}, extra...), strings.NewReader(""), nil)
 			if strings.Join(problems, "\n") != "unknown flag --id; use the flags in command help\nmissing <id>" {
 				t.Fatal("--id is still accepted", problems)
 			}

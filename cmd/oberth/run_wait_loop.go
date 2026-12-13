@@ -22,11 +22,7 @@ func (a application) waitRun(ctx context.Context, remote *client.Client, call re
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
-		// Share one response allowance across renewals, retries and reads.
-		request, cancel := context.WithTimeout(ctx, deadline.Add(30*time.Second).Sub(a.config.Time()))
-		next, refused, err := callRemote(request, remote, call)
-		expired := err != nil && request.Err() == context.DeadlineExceeded && ctx.Err() == nil
-		cancel()
+		next, refused, expired, err := a.waitRunCall(ctx, remote, call, deadline)
 		if expired {
 			return data, false, nil
 		}
@@ -45,11 +41,24 @@ func (a application) waitRun(ctx context.Context, remote *client.Client, call re
 			}
 		}
 		left := deadline.Sub(a.config.Time())
-		if !result.TimedOut || left <= 0 {
+		if waitRunComplete(result, left) {
 			return data, false, nil
 		}
 		// Round up because the wire timeout has whole-second precision.
 		args[name], _ = json.Marshal(int((left + time.Second - 1) / time.Second))
 		call.input, _ = json.Marshal(args)
 	}
+}
+
+// Share one response allowance across renewals, retries and reads.
+func (a application) waitRunCall(ctx context.Context, remote *client.Client, call remoteCall, deadline time.Time) (json.RawMessage, bool, bool, error) {
+	request, cancel := context.WithTimeout(ctx, deadline.Add(30*time.Second).Sub(a.config.Time()))
+	defer cancel()
+	next, refused, err := callRemote(request, remote, call)
+	expired := err != nil && request.Err() == context.DeadlineExceeded && ctx.Err() == nil
+	return next, refused, expired, err
+}
+
+func waitRunComplete(result apicontract.WaitResult, remaining time.Duration) bool {
+	return !result.TimedOut || remaining <= 0
 }

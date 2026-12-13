@@ -14,7 +14,7 @@ func TestHoldReleaseCLIRequiresCategory(t *testing.T) {
 	if !found {
 		t.Fatal("release command missing")
 	}
-	_, problems := toolArgs(t.Context(), row, []string{"11111111"}, strings.NewReader(""), nil)
+	_, problems := row.toolArgs(t.Context(), []string{"11111111"}, strings.NewReader(""), nil)
 	if len(problems) == 0 {
 		t.Fatal("missing category accepted")
 	}

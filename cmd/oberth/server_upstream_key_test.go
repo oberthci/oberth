@@ -337,7 +337,7 @@ func TestStdinPublicFlagsCannotOverrideOrSupplyPrivateFields(t *testing.T) {
 		{`{"name":"a"}`, []string{"-", "--private-key", "private-marker"}, "private fields require tool input on stdin"},
 		{`{"name":"a"}`, []string{"-", "unexpected"}, "stdin JSON accepts only named public flags"},
 	} {
-		_, problems := toolArgs(t.Context(), row, tc.args, strings.NewReader(tc.raw), nil)
+		_, problems := row.toolArgs(t.Context(), tc.args, strings.NewReader(tc.raw), nil)
 		if !reflect.DeepEqual(problems, []string{tc.want}) {
 			t.Fatal("stdin flag boundary differs", problems)
 		}

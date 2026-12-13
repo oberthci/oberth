@@ -53,7 +53,7 @@ func TestEveryHelpFitsEightyColumns(t *testing.T) {
 
 func TestCanonicalPositionsAndTypedUsage(t *testing.T) {
 	row, _, _ := findCommand(commands(), []string{"issue", "create"})
-	raw, problems := toolArgs(t.Context(), row, []string{"Login fails", "Steps: open /login"}, strings.NewReader(""), nil)
+	raw, problems := row.toolArgs(t.Context(), []string{"Login fails", "Steps: open /login"}, strings.NewReader(""), nil)
 	var args apicontract.IssueCreateArgs
 	if err := json.Unmarshal(raw, &args); err != nil || len(problems) != 0 || args.Title != "Login fails" || args.Body == nil || *args.Body != "Steps: open /login" {
 		t.Fatalf("swapped issue arguments: %s %v", raw, problems)
@@ -91,7 +91,7 @@ func TestRawInlineJSONAndBooleanFlag(t *testing.T) {
 	}
 	row, _, _ := findCommand(commands(), []string{"tool", "run_logs"})
 	row.raw = false
-	data, problems := toolArgs(t.Context(), row, []string{"id", "--tail"}, nil, nil)
+	data, problems := row.toolArgs(t.Context(), []string{"id", "--tail"}, nil, nil)
 	var args apicontract.RunLogsArgs
 	if err := json.Unmarshal(data, &args); err != nil || len(problems) != 0 || args.Tail == nil || !*args.Tail {
 		t.Fatal("bare boolean flag lost")

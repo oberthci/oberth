@@ -92,3 +92,14 @@ func waitHoldNotices(holds []model.LiveHold, previous []string) ([]model.HeldNot
 	}
 	return notices, fresh
 }
+
+func (o commonOptions) holdWaitProblems(row command, input []byte, problems []string) []string {
+	if o.afterHolds == nil {
+		return problems
+	}
+	var q apicontract.RunWaitArgs
+	if row.definition.Name != "run_wait" || json.Unmarshal(input, &q) != nil || q.Until != "held" {
+		return append(problems, "--after-holds requires run wait --until held")
+	}
+	return problems
+}

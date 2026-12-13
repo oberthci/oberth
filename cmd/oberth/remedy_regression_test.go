@@ -79,7 +79,7 @@ func TestPendingReleaseRemedyStatesRequiredArguments(t *testing.T) {
 	if !found || len(tail) != 0 {
 		t.Fatal("release mapping missing")
 	}
-	_, problems := toolArgs(t.Context(), row, []string{"11111111", "--step", "build"}, strings.NewReader(""), nil)
+	_, problems := row.toolArgs(t.Context(), []string{"11111111", "--step", "build"}, strings.NewReader(""), nil)
 	t.Logf("release with known run and step, but no category: %v", problems)
 	if !strings.Contains(text, "--category") {
 		t.Errorf("pending-release guidance omits the required category argument: %s", text)
@@ -108,7 +108,7 @@ func pendingReleaseRetry(t *testing.T, text, runID, step string) []string {
 	if !ok || row.definition.Name != "run_hold_abandon" {
 		t.Fatal("retry remedy lost command metadata", words)
 	}
-	raw, problems := toolArgs(t.Context(), row, tail, strings.NewReader(""), nil)
+	raw, problems := row.toolArgs(t.Context(), tail, strings.NewReader(""), nil)
 	var args apicontract.RunHoldAbandonArgs
 	if err := json.Unmarshal(raw, &args); err != nil || len(problems) != 0 || args.ID != runID || args.Step != step || args.Category != "other" || args.Reason != "source change" {
 		t.Fatal("retry remedy selects the wrong action", string(raw), problems, err)
