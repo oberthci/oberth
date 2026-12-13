@@ -76,11 +76,8 @@ func transient(err error, dial bool, accept func(error, bool) bool) bool {
 	if err == nil {
 		return false
 	}
-	if _, ok := err.(interface{ Timeout() bool }); ok {
-		var operation *net.OpError
-		if errors.As(err, &operation) && operation != nil {
-			dial = operation.Op == "dial"
-		}
+	if operation, ok := err.(*net.OpError); ok && operation != nil {
+		dial = operation.Op == "dial"
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		return allTransient(joined.Unwrap(), dial, accept)

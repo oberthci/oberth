@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"syscall"
 	"testing"
 )
@@ -20,5 +21,13 @@ func TestRefusedDialRequiresEveryLeafAndInitialDial(t *testing.T) {
 		if RefusedDial(err) {
 			t.Fatal("permanent, sent, or mixed failure retried", err)
 		}
+	}
+}
+
+func TestRefusedDialDoesNotBorrowOperationAcrossJoinedBranches(t *testing.T) {
+	refused := &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+	cause := &url.Error{Op: "Post", URL: "https://fixture.invalid", Err: errors.Join(refused, syscall.ECONNREFUSED)}
+	if RefusedDial(cause) {
+		t.Fatal("HTTP wrapper supplied a sibling's dial operation to an unclassified error")
 	}
 }

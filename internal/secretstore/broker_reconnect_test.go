@@ -47,7 +47,7 @@ func TestBrokerReconnectExpiresAndCancels(t *testing.T) {
 }
 
 func TestBrokerReconnectNeverReplaysSentOrPermanentFailures(t *testing.T) {
-	for _, cause := range []error{io.EOF, &net.OpError{Op: "read", Err: syscall.ECONNRESET}, &net.DNSError{IsNotFound: true}, &net.OpError{Op: "dial", Err: syscall.EACCES}, &net.OpError{Op: "dial", Err: errors.Join(syscall.ECONNREFUSED, syscall.EACCES)}} {
+	for _, cause := range []error{io.EOF, &net.OpError{Op: "read", Err: syscall.ECONNRESET}, &net.DNSError{IsNotFound: true}, &net.OpError{Op: "dial", Err: syscall.EACCES}, &net.OpError{Op: "dial", Err: errors.Join(syscall.ECONNREFUSED, syscall.EACCES)}, errors.Join(&net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, syscall.ECONNREFUSED)} {
 		calls := 0
 		c, err := New(Connection{URL: "https://broker.invalid", Transport: roundTrip(func(*http.Request) (*http.Response, error) { calls++; return nil, cause })})
 		if err != nil {

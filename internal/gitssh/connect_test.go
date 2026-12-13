@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"strings"
 	"syscall"
 	"testing"
@@ -77,7 +78,7 @@ func (n *upgradeNotice) Write(p []byte) (int, error) {
 }
 
 func TestUpgradeOnlyRefusedClientDialsWait(t *testing.T) {
-	for name, cause := range map[string]error{"DNS": &net.DNSError{Err: "no such host", Name: "absent.invalid", IsNotFound: true}, "reset": &net.OpError{Op: "dial", Err: syscall.ECONNRESET}, "read refused": &net.OpError{Op: "read", Err: syscall.ECONNREFUSED}, "bare errno": syscall.ECONNREFUSED, "mixed": errors.Join(refusedDial(), errors.New("permission denied"))} {
+	for name, cause := range map[string]error{"DNS": &net.DNSError{Err: "no such host", Name: "absent.invalid", IsNotFound: true}, "reset": &net.OpError{Op: "dial", Err: syscall.ECONNRESET}, "read refused": &net.OpError{Op: "read", Err: syscall.ECONNREFUSED}, "bare errno": syscall.ECONNREFUSED, "mixed": errors.Join(refusedDial(), errors.New("permission denied")), "wrapped mixed": &url.Error{Op: "connect", URL: "https://fixture.invalid", Err: errors.Join(refusedDial(), syscall.ECONNREFUSED)}} {
 		t.Run(name, func(t *testing.T) {
 			cfg := shimConfig(t, newSigner(t).PublicKey(), "git-receive-pack 'r.git'")
 			cfg.WaitForServer = true

@@ -91,7 +91,7 @@ func TestReconnectRefusalBoundAndNotice(t *testing.T) {
 }
 
 func TestReconnectRefusesSentMutationAndPermanentErrors(t *testing.T) {
-	for _, cause := range []error{io.EOF, &net.OpError{Op: "read", Err: syscall.ECONNRESET}, &net.DNSError{IsNotFound: true}, x509.UnknownAuthorityError{}, syscall.EACCES, &net.OpError{Op: "dial", Err: syscall.EHOSTUNREACH}, &net.OpError{Op: "dial", Err: errors.Join(syscall.ECONNREFUSED, syscall.EACCES)}} {
+	for _, cause := range []error{io.EOF, &net.OpError{Op: "read", Err: syscall.ECONNRESET}, &net.DNSError{IsNotFound: true}, x509.UnknownAuthorityError{}, syscall.EACCES, &net.OpError{Op: "dial", Err: syscall.EHOSTUNREACH}, &net.OpError{Op: "dial", Err: errors.Join(syscall.ECONNREFUSED, syscall.EACCES)}, errors.Join(refusedConnection(), syscall.ECONNREFUSED)} {
 		calls := 0
 		c := testClient(t, roundTrip(func(*http.Request) (*http.Response, error) { calls++; return nil, cause }), func(context.Context, time.Duration) error { t.Fatal("permanent or sent failure retried"); return nil })
 		_, _, err := c.Call(t.Context(), definition(t, "run_cancel"), json.RawMessage(`{}`))
