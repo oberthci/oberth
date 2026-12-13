@@ -43,12 +43,7 @@ func (c *Checkpoints) reclaimEnded(ctx context.Context, name string, size int, e
 	if err != nil {
 		return err
 	}
-	sort.Slice(candidates, func(i, j int) bool {
-		if candidates[i].finished.Equal(candidates[j].finished) {
-			return candidates[i].name < candidates[j].name
-		}
-		return candidates[i].finished.Before(candidates[j].finished)
-	})
+	sortEnded(candidates)
 	for _, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -67,6 +62,16 @@ func (c *Checkpoints) reclaimEnded(ctx context.Context, name string, size int, e
 		}
 	}
 	return c.admitCheckpoint(name, size, free)
+}
+
+// Oldest finish first; equal times go by name.
+func sortEnded(candidates []endedCheckpoint) {
+	sort.Slice(candidates, func(i, j int) bool {
+		if candidates[i].finished.Equal(candidates[j].finished) {
+			return candidates[i].name < candidates[j].name
+		}
+		return candidates[i].finished.Before(candidates[j].finished)
+	})
 }
 
 func (c *Checkpoints) endedCheckpoints(ctx context.Context, name string, ended func(context.Context, string) (time.Time, func(), error)) ([]endedCheckpoint, error) {
