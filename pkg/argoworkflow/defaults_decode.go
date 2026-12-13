@@ -21,7 +21,7 @@ func (g *graph) checkDefaultsDecode(authored, effective *wf.Template, path strin
 	if g.workflow.Spec.TemplateDefaults == nil {
 		return
 	}
-	base, err := controllerDefaults(g.ctx, g.workflow.Spec)
+	base, err := g.controllerBase()
 	if err == nil && base != nil {
 		effective, err = defaults.Template(base, authored)
 	}
@@ -50,6 +50,7 @@ func (g *graph) checkDefaultsDecode(authored, effective *wf.Template, path strin
 	}
 }
 
+// Evaluated once per graph, because pushed expressions can be expensive.
 // The controller substitutes workflow parameters in the defaults before merging;
 // a value that becomes empty is omitted like any other. Nil means no change.
 func controllerDefaults(ctx context.Context, spec wf.WorkflowSpec) (*wf.Template, error) {

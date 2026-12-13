@@ -242,3 +242,18 @@ func TestDefaultsDecodeConcurrentAdmissions(t *testing.T) {
 	}
 	all.Wait()
 }
+
+// Expressions in the defaults are evaluated once, not once per template.
+func TestDefaultsDecodeEvaluatesDefaultsOnce(t *testing.T) {
+	w := simpleWorkflow()
+	w.Spec.TemplateDefaults = &wf.Template{Container: &core.Container{Env: []core.EnvVar{{Name: "ID", Value: "{{=sprig.uuidv4()}}"}}}}
+	g := newGraph(t.Context(), w, requestFor(t, w), Policy{})
+	first, err := g.controllerBase()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := g.controllerBase()
+	if err != nil || first.Container.Env[0].Value != second.Container.Env[0].Value || strings.Contains(first.Container.Env[0].Value, "{{") {
+		t.Fatal("defaults evaluated again", first.Container.Env, second, err)
+	}
+}

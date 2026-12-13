@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"k8s.io/apimachinery/pkg/types"
 	"strings"
+	"sync"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -75,10 +76,13 @@ type graph struct {
 	roots             []*call
 	findings          []admissioncontract.Finding
 	reads             []error
+	controllerBase    func() (*wfv1.Template, error)
 }
 
 func newGraph(ctx context.Context, wf *wfv1.Workflow, r admissioncontract.PrepareRequest, p Policy) *graph {
-	return &graph{ctx: ctx, policy: p, request: r, workflow: wf, byKey: map[string]*node{}, objects: map[string]*wfv1.WorkflowTemplate{}, scopes: map[string]*templateScope{"": {}}, attempts: map[string]templateRead{}}
+	g := &graph{ctx: ctx, policy: p, request: r, workflow: wf, byKey: map[string]*node{}, objects: map[string]*wfv1.WorkflowTemplate{}, scopes: map[string]*templateScope{"": {}}, attempts: map[string]templateRead{}}
+	g.controllerBase = sync.OnceValues(func() (*wfv1.Template, error) { return controllerDefaults(ctx, wf.Spec) })
+	return g
 }
 func (g *graph) offline() bool { return g.request.Mode == admissioncontract.ModeInspect }
 func (g *graph) refuse(path, code string) {
