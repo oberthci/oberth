@@ -8,6 +8,7 @@ import (
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
@@ -78,6 +79,9 @@ func (g *graph) selectSecretGrants() {
 }
 
 func (g *graph) checkSecretPresence(ctx context.Context) error {
+	if g.request.Trigger == model.TriggerSchedule {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	checked := map[admissioncontract.GrantEvidence]string{}

@@ -57,7 +57,8 @@ func checkSecretAdmissionCaller(t *testing.T, caller, state string) {
 		checkSecretInspection(t, state, prepared, err)
 		return
 	}
-	if (err == nil) != (state == "unknown") || (prepared != nil) != (state == "unknown") {
+	admitted := state == "unknown" || caller == "schedule" || caller == "scheduled-child"
+	if (err == nil) != admitted || (prepared != nil) != admitted {
 		t.Fatal("caller confused unknown and missing presence", err)
 	}
 	if err != nil && strings.Contains(err.Error(), "secret put") != (state == "absent") {

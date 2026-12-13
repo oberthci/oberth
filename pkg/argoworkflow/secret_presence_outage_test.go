@@ -125,3 +125,40 @@ func TestSecretPresenceOutagePreservesSelectedAndWithheldGrants(t *testing.T) {
 		t.Fatal("store outage admitted a missing grant")
 	}
 }
+
+func TestSecretPresenceCancellationStopsProbe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		started := make(chan struct{})
+		stopped := make(chan error, 1)
+		g := presenceOutageGraph(t, Policy{SecretPresent: func(probe context.Context, _ admissioncontract.GrantEvidence) (bool, error) {
+			close(started)
+			<-probe.Done()
+			stopped <- probe.Err()
+			return false, probe.Err()
+		}})
+		done := make(chan error, 1)
+		go func() { done <- g.checkSecretPresence(ctx) }()
+		<-started
+		cancel()
+		synctest.Wait()
+		select {
+		case err := <-stopped:
+			if !errors.Is(err, context.Canceled) {
+				t.Fatal("probe did not inherit cancellation", err)
+			}
+		default:
+			t.Error("cancelled admission kept its probe alive")
+		}
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal("cancellation fabricated an absent value", err)
+			}
+		default:
+			t.Error("cancelled admission kept waiting for presence")
+			<-done
+		}
+	})
+}

@@ -289,7 +289,11 @@ CPU advice and scheduling waits share one YAML request remedy formatter.
 
 ### Secret presence
 
-Before sealing, list only selected delivered keys, once per account/path.
+Before sealing a run, list only selected delivered keys, once per account/path.
+Schedule triggers skip presence checks for both parents and children: grants must be
+saved before values, and missing values must not suspend an authorized schedule or
+leave a conditioned child suspended without a recorded run. Scheduled steps report
+missing values or store outages through normal delivery.
 Known absence retains the exact `secret put` refusal. Reader errors or timeout leave presence
 unknown and stop further probes, preserving any earlier absence. All probes share one
 one-second admission budget; session revocation may finish on its existing cleanup context.
@@ -297,4 +301,4 @@ Unknown presence admits the run and existing step delivery reports infrastructur
 if the outage persists. Presence grants no authority: grant selection, withheld credentials
 and delivery checks are unchanged. A missing reader refuses without a write command;
 production always supplies the writer metadata reader. Inspection retains known absence
-as a finding; schedule admission refuses it.
+as a finding. Pushes, reruns, resumes and releases retain the presence check.
