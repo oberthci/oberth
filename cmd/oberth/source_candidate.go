@@ -77,7 +77,7 @@ func (s *sourceSession) fillCandidate(ctx context.Context) error {
 	if c.skip > 0 {
 		if c.eof || err != nil {
 			s.closeCandidate()
-			s.paceReopen(c.hashOffset)
+			s.paceReopen(c.hashOffset, c.final)
 		}
 		if errors.Is(err, io.ErrUnexpectedEOF) {
 			return nil
@@ -92,7 +92,7 @@ func (s *sourceSession) fillCandidate(ctx context.Context) error {
 		s.prefixRecordBytes, s.dropPartial = c.prefixRecordBytes, c.dropPartial
 	}
 	s.buffer = append(s.buffer, c.buffer...)
-	s.paceReopen(c.hashOffset)
+	s.paceReopen(c.hashOffset, c.final)
 	s.candidate = nil
 	return err
 }

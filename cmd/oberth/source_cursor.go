@@ -39,6 +39,7 @@ func (s *sourceSession) prepare(ctx context.Context, read sourceRead, open func(
 	}
 	s.closeInput()
 	s.reopenDelay, s.reopenOffset = 0, 0
+	s.finalReopens = 0
 	s.restartCount = nil
 	s.buffer, s.offset, s.skip, s.eof, s.reset, s.lastOffset = nil, 0, 0, false, false, -1
 	s.prefix, s.hashOffset, s.expectedPrefix, s.prefixChanged, s.dropPartial = sha256.New(), 0, nil, false, false

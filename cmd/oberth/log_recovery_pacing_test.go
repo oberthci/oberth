@@ -66,7 +66,7 @@ func TestSourceLargeReplayOutgrowsIdlePauseCap(t *testing.T) {
 			t.Fatal(err)
 		}
 		session.buffer = []byte("x")
-		session.paceReopen(64 << 20)
+		session.paceReopen(64<<20, false)
 		opens := 0
 		open := func(context.Context, bool) (io.ReadCloser, error) {
 			opens++
@@ -92,7 +92,7 @@ func TestSourceHealthyProgressShortensRecoveryPause(t *testing.T) {
 			t.Fatal(err)
 		}
 		session.buffer = []byte("x")
-		session.paceReopen(64 << 20)
+		session.paceReopen(64<<20, false)
 		<-time.After(time.Minute)
 		session.offset += 8 << 20
 		opens := 0

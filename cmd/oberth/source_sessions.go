@@ -70,6 +70,7 @@ type sourceSession struct {
 	reopenTimer                    *time.Timer
 	reopenDelay                    time.Duration
 	reopenOffset                   int64
+	finalReopens                   int
 	lastOffset                     int64
 	last                           apicontract.LogResult
 }
