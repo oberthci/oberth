@@ -1,14 +1,14 @@
 # Operate Oberth
-Readiness: `oberth system status`; CI: `oberth commit status <ref>`. New signing key: use the new
-client; old pins refuse. [Install](install.md): upgrade, backup, unseal. Rollback below v0.30.28:
-revoke release delegations; dead servers need `--force-downgrade-without-grant-check`. Repeated not
-ready results never authorize an upgrade, rollback or restart. Inspect the reported component and
-remedy; keep observing runs in flight. Maintenance needs explicit authorization for its target and
-changes after reviewing active runs. k3s >=1.32:
-[recipe](../hack/capacity/README.md#s1a-host-profile). Schema 17 → 16: restore pre-upgrade backup
-before starting the older server. Shared payloads remain for the database lifetime, including after
-schedule pruning: runs, receipts and immutable audit details share digests; unreferenced blobs
-keep consuming disk without reference accounting.
+Readiness: `oberth system status`; CI: `oberth commit status <ref>`. After replacing the signing
+key, run upgrades with the new release's client; an older client pins the earlier key and refuses
+the new release. [Install](install.md): upgrade, backup, unseal. Rollback below v0.30.28: revoke
+release delegations; a dead server needs `--force-downgrade-without-grant-check`. Repeated not ready
+results never authorize an upgrade, rollback or restart. Inspect the reported component and remedy;
+keep observing runs in flight. Maintenance needs explicit authorization for its target and changes
+after reviewing active runs. k3s >=1.32: [recipe](../hack/capacity/README.md#s1a-host-profile).
+Schema 17 → 16: restore the pre-upgrade backup before starting the older server. Shared payloads
+remain for the database lifetime, including after schedule pruning; runs, receipts and immutable
+audit details share digests; unreferenced blobs keep consuming disk without reference accounting.
 ## Git during upgrades
 `git-ssh` waits ≤75 s only on initial connection refusal; Ctrl-C stops. DNS/key/pin errors do not.
 "Not ready": wait, retry. Lost push reply (parked too): `git ls-remote oberth`; compare refs before
@@ -59,35 +59,36 @@ stays ordinary evidence. run_get freezes assistance_exclusion cause and step. An
 never promotion evidence. assist_count counts attempted interventions, including no-exec resume and
 unknown dispatch; refusals without rerun dispatch count zero. Revert the binary change before
 release. Never print secrets, credential files or the environment during assistance. Passed before
-patch is stale. [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md).
-`oberth run cancel <run>` stops work. Purge:
-`oberth run purge --id <run> --what logs --reason <reason>`; reread after lost replies. Changed
-artifact inputs refuse resume.
+patch is stale. [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Changed
+artifact inputs refuse resume. `oberth run cancel <run>` stops work. Purge:
+`oberth run purge --id <run> --what logs --reason <reason>`; reread after lost replies.
 ## Browser access
-Keep `public.url` direct with end-to-end mTLS for CLI/MCP/uplinks. Browser proxies: extra
-`public.web_urls` via [install/upgrade](install.md#review-and-install) `--web-url`; bearer only, no
-certificate sessions/enrollment. Exact scheme/host/port: no suffixes, other ports or HTTP. No
-Origin: existing rules. Open the browser URL/watch link; the direct URL accepts bearer/browser
-certificates. Admin profiles create short-lived credentials outside Git; optional `--ssh-public-key`
-adds Git. Use an unused identity; scope names upstreams (all repos) or exact
-`upstream/organization/name`. `["*"]` is unlimited; `[]` denies. One public PEM CSR: `--csr-file
-x.csr`/`--csr "$(cat x.csr)"`/`--csr="$(cat x.csr)"`; keep key local.
+Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
+proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
+using `--web-url` for bearer sessions only. Extra origins cannot authorize certificate sessions or
+enrollment. Match scheme, host and port exactly; suffixes, other ports and HTTP refuse. Requests
+without Origin keep existing rules. Open the browser URL or watch link for Runs, Repositories,
+Issues and Status. On the direct URL, use a bearer or browser certificate. Create a short-lived
+credential outside Git on the admin profile; add `--ssh-public-key` only for Git access.
+Choose an unused identity name. Scope accepts upstream names (every repository there) or exact
+`upstream/organization/name` repositories. Only `["*"]` lifts the limit; `[]` refuses.
+One public PEM CSR: `--csr-file x.csr`/`--csr "$(cat x.csr)"`/`--csr="$(cat x.csr)"`; keep key local
 ```sh
 mkdir -m 700 <private-directory>
 oberth uplink add --identity browser-reader --scope '["<upstream>"]' \
   --bearer-file <private-directory>/browser.token --ttl 1h --reason 'Browser access'
 ```
-The private bearer file refuses overwrites; keep bearer/key out of Git, reports and chat. Transfer
-privately; paste only into this installation's Sign in form, never a URL/argument. Browser storage
-and authorization headers use only this origin. Sign out; use trusted profiles on shared machines.
-Public shell: no run data. Reads obey scope; actions need suitable state/authority. TTL: 1h; revoke
-to end access:
+The new private bearer file refuses overwrites. Keep bearer/key out of Git, reports and chat.
+Transfer privately; paste only into this installation's Sign in form, never a URL or argument. The
+browser stores and sends it only for this origin, using the authorization header. Sign out; use
+trusted profiles on shared machines. The public shell has no run data. Reads obey scope; actions
+need suitable state and authority. Bearer TTL: 1h; revoke to end access:
 ```sh
 oberth uplink revoke browser-reader --reason 'End browser access'
 ```
-Revocation cannot retract copied data. Issue bodies are plain text; admins close CI issues: `oberth
-issue close <id> --reason '<why>'`. Views derive claims/runs/delivery. Only review/waiting are
-authored; waiting needs a reason. Clear work_status to end a handoff.
+Revocation cannot retract copied data. Issue bodies are plain text. An administrator closes a CI
+issue with `oberth issue close <id> --reason '<why>'`. Views use claims, live runs and delivery.
+Only review and waiting are authored; waiting requires a reason. Clear work_status to end a handoff.
 ## Issue work leases
 `OBERTH_AGENT`: CLI/bridge/push label ([lanes](dev/LANES.md)); push: `-o oberth.agent=lane`.
 Agents online = distinct live owner+agent/host claims; no access by label. Helper/CLI share host.
@@ -141,15 +142,16 @@ oberth secretstore setup --config <server-config> \
 The administrator profile lacks them; a projected Kubernetes login token is not an operator token.
 `check` reads rules; `setup` writes static roles/policies only for reviewed repair.
 ## Schedules and the one run cap
-On the default branch, `.oberth/schedule.yaml` declares `schedules`: unique `name`, numeric
-five-field `cron`, optional `branch`/`timezone`, Argo `concurrencyPolicy`. UTC is default; shortcuts
-and seconds refuse. Each entry uses its branch build pipeline (never release), push grants and
-last-admitted source. Forge branches are found; push others: `git push oberth <branch>`. Only
-`spec.templates` allows `{{...}}`; Pod metadata, arguments, volumes and `templateDefaults` stay
-literal. Branches cannot contain `{{`. Pushed runs have neither restriction. Preparation refuses
-before publishing and names the field. "schedule field must be literal": "Move the expression into a
-template; schedules need literal spec-level fields." "schedule ref contains template syntax":
-"Rename the branch without '{{'."
+`.oberth/schedule.yaml` on the default branch contains a `schedules` list. Each entry has a unique
+`name`, numeric five-field `cron`, optional `branch` and `timezone`, and Argo `concurrencyPolicy`.
+UTC is default; named shortcuts and seconds refuse. Each entry selects its branch's build pipeline,
+never a release, with a push's grants and its own source as last admitted. A branch on the forge is
+found too; push others: `git push oberth <branch>`. Put `{{...}}` only in `spec.templates`; keep
+other `spec` fields literal: Pod metadata, arguments, volumes and `templateDefaults`. A branch
+cannot contain `{{`. Pushed runs have neither restriction. Preparation refuses before publishing and
+names the field. Literal-field refusal: `"schedule field must be literal"`: "Move the expression
+into a template; schedules need literal spec-level fields." Dynamic-branch refusal: `"schedule ref
+contains template syntax"`: "Rename the branch without '{{'."
 ```sh
 oberth schedule list --repo <repo>
 oberth schedule pause --repo <repo> --entry <entry>
@@ -160,14 +162,16 @@ oberth schedule trigger --repo <repo> --entry <entry>
 accepted work stays. The list does not predict the next occurrence. Argo owns firing/overlap.
 `oberth lock status`: holders. Set `activeDeadlineSeconds`: unrecorded runs wait until expiry.
 ## Events and cursors
-`oberth events wait --after-id <cursor>` observes authorized durable events; `oberth audit` records
-admin actions. Progress observations are not audit. `--repos`, `--run-ids`, `--refs-glob` and
-`--kinds` take JSON arrays, even for one value; `--own` is boolean. Start at 0:
-`oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]' --json`
-Scope precedes output; glob stars never cross slashes. Save JSON `next_after_id`, even after empty
-pages/timeouts; never derive it from visible events. Drain pages, skip handled IDs, reconnect from
-that cursor. After gaps, reread current run/repository state and use the returned cursor.
-`run.updated` requests a progress reread, not action. Incomplete history is no permanent snapshot.
+`oberth events wait --after-id <cursor>` observes authorized durable events; `oberth audit` gives
+administrator action receipts. Progress observations are not audit records. `--repos`, `--run-ids`,
+`--refs-glob` and `--kinds` take JSON arrays, even for one item; `--own` is a boolean. Start at 0:
+`oberth events wait --after-id 0 --repos '["<repo>"]' --kinds '["run.updated"]'
+--refs-glob '["refs/heads/*"]' --json`
+Scope applies before output; a glob's star never crosses a slash. Save the JSON `next_after_id` for
+the next `--after-id`, even on an empty page or timeout. Do not derive it from visible events. Drain
+more pages before waiting, skip handled IDs, and resume after the saved cursor on reconnect. After a
+gap, reread current run/repository state and resume from the returned cursor. `run.updated` asks
+observers to reread progress; it authorizes no action. Incomplete history is no permanent snapshot.
 ## Retention and publication
 Sealed patches last 24h after finish, even without resume dispatch, across collection/loss/restart.
 Until wall-clock expiry, local Git retains full source history, including deleted files/secrets.

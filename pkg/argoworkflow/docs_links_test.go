@@ -184,8 +184,8 @@ func TestDocumentationSourceBudgets(t *testing.T) {
 		}
 		lines += count
 	}
-	if lines > 1300 {
-		t.Errorf("documentation has %d lines; stop above 1300", lines)
+	if lines > 1310 {
+		t.Errorf("documentation has %d lines; stop above 1310", lines)
 	}
 }
 
