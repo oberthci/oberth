@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -65,6 +66,8 @@ type composition struct {
 	replayPending  func(context.Context) error
 	watch          func(context.Context, func()) error
 	diagnostic     io.Writer
+
+	issueDeliveryBudget time.Duration
 }
 
 // Each constructor fills its owner's ports; an absent constructor refuses startup.
@@ -88,6 +91,7 @@ func openStorage(ctx context.Context, c *composition) ([]Part, error) {
 	options.Protocol = c.config.Protocol
 	options.Capacity = c.settings.SourceDelivery
 	options.RetainedObservationsPerIdentity = c.settings.RetainedObservationsPerIdentity
+	options.IssueDeliveryBudget = c.issueDeliveryBudget
 	db, err := openDatabase(ctx, c.config.DatabaseFile, options)
 	if err != nil {
 		return nil, err

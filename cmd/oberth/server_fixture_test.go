@@ -26,6 +26,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/store"
 	"github.com/oberthci/oberth/internal/store/storetest"
+	"github.com/oberthci/oberth/internal/testdb"
 )
 
 type memoryListener struct {
@@ -164,7 +165,7 @@ func serverFixtureFiles(t *testing.T) *serverFixture {
 	cfg.DatabaseFile = filepath.Join(t.TempDir(), "state.db")
 	f := &serverFixture{t: t, clock: clock, config: cfg, trace: &serverTrace{ready: make(chan struct{})}, listeners: map[string]*memoryListener{}, contexts: map[string]context.Context{}, sshContext: make(chan context.Context, 1), source: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })}
 	f.ca, f.key = authority(t, clock.Now())
-	f.deps = serverDependencies{clock: serverClock{clock.Now, clock.Ticker}, listen: f.listen, timeout: context.WithTimeout}
+	f.deps = serverDependencies{clock: serverClock{clock.Now, clock.Ticker}, listen: f.listen, timeout: context.WithTimeout, issueDeliveryBudget: testdb.IssueDeliveryBudget}
 	caDir, adminDir := t.TempDir(), t.TempDir()
 	f.config.Files.CACertificate, f.config.Files.CAPrivateKey = filepath.Join(caDir, "tls.crt"), filepath.Join(caDir, "tls.key")
 	f.config.Files.SecretStoreCA, f.config.Files.SecretStoreToken = filepath.Join(caDir, "store.crt"), filepath.Join(caDir, "store.token")

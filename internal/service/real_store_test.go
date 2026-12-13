@@ -3,13 +3,13 @@ package service_test
 import (
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testdb"
 )
 
 func TestLandedStoreComposesWithServiceRecordingAndRunFacts(t *testing.T) {
@@ -55,9 +55,7 @@ func landedStore(t *testing.T, f *fixture) *store.Store {
 func landedStoreWithPath(t *testing.T, f *fixture) (*store.Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "state.sqlite")
-	options := store.DefaultOptions(f.c.Now)
-	options.IssueDeliveryBudget = time.Minute // Evidence assertions must not depend on node load.
-	state, err := store.Create(t.Context(), path, options)
+	state, err := store.Create(t.Context(), path, testdb.Options(f.c.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
