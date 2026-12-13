@@ -59,9 +59,10 @@ stays ordinary evidence. run_get freezes assistance_exclusion cause and step. An
 never promotion evidence. assist_count counts attempted interventions, including no-exec resume and
 unknown dispatch; refusals without rerun dispatch count zero. Revert the binary change before
 release. Never print secrets, credential files or the environment during assistance. Passed before
-patch is stale. [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Changed
-artifact inputs refuse resume. `oberth run cancel <run>` stops work. Purge:
-`oberth run purge --id <run> --what logs --reason <reason>`; reread after lost replies.
+patch is stale. [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md).
+`oberth run cancel <run>` stops work. Purge:
+`oberth run purge --id <run> --what logs --reason <reason>`; reread after lost replies. Changed
+artifact inputs refuse resume.
 ## Browser access
 Keep `public.url` direct with end-to-end mTLS for CLI/MCP/uplinks. Browser proxies: extra
 `public.web_urls` via [install/upgrade](install.md#review-and-install) `--web-url`; bearer only, no
