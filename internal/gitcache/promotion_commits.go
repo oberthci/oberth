@@ -2,6 +2,8 @@ package gitcache
 
 import (
 	"context"
+	"errors"
+	"github.com/oberthci/oberth/internal/boundedio"
 	"github.com/oberthci/oberth/internal/gitoid"
 	"github.com/oberthci/oberth/internal/gitport"
 	"strings"
@@ -17,6 +19,10 @@ func (c *Cache) promotionCommits(ctx context.Context, path string, r gitport.Pro
 	args = append(args, "--")
 	data, err := c.capture(ctx, command{dir: path, args: args}, 4<<20)
 	if err != nil {
+		var limit *boundedio.LimitError
+		if errors.As(err, &limit) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	return promotionCommitRecords(data), nil
