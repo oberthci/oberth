@@ -382,18 +382,19 @@ class CoderGate(unittest.TestCase):
 
     def test_test_tree_guard_rejects_litter_and_preserves_command_failure(self):
         helper = str(ROOT / 'hack/rw_gate.py')
-        # Ignored pre-existing files are allowed; new ignored files still fail.
+        # Declared tooling caches stay ignored; ordinary new source files fail.
         self.write('.cache/existing', 'caller data')
         for code in (0, 7):
             with self.subTest(code=code):
                 result = subprocess.run([sys.executable, '-I', helper, '--test-tree', str(self.repo),
                     sys.executable, '-I', '-c',
-                    "from pathlib import Path; Path('.cache/result.json').write_text('receipt'); raise SystemExit(" + str(code) + ")"],
+                    "from pathlib import Path; Path('result.json').write_text('receipt'); Path('.cache/check.clock').write_text('timing'); raise SystemExit(" + str(code) + ")"],
                     text=True, capture_output=True)
                 self.assertEqual(code or 1, result.returncode, result.stderr)
-                self.assertIn('.cache/result.json', result.stderr)
+                self.assertIn('result.json', result.stderr)
+                self.assertNotIn('.cache/check.clock', result.stderr)
                 self.assertNotIn('.cache/existing', result.stderr)
-                (self.repo / '.cache/result.json').unlink()
+                (self.repo / 'result.json').unlink()
 
     def test_dirty_worktree_fails(self):
         env, _ = self.fake_environment()

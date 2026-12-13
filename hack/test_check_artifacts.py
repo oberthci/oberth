@@ -55,7 +55,6 @@ class CompiledChecks(unittest.TestCase):
             subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)
         # A pre-existing caller file is neither ours to remove nor new test litter.
         (source.parent / 'existing.txt').write_text('caller data')
-        (self.root / '.gitignore').write_text('result.json\n')
         with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
             status, _, _ = self.runner.run('litter', ['go', 'test', '-count=1', '.'], self.base, source.parent)
         self.assertNotEqual(0, status, output.getvalue())

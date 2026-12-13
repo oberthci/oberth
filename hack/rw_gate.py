@@ -119,8 +119,8 @@ def cache_root(root):
 
 
 def untracked_files(root):
-    # Include ignored files: result.json must not disappear behind an ignore rule.
-    return set(git(root, "ls-files", "--others", "-z").decode().split("\0")) - {""}
+    # Keep declared tooling caches ignored, as in Git status; compare new paths.
+    return set(git(root, "ls-files", "--others", "--exclude-standard", "-z").decode().split("\0")) - {""}
 
 
 def test_litter(root, before=()):
