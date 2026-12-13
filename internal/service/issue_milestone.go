@@ -37,7 +37,7 @@ func (s *Service) newWorkspaceIssue(ctx context.Context, a actor.Actor, q apicon
 	if kind != model.IssueManual && kind != model.IssueMilestone {
 		return model.Issue{}, bad("kind")
 	}
-	v := model.Issue{Kind: kind, Title: q.Title, Body: *q.Body, Upstream: q.Upstream, Branch: q.Branch}
+	v := model.Issue{Kind: kind, Title: q.Title, ShortTitle: q.ShortTitle, Body: *q.Body, Upstream: q.Upstream, Branch: q.Branch}
 	if q.Repo != "" {
 		repo, err := s.resolveRepo(ctx, a, q.Repo)
 		if err != nil {
@@ -144,7 +144,7 @@ func (s *Service) issueMilestoneSummary(ctx context.Context, a actor.Actor, id *
 	}
 	for _, m := range page.Workspace.Milestones {
 		if m.ID == *id {
-			return &model.IssueMilestoneSummary{ID: m.ID, Title: m.Title, Counts: m.Counts}, nil
+			return &model.IssueMilestoneSummary{ID: m.ID, Title: m.Title, ShortTitle: m.ShortTitle, Counts: m.Counts}, nil
 		}
 	}
 	return nil, nil

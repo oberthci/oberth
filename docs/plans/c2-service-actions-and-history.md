@@ -345,6 +345,10 @@ TestUnarmedReasonsOnRunGetHoldListAndWait and TestUnarmedTaskReasonsSurviveDrain
 
 ### Issue labels and milestones
 
+Optional authored short_title is one line of at most 60 Unicode characters; empty clears.
+Lists prefer it; detail and hover retain title, search matches both, and revision,
+claim, audit, budget, import, export and backup rules are the same as for title.
+
 Existing issue tools create manual issues or milestones and edit labels, milestone
 links and milestone-only due dates. Labels replace the whole list; empty sets
 clear labels, zero clears a milestone and an empty date clears due. Revision checks

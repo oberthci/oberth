@@ -243,7 +243,7 @@ func (f *Runs) RunIssues(ctx context.Context, scope stateport.IssueScope, branch
 	out := []model.Issue{}
 	for _, issue := range f.data.issues {
 		if issueInScope(issue, scope) && issue.State == model.IssueOpen && issue.Repo == branch.Repo && issue.Branch == branch.Ref {
-			out = append(out, model.Issue{ID: issue.ID, Title: issue.Title})
+			out = append(out, model.Issue{ID: issue.ID, Title: issue.Title, ShortTitle: issue.ShortTitle})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID > out[j].ID })

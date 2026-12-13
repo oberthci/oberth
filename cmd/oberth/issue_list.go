@@ -68,7 +68,7 @@ func issueRows(page map[string]any) []string {
 		milestones, _ := workspace["milestones"].([]any)
 		for _, row := range milestones {
 			m, _ := row.(map[string]any)
-			label := "milestone #" + pageNumber(m["id"]) + " " + strings.Join(strings.Fields(fmt.Sprint(m["title"])), " ")
+			label := "milestone #" + pageNumber(m["id"]) + " " + strings.Join(strings.Fields(issueListTitle(m)), " ")
 			if due, _ := m["due"].(string); due != "" {
 				label += " (due " + due + ")"
 			}
@@ -114,7 +114,7 @@ func renderIssueTable(out io.Writer, issues []any) error {
 		}
 		view := publicText(issue["view"])
 
-		row := []string{pageNumber(issue["id"]), view, issueHolder(issue), publicText(issue["updated_at"]), publicText(issue["title"])}
+		row := []string{pageNumber(issue["id"]), view, issueHolder(issue), publicText(issue["updated_at"]), issueListTitle(issue)}
 		for i := range row {
 			row[i] = strings.Join(strings.Fields(safeDisplay(row[i])), " ")
 		}
@@ -178,4 +178,11 @@ func issueCountSummary(counts map[string]any) string {
 	}
 	summary += "), " + count("closed")
 	return summary
+}
+
+func issueListTitle(issue map[string]any) string {
+	if title := publicText(issue["short_title"]); title != "" {
+		return title
+	}
+	return publicText(issue["title"])
 }

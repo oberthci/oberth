@@ -34,6 +34,9 @@ func (q IssueImport) Validate() error {
 	}
 	ids := map[int64]bool{}
 	for i, v := range q.Records {
+		if err := model.ValidateIssueShortTitle(v.ShortTitle); err != nil {
+			return ImportContext(err, q.Line(i), v.ID)
+		}
 		key := importedIssueProblem(v)
 		if ids[v.ID] {
 			key = ImportDuplicate

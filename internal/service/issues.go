@@ -252,7 +252,7 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 	if e != nil {
 		return nil, e
 	}
-	p := model.IssuePatch{WaitingReason: q.WaitingReason, WaitingDetail: q.WaitingDetail, Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestone: q.Milestone, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, Body: q.Body, Upstream: q.Upstream}
+	p := model.IssuePatch{WaitingReason: q.WaitingReason, WaitingDetail: q.WaitingDetail, Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestone: q.Milestone, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream}
 	if q.WorkStatus != nil {
 		v := model.IssueWorkStatus(*q.WorkStatus)
 		p.WorkStatus = &v

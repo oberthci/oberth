@@ -1,6 +1,7 @@
 "use strict";
 // One boundary for the integrated wire format: lock identity, delivery,
 // issue-list presence and read-time activity. Missing evidence stays absent.
+const issueListTitle = issue => issue.short_title || issue.title;
 const vendorName = {claude: "Claude", chatgpt: "ChatGPT", gemini: "Gemini", other: "Other"};
 function workspaceAgent(value) {
  if (!value) return null;

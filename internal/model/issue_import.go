@@ -34,6 +34,7 @@ type IssueImportRecord struct {
 	WaitingDetail string          `json:"waiting_detail,omitempty"`
 	ID            int64           `json:"id"`
 	Upstream      string          `json:"upstream"`
+	ShortTitle    string          `json:"short_title,omitempty"`
 	Title         string          `json:"title"`
 	Body          string          `json:"body"`
 	State         IssueState      `json:"state"`
@@ -51,7 +52,7 @@ type IssueImportRecord struct {
 }
 
 func (v IssueImportRecord) Issue(source IssueImportSource) Issue {
-	return Issue{WaitingReason: v.WaitingReason, WaitingDetail: v.WaitingDetail, ID: v.ID, Revision: 1, Upstream: v.Upstream, Title: v.Title, Body: v.Body,
+	return Issue{WaitingReason: v.WaitingReason, WaitingDetail: v.WaitingDetail, ID: v.ID, Revision: 1, Upstream: v.Upstream, Title: v.Title, ShortTitle: v.ShortTitle, Body: v.Body,
 		State: v.State, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, ClosedAt: copyPointer(v.ClosedAt),
 		Author: v.Author, Closer: v.Closer, SourceClosedAt: copyPointer(v.ClosedAt), History: slices.Clone(v.History), Imported: &source,
 		Kind: v.Kind, Repo: v.Repo, Branch: v.Branch, WorkStatus: v.WorkStatus, Occurrences: v.Occurrences}

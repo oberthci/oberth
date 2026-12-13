@@ -63,6 +63,9 @@ func issueDue(due string) error {
 func (v IssuePatch) validateWorkspace() error {
 	_, err := NormalizeIssueLabels(v.Labels)
 	errs := []error{err}
+	if v.ShortTitle != nil {
+		errs = append(errs, ValidateIssueShortTitle(*v.ShortTitle))
+	}
 	if v.Milestone != nil && *v.Milestone < 0 {
 		errs = append(errs, workspaceInvalid("invalid milestone ID", "Use a positive ID, or zero to clear."))
 	}
@@ -81,6 +84,9 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	issue, err := v.applyCode(issue)
 	if err != nil {
 		return issue, err
+	}
+	if v.ShortTitle != nil {
+		issue.ShortTitle = *v.ShortTitle
 	}
 	if v.WaitingReason != nil {
 		issue.WaitingReason = *v.WaitingReason
@@ -145,7 +151,7 @@ func (v Issue) NormalizeWorkspace() (Issue, error) {
 	v, errs := v.normalizeCode()
 	var err error
 	v.Labels, err = NormalizeIssueLabels(v.Labels)
-	errs = append(errs, err, issueDue(v.Due))
+	errs = append(errs, err, issueDue(v.Due), ValidateIssueShortTitle(v.ShortTitle))
 	if v.WorkStatus == IssueWaiting {
 		errs = append(errs, (IssuePatch{WorkStatus: &v.WorkStatus, WaitingReason: &v.WaitingReason}).ValidateWaiting())
 	}

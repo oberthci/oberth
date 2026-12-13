@@ -12,8 +12,9 @@ import (
 )
 
 type RunIssue struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
+	ShortTitle string `json:"short_title,omitempty"`
+	ID         int64  `json:"id"`
+	Title      string `json:"title"`
 }
 
 // RunRecord is one run as run_get and run_list return it: the run projection

@@ -21,13 +21,14 @@ type IssueCreateArgs struct {
 	Milestone *int64   `json:"milestone,omitempty" desc:"Milestone ID or parent; zero clears." min:"0" sensitive:"false" position:"0"`
 	Due       *string  `json:"due,omitempty" desc:"Milestone due YYYY-MM-DD; empty clears." sensitive:"false" position:"0"`
 
-	Branch   string  `json:"branch,omitempty" desc:"Repository branch of manual issue." sensitive:"false" position:"0"`
-	Kind     string  `json:"kind,omitempty" desc:"manual by default, or milestone." sensitive:"false" position:"0"`
-	Repo     string  `json:"repo,omitempty" desc:"Visible repository for manual issues." format:"repo" sensitive:"false" position:"0"`
-	Body     *string `json:"body,omitempty" desc:"Issue body, kept in full." required:"true" sensitive:"false" position:"2"`
-	Title    string  `json:"title,omitempty" desc:"Issue title for allowed callers." required:"true" sensitive:"false" position:"1"`
-	Upstream string  `json:"upstream,omitempty" desc:"Upstream that owns this issue." sensitive:"false" position:"0"`
-	Reason   string  `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
+	Branch     string  `json:"branch,omitempty" desc:"Repository branch of manual issue." sensitive:"false" position:"0"`
+	Kind       string  `json:"kind,omitempty" desc:"manual by default, or milestone." sensitive:"false" position:"0"`
+	Repo       string  `json:"repo,omitempty" desc:"Visible repository for manual issues." format:"repo" sensitive:"false" position:"0"`
+	Body       *string `json:"body,omitempty" desc:"Issue body, kept in full." required:"true" sensitive:"false" position:"2"`
+	ShortTitle string  `json:"short_title,omitempty" desc:"One line, at most 60 characters; empty clears." sensitive:"false" position:"0"`
+	Title      string  `json:"title,omitempty" desc:"Issue title for allowed callers." required:"true" sensitive:"false" position:"1"`
+	Upstream   string  `json:"upstream,omitempty" desc:"Upstream that owns this issue." sensitive:"false" position:"0"`
+	Reason     string  `json:"reason,omitempty" desc:"Audit why this was done." sensitive:"false" position:"0"`
 }
 
 type IssueDeleteArgs struct {
@@ -99,6 +100,7 @@ type IssueUpdateArgs struct {
 	Body             *string `json:"body,omitempty" desc:"Issue body kept in full." sensitive:"false" position:"0"`
 	ExpectedRevision *int64  `json:"expected_revision,omitempty" desc:"Match rev; omit for any." min:"1" sensitive:"false" position:"0"`
 	ID               int64   `json:"id,omitempty" desc:"Use an integer issue ID." required:"true" min:"1" sensitive:"false" position:"1" flag:"-"`
+	ShortTitle       *string `json:"short_title,omitempty" desc:"One line, at most 60 characters; empty clears." sensitive:"false" position:"0"`
 	Title            *string `json:"title,omitempty" desc:"Set a new issue title." sensitive:"false" position:"0"`
 	Upstream         *string `json:"upstream,omitempty" desc:"The upstream for this issue." sensitive:"false" position:"0"`
 	WorkStatus       *string `json:"work_status,omitempty" desc:"Use waiting or review; blank clears." sensitive:"false" position:"0"`

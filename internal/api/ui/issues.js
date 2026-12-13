@@ -47,6 +47,7 @@ function fitIssueHolders(root) {
   const measure = document.createElement("canvas").getContext("2d");
   const squeezed = () => [...list.querySelectorAll(".issue-title .title")].some(title => {
    if (!title.checkVisibility() || title.scrollWidth <= title.clientWidth) return false;
+   if (innerWidth >= 1280 && title.hasAttribute("data-short-title")) return true;
    measure.font = getComputedStyle(title).font;
    return title.clientWidth < Math.min(title.scrollWidth, (innerWidth < 520 ? 18 : 16) * measure.measureText("0").width);
   });
@@ -143,7 +144,7 @@ function issueScreen(view, id) {
   view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: []}};
   const milestone = issue.milestone_summary;
   view.jumpData.page.milestones = milestone ? [milestone] : [];
-  const milestoneValue = milestone ? h("span", {class: "detail-milestone"}, h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, milestone.title), milestone.counts ? h("span", {}, milestoneCount(milestone.counts)) : null) : issue.kind === "milestone" ? issue.title : issue.milestone ? "Milestone #" + issue.milestone : "No milestone";
+  const milestoneValue = milestone ? h("span", {class: "detail-milestone"}, h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, issueListTitle(milestone)), milestone.counts ? h("span", {}, milestoneCount(milestone.counts)) : null) : issue.kind === "milestone" ? issue.title : issue.milestone ? "Milestone #" + issue.milestone : "No milestone";
   const code = issue.code || {}, codeValue = h("span", {class: "issue-code"},
    h("span", {class: "code-repo", title: code.repo || issuePlace(issue)}, shortIssueRepo(code.repo || issuePlace(issue))),
    code.branch ? [" · ", h("a", {href: "/runs?" + params({repos: code.repo, ref: code.branch}), title: code.branch}, refName(code.branch))] : null);
@@ -156,6 +157,7 @@ function issueScreen(view, id) {
    h("div", {class: "workspace pages-workspace issue-detail-workspace"}, h("div", {class: "issue-list list-panel"}, tabs, body),
     pageSide("This issue", [pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
      issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
+     issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", issue.short_title) : null,
      pageFact("Agent", holder(issue, now)), pageFact("Milestone", milestoneValue),
      issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,
      pageFact("Code", codeValue),

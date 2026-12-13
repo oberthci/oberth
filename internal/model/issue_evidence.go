@@ -41,9 +41,10 @@ type AgentsOnline struct {
 
 // IssueMilestoneSummary is authorized read-time progress for an issue detail.
 type IssueMilestoneSummary struct {
-	ID     int64        `json:"id"`
-	Title  string       `json:"title"`
-	Counts *IssueCounts `json:"counts,omitempty"`
+	ShortTitle string       `json:"short_title,omitempty"`
+	ID         int64        `json:"id"`
+	Title      string       `json:"title"`
+	Counts     *IssueCounts `json:"counts,omitempty"`
 }
 
 type MilestoneProgress struct {

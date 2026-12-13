@@ -130,7 +130,7 @@ function runFacts(run) {
   h("span", {class: "run-trigger"}, runOrigin(run)),
   run.selected_file ? h("span", {class: "run-workflow", title: run.selected_file}, "Workflow: " + run.selected_file) : null,
   h("span", {class: "run-progress"}, run.passed || 0, "/", run.steps_planned_exact ? run.step_count : ">=" + run.step_count, " steps passed"),
-  ...(run.issues || []).map(issue => h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issue.title)));
+  ...(run.issues || []).map(issue => h("a", {href: "/issues/" + issue.id, title: issue.title}, "#" + issue.id + " " + issueListTitle(issue))));
 }
 function runScreen(view, id) {
  const signal = view.controller.signal, path = "/api/runs/" + encodeURIComponent(id), query = new URLSearchParams(location.search);

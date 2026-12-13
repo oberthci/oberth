@@ -12,7 +12,7 @@ import (
 
 func TestReviewMCPIssueListMachineShapeUnchanged(t *testing.T) {
 	b := fake.Bindings()
-	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{{ID: 1, State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), Title: "task", Body: "body-SENTINEL"}}, Total: 1}}
+	b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: apicontract.IssuePage{Issues: []model.Issue{{ID: 1, State: model.IssueOpen, WorkStatus: model.IssueWorkStatus(""), Title: "task", ShortTitle: "Brief name", Body: "body-SENTINEL"}}, Total: 1}}
 	a, diag := boundMCPApplication(t, b)
 	encoder, decoder := mcpPeer(t, a, []string{"mcp", "--profile", "pinned"})
 	var reply struct {
@@ -47,7 +47,7 @@ func assertIssueMachinePayload(t *testing.T, structured json.RawMessage, text st
 	if err := json.Unmarshal(structured, &page); err != nil {
 		t.Fatal(err)
 	}
-	if page.Total != 1 || len(page.Issues) != 1 || page.Issues[0].ID != 1 || page.Issues[0].Body != "body-SENTINEL" {
+	if page.Total != 1 || len(page.Issues) != 1 || page.Issues[0].ID != 1 || page.Issues[0].Body != "body-SENTINEL" || page.Issues[0].ShortTitle != "Brief name" || page.Issues[0].Title != "task" {
 		t.Fatal("issue list data changed", page)
 	}
 }

@@ -150,7 +150,7 @@ func issueSet(scope string, args []any, f model.IssueFilter) (string, []any) {
 		args = append(args, f.Label)
 	}
 	if f.Query != "" {
-		query += ` AND instr(lower(json_extract(value,'$.title') || ' ' || json_extract(value,'$.body')),lower(?))>0`
+		query += ` AND instr(lower(json_extract(value,'$.title') || ' ' || coalesce(json_extract(value,'$.short_title'),'') || ' ' || json_extract(value,'$.body')),lower(?))>0`
 		args = append(args, f.Query)
 	}
 	return query, args

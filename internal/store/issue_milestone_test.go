@@ -20,9 +20,9 @@ func TestIssueWorkspaceBackupRoundTrip(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 	a := stateport.Action{Actor: "operator"}
-	root, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "release", Due: "2026-12-31", Labels: []string{"ready"}})
+	root, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueMilestone, Title: "release", ShortTitle: "Release name", Due: "2026-12-31", Labels: []string{"ready"}})
 	requireOK(t, err)
-	child, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "task", Upstream: "origin", Milestone: &root.ID, Labels: []string{"verified"}})
+	child, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "task", ShortTitle: "Task name", Upstream: "origin", Milestone: &root.ID, Labels: []string{"verified"}})
 	requireOK(t, err)
 	var archive bytes.Buffer
 	options := stateport.Options{Protocol: testOptions().Protocol, Schema: Schema}

@@ -3,10 +3,12 @@ import {check, step} from './cdp.mjs';
 import {workspaceFixture, workspaceInjection} from './workspace-fixture.mjs';
 import {issueTitleFixture} from './issue-title-fixture.mjs';
 import {applyFontSet} from './font-sets.mjs';
+import {shortTitle} from './short-title.mjs';
 
 const titleRelease=JSON.parse(await readFile(new URL('./issue-title-release.json',import.meta.url),'utf8'));
 
 export async function issueColumns(client) {
+ await shortTitle(client);
  await issueTitleRoom(client);
  await issueProductionTitleFloor(client);
  await issuePhoneFacts(client);

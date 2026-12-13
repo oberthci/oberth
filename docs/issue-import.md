@@ -27,9 +27,9 @@ After a lost reply, repeat the same file to discover its result.
 upstream, author, closer and ordered comment/state history. Replace its values with source records.
 Each record with its history uses one line. [IssueImportRecord](../internal/model/issue_import.go),
 IssueImportHeader and IssueHistory define the format; the server uses its strict JSON decoder.
-
 The header declares the exact positive count. Each issue needs a unique integer `id` in
-1–9223372036854775806, nonblank `title`, `state` (`open` or `closed`), and nonzero RFC3339
+1–9223372036854775806, nonblank `title`, optional single-line `short_title`
+(at most 60 characters; empty clears), `state` (`open` or `closed`), and nonzero RFC3339
 `created_at`. Use actual source numbers; the maximum leaves room for only one native issue.
 Use `repo add --upstream <name>` before import, or map every source name with `--upstream <local>`;
 keep that mapping on replay. Map empty or `global` explicitly. Closed issues require `closed_at`;

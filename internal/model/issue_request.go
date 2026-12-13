@@ -22,6 +22,7 @@ type IssuePatch struct {
 	ID                 int64            `json:"id"`
 	ExpectedRevision   *int64           `json:"expected_revision,omitempty"`
 	ExpectedBodySHA256 string           `json:"expected_body_sha256,omitempty"`
+	ShortTitle         *string          `json:"short_title,omitempty"`
 	Title              *string          `json:"title,omitempty"`
 	Body               *string          `json:"body,omitempty"`
 	WorkStatus         *IssueWorkStatus `json:"work_status,omitempty"`
@@ -35,6 +36,7 @@ func (v IssuePatch) Clone() IssuePatch {
 	v.Repo = copyPointer(v.Repo)
 	v.Branch = copyPointer(v.Branch)
 	v.Title = copyPointer(v.Title)
+	v.ShortTitle = copyPointer(v.ShortTitle)
 	v.Body = copyPointer(v.Body)
 	v.WorkStatus = copyPointer(v.WorkStatus)
 	v.Upstream = copyPointer(v.Upstream)

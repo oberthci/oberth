@@ -50,7 +50,7 @@ async function readIssueView(choice, view, signal) {
 }
 function issueTitleCell(issue) {
  const reason = releasedText(issue);
- return h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title}, issue.title),
+ return h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title, "data-short-title": issue.short_title ? "true" : null}, issueListTitle(issue)),
   h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
   !reason && issue.work_status === "waiting" ? h("span", {class: "blocked-reason"}, issue.waiting_reason || "no reason given") : null);
 }

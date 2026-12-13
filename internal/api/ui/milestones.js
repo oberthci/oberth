@@ -49,11 +49,11 @@ function paintMilestones(sidebar, picker, page, choice) {
     onclick: event => { if (!event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); toggle(); } },
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); toggle(); } },
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},
-    h("span", {class: "ms-name", title: item.title}, item.title), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : number(hits)),
+    h("span", {class: "ms-name", title: item.title}, issueListTitle(item)), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : number(hits)),
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
   })]);
  const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);
- replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries, ...(selectedClosed ? [{...selectedClosed, counts: selectedClosed.counts || page.counts}] : [])].map(item => h("option", {value: url(item.id), selected: String(item.id) === current ? "" : null}, item.title + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
+ replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries, ...(selectedClosed ? [{...selectedClosed, counts: selectedClosed.counts || page.counts}] : [])].map(item => h("option", {value: url(item.id), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
 }
 function groupIssues(page, now, choice) {
  const groups = new Map();
@@ -65,7 +65,7 @@ function groupIssues(page, now, choice) {
   const milestone = page.milestones.find(item => item.id === id), rows = scope ? page.issues : groups.get(id) || [];
   return h("div", {class: "row issue-group" + (scope ? " scoped" : ""), onclick: event => {
    if (id && !event.target.closest("a") && !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) navigate(milestoneURL(choice, id, milestone));
-  }}, h(id ? "a" : "span", {class: "group-name", title: milestone?.title, href: id ? milestoneURL(choice, id, milestone) : null}, milestone?.title || (id ? "Milestone #" + id : "No milestone")),
+  }}, h(id ? "a" : "span", {class: "group-name", title: milestone?.title, href: id ? milestoneURL(choice, id, milestone) : null}, (milestone && issueListTitle(milestone)) || (id ? "Milestone #" + id : "No milestone")),
    h("span", {class: "group-count"}, " · ", h("b", {}, number(rows.length)), " on this page"));
  };
  return [...(scope ? [heading(Number(choice.milestone) || 0)] : []), ...order.flatMap(id => [...(scope ? [] : [heading(id)]), ...groups.get(id).map(issue => issueRow(issue, location.search, now, choice.view))])];

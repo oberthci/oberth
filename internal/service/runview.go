@@ -91,7 +91,7 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 				return record, err
 			}
 			for _, issue := range issues {
-				record.Issues = append(record.Issues, apicontract.RunIssue{ID: issue.ID, Title: issue.Title})
+				record.Issues = append(record.Issues, apicontract.RunIssue{ID: issue.ID, Title: issue.Title, ShortTitle: issue.ShortTitle})
 			}
 		}
 	}

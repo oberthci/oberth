@@ -1,6 +1,6 @@
 Entity	Model	Fields	MCP read	MCP write	CLI read	CLI write	Ownership
 issue	Issue	id revision created_at updated_at closed_at reopened_at	issue_get	-	issue get	-	service timestamps and revision; import can preserve source timestamps
-issue	Issue	kind title body upstream repo work_status	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored; kind is create-only
+issue	Issue	kind title short_title body upstream repo work_status	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored; kind is create-only
 milestone	Issue	due	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored milestone date, no scheduling
 nesting	Issue	milestone	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored member/parent link; one level of milestone nesting
 label	Issue	labels	issue_get	issue_create,issue_update	issue get	issue create,issue update	authored complete set, per occasion
@@ -32,5 +32,5 @@ blocked	Issue	waiting_reason waiting_detail	issue_get	issue_update	issue get	iss
 migration	IssueLock	migrated	issue_get	-	issue get	-	legacy lock history; no claim authority
 release association	Issue	released_in	issue_get	issue_update	issue get	issue update	accepted delivered release on an explicit repo/branch link; cleared by reopen or a different code association
 milestone	Issue	milestone_summary milestone_summary_reason	issue_get	-	issue get	-	best-effort scoped milestone progress on activity=all; never authored
-milestone	IssueMilestoneSummary	id title counts	issue_get	-	issue get	-	read-time summary scoped to the issue reader
+milestone	IssueMilestoneSummary	id title short_title counts	issue_get	-	issue get	-	read-time summary scoped to the issue reader
 issue	Issue	next	issue_get	-	issue get	-	read-only holder claim advice; no renewal or authority

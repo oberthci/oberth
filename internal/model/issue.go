@@ -73,6 +73,7 @@ type Issue struct {
 	ID                     int64                  `json:"id"`
 	Revision               int64                  `json:"revision"`
 	Kind                   IssueKind              `json:"kind"`
+	ShortTitle             string                 `json:"short_title,omitempty"`
 	Title                  string                 `json:"title"`
 	Body                   string                 `json:"body"`
 	State                  IssueState             `json:"state"`

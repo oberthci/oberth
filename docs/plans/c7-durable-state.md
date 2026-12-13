@@ -309,7 +309,7 @@ TestUnarmedPlanMetadataSurvivesInvalidWorkflow guards both paths.
 
 ### Issue milestones
 
-Milestone links, labels and due dates stay in issue JSON at schema 16, without a
+Milestone links, labels, short_title and due dates stay in issue JSON, without a
 new table, column, index or migration. Writes validate scope and one-level nesting
 in the transaction. Graph edits check children with EXISTS; other edits do not
 scan children. Closing refuses open descendants; deletion refuses linked children.
