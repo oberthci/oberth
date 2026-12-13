@@ -76,7 +76,7 @@ func transient(err error, dial bool, accept func(error, bool) bool) bool {
 	if err == nil {
 		return false
 	}
-	if operation, ok := err.(*net.OpError); ok && operation != nil {
+	if operation := currentOperation(err); operation != nil {
 		dial = operation.Op == "dial"
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
@@ -88,6 +88,13 @@ func transient(err error, dial bool, accept func(error, bool) bool) bool {
 		}
 	}
 	return accept(err, dial)
+}
+
+// currentOperation looks at this node alone. Searching its wrapped errors would
+// let one branch of a joined error prove another branch's dial.
+func currentOperation(node any) *net.OpError {
+	operation, _ := node.(*net.OpError)
+	return operation
 }
 
 func transientLeaf(err error, dial bool) bool {
