@@ -14,7 +14,7 @@ import (
 )
 
 func (e *Engine) dryRunNodePorts(ctx context.Context, c Choices, services *corev1.ServiceList) error {
-	service := &corev1.Service{ObjectMeta: metav1.ObjectMeta{GenerateName: "oberth-port-check-", Namespace: c.Namespace}, Spec: corev1.ServiceSpec{Type: corev1.ServiceTypeNodePort}}
+	service := servicePortProbe(c.Namespace, nil)
 	update := false
 	for _, existing := range services.Items {
 		if existing.Namespace == c.Namespace && existing.Name == "oberth" && ownedByRelease(&existing, c.Namespace) {
@@ -46,9 +46,12 @@ func (e *Engine) dryRunNodePorts(ctx context.Context, c Choices, services *corev
 }
 
 func updateServiceDryRun(ctx context.Context, api typedcore.ServiceInterface, service *corev1.Service, namespace string) error {
+	missing := false
 	err := updateListedObject(ctx, service, listedUpdate[*corev1.Service]{
 		read: func(ctx context.Context) (*corev1.Service, error) {
-			return api.Get(ctx, service.Name, metav1.GetOptions{})
+			current, readErr := api.Get(ctx, service.Name, metav1.GetOptions{})
+			missing = apierrors.IsNotFound(readErr)
+			return current, readErr
 		},
 		owned: func(current *corev1.Service) bool { return ownedByRelease(current, namespace) },
 		write: func(ctx context.Context, current *corev1.Service) error {
@@ -58,10 +61,15 @@ func updateServiceDryRun(ctx context.Context, api typedcore.ServiceInterface, se
 			return writeErr
 		},
 	})
+	update := true
+	if err == nil && missing {
+		update = false
+		_, err = api.Create(ctx, servicePortProbe(service.Namespace, service.Spec.Ports), metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}})
+	}
 	if err == nil {
 		return nil
 	}
-	failure := serviceDryRunError(err, true)
+	failure := serviceDryRunError(err, update)
 	var refusal *Problem
 	if errors.As(failure, &refusal) {
 		copy := *refusal
@@ -69,6 +77,13 @@ func updateServiceDryRun(ctx context.Context, api typedcore.ServiceInterface, se
 		return &copy
 	}
 	return failure
+}
+
+func servicePortProbe(namespace string, ports []corev1.ServicePort) *corev1.Service {
+	return &corev1.Service{
+		ObjectMeta: metav1.ObjectMeta{GenerateName: "oberth-port-check-", Namespace: namespace},
+		Spec:       corev1.ServiceSpec{Type: corev1.ServiceTypeNodePort, Ports: ports},
+	}
 }
 
 func serviceDryRunError(err error, update bool) error {
