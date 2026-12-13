@@ -93,7 +93,7 @@ export async function statusPills(client) {
 async function statusExplanations(client) {
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
  await client.loaded('/issues?view=all','.lens-tabs');
- const pill=await client.evaluate(`(()=>{const pill=workChip('landed');return {title:pill.title,info:pill.querySelectorAll('.status-info').length};})()`);
+ const pill=await client.evaluate(`(()=>{const pill=workChip('merged');return {title:pill.title,info:pill.querySelectorAll('.status-info').length};})()`);
  check(pill.title==='On main or released. Close it when done.'&&pill.info===0,'row pill lost its plain hover explanation');
  const key=await client.evaluate(`(()=>{const button=document.querySelector('.lens-tabs > .status-info');button.scrollIntoView({block:'center'});return button.getAttribute('aria-describedby');})()`);
  const point=await client.evaluate(`(()=>{const r=document.querySelector('.lens-tabs > .status-info').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);

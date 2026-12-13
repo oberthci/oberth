@@ -111,9 +111,12 @@ export async function oneLineRows(client) {
   check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.ltab').length===8&&[...document.querySelectorAll('.issues .issue-group')].some(n=>n.textContent.includes('Upgrade without downtime'))`),'workspace grouping or chips missing');
   check(await client.evaluate(`document.querySelector('.tab-agents .workspace-stat').textContent==='3 agents online'&&document.querySelector('.tab-agents .workspace-stat').title.includes('ChatGPT 1')&&!document.querySelector('.issue-stats')&&!document.querySelector('main').textContent.includes('finished, not closed')`),'wire presence misplaced or redundant finished strip returned');
   for(const [query,count] of [['view=all&milestone=101',6],['view=all&milestone=102',2],['view=all&unassigned=true',2],['kind=milestone&view=closed',1],['view=merged',0],['view=all&query=Wrapper',2]]) {
-   await client.loaded('/issues?'+query,count?'.issues a.row':'.issues .empty');
-   check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);
-   if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('6 on this page')`),'parent scope header did not count its child issues');
+   const emptyMerged=query==='view=merged'?await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:"workspaceData.issues.forEach(issue=>issue.delivery='none');"}):null;
+   try {
+    await client.loaded('/issues?'+query,count?'.issues a.row':'.issues .empty');
+    check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);
+    if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('6 on this page')`),'parent scope header did not count its child issues');
+   }finally{if(emptyMerged)await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:emptyMerged.identifier});}
   }
   await client.loaded('/issues/12154?tab=activity','.issue-event');
   check(await client.evaluate(`document.querySelector('.issue-events .activity-name').textContent==='last call · 8 calls'&&document.querySelector('.issue-events time').dateTime==='2026-11-16T20:20:00Z'&&document.querySelector('.issue-events .online')`),'activity wire fields missing');

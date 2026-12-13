@@ -9,12 +9,14 @@ export async function issueViews(client) {
  fixture.counts.active++;fixture.counts.todo--;fixture.counts.stale++;fixture.counts.stale_active++;
  fixture.issues[6].work_status='review';fixture.issues[6].lock=null;fixture.counts.todo--;fixture.counts.review=1;fixture.milestones[0].counts.todo--;fixture.milestones[0].counts.review=1;fixture.milestones[3].counts.todo--;fixture.milestones[3].counts.review=1;
  fixture.issues[3].work_status='waiting';fixture.issues[3].lock=null;fixture.issues[3].waiting_reason='W'.repeat(40);fixture.issues[3].waiting_detail='Longer detail is separate from the compact row.';fixture.milestones[0].counts.todo--;fixture.milestones[2].counts.todo--;fixture.counts.todo--;fixture.counts.waiting=1;fixture.milestones[0].counts.waiting=1;fixture.milestones[2].counts.waiting=1;
+ // Keep the selected milestone nonempty when delivery takes precedence over a claim.
+ fixture.issues[5].milestone=102;
  for(const m of fixture.milestones) m.counts.working=fixture.issues.filter(i=>i.state==='open'&&i.lock&&(i.milestone===m.id||fixture.milestones.find(x=>x.id===i.milestone)?.milestone===m.id)).length;
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  const load=(path,selector='.lens-tabs [aria-current="page"]')=>client.loaded(path,selector);
  const settle=expression=>deadline('issue view update',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(${expression}){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`));
  try {
-  await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&!!document.querySelector('.issues .is-stale')&&!document.querySelector('main h1')`),'All default or stale inclusion failed');
+  await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelector('.issues [data-key=\"12154\"] .status-word')?.textContent==='Idle'&&!document.querySelector('main h1')`),'All default must include the ended-claim issue classified Idle');
   for(const key of ['working','review','blocked','idle','merged','backlog','all','closed']) {
    await load('/issues?view='+key);const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.dataset.key),tabs:document.querySelectorAll('.ltab').length,zero:[...document.querySelectorAll('.ltab.none')].every(t=>t.tagName==='SPAN'),head:[...document.querySelectorAll('.column-heading')].map(c=>c.textContent)})`);
    check(state.view===key&&state.tabs===8&&state.zero,'view address or zero links wrong');

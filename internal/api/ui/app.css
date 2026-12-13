@@ -373,7 +373,7 @@ header nav a:hover { background: var(--panel2); }
  .jump kbd { display: none; }
 }
 @media (max-width: 399px) {
- #theme, #signout, #upstream-toggle { padding-inline: 3px; }
+ #theme, #signout, #upstream-toggle { padding-inline: 1px; }
 }
 @media (max-width: 359px) { header { column-gap: 1px; padding-inline: 4px; } .jump input { padding-left: 6px; padding-right: 2px; max-width: calc(4.5ch + 16px); } #theme, #signout, #upstream-toggle { padding-inline: 0; letter-spacing: -.6px; } }
 @media (max-width: 759px) {

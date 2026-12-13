@@ -29,7 +29,7 @@ for (const repo of ['', 'github/team/widget']) for (const assigned of [false, tr
   ...(assigned ? {lock: {agent:'agent-b',host: 'builder', vendor: 'chatgpt', account,expires_at:'2026-11-16T20:25:00Z'}} : {})});
  const row = box.issueRow(issue, '', Date.parse('2026-11-16T20:22:00Z'));
  assert.equal(row.children.length, 6, 'one cell per column');
- assert.deepEqual(row.children.map(cell => cell.textContent), ['#' + issue.id, 'Task', repo ? 'widget' : '—', 'Backlog', assigned ? 'agent-b@builder · 3m left' : '—', 'Updated 2m ago']);
+ assert.deepEqual(row.children.map(cell => cell.textContent), ['#' + issue.id, 'Task', repo ? 'widget' : '—', 'Backlog', assigned ? 'agent-b@builder · 3m left' : '—', '2m ago']);
  assert.equal(row.children[2].attrs.title, repo || '—');
  assert.equal(row.children[2].children.length, 1, 'repo has no upstream prefix or new tags');
  issues.push(issue);

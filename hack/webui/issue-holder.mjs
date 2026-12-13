@@ -213,7 +213,10 @@ export function holderBoundaryFixture() {
   {...fixture.issues[6],id:102,title:'API maximum holder',kind:'milestone',milestone:null,counts:{open:10,closed:2}},
   {...fixture.issues[0],id:103,title:'33-character holder',kind:'milestone',milestone:null,counts:{open:0,closed:0}}
  ];
- fixture.counts={open:10,closed:2};fixture.agents={count:2,by_vendor:{other:2}};
+ // Ended claims are Idle; include never-claimed rows for Backlog as well.
+ fixture.issues.push(...identities.map((_,i)=>({...base,id:7988-i,milestone:102,state:'open',title:'Unclaimed identity '+i,work_status:'todo',delivery:'none',lock:null,last_worker:null})));
+ fixture.milestones[0].counts.open=12;
+ fixture.counts={open:12,closed:2};fixture.agents={count:2,by_vendor:{other:2}};
  return fixture;
 }
 
