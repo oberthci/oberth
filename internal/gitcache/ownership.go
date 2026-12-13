@@ -22,6 +22,14 @@ type repositoryGates struct {
 	repos    map[string]chan struct{}
 	// publishing holds one channel per ref being published, closed at its end.
 	publishing map[string]chan struct{}
+	arriving   map[string]*receiveArrivals
+}
+
+// receiveArrivals counts the receives that want a store's receive slot;
+// present is closed while there are any.
+type receiveArrivals struct {
+	count   int
+	present chan struct{}
 }
 
 func (c *Cache) repositoryGate(p string) chan struct{} {
@@ -153,18 +161,61 @@ func (c *Cache) receivePublication(p string) <-chan struct{} {
 	return nil
 }
 
+// arrivals returns the receives arriving at a store; gates.mu must be held.
+func (g *repositoryGates) arrivals(p string) *receiveArrivals {
+	if g.arriving == nil {
+		g.arriving = make(map[string]*receiveArrivals)
+	}
+	a := g.arriving[p]
+	if a == nil {
+		a = &receiveArrivals{present: make(chan struct{})}
+		g.arriving[p] = a
+	}
+	return a
+}
+
+// arriveReceive announces a receive until it has its slot or gave up, so the
+// holder of the slot does not keep it only to wait for a publication.
+func (c *Cache) arriveReceive(p string) func() {
+	c.gates.mu.Lock()
+	defer c.gates.mu.Unlock()
+	a := c.gates.arrivals(p)
+	a.count++
+	if a.count == 1 {
+		close(a.present)
+	}
+	return func() {
+		c.gates.mu.Lock()
+		defer c.gates.mu.Unlock()
+		a.count--
+		if a.count == 0 {
+			a.present = make(chan struct{})
+		}
+	}
+}
+func (c *Cache) receiveArrived(p string) <-chan struct{} {
+	c.gates.mu.Lock()
+	defer c.gates.mu.Unlock()
+	return c.gates.arrivals(p).present
+}
+
 // waitPublication gives a publication of a pushed ref a short time to end. It
 // takes no lock, since the publication needs the store and the ref to finish,
 // and decides nothing: the prepared phase refuses a ref that is still busy.
+// The push keeps its receive slot, so it stops waiting when another receive
+// wants that slot.
 func (c *Cache) waitPublication(ctx context.Context, p string) {
 	ctx, cancel := context.WithTimeout(ctx, c.budgets.publicationWait)
 	defer cancel()
+	arrived := c.receiveArrived(p)
 	for ended := c.receivePublication(p); ended != nil; ended = c.receivePublication(p) {
 		if c.publicationWaiting != nil {
 			c.publicationWaiting()
 		}
 		select {
 		case <-ended:
+		case <-arrived:
+			return
 		case <-ctx.Done():
 			return
 		}

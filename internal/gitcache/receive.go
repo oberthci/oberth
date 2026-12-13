@@ -84,7 +84,10 @@ func (c *Cache) BeginReceive(ctx context.Context, r ReceiveRequest) (func(), err
 		return nil, err
 	}
 	slot := c.repositoryGate(p + "/receive")
-	if err := acquireReceive(ctx, slot, r.Diagnostics); err != nil {
+	arrived := c.arriveReceive(p)
+	err = acquireReceive(ctx, slot, r.Diagnostics)
+	arrived()
+	if err != nil {
 		return nil, err
 	}
 	unlock := func() { <-slot }

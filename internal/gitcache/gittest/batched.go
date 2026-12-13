@@ -12,17 +12,31 @@ import (
 // command and never prepares a refused one. The packaged Git is newer.
 const batchedMajor, batchedMinor = 2, 51
 
+// Git 2.54 is the first release that announces a reference transaction before
+// it locks the refs.
+const preparingMajor, preparingMinor = 2, 54
+
 // RequireBatchedReceive fails plainly when the fixture Git predates batched
 // receive, instead of letting the receive gate report a hook that did not run.
 func (f *Fixture) RequireBatchedReceive(t *testing.T) {
 	t.Helper()
 	version := f.Git(t, f.Root, "version")
-	if !batchedReceive(version) {
+	if !atLeast(version, batchedMajor, batchedMinor) {
 		t.Fatalf("%s at %s predates batched receive (Git %d.%d); set OBERTH_TEST_GIT to the packaged Git", version, f.Binary, batchedMajor, batchedMinor)
 	}
 }
 
-func batchedReceive(version string) bool {
+// RequirePreparingPhase fails plainly when the fixture Git has no phase in which
+// a push can wait before its refs are locked.
+func (f *Fixture) RequirePreparingPhase(t *testing.T) {
+	t.Helper()
+	version := f.Git(t, f.Root, "version")
+	if !atLeast(version, preparingMajor, preparingMinor) {
+		t.Fatalf("%s at %s has no preparing phase (Git %d.%d); set OBERTH_TEST_GIT to the packaged Git", version, f.Binary, preparingMajor, preparingMinor)
+	}
+}
+
+func atLeast(version string, wantMajor, wantMinor int) bool {
 	fields := strings.Fields(version)
 	if len(fields) < 3 || fields[0] != "git" || fields[1] != "version" {
 		return false
@@ -33,5 +47,5 @@ func batchedReceive(version string) bool {
 	}
 	major, majorErr := strconv.Atoi(parts[0])
 	minor, minorErr := strconv.Atoi(parts[1])
-	return majorErr == nil && minorErr == nil && (major > batchedMajor || major == batchedMajor && minor >= batchedMinor)
+	return majorErr == nil && minorErr == nil && (major > wantMajor || major == wantMajor && minor >= wantMinor)
 }

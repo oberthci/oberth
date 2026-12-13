@@ -6,6 +6,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"k8s.io/utils/clock"
 )
 
 const waitedRef = "refs/heads/topic"
@@ -51,7 +53,7 @@ func TestPushWaitsForThePublicationOfItsRef(t *testing.T) {
 		end := c.beginPublication(session.store, waitedRef)
 		done := make(chan error, 1)
 		go func() { done <- phases(t.Context(), c, session) }()
-		time.Sleep(c.budgets.publicationWait - time.Nanosecond)
+		clock.RealClock{}.Sleep(c.budgets.publicationWait - time.Nanosecond)
 		synctest.Wait()
 		select {
 		case err := <-done:
@@ -74,9 +76,9 @@ func TestPushWaitForAPublicationIsBounded(t *testing.T) {
 	c, session := readyReceive(t)
 	synctest.Test(t, func(t *testing.T) {
 		defer c.beginPublication(session.store, waitedRef)()
-		started := time.Now()
+		started := clock.RealClock{}.Now()
 		requirePublicationRefusal(t, phases(t.Context(), c, session))
-		if waited := time.Since(started); waited != 10*time.Second {
+		if waited := (clock.RealClock{}).Since(started); waited != 10*time.Second {
 			t.Fatal("wrong publication wait", waited)
 		}
 	})
@@ -98,12 +100,97 @@ func TestPushWaitBoundCoversEveryRef(t *testing.T) {
 		defer c.beginPublication(session.store, "refs/heads/second")()
 		waits := 0
 		c.publicationWaiting = func() { waits++ }
-		started := time.Now()
+		started := clock.RealClock{}.Now()
 		requirePublicationRefusal(t, phases(t.Context(), c, session))
-		if waited := time.Since(started); waits != 2 || waited != 10*time.Second {
+		if waited := (clock.RealClock{}).Since(started); waits != 2 || waited != 10*time.Second {
 			t.Fatal("second ref extended the wait", waits, waited)
 		}
 	})
+}
+
+// An arrival is a state, not an event: it also counts when it came before the
+// wait, and no longer when that receive has left.
+func TestArrivedReceiveEndsThePublicationWait(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		arrive  time.Duration
+		leaves  bool
+		waiting time.Duration
+	}{
+		{name: "before"},
+		{name: "during", arrive: 3 * time.Second, waiting: 3 * time.Second},
+		{name: "left", leaves: true, waiting: 10 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, session := readyReceive(t)
+			synctest.Test(t, func(t *testing.T) {
+				defer c.beginPublication(session.store, waitedRef)()
+				left := make(chan func(), 1)
+				arrive := func() { left <- c.arriveReceive(session.store) }
+				switch {
+				case tc.leaves:
+					c.arriveReceive(session.store)()
+					left <- func() {}
+				case tc.arrive == 0:
+					arrive()
+				default:
+					time.AfterFunc(tc.arrive, arrive)
+				}
+				defer func() { (<-left)() }()
+				started := clock.RealClock{}.Now()
+				requirePublicationRefusal(t, phases(t.Context(), c, session))
+				if waited := (clock.RealClock{}).Since(started); waited != tc.waiting {
+					t.Fatal("wrong wait", waited, tc.waiting)
+				}
+			})
+		})
+	}
+}
+
+func requireArrived(t *testing.T, c *Cache, store string, want bool) {
+	t.Helper()
+	got := false
+	select {
+	case <-c.receiveArrived(store):
+		got = true
+	default:
+	}
+	if got != want {
+		t.Fatalf("receive arrived = %t, want %t", got, want)
+	}
+}
+
+// The second of two arrivals still counts after the first has its slot.
+func TestReceiveArrivalsAreCounted(t *testing.T) {
+	c := releaseGateCache(t)
+	first, second := c.arriveReceive("store"), c.arriveReceive("store")
+	first()
+	requireArrived(t, c, "store", true)
+	second()
+	requireArrived(t, c, "store", false)
+}
+
+// A receive that has its slot, or gave up, must not end its own or a later wait.
+func TestReceiveLeavesTheArrivals(t *testing.T) {
+	c := releaseGateCache(t)
+	const repo = "origin/team/widget"
+	store, err := c.path(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock, err := c.BeginReceive(t.Context(), ReceiveRequest{Repository: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	requireArrived(t, c, store, false)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if second, err := c.BeginReceive(ctx, ReceiveRequest{Repository: repo}); err == nil {
+		second()
+		t.Fatal("second receive shared the slot")
+	}
+	requireArrived(t, c, store, false)
 }
 
 func TestCallerEndsThePublicationWait(t *testing.T) {
@@ -112,11 +199,11 @@ func TestCallerEndsThePublicationWait(t *testing.T) {
 		defer c.beginPublication(session.store, waitedRef)()
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		started := time.Now()
+		started := clock.RealClock{}.Now()
 		if err := phases(ctx, c, session); !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatal("ended caller got another answer", err)
 		}
-		if waited := time.Since(started); waited != time.Second {
+		if waited := (clock.RealClock{}).Since(started); waited != time.Second {
 			t.Fatal("push outlived its caller", waited)
 		}
 	})

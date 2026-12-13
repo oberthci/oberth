@@ -17,7 +17,7 @@ func TestBatchedReceiveStartsAtGit251(t *testing.T) {
 		{"version 2.56.0", false},
 		{"", false},
 	} {
-		if got := batchedReceive(tc.version); got != tc.batched {
+		if got := atLeast(tc.version, batchedMajor, batchedMinor); got != tc.batched {
 			t.Fatal("wrong batched receive decision", tc.version, got)
 		}
 	}
