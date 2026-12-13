@@ -2,7 +2,6 @@ package client
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,8 +35,8 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 	for {
 		var connected atomic.Bool
 		left := reconnectWindow - c.now().Sub(started)
-		response, err, retryTLS := c.connectionAttempt(req, &connected, left)
-		if response != nil || connected.Load() || !retryTLS && !restartretry.RefusedDial(err) {
+		response, err := c.connectionAttempt(req, &connected, left)
+		if response != nil || connected.Load() || !restartretry.RefusedDial(err) {
 			return response, err
 		}
 		left = reconnectWindow - c.now().Sub(started)
@@ -137,11 +136,11 @@ func readReconnectContext(parent, current context.Context, stopCurrent context.C
 	return context.WithTimeout(parent, max(left, reconnectWindow))
 }
 
-// TLS timeouts are retryable only while no HTTP connection was acquired.
-func (c *Client) connectionAttempt(req *http.Request, connected *atomic.Bool, left time.Duration) (*http.Response, error, bool) {
+// Trace connection acquisition so an error cannot authorize replay after HTTP.
+func (c *Client) connectionAttempt(req *http.Request, connected *atomic.Bool, left time.Duration) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(req.Context())
 	ctx = context.WithValue(ctx, connectBudgetKey{}, left)
-	var expired, handshaking, timedOut atomic.Bool
+	var expired, handshaking atomic.Bool
 	var timer *time.Timer
 	if _, native := c.http.Transport.(*http.Transport); native {
 		timer = time.AfterFunc(left, func() {
@@ -159,19 +158,18 @@ func (c *Client) connectionAttempt(req *http.Request, connected *atomic.Bool, le
 	trace := &httptrace.ClientTrace{
 		GotConn:           func(httptrace.GotConnInfo) { connected.Store(true); stop() },
 		TLSHandshakeStart: func() { handshaking.Store(true) },
-		TLSHandshakeDone:  func(_ tls.ConnectionState, err error) { timedOut.Store(handshakeTimeout(err)) },
 	}
 	response, err := c.http.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	stop()
 	if err == nil {
 		response.Body = &connectionBody{ReadCloser: response.Body, cancel: cancel}
-		return response, nil, false
+		return response, nil
 	}
 	cancel()
 	if connected.Load() {
-		return response, err, false
+		return response, err
 	}
-	return response, connectionError(req.Context(), err, expired.Load(), handshaking.Load()), timedOut.Load() && !connected.Load() && req.Context().Err() == nil && !expired.Load()
+	return response, connectionError(req.Context(), err, expired.Load(), handshaking.Load())
 }
 
 func handshakeTimeout(err error) bool {
