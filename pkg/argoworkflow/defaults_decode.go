@@ -1,19 +1,33 @@
 package argoworkflow
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"maps"
 	"reflect"
 	"slices"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/argoproj/argo-workflows/v4/util/logging"
+	"github.com/argoproj/argo-workflows/v4/util/template"
+	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
 )
 
 // The pinned controller decodes over authored list elements, retaining omitted
 // fields by index. Refuse when that execution differs from the inspected merge.
 func (g *graph) checkDefaultsDecode(authored, effective *wf.Template, path string) {
 	if g.workflow.Spec.TemplateDefaults == nil {
+		return
+	}
+	base, err := controllerDefaults(g.ctx, g.workflow.Spec)
+	if err == nil && base != nil {
+		effective, err = defaults.Template(base, authored)
+	}
+	if err != nil {
+		g.refuse(path, "native")
 		return
 	}
 	raw, err := json.Marshal(effective)
@@ -35,6 +49,28 @@ func (g *graph) checkDefaultsDecode(authored, effective *wf.Template, path strin
 	if list := defaultsDecodeDifference(want, got, ""); list != "" {
 		g.refuse(path+list, "defaults_decode")
 	}
+}
+
+// The controller substitutes workflow parameters in the defaults before merging;
+// a value that becomes empty is omitted like any other. Nil means no change.
+func controllerDefaults(ctx context.Context, spec wf.WorkflowSpec) (*wf.Template, error) {
+	raw, err := json.Marshal(spec.TemplateDefaults)
+	if err != nil || !bytes.Contains(raw, []byte("{{")) {
+		return nil, err
+	}
+	values := map[string]any{}
+	for _, p := range spec.Arguments.Parameters {
+		if p.Value != nil {
+			values["workflow.parameters."+p.Name] = p.Value.String()
+		}
+	}
+	ctx = logging.WithLogger(ctx, logging.NewSlogLoggerCustom(logging.Error, logging.Text, io.Discard))
+	text, err := template.Replace(ctx, string(raw), values, true)
+	if err != nil {
+		return nil, err
+	}
+	var out wf.Template
+	return &out, json.Unmarshal([]byte(text), &out)
 }
 
 // Stop at the containing list rather than printing values, including secrets.

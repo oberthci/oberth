@@ -206,3 +206,22 @@ func TestDefaultsDecodeChecksFinalTransformation(t *testing.T) {
 	}
 	requireCode(t, err, "defaults_decode")
 }
+
+// The controller drops a default that resolves to an empty value, so the
+// authored entry at its index shows through.
+func TestDefaultsDecodeReplaysWorkflowParameters(t *testing.T) {
+	for value, refused := range map[string]bool{"": true, "set": false} {
+		w := simpleWorkflow()
+		w.Spec.Arguments.Parameters = []wf.Parameter{{Name: "flag", Value: wf.AnyStringPtr(value)}}
+		w.Spec.TemplateDefaults = &wf.Template{Container: &core.Container{Env: []core.EnvVar{{Name: "SKIP", Value: "{{ workflow.parameters.flag }}"}, {Name: "MODE", Value: "default"}}}}
+		w.Spec.Templates[0].Container.Env = []core.EnvVar{{Name: "OWN", Value: "own"}, {Name: "MODE", Value: "authored"}}
+		_, err := prepareFixture(t.Context(), requestFor(t, w), submitPolicy(), identityHooks())
+		if !refused {
+			if err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		requireCode(t, err, "defaults_decode")
+	}
+}
