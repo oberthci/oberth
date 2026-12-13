@@ -23,7 +23,7 @@ func archiveTransferHeadroom(database string) error {
 }
 
 func archiveReserveFits(stat syscall.Statfs_t) bool {
-	if stat.Bsize <= 0 || stat.Ffree == 0 {
+	if stat.Bsize <= 0 || (stat.Files != 0 && stat.Ffree == 0) {
 		return false
 	}
 	blocks := (uint64(logcontract.ArchiveTransferReserve) + uint64(stat.Bsize) - 1) / uint64(stat.Bsize)

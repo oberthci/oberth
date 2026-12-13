@@ -53,9 +53,7 @@ func (c *Checkpoints) reclaimEnded(ctx context.Context, name string, size int, e
 			return err
 		}
 		free.bytes += freed.bytes
-		if free.inodes < 2 {
-			free.inodes += freed.inodes
-		}
+		free.inodes = min(free.inodes, 2) + freed.inodes
 		err = c.admitCheckpoint(name, size, free)
 		if err == nil || !checkpointCapacityRefusal(err) {
 			return err

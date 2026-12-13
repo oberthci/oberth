@@ -22,8 +22,15 @@ func checkpointFreeSpace(path string) (checkpointSpace, error) {
 	if err := syscall.Statfs(path, &stat); err != nil {
 		return checkpointSpace{}, err
 	}
+	return checkpointStatSpace(stat)
+}
+
+func checkpointStatSpace(stat syscall.Statfs_t) (checkpointSpace, error) {
 	if stat.Bsize <= 0 || stat.Bavail > uint64(math.MaxInt64/int64(stat.Bsize)) {
 		return checkpointSpace{}, Unavailable()
+	}
+	if stat.Files == 0 {
+		stat.Ffree = math.MaxUint64
 	}
 	return checkpointSpace{bytes: int64(stat.Bavail) * int64(stat.Bsize), inodes: stat.Ffree}, nil
 }
