@@ -278,7 +278,7 @@ def run_ci_shard(runner, base, name):
             binary = ci_artifacts.copy_file(base["CI_PREPARED"], prepared, relative, Path(env["GOTMPDIR"]) / relative)
             status, _, listing = runner.run("list-" + package.replace("/", "_"),
                                             [str(binary), "-test.timeout=" + LEAF_TIMEOUT, "-test.list=."],
-                                            ci_artifacts.test_environment(env, cwd), cwd, capture=True)
+                                            test_env, cwd, capture=True)
             if status:
                 return status
             if Counter(test_names(listing)) != Counter(names):
