@@ -23,6 +23,9 @@ const issueReadBytes = issueBytes + (64 << 10)
 func (s *Service) issue(ctx context.Context, a actor.Actor, id int64) (model.Issue, error) {
 	v, err := s.c.People.Issues.ScopedIssue(ctx, issueReadScope(a), id)
 	if isMissing(err) {
+		if a.PushOnly() {
+			return model.Issue{}, (stateport.Action{Actor: a.Identity, Caller: a}).CheckIssueClaim(model.Issue{ID: id}, s.c.Now())
+		}
 		return model.Issue{}, refuse(issueMissing)
 	}
 	if err == nil {
