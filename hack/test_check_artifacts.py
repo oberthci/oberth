@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -91,29 +90,30 @@ class CompiledChecks(unittest.TestCase):
         self.assertIn('result.json', output)
 
     def test_overlapping_stages_do_not_blame_each_other_but_litter_stays_visible(self):
-        """One stage ends while the file of another still exists."""
+        """A stage spans the moment at which another one writes its file."""
+        wait = """import time
+from pathlib import Path
+def wait(path):
+    deadline = time.monotonic() + 60
+    while not Path(path).exists():
+        assert time.monotonic() < deadline, path + ' is missing'
+        time.sleep(0.01)
+"""
         for litter in (False, True):
             with self.subTest(litter=litter), tempfile.TemporaryDirectory() as directory:
-                written, ended = Path(directory) / 'written', Path(directory) / 'ended'
-                owner = f"""import time
-from pathlib import Path
-transient, deadline = Path('transient.json'), time.monotonic() + 60
-transient.write_text('in use')
-Path({str(written)!r}).touch()
-while not Path({str(ended)!r}).exists():
-    assert time.monotonic() < deadline, 'the other stage did not end'
-    time.sleep(0.01)
-{'' if litter else 'transient.unlink()'}
+                started, written, ended = (str(Path(directory) / name) for name in ('started', 'written', 'ended'))
+                owner = wait + f"""wait({started!r})
+Path('transient.json').write_text('in use')
+Path({written!r}).touch()
+wait({ended!r})
+{'' if litter else "Path('transient.json').unlink()"}
 """
+                neighbour = wait + f"Path({started!r}).touch()\nwait({written!r})\n"
                 def stages():
                     with ThreadPoolExecutor(max_workers=1) as pool:
                         first = pool.submit(self.python, 'owner', owner)
-                        deadline = time.monotonic() + 60
-                        while not written.exists():
-                            self.assertLess(time.monotonic(), deadline, 'the owner did not write its file')
-                            time.sleep(0.01)
-                        second = self.python('neighbour', 'pass')
-                        ended.touch()
+                        second = self.python('neighbour', neighbour)
+                        Path(ended).touch()
                         return first.result() or second
                 status, output = self.check(stages)
                 self.assertEqual(int(litter), status, output)
