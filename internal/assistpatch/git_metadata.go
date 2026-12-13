@@ -45,7 +45,7 @@ func gitMetadataStamp(ctx context.Context, root string) (Stamp, error) {
 			_, _ = fmt.Fprintf(h, "%q:dir:%o\n", filepath.ToSlash(name), info.Mode())
 			return nil
 		}
-		s, err := fileStamp(ctx, p, d)
+		s, err := fileStamp(ctx, p, info)
 		if err != nil {
 			return err
 		}

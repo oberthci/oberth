@@ -119,26 +119,45 @@ func TestArchivePreflightsBodyBounds(t *testing.T) {
 	}
 }
 
-type changedSizeInfo struct{ fs.FileInfo }
+type changedSizeInfo struct {
+	fs.FileInfo
+	size int64
+}
 
-func (i changedSizeInfo) Size() int64 { return i.FileInfo.Size() - 1 }
+func (i changedSizeInfo) Size() int64 { return i.size }
 
 type changedSizeEntry struct{ fs.DirEntry }
 
 func (e changedSizeEntry) Info() (fs.FileInfo, error) {
 	i, err := e.DirEntry.Info()
-	return changedSizeInfo{i}, err
+	return changedSizeInfo{i, MaxFile + 1}, err
 }
 
 func TestSnapshotRefusesGrowthAfterStat(t *testing.T) {
 	root := t.TempDir()
 	put(t, root, "f", []byte("text"))
+	info, err := os.Stat(filepath.Join(root, "f"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fileStamp(t.Context(), filepath.Join(root, "f"), changedSizeInfo{info, info.Size() - 1}); err == nil {
+		t.Fatal("snapshot accepted a file that grew after stat")
+	}
+}
+
+func TestCapturePreflightsSizeBeforeHashRead(t *testing.T) {
+	root := t.TempDir()
+	put(t, root, "f", nil)
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fileStamp(t.Context(), filepath.Join(root, "f"), changedSizeEntry{entries[0]}); err == nil {
-		t.Fatal("snapshot accepted a file that grew after stat")
+	before := Snapshot{}
+	inv := inventory{ctx: t.Context(), before: &before}
+	// This pathname cannot be opened. Oversized metadata must decide first.
+	_, err = inv.stamp(filepath.Join(root, "missing"), "generated/large.txt", changedSizeEntry{entries[0]})
+	if p := publicerr.Classify(err); p.Reason() != FileBoundsReason || !strings.Contains(p.Detail, "generated/large.txt") {
+		t.Fatal("oversized metadata reached the body read", err)
 	}
 }
 

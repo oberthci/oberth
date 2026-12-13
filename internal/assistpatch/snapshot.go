@@ -22,14 +22,19 @@ type inventory struct {
 	root    string
 	files   Snapshot
 	entries int
+	before  *Snapshot
+	policy  SourcePolicy
 }
 
 // SnapshotRoot hashes source files and guarded Git metadata without retaining bodies.
 // The hold owner separately saves the index for restoration after quiescing writers.
 func SnapshotRoot(ctx context.Context, root string) (Snapshot, error) {
 	inv := inventory{ctx: ctx, root: root, files: Snapshot{}}
-	err := filepath.WalkDir(root, inv.visit)
-	return inv.files, err
+	return inv.snapshot()
+}
+func (i *inventory) snapshot() (Snapshot, error) {
+	err := filepath.WalkDir(i.root, i.visit)
+	return i.files, err
 }
 func (i *inventory) visit(p string, d fs.DirEntry, err error) error {
 	if err != nil {
@@ -67,17 +72,28 @@ func (i *inventory) visit(p string, d fs.DirEntry, err error) error {
 	if !validPath(name) {
 		return Refuse("patch path unsupported")
 	}
-	s, err := fileStamp(i.ctx, p, d)
+	s, err := i.stamp(p, name, d)
 	if err == nil {
 		i.files[name] = s
 	}
 	return err
 }
-func fileStamp(ctx context.Context, p string, d fs.DirEntry) (Stamp, error) {
+func (i *inventory) stamp(p, name string, d fs.DirEntry) (Stamp, error) {
 	info, err := d.Info()
 	if err != nil {
 		return Stamp{}, Unavailable()
 	}
+	if i.before != nil && !i.policy.skip(name) {
+		old := (*i.before)[name]
+		if old.Size != info.Size() {
+			if err := fileBounds(name, max(old.Size, info.Size())); err != nil {
+				return Stamp{}, err
+			}
+		}
+	}
+	return fileStamp(i.ctx, p, info)
+}
+func fileStamp(ctx context.Context, p string, info fs.FileInfo) (Stamp, error) {
 	s := Stamp{Size: info.Size(), Exec: info.Mode()&0111 != 0, Special: !info.Mode().IsRegular()}
 	if info.Mode()&os.ModeSymlink != 0 {
 		target, err := os.Readlink(p)
@@ -123,7 +139,8 @@ type SourcePolicy struct {
 }
 
 func CollectSource(ctx context.Context, root string, before Snapshot, policy SourcePolicy) (Capture, error) {
-	now, err := SnapshotRoot(ctx, root)
+	inv := inventory{ctx: ctx, root: root, files: Snapshot{}, before: &before, policy: policy}
+	now, err := inv.snapshot()
 	if err != nil {
 		return Capture{}, err
 	}
