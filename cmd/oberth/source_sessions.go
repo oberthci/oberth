@@ -444,10 +444,16 @@ func (s *sourceSession) fillPrefix(ctx context.Context) error {
 	return nil
 }
 
+func (s *sourceSession) prefixMismatch(err error) bool {
+	_, positional := s.source.(io.ReaderAt)
+	short := s.skip > 0 && (s.eof || errors.Is(err, io.ErrUnexpectedEOF))
+	return s.prefixChanged || short && (positional || !s.native)
+}
+
 func (s *sourceSession) fillCandidate(ctx context.Context) error {
 	c := s.candidate
 	err := c.fillPrefix(ctx)
-	if c.prefixChanged {
+	if c.prefixMismatch(err) {
 		s.prefixChanged = true
 		return io.ErrUnexpectedEOF
 	}
