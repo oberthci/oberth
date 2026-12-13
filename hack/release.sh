@@ -57,11 +57,23 @@ redirect_allowed() {
     return 1
 }
 download() {
-    local address=$RELEASE_ORIGIN/$version/$1 hops=0 reply limit
+    local address=$RELEASE_ORIGIN/$version/$1 hops=0 reply limit attempt status
     limit=$(sed -n 's/^const MaxRedirects = \([0-9]*\)$/\1/p' internal/releaseverify/origin.go)
     while :; do
-        reply=$(curl --proto '=https' --fail --silent --show-error --retry 3 --retry-all-errors --max-time 60 --max-filesize "$2" --max-redirs 0 \
-            --write-out '%{http_code} %{redirect_url}' --output "$clean/$1" "$address") || fail 'Release download failed; check the release address and version.'
+        # Four bounded attempts per hop; only transport faults and transient
+        # HTTP failures repeat. Server retry delays cannot extend this budget.
+        for attempt in 1 2 3 4; do
+            status=0
+            reply=$(curl --proto '=https' --fail --silent --show-error --max-time 60 --max-filesize "$2" --max-redirs 0 \
+                --write-out '%{http_code} %{redirect_url}' --output "$clean/$1" "$address") || status=$?
+            (( status == 0 )) && break
+            case $status in
+                5|6|7|18|28|35|52|55|56|92) ;;
+                22) [[ ${reply%% *} =~ ^(408|429|500|502|503|504)$ ]] || break ;;
+                *) break ;;
+            esac
+        done
+        (( status == 0 )) || fail 'Release download failed; check the release address and version.'
         [[ ${reply%% *} = 3* ]] || return 0
         address=${reply#* }
         hops=$((hops + 1))
