@@ -140,3 +140,8 @@ test('light hovered history retains every status colour',()=>{
   assert.ok(contrast(over(foreground,background),background)>=4.5,name+' in hovered history on '+surface);
  }
 });
+
+test('light backlog segment has status contrast on its panel',()=>{
+ const foreground=resolve(contextual(['.segment-backlog'],'background'),'light');
+ for(const surface of ['panel','panel2'])assert.ok(contrast(foreground,colour(surface,'light'))>=4.5,'backlog on '+surface);
+});

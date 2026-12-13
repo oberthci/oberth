@@ -204,7 +204,7 @@
 .agent-issues a, .agent-doing a { padding-inline: 0; }
 .segment-blocked { background: var(--failed); }
 .segment-idle { background: var(--running); }
-.segment-backlog { background: var(--line); }
+.segment-backlog { background: light-dark(var(--muted), var(--line)); }
 
 .issue-reason { flex: none; margin-left: 8px; color: var(--muted); }
 
