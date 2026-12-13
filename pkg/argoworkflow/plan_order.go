@@ -40,9 +40,10 @@ func executionOrder(calls []*call) []*call {
 
 // anchor is the original entry index plus one; zero denotes ordinary work.
 type planPosition struct {
-	level  int
-	serial bool
-	anchor int
+	parallel bool
+	level    int
+	serial   bool
+	anchor   int
 }
 
 // lastPosition attaches a hook to the last leaf of its invocation after sorting.

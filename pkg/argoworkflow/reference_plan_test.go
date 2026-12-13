@@ -283,7 +283,7 @@ func TestPlanExactJSONByteBoundary(t *testing.T) {
 	}
 	entry.Name = strings.Repeat("a", admissioncontract.MaxPlanBytes-len(raw))
 	p := planner{plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{}, Exact: true}, emptyBytes: emptyPlanBytes()}
-	if !p.append(entry) {
+	if !p.append(entry, true) {
 		t.Fatal("exact byte-boundary entry collapsed")
 	}
 	raw, err = json.Marshal(p.plan)
@@ -293,7 +293,7 @@ func TestPlanExactJSONByteBoundary(t *testing.T) {
 	entry.Name += "a"
 	p.plan.Entries = nil
 	p.bytes = 0
-	if p.append(entry) {
+	if p.append(entry, true) {
 		t.Fatal("over-limit encoded plan accepted")
 	}
 }

@@ -173,7 +173,7 @@ func (p *planner) visit(n *node, path, name string) bool {
 		if name == "" {
 			name = n.template.Name
 		}
-		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, SourceScope: p.graph.planSourceScope(n), CredentialIntent: p.credentials[n], CredentialReason: p.credentialReasons[n]})
+		return p.append(admissioncontract.PlanEntry{Path: path, Name: name, Template: n.key, SourceScope: p.graph.planSourceScope(n), CredentialIntent: p.credentials[n], CredentialReason: p.credentialReasons[n]}, true)
 	}
 	start, size := len(p.plan.Entries), p.bytes
 	p.active[n] = true
@@ -206,7 +206,7 @@ func (p *planner) visit(n *node, path, name string) bool {
 	return true
 }
 func (p *planner) placeholder(path, name string, n *node) bool {
-	return p.append(p.dynamicEntry(path, name, n))
+	return p.append(p.dynamicEntry(path, name, n), n != nil && leaf(n.template))
 }
 func (p *planner) dynamicEntry(path, name string, n *node) admissioncontract.PlanEntry {
 	p.plan.Exact = false
@@ -223,7 +223,7 @@ func (p *planner) dynamicEntry(path, name string, n *node) admissioncontract.Pla
 	}
 	return admissioncontract.PlanEntry{Path: path, Name: name, Template: template, Dynamic: true, CredentialIntent: p.credentialIntent, CredentialReason: credentialReason}
 }
-func (p *planner) append(entry admissioncontract.PlanEntry) bool {
+func (p *planner) append(entry admissioncontract.PlanEntry, parallel bool) bool {
 	raw, err := json.Marshal(entry)
 	if err != nil {
 		return false
@@ -242,7 +242,7 @@ func (p *planner) append(entry admissioncontract.PlanEntry) bool {
 	if p.positions == nil {
 		p.positions = map[int]planPosition{}
 	}
-	p.positions[len(p.plan.Entries)] = planPosition{level: p.level, serial: p.serial, anchor: p.anchor}
+	p.positions[len(p.plan.Entries)] = planPosition{level: p.level, serial: p.serial, anchor: p.anchor, parallel: parallel}
 	p.plan.Entries = append(p.plan.Entries, entry)
 	p.bytes += extra
 	return true

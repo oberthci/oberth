@@ -119,3 +119,24 @@ func TestParallelLevelsIncludeDifferentDependenciesAndKeepPlanOrder(t *testing.T
 		t.Fatal(p)
 	}
 }
+
+func TestDynamicCompoundPlaceholdersDoNotJoinLeafGroups(t *testing.T) {
+	w := planDAG()
+	w.Spec.Templates[0].DAG.Tasks = []wf.DAGTask{
+		{Name: "dynamic", Template: "nested", WithParam: "{{workflow.parameters.items}}"},
+		{Name: "peer", Template: "leaf"},
+	}
+	w.Spec.Templates = append(w.Spec.Templates, wf.Template{Name: "nested", Steps: []wf.ParallelSteps{{Steps: []wf.WorkflowStep{{Name: "inside", Template: "leaf"}}}}})
+	p, err := planFixture(t.Context(), w, admissionFixture{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Entries) != 2 || !p.Entries[0].Dynamic || p.Entries[0].FanOut {
+		t.Fatal(p)
+	}
+	for _, entry := range p.Entries {
+		if entry.ParallelGroup != 0 {
+			t.Fatal("compound placeholder changed leaf grouping", entry)
+		}
+	}
+}

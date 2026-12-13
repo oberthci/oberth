@@ -50,13 +50,13 @@ func (p *planner) groupLevels(indices []int) {
 func (p *planner) groupLevel(indices []int) {
 	count, group := 0, 0
 	for _, i := range indices {
-		if pos := p.positions[i]; pos.anchor == 0 && !pos.serial {
+		if p.canGroup(i) {
 			count++
 		}
 	}
 	for _, i := range indices {
-		entry, pos := &p.plan.Entries[i], p.positions[i]
-		if pos.anchor > 0 || pos.serial || count < 2 && !entry.FanOut {
+		entry := &p.plan.Entries[i]
+		if !p.canGroup(i) || count < 2 && !entry.FanOut {
 			continue
 		}
 		if group == 0 {
@@ -74,5 +74,10 @@ func parallelLeaf(c *call) bool {
 func (p *planner) collapsedCall(c *call, path string) bool {
 	entry := p.dynamicEntry(path, c.name, c.target)
 	entry.FanOut = parallelLeaf(c) && (c.dynamic || len(c.items) > 0)
-	return p.append(entry)
+	return p.append(entry, parallelLeaf(c))
+}
+
+func (p *planner) canGroup(index int) bool {
+	pos := p.positions[index]
+	return pos.parallel && pos.anchor == 0 && !pos.serial
 }
