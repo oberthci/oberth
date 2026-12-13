@@ -113,8 +113,9 @@ Session needs Check and self-revocation; scope policy writes to `sys/policies/ac
 Bundled stores before v0.30.22: install fresh and restore a full backup ([recipe](#back-up)).
 GET `/v1/sys/policies/acl/<writer_role>`; compare `data.policy` bytes with `previousWriterPolicy`
 in [the exact old policy](../internal/secretstore/external_writer_policy_test.go); use `<kv_mount>`.
-Current text needs no update; review unknown drift. Only for exact old text, POST that URL with JSON
-`policy` set to these lines (substitute `<kv_mount>`, join with newline, no trailing newline):
+Current text needs no update; unknown drift needs review, never this overwrite recipe.
+For exact old text only, POST the same URL with JSON field `policy` set to these two lines
+(substitute `<kv_mount>`, join with a newline, no trailing newline):
 ```hcl
 path "<kv_mount>/steps/+/*" { capabilities = ["create", "update", "delete", "list"] }
 path "auth/token/revoke-self" { capabilities = ["update"] }
@@ -122,10 +123,11 @@ path "auth/token/revoke-self" { capabilities = ["update"] }
 GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the session:
 `oberth secretstore check --config <config> --ca-file <ca> --token-file <operator-session>`.
 ## Roll back
-Review the saved record with `oberth rollback --dry-run` (same outage notice as upgrade); apply with
-`oberth rollback --yes` with its original profile. Wrong schema/cluster UID or unexpected revision
-refuses before writes. Reruns resume rollback; no record: inspect deployed revision. Offline, use
-signed source-version files with `--release-dir <directory>`; other versions refuse.
+Live holds refuse and the server is away about a minute, as for an upgrade.
+Review the saved record with `oberth rollback --dry-run`, then run `oberth rollback --yes` with its
+original profile. A different schema, cluster UID or unexpected revision refuses before writes.
+Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed
+source-version files with `--release-dir <directory>`; other versions refuse.
 An edit by an older binary drops labels, milestone and lock display from that issue.
 Schema 16 cannot roll back to 15. Recover with the signed source release and its pre-upgrade archive
 (`oberth rollback --dry-run` / `rollback.json`) or a data-volume copy. Stop writers; preserve 16.
@@ -136,8 +138,9 @@ For database-only archives, verify the digest, decrypt privately and pipe to the
 server/chart. Unlike restore below, archives exclude Secrets, store data and logs. All post-backup
 runs, evidence, timing receipts and audit entries are lost. Newer archives cannot recover older
 servers. Never lower schema numbers or drop tables to downgrade.
-Same-schema v0.30.19 → v0.30.18: pause schedules; finish/cancel children; verify collection before
-removing YAML. Check CronWorkflows are gone; recreate schedules with the restored release; resume.
+For same-schema v0.30.19 → v0.30.18 rollback, pause schedules and finish/cancel every child;
+verify collection before removing YAML declarations. Verify CronWorkflows are gone; recreate
+schedules with the restored release before resuming them.
 ## Back up
 `oberth backup --out <new-archive-file>` encrypts state, bundled store data and five installation
 Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public login keys.
