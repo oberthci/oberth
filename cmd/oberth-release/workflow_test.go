@@ -139,7 +139,8 @@ func TestOwnPlanStaysSmall(t *testing.T) {
 		name string
 		want []string
 	}{
-		{"build", []string{"cache-warm", "prepare-base", "go-tests-pass-with-race", "store-check", "release-bytes-build", "policy-names-pass", "lint-and-guards-pass", "cache-save"}},
+		{"build", []string{"cache-warm", "prepare-base", "compile-go", "store-check", "release-bytes-build",
+			testsAfter + "compile-go.Succeeded", "policy-names-pass", "lint-and-guards-pass", testsAfter + "compile-browser.Succeeded", "cache-save"}},
 		{"walk", []string{"cache-warm", "walk-vm-key-generated", "guest-disk-pin-read", "guest-disk-claimed", "prepare-base", "guest-disk-verified", "release-bytes-build",
 			"walk-vm-boots", "first-run-walk-passes", "cache-save", "walk-vm-deleted", "guest-disk-job-deleted", "guest-disk-claim-deleted"}},
 	} {
@@ -161,6 +162,9 @@ func TestOwnPlanStaysSmall(t *testing.T) {
 	}
 }
 
+// testsAfter stands for every go-tests leaf with the named dependency, in declaration order.
+const testsAfter = "go-tests after "
+
 func expandBuildTestSteps(t *testing.T, want []string) []string {
 	t.Helper()
 	wf, err := argoworkflow.Decode(ownWorkflow(t, "build"))
@@ -169,17 +173,15 @@ func expandBuildTestSteps(t *testing.T, want []string) []string {
 	}
 	var expanded []string
 	for _, name := range want {
-		if name == "go-tests-pass-with-race" {
-			// The plan keeps declaration order within these three dependency levels.
-			for _, predecessor := range []string{"", "compile-go.Succeeded", "compile-browser.Succeeded"} {
-				for _, task := range wf.GetTemplateByName("go-tests").DAG.Tasks {
-					if task.Depends == predecessor {
-						expanded = append(expanded, task.Name)
-					}
-				}
-			}
-		} else {
+		predecessor, tests := strings.CutPrefix(name, testsAfter)
+		if !tests {
 			expanded = append(expanded, name)
+			continue
+		}
+		for _, task := range wf.GetTemplateByName("go-tests").DAG.Tasks {
+			if task.Depends == predecessor {
+				expanded = append(expanded, task.Name)
+			}
 		}
 	}
 	return expanded
