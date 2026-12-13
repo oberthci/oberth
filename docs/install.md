@@ -1,10 +1,17 @@
 # Install and maintain
 Use the [first-build commands](../README.md#first-green-build) on Kubernetes 1.30 or newer.
 ## Obtain the CLI
-Run `sh <skill-directory>/fetch-oberth` from the [trusted skill](../agent/skills/oberth/SKILL.md).
-The [fetcher](../agent/skills/oberth/fetch-oberth) and CLI follow only GitHub asset redirects
-and verify signed manifests/digests against the pinned key. Missing releases/keys refuse.
-Use the printed absolute path. Release base: `https://github.com/oberthci/oberth/releases/download`.
+On macOS or Linux, with curl, OpenSSL and a SHA-256 tool available, run:
+```sh
+curl -fsSLO https://raw.githubusercontent.com/oberthci/oberth/main/agent/skills/oberth/fetch-oberth
+sh fetch-oberth
+export PATH="$HOME/.local/bin:$PATH"
+oberth version
+```
+The script comes from `main` over HTTPS; it verifies release checksums with its pinned signing key
+and checks the binary and release record against them. Path: `~/.local/bin`; no plugin needed.
+Release base: `https://github.com/oberthci/oberth/releases/download`.
+The export applies to this shell; for future macOS zsh login shells, add it to `~/.zprofile`.
 ## Review and install
 `oberth install --context <context>` asks for missing answers/approval; Enter pages a tall review.
 Clients must reach `https://<API host>:30443` and SSH 30022. Kubeconfig stays. For unattended use:
@@ -17,13 +24,12 @@ oberth install --context <context> --yes
 ([boundary flags](security.md#what-this-does-not-protect)). Review names context, cluster UID,
 namespaces, version, endpoints, browser origins, run cap, store, policies and files. Images:
 `oberth install --dry-run --output json` or `oberth install --dry-run --detail`. UID binds recovery.
-The CLI checks signatures/digests. The chart includes server, Argo and store. Keep the profile,
-SSH fingerprint, deploy key and HTTPS CA pin. Check the endpoint with `oberth system status`.
-For bearer browser proxies, add `--web-url https://web.example` on install/upgrade; repeat for each.
-Review shows these saved `public.web_urls`; upgrades keep them. Passing flags replaces the list;
-`--web-url ''` clears it. Use HTTPS origins with ASCII/punycode hosts, without paths or wildcards.
-Follow [repository registration](../README.md#first-green-build) to add the deploy key and verify
-the forge fingerprint. Use the forge's SSH URL with its own user and path, such as
+CLI verifies signatures/digests; chart includes server/Argo/store. Keep profile, SSH fingerprint,
+deploy key and HTTPS CA pin. Check the endpoint: `oberth system status`.
+Bearer browser proxies: repeat `--web-url https://web.example` per origin on install/upgrade.
+Review shows saved `public.web_urls`; upgrades keep them. Flags replace; `--web-url ''` clears.
+Use HTTPS origins with ASCII/punycode hosts, without paths or wildcards.
+[Register](../README.md#first-green-build) deploy key and verify forge fingerprint. SSH URLs:
 `ssh://<user>@<forge>/<path>/<repo>.git`; `<user>@<forge>:<path>` is in its home, `git@` from root.
 The server owns the forge pin; the profile's `SSH trust` file pins the Oberth server's SSH keys
 (`--known-hosts` replaces it). Exit 3: the deploy key was rejected; add it, retry. Binds `oberth`.
@@ -272,5 +278,5 @@ This removes credentials, recovery material, records and backups. Select a live 
 | Terminal, default ports: install with `--context` | 8 | 3 |
 | Unattended, mapped ports: apply only, with `--yes --url --ssh-port` | 8 | 6 |
 | Agent, mapped ports: address and SSH port on both commands | 9 | 10 |
-Counts include registration refusal/retry; agents add dry-run command/flags. Required env: +1 flag.
+After CLI setup; includes registration refusal/retry. Agents add dry-run; required env adds a flag.
 Three release commands assume no refusals; grants add approval/retries. `secret put`: three flags.
