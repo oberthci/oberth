@@ -182,7 +182,7 @@ func assertTestsUseBaseGit(t *testing.T, dir, shard string) {
 		if call.Shard != shard || call.Git != exported {
 			t.Fatal("tests lost selected shard or checked-base Git", call, shard, exported)
 		}
-		ordering = ordering || len(call.Args) >= 3 && strings.Join(call.Args[:3], " ") == "-C test/ordering test"
+		ordering = ordering || slices.Equal(call.Args[:min(3, len(call.Args))], []string{"-C", "test/ordering", "test"})
 	}
 	if shard == "workflow-0" && !ordering {
 		t.Fatal("combined leaf omitted ordering")
