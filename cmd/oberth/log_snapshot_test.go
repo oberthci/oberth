@@ -12,6 +12,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -64,7 +65,7 @@ func TestUnarmedPendingTailRefusesBeforeWaiting(t *testing.T) {
 			t.Run(fmt.Sprintf("path=%s/named=%t", path, named), func(t *testing.T) {
 				b := fake.Bindings()
 				b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunQueued, Steps: []stepmodel.RunStep{{Path: path, Name: "main", Status: stepmodel.StepPending}}}}}
-				logs := &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{}
+				logs := &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Error: publicerr.New(publicerr.InvalidTransition, "Step has not started.", "Read the run status and retry the log after the step starts.", nil)}
 				b.RunLogs.Handler = logs
 				app, out, diagnostic := fixture(t, b)
 				waits := 0
@@ -75,7 +76,7 @@ func TestUnarmedPendingTailRefusesBeforeWaiting(t *testing.T) {
 				}
 				code := app.run(t.Context(), append(args, "--tail"))
 				_, _, reads := logs.Observed()
-				if waits != 0 || reads != 0 || code != 1 || !strings.Contains(diagnostic.String(), "Step has not started.") {
+				if waits != 0 || reads != 1 || code != 1 || !strings.Contains(diagnostic.String(), "Step has not started.") {
 					t.Error("pending tail did not refuse promptly", code, waits, reads, out.String(), diagnostic.String())
 				}
 

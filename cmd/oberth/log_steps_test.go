@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -106,16 +107,15 @@ func TestLogRefusesAPlannedStepBeforeWaiting(t *testing.T) {
 		}
 		return run, nil
 	}}
-	b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Run: func(context.Context) (apicontract.LogResult, error) {
-		if waits == 0 {
-			return apicontract.LogResult{}, nil
-		}
-		return apicontract.LogResult{Content: "arrived output\n"}, nil
-	}}
+	logs := &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Error: publicerr.New(publicerr.InvalidTransition, "Step has not started.", "Read the run status and retry the log after the step starts.", nil)}
+	b.RunLogs.Handler = logs
 	app, out, diagnostic := fixture(t, b)
 	app.config.Wait = func(context.Context, time.Duration) error { waits++; return nil }
 	if code := app.run(t.Context(), []string{"log", "run"}); code != 1 || waits != 0 || !strings.Contains(diagnostic.String(), "Step has not started.") {
 		t.Fatal(code, waits, out.String(), diagnostic.String())
+	}
+	if _, _, reads := logs.Observed(); reads != 1 {
+		t.Fatal("pending read bypassed the server or added a probe", reads)
 	}
 }
 

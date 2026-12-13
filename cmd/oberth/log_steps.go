@@ -77,32 +77,24 @@ func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
 }
 
 func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
-	if !selection.snapshot {
-		if err := notStartedLog(step, run.DisplayReason); err != nil {
-			return run, err
-		}
-	}
 	read, available := stepLogRequest(request, step)
-	if snapshotLogUnavailable(selection.snapshot, step, available) {
-		selection.shown[step.Path] = true
-		return run, s.unstartedLogNotice(step, run.DisplayReason)
-	}
-	if !available && !logStepFinished(run, step.Path) {
-		return s.waitLogRun(request.ID)
-	}
 	if err := s.fact("== %s ==", step.Name); err != nil {
 		return run, err
 	}
+	if !available && selection.snapshot {
+		selection.shown[step.Path] = true
+		return run, s.unstartedLogNotice(step, run.DisplayReason)
+	}
 	if available {
-		var err error
-		if selection.snapshot || tailSnapshot(read) && heldTailStep(step) {
-			run, err = s.tailStepLog(read, step)
-		} else {
-			run, err = s.followStepLog(read, step, !logRunFinished(run))
-		}
+		next, err := s.readLogStep(read, step, run, selection.snapshot)
 		if err != nil {
+			if selection.snapshot && unstartedLogReply(err) {
+				selection.shown[step.Path] = true
+				return run, s.unstartedLogNotice(step, run.DisplayReason)
+			}
 			return run, err
 		}
+		run = next
 	}
 	selection.shown[step.Path] = true
 	return run, nil
@@ -131,10 +123,7 @@ func stepLogRequest(request apicontract.RunLogsArgs, step stepmodel.RunStep) (ap
 		return request, false
 	}
 	if step.Path == "" {
-		if len(step.Attempts) == 0 {
-			return request, false
-		}
-		if step.Status == stepmodel.StepPending || step.Status == stepmodel.StepQueued {
+		if len(step.Attempts) == 0 || step.Status == stepmodel.StepPending || step.Status == stepmodel.StepQueued {
 			request.Step = step.Name
 		} else {
 			request.NodeID = step.Attempts[len(step.Attempts)-1].NodeID
@@ -215,8 +204,17 @@ func notStartedLog(step stepmodel.RunStep, runReason string) error {
 	return problem
 }
 
-func snapshotLogUnavailable(snapshot bool, step stepmodel.RunStep, available bool) bool {
-	return snapshot && (logStepNotStarted(step) || !available)
+func (s *flowSession) readLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, snapshot bool) (stepmodel.RunSummary, error) {
+	if snapshot || tailSnapshot(request) && heldTailStep(step) {
+		return s.tailStepLog(request, step)
+	}
+	return s.followStepLog(request, step, !logRunFinished(run))
+}
+
+// Snapshot presentation follows the authoritative read's refusal, not step state.
+func unstartedLogReply(err error) bool {
+	p := publicerr.Classify(err)
+	return p.Code() == publicerr.InvalidTransition && p.Reason() == "Step has not started."
 }
 
 func notStartedLogSelection(steps []stepmodel.RunStep, selector logcontract.Selector, run stateport.Run) error {
@@ -255,5 +253,5 @@ func (s *flowSession) unstartedLogNotice(step stepmodel.RunStep, runReason strin
 	if reason := logWaitReason(step, runReason); reason != "" {
 		notice += "\nReason: " + reason
 	}
-	return s.fact("== %s ==\n%s\nRead the run status and retry the log after the step starts.", step.Name, notice)
+	return s.fact("%s\nRead the run status and retry the log after the step starts.", notice)
 }
