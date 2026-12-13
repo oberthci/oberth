@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -52,19 +53,27 @@ func (l serverLogs) readArmedLog(ctx context.Context, r stateport.Run, selected 
 	request := *selected
 	body, meta, err := l.owner.c.logs.Read(ctx, r.ID, request)
 	if (held || request.Filter.Tail && !unknown) && err == nil && meta.Follow {
-		for _, entry := range entries {
-			if liveLogEntry(entry, request.Selector) && entry.AssistSequence > 0 {
-				if refreshErr := l.refreshAssistLog(ctx, r, entry); refreshErr != nil {
-					if request.Filter.Tail {
-						return body, meta, refreshErr
-					}
-					return body, liveLogMissing(meta, refreshErr), nil
-				}
-				return l.owner.c.logs.Read(ctx, r.ID, request)
-			}
+		at := slices.IndexFunc(entries, func(entry runlog.ContainerLog) bool {
+			return liveLogEntry(entry, request.Selector) && entry.AssistSequence > 0
+		})
+		if at >= 0 {
+			refreshErr := l.refreshAssistLog(ctx, r, entries[at])
+			return l.readRefreshedLog(ctx, r.ID, request, armedLogRead{body: body, meta: meta, err: refreshErr})
 		}
 	}
 	return l.readArmedPreview(ctx, r, request, armedLogRead{body: body, meta: meta, err: err, held: held && request.Filter.Tail, unknown: unknown})
+}
+
+// readRefreshedLog reads the retained copy again after its refresh. When that
+// failed, a tail reports the failure; other forms keep their retained page.
+func (l serverLogs) readRefreshedLog(ctx context.Context, id string, request runlog.ReadRequest, read armedLogRead) ([]byte, runlog.Meta, error) {
+	if read.err == nil {
+		return l.owner.c.logs.Read(ctx, id, request)
+	}
+	if request.Filter.Tail {
+		return read.body, read.meta, read.err
+	}
+	return read.body, liveLogMissing(read.meta, read.err), nil
 }
 
 type armedLogRead struct {

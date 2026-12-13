@@ -102,34 +102,42 @@ func rerunningHold(t *testing.T, f *heldStatusFixture, pods *heldReadPods) {
 
 // Without a verified hold, and with a byte cursor, a head read stays retained.
 func TestRetainedLogReadsStayWithoutNativeAccess(t *testing.T) {
-	for _, mode := range []string{"running", "unknown", "cursor"} {
-		for _, pattern := range []string{"", "FAIL"} {
-			t.Run(mode+"/"+pattern, func(t *testing.T) {
+	for mode, prepare := range map[string]func(*testing.T, *heldStatusFixture, *heldReadPods, *apicontract.RunLogsArgs){
+		"running": func(t *testing.T, f *heldStatusFixture, pods *heldReadPods, _ *apicontract.RunLogsArgs) {
+			rerunningHold(t, f, pods)
+		},
+		"unknown": func(t *testing.T, f *heldStatusFixture, pods *heldReadPods, _ *apicontract.RunLogsArgs) {
+			pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return io.ErrUnexpectedEOF }
+			f.observe(t)
+			f.owner.native = f.observed
+		},
+		"cursor": func(_ *testing.T, _ *heldStatusFixture, _ *heldReadPods, q *apicontract.RunLogsArgs) {
+			q.ByteOffset = new(int64(0))
+		},
+	} {
+		for form, pattern := range map[string]*string{"plain": nil, "pattern": new("FAIL")} {
+			t.Run(mode+"/"+form, func(t *testing.T) {
 				f, pods, caller := secondHeldAttempt(t)
-				q := apicontract.RunLogsArgs{ID: f.run.ID, Step: "build", Tail: new(false)}
-				if pattern != "" {
-					q.Pattern = &pattern
-				}
-				switch mode {
-				case "running":
-					rerunningHold(t, f, pods)
-				case "unknown":
-					pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return io.ErrUnexpectedEOF }
-					f.observe(t)
-					f.owner.native = f.observed
-				case "cursor":
-					q.ByteOffset = new(int64(0))
-				}
-				read, err := f.svc.PrepareRunLogs(liveLogContext(t), caller, q)
-				if err != nil {
-					t.Fatal(err)
-				}
-				page, err := read(liveLogContext(t))
-				if err != nil || pods.Opens != 0 || !strings.Contains(page.Content, "TestFirst") || strings.Contains(page.Content, "TestSecond") || page.Meta.Reason != "" || !page.Meta.Follow {
-					t.Fatal("retained read changed", pods.Opens, page, err)
+				q := apicontract.RunLogsArgs{ID: f.run.ID, Step: "build", Tail: new(false), Pattern: pattern}
+				prepare(t, f, pods, &q)
+				checkRetainedLogRead(t, f, caller, q)
+				if pods.Opens != 0 {
+					t.Fatal("retained read opened the container log", pods.Opens)
 				}
 			})
 		}
+	}
+}
+
+func checkRetainedLogRead(t *testing.T, f *heldStatusFixture, caller apicontract.Caller, q apicontract.RunLogsArgs) {
+	t.Helper()
+	read, err := f.svc.PrepareRunLogs(liveLogContext(t), caller, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := read(liveLogContext(t))
+	if err != nil || !strings.Contains(page.Content, "TestFirst") || strings.Contains(page.Content, "TestSecond") || page.Meta.Reason != "" || !page.Meta.Follow {
+		t.Fatal("retained read changed", page, err)
 	}
 }
 
