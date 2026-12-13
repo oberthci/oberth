@@ -104,9 +104,8 @@ rollback audit versions/revision. Missing receipts leave success; use the printe
 If sealed, `oberth unseal`, repeat upgrade. Wait up to 30 min; on timeout, `oberth system status`.
 Once ready, `oberth upgrade` completes the record unchanged. For 18→19 use v0.30.19's verified CLI.
 Save the automatic database-only archive, `backup.agekey` and `rollback.json` under
-`~/.config/oberth/<profile>/`; copy off-machine. See recovery below. Before downgrading, finish or
-cancel non-terminal resumed runs. Manually remove orphaned resumed Workflows' `oberth.ci/run-record`
-finalizers.
+`~/.config/oberth/<profile>/`; copy off-machine; recovery: below. Before downgrading, finish/cancel
+non-terminal resumed runs; manually remove orphaned Workflows' `oberth.ci/run-record` finalizers.
 ### v0.30.22 writer policy
 External stores: use the configured CA, `secret_store.writer_role` and `secret_store.kv_mount`.
 Session needs Check and self-revocation; scope policy writes to `sys/policies/acl/<writer_role>`.

@@ -124,9 +124,8 @@ export PATH="$RELEASE_PRIVATE:$PATH"
 https://github.com/sigstore/cosign/releases/download/v3.1.1/cosign-linux-amd64 SHA256
 `ae1ecd212663f3693ad9edf8b1a183900c9a52d3155ba6e354237f9a0f6463fc`; exit 0 means the tool is ready.
 Create an empty-password key, pin its public half, and commit. Save it in encrypted offline custody.
-After replacing the signing key, run upgrades with the new release's client;
-an older client pins the earlier key and refuses the new release.
-The pin command prints the public key hash and updated paths:
+After replacing the signing key, run upgrades with the new release's client; an older client pins
+the earlier key and refuses the new release. Pinning prints the public key hash and updated paths:
 ```sh
 COSIGN_PASSWORD= cosign generate-key-pair --output-key-prefix "$RELEASE_WORK/release" </dev/null
 sh hack/release-pin.sh "$RELEASE_WORK/release.pub"

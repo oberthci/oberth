@@ -45,9 +45,8 @@ Hold logs: `oberth-hold: command exited N`, idle UTC deadline and release guidan
 audit record. Opt out: -o oberth.assist=0. `oberth run hold list <run>`: exact steps/eligibility.
 `run wait --until held`: actionable; copy its printed next-hold command to skip known generations.
 Held logs finish; `oberth log <run> <step> --follow` waits. Exec stdin: 65536 bytes/60s max.
-Older helpers refuse input before recording inspection.
-Ready steps accept exec while sibling receipts settle. For read-only sources, write a sibling
-temporary file; mv. Release:
+Older helpers refuse input before recording inspection. Ready steps accept exec while sibling
+receipts settle. For read-only sources, write a sibling temporary file; mv. Release:
 `oberth run hold release <run> --step <step> --category outside-container`. Idle holds use Pod/run
 capacity for TTL; pauses cap at 4h from first failure. H=min(notice+assist, 4h): Pod budget N+H;
 command budget N. Init/source delivery may last N+H but cannot start the user command late.
@@ -66,11 +65,10 @@ release. Never print secrets, credential files or the environment during assista
 patch is stale. [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Changed
 artifact inputs refuse resume. `oberth run cancel <run>` stops work. Purge:
 `oberth run purge --id <run> --what logs --reason <reason>`; reread after lost replies.
-Saved patch checkpoints use at most 2,200 MiB, including the old file during atomic replacement;
-saves preserve 8 MiB and a free inode for colocated state writes. Pressure removes only the oldest
-ended patches whose final operation has finished. Before rollback to v0.30.51, export needed
-patches and preserve a state-volume copy: its startup sweep drops checkpoint files above 16 MiB,
-and new repairs are refused while stored checkpoints exceed 64 MiB. Database backups omit patches.
+Saved patches use at most 2,200 MiB, with the old file during atomic replacement; saves keep 8 MiB
+and an inode free for colocated state writes. Pressure removes only the oldest ended patches whose
+final operation has finished. Before rollback to v0.30.51, export needed patches and copy the state
+volume: its startup drops patch files above 16 MiB and it refuses new repairs above 64 MiB stored.
 ## Browser access
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
