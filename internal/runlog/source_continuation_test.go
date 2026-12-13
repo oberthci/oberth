@@ -8,7 +8,7 @@ import (
 )
 
 func TestArchivedSourceContinuesOnlyAtRetainedSpanBoundary(t *testing.T) {
-	for _, prefix := range []string{"retained-part", strings.Repeat("x", maxRecordBytes), strings.Repeat("x", maxRecordBytes+1), strings.Repeat("x", maxRecordBytes+1) + "\nshort"} {
+	for _, prefix := range []string{"retained-part", strings.Repeat("x", MaxRecordBytes), strings.Repeat("x", MaxRecordBytes+1), strings.Repeat("x", MaxRecordBytes+1) + "\nshort"} {
 		t.Run(fmt.Sprintf("%d-bytes", len(prefix)), func(t *testing.T) { checkArchivedContinuation(t, prefix) })
 	}
 }
@@ -22,7 +22,7 @@ func checkArchivedContinuation(t *testing.T, prefix string) {
 	}
 	capture(t, s, entry, prefix+" completion\nnext\n")
 	want := " completion\nnext\n"
-	if len(prefix) == maxRecordBytes+1 {
+	if len(prefix) == MaxRecordBytes+1 {
 		want = "next\n"
 	}
 	for _, test := range []struct {

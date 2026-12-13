@@ -56,6 +56,7 @@ type sourceSession struct {
 	hashOffset                     int64
 	expectedPrefix                 []byte
 	prefixChanged                  bool
+	prefixRecordBytes              int64
 	buffer                         []byte
 	offset, skip                   int64
 	eof, reset, final, closed      bool
@@ -336,6 +337,15 @@ func (s *sourceSession) appendChunk(chunk sourceChunk) {
 	skip := min(s.skip, int64(len(chunk.body)))
 	s.skip -= skip
 	if skip > 0 {
+		// Rebuild the record at the cursor, excluding any buffered bytes that
+		// an input reopen also skips past.
+		record := chunk.body[:min(skip, max(0, s.offset-s.hashOffset))]
+		if end := bytes.LastIndexByte(record, '\n'); end >= 0 {
+			s.prefixRecordBytes = 0
+			record = record[end+1:]
+		}
+		s.prefixRecordBytes += int64(len(record))
+		s.dropPartial = s.prefixRecordBytes > runlog.MaxRecordBytes
 		_, _ = s.prefix.Write(chunk.body[:skip])
 		s.hashOffset += skip
 	}
@@ -361,6 +371,7 @@ func (s *sourceSession) reopen(ctx context.Context, open func(context.Context, b
 		s.expectedPrefix = s.prefix.Sum(nil)
 	}
 	s.skip, s.hashOffset, s.prefix, s.prefixChanged, s.eof = end, 0, sha256.New(), false, false
+	s.prefixRecordBytes = 0
 	return s.open(ctx, open, final, s.native)
 }
 

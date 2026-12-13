@@ -333,3 +333,46 @@ func assertSequentialSourceIdle(t *testing.T, session *sourceSession, read sourc
 		t.Fatal("empty sequential poll re-read bytes", page, err, source.bytes-before)
 	}
 }
+
+func TestSourceReopenRestoresRecordBoundary(t *testing.T) {
+	for _, test := range []struct {
+		name, prefix, want string
+	}{
+		{"short fragment", "retained-part", "suffix\nnext\n"},
+		{"maximum fragment", strings.Repeat("x", runlog.MaxRecordBytes), "suffix\nnext\n"},
+		{"omitted fragment", strings.Repeat("x", runlog.MaxRecordBytes+1), "next\n"},
+		{"multiple windows", strings.Repeat("x", sourceBufferBytes*2+1), "next\n"},
+		{"completed omitted record", strings.Repeat("x", runlog.MaxRecordBytes+1) + "\n", "suffix\nnext\n"},
+		{"short after omitted record", strings.Repeat("x", runlog.MaxRecordBytes+1) + "\nshort", "suffix\nnext\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var sessions sourceSessions
+			defer sessions.closeRun("")
+			read := testSourceRead()
+			read.args.SourceOffset = new(int64(len(test.prefix)))
+			read.args.SourceStopped = true
+			open := func(context.Context, bool) (io.ReadCloser, error) {
+				return io.NopCloser(strings.NewReader(test.prefix + "suffix\nnext\n")), nil
+			}
+			session, err := sessions.session(liveLogContext(t), read, open)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var output strings.Builder
+			for range 4 {
+				page, err := session.page(liveLogContext(t), read, open)
+				if err != nil {
+					t.Fatal(err)
+				}
+				output.WriteString(page.Content)
+				read.args.SourceOffset = new(page.Meta.SourceOffset)
+				if !page.Meta.HasMore {
+					break
+				}
+			}
+			if output.String() != test.want {
+				t.Fatalf("resumed record: got %q, want %q", output.String(), test.want)
+			}
+		})
+	}
+}

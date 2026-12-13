@@ -99,7 +99,7 @@ func sourceWindowEnd(data []byte, base, offset int64, complete bool) (int64, boo
 	bounded := int64(len(data)) == maxSourcePageBytes
 	if len(data) > 0 && data[len(data)-1] != '\n' && (!complete || bounded) {
 		last := bytes.LastIndexByte(data, '\n') + 1
-		if last > int(offset-base) || len(data) <= maxRecordBytes {
+		if last > int(offset-base) || len(data) <= MaxRecordBytes {
 			end = base + int64(last)
 		}
 	}
@@ -120,7 +120,7 @@ func (s *sourceReader) continuesAt(ctx context.Context, offset int64) (bool, err
 	for _, part := range source.(sourceSpans).parts {
 		end := start + part.end - part.start
 		if end == offset {
-			body, _, err := scan(ctx, s, []span{{start, end}}, Filter{ByteOffset: new(max(start, end-maxRecordBytes-1))})
+			body, _, err := scan(ctx, s, []span{{start, end}}, Filter{ByteOffset: new(max(start, end-MaxRecordBytes-1))})
 			return len(body) > 0 && body[len(body)-1] != '\n', err
 		}
 		start = end

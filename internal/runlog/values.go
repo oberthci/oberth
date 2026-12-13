@@ -6,7 +6,7 @@ const (
 	DefaultRunLimitBytes int64 = 64 << 20
 	MaxScanBytes         int64 = 4 << 20
 	DefaultWindowLines         = 200
-	maxRecordBytes             = 64 << 10
+	MaxRecordBytes             = 64 << 10
 	maxIndexBytes              = 8 << 20
 )
 

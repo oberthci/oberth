@@ -91,7 +91,7 @@ func windowCursor(data []byte, parts []window, tail bool) int64 {
 	if tail {
 		part := parts[0]
 		if part.partial {
-			if end := bytes.IndexByte(data[part.lo:part.hi], '\n'); end >= 0 && end+1 <= maxRecordBytes {
+			if end := bytes.IndexByte(data[part.lo:part.hi], '\n'); end >= 0 && end+1 <= MaxRecordBytes {
 				return part.bounds.start + int64(end) + 1
 			}
 		}
@@ -100,7 +100,7 @@ func windowCursor(data []byte, parts []window, tail bool) int64 {
 	part := parts[len(parts)-1]
 	block := data[part.lo:part.hi]
 	start := bytes.LastIndexByte(block, '\n') + 1
-	shortFragment := len(block)-start <= maxRecordBytes
+	shortFragment := len(block)-start <= MaxRecordBytes
 	knownStart := start > 0 || !part.partial
 	if part.bounds.end < part.whole.end && shortFragment && knownStart {
 		return part.bounds.start + int64(start)
@@ -119,10 +119,10 @@ func records(data []byte, parts []window, meta *Meta) []record {
 				end = lo + uint32(at) + 1
 			}
 			partial := lo == part.lo && part.partial || end == part.hi && data[end-1] != '\n' && part.bounds.end < part.whole.end
-			if partial || end-lo > maxRecordBytes {
+			if partial || end-lo > MaxRecordBytes {
 				meta.WithheldBytes += int64(end - lo)
 				meta.WithheldLines++
-				if end-lo > maxRecordBytes {
+				if end-lo > MaxRecordBytes {
 					meta.OmittedLongLines++
 				}
 			} else {

@@ -174,3 +174,27 @@ func TestTailDoesNotEmitOmittedLongRecordSuffix(t *testing.T) {
 		t.Fatal("unknown partial record escaped", len(f.out.String()))
 	}
 }
+
+func TestTailDoesNotEmitOmittedLongRecordSuffixAfterRestart(t *testing.T) {
+	f := newRunningTailFixture(t)
+	largerRetainedSourceStore(t, f.reader, f.run.ID)
+	f.pods.text = strings.Repeat("x", 70000)
+	waits := 0
+	f.app.config.Wait = func(ctx context.Context, _ time.Duration) error {
+		waits++
+		switch waits {
+		case 1:
+			f.reader.owner.sources.closeRun(f.run.ID)
+			f.pods.text += "suffix\nnext\n"
+		case 2:
+			f.finish(ctx, t)
+		default:
+			return context.DeadlineExceeded
+		}
+		return nil
+	}
+	f.follow(t, &waits, 2)
+	if strings.Contains(f.out.String(), "suffix\n") || strings.Count(f.out.String(), "next\n") != 1 {
+		t.Fatalf("omitted record changed across restart: %q", f.out.String())
+	}
+}
