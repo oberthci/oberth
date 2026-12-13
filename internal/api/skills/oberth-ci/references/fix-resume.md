@@ -12,7 +12,7 @@ Failed lookup is not an empty list. Use names exactly as listed. Held waits need
 CLI logs end; `oberth log <run> <step> --follow` waits. Offers: pusher/admin.
 Accept refusals; operator restores pods/exec access.
 
-Consent does not bind a displayed Pod UID. For Pod-only consent,
+Consent does not bind a previously displayed Pod UID. Pod-only consent:
 do not dispatch against a replacement; obtain a current-step decision first. Exec may fix eligible
 held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
