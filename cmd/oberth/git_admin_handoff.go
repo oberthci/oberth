@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/gitssh"
@@ -26,8 +27,18 @@ func (a application) administratorGitIdentity(dir string) (string, gitAdministra
 
 func (a application) administratorGitProblem(err error, selected gitAdministrator, cfg gitssh.Config) error {
 	var refusal *publicerr.Error
-	if selected.key == "" || !errors.As(err, &refusal) || refusal.Reason() != gitssh.ReasonIdentityRefused {
+	if selected.key == "" || !errors.As(err, &refusal) {
 		return err
+	}
+	if refusal.Reason() != gitssh.ReasonIdentityRefused {
+		// Rotation can prune the selected file before the transport reads it.
+		// Only local setup failures qualify; a submitted push keeps its outcome.
+		if refusal.Reason() != "Git SSH configuration is invalid." && refusal.Reason() != gitssh.PushLocalRefusal {
+			return err
+		}
+		if _, statErr := os.Stat(selected.key); !errors.Is(statErr, os.ErrNotExist) {
+			return err
+		}
 	}
 	_, current, profileErr := a.profileGitIdentity(cfg.Scratch)
 	if profileErr != nil || current.key == "" {
