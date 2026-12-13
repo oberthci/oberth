@@ -132,20 +132,8 @@ func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer,
 		Now:      f.o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(diagnostics, nil))}
 	policy := argoworkflow.Policy{}
 	helperImage := "oberth.ci/helper:1"
-	if len(input.grants) > 0 {
-		ca, _ := authority(t, f.o.c.clock.Now())
-		config.SecretStore = runtimeconfig.SecretDelivery{Address: "https://store.invalid", ServerName: "store.invalid", CAPEM: string(ca), Access: runtimeconfig.SecretStoreAccess{Mount: "test", AuthMount: "kubernetes", WriterRole: "test-writer", StepRole: "test-step", ServerNamespace: "server", PipelineNamespace: "runs", ServerAccount: "server", Audience: "test-store"}}
-		accounts := config.Accounts.(argofake.Accounts)
-		for _, grant := range input.grants {
-			account, err := identityname.Name(grant.Key(), identityname.StepCI)
-			if err != nil {
-				t.Fatal(err)
-			}
-			accounts.Names[account] = "secret-step-uid"
-		}
-		policy.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
-		helperImage = "oberth.ci/helper@sha256:" + strings.Repeat("a", 64)
-	}
+	helperImage = configureHoldFixtureSecrets(t, &config, input.grants, &policy)
+
 	preparer := argojob.New(config)
 	ttl := time.Minute
 	if input.defaultHold {
@@ -240,4 +228,24 @@ func configurePatchChannels(t *testing.T, config *argojob.Config, w *wf.Workflow
 	config.AssistSource = func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		return io.NopCloser(bytes.NewReader(archive.Bytes())), map[string]int64{}, nil
 	}
+}
+
+func configureHoldFixtureSecrets(t *testing.T, config *argojob.Config, grants []admissioncontract.GrantEvidence, policy *argoworkflow.Policy) string {
+	t.Helper()
+	helperImage := "oberth.ci/helper:1"
+	if len(grants) > 0 {
+		ca, _ := authority(t, config.Now())
+		config.SecretStore = runtimeconfig.SecretDelivery{Address: "https://store.invalid", ServerName: "store.invalid", CAPEM: string(ca), Access: runtimeconfig.SecretStoreAccess{Mount: "test", AuthMount: "kubernetes", WriterRole: "test-writer", StepRole: "test-step", ServerNamespace: "server", PipelineNamespace: "runs", ServerAccount: "server", Audience: "test-store"}}
+		accounts := config.Accounts.(argofake.Accounts)
+		for _, grant := range grants {
+			account, err := identityname.Name(grant.Key(), identityname.StepCI)
+			if err != nil {
+				t.Fatal(err)
+			}
+			accounts.Names[account] = "secret-step-uid"
+		}
+		policy.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
+		helperImage = "oberth.ci/helper@sha256:" + strings.Repeat("a", 64)
+	}
+	return helperImage
 }

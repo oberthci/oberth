@@ -32,7 +32,15 @@ func patchStepHasSecrets(r stateport.Run, step string) bool {
 
 // This concerns export only. Optional checking and export snapshots can never
 // reject a repair or its source checkpoint.
-func (e *Executor) recordPatchExport(ctx context.Context, r stateport.Run, q HoldResumeRequest, before assistpatch.State, next *assistpatch.State, capture assistpatch.Capture) {
+type patchExportCapture struct {
+	run     stateport.Run
+	request HoldResumeRequest
+	before  assistpatch.State
+	capture assistpatch.Capture
+}
+
+func (e *Executor) recordPatchExport(ctx context.Context, next *assistpatch.State, input patchExportCapture) {
+	r, q, before, capture := input.run, input.request, input.before, input.capture
 	next.ExportParts = maps.Clone(before.ExportParts)
 	if next.ExportParts == nil {
 		next.ExportParts = map[string]assistpatch.ExportPart{}
@@ -41,9 +49,7 @@ func (e *Executor) recordPatchExport(ctx context.Context, r stateport.Run, q Hol
 		next.ExportParts[""] = assistpatch.ExportPart{Reason: "earlier patch origin unavailable"}
 	}
 	if len(capture.Changes) == 0 {
-		if before.Metadata.Digest == next.Metadata.Digest {
-			next.CheckedDigest = before.CheckedDigest
-		}
+		preserveExportDigest(before, next)
 		return
 	}
 	if _, known := next.ExportParts[q.Hold.Step]; !known && len(next.ExportParts) >= assistpatch.MaxFiles {
@@ -52,7 +58,7 @@ func (e *Executor) recordPatchExport(ctx context.Context, r stateport.Run, q Hol
 		return
 	}
 	part := patchContribution(before, *next, capture, next.ExportParts[q.Hold.Step])
-	if (patchStepHasSecrets(r, q.Hold.Step) || patchOnlyStep(r, q.Hold.Step)) && !e.onlySubmittedPatch(ctx, r, q, before, capture) {
+	if e.unsafePatchCapture(ctx, input) {
 		part.Reason = secretCaptureReason
 	}
 	if opaquePatchPreimage(before, next.ExportParts, q.Hold.Step, capture) {
@@ -66,6 +72,16 @@ func (e *Executor) recordPatchExport(ctx context.Context, r stateport.Run, q Hol
 	part = e.checkExportPart(ctx, r, *next, part)
 	next.ExportParts[q.Hold.Step] = part
 	e.checkCombinedExport(ctx, r, q.Hold.Step, next)
+}
+
+func (e *Executor) unsafePatchCapture(ctx context.Context, input patchExportCapture) bool {
+	return (patchStepHasSecrets(input.run, input.request.Hold.Step) || patchOnlyStep(input.run, input.request.Hold.Step)) && !e.onlySubmittedPatch(ctx, input)
+}
+
+func preserveExportDigest(before assistpatch.State, next *assistpatch.State) {
+	if before.Metadata.Digest == next.Metadata.Digest {
+		next.CheckedDigest = before.CheckedDigest
+	}
 }
 
 func patchContribution(before, next assistpatch.State, capture assistpatch.Capture, part assistpatch.ExportPart) assistpatch.ExportPart {
@@ -158,7 +174,8 @@ func (e *Executor) checkCombinedExport(ctx context.Context, r stateport.Run, ste
 	s.CheckedDigest = s.Metadata.Digest
 }
 
-func (e *Executor) onlySubmittedPatch(ctx context.Context, r stateport.Run, q HoldResumeRequest, before assistpatch.State, capture assistpatch.Capture) bool {
+func (e *Executor) onlySubmittedPatch(ctx context.Context, input patchExportCapture) bool {
+	r, q, before, capture := input.run, input.request, input.before, input.capture
 	if !patchOnlyStep(r, q.Hold.Step) {
 		return false
 	}

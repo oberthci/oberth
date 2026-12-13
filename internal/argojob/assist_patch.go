@@ -226,9 +226,7 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return err
 	}
 	if cycle.Patch.State == "sealed" {
-		if q.ExportNote != nil {
-			q.ExportNote(patchExportNote(*s))
-		}
+		notifyPatchExport(q, *s)
 		return e.ensureSealedCapture(ctx, q, r, sealedCapture{cycle: cycle, head: *s})
 	}
 	var capture assistpatch.Capture
@@ -259,16 +257,20 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 	if err != nil {
 		return err
 	}
-	e.recordPatchExport(ctx, r, q, *s, &next, capture)
+	e.recordPatchExport(ctx, &next, patchExportCapture{run: r, request: q, before: *s, capture: capture})
 	if err = e.sealHeldPatch(ctx, q, cycle, heldPatchFold{before: *s, next: next, source: patchFlight{run: r, workflow: w, captured: captured, changed: !bytes.Equal(s.Patch, next.Patch), deliveries: deliveries}}); err != nil {
 		return err
 	}
 	*s = next
-	if q.ExportNote != nil {
-		q.ExportNote(patchExportNote(next))
-	}
+	notifyPatchExport(q, next)
 	prepared = true
 	return nil
+}
+
+func notifyPatchExport(q HoldResumeRequest, s assistpatch.State) {
+	if q.ExportNote != nil {
+		q.ExportNote(patchExportNote(s))
+	}
 }
 
 // Preview can refuse a known conflict without running destructive cleanup.

@@ -79,18 +79,19 @@ func newPatchKeepFixture(t *testing.T, status stepmodel.RunStatus, mode string) 
 	config.AssistSource = f.o.assistPatchSource
 	f.dir = filepath.Join(t.TempDir(), "patches")
 	config.PatchStore = assistpatch.NewCheckpoints(f.dir)
-	if mode == "production" {
-		f.id = sealCheckedServicePatch(t, f.deliveryFixture, config, w)
-	} else if mode == "checked" {
+	switch mode {
+	case "production":
+		f.id = sealCheckedServicePatch(t, f.deliveryFixture, checkedPatchInput{config: config, workflow: w})
+	case "checked":
 		config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
 			return [][]byte{[]byte("invented run credential")}, nil
 		}
-		f.id = sealCheckedServicePatch(t, f.deliveryFixture, config, w)
+		f.id = sealCheckedServicePatch(t, f.deliveryFixture, checkedPatchInput{config: config, workflow: w})
 		config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
 			t.Error("retained read contacted expired secret resolver")
 			return nil, context.Canceled
 		}
-	} else {
+	default:
 		f.id = sealEndedServicePatch(t, f.deliveryFixture, config, w)
 	}
 	setOpenPatchKeepMode(t, f, mode)
@@ -322,7 +323,14 @@ func assertSavedPatchRetainedError(t *testing.T, id string, err error) {
 	}
 }
 
-func sealCheckedServicePatch(t *testing.T, f deliveryFixture, config argojob.Config, w *wf.Workflow, exportReason ...string) string {
+type checkedPatchInput struct {
+	config       argojob.Config
+	workflow     *wf.Workflow
+	exportReason string
+}
+
+func sealCheckedServicePatch(t *testing.T, f deliveryFixture, input checkedPatchInput) string {
+	config, w, exportReason := input.config, input.workflow, input.exportReason
 	t.Helper()
 	dispatches := checkpointTransport(t, &config)
 	native := argojob.New(config)
@@ -346,7 +354,7 @@ func sealCheckedServicePatch(t *testing.T, f deliveryFixture, config argojob.Con
 		err = f.o.c.store.Assist(ctx, stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: id, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: binding.Workflow.UID, Generation: h.Generation}})
 		return "resume-op", err
 	}, BeforeDispatch: func(context.Context) error { return nil }})
-	if len(exportReason) > 0 && (err != nil || *dispatches != 1 || exportNote != fmt.Sprintf("Step %q: %s.", h.Step, exportReason[0])) {
+	if exportReason != "" && (err != nil || *dispatches != 1 || exportNote != fmt.Sprintf("Step %q: %s.", h.Step, exportReason)) {
 		t.Fatal("export note refused or misdescribed repair", err, *dispatches, exportNote)
 	}
 
@@ -400,7 +408,7 @@ func TestPatchFactsComposedExportCheckNeverRefusesResume(t *testing.T) {
 			if mode == "unavailable" {
 				reason = "patch secret check unavailable"
 			}
-			sealCheckedServicePatch(t, f, config, w, reason)
+			sealCheckedServicePatch(t, f, checkedPatchInput{config: config, workflow: w, exportReason: reason})
 		})
 	}
 }

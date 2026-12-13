@@ -99,7 +99,7 @@ func (e *Executor) patchCandidate(ctx context.Context, p patchRead, s *assistpat
 	}
 	next, err := e.composeHeldPatch(ctx, p.run, *s, heldCapture{sequence: seq, capture: capture})
 	if err == nil {
-		e.recordPatchExport(ctx, p.run, HoldResumeRequest{Binding: p.binding, Hold: h}, *s, &next, capture)
+		e.recordPatchExport(ctx, &next, patchExportCapture{run: p.run, request: HoldResumeRequest{Binding: p.binding, Hold: h}, before: *s, capture: capture})
 	}
 	return next, err
 }

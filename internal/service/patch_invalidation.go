@@ -56,22 +56,8 @@ func (s *Service) patchPasses(ctx context.Context, r stateport.Run) (model.RunOr
 	if err != nil {
 		return o, err
 	}
-	validated := func(path string) bool {
-		c := latest[path]
-		if c.RunID != r.ID || c.NativeUID != r.Origin.NativeUID() || c.Outcome != "passed" || c.Patch.State != "sealed" || final.State != "sealed" || final.Digest == "" || c.Patch.Digest != final.Digest {
-			return false
-		}
-		for _, step := range steps {
-			if step.Path != path || step.Status != stepmodel.StepPassed {
-				continue
-			}
-			if n := len(step.Attempts); n > 0 && step.Attempts[n-1].NodeID != c.NodeID {
-				return false
-			}
-			return true
-		}
-		return false
-	}
+	validated := func(path string) bool { return finalPatchValidated(r, final, latest[path], steps) }
+
 	o.PassedBeforePatch = slices.DeleteFunc(slices.Clone(o.PassedBeforePatch), validated)
 	o.PrePatchInFlight = slices.DeleteFunc(slices.Clone(o.PrePatchInFlight), validated)
 	return o, nil
@@ -107,4 +93,27 @@ func (s *Service) latestPatchCycles(ctx context.Context, r stateport.Run) (map[s
 		}
 		after = next
 	}
+}
+
+func finalPatchValidated(r stateport.Run, final model.AssistPatch, c model.AssistCycle, steps []stepmodel.RunStep) bool {
+	if !cycleMatchesFinal(r, final, c) {
+		return false
+	}
+	for _, step := range steps {
+		if step.Path != c.Step || step.Status != stepmodel.StepPassed {
+			continue
+		}
+		if n := len(step.Attempts); n > 0 && step.Attempts[n-1].NodeID != c.NodeID {
+			return false
+		}
+		return true
+	}
+	return false
+}
+
+func cycleMatchesFinal(r stateport.Run, final model.AssistPatch, c model.AssistCycle) bool {
+	if c.RunID != r.ID || c.NativeUID != r.Origin.NativeUID() || c.Outcome != "passed" || c.Patch.State != "sealed" || final.State != "sealed" || final.Digest == "" || c.Patch.Digest != final.Digest {
+		return false
+	}
+	return true
 }

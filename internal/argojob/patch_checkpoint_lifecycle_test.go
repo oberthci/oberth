@@ -52,14 +52,6 @@ func TestAssistCheckpointCleanSecretRunCanSeal(t *testing.T) {
 	}
 }
 
-func checkCheckpointExportRefusal(t *testing.T, f *patchFixture, reason string) {
-	t.Helper()
-	page, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{Limit: 1})
-	if err == nil || !strings.Contains(err.Error(), reason) || page.Patch != "" || len(page.Metadata.Files) != 0 {
-		t.Fatal("checkpoint export bypassed secret check", page, err)
-	}
-}
-
 func checkpointCollection(t *testing.T, mode string) (deadlineTrial, *tracking, string) {
 	t.Helper()
 	f := newDeadlineTrial(t, "store-begin-refusal")
