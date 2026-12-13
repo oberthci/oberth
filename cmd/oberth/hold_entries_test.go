@@ -73,7 +73,7 @@ func TestHeldCLIContractDropsOldActionsAndPatchRoot(t *testing.T) {
 	}
 	row, _, _ := findCommand(commands(), []string{"run", "hold", "exec"})
 	for _, flag := range []string{"--patch-root"} {
-		_, problems := toolArgs(row, []string{"--id", "12345678", "--argv", `["pwd"]`, flag, "value"}, strings.NewReader(""), nil)
+		_, problems := toolArgs(t.Context(), row, []string{"--id", "12345678", "--argv", `["pwd"]`, flag, "value"}, strings.NewReader(""), nil)
 		if len(problems) == 0 {
 			t.Fatal("removed plumbing accepted", flag)
 		}

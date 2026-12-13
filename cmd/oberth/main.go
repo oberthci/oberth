@@ -110,7 +110,7 @@ func (a application) runCommand(ctx context.Context, args []string) int {
 	}
 	var input []byte
 	if ok {
-		input, problems = toolArgs(row, tail, a.in, problems)
+		input, problems = toolArgs(ctx, row, tail, a.in, problems)
 		if options.afterHolds != nil {
 			var q apicontract.RunWaitArgs
 			if row.definition.Name != "run_wait" || json.Unmarshal(input, &q) != nil || q.Until != "held" {

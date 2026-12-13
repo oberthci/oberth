@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/oberthci/oberth/internal/model"
 	"io"
 	"net"
 	"strconv"
@@ -23,9 +22,9 @@ func (r holdRuntime) client(ctx context.Context, args []string, streams HoldIO) 
 		return holdDiagnostic(streams.Err, 120, err)
 	}
 	if request.ReadStdin {
-		input, err := io.ReadAll(io.LimitReader(streams.In, model.MaxHoldStdin+1))
-		if err != nil || len(input) > model.MaxHoldStdin {
-			return holdDiagnostic(streams.Err, 120, fmt.Errorf("command stdin exceeds 65536 bytes"))
+		input, err := ReadHoldInput(ctx, streams.In)
+		if err != nil {
+			return holdDiagnostic(streams.Err, 120, err)
 		}
 		request.Stdin = string(input)
 	}

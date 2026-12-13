@@ -268,7 +268,7 @@ func TestPointerAndCompoundFlags(t *testing.T) {
 		t.Fatal("missing row")
 	}
 	row.raw = false
-	data, problems := toolArgs(row, []string{"run-id", "--pattern", "error.*", "--tail=false", "--limit", "12"}, strings.NewReader(""), nil)
+	data, problems := toolArgs(t.Context(), row, []string{"run-id", "--pattern", "error.*", "--tail=false", "--limit", "12"}, strings.NewReader(""), nil)
 	var args apicontract.RunLogsArgs
 	if len(problems) != 0 || json.Unmarshal(data, &args) != nil {
 		t.Fatalf("pointer flags: %v", problems)
@@ -283,7 +283,7 @@ func TestCompoundFlags(t *testing.T) {
 	if !ok {
 		t.Fatal("missing row")
 	}
-	_, problems := toolArgs(row, []string{"--id", "run-id", "--step", "build", "--argv", `["pwd"]`}, strings.NewReader(""), nil)
+	_, problems := toolArgs(t.Context(), row, []string{"--id", "run-id", "--step", "build", "--argv", `["pwd"]`}, strings.NewReader(""), nil)
 	if len(problems) != 0 {
 		t.Fatalf("compound flags: %v", problems)
 	}

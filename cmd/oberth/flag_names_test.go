@@ -79,7 +79,7 @@ func readToolCommand(t *testing.T, line string, rest []string) (map[string]strin
 	if !found {
 		t.Fatalf("no command reads %q", line)
 	}
-	data, problems := toolArgs(row, args, nil, nil)
+	data, problems := toolArgs(t.Context(), row, args, nil, nil)
 	if len(problems) > 0 {
 		return nil, errors.New(strings.Join(problems, "; "))
 	}

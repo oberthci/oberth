@@ -1,9 +1,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
-	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/argojob"
 	"io"
 	"os"
 	"reflect"
@@ -172,7 +173,7 @@ func argumentFields(t reflect.Type) []argumentField {
 	return fields
 }
 
-func toolArgs(row command, args []string, in io.Reader, problems []string) ([]byte, []string) {
+func toolArgs(ctx context.Context, row command, args []string, in io.Reader, problems []string) ([]byte, []string) {
 	if row.raw || len(args) > 0 && args[0] == "-" {
 		return rawArgs(row, args, in, problems)
 	}
@@ -182,11 +183,9 @@ func toolArgs(row command, args []string, in io.Reader, problems []string) ([]by
 		args = slices.Clone(args)
 		at := slices.Index(args, "--stdin")
 		args = slices.Delete(args, at, at+1)
-		input, err := io.ReadAll(io.LimitReader(in, model.MaxHoldStdin+1))
+		input, err := argojob.ReadHoldInput(ctx, in)
 		if err != nil {
-			problems = append(problems, "cannot read command stdin")
-		} else if len(input) > model.MaxHoldStdin {
-			problems = append(problems, "command stdin exceeds 65536 bytes")
+			problems = append(problems, err.Error())
 		} else {
 			values["stdin"], _ = json.Marshal(string(input))
 		}

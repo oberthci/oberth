@@ -146,7 +146,7 @@ func assertMaintenanceReleaseCommandLine(t *testing.T, line string, want apicont
 	if !ok {
 		t.Fatal("release command missing", line)
 	}
-	raw, problems := toolArgs(row, tail, strings.NewReader(""), nil)
+	raw, problems := toolArgs(t.Context(), row, tail, strings.NewReader(""), nil)
 	var args apicontract.RunHoldAbandonArgs
 	if err := json.Unmarshal(raw, &args); err != nil || len(problems) != 0 || args != want {
 		t.Fatal("release command cannot end this hold", line, string(raw), problems, err)
