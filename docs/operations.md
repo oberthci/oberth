@@ -44,8 +44,10 @@ Hold logs: `oberth-hold: command exited N`, idle UTC deadline and release guidan
 `- failed: exit N`: recorded failed-command code; `unknown (exit code not recorded)`: no resume
 audit record. Opt out: -o oberth.assist=0. `oberth run hold list <run>`: exact steps/eligibility.
 `run wait --until held`: actionable; copy its printed next-hold command to skip known generations.
-Held logs finish; `oberth log <run> <step> --follow` waits. Exec stdin: at most 65536 bytes.
-Ready steps accept exec while sibling receipts settle. Sources read-only: write a sibling temporary file; mv. Release:
+Held logs finish; `oberth log <run> <step> --follow` waits. Exec stdin: 65536 bytes/60s max.
+Older helpers refuse input before recording inspection.
+Ready steps accept exec while sibling receipts settle. For read-only sources, write a sibling
+temporary file; mv. Release:
 `oberth run hold release <run> --step <step> --category outside-container`. Idle holds use Pod/run
 capacity for TTL; pauses cap at 4h from first failure. H=min(notice+assist, 4h): Pod budget N+H;
 command budget N. Init/source delivery may last N+H but cannot start the user command late.

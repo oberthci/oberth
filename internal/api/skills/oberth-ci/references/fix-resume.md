@@ -12,16 +12,16 @@ Failed lookup is not an empty list. Use names exactly as listed. Held waits need
 CLI logs end; `oberth log <run> <step> --follow` waits. Offers: pusher/admin.
 Accept refusals; operator restores pods/exec access.
 
-Consent does not bind a previously displayed Pod UID. For Pod-only consent,
+Consent does not bind a displayed Pod UID. For Pod-only consent,
 do not dispatch against a replacement; obtain a current-step decision first. Exec may fix eligible
 held branch runs under current authority and secret-route guards.
 Reuse the assisted push consent for exec and resume in this run:
 Read step/argv/timeout; mv a sibling temporary file over read-only source.
 Never change mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
 `oberth run hold exec --id 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
-Input: 65536 bytes max; MCP string. Keep write/secret-route guards.
-Step identity/mounts; not secret-free. Check inspection exit_code:
-zero never resumes the original command or proves a fix. Lost replies/exits: unknown.
+Input: 65536 bytes/60s; MCP string; old helpers refuse. Keep write guards.
+Step identity/mounts; not secret-free. Read inspection exit_code:
+zero never resumes the original command or proves a fix. Lost replies/exits unknown.
 Never replay an exec after an uncertain reply. Resolve uncertain resume by exact
 generation/operation receipt. Helper deadlines bound waiting, not collection; native results decide.
 
