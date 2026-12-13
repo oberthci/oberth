@@ -221,7 +221,8 @@ WebSocket support. Set `OBERTH_UI_ARTIFACTS` to choose the output directory.
 
 `make check` includes this target's checker. On hosts or merge-gate VMs
 without `chromium` on PATH it prints `ui-browser: SKIPPED` with the reason.
-The complete browser gate, including compilation, has a hard 60-second limit.
+Example server compilation has a 600-second limit. Browser checks have a
+720-second hard limit (`OBERTH_UI_LIMIT`) and a 600-second completion budget.
 Each page load has a five-second limit; failures identify the stalled step.
 Artifacts default to the ignored `.cache/webui/` directory; set
 `OBERTH_UI_ARTIFACTS` to choose another destination.

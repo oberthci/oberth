@@ -59,7 +59,7 @@ import {holdRelease} from './hold-release.mjs';
 import {milestoneView} from './milestone-view.mjs';
 import {milestonePicker} from './milestone-picker.mjs';
 
-import {mkdir} from 'node:fs/promises';
+import {mkdir,rm} from 'node:fs/promises';
 import {runLaneQueue} from './lane-queue.mjs';
 import {browserWorkers} from './browser-workers.mjs';
 
@@ -118,6 +118,7 @@ function resolveResult(value){
 }
 try {
  await mkdir(artifacts,{recursive:true});
+ await rm(artifacts+'/failures.json',{force:true});
 
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);

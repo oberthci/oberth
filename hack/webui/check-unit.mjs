@@ -130,7 +130,7 @@ const full=[
 const behavior=full.filter(name=>!['statusSettings','runHeader','parallel','captures','repositories','busy'].includes(name));
 const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
 
-async function run(args=[],text=source,{fail,beforeTask,workers=2,failLaunch,failWrite}={}) {
+async function run(args=[],text=source,{fail,beforeTask,workers=2,failLaunch,failWrite,files=new Map()}={}) {
  const calls=[],events=[],errors=[],writes=[],logs=[],owned=new Set(),active=new Set(),scopes=new AsyncLocalStorage();let maximum=0;
  const box={process:{argv:['node','check.mjs',...args],env:{OBERTH_UI_ARTIFACTS:'/artifacts'}},console:{log:line=>logs.push(line),error:message=>errors.push(message)}};
  const launch=async options=>{
@@ -148,9 +148,9 @@ async function run(args=[],text=source,{fail,beforeTask,workers=2,failLaunch,fai
   const browser=withoutClient.has(name)?await launch({artifacts:'/artifacts/'+name}):args[0];
   calls.push(name);await beforeTask?.(name,browser,errors);if(name===fail||Array.isArray(fail)&&fail.includes(name))throw new Error('injected failure');return name;
  };
- Object.assign(box,{browserLanes,browserLaneSelection,assertBrowserLaneCoverage,assertWorkspaceReads,launch,runLaneQueue,browserWorkers:()=>workers,mkdir:async()=>{},step:()=>{},assertBrowserEvents,
+ Object.assign(box,{browserLanes,browserLaneSelection,assertBrowserLaneCoverage,assertWorkspaceReads,launch,runLaneQueue,browserWorkers:()=>workers,mkdir:async()=>{},rm:async path=>{files.delete(path);},step:()=>{},assertBrowserEvents,
   withStepScope:async(name,task,clients)=>scopes.run(clients,async()=>{active.add(name);maximum=Math.max(maximum,active.size);try{return await task();}finally{active.delete(name);}}),
-  check:(ok,message)=>assert.ok(ok,message),writeFile:async(path,data)=>{if(path==='/artifacts/'+failWrite)throw Error('injected '+failWrite+' write failure');writes.push([path,JSON.parse(data)]);}});
+  check:(ok,message)=>assert.ok(ok,message),writeFile:async(path,data)=>{if(path==='/artifacts/'+failWrite)throw Error('injected '+failWrite+' write failure');const value=JSON.parse(data);files.set(path,value);writes.push([path,value]);}});
  await vm.runInNewContext('(async()=>{'+text.replace(/^import .+;$/gm,'')+'})()',box);
  return {calls,events,errors,writes,logs,maximum,exitCode:box.process.exitCode,owned};
 }
@@ -206,6 +206,14 @@ test('all failed lanes are printed once even when the main lane fails',async()=>
 test('a lane failure is written before later lanes finish',async()=>{
  let seen;const result=await run([],source,{fail:'issueLease',beforeTask:async(name,browser,errors)=>{if(name==='busy')seen=[...errors];}});
  assert.equal(result.exitCode,1);assert.equal(seen.length,1,'a later hang must not hide an earlier failure');assert.match(seen[0],/issueLease: injected failure/);
+});
+test('a green run removes the previous failure artifact in the same directory',async()=>{
+ const files=new Map();
+ const failed=await run(['--only=rule-checks'],source,{fail:'ruleChecks',files});
+ assert.equal(failed.exitCode,1);assert.equal(files.get('/artifacts/failures.json')[0].name,'ruleChecks');
+ const green=await run(['--only=rule-checks'],source,{files});
+ assert.equal(green.exitCode,undefined);assert.ok(success(green));
+ assert.equal(files.has('/artifacts/failures.json'),false,'a green run must not retain old failures');
 });
 test('artifact write failures preserve the complete lane failure list',async()=>{
  const result=await run([],source,{fail:['issueLease','narrowViewport'],failWrite:'failures.json'});
