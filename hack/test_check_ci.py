@@ -65,7 +65,8 @@ class CIShards(unittest.TestCase):
                     return (9 if broken == 'run' else 0), events, ''
                 with patch.dict(os.environ, CHECK_ARTIFACTS=directory, GOTMPDIR=directory,
                                 TMPDIR=str(root / 'tmp'), CHECK_PARALLEL='2'), \
-                        patch.object(check_go.Runner, 'run', probe), patch.object(check_go.signal, 'signal'):
+                        patch.object(check_go.Runner, 'run', probe), patch.object(check_go.signal, 'signal'), \
+                        patch.object(check_go, 'test_litter', return_value=False):  # the live checkout is not under test
                     status = check_go.main('installer-0')
                 self.assertEqual(0 if not broken else (1 if broken == 'missing-event' else 9), status)
                 self.assertEqual(2 if broken == 'list' else 3, len(calls))

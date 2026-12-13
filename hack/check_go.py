@@ -113,7 +113,6 @@ class Runner:
 
     def run(self, name, args, env, cwd=ROOT, capture=False):
         started = time.monotonic()
-        before = untracked_files(ROOT)
         events, output = [], []
         with ExitStack() as resources:
             diagnostics = resources.enter_context((self.artifacts / (name + ".stderr.log")).open("w+")) if capture else None
@@ -152,8 +151,6 @@ class Runner:
                     with self.lock:
                         self.children.discard(child)
         status = status if status >= 0 else 128 - status
-        if test_litter(ROOT, before, self.artifacts):
-            status = status or 1
         self.clock("stage=" + name, time.monotonic() - started, status)
         if capture and status:
             print("".join(output), end="", flush=True)
@@ -531,7 +528,7 @@ def prepare_browser_ci(runner, base):
     return 0
 
 
-def main(ci=None):
+def run_stages(ci=None):
     base = dict(os.environ)
     artifacts = Path(base["CHECK_ARTIFACTS"])
     artifacts.mkdir(parents=True, exist_ok=True)
@@ -576,6 +573,17 @@ def main(ci=None):
         return next((status for status in statuses if status), 0)
     finally:
         runner.finish()
+
+
+def main(ci=None):
+    before = untracked_files(ROOT)
+    try:
+        status = run_stages(ci)
+    finally:
+        # Stages share the tree and overlap: a file that one of them still uses
+        # says nothing about another. Judge only what all of them leave behind.
+        litter = test_litter(ROOT, before, Path(os.environ["CHECK_ARTIFACTS"]))
+    return status or int(litter)
 
 
 if __name__ == "__main__":

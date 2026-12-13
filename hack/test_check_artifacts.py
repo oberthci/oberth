@@ -1,4 +1,5 @@
 """Exercise source-bound compilation handoffs with real Go test binaries."""
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import io
 import json
@@ -6,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -48,43 +50,74 @@ class CompiledChecks(unittest.TestCase):
         self.assertEqual(0, status, output.getvalue())
         return json.loads((self.output / 'manifest.json').read_text())
 
-    def test_runner_refuses_source_tree_litter_even_after_failed_tests(self):
+    def check(self, stages):
+        """Run the given stages as one check; return its status and output."""
+        with patch.object(check_go, 'run_stages', lambda _: stages()), patch.dict(os.environ, CHECK_ARTIFACTS=str(self.runner.artifacts)), \
+                contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
+            return check_go.main(), output.getvalue()
+
+    def python(self, name, program, cwd=None, capture=False):
+        return self.runner.run(name, [check_go.sys.executable, '-I', '-c', program], self.base, cwd, capture)[0]
+
+    def test_check_refuses_source_tree_litter_even_after_failed_tests(self):
         source = self.root / 'internal/example/value_test.go'
         source.write_text('package example\nimport ("os";"testing")\nfunc TestLitter(t *testing.T){os.WriteFile("result.json", []byte("receipt"), 0600)}\n')
         for args in (['add', '.'], ['-c', 'user.name=owner', '-c', 'user.email=owner@oberth.ci', 'commit', '-qm', 'Litter fixture']):
             subprocess.run(['git', *args], cwd=self.root, check=True, capture_output=True)
         # A pre-existing caller file is neither ours to remove nor new test litter.
         (source.parent / 'existing.txt').write_text('caller data')
-        with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
-            status, _, _ = self.runner.run('litter', ['go', 'test', '-count=1', '.'], self.base, source.parent)
-        self.assertNotEqual(0, status, output.getvalue())
-        self.assertIn('internal/example/result.json', output.getvalue())
-        self.assertNotIn('existing.txt', output.getvalue())
+        status, output = self.check(lambda: self.runner.run('litter', ['go', 'test', '-count=1', '.'], self.base, source.parent)[0])
+        self.assertEqual(1, status, output)
+        self.assertIn('internal/example/result.json', output)
+        self.assertNotIn('existing.txt', output)
         (source.parent / 'result.json').unlink()
-        with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
-            status, _, _ = self.runner.run('failed-litter', [check_go.sys.executable, '-I', '-c',
-                "from pathlib import Path; Path('result.json').write_text('receipt'); raise SystemExit(7)"],
-                self.base, source.parent)
+        status, output = self.check(lambda: self.python('failed-litter',
+            "from pathlib import Path; Path('result.json').write_text('receipt'); raise SystemExit(7)", source.parent))
         self.assertEqual(7, status)
-        self.assertIn('internal/example/result.json', output.getvalue())
+        self.assertIn('internal/example/result.json', output)
 
-    def test_runner_allows_its_in_tree_artifacts_but_not_source_receipts(self):
+    def test_check_allows_its_in_tree_artifacts_but_not_source_receipts(self):
         self.runner.artifacts = self.root / 'check-output/run.fixture'
         self.runner.artifacts.mkdir(parents=True)
         (self.root / '.gitignore').write_text('.cache/\n')
-        command = [check_go.sys.executable, '-I', '-c']
         for capture in (False, True):
-            with self.subTest(capture=capture), contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
+            with self.subTest(capture=capture):
                 # Another lane may create output under the same artifact root.
-                status, _, _ = self.runner.run('clean-' + str(capture), command + [
-                    "from pathlib import Path; Path('check-output/run.fixture/other.log').write_text('log')"],
-                    self.base, capture=capture)
-                self.assertEqual(0, status, output.getvalue())
-        with contextlib.redirect_stdout(io.StringIO()) as output, contextlib.redirect_stderr(output):
-            status, _, _ = self.runner.run('receipt', command + [
-                "from pathlib import Path; Path('result.json').write_text('receipt')"], self.base)
-        self.assertEqual(1, status, output.getvalue())
-        self.assertIn('result.json', output.getvalue())
+                status, output = self.check(lambda: self.python('clean-' + str(capture),
+                    "from pathlib import Path; Path('check-output/run.fixture/other.log').write_text('log')", capture=capture))
+                self.assertEqual(0, status, output)
+        status, output = self.check(lambda: self.python('receipt', "from pathlib import Path; Path('result.json').write_text('receipt')"))
+        self.assertEqual(1, status, output)
+        self.assertIn('result.json', output)
+
+    def test_overlapping_stages_do_not_blame_each_other_but_litter_stays_visible(self):
+        """One stage ends while the file of another still exists."""
+        for litter in (False, True):
+            with self.subTest(litter=litter), tempfile.TemporaryDirectory() as directory:
+                written, ended = Path(directory) / 'written', Path(directory) / 'ended'
+                owner = f"""import time
+from pathlib import Path
+transient, deadline = Path('transient.json'), time.monotonic() + 60
+transient.write_text('in use')
+Path({str(written)!r}).touch()
+while not Path({str(ended)!r}).exists():
+    assert time.monotonic() < deadline, 'the other stage did not end'
+    time.sleep(0.01)
+{'' if litter else 'transient.unlink()'}
+"""
+                def stages():
+                    with ThreadPoolExecutor(max_workers=1) as pool:
+                        first = pool.submit(self.python, 'owner', owner)
+                        deadline = time.monotonic() + 60
+                        while not written.exists():
+                            self.assertLess(time.monotonic(), deadline, 'the owner did not write its file')
+                            time.sleep(0.01)
+                        second = self.python('neighbour', 'pass')
+                        ended.touch()
+                        return first.result() or second
+                status, output = self.check(stages)
+                self.assertEqual(int(litter), status, output)
+                self.assertEqual(litter, "untracked source files: ['transient.json']" in output, output)
 
     def test_compiled_tests_keep_default_interrupts(self):
         probe = self.output.parent / 'interrupts'

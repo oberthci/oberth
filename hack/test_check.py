@@ -128,7 +128,8 @@ class Shards(unittest.TestCase):
 
                 with patch.dict(os.environ, CHECK_ARTIFACTS=str(artifacts), GOTMPDIR=directory,
                                 TMPDIR=str(root / "tmp"), CHECK_P="3", CHECK_PARALLEL="12", CHECK_SHARDS="4", OBERTH_REQUIRE_HOLD_NAMESPACES="1"), \
-                        patch.object(check_go.Runner, "run", probe), patch.object(check_go.signal, "signal"):
+                        patch.object(check_go.Runner, "run", probe), patch.object(check_go.signal, "signal"), \
+                        patch.object(check_go, "test_litter", return_value=False):  # the live checkout is not under test
                     self.assertEqual(19 if broken else 0, check_go.main())
                 if broken != "go-list":
                     stages = [name for name, _, _ in calls]
