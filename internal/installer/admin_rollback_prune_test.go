@@ -19,13 +19,7 @@ func TestRollbackRetiresPreviousAdministratorAfterCompletion(t *testing.T) {
 			if err := m.Rollback(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			_, err := os.Stat(staged.PreviousAdminKey)
-			if repaired && !os.IsNotExist(err) {
-				t.Fatal("successful rollback retained the retired private key")
-			}
-			if !repaired && err != nil {
-				t.Fatal("unrepaired helper lost its credential")
-			}
+			checkPredecessorKey(t, staged.PreviousAdminKey, repaired)
 			after := savedRotationProfile(t, f)
 			if after.AdminKey != staged.AdminKey || after.BootstrapPending || !m.RollbackFinished() {
 				t.Fatal("rollback lost its active identity or completion")
@@ -34,5 +28,16 @@ func TestRollbackRetiresPreviousAdministratorAfterCompletion(t *testing.T) {
 				t.Fatal("completed rollback cannot repeat", err)
 			}
 		})
+	}
+}
+
+func checkPredecessorKey(t *testing.T, path string, repaired bool) {
+	t.Helper()
+	_, err := os.Stat(path)
+	if repaired && !os.IsNotExist(err) {
+		t.Fatal("successful rollback retained the retired private key")
+	}
+	if !repaired && err != nil {
+		t.Fatal("unrepaired helper lost its credential")
 	}
 }

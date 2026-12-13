@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"path/filepath"
 	"strings"
@@ -55,7 +56,7 @@ func TestAdministratorRotationKeepsOtherFailures(t *testing.T) {
 	}
 	cfg.Scratch = dir
 	local := publicerr.New(publicerr.Unavailable, gitssh.PushLocalRefusal, gitssh.PushLocalRemedy, nil)
-	if got := app.administratorGitProblem(local, selected, cfg); got != local {
+	if got := app.administratorGitProblem(local, selected, cfg); !errors.Is(got, local) {
 		t.Fatal("unchanged key hid local failure")
 	}
 	m := installer.Maintenance{Engine: x.install.session.engine, Options: x.install.session.options}
@@ -68,11 +69,11 @@ func TestAdministratorRotationKeepsOtherFailures(t *testing.T) {
 		publicerr.New(publicerr.Unavailable, gitssh.PushUnknownRefusal, gitssh.PushUnknownRemedy, nil),
 		publicerr.New(publicerr.Forbidden, gitssh.HostKeyMismatchReason, "Check the pinned host key.", nil),
 	} {
-		if got := app.administratorGitProblem(failure, selected, cfg); got != failure {
+		if got := app.administratorGitProblem(failure, selected, cfg); !errors.Is(got, failure) {
 			t.Fatal("rotation replaced an unrelated failure")
 		}
 	}
-	if got := app.administratorGitProblem(local, gitAdministrator{}, cfg); got != local {
+	if got := app.administratorGitProblem(local, gitAdministrator{}, cfg); !errors.Is(got, local) {
 		t.Fatal("unbound identity blamed on rotation")
 	}
 }
