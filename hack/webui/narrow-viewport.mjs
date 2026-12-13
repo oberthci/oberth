@@ -38,7 +38,7 @@ export async function classicScrollbar(client,gutter=15) {
 
 export async function narrowViewport(client,{baseline=process.argv.includes('--baseline')}={}) {
  const results=[],tracking=new Map(),started=performance.now();
- if(!baseline){await headerJumpLabels(client);await openJumpList(client);}
+ if(!baseline){await headerJumpLabels(client);await openJumpList(client);await headerPaintFit(client);}
  const countFixture=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const factFetch=fetch;
   window.fetch=async(path,options)=>{
@@ -80,8 +80,9 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      const jump=h.querySelector('.jump'),jumpRoom=jump?Math.max(0,jump.getBoundingClientRect().width-parseFloat(getComputedStyle(jump).minWidth)):0;
      const lastRight=Math.max(0,...[...h.children].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().right));
      const headerSpare=root.clientWidth-lastRight-parseFloat(getComputedStyle(h).paddingRight)+jumpRoom;
+     const headerFreeRoom=(${headerRoom.toString()})(h,root.clientWidth);
      const navTracking=links.map(n=>parseFloat(getComputedStyle(n).letterSpacing)||0);
-     return {brandSize:parseFloat(getComputedStyle(h.querySelector('.brand')).fontSize),controlCase:[...h.querySelectorAll('#theme,#signout,#upstream-toggle')].map(n=>getComputedStyle(n).textTransform),phoneOverflow:innerWidth<=360?(${pageOverflow.toString()})(document):[],headerSpare,navTracking,headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
+     return {brandSize:parseFloat(getComputedStyle(h.querySelector('.brand')).fontSize),controlCase:[...h.querySelectorAll('#theme,#signout,#upstream-toggle')].map(n=>getComputedStyle(n).textTransform),phoneOverflow:innerWidth<=360?(${pageOverflow.toString()})(document):[],headerSpare,headerFreeRoom,navTracking,headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
     })()`);
     const fonts=page==='status'&&process.env.OBERTH_UI_FONT_SET?await assertFontSet(client,process.env.OBERTH_UI_FONT_SET):undefined;
     const facts=page==='status'?await statusFacts(client,{width,gutter,palette},{baseline}):undefined;
@@ -110,6 +111,10 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
     results.push({page,width,gutter,palette,...geometry,...(facts?{facts}:{}),...(fonts?{fonts}:{})});
     if((width===1220&&gutter===17&&palette==='auto')||(page==='status'&&[320,600].includes(width)&&gutter===17&&palette==='color')||(page==='repos'&&width===999&&gutter===17&&palette==='color')){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/R10-classic-${page}-${width}-${gutter}-${palette}.png`,Buffer.from(shot.data,'base64'));}
    }
+  }
+  if(!baseline){
+   for(const geometry of results)if(geometry.width>=700)check(geometry.headerFreeRoom>=16,'header must reserve at least 16px for wider fonts '+JSON.stringify(geometry));
+   await headerRoomSweep(client);
   }
   // Sign-in uses the same body floor, with the authenticated header hidden.
   await classicScrollbar(client,15);
@@ -205,4 +210,67 @@ export async function openJumpList(client) {
  } finally {
   await client.evaluate('theme("auto")');await client.cdp('Emulation.clearDeviceMetricsOverride');
  }
+}
+
+
+// Include reclaimable Jump width and its auto margin, not just trailing space.
+export function headerRoom(header,clientWidth) {
+ const jump=header.querySelector('.jump'),style=getComputedStyle(header);
+ const last=Math.max(0,...[...header.children].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().right));
+ const jumpStyle=jump?getComputedStyle(jump):null;
+ return clientWidth-last-parseFloat(style.paddingRight)+(jump?Math.max(0,jump.getBoundingClientRect().width-parseFloat(jumpStyle.minWidth))+(parseFloat(jumpStyle.marginLeft)||0):0);
+}
+
+// The full geometry matrix already covers the other requested edges. These
+// missing edges need header measurements, not another full page/rule matrix.
+export async function headerRoomSweep(client) {
+ const results=[];
+ try {
+  await client.loaded('/repos?view=all','.repos');await client.evaluate('screen.reading');
+  for(const palette of palettes)await client.evaluate(`theme(${JSON.stringify(palette)});document.fonts.ready`);
+  for(const gutter of [15,17]){
+   await classicScrollbar(client,gutter);
+   for(const width of [700,1100]){
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+    const samples=await client.evaluate(`(()=>{
+     return ${JSON.stringify(palettes)}.map(palette=>{
+      document.querySelector('#server .ver').textContent='v0.30.100-rc.12';theme(palette);dispatchEvent(new Event('resize'));
+      const root=document.documentElement,h=document.querySelector('header');
+      return {palette,room:(${headerRoom.toString()})(h,root.clientWidth),client:root.clientWidth,scroll:root.scrollWidth,labels:[...h.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth))};
+     });
+    })()`);
+    for(const sample of samples){
+     const row={width,gutter,...sample};results.push(row);
+     check(row.client===width-gutter&&row.scroll<=row.client,'header room probe must use the usable width '+JSON.stringify(row));
+     check(row.room>=16,'header must reserve at least 16px for wider fonts '+JSON.stringify(row));
+     check(row.labels.every(label=>label.whole&&!label.breaks.length),'header room must keep whole labels '+JSON.stringify(row));
+    }
+   }
+  }
+  return results;
+ }finally{
+  await writeFile(client.artifacts+'/header-room-metrics.json',JSON.stringify(results,null,2)+'\n');
+  await client.evaluate('theme("auto")');await client.cdp('Emulation.clearDeviceMetricsOverride');
+ }
+}
+
+
+// A rendered page can introduce the classic scrollbar after the header mounts.
+export async function headerPaintFit(client) {
+ try {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:400,height:800,deviceScaleFactor:1,mobile:false});
+  await client.loaded('/issues/42','.issue h1');await client.evaluate('screen.reading');
+  await client.evaluate('theme("dark");document.fonts.ready');await classicScrollbar(client,15);
+  const result=await client.evaluate(`(async()=>{
+   const root=document.documentElement,input=document.querySelector('#header-jump input');
+   root.style.setProperty('overflow-y','auto','important');root.style.setProperty('scrollbar-gutter','auto','important');
+   main.replaceChildren();fitHeaderJump();
+   const before={client:root.clientWidth,text:input.placeholder,hint:input.dataset.hint};
+   await redraw({dirty:true,urgent:true,controller:new AbortController(),read:async()=>{const spacer=h('div');spacer.style.height='2000px';main.replaceChildren(spacer);}},false);
+   return {before,client:root.clientWidth,label:(${headerLabel.toString()})(input,document.querySelector('header'),root.clientWidth)};
+  })()`);
+  await writeFile(client.artifacts+'/header-paint-fit.json',JSON.stringify(result,null,2)+'\n');
+  check(result.before.client===400&&result.before.text===result.before.hint&&result.client===385,'header paint fixture must introduce a 15px scrollbar '+JSON.stringify(result));
+  check(result.label.whole&&!result.label.clipped,'header placeholder must refit before the painted read returns '+JSON.stringify(result));
+ }finally{await client.evaluate('theme("auto")');await client.cdp('Emulation.clearDeviceMetricsOverride');}
 }

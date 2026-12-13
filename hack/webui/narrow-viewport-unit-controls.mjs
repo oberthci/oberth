@@ -8,7 +8,7 @@ const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','narrow-viewp
 for(const [name,from,to,failure,occurrences=1] of [
  ['header-widths','const releaseWidths=[1000,1001,1039,1040,1066,1067,1099];','const releaseWidths=[];','header measurements cover 1000-1099 with both classic scrollbars'],
  ['full-header-widths','1220,1299,1300,1301]);','1220,1300]);','full header edge covers adjacent widths in every theme and gutter'],
- ['release-label',"document.querySelector('#server .ver').textContent='v0.30.100-rc.12';",'','each header measurement restores the release label after a status poll',2],
+ ['release-label',"document.querySelector('#server .ver').textContent='v0.30.100-rc.12';",'','each header measurement restores the release label after a status poll',3],
 ]) {
  assert.equal(original.split(from).length,occurrences+1,name+' target');
  const artifacts=resolve(root,name);await mkdir(artifacts,{recursive:true});

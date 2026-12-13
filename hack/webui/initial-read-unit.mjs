@@ -14,7 +14,7 @@ async function context() {
  const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function refresh('),app.indexOf('function chooseStep(')),box);
  vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','run-views.js'])vm.runInContext(await source(name),box);
- box.fitTabs=()=>{};
+ box.fitTabs=()=>{};box.fitHeaderJump=()=>{};
  return box;
 }
 const view=()=>({controller:new AbortController()});

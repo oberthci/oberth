@@ -188,6 +188,7 @@ async function redraw(view, spaced) {
    if (signal.aborted || document.hidden) return false;
    const immediate = view.urgent; view.urgent = false; view.dirty = false;
    try { await view.read(); } finally { fitTabs(main); updateReloadLinks(); }
+   fitHeaderJump();
    view.readSucceeded = true;
    view.readError?.remove(); view.liveError?.remove();
    if (spaced && !immediate && !view.urgent) {

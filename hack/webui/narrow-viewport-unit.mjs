@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import vm from 'node:vm';
-import {readFile} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {headerLabel} from './header-labels.mjs';
 import {pageOverflow} from './page-overflow.mjs';
 const source=(await readFile(new URL('./narrow-viewport.mjs',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'').replace(/^export /gm,'');
+const {headerRoomSweep,headerRoom}=vm.runInNewContext(source+';({headerRoomSweep,headerRoom})',{headerLabel,writeFile,check:assert.ok});
 
 // Model a status poll completing during every theme/frame wait, with no wall-clock race.
 async function measurements() {
@@ -66,4 +69,35 @@ test('full header edge covers adjacent widths in every theme and gutter',async()
   const measured=rows.filter(row=>row.page==='/repos?view=all'&&row.width===width&&row.gutter===gutter);
   assert.deepEqual(measured.map(row=>row.palette).sort(),['auto','color','dark','light','mono'],`full header matrix at ${width}/${gutter}`);
  }
+});
+
+
+test('header room edges retain every palette and both classic gutters',async t=>{
+ const directory=await mkdtemp(join(tmpdir(),'header-room-'));t.after(()=>rm(directory,{recursive:true}));
+ const rows=await measurements();
+ let width=0,gutter=0;
+ const client={artifacts:directory,loaded:async()=>{},cdp:async(method,args)=>{
+  if(method==='Emulation.setDeviceMetricsOverride')width=args.width;
+  if(method==='Page.getFrameTree')return {frameTree:{frame:{id:'frame'}}};
+  if(method==='CSS.createStyleSheet')return {styleSheetId:'sheet'};
+  if(method==='CSS.setStyleSheetText')gutter=Number(args.text.match(/width:(\d+)px/)[1]);
+ },evaluate:async text=>text.includes('.map(palette=>')?['auto','dark','light','mono','color'].map(palette=>({palette,room:32,client:width-gutter,scroll:width-gutter,labels:[]})):undefined};
+ const samples=await headerRoomSweep(client);assert.equal(samples.length,20);
+ assert.equal(JSON.parse(await readFile(directory+'/header-room-metrics.json','utf8')).length,20);
+ rows.push(...samples.map(row=>({...row,page:'/repos?view=all'})));
+ for(const width of [700,759,760,999,1000,1001,1100,1299,1300,1301])for(const gutter of [15,17]){
+  const measured=rows.filter(row=>row.page==='/repos?view=all'&&row.width===width&&row.gutter===gutter);
+  assert.deepEqual([...new Set(measured.map(row=>row.palette))].sort(),['auto','color','dark','light','mono'],`header room at ${width}/${gutter}`);
+ }
+});
+
+
+test('header room measures fractional deficits, shrinkable Jump and auto-margin space',()=>{
+ const jump={style:{minWidth:'100px',marginLeft:'12.5px'},getBoundingClientRect:()=>({width:140.25})};
+ const last={checkVisibility:()=>true,getBoundingClientRect:()=>({right:974.390625})};
+ const header={style:{paddingRight:'12px'},children:[last],querySelector:()=>jump};
+ const box={header,getComputedStyle:node=>node.style};vm.createContext(box);
+ assert.equal(vm.runInContext('('+headerRoom.toString()+')(header,983)',box),49.359375);
+ jump.getBoundingClientRect=()=>({width:100});jump.style.marginLeft='0px';
+ assert.equal(vm.runInContext('('+headerRoom.toString()+')(header,983)',box),-3.390625);
 });

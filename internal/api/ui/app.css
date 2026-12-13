@@ -326,6 +326,8 @@ a.repo-group .chevron { visibility: hidden; }
 .assist-log-mark { margin-right: .4em; }
 /* Shared header controls fit one desktop row and two phone rows. */
 header { gap: 18px; }
+header .brand { margin-right: 0; }
+header > button, #upstream-toggle { padding-inline: 9px; }
 header nav { flex: none; align-self: stretch; gap: 2px; }
 header nav a { height: auto; min-width: 0; padding: 0 10px; border: 0; border-radius: 0; font-size: 13px; }
 :root:is([data-theme="mono"], [data-theme="color"]) header nav a { letter-spacing: clamp(0px, calc(1vw - 13px), .2em); }
@@ -349,7 +351,7 @@ header nav a:hover { background: var(--panel2); }
  :root:not([data-theme="mono"], [data-theme="color"]) header .brand { flex: 0 0 auto; }
  header nav a { padding-inline: 8px; font-size: 12px; }
  :root[data-theme] header nav a { letter-spacing: 0; }
- header > button, #upstream-toggle { padding-inline: 6px; }
+ header > button, #upstream-toggle { padding-inline: 1px; }
  .server-name { display: none; }
 }
 @media (max-width: 999px) {
@@ -366,7 +368,7 @@ header nav a:hover { background: var(--panel2); }
  #upstream-picker { grid-column: 3; grid-row: 2; min-width: 0; }
  #theme { grid-column: 4; grid-row: 2; }
  #signout { grid-column: 5; grid-row: 2; }
- #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px 5px; font-size: 11px; line-height: 1.2; letter-spacing: 0; white-space: normal; }
+ #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px 1px; font-size: 11px; line-height: 1.2; letter-spacing: 0; white-space: normal; }
  #upstream-toggle { white-space: nowrap; }
  #upstream-options { left: 0; right: auto; width: 180px; }
  .jump input { padding-right: 8px; }

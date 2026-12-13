@@ -60,7 +60,7 @@ try {
    }};
   vm.createContext(context);
   vm.runInContext(source.replace(/^import .+;$/gm,'').replaceAll('export ','')+'\nthis.runInput='+fn,context);
-  if(file==='narrow-viewport'){context.headerJumpLabels=async()=>[];context.openJumpList=async()=>[];}
+  if(file==='narrow-viewport'){context.headerJumpLabels=async()=>[];context.openJumpList=async()=>[];context.headerPaintFit=async()=>[];}
   try {await context.runInput(client);}catch(error){if(error!==stop)throw error;}
   assert.deepEqual([...seen].sort((a,b)=>a-b),widths,'every target input must call the shared rule');
   if(file==='one-line-rows')assert.ok(clippedChipsChecked);
