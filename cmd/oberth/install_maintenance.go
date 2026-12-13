@@ -24,6 +24,7 @@ type installationSnapshot struct {
 	previous        *client.Client
 	connectPrevious func() (*client.Client, error)
 	holdNotes       io.Writer
+	holdProfile     string
 	// The producer enforces this bound; local inspection can accept its full hard limit.
 	requestMaxBytes *int64
 }
@@ -301,6 +302,7 @@ func checkBackupScope(report stateport.BackupReport, options stateport.Options, 
 
 func (s installationSession) configureHoldSource(source *installationSnapshot, out io.Writer) {
 	source.holdNotes = out
+	source.holdProfile = s.name
 	if s.profile.BootstrapPending && s.profile.PreviousAdminKey != "" {
 		source.connectPrevious = func() (*client.Client, error) {
 			previous, err := s.engine.Credentials.PreviousAdministrator(s.app.config.Time())

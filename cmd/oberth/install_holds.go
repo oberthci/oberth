@@ -29,6 +29,7 @@ func (s *installationSnapshot) liveHolds(ctx context.Context) (installer.HoldSum
 		}
 		return installer.HoldSummary{}, nil
 	}
+	summary.Profile = s.holdProfile
 	return summary, err
 }
 

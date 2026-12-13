@@ -15,8 +15,9 @@ const maintenanceHoldLimit = 5
 // HoldSummary counts every armed hold while retaining bounded refusal detail.
 // This is an installer review value, not a persisted or public API payload.
 type HoldSummary struct {
-	Count int
-	Holds []model.LiveHold
+	Count   int
+	Holds   []model.LiveHold
+	Profile string
 }
 
 // Add includes unreadable armed holds; an unarmed row cannot block maintenance.
@@ -39,7 +40,7 @@ func (s HoldSummary) refusal() error {
 		if step == "" {
 			step = hold.NodeID
 		}
-		lines = append(lines, fmt.Sprintf("Run %s; step %s; time left %s.", short, step, maintenanceHoldRemaining(hold)), publicerr.HoldReleaseCommand(hold.RunID, step))
+		lines = append(lines, fmt.Sprintf("Run %s; step %s; time left %s.", short, step, maintenanceHoldRemaining(hold)), publicerr.HoldReleaseCommand(hold.RunID, step, s.Profile))
 	}
 	if s.Count > shown {
 		lines = append(lines, fmt.Sprintf("and %d more", s.Count-shown))

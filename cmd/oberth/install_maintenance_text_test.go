@@ -120,10 +120,16 @@ func maintenanceTextBindings(count int) apicontract.Bindings {
 func assertMaintenanceReleaseCommand(t *testing.T, text, id, step string) {
 	t.Helper()
 	for _, line := range strings.Split(text, "\n") {
-		if !strings.HasPrefix(line, "oberth run hold release ") || !strings.Contains(line, id) {
+		if !strings.Contains(line, "oberth run hold release ") || !strings.Contains(line, id) {
 			continue
 		}
-		words, ok := shellWords(strings.TrimPrefix(line, "oberth "))
+		words, ok := shellWords(line)
+		if ok && strings.HasPrefix(words[0], "OBERTH_PROFILE=") {
+			words = words[1:]
+		}
+		if ok && words[0] == "oberth" {
+			words = words[1:]
+		}
 		if !ok {
 			t.Fatal("release command is not copyable", line)
 		}
@@ -145,6 +151,6 @@ func assertMaintenanceReleaseCommand(t *testing.T, text, id, step string) {
 func TestMaintenanceReleaseCommandPreservesAuthoredStep(t *testing.T) {
 	id := strings.Repeat("a", 32)
 	for _, step := range []string{"stage with 'quotes'", "-stage", strings.Repeat("x", 120)} {
-		assertMaintenanceReleaseCommand(t, publicerr.HoldReleaseCommand(id, step), id, step)
+		assertMaintenanceReleaseCommand(t, publicerr.HoldReleaseCommand(id, step, ""), id, step)
 	}
 }

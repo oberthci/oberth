@@ -88,8 +88,12 @@ func RunListCommand(repo, ref string) string {
 }
 
 // HoldReleaseCommand ends one held step for an explicit installation change.
-func HoldReleaseCommand(run, step string) string {
-	return newLine("run hold release").arg(run).flag("step", step).word("--category", "infra").flag("reason", "installation maintenance").String()
+func HoldReleaseCommand(run, step, profile string) string {
+	c := newLine("run hold release").arg(run).flag("step", step).word("--category", "infra").flag("reason", "installation maintenance")
+	if profile != "" {
+		c.words = append([]string{"OBERTH_PROFILE=" + quote(profile)}, c.words...)
+	}
+	return c.String()
 }
 
 // IssueDeleteCommand deletes one issue; issue IDs start at 1.
