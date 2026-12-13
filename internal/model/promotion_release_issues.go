@@ -75,18 +75,23 @@ func invalidateBatchAncestors(promotions []Promotion, later Promotion, parents m
 			continue
 		}
 		for _, id := range p.IssueIDs {
-			if !invalid[p.TargetRef][id] && (later.BatchUncertain || slices.ContainsFunc(p.IssueCommits[id], func(sha string) bool { return reverted[sha] })) {
-				if before == nil {
-					before = promotionReleaseAncestors(parents, issueDeliveryCommit{later.Repo, later.ResultSHA})
-				}
-				if !p.batchContained(before) {
-					continue
-				}
-				if invalid[p.TargetRef] == nil {
-					invalid[p.TargetRef] = map[int64]bool{}
-				}
-				invalid[p.TargetRef][id] = true
+			if invalid[p.TargetRef][id] || !later.BatchUncertain && !slices.ContainsFunc(p.IssueCommits[id], func(sha string) bool { return reverted[sha] }) {
+				continue
 			}
+			if before == nil {
+				before = promotionReleaseAncestors(parents, issueDeliveryCommit{later.Repo, later.ResultSHA})
+			}
+			if !p.batchContained(before) {
+				continue
+			}
+			recordBatchInvalidation(invalid, p.TargetRef, id)
 		}
 	}
+}
+
+func recordBatchInvalidation(invalid map[string]map[int64]bool, target string, id int64) {
+	if invalid[target] == nil {
+		invalid[target] = map[int64]bool{}
+	}
+	invalid[target][id] = true
 }

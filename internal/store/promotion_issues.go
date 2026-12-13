@@ -15,17 +15,7 @@ func (s *Store) promotionIssues(ctx context.Context, tx *sql.Tx, p model.Promoti
 	if len(p.Commits) == 0 || !p.Caller.CanTouchRepository(p.Repo) {
 		return nil, nil
 	}
-	subjects, branches := model.PromotionCommitIssues(p.Commits)
-	subjectIDs := []int64{}
-	for id := range subjects {
-		subjectIDs = append(subjectIDs, id)
-	}
-	heads := []string{}
-	if branches {
-		for sha := range p.Commits {
-			heads = append(heads, sha)
-		}
-	}
+	subjectIDs, heads := promotionIssueEvidence(p.Commits)
 	rows, err := tx.QueryContext(ctx, `SELECT i.id FROM issues i LEFT JOIN repositories r ON r.canonical=i.repo LEFT JOIN receive_heads h ON h.repo_id=r.id AND h.ref=json_extract(i.value,'$.branch') AND h.deleted=0 WHERE i.repo=? AND i.upstream=? AND i.state='open' AND json_extract(i.value,'$.kind')='manual' AND (i.id IN (SELECT value FROM json_each(?)) OR h.object_sha IN (SELECT value FROM json_each(?))) ORDER BY i.id LIMIT 11`, p.Repo, upstreamOf(p.Repo), encode(subjectIDs), encode(heads))
 	if err != nil {
 		return nil, databaseError(err)
@@ -57,6 +47,21 @@ func (s *Store) promotionIssues(ctx context.Context, tx *sql.Tx, p model.Promoti
 	}
 	slices.Sort(ids)
 	return ids, nil
+}
+
+func promotionIssueEvidence(commits map[string]string) ([]int64, []string) {
+	subjects, branches := model.PromotionCommitIssues(commits)
+	subjectIDs := []int64{}
+	for id := range subjects {
+		subjectIDs = append(subjectIDs, id)
+	}
+	heads := []string{}
+	if branches {
+		for sha := range commits {
+			heads = append(heads, sha)
+		}
+	}
+	return subjectIDs, heads
 }
 
 func promotionIssueCandidates(rows *sql.Rows) ([]int64, error) {

@@ -20,19 +20,7 @@ func TestBatchReleaseProjectionSkipsRedundantAncestry(t *testing.T) {
 	baseline := measure()
 	for _, kind := range []string{"unrelated", "repeated revert", "uncertain"} {
 		t.Run(kind, func(t *testing.T) {
-			for i := range p {
-				if i > 0 && i%10 == 0 {
-					p[i].RevertedCommits = nil
-					p[i].BatchUncertain = kind == "uncertain"
-					if kind != "uncertain" {
-						sha := "other"
-						if kind == "repeated revert" {
-							sha = "fix"
-						}
-						p[i].RevertedCommits = []string{sha}
-					}
-				}
-			}
+			setBatchReleaseNegativeEvidence(p, kind)
 			got := PromotionReleaseIssues(p, repo, p[len(p)-1].ResultSHA)
 			if slices.Contains(got[p[0].ID], int64(42)) != (kind == "unrelated") {
 				t.Fatal("wrong release attribution", got)
@@ -43,5 +31,21 @@ func TestBatchReleaseProjectionSkipsRedundantAncestry(t *testing.T) {
 				t.Fatal("ancestry allocations repeat for irrelevant or already-invalidated evidence")
 			}
 		})
+	}
+}
+
+func setBatchReleaseNegativeEvidence(p []Promotion, kind string) {
+	for i := range p {
+		if i > 0 && i%10 == 0 {
+			p[i].RevertedCommits = nil
+			p[i].BatchUncertain = kind == "uncertain"
+			if kind != "uncertain" {
+				sha := "other"
+				if kind == "repeated revert" {
+					sha = "fix"
+				}
+				p[i].RevertedCommits = []string{sha}
+			}
+		}
 	}
 }
