@@ -25,16 +25,17 @@ func (r holdRuntime) startupDeadline() (time.Time, error) {
 
 // Both the original and an explicitly requested rerun get the full command
 // budget. Native termination is handled separately by the owning wait loop.
+// The reported duration starts with the process; only the budget waits for launch.
 func (r holdRuntime) commandResult(ctx context.Context, cmd *exec.Cmd, receipt *commandStart) <-chan holdCommandResult {
 	result := make(chan holdCommandResult, 1)
 	done := make(chan error, 1)
+	started := r.now()
 	go func() { err := cmd.Wait(); receipt.finished(); done <- err }()
 	go func() {
 		if err, running := receipt.awaitLaunch(done); !running {
-			result <- holdCommandResult{code: commandStatus(err)}
+			result <- holdCommandResult{code: commandStatus(err), duration: max(time.Duration(0), r.now().Sub(started))}
 			return
 		}
-		started := r.now()
 		var deadline <-chan time.Time
 		if r.commandTimeout > 0 {
 			deadline = r.after(r.commandTimeout)
