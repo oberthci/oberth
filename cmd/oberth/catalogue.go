@@ -71,6 +71,9 @@ func commandFlagSyntax(row command) commandSyntax {
 			}
 		}
 	}
+	if row.definition.Name == "run_wait" {
+		syntax.Flags["--after-holds"] = 1
+	}
 	if row.definition.Name == "uplink_add" {
 		for _, flag := range bearerFlags(&commonOptions{}) {
 			syntax.Flags["--"+flag.name] = 1

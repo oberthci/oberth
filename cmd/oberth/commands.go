@@ -67,6 +67,7 @@ func (a application) commandHelp(row command) int {
 		lines = append(lines, cliWords(row.definition.Description))
 	}
 	if row.definition.Name == "run_wait" {
+		lines = append(lines, "--after-holds (JSON array): with --until held, skip listed node:pod:generation keys. Output prints the next wait command.")
 		lines = append(lines, "Exit codes: 0 observed (including timeout); 1 failed/cancelled run or refusal; 2 usage; 130 interrupted.")
 	}
 	sensitive := false

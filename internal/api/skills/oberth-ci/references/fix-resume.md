@@ -5,6 +5,8 @@ Never exec into secret-reading Pods, even read-only.
 Never print secrets, credential files or the environment during assistance.
 No observer, form, retry advice or inspection starts a rerun.
 
+CLI next hold: copy run wait --until held's printed --after-holds command; it skips
+those node:pod:generation keys. MCP retains after_task.
 Read run_hold_list for current availability: `run_hold_list {"id":"11111111"}`. Ended holds:
 history; blocked may show. Read actionable/detail/remedy. Held waits need resume readiness; see
 run_logs. Held CLI logs finish now; --follow waits. Use names exactly as listed. Default offers: pusher/administrator. Accept refusal/remedy;

@@ -18,6 +18,7 @@ import (
 )
 
 type commonOptions struct {
+	afterHolds         []string
 	bearerFile         string
 	transport          client.Options
 	resultType         reflect.Type
@@ -49,16 +50,16 @@ func parseCommon(args []string) (commonOptions, []string, []string) {
 	var rest, problems []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
+		if commonBooleanFlag(&o, arg) {
+			continue
+		}
 		switch arg {
-		case "--detail":
-			o.detail = true
+		case "--after-holds":
+			var more []string
+			i, o.afterHolds, more = afterHoldArgs(args, i)
+			problems = append(problems, more...)
 			continue
-		case "--help", "-h":
-			o.help = true
-			continue
-		case "--json":
-			o.json = true
-			continue
+
 		case "-o":
 			if i+1 < len(args) && args[i+1] == "json" {
 				o.json = true
@@ -81,7 +82,7 @@ func parseCommon(args []string) (commonOptions, []string, []string) {
 			}
 		}
 	}
-	if problem := bearerProblem(o, rest); problem != "" {
+	if problem := commonFlagProblem(o, rest); problem != "" {
 		problems = append(problems, problem)
 	}
 	return o, rest, problems
@@ -103,15 +104,30 @@ func toolFlagTakesValue(rest, args []string) bool {
 	return ok && argumentType(field).Kind() != reflect.Bool && !commandStdin(row, field)
 }
 
-func bearerProblem(o commonOptions, rest []string) string {
-	if o.bearerFile == "" {
+func commonFlagProblem(o commonOptions, rest []string) string {
+	if o.afterHolds == nil && o.bearerFile == "" {
 		return ""
 	}
 	row, _, ok := findCommand(commands(), rest)
-	if !ok || row.definition.Name != "uplink_add" {
+	if o.afterHolds != nil && (!ok || row.definition.Name != "run_wait") {
+		return "--after-holds requires run wait --until held"
+	}
+	if o.bearerFile != "" && (!ok || row.definition.Name != "uplink_add") {
 		return "--bearer-file is only valid for uplink add"
 	}
 	return ""
+}
+
+func afterHoldArgs(args []string, i int) (int, []string, []string) {
+	if i+1 >= len(args) {
+		return i, nil, []string{"--after-holds requires a JSON array"}
+	}
+	var keys []string
+	raw := args[i+1]
+	if len(raw) > 131072 || json.Unmarshal([]byte(raw), &keys) != nil || keys == nil || len(keys) > 256 {
+		return i + 1, nil, []string{"--after-holds requires at most 256 hold keys"}
+	}
+	return i + 1, keys, nil
 }
 
 func commonFlag(o *commonOptions, args []string, i int) (int, bool, string) {
@@ -387,6 +403,19 @@ func explicitBoolean(args []string, i int) string {
 	return ""
 }
 
+func commonBooleanFlag(o *commonOptions, arg string) bool {
+	switch arg {
+	case "--detail":
+		o.detail = true
+	case "--help", "-h":
+		o.help = true
+	case "--json":
+		o.json = true
+	default:
+		return false
+	}
+	return true
+}
 func commandStdin(row command, field argumentField) bool {
 	return row.definition.Name == "run_hold_exec" && field.name == "stdin"
 }

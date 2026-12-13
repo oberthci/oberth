@@ -38,6 +38,12 @@ func (a application) waitRun(ctx context.Context, remote *client.Client, call re
 		if err := json.Unmarshal(data, &result); err != nil {
 			return nil, false, err
 		}
+		if string(args["until"]) == `"held"` {
+			data, refused, err = a.filterWaitHolds(ctx, remote, holdWait{deadline: deadline, previous: call.afterHolds}, &result)
+			if err != nil || refused {
+				return data, refused, err
+			}
+		}
 		left := deadline.Sub(a.config.Time())
 		if !result.TimedOut || left <= 0 {
 			return data, false, nil

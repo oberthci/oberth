@@ -16,6 +16,7 @@ OBERTH_AGENT sets oberth.agent; review/waiting/close, release, deletion or merge
 Assistance is on for eligible branch runs by default; -o oberth.assist=0 opts out.
 Without oberth.run or oberth.resume the push is parked. Use the receipt's exact run ID.
 Keep finished observation; also use `oberth run wait <run> --until held` for holds.
+For the next hold, copy its printed --after-holds command; it skips those generations.
 Read `oberth run hold list <run>` for actionable, detail and remedy; blocked holds may stay visible.
 Wait-until-held requires resume readiness; siblings may run. Follow refusals and remedies. Use step
 names exactly as listed, never templates.

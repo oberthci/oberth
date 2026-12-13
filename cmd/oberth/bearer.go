@@ -9,6 +9,7 @@ import (
 )
 
 type remoteCall struct {
+	afterHolds []string
 	definition apicontract.Definition
 	input      []byte
 	bearerFile string

@@ -5,8 +5,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"io"
 	"os"
 	"os/signal"
@@ -109,6 +111,12 @@ func (a application) runCommand(ctx context.Context, args []string) int {
 	var input []byte
 	if ok {
 		input, problems = toolArgs(row, tail, a.in, problems)
+		if options.afterHolds != nil {
+			var q apicontract.RunWaitArgs
+			if row.definition.Name != "run_wait" || json.Unmarshal(input, &q) != nil || q.Until != "held" {
+				problems = append(problems, "--after-holds requires run wait --until held")
+			}
+		}
 	}
 	if len(problems) > 0 {
 		if ok {
@@ -142,7 +150,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 			return a.failedDetail(err, options.detail)
 		}
 	}
-	data, refused, err := a.callExplicit(ctx, remote, remoteCall{row.definition, input, options.bearerFile})
+	data, refused, err := a.callExplicit(ctx, remote, remoteCall{definition: row.definition, input: input, bearerFile: options.bearerFile, afterHolds: options.afterHolds})
 	if err != nil {
 		var problems usageProblems
 		if errors.As(err, &problems) {
@@ -162,6 +170,11 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	}
 	if refused {
 		return 1
+	}
+	if row.definition.Name == "run_wait" && !options.json {
+		if err := a.nextHoldCommand(data); err != nil {
+			return a.failedDetail(err, options.detail)
+		}
 	}
 	return resultExitCode(row.definition.Name, data)
 }
