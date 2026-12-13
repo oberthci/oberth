@@ -135,3 +135,58 @@ func TestTimeoutDeliveryFailedWrapperClosesReceipt(t *testing.T) {
 		t.Fatal("failed wrapper left receipt waiting on descendant")
 	}
 }
+
+// Delivery time belongs to the reported duration whether or not the user command launched.
+func TestTimeoutDeliveryCountsInRerunDuration(t *testing.T) {
+	for _, launch := range []bool{false, true} {
+		t.Run(map[bool]string{false: "delivery failed", true: "user command failed"}[launch], func(t *testing.T) {
+			r, clock := portableTimeoutRuntime(t)
+			binary := filepath.Join(t.TempDir(), "oberth")
+			script := "#!/bin/sh\necho delivery-pending\nread line\nexit 7\n"
+			if launch {
+				script = "#!/bin/sh\necho delivery-pending\nread line\nprintf '\\001' >&3\necho user-started\nread line\nexit 7\n"
+			}
+			if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			input, write, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer input.Close()
+			defer write.Close()
+			log := &timeoutHoldLog{lines: make(chan string, 16)}
+			r.command = []string{binary, "secretstore", "exec", "--"}
+			r.streams = HoldIO{In: input, Out: log, Err: log}
+			r.commandTimeout = time.Minute
+			owner := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: time.Minute, notice: time.Minute}, 124)
+			t.Cleanup(owner.close)
+			owner.startAuthored(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "resume", Op: "rerun"})
+			log.await(t, "delivery-pending")
+			clock.advance(30 * time.Second)
+			if _, err := io.WriteString(write, "delivered\n"); err != nil {
+				t.Fatal(err)
+			}
+			want := 30 * time.Second
+			if launch {
+				log.await(t, "user-started")
+				select {
+				case timer := <-clock.timers:
+					if clock.duration(timer) != time.Minute {
+						t.Fatal("delivery spent the command budget", clock.duration(timer))
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("user launch did not arm the command budget")
+				}
+				clock.advance(5 * time.Second)
+				want += 5 * time.Second
+				if _, err := io.WriteString(write, "finish\n"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if result := <-owner.completed; result.code != 7 || result.duration != want || result.infrastructure == launch {
+				t.Fatal("wrong rerun duration", result.code, result.duration, want, result.infrastructure)
+			}
+		})
+	}
+}

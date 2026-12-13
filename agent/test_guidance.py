@@ -103,7 +103,8 @@ def check_git_push(command):
         raise ValueError("unknown Git command: " + command)
     with tempfile.TemporaryDirectory(prefix="oberth-skill-push-") as directory:
         source, remote = Path(directory) / "source", Path(directory) / "remote"
-        env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+        # Inherited GIT_DIR or GIT_CONFIG_* must not redirect this real push.
+        env = {**{k: v for k, v in os.environ.items() if not k.startswith("GIT_")}, "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                "GIT_TERMINAL_PROMPT": "0"}
         setup = (["init", "--quiet", "--initial-branch=main", str(source)],
                  ["init", "--quiet", "--bare", str(remote)],
