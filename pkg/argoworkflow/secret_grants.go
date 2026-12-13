@@ -1,8 +1,10 @@
 package argoworkflow
 
 import (
+	"context"
 	"slices"
 	"strings"
+	"time"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
@@ -75,7 +77,9 @@ func (g *graph) selectSecretGrants() {
 	}
 }
 
-func (g *graph) checkSecretPresence() error {
+func (g *graph) checkSecretPresence(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
 	checked := map[admissioncontract.GrantEvidence]string{}
 	for _, n := range g.nodes {
 		for _, grant := range deliveredGrants(g.secretGrants[n.key]) {
@@ -86,7 +90,11 @@ func (g *graph) checkSecretPresence() error {
 			key.Revision = ""
 			reason, seen := checked[key]
 			if !seen {
-				reason = g.secretPresenceReason(probe)
+				var known bool
+				reason, known = g.secretPresenceReason(ctx, probe)
+				if !known {
+					return g.err()
+				}
 				checked[key] = reason
 			}
 			if reason == "" {
@@ -95,22 +103,42 @@ func (g *graph) checkSecretPresence() error {
 			g.missingGrant(n, "secret", grant.Path, n.path+".secrets["+grant.Path+"]")
 			f := &g.findings[len(g.findings)-1]
 			f.Reason = reason
-			f.Command = publicerr.SecretPutCommand(publicerr.Grant{Repo: grant.Repository, File: grant.File, Step: grant.Step, Path: grant.Path, DefaultBranchOnly: grant.DefaultBranchOnly})
+			f.Command = ""
+			if g.policy.SecretPresent != nil {
+				f.Command = publicerr.SecretPutCommand(publicerr.Grant{Repo: grant.Repository, File: grant.File, Step: grant.Step, Path: grant.Path, DefaultBranchOnly: grant.DefaultBranchOnly})
+			}
 		}
 	}
 	return g.err()
 }
 
-func (g *graph) secretPresenceReason(grant admissioncontract.GrantEvidence) string {
-	if g.policy.SecretPresent == nil {
-		return "Secret presence check failed."
+func (g *graph) secretPresenceReason(ctx context.Context, grant admissioncontract.GrantEvidence) (string, bool) {
+	reader := g.policy.SecretPresent
+	if reader == nil {
+		return "Secret presence check failed.", true
 	}
-	present, err := g.policy.SecretPresent(g.ctx, grant)
-	if err != nil {
-		return "Secret presence check failed."
+	if ctx.Err() != nil {
+		return "", false
 	}
-	if !present {
-		return "Secret value is absent."
+	// Presence is a convenience check. Let the reader finish revoking its
+	// session after cancellation without extending admission's total budget.
+	result := make(chan string, 1)
+	go func() {
+		defer close(result)
+		present, err := reader(ctx, grant)
+		if err != nil {
+			return
+		}
+		reason := ""
+		if !present {
+			reason = "Secret value is absent."
+		}
+		result <- reason
+	}()
+	select {
+	case reason, known := <-result:
+		return reason, known
+	case <-ctx.Done():
+		return "", false
 	}
-	return ""
 }

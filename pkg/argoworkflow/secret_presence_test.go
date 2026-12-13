@@ -58,7 +58,8 @@ func checkSecretPresenceCase(t *testing.T, which string) {
 		g := newGraph(t.Context(), w.DeepCopy(), r, p)
 		g.build()
 		g.selectSecretGrants()
-		checkPresenceResult(t, g.checkSecretPresence(), skip || which == "present")
+		err := g.checkSecretPresence(t.Context())
+		checkPresenceCaseResult(t, which, err, skip)
 		want := admission
 		if skip || which == "no-reader" {
 			want = 0
@@ -76,4 +77,15 @@ func checkPresenceResult(t *testing.T, err error, pass bool) {
 	if err != nil && (!strings.Contains(err.Error(), "team/signing") || !strings.Contains(err.Error(), "oberth secret put") || strings.Contains(err.Error(), "fixture-private-provider-detail")) {
 		t.Fatal("missing path/remedy or private detail", err)
 	}
+}
+
+func checkPresenceCaseResult(t *testing.T, which string, err error, skip bool) {
+	t.Helper()
+	if which == "no-reader" {
+		if err == nil || !strings.Contains(err.Error(), "Secret presence check failed.") || strings.Contains(err.Error(), "secret put") {
+			t.Fatal("missing reader must refuse without prescribing a write", err)
+		}
+		return
+	}
+	checkPresenceResult(t, err, skip || which == "present" || which == "store-error")
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/identityname"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
 func TestReleaseSecretPreflightUsesMetadataAndFailsClosed(t *testing.T) {
@@ -50,13 +51,7 @@ func checkReleaseSecretPresence(t *testing.T, mode admissioncontract.Mode, which
 	if reads != 0 {
 		t.Fatal("authority snapshot eagerly looked up secret values")
 	}
-	present, err := p.SecretPresent(t.Context(), q.Grants[0])
-	if present != map[string]bool{"present": true, "error": true}[which] {
-		t.Fatal("wrong metadata presence result")
-	}
-	if (err != nil) != map[string]bool{"error": true, "no-reader": true}[which] {
-		t.Fatal("metadata error was lost")
-	}
+	checkReleasePresenceResult(t, which, p, q.Grants[0])
 }
 
 func presenceAccountKind(which string) identityname.Kind {
@@ -67,4 +62,21 @@ func presenceAccountKind(which string) identityname.Kind {
 		return identityname.StepCIDefault
 	}
 	return identityname.Step
+}
+
+func checkReleasePresenceResult(t *testing.T, which string, p argoworkflow.Policy, grant admissioncontract.GrantEvidence) {
+	t.Helper()
+	if which == "no-reader" {
+		if p.SecretPresent != nil {
+			t.Fatal("missing reader became an unknown store result")
+		}
+		return
+	}
+	present, err := p.SecretPresent(t.Context(), grant)
+	if present != map[string]bool{"present": true, "error": true}[which] {
+		t.Fatal("wrong metadata presence result")
+	}
+	if (err != nil) != map[string]bool{"error": true, "no-reader": true}[which] {
+		t.Fatal("metadata error was lost")
+	}
 }

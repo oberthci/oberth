@@ -1,6 +1,7 @@
 package argoworkflow
 
 import (
+	"context"
 	"fmt"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
@@ -12,8 +13,8 @@ import (
 // Inspect every admitted native carrier, including defaults and shared scopes.
 // Accounts are replaced by assigned identities and verified by VerifyIdentities
 // and TransformNative; authored account names are never authority for a probe.
-func (g *graph) checkReferences(hooks admissioncontract.PrepareHooks) error {
-	if err := g.checkSecretPresence(); err != nil {
+func (g *graph) checkReferences(ctx context.Context, hooks admissioncontract.PrepareHooks) error {
+	if err := g.checkSecretPresence(ctx); err != nil {
 		return err
 	}
 	refs := nativeClassReferences(g.workflow.Spec, "spec")
@@ -25,7 +26,7 @@ func (g *graph) checkReferences(hooks admissioncontract.PrepareHooks) error {
 	}
 	seen := map[string]error{}
 	for _, ref := range refs {
-		if err := g.ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		if hooks.CheckReference == nil || hooks.OfflineValidation {
@@ -35,7 +36,7 @@ func (g *graph) checkReferences(hooks admissioncontract.PrepareHooks) error {
 		key := ref.Kind + "/" + ref.Name
 		err, read := seen[key]
 		if !read {
-			err = hooks.CheckReference(g.ctx, ref)
+			err = hooks.CheckReference(ctx, ref)
 			seen[key] = err
 		}
 		if err == nil {

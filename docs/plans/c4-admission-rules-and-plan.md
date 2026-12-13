@@ -286,3 +286,15 @@ runs in the same repository with the same step name. Missing history omits
 the advisory. It never refuses admission, changes requests or warns on memory.
 The bounded reason and numeric detail use the existing advisory finding path.
 CPU advice and scheduling waits share one YAML request remedy formatter.
+
+### Secret presence
+
+Before sealing, list only selected delivered keys, once per account/path.
+Known absence retains the exact `secret put` refusal. Reader errors or timeout leave presence
+unknown and stop further probes, preserving any earlier absence. All probes share one
+one-second admission budget; session revocation may finish on its existing cleanup context.
+Unknown presence admits the run and existing step delivery reports infrastructure failure
+if the outage persists. Presence grants no authority: grant selection, withheld credentials
+and delivery checks are unchanged. A missing reader refuses without a write command;
+production always supplies the writer metadata reader. Inspection retains known absence
+as a finding; schedule admission refuses it.

@@ -40,7 +40,21 @@ func checkRegistryKeyPreflight(t *testing.T, which string) {
 	hooks := ownHooks(t, r)
 	hooks.TransformNative = func(context.Context, *wf.Workflow, admissioncontract.TransformInput) error { called = true; return nil }
 	prepared, err := argoworkflow.Prepare(t.Context(), r, p, hooks)
-	if err == nil || prepared != nil || called || !strings.Contains(err.Error(), "oberth secret put") || !strings.Contains(err.Error(), "release-images-pushed") {
+	if (prepared != nil) != called {
+		t.Fatal("native preparation and seal disagree", err)
+	}
+	checkRegistryPreflightResult(t, which, err, called)
+}
+
+func checkRegistryPreflightResult(t *testing.T, which string, err error, reached bool) {
+	t.Helper()
+	if which == "error" {
+		if err != nil || !reached {
+			t.Fatal("unknown key presence refused an authorized release", err)
+		}
+		return
+	}
+	if err == nil || reached || strings.Contains(err.Error(), "oberth secret put") != (which == "absent") || !strings.Contains(err.Error(), "release-images-pushed") {
 		t.Fatal("missing key reached signing/native preparation", err)
 	}
 	reason := "Secret presence check failed."

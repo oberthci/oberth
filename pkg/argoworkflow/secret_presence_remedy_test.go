@@ -44,7 +44,7 @@ func checkPresenceRemedy(t *testing.T, which string) {
 	g := newGraph(t.Context(), w, r, p)
 	g.build()
 	g.selectSecretGrants()
-	_ = g.checkSecretPresence()
+	_ = g.checkSecretPresence(t.Context())
 	want := "oberth secret put --repo 'forge/org/repo' --file '.oberth/build.yaml' " + suffix
 	for _, f := range g.findings {
 		if strings.HasSuffix(f.Path, ".secrets[team/signing]") {

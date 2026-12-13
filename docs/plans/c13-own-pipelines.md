@@ -220,7 +220,7 @@ native templates; publishing credentials → short-lived delegation; signing key
 The image-push leaf alone reads the granted service account JSON key and uses
 `_json_key` through a mode-0600 Docker config on memory-backed private scratch.
 Release preflight lists only declared step secrets with the existing
-writer role; absent or unverified values refuse before signing or pushing. It reads no key.
+writer role; known absent values refuse before signing or pushing. Unknown presence follows C4's bounded convenience check; delivery still requires the selected grant. It reads no key.
 Invalid JSON and registry refusals give bounded remedies without credential detail.
 The config is deleted on exit; Terraform owns the repository-limited account and
 immutable-tag policy, never the private key. Identical existing tags pass; different digests refuse.
