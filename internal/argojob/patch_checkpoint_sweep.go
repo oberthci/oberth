@@ -47,7 +47,7 @@ func (e *Executor) retainCheckpoint(parent context.Context, id, _ string) (bool,
 	if err != nil {
 		return true, err
 	}
-	if terminalChild(r) && r.Assistance.Count > 0 {
+	if terminalChild(r) && (r.Assistance.Count > 0 || r.Assistance.Patch.State == "sealed") {
 		return r.RetainsAssistPatch(e.config.Now()), nil
 	}
 	if !terminalChild(r) || e.config.Workflows == nil {

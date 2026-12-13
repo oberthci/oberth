@@ -172,7 +172,7 @@ func (e *Executor) checkRetainedPatch(ctx context.Context, p patchRead) error {
 	if p.run.Status == stepmodel.RunRunning || p.run.Assistance.Patch.State != "sealed" {
 		return nil
 	}
-	if p.run.Assistance.Count > 0 && !p.run.RetainsAssistPatch(e.config.Now()) {
+	if !p.run.RetainsAssistPatch(e.config.Now()) {
 		if !terminalChild(p.run) || p.run.FinishedAt == nil {
 			return assistpatch.Unavailable()
 		}

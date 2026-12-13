@@ -16,8 +16,8 @@ const (
 )
 
 // RetainsAssistPatch is shared by checkpoint reads, sweeps and source custody.
-// A reserved fold without a resumed cycle does not extend source ownership.
+// A sealed fold survives even when its resume was never dispatched.
 func (r Run) RetainsAssistPatch(now time.Time) bool {
 	terminal := r.Status == stepmodel.RunPassed || r.Status == stepmodel.RunFailed || r.Status == stepmodel.RunCancelled
-	return terminal && r.Assistance.Count > 0 && r.Assistance.Patch.State == "sealed" && r.FinishedAt != nil && now.Before(r.FinishedAt.Add(AssistPatchRetention))
+	return terminal && r.Assistance.Patch.State == "sealed" && r.FinishedAt != nil && now.Before(r.FinishedAt.Add(AssistPatchRetention))
 }

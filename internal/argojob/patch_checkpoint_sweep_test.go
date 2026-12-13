@@ -84,8 +84,9 @@ func checkpointStartupRetention(t *testing.T, mode string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Preserve collection-based retention for runs without interventions.
+	// Unsealed checkpoints still follow their native owner's collection lifetime.
 	r.Status, r.Assistance.Count = stepmodel.RunPassed, 0
+	r.Assistance.Patch.State = "none"
 	f.runs.SeedRun(r)
 	if mode == "store-error" {
 		f.e.config.Runs = checkpointReadFailure{f.runs}

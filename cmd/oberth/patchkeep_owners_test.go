@@ -11,7 +11,7 @@ import (
 )
 
 func TestPatchKeepOwnerPageDoesNotRetainOtherEndedRuns(t *testing.T) {
-	for _, mode := range []string{"no patch", "blocked", "reserved", "expired", "unfinished"} {
+	for _, mode := range []string{"no patch", "blocked", "expired", "unfinished"} {
 		t.Run(mode, func(t *testing.T) { checkPatchKeepNotOwner(t, mode) })
 	}
 }

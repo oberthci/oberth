@@ -25,7 +25,7 @@ func TestAssistPatchRetentionUsesFinishedTimeAndSealedResume(t *testing.T) {
 		{"queued", stepmodel.RunQueued, "sealed", 1, &finish, false},
 		{"no patch", stepmodel.RunPassed, "", 1, &finish, false},
 		{"blocked", stepmodel.RunPassed, "blocked", 1, &finish, false},
-		{"reserved", stepmodel.RunPassed, "sealed", 0, &finish, false},
+		{"reserved", stepmodel.RunPassed, "sealed", 0, &finish, true},
 		{"unfinished", stepmodel.RunPassed, "sealed", 1, nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
