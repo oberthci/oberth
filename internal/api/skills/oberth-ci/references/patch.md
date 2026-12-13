@@ -8,7 +8,8 @@ Confirm its sha256 against the final run_get patch_digest; if different, read th
 Patch reads require the same current authority as run_hold_exec; a notice grants none.
 Export uses each contributing step's secret routes and grants; unrelated grants do not block it.
 Patch-only exports contain submitted bytes, never workspace scans. Configured exact matching checks
-the whole patch, headers and page boundaries; encoded or transformed secrets evade it. Never print secrets or matches.
+the whole patch, including headers and page boundaries; encoded or transformed secrets evade it.
+Never print secrets or matches.
 Declare secret flows through shared storage; undeclared copies cannot be certified safe for export.
 Export failure never refuses resume: its note names the blocked step. Combined export needs
 all parts; read the rest with --step.
