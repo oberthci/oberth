@@ -50,6 +50,27 @@ func (e *Executor) OpenLog(ctx context.Context, b nativebinding.RunBinding, entr
 	return e.openLog(ctx, b, entry, logReadOptions{follow: follow})
 }
 
+type sourceLog struct {
+	io.ReadCloser
+	restartCount int32
+}
+
+func (s sourceLog) LogRestartCount() int32 { return s.restartCount }
+
+type positionalSourceLog struct {
+	sourceLog
+	io.ReaderAt
+}
+
+func logRestartCount(p *core.Pod, container string) int32 {
+	for _, status := range slices.Concat(p.Status.InitContainerStatuses, p.Status.ContainerStatuses) {
+		if status.Name == container {
+			return status.RestartCount
+		}
+	}
+	return 0
+}
+
 // OpenLogPreview requires a ready container in addition to the live binding.
 // Log access depends on source ownership, independently of pods/exec access.
 func (e *Executor) OpenLogPreview(ctx context.Context, b nativebinding.RunBinding, entry runlog.ContainerLog, tail bool) (io.ReadCloser, error) {
@@ -122,18 +143,23 @@ func (e *Executor) openLog(ctx context.Context, b nativebinding.RunBinding, entr
 	if err != nil {
 		return nil, err
 	}
-	if err := e.confirmLogStream(ctx, logTarget{w: w, node: n, pod: p.Name, entry: entry}, options); err != nil {
+	if err := e.confirmLogStream(ctx, logTarget{w: w, node: n, pod: p.Name, entry: entry, restartCount: logRestartCount(p, entry.Container)}, options); err != nil {
 		_ = stream.Close()
 		return nil, err
 	}
-	return stream, nil
+	source := sourceLog{ReadCloser: stream, restartCount: logRestartCount(p, entry.Container)}
+	if positional, ok := stream.(io.ReaderAt); ok {
+		return positionalSourceLog{sourceLog: source, ReaderAt: positional}, nil
+	}
+	return source, nil
 }
 
 type logTarget struct {
-	w     *wf.Workflow
-	node  wf.NodeStatus
-	pod   string
-	entry runlog.ContainerLog
+	w            *wf.Workflow
+	node         wf.NodeStatus
+	pod          string
+	entry        runlog.ContainerLog
+	restartCount int32
 }
 
 // confirmLogStream re-verifies the binding and readiness after the stream opened.
@@ -142,7 +168,7 @@ func (e *Executor) confirmLogStream(ctx context.Context, t logTarget, options lo
 		return err
 	}
 	again, err := e.config.Pods.Get(ctx, t.pod, meta.GetOptions{})
-	if err != nil || !logBinding(t.w, t.node, again, t.entry) {
+	if err != nil || !logBinding(t.w, t.node, again, t.entry) || logRestartCount(again, t.entry.Container) != t.restartCount {
 		return ownership(err)
 	}
 	if !options.ready(again, t.entry.Container) {

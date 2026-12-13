@@ -43,6 +43,40 @@ func TestLogBinding(t *testing.T) {
 	}
 }
 
+func TestLogStreamCarriesVerifiedRestartCount(t *testing.T) {
+	for _, duringOpen := range []bool{false, true} {
+		t.Run(map[bool]string{false: "stable", true: "restart during open"}[duringOpen], func(t *testing.T) {
+			_, f, b := submitted(t)
+			n := nativeNode("one", ".build", wf.NodeFailed, 1)
+			n.Name = b.Workflow.Name + ".build"
+			f.Object.Status.Nodes = wf.Nodes{n.ID: n}
+			p := nativePod(f.Object, n, 7)
+			p.Status.ContainerStatuses = []core.ContainerStatus{{Name: "main", RestartCount: 3}}
+			pods := &fake.Pods{Object: p}
+			if duringOpen {
+				pods.OnLogs = func() { pods.Object.Status.ContainerStatuses[0].RestartCount++ }
+			}
+			e := argojob.New(argojob.Config{Workflows: f, Pods: pods})
+			entry := runlog.ContainerLog{NodeID: n.ID, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: "main"}
+			stream, err := e.OpenLog(t.Context(), b, entry, false)
+			if duringOpen {
+				if err == nil || stream != nil {
+					t.Fatal("restart during open was accepted", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { compositionOK(t, stream.Close()) }()
+			identity, ok := stream.(interface{ LogRestartCount() int32 })
+			if !ok || identity.LogRestartCount() != 3 {
+				t.Fatal("restart identity was lost")
+			}
+		})
+	}
+}
+
 func TestLogsRequireDeclaredContainer(t *testing.T) {
 	t.Parallel()
 	for _, container := range []string{"main", "init", "not-declared"} {

@@ -46,6 +46,8 @@ type sourceSession struct {
 	identity                       string
 	run, node, pod, container, uid string
 	generation                     int64
+	candidate                      *sourceSession
+	restartCount                   *int32
 	source                         io.ReadCloser
 	cancel                         context.CancelFunc
 	timeout                        context.CancelFunc
@@ -93,7 +95,7 @@ func (c *sourceSessions) session(ctx context.Context, read sourceRead, open func
 	if s.closed {
 		return nil, liveLogFailure(context.Canceled)
 	}
-	if err := s.open(ctx, open, read.final(), read.native()); err != nil {
+	if err := s.start(ctx, open, read.final(), read.native()); err != nil {
 		c.mu.Lock()
 		delete(c.entries, s.uid)
 		c.mu.Unlock()
@@ -101,6 +103,14 @@ func (c *sourceSessions) session(ctx context.Context, read sourceRead, open func
 	}
 	s.timer = time.AfterFunc(time.Minute, func() { c.remove(s.uid) })
 	return s, nil
+}
+
+func (s *sourceSession) start(ctx context.Context, open func(context.Context, bool) (io.ReadCloser, error), final, native bool) error {
+	s.native = native
+	if s.offset > 0 {
+		return s.reopen(ctx, open, final)
+	}
+	return s.open(ctx, open, final, native)
 }
 
 // lookup reserves an entry while holding only the cursor map's mutex. Native
@@ -198,6 +208,16 @@ func (s *sourceSession) open(ctx context.Context, open func(context.Context, boo
 		release()
 		return liveLogFailure(err)
 	}
+	if identity, ok := source.(interface{ LogRestartCount() int32 }); ok {
+		count := identity.LogRestartCount()
+		if s.restartCount != nil && *s.restartCount != count {
+			cancel(context.Canceled)
+			_ = source.Close()
+			release()
+			return sourceChanged(false)
+		}
+		s.restartCount = &count
+	}
 	if _, retained := source.(retainedSource); retained {
 		native = false
 		release()
@@ -241,6 +261,10 @@ func (c *sourceSessions) closeRun(id string) {
 }
 
 func (s *sourceSession) finishInput() {
+	s.closeCandidate()
+	if s.source == nil {
+		s.eof = true
+	}
 	if !s.final && s.pending != nil {
 		pending, timeout := s.pending, s.timeout
 		joined := make(chan sourceChunk, 1)
@@ -256,10 +280,15 @@ func (s *sourceSession) finishInput() {
 }
 
 func (s *sourceSession) closeInput() {
+	s.closeCandidate()
 	if s.reopenTimer != nil {
 		s.reopenTimer.Stop()
 		s.reopenTimer = nil
 	}
+	s.closeStream()
+}
+
+func (s *sourceSession) closeStream() {
 	if s.source == nil {
 		return
 	}
@@ -378,13 +407,72 @@ func (s *sourceSession) hashBuffer(end int64) {
 func (s *sourceSession) reopen(ctx context.Context, open func(context.Context, bool) (io.ReadCloser, error), final bool) error {
 	s.closeInput()
 	end := s.offset + int64(len(s.buffer))
+	expected := s.expectedPrefix
 	if s.hashOffset >= s.offset {
 		s.hashBuffer(end)
-		s.expectedPrefix = s.prefix.Sum(nil)
+		expected = s.prefix.Sum(nil)
 	}
-	s.skip, s.hashOffset, s.prefix, s.prefixChanged, s.eof = end, 0, sha256.New(), false, false
-	s.prefixRecordBytes = 0
-	return s.open(ctx, open, final, s.native)
+	candidate := &sourceSession{offset: s.offset, skip: end, prefix: sha256.New(), expectedPrefix: expected, restartCount: s.restartCount}
+	if err := candidate.open(ctx, open, final, s.native); err != nil {
+		if publicerr.Classify(err).ID == "log_source_changed" {
+			return s.rotated()
+		}
+		return err
+	}
+	if s.restartCount == nil {
+		s.restartCount = candidate.restartCount
+	}
+	s.candidate = candidate
+	return nil
+}
+
+func (s *sourceSession) closeCandidate() {
+	if s.candidate != nil {
+		s.candidate.closeInput()
+		s.candidate = nil
+	}
+}
+
+func (s *sourceSession) fillPrefix(ctx context.Context) error {
+	for range int(runlog.MaxScanBytes) / sourceBufferBytes {
+		before := s.hashOffset
+		err := s.fill(ctx)
+		if s.skip == 0 || s.eof || err != nil || s.hashOffset == before {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *sourceSession) fillCandidate(ctx context.Context) error {
+	c := s.candidate
+	err := c.fillPrefix(ctx)
+	if c.prefixChanged {
+		s.prefixChanged = true
+		return io.ErrUnexpectedEOF
+	}
+	if c.life != nil && c.life.Err() != nil {
+		err = c.lifeCause()
+	}
+	if c.skip > 0 {
+		if c.eof || err != nil {
+			s.closeCandidate()
+		}
+		if errors.Is(err, io.ErrUnexpectedEOF) {
+			return nil
+		}
+		return err
+	}
+	s.source, s.cancel, s.timeout, s.life, s.release = c.source, c.cancel, c.timeout, c.life, c.release
+	s.pending, s.readOffset, s.eof, s.final, s.native = c.pending, c.readOffset, c.eof, c.final, c.native
+	s.prefix, s.hashOffset, s.expectedPrefix, s.prefixChanged = c.prefix, c.hashOffset, nil, false
+	s.skip, s.prefixRecordBytes, s.dropPartial, s.restartCount = 0, c.prefixRecordBytes, c.dropPartial, c.restartCount
+	s.buffer = append(s.buffer, c.buffer...)
+	if len(c.buffer) > 0 {
+		s.emptyReopens = 0
+	}
+	s.candidate = nil
+	return err
 }
 
 func (s *sourceSession) owns(read sourceRead) bool {
