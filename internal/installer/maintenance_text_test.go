@@ -21,7 +21,7 @@ func TestMaintenanceReviewsAndDocsShareOutageNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer p.Plan.Close()
-	want := []string{"Server away: about a minute; running and queued work continues. The workflow controller restarts too.", "New pushes, log follow and commands may wait or fail during that time."}
+	want := []string{"Server away: about a minute; running and queued work continues. The workflow controller restarts.", "New pushes, log follow and commands may wait or fail during that time."}
 	t.Run("upgrade", func(t *testing.T) { assertMaintenanceReviewNotice(t, p.Plan.Review(), want) })
 	assertMaintenanceReviewJSON(t, p.Plan)
 	if _, err = m.Upgrade(t.Context(), p, p.Plan.Digest(), nil); err != nil {

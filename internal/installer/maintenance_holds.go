@@ -9,7 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-const maintenanceNotice = "Server away: about a minute; running and queued work continues. The workflow controller restarts too.\nNew pushes, log follow and commands may wait or fail during that time."
+const maintenanceNotice = "Server away: about a minute; running and queued work continues. The workflow controller restarts.\nNew pushes, log follow and commands may wait or fail during that time."
 const maintenanceHoldLimit = 5
 
 // HoldSummary counts every armed hold while retaining bounded refusal detail.
