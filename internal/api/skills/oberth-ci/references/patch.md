@@ -1,7 +1,7 @@
 # One reviewed patch
 
 At the last hold before final resume, read the complete combined patch with run_patch.
-Use id, optional step, sha256, byte_offset and max_bytes. Patch is inline source.
+Use id, optional step, sha256, byte_offset and max_bytes; patch is inline source.
 Pages are at most 64 KiB; bind byte_offset to next_byte_offset and the first sha256;
 never mix snapshots or use a partial patch. Reads never resume or release.
 Confirm its sha256 against the final run_get patch_digest; if different, read the final patch.
@@ -12,7 +12,7 @@ the whole patch, including headers and page boundaries; encoded or transformed s
 Never print secrets or matches.
 Declare secret flows through shared storage; undeclared copies cannot be certified safe for export.
 Export failure never refuses resume: its note names the blocked step. Combined export needs
-all parts; read the rest with --step.
+all parts; read the rest by step.
 Sealed patches stay in private, bounded checkpoints for 24 hours after finish, across collection,
 native loss and restart. Reads verify digests and authority. Missing or corrupt bytes refuse.
 Keep the local copy before resuming; stop if unavailable. Historical metadata promises no bytes.
