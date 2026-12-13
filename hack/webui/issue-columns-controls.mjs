@@ -10,6 +10,6 @@ await runControls('one-line-rows',[
  {name:'repository-fit-step',file:'issues.js',from:'  list.classList.add("repo-short");',to:'',failure:'issue titles must retain v0.30.48 characters'},
  {name:'title-width-cap',file:'issues.css',from:'.issues.title-room .title { max-width: none; }',to:'',failure:'issue title must use its available column'},
 ]);
-await runControls('polish',[
- {name:'desktop-reason-room',file:'issues.css',from:'@media (min-width: 1100px) { .issues .row { column-gap: 6px; padding-inline: 6px; } }',to:'@media (min-width: 1100px) { .issues .row { column-gap: 8px; padding-inline: 8px; } }',failure:'Last activity header and cells must appear together from 1100px'},
+await runControls('one-line-rows',[
+ {name:'desktop-reason-room',file:'issues.css',from:'@media (min-width: 1100px) { .issues .row { column-gap: 6px; padding-inline: 6px; } }',to:'@media (min-width: 1100px) { .issues .row { column-gap: 8px; padding-inline: 8px; } }',failure:'issue titles must retain v0.30.48 characters'},
 ]);
