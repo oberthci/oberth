@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -15,7 +16,8 @@ func heldCommandDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatus, pod 
 	if !in.entry.HoldArmed || !terminalNode(n) || !holdArmed(in.w, n) {
 		return d
 	}
-	result := nativeHoldResult(in.w, n, holdFailurePodUID(in, n, pod))
+	uid, recordedExit := holdFailurePod(in, n, pod)
+	result := nativeHoldResult(in.w, n, uid)
 	if result == nil || result.OriginalExit < 1 || result.OriginalExit > 255 || result.Outcome == "passed" {
 		return d
 	}
@@ -24,8 +26,9 @@ func heldCommandDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatus, pod 
 	if !fact.IsHoldEnding() {
 		fact.Reason = "interrupted"
 	}
-	// The command's exit precedes the container's exit. Only native termination
-	// evidence belongs in d.exit; a receipt arriving first must not preempt it.
+	// Retain the exit already recorded for this physical Pod. A command receipt
+	// supplies diagnostic facts, never a replacement for recorded evidence.
+	d.exit = cmp.Or(recordedExit, d.exit)
 	d = heldOriginalDiagnosis(d, result.OriginalExit)
 	source := "node"
 	if pod != nil {
@@ -60,19 +63,23 @@ func heldFailureDetail(detail string, fact stepmodel.FailureFact) string {
 	return strings.TrimSpace(detail + "\n" + suffix)
 }
 
-func holdFailurePodUID(in projectionInput, n wf.NodeStatus, pod *core.Pod) string {
+func holdFailurePod(in projectionInput, n wf.NodeStatus, pod *core.Pod) (string, *int) {
+	uid := ""
 	if pod != nil {
 		if timingRestart(pod, "main") != 0 {
-			return ""
+			return "", nil
 		}
-		return string(pod.UID)
+		uid = string(pod.UID)
 	}
 	for _, previous := range in.previousNodes {
-		if previous.NodeID == n.ID && !previous.PodRestarted && !previous.PodReplaced {
-			return previous.PodUID
+		if previous.NodeID != n.ID || previous.PodRestarted || previous.PodReplaced {
+			continue
+		}
+		if pod == nil || uid == previous.PodUID {
+			return previous.PodUID, previous.Exit
 		}
 	}
-	return ""
+	return uid, nil
 }
 
 func holdEnding(in projectionInput, n wf.NodeStatus, pod *core.Pod, reason string) string {

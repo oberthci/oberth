@@ -1,0 +1,65 @@
+{
+  "Steps": [
+    {
+      "plan_path": "",
+      "name": "build",
+      "credential_intent": false,
+      "status": "failed",
+      "display_reason": "exited with code 2",
+      "failure_class": "author",
+      "detail": "hold ended: interrupted",
+      "native_diagnostic": {
+        "failure_facts": [
+          {
+            "kind": "Hold",
+            "uid": "pod-uid-held",
+            "reason": "interrupted",
+            "exit_code": 2
+          }
+        ],
+        "source": "pod",
+        "workflow_uid": "workflow-uid",
+        "native_uid": "pod-uid-held"
+      },
+      "started_at": "1970-01-01T01:01:40+01:00",
+      "finished_at": "1970-01-01T01:01:50+01:00",
+      "attempt_count": 1,
+      "attempts": [
+        {
+          "node_id": "held",
+          "pod_name": "pod-held",
+          "status": "failed",
+          "attempt": 1
+        }
+      ],
+      "logs": [
+        {
+          "node_id": "held",
+          "pod_name": "pod-held",
+          "container": "main"
+        }
+      ]
+    }
+  ],
+  "Nodes": [
+    {
+      "PodUID": "pod-uid-held",
+      "NodeID": "held",
+      "Path": "",
+      "Template": "build",
+      "Boundary": "",
+      "PodName": "pod-held",
+      "Message": "hold ended: interrupted",
+      "RetryOf": "",
+      "Attempt": 1,
+      "Order": null,
+      "Status": "failed",
+      "PodRestarted": false,
+      "NeverRunSkip": false,
+      "Exit": 2,
+      "Credential": false,
+      "StartedAt": "1970-01-01T01:01:40+01:00",
+      "FinishedAt": "1970-01-01T01:01:50+01:00"
+    }
+  ]
+}
