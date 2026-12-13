@@ -12,7 +12,7 @@ import (
 
 func workflowCheckFixture(t *testing.T, dir string) {
 	t.Helper()
-	for _, name := range []string{"check_go.py", "ci_artifacts.py", "ci-inputs.sh", "ci-prepare.sh", "ci-shards.json", "ci-test-weights.json"} {
+	for _, name := range []string{"check_go.py", "ci_artifacts.py", "rw_gate.py", "ci-inputs.sh", "ci-prepare.sh", "ci-shards.json", "ci-test-weights.json"} {
 		copyFile(t, "../../hack/"+name, filepath.Join(dir, "hack/"+name))
 	}
 	writeFixtureCommand(t, filepath.Join(dir, "bin/test2json"), `exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" tool test2json "$@"

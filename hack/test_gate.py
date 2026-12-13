@@ -301,7 +301,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
     def test_changed_tooling_uses_main_and_requests_selftest(self):
         files = ("Makefile", ".golangci.yml", "hack/gate-pins", "hack/check.sh",
                  "hack/steps.sh", "hack/check-group.sh", "hack/history.py", "hack/test_lint.py", "hack/devloop/Dockerfile",
-                 "hack/guards/main.go", "hack/guards/run.py", "hack/check_go.py", "hack/ci_artifacts.py")
+                 "hack/guards/main.go", "hack/guards/run.py", "hack/check_go.py", "hack/ci_artifacts.py", "hack/rw_gate.py")
         self.check_trusted_tools(files, "hack/guards/branch_only.py")
         command = (self.fixture / "commands").read_text()
         self.assertEqual(command.splitlines()[-3:-1], [self.fixture.name, self.fixture.name])

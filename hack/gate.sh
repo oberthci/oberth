@@ -51,6 +51,7 @@ tool_paths=(
     hack/check.sh
     hack/check-group.sh
     hack/check_go.py
+    hack/rw_gate.py
     hack/ci_artifacts.py
     hack/checkfixture
     hack/test_check.py
