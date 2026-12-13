@@ -57,7 +57,8 @@ func TestSchemaRollbackWithoutBackupDoesNotNameAutomaticArchive(t *testing.T) {
 	if err = maintenance.Rollback(t.Context()); !errors.As(err, &refusal) || refusal.Code != "rollback-schema" {
 		t.Fatal("schema rollback was not refused", err)
 	}
-	if !strings.HasPrefix(refusal.Detail, "No pre-upgrade backup was requested.") || strings.Contains(refusal.Detail, "automatic database-only archive") || strings.Contains(refusal.Detail, "Encrypted pre-upgrade backup:") {
+	assertRestoreRecipeContains(t, refusal.Detail, []string{"Step: read rollback record", "Object: " + f.dir + "/rollback.json", "Changes: none; rollback writes have not started."})
+	if !strings.Contains(refusal.Detail, "\nNo pre-upgrade backup was requested.\n") || strings.Contains(refusal.Detail, "automatic database-only archive") || strings.Contains(refusal.Detail, "Encrypted pre-upgrade backup:") {
 		t.Fatal("refusal names an automatic archive that was never written", refusal.Detail)
 	}
 }
