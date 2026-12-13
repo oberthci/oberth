@@ -15,7 +15,14 @@ import (
 
 const stagePrefix = ".oberth-state-"
 
-func lockParent(parent string) (*os.File, error) {
+type stageLock struct{ *os.File }
+
+func (l *stageLock) Close() error {
+	// A forked process can retain the open file description until exec.
+	return errors.Join(unix.Flock(int(l.Fd()), unix.LOCK_UN), l.File.Close())
+}
+
+func lockParent(parent string) (*stageLock, error) {
 	dir, err := os.Open(parent)
 	if err != nil {
 		return nil, databaseError(err)
@@ -23,7 +30,7 @@ func lockParent(parent string) (*os.File, error) {
 	if err := unix.Flock(int(dir.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		return nil, errors.Join(refuse(stageBusy, err), dir.Close())
 	}
-	return dir, nil
+	return &stageLock{dir}, nil
 }
 
 func newStage(parent string) (string, func() error, error) {
