@@ -48,10 +48,11 @@ func (s *installationSnapshot) rollbackHolds(ctx context.Context) (installer.Hol
 	return installer.HoldSummary{}, err
 }
 
-// readHolds falls back to the previous administrator of a pending transition.
+// readHolds falls back to the previous administrator of a pending transition
+// only when no live hold has already been named.
 func (s *installationSnapshot) readHolds(ctx context.Context, answer time.Duration) (installer.HoldSummary, error) {
 	summary, err := readLiveHolds(ctx, s.remote, answer)
-	if s.connectPrevious != nil && err != nil && (publicerr.Classify(err).Code() == publicerr.Forbidden || holdServerUnreachable(err)) {
+	if summary.Count == 0 && s.connectPrevious != nil && err != nil && (publicerr.Classify(err).Code() == publicerr.Forbidden || holdServerUnreachable(err)) {
 		previous, previousErr := s.previousClient()
 		if previousErr != nil {
 			return installer.HoldSummary{}, previousErr
