@@ -123,29 +123,34 @@ func assertMaintenanceReleaseCommand(t *testing.T, text, id, step string) {
 		if !strings.Contains(line, "oberth run hold release ") || !strings.Contains(line, id) {
 			continue
 		}
-		words, ok := shellWords(line)
-		if ok && strings.HasPrefix(words[0], "OBERTH_PROFILE=") {
-			words = words[1:]
-		}
-		if ok && words[0] == "oberth" {
-			words = words[1:]
-		}
-		if !ok {
-			t.Fatal("release command is not copyable", line)
-		}
-		row, tail, ok := findCommand(commands(), words)
-		if !ok {
-			t.Fatal("release command missing", line)
-		}
-		raw, problems := toolArgs(row, tail, strings.NewReader(""), nil)
-		var args apicontract.RunHoldAbandonArgs
 		want := apicontract.RunHoldAbandonArgs{ID: id, Step: step, Category: "infra", Reason: "installation maintenance"}
-		if err := json.Unmarshal(raw, &args); err != nil || len(problems) != 0 || args != want {
-			t.Fatal("release command cannot end this hold", line, string(raw), problems, err)
-		}
+		assertMaintenanceReleaseCommandLine(t, line, want)
 		return
 	}
 	t.Fatal("missing whole release command", id, text)
+}
+
+func assertMaintenanceReleaseCommandLine(t *testing.T, line string, want apicontract.RunHoldAbandonArgs) {
+	t.Helper()
+	words, ok := shellWords(line)
+	if ok && strings.HasPrefix(words[0], "OBERTH_PROFILE=") {
+		words = words[1:]
+	}
+	if ok && words[0] == "oberth" {
+		words = words[1:]
+	}
+	if !ok {
+		t.Fatal("release command is not copyable", line)
+	}
+	row, tail, ok := findCommand(commands(), words)
+	if !ok {
+		t.Fatal("release command missing", line)
+	}
+	raw, problems := toolArgs(row, tail, strings.NewReader(""), nil)
+	var args apicontract.RunHoldAbandonArgs
+	if err := json.Unmarshal(raw, &args); err != nil || len(problems) != 0 || args != want {
+		t.Fatal("release command cannot end this hold", line, string(raw), problems, err)
+	}
 }
 
 func TestMaintenanceReleaseCommandPreservesAuthoredStep(t *testing.T) {
