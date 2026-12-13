@@ -1,3 +1,4 @@
+import {statusCircles} from './status-circles.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 
@@ -6,6 +7,7 @@ const cases=[...['queued','running','held','passed','failed','cancelled'].map(st
  {status:'failed',display_reason:'assisted; not evidence',repo:'origin/team/'+'long-repository-'.repeat(4),started_at:'2026-11-15T04:58:00Z',finished_at:'2026-11-15T15:00:00Z'}];
 
 export async function statusPills(client) {
+ await statusCircles(client);
  await statusExplanations(client);
  const results=[];
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`

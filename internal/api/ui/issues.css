@@ -28,7 +28,7 @@
 .work.merged, .work.released { color: var(--merged); }
 .work.closed, .work.online { color: var(--passed); }
 .work.open { color: var(--fg); }
-.work:is(.working, .closed, .released, .open, .online) .mark { background: currentColor; }
+.work:is(.closed, .released, .open, .online) .mark { background: currentColor; }
 .issues .state { inline-size: 84px; height: 22px; }
 /* Secondary pieces wrap entirely below the clipped line. They never ellipsize. */
 .issue-fit { display: flex; flex-wrap: wrap; align-content: flex-start; flex: 1 1 0; min-width: 0; height: 22px; overflow: hidden; }

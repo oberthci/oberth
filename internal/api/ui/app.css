@@ -81,7 +81,7 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 .state { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, currentColor 12%, transparent); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: middle; }
 .runs .state, .repos .state { inline-size: 13ch; justify-content: center; flex: none; padding-inline: 6px; font-family: var(--mono); font-size: 12px; }
 .mark { display: inline-block; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; flex: none; }
-.mark.passed, .mark.failed, .mark.running, .mark.held { background: currentColor; }
+.mark.passed, .mark.failed, .mark.held { background: currentColor; }
 .passed { color: var(--passed); }
 .failed { color: var(--failed); }
 .running { color: var(--running); }
@@ -289,7 +289,7 @@ a.repo-group .chevron { visibility: hidden; }
 :root:is([data-theme="mono"], [data-theme="color"]) {
  font-family: system-ui, sans-serif;
  --shadow: transparent;
- :not(.mark) { border-radius: 0 !important; }
+ :not(.mark, .step-icon) { border-radius: 0 !important; }
  /* labels */
  nav a, button, label, #signin label, summary, .back, .row.head, .card-name, .steps-head, main > h1, #signin h1 { font-size: 11px; font-weight: 400; letter-spacing: .2em; text-transform: uppercase; }
  input, select { font-size: 12px; }
@@ -395,3 +395,7 @@ header nav a:hover { background: var(--panel2); }
 @media (max-width: 999px) {
  .server-home { inset: -8px 0; min-inline-size: 24px; min-block-size: 24px; }
 }
+
+/* Active work uses one ring-and-dot mark in every view, including forced colors. */
+:is(.mark.running, .mark.working, .step-icon.running) { position: relative; background: none; }
+:is(.mark.running, .mark.working, .step-icon.running)::after { content: ""; position: absolute; width: 3px; height: 3px; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1.5px solid currentColor; border-radius: 50%; box-sizing: border-box; }
