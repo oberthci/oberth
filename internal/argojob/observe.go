@@ -3,6 +3,7 @@ package argojob
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"reflect"
 	"time"
 
@@ -390,7 +391,11 @@ func (e *Executor) logError(ctx context.Context, id string, err error) {
 		e.config.Logger.InfoContext(ctx, "native observation recovered", "run_id", id)
 		return
 	}
-	e.config.Logger.ErrorContext(ctx, reasonObserve, "run_id", id, "cause", err)
+	level := slog.LevelError
+	if retryableReadTimeout(err) {
+		level = slog.LevelWarn
+	}
+	e.config.Logger.Log(ctx, level, reasonObserve, "run_id", id, "cause", err)
 }
 
 // saveProgress writes the steps and, for a queued run, what it waits for,
@@ -455,6 +460,11 @@ func (e *Executor) publish(ctx context.Context, t *tracking, o Observation) erro
 // Native reads may fail while Argo continues; they never consume store refusals.
 type nativeReadError struct{ error }
 
+func retryableReadTimeout(err error) bool {
+	var read *nativeReadError
+	return errors.As(err, &read) && errors.Is(read.error, context.DeadlineExceeded)
+}
+
 func observationFailure(cause error) Observation {
 	return Observation{Status: stepmodel.RunFailed, Phase: stepmodel.NativeError, Reason: reasonObserve, Detail: cause.Error(), Failure: &stepmodel.FailureRecord{Class: stepmodel.FailureUnknown, Retry: stepmodel.RetryHint{Action: stepmodel.RetryNone}}}
 }
@@ -464,6 +474,9 @@ func (e *Executor) logObservation(ctx context.Context, t *tracking, err error) {
 		text := ""
 		if err != nil {
 			text = err.Error()
+		}
+		if retryableReadTimeout(err) {
+			text = reasonObserve
 		}
 		if text != t.lastError {
 			t.lastError = text
