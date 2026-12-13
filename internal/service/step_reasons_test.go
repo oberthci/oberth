@@ -8,8 +8,11 @@ import (
 func TestStepReadKeepsDiagnosticsWithoutInventingStatusSentences(t *testing.T) {
 	for _, status := range []stepmodel.StepStatus{stepmodel.StepPending, stepmodel.StepQueued, stepmodel.StepRunning, stepmodel.StepPassed, stepmodel.StepFailed, stepmodel.StepSkipped, stepmodel.StepUnknown} {
 		fallback := ""
-		if status == stepmodel.StepUnknown {
+		switch status {
+		case stepmodel.StepUnknown:
 			fallback = "execution evidence unavailable"
+		case stepmodel.StepFailed:
+			fallback = "No cause recorded. Open the log."
 		}
 		for _, tc := range []struct{ reason, want string }{{"", fallback}, {string(status), fallback}, {"step " + string(status), fallback}, {"waiting for a node", "waiting for a node"}, {"step passed with warnings", fallback}} {
 			if status == stepmodel.StepPassed && tc.reason == "waiting for a node" {

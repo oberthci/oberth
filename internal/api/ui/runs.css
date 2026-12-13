@@ -137,8 +137,7 @@
  .run-actions button { font-size: 11px; padding-inline: 7px; }
  .run-actions button:not(:first-child) { display: none; }
  .loghead { padding-inline: 6px; }
- .log-line { gap: 0; }
- .log-line .log-tools { gap: 1px; }
+ .log-line, .log-line .log-tools { gap: 1ch; }
  .log-line .log-tools button { padding-inline: 0; border-inline: 0; font-size: 11px; }
  .log-who { gap: 3px; flex: 0 1 auto; min-width: calc(17px + 4ch); }
  .log-line h2 { font-size: 12px; }
