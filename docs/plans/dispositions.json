@@ -9392,7 +9392,7 @@
   "spec_sha256": {
     "docs/plans/c1-transport-and-tool-registry.md": "f88bc6ebb94636ac3259cad771ec734b1beaafda33c657ac980f42c87e3a6cb4",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
-    "docs/plans/c11-cli-and-server-composition.md": "cd2c177dc4f7fa260ff2ed3174692bafb7a4219dac584fdf7d54346229a9316d",
+    "docs/plans/c11-cli-and-server-composition.md": "e9cc5abf9b738e89a7e42d8bdcf27e83f90b0acc3257890a4c2b9cd12056500d",
     "docs/plans/c12-agent-client.md": "ce9007ee7cd178fafcd05f7e898a1a7f14b1983b93c72cb1b53b36dd106f60ba",
     "docs/plans/c13-own-pipelines.md": "718fafeef1c44a8a340535aabda8b3fbc933e71680ecc9ec716815cededd121e",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",

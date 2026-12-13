@@ -99,8 +99,8 @@ insecure flag. Explicit invalid credentials never fall back to another identity.
 MCP requests use JSON-RPC `tools/call` with `{name,arguments}` and support JSON and SSE
 replies. C1 owns exact request keys, schemas, timeouts and mutation classification. C11
 consumes those definitions rather than maintaining a second decoder or authority map.
-Retry only a refused initial TCP dial for reads and changes for at most 75 seconds,
-within the original deadline. TLS handshake failures, including timeouts, do not retry.
+Retry only a refused initial TCP dial or a TLS handshake timeout, for reads and changes,
+for at most 75 seconds within the original deadline. Other TLS failures do not retry.
 Retry only before any connection was acquired. Print one
 stderr line after two seconds: "Server is not answering; trying again for up to 75 s."
 Sent requests reconnect only when declared safe reads, within the caller's deadline.

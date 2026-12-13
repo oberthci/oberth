@@ -83,14 +83,14 @@ func stalledTLSClient(t *testing.T, stalls int32, timeout, responseDelay time.Du
 	return c, calls, requests
 }
 
-func TestReconnectTLSHandshakeTimeoutIsNotRetried(t *testing.T) {
+func TestReconnectTLSHandshakeTimeoutBeforeHTTP(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, calls, requests := stalledTLSClient(t, 2, time.Second, 0)
 		var diagnostic bytes.Buffer
 		c.diagnostic = &diagnostic
 		_, _, err := c.Call(t.Context(), definition(t, "run_cancel"), json.RawMessage(`{"id":"12345678"}`))
-		if err == nil || IsOutcomeUnknown(err) || calls.Load() != 1 || requests.Load() != 0 || diagnostic.Len() != 0 {
-			t.Fatal("TLS handshake timeout retried or became uncertain", calls.Load(), requests.Load(), err, diagnostic.String())
+		if err != nil || calls.Load() != 3 || requests.Load() != 1 || diagnostic.String() != reconnectNotice+"\n" {
+			t.Fatal("TLS handshake timeout did not reconnect before HTTP", calls.Load(), requests.Load(), err, diagnostic.String())
 		}
 	})
 }
@@ -107,7 +107,7 @@ func checkTLSWindow(t *testing.T, stop bool) {
 	start := cfg.Time()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	want := time.Minute
+	want := 75 * time.Second
 	if stop {
 		want = 2 * time.Second
 		time.AfterFunc(want, cancel)
