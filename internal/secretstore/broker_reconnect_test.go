@@ -21,7 +21,7 @@ func TestBrokerReconnectUsesOneBoundForAllSecrets(t *testing.T) {
 		started := time.Now() //nolint:forbidigo // synctest owns the clock.
 		c, err := New(Connection{URL: "https://broker.invalid", Transport: roundTrip(func(*http.Request) (*http.Response, error) {
 			calls++
-			if time.Since(started) < 52*time.Second { //nolint:forbidigo // synctest owns the clock.
+			if time.Since(started) < 105*time.Second { //nolint:forbidigo // synctest owns the clock.
 				return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
 			}
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"value":"Zml4dHVyZQ=="}`))}, nil
@@ -78,12 +78,12 @@ func brokerReconnectBound(t *testing.T, stop bool) {
 	}
 	started := time.Now() //nolint:forbidigo // synctest owns the clock.
 	values, err := c.fetchBroker(ctx, []byte("fixture"), []string{"one/value"})
-	want := 75 * time.Second
+	want := 120 * time.Second
 	if stop {
 		want = 2 * time.Second
 	}
 	elapsed := time.Since(started) //nolint:forbidigo // synctest owns the clock.
-	if values != nil || err == nil || elapsed != want || calls > 21 {
+	if values != nil || err == nil || elapsed != want || calls > 33 {
 		t.Fatal(calls, elapsed, err)
 	}
 	if stop && !errors.Is(err, context.Canceled) {
@@ -108,7 +108,7 @@ func TestBrokerReconnectSharesDeadlineAcrossPaths(t *testing.T) {
 		defer c.Close()
 		values, err := c.fetchBroker(t.Context(), []byte("fixture"), []string{"one/value", "two/value"})
 		elapsed := time.Since(started) //nolint:forbidigo // synctest owns the clock.
-		if !delivered || values != nil || err == nil || elapsed != 75*time.Second {
+		if !delivered || values != nil || err == nil || elapsed != 120*time.Second {
 			t.Fatal("per-path retries renewed delivery deadline or returned partial secrets", delivered, elapsed, err)
 		}
 	})

@@ -30,8 +30,8 @@ type BrokerResponse struct {
 
 func (c *Client) fetchBroker(ctx context.Context, jwt []byte, paths []string) (values map[string][]byte, err error) {
 	// This is transport backpressure, bounded by the step's deadline and by
-	// seventy-five seconds even when the caller supplies no deadline.
-	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
+	// one hundred twenty seconds even when the caller supplies no deadline.
+	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 	if err = checkPaths(paths); err != nil {
 		return nil, err

@@ -2,8 +2,11 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -32,13 +35,12 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 	feedback := reconnectFeedback{started: started}
 	for {
 		var connected atomic.Bool
-		ctx := context.WithValue(req.Context(), connectBudgetKey{}, reconnectWindow-c.now().Sub(started))
-		trace := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }}
-		response, err := c.http.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
-		if response != nil || connected.Load() || !restartretry.RefusedDial(err) {
+		left := reconnectWindow - c.now().Sub(started)
+		response, err, retryTLS := c.connectionAttempt(req, &connected, left)
+		if response != nil || connected.Load() || !retryTLS && !restartretry.RefusedDial(err) {
 			return response, err
 		}
-		left := reconnectWindow - c.now().Sub(started)
+		left = reconnectWindow - c.now().Sub(started)
 		if left <= 0 {
 			return nil, err
 		}
@@ -134,3 +136,64 @@ func readReconnectContext(parent, current context.Context, stopCurrent context.C
 	stopCurrent()
 	return context.WithTimeout(parent, max(left, reconnectWindow))
 }
+
+// TLS timeouts are retryable only while no HTTP connection was acquired.
+func (c *Client) connectionAttempt(req *http.Request, connected *atomic.Bool, left time.Duration) (*http.Response, error, bool) {
+	ctx, cancel := context.WithCancel(req.Context())
+	ctx = context.WithValue(ctx, connectBudgetKey{}, left)
+	var expired, handshaking, timedOut atomic.Bool
+	var timer *time.Timer
+	if _, native := c.http.Transport.(*http.Transport); native {
+		timer = time.AfterFunc(left, func() {
+			if !connected.Load() {
+				expired.Store(true)
+				cancel()
+			}
+		})
+	}
+	stop := func() {
+		if timer != nil {
+			timer.Stop()
+		}
+	}
+	trace := &httptrace.ClientTrace{
+		GotConn:           func(httptrace.GotConnInfo) { connected.Store(true); stop() },
+		TLSHandshakeStart: func() { handshaking.Store(true) },
+		TLSHandshakeDone:  func(_ tls.ConnectionState, err error) { timedOut.Store(handshakeTimeout(err)) },
+	}
+	response, err := c.http.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
+	stop()
+	if err == nil {
+		response.Body = &connectionBody{ReadCloser: response.Body, cancel: cancel}
+		return response, nil, false
+	}
+	cancel()
+	if connected.Load() {
+		return response, err, false
+	}
+	return response, connectionError(req.Context(), err, expired.Load(), handshaking.Load()), timedOut.Load() && !connected.Load() && req.Context().Err() == nil && !expired.Load()
+}
+
+func handshakeTimeout(err error) bool {
+	var timeout net.Error
+	return errors.As(err, &timeout) && timeout.Timeout() && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded)
+}
+func connectionError(parent context.Context, err error, expired, handshaking bool) error {
+	if expired {
+		return &net.OpError{Op: "dial", Err: context.DeadlineExceeded}
+	}
+	if handshaking && parent.Err() != nil {
+		return &net.OpError{Op: "dial", Err: parent.Err()}
+	}
+	if handshaking && handshakeTimeout(err) {
+		return &net.OpError{Op: "dial", Err: err}
+	}
+	return err
+}
+
+type connectionBody struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (b *connectionBody) Close() error { defer b.cancel(); return b.ReadCloser.Close() }
