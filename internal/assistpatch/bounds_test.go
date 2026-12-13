@@ -30,7 +30,7 @@ func TestPatchBoundsGuideAndMemoryBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := fmt.Sprintf("Overlay: %d text files; %d MiB/file, %d MiB total; diff %d MiB; helper %d MiB.", MaxFiles, MaxFile>>20, MaxBytes>>20, MaxPatchBytes>>20, MaxWire>>20)
-	if !strings.Contains(string(raw), want) {
+	if !strings.Contains(strings.Join(strings.Fields(string(raw)), " "), want) {
 		t.Fatal("guide differs from code:", want)
 	}
 	// Offsets for both newline-dense files, both bodies and output growth.
