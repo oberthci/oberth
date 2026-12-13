@@ -79,12 +79,13 @@ func TestAssistCheckpointStartupRetention(t *testing.T) {
 
 func checkpointStartupRetention(t *testing.T, mode string) {
 	t.Helper()
-	f, directory := checkpointFixture(t)
+	f, directory := retainedCheckpointFixture(t)
 	r, err := f.runs.Run(t.Context(), "patch-run")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Status = stepmodel.RunPassed
+	// Preserve collection-based retention for runs without interventions.
+	r.Status, r.Assistance.Count = stepmodel.RunPassed, 0
 	f.runs.SeedRun(r)
 	if mode == "store-error" {
 		f.e.config.Runs = checkpointReadFailure{f.runs}

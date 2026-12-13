@@ -40,7 +40,7 @@ func TestAssistCheckpointCleanSecretRunCanSeal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Status = stepmodel.RunPassed
+	r.Status, r.FinishedAt = stepmodel.RunPassed, new(f.e.config.Now())
 	f.runs.SeedRun(r)
 	checkCheckpointExportRefusal(t, f, "patch secret check unavailable")
 	f.e.config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
@@ -103,6 +103,10 @@ func TestAssistCheckpointCleanupAllExits(t *testing.T) {
 			if mode == "deadline" {
 				assertCollectionGivenUp(t, f, "store-begin-refusal")
 				deleteReleasedCollection(t, f)
+			}
+			f.executor.config.Workflows = checkpointStartupNative("absent")
+			if err := f.executor.sweepCheckpoints(t.Context()); err != nil {
+				t.Fatal(err)
 			}
 			entries, err := os.ReadDir(dir)
 			if err != nil || len(entries) != 0 {

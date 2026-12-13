@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/assistpatch"
@@ -51,12 +52,12 @@ func TestAssistCheckpointRestartWithoutHeldPod(t *testing.T) {
 }
 
 func TestAssistCheckpointTerminalRestart(t *testing.T) {
-	f, directory := checkpointFixture(t)
+	f, directory := retainedCheckpointFixture(t)
 	r, err := f.runs.Run(t.Context(), "patch-run")
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Status = stepmodel.RunPassed
+	r.Status, r.FinishedAt = stepmodel.RunPassed, new(f.e.config.Now())
 	f.runs.SeedRun(r)
 	config := f.e.config
 	config.PatchStore = assistpatch.NewCheckpoints(directory)
@@ -119,7 +120,7 @@ func TestAssistCheckpointRejectsCorruptRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			r, _ := f.runs.Run(t.Context(), "patch-run")
-			r.Status = stepmodel.RunPassed
+			r.Status, r.FinishedAt = stepmodel.RunPassed, new(f.e.config.Now())
 			f.runs.SeedRun(r)
 			got, err := New(f.e.config).RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
 			if err == nil || got.Patch != "" || len(got.Metadata.Files) != 0 {
@@ -194,9 +195,10 @@ func TestAssistCheckpointCleanupRemovesBytes(t *testing.T) {
 
 func checkCheckpointCleanup(t *testing.T, mode string) {
 	t.Helper()
-	f, directory := checkpointFixture(t)
+	f, directory := retainedCheckpointFixture(t)
 	r, _ := f.runs.Run(t.Context(), "patch-run")
-	r.Status = stepmodel.RunPassed
+	r.Status, r.FinishedAt = stepmodel.RunPassed, new(f.e.config.Now())
+	r.FinishedAt = new(f.e.config.Now().Add(-24 * time.Hour))
 	f.runs.SeedRun(r)
 	tracking := &tracking{binding: f.binding}
 	if mode == "native-loss" {
@@ -204,6 +206,9 @@ func checkCheckpointCleanup(t *testing.T, mode string) {
 		f.e.observationSucceeded(t.Context(), tracking)
 	} else if err := f.e.settleArchive(t.Context(), tracking, &wf.Workflow{}); err != nil || !tracking.settled {
 		t.Fatal("collection did not settle", err)
+	}
+	if err := f.e.sweepCheckpoints(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(directory)
 	if err != nil || len(entries) != 0 {

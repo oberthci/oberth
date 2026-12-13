@@ -90,7 +90,7 @@ func TestReleasedCheckpointTerminalRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.Status = stepmodel.RunPassed
+	r.Status, r.FinishedAt = stepmodel.RunPassed, new(p.f.e.config.Now())
 	p.f.runs.SeedRun(r)
 	page, err := p.f.e.RunPatch(t.Context(), p.f.binding, assistpatch.ReadRequest{})
 	if err != nil || page.Patch != string(p.patch) || page.Metadata.Digest != r.Assistance.Patch.Digest || page.Metadata.Size != int64(len(p.patch)) {

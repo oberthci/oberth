@@ -43,17 +43,12 @@ func (e *Executor) patchRecovery(ctx context.Context, b nativebinding.RunBinding
 	return e.checkpointPatchPod(ctx, b, r)
 }
 
-// Cleanup is best-effort; the sweep reclaims bytes left after release.
-func (e *Executor) dropPatch(ctx context.Context, t *tracking) {
+// Collection releases memory; the checkpoint sweep owns durable retention.
+func (e *Executor) dropPatch(_ context.Context, t *tracking) {
 	if t.patchCleanupDone {
 		return
 	}
 	t.patchCleanupDone = true
 	id := t.binding.RunID
 	e.patches.Drop(id)
-	if e.config.PatchStore != nil {
-		if err := e.config.PatchStore.Drop(id); err != nil {
-			e.config.Logger.WarnContext(ctx, "assist checkpoint cleanup abandoned; releasing run", "run_id", id, "cause", err)
-		}
-	}
 }

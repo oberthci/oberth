@@ -60,7 +60,7 @@ func TestAssistPatchEqualPrivilegeOnly(t *testing.T) {
 		t.Fatal("patch added a disclosure role")
 	}
 	for _, mode := range []string{"allowed", "wrong-repository", "revoked-before-page", "revoked-during-page", "scope-changed-during-page", "metrics", "unauthenticated"} {
-		t.Run(mode, func(t *testing.T) { checkPatchAuthority(t, mode) })
+		t.Run(mode, func(t *testing.T) { checkPatchAuthority(t, mode, stepmodel.RunRunning) })
 	}
 }
 func alterPatchActor(f *fixture, mode string) {
@@ -78,9 +78,15 @@ func alterPatchActor(f *fixture, mode string) {
 	}
 	f.store.Actors[a.Fingerprint] = a
 }
-func checkPatchAuthority(t *testing.T, mode string) {
+func checkPatchAuthority(t *testing.T, mode string, status stepmodel.RunStatus) {
 	t.Helper()
 	f := heldFixture(t)
+	r, err := f.store.Run(t.Context(), runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Status, r.FinishedAt = status, new(f.c.Now())
+	f.store.native.SeedRun(r)
 	a := workerCaller()
 	calls := 0
 	f.holds.PatchFunc = func(_ context.Context, r stateport.Run, _ apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
@@ -224,5 +230,13 @@ func checkPatchNotInViews(t *testing.T, f *fixture, canary string) {
 	raw, _ := json.Marshal(views)
 	if e != nil || strings.Contains(string(raw), canary) || strings.Contains(string(raw), "private-path") {
 		t.Fatal("ordinary view leaked patch", e)
+	}
+}
+
+func TestEndedPatchEqualPrivilegeOnly(t *testing.T) {
+	for _, status := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
+		for _, mode := range []string{"allowed", "wrong-repository", "revoked-before-page", "revoked-during-page", "scope-changed-during-page", "metrics", "unauthenticated"} {
+			t.Run(string(status)+"/"+mode, func(t *testing.T) { checkPatchAuthority(t, mode, status) })
+		}
 	}
 }

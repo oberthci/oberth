@@ -123,8 +123,8 @@ func checkCheckpointRelease(t *testing.T, mode string) {
 			t.Fatal("checkpoint failure retained finalizer", err)
 		}
 	}
-	if !strings.Contains(f.output.String(), "checkpoint") || !strings.Contains(f.output.String(), "WARN") {
-		t.Fatal("release did not record a checkpoint warning", f.output.String())
+	if strings.Contains(f.output.String(), "assist checkpoint cleanup") {
+		t.Fatal("release attempted checkpoint storage I/O", f.output.String())
 	}
 }
 
@@ -210,7 +210,7 @@ func TestCheckpointAssistedNativeLossReleasesImmediately(t *testing.T) {
 
 func checkAssistedCheckpointLoss(t *testing.T, mode string) {
 	t.Helper()
-	f, directory := checkpointFixture(t)
+	f, directory := retainedCheckpointFixture(t)
 	var output bytes.Buffer
 	f.e.config.Logger = slog.New(slog.NewJSONHandler(&output, nil))
 	// This fixture has sealed assistance metadata and no armed plan entries,
@@ -224,10 +224,10 @@ func checkAssistedCheckpointLoss(t *testing.T, mode string) {
 	if f.e.tracked[f.binding.Workflow.Name] == tr {
 		t.Fatal("assisted native loss retained tracking on the first attempt")
 	}
-	// Repeated cleanup remains idempotent and emits one warning.
+	// Repeated cleanup remains idempotent and leaves durable I/O to the sweep.
 	f.e.dropPatch(t.Context(), tr)
-	if strings.Count(output.String(), "assist checkpoint cleanup abandoned") != 1 || strings.Contains(output.String(), "durable fix") {
-		t.Fatal("cleanup warning missing, repeated, or contains patch bytes", output.String())
+	if strings.Contains(output.String(), "assist checkpoint cleanup") || strings.Contains(output.String(), "durable fix") {
+		t.Fatal("cleanup attempted storage I/O or exposed patch bytes", output.String())
 	}
 }
 

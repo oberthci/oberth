@@ -90,8 +90,9 @@ func checkHoldReportCompletion(t *testing.T, loss bool) {
 		f.config.Cache.(*fake.Cache).WorkflowObject = nil
 		e.ProcessForTest(t.Context(), name)
 		_, err := f.config.PatchStore.Load(t.Context(), f.request.Binding.RunID, patch.Chain)
-		if err == nil || e.TrackingForTest(name) {
-			t.Fatal("native loss skipped private patch cleanup", err)
+		// Durable expiry belongs to the sweep; native loss still retires tracking.
+		if err != nil || e.TrackingForTest(name) {
+			t.Fatal("native loss erased checkpoint or retained tracking", err)
 		}
 		return
 	}

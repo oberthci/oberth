@@ -9,6 +9,8 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 type patchRead struct {
@@ -31,6 +33,9 @@ func (e *Executor) RunPatch(ctx context.Context, b nativebinding.RunBinding, q a
 			return assistpatch.Unavailable()
 		}
 		read := patchRead{binding: b, query: q, run: r}
+		if err := e.checkRetainedPatch(ctx, read); err != nil {
+			return err
+		}
 		candidate, err := e.patchCandidate(ctx, read, s, present)
 		if err != nil {
 			return err
@@ -161,4 +166,20 @@ func (e *Executor) patchSecrets(ctx context.Context, r stateport.Run) ([][]byte,
 
 func retainedPatch(p patchRead, s assistpatch.State, present bool) bool {
 	return terminalChild(p.run) && p.query.Step == "" && present && s.Metadata.State == "sealed" && p.run.Assistance.Patch.State == "sealed" && s.Metadata.Digest == p.run.Assistance.Patch.Digest && s.Metadata.Version == p.run.Assistance.Patch.Version
+}
+
+func (e *Executor) checkRetainedPatch(ctx context.Context, p patchRead) error {
+	if p.run.Status == stepmodel.RunRunning || p.run.Assistance.Patch.State != "sealed" {
+		return nil
+	}
+	if p.run.Assistance.Count > 0 && !e.retainedCheckpoint(p.run) {
+		return assistpatch.Unavailable()
+	}
+	if e.config.Workflows != nil {
+		w, err := e.config.Workflows.Get(ctx, p.binding.Workflow.Name, meta.GetOptions{})
+		if !apierrors.IsNotFound(err) && (err != nil || e.verifyObserved(ctx, p.binding, w) != nil) {
+			return assistpatch.Unavailable()
+		}
+	}
+	return nil
 }

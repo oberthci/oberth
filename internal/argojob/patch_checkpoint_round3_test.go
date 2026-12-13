@@ -64,7 +64,7 @@ func TestCheckpointStartupSweepDoesNotBlockOrRetryRecovery(t *testing.T) {
 }
 
 func TestCheckpointCleanupDoesNotLookupAssistance(t *testing.T) {
-	f, dir := checkpointFixture(t)
+	f, dir := retainedCheckpointFixture(t)
 	reads := 0
 	f.e.config.Runs = periodicCheckpointRuns{checkpointRuns: f.runs, read: func(ctx context.Context, id string) (stateport.Run, error) {
 		reads++
@@ -77,7 +77,7 @@ func TestCheckpointCleanupDoesNotLookupAssistance(t *testing.T) {
 	}
 	tr := &tracking{binding: f.binding}
 	f.e.dropPatch(t.Context(), tr)
-	if reads != 0 || !tr.patchCleanupDone || strings.Count(output.String(), "assist checkpoint cleanup abandoned") != 1 {
+	if reads != 0 || !tr.patchCleanupDone || strings.Contains(output.String(), "assist checkpoint cleanup") {
 		t.Fatal("cleanup waited on assistance metadata or a later attempt", reads, tr.patchCleanupDone, output.String())
 	}
 }

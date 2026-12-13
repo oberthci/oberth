@@ -63,7 +63,7 @@ func TestAssistPatchMemoryLifetime(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := f.runs.Run(t.Context(), h.RunID)
-	r.Status = stepmodel.RunPassed
+	r.Status, r.FinishedAt = stepmodel.RunPassed, new(f.e.config.Now())
 	f.runs.SeedRun(r)
 	got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
 	if err != nil || got.Patch != string(copy) || got.Metadata.Digest != r.Assistance.Patch.Digest {
@@ -113,7 +113,7 @@ func TestAssistPatchSecretResolutionFailureHasNoDetail(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := f.runs.Run(t.Context(), h.RunID)
-	r.Status = stepmodel.RunFailed
+	r.Status, r.FinishedAt = stepmodel.RunFailed, new(f.e.config.Now())
 	r.Admission.Plan.Entries[0].SecretRoute = true
 	f.runs.SeedRun(r)
 	got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
