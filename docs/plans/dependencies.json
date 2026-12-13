@@ -257,7 +257,8 @@
       "internal/sourcedelivery",
       "internal/stateport",
       "internal/strictjson",
-      "internal/workflowpolicy"
+      "internal/workflowpolicy",
+      "internal/restartretry"
     ],
     "C10": [
       "internal/admissioncontract",
@@ -938,9 +939,10 @@
     "internal/restartretry": {
       "owner": "C11",
       "kind": "runtime",
-      "contents": "Idempotent public-client reconnect budgets and timer waits",
+      "contents": "Public-client reconnect budgets, unsent refusal classification and cancellable timer waits",
       "consumers": [
-        "C11"
+        "C11",
+        "C9"
       ]
     },
     "internal/staticgit": {
@@ -1499,7 +1501,8 @@
       "internal/publicerr",
       "internal/runtimeconfig",
       "internal/workflowpolicy",
-      "internal/model"
+      "internal/model",
+      "internal/restartretry"
     ],
     "internal/client": [
       "internal/admissioncontract",

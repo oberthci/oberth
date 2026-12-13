@@ -99,8 +99,12 @@ insecure flag. Explicit invalid credentials never fall back to another identity.
 MCP requests use JSON-RPC `tools/call` with `{name,arguments}` and support JSON and SSE
 replies. C1 owns exact request keys, schemas, timeouts and mutation classification. C11
 consumes those definitions rather than maintaining a second decoder or authority map.
-Reconnect only operations declared safe reads, within the original deadline. Unknown
-tools and mutations never replay after a lost reply or restart. A lost reply or
+Retry a refused initial TCP dial for reads and changes for at most 75 seconds,
+within the original deadline, only before any connection was acquired. Print one
+stderr line after two seconds: "Server is not answering; trying again for up to 75 s."
+Sent requests reconnect only when declared safe reads, within their original deadline.
+Unknown tools and mutations never replay after a lost reply or restart. Installer
+checks retain their own waiting and bypass refusal retries. A lost reply or
 transport failure after a mutation left the client reports "outcome unknown".
 Inspect durable state instead. For `secret put`, check `secret.put.requested` in
 the audit; putting the value again is safe, but the request audit is not proof
@@ -260,7 +264,7 @@ wiring.
 - Operation deadlines include child I/O, reads and waits. Mounted identities
   need no startup retry. Liveness fails if the sampler makes no progress for
   five minutes. Thread the owner context through startup and registration.
-- MCP defaults to 60 seconds or tool timeout plus 30 seconds, whichever is longer; an
+- MCP defaults to 75 seconds or tool timeout plus 30 seconds, whichever is longer; an
   explicit request deadline and an earlier caller deadline win. `run wait` is at most
   600 seconds server-side. Reconnect shrinks the next long poll to remaining time, never
   renews it.

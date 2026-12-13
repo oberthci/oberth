@@ -14,7 +14,7 @@ import (
 )
 
 func TestBrokerCapacityRetriesAreBoundedByCallerAndTransportDeadline(t *testing.T) {
-	for _, bound := range []time.Duration{3500 * time.Millisecond, 30 * time.Second} {
+	for _, bound := range []time.Duration{3500 * time.Millisecond, 75 * time.Second} {
 		t.Run(bound.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				calls := 0
@@ -26,7 +26,7 @@ func TestBrokerCapacityRetriesAreBoundedByCallerAndTransportDeadline(t *testing.
 					t.Fatal(err)
 				}
 				ctx := t.Context()
-				if bound < 30*time.Second {
+				if bound < 75*time.Second {
 					var cancel context.CancelFunc
 					ctx, cancel = context.WithTimeout(ctx, bound)
 					defer cancel()
@@ -34,7 +34,7 @@ func TestBrokerCapacityRetriesAreBoundedByCallerAndTransportDeadline(t *testing.
 				start := time.Now() //nolint:forbidigo // synctest owns this clock; no wall time elapses.
 				_, err = c.fetchBroker(ctx, []byte("private fixture"), []string{"registry/value"})
 				elapsed := time.Since(start) //nolint:forbidigo // Measure the clock controlled by synctest.
-				if err == nil || elapsed != bound || calls < 2 || calls > 9 {
+				if err == nil || elapsed != bound || calls < 2 || calls > 21 {
 					t.Fatal("unbounded or absent capacity retry", calls, elapsed, err)
 				}
 				if publicerr.Classify(err).Reason() != "Secret delivery is unavailable." {

@@ -167,7 +167,7 @@ func lostReply(err error) bool {
 }
 
 func (b *bridge) direct(ctx context.Context, req rpcRequest) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, callTimeout(apicontract.Definition{}, nil))
+	ctx, cancel := context.WithTimeout(ctx, reconnectTimeout(ctx, apicontract.Definition{}, nil))
 	defer cancel()
 	body, err := json.Marshal(req)
 	if err != nil {

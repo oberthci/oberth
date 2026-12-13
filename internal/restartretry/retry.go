@@ -70,9 +70,9 @@ func RetryableStatus(code int) bool {
 
 // Transient requires every joined branch to be a reconnectable failure.
 // Request cancellation, response-read timeouts, trust and protocol errors refuse.
-func Transient(err error) bool { return transient(err, false) }
+func Transient(err error) bool { return transient(err, false, transientLeaf) }
 
-func transient(err error, dial bool) bool {
+func transient(err error, dial bool, accept func(error, bool) bool) bool {
 	if err == nil {
 		return false
 	}
@@ -83,25 +83,29 @@ func transient(err error, dial bool) bool {
 		}
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		return allTransient(joined.Unwrap(), dial)
+		return allTransient(joined.Unwrap(), dial, accept)
 	}
 	if wrapped, ok := err.(interface{ Unwrap() error }); ok {
 		if child := wrapped.Unwrap(); child != nil {
-			return transient(child, dial)
+			return transient(child, dial, accept)
 		}
 	}
+	return accept(err, dial)
+}
+
+func transientLeaf(err error, dial bool) bool {
 	if reconnectLeaf(err) {
 		return true
 	}
 	timeout, ok := err.(interface{ Timeout() bool })
 	return dial && ok && timeout.Timeout()
 }
-func allTransient(children []error, dial bool) bool {
+func allTransient(children []error, dial bool, accept func(error, bool) bool) bool {
 	if len(children) == 0 {
 		return false
 	}
 	for _, child := range children {
-		if !transient(child, dial) {
+		if !transient(child, dial, accept) {
 			return false
 		}
 	}

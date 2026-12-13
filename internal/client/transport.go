@@ -127,7 +127,7 @@ func (c *Client) authenticatedRequest(req *http.Request) (*http.Response, error)
 	if err := req.Context().Err(); err != nil {
 		return nil, failure(failureClass(err), err)
 	}
-	return c.http.Do(req)
+	return c.reconnect(req)
 }
 
 // Refresh a changed client identity without discarding connections on ordinary reads.

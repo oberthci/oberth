@@ -72,6 +72,7 @@ func profileBase(env func(string) string, home func() (string, error)) (string, 
 }
 
 func (a application) run(ctx context.Context, args []string) (code int) {
+	a.config.Diagnostic = a.diagnostic
 	if code, ok := a.entry(ctx, args); ok {
 		return code
 	}

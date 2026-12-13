@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"time"
+
+	"github.com/oberthci/oberth/internal/restartretry"
 )
 
 const brokerPath = "/oberth/step-secret"
@@ -28,8 +30,8 @@ type BrokerResponse struct {
 
 func (c *Client) fetchBroker(ctx context.Context, jwt []byte, paths []string) (values map[string][]byte, err error) {
 	// This is transport backpressure, bounded by the step's deadline and by
-	// thirty seconds even when the caller supplies no deadline.
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	// seventy-five seconds even when the caller supplies no deadline.
+	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
 	defer cancel()
 	if err = checkPaths(paths); err != nil {
 		return nil, err
@@ -89,15 +91,11 @@ func (c *Client) brokerJSON(ctx context.Context, jwt []byte, path string, out *B
 	backoff := time.Second
 	for {
 		status, err := c.JSON(ctx, Request{Method: "POST", Path: brokerPath, Token: jwt, Body: BrokerRequest{Path: path}, Accept: http.StatusNotFound}, out)
-		if !errors.Is(err, errBrokerCapacity) {
+		if !errors.Is(err, errBrokerCapacity) && !restartretry.RefusedDial(err) {
 			return status, err
 		}
-		timer := time.NewTimer(backoff)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return status, refuse("broker", ctx.Err())
-		case <-timer.C:
+		if err := restartretry.Wait(ctx, backoff); err != nil {
+			return status, refuse("broker", err)
 		}
 		backoff = min(backoff*2, 4*time.Second)
 	}

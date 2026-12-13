@@ -26,7 +26,7 @@ func TestRequestFailureReasons(t *testing.T) {
 		cause  error
 		reason string
 	}{
-		{"dial", &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}, "Cannot reach"},
+		{"dial", &net.OpError{Op: "dial", Err: syscall.EHOSTUNREACH}, "Cannot reach"},
 		{"authority", x509.UnknownAuthorityError{}, "trusted authority"},
 		{"expired", x509.CertificateInvalidError{Cert: &x509.Certificate{}, Reason: x509.Expired}, "expired"},
 		{"hostname", x509.HostnameError{Certificate: &x509.Certificate{}, Host: "oberth.local"}, "another name"},

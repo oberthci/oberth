@@ -38,6 +38,7 @@ func (a application) runInstaller(ctx context.Context, r installationRequest, in
 	if handled, err := a.runLocalInstaller(ctx, r, in, out); handled {
 		return err
 	}
+	ctx = client.WithoutReconnect(ctx)
 	session, err := a.openInstallation(r)
 	if err != nil {
 		return err

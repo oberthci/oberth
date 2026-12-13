@@ -48,6 +48,7 @@ func New(cfg Config) (*Client, error) {
 			return nil, err
 		}
 	}
+	rt = boundConnect(rt)
 	h := &http.Client{Transport: rt, CheckRedirect: func(*http.Request, []*http.Request) error { return failure("redirect", nil) }}
 	u, _ := apicontract.ParseServerAddress(cfg.Options.URL)
 	endpoint := u.String()
@@ -101,7 +102,7 @@ func (c *Client) Call(ctx context.Context, d apicontract.Definition, input json.
 }
 
 func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.RawMessage, wire rpcExchange) (json.RawMessage, bool, error) {
-	timeout := callTimeout(d, input)
+	timeout := reconnectTimeout(ctx, d, input)
 	// The transport allowance belongs to this call, not an earlier parent deadline.
 	pollDeadline := c.now().Add(timeout)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -116,7 +117,7 @@ func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.
 		input = remainingInput(d, input, pollDeadline.Sub(c.now()))
 		data, refused, retry, err := c.attempt(ctx, d, input, wire)
 		if budget != nil && err != nil {
-			retry = restartretry.Transient(err)
+			retry = retryRequest(err)
 		}
 		if !retry || d.Mutation {
 			return data, refused, feedback.failure(d, err)

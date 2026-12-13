@@ -32,7 +32,7 @@ func (c *Client) installationCall(ctx context.Context, name string, input, out a
 	if !ok || d.AdminAction == "" {
 		return failure("reply", nil)
 	}
-	ctx, cancel := context.WithTimeout(ctx, callTimeout(d, nil))
+	ctx, cancel := context.WithTimeout(WithoutReconnect(ctx), callTimeout(d, nil))
 	defer cancel()
 	body, err := json.Marshal(input)
 	if err != nil || len(body) > d.InputBytes {

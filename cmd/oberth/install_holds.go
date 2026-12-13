@@ -43,6 +43,7 @@ func holdServerUnreachable(err error) bool {
 }
 
 func countLiveHolds(ctx context.Context, remote *client.Client) (int, error) {
+	ctx = client.WithoutReconnect(ctx)
 	q := apicontract.RunListArgs{Held: true, Limit: 100}
 	count := 0
 	for {
