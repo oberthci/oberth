@@ -36,18 +36,23 @@ func TestSavedPatchRepositoryRefusalNamesExpiry(t *testing.T) {
 			} else {
 				err = f.o.cache.Remove(t.Context(), f.run.Repo)
 			}
-			var retained *gitcache.RetainedError
-			if !errors.As(err, &retained) || retained.Owner != f.id {
-				t.Fatal("saved patch did not refuse repository action", err)
-			}
-			want := "saved patch still retains source. Retry at " + until + ", after the saved patch expires. Owner: " + f.id
-			if err.Error() != want {
-				t.Fatal("refusal lost its actual reason, owner or retry time", err)
-			}
-			if utf8.RuneCountInString(retained.Reason()) > 40 || utf8.RuneCountInString(retained.Remedy()) > 120 || strings.ContainsAny(retained.Remedy(), "\r\n") {
-				t.Fatal("refusal is not a whole bounded line", err)
-			}
+			assertSavedPatchRetentionMessage(t, f.id, until, err)
 		})
+	}
+}
+
+func assertSavedPatchRetentionMessage(t *testing.T, id, until string, err error) {
+	t.Helper()
+	var retained *gitcache.RetainedError
+	if !errors.As(err, &retained) || retained.Owner != id {
+		t.Fatal("saved patch did not refuse repository action", err)
+	}
+	want := "saved patch still retains source. Retry at " + until + ", after the saved patch expires. Owner: " + id
+	if err.Error() != want {
+		t.Fatal("refusal lost its actual reason, owner or retry time", err)
+	}
+	if utf8.RuneCountInString(retained.Reason()) > 40 || utf8.RuneCountInString(retained.Remedy()) > 120 || strings.ContainsAny(retained.Remedy(), "\r\n") {
+		t.Fatal("refusal is not a whole bounded line", err)
 	}
 }
 
