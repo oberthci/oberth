@@ -92,8 +92,10 @@ def load(directory, root, env):
     return value
 
 
-def test_environment(env, cwd):
+def test_environment(env, cwd=None):
     result = {key: value for key, value in env.items() if key not in HANDOFF_ENV}
+    if cwd is None:
+        return result  # go test supplies its own PWD and PATH.
     # Match cmd/go's test process environment, including nested tool selection.
     goroot = subprocess.check_output(['go', 'env', 'GOROOT'], cwd=cwd, env=result, text=True, timeout=30).strip()
     result['PWD'] = str(cwd)

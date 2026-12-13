@@ -186,10 +186,11 @@ def run_shards(runner, base, count, parallel, index=None):
     (runner.artifacts / "cli-shards.json").write_text(json.dumps(plan, indent=2) + "\n")
 
     def shard(slot, selected):
-        return runner.run(f"cli-shard-{slot}", test_events(CLI, binary) + [
+        shard_env = ci_artifacts.test_environment(lane_environment(env, f"shard-{slot}"), ROOT / "cmd/oberth")
+        return runner.run(f"cli-shard-{slot}", test_events(CLI, binary, shard_env) + [
                           "-test.v=test2json", "-test.count=1", "-test.timeout=" + ("30m" if index is None else LEAF_TIMEOUT),
                           f"-test.parallel={parallel}", "-test.run=" + run_pattern(selected)],
-                          ci_artifacts.test_environment(lane_environment(env, f"shard-{slot}"), ROOT / "cmd/oberth"), ROOT / "cmd/oberth")
+                          shard_env, ROOT / "cmd/oberth")
 
     with ThreadPoolExecutor(max_workers=count) as pool:
         futures = [pool.submit(shard, slot, selected) for slot, selected in enumerate(plan) if selected and (index is None or slot == index)]
@@ -269,6 +270,7 @@ def run_ci_shard(runner, base, name):
             continue
         cwd = ROOT / package.removeprefix(CLI.removesuffix("cmd/oberth"))
         command = [*common, "-json", "-run=" + run_pattern(chosen), package]
+        test_env = ci_artifacts.test_environment(env, cwd if prepared is not None else None)
         if prepared is not None:
             relative = prepared["packages"][package]["binary"]
             if relative is None:
@@ -281,10 +283,10 @@ def run_ci_shard(runner, base, name):
                 return status
             if Counter(test_names(listing)) != Counter(names):
                 raise ValueError("compiled CI test inventory differs: " + package)
-            command = test_events(package, binary) + [
+            command = test_events(package, binary, test_env) + [
                        "-test.v=test2json", "-test.count=1", "-test.timeout=" + LEAF_TIMEOUT,
                        "-test.parallel=" + base["CHECK_PARALLEL"], "-test.run=" + run_pattern(chosen)]
-        status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, ci_artifacts.test_environment(env, cwd), cwd)
+        status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, test_env, cwd)
         valid, line = coverage(chosen, events)
         print(package + ": " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid:
@@ -295,10 +297,13 @@ def run_ci_shard(runner, base, name):
     return result
 
 
-def test_events(package, binary):
+def test_events(package, binary, env):
     # test2json ignores INT and QUIT, and its child inherits that. Restore them,
     # so interrupt tests see what "go test" gives them.
-    restore = "import os,signal,sys; [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGINT, signal.SIGQUIT)]; os.execv(sys.argv[1], sys.argv[1:])"
+    # go tool exports computed Go settings; go test uses the caller environment.
+    # Carry it privately, never in the printed command or a file.
+    env['_OBERTH_TEST_ENV'] = json.dumps(env)
+    restore = "import json,os,signal,sys; original=json.loads(os.environ['_OBERTH_TEST_ENV']); [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGINT, signal.SIGQUIT)]; os.execve(sys.argv[1], sys.argv[1:], original)"
     return ["go", "tool", "test2json", "-t", "-p", package, sys.executable, "-I", "-c", restore, str(binary), "-test.paniconexit0"]
 
 
@@ -481,11 +486,12 @@ def run_browser(runner, base):
                 return status
             if Counter(test_names(listing)) != Counter(row["all"]):
                 raise ValueError("compiled browser test inventory differs")
-        command = test_events(row["package"], binary) + [
+        env = ci_artifacts.test_environment(lane_environment(base, "browser-run"), ROOT / row["cwd"])
+        command = test_events(row["package"], binary, env) + [
                    "-test.v=test2json", "-test.count=1", "-test.timeout=" + LEAF_TIMEOUT, "-test.parallel=2",
                    "-test.run=" + run_pattern(row["browser"])]
         status, events, _ = runner.run("browser-" + row["cwd"].replace("/", "_"), command,
-                                      ci_artifacts.test_environment(lane_environment(base, "browser-run"), ROOT / row["cwd"]), ROOT / row["cwd"])
+                                      env, ROOT / row["cwd"])
         valid, line = coverage(row["browser"], events)
         print(row["package"] + ": browser " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid or any(event.get("Action") == "skip" for event in events):

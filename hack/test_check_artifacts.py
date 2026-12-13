@@ -52,7 +52,8 @@ class CompiledChecks(unittest.TestCase):
         probe = self.output.parent / 'interrupts'
         probe.write_text("#!/bin/sh\ntrap 'echo interrupted' INT\nkill -INT $$\n")
         probe.chmod(0o755)
-        result = subprocess.run(check_go.test_events('example', probe), cwd=self.root, env=self.base, capture_output=True, text=True, timeout=30)
+        env = dict(self.base)
+        result = subprocess.run(check_go.test_events('example', probe, env), cwd=self.root, env=env, capture_output=True, text=True, timeout=30)
         self.assertIn('interrupted', result.stdout, result)
 
     def test_compiled_tests_match_go_test_environment(self):
@@ -99,6 +100,41 @@ func TestExitZero(t *testing.T) {
             statuses = [check_go.run_ci_shard(self.runner, self.base, 'support-' + str(i)) for i in range(2)]
         self.assertEqual([0, 0], statuses, output.getvalue())
         self.assertIn('--- PASS: TestExitZero', output.getvalue())
+
+    def test_test_process_keeps_original_environment(self):
+        goroot = subprocess.check_output(['go', 'env', 'GOROOT'], text=True).strip()
+        self.base.update(CC='', GOROOT=goroot + os.sep, GIT_TERMINAL_PROMPT='', GCM_INTERACTIVE='')
+        self.base.pop('GOHOSTOS', None)
+        self.base.pop('_OBERTH_TEST_ENV', None)
+        self.base['OBERTH_EXPECT_TEST_PATH'] = str(Path(goroot) / 'bin') + os.pathsep + self.base['PATH']
+        (self.root / 'internal/example/environment_test.go').write_text('''package example
+import ("os"; "strings"; "testing")
+func TestOriginalEnvironment(t *testing.T) {
+    for _, key := range []string{"GOHOSTOS", "_OBERTH_TEST_ENV"} {
+        if _, found := os.LookupEnv(key); found { t.Error("extra environment variable", key) }
+    }
+    for _, key := range []string{"CC", "GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE"} {
+        if value, found := os.LookupEnv(key); !found || value != "" { t.Error("changed empty environment", key) }
+    }
+    if !strings.HasSuffix(os.Getenv("GOROOT"), string(os.PathSeparator)) { t.Error("normalized caller GOROOT") }
+    if os.Getenv("PATH") != os.Getenv("OBERTH_EXPECT_TEST_PATH") { t.Error("changed test PATH") }
+}
+''')
+        plain = dict(self.base)
+        for key in ci_artifacts.HANDOFF_ENV:
+            plain.pop(key, None)
+        result = subprocess.run(['go', 'test', '-race', '-count=1', '-run=^TestOriginalEnvironment$', '.'],
+                                cwd=self.root / 'internal/example', env=plain, capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.prepare()
+        for prepared in (True, False):
+            with self.subTest(prepared=prepared):
+                env = dict(self.base)
+                if not prepared:
+                    env.pop('CI_PREPARED')
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    statuses = [check_go.run_ci_shard(self.runner, env, 'support-' + str(i)) for i in range(2)]
+                self.assertEqual([0, 0], statuses, output.getvalue())
 
     def test_consumers_use_one_binary_and_cover_each_test_once(self):
         prepared = self.prepare()
