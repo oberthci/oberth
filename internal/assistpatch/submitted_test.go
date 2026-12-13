@@ -46,7 +46,7 @@ func TestSubmittedPatchRefusesUnsafeDiffs(t *testing.T) {
 		"diff --git a/a b/a\nold mode 100644\nnew mode 120000\n",
 		"diff --git a/a b/a\nGIT binary patch\nliteral 0\nHcmV?d00001\n",
 		"diff --git a/a b/b\nsimilarity index 100%\nrename from a\nrename to b\n",
-		strings.Repeat("x", MaxBytes+1),
+		strings.Repeat("x", MaxPatchBytes+1),
 	} {
 		_, err := ParseSubmission(t.Context(), patch)
 		if err == nil {

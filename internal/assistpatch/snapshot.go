@@ -1,6 +1,7 @@
 package assistpatch
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -93,9 +94,9 @@ func fileStamp(ctx context.Context, p string, d fs.DirEntry) (Stamp, error) {
 		return s, Unavailable()
 	}
 	h := sha256.New()
-	_, err = io.Copy(h, &contextReader{ctx: ctx, r: f})
+	n, err := io.Copy(h, io.LimitReader(&contextReader{ctx: ctx, r: f}, s.Size+1))
 	closeErr := f.Close()
-	if err != nil || closeErr != nil {
+	if err != nil || closeErr != nil || n != s.Size {
 		return s, Unavailable()
 	}
 	s.Digest = hex.EncodeToString(h.Sum(nil))
@@ -138,17 +139,20 @@ func CollectSource(ctx context.Context, root string, before Snapshot, policy Sou
 		if policy.skip(p) {
 			continue
 		}
-		if len(out.Changes) >= MaxFiles {
-			return Capture{}, Refuse("patch exceeds file bounds")
+		if err := countBounds(p, len(out.Changes)+1); err != nil {
+			return Capture{}, err
 		}
-		f, err := collectFile(ctx, filepath.Join(root, filepath.FromSlash(p)), before[p], now[p])
+		if err := fileBounds(p, max(before[p].Size, now[p].Size)); err != nil {
+			return Capture{}, err
+		}
+		if err := totalBounds(p, total+int(now[p].Size)); err != nil {
+			return Capture{}, err
+		}
+		f, err := collectFile(ctx, sourceFile{disk: filepath.Join(root, filepath.FromSlash(p)), name: p}, before[p], now[p])
 		if err != nil {
 			return Capture{}, err
 		}
 		total += len(f.Data)
-		if total > MaxBytes {
-			return Capture{}, Refuse("patch exceeds byte bound")
-		}
 		out.Changes[p] = Change{Before: before[p], File: f}
 	}
 	return out, nil
@@ -174,12 +178,12 @@ func (p SourcePolicy) skip(name string) bool {
 	}
 	return excluded(name, p.Excludes) || !slices.Contains(p.IgnoredTracked, name) && ignored(name, p.Ignores)
 }
-func collectFile(ctx context.Context, p string, old, current Stamp) (File, error) {
+
+type sourceFile struct{ disk, name string }
+
+func collectFile(ctx context.Context, p sourceFile, old, current Stamp) (File, error) {
 	if old.Special || current.Special {
 		return File{}, Refuse("patch file type unsupported")
-	}
-	if current.Size > MaxFile || old.Size > MaxFile {
-		return File{}, Refuse("patch exceeds file bounds")
 	}
 	f := File{Deleted: current.Digest == "", Exec: current.Exec}
 	if f.Deleted {
@@ -198,25 +202,22 @@ func collectFile(ctx context.Context, p string, old, current Stamp) (File, error
 	}
 	return f, nil
 }
-func readText(p string) ([]byte, error) {
-	file, err := os.Open(p)
+func readText(p sourceFile) ([]byte, error) {
+	file, err := os.Open(p.disk)
 	if err != nil {
 		return nil, Unavailable()
 	}
-	data, err := io.ReadAll(io.LimitReader(file, MaxFile+1))
+	data, err := readBoundedText(file, p.name)
 	closeErr := file.Close()
-	if err != nil || closeErr != nil {
+	if err != nil {
+		return nil, err
+	}
+	if closeErr != nil {
 		return nil, Unavailable()
-	}
-	if len(data) > MaxFile {
-		return nil, Refuse("patch exceeds file bounds")
-	}
-	if !text(data) {
-		return nil, Refuse("patch includes binary files")
 	}
 	return data, nil
 }
-func text(b []byte) bool { return utf8.Valid(b) && !strings.ContainsRune(string(b), 0) }
+func text(b []byte) bool { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
 
 // Rehydrate verifies delivered files against both the entry snapshot and current bytes.
 func Rehydrate(ctx context.Context, root string, entry Snapshot, m Manifest) (map[string]File, error) {
@@ -253,7 +254,7 @@ func deliveredFile(p string, s Stamp) (File, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > MaxFile {
 		return f, Unavailable()
 	}
-	f.Data, err = readText(p)
+	f.Data, err = readText(sourceFile{disk: p, name: filepath.Base(p)})
 	if err != nil || f.Stamp() != s {
 		return File{}, Unavailable()
 	}

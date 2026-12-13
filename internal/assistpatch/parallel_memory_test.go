@@ -18,7 +18,7 @@ func TestFiveParallelAssistReservations(t *testing.T) {
 		blob := make([]byte, MaxBytes)
 		for i := range 5 {
 			if err := m.Delivery(t.Context(), fmt.Sprint(i), func(s *State, _ bool) error {
-				s.Patch = blob
+				s.Patch = blob[:MaxPatchBytes]
 				s.Overlay = map[string]File{"f": {Data: blob}}
 				s.Base = map[string]File{"f": {Data: blob}}
 				return nil

@@ -7,7 +7,7 @@ import (
 
 const (
 	maxContainmentEdits = 256
-	maxContainmentWork  = 4 << 20
+	maxContainmentWork  = 4 * MaxFile
 )
 
 func alreadyAccepted(original, latest File, change Change) bool {
@@ -91,6 +91,10 @@ func splitPatchLines(data []byte) patchLines {
 		offsets = append(offsets, uint32(len(data)))
 	}
 	return patchLines{data: data, offsets: offsets}
+}
+
+func (s patchLines) slice(start, end int) patchLines {
+	return patchLines{data: s.data, offsets: s.offsets[start : end+1]}
 }
 
 func (s patchLines) count() int { return len(s.offsets) - 1 }

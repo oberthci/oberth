@@ -1,8 +1,8 @@
 # Holds
 
-Source patches stale earlier/later-passing in-flight main-source checks: show passed before
-patch / passed before patch; not predictive. Empty/non-source changes add
-no stale passes; unresolved scopes are conservative. Later checkouts get patches.
+Source patches stale in-flight main-source passes: show passed before patch; not predictive.
+Empty/non-source edits add no stale passes; unresolved scopes are conservative.
+Later checkouts get patches.
 Stale facts survive restarts/empty fixes; they cannot predict RF.
 
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch;
@@ -34,6 +34,6 @@ storage", mount it read-only (readOnly: true) or use a per-run claim. Other guar
 Patch-only: diff in patch; omit to rerun. Max 1 MiB JSON-RPC request with
 escaping/metadata. Only submitted edits enter run_patch. Holds use run capacity.
 Pod/sidecars/mounts/run claims stay allocated; CPU/memory/storage charges continue. No extra
-claim/cache copy. Overlay: 256 text files / 4 MiB; helper 8 MiB. Outputs upload on main exit.
+claim/cache copy. Overlay: 256 text files; 5 MiB/file, 7 MiB total; diff 4 MiB; helper 14 MiB. Outputs upload on main exit.
 Patches cover /work/src except declared outputs; source input copies can be captured.
 Optional/overlapping/remountable/secret/unknown inputs refuse.

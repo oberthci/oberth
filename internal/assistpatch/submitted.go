@@ -3,7 +3,6 @@ package assistpatch
 import (
 	"bytes"
 	"context"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,8 +19,8 @@ type Submission struct {
 
 func ParseSubmission(ctx context.Context, patch string) (Submission, error) {
 	s := Submission{patch: patch}
-	if len(patch) > MaxBytes {
-		return s, Refuse("patch exceeds byte bound")
+	if len(patch) > MaxPatchBytes {
+		return s, boundRefusal("patch exceeds byte bound", "patch", int64(len(patch)), MaxPatchBytes)
 	}
 	if patch == "" {
 		return s, nil
@@ -129,34 +128,39 @@ func submittedFile(ctx context.Context, root *os.Root, p string) (File, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		return File{}, Refuse("patch file type unsupported")
 	}
-	if info.Size() > MaxFile {
-		return File{}, Refuse("patch exceeds file bounds")
+	if err := fileBounds(p, info.Size()); err != nil {
+		return File{}, err
 	}
 	file, err := root.Open(p)
 	if err != nil {
 		return File{}, Unavailable()
 	}
 	defer file.Close()
-	b, err := io.ReadAll(io.LimitReader(file, MaxFile+1))
-	if err != nil || len(b) > MaxFile || !text(b) {
-		return File{}, Refuse("patch includes binary files")
+	b, err := readBoundedText(file, p)
+	if err != nil {
+		return File{}, err
 	}
 	return File{Data: b, Exec: info.Mode()&0111 != 0}, nil
 }
 
 func validateSubmission(c Capture) error {
-	if len(c.Changes) > MaxFiles {
-		return Refuse("patch exceeds file bounds")
+	paths := Paths(c.Changes)
+	if len(paths) > MaxFiles {
+		return countBounds(paths[MaxFiles], len(paths))
 	}
 	total := 0
-	for p, change := range c.Changes {
+	for _, p := range paths {
+		change := c.Changes[p]
 		if err := submittedPath(p); err != nil {
 			return err
 		}
 		f := change.File
 		total += len(f.Data)
-		if len(f.Data) > MaxFile || total > MaxBytes {
-			return Refuse("patch exceeds byte bound")
+		if err := fileBounds(p, int64(len(f.Data))); err != nil {
+			return err
+		}
+		if err := totalBounds(p, total); err != nil {
+			return err
 		}
 		if !text(f.Data) || f.Deleted && (len(f.Data) != 0 || f.Exec) {
 			return Refuse("patch file type unsupported")
@@ -218,8 +222,8 @@ func (s *Submission) readPaths(raw []byte) error {
 			s.Paths = append(s.Paths, p)
 			seen[p] = true
 		}
-		if len(s.Paths) > MaxFiles {
-			return Refuse("patch exceeds file bounds")
+		if err := countBounds(p, len(s.Paths)); err != nil {
+			return err
 		}
 	}
 	if len(s.Paths) == 0 {
@@ -238,12 +242,15 @@ func (s Submission) seed(dir string, base, overlay map[string]File, c *Capture) 
 		if !ok {
 			f.Deleted = true
 		}
-		if len(f.Data) > MaxFile || !text(f.Data) {
+		if err := fileBounds(p, int64(len(f.Data))); err != nil {
+			return err
+		}
+		if !text(f.Data) {
 			return Refuse("patch includes binary files")
 		}
 		total += len(f.Data)
-		if total > MaxBytes {
-			return Refuse("patch exceeds byte bound")
+		if err := totalBounds(p, total); err != nil {
+			return err
 		}
 		c.Changes[p] = Change{Before: f.Stamp()}
 		c.Delivered[p] = f.Stamp()

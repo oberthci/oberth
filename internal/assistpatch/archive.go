@@ -106,8 +106,8 @@ func (r *baseReader) entry(h *tar.Header, tr io.Reader) error {
 	if !r.wanted[p] && !ignore {
 		return nil
 	}
-	if !validBaseHeader(p, h) {
-		return Refuse("patch file type unsupported")
+	if err := r.checkEntry(p, h); err != nil {
+		return err
 	}
 	b, err := io.ReadAll(io.LimitReader(tr, MaxFile+1))
 	if err != nil || int64(len(b)) != h.Size {
@@ -115,13 +115,25 @@ func (r *baseReader) entry(h *tar.Header, tr io.Reader) error {
 	}
 	return r.keep(h, b, ignore)
 }
+func (r *baseReader) checkEntry(p string, h *tar.Header) error {
+	if err := fileBounds(p, h.Size); err != nil {
+		return err
+	}
+	if r.wanted[p] {
+		if err := totalBounds(p, r.total+int(h.Size)); err != nil {
+			return err
+		}
+	}
+	if !validBaseHeader(p, h) {
+		return Refuse("patch file type unsupported")
+	}
+	return nil
+}
+
 func (r *baseReader) keep(h *tar.Header, b []byte, ignore bool) error {
 	p := strings.TrimPrefix(h.Name, "./")
 	if r.wanted[p] {
 		r.total += len(b)
-		if r.total > MaxBytes {
-			return Refuse("patch exceeds byte bound")
-		}
 		r.base[p] = File{Data: b, Exec: h.Mode&0111 != 0}
 	}
 	if ignore {
@@ -198,5 +210,5 @@ func writeOverlay(tw *tar.Writer, overlay map[string]File) error {
 }
 
 func validBaseHeader(p string, h *tar.Header) bool {
-	return validPath(p) && h.Typeflag == tar.TypeReg && h.Size <= MaxFile && h.Size >= 0
+	return validPath(p) && h.Typeflag == tar.TypeReg && h.Size >= 0
 }

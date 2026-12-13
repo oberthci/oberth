@@ -57,7 +57,7 @@ type holdPatchCall struct {
 }
 
 func (e *Executor) patchCall(ctx context.Context, h model.LiveHold, call holdPatchCall) (error, bool) {
-	out, diagnostic := &boundedOutput{limit: assistpatch.MaxWire}, &boundedOutput{limit: 4096}
+	out, diagnostic := &boundedOutput{limit: assistpatch.MaxWire}, &boundedOutput{limit: assistpatch.MaxManifest}
 	command, err := e.patchOperation(ctx, h, call.op, call.id)
 	if err != nil {
 		return err, true
@@ -85,7 +85,11 @@ func patchRPCFailure(f holdFrame, ok bool) error {
 			return assistpatch.CaptureUnavailable()
 		case "hold processes remain", "hold scan unavailable; retry resume":
 			return holdProcessReply(f)
-		case "patch apply incomplete", "pending source changed", "patch path outside source", "patch write refused", "patch does not match source", "source already captured", "hold has no delivered source", "patch requires a patch-only hold", "invalid source patch", "patch includes .oberth files", "patch file type unsupported", "patch exceeds file bounds", "patch includes binary files", "patch exceeds byte bound", "assist inventory too large", "patch outputs unresolved":
+		case assistpatch.FileBoundsReason, assistpatch.TotalBoundsReason, assistpatch.CountBoundsReason, "patch exceeds byte bound":
+			e := publicerr.Classify(assistpatch.Refuse(f.Reason))
+			e.Detail = f.Detail
+			return e
+		case "patch apply incomplete", "pending source changed", "patch path outside source", "patch write refused", "patch does not match source", "source already captured", "hold has no delivered source", "patch requires a patch-only hold", "invalid source patch", "patch includes .oberth files", "patch file type unsupported", "patch includes binary files", "assist inventory too large", "patch outputs unresolved":
 			return assistpatch.Refuse(f.Reason)
 		}
 	}

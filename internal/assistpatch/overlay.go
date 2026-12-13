@@ -160,18 +160,33 @@ func (s *State) foldPath(p string, change Change, in foldInput) error {
 	return nil
 }
 func (s State) checkBounds() error {
+	paths := Paths(s.Overlay)
+	if len(paths) > MaxFiles {
+		return countBounds(paths[MaxFiles], len(paths))
+	}
 	total, old := 0, 0
-	for _, f := range s.Overlay {
+	for _, p := range paths {
+		f := s.Overlay[p]
 		total += len(f.Data)
-		if len(f.Data) > MaxFile || !text(f.Data) {
+		if err := fileBounds(p, int64(len(f.Data))); err != nil {
+			return err
+		}
+		if err := totalBounds(p, total); err != nil {
+			return err
+		}
+		if !text(f.Data) {
 			return Refuse("patch includes binary files")
 		}
 	}
-	for _, f := range s.Base {
+	for _, p := range Paths(s.Base) {
+		f := s.Base[p]
 		old += len(f.Data)
-	}
-	if len(s.Overlay) > MaxFiles || total > MaxBytes || old > MaxBytes {
-		return Refuse("patch exceeds byte bound")
+		if err := fileBounds(p, int64(len(f.Data))); err != nil {
+			return err
+		}
+		if err := totalBounds(p, old); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -228,7 +243,7 @@ type Memory struct {
 	cached int // Sum of retained run-slot charges.
 }
 
-const workBytes = 32 << 20
+const workBytes = 72 << 20
 
 func NewMemory() *Memory { return &Memory{runs: map[string]*slot{}} }
 func (m *Memory) With(ctx context.Context, id string, fn func(*State, bool) error) error {

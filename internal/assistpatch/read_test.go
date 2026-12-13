@@ -85,7 +85,7 @@ func checkPatchBufferIntegrity(t *testing.T, s State) {
 	if _, err := Page(wrongSize, ReadRequest{}, nil); err == nil {
 		t.Fatal("wrong size served")
 	}
-	oversized := readState(strings.Repeat("x", MaxBytes+1))
+	oversized := readState(strings.Repeat("x", MaxPatchBytes+1))
 	if _, err := Page(oversized, ReadRequest{}, nil); err == nil {
 		t.Fatal("oversized patch served")
 	}

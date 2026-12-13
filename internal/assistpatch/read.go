@@ -61,7 +61,7 @@ func checkRead(s State, q ReadRequest, secrets [][]byte) error {
 			return publicerr.New(publicerr.InvalidTransition, SecretReason, SecretRemedy, nil)
 		}
 	}
-	if len(s.Patch) > MaxBytes || sourcecontract.Digest(s.Patch) != s.Metadata.Digest || int64(len(s.Patch)) != s.Metadata.Size {
+	if len(s.Patch) > MaxPatchBytes || sourcecontract.Digest(s.Patch) != s.Metadata.Digest || int64(len(s.Patch)) != s.Metadata.Size {
 		return Unavailable()
 	}
 	return checkReadWindow(s, q)

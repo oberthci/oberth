@@ -33,7 +33,7 @@ func DiffForFormat(base, overlay map[string]File, format PatchFormat) ([]byte, e
 }
 
 func (format PatchFormat) diff(base, overlay map[string]File) ([]byte, error) {
-	var out bytes.Buffer
+	var out patchBuffer
 	for _, p := range Paths(overlay) {
 		a, ok := base[p]
 		if !ok {
@@ -43,17 +43,20 @@ func (format PatchFormat) diff(base, overlay map[string]File) ([]byte, error) {
 		if a.Stamp() == b.Stamp() {
 			continue
 		}
-		if len(a.Data) > MaxFile || len(b.Data) > MaxFile || !text(a.Data) || !text(b.Data) {
+		if err := fileBounds(p, int64(max(len(a.Data), len(b.Data)))); err != nil {
+			return nil, err
+		}
+		if !text(a.Data) || !text(b.Data) {
 			return nil, Refuse("patch includes binary files")
 		}
 		format.diffFile(&out, p, a, b)
-		if out.Len() > MaxBytes {
-			return nil, Refuse("patch exceeds byte bound")
+		if out.size > MaxPatchBytes {
+			return nil, boundRefusal("patch exceeds byte bound", p, int64(out.size), MaxPatchBytes)
 		}
 	}
 	return out.Bytes(), nil
 }
-func (format PatchFormat) diffFile(out *bytes.Buffer, p string, a, b File) {
+func (format PatchFormat) diffFile(out *patchBuffer, p string, a, b File) {
 	fmt.Fprintf(out, "diff --git %s %s\n", quote("a/"+p), quote("b/"+p))
 	switch {
 	case a.Deleted:
@@ -80,7 +83,7 @@ func (format PatchFormat) diffFile(out *bytes.Buffer, p string, a, b File) {
 	}
 }
 
-func wholeFileHunks(out *bytes.Buffer, a, b patchLines) {
+func wholeFileHunks(out *patchBuffer, a, b patchLines) {
 	fmt.Fprintf(out, "@@ -%s +%s @@\n", wholeFileRange(a.count()), wholeFileRange(b.count()))
 	lines(out, '-', a.data)
 	lines(out, '+', b.data)
@@ -93,7 +96,7 @@ func wholeFileRange(count int) string {
 	return fmt.Sprintf("1,%d", count)
 }
 
-func diffHunks(out *bytes.Buffer, a, b patchLines) {
+func diffHunks(out *patchBuffer, a, b patchLines) {
 	const context = 3
 	edits := diffEdits(a, b)
 	for i := 0; i < len(edits); {
@@ -129,7 +132,7 @@ func diffEdits(a, b patchLines) []lineEdit {
 		endB--
 	}
 	// Export counts added/deleted lines; containment also permits substitutions.
-	edits, ok := compareLines(splitPatchLines(a.span(start, endA)), splitPatchLines(b.span(start, endB)), false)
+	edits, ok := compareLines(a.slice(start, endA), b.slice(start, endB), false)
 	if !ok {
 		// High-churn files retain a bounded replacement of only the unmatched span.
 		return []lineEdit{{start, endA, start, endB}}
@@ -173,14 +176,14 @@ func lineRange(start, end int) string {
 	}
 	return fmt.Sprintf("%d,%d", start+1, end-start)
 }
-func lines(out *bytes.Buffer, sign byte, b []byte) {
+func lines(out *patchBuffer, sign byte, b []byte) {
 	for len(b) > 0 {
 		line, rest, ok := bytes.Cut(b, []byte{'\n'})
-		out.WriteByte(sign)
-		out.Write(line)
-		out.WriteByte('\n')
+		_ = out.WriteByte(sign)
+		_, _ = out.Write(line)
+		_ = out.WriteByte('\n')
 		if !ok {
-			out.WriteString("\\ No newline at end of file\n")
+			_, _ = out.WriteString("\\ No newline at end of file\n")
 		}
 		b = rest
 	}

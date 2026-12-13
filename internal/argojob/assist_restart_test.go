@@ -29,14 +29,21 @@ type restartPatchFixture struct {
 
 func restartPatch(t *testing.T) *restartPatchFixture {
 	t.Helper()
+	return restartPatchFiles(t, map[string]string{"fix": "C\n"}, map[string]string{"fix": "fixed\n"})
+}
+
+func restartPatchFiles(t *testing.T, before, fixed map[string]string) *restartPatchFixture {
+	t.Helper()
 	f := liveResume(t)
 	p := &restartPatchFixture{live: f}
 	var b bytes.Buffer
 	gz := gzip.NewWriter(&b)
 	tw := tar.NewWriter(gz)
-	compositionOK(t, tw.WriteHeader(&tar.Header{Name: "fix", Mode: 0444, Typeflag: tar.TypeReg, Size: 2}))
-	_, err := tw.Write([]byte("C\n"))
-	compositionOK(t, err)
+	for _, name := range assistpatch.Paths(before) {
+		compositionOK(t, tw.WriteHeader(&tar.Header{Name: name, Mode: 0444, Typeflag: tar.TypeReg, Size: int64(len(before[name]))}))
+		_, err := tw.Write([]byte(before[name]))
+		compositionOK(t, err)
+	}
 	compositionOK(t, tw.Close())
 	compositionOK(t, gz.Close())
 	p.archive = b.Bytes()
@@ -56,21 +63,31 @@ func restartPatch(t *testing.T) *restartPatchFixture {
 	compositionOK(t, json.Unmarshal(sealed, &r.Admission))
 	owner.SeedRun(r)
 	f.config.AssistSource = func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
-		return io.NopCloser(bytes.NewReader(p.archive)), map[string]int64{"fix": 0100644}, nil
+		tree := map[string]int64{}
+		for name := range before {
+			tree[name] = 0100644
+		}
+		return io.NopCloser(bytes.NewReader(p.archive)), tree, nil
 	}
 	transport := f.pods.ExecFunc
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
 		generation, id := frameIdentity(q.Command)
 		switch q.Command[1] {
 		case "capture":
-			c := assistpatch.Capture{Changes: map[string]assistpatch.Change{"fix": {Before: (assistpatch.File{Data: []byte("C\n")}).Stamp(), File: assistpatch.File{Data: []byte("fixed\n")}}}}
+			c := assistpatch.Capture{Changes: map[string]assistpatch.Change{}}
+			for name, data := range fixed {
+				c.Changes[name] = assistpatch.Change{Before: (assistpatch.File{Data: []byte(before[name])}).Stamp(), File: assistpatch.File{Data: []byte(data)}}
+			}
 			if err := json.NewEncoder(q.Out).Encode(c); err != nil {
 				return err
 			}
 		case "unseal":
 		case "rehydrate":
 			p.recoveryCalls++
-			rec := assistpatch.Recovery{Manifest: p.manifest, Files: map[string]assistpatch.File{"fix": {Data: []byte("fixed\n")}}}
+			rec := assistpatch.Recovery{Manifest: p.manifest, Files: map[string]assistpatch.File{}}
+			for name, data := range fixed {
+				rec.Files[name] = assistpatch.File{Data: []byte(data)}
+			}
 			if err := json.NewEncoder(q.Out).Encode(rec); err != nil {
 				return err
 			}

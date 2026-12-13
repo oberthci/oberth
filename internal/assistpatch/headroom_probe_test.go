@@ -2,7 +2,7 @@ package assistpatch
 
 import "testing"
 
-// One run sealing (32 MiB reservation) while another run's first fresh delivery
+// One run sealing (one work reservation) while another run's first fresh delivery
 // caches a tiny policy: is the capacity refusal cached for the other run's life?
 func TestProbeHeadroomCachesTransientCapacity(t *testing.T) {
 	m := NewMemory()
