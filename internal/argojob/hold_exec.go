@@ -200,7 +200,10 @@ func (e *Executor) checkHoldExec(ctx context.Context, r HoldExecRequest) error {
 	if r.Hold.Generation < 1 {
 		return notHeld(nil)
 	}
-	_, err := e.actionableHold(ctx, r.Binding, &r.Hold)
+	if err := e.currentHold(ctx, r.Binding, &r.Hold); err != nil {
+		return holdActionError(err)
+	}
+	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: r.Binding, hold: &r.Hold, inspection: true})
 	if err != nil {
 		return holdActionError(err)
 	}

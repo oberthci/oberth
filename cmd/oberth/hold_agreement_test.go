@@ -53,7 +53,7 @@ func TestPublicHoldReadActionAgreement(t *testing.T) {
 			if h.Actionable {
 				want = 1
 			}
-			if pods.execs != want || pods.reruns != want {
+			if pods.execs != 1 || pods.reruns != want {
 				t.Fatal("action dispatch disagrees with read", pods.execs, pods.reruns, h)
 			}
 		})
@@ -133,12 +133,13 @@ func runAgreementCLI(t *testing.T, f *heldStatusFixture, words []string) (string
 
 func checkPublicAgreementActions(t *testing.T, f *heldStatusFixture, h model.LiveHold) {
 	t.Helper()
-	for _, words := range [][]string{
+	for i, words := range [][]string{
 		{"run", "hold", "exec", "--id", f.run.ID, "--step", h.Step, "--argv", `["true"]`},
 		{"run", "resume", f.run.ID, "--step", h.Step, "--pod-uid", h.PodUID, "--hold-generation", "1"},
 	} {
 		out, diagnostic, code := runAgreementCLI(t, f, words)
-		if (code == 0) != h.Actionable || !h.Actionable && !strings.Contains(diagnostic, h.Reason) {
+		ready := i == 0 || h.Actionable
+		if (code == 0) != ready || !ready && !strings.Contains(diagnostic, h.Reason) {
 			t.Fatal("CLI action disagrees with read", words, h.Actionable, code, out, diagnostic)
 		}
 	}

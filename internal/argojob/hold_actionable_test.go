@@ -133,7 +133,12 @@ func TestHoldActionsRefuseChangedAttempt(t *testing.T) {
 			case "missing receipt":
 				remedy = model.HoldRetryRemedy
 			}
-			assertHoldActionsRefuse(t, f, e, remedy)
+			if change == "missing receipt" {
+				execActionableHold(t, f, e)
+				checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), remedy)
+			} else {
+				assertHoldActionsRefuse(t, f, e, remedy)
+			}
 		})
 	}
 }
@@ -349,7 +354,7 @@ func TestHoldBesideRunningPodAllowsExecThenResume(t *testing.T) {
 }
 
 func TestSiblingWaitDoesNotHideUnsafeHold(t *testing.T) {
-	for _, change := range []string{"missing receipt", "changed spec", "secret step", "result consumed", "terminal run", "expired hold", "stale generation", "replaced Pod"} {
+	for _, change := range []string{"changed spec", "secret step", "result consumed", "terminal run", "expired hold", "stale generation", "replaced Pod"} {
 		t.Run(change, func(t *testing.T) {
 			f := liveResume(t)
 			nativeHeldSiblings(t, f)

@@ -50,8 +50,15 @@ func checkHoldReadActionAgreement(t *testing.T, state, action string) {
 		err = e.HoldResume(t.Context(), f.request)
 		accepted = f.writes > 0
 	}
-	if h.Actionable != (err == nil) || accepted != h.Actionable {
-		t.Fatalf("read actionable=%t, accepted=%t, action error=%v; hold=%+v", h.Actionable, accepted, err, h)
+	ready := h.Actionable
+	if action == "exec" {
+		switch state {
+		case "malformed sibling", "closed sibling", "missing receipt":
+			ready = true
+		}
+	}
+	if ready != (err == nil) || accepted != ready {
+		t.Fatalf("action=%s ready=%t, accepted=%t, action error=%v; hold=%+v", action, ready, accepted, err, h)
 	}
 }
 

@@ -253,10 +253,11 @@ func (e *Executor) actionableHold(ctx context.Context, b nativebinding.RunBindin
 }
 
 type holdEligibilityRequest struct {
-	binding  nativebinding.RunBinding
-	hold     *model.LiveHold
-	observed bool
-	offers   *rerunOffers // Only the observer publishes offers; actions plan their own step.
+	binding    nativebinding.RunBinding
+	hold       *model.LiveHold
+	observed   bool
+	inspection bool
+	offers     *rerunOffers // Only the observer publishes offers; actions plan their own step.
 }
 
 func (e *Executor) holdEligibility(ctx context.Context, b nativebinding.RunBinding, h *model.LiveHold) (*wf.Workflow, error) {
@@ -297,11 +298,19 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 	if err = heldResumeEligibility(ctx, in, *h); err != nil {
 		return nil, err
 	}
-	if err = e.heldReceipts(ctx, r.ID, in, *h); err != nil {
-		return w, err
+	return w, e.holdReceiptEligibility(ctx, q, in, r)
+}
+
+func (e *Executor) holdReceiptEligibility(ctx context.Context, q holdEligibilityRequest, in ResumeInput, r stateport.Run) error {
+	h := q.hold
+	if q.inspection {
+		return nil
 	}
-	h.RerunFrom = q.offers.steps(ctx, w, fromStepInput{plan: r.Admission.Plan, hold: *h, templates: r.Admission.Templates})
-	return w, nil
+	if err := e.heldReceipts(ctx, r.ID, in, *h); err != nil {
+		return err
+	}
+	h.RerunFrom = q.offers.steps(ctx, in.Workflow, fromStepInput{plan: r.Admission.Plan, hold: *h, templates: r.Admission.Templates})
+	return nil
 }
 
 func (e *Executor) holdCycleReadiness(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {
