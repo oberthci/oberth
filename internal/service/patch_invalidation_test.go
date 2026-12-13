@@ -125,7 +125,7 @@ func TestPatchStepHistoryPreservesFinalOutcome(t *testing.T) {
 				t.Fatal(out, err)
 			}
 			step := out.Steps[0]
-			if step.Status != status || step.DisplayReason != "exited with code 0" || !strings.Contains(step.Detail, "native detail restricted") || strings.Contains(step.Detail, "Passed before patch.") != (status == stepmodel.StepPassed) || out.Steps[1].Detail != "" {
+			if step.Status != status || step.DisplayReason != "exited with code 0" || strings.Contains(step.Detail, "native detail restricted") || strings.Contains(step.Detail, "Passed before patch.") != (status == stepmodel.StepPassed) || out.Steps[1].Detail != "" {
 				t.Fatal("history replaced final outcome or native detail", out.Steps)
 			}
 		})

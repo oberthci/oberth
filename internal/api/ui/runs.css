@@ -70,16 +70,16 @@
 .run-facts b { font-weight: 500; color: var(--fg); }
 .run-facts .duration { font: inherit; color: var(--fg); }
 .run-facts > a { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.run-workspace { display: grid; grid-template-columns: 240px minmax(0, 1fr); align-items: start; gap: 16px; }
+.run-workspace { display: grid; grid-template-columns: minmax(max-content, 240px) minmax(0, 1fr); align-items: start; gap: 16px; }
 .run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); position: sticky; top: 60px; overflow: hidden; }
 .run-workspace .steps-head { display: flex; align-items: center; height: 42px; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/16px var(--mono); text-transform: none; letter-spacing: normal; }
-.run-workspace .steps .row { text-transform: none; letter-spacing: normal; display: grid; grid-template-columns: 16px minmax(0, 1fr) max-content; align-items: center; gap: 8px; height: 36px; block-size: 36px; min-height: 36px; padding: 0 12px; border: 0; border-left: 3px solid transparent; font: 13px/22px var(--mono); color: var(--fg); white-space: nowrap; }
+.run-workspace .steps .row { text-transform: none; letter-spacing: normal; display: grid; grid-template-columns: 16px max-content minmax(0, 1fr); align-items: center; gap: 8px; height: 36px; block-size: 36px; min-height: 36px; padding: 0 12px; border: 0; border-left: 3px solid transparent; font: 13px/22px var(--mono); color: var(--fg); white-space: nowrap; }
 .run-workspace .steps .row + .row { border-top: 1px solid var(--line); }
 .run-workspace .steps .row[aria-current="step"] { border-left-color: var(--accent); background: var(--panel2); font-weight: 700; }
 .step-icon { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border: 1.5px solid currentColor; border-radius: 50%; font: 12px/1 var(--mono); }
 .step-icon:is(.pending,.queued,.skipped,.unknown) { color: var(--muted); border-style: dotted; }
-.run-workspace .step-name { overflow: hidden; text-overflow: ellipsis; }
-.run-workspace .steps .duration { font: 12px/22px var(--mono); }
+.run-workspace .step-name { overflow: visible; text-overflow: clip; flex: none; }
+.run-workspace .steps .duration { font: 12px/22px var(--mono); justify-self: end; }
 .run-workspace > .log { display: block; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
 .loghead { padding: 0 10px 0 14px; }
 .log-line { display: flex; align-items: baseline; height: 42px; gap: 14px; padding-block: 9px; white-space: nowrap; min-width: 0; border-bottom: 1px solid var(--line); font: 12px/24px var(--mono); }
@@ -89,7 +89,7 @@
 .log-line > :not(.log-who,.log-tools,.step-pod) { flex: none; color: var(--muted); }
 .log-line .duration { font: inherit; color: var(--fg); }
 .step-pod { flex: 1 1 0; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.step-attempt select { height: 24px; max-width: 95px; margin: 0; padding: 0; border: 0; color: var(--fg); background: var(--panel); font: inherit; }
+.step-attempt select { height: 24px; margin: 0; padding: 0; border: 0; color: var(--fg); background: var(--panel); font: inherit; }
 .log-tools { display: flex; align-items: baseline; margin-left: auto; flex: none; gap: 4px; }
 .log-line .log-tools button { height: 24px; min-height: 24px; padding: 0 8px; border: 1px solid transparent; background: transparent; color: var(--muted); font: 500 12px/22px var(--mono); letter-spacing: normal; text-transform: none; }
 .log-tools .primary { border-color: var(--line); color: var(--fg); }
@@ -110,23 +110,18 @@
 .raw-log { max-width: min(1000px, calc(100vw - 24px)); max-height: 85vh; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; }
 .raw-log pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 1199px) {
- .step-pod { display: none; }
  .run-facts .run-progress { display: none; }
- .run-workspace { grid-template-columns: 200px minmax(0, 1fr); }
+ .run-workspace { grid-template-columns: minmax(max-content, 200px) minmax(0, 1fr); }
  .log-line { gap: 8px; }
 }
 @media (max-width: 1099px) {
- .step-size { display: none; }
- .log-line:has(.step-attempt select) .step-start { display: none; }
  .run-facts .run-trigger { display: none; }
 }
 @media (min-width: 700px) and (max-width: 899px) {
- .run-workspace { grid-template-columns: 140px minmax(0, 1fr); }
- .step-start .fact-label, .step-attempt .fact-label { display: none; }
+ .run-workspace { grid-template-columns: minmax(max-content, 140px) minmax(0, 1fr); }
  .log-line { gap: 4px; }
  .log-tools { gap: 2px; }
  .log-line .log-tools button { padding-inline: 5px; font-size: 11px; }
- .log-line .step-start { display: none; }
  .log-line > .step-status { font-size: 11px; }
 }
 @media (max-width: 699px) {
@@ -141,7 +136,6 @@
  .run-identity .run-branch { flex: 1; }
  .run-actions button { font-size: 11px; padding-inline: 7px; }
  .run-actions button:not(:first-child) { display: none; }
- .step-start, .step-attempt, .step-size, .step-pod { display: none; }
  .loghead { padding-inline: 6px; }
  .log-line { gap: 0; }
  .log-line .log-tools { gap: 1px; }
@@ -172,12 +166,6 @@
 .step-reason button { height: auto; padding: 0; background: none; border: 0; color: var(--accent); font: inherit; text-align: left; text-decoration: underline; }
 @media (max-width: 1099px) { .run-workflow { display: none; } }
 
-.log-line:has(.log-tools > :nth-child(4)) { gap: 5px; }
-.log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 3px; font-size: 11px; }
-@media (max-width: 899px) {
-.log-line:has(.log-tools > :nth-child(4)) { gap: 3px; }
-.log-line:has(.log-tools > :nth-child(4)) .log-tools button { padding-inline: 2px; font-size: 11px; }
-}
 
 .step-reason p { margin: 0; }
 
@@ -192,6 +180,17 @@
 
 @media (max-width: 359px) {
  .loghead { padding-inline: 3px; }
- .log-line .step-status .duration { display: none; }
 }
 .step-actions { display: flex; flex-wrap: wrap; column-gap: 1ch; }
+
+/* Secondary facts yield to the whole authored name and first action. */
+.log-line.without-pod .step-pod, .log-line.without-size .step-size,
+.log-line.without-start .step-start, .log-line.without-attempt .step-attempt,
+.log-line.without-duration .duration, .log-line.without-status .step-status,
+.run-workspace .steps .row.without-duration .duration { display: none; }
+.step-more { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.step-more:empty { display: none; }
+.step-more button { height: 24px; min-height: 24px; padding: 0; border: 0; background: transparent; color: var(--muted); font: 500 11px/22px var(--mono); letter-spacing: normal; text-transform: none; }
+
+.log-line.name-floor h2 { font-size: 11px; }
+@media (max-width: 699px) { .log-line > .step-status { margin-left: 4px; } }

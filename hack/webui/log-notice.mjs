@@ -1,3 +1,4 @@
+import {wholeStepNames} from './whole-step-names.mjs';
 import {writeFile} from 'node:fs/promises';
 import {classicScrollbar} from './narrow-viewport.mjs';
 import {check,deadline} from './cdp.mjs';
@@ -25,7 +26,7 @@ export async function logNotice(client) {
   for(const width of [1440,375])results.push(await noticeShot(client,state,width));
  }
  await writeFile(client.artifacts+'/notice-cases.json',JSON.stringify(results,null,2)+'\n');
- check(results.every(r=>r.detail.includes('native detail restricted\nNative timing')&&r.sources.some(s=>s.container==='oberth-hold-install')),'notice fixture lacks production detail or hold container');
+ check(results.every(r=>!r.detail.includes('native detail restricted')&&r.detail.includes('Native timing')&&r.sources.some(s=>s.container==='oberth-hold-install')),'notice fixture lacks production detail or hold container');
  check(results.every(r=>!r.reason.includes('native detail restricted')&&!r.reason.includes('Native timing')&&r.whole&&(r.state==='held'?r.reason.includes('resume from here'):r.state==='failed'?r.reason.includes('exited with code 2'):!r.reason&&!r.blocks)),'notice block must contain only exit reason and next action '+JSON.stringify(results));
  check(results.filter(r=>r.state==='failed').every(r=>r.notice==='exited with code 2'),'failed log metadata reason disappeared '+JSON.stringify(results));
  check(results.filter(r=>r.state==='held').every(r=>!r.notice),'held step repeats the running log notice '+JSON.stringify(results));
@@ -52,7 +53,7 @@ export async function logNotice(client) {
    ['running','hold closed','Wait for this command to finish, or cancel the run.'],
    ['passed','','Passed before patch. This check did not validate the patched source.'],
   ]) {
-   const step={...original,status,display_reason:reason,detail:detail+original.detail.slice(original.detail.indexOf('\\nNative timing'))};
+   const step={...original,status,display_reason:reason,detail:detail+'\\n'+original.detail.slice(original.detail.indexOf('Native timing'))};
    results.push({source:'step.detail/'+(reason||'passed before patch'),want:detail,...probe(step)});
   }
   results.push({source:'skipped fallback',want:'Not run: a required step did not pass.',...probe({...original,status:'skipped',display_reason:''})});
@@ -76,6 +77,10 @@ export async function logNotice(client) {
  await writeFile(client.artifacts+'/reason-sources.json',JSON.stringify(sources,null,2)+'\n');
  await resumeNotice(client);
  await headerNotice(client);
+ for (const state of ["held","resumed"]) {
+  await advanceNotice(client,"notice-"+state);await client.loaded("/runs/"+id,".log-line");await noticeReady(client);
+  await wholeStepNames(client,state);
+ }
  return results;
 }
 
@@ -133,10 +138,10 @@ async function headerNotice(client) {
       theme(${JSON.stringify(palette)});main.style.setProperty('--mono',${JSON.stringify(font)});await document.fonts.ready;dispatchEvent(new Event('resize'));await new Promise(r=>requestAnimationFrame(r));
       const original=screen.logStep,result=[];
       for(const name of ['store-0','compile','unit-tests']) {
-       replace(screen.logHeader,stepHeader({...original,name},screen));const line=document.querySelector('.log-line');line.scrollIntoView({block:'center'});
+       replace(screen.logHeader,stepHeader({...original,name},screen));await Promise.resolve();const line=document.querySelector('.log-line');line.scrollIntoView({block:'center'});
        const heading=line.querySelector('h2'),range=document.createRange();range.selectNodeContents(heading);const box=line.getBoundingClientRect(),hr=heading.getBoundingClientRect();
        const facts=['.step-pod','.step-size','.step-start'].map(s=>{const n=line.querySelector(s);return n.checkVisibility()&&n.getBoundingClientRect().width>0;});
-       const actions=[...document.querySelectorAll('.loghead button')].map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
+       const actions=[...document.querySelectorAll('.loghead button')].filter(n=>n.checkVisibility()||n.matches('.log-tools button:first-child')).map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
        result.push({name,shown:hr.width,needs:range.getBoundingClientRect().width,height:box.height,smallText:[...line.querySelectorAll('.step-status,button')].map(n=>parseFloat(getComputedStyle(n).fontSize)),facts,actions:actions.every(Boolean),overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth});
       }
       replace(screen.logHeader,stepHeader(original,screen));return result;

@@ -67,8 +67,8 @@ function stepRetry(view, step, hold) {
 // The cause and remedy in a step's detail; the timing record after them stays in Raw and in oberth log --detail.
 // The run header already shows the primary failure's detail, and a live hold carries its own.
 function stepDiagnosis(step, view, hold) {
- const text = (step.detail || "").split("\nNative timing (observation coverage may be incomplete):")[0];
- return text === "native detail restricted" || text === step.display_reason || view.run?.failure && text === view.run.detail || hold && step.status === "held" ? "" : text;
+ const text = (step.detail || "").split("Native timing (observation coverage may be incomplete):")[0].trimEnd();
+ return text === step.display_reason || view.run?.failure && text === view.run.detail || hold && step.status === "held" ? "" : text;
 }
 function stepHeader(step, view = {}) {
  const hold = selectedHold(view, step), count = Math.max(step.attempt_count || 0, step.attempts?.length || 0, 0);
@@ -101,17 +101,53 @@ function stepHeader(step, view = {}) {
   h("span", {class: "step-start"}, h("span", {class: "fact-label"}, "started "), offset), h("span", {class: "step-attempt"}, h("span", {class: "fact-label"}, "attempt "), selection),
   h("span", {class: "step-size"}, "log ", view.logUsage?.body?.logical === undefined ? "unknown" : view.logUsage.body.logical + " B"),
   h("span", {class: "step-pod", title: pod}, "pod ", pod), tools);
+ Promise.resolve().then(() => { if (!line.isConnected) return; fitStepHeader(line); document.fonts.ready.then(() => fitStepHeader(line)); });
  const reason = step.display_reason === "held for a fix" && runHeld(view.run || {}) ? "" : step.display_reason || (step.status === "skipped" ? "Not run: a required step did not pass." : "");
  const next = hold ? [runHeld(view.run || {}) ? "" : "Held for a fix, ", hold.availability_unknown ? "" : !Number.isFinite(hold.remaining_seconds) ? "availability unknown. " : hold.remaining_seconds + "s left" + (hold.clock_reason ? " · " + hold.clock_reason : "") + ". ", [hold.reason, hold.detail, unavailable || hold.remedy || "Push the fix with -o oberth.resume=1, or resume from here."].filter(value => value && value !== reason && !(value === "held for a fix" && runHeld(view.run || {}))).join(" · ")].join("") : step.status === "held" && !view.holdsUnknown ? (runHeld(view.run || {}) || reason === "held for a fix" ? "Availability unknown. Read the current hold before resuming." : "Held for a fix; availability unknown. Read the current hold before resuming.") : "";
  const diagnosis = stepDiagnosis(step, view, hold), hasReason = reason || diagnosis || next || step.status === "failed";
- return [line, !hasReason && stepRefusal ? h("p", {class: "step-action-status muted"}, stepRefusal) : null, hasReason ? h("div", {class: "step-reason" + (hold || step.status === "held" ? " held" : "")}, reason ? h("p", {}, reason) : null, diagnosis ? h("p", {}, diagnosis) : null, next ? h("p", {class: "step-next"}, next) : null, stepRefusal ? h("p", {class: "step-next"}, stepRefusal) : null, h("div", {class: "step-actions"}, release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null)) : null].filter(Boolean);
+ return [line, h("div", {class: "step-more"}), !hasReason && stepRefusal ? h("p", {class: "step-action-status muted"}, stepRefusal) : null, hasReason ? h("div", {class: "step-reason" + (hold || step.status === "held" ? " held" : "")}, reason ? h("p", {}, reason) : null, diagnosis ? h("p", {}, diagnosis) : null, next ? h("p", {class: "step-next"}, next) : null, stepRefusal ? h("p", {class: "step-next"}, stepRefusal) : null, h("div", {class: "step-actions"}, release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null)) : null].filter(Boolean);
+}
+function fitStepHeader(line) {
+ if (!line?.isConnected) return;
+ const classes = ["without-pod", "without-size", "without-start", "without-attempt", "without-duration", "without-tools", "without-status", "name-floor", "without-action"];
+ const tools = line.querySelector(".log-tools"), more = line.nextElementSibling, first = more.querySelector(".primary");
+ line.classList.remove(...classes);
+ if (first) tools.prepend(first);
+ tools.append(...more.children);
+ for (const value of classes) {
+  if (!stepHeaderClipped(line)) break;
+  line.classList.add(value);
+  // Actions that do not fit stay usable in a row below the header.
+  if (value === "without-tools") more.append(...[...tools.children].slice(1));
+  if (value === "without-action") more.prepend(...tools.children);
+ }
+}
+function stepHeaderClipped(line) {
+ const range = document.createRange();
+ const facts = [...line.querySelectorAll("h2, .step-status, .step-start, .step-attempt, .step-size, .step-pod")].filter(node => node.checkVisibility());
+ return facts.some(node => { range.selectNodeContents(node); return range.getBoundingClientRect().width > node.getBoundingClientRect().width; }) || line.lastElementChild.getBoundingClientRect().right > line.getBoundingClientRect().right;
+}
+// A rail row keeps its whole name; a duration without room yields.
+function fitStepRail() {
+ const rows = [...document.querySelectorAll(".run-workspace .steps .row")];
+ for (const row of rows) row.classList.remove("without-duration");
+ const tight = rows.filter(row => row.querySelector(".duration").getBoundingClientRect().left < row.querySelector(".step-label").getBoundingClientRect().right);
+ for (const row of tight) row.classList.add("without-duration");
+}
+// A running duration grows in place, so the clock rechecks what still fits.
+function fitStepClocks() {
+ fitStepRail();
+ for (const line of document.querySelectorAll(".log-line")) if (stepHeaderClipped(line)) fitStepHeader(line);
 }
 function placeStepRelease() {
+ fitStepRail();
  for (const header of document.querySelectorAll(".loghead")) {
   const release = header.querySelector(".hold-release"), tools = header.querySelector(".log-tools");
-  if (!release) continue;
-  if (matchMedia("(max-width: 699px)").matches) header.querySelector(".step-actions").prepend(release);
-  else tools.insertBefore(release, tools.children[1]);
+  if (release) {
+   if (matchMedia("(max-width: 699px)").matches) header.querySelector(".step-actions").prepend(release);
+   else tools.insertBefore(release, tools.children[1]);
+  }
+  fitStepHeader(header.querySelector(".log-line"));
  }
 }
 function rawStepLog(view) {

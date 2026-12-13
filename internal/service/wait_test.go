@@ -56,7 +56,7 @@ func TestTruthfulConcurrentHistoryContract(t *testing.T) {
 	}
 	close(release)
 	out := receive(t, done)
-	if out.err != nil || out.result.Run == nil || out.result.Run.Status != stepmodel.RunPassed || out.result.Run.Detail != "native detail restricted" || out.result.TimedOut {
+	if out.err != nil || out.result.Run == nil || out.result.Run.Status != stepmodel.RunPassed || out.result.Run.Detail != "" || out.result.TimedOut {
 		t.Fatalf("wait %+v", out)
 	}
 	after := f.store.Calls()
@@ -89,7 +89,7 @@ func TestWaitUntilAnyAndHeld(t *testing.T) {
 			if err != nil || result.Run == nil || result.TimedOut {
 				t.Fatalf("until %+v %v", result, err)
 			}
-			if until == "any" && result.Run.Detail != "native detail restricted" {
+			if until == "any" && result.Run.Detail != "" {
 				t.Fatal("returned before a change")
 			}
 		}

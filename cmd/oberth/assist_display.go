@@ -38,7 +38,8 @@ func renderPatch(out io.Writer, value map[string]any) error {
 func renderAssistFacts(out io.Writer, run map[string]any, detail bool) error {
 	header, _ := run["assistance_header"].(map[string]any)
 	if header != nil {
-		if err := writeWrapped(out, publicText(header["reason"])+" · "+assistStep(header["step"])); err != nil {
+		line := assistanceHeaderLine(run, header)
+		if err := writeWrapped(out, line); err != nil {
 			return err
 		}
 	}
@@ -67,6 +68,21 @@ func renderAssistFacts(out io.Writer, run map[string]any, detail bool) error {
 	}
 
 	return nil
+}
+
+func assistanceHeaderLine(run, header map[string]any) string {
+	line := publicText(header["reason"]) + " · " + assistStep(header["step"])
+	if header["reason"] != "held" {
+		return line
+	}
+	holds, _ := run["holds"].([]any)
+	for _, value := range holds {
+		hold, _ := value.(map[string]any)
+		if hold["step"] == header["step"] && hold["patch_only"] == true {
+			return line + " · patches only"
+		}
+	}
+	return line
 }
 
 func assistStep(value any) string {

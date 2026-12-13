@@ -49,3 +49,9 @@ go:internal/argojob:TestNamespaceSkipPolicy # RV-OWNCI/RV-OWNCI-2: policy matrix
 go:internal/argojob:TestNamespaceSkipProcess # RV-OWNCI/RV-OWNCI-2: child fixture moved to internal/testwait with the shared namespace policy matrix.
 
 webui:test:auxiliary work overlaps main work and never overlaps another auxiliary check # UIFAST approved whole-lane queue replaces the main/aux restriction; whole lanes overlap within two workers and busy runs after all other lanes pins the new scheduling rule and one-CPU serial mode.
+webui:log-pane-controls.mjs:control:phone-step-name-room # UI2365-R2 F7: measured header fitting replaces obsolete CSS visibility; whole-name/tools checks and current fitting controls retain coverage.
+webui:log-pane-controls.mjs:control:retried-header-start-offset # UI2365-R2 F7: measured header fitting replaces obsolete CSS visibility; whole-name/tools checks and current fitting controls retain coverage.
+webui:log-pane-controls.mjs:control:long-held-header-tools # UI2365-R2 F7: measured header fitting replaces obsolete CSS visibility; whole-name/tools checks and current fitting controls retain coverage.
+webui:log-pane-controls.mjs:control:phone-raw-copy # UI2365-R2 F7: measured header fitting replaces obsolete CSS visibility; whole-name/tools checks and current fitting controls retain coverage.
+webui:log-notice-controls.mjs:control:long-name-space # UI2365-R2 F7: measured header fitting replaces obsolete CSS visibility; whole-name/tools checks and current fitting controls retain coverage.
+webui:log-notice-controls.mjs:control:phone-header-padding-room # UI2365-R2 F7: measured header fitting replaces obsolete CSS visibility; whole-name/tools checks and current fitting controls retain coverage.

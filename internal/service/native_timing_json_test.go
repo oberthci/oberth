@@ -39,6 +39,9 @@ func TestReviewRunJSONTimingUnchanged(t *testing.T) {
 	if len(wire.Steps) != 1 {
 		t.Fatalf("run JSON step page changed: %d", len(wire.Steps))
 	}
+	if !strings.HasPrefix(wire.Steps[0].Detail, "Native timing (") {
+		t.Errorf("step JSON detail starts with an empty line: %q", wire.Steps[0].Detail)
+	}
 	for _, want := range []string{"Native timing (observation coverage may be incomplete):", "Native attempt clocks are inconsistent; elapsed time is unknown.", "Native container clocks are inconsistent; elapsed time is unknown.", "Observation gaps remain unknown; cause intervals are observed lower bounds.", "Some native timing evidence was not retained within the per-run budget."} {
 		if !strings.Contains(wire.Steps[0].Detail, want) {
 			t.Errorf("step JSON detail lost released text %q", want)

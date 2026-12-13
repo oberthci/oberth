@@ -187,3 +187,9 @@ func TestHoldDiagnosticBudgets(t *testing.T) {
 		}
 	}
 }
+
+func TestNoCauseNoticeFitsOneLine(t *testing.T) {
+	if noticeNoCause != "No cause recorded. Open the log." || len([]rune(noticeNoCause)) > 40 || strings.ContainsAny(noticeNoCause, "\n\r") {
+		t.Fatal("fallback notice wording or one-line budget changed", noticeNoCause)
+	}
+}

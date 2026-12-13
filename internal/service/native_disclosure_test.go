@@ -62,7 +62,7 @@ func nativeDisclosureCase(t *testing.T, typed bool, reader actor.Actor) {
 func checkProjectedNativeDetail(t *testing.T, typed bool, get apicontract.RunRecord) {
 	t.Helper()
 
-	if !typed && get.Detail != "native detail restricted" {
+	if !typed && get.Detail != "" {
 		t.Fatal("opaque detail was not explicitly withheld", get.Detail)
 	}
 	if typed && (!strings.Contains(get.Detail, "container image") || len(get.Steps[0].Logs) != 1) {

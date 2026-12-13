@@ -20,7 +20,7 @@ func TestNativeProgressIsStoredWithoutEventOrAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := f.s.Status(t.Context(), caller(), viewQuery{ID: runID})
-	if err != nil || v.Detail != "native detail restricted" || v.DisplayReason == v.Detail {
+	if err != nil || v.Detail != "" || v.DisplayReason != "" {
 		t.Fatalf("progress %+v %v", v, err)
 	}
 	p, err := f.s.EventsSince(t.Context(), caller(), eventsInput{})
@@ -55,7 +55,7 @@ func TestNativeFailureReasonsAndEvidenceAreDetached(t *testing.T) {
 	}
 	failure.Step = "changed"
 	v, err := f.s.Status(t.Context(), caller(), viewQuery{ID: runID})
-	if err != nil || v.DisplayReason != o.Reason || v.Detail != "native detail restricted" || v.Failure == nil || v.Failure.Step != "build" || v.NativePhase == nil {
+	if err != nil || v.DisplayReason != o.Reason || v.Detail != "" || v.Failure == nil || v.Failure.Step != "build" || v.NativePhase == nil {
 		t.Fatalf("failure %+v %v", v, err)
 	}
 }

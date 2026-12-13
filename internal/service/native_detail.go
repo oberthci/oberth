@@ -12,7 +12,6 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-const nativeDetailRestricted = "native detail restricted"
 const holdReportWarning = "Hold result reporting unavailable; assistance outcomes may be incomplete."
 
 // NativeLogMeta projects a failed step's native diagnosis before it becomes
@@ -20,6 +19,7 @@ const holdReportWarning = "Hold result reporting unavailable; assistance outcome
 func NativeLogMeta(step stepmodel.RunStep, meta logcontract.Meta) logcontract.Meta {
 	meta.Reason = diagnosticReason(step.DisplayReason, step.Diagnostic)
 	meta.Detail, _ = projectNativeDetail(step.Detail, step.Diagnostic, step.FinishedAt)
+	meta.Reason = failureReason(step.Status == stepmodel.StepFailed, meta.Reason, meta.Detail, step.Diagnostic)
 	meta.Follow = false
 	return meta
 }
@@ -96,6 +96,7 @@ func projectNativeSummary(v *stepmodel.RunSummary, admin bool, workflowUID strin
 		}
 		step.Detail, step.Diagnostic = projectFailureDetail(step.Detail, step.Diagnostic, step.FinishedAt, failureEvidenceAccess{admin, workflowUID})
 		step.Detail = credentialDetail(step.DisplayReason, step.Detail)
+		step.DisplayReason = failureReason(step.Status == stepmodel.StepFailed, step.DisplayReason, step.Detail, step.Diagnostic)
 		if step.Diagnostic == nil {
 			step.Logs = nil
 			for j := range step.Attempts {
@@ -106,10 +107,15 @@ func projectNativeSummary(v *stepmodel.RunSummary, admin bool, workflowUID strin
 	if v.Failure != nil {
 		v.Failure.NodeID = ""
 		v.Failure.Retry.ReasonCode = ""
-		if v.Failure.Retry.Detail != "" {
-			v.Failure.Retry.Detail = nativeDetailRestricted
-		}
+		v.Failure.Retry.Detail = ""
 	}
+}
+
+func failureReason(failed bool, reason, detail string, diagnostic *stepmodel.NativeDiagnostic) string {
+	if failed && reason == "" && detail == "" && (diagnostic == nil || diagnostic.Evidence == "" && len(diagnostic.FailureFacts) == 0) {
+		return noticeNoCause
+	}
+	return reason
 }
 
 type failureEvidenceAccess struct {
@@ -220,14 +226,10 @@ func scopedFailureFacts(captured []stepmodel.FailureFact) []stepmodel.FailureFac
 
 func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, finishedAt *time.Time) (string, *stepmodel.NativeDiagnostic) {
 	if diagnostic == nil || !slices.Contains([]string{"workflow", "node", "pod"}, diagnostic.Source) {
-		return restrictedNativeDetail(opaque, diagnostic)
+		return "", nil
 	}
 	if diagnostic.Cause == "" {
-		detail := ""
-		if opaque != "" {
-			detail = nativeDetailRestricted
-		}
-		return detail, &stepmodel.NativeDiagnostic{Source: diagnostic.Source}
+		return "", &stepmodel.NativeDiagnostic{Source: diagnostic.Source}
 	}
 	if detail, copy, ok := nativeResourceDetail(diagnostic); ok {
 		return detail, copy
@@ -241,7 +243,7 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, 
 
 	description := schedulingDescription(diagnostic.Cause)
 	if description == "" {
-		return restrictedNativeDetail(opaque, diagnostic)
+		return "", nil
 	}
 	copy := &stepmodel.NativeDiagnostic{Cause: diagnostic.Cause, Source: diagnostic.Source}
 	if diagnostic.TransitionAt != nil {
@@ -249,13 +251,6 @@ func projectNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic, 
 		description += "\nReported at " + diagnostic.TransitionAt.UTC().Format(time.RFC3339) + "."
 	}
 	return description, copy
-}
-
-func restrictedNativeDetail(opaque string, diagnostic *stepmodel.NativeDiagnostic) (string, *stepmodel.NativeDiagnostic) {
-	if opaque != "" || diagnostic != nil {
-		return nativeDetailRestricted, nil
-	}
-	return "", nil
 }
 
 func nativeConstraintDetail(detail string, copy *stepmodel.NativeDiagnostic, constraints []string) (string, *stepmodel.NativeDiagnostic) {

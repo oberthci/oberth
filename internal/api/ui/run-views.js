@@ -131,6 +131,7 @@ function runScreen(view, id) {
   replace(steps, [h("div", {class: "steps-head"}, "Steps"), ...stepRows(view, visible, path, pane)]);
   const stepURL = offset => "/runs/" + encodeURIComponent(id) + "?" + params({step_offset: offset});
   if (view.offset || run.next_step_offset !== undefined) steps.append(pager("Steps " + pagePosition({offset: view.offset, total: run.step_count}, visible.length, run.steps_planned_exact), view.offset ? stepURL(Math.max(0, view.offset - 100)) : null, run.next_step_offset !== undefined ? stepURL(run.next_step_offset) : null, "Step pages", ["Earlier", "Later"]));
+  fitStepRail();
   view.runStatus = run.status; view.jumpData = {runs: [run]};
   if (selected) {
    if (view.selected !== selected.plan_path || !pane.childNodes.length) chooseStep(view, selected, path, pane, false);

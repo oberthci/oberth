@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -69,7 +70,7 @@ func projectTiming(values stateport.NativeTimingBatch, uid string, v *stepmodel.
 		}
 		v.Steps[i].Timing = publicTiming(value, uid)
 		if v.Steps[i].Timing != nil {
-			v.Steps[i].Detail += "\n" + timingDetail(*v.Steps[i].Timing)
+			v.Steps[i].Detail = strings.TrimSpace(v.Steps[i].Detail + "\n" + timingDetail(*v.Steps[i].Timing))
 		}
 	}
 }

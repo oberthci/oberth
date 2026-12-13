@@ -106,7 +106,7 @@ func renderIssueTable(out io.Writer, issues []any) error {
 	if len(issues) == 0 {
 		return writeWrapped(out, "no issues")
 	}
-	rows := [][]string{{"ID", "VIEW", "HOLDER", "UPDATED", "TITLE"}}
+	rows := [][]string{{"ID", "VIEW", "AGENT", "UPDATED", "TITLE"}}
 	for _, value := range issues {
 		issue, ok := value.(map[string]any)
 		if !ok {

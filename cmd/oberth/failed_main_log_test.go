@@ -96,7 +96,7 @@ func checkFailedMainRunGet(t *testing.T, svc *service.Service, caller apicontrac
 		t.Fatal(err)
 	}
 	record, err := get(t.Context())
-	if err != nil || len(record.Steps) != 1 || !strings.HasPrefix(record.Steps[0].Detail, "native detail restricted\nFailure evidence:\n") {
+	if err != nil || len(record.Steps) != 1 || !strings.HasPrefix(record.Steps[0].Detail, "Failure evidence:\n") {
 		t.Fatal("captured exit evidence lost", record, err)
 	}
 	detail := record.Steps[0].Detail

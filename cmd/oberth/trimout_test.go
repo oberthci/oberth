@@ -73,7 +73,7 @@ func TestTrimIssueListTableAndDetail(t *testing.T) {
 		t.Fatal(code, diag.String())
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 9 || strings.Join(strings.Fields(lines[2]), " ") != "ID VIEW HOLDER UPDATED TITLE" {
+	if len(lines) != 9 || strings.Join(strings.Fields(lines[2]), " ") != "ID VIEW AGENT UPDATED TITLE" {
 		t.Fatal(out.String())
 	}
 	assertTrimIssueRows(t, lines)

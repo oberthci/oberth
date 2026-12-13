@@ -31,7 +31,7 @@ test('last activity is neutral, compact and local with an offset for every issue
  const at=new Date(now-26*3600000).toISOString(),stamp=box.touched({updated_at:at},now);
  Object.assign(stamp,{dateTime:at,dataset:{compact:'true'}});
  box.document={querySelectorAll:selector=>selector==='time[datetime]'?[stamp]:[]};
- const prior=box.Date;try{box.Date=class extends Date {static now(){return now+3600000;}};box.refreshTimes();}finally{box.Date=prior;}
+ const prior=box.Date;box.fitStepClocks=()=>{};try{box.Date=class extends Date {static now(){return now+3600000;}};box.refreshTimes();}finally{box.Date=prior;}
  assert.equal(stamp.textContent,'27h ago');
  assert.equal(box.issueViewColumns('all').at(-1)[0],'Last activity');
  assert.equal(box.issueViewColumns('idle').at(-1)[0],'Last activity');

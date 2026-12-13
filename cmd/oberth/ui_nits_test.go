@@ -42,7 +42,7 @@ func checkPatchStepCLI(t *testing.T, b apicontract.Bindings, detail bool) {
 			t.Fatal("step row contradicts its final outcome", line)
 		}
 	}
-	if !strings.Contains(out.String(), "└ p2") || strings.Contains(out.String(), "Passed before patch.") != detail || detail && !strings.Contains(out.String(), "native detail restricted") {
+	if !strings.Contains(out.String(), "└ p2") || strings.Contains(out.String(), "Passed before patch.") != detail || strings.Contains(out.String(), "native detail restricted") {
 		t.Fatal("parallel step or historical detail missing", out.String())
 	}
 }

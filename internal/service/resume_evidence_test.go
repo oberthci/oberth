@@ -239,8 +239,8 @@ func TestResumedWaitAnyAcrossChange(t *testing.T) {
 			if err != nil || result.Run == nil || result.Run.DisplayReason != resumedReason || result.TimedOut == changed {
 				t.Fatal("wait any", changed, result, err)
 			}
-			if changed && !strings.Contains(result.Run.Detail, "native detail restricted") {
-				t.Fatal("returned before the change", result.Run)
+			if strings.Contains(result.Run.Detail, "changed") {
+				t.Fatal("opaque change leaked into the resumed view", result.Run)
 			}
 		}
 	})

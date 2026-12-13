@@ -50,9 +50,9 @@ func (tc scopedFactLineCase) check(t *testing.T, reader actor.Actor) {
 	r.Detail, r.Diagnostic = "opaque", d
 	f.store.native.SeedRun(r)
 	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed, Detail: "opaque", Diagnostic: d}})
-	want := "native detail restricted\nFailure evidence:\ndetail withheld: admin only\nask the operator for the raw evidence\n" + tc.want
+	want := "Failure evidence:\ndetail withheld: admin only\nask the operator for the raw evidence\n" + tc.want
 	if reader.Admin {
-		want = "native detail restricted\nFailure evidence:\nRAW_SENTINEL"
+		want = "Failure evidence:\nRAW_SENTINEL"
 	}
 	for _, summary := range failureReadViews(t, f, reader) {
 		if summary.Detail != want {

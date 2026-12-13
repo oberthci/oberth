@@ -55,6 +55,7 @@ const (
 	reasonCancelled = "run cancelled"
 	detailCancelled = "Push a new commit or request a rerun to run again."
 	reasonUnknown   = "execution evidence unavailable"
+	noticeNoCause   = "No cause recorded. Open the log."
 	reasonParked    = "branch parked"
 	reasonDeleted   = "deletion recorded"
 	reasonPurged    = "logs purged"

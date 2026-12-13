@@ -157,7 +157,7 @@ func checkMissingMainResult(t *testing.T, logs apicontract.LogResult, captured b
 		if logs.Content != missingMainCapturedOutput || len(logs.Containers) != 0 {
 			t.Errorf("%s: own step output restricted: %+v", view, logs)
 		}
-	} else if logs.Meta.Detail != "native detail restricted" || logs.Meta.Reason != "exited with code 123" || logs.Content != "" || len(logs.Containers) != 0 {
+	} else if logs.Meta.Detail != "" || logs.Meta.Reason != "exited with code 123" || logs.Content != "" || len(logs.Containers) != 0 {
 		t.Errorf("%s: native fallback diagnosis or main selection lost: %+v", view, logs)
 	}
 }

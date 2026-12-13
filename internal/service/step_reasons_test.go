@@ -29,7 +29,7 @@ func requireStepDiagnostic(t *testing.T, status stepmodel.StepStatus, reason, wa
 	if err != nil || len(got.Steps) != 1 {
 		t.Fatalf("step read: %+v %v", got, err)
 	}
-	if step := got.Steps[0]; step.Status != status || step.DisplayReason != want || step.Detail != "native detail restricted" {
+	if step := got.Steps[0]; step.Status != status || step.DisplayReason != want || step.Detail != "" {
 		t.Fatalf("step diagnostics: %+v, want %q", step, want)
 	}
 	raw, err := f.store.native.Steps(t.Context(), r.ID)

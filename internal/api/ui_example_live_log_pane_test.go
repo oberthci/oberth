@@ -159,7 +159,7 @@ func logNoticeStep(step stepmodel.RunStep, kind string) stepmodel.RunStep {
 	}
 	if kind == "notice-cpu" {
 		step.DisplayReason = "Timed out waiting for CPU"
-		step.Detail = logNoticeCause + logNoticeDetail[strings.Index(logNoticeDetail, "\nNative timing"):]
+		step.Detail = logNoticeCause + "\n" + logNoticeDetail
 	}
 	return step
 }
@@ -326,8 +326,7 @@ func TestLivePaneQueuedNodeRetainsStartedAt(t *testing.T) {
 }
 
 // Production-shaped scoped detail is deliberately present even on healthy steps.
-const logNoticeDetail = `native detail restricted
-Native timing (observation coverage may be incomplete):
+const logNoticeDetail = `Native timing (observation coverage may be incomplete):
 queued fallback from Pod creation: 2026-12-12T23:02:05Z
 Pod created: 2026-12-12T23:02:05Z
 Pod scheduled: 2026-12-12T23:02:05Z

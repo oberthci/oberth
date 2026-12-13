@@ -37,8 +37,8 @@ func TestTimeoutHoldReceiptSelectsSubmission(t *testing.T) {
 		t.Fatal(rows)
 	}
 	raw, _ := json.Marshal(rows[0])
-	if strings.Contains(string(raw), `"patch_only"`) {
-		t.Fatal("internal timeout mode leaked to public JSON", string(raw))
+	if !strings.Contains(string(raw), `"patch_only":true`) {
+		t.Fatal("observed patch-only mode missing from public JSON", string(raw))
 	}
 	audited := false
 	_, err = e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"true"}, Timeout: time.Second, BeforeExec: func(context.Context) error { audited = true; return nil }})

@@ -38,13 +38,13 @@ export async function logPane(client) {
    check(metrics.height===42&&metrics.duration==='12m 40s'&&!metrics.overflow&&metrics.name===(state==='passed'?'format':'test')&&metrics.nameTitle===metrics.name&&metrics.nameWidth>=metrics.needed-.5&&!metrics.iconOverlap&&metrics.actions.length===(state==='held'?4:3)&&metrics.actions.every(a=>a.visible&&a.width>0&&a.inside&&a.hit&&(a.text==='Rerun from here'?!a.enabled:a.enabled)),'log header hides name or actions '+JSON.stringify({state,width,palette,metrics}));
    check(!metrics.podShown||metrics.podWidth<1||metrics.nameWidth>=metrics.needed-.5,'pod squeezed step name '+JSON.stringify({state,width,palette,metrics}));
    check(metrics.pod.length>60&&(!metrics.podShown||metrics.podWidth<=metrics.podNeeds),'pod lost its full hover text '+JSON.stringify(metrics));
-   const priorities=await client.evaluate(`(()=>{
+   const priorities=await client.evaluate(`(async()=>{
     const result=[],original=screen.logStep;
     for(const name of ['format','unit-tests','install-release-support-and-golangci-lint']) {
-     replace(screen.logHeader,stepHeader({...original,name},screen));
+     replace(screen.logHeader,stepHeader({...original,name},screen));await Promise.resolve();
      const line=document.querySelector('.log-line');line.scrollIntoView({block:'center'});
      const heading=line.querySelector('h2'),pod=line.querySelector('.step-pod'),box=line.getBoundingClientRect(),hr=heading.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(heading);
-     const actions=[...document.querySelectorAll('.loghead button')].filter(n=>n.closest('.log-tools')||n.classList.contains('hold-release')).map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
+     const actions=[...document.querySelectorAll('.loghead button')].filter(n=>(n.closest('.log-tools')||n.classList.contains('hold-release'))&&(n.checkVisibility()||n.matches('.log-tools button:first-child'))).map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
      result.push({name,title:heading.title,shown:hr.width,needs:range.getBoundingClientRect().width,pod:pod.getBoundingClientRect().width,height:box.height,actions:actions.every(Boolean)});
     }
     replace(screen.logHeader,stepHeader(original,screen));return result;

@@ -22,7 +22,7 @@ func TestNativeLogMetaUsesNativeDisclosurePolicy(t *testing.T) {
 			if !strings.Contains(got.Detail, "container image") {
 				t.Fatal("allowlisted native explanation lost", got)
 			}
-		} else if got.Detail != "native detail restricted" {
+		} else if got.Detail != "" {
 			t.Fatal("opaque native metadata was not explicitly withheld", got)
 		}
 	}
