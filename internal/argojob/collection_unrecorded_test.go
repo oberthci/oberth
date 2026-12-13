@@ -66,13 +66,13 @@ func TestCollectionArchivesUnrecordedPodBeforeDelete(t *testing.T) {
 func TestCollectionKeepsUnarchivedUnrecordedPod(t *testing.T) {
 	for _, missing := range []string{"receipt", "node-name"} {
 		t.Run(missing, func(t *testing.T) {
-			_, native, binding, pod := collectionFixture(t)
+			db, native, binding, pod := collectionFixture(t)
 			pod.Annotations["workflows.argoproj.io/node-id"] = "unrecorded"
 			if missing == "node-name" {
 				delete(pod.Annotations, "workflows.argoproj.io/node-name")
 			}
 			client := &fake.Pods{Object: pod}
-			e := argojob.New(argojob.Config{Workflows: native, Pods: client, Logs: fake.Logs{ArchiveFunc: func(context.Context, string, []runlog.ContainerLog) (bool, error) { return false, nil }}})
+			e := argojob.New(argojob.Config{Runs: db, Workflows: native, Pods: client, Logs: fake.Logs{ArchiveFunc: func(context.Context, string, []runlog.ContainerLog) (bool, error) { return false, nil }}})
 			if err := argojob.ReleaseCollected(e, t.Context(), binding, native.Object.DeepCopy()); err == nil {
 				t.Fatal("unrecorded Pod without archive proof authorized cleanup")
 			}

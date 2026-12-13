@@ -22,11 +22,11 @@ for a node, running, passed, failed or cancelled. Holds show live eligible conta
 keeps history; failed archives log a reason and back off to an hour. Finish removes owned Pods after
 log handoff. Unfinished Pods are stopped first; unscheduled, unstarted Pods get never-ran receipts.
 Archive guards give up after 24 hours of failed collection. Workflow TTL: 300 seconds after success,
-24 hours after failure. Eligible finished log bodies are evicted above the 2 GiB budget; indexes and
-trim receipts remain. See [retention settings]( install.md#review-and-install) and [Workflow TTL
-settings](../charts/oberth/values.yaml). All bodies count; protected ones stay. Timing expires 30
-days after finish during daily maintenance. Passing and publication are separate; check publication
-if a tag has not reached the forge.
+24 hours after failure. Archived cancelled runs use TTL zero, overriding authored TTLs.
+Finished logs over the 2 GiB budget are evicted; indexes and trim receipts stay. See [retention
+settings](install.md#review-and-install) and [Workflow TTL settings](../charts/oberth/values.yaml).
+All bodies count; protected ones stay. Timing expires 30 days after finish during daily maintenance.
+Passing and publication are separate; check publication if a tag has not reached the forge.
 ## Wait, retry and assist
 Fix locally; push `-o oberth.resume=1` for Argo retry of the latest failed branch run.
 Receipts explain full-run fallback. Assisted runs need a final full unassisted run before promotion.

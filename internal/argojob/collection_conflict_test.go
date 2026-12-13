@@ -4,16 +4,14 @@ import (
 	"slices"
 	"testing"
 
-	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 )
 
 func TestCollectionRechecksFinalizersAfterNativeConflict(t *testing.T) {
 	t.Parallel()
-	_, f, b := submitted(t)
-	e := argojob.New(argojob.Config{Workflows: f, Pods: &fake.Pods{}})
-	f.Object.Status.Phase = wf.WorkflowSucceeded
+	db, f, b, _ := collectionFixture(t)
+	e := argojob.New(argojob.Config{Runs: db, Workflows: f, Pods: &fake.Pods{}})
 	f.BeforePatch = func() {
 		f.BeforePatch = nil
 		f.Object.ResourceVersion = "2"

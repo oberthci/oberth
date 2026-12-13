@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
@@ -111,6 +112,9 @@ func collectionAllowed(w *wf.Workflow, historical bool) bool {
 }
 
 func (e *Executor) releaseCollected(ctx context.Context, b nativebinding.RunBinding, w *wf.Workflow) error {
+	if e.config.Runs == nil {
+		return errCollectionStore
+	}
 	owner := e
 	if e.live != nil {
 		owner = e.live
@@ -144,6 +148,10 @@ func (e *Executor) releaseCollectedAttempt(ctx context.Context, b nativebinding.
 	if !collectionAllowed(live, historical) {
 		return e.recordResumeAvailability(ctx, b, live)
 	}
+	r, err := e.config.Runs.Run(ctx, b.RunID)
+	if err != nil {
+		return err
+	}
 	if err := e.deleteCollectedPods(ctx, b, live); err != nil {
 		return err
 	}
@@ -153,10 +161,12 @@ func (e *Executor) releaseCollectedAttempt(ctx context.Context, b nativebinding.
 		{"op": "replace", "path": "/metadata/resourceVersion", "value": live.ResourceVersion},
 		{"op": "add", "path": "/metadata/finalizers", "value": finalizers},
 	}
-	if live.Spec.TTLStrategy == nil {
+	if r.Status == stepmodel.RunCancelled {
+		patch = append(patch, map[string]any{"op": "add", "path": "/spec/ttlStrategy", "value": &wf.TTLStrategy{SecondsAfterCompletion: new(int32(0))}})
+	} else if live.Spec.TTLStrategy == nil {
 		patch = append(patch, map[string]any{"op": "add", "path": "/spec/ttlStrategy", "value": &wf.TTLStrategy{SecondsAfterCompletion: new(workflowRetentionSeconds)}})
 	}
-	if e.config.Progress != nil && (live.Status.Phase == wf.WorkflowFailed || live.Status.Phase == wf.WorkflowError) {
+	if e.config.Progress != nil && live.Status.Phase != wf.WorkflowSucceeded {
 		patch = append(patch, map[string]any{"op": "add", "path": "/metadata/annotations/oberth.ci~1resume-observation-pending", "value": b.RunID})
 	}
 	body, _ := json.Marshal(patch)

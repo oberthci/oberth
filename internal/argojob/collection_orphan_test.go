@@ -139,9 +139,9 @@ func (p *failedCollectedPods) Delete(ctx context.Context, name string, opts meta
 func TestCollectionPodDeleteFailureRetainsFinalizerAndReplays(t *testing.T) {
 	for _, failure := range []string{"list", "delete", "uid", "resourceVersion", "reply"} {
 		t.Run(failure, func(t *testing.T) {
-			_, native, binding, pod := collectionFixture(t)
+			db, native, binding, pod := collectionFixture(t)
 			client := &failedCollectedPods{Pods: &fake.Pods{Object: pod}, failure: failure}
-			e := argojob.New(argojob.Config{Workflows: native, Pods: client})
+			e := argojob.New(argojob.Config{Runs: db, Workflows: native, Pods: client})
 			if err := argojob.ReleaseCollected(e, t.Context(), binding, native.Object.DeepCopy()); err == nil {
 				t.Fatal("failed or stale Pod deletion released the Workflow")
 			}
