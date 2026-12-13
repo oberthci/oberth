@@ -24,7 +24,8 @@ function runHeader(run, actions) {
  return [h("div", {class: "run-identity"}, h("h1", {}, h("a", {class: "run-repo", title: run.repo, href: "/runs?" + params({repos: run.repo})}, run.repo.split("/").at(-1))),
   h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), (runHeld(run) ? h("span", {class: "state held", title: "held for a fix"}, "held for a fix") : state(run.status, run.display_reason)), actions),
   runFacts(run),
-  runNotice(run)].filter(Boolean);
+  runNotice(run),
+  summaryLine(run.next?.startsWith("oberth run patch ") || run.next?.startsWith("Saved patch ") ? run.next : "", "run-next")].filter(Boolean);
 }
 function runNotice(run) {
  const detail = (run.detail || "").split("\n");

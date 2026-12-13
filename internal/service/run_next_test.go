@@ -39,7 +39,7 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 		{"passed default", stepmodel.RunPassed, func(r *stateport.Run) { r.Ref = "refs/heads/main" }, "oberth log " + runID},
 		{"passed schedule", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Trigger = model.TriggerSchedule; r.Origin.ScheduleEntry = "nightly" }, "oberth log " + runID},
 		{"passed tag", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Trigger = model.TriggerTag }, "oberth log " + runID},
-		{"assisted pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Assisted = true }, "oberth run patch " + runID + " #commit; push -o oberth.run=1"},
+		{"assisted pass without saved patch", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.Assisted = true }, "oberth log " + runID},
 		{"excluded pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.HoldExcluded = true }, "oberth log " + runID},
 		{"resumed pass", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.ResumedFrom = resumedID }, "oberth run rerun " + runID},
 		{"assist unused", stepmodel.RunPassed, func(r *stateport.Run) { r.Origin.AssistRequested = true }, "oberth promote " + head},

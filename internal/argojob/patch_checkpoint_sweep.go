@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
-	"github.com/oberthci/oberth/internal/stateport"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -49,7 +48,7 @@ func (e *Executor) retainCheckpoint(parent context.Context, id, _ string) (bool,
 		return true, err
 	}
 	if terminalChild(r) && r.Assistance.Count > 0 {
-		return e.retainedCheckpoint(r), nil
+		return r.RetainsAssistPatch(e.config.Now()), nil
 	}
 	if !terminalChild(r) || e.config.Workflows == nil {
 		return true, nil
@@ -65,8 +64,4 @@ func (e *Executor) retainCheckpoint(parent context.Context, id, _ string) (bool,
 		return false, nil
 	}
 	return !terminalWorkflow(w) || e.collectionCandidate(w), nil
-}
-
-func (e *Executor) retainedCheckpoint(r stateport.Run) bool {
-	return terminalChild(r) && r.Assistance.Count > 0 && r.Assistance.Patch.State == "sealed" && r.FinishedAt != nil && e.config.Now().Before(r.FinishedAt.Add(time.Duration(workflowRetentionSeconds)*time.Second))
 }

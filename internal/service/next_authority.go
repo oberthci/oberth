@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -14,9 +16,11 @@ import (
 type nextPermissions struct {
 	push, resume, rerun, promote, patch, pushOnly bool
 	newer                                         string
+	savedPatch                                    bool
+	patchUnavailable                              string
 }
 
-func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {
+func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run, v stepmodel.RunSummary) nextPermissions {
 	// Synchronous wait snapshots also compute advice outside authorizedRead.
 	if _, ok := ctx.Value(nextReadKey{}).(*nextRead); !ok {
 		ctx = withNextRead(ctx, "run_wait")
@@ -29,16 +33,19 @@ func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.
 	if !ctx.Value(nextReadKey{}).(*nextRead).single {
 		return p
 	}
-	advice := s.actionAdvice(ctx, a, r)
+	advice := s.actionAdvice(ctx, a, r, v)
 	advice.newer = p.newer
 	advice.resume = advice.resume && latest == r.ID && (!a.PushOnly() || pushResumable(a, r, s.c.Now()))
 	return advice
 }
 
-func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.Run) nextPermissions {
+func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.Run, v stepmodel.RunSummary) nextPermissions {
 	p := nextPermissions{patch: holdToolPolicy(a, r) == nil, pushOnly: a.PushOnly()}
 	if !terminal(r.Status) {
 		return p
+	}
+	if p.patch {
+		p.savedPatch, p.patchUnavailable = s.savedPatchAdvice(ctx, a, r, v.AssistPatch)
 	}
 	repo, err := s.resolveRepo(ctx, a, r.Repo)
 	if err != nil || repo.Archived {
@@ -79,4 +86,28 @@ func (s *Service) adviceRerun(ctx context.Context, a actor.Actor, r stateport.Ru
 	}
 	ref, err := s.adviceRef(ctx, r.Repo, r.Ref)
 	return err == nil && ref.ObjectSHA == r.ObjectSHA
+}
+
+// Probe the same local read as run_patch, including checkpoint and secret checks.
+// A list never calls this; a single-run view does not promise unreadable bytes.
+func (s *Service) savedPatchAdvice(ctx context.Context, a actor.Actor, r stateport.Run, expected *stepmodel.AssistPatch) (bool, string) {
+	if expected == nil || expected.State != "sealed" {
+		return false, ""
+	}
+	read, err := s.PrepareRunPatch(ctx, apicontract.Caller{Actor: a}, apicontract.RunPatchArgs{ID: r.ID, MaxBytes: 1})
+	var patch apicontract.RunPatch
+	if err == nil {
+		patch, err = read(ctx)
+	}
+	if err != nil {
+		reason := publicerr.Classify(err).Reason()
+		if reason == stateport.AssistPatchExpired || reason == stateport.AssistPatchSourceGone {
+			return false, reason
+		}
+		return false, stateport.AssistPatchUnavailable
+	}
+	if !patch.Available || patch.SHA256 != expected.PatchDigest || patch.Version != expected.Version {
+		return false, stateport.AssistPatchUnavailable
+	}
+	return true, ""
 }

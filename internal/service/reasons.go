@@ -289,7 +289,7 @@ func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r state
 		return stepmodel.RunSummary{}, err
 	}
 	qualifyPatchPasses(&v, origin)
-	v.Next = runNext(r, v, live, s.nextAuthority(ctx, a, r))
+	v.Next = runNext(r, v, live, s.nextAuthority(ctx, a, r, v))
 	return v, nil
 }
 

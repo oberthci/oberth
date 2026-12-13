@@ -113,14 +113,16 @@ func (o *serverOwners) liveOwners(ctx context.Context, cursor string) (gitcache.
 	if err != nil {
 		return gitcache.OwnerPage{}, err
 	}
-	rows, err := o.c.store.Runs(ctx, stateport.RunFilter{Before: before, Limit: 128})
+	now := o.c.clock.Now()
+	cutoff := now.Add(-stateport.AssistPatchRetention)
+	rows, err := o.c.store.Runs(ctx, stateport.RunFilter{Before: before, Limit: 128, HoldFinishedSince: &cutoff})
 	out := gitcache.OwnerPage{}
 	for _, r := range rows {
-		if !terminalRun(r.Status) {
-			full, err := o.c.store.Run(ctx, r.ID)
-			if err != nil {
-				return out, err
-			}
+		full, err := o.c.store.Run(ctx, r.ID)
+		if err != nil {
+			return out, err
+		}
+		if !terminalRun(full.Status) || full.RetainsAssistPatch(now) {
 			out.Owners = append(out.Owners, gitcache.Owner{ID: r.ID, Bindings: full.Admission.SourceBindings})
 		}
 	}

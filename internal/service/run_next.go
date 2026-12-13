@@ -18,6 +18,15 @@ const nextFullRun = "git push oberth HEAD -o oberth.run=1"
 func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, permissions nextPermissions) string {
 	var command string
 	switch {
+	case permissions.patchUnavailable != "":
+		command = permissions.patchUnavailable
+	case permissions.savedPatch && permissions.pushOnly && permissions.push:
+		command = nextFullRun + " # review patch and commit first"
+	case permissions.savedPatch:
+		command = "oberth run patch " + publicerr.ShellWord(r.ID)
+		if permissions.push {
+			command = boundedNext(command+" #commit; push -o oberth.run=1", command)
+		}
 	case !terminal(r.Status):
 		command = nextLive(r, live)
 	case r.Status == stepmodel.RunFailed:
@@ -102,15 +111,6 @@ func nextPassed(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) stri
 	}
 	if r.Origin.HoldExcluded {
 		return nextReadCommand(r)
-	}
-	if (r.Origin.HasAssistance() || len(v.PassedBeforePatch) > 0) && p.patch {
-		if p.pushOnly && p.push {
-			return nextFullRun + " # review patch and commit first"
-		}
-		if !p.push {
-			return "oberth run patch " + publicerr.ShellWord(r.ID)
-		}
-		return boundedNext("oberth run patch "+publicerr.ShellWord(r.ID)+" #commit; push -o oberth.run=1", "oberth run patch "+publicerr.ShellWord(r.ID))
 	}
 	if p.promote && v.DisplayReason == "" {
 		return nextAction(p, "promote", "oberth promote "+publicerr.ShellWord(*r.CommitSHA))

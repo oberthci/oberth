@@ -12,7 +12,8 @@ import (
 )
 
 // OwnerPage is read from durable run state. Only owners that can still load,
-// including held runs and unfinished exit handlers, appear. Next is opaque.
+// including held runs, unfinished exit handlers and retained saved patches,
+// appear. Next is opaque.
 // Prepared promotions are retained by C6 until publication or abandonment.
 type OwnerPage struct {
 	Owners []Owner
