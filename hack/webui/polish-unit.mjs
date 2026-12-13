@@ -42,7 +42,7 @@ test('status descriptions are short, plain and row pills contain no info buttons
   assert.ok(text.length<=116,key+' too long');assert.doesNotMatch(text,/\b(stale|lease|work status|freshness|claim)\b/i,key);
  }
  box.statusInfo=()=>{throw new Error('row pill added an info button');};
- for(const word of ['working','review','blocked','merged','idle','backlog','closed']){
+ for(const word of ['working','review','blocked','merged','released','idle','backlog','closed']){
   const pill=box.workChip(word);assert.ok(pill.attrs.title.length>12,word+' needs a plain explanation');
  }
  for(const word of ['held','cancelled','abandoned'])assert.ok(box.state(word).attrs.title.length>12);
