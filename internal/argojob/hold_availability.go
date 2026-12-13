@@ -30,7 +30,8 @@ func holdReadiness(err error) error {
 }
 
 func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *model.LiveHold) {
-	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: t.binding, hold: h, observed: true})
+	h.RerunFrom = nil
+	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: t.binding, hold: h, observed: true, offers: &t.rerunOffers})
 	holdAvailability(h, err)
 	key := h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
 	diagnostic := h.Reason + "/" + h.Detail

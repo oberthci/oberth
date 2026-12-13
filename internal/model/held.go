@@ -49,7 +49,7 @@ type LiveHold struct {
 	Remedy              string       `json:"remedy,omitempty"`
 	TTLPaused           bool         `json:"ttl_paused,omitempty"`
 
-	RerunFrom map[string]bool `json:"-"` // Armed, passed native dependencies for this hold; dispatch rechecks retry safety.
+	RerunFrom map[string]bool `json:"-"` // Passed steps the dispatch planner accepts for this hold.
 }
 
 // MarshalJSON keeps the configured window and live countdown distinct.
