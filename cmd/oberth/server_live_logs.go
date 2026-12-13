@@ -46,7 +46,7 @@ func (l serverLogs) readArmedLog(ctx context.Context, r stateport.Run, request r
 		return body, meta, err
 	}
 	held, unknown := l.heldTailSource(ctx, r, request, entries)
-	if err == nil && meta.Follow && !unknown {
+	if request.Filter.Tail && err == nil && meta.Follow && !unknown {
 		for _, entry := range entries {
 			if liveLogEntry(entry, request.Selector) && entry.AssistSequence > 0 {
 				if refreshErr := l.refreshAssistLog(ctx, r, entry); refreshErr != nil {

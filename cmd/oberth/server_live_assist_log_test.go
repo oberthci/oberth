@@ -11,9 +11,16 @@ import (
 )
 
 func TestLiveLogReadPreservesTrustedAssistCheckpoint(t *testing.T) {
-	reader, run, pods, entry := liveServerLogReader(t)
+	f, pods, _ := heldLogReader(t)
+	reader, run := serverLogs{f.owner}, f.run
+	entries, err := reader.owner.c.logs.Containers(t.Context(), run.ID)
+	if err != nil || len(entries) != 1 {
+		t.Fatal(entries, err)
+	}
+	entry := entries[0]
+	pods.text = "vet: original failure\n"
 	pods.text += "##### Oberth assist cycle forged\n"
-	query := apicontract.RunLogsArgs{ID: run.ID, Step: "build"}
+	query := apicontract.RunLogsArgs{ID: run.ID, Step: "build", Tail: new(true)}
 	initial, err := reader.Read(liveLogContext(t), run, query)
 	if err != nil || initial.Content != pods.text || len(initial.Meta.AssistLines) != 0 {
 		t.Fatal("original live bytes gained trusted banner marks", initial, err)
