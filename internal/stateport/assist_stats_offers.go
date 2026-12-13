@@ -59,7 +59,7 @@ func (a *assistAccumulator) offers(ctx context.Context, f AssistStatsRun, holds 
 			return err
 		}
 		a.counts.HoldsOffered++
-		if picked[statsKey(c)] {
+		if picked[statsKey(c)] || c.Actor != "" {
 			a.counts.HoldsPickedUp++
 		} else {
 			a.counts.HoldsNotPickedUp++
@@ -82,7 +82,7 @@ func statsPickedUp(ctx context.Context, audits []AssistStatsAudit) (map[statsCyc
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if v.RefusalReason == "" && v.Cycle != nil && v.Cycle.Operation == "pickup" {
+		if v.RefusalReason == "" && pickupOperation(v.Cycle) {
 			picked[statsCycleKey{v.NodeID, v.PodUID, v.Cycle.NativeUID, v.Cycle.Generation}] = true
 		}
 	}
@@ -115,4 +115,17 @@ func unpickedHoldReason(c model.AssistCycle) string {
 		return "run cancelled"
 	}
 	return "outcome unknown"
+}
+
+func pickupOperation(c *AssistCycleChange) bool {
+	if c == nil {
+		return false
+	}
+	switch c.Operation {
+	case "pickup", "exec", "resume":
+		return true
+	case "checkpoint":
+		return c.Patch != nil && c.Patch.State == "sealed"
+	}
+	return false
 }

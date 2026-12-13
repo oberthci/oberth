@@ -1,0 +1,67 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestPatchFactsStatsAgreeAcrossCLIMCPAndWeb(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	// The cohort's upper bound excludes a run admitted at exactly the same instant.
+	now := f.owner.c.clock.Now().Add(time.Second)
+	f.owner.c.clock.Now = func() time.Time { return now }
+	f = heldStatusFor(t, f.owner, f.config, f.run.ID)
+	pod := f.config.Cache.Pods(f.run.Origin.WorkflowName)[0]
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: f.run.ID, Step: f.run.Admission.Plan.Entries[0].Path, NodeID: "node", PodUID: string(pod.UID), Generation: 1, HeldSince: f.owner.c.clock.Now(), TTLSeconds: 1200}, State: "held"}
+	if err := (nativeReporter{owner: &serverOwners{service: f.svc}}).HoldResult(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range []string{"exec", "resume", "finish"} {
+		r, err := f.owner.c.store.Run(t.Context(), f.run.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := &stateport.AssistCycleChange{Operation: op, NativeUID: r.Origin.NativeUID(), Generation: 1}
+		if op == "finish" {
+			c.Outcome = "failed"
+			c.Exit = new(7)
+		}
+		q := stateport.HoldAction{RunID: r.ID, Revision: r.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: c}
+		if op == "exec" {
+			q.Argv = []string{"true"}
+			q.TimeoutS = 1
+		}
+		if err := f.owner.c.store.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
+			t.Fatal(op, err)
+		}
+	}
+	server := liveLogAPI(t, f.svc.Bindings())
+	mcp := heldStatusTool(t, server, "run_hold_stats", apicontract.RunHoldStatsArgs{})
+	request := httptest.NewRequest("GET", "/api/runs/hold-stats", nil)
+	request.Header.Set("Authorization", "Bearer valid")
+	web := httptest.NewRecorder()
+	server.Handler().ServeHTTP(web, request)
+	if web.Code != 200 {
+		t.Fatal(web.Code, web.Body.String())
+	}
+	cli, diagnostic, code := runAgreementCLI(t, f, []string{"run", "hold", "stats", "--json"})
+	if code != 0 {
+		t.Fatal(code, diagnostic)
+	}
+	for _, raw := range [][]byte{mcp, web.Body.Bytes(), []byte(cli)} {
+		var got apicontract.RunHoldStats
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		c := got.Totals
+		if c.HoldsOffered != 1 || c.HoldsPickedUp != 1 || c.HoldsNotPickedUp != 0 || c.Resumes != 1 || c.RerunsAvoided != 0 {
+			t.Fatal("surface changed repair facts", c)
+		}
+	}
+}

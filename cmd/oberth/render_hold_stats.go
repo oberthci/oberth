@@ -24,7 +24,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	var text string
 	text += fmt.Sprintf("Fix-resume stats: %s to %s\n", stats.Since.Format(time.RFC3339), stats.Until.Format(time.RFC3339))
 	text += holdStatsSummary(stats, detail)
-	text += "Reruns avoided count observed live continuations and terminal resumes whose steps ran; the final unassisted run is still required.\n"
+	text += "Reruns avoided count successful live continuations and passed terminal resumes whose steps ran; the final unassisted run is still required.\n"
 	if stats.CoveredThrough != nil {
 		text += "covered through " + stats.CoveredThrough.Format(time.RFC3339Nano) + "\n"
 	} else {

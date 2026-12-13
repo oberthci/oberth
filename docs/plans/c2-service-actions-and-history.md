@@ -290,16 +290,16 @@ the run again inside the current repository scope. Revocation or scope changes
 discard the entire response, including file names. C5 checks the current exact
 hold generation and frozen eligibility; C6 composes its memory overlay with a
 read-only held preview. A read neither admits an intervention nor changes SQL,
-run state or helper lifetime. Terminal reads require the matching sealed memory
-copy; collection or restart without verified held-Pod reconstruction refuses.
+run state or helper lifetime. Terminal reads require matching sealed bytes and the server-checked digest in
+the retained private checkpoint; collection and restart keep its 24-hour window.
 No patch body enters events, notices, errors, audits, history, backups or a spool.
 
-Resolve only this run's declared/resolved secret values transiently and clear
-them after scanning the whole buffer. An exact match refuses with
+Before sealing, resolve only this run's declared/resolved secret values transiently
+and clear them after scanning the whole buffer; persist the checked digest. An exact match refuses with
 `patch holds a run secret` and
 `Remove the run secret from the workspace and request the patch again.`
 The server's write-only secret-store role cannot resolve secret-route material;
-that case refuses with `patch secret check unavailable` and the reviewed-patch
+that case refuses sealing with `patch secret check unavailable` and the reviewed-patch
 remedy. No additional read role or helper secret access is granted. This guard
 makes no claim about transformed, encoded or undeclared values.
 
@@ -321,6 +321,10 @@ guard derivation, agent policy, read authority and pagination. Log pickup uses t
 resolved path or native attempt, so default focus and display names cannot mark other holds;
 `TestAssistLogPickupUsesResolvedSelection` guards that selection.
 Lists and waits carry summary metadata; only run get carries cycle pages.
+Pickup statistics count a hold once when pickup, exec, patch capture or resume is recorded.
+A cycle's attributed actor also proves pickup. Reservations and refused requests do not.
+Reruns avoided count successful live continuations and passed terminal resumes whose
+steps ran; failed continuations do not save reruns or replace the final unassisted run.
 Tests: `TestAssistPatchEqualPrivilegeOnly`, `TestAssistPatchRequiresHoldExecAuthority`,
 `TestAssistPatchReadDoesNotResume`, `TestAssistPatchMemoryLifetime`,
 `TestAssistPatchMetadataOnly`, `TestAssistPatchRefusesRunSecret`,

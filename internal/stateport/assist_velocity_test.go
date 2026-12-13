@@ -120,7 +120,7 @@ func TestAssistVelocityLiveTriesAndTerminalPass(t *testing.T) {
 	f.Audits = append(f.Audits, audit, audit)
 	c, _ := aggregateStats(t, []AssistStatsRun{f})
 	j := velocityJSON(t, c)
-	if c.Resumes != 3 || c.ResumedPassedRuns != 1 || c.ResumedFailedRuns != 1 || j["reruns_avoided"] != float64(3) {
+	if c.Resumes != 3 || c.ResumedPassedRuns != 1 || c.ResumedFailedRuns != 1 || j["reruns_avoided"] != float64(2) {
 		t.Fatal("count each continuation and fix try, a fixed run once", j)
 	}
 }
@@ -147,7 +147,7 @@ func TestAssistVelocityContinuationEvidence(t *testing.T) {
 			c, _ := aggregateStats(t, []AssistStatsRun{f})
 			j := velocityJSON(t, c)
 			want := 0
-			if outcome == "passed" || outcome == "failed" || status == stepmodel.RunPassed && (outcome == "" || outcome == "open" || outcome == "unknown" || outcome == "lost") {
+			if outcome == "passed" || status == stepmodel.RunPassed && (outcome == "" || outcome == "open" || outcome == "unknown" || outcome == "lost") {
 				want = 1
 			}
 			if j["reruns_avoided"] != float64(want) {
@@ -179,9 +179,9 @@ func TestAssistVelocityTerminalResumeRequiresExecution(t *testing.T) {
 		{name: "carried-pass", status: stepmodel.RunRunning, step: stepmodel.StepPassed, node: new(at.Add(-time.Hour)), container: new(at.Add(-time.Hour))},
 		{name: "waiting-with-timestamp", status: stepmodel.RunQueued, step: stepmodel.StepQueued, node: new(at)},
 		{name: "running-without-container", status: stepmodel.RunRunning, step: stepmodel.StepRunning, node: new(at)},
-		{name: "running", status: stepmodel.RunRunning, step: stepmodel.StepRunning, node: new(at), container: new(at), want: 1},
-		{name: "failed-after-start", status: stepmodel.RunFailed, step: stepmodel.StepFailed, node: new(at), container: new(at.Add(time.Minute)), want: 1},
-		{name: "cancelled-after-start", status: stepmodel.RunCancelled, step: stepmodel.StepRunning, node: new(at), container: new(at.Add(time.Minute)), want: 1},
+		{name: "running", status: stepmodel.RunRunning, step: stepmodel.StepRunning, node: new(at), container: new(at)},
+		{name: "failed-after-start", status: stepmodel.RunFailed, step: stepmodel.StepFailed, node: new(at), container: new(at.Add(time.Minute))},
+		{name: "cancelled-after-start", status: stepmodel.RunCancelled, step: stepmodel.StepRunning, node: new(at), container: new(at.Add(time.Minute))},
 		{name: "passed", status: stepmodel.RunPassed, step: stepmodel.StepPassed, node: new(at), container: new(at.Add(time.Minute)), want: 1},
 		{name: "foreign-workflow", status: stepmodel.RunPassed, step: stepmodel.StepPassed, node: new(at), container: new(at), foreign: true},
 		{name: "inconsistent-clock", status: stepmodel.RunPassed, step: stepmodel.StepPassed, node: new(at), container: new(at), inconsistent: true},
@@ -197,7 +197,7 @@ func TestAssistVelocityTerminalResumeRequiresExecution(t *testing.T) {
 			f := AssistStatsRun{Run: Run{RunSummary: stepmodel.RunSummary{ID: "successor", Repo: "origin/team/repo", CreatedAt: at, Status: tc.status, StartedAt: new(at.Add(-time.Hour)), Steps: []stepmodel.RunStep{step}}, Origin: model.RunOrigin{ResumedFrom: "prior", ResumeUID: "native"}}}
 			c, repos := aggregateStats(t, []AssistStatsRun{f})
 			if c.Resumes != 1 || c.RerunsAvoided != tc.want || len(repos) != 1 || repos[0].RerunsAvoided != tc.want {
-				t.Fatalf("intent must remain counted, execution alone avoids a rerun: %+v %+v", c, repos)
+				t.Fatalf("intent remains counted; only successful execution saves a rerun: %+v %+v", c, repos)
 			}
 		})
 	}

@@ -62,7 +62,6 @@ func assertUnrecordedStats(t *testing.T, s *Store, r stateport.Run, reason strin
 	}
 	if r.Origin.Resumed() {
 		want.Resumes = 1
-		want.RerunsAvoided = 1
 		want.ResumedFailedRuns = 1
 		want.MedianResumesPerRun = new(1.0)
 		want.SkewNote = "one run exceeds 25% of activity"
