@@ -11,11 +11,12 @@ import (
 
 func TestSchedulePreparationRetainsEmptyIdentityAndRejectsDeferredChecks(t *testing.T) {
 	t.Parallel()
-	for _, live := range []bool{true, false} {
+	for _, state := range []admissioncontract.EvidenceState{admissioncontract.StateVerified, admissioncontract.StateLiveRequired, admissioncontract.StateCreatedByRun} {
+		live := state == admissioncontract.StateVerified
 		f := newFixture(t)
 		if !live {
 			f.native.Hook.VerifyIdentities = func(_ context.Context, q admissioncontract.IdentityRequest) (admissioncontract.IdentityEvidence, error) {
-				return admissioncontract.IdentityEvidence{Namespace: q.Namespace, Pipeline: admissioncontract.AccountEvidence{Name: q.PipelineAccount}, State: admissioncontract.StateLiveRequired}, nil
+				return admissioncontract.IdentityEvidence{Namespace: q.Namespace, Pipeline: admissioncontract.AccountEvidence{Name: q.PipelineAccount}, State: state}, nil
 			}
 		}
 		s := f.new(t)

@@ -206,7 +206,7 @@ func verifyIdentity(ctx context.Context, r admissioncontract.PrepareRequest, hoo
 	if r.Mode == admissioncontract.ModeInspect && !e.InspectionReady() {
 		return e, nil
 	}
-	return e, validateIdentity(r.IdentityRequest, e, r.Mode == admissioncontract.ModeSubmit)
+	return e, validateIdentity(r.IdentityRequest, e, r.Mode == admissioncontract.ModeSubmit || admissioncontract.ScheduleParent(r.Mode, r.Trigger))
 }
 func (g *graph) finalGraph(wf *wfv1.Workflow) *graph {
 	p := g.policy
