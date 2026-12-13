@@ -130,6 +130,7 @@ func (g *graph) addScope(scope string, spec wfv1.WorkflowSpec, where string) {
 			g.refuse(p, "native")
 			continue
 		}
+		g.checkDefaultsDecode(&spec.Templates[i], t, p)
 		key := templateKey(scope, t.Name)
 		if g.byKey[key] != nil {
 			g.refuse(p, "native")
@@ -226,6 +227,7 @@ func (g *graph) inline(parent *node, c *call) {
 		g.refuse(c.path, "native")
 		return
 	}
+	g.checkDefaultsDecode(c.inline, t, c.path+".inline")
 	n := &node{key: c.path, scope: scope, path: c.path + ".inline", template: t, inlineDepth: depth, referenceDepth: g.scopes[scope].depth}
 	c.target = n
 	g.byKey[n.key] = n
