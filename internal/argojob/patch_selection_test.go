@@ -4,22 +4,38 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func TestPatchMissingSelectedHoldNamesCombinedRead(t *testing.T) {
-	f, e := patchNative(t)
-	_, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: "lint"})
-	if err == nil {
-		t.Fatal("non-held step unexpectedly selected")
-	}
-	p := publicerr.Classify(err)
-	if p.ID != "assist_patch" || !strings.Contains(p.Remedy(), "without --step") || len(p.Reason()) > 80 || len(p.Remedy()) > 120 {
-		t.Fatalf("selected-step refusal has no usable remedy: %q / %q", p.Reason(), p.Remedy())
-	}
-	got, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
-	if err != nil || !strings.Contains(got.Patch, "reviewable edit") {
-		t.Fatal("recommended combined patch read failed", got, err)
+	for _, held := range []bool{true, false} {
+		t.Run(map[bool]string{true: "held", false: "none"}[held], func(t *testing.T) {
+			f, e := patchNative(t)
+			want := "Read the combined patch from a held step: oberth run patch <run> --step <step>."
+			if !held {
+				f.config.Cache.(*fake.Cache).PodObjects = nil
+				want = "No step is held now; read the patch after the run ends: oberth run patch <run>."
+			}
+			_, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: "lint"})
+			if err == nil {
+				t.Fatal("non-held step unexpectedly selected")
+			}
+			p := publicerr.Classify(err)
+			if p.ID != "assist_patch" || p.Remedy() != want || len(p.Reason()) > 80 || len(p.Remedy()) > 120 {
+				t.Fatalf("selected-step refusal has no usable remedy: %q / %q", p.Reason(), p.Remedy())
+			}
+			if held {
+				got, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: f.request.Hold.Step})
+				if err != nil || !strings.Contains(got.Patch, "reviewable edit") {
+					t.Fatal("recommended held-step read failed", got, err)
+				}
+			} else {
+				if _, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{}); err == nil {
+					t.Fatal("live run without holds unexpectedly readable")
+				}
+			}
+		})
 	}
 }
