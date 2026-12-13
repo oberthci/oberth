@@ -488,6 +488,12 @@ class TextGuards(RepositoryFixture):
 
 
 class PublicGuardScope(unittest.TestCase):
+    def test_public_checks_report_private_checks_not_run(self):
+        with patch.object(GUARDS, "command", return_value=subprocess.CompletedProcess([], 1, stdout="", stderr="")), \
+             patch("builtins.print") as output:
+            GUARDS.checks(private=False)
+        output.assert_called_once_with("Private names and identity checks were not run; policy-names-pass must check them separately.")
+
     def test_public_checks_never_read_private_policy_or_identity(self):
         calls = []
         def command(args, *unused, **kwargs):

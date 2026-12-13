@@ -11,6 +11,20 @@ import (
 	"testing"
 )
 
+func TestReleasePushPrecedesPublication(t *testing.T) {
+	w, err := argoworkflow.Decode(ownWorkflow(t, "release"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dependencies := map[string]string{}
+	for _, task := range w.GetTemplateByName("release").DAG.Tasks {
+		dependencies[task.Name] = task.Depends
+	}
+	if dependencies["release-images-pushed"] != "release-files-signed" || dependencies["release-published-immutable"] != "release-images-pushed" {
+		t.Fatal("publication can run before signed images are pushed", dependencies)
+	}
+}
+
 func TestReleaseSigningAndRegistryGrantsStaySeparate(t *testing.T) {
 	r := ownRequest(ownWorkflow(t, "release"), "release", model.TriggerTag)
 	r.Grants = releaseGrants(r)

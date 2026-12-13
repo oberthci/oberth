@@ -211,6 +211,7 @@ def deadcode(module, report):
 def pins(ref="HEAD"): return tool_output("PIN-POLICY", command(["python3", "-I", "hack/plans/policy.py", ref]))
 
 def checks(private=True):
+    if not private: print("Private names and identity checks were not run; policy-names-pass must check them separately.")
     policy = command(["python3", "-I", "hack/plans/parity.py", "--check"])
     if policy.returncode: return tool_output("POLICY", policy)
     module, report = analysis()
