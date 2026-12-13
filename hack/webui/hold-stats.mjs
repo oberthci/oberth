@@ -1,5 +1,5 @@
 import {writeFile} from 'node:fs/promises';
-import {check} from './cdp.mjs';
+import {check,step} from './cdp.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
 
 export async function holdStats(client) {
@@ -99,7 +99,7 @@ export async function holdStats(client) {
   results.push({width:320,kind:'canonical-repository',canonical});
   }
   await writeFile(client.artifacts+'/hold-stats-metrics.json',JSON.stringify(results,null,2)+'\n');
-  console.log('UI hold-stats: '+((performance.now()-started)/1000).toFixed(2)+'s ('+results.length+' cases, 2 page loads)');
+  step('UI hold-stats: '+((performance.now()-started)/1000).toFixed(2)+'s ('+results.length+' cases, 2 page loads)');
   return results;
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});

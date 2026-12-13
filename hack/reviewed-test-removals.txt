@@ -47,3 +47,5 @@ webui:test:Idle glossary follows the active issue stale setting # accepted deriv
 go:cmd/oberth:TestComposedWrappedSecretProcess # RV-OWNCI-2 F3: helper moved to internal/argojob; TestComposedNativeSecretProcess restores the native entry composition.
 go:internal/argojob:TestNamespaceSkipPolicy # RV-OWNCI/RV-OWNCI-2: policy matrix moved to internal/testwait with the shared NamespaceUnavailable rule.
 go:internal/argojob:TestNamespaceSkipProcess # RV-OWNCI/RV-OWNCI-2: child fixture moved to internal/testwait with the shared namespace policy matrix.
+
+webui:test:auxiliary work overlaps main work and never overlaps another auxiliary check # UIFAST approved whole-lane queue replaces the main/aux restriction; whole lanes overlap within two workers and busy runs after all other lanes pins the new scheduling rule and one-CPU serial mode.

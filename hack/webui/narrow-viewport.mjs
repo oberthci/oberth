@@ -1,7 +1,7 @@
 import {ruleLayout} from './rule-layout.mjs';
 import {assertFontSet} from './font-sets.mjs';
 import {writeFile} from 'node:fs/promises';
-import {check} from './cdp.mjs';
+import {check,step} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
 import {headerLabel,renderedJumpPlaceholder,assertJumpListSizing} from './header-labels.mjs';
 import {pageOverflow} from './page-overflow.mjs';
@@ -135,7 +135,7 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
   const reset=await client.evaluate('({theme:document.documentElement.dataset.theme,saved:localStorage.getItem("oberth.theme"),width:innerWidth,nativeWidth:outerWidth})');
   check(reset.theme==='auto'&&reset.saved==='auto'&&reset.width===reset.nativeWidth,'narrow viewport must reset theme and device metrics '+JSON.stringify(reset));
   results.push({reset});
-  console.log('UI narrow-viewport: '+((performance.now()-started)/1000).toFixed(2)+'s ('+viewportCases.length+' cases)');
+  step('UI narrow-viewport: '+((performance.now()-started)/1000).toFixed(2)+'s ('+viewportCases.length+' cases)');
  }
 }
 

@@ -97,7 +97,7 @@ export async function ruleChecks(client) {
  const seconds=(performance.now()-started)/1000;
  await writeFile(client.artifacts+'/rule-checks.json',JSON.stringify({seconds,fixtures,results},null,2)+'\n');
  const failures=results.flatMap(({failures,...context})=>failures.map(f=>({...context,...f})));
- console.log('UI rule matrix: '+seconds.toFixed(2)+'s ('+results.length+' cases, '+failures.length+' findings)');
+ step('UI rule matrix: '+seconds.toFixed(2)+'s ('+results.length+' cases, '+failures.length+' findings)');
  check(!failures.length,'UI rules: '+JSON.stringify(failures.slice(0,12))+'; all findings in rule-checks.json');
  return {seconds,cases:results.length};
 }

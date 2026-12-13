@@ -53,61 +53,61 @@ import {logPane} from './log-pane.mjs';
 import {logHandoff} from './log-handoff.mjs';
 import {statusPills} from './status-pills.mjs';
 import {oneLineRows,assertWorkspaceReads} from './one-line-rows.mjs';
-import {browserLaneSelection,assertBrowserLaneCoverage} from './suite-lanes.mjs';
+import {browserLanes,browserLaneSelection,assertBrowserLaneCoverage} from './suite-lanes.mjs';
 import {stableHeader} from './stable-header.mjs';
 import {holdRelease} from './hold-release.mjs';
 import {milestoneView} from './milestone-view.mjs';
 import {milestonePicker} from './milestone-picker.mjs';
 
-const timings=[],pending=[],isolatedRequests=[];
-let background=Promise.resolve(),client,selection;
-const reported=new Set();
-function reportFailure(error) {
- if(reported.has(error))return;
- reported.add(error);console.error('ui-browser: FAIL ('+error.message+')');process.exitCode=1;
+import {mkdir} from 'node:fs/promises';
+import {runLaneQueue} from './lane-queue.mjs';
+import {browserWorkers} from './browser-workers.mjs';
+
+const timings=[],jobs=[],requests=[],failures=[],reported=new Map();
+const artifacts=process.env.OBERTH_UI_ARTIFACTS;
+let selection;
+function reportFailure(name,error) {
+ const seen=reported.get(name)||new Set();if(seen.has(error))return;seen.add(error);reported.set(name,seen);
+ failures.push({name,message:error?.message||String(error),stack:error?.stack});
 }
 function included(name) {
  if(!selection)return true;
  check(selection.all.has(name),'unregistered browser lane '+name);
  return selection.names.has(name);
 }
-async function checked(name, task) {
+function checked(name,task) {
  if(!included(name))return;
- return withStepScope(name,async()=>{
-  const started=Date.now();
-  try { return await task(); } catch(error) { error.message = name + ": " + error.message; throw error; }
-  finally {
-   const seconds=(Date.now()-started)/1000;
-   timings.push({name,seconds});
-   console.log('UI lane '+name+': '+seconds.toFixed(2)+'s');
-  }
- });
+ const job={name,task,result:undefined};jobs.push(job);return {job};
 }
-
-// One auxiliary lane at a time. Shared-page checks get a fresh browser/server;
-// lifecycle checks already own theirs. Never share a CDP session or fixture.
-function enqueue(name, task, ownsClient=false) {
- if(!included(name))return;
- const run=()=>checked(name,async()=>{
-  if(!ownsClient)return task();
-  const isolated=await launch({artifacts:client.artifacts+'/'+name});
-  isolatedRequests.push(isolated.requests);
-  let result;
-  try {result=await task(isolated);}
-  finally {await isolated.close();}
-  isolated.checkFatal();
-  assertBrowserEvents(isolated.events,isolated.origin);
-  return result;
- });
- const promise=background.then(run,run);
- background=promise;
- pending.push(promise);
- // The result is joined below; observe early failures without dropping them.
- promise.catch(()=>{});
- return {pending:promise};
+const withoutClient=new Set(['noticeHold','holdRelease','heldLog','progress','panelState','waitingLog','waitingPace','busy']);
+async function execute(group) {
+ let client;const clients=[];
+ try {
+  if(!withoutClient.has(group[0].name)){client=await launch({artifacts:artifacts+'/'+group[0].name});clients.push(client);}
+  for(const job of group){
+   const started=Date.now();
+   try{await withStepScope(job.name,async()=>{
+    if(job.name==='repositories')await client.loaded('/runs','#main');
+    job.result=await job.task(client);
+   },clients);}catch(error){reportFailure(job.name,error);}
+   finally{const seconds=(Date.now()-started)/1000;timings.push({name:job.name,seconds});console.log('UI lane '+job.name+': '+seconds.toFixed(2)+'s');}
+  }
+ }catch(error){reportFailure(group[0].name,error);}
+ finally{
+  for(const owned of clients){
+   try{await owned.close();owned.checkFatal();assertBrowserEvents(owned.events,owned.origin);}
+   catch(error){reportFailure(group[0].name,error);}
+   requests.push(...owned.requests);
+  }
+ }
+}
+function resolveResult(value){
+ if(value?.job)return value.job.result;
+ return Array.isArray(value)?value.map(resolveResult):value;
 }
 try {
- client=await launch();
+ await mkdir(artifacts,{recursive:true});
+
  step('browser behavior assertions');
  const only=process.argv.find(arg=>arg.startsWith('--only='))?.slice(7);
  selection=browserLaneSelection(process.argv.slice(2));
@@ -166,77 +166,81 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
- if(!only||only==='rule-checks')result.ruleChecks=await checked('ruleChecks',()=>ruleChecks(client));
- if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',()=>vendorGlyphs(client));
- if(!only||only==='agents-list-status')result.agentsListStatus=await checked('agentsListStatus',()=>agentsListStatus(client));
- if(!only||only==='agents-list')result.agentsList=await checked('agentsList',()=>agentsList(client));
- if(!only||only==='run-review')result.runReview=await checked('runReview',()=>runReview(client));
- if(!only||only==='run-reasons')result.runReasons=await checked('runReasons',()=>runReasons(client));
- if(!only||only==='run-design-a')result.runDesignA=await checked('runDesignA',()=>runDesignA(client));
- if(!only||only==='narrow-viewport')result.narrowViewport=only?await checked('narrowViewport',()=>narrowViewport(client)):enqueue('narrowViewport',narrowViewport,true);
- if(!only||only==='shared-tabs')result.sharedTabs=only?await checked('sharedTabs',()=>sharedTabs(client)):enqueue('sharedTabs',sharedTabs,true);
- if(!only||only==='polish')result.polish=await checked('polish',()=>polish(client));
- if(!only||only==='notice-hold')result.noticeHold=only?await checked('noticeHold',()=>noticeHold()):enqueue('noticeHold',noticeHold);
- if(!only||only==='issue-tabs')result.issueTabs=only?await checked('issueTabs',()=>issueTabs(client)):enqueue('issueTabs',issueTabs,true);
- if(!only||only==='issue-lease')result.issueLease=await checked("issueLease", () => issueLease(client));
- if(!only||only==='relative-times')result.relativeTimes=await checked("relativeTimes", () => relativeTimes(client));
- if(!only||only==='issue-all')result.issueAll=await checked("issueAll", () => issueAll(client));
- if(!only||only==='issue-followup')result.issueFollowup=await checked("issueFollowup", () => issueFollowup(client));
- if(!only||only==='pages')result.pages=await checked("pagesDesign", () => pagesDesign(client));
- if(!only||only==='milestone-segments')result.milestoneSegments=await checked("milestoneSegments", () => milestoneSegments(client));
- if(!only||only==='issue-refresh')result.issueRefresh=await checked("issueRefresh", () => issueRefresh(client));
- if(!only||only==='issue-progress')result.issueProgress=await checked("issueProgress", () => issueProgress(client));
- if(!only||only==='ui-nits')result.uiNits=await checked("uiNits", () => uiNits(client));
- if(!only||only==='run-messages')result.runMessages=await checked("runMessages", () => runMessages(client));
- if(!only||only==='run-views')result.runViews=await checked("runViews", () => runViews(client));
- if(!only||only==='issues-followup')result.issuesFollowup=await checked("issuesFollowup", () => issuesFollowup(client));
- if(!only||only==='issue-views'){result.issueR2=await checked("issueR2", () => issueR2(client));result.issueViews=await checked("issueViews", () => issueViews(client));}
- if(!only||only==='milestone-picker')result.milestonePicker=await checked("milestonePicker", () => milestonePicker(client));
- if(!only||only==='milestone-view')result.milestoneView=await checked("milestoneView", () => milestoneView(client));
- if(!only||only==='hold-stats'||only==='ui-nits')result.holdStats=await checked("holdStats", () => holdStats(client));
- if(!only||only==='hold-release')result.holdRelease=only?await checked('holdRelease',()=>holdRelease()):enqueue('holdRelease',holdRelease);
- if(only==='repositories'){await client.loaded('/runs','#main');result.repositories=await checked("repositories", () => repositories(client));}
- // Preserve the cumulative request audit in oneLineRows across the moved clients.
- // Finish prior auxiliary reads before taking the same audit checkpoint.
- if(!only){await background;client.requests.push(...isolatedRequests.flat());if(selection&&!selection.names.has('oneLineRows'))assertWorkspaceReads(client);}
- if(!only||only==='one-line-rows')result.oneLineRows=await checked("oneLineRows", () => oneLineRows(client));
- if(!only||only==='list-rows')result.listRows=await checked("listRows", () => listRows(client));
- if(!only||only==='held-log')result.heldLog=only?await checked('heldLog',()=>heldLog()):enqueue('heldLog',heldLog);
- if(!only||only==='log-pane')result.logPane=only?await checked('logPane',()=>logPane(client)):enqueue('logPane',logPane,true);
- if(!only||only==='log-handoff')result.logHandoff=await checked("logHandoff", () => logHandoff(client));
- if(only==='upstreams')result.upstreams=await checked("upstreams", () => upstreams(client));
- if(!only||only==='assisted-steps')result.assistedSteps=await checked("assistedSteps", () => assistedSteps(client));
- if(!only||only==='status-pills'){step('equal status pills');result.statusPills=await checked("statusPills", () => statusPills(client));}
- if(!only||only==='stable-header'){step('stable header and summary disclosures');result.stableHeader=await checked("stableHeader", () => stableHeader(client));}
- if(!only||only==='upgrade')result.upgrade=await checked("upgrade", () => upgrade(client));
- if(!only||only==='event-reads')result.eventReads=await checked("eventReads", () => eventReads(client));
- if(!only||only==='live-events')result.liveEvents=await checked("liveEvents", () => liveEvents(client));
- if(!only||only==='starting-run'){result.startingRun=[];for(const path of ['prepare',''])result.startingRun.push(await checked("startingRun", () => startingRun(client,path)));}
- if(!only||only==='progress')result.progress=only?await checked('progress',()=>progress()):enqueue('progress',progress);
- if(!only||only==='panel-state')result.panelState=only?await checked('panelState',()=>panelState()):enqueue('panelState',panelState);
- if(!only||only==='waiting-log')result.waitingLog=only?await checked('waitingLog',()=>waitingLog()):enqueue('waitingLog',waitingLog);
- if(!only||only==='waiting-pace')result.waitingPace=only?await checked('waitingPace',()=>waitingPace()):enqueue('waitingPace',waitingPace);
- if(!only||only==='liveness')result.liveness=await checked("liveness", () => liveness(client));
- if(only==='run-header')result.runHeader=await checked("runHeader", () => runHeader(client));
- if(only==='captures')result.captures=await checked("captures", () => captures(client));
- if(only==='issue-holder')result.issueHolder=await checked("issueHolder", () => issueHolder(client));
- if(!only||only==='run-rows')result.runRows=await checked("runRows", () => runRows(client));
- if(!only)result.behavior=await checked("behavior", () => behavior(client));
- if(!only){step('selected workflow views');result.selectedWorkflow=await checked("selectedWorkflow", () => selectedWorkflow(client));}
- if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await checked("statusSettings", () => statusSettings(client));step('compact run header');result.runHeader=await checked("runHeader", () => runHeader(client));step('parallel plan groups');result.parallel=await checked("parallel", () => parallel(client));step('browser captures and assertions');result.captures=await checked("captures", () => captures(client));step('repository strips');result.repositories=await checked("repositories", () => repositories(client));}
- if(!only)result.upstreams=await checked("upstreams", () => upstreams(client));
- // Resolve in dispatch order so checks.json retains its existing schema/order.
- for(const [key,value] of Object.entries(result))if(value?.pending)result[key]=await value.pending;
- client.checkFatal();
- await client.close();
- if(!process.argv.includes('--behavior-only')&&!only){step('busy server');result.busy=await checked("busy", () => busy());}
- if(!only)assertBrowserLaneCoverage(timings,selection,process.argv.includes('--behavior-only'));
+ if(!only||only==='rule-checks')result.ruleChecks=await checked('ruleChecks',client=>ruleChecks(client));
+ if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',client=>vendorGlyphs(client));
+ if(!only||only==='agents-list-status')result.agentsListStatus=await checked('agentsListStatus',client=>agentsListStatus(client));
+ if(!only||only==='agents-list')result.agentsList=await checked('agentsList',client=>agentsList(client));
+ if(!only||only==='run-review')result.runReview=await checked('runReview',client=>runReview(client));
+ if(!only||only==='run-reasons')result.runReasons=await checked('runReasons',client=>runReasons(client));
+ if(!only||only==='run-design-a')result.runDesignA=await checked('runDesignA',client=>runDesignA(client));
+ if(!only||only==='narrow-viewport')result.narrowViewport=await checked('narrowViewport',client=>narrowViewport(client));
+ if(!only||only==='shared-tabs')result.sharedTabs=await checked('sharedTabs',client=>sharedTabs(client));
+ if(!only||only==='polish')result.polish=await checked('polish',client=>polish(client));
+ if(!only||only==='notice-hold')result.noticeHold=await checked('noticeHold',()=>noticeHold());
+ if(!only||only==='issue-tabs')result.issueTabs=await checked('issueTabs',client=>issueTabs(client));
+ if(!only||only==='issue-lease')result.issueLease=await checked("issueLease", client=>issueLease(client));
+ if(!only||only==='relative-times')result.relativeTimes=await checked("relativeTimes", client=>relativeTimes(client));
+ if(!only||only==='issue-all')result.issueAll=await checked("issueAll", client=>issueAll(client));
+ if(!only||only==='issue-followup')result.issueFollowup=await checked("issueFollowup", client=>issueFollowup(client));
+ if(!only||only==='pages')result.pages=await checked("pagesDesign", client=>pagesDesign(client));
+ if(!only||only==='milestone-segments')result.milestoneSegments=await checked("milestoneSegments", client=>milestoneSegments(client));
+ if(!only||only==='issue-refresh')result.issueRefresh=await checked("issueRefresh", client=>issueRefresh(client));
+ if(!only||only==='issue-progress')result.issueProgress=await checked("issueProgress", client=>issueProgress(client));
+ if(!only||only==='ui-nits')result.uiNits=await checked("uiNits", client=>uiNits(client));
+ if(!only||only==='run-messages')result.runMessages=await checked("runMessages", client=>runMessages(client));
+ if(!only||only==='run-views')result.runViews=await checked("runViews", client=>runViews(client));
+ if(!only||only==='issues-followup')result.issuesFollowup=await checked("issuesFollowup", client=>issuesFollowup(client));
+ if(!only||only==='issue-views'){result.issueR2=await checked("issueR2", client=>issueR2(client));result.issueViews=await checked("issueViews", client=>issueViews(client));}
+ if(!only||only==='milestone-picker')result.milestonePicker=await checked("milestonePicker", client=>milestonePicker(client));
+ if(!only||only==='milestone-view')result.milestoneView=await checked("milestoneView", client=>milestoneView(client));
+ if(!only||only==='hold-stats'||only==='ui-nits')result.holdStats=await checked("holdStats", client=>holdStats(client));
+ if(!only||only==='hold-release')result.holdRelease=await checked('holdRelease',()=>holdRelease());
+ if(only==='repositories'){result.repositories=await checked("repositories", client=>repositories(client));}
+ if(!only||only==='one-line-rows')result.oneLineRows=await checked("oneLineRows", client=>oneLineRows(client));
+ if(!only||only==='list-rows')result.listRows=await checked("listRows", client=>listRows(client));
+ if(!only||only==='held-log')result.heldLog=await checked('heldLog',()=>heldLog());
+ if(!only||only==='log-pane')result.logPane=await checked('logPane',client=>logPane(client));
+ if(!only||only==='log-handoff')result.logHandoff=await checked("logHandoff", client=>logHandoff(client));
+ if(only==='upstreams')result.upstreams=await checked("upstreams", client=>upstreams(client));
+ if(!only||only==='assisted-steps')result.assistedSteps=await checked("assistedSteps", client=>assistedSteps(client));
+ if(!only||only==='status-pills'){step('equal status pills');result.statusPills=await checked("statusPills", client=>statusPills(client));}
+ if(!only||only==='stable-header'){step('stable header and summary disclosures');result.stableHeader=await checked("stableHeader", client=>stableHeader(client));}
+ if(!only||only==='upgrade')result.upgrade=await checked("upgrade", client=>upgrade(client));
+ if(!only||only==='event-reads')result.eventReads=await checked("eventReads", client=>eventReads(client));
+ if(!only||only==='live-events')result.liveEvents=await checked("liveEvents", client=>liveEvents(client));
+ if(!only||only==='starting-run'){result.startingRun=[];for(const path of ['prepare',''])result.startingRun.push(await checked("startingRun", client=>startingRun(client,path)));}
+ if(!only||only==='progress')result.progress=await checked('progress',()=>progress());
+ if(!only||only==='panel-state')result.panelState=await checked('panelState',()=>panelState());
+ if(!only||only==='waiting-log')result.waitingLog=await checked('waitingLog',()=>waitingLog());
+ if(!only||only==='waiting-pace')result.waitingPace=await checked('waitingPace',()=>waitingPace());
+ if(!only||only==='liveness')result.liveness=await checked("liveness", client=>liveness(client));
+ if(only==='run-header')result.runHeader=await checked("runHeader", client=>runHeader(client));
+ if(only==='captures')result.captures=await checked("captures", client=>captures(client));
+ if(only==='issue-holder')result.issueHolder=await checked("issueHolder", client=>issueHolder(client));
+ if(!only||only==='run-rows')result.runRows=await checked("runRows", client=>runRows(client));
+ if(!only)result.behavior=await checked("behavior", client=>behavior(client));
+ if(!only){step('selected workflow views');result.selectedWorkflow=await checked("selectedWorkflow", client=>selectedWorkflow(client));}
+ if(!process.argv.includes('--behavior-only')&&!only){step('effective settings');result.settings=await checked("statusSettings", client=>statusSettings(client));step('compact run header');result.runHeader=await checked("runHeader", client=>runHeader(client));step('parallel plan groups');result.parallel=await checked("parallel", client=>parallel(client));step('browser captures and assertions');result.captures=await checked("captures", client=>captures(client));step('repository strips');result.repositories=await checked("repositories", client=>repositories(client));}
+ if(!only)result.upstreams=await checked("upstreams", client=>upstreams(client));
+ if(!process.argv.includes('--behavior-only')&&!only)result.busy=await checked('busy',()=>busy());
+ // Group repeated invocations so both starting-run paths retain one client.
+ const groups=[];
+ for(const job of jobs){const group=groups.find(items=>items[0].name===job.name);if(group)group.push(job);else groups.push([job]);}
+ if(!only){const weight=new Map(browserLanes.map(lane=>[lane.name,lane.seconds*lane.calls]));groups.sort((a,b)=>(weight.get(b[0].name)||1)-(weight.get(a[0].name)||1));}
+ const busyGroups=groups.filter(group=>group[0].name==='busy');
+ for(const [batch,workers] of [[groups.filter(group=>group[0].name!=='busy'),only?1:browserWorkers()],[busyGroups,1]]){
+  const outcomes=await runLaneQueue(batch,workers,execute);
+  outcomes.forEach((outcome,index)=>{if(outcome.status==='rejected')reportFailure(batch[index][0].name,outcome.reason);});
+ }
+ try{assertWorkspaceReads({requests});}catch(error){reportFailure('workspaceAudit',error);}
+ if(!only)try{assertBrowserLaneCoverage(timings,selection,process.argv.includes('--behavior-only'));}catch(error){reportFailure('inventory',error);}
+ for(const [key,value] of Object.entries(result))result[key]=resolveResult(value);
  if(selection)for(const [key,value] of Object.entries(result))if(value===undefined||Array.isArray(value)&&value.every(item=>item===undefined))delete result[key];
- await writeFile(client.artifacts+'/checks.json',JSON.stringify(result,null,2)+'\n');
- await writeFile(client.artifacts+'/lane-timings.json',JSON.stringify(timings,null,2)+'\n');
- console.log('UI browser assertions passed. Artifacts: '+client.artifacts);
-} catch(error){reportFailure(error);}
-finally{
- for(const outcome of await Promise.allSettled(pending))if(outcome.status==='rejected')reportFailure(outcome.reason);
- try{await client?.close();}catch(error){reportFailure(error);}
+ await writeFile(artifacts+'/lane-timings.json',JSON.stringify(timings,null,2)+'\n');
+ if(!failures.length)await writeFile(artifacts+'/checks.json',JSON.stringify(result,null,2)+'\n');
+}catch(error){reportFailure('suite',error);}
+if(failures.length){
+ if(jobs.length)await writeFile(artifacts+'/failures.json',JSON.stringify(failures,null,2)+'\n');
+ for(const failure of failures)console.error('ui-browser: FAIL ('+failure.name+': '+failure.message.replace(/\s+/g,' ')+')');
+ process.exitCode=1;
 }

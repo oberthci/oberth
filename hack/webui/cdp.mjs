@@ -13,8 +13,8 @@ let currentStep='launch browser';
 function publishStep() {
  if(process.env.OBERTH_UI_STEP_FILE)writeFileSync(process.env.OBERTH_UI_STEP_FILE,activeSteps.size?[...activeSteps].map(([scope,label])=>scope.name+': '+label).join(' | '):currentStep);
 }
-export async function withStepScope(name,task) {
- const scope={name,step:name};
+export async function withStepScope(name,task,clients) {
+ const scope={name,step:name,clients};
  return stepScopes.run(scope,async()=>{
   step(name);
   try {return await task();}
@@ -128,6 +128,8 @@ export async function launch(options = {}) {
    try{await closeBrowser(browser,browserExit);}
    finally{ws.close();if(browser.exitCode===null&&browser.signalCode===null)browser.kill('SIGKILL');server.kill('SIGTERM');await deadline('close example server',()=>serverExit);}
   }
-  return {artifacts,origin,token,cdp,evaluate,nextEvent,loaded,events,requests,injection,pauseServer:paused=>server.kill(paused?'SIGSTOP':'SIGCONT'),checkFatal:()=>{if(fatalError)throw fatalError;},close};
+  const client={artifacts,origin,token,cdp,evaluate,nextEvent,loaded,events,requests,injection,pauseServer:paused=>server.kill(paused?'SIGSTOP':'SIGCONT'),checkFatal:()=>{if(fatalError)throw fatalError;},close};
+  stepScopes.getStore()?.clients?.push(client);
+  return client;
  }catch(error){closing=true;ws?.close();browser?.kill('SIGTERM');server.kill('SIGTERM');await serverExit;throw error;}
 }
