@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -30,7 +31,10 @@ type Options struct {
 	Capacity                        *runtimeconfig.Capacity
 	Protocol                        stateport.Protocol
 	BusyTimeout                     time.Duration
-	Clock                           func() time.Time
+	// IssueDeliveryBudget bounds how long an issue read waits for delivery
+	// evidence; zero uses the default. Tests that assert evidence raise it.
+	IssueDeliveryBudget time.Duration
+	Clock               func() time.Time
 }
 
 // Store owns independent writer, observation and reserved live reader pools.
@@ -197,6 +201,7 @@ func configuration(path string, o Options) (string, Options, error) {
 	if o.BusyTimeout == 0 {
 		o.BusyTimeout = 5 * time.Second
 	}
+	o.IssueDeliveryBudget = cmp.Or(o.IssueDeliveryBudget, issueDeliveryBudget)
 	if o.BusyTimeout < 0 {
 		return "", o, refuse(invalid, nil)
 	}

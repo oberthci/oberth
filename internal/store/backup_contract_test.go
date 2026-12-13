@@ -14,7 +14,8 @@ import (
 )
 
 func testOptions() Options {
-	return Options{Protocol: stateport.DefaultProtocol(), Clock: func() time.Time { return time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC) }}
+	// Evidence assertions must not depend on how busy the test node is.
+	return Options{Protocol: stateport.DefaultProtocol(), IssueDeliveryBudget: time.Minute, Clock: func() time.Time { return time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC) }}
 }
 
 //nolint:gochecknoglobals // Each test opens a private copy of one closed database image.

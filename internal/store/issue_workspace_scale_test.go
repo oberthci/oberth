@@ -85,7 +85,9 @@ func reviewWrite(b testing.TB, s *Store, mode string) {
 
 // reviewScaleStore multiplies the fixture's promotion and publication history.
 func reviewScaleStore(b testing.TB, times int) *Store {
-	s, err := Create(b.Context(), filepath.Join(b.TempDir(), "state.sqlite"), testOptions())
+	options := testOptions()
+	options.IssueDeliveryBudget = issueDeliveryBudget // The fixture measures the product budget.
+	s, err := Create(b.Context(), filepath.Join(b.TempDir(), "state.sqlite"), options)
 	if err != nil {
 		b.Fatal(err)
 	}

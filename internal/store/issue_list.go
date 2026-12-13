@@ -99,7 +99,7 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	if !cached {
 		return page, refuse(corrupt, nil)
 	}
-	evidenceCtx, cancel := context.WithTimeout(ctx, issueDeliveryBudget)
+	evidenceCtx, cancel := context.WithTimeout(ctx, s.options.IssueDeliveryBudget)
 	facts, delivery, evidenceErr := s.snapshotDelivery(evidenceCtx, tx, facts, scope)
 	cancel()
 	page.DeliveryIncomplete = evidenceErr != nil

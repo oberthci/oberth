@@ -98,7 +98,7 @@ func assertLinkedReleaseDelivery(t *testing.T, p *peopleFixture, id int64) {
 	if err != nil || delivery[id] != "released" {
 		t.Fatalf("accepted delivery=%v err=%v", delivery, err)
 	}
-	fresh, err := store.Open(t.Context(), p.path, store.Options{Clock: p.f.c.Now, Protocol: stateport.DefaultProtocol()})
+	fresh, err := store.Open(t.Context(), p.path, store.Options{Clock: p.f.c.Now, Protocol: stateport.DefaultProtocol(), IssueDeliveryBudget: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}

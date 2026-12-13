@@ -3,6 +3,7 @@ package service_test
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/service"
@@ -54,7 +55,9 @@ func landedStore(t *testing.T, f *fixture) *store.Store {
 func landedStoreWithPath(t *testing.T, f *fixture) (*store.Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "state.sqlite")
-	state, err := store.Create(t.Context(), path, store.DefaultOptions(f.c.Now))
+	options := store.DefaultOptions(f.c.Now)
+	options.IssueDeliveryBudget = time.Minute // Evidence assertions must not depend on node load.
+	state, err := store.Create(t.Context(), path, options)
 	if err != nil {
 		t.Fatal(err)
 	}

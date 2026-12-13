@@ -76,7 +76,7 @@ func (s *Store) IssueDelivery(ctx context.Context, scope stateport.IssueScope, i
 		return nil, databaseError(err)
 	}
 	set := upstreamIssueScope(scope)
-	evidenceCtx, cancel := context.WithTimeout(ctx, issueDeliveryBudget)
+	evidenceCtx, cancel := context.WithTimeout(ctx, s.options.IssueDeliveryBudget)
 	defer cancel()
 	_, delivery, err := s.snapshotDelivery(evidenceCtx, tx, facts, set)
 	if err != nil {
