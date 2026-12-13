@@ -54,7 +54,15 @@ those definitions; they do not define rival DTOs.
   `forbidden`, 501 `not_configured`, 503 `unavailable` with `Retry-After`. Other methods
   get 405. After streaming starts, failure withholds the receipt. Only authenticated server-side terminal failures record C8 evidence: an exhausted 10 min total delivery deadline returns 502, and a broken source stream withholds completion. Retryable 503s, including 10 s authorization or lookup phase expiry, capacity and immediate database errors, never create receipts. Successful delivery records supersession before publishing completion; receipt-write failure is logged and never withholds a completed delivery. Lost receipt evidence is unknown through C8 health, independently of index writes; authorization refusals, authored limits and client disconnects create no evidence.
 - **Plugin process.** `cmd/oberth-source-plugin` receives one absolute Unix socket
-  argument. `Load` writes a private adjacent temporary archive and publishes it by
+  argument. Argo gives this plugin container exclusive ownership of the socket directory.
+  Startup reclaims only an existing socket owned by the plugin's effective UID, without
+  dialing; files, directories, symlinks and foreign owners refuse unchanged. Its final
+  socket appears atomically at mode 0600 from a private staging directory, using a
+  no-replace hard link. Close checks the published inode before removal. A hard-link-capable
+  socket filesystem is required; Argo supplies an emptyDir. Native Unix path bounds apply;
+  Linux directory-fd binding keeps long parent paths valid without extending the final
+  name. Other Unix systems refuse a staging bind exceeding their native path limit.
+  `Load` writes a private adjacent temporary archive and publishes it by
   rename only after EOF, receipt and SHA-256 verification. Argo owns extraction/modes.
   `IsDirectory` returns false; Save/Delete refuse; no output/list/stream backend exists.
   Public executor configuration is `OBERTH_SOURCE_ENDPOINT`,

@@ -9,6 +9,8 @@ import (
 	"time"
 
 	artifact "github.com/argoproj/argo-workflows/v4/pkg/apiclient/artifact"
+	"github.com/argoproj/argo-workflows/v4/util/logging"
+	nativeplugin "github.com/argoproj/argo-workflows/v4/workflow/artifacts/plugin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -36,6 +38,14 @@ func TestNativeRPCMessageAccepts4MiBRefusesOneMoreByte(t *testing.T) {
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("socket permissions", err)
+	}
+	nativeContext := logging.WithLogger(ctx, logging.NewTestLogger(logging.Error, logging.Text))
+	driver, err := nativeplugin.NewDriver(nativeContext, "oberth", path, 5*time.Second)
+	if err != nil {
+		t.Fatal("Argo could not use the published socket", err)
+	}
+	if err := driver.Close(); err != nil {
+		t.Fatal(err)
 	}
 	connection, err := grpc.NewClient("unix://"+path, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
@@ -76,7 +86,7 @@ func waitForSocket(t *testing.T, path string) {
 	defer tick.Stop()
 	timeout := time.After(10 * time.Second)
 	for {
-		// The server narrows the mode after creating the socket.
+		// Publication exposes the socket only after its mode is private.
 		if info, err := os.Stat(path); err == nil && info.Mode().Perm() == 0600 {
 			return
 		}

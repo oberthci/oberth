@@ -9400,7 +9400,7 @@
     "docs/plans/c3-wiring-and-submission.md": "2004eb1e84c8cc075a065cd9af936a326518f4c8b99f1fe3dec135fc899e1a8b",
     "docs/plans/c4-admission-rules-and-plan.md": "c884b153aa94b41fe01a2f2761768e8ecfe695fca1d9b78ae5f93d006207548b",
     "docs/plans/c5-native-execution.md": "3dbec205848e3f1565fc96adbe4bfff63c1562b998ff9ee5ce295a7c36f1861c",
-    "docs/plans/c6-source-delivery.md": "aa5e1b7fa7135d031454f2de246596cbb70cd5097455bc7b4c8bcbb47be682e8",
+    "docs/plans/c6-source-delivery.md": "cb2fb3906b9a1f5db23e36d835b263a2fe472f5551dab77ad4495ae40850a0db",
     "docs/plans/c7-durable-state.md": "1de29e6c61afbb729094404d607dcb6a376ac47bf0748b8985ae1013b470fb18",
     "docs/plans/c8-logs.md": "a30e1faf1b5159dd6dff1dff011cbcaf6715aefade39163d0c0d4627fdd4cab9",
     "docs/plans/c9-install-and-upgrade.md": "c719f59d370b4e05009219aaaee561c2167ff538e385203c89573636bef58020"
@@ -13222,7 +13222,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:90",
+      "spec": "docs/plans/c6-source-delivery.md:98",
       "markers": [
         "**Delta:**"
       ],
@@ -13237,7 +13237,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:115",
+      "spec": "docs/plans/c6-source-delivery.md:123",
       "markers": [
         "**Delta:**"
       ],
@@ -13254,7 +13254,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:135",
+      "spec": "docs/plans/c6-source-delivery.md:143",
       "markers": [
         "**Delta:**"
       ],
@@ -13314,7 +13314,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:198",
+      "spec": "docs/plans/c6-source-delivery.md:206",
       "markers": [
         "**Delta:**"
       ],
@@ -13331,7 +13331,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:210",
+      "spec": "docs/plans/c6-source-delivery.md:218",
       "markers": [
         "**Delta:**"
       ],
@@ -13350,7 +13350,7 @@
       "predicates": []
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:226",
+      "spec": "docs/plans/c6-source-delivery.md:234",
       "markers": [
         "**Delta:**"
       ],
@@ -13368,7 +13368,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:248",
+      "spec": "docs/plans/c6-source-delivery.md:256",
       "markers": [
         "**Delta:**"
       ],
@@ -13386,7 +13386,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:253",
+      "spec": "docs/plans/c6-source-delivery.md:261",
       "markers": [
         "**Delta:**"
       ],
@@ -13404,7 +13404,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c6-source-delivery.md:266",
+      "spec": "docs/plans/c6-source-delivery.md:274",
       "markers": [
         "**Delta:**"
       ],

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
-	"net"
-	"os"
 	"path/filepath"
 
 	artifact "github.com/argoproj/argo-workflows/v4/pkg/apiclient/artifact"
@@ -47,18 +45,11 @@ func Serve(ctx context.Context, socket string, client *Client) error {
 	if !filepath.IsAbs(socket) || filepath.Clean(socket) != socket || client == nil {
 		return failure(reasonSocket)
 	}
-	if err := os.MkdirAll(filepath.Dir(socket), 0700); err != nil {
-		return failure(reasonSocket)
-	}
-	var lc net.ListenConfig
-	listener, err := lc.Listen(ctx, "unix", socket)
+	listener, err := openSocket(ctx, socket, nativeSocketOps())
 	if err != nil {
 		return failure(reasonSocket)
 	}
 	defer func() { _ = listener.Close() }()
-	if err = os.Chmod(socket, 0600); err != nil {
-		return failure(reasonSocket)
-	}
 	rpc := grpc.NewServer(grpc.WaitForHandlers(true))
 	artifact.RegisterArtifactServiceServer(rpc, &rpcServer{client: client})
 	stop := context.AfterFunc(ctx, rpc.Stop)
