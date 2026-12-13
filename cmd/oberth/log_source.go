@@ -111,18 +111,30 @@ func (s *flowSession) currentFollowPage(request *apicontract.RunLogsArgs, cursor
 		return logs, err
 	}
 	p := publicerr.Classify(err)
-	if p.Code() != publicerr.Conflict || (p.ID != "log_source_changed" && p.ID != "log_source_identity") {
+	if p.Code() != publicerr.Conflict {
 		return nil, err
 	}
-	if p.ID == "log_source_identity" {
+	switch p.ID {
+	case "log_source_expired":
+		if request.SourceUID == "" {
+			return nil, err
+		}
+		request.SourceUID = ""
+		return nil, nil
+	case "log_source_identity":
 		if request.SourceUID == "" {
 			return nil, err
 		}
 		s.closeLogSource(*request)
 		request.SourceUID = ""
-	} else if request.SourceGeneration == nil && *request.SourceOffset == 0 {
+	case "log_source_changed":
+		if request.SourceGeneration == nil && *request.SourceOffset == 0 {
+			return nil, err
+		}
+	default:
 		return nil, err
 	}
+
 	request.SourceOffset, request.SourceGeneration = new(int64(0)), nil
 	return nil, nil
 }

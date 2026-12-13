@@ -1,0 +1,164 @@
+//go:build linux
+
+package main
+
+import (
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
+	core "k8s.io/api/core/v1"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/scheme"
+	typed "k8s.io/client-go/kubernetes/typed/core/v1"
+	"k8s.io/client-go/rest"
+	fakerest "k8s.io/client-go/rest/fake"
+)
+
+// Keep the composed native adapter, replacing only the fake cluster's log body.
+type cursorLogCluster struct {
+	kubernetes.Interface
+	text *atomic.Pointer[string]
+}
+
+func (c cursorLogCluster) CoreV1() typed.CoreV1Interface {
+	return cursorLogCore{CoreV1Interface: c.Interface.CoreV1(), text: c.text}
+}
+
+type cursorLogCore struct {
+	typed.CoreV1Interface
+	text *atomic.Pointer[string]
+}
+
+func (c cursorLogCore) Pods(namespace string) typed.PodInterface {
+	return cursorLogPods{PodInterface: c.CoreV1Interface.Pods(namespace), text: c.text}
+}
+
+type cursorLogPods struct {
+	typed.PodInterface
+	text *atomic.Pointer[string]
+}
+
+func (p cursorLogPods) GetLogs(_ string, opts *core.PodLogOptions) *rest.Request {
+	client := &fakerest.RESTClient{NegotiatedSerializer: scheme.Codecs.WithoutConversion(), GroupVersion: core.SchemeGroupVersion,
+		Client: fakerest.CreateHTTPClient(func(*http.Request) (*http.Response, error) {
+			body := io.NopCloser(strings.NewReader(*p.text.Load()))
+			if opts.Follow {
+				body = &sequentialSource{body: strings.NewReader(*p.text.Load())}
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: body}, nil
+		}),
+	}
+	return client.Request()
+}
+
+func TestComposedLogFollowerSurvivesServerRestart(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		t.Run(map[bool]string{false: "running", true: "ended in gap"}[ended], func(t *testing.T) {
+			checkComposedLogFollowerRestart(t, ended)
+		})
+	}
+}
+
+//nolint:contextcheck // Server lifecycle uses the test context independently of client request deadlines.
+func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
+	f := composeFixture(t, composeBinary(t))
+	text := &atomic.Pointer[string]{}
+	text.Store(new("before restart\n"))
+	native := f.deps.constructors.NativeNew
+	f.deps.constructors.NativeNew = func(ctx context.Context, c *composition) (Part, error) {
+		c.owners.cluster.Kube = cursorLogCluster{Interface: f.kube, text: text}
+		return native(ctx, c)
+	}
+	f.prepareCommit(t)
+	f.prepareAdministrator(t)
+	stop, done := f.run(t)
+	f.checkStarting(t, done)
+	f.waitStarted(t, done)
+	f.bindClient(t)
+	if output, err := f.pushResult(t, "refs/heads/log-restart", "-o", "oberth.run=1"); err != nil {
+		t.Fatal(output, err)
+	}
+	run := f.waitRun(t, func(r stateport.Run) bool { return r.Origin.WorkflowUID != "" })
+	f.deliverSource(t, run)
+	f.waitRun(t, func(r stateport.Run) bool { return r.Status == stepmodel.RunRunning })
+	app, out, diagnostic := f.revokeApplication(t)
+	phase := 0
+	// Resolve each connection against the current listener across the restart.
+	app.config.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if phase == 1 {
+			return nil, &net.OpError{Op: "dial", Net: network, Err: syscall.ECONNREFUSED}
+		}
+		return f.listener(f.config.Listen.HTTPS).dial(ctx, network, address)
+	}
+	app.config.Wait = func(context.Context, time.Duration) error {
+		switch phase {
+		case 0:
+			requireCursorLogLine(t, out.String(), "before restart\n")
+			stopCursorServer(t, stop, done)
+			text.Store(new("before restart\nafter restart\n"))
+			if ended {
+				f.finishNative(t, run)
+			}
+			phase = 1
+		case 1:
+			// This wait belongs to the existing connection recovery loop.
+			f.restartChannels(t)
+			_, restarted := f.run(t)
+			f.checkStarting(t, restarted)
+			f.waitStarted(t, restarted)
+			if ended {
+				f.waitLogProjection(t)
+			}
+			phase = 2
+		case 2:
+			if ended {
+				return context.DeadlineExceeded
+			}
+			requireCursorLogLine(t, out.String(), "after restart\n")
+			f.finishNative(t, run)
+			f.waitLogProjection(t)
+			phase = 3
+		default:
+			return context.DeadlineExceeded
+		}
+		return nil
+	}
+	code := app.run(t.Context(), []string{"log", run.ID, "build"})
+	if code != 0 || phase < 2 {
+		t.Fatal("restart lost or repeated a line", code, phase, out.String(), diagnostic.String())
+	}
+	requireCursorLogLine(t, out.String(), "before restart\n")
+	requireCursorLogLine(t, out.String(), "after restart\n")
+}
+
+func requireCursorLogLine(t *testing.T, output, line string) {
+	t.Helper()
+	if strings.Count(output, line) != 1 {
+		t.Fatal("line lost or repeated", line, output)
+	}
+}
+
+func stopCursorServer(t *testing.T, stop context.CancelFunc, done <-chan error) {
+	t.Helper()
+	stop()
+	deadline, cancel := testwait.Context(t)
+	defer cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-deadline.Done():
+		t.Fatal("server did not stop", deadline.Err())
+	}
+}

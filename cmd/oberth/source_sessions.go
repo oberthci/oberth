@@ -108,7 +108,9 @@ func (c *sourceSessions) lookup(read sourceRead) (*sourceSession, error) {
 	if read.args.SourceUID != "" {
 		s := c.entries[read.args.SourceUID]
 		if s == nil {
-			return nil, publicerr.New(publicerr.Conflict, "Log source cursor expired.", "Read the run log again with a fresh source cursor.", nil)
+			p := publicerr.New(publicerr.Conflict, "Log source cursor expired.", "Clear source_uid and read again with the same source_offset and source_generation.", nil)
+			p.ID = "log_source_expired"
+			return nil, p
 		}
 		if !s.owns(read) {
 			return nil, sourceChanged(true)
@@ -363,7 +365,7 @@ func (s *sourceSession) reopen(ctx context.Context, open func(context.Context, b
 }
 
 func (s *sourceSession) owns(read sourceRead) bool {
-	return s.run == read.run.ID && s.node == read.entry.NodeID && s.pod == read.entry.PodUID && s.container == read.entry.Container
+	return s.identity == read.args.ReaderIdentity && s.run == read.run.ID && s.node == read.entry.NodeID && s.pod == read.entry.PodUID && s.container == read.entry.Container
 }
 
 func (read sourceRead) native() bool { return read.entry.State == runlog.Following }
