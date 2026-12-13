@@ -146,7 +146,7 @@ async function run(args=[],text=source,{fail,beforeTask,workers=2,failLaunch,fai
   assert.deepEqual(args,withoutClient.has(name)?[]:name==='startingRun'?[args[0],calls.filter(c=>c==='startingRun').length?'':'prepare']:[args[0]]);
   if(!withoutClient.has(name))assert.ok(owned.has(args[0]),name+' owns its client');
   const browser=withoutClient.has(name)?await launch({artifacts:'/artifacts/'+name}):args[0];
-  calls.push(name);await beforeTask?.(name,browser);if(name===fail||Array.isArray(fail)&&fail.includes(name))throw new Error('injected failure');return name;
+  calls.push(name);await beforeTask?.(name,browser,errors);if(name===fail||Array.isArray(fail)&&fail.includes(name))throw new Error('injected failure');return name;
  };
  Object.assign(box,{browserLanes,browserLaneSelection,assertBrowserLaneCoverage,assertWorkspaceReads,launch,runLaneQueue,browserWorkers:()=>workers,mkdir:async()=>{},step:()=>{},assertBrowserEvents,
   withStepScope:async(name,task,clients)=>scopes.run(clients,async()=>{active.add(name);maximum=Math.max(maximum,active.size);try{return await task();}finally{active.delete(name);}}),
@@ -202,6 +202,10 @@ test('all failed lanes are printed once even when the main lane fails',async()=>
   assert.deepEqual([...result.calls].sort(),[...full].sort());
   for(const name of fail)assert.equal(result.errors.filter(message=>message.includes(name+': injected failure')).length,1,name);
  }
+});
+test('a lane failure is written before later lanes finish',async()=>{
+ let seen;const result=await run([],source,{fail:'issueLease',beforeTask:async(name,browser,errors)=>{if(name==='busy')seen=[...errors];}});
+ assert.equal(result.exitCode,1);assert.equal(seen.length,1,'a later hang must not hide an earlier failure');assert.match(seen[0],/issueLease: injected failure/);
 });
 test('artifact write failures preserve the complete lane failure list',async()=>{
  const result=await run([],source,{fail:['issueLease','narrowViewport'],failWrite:'failures.json'});

@@ -78,6 +78,21 @@ exit 137
         self.assertEqual('stalled browser assertion',
                          (self.checkout / '.cache/webui/check-step').read_text())
 
+    def test_hard_limit_keeps_earlier_lane_failures(self):
+        result = self.run_gate(True, {
+            'node': '#!/bin/sh\nprintf "22\\n"\n',
+            'mkdir': '#!/bin/sh\nexec /bin/mkdir "$@"\n',
+            'timeout': '''#!/bin/sh
+[ "$3" = go ] && exit 0
+echo 'ui-browser: FAIL (issueLease: earlier assertion)' >&2
+printf 'runRows: stalled' > "$OBERTH_UI_STEP_FILE"
+exit 137
+''',
+        })
+        self.assertEqual(result.returncode, 137, result.stdout + result.stderr)
+        self.assertEqual(result.stderr, 'ui-browser: FAIL (issueLease: earlier assertion)\n'
+                         'ui-browser: FAIL (720s limit: runRows: stalled)\n')
+
     def test_configured_browser_limit_is_honored(self):
         result = self.run_gate(True, {
             'node': '#!/bin/sh\necho 22\n',

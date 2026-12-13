@@ -15,6 +15,8 @@ const colour={p:'passed',a:'other',f:'failed',r:'running',q:'running',c:'other'}
 export async function repositories(client){
  const results=[];
  await client.evaluate(`localStorage.setItem('oberth.token',${JSON.stringify(client.token)})`);
+ // The first page must finish its own reads before the reads below are counted.
+ await client.evaluate('screen.reading');
  await client.cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'light'},{name:'prefers-reduced-motion',value:'reduce'}]});
  for(const width of [1280,1024,760,360]){
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});

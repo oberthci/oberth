@@ -69,6 +69,8 @@ let selection;
 function reportFailure(name,error) {
  const seen=reported.get(name)||new Set();if(seen.has(error))return;seen.add(error);reported.set(name,seen);
  failures.push({name,message:error?.message||String(error),stack:error?.stack});
+ // Write now: a later hang or crash must not hide this failure. ui-check.sh lists stderr at the end.
+ console.error('ui-browser: FAIL ('+name+': '+String(error?.message||error).replace(/\s+/g,' ')+')');
 }
 function included(name) {
  if(!selection)return true;
@@ -251,6 +253,5 @@ try {
 if(failures.length){
  try{if(jobs.length)await writeFile(artifacts+'/failures.json',JSON.stringify(failures,null,2)+'\n');}
  catch(error){reportFailure('artifacts',error);}
- for(const failure of failures)console.error('ui-browser: FAIL ('+failure.name+': '+failure.message.replace(/\s+/g,' ')+')');
  process.exitCode=1;
 }

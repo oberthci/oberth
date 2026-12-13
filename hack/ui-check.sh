@@ -42,6 +42,8 @@ if { timeout --signal=KILL "${OBERTH_UI_LIMIT:-720}s" node hack/webui/check.mjs 
 else
     result=$?
     if [[ $result == 137 ]]; then
+        # Lanes that failed before the limit stay visible.
+        [[ ! -s $OBERTH_UI_ARTIFACTS/check-stderr ]] || printf '%s\n' "$(< "$OBERTH_UI_ARTIFACTS/check-stderr")" >&2
         printf 'ui-browser: FAIL (%ss limit: %s)\n' "${OBERTH_UI_LIMIT:-720}" "$(< "$OBERTH_UI_STEP_FILE")" >&2
     else
         cat "$OBERTH_UI_ARTIFACTS/check-stderr" >&2

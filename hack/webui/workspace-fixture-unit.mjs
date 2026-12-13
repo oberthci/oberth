@@ -15,7 +15,8 @@ test('workspace and title fixtures derive disjoint view counts from their eviden
    assert.ok(!Object.hasOwn(issue,'stale'));
    assert.ok(!issue.delivery||['none','merged','released'].includes(issue.delivery));
   }
-  for(const counts of [data.counts,data.unassigned,...data.milestones.map(m=>m.counts)]){
+  assert.ok(data.milestones.filter(m=>m.state==='closed').every(m=>!Object.hasOwn(m,'counts')),'closed milestones carry no counts, as on the server');
+  for(const counts of [data.counts,data.unassigned,...data.milestones.filter(m=>m.state==='open').map(m=>m.counts)]){
    for(const key of ['todo','active','stale','stale_active','landed','waiting'])assert.ok(!Object.hasOwn(counts,key),key);
    assert.ok(Object.values(counts).filter(v=>typeof v==='number').every(Number.isFinite));
   }

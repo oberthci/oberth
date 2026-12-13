@@ -16,7 +16,13 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
  fixture.issues.push(...[[301,401,105],[303,403,105],[304,404,104]].map(([from,id,milestone])=>({...fixture.issues.find(i=>i.id===from),id,milestone})));
  fixture.milestones.find(m=>m.id===105).title='A very long milestone title that must give the progress columns their fixed space';
  fixture.milestones=fixture.milestones.filter(m=>m.state==='open');
- const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`
+  // Mixed one- to four-digit totals keep the count column's room and alignment under test.
+  const wideFetch=fetch;window.fetch=async(path,options)=>{
+   const response=await wideFetch(path,options);if(new URL(path,location.href).pathname!=='/api/issues')return response;
+   const page=await response.json();page.workspace.milestones.forEach((m,i)=>Object.assign(m.counts,{open:[27,5,4,29,29][i],closed:i===4?2017:0}));
+   return new Response(JSON.stringify(page));
+  };`}),results=[];
  try {
   for(const view of ['working','idle','blocked','all','review','merged','closed','runs']) {
    await client.loaded(view==='runs'?'/runs?view=all':'/issues?view='+view,view==='runs'?'.runs a.row':'.issues a.row');await client.evaluate('screen.reading');

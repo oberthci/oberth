@@ -82,6 +82,13 @@ export async function launch(options = {}) {
   let fail;
   const fatal = new Promise((_,reject)=>{fail=error=>{fatalError=error;reject(error);};});
   fatal.catch(()=>{});
+  // A crashed browser answers nothing: fail its lane now instead of waiting for the suite limit.
+  ws.addEventListener('close',()=>{
+   if(closing)return;
+   fail(new Error('browser connection closed'));
+   for(const item of pending.values())item.reject(fatalError);
+   pending.clear();
+  });
   ws.addEventListener('message',event=>{
    const value=JSON.parse(event.data);
    if(value.id){const item=pending.get(value.id);pending.delete(value.id);if(item)value.error?item.reject(value.error):item.resolve(value.result);return;}
@@ -99,11 +106,11 @@ export async function launch(options = {}) {
    }
    for(const waiter of [...waiters])if(waiter.method===value.method&&waiter.sessionId===value.sessionId){waiters.splice(waiters.indexOf(waiter),1);waiter.resolve(value.params);}
   });
-  const send=(method,params={},sessionId)=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});
+  const send=(method,params={},sessionId)=>new Promise((resolve,reject)=>{if(ws.readyState!==1){reject(fatalError||new Error('browser connection closed'));return;}const id=++serial;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params,...(sessionId?{sessionId}:{})}));});
   const {targetId}=await send('Target.createTarget',{url:'about:blank'});
   const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
   const cdp=(method,params={})=>send(method,params,sessionId);
-  const nextEvent=method=>Promise.race([new Promise(resolve=>waiters.push({method,sessionId,resolve})),fatal]);
+  const nextEvent=method=>{const next=Promise.race([new Promise(resolve=>waiters.push({method,sessionId,resolve})),fatal]);next.catch(()=>{});return next;};
   const evaluate=async expression=>{
    const result=await Promise.race([cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true}),fatal]);
    if(result.exceptionDetails)throw new Error(JSON.stringify(result.exceptionDetails));

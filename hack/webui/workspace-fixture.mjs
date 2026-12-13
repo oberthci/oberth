@@ -22,7 +22,8 @@ export function fixtureIssueCounts(rows, classify = fixtureIssueView) {
 }
 export function refreshFixtureCounts(data) {
  const inMilestone=(issue,id)=>issue.milestone===id||data.milestones.find(m=>m.id===issue.milestone)?.milestone===id;
- for(const milestone of data.milestones)milestone.counts=fixtureIssueCounts(data.issues.filter(issue=>inMilestone(issue,milestone.id)));
+ // The server sends no counts for closed milestones; the page falls back to its own.
+ for(const milestone of data.milestones)if(milestone.state==='closed')delete milestone.counts;else milestone.counts=fixtureIssueCounts(data.issues.filter(issue=>inMilestone(issue,milestone.id)));
  data.counts=fixtureIssueCounts(data.issues);data.unassigned=fixtureIssueCounts(data.issues.filter(issue=>!issue.milestone));
  return data;
 }
