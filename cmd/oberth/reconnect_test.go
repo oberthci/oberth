@@ -70,7 +70,7 @@ func TestReconnectLiveHoldCheckNeverWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer remote.Close()
-	if _, err = readLiveHolds(t.Context(), remote); err == nil {
+	if _, err = readLiveHolds(t.Context(), remote, 0); err == nil {
 		t.Fatal("unreachable hold check succeeded")
 	}
 }

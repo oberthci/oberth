@@ -25,6 +25,7 @@ type installationSnapshot struct {
 	connectPrevious func() (*client.Client, error)
 	holdNotes       io.Writer
 	holdProfile     string
+	holdsUnread     bool
 	// The producer enforces this bound; local inspection can accept its full hard limit.
 	requestMaxBytes *int64
 }
@@ -229,6 +230,7 @@ func (s installationSession) rollback(ctx context.Context, out io.Writer) error 
 	s.configureHoldSource(source, out)
 	maintenance := s.maintenance(source)
 	maintenance.LiveState = source.liveState
+	maintenance.LiveHolds = source.rollbackHolds
 	maintenance.ForceDowngradeWithoutGrantCheck = s.request.enabled("force-downgrade-without-grant-check")
 	warned := false
 	maintenance.DowngradeWarning = func(message string) error {
