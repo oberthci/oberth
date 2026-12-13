@@ -73,8 +73,11 @@ func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bo
 		e.config.Logger.Warn("hold clock update failed", "run", h.RunID, "node", h.NodeID, "pod", h.PodName, "error", waitErr, "valid_reply", ok)
 		return
 	}
-	if frame.RemainingMS <= h.RemainingMS {
-		h.ClockReason = frame.ClockReason
+	// Only a known native deadline may shorten the helper's current budget.
+	// A pickup can legitimately replace an older notice window with the full TTL.
+	if h.ClockReason == "native deadline" && h.RemainingMS < frame.RemainingMS {
+		h.TTLPaused = frame.TTLPaused
+		return
 	}
-	h.RemainingMS, h.TTLPaused = min(h.RemainingMS, frame.RemainingMS), frame.TTLPaused
+	h.RemainingMS, h.TTLPaused, h.ClockReason = frame.RemainingMS, frame.TTLPaused, frame.ClockReason
 }

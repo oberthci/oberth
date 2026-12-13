@@ -33,7 +33,7 @@ type holdLease struct {
 }
 
 func (s *Service) liveHolds(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
-	if !r.Origin.AssistRequested || r.Origin.NativeUID() == "" {
+	if terminal(r.Status) || !r.Origin.AssistRequested || r.Origin.NativeUID() == "" {
 		return []model.LiveHold{}, nil
 	}
 	holds, err := s.c.Holds.List(ctx, r)
@@ -212,17 +212,13 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 	if err := pushHoldPolicy(a, r); err != nil {
 		return nil, err
 	}
-	// Active assisted runs need the sealed admission for live hold discovery.
-	// Supplying it here avoids native candidate decompression and a fallback read.
-	if r.Origin.AssistRequested && !terminal(r.Status) {
-		r, err = s.c.Runs.ResolveRun(ctx, []string{r.Repo}, r.ID)
-		if err != nil {
-			return nil, err
-		}
-	}
 	return bounded(func(ctx context.Context) (apicontract.HoldPage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "run_hold_list"}, func(ctx context.Context, current actor.Actor) (apicontract.HoldPage, error) {
 			if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
+				return apicontract.HoldPage{}, err
+			}
+			r, err := s.c.Runs.ResolveRun(ctx, []string{r.Repo}, r.ID)
+			if err != nil {
 				return apicontract.HoldPage{}, err
 			}
 			if err := pushHoldPolicy(current, r); err != nil {

@@ -106,6 +106,7 @@ func (o *holdOwner) loop(ctx context.Context, timer <-chan time.Time, diagnostic
 			_, _ = fmt.Fprintf(diagnostics, "oberth-hold: fix command failed\n%s", holdFailureMessage(result.code, o.effectiveDeadline(ctx)))
 		case <-o.deadlineChanged:
 			timer = o.expiryTimer()
+			o.logHoldClock(diagnostics)
 		case <-timer:
 			if !o.expire() {
 				timer = o.expiryTimer()
@@ -283,4 +284,22 @@ func privilegedHoldOp(op string) bool {
 		return true
 	}
 	return false
+}
+
+// Clock changes are reported by the same helper state that answers status reads.
+// A paused idle window has no fixed wall deadline; its hard caps still apply.
+func (o *holdOwner) logHoldClock(w io.Writer) {
+	o.mu.Lock()
+	if o.closed || o.rerun != nil {
+		o.unlock()
+		return
+	}
+	f := o.statusFrame("")
+	now := o.runtime.now()
+	o.unlock()
+	text := fmt.Sprintf("oberth-hold: hold clock: %d seconds remaining; ttl paused: %t; %s", (f.RemainingMS+999)/1000, f.TTLPaused, f.ClockReason)
+	if !f.TTLPaused {
+		text += "; until " + now.Add(time.Duration(f.RemainingMS)*time.Millisecond).UTC().Format("15:04") + " UTC"
+	}
+	_, _ = fmt.Fprintln(w, text)
 }
