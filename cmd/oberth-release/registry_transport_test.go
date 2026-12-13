@@ -97,3 +97,28 @@ func TestRegistryTransportSeparatesUploadBudget(t *testing.T) {
 		_ = response.Body.Close()
 	})
 }
+
+func TestRegistryTransportBudgetsEachLargeUpload(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		base := reviewTransport(func(r *http.Request) (*http.Response, error) {
+			n, err := io.Copy(io.Discard, r.Body)
+			if err != nil || n != 2<<20 {
+				t.Fatal("large request body was limited", n, err)
+			}
+			time.Sleep(45 * time.Second) //nolint:forbidigo // synctest owns this clock.
+			if err := r.Context().Err(); err != nil {
+				t.Fatal("upload exceeded the control budget", err)
+			}
+			return &http.Response{StatusCode: http.StatusAccepted, Header: make(http.Header), Body: http.NoBody}, nil
+		})
+		transport := newRegistryTransport(base)
+		for range 2 {
+			request, _ := http.NewRequestWithContext(t.Context(), http.MethodPatch, "https://registry.invalid/opaque/upload", strings.NewReader(strings.Repeat("x", 2<<20)))
+			response, err := transport.RoundTrip(request)
+			if err != nil {
+				t.Fatal("independent upload was refused", err)
+			}
+			_ = response.Body.Close()
+		}
+	})
+}

@@ -2,13 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
@@ -40,35 +38,28 @@ func TestReviewRegistryRequestHasDeadline(t *testing.T) {
 	}
 }
 func TestReviewRegistryTokenBodyBound(t *testing.T) {
-	var written atomic.Int64
-	var tokenURL string
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	old := remote.DefaultTransport
+	defer func() { remote.DefaultTransport = old }()
+	body := strings.NewReader(`{"token":"` + strings.Repeat("x", 4<<20) + `"}`)
+	size := body.Len()
+	remote.DefaultTransport = reviewTransport(func(r *http.Request) (*http.Response, error) {
+		response := &http.Response{StatusCode: http.StatusUnauthorized, Header: make(http.Header), Body: http.NoBody, Request: r}
 		if r.URL.Path == "/token" {
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = io.WriteString(w, `{"token":"`)
-			chunk := strings.Repeat("x", 64<<10)
-			for i := 0; i < 64; i++ {
-				n, err := io.WriteString(w, chunk)
-				written.Add(int64(n))
-				if err != nil {
-					return
-				}
-			}
-			_, _ = io.WriteString(w, `"}`)
-			return
+			response.StatusCode = http.StatusOK
+			response.ContentLength = -1
+			response.Body = io.NopCloser(body)
+		} else {
+			response.Header.Set("WWW-Authenticate", `Bearer realm="https://registry.invalid/token",service="fixture"`)
 		}
-		w.Header().Set("WWW-Authenticate", `Bearer realm="`+tokenURL+`",service="fixture"`)
-		w.WriteHeader(401)
-	}))
-	defer s.Close()
-	tokenURL = s.URL + "/token"
-	host := strings.TrimPrefix(s.URL, "http://")
-	ref, _ := name.NewTag(host + "/team/image:v1.2.3")
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	_ = pushRegistryIndex(ctx, ref, empty.Index, &authn.Basic{Username: "_json_key", Password: registryFixtureKey})
-	if written.Load() > 2<<20 {
-		t.Fatalf("token endpoint streamed %d bytes without an application body limit", written.Load())
+		return response, nil
+	})
+	ref, _ := name.NewTag("registry.invalid/team/image:v1.2.3")
+	err := pushRegistryIndex(t.Context(), ref, empty.Index, &authn.Basic{Username: "_json_key", Password: registryFixtureKey})
+	if !errors.Is(err, registryDenied) {
+		t.Fatal("oversized token did not return the fixed refusal", err)
+	}
+	if read := size - body.Len(); read == 0 || read > registryResponseLimit+1 {
+		t.Fatalf("token response consumed %d bytes; want at most %d", read, registryResponseLimit+1)
 	}
 }
 func TestReviewMissingPolicyValueRefusesAdmission(t *testing.T) {

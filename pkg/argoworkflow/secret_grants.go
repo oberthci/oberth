@@ -6,6 +6,7 @@ import (
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
@@ -79,19 +80,22 @@ func (g *graph) checkSecretPresence() error {
 	for _, n := range g.nodes {
 		for _, grant := range deliveredGrants(g.secretGrants[n.key]) {
 			// Every path delivered to a conditioned CI Pod uses its default-only account.
-			grant.DefaultBranchOnly = grant.DefaultBranchOnly || (!g.policy.Release && g.nodeReceivesConditionedCredential(n))
-			key := grant
+			probe := grant
+			probe.DefaultBranchOnly = probe.DefaultBranchOnly || (!g.policy.Release && g.nodeReceivesConditionedCredential(n))
+			key := probe
 			key.Revision = ""
 			reason, seen := checked[key]
 			if !seen {
-				reason = g.secretPresenceReason(grant)
+				reason = g.secretPresenceReason(probe)
 				checked[key] = reason
 			}
 			if reason == "" {
 				continue
 			}
 			g.missingGrant(n, "secret", grant.Path, n.path+".secrets["+grant.Path+"]")
-			g.findings[len(g.findings)-1].Reason = reason
+			f := &g.findings[len(g.findings)-1]
+			f.Reason = reason
+			f.Command = publicerr.SecretPutCommand(publicerr.Grant{Repo: grant.Repository, File: grant.File, Step: grant.Step, Path: grant.Path, DefaultBranchOnly: grant.DefaultBranchOnly})
 		}
 	}
 	return g.err()

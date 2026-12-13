@@ -1,6 +1,7 @@
 package argojob_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -34,6 +35,9 @@ func prepareSelectedSecrets(t *testing.T, w *wf.Workflow, grants []admissioncont
 
 func prepareSelectedSecretImage(t *testing.T, w *wf.Workflow, grants []admissioncontract.GrantEvidence, options secretPreparation) (*admissioncontract.PreparedAdmission, error) {
 	t.Helper()
+	if options.policy.SecretPresent == nil {
+		options.policy.SecretPresent = func(context.Context, admissioncontract.GrantEvidence) (bool, error) { return true, nil }
+	}
 	document, err := json.Marshal(w)
 	if err != nil {
 		t.Fatal(err)

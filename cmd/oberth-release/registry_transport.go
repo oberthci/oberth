@@ -38,7 +38,7 @@ func (t registryTransport) RoundTrip(request *http.Request) (*http.Response, err
 		cancel()
 		return nil, registryDenied
 	}
-	if response.ContentLength > registryResponseLimit {
+	if request.Method != http.MethodHead && response.ContentLength > registryResponseLimit {
 		_ = response.Body.Close()
 		cancel()
 		return nil, registryDenied
