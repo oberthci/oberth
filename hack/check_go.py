@@ -186,7 +186,7 @@ def run_shards(runner, base, count, parallel, index=None):
     (runner.artifacts / "cli-shards.json").write_text(json.dumps(plan, indent=2) + "\n")
 
     def shard(slot, selected):
-        return runner.run(f"cli-shard-{slot}", ["go", "tool", "test2json", "-t", "-p", CLI, binary,
+        return runner.run(f"cli-shard-{slot}", test_events(CLI, binary) + [
                           "-test.v=test2json", "-test.count=1", "-test.timeout=" + ("30m" if index is None else "12m"),
                           f"-test.parallel={parallel}", "-test.run=" + run_pattern(selected)],
                           ci_artifacts.test_environment(lane_environment(env, f"shard-{slot}")), ROOT / "cmd/oberth")
@@ -282,7 +282,7 @@ def run_ci_shard(runner, base, name):
                 return status
             if Counter(test_names(listing)) != Counter(names):
                 raise ValueError("compiled CI test inventory differs: " + package)
-            command = ["go", "tool", "test2json", "-t", "-p", package, str(binary),
+            command = test_events(package, binary) + [
                        "-test.v=test2json", "-test.count=1", "-test.timeout=12m",
                        "-test.parallel=" + base["CHECK_PARALLEL"], "-test.run=" + run_pattern(chosen)]
         status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, ci_artifacts.test_environment(env), cwd)
@@ -294,6 +294,13 @@ def run_ci_shard(runner, base, name):
     if failed:
         print("Failed Go packages: " + ", ".join(failed), flush=True)
     return result
+
+
+def test_events(package, binary):
+    # test2json ignores INT and QUIT, and its child inherits that. Restore them,
+    # so interrupt tests see what "go test" gives them.
+    restore = "import os,signal,sys; [signal.signal(s, signal.SIG_DFL) for s in (signal.SIGINT, signal.SIGQUIT)]; os.execv(sys.argv[1], sys.argv[1:])"
+    return ["go", "tool", "test2json", "-t", "-p", package, sys.executable, "-I", "-c", restore, str(binary)]
 
 
 def test_names(raw):
@@ -475,7 +482,7 @@ def run_browser(runner, base):
                 return status
             if Counter(test_names(listing)) != Counter(row["all"]):
                 raise ValueError("compiled browser test inventory differs")
-        command = ["go", "tool", "test2json", "-t", "-p", row["package"], binary,
+        command = test_events(row["package"], binary) + [
                    "-test.v=test2json", "-test.count=1", "-test.timeout=12m", "-test.parallel=2",
                    "-test.run=" + run_pattern(row["browser"])]
         status, events, _ = runner.run("browser-" + row["cwd"].replace("/", "_"), command,

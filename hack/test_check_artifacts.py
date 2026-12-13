@@ -48,6 +48,13 @@ class CompiledChecks(unittest.TestCase):
         self.assertEqual(0, status, output.getvalue())
         return json.loads((self.output / 'manifest.json').read_text())
 
+    def test_compiled_tests_keep_default_interrupts(self):
+        probe = self.output.parent / 'interrupts'
+        probe.write_text("#!/bin/sh\ntrap 'echo interrupted' INT\nkill -INT $$\n")
+        probe.chmod(0o755)
+        result = subprocess.run(check_go.test_events('example', probe), cwd=self.root, env=self.base, capture_output=True, text=True, timeout=30)
+        self.assertIn('interrupted', result.stdout, result)
+
     def test_consumers_use_one_binary_and_cover_each_test_once(self):
         prepared = self.prepare()
         before = {name: ci_artifacts.file_digest(self.output / name) for name in prepared['files']}
