@@ -55,6 +55,7 @@ exit 1
 	}
 	body = []byte(strings.Replace(string(body), "case \"$*\" in", `case "$*" in
   'env -json '*) printf '%s\n' '{"GOVERSION":"go1.26.10","GOOS":"fixture","GOARCH":"fixture","CGO_ENABLED":"1","GOWORK":""}'; exit;;
+  'env GOROOT') printf '%s\n' "$FIXTURE_ROOT"; exit;;
   'mod edit -json') printf '{}'; exit;;
   'list -race -json=ImportPath,TestGoFiles,XTestGoFiles ./...'|'list ./...'|'run -race ../../hack/checkfixture/main.go '*|'tool test2json '*|'test -race '*|'test -json '*|'-C test/ordering test '*) exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" "$@";;
   *'version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}"; exit;;
