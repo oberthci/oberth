@@ -175,7 +175,7 @@ def analysis():
     result = command(GO.args(ROOT, "run", "-p=2", "-buildvcs=false", "./hack/guards", module), tracked)
     try:
         report = json.loads(result.stdout.partition("\n")[0])
-        return module, dict(report, Lines=notes + report["Lines"])
+        return module, dict(report, Lines=notes + ([finding("INVENTORY", "out/")] if any(p.split("/", 1)[0] == "out" for p in tracked.split("\0")) else []) + report["Lines"])
     except ValueError:
         return module, {"Lines": tool_output("GO", result), "Roots": [], "Product": ""}
 

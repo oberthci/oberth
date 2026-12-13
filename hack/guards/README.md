@@ -4,6 +4,7 @@ Run make guards from the checkout. Make check validates the portable plans,
 runs race tests and tooling fixtures, lint, then the guards. The Python entry
 point validates the closed policy schema before invoking the Go AST backend.
 Unknown keys, effects, roles and component references fail with their key.
+The tracked source inventory refuses root out/ work output.
 Make guards also runs the current guide command/message and inline flag checks,
 local links and documentation budgets, example admission with complete plans,
 and own build/release submit admission.

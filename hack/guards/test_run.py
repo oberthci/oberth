@@ -53,6 +53,25 @@ class RepositoryFixture(unittest.TestCase):
 
 
 class TextGuards(RepositoryFixture):
+    def test_inventory_refuses_tracked_root_output_only(self):
+        self.write("output/kept.txt", "ordinary content\n")
+        self.write("nested/out/kept.txt", "ordinary content\n")
+        Path("out").mkdir()
+        Path("out/untracked.txt").write_text("local work\n")
+        original = GUARDS.command
+        def commands(args, data=None, **options):
+            if args[0] != "go": return original(args, data, **options)
+            value = "example.invalid/unit\n" if args[1] == "list" else json.dumps({"Lines": [], "Roots": [], "Product": ""})
+            return subprocess.CompletedProcess(args, 0, stdout=value, stderr="")
+        with patch.object(GUARDS, "command", commands):
+            self.assertEqual([], GUARDS.analysis()[1]["Lines"])
+            for name in ("out/probe.txt", "out/nested/probe.txt"):
+                with self.subTest(name=name):
+                    self.write(name, "work report\n")
+                    self.assertEqual([GUARDS.finding("INVENTORY", "out/")], GUARDS.analysis()[1]["Lines"])
+                    self.git("rm", "-q", "--cached", "--", name)
+                    self.assertEqual([], GUARDS.analysis()[1]["Lines"])
+
     def test_all_review_spelling_escapes_with_exact_data(self):
         phase = "bu" + "rn"
         field = "Frag" + "ment"

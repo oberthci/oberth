@@ -5,6 +5,7 @@
   "DEP-ROOT": ["Production command is not listed.", "Move product mains under cmd/ and list them; declare helper harnesses."],
   "OWNER": ["Package must have exactly one owner.", "Declare one owner in docs/plans/dependencies.json."],
   "SOURCE": ["Go source cannot be parsed.", "Fix the syntax at the reported location."],
+  "INVENTORY": ["Tracked work output is forbidden.", "Remove out/ from the repository index; keep work output outside the checkout."],
   "TRACE": ["Package specification reference is missing or invalid.", "Add a package Spec comment naming an existing plan heading."],
   "REQ": ["Required inspection is missing.", "Implement the inspection named in the requirement register."],
   "REQ-COVER": ["Requirement coverage marker is invalid.", "Use one current id on its named test in the owning component."],
