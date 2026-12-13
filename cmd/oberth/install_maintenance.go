@@ -157,16 +157,7 @@ func (s installationSession) changeInstallation(ctx context.Context, in io.Reade
 		return err
 	}
 	defer source.close()
-	source.holdNotes = out
-	if s.profile.BootstrapPending && s.profile.PreviousAdminKey != "" {
-		source.connectPrevious = func() (*client.Client, error) {
-			previous, err := s.engine.Credentials.PreviousAdministrator(s.app.config.Time())
-			if err != nil {
-				return nil, err
-			}
-			return s.profileClient(previous)
-		}
-	}
+	s.configureHoldSource(source, out)
 	maintenance := s.maintenance(source)
 	maintenance.LiveState = func(ctx context.Context) (stateport.Options, error) {
 		options, err := source.liveState(ctx)
@@ -231,9 +222,10 @@ func controllerRestart(out io.Writer, rolled bool) error {
 func (s installationSession) rollback(ctx context.Context, out io.Writer) error {
 	source, err := s.snapshotSource()
 	if err != nil {
-		return err
+		return installer.NewProblem("rollback-stopped", err, fmt.Sprintf("Step: connect rollback client\nObject: installation profile %s\nCause: %s\nChanges: none; rollback writes have not started.", s.name, err))
 	}
 	defer source.close()
+	s.configureHoldSource(source, out)
 	maintenance := s.maintenance(source)
 	maintenance.LiveState = source.liveState
 	maintenance.ForceDowngradeWithoutGrantCheck = s.request.enabled("force-downgrade-without-grant-check")
@@ -305,4 +297,17 @@ func checkBackupScope(report stateport.BackupReport, options stateport.Options, 
 		return err
 	}
 	return nil
+}
+
+func (s installationSession) configureHoldSource(source *installationSnapshot, out io.Writer) {
+	source.holdNotes = out
+	if s.profile.BootstrapPending && s.profile.PreviousAdminKey != "" {
+		source.connectPrevious = func() (*client.Client, error) {
+			previous, err := s.engine.Credentials.PreviousAdministrator(s.app.config.Time())
+			if err != nil {
+				return nil, err
+			}
+			return s.profileClient(previous)
+		}
+	}
 }

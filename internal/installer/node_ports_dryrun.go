@@ -3,12 +3,14 @@ package installer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
+	typedcore "k8s.io/client-go/kubernetes/typed/core/v1"
 )
 
 func (e *Engine) dryRunNodePorts(ctx context.Context, c Choices, services *corev1.ServiceList) error {
@@ -34,14 +36,39 @@ func (e *Engine) dryRunNodePorts(ctx context.Context, c Choices, services *corev
 	}
 	api := e.Cluster.Client.CoreV1().Services(service.Namespace)
 	if update {
-		_, err = api.Update(ctx, service, metav1.UpdateOptions{DryRun: []string{metav1.DryRunAll}})
-	} else {
-		_, err = api.Create(ctx, service, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}})
+		return updateServiceDryRun(ctx, api, service, c.Namespace)
 	}
+	_, err = api.Create(ctx, service, metav1.CreateOptions{DryRun: []string{metav1.DryRunAll}})
 	if err != nil {
-		return serviceDryRunError(err, update)
+		return serviceDryRunError(err, false)
 	}
 	return nil
+}
+
+func updateServiceDryRun(ctx context.Context, api typedcore.ServiceInterface, service *corev1.Service, namespace string) error {
+	err := updateListedObject(ctx, service, listedUpdate[*corev1.Service]{
+		read: func(ctx context.Context) (*corev1.Service, error) {
+			return api.Get(ctx, service.Name, metav1.GetOptions{})
+		},
+		owned: func(current *corev1.Service) bool { return ownedByRelease(current, namespace) },
+		write: func(ctx context.Context, current *corev1.Service) error {
+			current = current.DeepCopy()
+			current.Spec.Ports = service.Spec.Ports
+			_, writeErr := api.Update(ctx, current, metav1.UpdateOptions{DryRun: []string{metav1.DryRunAll}})
+			return writeErr
+		},
+	})
+	if err == nil {
+		return nil
+	}
+	failure := serviceDryRunError(err, true)
+	var refusal *Problem
+	if errors.As(failure, &refusal) {
+		copy := *refusal
+		copy.Detail = fmt.Sprintf("Step: check Service ports\nObject: Service %s/%s\nCause: %s\nChanges: none; dry-run only.", service.Namespace, service.Name, refusal.Detail)
+		return &copy
+	}
+	return failure
 }
 
 func serviceDryRunError(err error, update bool) error {

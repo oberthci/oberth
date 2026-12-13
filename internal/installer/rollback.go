@@ -14,18 +14,25 @@ import (
 // Rollback verifies the earlier release before applying its complete chart.
 func (m Maintenance) Rollback(ctx context.Context) error {
 	if m.Engine == nil || !m.Engine.configured() {
-		return problem("wiring", nil)
+		return rollbackStopped("configure rollback", "installation", false, problem("wiring", nil))
 	}
 	ctx, cancel := context.WithTimeout(ctx, m.Engine.chartLimit()+m.Engine.waitLimit()+2*time.Minute)
 	defer cancel()
 	unlock, err := m.Engine.Credentials.lock()
 	if err != nil {
-		return err
+		return rollbackStopped("lock credentials", m.Engine.Credentials.path, false, err)
 	}
 	defer unlock()
 	return m.rollback(ctx)
 }
-func (m Maintenance) rollback(ctx context.Context) error {
+func (m Maintenance) rollback(ctx context.Context) (err error) {
+	progress := &rollbackProgress{step: "read rollback record", object: m.Engine.Credentials.pathFor("rollback.json")}
+	ctx = context.WithValue(ctx, rollbackProgressKey{}, progress)
+	defer func() {
+		if err != nil {
+			err = rollbackStopped(progress.step, progress.object, progress.changing, err)
+		}
+	}()
 	r, err := m.readRecord()
 	if err != nil {
 		return err
@@ -33,6 +40,7 @@ func (m Maintenance) rollback(ctx context.Context) error {
 	if r.Options.Schema != r.TargetSchema {
 		return m.schemaRecovery("rollback-schema", nil, r)
 	}
+	rollbackStep(ctx, "verify cluster", "cluster "+r.Context, false)
 	uid, err := m.Engine.Cluster.UID(ctx)
 	if err != nil {
 		return problem("cluster", err)
@@ -40,6 +48,7 @@ func (m Maintenance) rollback(ctx context.Context) error {
 	if r.Context != m.Engine.Cluster.Context || r.ClusterUID != uid {
 		return described("target", nil, "The rollback record belongs to a different cluster or context.")
 	}
+	rollbackStep(ctx, "read release history", "Helm release "+r.Namespace+"/oberth", false)
 	history, err := m.Engine.Charts.Read(ctx, r.Namespace)
 	if err != nil {
 		return err
@@ -53,6 +62,10 @@ func (m Maintenance) rollback(ctx context.Context) error {
 	if r.State == "done" {
 		return nil
 	}
+	rollbackStep(ctx, "check live holds", "Workflow "+rollbackPipeline(r)+"/*", false)
+	if _, err := m.upgradeRuns(ctx, rollbackPipeline(r)); err != nil {
+		return err
+	}
 	return m.rollbackSource(ctx, r, history)
 }
 
@@ -63,30 +76,39 @@ func (m Maintenance) rollbackSource(ctx context.Context, r Record, history Histo
 	if !sourceUnchanged(r, history.Latest) && !rollbackLineage(r, history.Latest) {
 		return changedRevision(history.Latest.Number, nil)
 	}
+	rollbackStep(ctx, "check downgrade grants", "Helm release "+r.Namespace+"/oberth", false)
 	if err := m.checkGrantDowngrade(ctx, r.Source.Version, history.baseline().Version); err != nil {
 		return err
 	}
 	return m.applyRollback(ctx, r)
 }
 func (m Maintenance) applyRollback(ctx context.Context, r Record) error {
+	rollbackStep(ctx, "prepare earlier release", "Helm release "+r.Namespace+"/oberth", false)
 	plan, err := m.rollbackPlan(ctx, r)
 	if err != nil {
 		return err
 	}
 	defer plan.Close()
-	if plan.previous.BootstrapPending {
-		if _, err = m.Engine.completeAdministrator(ctx, plan.previous, plan.admin); err != nil {
-			return err
-		}
-	}
 	pipeline := settingText(plan.request.Values, "pipeline", "namespace")
 	if pipeline == "" {
 		pipeline = pipelineNamespace(r.Namespace)
 	}
+	rollbackStep(ctx, "check live holds", "Workflow "+pipeline+"/*", false)
+	if _, err = m.upgradeRuns(ctx, pipeline); err != nil {
+		return err
+	}
+	if plan.previous.BootstrapPending {
+		rollbackStep(ctx, "complete administrator", "Secret "+r.Namespace+"/oberth-admin", true)
+		if _, err = m.Engine.completeAdministrator(ctx, plan.previous, plan.admin); err != nil {
+			return err
+		}
+	}
+	rollbackStep(ctx, "release archive finalizers", "Workflow "+pipeline+"/*", true)
 	if err = m.Engine.releaseRunFinalizers(ctx, FinalizerScope{Namespace: pipeline, Instance: r.Namespace}); err != nil {
 		return err
 	}
 	rolled := m.Engine.watchController(ctx, r.Namespace)
+	rollbackStep(ctx, "apply earlier chart", "Helm release "+r.Namespace+"/oberth", true)
 	if err = m.revertChart(ctx, r, plan); err != nil {
 		return err
 	}
@@ -160,6 +182,7 @@ func (m Maintenance) revertChart(ctx context.Context, r Record, plan *Plan) erro
 // finishRollback waits for the restored server and, when the rollback changed
 // the controller, for the restored controller, within one readiness deadline.
 func (m Maintenance) finishRollback(ctx context.Context, r Record, rolled bool) error {
+	rollbackStep(ctx, "read current profile", m.Engine.Credentials.path, false)
 	profile, err := m.Engine.Credentials.profile()
 	if err != nil {
 		return err
@@ -167,7 +190,9 @@ func (m Maintenance) finishRollback(ctx context.Context, r Record, rolled bool) 
 	profile.ServerVersion = r.Source.Version
 	waiting, cancel := context.WithTimeout(ctx, m.Engine.waitLimit())
 	defer cancel()
+	rollbackStep(ctx, "verify earlier server", "Deployment "+r.Namespace+"/oberth", false)
 	if err = m.Engine.waitReady(waiting, profile, "", nil); err == nil && rolled {
+		rollbackStep(ctx, "verify earlier controller", "Deployment "+r.Namespace+"/workflow-controller", false)
 		err = m.Engine.waitController(waiting, r.Namespace)
 	}
 	if err != nil {
@@ -177,16 +202,19 @@ func (m Maintenance) finishRollback(ctx context.Context, r Record, rolled bool) 
 	if pipeline == "" {
 		pipeline = pipelineNamespace(r.Namespace)
 	}
+	rollbackStep(ctx, "finish archive finalizers", "Workflow "+pipeline+"/*", true)
 	if err = m.Engine.releaseRunFinalizers(ctx, FinalizerScope{Namespace: pipeline, Instance: r.Namespace}); err != nil {
 		return err
 	}
 	raw, _ := json.Marshal(r)
+	rollbackStep(ctx, "save restored profile", m.Engine.Credentials.path, true)
 	if err = m.Engine.Credentials.saveProfile(profile, publicDigest(raw)); err != nil {
 		return err
 	}
 	// Rollback keeps every credential file, so a helper that cannot be repointed loses nothing.
 	_, _ = m.Engine.repointGit(ctx, profile)
 	r.State = "done"
+	rollbackStep(ctx, "save rollback completion", m.Engine.Credentials.pathFor("rollback.json"), true)
 	return m.saveRecord(r)
 }
 
@@ -201,11 +229,11 @@ func (m Maintenance) RollbackFinished() bool {
 func (m Maintenance) RolledBack(ctx context.Context) (UpgradeCompletion, error) {
 	r, err := m.readRecord()
 	if err != nil {
-		return UpgradeCompletion{}, err
+		return UpgradeCompletion{}, rollbackStopped("read completed rollback record", m.Engine.Credentials.pathFor("rollback.json"), true, err)
 	}
 	h, err := m.Engine.Charts.Read(ctx, r.Namespace)
 	if err != nil {
-		return UpgradeCompletion{}, err
+		return UpgradeCompletion{}, rollbackStopped("read completed release history", "Helm release "+r.Namespace+"/oberth", true, err)
 	}
 	return UpgradeCompletion{From: r.TargetVersion, To: h.Latest.Version, Revision: h.Latest.Number}, nil
 }

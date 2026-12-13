@@ -87,7 +87,7 @@ func (a application) installationFailed(err error, request installationRequest) 
 
 func installationFailure(err error) error {
 	if errors.Is(err, context.Canceled) {
-		return publicerr.New(publicerr.Unavailable, "Installation interrupted.", "Run oberth system status before retrying.", err)
+		return installationInterrupted(err)
 	}
 	var refusal *publicerr.Error
 	if errors.As(err, &refusal) && (refusal.ID == releaseRedirectID || refusal.ID == localReleaseFilesID) {
@@ -237,4 +237,13 @@ func installationProblems(err error) []string {
 		return problems
 	}
 	return []string{safeDisplay(err.Error())}
+}
+
+func installationInterrupted(err error) error {
+	interrupted := publicerr.New(publicerr.Unavailable, "Installation interrupted.", "Run oberth system status before retrying.", err)
+	var problem *installer.Problem
+	if errors.As(err, &problem) && strings.HasPrefix(problem.Detail, "Step:") {
+		interrupted.Context = []string{problem.Detail}
+	}
+	return interrupted
 }

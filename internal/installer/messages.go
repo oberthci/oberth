@@ -197,7 +197,7 @@ func problems() map[string]Problem {
 	for key, value := range operationProblems() {
 		result[key] = value
 	}
-	return grantProblems(backupProblems(result))
+	return maintenanceProblems(grantProblems(backupProblems(result)))
 }
 
 func operationProblems() map[string]Problem {
