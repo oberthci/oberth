@@ -41,10 +41,7 @@ func checkDeletionRefusal(t *testing.T, empty, operator bool, branch string) {
 	ref := "refs/heads/" + branch
 	f.Git(t, f.Store(), "update-ref", ref, f.Commit)
 	before := publicReceiveRefs(t, f)
-	var options []string
-	if !operator {
-		options = []string{"oberth.run=1"}
-	}
+	options := []string{"oberth.run=1"}
 	r := fourthAgentPush(t, f, []gitcache.RefUpdate{{Ref: ref, OldSHA: f.Commit}}, options)
 	r.AlwaysRun = operator
 	if empty {
@@ -63,7 +60,7 @@ func checkDeletionRefusal(t *testing.T, empty, operator bool, branch string) {
 	if err := c.Receive(t.Context(), r); err == nil {
 		t.Fatal("deletion requiring admission returned success")
 	}
-	checkDeletionGuidance(t, branch, operator, [2]string{status.String(), feedback.String()})
+	checkDeletionGuidance(t, branch, [2]string{status.String(), feedback.String()})
 	if admissions != 0 || deliveries != 0 || publicReceiveRefs(t, f) != before {
 		t.Fatal("refused deletion reached admission, delivery or mutation", admissions, deliveries)
 	}
@@ -78,12 +75,9 @@ func checkDeletionRefusal(t *testing.T, empty, operator bool, branch string) {
 	}
 }
 
-func checkDeletionGuidance(t *testing.T, branch string, operator bool, output [2]string) {
+func checkDeletionGuidance(t *testing.T, branch string, output [2]string) {
 	t.Helper()
-	want := "deletion-only push cannot run CI. Delete topic branches directly on the forge; keep default and reserved branches."
-	if !operator {
-		want = "deletion-only push cannot run CI. Push the deletion again without -o oberth.run=1."
-	}
+	want := "deletion-only push cannot run CI. Push the deletion again without -o oberth.run=1."
 	if branch != "topic" {
 		want = "branch deletion is protected. Keep the default and reserved branches."
 	}

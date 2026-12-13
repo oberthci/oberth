@@ -90,8 +90,8 @@ func finishReceiveHook(ctx context.Context, p string, record *Reservation) error
 	if err = writeReservation(p, *record); err != nil {
 		return err
 	}
-	if record.AlwaysRun || record.Event.Options.Run || slices.ContainsFunc(record.Event.Updates, func(u RefUpdate) bool {
-		return u.NewSHA != "" && strings.HasPrefix(u.Ref, "refs/tags/")
+	if record.Event.Options.Run || slices.ContainsFunc(record.Event.Updates, func(u RefUpdate) bool {
+		return u.NewSHA != "" && (record.AlwaysRun || strings.HasPrefix(u.Ref, "refs/tags/"))
 	}) {
 		if err = callGate(ctx); err != nil {
 			return err

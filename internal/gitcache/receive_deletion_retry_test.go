@@ -9,7 +9,14 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 )
 
-func TestReceiveAgentDeletionRetryWithoutRunOption(t *testing.T) {
+func TestReceiveDeletionRetryWithoutRunOptionForBothActors(t *testing.T) {
+	for _, operator := range []bool{false, true} {
+		t.Run(map[bool]string{false: "agent", true: "operator"}[operator], func(t *testing.T) { checkDeletionRetry(t, operator) })
+	}
+}
+
+func checkDeletionRetry(t *testing.T, operator bool) {
+	t.Helper()
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)
 	admissions, deliveries := 0, 0
@@ -23,7 +30,10 @@ func TestReceiveAgentDeletionRetryWithoutRunOption(t *testing.T) {
 			options = []string{"oberth.run=1"}
 		}
 		r := fourthAgentPush(t, f, []gitcache.RefUpdate{{Ref: ref, OldSHA: f.Commit}}, options)
-		r.AlwaysRun = false
+		r.AlwaysRun, r.AllowDefault = operator, operator
+		if operator {
+			r.Actor = "operator"
+		}
 		var status, feedback bytes.Buffer
 		r.Output, r.Diagnostics = &status, &feedback
 		r.Deliver = func(ctx context.Context, _ gitcache.ReceiveEvent) (gitcache.ReceiveFeedback, error) {
@@ -36,7 +46,7 @@ func TestReceiveAgentDeletionRetryWithoutRunOption(t *testing.T) {
 			if err == nil || deliveries != 0 {
 				t.Fatal("deletion with run option was accepted", err, deliveries)
 			}
-			checkDeletionGuidance(t, "topic", false, [2]string{status.String(), feedback.String()})
+			checkDeletionGuidance(t, "topic", [2]string{status.String(), feedback.String()})
 		} else if err != nil || deliveries != 1 {
 			t.Fatal("runless deletion retry failed", err, deliveries, feedback.String())
 		}
