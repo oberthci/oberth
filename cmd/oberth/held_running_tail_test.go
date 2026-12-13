@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -62,6 +63,9 @@ func checkHeldSnapshotCase(t *testing.T, sibling stepmodel.StepStatus, siblingFi
 			if q.Tail == nil || !*q.Tail || q.Raw {
 				t.Error("whole-run held tail requested following", q)
 			}
+			if sibling == stepmodel.StepPending && q.Step == "other" {
+				return apicontract.LogResult{}, publicerr.New(publicerr.InvalidTransition, "Step has not started.", "Read the run status and retry the log after the step starts.", nil)
+			}
 			return apicontract.LogResult{Content: q.Step + " snapshot\n", Meta: logcontract.Meta{Follow: true, Tail: true}}, nil
 		}, nil
 	})
@@ -89,7 +93,7 @@ func assertSnapshotSteps(t *testing.T, run stepmodel.RunSummary, reads map[strin
 				t.Fatal("step lost its finite snapshot", reads, text)
 			}
 		case stepmodel.StepPending:
-			if reads[step.Path] != 0 || !strings.Contains(text, "== "+step.Name+" ==\nstep not started\n") {
+			if reads[step.Path] != 1 || !strings.Contains(text, "== "+step.Name+" ==\nstep not started\n") {
 				t.Fatal("pending sibling was followed", reads, text)
 			}
 		}
@@ -203,6 +207,13 @@ func checkPendingTailScope(t *testing.T, scope followingTailScope) {
 	t.Helper()
 	b := fake.Bindings()
 	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: followingTailRecord(stepmodel.StepPending, scope.held, 0)}
+	logs := &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Error: publicerr.New(publicerr.InvalidTransition, "Step has not started.", "Read the run status and retry the log after the step starts.", nil)}
+	b.RunLogs.Handler = logs
+	t.Cleanup(func() {
+		if _, _, reads := logs.Observed(); reads != 1 {
+			t.Error("pending selection skipped the authoritative read or added a probe", reads)
+		}
+	})
 	app, _, diagnostic := fixture(t, b)
 	app.config.Wait = func(context.Context, time.Duration) error { t.Error("pending tail waited"); return context.Canceled }
 	args := []string{"log", "run", "--tail"}
