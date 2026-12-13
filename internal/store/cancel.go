@@ -34,14 +34,11 @@ func (s *Store) Cancel(ctx context.Context, action stateport.Action, input state
 		}
 		details["obligation"] = result
 		if r.Origin.AssistRequested || r.Origin.Assisted {
-			count, err := s.cancelHoldOffers(ctx, tx, action, input)
+			count, err := s.cancelRunHolds(ctx, tx, action, input)
 			if err != nil {
 				return err
 			}
 			details["holds_open"] = count
-			if err = s.closeRunAssistCycles(ctx, tx, r.ID, "canceled"); err != nil {
-				return err
-			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE runs SET revision=revision+1 WHERE id=?`, input.ID)
 		return databaseError(err)

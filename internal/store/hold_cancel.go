@@ -8,6 +8,14 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+func (s *Store) cancelRunHolds(ctx context.Context, tx *sql.Tx, a stateport.Action, input stateport.RunCancellation) (int, error) {
+	count, err := s.cancelHoldOffers(ctx, tx, a, input)
+	if err != nil {
+		return 0, err
+	}
+	return count, s.closeRunAssistCycles(ctx, tx, input.ID, "canceled")
+}
+
 func (s *Store) cancelHoldOffers(ctx context.Context, tx *sql.Tx, a stateport.Action, input stateport.RunCancellation) (int, error) {
 	id := input.ID
 	var snapshot stateport.CancelHoldSnapshot

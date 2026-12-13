@@ -8,6 +8,9 @@ import (
 	"github.com/oberthci/oberth/internal/app"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/service"
+	servicecontract "github.com/oberthci/oberth/internal/service/contracttest"
+	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 var _ app.Service = (*service.Service)(nil)
@@ -59,6 +62,15 @@ func realServiceWiring(t *testing.T, f *fixture, db serviceStore) (*app.Submitte
 	f.d.Runs, f.d.Service = db, forwarding
 	wiring := f.new(t)
 	ports := newServicePorts(t, db, wiring)
+	ports.Exec = servicecontract.ExecFuncs{InspectFunc: ports.Exec.Inspect, LocksFunc: ports.Exec.Locks, CancelFunc: func(ctx context.Context, r stateport.Run, force bool) error {
+		if r.Status != stepmodel.RunCancelled || r.DisplayReason != stateport.ReasonBranchDeleted || r.ID != "r1" {
+			return errors.New("cancellation escaped the deleted ref")
+		}
+		if force {
+			return f.native.Terminate(ctx, binding(r.Admission))
+		}
+		return f.native.Stop(ctx, binding(r.Admission))
+	}}
 	authority := ports.Authority.(*testAuthority)
 	svc, err := service.New(t.Context(), ports)
 	if err != nil {

@@ -47,8 +47,11 @@ func (s *Service) Finished(ctx context.Context, o FinishedRun) error {
 	if err != nil {
 		return err
 	}
-	if terminal(r.Status) && (r.DisplayReason == reasonPromotionUnavailable || r.DisplayReason == reasonPromotionEvidenceInvalid) {
-		return nil
+	if terminal(r.Status) {
+		switch r.DisplayReason {
+		case stateport.ReasonBranchDeleted, reasonPromotionUnavailable, reasonPromotionEvidenceInvalid:
+			return nil
+		}
 	}
 	intent, promotion, err := s.finishIntent(ctx, r, o)
 	var diagnostic error

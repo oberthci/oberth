@@ -138,18 +138,27 @@ func TestDeletionOnlyCancelsActiveRunsOnItsRef(t *testing.T) {
 	t.Parallel()
 	s := testStore(t)
 	r, input := accepted(t, s, "active-main")
+	_, err := acceptForTest(t.Context(), s, reacceptance(t, input, "second-main"))
+	requireOK(t, err)
 	other := reacceptance(t, input, "active-other")
 	view := other.Prepared.View()
 	view.Ref = "refs/heads/other"
 	other.Request.Ref = view.Ref
 	other.Prepared = sealView(t, view)
-	_, err := acceptForTest(t.Context(), s, other)
+	_, err = acceptForTest(t.Context(), s, other)
+	requireOK(t, err)
+	tag := reacceptance(t, input, "active-tag")
+	view = tag.Prepared.View()
+	view.Ref, view.Trigger = "refs/tags/snapshot", model.TriggerTag
+	tag.Request.Ref, tag.Request.Trigger = view.Ref, view.Trigger
+	tag.Prepared = sealView(t, view)
+	_, err = acceptForTest(t.Context(), s, tag)
 	requireOK(t, err)
 	passed, _ := accepted(t, s, "passed-main")
 	requireOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: passed.ID, Revision: passed.Revision, Status: stepmodel.RunPassed}))
 	input.Request.ReceiveID = "delete"
 	requireOK(t, recordDeletion(t, s, deletionForTest(input.Request)))
-	for id, want := range map[string]stepmodel.RunStatus{r.ID: stepmodel.RunCancelled, "active-other": stepmodel.RunQueued, passed.ID: stepmodel.RunPassed} {
+	for id, want := range map[string]stepmodel.RunStatus{r.ID: stepmodel.RunCancelled, "second-main": stepmodel.RunCancelled, "active-other": stepmodel.RunQueued, "active-tag": stepmodel.RunQueued, passed.ID: stepmodel.RunPassed} {
 		got, err := s.Run(t.Context(), id)
 		requireOK(t, err)
 		if got.Status != want {

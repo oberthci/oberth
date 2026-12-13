@@ -22,6 +22,7 @@ func (f *Runs) AcceptBatch(ctx context.Context, b stateport.BatchAcceptance) (st
 		events = append(events, b.Runs[i].Events...)
 	}
 	var out []stateport.Run
+	var stops []stateport.Obligation
 	fresh := false
 	err := f.movingChange(ctx, "AcceptBatch", events, func(m *runMemory) error {
 		binding := receiptBinding(b)
@@ -38,7 +39,7 @@ func (f *Runs) AcceptBatch(ctx context.Context, b stateport.BatchAcceptance) (st
 			return noRunChange{}
 		}
 		var err error
-		out, err = m.writeReceive(b, f.clock())
+		out, err = m.writeReceive(b, f.clock(), &stops)
 		if err != nil {
 			return err
 		}
@@ -48,7 +49,7 @@ func (f *Runs) AcceptBatch(ctx context.Context, b stateport.BatchAcceptance) (st
 	if err != nil {
 		return stateport.AcceptanceResult{}, err
 	}
-	return stateport.AcceptanceResult{Runs: out, Fresh: fresh}, nil
+	return stateport.AcceptanceResult{Runs: out, Stops: stops, Fresh: fresh}, nil
 }
 
 func receiptBinding(b stateport.BatchAcceptance) string {
@@ -172,7 +173,7 @@ func (f *Runs) AcceptedRuns(ctx context.Context, id string) ([]stateport.Run, er
 	return rows, nil
 }
 
-func (m *runMemory) writeReceive(b stateport.BatchAcceptance, at time.Time) ([]stateport.Run, error) {
+func (m *runMemory) writeReceive(b stateport.BatchAcceptance, at time.Time, stops *[]stateport.Obligation) ([]stateport.Run, error) {
 	if _, ok := m.repos[b.Repository]; !ok {
 		return nil, runProblem(publicerr.NotFound)
 	}
@@ -181,7 +182,7 @@ func (m *runMemory) writeReceive(b stateport.BatchAcceptance, at time.Time) ([]s
 		return nil, err
 	}
 	for _, d := range b.Deletions {
-		if err := m.deleteBranch(b, d, at); err != nil {
+		if err := m.deleteBranch(b, d, at, stops); err != nil {
 			return nil, err
 		}
 	}

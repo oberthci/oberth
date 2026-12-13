@@ -3,16 +3,22 @@ package argojob
 import (
 	"context"
 	"errors"
+	"strings"
 )
 
 func (e *Executor) process(ctx context.Context, name string) {
 	if ctx.Err() != nil {
 		return
 	}
+	if name, stop := strings.CutPrefix(name, stopQueuePrefix); stop {
+		e.stopCurrent(ctx, name)
+		return
+	}
 	if e.processTiming(ctx, name) {
 		return
 	}
 	e.processObservation(ctx, name)
+	e.stopCurrent(ctx, name)
 }
 
 func (e *Executor) processObservation(ctx context.Context, name string) {

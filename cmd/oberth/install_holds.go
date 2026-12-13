@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/installer"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // rollbackHoldAnswer bounds each answer, not the whole list: a healthy server
@@ -94,6 +95,10 @@ func readLiveHolds(ctx context.Context, remote *client.Client, answer time.Durat
 			return summary, err
 		}
 		for _, run := range page.Runs {
+			switch run.Status {
+			case stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled:
+				continue
+			}
 			var holds apicontract.HoldPage
 			if err := ask("run_hold_list", apicontract.RunHoldListArgs{ID: run.ID}, &holds); err != nil {
 				return summary, err

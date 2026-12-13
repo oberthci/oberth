@@ -131,6 +131,7 @@ type Executor struct {
 	tracked          map[string]*tracking
 	recoveryErrors   map[string]string
 	childNotices     map[string]childNotice
+	stopRefusals     sync.Map
 	queue            workqueue.TypedRateLimitingInterface[string]
 	captureReady     chan struct{}
 	collectionReads  *rate.Limiter

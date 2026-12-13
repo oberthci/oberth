@@ -115,42 +115,45 @@ func (s *Store) acceptBatch(ctx context.Context, tx *sql.Tx, batch preparedBatch
 	if !errors.Is(err, sql.ErrNoRows) {
 		return stateport.AcceptanceResult{}, databaseError(err)
 	}
-	runs, err := s.writeBatch(ctx, tx, batch)
-	return stateport.AcceptanceResult{Runs: runs, Fresh: err == nil}, err
+	result, err := s.writeBatch(ctx, tx, batch)
+	result.Fresh = err == nil
+	return result, err
 }
 
-func (s *Store) writeBatch(ctx context.Context, tx *sql.Tx, batch preparedBatch) ([]stateport.Run, error) {
+func (s *Store) writeBatch(ctx context.Context, tx *sql.Tx, batch preparedBatch) (stateport.AcceptanceResult, error) {
 	repoID, err := repositoryNumber(ctx, tx, batch.Repository)
 	if err != nil {
-		return nil, err
+		return stateport.AcceptanceResult{}, err
 	}
 	body, err := s.storeReceive(ctx, tx, repoID, batch)
 	if err != nil {
-		return nil, err
+		return stateport.AcceptanceResult{}, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO receives VALUES(?,?,?)`, batch.ReceiveID, repoID, body); err != nil {
-		return nil, databaseError(err)
+		return stateport.AcceptanceResult{}, databaseError(err)
 	}
 	if len(batch.Runs) == 0 && len(batch.Deletions) == 0 {
 		if err := s.appendAudit(ctx, tx, mutation{batch.Actor.Identity, "receive.accept", "receive", batch.ReceiveID, nil}); err != nil {
-			return nil, err
+			return stateport.AcceptanceResult{}, err
 		}
 	}
+	result := stateport.AcceptanceResult{Runs: make([]stateport.Run, 0, len(batch.Runs))}
 	for _, deletion := range batch.Deletions {
-		if err := s.writeDeletion(ctx, tx, deletion); err != nil {
-			return nil, err
+		stops, err := s.writeDeletion(ctx, tx, deletion)
+		if err != nil {
+			return stateport.AcceptanceResult{}, err
 		}
+		result.Stops = append(result.Stops, stops...)
 	}
-	result := make([]stateport.Run, 0, len(batch.Runs))
 	for position, item := range batch.Runs {
 		run, err := s.acceptRun(ctx, tx, item)
 		if err != nil {
-			return nil, err
+			return stateport.AcceptanceResult{}, err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO receive_runs VALUES(?,?,?)`, batch.ReceiveID, position, run.ID); err != nil {
-			return nil, databaseError(err)
+			return stateport.AcceptanceResult{}, databaseError(err)
 		}
-		result = append(result, run)
+		result.Runs = append(result.Runs, run)
 	}
 	return result, nil
 }

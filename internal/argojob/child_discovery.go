@@ -18,6 +18,7 @@ type childNotice struct {
 // Notices live only while the same native UID remains in the watch cache.
 func (e *Executor) changed(name string) {
 	e.mu.Lock()
+	e.stopRefusals.Delete(name)
 	notice, seen := e.childNotices[name]
 	e.mu.Unlock()
 	if seen {

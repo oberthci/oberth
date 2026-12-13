@@ -91,5 +91,6 @@ type RejectedAdmission struct {
 // Replays return their recorded outcomes with Fresh false; failures return zero.
 type AcceptanceResult struct {
 	Runs  []Run
+	Stops []Obligation // Only cancellations made by this fresh receipt.
 	Fresh bool
 }

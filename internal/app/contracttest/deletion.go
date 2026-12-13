@@ -25,6 +25,7 @@ func checkDeletion(t *testing.T, f RunsFixture) {
 	if err != nil || !recorded.Fresh || len(recorded.Runs) != 0 {
 		t.Fatal("deletion-only batch refused", recorded.Runs, recorded.Fresh, err)
 	}
+	checkDeletionStops(t, recorded.Stops, row.ID)
 	if _, err := f.Port.AcceptedRuns(t.Context(), b.ReceiveID); err != nil {
 		t.Fatal("deletion receipt missing", err)
 	}
@@ -40,7 +41,7 @@ func checkDeletion(t *testing.T, f RunsFixture) {
 }
 func checkDeletionReplay(t *testing.T, f RunsFixture, b stateport.BatchAcceptance) {
 	t.Helper()
-	if recorded, err := f.Port.Accept(t.Context(), b); err != nil || recorded.Fresh {
+	if recorded, err := f.Port.Accept(t.Context(), b); err != nil || recorded.Fresh || len(recorded.Stops) != 0 {
 		t.Fatal("deletion replay repeated work", err)
 	}
 	b.Deletions = append([]stateport.BranchDeletion(nil), b.Deletions...)
@@ -61,5 +62,12 @@ func checkDecidedAuthority(t *testing.T, f RunsFixture) {
 	recorded, err := f.Port.Accept(t.Context(), b)
 	if err != nil || !recorded.Fresh || len(recorded.Runs) != len(b.Runs) {
 		t.Fatal("decided batch rechecked scope", recorded, err)
+	}
+}
+
+func checkDeletionStops(t *testing.T, stops []stateport.Obligation, id string) {
+	t.Helper()
+	if len(stops) != 1 || stops[0].RunID != id || stops[0].Value != stateport.ObligationTerminate {
+		t.Fatal("deletion must return only the fresh stop", stops)
 	}
 }

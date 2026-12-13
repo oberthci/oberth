@@ -103,6 +103,7 @@ func (s *Service) Accept(ctx context.Context, b stateport.BatchAcceptance) (stat
 	}
 	result, err := s.c.Runs.AcceptBatch(ctx, b)
 	if err == nil && result.Fresh {
+		s.stopDeleted(result.Stops)
 		for _, d := range b.Deletions {
 			s.schedule(d.Publication.ID, nil)
 		}

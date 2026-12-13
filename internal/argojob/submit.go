@@ -160,10 +160,17 @@ func verifyWorkflow(b nativebinding.RunBinding, w *wf.Workflow) error {
 	return nil
 }
 func (e *Executor) Stop(ctx context.Context, b nativebinding.RunBinding) error {
-	return e.cancel(ctx, b, wf.ShutdownStrategyStop)
+	return e.requestStop(ctx, b, wf.ShutdownStrategyStop)
 }
 func (e *Executor) Terminate(ctx context.Context, b nativebinding.RunBinding) error {
-	return e.cancel(ctx, b, wf.ShutdownStrategyTerminate)
+	return e.requestStop(ctx, b, wf.ShutdownStrategyTerminate)
+}
+func (e *Executor) requestStop(ctx context.Context, b nativebinding.RunBinding, mode wf.ShutdownStrategy) error {
+	err := e.cancel(ctx, b, mode)
+	if err != nil {
+		e.failedStop(b.Workflow.Name, err)
+	}
+	return err
 }
 func (e *Executor) cancel(ctx context.Context, b nativebinding.RunBinding, mode wf.ShutdownStrategy) error {
 	err := retry.RetryOnConflict(retry.DefaultRetry, func() error {

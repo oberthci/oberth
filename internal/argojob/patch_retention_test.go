@@ -71,9 +71,17 @@ func TestEndedCheckpointKeepsDayAfterNativeCollection(t *testing.T) {
 	}
 }
 
-func checkEndedCheckpointDay(t *testing.T, status stepmodel.RunStatus, gone bool) {
+func checkEndedCheckpointDay(t *testing.T, status stepmodel.RunStatus, gone bool, reason ...string) {
 	t.Helper()
 	f, dir, timer, w := endedCheckpoint(t, status)
+	if len(reason) > 0 {
+		r, err := f.runs.Run(t.Context(), f.binding.RunID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.DisplayReason = reason[0]
+		f.runs.SeedRun(r)
+	}
 	native := checkpointWorkflow{object: w}
 	if gone {
 		native.object = nil
@@ -179,5 +187,11 @@ func TestUnclaimedCheckpointStillRequiresOwnedNative(t *testing.T) {
 	got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
 	if err == nil || got.Patch != "" || len(got.Metadata.Files) != 0 {
 		t.Fatal("unclaimed patch bypassed native ownership", got, err)
+	}
+}
+
+func TestDeletedBranchKeepsSavedPatchThroughCancellationRetention(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		checkEndedCheckpointDay(t, stepmodel.RunCancelled, gone, stateport.ReasonBranchDeleted)
 	}
 }
