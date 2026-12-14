@@ -17,6 +17,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/installer"
 )
 
 type application struct {
@@ -66,11 +67,17 @@ func (a application) processEntry(ctx context.Context, argv []string) int {
 }
 
 func profileBase(env func(string) string, home func() (string, error)) (string, error) {
-	if base := env("XDG_CONFIG_HOME"); base != "" {
-		return filepath.Join(base, "oberth"), nil
+	base := env("XDG_CONFIG_HOME")
+	if base == "" {
+		var err error
+		base, err = home()
+		if err != nil {
+			return "", err
+		}
+		base = filepath.Join(base, ".config")
 	}
-	base, err := home()
-	return filepath.Join(base, ".config", "oberth"), err
+	base, err := installer.ResolveConfigPath(base)
+	return filepath.Join(base, "oberth"), err
 }
 
 func (a application) run(ctx context.Context, args []string) (code int) {

@@ -87,7 +87,7 @@ func TestUpgradedClientRepairsVersionPinnedShim(t *testing.T) {
 
 func upgradeBinaries(t *testing.T) (string, string, string) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := physicalTempDir(t)
 	stable := filepath.Join(dir, "oberth")
 	old := filepath.Join(dir, "oberth-v0.24.0")
 	newer := filepath.Join(dir, "oberth-v0.24.1")
@@ -100,6 +100,15 @@ func upgradeBinaries(t *testing.T) (string, string, string) {
 		t.Fatal(err)
 	}
 	return stable, old, newer
+}
+
+func physicalTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 func assertUpgradeBinding(t *testing.T, command repoAddCommand, before []byte, stable string) {

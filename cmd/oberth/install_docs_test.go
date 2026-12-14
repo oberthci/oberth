@@ -83,7 +83,20 @@ func TestDocumentedRemovalTargetsOnlySelectedInstallation(t *testing.T) {
 
 func checkDocumentedRemoval(t *testing.T, section, cleanup string) {
 	t.Helper()
+	checkDocumentedRemovalIn(t, section, cleanup, removalCommandFixture(t))
+}
+
+func TestDocumentedRemovalThroughLinkedConfiguration(t *testing.T) {
 	dir := removalCommandFixture(t)
+	alias := filepath.Join(t.TempDir(), "config")
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Fatal(err)
+	}
+	checkDocumentedRemovalIn(t, installDocSection(t, "## Remove an installation"), "Installation-created namespace", alias)
+}
+
+func checkDocumentedRemovalIn(t *testing.T, section, cleanup, dir string) {
+	t.Helper()
 	profile := filepath.Join(dir, "selected")
 	survivor := filepath.Join(dir, "survivor")
 	for _, path := range []string{profile, survivor} {

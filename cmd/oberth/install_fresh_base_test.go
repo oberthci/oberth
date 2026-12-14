@@ -81,10 +81,21 @@ func freshBaseApplication(t *testing.T) (application, *chartfake.Chart, *bytes.B
 	if err != nil {
 		t.Fatal(err)
 	}
+	return freshBaseApplicationWithHome(t, home, nil)
+}
+
+func freshBaseApplicationWithHome(t *testing.T, home string, env func(string) string) (application, *chartfake.Chart, *bytes.Buffer) {
+	t.Helper()
 	t.Setenv("HOME", home)
 	a, _, diagnostic := fixture(t, fake.Bindings())
-	parent := filepath.Join(home, ".config")
-	a.base = filepath.Join(parent, "oberth")
+	if env != nil {
+		a.env = env
+	}
+	var err error
+	a.base, err = profileBase(a.env, func() (string, error) { return home, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
 	engine, charts := offlineInstallEngine(t, a.base)
 	a.in = strings.NewReader("n\n")
 	a.install = func(ctx context.Context, r installationRequest, in io.Reader, out io.Writer) error {

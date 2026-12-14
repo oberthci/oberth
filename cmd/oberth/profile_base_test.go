@@ -12,9 +12,13 @@ import (
 )
 
 func TestProfileBaseUsesXDGOrHomeOnEverySystem(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, xdg := range []string{"", "/config with space"} {
-		base, err := profileBase(func(string) string { return xdg }, func() (string, error) { return "/home/person", nil })
-		want := "/home/person/.config/oberth"
+		base, err := profileBase(func(string) string { return xdg }, func() (string, error) { return home, nil })
+		want := filepath.Join(home, ".config", "oberth")
 		if xdg != "" {
 			want = filepath.Join(xdg, "oberth")
 		}

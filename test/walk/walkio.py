@@ -1,4 +1,6 @@
 """Capture commands privately and use saved product connection settings."""
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 import json
 import os

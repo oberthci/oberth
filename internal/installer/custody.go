@@ -63,13 +63,6 @@ func OpenConfigDir(path string) (*ConfigDir, error) {
 	if _, err = os.Stat(path); isAbsent(err) {
 		return &ConfigDir{path: path}, nil
 	}
-	path, err = filepath.EvalSymlinks(path)
-	if err != nil {
-		return nil, problem("custody", err)
-	}
-	if err = credentialPath(path); err != nil {
-		return nil, err
-	}
 	root, err := os.OpenRoot(path)
 	if err != nil {
 		return nil, problem("custody", err)
@@ -183,16 +176,20 @@ func (c *ConfigDir) saveProfile(p Profile, id string) error {
 }
 
 func credentialPath(path string) error {
+	path, err := ResolveConfigPath(path)
+	if err != nil {
+		return problem("custody", err)
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return problem("custody", err)
 	}
-	cwd, err = filepath.EvalSymlinks(cwd)
+	cwd, err = ResolveConfigPath(cwd)
 	if err != nil {
 		return problem("custody", err)
 	}
 	home, _ := os.UserHomeDir()
-	home, _ = filepath.EvalSymlinks(home)
+	home, _ = ResolveConfigPath(home)
 	for dir := cwd; dir != filepath.Dir(dir) && dir != home; dir = filepath.Dir(dir) {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 			rel, err := filepath.Rel(dir, path)

@@ -129,7 +129,7 @@ func helperClients(t *testing.T, names ...string) map[string]string {
 	t.Helper()
 	clients := map[string]string{}
 	for _, name := range names {
-		dir := filepath.Join(t.TempDir(), name)
+		dir := filepath.Join(physicalTempDir(t), name)
 		if err := os.Mkdir(dir, 0700); err != nil {
 			t.Fatal(err)
 		}
