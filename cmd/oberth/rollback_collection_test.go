@@ -71,6 +71,12 @@ func rollbackActiveRunCollection(t *testing.T) {
 	if string(before) != string(after) || rollback.charts.History.Latest.Version != "v0.30.51" {
 		t.Fatal("rollback changed an active Workflow or missed its target")
 	}
+	finishRollbackCollection(t, reader, run.ID, config, native)
+}
+
+func finishRollbackCollection(t *testing.T, reader serverLogs, id string, config argojob.Config, native *nativefake.Workflows) {
+	t.Helper()
+	db := reader.owner.c.store
 	// Completion happens only after rollback, with a fresh executor and durable
 	// store/log ports. The collector implementation is unchanged since v0.30.51.
 	w := native.Object
@@ -93,18 +99,23 @@ func rollbackActiveRunCollection(t *testing.T) {
 	if err := argojob.New(config).Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	saved, err := db.Run(t.Context(), run.ID)
-	if err != nil || saved.Status != stepmodel.RunPassed || !saved.EvidenceComplete || pods.Deletes != 1 || !slices.Equal(native.Object.Finalizers, []string{"example.ci/guard"}) {
-		t.Fatal("restored server did not durably finish and collect", saved, pods.Deletes, err)
-	}
-	body, _, err := logs.Read(t.Context(), run.ID, runlog.ReadRequest{OwnOnly: true})
-	if err != nil || string(body) != "container output\n" {
-		t.Fatal("collected run lost logs", string(body), err)
-	}
 	if got := native.Object.Status.Nodes[node.ID].Outputs.Artifacts; len(got) != 1 || got[0].S3.Key != artifact.S3.Key {
 		t.Fatal("collection changed artifact location", got)
 	}
-	steps, err := db.Steps(t.Context(), run.ID)
+	assertRollbackCollection(t, reader, id, native, pods)
+}
+
+func assertRollbackCollection(t *testing.T, reader serverLogs, id string, native *nativefake.Workflows, pods *nativefake.Pods) {
+	t.Helper()
+	saved, err := reader.owner.c.store.Run(t.Context(), id)
+	if err != nil || saved.Status != stepmodel.RunPassed || !saved.EvidenceComplete || pods.Deletes != 1 || !slices.Equal(native.Object.Finalizers, []string{"example.ci/guard"}) {
+		t.Fatal("restored server did not durably finish and collect", saved, pods.Deletes, err)
+	}
+	body, _, err := reader.owner.c.logs.Read(t.Context(), id, runlog.ReadRequest{OwnOnly: true})
+	if err != nil || string(body) != "container output\n" {
+		t.Fatal("collected run lost logs", string(body), err)
+	}
+	steps, err := reader.owner.c.store.Steps(t.Context(), id)
 	if err != nil || len(steps) != 1 || steps[0].Status != stepmodel.StepPassed {
 		t.Fatal("collected run lost step status", steps, err)
 	}
