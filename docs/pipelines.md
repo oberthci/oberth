@@ -163,13 +163,11 @@ administrator deletes the generated `build-note-` ConfigMap. Owner references ca
 namespaces; use exit handlers there. A capability over a Pod-creating kind (Pod, Job, virtual
 machine) runs any Pod in that namespace, bounded only by its Pod Security and the account's RBAC;
 Oberth's own namespaces are never a target. Never bypass refusals with branch infrastructure keys.
-
 ## Build tags and release tags
 
 Ordinary tags select `.oberth/build.yaml`; semantic versions such as `v0.1.0` select
 `.oberth/release.yaml` from default history. Ambiguity refuses. Follow the
 [project release steps](releasing.md#release-your-project) for eligibility and publication.
-
 ## Plans and budgets
 
 The admitted plan is immutable, in run order. Pending entries exist before Pods start; retries stay
@@ -180,7 +178,6 @@ limit. Display plan limits: 2,048 entries / 1 MiB; excess expansion collapses to
 placeholders. These plan budgets do not limit native fan-out or refuse admission for expansion. The
 server reserves at least 1,856 MiB of source-delivery scratch, separate from step storage. Pushes
 allow 256 refs and a 1 GiB pack by default (`server.runtime.receive_max_input_bytes`).
-
 ## CI issues
 
 Failing default-branch pushes and schedules open or update CI issues; a newer pass closes them.

@@ -4,7 +4,7 @@ cannot widen its access. Use the [agent skill](../agent/skills/oberth/SKILL.md) 
 ## Install, invite and join
 The person chooses the Kubernetes context. Follow [install review](install.md#review-and-install).
 Reuse consent for that concrete change; show deploy key, next actions and private recovery copies.
-Administrators invite one repository, or use `invite <upstream>` for every repository there:
+Administrators: `invite --repo` is for one repository, `invite <upstream>` for every one there:
 ```sh
 oberth invite --repo <upstream/organization/name>
 ```

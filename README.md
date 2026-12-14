@@ -41,7 +41,8 @@ a starter. Replace angle-bracket placeholders. For an existing cluster, follow t
    ```
    Use `--repin` only after independently verifying a changed forge key. Use the printed repository
    name; it starts with the upstream. The server pins the forge key; it never reads your SSH files.
-3. Create an [uplink](docs/agents.md) for the approved upstream. Join with its file:
+3. Create an [uplink](docs/agents.md#install-invite-and-join) for every repository of the approved
+   upstream; for one repository, invite with `--repo` as shown there. Join with its file:
    ```sh
    oberth invite <upstream>
    oberth join <invitation-file>
