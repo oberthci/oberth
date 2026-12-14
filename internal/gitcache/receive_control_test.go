@@ -24,7 +24,22 @@ func ReceiveTestDisconnect(ctx context.Context) error {
 	if err = conn.(*net.UnixConn).CloseRead(); err != nil {
 		return err
 	}
-	return writeGateFrame(conn, gateRequest{Phase: "committed"})
+	if err = writeGateFrame(conn, gateRequest{Phase: "committed"}); err != nil {
+		return err
+	}
+	// Git ends the receive once this hook leaves. Stay until the server has tried
+	// its reply and closed: nobody reads these bytes, so the write blocks till then.
+	deadline, _ := ctx.Deadline()
+	if err = conn.SetWriteDeadline(deadline); err != nil {
+		return err
+	}
+	for filler := make([]byte, 1<<16); err == nil; {
+		_, err = conn.Write(filler)
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return err
+	}
+	return nil
 }
 
 func SetReceiveCleanupBudget(c *Cache, budget time.Duration) { c.budgets.cleanup = budget }
