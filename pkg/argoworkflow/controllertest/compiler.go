@@ -91,7 +91,7 @@ func (f *Fixture) compile(ctx context.Context, module string) (string, error) {
 		}
 	}
 	binary := filepath.Join(f.directory, "controller.test")
-	command := exec.CommandContext(ctx, "go", "test", "-c", "-race", "-ldflags=-w", "-mod=readonly", "-p=1", "-buildvcs=false", "-timeout=180s", "-o", binary, "./workflow/controller")
+	command := exec.CommandContext(ctx, "go", "test", "-c", "-race", "-trimpath", "-ldflags=-w", "-mod=readonly", "-p=1", "-buildvcs=false", "-timeout=180s", "-o", binary, "./workflow/controller")
 	command.Dir = native
 	if raw, err := Output(command); err != nil {
 		return "", fmt.Errorf("compile controller oracle: %w\n%s", err, raw)

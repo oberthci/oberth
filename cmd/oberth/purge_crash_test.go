@@ -23,17 +23,59 @@ type purgeCrashRequest = purgefixture.PurgeCrashRequest
 // executes SQL against this composition's real database, without a product API.
 func purgeSQLHarness(t *testing.T) (string, []string) {
 	t.Helper()
-	binary := filepath.Join(t.TempDir(), "purge-store.test")
-	build := exec.CommandContext(t.Context(), "go", "test", "-c", "-race", "-o", binary, "./internal/store")
-	build.Dir = "../.."
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatal("build SQL crash harness", err, string(output))
+	binary := sharedTestProgram(t, "OBERTH_STORE_TEST")
+	if binary == "" {
+		binary = filepath.Join(t.TempDir(), "purge-store.test")
+		build := exec.CommandContext(t.Context(), "go", "test", "-c", "-race", "-o", binary, "./internal/store")
+		build.Dir = "../.."
+		if output, err := build.CombinedOutput(); err != nil {
+			t.Fatal("build SQL crash harness", err, string(output))
+		}
 	}
 	points := purgefixture.PurgeSQLPoints()
 	if len(points) != 28 {
 		t.Fatal("SQL crash matrix lost a boundary", len(points))
 	}
 	return binary, points
+}
+
+func sharedTestProgram(t *testing.T, name string) string {
+	t.Helper()
+	binary := os.Getenv(name)
+	if binary != "" {
+		if _, err := os.Stat(binary); err != nil {
+			t.Fatalf("shared test program: %v", err)
+		}
+	}
+	return binary
+}
+
+func TestPurgeCrashHarnessUsesSharedProgram(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OBERTH_STORE_TEST", binary)
+	t.Setenv("PATH", "")
+	got, points := purgeSQLHarness(t)
+	if got != binary || len(points) != 28 {
+		t.Fatal("shared crash harness was not used", got, len(points))
+	}
+}
+
+func TestPurgeCrashHarnessRejectsMissingSharedProgram(t *testing.T) {
+	t.Parallel()
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "missing.test")
+	command := exec.CommandContext(t.Context(), binary, "-test.run=^TestPurgeCrashMatrix$")
+	command.Env = append(os.Environ(), "OBERTH_STORE_TEST="+missing, "PATH=")
+	output, err := command.CombinedOutput()
+	if err == nil || !strings.Contains(string(output), "shared test program: stat "+missing) {
+		t.Fatalf("missing shared program must refuse before compilation: %v\n%s", err, output)
+	}
 }
 
 func TestPurgeCrashMatrix(t *testing.T) {

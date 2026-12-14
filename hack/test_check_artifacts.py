@@ -248,6 +248,92 @@ func TestOriginalEnvironment(t *testing.T) {
         self.assertIn(1, statuses, output.getvalue())
         self.assertIn('CHANGED_SOURCE_EXECUTED', output.getvalue())
 
+    def shared_program_fixture(self):
+        packages = ['internal/example', 'internal/store', 'internal/argojob']
+        for name in ('store', 'argojob'):
+            directory = self.root / 'internal' / name
+            directory.mkdir()
+            (directory / 'child_test.go').write_text('package ' + name + '\nimport "testing"\nfunc TestChild(t *testing.T){}\n')
+        cli = self.root / 'cmd/oberth'
+        cli.mkdir(parents=True)
+        (cli / 'shared_test.go').write_text('''package main
+import ("os"; "os/exec"; "testing")
+func TestSharedPrograms(t *testing.T) {
+    for _, key := range []string{"OBERTH_STORE_TEST", "OBERTH_ARGOJOB_TEST"} {
+        binary := os.Getenv(key)
+        if binary == "" { t.Fatal("shared program missing", key) }
+        if raw, err := exec.Command(binary, "-test.run=^TestChild$").CombinedOutput(); err != nil { t.Fatalf("shared child: %v %s", err, raw) }
+    }
+}
+''')
+        fixture = self.root / 'hack/checkfixture'
+        fixture.mkdir()
+        (fixture / 'main.go').write_text('''//go:build ignore
+package main
+import ("encoding/json"; "os"; "os/exec"; "path/filepath")
+func main() {
+    binary := filepath.Join(os.Args[1], "fixture.test")
+    command := exec.Command("go", "test", "-c", "-race", "-o", binary, ".")
+    command.Stderr = os.Stderr
+    if err := command.Run(); err != nil { panic(err) }
+    json.NewEncoder(os.Stdout).Encode(map[string]string{"binary": binary, "GOFLAGS": os.Getenv("GOFLAGS")})
+}
+''')
+        (self.root / 'hack/ci-shards.json').write_text(json.dumps({
+            'cli': {'packages': ['cmd/oberth'], 'test_shards': 1},
+            'support': {'packages': packages, 'test_shards': 1}}))
+        return self.prepare()
+
+    def test_cli_receives_verified_private_sibling_programs_without_compilation(self):
+        prepared = self.shared_program_fixture()
+        with contextlib.redirect_stdout(io.StringIO()) as output, patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+            self.assertEqual(0, check_go.run_ci_shard(self.runner, self.base, 'cli-0'), output.getvalue())
+        commands = [call.args[1] for call in called.call_args_list]
+        self.assertFalse(any(args[:2] in (['go', 'test'], ['go', 'run'], ['go', 'list']) for args in commands), commands)
+        calls = [call for call in called.call_args_list if call.args[0].startswith('ci-')]
+        self.assertEqual(1, len(calls))
+        for name in ('store', 'argojob'):
+            binary = Path(calls[0].args[2]['OBERTH_' + name.upper() + '_TEST'])
+            original = self.output / prepared['packages'][check_go.CLI.removesuffix('cmd/oberth') + 'internal/' + name]['binary']
+            self.assertFalse(binary.samefile(original))
+            self.assertEqual(ci_artifacts.file_digest(original), ci_artifacts.file_digest(binary))
+
+    def test_cli_refuses_corrupt_or_missing_sibling_program_before_execution(self):
+        prepared = self.shared_program_fixture()
+        for name in ('store', 'argojob'):
+            with self.subTest(package=name):
+                binary = self.output / prepared['packages'][check_go.CLI.removesuffix('cmd/oberth') + 'internal/' + name]['binary']
+                raw = binary.read_bytes()
+                for corrupt in (True, False):
+                    if corrupt:
+                        binary.chmod(0o755)
+                        binary.write_bytes(raw + b'changed')
+                    else:
+                        binary.unlink()
+                    env = dict(self.base, GOTMPDIR=str(self.logs / (name + '-' + str(corrupt))))
+                    Path(env['GOTMPDIR']).mkdir()
+                    with contextlib.redirect_stdout(io.StringIO()), patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+                        with self.assertRaises((ValueError, FileNotFoundError)):
+                            check_go.run_ci_shard(self.runner, env, 'cli-0')
+                    self.assertFalse(any(call.args[0].startswith('ci-') for call in called.call_args_list))
+                binary.write_bytes(raw)
+                binary.chmod(0o555)
+
+    def test_cli_discards_sibling_programs_when_source_changes(self):
+        self.shared_program_fixture()
+        (self.root / 'cmd/oberth/shared_test.go').write_text('''package main
+import ("os"; "testing")
+func TestSharedPrograms(t *testing.T) {
+    for _, key := range []string{"OBERTH_STORE_TEST", "OBERTH_ARGOJOB_TEST"} {
+        if os.Getenv(key) != "" { t.Fatal("stale shared program", key) }
+    }
+}
+''')
+        env = dict(self.base, OBERTH_STORE_TEST='/caller/stale-store', OBERTH_ARGOJOB_TEST='/caller/stale-argojob')
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(0, check_go.run_ci_shard(self.runner, env, 'cli-0'), output.getvalue())
+        self.assertIn('--- PASS: TestSharedPrograms', output.getvalue())
+
     def test_changed_commit_invalidates_identical_source_bytes(self):
         prepared = self.prepare()
         subprocess.run(['git', '-c', 'user.name=owner', '-c', 'user.email=owner@oberth.ci', 'commit', '--allow-empty', '-qm', 'Changed identity'], cwd=self.root, check=True)

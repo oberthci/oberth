@@ -25,21 +25,26 @@ type remedyText struct {
 
 func TestRemediesThatWork(t *testing.T) {
 	t.Parallel()
+	output, err := checkRemedyContract(t, remedyCatalogue())
+	t.Log(string(output))
+	if err != nil {
+		t.Fatal("message/command contract failed:", err)
+	}
+}
+
+func checkRemedyContract(t *testing.T, catalogue map[string]remedySyntax) ([]byte, error) {
+	t.Helper()
 	root := filepath.Clean("../..")
 	texts := remedyGoTexts(t, root)
 	texts = append(texts, remedyHelpTexts(t)...)
 	texts = append(texts, remedyOutcomeTexts(t)...)
-	input, err := json.Marshal(map[string]any{"catalogue": remedyCatalogue(), "texts": texts})
+	input, err := json.Marshal(map[string]any{"catalogue": catalogue, "texts": texts})
 	if err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.CommandContext(t.Context(), "python3", "testdata/remedies/check.py", root)
 	cmd.Stdin = bytes.NewReader(input)
-	output, err := cmd.CombinedOutput()
-	t.Log(string(output))
-	if err != nil {
-		t.Fatal("message/command contract failed:", err)
-	}
+	return cmd.CombinedOutput()
 }
 
 func remedyGoTexts(t *testing.T, root string) []remedyText {

@@ -16,19 +16,23 @@ import (
 
 // Covers: REQ-C12-001
 func TestAgentRegistrationContract(t *testing.T) {
+	t.Parallel()
 	runAgentContracts(t, "test_guidance", "test_evidence_guard")
 }
 
 // Covers: REQ-C12-003
 func TestAtomicCliInstallationContract(t *testing.T) {
+	t.Parallel()
 	runAgentContracts(t, "test_fetch_install")
 }
 
 func TestAgentClientContract(t *testing.T) {
+	t.Parallel()
 	runAgentContracts(t, "test_fetch", "test_fetch_support", "test_portability")
 }
 
 func TestRunBoxContract(t *testing.T) {
+	t.Parallel()
 	runAgentContracts(t, "test_run_box")
 }
 

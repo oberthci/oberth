@@ -250,6 +250,7 @@ def ci_shard(name, packages):
 
 
 def run_ci_shard(runner, base, name):
+    base = {key: value for key, value in base.items() if key not in ('OBERTH_STORE_TEST', 'OBERTH_ARGOJOB_TEST')}
     prepared = ci_artifacts.load(base["CI_PREPARED"], ROOT, base) if base.get("CI_PREPARED") else None
     env = lane_environment(base, name)
     env["GOFLAGS"] = env.get("GOFLAGS", "") + " -tags=ci_go"
@@ -305,6 +306,11 @@ def run_ci_shard(runner, base, name):
                 return status
             if Counter(test_names(listing)) != Counter(names):
                 raise ValueError("compiled CI test inventory differs: " + package)
+            if package == CLI:
+                for name in ('store', 'argojob'):
+                    relative = prepared["packages"][CLI.removesuffix('cmd/oberth') + 'internal/' + name]["binary"]
+                    test_env['OBERTH_' + name.upper() + '_TEST'] = str(ci_artifacts.copy_file(
+                        base["CI_PREPARED"], prepared, relative, Path(env["GOTMPDIR"]) / relative))
             command = test_events(package, binary, test_env) + [
                        "-test.v=test2json", "-test.count=1", "-test.timeout=" + LEAF_TIMEOUT,
                        "-test.parallel=" + base["CHECK_PARALLEL"], "-test.run=" + run_pattern(chosen)]

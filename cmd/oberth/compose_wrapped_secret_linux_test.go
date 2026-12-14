@@ -58,6 +58,9 @@ func (f *composedFixture) composedSecretCommand(t *testing.T, ctx context.Contex
 
 func composedHoldBinary(t *testing.T, ctx context.Context) string {
 	t.Helper()
+	if binary := sharedTestProgram(t, "OBERTH_ARGOJOB_TEST"); binary != "" {
+		return binary
+	}
 	_ = composeBinary(t)
 	cliBinary.holdOnce.Do(func() {
 		cliBinary.holdPath = filepath.Join(cliBinary.directory, "argojob.test")
@@ -70,6 +73,18 @@ func composedHoldBinary(t *testing.T, ctx context.Context) string {
 		t.Fatal(cliBinary.holdErr)
 	}
 	return cliBinary.holdPath
+}
+
+func TestComposedHoldUsesSharedProgram(t *testing.T) {
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OBERTH_ARGOJOB_TEST", binary)
+	t.Setenv("PATH", "")
+	if got := composedHoldBinary(t, t.Context()); got != binary {
+		t.Fatal("shared hold program was not used", got)
+	}
 }
 
 func TestComposedSecretCommandNeedsNoNamespaces(t *testing.T) {
