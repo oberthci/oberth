@@ -54,12 +54,6 @@ def measured_seconds(package):
     return json.loads((ROOT / "hack/ci-test-weights.json").read_text()).get(package, {})
 
 
-def test_limit(package, test):
-    """Seconds one top-level test may take: the general limit or its reviewed exception."""
-    rows = json.loads((ROOT / "hack/slow-tests.json").read_text()).get(package.removeprefix(CLI.removesuffix("cmd/oberth")), {})
-    return rows[test]["seconds"] if test in rows else TEST_LIMIT_SECONDS
-
-
 def run_pattern(names):
     # An empty shard must match nothing, never the default (all tests).
     return "^(" + "|".join(re.escape(name) for name in names) + ")$" if names else "^$"
@@ -160,11 +154,8 @@ class Runner:
                             test = event.get("Test", "")
                             if (test and "/" not in test and event.get("Action") in ("pass", "fail", "skip")
                                     and event.get("Elapsed", 0) > TEST_LIMIT_SECONDS):
-                                limit = test_limit(event["Package"], test)
-                                over = event["Elapsed"] > limit
-                                slow = slow or over
-                                label = "test limit" if over else "slow test"
-                                print(f"{label}: {event['Package']} {test} {event['Elapsed']:g}s {'>' if over else '<='} {limit}s", flush=True)
+                                slow = True
+                                print(f"test limit: {event['Package']} {test} {event['Elapsed']:g}s > {TEST_LIMIT_SECONDS}s", flush=True)
                             if "Output" in event:
                                 print(event["Output"], end="", flush=True)
                             if "Test" not in event and event.get("Action") in ("pass", "fail", "skip"):
