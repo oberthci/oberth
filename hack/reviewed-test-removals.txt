@@ -93,3 +93,4 @@ go:cmd/oberth:TestReviewLogSameInterruptedFragmentThenGeneration # #2387 explici
 go:cmd/oberth:TestSourceRotationDrainsFragmentBeforeCapturedReplacement # #2387 discards the uncommitted live suffix; TestSourceRotationDiscardsFragmentBeforeCapturedReplacement preserves the generation conflict and complete captured replacement assertions.
 go:cmd/oberth:TestReadRotationGraceDeadline # ADMWAIT2 08:13 removes the certificate grace timer; unchanged refusals now end immediately.
 go:cmd/oberth:TestReadRotationKeepsAcceptedLongPoll # ADMWAIT2 08:13 removes prior acceptance and server-first gaps; replaced by TestReadRotationKeepsRenewedLongPoll.
+go:internal/service:TestObservationAdvertisesPollBackoff # #2424 replaces growing intervals with TestObservationAdvertisesFixedPollInterval; TestTaskVerdictLatency pins delivery and load.

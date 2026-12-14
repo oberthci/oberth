@@ -184,6 +184,9 @@ func (s *Store) SaveObservation(ctx context.Context, v stateport.ObservationReco
 		}
 		count, err := result.RowsAffected()
 		saved = count == 1
+		if err == nil && saved && v.Status != "working" {
+			s.noteChange(stateport.Change{Observation: v.ID})
+		}
 		return databaseError(err)
 	})
 	return saved, err

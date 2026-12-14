@@ -68,7 +68,7 @@ func (s *Service) CreateTask(ctx context.Context, c apicontract.Caller, name str
 	if err := store.InsertObservation(ctx, v); err != nil {
 		return apicontract.Task{}, err
 	}
-	return observationTask(v, now), nil
+	return observationTask(v), nil
 }
 
 // Settle only this owner's overdue orphans. No background timer or CI action.
@@ -191,7 +191,7 @@ func (s *Service) ReadTask(ctx context.Context, c apicontract.Caller, id string,
 
 func (s *Service) deliverObservation(ctx context.Context, c apicontract.Caller, v stateport.ObservationRecord, state observationState) (apicontract.Task, error) {
 	if v.Status != "completed" || state.RunResult == nil {
-		return observationTask(v, s.c.Now()), nil
+		return observationTask(v), nil
 	}
 	// Retain the task read's advice frame across evaluation and delivery.
 	return authorizedRead(ctx, s, readAuthority{c.Actor, v.Tool}, func(_ context.Context, a actor.Actor) (apicontract.Task, error) {
@@ -212,7 +212,7 @@ func (s *Service) deliverObservation(ctx context.Context, c apicontract.Caller, 
 		if err != nil {
 			return apicontract.Task{}, err
 		}
-		return observationTask(v, s.c.Now()), nil
+		return observationTask(v), nil
 	})
 }
 
@@ -315,19 +315,8 @@ func encodeObservationResult(value any) (json.RawMessage, bool, error) {
 	return result, false, err
 }
 
-func observationTask(v stateport.ObservationRecord, now time.Time) apicontract.Task {
-	poll := int64(1000)
-	switch age := now.Sub(v.Created); {
-	case age >= 23*time.Second:
-		poll = 30000
-	case age >= 8*time.Second:
-		poll = 15000
-	case age >= 3*time.Second:
-		poll = 5000
-	case age >= time.Second:
-		poll = 2000
-	}
-	task := apicontract.Task{TaskID: v.ID, Status: v.Status, StatusMessage: observationPhrase(v.Status), CreatedAt: v.Created, LastUpdatedAt: v.Updated, TTLMS: v.Expires.Sub(v.Created).Milliseconds(), PollIntervalMS: poll}
+func observationTask(v stateport.ObservationRecord) apicontract.Task {
+	task := apicontract.Task{TaskID: v.ID, Status: v.Status, StatusMessage: observationPhrase(v.Status), CreatedAt: v.Created, LastUpdatedAt: v.Updated, TTLMS: v.Expires.Sub(v.Created).Milliseconds(), PollIntervalMS: apicontract.TaskPollInterval.Milliseconds()}
 	switch v.Status {
 	case "completed":
 		task.Result = v.Result

@@ -103,3 +103,7 @@ func (o *Observations) ReadTask(ctx context.Context, c apicontract.Caller, id st
 	}
 	return entry.task, nil
 }
+
+func (o *Observations) WaitTask(ctx context.Context, c apicontract.Caller, id string) (apicontract.Task, error) {
+	return o.ReadTask(ctx, c, id, false)
+}

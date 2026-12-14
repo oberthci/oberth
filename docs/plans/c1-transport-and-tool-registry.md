@@ -230,6 +230,9 @@ C2/C3/C4/C5/C7/C9/C10 import.
 - MCP commit_wait, run_wait, promote_status and events_wait return independent durable Tasks before replying.
   Get/update/cancel recheck Tasks capability, current owner and repository scope, including cached results.
   Run/promotion deadlines default to 24 hours, max 86400 seconds; events retain 600 seconds.
+  Task get evaluates once, then waits on scoped committed hints within its ten-second request
+  budget and the CLI wait quota, reserving 100 ms for delivery. Only a timely change reevaluates;
+  quiet expiry returns the state already read. Advertise a fixed one-second interval between requests.
   Lazy reads observe domain facts only. Cancellation and terminal persistence have one CAS winner.
   Retention is initially 25 hours, extended once to one hour after materialization, capped at 26 hours from creation.
   The existing source_delivery.concurrent_runs input N (1..100, default 4) also sizes agents.

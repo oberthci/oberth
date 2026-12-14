@@ -19,7 +19,6 @@ type taskPolls struct {
 type taskPoll struct {
 	gate  chan struct{}
 	next  time.Time
-	delay time.Duration
 	users int
 }
 
@@ -85,22 +84,10 @@ func (p *taskPolls) advance(entry *taskPoll, task apicontract.Task, now time.Tim
 	case "completed", "failed", "cancelled":
 		// No background reader is started. Explicit later reads still go upstream
 		// so revocation, retention and server restart cannot be bypassed.
-		entry.next, entry.delay = time.Time{}, 0
+		entry.next = time.Time{}
 	default:
-		switch entry.delay {
-		case 0:
-			entry.delay = time.Second
-		case time.Second:
-			entry.delay = 2 * time.Second
-		case 2 * time.Second:
-			entry.delay = 5 * time.Second
-		case 5 * time.Second:
-			entry.delay = 15 * time.Second
-		default:
-			entry.delay = 30 * time.Second
-		}
 		advertised := time.Duration(task.PollIntervalMS) * time.Millisecond
-		entry.next = now.Add(max(entry.delay, advertised))
+		entry.next = now.Add(max(apicontract.TaskPollInterval, advertised))
 	}
 }
 

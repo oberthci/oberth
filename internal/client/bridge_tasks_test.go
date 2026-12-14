@@ -14,7 +14,7 @@ import (
 )
 
 // A fast host asks again immediately after each response. Two independent
-// observers for a five-minute workload must remain below 306/10 reads total.
+// observers honor a released server's two-second interval for five minutes.
 func TestBridgeTaskPollCountBudget(t *testing.T) {
 	for _, terminal := range []string{"completed", "failed", "cancelled"} {
 		t.Run(terminal, func(t *testing.T) {
@@ -55,7 +55,7 @@ func checkTaskPollBudget(t *testing.T, terminal string) {
 	}
 	p := newBridgePeer(t, cfg)
 	verdicts := 0
-	for i := 0; i < 30; i++ {
+	for i := 0; i < 151; i++ {
 		p.send(i, "tasks/get", map[string]any{"taskId": "observer"})
 		data := p.frame()
 		var reply struct{ Result apicontract.Task }
@@ -174,7 +174,39 @@ func TestBridgeCreatedTaskIntervalAndTerminalAuthority(t *testing.T) {
 
 func requireTaskPollBudget(t *testing.T, elapsed time.Duration, count int) {
 	t.Helper()
-	if elapsed < 300*time.Second || elapsed > 330*time.Second || count > 15 {
+	if elapsed < 300*time.Second || elapsed > 330*time.Second || count != 151 {
 		t.Fatalf("300s fixture: reads=%d elapsed=%s", count, elapsed)
+	}
+}
+
+func TestBridgeTaskPacingKeepsAdvertisedInterval(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Unix(0, 0)
+	start := now
+	reads := 0
+	cfg := bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+		req := readBridgeRequest(r)
+		if req.Method != "tasks/get" {
+			return protocolResponse(r, 200, map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{}}), nil
+		}
+		mu.Lock()
+		if elapsed := now.Sub(start); elapsed != time.Duration(reads)*time.Second {
+			t.Errorf("read %d delayed to %s despite a 1s interval", reads, elapsed)
+		}
+		reads++
+		mu.Unlock()
+		return protocolResponse(r, 200, map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": apicontract.Task{TaskID: "observer", Status: "working", PollIntervalMS: 1000}}), nil
+	}))
+	cfg.Config.Now = func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	cfg.Config.Wait = func(ctx context.Context, d time.Duration) error {
+		mu.Lock()
+		now = now.Add(d)
+		mu.Unlock()
+		return ctx.Err()
+	}
+	p := newBridgePeer(t, cfg)
+	for i := range 6 {
+		p.send(i, "tasks/get", map[string]any{"taskId": "observer"})
+		p.frame()
 	}
 }

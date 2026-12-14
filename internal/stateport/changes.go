@@ -9,16 +9,16 @@ import (
 // ChangeScope selects wake hints, never event data or authority. Run observers
 // also register repository invalidations, without observing its other runs.
 type ChangeScope struct {
-	Repositories, Runs, Upstreams, Invalidations []string
-	All                                          bool
+	Repositories, Runs, Upstreams, Invalidations, Observations []string
+	All                                                        bool
 }
 
 // Change identifies a committed fact. Invalidate includes exact-run readers;
 // Authority is reserved for installation-wide authority changes.
 type Change struct {
-	Repository, Run, Upstream string
-	Invalidate, Authority     bool
-	Broadcast                 bool
+	Repository, Run, Upstream, Observation string
+	Invalidate, Authority                  bool
+	Broadcast                              bool
 }
 
 // Subscription keeps one pending hint through any number of commits. Readers
@@ -63,6 +63,7 @@ func (s ChangeScope) keys() []string {
 	for prefix, values := range map[string][]string{
 		"repo:": s.Repositories, "run:": s.Runs,
 		"upstream:": s.Upstreams, "invalidate:": s.Invalidations,
+		"observation:": s.Observations,
 	} {
 		for _, value := range values {
 			keys = append(keys, prefix+value)
@@ -106,6 +107,9 @@ func (h *ChangeHub) Publish(changes []Change) {
 }
 
 func (c Change) keys() []string {
+	if c.Observation != "" {
+		return []string{"observation:" + c.Observation}
+	}
 	keys := []string{"all"}
 	if c.Authority {
 		keys = append(keys, "authority")

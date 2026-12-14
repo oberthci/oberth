@@ -9390,9 +9390,9 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "f88bc6ebb94636ac3259cad771ec734b1beaafda33c657ac980f42c87e3a6cb4",
+    "docs/plans/c1-transport-and-tool-registry.md": "3a726a88228ab6c7a25c8ffd42fed0ee66daf520270faec9def6b8292f70ac23",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
-    "docs/plans/c11-cli-and-server-composition.md": "e9cc5abf9b738e89a7e42d8bdcf27e83f90b0acc3257890a4c2b9cd12056500d",
+    "docs/plans/c11-cli-and-server-composition.md": "d7afb1859619bb9440aa187d593c8bbe75daf1dffeb261f8d4ef86df47ebbfc6",
     "docs/plans/c12-agent-client.md": "ce9007ee7cd178fafcd05f7e898a1a7f14b1983b93c72cb1b53b36dd106f60ba",
     "docs/plans/c13-own-pipelines.md": "718fafeef1c44a8a340535aabda8b3fbc933e71680ecc9ec716815cededd121e",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
@@ -10150,7 +10150,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:260",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:263",
       "markers": [
         "**Delta:**"
       ],
@@ -10177,7 +10177,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c1-transport-and-tool-registry.md:352",
+      "spec": "docs/plans/c1-transport-and-tool-registry.md:355",
       "markers": [
         "**Delta:**"
       ],
@@ -10465,7 +10465,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c11-cli-and-server-composition.md:146",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:149",
       "markers": [
         "**Delta:**"
       ],
@@ -10483,7 +10483,7 @@
       ]
     },
     {
-      "spec": "docs/plans/c11-cli-and-server-composition.md:156",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:159",
       "markers": [
         "**Delta:**"
       ],
@@ -10506,7 +10506,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c11-cli-and-server-composition.md:224",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:227",
       "basis": "**Delta:** The server starts each part's background work once and stops parts in reverse order after HTTP drain. Missing parts or settings refuse startup. Composition calls store retention once a day using [C2's event-retention rule](c2-service-actions-and-history.md#events-and-observation)."
     },
     {
@@ -10612,7 +10612,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c11-cli-and-server-composition.md:236",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:239",
       "basis": "**Delta:** Version/status outputs retain their declared formats. Bind version, commit, date and schema to the selected build and database, so identity values vary by installation. Health, readiness and metrics belong to C11; retain readiness verdicts and scenario counters, with typed DTO and metric names as declared here. System status and web share allowlisted effective settings with origins from saved explicit choices and unmarked observations; raw configuration and credentials stay private. Settings are authenticated; registration totals are admin-only. Run cap and origin come from the controller ConfigMap; cap choices do not change server inputs. Backup time is snapshotted on open and committed receipts; status never scans audit history."
     },
     {
@@ -10639,7 +10639,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c11-cli-and-server-composition.md:242",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:245",
       "basis": "**Delta:** The happy path allows `oberth promote <sha>` without a file, pipeline scaffolding, secret storage without cluster access and enrollment without hand-run openssl. Each command uses the same service authority and admission checks as other clients."
     },
     {
@@ -10648,7 +10648,7 @@
       "markers": [
         "**Delta:**"
       ],
-      "spec": "docs/plans/c11-cli-and-server-composition.md:317",
+      "spec": "docs/plans/c11-cli-and-server-composition.md:320",
       "basis": "**Delta:** `connect` checks generated keys, matching invitation certificates, occupied-path refusal before redemption, a consumed-invitation remedy, selected identity/scope/profile and repository binding, `.local` discovery with TLS still bound to the original name, repo registration/forge acceptance and the smoke push after a fresh join using the returned SSH endpoint. It also checks the bridge's display block, complete reasons and separate detail, all accepted repository-address forms, credential-bearing and prefixed-path refusals, exact preservation of other remotes and browser-only enrollment without an SSH key. `TestBridgeDisplayBlock` tests this over the protocol. `TestServedLeafRenews` checks renewal at two thirds and the served CA chain. `promote` invokes `oberth promote <sha>` without a file and checks the tested run, resulting main commit and new CI run. `TestRemoteTransportFlags` exercises every wrapper with explicit client certificate/key and trust flags. `TestServerShutdownContract` blocks each dependency and proves cancellation, reverse-order join and no duplicate native work. `TestRefuseIncompleteComposition` checks every missing part and required setting. The health inspection separates local liveness from external waits and checks the 90-second database readiness bound."
     },
     {

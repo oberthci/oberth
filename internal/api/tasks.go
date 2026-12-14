@@ -109,7 +109,7 @@ func (s *Server) taskRPC(w http.ResponseWriter, r *http.Request, c apicontract.C
 		ctx, cancel := s.taskRequestContext(r.Context())
 		defer cancel()
 		task, readErr := deliverTask(ctx, budget, func() (apicontract.Task, error) {
-			return s.config.Observations.ReadTask(ctx, c, p.TaskID, x.req.Method == "tasks/cancel")
+			return s.readTask(ctx, c, p.TaskID, x.req.Method)
 		})
 		err = readErr
 		if err == nil {
@@ -146,4 +146,16 @@ func (s *Server) taskRequestContext(ctx context.Context) (context.Context, conte
 	observing, stop := s.observationContext(ctx)
 	bounded, cancel := context.WithTimeout(observing, 10*time.Second)
 	return bounded, func() { cancel(); stop() }
+}
+
+func (s *Server) readTask(ctx context.Context, c apicontract.Caller, id, method string) (apicontract.Task, error) {
+	if method != "tasks/get" {
+		return s.config.Observations.ReadTask(ctx, c, id, method == "tasks/cancel")
+	}
+	release, err := s.reserveCall(c, apicontract.Metadata{LongPoll: true})
+	if err != nil {
+		return apicontract.Task{}, err
+	}
+	defer release()
+	return s.config.Observations.WaitTask(ctx, c, id)
 }

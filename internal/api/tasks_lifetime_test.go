@@ -21,6 +21,10 @@ type taskHooks struct {
 	Cancels atomic.Int64
 }
 
+func (h *taskHooks) WaitTask(ctx context.Context, c apicontract.Caller, id string) (apicontract.Task, error) {
+	return h.ReadTask(ctx, c, id, false)
+}
+
 func (h *taskHooks) CreateTask(ctx context.Context, c apicontract.Caller, name string, raw json.RawMessage) (apicontract.Task, error) {
 	if h.Create != nil {
 		return h.Create(ctx, c, name, raw)

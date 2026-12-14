@@ -14,6 +14,10 @@ import (
 
 type observationSpy struct{ creates, reads, cancels int }
 
+func (s *observationSpy) WaitTask(ctx context.Context, c apicontract.Caller, id string) (apicontract.Task, error) {
+	return s.ReadTask(ctx, c, id, false)
+}
+
 func (s *observationSpy) CreateTask(context.Context, apicontract.Caller, string, json.RawMessage) (apicontract.Task, error) {
 	s.creates++
 	return apicontract.Task{TaskID: "observation-1", Status: "working", CreatedAt: time.Unix(0, 0), LastUpdatedAt: time.Unix(0, 0), TTLMS: 90000000, PollIntervalMS: 2000}, nil

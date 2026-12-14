@@ -8,6 +8,8 @@ import (
 
 const TasksExtension = "io.modelcontextprotocol/tasks"
 
+const TaskPollInterval = time.Second
+
 // Task describes an observation, independently of the CI lifetime and verdict.
 type Task struct {
 	TaskID         string          `json:"taskId"`
@@ -25,6 +27,7 @@ type Task struct {
 type Observations interface {
 	CreateTask(context.Context, Caller, string, json.RawMessage) (Task, error)
 	ReadTask(context.Context, Caller, string, bool) (Task, error)
+	WaitTask(context.Context, Caller, string) (Task, error)
 }
 
 func (r MCPRequest) SupportsTasks() bool {
