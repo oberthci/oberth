@@ -68,9 +68,9 @@ func TestUpgradeReviewsChangedDefaultEgressAndOptOut(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer plan.Plan.Close()
-		want := "block link-local addresses -> allow public internet"
+		want := "deny link-local IPs -> allow internet, block internal"
 		if disabled {
-			want = "block link-local addresses -> allow all destinations"
+			want = "deny link-local IPs -> allow all traffic"
 		}
 		if !strings.Contains(strings.Join(plan.Plan.Review(), "\n"), want+" (--no-egress).") {
 			t.Fatal("upgrade hid changed egress rules", plan.Plan.Review())
@@ -93,10 +93,18 @@ func assertEgressReviewHint(t *testing.T, review []string) {
 	if !strings.Contains(strings.Join(review, "\n"), hint) {
 		t.Fatal("upgrade hid egress enforcement requirement", review)
 	}
+	seen := 0
 	for _, line := range review {
-		if strings.HasPrefix(line, "Run egress:") && len(line) > 80 {
+		if !strings.HasPrefix(line, "Run egress:") {
+			continue
+		}
+		seen++
+		if len(line) > 80 {
 			t.Fatal("egress review wraps", line)
 		}
+	}
+	if seen != 1 {
+		t.Fatalf("egress review has %d summary rows", seen)
 	}
 }
 
@@ -118,19 +126,21 @@ func TestEgressNarrowingReviewStaysWithinTerminalWidth(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer plan.Plan.Close()
-			seen := 0
-			for _, line := range plan.Plan.Review() {
-				if !strings.HasPrefix(line, "Run egress:") {
-					continue
-				}
-				seen++
-				if len(line) > 80 {
-					t.Fatalf("egress review is %d columns: %s", len(line), line)
-				}
-			}
-			if seen != 1 {
-				t.Fatalf("egress review has %d summary rows", seen)
-			}
+			assertEgressReviewHint(t, plan.Plan.Review())
 		})
 	}
+}
+
+func TestEgressReviewNamesInternalNetworkRestriction(t *testing.T) {
+	f := setup(t)
+	plan := prepare(t, f)
+	for _, line := range plan.Review() {
+		if strings.HasPrefix(line, "Run egress:") {
+			if !strings.Contains(line, "block internal") {
+				t.Fatalf("review omits internal-network restriction: %s", line)
+			}
+			return
+		}
+	}
+	t.Fatal("review omits run egress")
 }

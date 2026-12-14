@@ -7,16 +7,16 @@ import (
 
 func egressMode(values map[string]any) string {
 	if settingText(values, "policies", "egress") != "on" {
-		return "allow all destinations"
+		return "allow all traffic"
 	}
 	network, _ := values["egressNetwork"].(map[string]any)
 	if network["version"] == nil {
-		return "block link-local addresses"
+		return "deny link-local IPs"
 	}
 	if settingText(values, "policies", "internet") == "on" {
-		return "allow public internet"
+		return "allow internet, block internal"
 	}
-	return "allow only listed IPs"
+	return "use only listed IPs"
 }
 
 func reviewEgress(p *Plan, values map[string]any) []string {
