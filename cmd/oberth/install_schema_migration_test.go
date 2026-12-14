@@ -213,9 +213,7 @@ steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown
 			if err = rows.Scan(pointers...); err != nil {
 				t.Fatal(err)
 			}
-			if query == "SELECT * FROM issues" {
-				normalizeUpgradeIssueColumns(t, columns, values)
-			}
+			normalizeUpgradeIssueColumns(t, query, columns, values)
 			result = append(result, fmt.Sprint(values...))
 		}
 		if err = rows.Err(); err != nil {
@@ -228,8 +226,11 @@ steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown
 	return result
 }
 
-func normalizeUpgradeIssueColumns(t *testing.T, columns []string, values []any) {
+func normalizeUpgradeIssueColumns(t *testing.T, query string, columns []string, values []any) {
 	t.Helper()
+	if query != "SELECT * FROM issues" {
+		return
+	}
 	for i, col := range columns {
 		if col == "value" {
 			values[i] = upgradeIssueValue(t, values[i], true)

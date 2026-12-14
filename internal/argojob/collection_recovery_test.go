@@ -47,9 +47,7 @@ func TestCollectionResumesAfterFinishAndBackfillsMissingTTL(t *testing.T) {
 				if err != nil || string(body) != "container output\n" {
 					t.Fatal("collection lost archived logs", string(body), err)
 				}
-				if w.Spec.TTLStrategy == nil || *w.Spec.TTLStrategy.SecondsAfterCompletion != 86400 || !historical && !slices.Equal(w.Finalizers, []string{"another.ci/owner"}) {
-					t.Error("collection lost TTL or another owner's finalizer", w.Spec.TTLStrategy, w.Finalizers)
-				}
+				checkCollectedWorkflow(t, w, historical)
 				cancel()
 			}}
 			cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
@@ -60,6 +58,13 @@ func TestCollectionResumesAfterFinishAndBackfillsMissingTTL(t *testing.T) {
 				t.Fatal("watch replay did not resume collection", historical, ctx.Err())
 			}
 		})
+	}
+}
+
+func checkCollectedWorkflow(t *testing.T, w *wf.Workflow, historical bool) {
+	t.Helper()
+	if w.Spec.TTLStrategy == nil || *w.Spec.TTLStrategy.SecondsAfterCompletion != 86400 || !historical && !slices.Equal(w.Finalizers, []string{"another.ci/owner"}) {
+		t.Error("collection lost TTL or another owner's finalizer", w.Spec.TTLStrategy, w.Finalizers)
 	}
 }
 
