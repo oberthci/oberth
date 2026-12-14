@@ -54,46 +54,17 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 	}
 	run := f.waitRun(t, func(r stateport.Run) bool { return r.Origin.WorkflowUID != "" })
 	f.deliverSource(t, run)
-	earlyLogNativeStep(t, f, run, 0, false)
-	waitEarlyLogStep(t, f, run, 0, stepmodel.StepRunning)
+	live := earlyLogRun{f: f, run: run}
+	live.nativeStep(t, 0, false)
+	live.waitStep(t, 0, stepmodel.StepRunning)
 	app, out, diagnostic := f.revokeApplication(t)
 	stale, requested := queueFirstStepSnapshot(t, &app)
-	poll := cursorLogPoll(t)
-	step, part, waits := 0, 1, 0
-	firstFinished, ended := false, false
+	follower := &earlyLogFollower{
+		earlyLogRun: live, whole: whole, text: text, out: out,
+		requested: requested, poll: cursorLogPoll(t), part: 1,
+	}
 	app.config.Wait = func(_ context.Context, delay time.Duration) error {
-		if delay != time.Second {
-			t.Fatal("log poll delay", delay)
-		}
-		if ended {
-			// The capture can commit after the terminal status, so more polls are right.
-			return poll("the end of the log after the run passed", out)
-		}
-		if whole && firstFinished && step == 0 {
-			if !requested[run.Admission.Plan.Entries[1].Path] {
-				return poll("the first read of the second step", out)
-			}
-			waits++
-			step, part = 1, 1
-			text.Store(new("test part 1\n"))
-			earlyLogNativeStep(t, f, run, step, false)
-			waitEarlyLogStep(t, f, run, step, stepmodel.StepRunning)
-			return nil
-		}
-		name := run.Admission.Plan.Entries[step].Name
-		if !cursorLogLineShown(t, out.String(), fmt.Sprintf("%s part %d\n", name, part)) {
-			return poll(fmt.Sprintf("%s part %d", name, part), out)
-		}
-		waits++
-		if part < 3 {
-			part++
-			text.Store(new(*text.Load() + fmt.Sprintf("%s part %d\n", name, part)))
-			return nil
-		}
-		earlyLogNativeStep(t, f, run, step, true)
-		waitEarlyLogStep(t, f, run, step, stepmodel.StepPassed)
-		firstFinished, ended = true, !whole || step == 1
-		return nil
+		return follower.wait(t, delay)
 	}
 	args := []string{"log", run.ID}
 	if !whole {
@@ -104,8 +75,8 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 	if whole {
 		want = 2
 	}
-	if len(stale) != want || waits < want*3+want-1 {
-		t.Fatal("did not follow each queued snapshot live", stale, waits, out.String())
+	if len(stale) != want || follower.waits < want*3+want-1 {
+		t.Fatal("did not follow each queued snapshot live", stale, follower.waits, out.String())
 	}
 	for i := 0; i < want; i++ {
 		for p := 1; p <= 3; p++ {
@@ -115,6 +86,58 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 	if strings.Contains(out.String(), "Step has not started") || strings.Contains(out.String(), "Live log is unavailable") {
 		t.Fatal(out.String())
 	}
+}
+
+type earlyLogRun struct {
+	f   *composedFixture
+	run stateport.Run
+}
+
+type earlyLogFollower struct {
+	earlyLogRun
+	whole                bool
+	text                 *atomic.Pointer[string]
+	out                  *bytes.Buffer
+	requested            map[string]bool
+	poll                 func(string, *bytes.Buffer) error
+	step, part, waits    int
+	firstFinished, ended bool
+}
+
+func (s *earlyLogFollower) wait(t *testing.T, delay time.Duration) error {
+	t.Helper()
+	if delay != time.Second {
+		t.Fatal("log poll delay", delay)
+	}
+	if s.ended {
+		// The capture can commit after the terminal status, so more polls are right.
+		return s.poll("the end of the log after the run passed", s.out)
+	}
+	if s.whole && s.firstFinished && s.step == 0 {
+		if !s.requested[s.run.Admission.Plan.Entries[1].Path] {
+			return s.poll("the first read of the second step", s.out)
+		}
+		s.waits++
+		s.step, s.part = 1, 1
+		s.text.Store(new("test part 1\n"))
+		s.nativeStep(t, s.step, false)
+		s.waitStep(t, s.step, stepmodel.StepRunning)
+		return nil
+	}
+	name := s.run.Admission.Plan.Entries[s.step].Name
+	if !cursorLogLineShown(t, s.out.String(), fmt.Sprintf("%s part %d\n", name, s.part)) {
+		return s.poll(fmt.Sprintf("%s part %d", name, s.part), s.out)
+	}
+	s.waits++
+	if s.part < 3 {
+		s.part++
+		s.text.Store(new(*s.text.Load() + fmt.Sprintf("%s part %d\n", name, s.part)))
+		return nil
+	}
+	s.nativeStep(t, s.step, true)
+	s.waitStep(t, s.step, stepmodel.StepPassed)
+	s.firstFinished, s.ended = true, !s.whole || s.step == 1
+	return nil
 }
 
 // Preserve a queued first snapshot on the wire while the composed server already
@@ -127,21 +150,9 @@ func queueFirstStepSnapshot(t *testing.T, app *application) (map[string]bool, ma
 	started := map[string]bool{}
 	original := app.config.Transport
 	app.config.Transport = testTransport(func(q *http.Request) (*http.Response, error) {
-		var call struct {
-			Params struct {
-				Name      string
-				Arguments apicontract.RunLogsArgs
-			}
-		}
-		if q.Body != nil {
-			body, err := io.ReadAll(q.Body)
-			if err != nil {
-				return nil, err
-			}
-			q.Body = io.NopCloser(bytes.NewReader(body))
-			if err := json.Unmarshal(body, &call); err != nil {
-				return nil, err
-			}
+		call, err := readEarlyLogCall(q)
+		if err != nil {
+			return nil, err
 		}
 		if call.Params.Name == "run_logs" {
 			requested[call.Params.Arguments.Step] = true
@@ -155,41 +166,8 @@ func queueFirstStepSnapshot(t *testing.T, app *application) (map[string]bool, ma
 		if err != nil {
 			return nil, err
 		}
-		if call.Params.Name == "run_logs" {
-			payload, refused, _, err := apicontract.ToolPayload(data)
-			var logs apicontract.LogResult
-			if err == nil && !refused && json.Unmarshal(payload, &logs) == nil && logs.Meta.Follow {
-				started[call.Params.Arguments.Step] = true
-			}
-		}
-		var envelope struct {
-			JSONRPC string                     `json:"jsonrpc"`
-			ID      json.RawMessage            `json:"id"`
-			Result  map[string]json.RawMessage `json:"result"`
-		}
-		if json.Unmarshal(data, &envelope) == nil {
-			var record apicontract.RunRecord
-			if json.Unmarshal(envelope.Result["structuredContent"], &record) == nil && len(record.Steps) > 0 {
-				changed := false
-				for i, step := range record.Steps {
-					if step.Status == stepmodel.StepRunning && !started[step.Path] {
-						seen[step.Path], changed = true, true
-						record.Steps[i].Status, record.Steps[i].DisplayReason = stepmodel.StepQueued, "starting containers"
-					}
-				}
-				if changed {
-					payload, err := json.Marshal(record)
-					if err != nil {
-						t.Fatal(err)
-					}
-					envelope.Result["structuredContent"] = payload
-					data, err = json.Marshal(envelope)
-					if err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
-		}
+		observeEarlyLogStart(call, data, started)
+		data = queueEarlyLogRecord(t, data, seen, started)
 		response.Body = io.NopCloser(bytes.NewReader(data))
 		response.ContentLength = int64(len(data))
 		return response, nil
@@ -197,7 +175,78 @@ func queueFirstStepSnapshot(t *testing.T, app *application) (map[string]bool, ma
 	return seen, requested
 }
 
-func waitEarlyLogStep(t *testing.T, f *composedFixture, run stateport.Run, index int, status stepmodel.StepStatus) {
+type earlyLogCall struct {
+	Params struct {
+		Name      string
+		Arguments apicontract.RunLogsArgs
+	}
+}
+
+func readEarlyLogCall(q *http.Request) (earlyLogCall, error) {
+	var call earlyLogCall
+	if q.Body != nil {
+		body, err := io.ReadAll(q.Body)
+		if err != nil {
+			return call, err
+		}
+		q.Body = io.NopCloser(bytes.NewReader(body))
+		if err := json.Unmarshal(body, &call); err != nil {
+			return call, err
+		}
+	}
+	return call, nil
+}
+
+func observeEarlyLogStart(call earlyLogCall, data []byte, started map[string]bool) {
+	if call.Params.Name == "run_logs" {
+		payload, refused, _, err := apicontract.ToolPayload(data)
+		var logs apicontract.LogResult
+		if err == nil && !refused && json.Unmarshal(payload, &logs) == nil && logs.Meta.Follow {
+			started[call.Params.Arguments.Step] = true
+		}
+	}
+}
+
+func queueEarlyLogRecord(t *testing.T, data []byte, seen, started map[string]bool) []byte {
+	t.Helper()
+	var envelope struct {
+		JSONRPC string                     `json:"jsonrpc"`
+		ID      json.RawMessage            `json:"id"`
+		Result  map[string]json.RawMessage `json:"result"`
+	}
+	if json.Unmarshal(data, &envelope) == nil {
+		var record apicontract.RunRecord
+		if json.Unmarshal(envelope.Result["structuredContent"], &record) == nil && len(record.Steps) > 0 {
+			changed := queueEarlyLogSteps(&record, seen, started)
+			if changed {
+				payload, err := json.Marshal(record)
+				if err != nil {
+					t.Fatal(err)
+				}
+				envelope.Result["structuredContent"] = payload
+				data, err = json.Marshal(envelope)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+	}
+	return data
+}
+
+func queueEarlyLogSteps(record *apicontract.RunRecord, seen, started map[string]bool) bool {
+	changed := false
+	for i, step := range record.Steps {
+		if step.Status == stepmodel.StepRunning && !started[step.Path] {
+			seen[step.Path], changed = true, true
+			record.Steps[i].Status, record.Steps[i].DisplayReason = stepmodel.StepQueued, "starting containers"
+		}
+	}
+	return changed
+}
+
+func (r earlyLogRun) waitStep(t *testing.T, index int, status stepmodel.StepStatus) {
+	f, run := r.f, r.run
 	t.Helper()
 	f.waitRun(t, func(r stateport.Run) bool {
 		steps, err := f.owners.c.store.Steps(t.Context(), r.ID)
@@ -213,7 +262,8 @@ func waitEarlyLogStep(t *testing.T, f *composedFixture, run stateport.Run, index
 	})
 }
 
-func earlyLogNativeStep(t *testing.T, f *composedFixture, run stateport.Run, index int, ended bool) {
+func (r earlyLogRun) nativeStep(t *testing.T, index int, ended bool) {
+	f, run := r.f, r.run
 	t.Helper()
 	wc := f.argo.ArgoprojV1alpha1().Workflows(f.config.PipelineNamespace)
 	w, err := wc.Get(t.Context(), run.Origin.WorkflowName, meta.GetOptions{})

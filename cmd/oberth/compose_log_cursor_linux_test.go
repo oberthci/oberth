@@ -140,13 +140,7 @@ func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
 			phase = 1
 		case 1:
 			// This wait belongs to the existing connection recovery loop.
-			f.restartChannels(t)
-			_, restarted := f.run(t)
-			f.checkStarting(t, restarted)
-			f.waitStarted(t, restarted)
-			if ended {
-				f.waitLogProjection(t)
-			}
+			restartCursorServer(t, f, ended)
 			phase = 2
 		case 2:
 			if ended {
@@ -175,6 +169,17 @@ func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
 	requireCursorLogLine(t, out.String(), "after restart\n")
 	if t.Failed() {
 		t.Logf("output:\n%s", out.String())
+	}
+}
+
+func restartCursorServer(t *testing.T, f *composedFixture, ended bool) {
+	t.Helper()
+	f.restartChannels(t)
+	_, restarted := f.run(t)
+	f.checkStarting(t, restarted)
+	f.waitStarted(t, restarted)
+	if ended {
+		f.waitLogProjection(t)
 	}
 }
 
