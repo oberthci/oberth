@@ -47,17 +47,22 @@ func TestShutdownArchiveRetainsCommittedBytesAndReplaysSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	assertShutdownArchiveReplay(t, s, request)
+}
+
+func assertShutdownArchiveReplay(t *testing.T, s *Store, request SourceCapture) {
+	t.Helper()
 	request.Open = func(context.Context) (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader("complete\n")), nil
 	}
-	if err = Archive(t.Context(), s, request); err != nil {
+	if err := Archive(t.Context(), s, request); err != nil {
 		t.Fatal(err)
 	}
 	body, _, err := s.Read(t.Context(), "run", ReadRequest{})
 	if err != nil || string(body) != "committed\ncomplete\n" {
 		t.Fatal("shutdown lost committed bytes or duplicated an unfinished copy", string(body), err)
 	}
-	if ready, err := s.Archived(t.Context(), "run", []ContainerLog{entry}); err != nil || !ready {
+	if ready, err := s.Archived(t.Context(), "run", []ContainerLog{request.Container}); err != nil || !ready {
 		t.Fatal("replayed archive is not durable", ready, err)
 	}
 }

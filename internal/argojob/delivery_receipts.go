@@ -108,7 +108,7 @@ func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pod
 		if err != nil {
 			in.Infrastructure, in.DeliveryEvidenceUnavailable = nil, true
 		}
-		if (err != nil || slices.ContainsFunc(in.Infrastructure, func(r runlog.InfrastructureReceipt) bool { return r.Uncertain })) && !observationCanceledByShutdown(ctx, err) {
+		if deliveryEvidenceMissing(in.Infrastructure, err) && !observationCanceledByShutdown(ctx, err) {
 			e.config.Logger.ErrorContext(ctx, "Delivery evidence unavailable", "run", t.binding.RunID)
 		}
 		if e.config.Pods != nil && len(in.Infrastructure) > 0 {
@@ -276,4 +276,8 @@ func (e *Executor) projectionState(ctx context.Context, t *tracking, w *wf.Workf
 		t.previousNodes = nodes
 	}
 	return e.cancellationAccepted(ctx, t, w)
+}
+
+func deliveryEvidenceMissing(receipts []runlog.InfrastructureReceipt, err error) bool {
+	return err != nil || slices.ContainsFunc(receipts, func(r runlog.InfrastructureReceipt) bool { return r.Uncertain })
 }

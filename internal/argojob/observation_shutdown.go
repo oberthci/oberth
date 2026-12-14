@@ -15,7 +15,7 @@ func observationCanceledByShutdown(ctx context.Context, err error) bool {
 
 // A joined retry or recovery error may also contain an independent failure.
 func onlyObservationCancellation(err error) bool {
-	switch cause := err.(type) {
+	switch cause := err.(type) { //nolint:errorlint // Walk each immediate unwrap edge; errors.As can skip joined failures.
 	case interface{ Unwrap() []error }:
 		children := cause.Unwrap()
 		for _, child := range children {

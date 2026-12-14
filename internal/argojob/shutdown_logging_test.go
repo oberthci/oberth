@@ -48,55 +48,7 @@ func TestShutdownCaptureAndObservationLogging(t *testing.T) {
 				name := operation + "/" + failure + map[bool]string{false: "/live", true: "/shutdown"}[shutdown]
 				t.Run(name, func(t *testing.T) {
 					synctest.Test(t, func(t *testing.T) {
-						e, tr, native, _ := reviewR2Executor(t, &reviewR2Reporter{})
-						defer e.collector.queue.ShutDown()
-						var output bytes.Buffer
-						e.config.Logger = slog.New(slog.NewTextHandler(&output, nil))
-						parent, stop := context.WithCancel(t.Context())
-						defer stop()
-						logs := &shutdownLogStore{fail: func(ctx context.Context) error {
-							if shutdown {
-								stop()
-							}
-							switch failure {
-							case "canceled":
-								return context.Canceled
-							case "locked":
-								return publicerr.New(publicerr.Unavailable, "database writer is locked", "Try again.", ctx.Err())
-							case "log canceled":
-								return publicerr.New(publicerr.Unavailable, "log operation canceled", "Try again.", ctx.Err())
-							case "deadline":
-								<-ctx.Done()
-								return ctx.Err()
-							default:
-								return errors.New("API disconnected")
-							}
-						}}
-						e.config.Logs = logs
-						if operation == "capture" {
-							e.captureBatch(parent, captureJob{binding: tr.binding, entries: []runlog.ContainerLog{{Step: "build", PodUID: "pod", Container: "main"}}})
-						} else {
-							native.w.Status.Phase = wf.WorkflowRunning
-							p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "pod", Namespace: "ci", UID: "pod", Labels: map[string]string{"workflows.argoproj.io/workflow": native.w.Name}, Annotations: map[string]string{"workflows.argoproj.io/node-id": "n", "workflows.argoproj.io/node-name": "run.build"}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: native.w.Name, UID: native.w.UID, Controller: new(true)}}}, Spec: core.PodSpec{Containers: []core.Container{{Name: "main"}}}, Status: core.PodStatus{ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
-							e.config.Cache = shutdownLogCache{Cache: native, pod: p}
-							e.process(parent, tr.binding.Workflow.Name)
-						}
-						if logs.calls < 1 || operation == "observation" && logs.calls != 1 {
-							t.Fatal("failure boundary was not reached", logs.calls, output.String())
-						}
-						want := 1
-						if shutdown {
-							want = 0
-						}
-						if shutdown && failure == "API lost" {
-							want = 1
-						}
-						if got := strings.Count(output.String(), "level=ERROR"); got != want {
-							t.Fatalf("got %d errors, want %d: %s", got, want, output.String())
-						}
-						if tr.completed || tr.lost {
-							t.Fatal("log failure changed execution state", tr.completed, tr.lost)
-						}
+						checkShutdownCaptureLogging(t, operation, failure, shutdown)
 					})
 				})
 			}
@@ -180,5 +132,63 @@ func TestShutdownDeliveryObservationLogging(t *testing.T) {
 				t.Fatal("delivery observation lost shutdown scope", output.String())
 			}
 		})
+	}
+}
+
+func checkShutdownCaptureLogging(t *testing.T, operation, failure string, shutdown bool) {
+	t.Helper()
+
+	e, tr, native, _ := reviewR2Executor(t, &reviewR2Reporter{})
+	defer e.collector.queue.ShutDown()
+	var output bytes.Buffer
+	e.config.Logger = slog.New(slog.NewTextHandler(&output, nil))
+	parent, stop := context.WithCancel(t.Context())
+	defer stop()
+	logs := &shutdownLogStore{fail: func(ctx context.Context) error {
+		if shutdown {
+			stop()
+		}
+		return shutdownLogFailure(ctx, failure)
+	}}
+	e.config.Logs = logs
+	if operation == "capture" {
+		e.captureBatch(parent, captureJob{binding: tr.binding, entries: []runlog.ContainerLog{{Step: "build", PodUID: "pod", Container: "main"}}})
+	} else {
+		native.w.Status.Phase = wf.WorkflowRunning
+		p := &core.Pod{ObjectMeta: meta.ObjectMeta{Name: "pod", Namespace: "ci", UID: "pod", Labels: map[string]string{"workflows.argoproj.io/workflow": native.w.Name}, Annotations: map[string]string{"workflows.argoproj.io/node-id": "n", "workflows.argoproj.io/node-name": "run.build"}, OwnerReferences: []meta.OwnerReference{{APIVersion: "argoproj.io/v1alpha1", Kind: "Workflow", Name: native.w.Name, UID: native.w.UID, Controller: new(true)}}}, Spec: core.PodSpec{Containers: []core.Container{{Name: "main"}}}, Status: core.PodStatus{ContainerStatuses: []core.ContainerStatus{{Name: "main", State: core.ContainerState{Running: &core.ContainerStateRunning{}}}}}}
+		e.config.Cache = shutdownLogCache{Cache: native, pod: p}
+		e.process(parent, tr.binding.Workflow.Name)
+	}
+	if logs.calls < 1 || operation == "observation" && logs.calls != 1 {
+		t.Fatal("failure boundary was not reached", logs.calls, output.String())
+	}
+	want := 1
+	if shutdown {
+		want = 0
+	}
+	if shutdown && failure == "API lost" {
+		want = 1
+	}
+	if got := strings.Count(output.String(), "level=ERROR"); got != want {
+		t.Fatalf("got %d errors, want %d: %s", got, want, output.String())
+	}
+	if tr.completed || tr.lost {
+		t.Fatal("log failure changed execution state", tr.completed, tr.lost)
+	}
+}
+
+func shutdownLogFailure(ctx context.Context, failure string) error {
+	switch failure {
+	case "canceled":
+		return context.Canceled
+	case "locked":
+		return publicerr.New(publicerr.Unavailable, "database writer is locked", "Try again.", ctx.Err())
+	case "log canceled":
+		return publicerr.New(publicerr.Unavailable, "log operation canceled", "Try again.", ctx.Err())
+	case "deadline":
+		<-ctx.Done()
+		return ctx.Err()
+	default:
+		return errors.New("API disconnected")
 	}
 }
