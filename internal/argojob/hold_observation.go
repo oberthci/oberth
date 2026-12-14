@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	core "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/utils/clock"
 )
 
@@ -238,9 +240,30 @@ func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold) (error
 	// even if exec returns after both its own and the parent's deadlines.
 	cutoff := err != nil && ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
 	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
-		e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
+		if endedHoldContainer(err) {
+			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName, "cause", err)
+		} else {
+			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
+		}
 	}
 	return err, cutoff
+}
+
+// A stale running Pod can outlive main. Keep other exec failures actionable.
+func endedHoldContainer(err error) bool {
+	var status apierrors.APIStatus
+	if errors.As(err, &status) && !apierrors.IsBadRequest(err) {
+		return false
+	}
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		switch strings.TrimPrefix(cause.Error(), "unable to upgrade connection: ") {
+		case `container not found ("main")`,
+			"cannot exec into a container in a completed pod; current phase is Succeeded",
+			"cannot exec into a container in a completed pod; current phase is Failed":
+			return true
+		}
+	}
+	return false
 }
 
 // Current Ready/held/rerunning state takes precedence over stale due times.

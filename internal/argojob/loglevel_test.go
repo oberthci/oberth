@@ -139,6 +139,7 @@ func TestObservationRefusalAndOtherCallersRemainErrors(t *testing.T) {
 		context.Canceled,
 		context.DeadlineExceeded,
 		errors.New("evidence refused"),
+		errors.New(`container not found ("main")`),
 		&nativebinding.Refusal{},
 		&nativeReadError{apierrors.NewForbidden(schema.GroupResource{Resource: "workflows"}, "fixture", errors.New("read refused"))},
 		&nativeReadError{errors.New("API disconnected")},
