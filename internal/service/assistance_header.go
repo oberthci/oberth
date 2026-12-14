@@ -2,6 +2,7 @@ package service
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -19,7 +20,19 @@ func assistanceHeader(record apicontract.RunRecord, unknown bool) model.Assistan
 	if record.AssistanceExclusion.Reason == model.AssistanceHeld && !heldHeaderCurrent(record, unknown) {
 		return model.AssistanceExclusion{}
 	}
-	return record.AssistanceExclusion
+	cause := record.AssistanceExclusion
+	if terminal(record.Status) && cause.Reason != "" && cause.Step != "" {
+		for _, step := range record.Steps {
+			if step.Path == cause.Step && step.Name != "" {
+				cause.Step = step.Name
+				return cause
+			}
+		}
+		if strings.ContainsAny(cause.Step, "[]") {
+			cause.Step = model.AssistanceUnknownStep
+		}
+	}
+	return cause
 }
 
 func heldHeaderCurrent(record apicontract.RunRecord, unknown bool) bool {

@@ -164,17 +164,19 @@ func diagnosePod(d *diagnosis, p *core.Pod, template *wf.Template) bool {
 			return true
 		}
 		if c.State.Terminated != nil && c.State.Terminated.ExitCode != 0 {
-			d.container, d.detail, d.reason, d.class = c.Name, c.State.Terminated.Message, reasonInit, stepmodel.FailureAuthor
-			d.exit = new(int(c.State.Terminated.ExitCode))
-			if c.Name == "init-artifact-oberth" {
-				d.reason = reasonSource
+			diagnoseContainer(d, c)
+			if d.class != stepmodel.FailureInfrastructure {
+				d.reason = reasonInit
+				if c.Name == "init-artifact-oberth" {
+					d.reason = reasonSource
+				}
 			}
 			return true
 		}
 	}
 	for _, c := range stepContainerStatuses(template, p) {
 		if diagnoseContainer(d, c) {
-			if c.Name == "wait" {
+			if c.Name == "wait" && d.class != stepmodel.FailureInfrastructure {
 				d.class = stepmodel.FailureUnknown
 			}
 			return true
@@ -249,6 +251,9 @@ func diagnoseContainer(d *diagnosis, c core.ContainerStatus) bool {
 		}
 		if x.Reason == "OOMKilled" {
 			d.reason = reasonOOM
+		}
+		if x.Reason == "Unknown" && x.ExitCode == 255 {
+			d.reason, d.class = reasonShutdown, stepmodel.FailureInfrastructure
 		}
 		return true
 	}

@@ -82,3 +82,40 @@ func checkServerAssistanceHeader(t *testing.T, got apicontract.RunRecord, want m
 		t.Fatalf("server must choose live header before paging: header=%+v err=%v", wire.Header, err)
 	}
 }
+
+func TestTerminalAssistanceHeaderUsesStepNameBeforePagination(t *testing.T) {
+	for _, offset := range []int{0, 1} {
+		t.Run(fmt.Sprint(offset), func(t *testing.T) {
+			f := setup(t)
+			r := f.seed(stepmodel.RunFailed)
+			r.Origin.HoldExcluded = true
+			r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: "[0].verify"}
+			f.store.native.SeedRun(r)
+			f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "[0].verify", Name: "verify", Status: stepmodel.StepFailed}, {Path: "[1].package", Name: "package", Status: stepmodel.StepSkipped}})
+			got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Offset: offset, Limit: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkServerAssistanceHeader(t, got, model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: "verify"})
+			if got.AssistanceExclusion != r.Origin.AssistanceExclusion {
+				t.Fatal("display changed frozen evidence", got.AssistanceExclusion)
+			}
+		})
+	}
+}
+
+func TestTerminalAssistanceHeaderMissingStepDoesNotExposePath(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunFailed)
+	r.Origin.HoldExcluded = true
+	r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: "[0].verify"}
+	f.store.native.SeedRun(r)
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkServerAssistanceHeader(t, got, model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: model.AssistanceUnknownStep})
+	if got.AssistanceExclusion != r.Origin.AssistanceExclusion {
+		t.Fatal("display changed frozen evidence", got.AssistanceExclusion)
+	}
+}

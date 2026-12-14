@@ -45,7 +45,7 @@ func heldCommandDiagnosis(d diagnosis, in projectionInput, n wf.NodeStatus, pod 
 }
 
 func heldOriginalDiagnosis(d diagnosis, exit int) diagnosis {
-	if d.class == stepmodel.FailureDeadline || d.fact == nil && failureCause(d.reason) == "" {
+	if d.class == stepmodel.FailureDeadline || d.class != stepmodel.FailureInfrastructure && d.fact == nil && failureCause(d.reason) == "" {
 		d.reason, d.class = fmt.Sprintf(reasonExit, exit), stepmodel.FailureAuthor
 		d.fact = nil
 	}
