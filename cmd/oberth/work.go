@@ -415,7 +415,7 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 				break
 			}
 		}
-		if beginSourceFollow(&request, *logs, currentStep, runActive) {
+		if beginSourceFollow(&request, *logs, currentStep, runActive, logStepFinished(run, step.Path)) {
 			continue
 		}
 		wholeHeld := wholeRunLogHeld(followRun, run, step.Path, logs.Meta) && (s.logFollow || logs.Meta.Reason == logHeldReason(run, step.Path))
