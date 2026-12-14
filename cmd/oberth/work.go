@@ -169,6 +169,7 @@ func logRun(s *flowSession, args []string) error {
 		request.Pattern = pattern
 	}
 	err = s.logPlannedSteps(request)
+	err = errors.Join(err, s.printLogUsage(s.logUsage))
 	if err != nil && publicerr.Classify(err).Reason() == "Response exceeds its byte limit." {
 		return flowError("log_page", err)
 	}
@@ -362,6 +363,7 @@ func (s *flowSession) currentLogPage(request *apicontract.RunLogsArgs, cursor *l
 	if err := s.invokeLog("run_logs", read, &logs); err != nil {
 		return nil, err
 	}
+	s.logUsage = logs.Usage
 	if logs.Meta.Tail && logs.Meta.HasMore && cursor.offset == nil {
 		if err := s.tailFailureSearch(logs); err != nil {
 			return nil, err

@@ -14,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -32,7 +33,7 @@ func TestCMDOUTLogResultIncludesReason(t *testing.T) {
 
 func TestCMDOUTLogNoticesUseFinalRead(t *testing.T) {
 	for _, final := range []string{"incomplete", "complete", "absent"} {
-		for _, flags := range [][]string{nil, {"--tail"}, {"--detail"}, {"--tail", "--detail"}} {
+		for _, flags := range [][]string{nil, {"--tail"}, {"--follow"}, {"--tail", "--follow"}, {"--detail"}, {"--tail", "--detail"}} {
 			t.Run(final+"/"+strings.Join(flags, "-"), func(t *testing.T) { checkCMDOUTLogNotices(t, final, flags) })
 		}
 	}
@@ -189,5 +190,73 @@ func assertCMDOUTInitHint(t *testing.T, text, path string) {
 	add, commit, push := strings.Index(text, "git add "+path), strings.Index(text, "git commit"), strings.Index(text, apicontract.NewBranchRunCommand)
 	if add < 0 || commit < add || push < commit {
 		t.Fatal("init hint must add and commit before push", text)
+	}
+}
+
+func TestCMDOUTNoticesSurviveBrokenConnection(t *testing.T) {
+	for _, flags := range [][]string{nil, {"--tail"}, {"--follow"}, {"--tail", "--follow"}} {
+		t.Run(strings.Join(flags, "-"), func(t *testing.T) {
+			b := logDetailBindings()
+			reads := 0
+			b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Run: func(context.Context) (apicontract.LogResult, error) {
+				reads++
+				if reads == 2 {
+					return apicontract.LogResult{}, publicerr.New(publicerr.Unavailable, "Connection lost.", "Reconnect.", nil)
+				}
+				return apicontract.LogResult{Content: "retained output\n", Usage: &logcontract.Usage{Incomplete: true, Trimmed: true, AccountingComplete: true}}, nil
+			}}
+			app, out, diag := fixture(t, b)
+			if code := app.run(t.Context(), append([]string{"log", "run"}, flags...)); code == 0 || reads != 2 {
+				t.Fatal(code, reads, diag.String())
+			}
+			for _, notice := range []string{"capture incomplete", "log trimmed"} {
+				if strings.Count(out.String(), notice) != 1 {
+					t.Errorf("missing final notice %q: %s", notice, out.String())
+				}
+			}
+		})
+	}
+}
+
+func TestCMDOUTHeldLogNotices(t *testing.T) {
+	for _, flags := range [][]string{nil, {"--tail"}, {"--follow"}, {"--tail", "--follow"}} {
+		t.Run(strings.Join(flags, "-"), func(t *testing.T) {
+			b := fake.Bindings()
+			b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning, Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepHeld}}}}}
+			b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Value: apicontract.LogResult{Content: "held output\n", Usage: &logcontract.Usage{Incomplete: true}, Meta: logcontract.Meta{Reason: stepmodel.ReasonHeld}}}
+			app, out, diag := fixture(t, b)
+			app.config.Wait = func(context.Context, time.Duration) error { return context.Canceled }
+			code := app.run(t.Context(), append([]string{"log", "run"}, flags...))
+			wantCode := 0
+			if strings.Contains(strings.Join(flags, " "), "--follow") {
+				wantCode = 130
+			}
+			if code != wantCode {
+				t.Fatal(code, diag.String())
+			}
+			if strings.Count(out.String(), "capture incomplete") != 1 || !strings.HasSuffix(out.String(), "capture incomplete\n") {
+				t.Fatal("held capture notice lost or repeated", out.String())
+			}
+		})
+	}
+}
+
+func TestCMDOUTLiveTailReadFailure(t *testing.T) {
+	b := fake.Bindings()
+	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning, Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepRunning}}}}}
+	reads := 0
+	b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Run: func(context.Context) (apicontract.LogResult, error) {
+		reads++
+		if reads > 1 {
+			return apicontract.LogResult{}, publicerr.New(publicerr.Unavailable, "Connection lost.", "Reconnect.", nil)
+		}
+		return apicontract.LogResult{Usage: &logcontract.Usage{Incomplete: true}, Meta: logcontract.Meta{Follow: true}, Containers: []apicontract.Container{{NodeID: "node", Container: "main"}}}, nil
+	}}
+	app, out, diag := fixture(t, b)
+	if code := app.run(t.Context(), []string{"log", "run", "--tail"}); code == 0 || reads != 2 {
+		t.Fatal(code, reads, diag.String())
+	}
+	if strings.Count(out.String(), "capture incomplete") != 1 {
+		t.Fatal("last successful tail read's notice lost", out.String())
 	}
 }

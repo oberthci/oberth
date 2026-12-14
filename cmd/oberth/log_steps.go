@@ -78,9 +78,6 @@ func (s *flowSession) logPlanComplete(request apicontract.RunLogsArgs, run stepm
 }
 
 func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
-	if err := s.printLogUsage(s.logUsage); err != nil {
-		return err
-	}
 	for _, caveat := range s.logTimingCaveats {
 		if err := s.fact("%s", caveat); err != nil {
 			return err
@@ -343,7 +340,6 @@ func (s *flowSession) heldTailComplete(selection logSelection, run stepmodel.Run
 }
 
 func (s *flowSession) logStatus(logs apicontract.LogResult, id string, cursor *logCursor) (stepmodel.RunSummary, error) {
-	s.logUsage = logs.Usage
 	var err error
 	var run stepmodel.RunSummary
 	if !s.options.json {
