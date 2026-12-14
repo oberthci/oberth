@@ -13,7 +13,7 @@ func webBearerCommand(scope string) string {
 // trusts the installation's CA, printed above as Server CA, and signs in with a
 // bearer the command on the next line writes.
 func installWebView() string {
-	return "Web view: trust Server CA and sign in with a bearer this command writes:\n" + webBearerCommand(`["<upstream>"]`)
+	return "Web view:\n1. Trust the Server CA shown above in your browser.\n2. Create a sign-in bearer with this command:\n" + webBearerCommand(`["<upstream>"]`) + "\n3. Open the server URL and sign in with the bearer from the new file."
 }
 
 // joinedWebView names the joined profile's CA file; an administrator writes the

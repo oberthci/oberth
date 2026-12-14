@@ -349,7 +349,7 @@ func installationFacts(result installer.Result) []string {
 	return []string{"Server: " + profile.ServerURL, "Profile: " + filepath.Join(filepath.Dir(profile.AdminCert), "installation.json"),
 		"Administrator certificate: " + profile.AdminCert, "Administrator key: " + profile.AdminKey,
 		"Server CA: " + profile.CAFile, "SSH trust: " + profile.KnownHosts,
-		"SSH host fingerprint: " + result.SSHHostFingerprint, "Deploy public key: " + result.DeployPublicKey,
+		"SSH host fingerprint: " + result.SSHHostFingerprint, "Deploy public key:\n" + result.DeployPublicKey,
 		result.Next, installWebView(), result.StoreSnapshotHint, result.LogHint, scope, backup, result.BackupReminder}
 }
 

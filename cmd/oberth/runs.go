@@ -98,12 +98,63 @@ func renderRunHeading(out io.Writer, run map[string]any) error {
 }
 
 func renderNext(out io.Writer, next string) error {
-	if next != "" {
-		if _, err := fmt.Fprintln(out, "next: "+strings.ReplaceAll(safeDisplay(next), "\n", " ")); err != nil {
-			return err
-		}
+	if next == "" {
+		return nil
+	}
+	command, remark := strings.ReplaceAll(safeDisplay(next), "\n", " "), ""
+	if _, agent := out.(agentDisplayWriter); !agent {
+		command, remark = cliNext(command)
+	}
+	if _, err := fmt.Fprintln(out, "next: "+command); err != nil {
+		return err
+	}
+	if remark != "" {
+		_, err := fmt.Fprintln(out, remark)
+		return err
 	}
 	return nil
+}
+
+// cliNext separates the server's command from its human-facing annotation.
+func cliNext(next string) (string, string) {
+	quote, split := byte(0), -1
+	for i := 0; i < len(next); i++ {
+		c := next[i]
+		if c == '\\' && quote != '\'' {
+			i++
+			continue
+		}
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '\'' || c == '"' {
+			quote = c
+		}
+		if c == '#' && i > 0 && next[i-1] == ' ' {
+			split = i - 1
+			break
+		}
+	}
+	if split < 0 {
+		return next, ""
+	}
+	command, remark := next[:split], strings.TrimSpace(next[split+2:])
+	if command == "git push oberth HEAD" && strings.HasPrefix(remark, "run_resume ") {
+		_, estimate, _ := strings.Cut(remark, "; ~")
+		var again, total int
+		note := ""
+		if n, _ := fmt.Sscanf(estimate, "%d/%d steps", &again, &total); n == 2 && again > 0 && total >= again {
+			note = fmt.Sprintf("(runs about %d of %d steps again)", again, total)
+		}
+		return command + " -o oberth.resume=1", note
+	}
+	if remark == "commit; push -o oberth.run=1" {
+		remark = "then commit it and push with -o oberth.run=1"
+	}
+	return command, remark
 }
 
 func renderRunFindings(out io.Writer, run map[string]any) error {

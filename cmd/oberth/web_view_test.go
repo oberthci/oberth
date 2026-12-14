@@ -23,7 +23,7 @@ func TestInstallResultSaysHowToOpenTheWebView(t *testing.T) {
 	if !strings.Contains(text, "Server CA: /profile/ca.crt") || !strings.Contains(text, strings.Join(strings.Fields(installWebView()), " ")) {
 		t.Fatal("install omits the web view", out.String())
 	}
-	for _, text := range []string{installWebView(), joinedWebView("", []string{"origin"})} {
+	for _, text := range []string{joinedWebView("", []string{"origin"})} {
 		lines := strings.Split(text, "\n")
 		if len(lines) != 2 || len([]rune(lines[0])) > 120 || !strings.HasPrefix(lines[1], "oberth uplink add ") {
 			t.Fatal("web view is not one short line and its command", text)

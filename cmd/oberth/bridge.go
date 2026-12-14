@@ -28,12 +28,14 @@ func (a application) mcpEntry(ctx context.Context, args []string) (int, bool) {
 	return a.runMCP(ctx, profile), true
 }
 
+type agentDisplayWriter struct{ *bytes.Buffer }
+
 // Display uses the concise CLI views; complete facts remain in the JSON block.
 func Display(tool string, structured json.RawMessage) (string, bool) {
 	switch tool {
 	case "run_list", "run_get", "run_wait", "commit_wait":
 		var out bytes.Buffer
-		a := application{out: &out}
+		a := application{out: agentDisplayWriter{&out}}
 		options := commonOptions{}
 		for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
 			if d.Name == tool {

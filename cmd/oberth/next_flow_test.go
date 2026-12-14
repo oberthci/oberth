@@ -115,7 +115,11 @@ func TestNextRejectedAdmissionWithoutSteps(t *testing.T) {
 			if code := app.run(t.Context(), []string{"log", "deadbeef"}); code != 0 {
 				t.Fatal(code, diagnostic.String())
 			}
-			requireServerNext(t, out.String(), next)
+			command := next
+			if strings.Contains(next, " #") {
+				command = "git push oberth HEAD -o oberth.run=1"
+			}
+			requireServerNext(t, out.String(), command)
 			if strings.Contains(out.String(), "next: oberth log deadbeef") {
 				t.Fatal("rejected run loops back to nonexistent logs", out.String())
 			}
