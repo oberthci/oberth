@@ -3,17 +3,21 @@
 :root {
  --bar: 44px; --head: 38px; --row: 37px; --run-bar-width: 8px;
  color-scheme: light dark;
- --bg: light-dark(#f6f8fa, #282a36);
- --panel: light-dark(#ffffff, #21222c);
+ --bg: light-dark(#e6eaef, #282a36);
+ --panel: light-dark(#f6f8fa, #21222c);
  --fg: light-dark(#1f2328, #f8f8f2);
  --muted: light-dark(#59636e, #b0b8d1);
  --line: light-dark(#d1d9e0, #44475a);
- --accent: light-dark(#0969da, #bd93f9);
- --passed: light-dark(#1a7f37, #50fa7b);
- --failed: light-dark(#d1242f, #ff5555);
- --running: light-dark(#9a6700, #f0c040);
- --assist: light-dark(#9a6700, #f0c040);
- --panel2: light-dark(var(--bg), color-mix(in srgb, var(--line) 35%, var(--panel)));
+ --accent: light-dark(#0861c9, #bd93f9);
+ --passed: light-dark(#187431, #50fa7b);
+ --failed: light-dark(#c0202b, #ff5555);
+ --running: light-dark(#875900, #f0c040);
+ --assist: light-dark(#875900, #f0c040);
+ --panel2: light-dark(#eff2f5, color-mix(in srgb, var(--line) 35%, var(--panel)));
+ /* Inner dividers recede behind the full-strength box edge. */
+ --inner-line: light-dark(color-mix(in srgb, var(--line) 70%, transparent), var(--line));
+ /* Badges share a neutral fill unless their status supplies a semantic tint. */
+ --state-fill: color-mix(in srgb, var(--muted) 6%, var(--panel));
  --edge: color-mix(in srgb, var(--line) 60%, var(--muted));
  --shadow: color-mix(in srgb, var(--fg) 7%, transparent);
  --state-tint: 12%;
@@ -40,7 +44,7 @@ a:hover { text-decoration: underline; }
 small, .muted { color: var(--muted); }
 
 /* top bar */
-header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 18px; background: light-dark(var(--panel2), var(--panel)); border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--fg); font: 700 14px/1 var(--mono); white-space: nowrap; margin-right: 18px; }
 .brand:hover { text-decoration: none; }
 .logo { display: inline-flex; align-items: center; color: var(--accent); }
@@ -84,7 +88,7 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 .empty p { margin: 2px 0; }
 
 /* status pill with its CSS mark */
-.state { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border: 1px solid currentColor; border-radius: 999px; color: var(--muted); background: color-mix(in srgb, currentColor var(--state-tint), transparent); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: middle; }
+.state { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 20px; padding: 0 8px; border: 1px solid light-dark(color-mix(in srgb, currentColor 40%, transparent), currentColor); border-radius: 999px; color: var(--muted); background: light-dark(var(--state-fill), color-mix(in srgb, currentColor var(--state-tint), transparent)); font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; vertical-align: middle; }
 .runs .state, .repos .state { inline-size: 13ch; justify-content: center; flex: none; padding-inline: 6px; font-family: var(--mono); font-size: 12px; }
 .mark { display: inline-block; width: 7px; height: 7px; border: 1px solid currentColor; border-radius: 50%; flex: none; }
 .mark.passed, .mark.failed, .mark.held { background: currentColor; }
@@ -95,7 +99,7 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 
 /* tables: runs, repositories, issues */
 .runs:has(> .row), .repos:has(> .row), .issues:has(> .row) { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
-.row { block-size: var(--row); display: grid; gap: 12px; align-items: center; padding: 0 12px; line-height: 22px; white-space: nowrap; border-bottom: 1px solid var(--line); color: var(--fg); overflow-wrap: normal; }
+.row { block-size: var(--row); display: grid; gap: 12px; align-items: center; padding: 0 12px; line-height: 22px; white-space: nowrap; border-bottom: 1px solid var(--inner-line); color: var(--fg); overflow-wrap: normal; }
 .row:last-child { border-bottom-color: transparent; border-radius: 0 0 8px 8px; }
 a.row:hover { background: var(--panel2); text-decoration: none; }
 a.row:focus-visible { outline-offset: -2px; }
@@ -357,3 +361,12 @@ header nav a:hover { background: var(--panel2); }
 :is(.mark.running, .mark.working, .step-icon.running)::after { content: ""; position: absolute; width: 3px; height: 3px; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1.5px solid currentColor; border-radius: 50%; box-sizing: border-box; }
 
 [data-theme="light"] button:disabled, [data-theme="light"] .pages > [aria-disabled] { opacity: 1; }
+
+/* Light surfaces and semantic fills; marks retain the status foreground. */
+[data-theme="light"] .state:is(.passed, .closed, .online) { --state-fill: #dafbe1; }
+[data-theme="light"] .state.failed { --state-fill: #ffebe9; }
+[data-theme="light"] .state:is(.running, .held) { --state-fill: #fff8c5; }
+[data-theme="light"] .state:is(.working, .merged, .released) { --state-fill: #ddf4ff; }
+[data-theme="light"] :is(.lens-tabs, .steps-head, .loghead) { background: var(--panel2); }
+[data-theme="light"] .issue-label { background: color-mix(in srgb, currentColor 4%, var(--panel)); border-color: color-mix(in srgb, currentColor 20%, transparent); }
+[data-theme="light"] .state:not(.passed, .closed, .online, .failed, .running, .held, .working, .merged, .released) { border-color: color-mix(in srgb, currentColor 20%, transparent); }

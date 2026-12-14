@@ -42,9 +42,9 @@ function tinted(tone,percent,surface,palette){return over(resolve(`color-mix(in 
 test('every stylesheet text/status token is covered by the contrast matrix',()=>{
  assert.deepEqual(textTokens,['accent','assist','dim','failed','fg','merged','muted','other-status','passed','running','taccent','tassist','tfailed','tfg','tmuted']);
 });
-test('light tokens match the published Primer 11.10.1 light theme',()=>{
- // @primer/primitives/dist/css/functional/themes/light.css, verified from npm.
- const expected={bg:'#f6f8fa',panel:'#ffffff',fg:'#1f2328',muted:'#59636e',line:'#d1d9e0',accent:'#0969da',passed:'#1a7f37',failed:'#d1242f',running:'#9a6700',assist:'#9a6700',tbg:'#25292e'};
+test('light tokens retain Primer neutrals and calm accessible status colors',()=>{
+ // Primer neutral surfaces with deeper status foregrounds for the toned page.
+ const expected={bg:'#e6eaef',panel:'#f6f8fa',panel2:'#eff2f5',fg:'#1f2328',muted:'#59636e',line:'#d1d9e0',accent:'#0861c9',passed:'#187431',failed:'#c0202b',running:'#875900',assist:'#875900',tbg:'#25292e'};
  for(const [name,value] of Object.entries(expected))assert.deepEqual(colour(name,'light'),resolve(value,'light'),name);
 });
 // #2390 owner decision: preserve dark exactly and report its existing failures.
@@ -108,7 +108,7 @@ test('light-dark only receives color values',()=>{
 // Read the winning declaration for each context, including its inherited fallback.
 function contextual(selectors,property){
  for(const selector of selectors){
-  const blocks=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].trim()===selector);
+  const blocks=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].replace(/\/\*[\s\S]*?\*\//g,'').trim()===selector);
   for(const block of blocks.reverse()){
    const value=block[2].split(';').map(part=>part.trim()).find(part=>part.startsWith(property+':'));
    if(value)return value.slice(property.length+1).trim();
@@ -160,4 +160,66 @@ test('light disabled labels retain the requested text contrast',()=>{
    assert.ok(contrast(over(foreground,background),background)>=4.5,fallback+' on '+surface);
   }
  }
+});
+
+test('calm light badges retain text and mark contrast on every semantic fill',()=>{
+ const pairs=[
+  ['[data-theme="light"] .state:is(.passed, .closed, .online)',['passed']],
+  ['[data-theme="light"] .state.failed',['failed']],
+  ['[data-theme="light"] .state:is(.running, .held)',['running']],
+  ['[data-theme="light"] .state:is(.working, .merged, .released)',['accent','merged']],
+ ];
+ for(const [selector,names] of pairs){
+  const background=resolve(contextual([selector],'--state-fill'),'light');
+  for(const name of names){
+   assert.ok(contrast(colour(name,'light'),background)>=4.5,name+' badge text on '+selector);
+   assert.ok(contrast(colour(name,'light'),background)>=3,name+' badge mark on '+selector);
+  }
+ }
+ const neutral=css.match(/--state-fill:\s*(color-mix\([^;]+\));/)[1];
+ const fill=resolve(neutral,'light');
+ for(const name of ['fg','muted','review'])assert.ok(contrast(colour(name,'light'),fill)>=4.5,name+' on neutral badge');
+ const state=css.match(/\.state \{([^}]+)\}/)[1];
+ assert.ok(state.includes('background: light-dark(var(--state-fill),'),'semantic fill is used by badges');
+ assert.ok(state.includes('currentColor 40%, transparent)'),'badge border is a soft decoration; text and mark carry meaning');
+ const identity=css.match(/\.run-identity \.state \{([^}]+)\}/)[1];
+ assert.ok(identity.includes('currentColor 40%, transparent)')&&identity.includes('light-dark(var(--state-fill),'),'run identity shares badge fills and borders');
+});
+
+test('calm light surfaces separate bars, boxes and decorative inner lines',()=>{
+ const app=sheets.find(sheet=>sheet.includes('/* Light:'));
+ assert.match(app,/header \{[^}]*background: light-dark\(var\(--panel2\), var\(--panel\)\)/);
+ assert.match(app,/\.row \{[^}]*border-bottom: 1px solid var\(--inner-line\)/);
+ assert.match(css,/\.run-workspace \.steps \.row \{[^}]*border-top: 1px solid var\(--inner-line\)/);
+ assert.match(app,/\[data-theme="light"\] :is\(\.lens-tabs, \.steps-head, \.loghead\) \{ background: var\(--panel2\); \}/);
+ assert.equal(colour('inner-line','light')[3],.7,'inner lines use Primer muted border alpha');
+ assert.deepEqual(colour('inner-line','dark'),colour('line','dark'));
+ for(const surface of ['bg','panel','panel2']){
+  const background=colour(surface,'light');
+  assert.notDeepEqual(background,[255,255,255,1],'default calm surface is toned');
+  for(const name of ['accent','passed','failed','running','muted'])assert.ok(contrast(colour(name,'light'),background)>=3,name+' meaningful mark on '+surface);
+  const label=over(resolve('color-mix(in srgb, currentColor 4%, var(--panel))','light',colour('muted','light')),background);
+  assert.ok(contrast(colour('muted','light'),label)>=4.5,'secondary issue label text');
+ }
+});
+
+
+test('neutral light badges use half fills and softer borders without changing colored badges',()=>{
+ assert.match(css,/--state-fill: color-mix\(in srgb, var\(--muted\) 6%, var\(--panel\)\);/);
+ const neutral='[data-theme="light"] .state:not(.passed, .closed, .online, .failed, .running, .held, .working, .merged, .released)';
+ assert.equal(contextual([neutral],'border-color'),'color-mix(in srgb, currentColor 20%, transparent)');
+ const label='[data-theme="light"] .issue-label';
+ assert.equal(contextual([label],'background'),'color-mix(in srgb, currentColor 4%, var(--panel))');
+ assert.equal(contextual([label],'border-color'),'color-mix(in srgb, currentColor 20%, transparent)');
+ for(const name of ['fg','muted']){
+  const foreground=colour(name,'light');
+  const background=resolve(contextual([label],'background'),'light',foreground);
+  assert.ok(contrast(foreground,background)>=4.5,name+' on light neutral issue label');
+ }
+ for(const [selector,expected] of [
+  ['[data-theme="light"] .state:is(.passed, .closed, .online)','#dafbe1'],
+  ['[data-theme="light"] .state.failed','#ffebe9'],
+  ['[data-theme="light"] .state:is(.running, .held)','#fff8c5'],
+  ['[data-theme="light"] .state:is(.working, .merged, .released)','#ddf4ff'],
+ ])assert.equal(contextual([selector],'--state-fill'),expected,'colored fill stays unchanged');
 });

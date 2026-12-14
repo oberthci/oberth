@@ -11,13 +11,23 @@ const controls=[
  {name:'remember-choice',file:'theme.js',from:'localStorage.setItem("oberth.theme", value);',to:'',test:'theme',failure:'click toggles the actual theme'},
  {name:'unknown-is-no-choice',file:'theme.js',from:'if (themes.includes(saved))',to:'if (saved)',test:'theme',failure:'removed or unknown stored values follow the system'},
  {name:'bootstrap-before-styles',file:'index.html',from:'<script src="/assets/theme.js"></script>',to:'<script src="/assets/theme.js" defer></script>',test:'theme',failure:'theme bootstrap runs before styles'},
- {name:'published-primer-value',file:'app.css',from:'--accent: light-dark(#0969da,',to:'--accent: light-dark(#6842b7,',test:'contrast',failure:'light tokens match the published Primer'},
+ {name:'published-primer-value',file:'app.css',from:'--accent: light-dark(#0861c9,',to:'--accent: light-dark(#6842b7,',test:'contrast',failure:'light tokens retain Primer neutrals'},
  {name:'light-chip-tint',file:'app.css',from:'--state-tint: 1%;',to:'--state-tint: 12%;',test:'contrast',failure:'light: contrast audit'},
- {name:'light-header-surface',file:'app.css',from:'light-dark(var(--bg), color-mix(in srgb, var(--line) 35%, var(--panel)))',to:'color-mix(in srgb, var(--line) 35%, var(--panel))',test:'contrast',failure:'light: contrast audit'},
+ {name:'light-header-surface',file:'app.css',from:'light-dark(#eff2f5, color-mix(in srgb, var(--line) 35%, var(--panel)))',to:'color-mix(in srgb, var(--line) 35%, var(--panel))',test:'contrast',failure:'light: contrast audit'},
  {name:'light-selected-surface',file:'app.css',from:'--jump-tint: 1%;',to:'--jump-tint: 18%;',test:'contrast',failure:'light: contrast audit'},
  {name:'dark-palette',file:'app.css',from:'#282a36',to:'#282a37',test:'contrast',failure:'Dracula color tokens remain unchanged'},
  {name:'log-link-contrast',file:'app.css',from:'--taccent: #bd93f9;',to:'--taccent: #0969da;',test:'contrast',failure:'light: contrast audit'},
 ];
+controls.push(
+ {name:'calm-surface',file:'app.css',from:'--panel: light-dark(#f6f8fa,',to:'--panel: light-dark(#ffffff,',test:'contrast',failure:'light tokens retain Primer neutrals'},
+ {name:'badge-fill',file:'app.css',from:'--state-fill: #dafbe1;',to:'--state-fill: #187431;',test:'contrast',failure:'passed badge text'},
+ {name:'badge-border',file:'app.css',from:'border: 1px solid light-dark(color-mix(in srgb, currentColor 40%, transparent), currentColor);',to:'border: 1px solid currentColor;',test:'contrast',failure:'badge border is a soft decoration'},
+ {name:'inner-divider',file:'app.css',from:'--inner-line: light-dark(color-mix(in srgb, var(--line) 70%, transparent), var(--line));',to:'--inner-line: var(--line);',test:'contrast',failure:'inner lines use Primer muted border alpha'},
+);
+controls.push(
+ {name:'neutral-fill',file:'app.css',from:'--state-fill: color-mix(in srgb, var(--muted) 6%, var(--panel));',to:'--state-fill: color-mix(in srgb, var(--muted) 12%, var(--panel));',test:'contrast',failure:'neutral light badges use half fills'},
+ {name:'neutral-border',file:'app.css',from:'.state:not(.passed, .closed, .online, .failed, .running, .held, .working, .merged, .released) { border-color: color-mix(in srgb, currentColor 20%, transparent); }',to:'.state:not(.passed, .closed, .online, .failed, .running, .held, .working, .merged, .released) { border-color: color-mix(in srgb, currentColor 40%, transparent); }',test:'contrast',failure:'neutral light badges use half fills'},
+);
 const sources=new Map();
 for(const control of controls)sources.set(control.file,await readFile(new URL('../../internal/api/ui/'+control.file,import.meta.url),'utf8'));
 const results=[];
