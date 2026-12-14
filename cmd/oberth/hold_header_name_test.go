@@ -1,13 +1,16 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
 	argofake "github.com/oberthci/oberth/internal/argojob/fake"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 func TestActionableHoldHeaderDisplaysNameAndMatchesPath(t *testing.T) {
@@ -32,6 +35,27 @@ func TestActionableHoldHeaderDisplaysNameAndMatchesPath(t *testing.T) {
 				t.Fatalf("got %q, want %q", out.String(), want)
 			}
 		})
+	}
+}
+
+func TestNewContainerPassiveViewsDoNotReportHold(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	now := f.owner.c.clock.Now()
+	f.config.Now = func() time.Time { return now }
+	f.observed = argojob.New(f.config)
+	now = now.Add(time.Second)
+	main := &f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses[0]
+	main.Ready, main.State.Running.StartedAt = false, meta.NewTime(now)
+	server := liveLogAPI(t, f.svc.Bindings())
+	raw := heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID})
+	var got apicontract.RunRecord
+	if err := json.Unmarshal(raw, &got); err != nil || got.Held || len(got.Holds) != 0 || got.AssistanceHeader.Reason != "" || got.DisplayReason == "hold state unknown" {
+		t.Fatal("startup leaked into the public hold header", string(raw), err)
+	}
+	var page apicontract.RunPage
+	raw = heldStatusTool(t, server, "run_list", apicontract.RunListArgs{Held: true})
+	if err := json.Unmarshal(raw, &page); err != nil || len(page.Runs) != 0 || page.Total != 0 {
+		t.Fatal("startup leaked into held list/count", string(raw), err)
 	}
 }
 

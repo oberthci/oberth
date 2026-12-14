@@ -4,14 +4,17 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/argojob"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
 // Taken over from the #2400 review's F1 reproducer.
 func TestReviewServerRestartKeepsNotReadyHold(t *testing.T) {
 	f := liveResume(t)
 	f.pods.Object.Status.ContainerStatuses[0].Ready = false
+	f.pods.Object.Status.ContainerStatuses[0].State.Running.StartedAt = meta.NewTime(compositionClock().Add(-time.Second))
 	e := argojob.New(f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
@@ -31,9 +34,14 @@ func TestSlowFirstProbeAfterRestartKeepsHold(t *testing.T) {
 	for _, ready := range []bool{false, true} {
 		t.Run(fmt.Sprint(ready), func(t *testing.T) {
 			f := liveResume(t)
+			now := compositionClock()
+			f.config.Now = func() time.Time { return now }
 			f.pods.Object.Status.ContainerStatuses[0].Ready = ready
 			e := argojob.New(f.config)
+			now = now.Add(time.Second)
+			f.pods.Object.Status.ContainerStatuses[0].State.Running.StartedAt = meta.NewTime(now)
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+			now = now.Add(time.Second)
 			e = argojob.New(f.config)
 			started, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 			transport := f.pods.ExecFunc

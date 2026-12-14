@@ -117,6 +117,7 @@ type Config struct {
 	Now                func() time.Time
 }
 type Executor struct {
+	started          time.Time
 	holdMu           sync.Mutex
 	holdObservations map[holdPodKey]holdObservation
 	resumeMu         sync.Mutex
@@ -182,6 +183,9 @@ func newExecutor(c Config) *Executor {
 		c.RateLimiter = workqueue.NewTypedItemExponentialFailureRateLimiter[string](time.Second, 8*time.Second)
 	}
 	e := &Executor{patches: assistpatch.NewMemory(), storeConfigured: c.SecretStore.Valid(), captureReady: make(chan struct{}, 1), config: c, tracked: make(map[string]*tracking), recoveryErrors: map[string]string{}, childNotices: map[string]childNotice{}, queue: workqueue.NewTypedRateLimitingQueue(c.RateLimiter)}
+	if c.Now != nil {
+		e.started = c.Now()
+	}
 	e.holdObservations = map[holdPodKey]holdObservation{}
 	e.collectionReads = newCollectionReads()
 	return e

@@ -89,6 +89,22 @@ func sameHoldCandidate(a, b model.LiveHold) bool {
 	return a.RunID == b.RunID && a.NodeID == b.NodeID && a.PodName == b.PodName && a.PodUID == b.PodUID && a.Step == b.Step
 }
 
+func (e *Executor) unprobedStartup(p *core.Pod, candidate model.LiveHold) bool {
+	key, ready := holdPodIdentity(p)
+	e.holdMu.Lock()
+	memo := e.holdObservations[key]
+	e.holdMu.Unlock()
+	if ready || e.started.IsZero() || sameHoldCandidate(memo.hold, candidate) && !memo.probed.IsZero() {
+		return false
+	}
+	for _, c := range p.Status.ContainerStatuses {
+		if c.Name == "main" && c.State.Running != nil {
+			return c.State.Running.StartedAt.After(e.started)
+		}
+	}
+	return false
+}
+
 func (e *Executor) observedHolds(ctx context.Context, b nativebinding.RunBinding) ([]model.LiveHold, error) {
 	w, err := e.unpackedHold(ctx, b)
 	if err != nil {
@@ -98,6 +114,9 @@ func (e *Executor) observedHolds(ctx context.Context, b nativebinding.RunBinding
 	out := []model.LiveHold{}
 	for _, h := range holdCandidates(w, pods, b.RunID) {
 		p := boundPod(w, w.Status.Nodes[h.NodeID], pods)
+		if e.unprobedStartup(p, h) {
+			continue
+		}
 		h = e.observedHold(p, h)
 		if h.AvailabilityUnknown || h.State == "held" {
 			out = append(out, h)

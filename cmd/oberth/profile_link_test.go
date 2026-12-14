@@ -117,39 +117,45 @@ func TestLinkedConfigurationKeepsLeafRefusals(t *testing.T) {
 	for _, leaf := range []string{"base", "profile", "file"} {
 		for _, unsafe := range []string{"link", "writable"} {
 			t.Run(leaf+"/"+unsafe, func(t *testing.T) {
-				home, want, env := linkedProfileHome(t, false)
-				dir := filepath.Join(want, "chosen")
-				if err := os.MkdirAll(dir, 0700); err != nil {
-					t.Fatal(err)
-				}
-				path := filepath.Join(dir, "installation.json")
-				if err := os.WriteFile(path, []byte(`{"server_url":"https://example.invalid"}`), 0600); err != nil {
-					t.Fatal(err)
-				}
-				if leaf == "base" {
-					path = want
-				} else if leaf == "profile" {
-					path = dir
-				}
-				if unsafe == "link" {
-					if err := os.Rename(path, path+"-target"); err != nil {
-						t.Fatal(err)
-					}
-					if err := os.Symlink(path+"-target", path); err != nil {
-						t.Fatal(err)
-					}
-				} else if err := os.Chmod(path, 0777); err != nil {
-					t.Fatal(err)
-				}
-				base, err := profileBase(env, func() (string, error) { return home, nil })
-				if err != nil {
-					t.Fatal(err)
-				}
-				if _, _, err = client.SelectedProfile(base, "chosen"); err == nil {
-					t.Fatal("unsafe profile accepted", leaf, unsafe)
-				}
+				checkLinkedConfigurationLeafRefusal(t, leaf, unsafe)
 			})
 		}
+	}
+}
+
+func checkLinkedConfigurationLeafRefusal(t *testing.T, leaf, unsafe string) {
+	t.Helper()
+	home, want, env := linkedProfileHome(t, false)
+	dir := filepath.Join(want, "chosen")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "installation.json")
+	if err := os.WriteFile(path, []byte(`{"server_url":"https://example.invalid"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	switch leaf {
+	case "base":
+		path = want
+	case "profile":
+		path = dir
+	}
+	if unsafe == "link" {
+		if err := os.Rename(path, path+"-target"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(path+"-target", path); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := os.Chmod(path, 0777); err != nil {
+		t.Fatal(err)
+	}
+	base, err := profileBase(env, func() (string, error) { return home, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = client.SelectedProfile(base, "chosen"); err == nil {
+		t.Fatal("unsafe profile accepted", leaf, unsafe)
 	}
 }
 
