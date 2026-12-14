@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/releaseverify"
-
 	"github.com/oberthci/oberth/internal/testwait"
 )
 

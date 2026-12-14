@@ -487,6 +487,29 @@ class TextGuards(RepositoryFixture):
         self.assertEqual("",GUARDS.walk_steps("other.py"))
 
 
+class GuardCommands(unittest.TestCase):
+    def test_yaml_results_correspond_to_every_input(self):
+        inputs = ["name: one", "name: two"]
+        complete = [[{"name": "one"}], [{"name": "two"}]]
+        for result in ([], complete[:1], complete, complete + [[]]):
+            with self.subTest(result=result), patch.object(GUARDS, "command", return_value=
+                    subprocess.CompletedProcess([], 0, stdout=json.dumps(result).encode())):
+                if len(result) == len(inputs):
+                    self.assertEqual(complete, GUARDS.yaml_documents(inputs))
+                else:
+                    with self.assertRaisesRegex(ValueError, "Incomplete plugin YAML result"):
+                        GUARDS.yaml_documents(inputs)
+
+    def test_checked_command_rejects_success_shaped_output_on_failure(self):
+        script = 'import sys; print("[]"); print("fixture diagnostic", file=sys.stderr); sys.exit(7)'
+        for binary in (False, True):
+            with self.subTest(binary=binary):
+                with self.assertRaises(subprocess.CalledProcessError) as raised:
+                    GUARDS.command(["python3", "-I", "-c", script], binary=binary, check=True)
+                self.assertEqual(7, raised.exception.returncode)
+                self.assertIn(b"fixture diagnostic" if binary else "fixture diagnostic", raised.exception.stderr)
+
+
 class PublicGuardScope(unittest.TestCase):
     def test_public_checks_report_private_checks_not_run(self):
         with patch.object(GUARDS, "command", return_value=subprocess.CompletedProcess([], 1, stdout="", stderr="")), \

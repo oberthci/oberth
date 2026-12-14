@@ -50,8 +50,10 @@ def vocabulary():
         ["-nIwoF", *(v for t in rule["tokens"] for v in ("-e", t)), "--", *text_paths("retired_vocabulary")], rule["id"])]
 
 def yaml_documents(inputs):
-    return json.loads(command(["go", "-C", str(ROOT), *GO.args(ROOT, "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml")[1:]],
+    result = json.loads(command(["go", "-C", str(ROOT), *GO.args(ROOT, "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml")[1:]],
                               json.dumps(inputs).encode(), binary=True, check=True).stdout)
+    if len(result) != len(inputs): raise ValueError("Incomplete plugin YAML result.")
+    return result
 
 def names(ref=""):
     try: return name_rows(ref)

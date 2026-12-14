@@ -77,7 +77,6 @@ func inspect(module string, tracked []byte) *inspection {
 	c.requirements(c.policy)
 	return c
 }
-
 func importedName(expr ast.Expr, alias string, resolve bool) string {
 	switch expr := expr.(type) {
 	case *ast.SelectorExpr:
@@ -91,7 +90,6 @@ func importedName(expr ast.Expr, alias string, resolve bool) string {
 	}
 	return ""
 }
-
 func read(name string, value any) error {
 	body, err := os.ReadFile(name)
 	if err != nil {
