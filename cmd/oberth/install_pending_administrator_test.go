@@ -27,8 +27,8 @@ import (
 )
 
 func TestUpgradeCommandResumesPublishedAdministrator(t *testing.T) {
-	for _, schema := range []int{6, store.Schema} {
-		t.Run(map[int]string{6: "schema migration", store.Schema: "same schema"}[schema], func(t *testing.T) {
+	for _, schema := range []int{22, store.Schema} {
+		t.Run(map[int]string{22: "schema migration", store.Schema: "same schema"}[schema], func(t *testing.T) {
 			t.Parallel()
 			f, peer := pendingAdministratorFixture(t, schema)
 			pending := pendingInstallationProfile(t, f.session.app.base)
@@ -62,13 +62,13 @@ func TestUpgradeCommandResumesPublishedAdministrator(t *testing.T) {
 
 func TestPendingAdministratorReadinessDoesNotStartServer(t *testing.T) {
 	t.Parallel()
-	f, peer := pendingAdministratorFixture(t, 6)
+	f, peer := pendingAdministratorFixture(t, 22)
 	err := f.session.engine.CheckEndpoint(t.Context(), f.session.profile)
 	var refusal *installer.Problem
 	if !errors.As(err, &refusal) || refusal.Code != "starting" {
 		t.Fatal("readiness probe performed server startup", err)
 	}
-	if schema := upgradeDatabaseRows(t.Context(), t, peer.database)[0]; schema != "6" {
+	if schema := upgradeDatabaseRows(t.Context(), t, peer.database)[0]; schema != "22" {
 		t.Fatal("readiness probe migrated the database", schema)
 	}
 }
@@ -127,7 +127,7 @@ func pendingAdministratorFixture(t *testing.T, schema int) (signedMaintenance, *
 	now := (client.Config{}).Time()
 	engine.Now = func() time.Time { return now }
 	peer := newPendingAdministratorServer(t, engine, schema)
-	version := map[int]string{6: "v0.30.24", store.Schema: "v0.30.25"}[schema]
+	version := map[int]string{22: "v0.30.24", store.Schema: "v0.30.25"}[schema]
 	earlier, previous := signedInstallSchema(t, version, schema)
 	choices := installer.Choices{Context: "chosen", URL: peer.address()}
 	p, err := engine.Prepare(t.Context(), earlier, choices)

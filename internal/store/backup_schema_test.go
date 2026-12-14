@@ -15,7 +15,7 @@ import (
 
 func TestPreviousSchemaBackupRoundTripNeverMigrates(t *testing.T) {
 	t.Parallel()
-	for number := 6; number <= Schema; number++ {
+	for number := 22; number <= Schema; number++ {
 		t.Run(fmt.Sprint(number), func(t *testing.T) {
 			path, fixture := migrationFixturePath(t, min(number, Schema-1))
 			if number == Schema {
@@ -75,20 +75,20 @@ func backupSourceBytes(t *testing.T, path string) [2][32]byte {
 	return state
 }
 
-// An old server emits schema 6. The new CLI must inspect its exact layout
+// A previous server emits schema 22. The new CLI must inspect its exact layout
 // before the installer may rotate authority or apply the new release.
 func TestPreviousServerArchiveInspection(t *testing.T) {
 	t.Parallel()
-	path, _ := migrationFixturePath(t, 6)
-	options := stateport.Options{WithHistory: true, Schema: 6, Protocol: testOptions().Protocol}
+	path, _ := migrationFixturePath(t, 22)
+	options := stateport.Options{WithHistory: true, Schema: 22, Protocol: testOptions().Protocol}
 	db := pool(path, "ro", testOptions(), 1)
 	tx, err := db.BeginTx(t.Context(), nil)
 	requireOK(t, err)
-	head, err := verifyMigrationAudit(t.Context(), tx, options.Protocol.AuditDomain)
+	head, err := verifyAudit(t.Context(), tx, options.Protocol.AuditDomain)
 	requireOK(t, err)
 	requireOK(t, tx.Rollback())
 	requireOK(t, db.Close())
-	report := stateport.BackupReport{Schema: 6, AuditHead: head, Integrity: true, ForeignKeys: true}
+	report := stateport.BackupReport{Schema: 22, AuditHead: head, Integrity: true, ForeignKeys: true}
 	var archive bytes.Buffer
 	requireOK(t, emitArchive(t.Context(), archiveOutput{path: path, options: options, report: report, out: &archive}))
 	backup, err := NewBackup(path)
@@ -116,8 +116,8 @@ func TestBackupRefusesUnsupportedNumberAndLayout(t *testing.T) {
 	t.Parallel()
 	for _, change := range []string{"unknown", "newer", "extra", "missing", "wrong-version", "foreign", "audit"} {
 		t.Run(change, func(t *testing.T) {
-			path, _ := migrationFixturePath(t, 6)
-			options := stateport.Options{WithHistory: true, Schema: 6, Protocol: testOptions().Protocol}
+			path, _ := migrationFixturePath(t, 22)
+			options := stateport.Options{WithHistory: true, Schema: 22, Protocol: testOptions().Protocol}
 			db := pool(path, "rw", testOptions(), 1)
 			head := independentHead(t, db)
 			switch change {

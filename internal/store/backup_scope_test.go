@@ -22,7 +22,7 @@ import (
 
 func essentialFixture(t *testing.T) *Store {
 	t.Helper()
-	path, _ := migrationFixturePath(t, 17)
+	path, _ := migrationFixturePath(t, 22)
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, s.Close()) })

@@ -112,44 +112,11 @@ func execute(t *testing.T, db *sql.DB, statement string) {
 func foreignSchemaFixture(t *testing.T, s *Store, index int, expected *stateport.Options) {
 	t.Helper()
 	if index == 2 {
-		execute(t, s.writer, `DROP INDEX run_hold_candidates`)
-		execute(t, s.writer, `DROP TABLE receive_heads`)
-		execute(t, s.writer, `DROP TABLE issue_sessions`)
-		execute(t, s.writer, `DROP TABLE issue_leases`)
-		execute(t, s.writer, `DROP TABLE payloads`)
-		execute(t, s.writer, `DROP INDEX assist_stats_window`)
-		execute(t, s.writer, `DROP INDEX assist_refusal_time`)
-		execute(t, s.writer, `DROP TABLE assist_cycles`)
-		execute(t, s.writer, `DROP INDEX assist_audit_cycle`)
-		execute(t, s.writer, `DROP INDEX assist_audit_failure`)
-		// Foreign archives use a supported frozen layout, so Snapshot can emit
-		// them while the destination still refuses their different binding.
-		execute(t, s.writer, `DROP TABLE native_timing`)
-		execute(t, s.writer, `DROP TABLE observations`)
-		for _, statement := range []string{
-			`ALTER TABLE repositories DROP COLUMN ssh_key_fingerprint`,
-			`ALTER TABLE runs DROP COLUMN archive_trimmed`,
-			`ALTER TABLE runs DROP COLUMN archive_generation`,
-			`ALTER TABLE runs DROP COLUMN archive_handoff`,
-			`ALTER TABLE runs DROP COLUMN archive_unknown`,
-			`ALTER TABLE purge DROP COLUMN version`,
-			`ALTER TABLE purge DROP COLUMN snapshot`,
-			`ALTER TABLE purge DROP COLUMN begun_at`,
-			`ALTER TABLE purge DROP COLUMN completed_at`,
-		} {
-			execute(t, s.writer, statement)
-		}
 		var trigger string
-		if err := s.writer.QueryRowContext(t.Context(), `SELECT sql FROM sqlite_master WHERE name='protocol_immutable'`).Scan(&trigger); err != nil {
-			t.Fatal(err)
-		}
-		for _, statement := range []string{`DROP TRIGGER protocol_immutable`, `UPDATE protocol SET schema_number=6`, trigger} {
-			if _, err := s.writer.ExecContext(t.Context(), statement); err != nil {
-				t.Fatal(err)
-			}
-		}
-		expected.Schema = 6
-		requireOK(t, checkLayout(t.Context(), s.readers, baseline6))
+		requireOK(t, s.writer.QueryRowContext(t.Context(), `SELECT sql FROM sqlite_master WHERE name='protocol_immutable'`).Scan(&trigger))
+		execute(t, s.writer, `DROP TRIGGER protocol_immutable; UPDATE protocol SET schema_number=22;`+trigger)
+		expected.Schema = 22
+		requireOK(t, checkLayout(t.Context(), s.readers, baseline22))
 	}
 }
 

@@ -2,56 +2,11 @@ package store
 
 import (
 	"bytes"
-	"context"
-	"database/sql"
-	"errors"
-	"fmt"
 	"reflect"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
-
-func TestIssueSessionMigrationPreserves19AndRollsBack(t *testing.T) {
-	for _, rollback := range []bool{false, true} {
-		t.Run(fmt.Sprint(rollback), func(t *testing.T) { checkIssueSessionMigration(t, rollback) })
-	}
-}
-
-func checkIssueSessionMigration(t *testing.T, rollback bool) {
-	path, fixture := migrationFixturePath(t, 19)
-	target := currentSchema()
-	if rollback {
-		step := target.migrations[19]
-		apply := step.apply
-		step.apply = func(ctx context.Context, tx *sql.Tx) error {
-			if err := apply(ctx, tx); err != nil {
-				return err
-			}
-			return errors.New("injected migration failure")
-		}
-		target.migrations[19] = step
-	}
-	s, err := open(t.Context(), path, testOptions(), target)
-	if rollback {
-		if err == nil {
-			_ = s.Close()
-			t.Fatal("migration did not roll back")
-		}
-		old := schemaDefinition{number: 19, baseline: baseline19}
-		s, err = open(t.Context(), path, testOptions(), old)
-	}
-	requireOK(t, err)
-	defer func() { requireOK(t, s.Close()) }()
-	assertMigrationRecords(t, s, fixture)
-	if !rollback {
-		records, err := s.LoadIssueSessions(t.Context())
-		requireOK(t, err)
-		if len(records) != 0 {
-			t.Fatal(records)
-		}
-	}
-}
 
 func TestIssueSessionsPersistAndEssentialBackup(t *testing.T) {
 	s := testStore(t)

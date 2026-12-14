@@ -112,11 +112,7 @@ name`)
 }
 
 func verifySnapshotAudit(ctx context.Context, tx *sql.Tx, options stateport.Options) (stateport.AuditHead, error) {
-	verify := verifyAudit
-	if options.Schema < 18 {
-		verify = verifyMigrationAudit
-	}
-	return verify(ctx, tx, options.Protocol.AuditDomain)
+	return verifyAudit(ctx, tx, options.Protocol.AuditDomain)
 }
 
 // A one-entry seam is the essential export's boundary. Once new audit actions

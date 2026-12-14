@@ -329,8 +329,7 @@ func reimport(t *testing.T, s *Store, id int64, status model.IssueWorkStatus) {
 // current layout exactly as it was after the explicit schema upgrade.
 func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	t.Parallel()
-	path := schema6Fixture(t)
-	probeMainSchema6(t, path)
+	path, _ := migrationFixturePath(t, 22)
 	layout := func() string {
 		db := pool(path, "ro", testOptions(), 1)
 		defer func() { requireOK(t, db.Close()) }()
@@ -353,7 +352,7 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	page, err := s.ScopedIssues(t.Context(), scope, model.IssueFilter{Limit: 5})
 	requireOK(t, err)
 	if page.Counts.Backlog == 0 {
-		t.Fatal("schema-six issue write not counted", page.Counts)
+		t.Fatal("restored issue write not counted", page.Counts)
 	}
 	requireOK(t, s.Close())
 	if after := layout(); after != before {
@@ -361,7 +360,11 @@ func TestIssueTotalsAddNoSchemaObjects(t *testing.T) {
 	}
 	s, err = Open(t.Context(), path, testOptions())
 	requireOK(t, err)
-	assertSchema6Records(t, s)
+	issue, err := s.Issue(t.Context(), 50)
+	requireOK(t, err)
+	if issue.WorkStatus != model.IssueReview {
+		t.Fatal("issue write lost after reopen", issue)
+	}
 	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 	requireOK(t, s.Close())
 }

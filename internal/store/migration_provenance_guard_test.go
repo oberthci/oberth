@@ -14,15 +14,15 @@ func TestFixtureProvenanceChecksEveryRecordedObject(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			directory := t.TempDir()
 			for _, suffix := range []string{".json", ".sqlite.gz", "_build_test.go.txt"} {
-				body, err := os.ReadFile("testdata/migrations/schema6" + suffix)
+				body, err := os.ReadFile("testdata/migrations/schema22" + suffix)
 				requireOK(t, err)
-				requireOK(t, os.WriteFile(filepath.Join(directory, "schema6"+suffix), body, 0600))
+				requireOK(t, os.WriteFile(filepath.Join(directory, "schema22"+suffix), body, 0600))
 			}
 			requireOK(t, verifyFixtureSources(t.Context(), directory))
 			// An additional fixture must be checked even when no live step uses it.
-			_, fixture, err := readFixture(directory, "schema6")
+			_, fixture, err := readFixture(directory, "schema22")
 			requireOK(t, err)
-			database, err := os.ReadFile(filepath.Join(directory, "schema6.sqlite.gz"))
+			database, err := os.ReadFile(filepath.Join(directory, "schema22.sqlite.gz"))
 			requireOK(t, err)
 			switch change {
 			case "missing-tree":
@@ -40,7 +40,7 @@ func TestFixtureProvenanceChecksEveryRecordedObject(t *testing.T) {
 			}
 			metadata, err := json.Marshal(fixture)
 			requireOK(t, err)
-			builder, err := os.ReadFile(filepath.Join(directory, "schema6_build_test.go.txt"))
+			builder, err := os.ReadFile(filepath.Join(directory, "schema22_build_test.go.txt"))
 			requireOK(t, err)
 			for _, file := range []struct {
 				suffix, missing string
@@ -64,14 +64,14 @@ func TestFixtureProvenanceChecksEveryRecordedObject(t *testing.T) {
 func TestFixtureBuilderDigestRefusesChangedSource(t *testing.T) {
 	directory := t.TempDir()
 	for _, suffix := range []string{".json", ".sqlite.gz", "_build_test.go.txt"} {
-		body, err := os.ReadFile("testdata/migrations/schema7" + suffix)
+		body, err := os.ReadFile("testdata/migrations/schema22" + suffix)
 		requireOK(t, err)
 		if suffix == "_build_test.go.txt" {
 			body = append(body, '\n')
 		}
-		requireOK(t, os.WriteFile(filepath.Join(directory, "schema7"+suffix), body, 0600))
+		requireOK(t, os.WriteFile(filepath.Join(directory, "schema22"+suffix), body, 0600))
 	}
-	_, _, err := readFixture(directory, "schema7")
+	_, _, err := readFixture(directory, "schema22")
 	if err == nil || !strings.Contains(err.Error(), "builder digest differs") {
 		t.Fatal("modified fixture builder was accepted", err)
 	}
@@ -85,16 +85,16 @@ func fixtureGitObject(t *testing.T, args ...string) string {
 }
 
 func TestMigrationFixtureDigestRefusesChangedDatabase(t *testing.T) {
-	body, fixture, err := readMigrationFixture("testdata/migrations", 7)
+	body, fixture, err := readMigrationFixture("testdata/migrations", 22)
 	requireOK(t, err)
 	body[len(body)/2] ^= 1
-	if fixture.validate(7, body) == nil {
+	if fixture.validate(22, body) == nil {
 		t.Fatal("modified fixture database was accepted")
 	}
 }
 
 func TestFixtureSourceIgnoresGitReplacement(t *testing.T) {
-	_, fixture, err := readMigrationFixture("testdata/migrations", 6)
+	_, fixture, err := readMigrationFixture("testdata/migrations", 22)
 	requireOK(t, err)
 	objects := fixtureGitObject(t, "rev-parse", "--path-format=absolute", "--git-path", "objects")
 	replacement := fixtureGitObject(t, "rev-parse", "HEAD^{tree}")
@@ -122,24 +122,24 @@ func TestMigrationReleaseCoverageRefusesUnresolvableProvenance(t *testing.T) {
 			requireOK(t, os.WriteFile(filepath.Join(directory, path), body, 0600))
 		}
 	}
-	_, fixture, err := readMigrationFixture("testdata/migrations", 7)
+	_, fixture, err := readMigrationFixture("testdata/migrations", 22)
 	requireOK(t, err)
 	fixture.SourceTree = strings.Repeat("0", 40)
 	metadata, err := json.Marshal(fixture)
 	requireOK(t, err)
 	stem := filepath.Join(directory, "testdata/migrations/schema99")
 	requireOK(t, os.WriteFile(stem+".json", metadata, 0600))
-	builder, err := os.ReadFile("testdata/migrations/schema7_build_test.go.txt")
+	builder, err := os.ReadFile("testdata/migrations/schema22_build_test.go.txt")
 	requireOK(t, err)
 	requireOK(t, os.WriteFile(stem+"_build_test.go.txt", builder, 0600))
-	body, err := os.ReadFile("testdata/migrations/schema7.sqlite.gz")
+	body, err := os.ReadFile("testdata/migrations/schema22.sqlite.gz")
 	requireOK(t, err)
 	requireOK(t, os.WriteFile(stem+".sqlite.gz", body, 0600))
 	command := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestMigrationReleaseCoverage$", "-test.v")
 	command.Dir = directory
 	command.Env = append(os.Environ(), "GIT_DIR="+fixtureGitObject(t, "rev-parse", "--absolute-git-dir"))
 	output, err := command.CombinedOutput()
-	if err == nil || !strings.Contains(string(output), "verify fixture schema99: resolve schema 7 fixture source tree") {
+	if err == nil || !strings.Contains(string(output), "verify fixture schema99: resolve schema 22 fixture source tree") {
 		t.Fatal("release coverage did not refuse the unresolved extra fixture", err, string(output))
 	}
 }
@@ -147,11 +147,11 @@ func TestMigrationReleaseCoverageRefusesUnresolvableProvenance(t *testing.T) {
 func TestFixtureProvenanceRefusesTreesOutsideHeadHistory(t *testing.T) {
 	directory := t.TempDir()
 	for _, suffix := range []string{".json", ".sqlite.gz", "_build_test.go.txt"} {
-		body, err := os.ReadFile("testdata/migrations/schema6" + suffix)
+		body, err := os.ReadFile("testdata/migrations/schema22" + suffix)
 		requireOK(t, err)
-		requireOK(t, os.WriteFile(filepath.Join(directory, "schema6"+suffix), body, 0600))
+		requireOK(t, os.WriteFile(filepath.Join(directory, "schema22"+suffix), body, 0600))
 	}
-	_, fixture, err := readFixture(directory, "schema6")
+	_, fixture, err := readFixture(directory, "schema22")
 	requireOK(t, err)
 	entries := fixtureGitObject(t, "ls-tree", "--full-tree", fixture.SourceTree)
 	blob := fixtureGitObject(t, "rev-parse", fixture.SourceTree+":internal/store/schema.go")
@@ -174,7 +174,7 @@ func TestFixtureProvenanceRefusesTreesOutsideHeadHistory(t *testing.T) {
 	fixtureGitObject(t, "update-ref", "refs/heads/unpublished", orphan)
 	metadata, err := json.Marshal(fixture)
 	requireOK(t, err)
-	requireOK(t, os.WriteFile(filepath.Join(directory, "schema6.json"), metadata, 0600))
+	requireOK(t, os.WriteFile(filepath.Join(directory, "schema22.json"), metadata, 0600))
 	if err := verifyFixtureSources(t.Context(), directory); err == nil || !strings.Contains(err.Error(), "source tree is not in HEAD history") {
 		t.Fatal("an unrelated branch made an unpublished fixture source acceptable", err)
 	}

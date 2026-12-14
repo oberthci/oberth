@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func TestIssueLeaseIndexedHistoryAndMigrationScale(t *testing.T) {
+func TestIssueLeaseIndexedHistoryScale(t *testing.T) {
 	t.Parallel()
 	s, upstream := leaseHistoryStore(t)
 	tx, err := s.readers.BeginTx(t.Context(), &sql.TxOptions{ReadOnly: true})
@@ -46,37 +46,6 @@ func TestIssueLeaseIndexedHistoryAndMigrationScale(t *testing.T) {
 	})
 }
 
-func TestIssueLeaseBatchRestartsWithoutRewriting(t *testing.T) {
-	path, legacy, raw := legacyLeaseRecord(t, false)
-	db := pool(path, "rw", testOptions(), 1)
-	defer func() { requireOK(t, db.Close()) }()
-	tx, err := db.BeginTx(t.Context(), nil)
-	requireOK(t, err)
-	for i := range 70 {
-		legacy.ID = int64(1000 + i)
-		_, err = tx.ExecContext(t.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(?,1,?,?,?,?)`, legacy.ID, legacy.Upstream, legacy.Repo, legacy.State, encode(legacy))
-		requireOK(t, err)
-	}
-	requireOK(t, currentSchema().migrations[18].apply(t.Context(), tx))
-	_, copied, err := copyIssueLeases(t.Context(), tx, 0)
-	requireOK(t, err)
-	if copied != 64 {
-		t.Fatal("migration did not stop at its batch bound", copied)
-	}
-	requireOK(t, tx.Commit())
-	requireOK(t, migrate(t.Context(), db, testOptions().Protocol, currentSchema()))
-	var after string
-	requireOK(t, db.QueryRowContext(t.Context(), `SELECT value FROM issues WHERE id=90`).Scan(&after))
-	if raw != after {
-		t.Fatal("resume rewrote issue")
-	}
-	var n int
-	requireOK(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM issue_leases WHERE issue_id=90`).Scan(&n))
-	if n != 1 {
-		t.Fatal("resume duplicated/lost metadata", n)
-	}
-}
-
 func leaseHistoryStore(t *testing.T) (*Store, string) {
 	t.Helper()
 	path, v, _ := legacyLeaseRecord(t, false)
@@ -98,14 +67,21 @@ func leaseHistoryStore(t *testing.T) (*Store, string) {
 		}
 		_, err = tx.ExecContext(t.Context(), `INSERT INTO issues(id,revision,upstream,repo,state,value) VALUES(?,1,?,?,?,?)`, v.ID, v.Upstream, v.Repo, v.State, encode(v))
 		requireOK(t, err)
-		if v.Lock == nil {
-			v.Lock = v.LastWorker
+		lock := v.LastWorker
+		if lock == nil {
+			lock = v.Lock
+			end := lock.ExpiresAt
+			lock.EndedAt = &end
 		}
+		lock.Migrated = true
+		_, err = tx.ExecContext(t.Context(), `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(?,?,1,0)`, v.ID, encode(lock))
+		requireOK(t, err)
+		v.Lock = lock
 	}
 	_, err = tx.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<50000) INSERT INTO events(repo,kind,dedupe,at,value) SELECT 'origin/team/repo','issue.leased','lease-history-'||i,?,'{}' FROM n`, testOptions().Clock().Format(time.RFC3339Nano))
 	requireOK(t, err)
 	requireOK(t, tx.Commit())
-	measureLeaseRead(t, "schema18->19: 5000 64KiB issues + 50000 lease events", func() { requireOK(t, migrate(t.Context(), db, testOptions().Protocol, currentSchema())) })
+	measureLeaseRead(t, "schema22->23: 5000 64KiB issues + 50000 lease events", func() { requireOK(t, migrate(t.Context(), db, testOptions().Protocol, currentSchema())) })
 	requireOK(t, db.Close())
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)

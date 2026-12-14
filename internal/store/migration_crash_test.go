@@ -19,7 +19,7 @@ func TestProductionMigrationProcessCrash(t *testing.T) {
 		crashDuringProductionMigration(t, path)
 		return
 	}
-	path, fixture := migrationFixturePath(t, 6)
+	path, fixture := migrationFixturePath(t, 22)
 	executable, err := os.Executable()
 	requireOK(t, err)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -46,8 +46,8 @@ func TestProductionMigrationProcessCrash(t *testing.T) {
 		t.Fatal("migration child was not killed")
 	}
 	db := pool(path, "rw", testOptions(), 1)
-	requireOK(t, checkProtocol(t.Context(), db, stateport.Options{Schema: 6, Protocol: testOptions().Protocol}))
-	requireOK(t, checkLayout(t.Context(), db, baseline6))
+	requireOK(t, checkProtocol(t.Context(), db, stateport.Options{Schema: 22, Protocol: testOptions().Protocol}))
+	requireOK(t, checkLayout(t.Context(), db, baseline22))
 	requireOK(t, db.Close())
 	for range 2 {
 		s, err := Open(t.Context(), path, testOptions())
@@ -61,8 +61,8 @@ func TestProductionMigrationProcessCrash(t *testing.T) {
 func crashDuringProductionMigration(t *testing.T, path string) {
 	t.Helper()
 	target := currentSchema()
-	step := target.migrations[6]
-	target.migrations[6] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
+	step := target.migrations[22]
+	target.migrations[22] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
 		if err := step.apply(ctx, tx); err != nil {
 			return err
 		}

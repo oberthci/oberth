@@ -17,7 +17,7 @@ import (
 )
 
 func TestEssentialPreviousSchemaRestoresThenMigratesAtStartup(t *testing.T) {
-	for _, number := range []int{16, 17} {
+	for _, number := range []int{22} {
 		t.Run(fmt.Sprint(number), func(t *testing.T) {
 			path, _ := migrationFixturePath(t, number)
 			source := pool(path, "ro", testOptions(), 1)
@@ -58,13 +58,14 @@ func TestEssentialPreviousSchemaRestoresThenMigratesAtStartup(t *testing.T) {
 	}
 }
 
-// The frozen 16/17 writers stored these two retired facts. Every other row byte stays exact.
+// The frozen schema22 writer stored these two retired facts. Every other row byte stays exact.
 func expectedEssentialRows(t *testing.T, source *sql.DB, name string) []string {
 	t.Helper()
 	rows := backupRows(t, source, name)
 	if name == "issues" {
 		for i, row := range rows {
 			row = strings.ReplaceAll(row, `\"work_status\":\"todo\"`, `\"work_status\":\"\"`)
+			row = strings.ReplaceAll(row, `\"work_status\":\"active\"`, `\"work_status\":\"\"`)
 			rows[i] = strings.ReplaceAll(row, `,\"stale\":false`, "")
 		}
 	}

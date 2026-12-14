@@ -16,7 +16,7 @@ const migrationColumn = `ALTER TABLE migration_marker ADD COLUMN complete INTEGE
 
 func TestCurrentSchemaOpenPreservesFixtureBytes(t *testing.T) {
 	t.Parallel()
-	path, fixture := migrationFixturePath(t, 6)
+	path, fixture := migrationFixturePath(t, 22)
 	upgraded, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	requireOK(t, upgraded.Close())
@@ -35,7 +35,7 @@ func TestCurrentSchemaOpenPreservesFixtureBytes(t *testing.T) {
 
 func TestCurrentSchemaOpenWhileWriterIsBusy(t *testing.T) {
 	t.Parallel()
-	path, fixture := migrationFixturePath(t, 6)
+	path, fixture := migrationFixturePath(t, 22)
 	upgraded, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	requireOK(t, upgraded.Close())
@@ -51,12 +51,15 @@ func TestCurrentSchemaOpenWhileWriterIsBusy(t *testing.T) {
 }
 
 func testMigrationTarget() schemaDefinition {
-	return schemaDefinition{number: 8, baseline: baseline6 + migrationTable + migrationColumn, migrations: map[int]schemaMigration{
-		6: {baseline: baseline6, apply: func(ctx context.Context, tx *sql.Tx) error {
+	return schemaDefinition{number: 24, baseline: baseline22 + migrationTable + migrationColumn, migrations: map[int]schemaMigration{
+		22: {baseline: baseline22, apply: func(ctx context.Context, tx *sql.Tx) error {
+			if err := migrateIssueState(ctx, tx); err != nil {
+				return err
+			}
 			_, err := tx.ExecContext(ctx, migrationTable+`INSERT INTO migration_marker VALUES('preserved');`)
 			return err
 		}},
-		7: {baseline: baseline6 + migrationTable, apply: func(ctx context.Context, tx *sql.Tx) error {
+		23: {baseline: baseline22 + migrationTable, apply: func(ctx context.Context, tx *sql.Tx) error {
 			_, err := tx.ExecContext(ctx, migrationColumn)
 			return err
 		}},
@@ -65,14 +68,14 @@ func testMigrationTarget() schemaDefinition {
 
 func TestForwardMigrationOpensPreviousCodeFixture(t *testing.T) {
 	t.Parallel()
-	path, fixture := migrationFixturePath(t, 6)
+	path, fixture := migrationFixturePath(t, 22)
 	for range 2 {
 		s, err := open(t.Context(), path, testOptions(), testMigrationTarget())
 		requireOK(t, err)
 		assertMigrationRecords(t, s, fixture)
 		version, protocol, err := s.StateMetadata(t.Context())
 		requireOK(t, err)
-		if version != 8 || protocol != testOptions().Protocol {
+		if version != 24 || protocol != testOptions().Protocol {
 			t.Fatal("migration lost version or binding", version, protocol)
 		}
 		var value string
@@ -81,7 +84,7 @@ func TestForwardMigrationOpensPreviousCodeFixture(t *testing.T) {
 		if value != "preserved" || complete != 1 {
 			t.Fatal("migration did not run both steps")
 		}
-		if _, err := s.writer.ExecContext(t.Context(), `UPDATE protocol SET schema_number=9`); err == nil {
+		if _, err := s.writer.ExecContext(t.Context(), `UPDATE protocol SET schema_number=25`); err == nil {
 			t.Fatal("migration removed the protocol write fence")
 		}
 		requireOK(t, s.Close())
@@ -92,7 +95,7 @@ func TestForwardMigrationRollsBackWholeChain(t *testing.T) {
 	t.Parallel()
 	for _, failure := range []string{"step", "gap", "final-layout", "canceled"} {
 		t.Run(failure, func(t *testing.T) {
-			path, fixture := migrationFixturePath(t, 6)
+			path, fixture := migrationFixturePath(t, 22)
 			target := testMigrationTarget()
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -102,11 +105,11 @@ func TestForwardMigrationRollsBackWholeChain(t *testing.T) {
 				t.Fatal("incomplete migration committed")
 			}
 			unchanged := pool(path, "ro", testOptions(), 1)
-			requireOK(t, checkLayout(t.Context(), unchanged, baseline6))
+			requireOK(t, checkLayout(t.Context(), unchanged, baseline22))
 			var previous int
 			requireOK(t, unchanged.QueryRowContext(t.Context(), `SELECT schema_number FROM protocol`).Scan(&previous))
 			requireOK(t, unchanged.Close())
-			if previous != 6 {
+			if previous != 22 {
 				t.Fatal("failed migration changed source version", previous)
 			}
 			s, err := Open(t.Context(), path, testOptions())
@@ -126,8 +129,8 @@ func TestForwardMigrationRollsBackWholeChain(t *testing.T) {
 func injectMigrationFailure(target *schemaDefinition, failure string, cancel context.CancelFunc) {
 	switch failure {
 	case "step", "canceled":
-		step := target.migrations[7]
-		target.migrations[7] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
+		step := target.migrations[23]
+		target.migrations[23] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
 			if err := step.apply(ctx, tx); err != nil {
 				return err
 			}
@@ -138,9 +141,9 @@ func injectMigrationFailure(target *schemaDefinition, failure string, cancel con
 			return errors.New("injected second step failure")
 		}}
 	case "gap":
-		delete(target.migrations, 7)
+		delete(target.migrations, 23)
 	case "final-layout":
-		target.baseline = baseline6
+		target.baseline = baseline22
 	}
 }
 
@@ -148,7 +151,7 @@ func TestForwardMigrationChecksSourceAndBindingBeforeStep(t *testing.T) {
 	t.Parallel()
 	for _, failure := range []string{"source-layout", "foreign", "newer"} {
 		t.Run(failure, func(t *testing.T) {
-			path, _ := migrationFixturePath(t, 6)
+			path, _ := migrationFixturePath(t, 22)
 			target := testMigrationTarget()
 			options := testOptions()
 			switch failure {
@@ -159,9 +162,9 @@ func TestForwardMigrationChecksSourceAndBindingBeforeStep(t *testing.T) {
 			case "foreign":
 				options.Protocol.AuditDomain += "-foreign"
 			case "newer":
-				target.number = 5
+				target.number = 21
 			}
-			target.migrations[6] = schemaMigration{baseline: baseline6, apply: func(context.Context, *sql.Tx) error {
+			target.migrations[22] = schemaMigration{baseline: baseline22, apply: func(context.Context, *sql.Tx) error {
 				t.Error("migration ran before source validation")
 				return nil
 			}}
@@ -174,10 +177,10 @@ func TestForwardMigrationChecksSourceAndBindingBeforeStep(t *testing.T) {
 func TestForwardMigrationRetainsProtocolBinding(t *testing.T) {
 	for _, field := range []string{"identity", "domain"} {
 		t.Run(field, func(t *testing.T) {
-			path, fixture := migrationFixturePath(t, 6)
+			path, fixture := migrationFixturePath(t, 22)
 			target := testMigrationTarget()
-			step := target.migrations[7]
-			target.migrations[7] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
+			step := target.migrations[23]
+			target.migrations[23] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
 				if err := step.apply(ctx, tx); err != nil {
 					return err
 				}
@@ -196,7 +199,7 @@ func TestForwardMigrationRetainsProtocolBinding(t *testing.T) {
 				t.Fatal("migration changed installation binding")
 			}
 			requireCode(t, err, publicerr.SchemaRefused)
-			s, err = open(t.Context(), path, testOptions(), schemaDefinition{number: 6, baseline: baseline6})
+			s, err = open(t.Context(), path, testOptions(), schemaDefinition{number: 22, baseline: baseline22})
 			requireOK(t, err)
 			assertMigrationRecords(t, s, fixture)
 			requireOK(t, s.Close())
@@ -205,11 +208,11 @@ func TestForwardMigrationRetainsProtocolBinding(t *testing.T) {
 }
 
 func TestConcurrentOpenNeverRepeatsMigration(t *testing.T) {
-	path, fixture := migrationFixturePath(t, 6)
+	path, fixture := migrationFixturePath(t, 22)
 	target := testMigrationTarget()
 	started, release := make(chan struct{}), make(chan struct{})
-	step := target.migrations[6]
-	target.migrations[6] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
+	step := target.migrations[22]
+	target.migrations[22] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
 		close(started)
 		<-release
 		return step.apply(ctx, tx)

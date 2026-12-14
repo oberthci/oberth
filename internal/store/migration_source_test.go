@@ -11,21 +11,15 @@ import (
 )
 
 func TestMigrationRejectsDamagedSourceWithoutChangingBytes(t *testing.T) {
-	for _, number := range []int{16, 17} {
-		t.Run(fmt.Sprint(number), func(t *testing.T) { assertDamagedSourceUnchanged(t, number, false) })
+	for _, number := range []int{22} {
+		t.Run(fmt.Sprint(number), func(t *testing.T) { assertDamagedSourceUnchanged(t, number) })
 	}
-	t.Run("interrupted-17", func(t *testing.T) { assertDamagedSourceUnchanged(t, 17, true) })
 }
 
-func assertDamagedSourceUnchanged(t *testing.T, number int, interrupted bool) {
+func assertDamagedSourceUnchanged(t *testing.T, number int) {
 	t.Helper()
 	path, _ := migrationFixturePath(t, number)
 	db := pool(path, "rw", testOptions(), 1)
-	if interrupted {
-		execute(t, db, payloadSchema)
-		_, err := payloadBatch(t.Context(), db, payloadColumn{"audit", "details", "audit"}, 0)
-		requireOK(t, err)
-	}
 	tx, err := db.BeginTx(t.Context(), nil)
 	requireOK(t, err)
 	requireOK(t, corruptMigrationAudit(t.Context(), tx, "hash"))
@@ -50,8 +44,5 @@ func assertDamagedSourceUnchanged(t *testing.T, number int, interrupted bool) {
 	requireOK(t, checkProtocol(t.Context(), db, stateport.Options{Schema: number, Protocol: testOptions().Protocol}))
 	layout, err := currentSchema().layout(number)
 	requireOK(t, err)
-	if interrupted {
-		layout = baseline18
-	}
 	requireOK(t, checkLayout(t.Context(), db, layout))
 }

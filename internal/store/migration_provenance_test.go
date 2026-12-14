@@ -84,7 +84,7 @@ func fixtureSourceHistory(ctx context.Context) (map[string]bool, error) {
 }
 
 func TestMigrationFixtureSourceDeclaresRecordedSchema(t *testing.T) {
-	body, fixture, err := readMigrationFixture("testdata/migrations", 6)
+	body, fixture, err := readMigrationFixture("testdata/migrations", 22)
 	requireOK(t, err)
 	requireOK(t, fixture.verifySource(t.Context()))
 	wrongSchema := fixture
@@ -98,7 +98,7 @@ func TestMigrationFixtureSourceDeclaresRecordedSchema(t *testing.T) {
 		t.Fatal("missing fixture source tree was accepted")
 	}
 	fixture.SourceTree = strings.Repeat("x", 40)
-	if fixture.validate(6, body) == nil {
+	if fixture.validate(22, body) == nil {
 		t.Fatal("non-hex fixture tree was accepted")
 	}
 }

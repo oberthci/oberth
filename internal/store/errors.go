@@ -26,7 +26,6 @@ const (
 	ambiguous
 	transition
 	space
-	migrationSpace
 	tooLarge
 	locked
 	diskFull

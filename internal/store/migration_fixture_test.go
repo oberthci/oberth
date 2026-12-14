@@ -4,7 +4,6 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -89,7 +88,7 @@ func readFixture(directory, stem string) ([]byte, migrationFixture, error) {
 }
 
 func (f migrationFixture) validateDigest(body []byte) error {
-	if f.Schema < 6 || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(f.SourceTree) || f.SHA256 != fmt.Sprintf("%x", sha256.Sum256(body)) {
+	if f.Schema < 22 || !regexp.MustCompile(`^[0-9a-f]{40}$`).MatchString(f.SourceTree) || f.SHA256 != fmt.Sprintf("%x", sha256.Sum256(body)) {
 		return fmt.Errorf("schema %d fixture provenance differs", f.Schema)
 	}
 	return nil
@@ -105,11 +104,8 @@ func (f migrationFixture) validate(number int, body []byte) error {
 	if len(f.Issues) < 2 || f.Run.ID == "" || f.Repository.ID == 0 || len(f.Grants.Grants) == 0 || len(f.Audit) == 0 {
 		return fmt.Errorf("schema %d fixture has no preservation oracle", number)
 	}
-	if number >= 9 && !f.hasAssistEvidence() {
+	if !f.hasAssistEvidence() {
 		return fmt.Errorf("schema %d fixture lacks cycle or retained history evidence", number)
-	}
-	if number == 7 && !f.hasObservationEvidence() {
-		return fmt.Errorf("schema 7 fixture lacks observations or receive evidence")
 	}
 	return nil
 }
@@ -135,20 +131,13 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 	t.Helper()
 	var number int
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT schema_number FROM protocol`).Scan(&number))
-	if number >= 13 && want.Run.Origin.HasAssistance() && want.Run.Origin.AssistanceExclusion.Reason == "" {
-		// Frozen old-code oracles differ only by this deliberately added explanation.
-		want.Run.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: "hold state unknown", Step: "(unknown)"}
-		if len(want.Assistance.Cycles) > 0 {
-			want.Run.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: "held", Step: want.Assistance.Cycles[0].Step}
-		}
-	}
 	want.Issues = migrationIssueStates(number, want.Issues)
-	runRead, auditRead := migrationRecordReaders(s, number)
+	runRead, auditRead := s.Run, s.Audit
 	run, err := runRead(t.Context(), want.Run.ID)
 	requireOK(t, err)
 	repository, err := s.Repository(t.Context(), want.Repository.Canonical, nil)
 	requireOK(t, err)
-	issues, err := migrationIssues(t.Context(), s, number)
+	issues, err := migrationIssues(t.Context(), s)
 	requireOK(t, err)
 	grants, err := s.Grants(t.Context(), nil)
 	requireOK(t, err)
@@ -175,9 +164,6 @@ func assertMigrationRecords(t *testing.T, s *Store, want migrationFixture) {
 		tx, err := s.readers.BeginTx(t.Context(), nil)
 		requireOK(t, err)
 		resolve := resolvePayloadJSON
-		if number < 18 {
-			resolve = resolveMigrationPayloadJSON
-		}
 		got.ReceiveBinding, err = resolve(t.Context(), tx, got.ReceiveBinding, "receive")
 		requireOK(t, err)
 		requireOK(t, tx.Rollback())
@@ -238,93 +224,14 @@ func (f *migrationFixture) projectAssistStepCounts() error {
 	return nil
 }
 
-// Frozen layouts are exercised through the migration decoder. Product readers
-// intentionally support only digest references, even if a test opens an old layout.
-func migrationRunForTest(ctx context.Context, s *Store, id string) (stateport.Run, error) {
-	tx, err := s.readers.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return stateport.Run{}, err
+func migrationIssues(ctx context.Context, s *Store) ([]model.Issue, error) {
+	issues, err := s.Issues(ctx, nil, model.IssueFilter{Limit: 100})
+	for i := range issues {
+		issues[i].View = ""
+		issues[i].RunLive = false
+		issues[i].Delivery = ""
 	}
-	defer func() { _ = tx.Rollback() }()
-	r, err := scanRunWith(ctx, tx, tx.QueryRowContext(ctx, runReadPrefix+"admission"+runReadSuffix, id), resolveMigrationPayloadJSON)
-	if err == nil {
-		err = readAssistHistory(ctx, tx, &r)
-	}
-	if err == nil && r.Origin.RerunOf != "" {
-		err = readRerunAuthority(ctx, tx, &r)
-	}
-	return r, err
-}
-
-func migrationAuditForTest(ctx context.Context, s *Store, after int64, limit int) ([]model.AuditAction, stateport.AuditHead, error) {
-	tx, err := s.auditReaders.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return nil, stateport.AuditHead{}, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	head, err := verifyMigrationAudit(ctx, tx, s.options.Protocol.AuditDomain)
-	if err != nil {
-		return nil, head, err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,actor,action,resource_type,resource_id,details,created_at,previous,hash FROM audit WHERE id>? ORDER BY id LIMIT ?`, after, limit)
-	if err != nil {
-		return nil, head, err
-	}
-	defer rows.Close()
-	actions := make([]model.AuditAction, 0)
-	for rows.Next() {
-		a, _, _, err := scanAuditWith(ctx, tx, rows, resolveMigrationPayloadJSON)
-		if err != nil {
-			return nil, head, err
-		}
-		actions = append(actions, a)
-	}
-	return actions, head, rows.Err()
-}
-
-func migrationRecordReaders(s *Store, number int) (func(context.Context, string) (stateport.Run, error), func(context.Context, int64, int) ([]model.AuditAction, stateport.AuditHead, error)) {
-	if number >= 18 {
-		return s.Run, s.Audit
-	}
-	return func(ctx context.Context, id string) (stateport.Run, error) { return migrationRunForTest(ctx, s, id) },
-		func(ctx context.Context, after int64, limit int) ([]model.AuditAction, stateport.AuditHead, error) {
-			return migrationAuditForTest(ctx, s, after, limit)
-		}
-}
-
-// Historical fixture readers use the frozen issue representation before upgrade.
-func migrationIssues(ctx context.Context, s *Store, number int) ([]model.Issue, error) {
-	var leases int
-	if err := s.readers.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master WHERE name='issue_leases' AND type='table'`).Scan(&leases); err != nil {
-		return nil, err
-	}
-	if leases != 0 {
-		issues, err := s.Issues(ctx, nil, model.IssueFilter{Limit: 100})
-		for i := range issues {
-			issues[i].View = ""
-			issues[i].RunLive = false
-			issues[i].Delivery = ""
-		}
-		return issues, err
-	}
-	rows, err := s.readers.QueryContext(ctx, `SELECT value FROM issues ORDER BY id DESC LIMIT 100`)
-	if err != nil {
-		return nil, err
-	}
-	out := []model.Issue{}
-	err = deliveryRows(rows, nil, func(rows *sql.Rows) error {
-		var raw string
-		var v model.Issue
-		if e := rows.Scan(&raw); e != nil {
-			return e
-		}
-		if e := json.Unmarshal([]byte(raw), &v); e != nil {
-			return e
-		}
-		out = append(out, v)
-		return nil
-	})
-	return out, err
+	return issues, err
 }
 
 func migrationIssueStates(number int, issues []model.Issue) []model.Issue {

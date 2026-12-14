@@ -14,14 +14,6 @@ import (
 // Digests are shared by schedules, runs, receipts and immutable audit details;
 // deleting a schedule proves no ownership of its blobs. Unreferenced blobs cost
 // disk until a future schema supplies complete reference accounting.
-const payloadSchema = `
-CREATE TABLE payloads(
- digest TEXT PRIMARY KEY,
- value BLOB NOT NULL
-) WITHOUT ROWID;
-CREATE TRIGGER payload_immutable BEFORE UPDATE ON payloads BEGIN SELECT RAISE(ABORT,'immutable payload'); END;
-CREATE TRIGGER payload_retained BEFORE DELETE ON payloads BEGIN SELECT RAISE(ABORT,'retained payload'); END;
-`
 
 // payloadCodec is the single storage codec and resolver. Only the named contract
 // fields are traversed; authored Workflow JSON is opaque. Splicing raw values
@@ -49,7 +41,6 @@ type payloadCodec struct {
 	tx        *sql.Tx
 	store     bool
 	values    map[string][]byte
-	inline    func([]byte, string) ([]byte, error)
 	reference func(string, []byte) error
 }
 
@@ -93,9 +84,6 @@ func (c payloadCodec) payload(body []byte, path string) ([]byte, error) {
 		return body, nil
 	}
 	if !c.store {
-		if c.inline != nil {
-			return c.inline(body, path)
-		}
 		return nil, measuredRefusal(corrupt, "Inline payload at "+path+"; a digest reference is required.")
 	}
 	// PreparedAdmission sorts keys; audit uses the Export wire encoder. Both

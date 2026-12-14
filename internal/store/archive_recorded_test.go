@@ -12,11 +12,11 @@ import (
 )
 
 func TestRecordedArchiveForeignInstallationKeepsCause(t *testing.T) {
-	for _, number := range []int{6, Schema} {
+	for _, number := range []int{22, Schema} {
 		t.Run(strconv.Itoa(number), func(t *testing.T) {
 			source := number
 			if source == Schema {
-				source = 17
+				source = 22
 			}
 			path, _ := migrationFixturePath(t, source)
 			if number == Schema {
@@ -86,8 +86,8 @@ func TestRecordedArchiveInspectionRefusesUnsupportedSources(t *testing.T) {
 	t.Parallel()
 	for _, change := range []string{"unknown", "newer", "mismatched", "extra", "foreign", "audit"} {
 		t.Run(change, func(t *testing.T) {
-			path, _ := migrationFixturePath(t, 6)
-			options := stateport.Options{Schema: 6, Protocol: testOptions().Protocol}
+			path, _ := migrationFixturePath(t, 22)
+			options := stateport.Options{Schema: 22, Protocol: testOptions().Protocol}
 			db := pool(path, "rw", testOptions(), 1)
 			head := independentHead(t, db)
 			switch change {

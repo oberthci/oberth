@@ -186,7 +186,7 @@ func checkListAdmissionControls(t *testing.T, s *Store, f stateport.RunFilter) {
 
 func realisticListAdmission(t *testing.T, s *Store) any {
 	t.Helper()
-	_, fixture, err := readMigrationFixture("testdata/migrations", 17)
+	_, fixture, err := readMigrationFixture("testdata/migrations", 22)
 	requireOK(t, err)
 	fixture.Run.Admission.SourceBindings[0].Export.DefaultBranch = sourcecontract.Ref{Name: "refs/heads/main"}
 	view := denseAdmission(t, fixture.Run.Admission, "list-cost-admission").View()

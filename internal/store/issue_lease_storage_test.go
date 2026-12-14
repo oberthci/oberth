@@ -12,7 +12,7 @@ import (
 
 func legacyLeaseRecord(t *testing.T, full bool) (string, model.Issue, string) {
 	t.Helper()
-	path, _ := migrationFixturePath(t, 18)
+	path, _ := migrationFixturePath(t, 22)
 	db := pool(path, "rw", testOptions(), 1)
 	defer func() { requireOK(t, db.Close()) }()
 	var raw string
@@ -34,24 +34,6 @@ func legacyLeaseRecord(t *testing.T, full bool) (string, model.Issue, string) {
 	_, err := db.ExecContext(t.Context(), `UPDATE issues SET value=? WHERE id=90`, raw)
 	requireOK(t, err)
 	return path, v, raw
-}
-func TestIssueLeaseMigrationIsAdditiveAndBatched(t *testing.T) {
-	path, _, before := legacyLeaseRecord(t, false)
-	db := pool(path, "rw", testOptions(), 1)
-	defer func() { requireOK(t, db.Close()) }()
-	step := currentSchema().migrations[18]
-	if step.batch == nil {
-		t.Error("lease migration has no bounded restartable data phase")
-	}
-	tx, err := db.BeginTx(t.Context(), nil)
-	requireOK(t, err)
-	defer func() { _ = tx.Rollback() }()
-	requireOK(t, step.apply(t.Context(), tx))
-	var after string
-	requireOK(t, tx.QueryRowContext(t.Context(), `SELECT value FROM issues WHERE id=90`).Scan(&after))
-	if after != before {
-		t.Fatal("lease layout installation rewrote authored issue data")
-	}
 }
 func TestIssueLeaseMaximumLegacyContentRemainsOperable(t *testing.T) {
 	path, before, raw := legacyLeaseRecord(t, true)

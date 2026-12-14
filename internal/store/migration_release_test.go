@@ -8,10 +8,10 @@ import (
 )
 
 func migrationCoverage(target schemaDefinition) error {
-	if target.number < 6 || len(target.migrations) != target.number-6 {
-		return fmt.Errorf("schema %d requires every migration from schema 6", target.number)
+	if target.number < 23 || len(target.migrations) != 1 {
+		return fmt.Errorf("schema %d requires every migration from schema 22", target.number)
 	}
-	for number := 6; number < target.number; number++ {
+	for number := target.number - 1; number < target.number; number++ {
 		step, ok := target.migrations[number]
 		if !ok || step.apply == nil || step.baseline == "" {
 			return fmt.Errorf("schema %d requires a %d to %d step", target.number, number, number+1)
@@ -24,10 +24,9 @@ func migrationCoverage(target schemaDefinition) error {
 func TestMigrationReleaseCoverage(t *testing.T) {
 	target := currentSchema()
 	requireOK(t, migrationCoverage(target))
-	requireOK(t, verifyFixtureSources(t.Context(), "testdata"))
 	requireOK(t, verifyFixtureSources(t.Context(), "testdata/migrations"))
-	// The schema-6 image also proves the framework while there are no live steps.
-	for number := 6; number == 6 || number < target.number; number++ {
+	// Pin the retained step and the actual previous release independently.
+	for number := target.number - 1; number <= target.number; number++ {
 		path, fixture := migrationFixturePath(t, number)
 		s, err := Open(t.Context(), path, testOptions())
 		requireOK(t, err)
@@ -37,24 +36,24 @@ func TestMigrationReleaseCoverage(t *testing.T) {
 }
 
 func TestMigrationCoverageRefusesMissingStepsAndFixtures(t *testing.T) {
-	target := testMigrationTarget()
+	target := currentSchema()
 	requireOK(t, migrationCoverage(target))
-	delete(target.migrations, 7)
+	delete(target.migrations, Schema-1)
 	if migrationCoverage(target) == nil {
 		t.Fatal("schema increase has no step")
 	}
-	target.migrations[7] = schemaMigration{}
+	target.migrations[Schema-1] = schemaMigration{}
 	if migrationCoverage(target) == nil {
 		t.Fatal("empty step accepted")
 	}
 	directory := t.TempDir()
-	if _, _, err := readMigrationFixture(directory, 6); err == nil {
+	if _, _, err := readMigrationFixture(directory, 22); err == nil {
 		t.Fatal("missing fixture accepted")
 	}
-	metadata, err := os.ReadFile("testdata/migrations/schema6.json")
+	metadata, err := os.ReadFile("testdata/migrations/schema22.json")
 	requireOK(t, err)
-	requireOK(t, os.WriteFile(filepath.Join(directory, "schema6.json"), metadata, 0600))
-	if _, _, err := readMigrationFixture(directory, 6); err == nil {
+	requireOK(t, os.WriteFile(filepath.Join(directory, "schema22.json"), metadata, 0600))
+	if _, _, err := readMigrationFixture(directory, 22); err == nil {
 		t.Fatal("metadata without previous-code database accepted")
 	}
 }

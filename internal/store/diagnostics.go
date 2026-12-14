@@ -8,6 +8,9 @@ import (
 
 func schemaVersionRefusal(kind refusal, number int) error {
 	code, reason, remedy := message(kind)
+	if number >= 6 && number < Schema-1 && (kind == olderSchema || kind == migrationGap) {
+		return publicerr.New(code, fmt.Sprintf("Schema %d is too old.", number), "Restore with v0.30.58, then upgrade.", nil)
+	}
 	return publicerr.New(code, fmt.Sprintf(reason, number), fmt.Sprintf(remedy, number), nil)
 }
 
@@ -57,8 +60,6 @@ func coreDiagnostics() map[refusal]diagnostic {
 			"Use the complete repository name or run identity."},
 		transition: {publicerr.InvalidTransition, "requested state transition is invalid",
 			"Read the current status and choose an allowed transition."},
-		migrationSpace: {publicerr.Unavailable, "migration space is insufficient",
-			"Free space or move the database to a larger volume."},
 		space: {publicerr.Unavailable, "snapshot space is insufficient",
 			"Free space or move the database to a larger volume."},
 		tooLarge: {publicerr.DatabaseTooLarge, "database over backup limit",

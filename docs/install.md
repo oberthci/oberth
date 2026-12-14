@@ -287,3 +287,8 @@ link `~/.config/oberth/current` if it names a removed profile. Each checkout kee
 
 After CLI setup; includes registration refusal/retry. Agents add dry-run; required env adds a flag.
 Three release commands assume no refusals; grants add approval/retries. `secret put`: three flags.
+
+Database recovery accepts schemas 22 and 23. For an older backup, the refusal is
+“Restore with v0.30.58, then upgrade.” Verify and restore with that release first,
+start its server to migrate to schema 23, take a fresh backup, then upgrade.
+Keep the original archive until recovery and the fresh backup are verified.

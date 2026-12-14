@@ -19,13 +19,13 @@ import (
 func TestRestoreYesPriorSchemaUsesSourceRelease(t *testing.T) {
 	t.Parallel()
 	archive, profile, source := priorSchemaRestoreArchive(t)
-	_, target := signedInstallSchema(t, "v0.30.20", store.Schema)
+	_, target := signedInstallSchema(t, "v0.30.58", store.Schema)
 	for _, tc := range []struct {
 		version, directory, reason string
 		reads                      int32
 	}{
-		{"v0.30.19", source, "Restore target is already in use.", 2},
-		{"v0.30.20", target, "Installation restore input is incomplete or incompatible.", 0},
+		{"v0.30.48", source, "Restore target is already in use.", 2},
+		{"v0.30.58", target, "Installation restore input is incomplete or incompatible.", 0},
 	} {
 		t.Run(tc.version, func(t *testing.T) {
 			var diagnostic bytes.Buffer
@@ -49,7 +49,7 @@ func priorSchemaRestoreArchive(t *testing.T) (installer.Archive, installer.Profi
 	t.Helper()
 	f := restoreClusterFixture(t)
 	var directory string
-	f.release, directory = signedInstallSchema(t, "v0.30.19", 6)
+	f.release, directory = signedInstallSchema(t, "v0.30.48", 22)
 	installed := installRestoreSource(t, f)
 	configureRestoreSnapshot(t, f)
 	database, err := store.NewBackup(previousUpgradeDatabase(t))
@@ -57,7 +57,7 @@ func priorSchemaRestoreArchive(t *testing.T) (installer.Archive, installer.Profi
 		t.Fatal(err)
 	}
 	archive, err := f.engine.BackupInstallation(t.Context(), installer.BackupConfig{Source: database,
-		Options:   stateport.Options{Schema: 6, Protocol: stateport.DefaultProtocol()},
+		Options:   stateport.Options{Schema: 22, Protocol: stateport.DefaultProtocol()},
 		Recipient: installed.Profile.BackupRecipient, Path: filepath.Join(t.TempDir(), "prior-full.age")})
 	if err != nil {
 		t.Fatal(err)

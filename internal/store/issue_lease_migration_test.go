@@ -1,83 +1,11 @@
 package store
 
 import (
-	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"testing"
 	"time"
 )
-
-func TestIssueLeaseMigrationPreservesLegacyExpiryAndRollback(t *testing.T) {
-	for _, rollback := range []bool{false, true} {
-		t.Run(map[bool]string{false: "upgrade", true: "rollback"}[rollback], func(t *testing.T) {
-			checkIssueLeaseMigration(t, rollback)
-		})
-	}
-}
-
-func checkIssueLeaseMigration(t *testing.T, rollback bool) {
-	path, _ := migrationFixturePath(t, 18)
-	db := pool(path, "rw", testOptions(), 1)
-	defer func() { requireOK(t, db.Close()) }()
-	now := testOptions().Clock()
-	lock := model.IssueLock{Owner: "legacy", Host: "node", AcquiredAt: now, ExpiresAt: now.Add(5 * time.Minute)}
-	_, err := db.ExecContext(t.Context(), `UPDATE issues SET value=json_set(value,'$.lock',json(?)) WHERE id=90`, encode(lock))
-	requireOK(t, err)
-	target := currentSchema()
-	if rollback {
-		step := target.migrations[18]
-		apply := step.apply
-		step.apply = func(ctx context.Context, tx *sql.Tx) error {
-			if err := apply(ctx, tx); err != nil {
-				return err
-			}
-			return errors.New("injected migration failure")
-		}
-		target.migrations[18] = step
-	}
-	err = migrate(t.Context(), db, testOptions().Protocol, target)
-	if rollback {
-		if err == nil {
-			t.Fatal("migration unexpectedly succeeded")
-		}
-		requireOK(t, checkProtocol(t.Context(), db, stateport.Options{Schema: 18, Protocol: testOptions().Protocol}))
-		requireOK(t, checkLayout(t.Context(), db, baseline18))
-	} else {
-		requireOK(t, err)
-	}
-	var raw string
-	requireOK(t, db.QueryRowContext(t.Context(), `SELECT value FROM issues WHERE id=90`).Scan(&raw))
-	var v model.Issue
-	requireOK(t, json.Unmarshal([]byte(raw), &v))
-	if v.Lock.ExpiresAt != lock.ExpiresAt || v.Lock.Owner != "legacy" || v.Revision != 1 {
-		t.Fatal("migration renewed or edited legacy lock", v)
-	}
-	if v.Lock.Agent != "" {
-		t.Fatal("migration changed authored JSON", v.Lock)
-	}
-	if !rollback {
-		checkMigratedLegacyLease(t, db, lock)
-	}
-}
-
-func checkMigratedLegacyLease(t *testing.T, db *sql.DB, lock model.IssueLock) {
-	t.Helper()
-	var raw string
-	var released bool
-	requireOK(t, db.QueryRowContext(t.Context(), `SELECT value,released FROM issue_leases WHERE issue_id=90`).Scan(&raw, &released))
-	var migrated model.IssueLock
-	requireOK(t, json.Unmarshal([]byte(raw), &migrated))
-	if migrated.Agent != "legacy" || migrated.ExpiresAt != lock.ExpiresAt {
-		t.Fatal("side-table mapping or expiry changed", migrated)
-	}
-	if !migrated.Migrated || !released || migrated.EndedAt == nil || !migrated.EndedAt.Equal(lock.ExpiresAt) {
-		t.Fatal("legacy lock was not migrated as history ended at its expiry", released, migrated.EndedAt)
-	}
-}
 
 // A schema-18 lock never comes back as a live lease: not through a claim by the
 // same identity and host, not through a branch run that maps it, and not when it
@@ -138,11 +66,16 @@ func TestIssueLeaseMigratedHolderClaimsFresh(t *testing.T) {
 
 func legacyLockStore(t *testing.T, lock model.IssueLock) *Store {
 	t.Helper()
-	path, _ := migrationFixturePath(t, 18)
+	path, _ := migrationFixturePath(t, 22)
 	db := pool(path, "rw", testOptions(), 1)
-	_, err := db.ExecContext(t.Context(), `UPDATE issues SET value=json_set(value,'$.lock',json(?)) WHERE id=90`, encode(lock))
+	lock.Agent, lock.Migrated = lock.Owner, true
+	end := lock.ExpiresAt
+	if end.Before(lock.AcquiredAt) {
+		end = lock.AcquiredAt
+	}
+	lock.EndedAt = &end
+	_, err := db.ExecContext(t.Context(), `INSERT INTO issue_leases(issue_id,value,released,observed) VALUES(90,?,1,1)`, encode(lock))
 	requireOK(t, err)
-	requireOK(t, migrate(t.Context(), db, testOptions().Protocol, currentSchema()))
 	requireOK(t, db.Close())
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)

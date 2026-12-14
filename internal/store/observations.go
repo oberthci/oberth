@@ -14,20 +14,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-const observationSchema = `
-CREATE TABLE observations(
- id TEXT PRIMARY KEY,
- owner TEXT NOT NULL,
- status TEXT NOT NULL,
- deadline TEXT NOT NULL,
- expires TEXT NOT NULL,
- revision INTEGER NOT NULL,
- value TEXT NOT NULL
-);
-CREATE INDEX observation_owner ON observations(owner,status,deadline);
-CREATE INDEX observation_expiry ON observations(expires);
-`
-
 func (s *Store) InsertObservation(ctx context.Context, v stateport.ObservationRecord) error {
 	if v.ID == "" || v.Owner == "" || len(v.State)+len(v.Result) > 16*1024*1024 {
 		return refuse(invalid, nil)

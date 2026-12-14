@@ -40,7 +40,7 @@ type pendingAdministratorServer struct {
 func newPendingAdministratorServer(t *testing.T, engine *installer.Engine, schema int) *pendingAdministratorServer {
 	t.Helper()
 	p := &pendingAdministratorServer{engine: engine, schema: schema}
-	if schema == 6 {
+	if schema == 22 {
 		p.database = previousUpgradeDatabase(t)
 	} else {
 		p.database = filepath.Join(t.TempDir(), "state.sqlite")

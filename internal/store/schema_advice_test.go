@@ -10,7 +10,7 @@ import (
 )
 
 func TestMigrationGapRefusalDoesNotOpenWriter(t *testing.T) {
-	path, _ := migrationFixturePath(t, 6)
+	path, _ := migrationFixturePath(t, 22)
 	db := pool(path, "rw", testOptions(), 1)
 	var mode string
 	requireOK(t, db.QueryRowContext(t.Context(), `PRAGMA journal_mode=DELETE`).Scan(&mode))
@@ -21,11 +21,11 @@ func TestMigrationGapRefusalDoesNotOpenWriter(t *testing.T) {
 	before, err := os.ReadFile(path)
 	requireOK(t, err)
 	target := testMigrationTarget()
-	delete(target.migrations, 7)
+	delete(target.migrations, 23)
 	_, err = open(t.Context(), path, testOptions(), target)
 	requireCode(t, err, publicerr.SchemaRefused)
 	problem := publicerr.Classify(err)
-	if problem.Reason() != "No upgrade: schema 6." || problem.Remedy() != "Use a release that upgrades schema 6, or restore a verified backup." {
+	if problem.Reason() != "No upgrade: schema 22." || problem.Remedy() != "Use a release that upgrades schema 22, or restore a verified backup." {
 		t.Fatal("gap refusal did not name the unchanged source schema", err)
 	}
 	after, err := os.ReadFile(path)
@@ -64,7 +64,7 @@ func TestSchemaRecoveryAdviceFitsMessageBounds(t *testing.T) {
 	}
 	max := int(^uint(0) >> 1)
 	for _, kind := range []refusal{migrationGap, olderSchema} {
-		for _, number := range []int{5, 6, max, -max - 1} {
+		for _, number := range []int{21, 22, max, -max - 1} {
 			err := publicerr.Classify(schemaVersionRefusal(kind, number))
 			requireOK(t, publicerr.CheckMessage(err.Reason(), 40))
 			requireOK(t, publicerr.CheckMessage(err.Remedy(), 120))

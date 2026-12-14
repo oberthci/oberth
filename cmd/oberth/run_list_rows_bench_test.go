@@ -148,7 +148,7 @@ func BenchmarkRunRowsNeighbours(b *testing.B) {
 // in the row. This is the same shape as the store's admission cost fixture.
 func runRowsAdmission(b testing.TB, s *store.Store, db *sql.DB) []byte {
 	b.Helper()
-	raw, err := os.ReadFile("../../internal/store/testdata/migrations/schema17.json")
+	raw, err := os.ReadFile("../../internal/store/testdata/migrations/schema22.json")
 	if err != nil {
 		b.Fatal(err)
 	}
