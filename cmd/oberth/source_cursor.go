@@ -192,6 +192,7 @@ func (s *sourceSession) resetResult(read sourceRead) apicontract.LogResult {
 
 func (s *sourceSession) archive(ctx context.Context, read sourceRead, open func(context.Context, bool) (io.ReadCloser, error)) error {
 	s.closeInput()
+	s.discardLiveFragment()
 	end := s.offset + int64(len(s.buffer))
 	s.skip, s.eof = 0, false
 	if err := s.open(ctx, open, read.final(), false); err != nil {
