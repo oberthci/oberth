@@ -181,7 +181,7 @@ func heldFollowSnapshot(step stepmodel.RunStep, request apicontract.RunLogsArgs,
 }
 
 func (s *flowSession) finishFollowPage(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (bool, error) {
-	if followingHeld(step, run, logs) {
+	if !cursor.followRun && followingHeld(step, run, logs) {
 		return true, s.finishHeldFollow(logs, cursor, run, step.Path)
 	}
 	if logOutputFinished(run, step.Path, logs.Meta, cursor.runWasActive) {
