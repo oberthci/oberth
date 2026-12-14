@@ -1026,7 +1026,7 @@
     "internal/testwait": {
       "owner": "C13",
       "kind": "test_only",
-      "contents": "Bounded fixture waits, inherited deadlines and shared namespace prerequisites; exact test_allow grants only",
+      "contents": "Bounded fixture waits, inherited deadlines, namespace prerequisites and fork-safe executable writes; exact test_allow grants only",
       "consumers": []
     },
     "internal/testdb": {
@@ -1692,15 +1692,20 @@
     "internal/logcontract": []
   },
   "test_allow": {
+    "agent": [
+      "internal/testwait"
+    ],
     "hack/checkfixture": [
       "internal/releaseverify/verifytest"
     ],
 
     "internal/gitcache": [
-      "internal/sshserver"
+      "internal/sshserver",
+      "internal/testwait"
     ],
     "internal/sshserver": [
-      "internal/gitssh"
+      "internal/gitssh",
+      "internal/testwait"
     ],
     "cmd/oberth": [
       "internal/assistpatch",
@@ -1753,7 +1758,8 @@
       "internal/store",
       "internal/gitcache/gittest",
       "internal/argojob",
-      "internal/argojob/fake"
+      "internal/argojob/fake",
+      "internal/testwait"
     ],
     "internal/argojob": [
       "internal/testwait",
@@ -1793,13 +1799,15 @@
       "internal/api",
       "internal/api/fake",
       "internal/apicontract",
-      "internal/strictjson"
+      "internal/strictjson",
+      "internal/testwait"
     ],
     "cmd/oberth-release": [
       "internal/admissioncontract",
       "internal/model",
       "internal/sourcecontract",
-      "pkg/argoworkflow"
+      "pkg/argoworkflow",
+      "internal/testwait"
     ],
     "docs": [
       "cmd/oberth",
@@ -1815,7 +1823,8 @@
       "internal/service"
     ],
     "pkg/argoworkflow": [
-      "pkg/argoworkflow/argoworkflowtest"
+      "pkg/argoworkflow/argoworkflowtest",
+      "internal/testwait"
     ]
   },
   "retired": [
