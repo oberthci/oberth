@@ -103,10 +103,12 @@ func TestHumanReasonKeepsAssistedQualification(t *testing.T) {
 	for _, reason := range []string{"", "held for a fix", "resumed; not evidence", "assisted; not evidence", apicontract.PatchUncheckedReason} {
 		want := reason
 		if reason == apicontract.PatchUncheckedReason {
-			want = "assisted; patch was not checked by every step"
+			want = "assisted; not checked by every step"
 		}
 		if got := apicontract.HumanReason(reason); got != want {
 			t.Fatalf("HumanReason(%q) = %q, want %q", reason, got, want)
+		} else if len(got) > 40 {
+			t.Fatalf("human reason is %d characters, limit 40: %q", len(got), got)
 		}
 	}
 }

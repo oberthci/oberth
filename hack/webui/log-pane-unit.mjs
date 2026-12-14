@@ -98,7 +98,7 @@ test('held follow notice yields to the hold while failure and empty running noti
   ['held',{meta:{reason:'out of memory'}},'out of memory'],
   ['failed',{meta:{reason:'step timed out'}},'step timed out'],
   ['running',{meta:{reason:'waiting for a node'}},'waiting for a node'],
-  ['passed',{display_reason:'passed before patch; not predictive',meta:{}},'patch was not checked by every step'],
+  ['passed',{display_reason:'passed before patch; not predictive',meta:{}},'assisted; not checked by every step'],
   ['passed',{content:'output',meta:{}},''],
   ['passed',{meta:{}},'This step wrote no output.'],
  ]) {

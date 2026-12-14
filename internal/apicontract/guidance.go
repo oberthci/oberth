@@ -9,7 +9,7 @@ const PatchUncheckedReason = "passed before patch; not predictive"
 // HumanReason translates wire qualification only when presenting it to a person.
 func HumanReason(reason string) string {
 	if reason == PatchUncheckedReason {
-		return "assisted; patch was not checked by every step"
+		return "assisted; not checked by every step"
 	}
 	return reason
 }

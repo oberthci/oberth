@@ -147,7 +147,7 @@ function state(status, reason) {
  const mark = kind === "other" && reason === "assisted; not evidence" ? assistMark("assisted: not evidence") : h("span", {class: "mark " + kind, "aria-hidden": "true"});
  return h("span", {class: "state " + kind, title: kind === "other" ? statusGlossary[qualifiedPassMeanings[reason]] || plainReason(reason) : statusGlossary[reason === "held for a fix" ? "held" : status] || status}, mark, status + " ");
 }
-function plainReason(reason) { return reason === "passed before patch; not predictive" ? "patch was not checked by every step" : reason; }
+function plainReason(reason) { return reason === "passed before patch; not predictive" ? "assisted; not checked by every step" : reason; }
 // Qualified passes keep their reason and use the neutral colour.
 const qualifiedPassMeanings = {
  "resumed; not evidence": "fixed",
