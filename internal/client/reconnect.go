@@ -37,12 +37,12 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 		var attempt connectionState
 		left := reconnectWindow - c.now().Sub(started)
 		response, err := c.connectionAttempt(req, &attempt, left, feedback.notice)
-		if response != nil || !attempt.unsent(err) {
+		if response != nil || !attempt.unsent(req, err) {
 			return response, err
 		}
 		left = reconnectWindow - c.now().Sub(started)
 		if left <= 0 {
-			return nil, err
+			return nil, unsentDialError(err)
 		}
 		if !replayableBody(req) {
 			return nil, err
@@ -54,7 +54,7 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 			return nil, &net.OpError{Op: "dial", Err: waitErr}
 		}
 		if c.now().Sub(started) >= reconnectWindow {
-			return nil, err
+			return nil, unsentDialError(err)
 		}
 		if replayErr := replayBody(req); replayErr != nil {
 			return nil, replayErr
@@ -62,7 +62,15 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 	}
 }
 
+func unsentDialError(err error) error {
+	if failedInitialDial(err) {
+		return err
+	}
+	return &net.OpError{Op: "dial", Err: err}
+}
+
 type connectBudgetKey struct{}
+type connectionStateKey struct{}
 
 // Bound only TCP establishment, preserving long polls and response streams.
 func boundConnect(rt http.RoundTripper) http.RoundTripper {
@@ -82,7 +90,11 @@ func boundConnect(rt http.RoundTripper) http.RoundTripper {
 			ctx, cancel = context.WithTimeout(ctx, left)
 			defer cancel()
 		}
-		return dial(ctx, network, address)
+		conn, err := dial(ctx, network, address)
+		if state, _ := ctx.Value(connectionStateKey{}).(*connectionState); err == nil && state != nil {
+			conn = &receivedConn{Conn: conn, received: &state.received}
+		}
+		return conn, err
 	}
 	return bounded
 }
@@ -152,15 +164,44 @@ func readReconnectContext(parent, current context.Context, stopCurrent context.C
 	return context.WithTimeout(parent, max(left, reconnectWindow))
 }
 
-// connectionState holds the two proofs a retry needs: no connection was acquired,
-// and the server accepted TCP without answering the TLS handshake in time.
+// connectionState keeps retries before HTTP acquisition. A closed handshake
+// additionally requires a known read; refused dials and stalls retain their scope.
 type connectionState struct {
-	connected atomic.Bool
-	stalled   bool
+	connected, handshaking atomic.Bool
+	received               atomic.Int64
+	stalled                bool
 }
 
-func (s *connectionState) unsent(err error) bool {
-	return !s.connected.Load() && (s.stalled || restartretry.RefusedDial(err))
+func (s *connectionState) unsent(req *http.Request, err error) bool {
+	if s.connected.Load() {
+		return false
+	}
+	return s.stalled || restartretry.RefusedDial(err) || s.handshaking.Load() && s.received.Load() == 0 && reconnectRead(req) && restartretry.Transient(err)
+}
+
+type receivedConn struct {
+	net.Conn
+	received *atomic.Int64
+}
+
+func (c *receivedConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 {
+		c.received.Add(int64(n))
+	}
+	return n, err
+}
+
+func reconnectRead(req *http.Request) bool {
+	switch req.Header.Get("Mcp-Method") {
+	case "tasks/get":
+		return true
+	case "tools/call":
+		name, valid := apicontract.DecodeMCPHeader(req.Header.Get("Mcp-Name"))
+		d, known := toolDefinition(name)
+		return valid && known && !d.Mutation
+	}
+	return false
 }
 
 // Trace connection acquisition so an error cannot authorize replay after HTTP.
@@ -168,7 +209,8 @@ func (s *connectionState) unsent(err error) bool {
 func (c *Client) connectionAttempt(req *http.Request, state *connectionState, left time.Duration, notice *restartretry.Notice) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(req.Context())
 	ctx = context.WithValue(ctx, connectBudgetKey{}, left)
-	var expired, handshaking atomic.Bool
+	ctx = context.WithValue(ctx, connectionStateKey{}, state)
+	var expired atomic.Bool
 	var timer *time.Timer
 	if _, native := c.http.Transport.(*http.Transport); native {
 		timer = time.AfterFunc(left, func() {
@@ -185,7 +227,7 @@ func (c *Client) connectionAttempt(req *http.Request, state *connectionState, le
 	}
 	trace := &httptrace.ClientTrace{
 		GotConn:           func(httptrace.GotConnInfo) { state.connected.Store(true); stop(); notice.Stop() },
-		TLSHandshakeStart: func() { handshaking.Store(true) },
+		TLSHandshakeStart: func() { state.handshaking.Store(true) },
 	}
 	response, err := c.http.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	stop()
@@ -197,8 +239,8 @@ func (c *Client) connectionAttempt(req *http.Request, state *connectionState, le
 	if state.connected.Load() {
 		return response, err
 	}
-	state.stalled = handshaking.Load() && !expired.Load() && req.Context().Err() == nil && handshakeTimeout(err)
-	return response, connectionError(req.Context(), err, expired.Load(), handshaking.Load())
+	state.stalled = state.handshaking.Load() && !expired.Load() && req.Context().Err() == nil && handshakeTimeout(err)
+	return response, connectionError(req.Context(), err, expired.Load(), state.handshaking.Load())
 }
 
 func handshakeTimeout(err error) bool {
