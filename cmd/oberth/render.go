@@ -34,8 +34,13 @@ func (a application) render(data json.RawMessage, refused bool, o commonOptions)
 	if refused {
 		return a.renderRefusal(data, o)
 	}
-	if v, ok := value.(map[string]any); ok && v["totals"] != nil && v["row_cap"] != nil {
-		return renderHoldStats(a.out, v, o.detail)
+	if v, ok := value.(map[string]any); ok {
+		if publications, ok := v["publications"].([]any); ok {
+			return renderPublications(a.out, publications, v)
+		}
+		if v["totals"] != nil && v["row_cap"] != nil {
+			return renderHoldStats(a.out, v, o.detail)
+		}
 	}
 	if handled, err := a.renderReceipt(data, value, o); handled {
 		return err

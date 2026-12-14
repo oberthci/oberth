@@ -31,6 +31,9 @@ func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, l
 		}
 	}
 	projectHeldSteps(view, steps, live.holds)
+	if verified || blocked != nil {
+		view.Status = stepmodel.RunRunning
+	}
 	if verified {
 		view.DisplayReason = stepmodel.ReasonHeld
 		view.Detail = "An admitted Pod is held for a fix."
@@ -110,7 +113,7 @@ func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, hol
 }
 
 func heldCurrentAttempt(run string, step stepmodel.RunStep, hold model.LiveHold) bool {
-	return step.Status == stepmodel.StepRunning && heldStepBinding(run, hold) && holdMatchesStep(run, step, hold)
+	return (step.Status == stepmodel.StepRunning || step.Status == stepmodel.StepQueued) && heldStepBinding(run, hold) && holdMatchesStep(run, step, hold)
 }
 
 func heldStepBinding(run string, hold model.LiveHold) bool {

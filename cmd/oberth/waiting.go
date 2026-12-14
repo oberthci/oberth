@@ -35,7 +35,7 @@ func waitingFor(d apicontract.Definition, input json.RawMessage) string {
 	} else if d.Name == "events_wait" {
 		target = eventWaitSubject(args)
 	} else if d.Name == "promote_status" {
-		target = "promotion " + publicText(args["id"]) + " to finish"
+		return "Reading promotion " + publicText(args["id"]) + "."
 	} else if id := publicText(args["id"]); id != "" {
 		target += " " + id
 	}

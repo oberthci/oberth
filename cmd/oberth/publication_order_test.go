@@ -41,7 +41,7 @@ func TestPublicationOrderSurvivesCLIJSONAndMCP(t *testing.T) {
 
 func assertPublicationOrder(t *testing.T, text string) {
 	t.Helper()
-	newLabel, oldLabel := "Run a-new", "Run z-old"
+	newLabel, oldLabel := "Publication a-new", "Publication z-old"
 	if !strings.Contains(text, newLabel) {
 		text = strings.Join(strings.Fields(strings.ReplaceAll(text, `\"`, `"`)), "")
 		newLabel, oldLabel = `"id":"a-new"`, `"id":"z-old"`
