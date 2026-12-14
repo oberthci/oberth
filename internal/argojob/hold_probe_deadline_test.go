@@ -84,8 +84,12 @@ func checkBatchDrainReceipts(t *testing.T, e *Executor, holds []model.LiveHold, 
 			t.Error("late probe timeout was not applied as a pod failure", i, holds[i], memo)
 		}
 	}
-	if _, attempted := e.holdObservations[probes[8].key]; attempted {
+	memo := e.holdObservations[probes[8].key]
+	if !memo.attempted.IsZero() || !memo.probed.IsZero() || memo.backoff != 0 || !memo.next.IsZero() || memo.active {
 		t.Error("skipped probe acquired failure or attempt state")
+	}
+	if !memo.hold.AvailabilityUnknown {
+		t.Error("skipped probe lost its unknown visibility")
 	}
 }
 

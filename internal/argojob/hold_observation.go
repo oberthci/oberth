@@ -94,8 +94,8 @@ func (e *Executor) unprobedStartup(p *core.Pod, candidate model.LiveHold) bool {
 	e.holdMu.Lock()
 	memo := e.holdObservations[key]
 	e.holdMu.Unlock()
-	// An interrupted probe cannot prove absence; keep its candidate visible.
-	if ready || e.started.IsZero() || sameHoldCandidate(memo.hold, candidate) && (!memo.probed.IsZero() || !memo.attempted.IsZero()) {
+	// A discovery cutoff cannot prove absence, even before a probe gets a slot.
+	if ready || e.started.IsZero() || sameHoldCandidate(memo.hold, candidate) {
 		return false
 	}
 	for _, c := range p.Status.ContainerStatuses {
@@ -294,10 +294,10 @@ func (e *Executor) deferHoldProbe(probe holdProbe, memo holdObservation, attempt
 	}
 	if attempted {
 		memo.attempted = candidate.attempted
-		e.holdMu.Lock()
-		e.holdObservations[probe.key] = memo
-		e.holdMu.Unlock()
 	}
+	e.holdMu.Lock()
+	e.holdObservations[probe.key] = memo
+	e.holdMu.Unlock()
 	e.queue.AddAfter(candidate.workflow, time.Second)
 	return memo.hold
 }
