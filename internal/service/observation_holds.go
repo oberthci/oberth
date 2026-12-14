@@ -111,10 +111,14 @@ func (s *Service) inheritObservation(ctx context.Context, a actor.Actor, v state
 	}
 	if previous.Until == "held" {
 		state.Cursor, state.Delivered = previous.Cursor, slices.Clone(previous.Delivered)
-		state.Delivered = slices.DeleteFunc(state.Delivered, func(id string) bool { return next.Pending[id] })
+		rearmPendingHolds(&state, next.Pending)
 	}
 	mergeSavedHolds(&state, previous)
 	return state, nil
+}
+
+func rearmPendingHolds(state *observationState, pending map[string]bool) {
+	state.Delivered = slices.DeleteFunc(state.Delivered, func(id string) bool { return pending[id] })
 }
 
 func sameObservationRun(old, current stateport.ObservationRecord) bool {
@@ -158,6 +162,7 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 	live, pending, unknown := s.observedLiveHolds(ctx, e.Run, false)
 	state.Incomplete = state.Incomplete || unknown
 	if len(pending) > 0 {
+		rearmPendingHolds(state, pending)
 		previous := *state
 		state.Saved = live
 		mergeSavedHolds(state, previous)

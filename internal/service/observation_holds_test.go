@@ -178,6 +178,9 @@ func TestTaskHoldReadinessContinuationUsesRegistrationSnapshot(t *testing.T) {
 	}
 	requireObservationDeliveries(t, db, next.TaskID, 0)
 	requireObservationHold(t, readObservation(t, f, next.TaskID), h.HeldNotice)
+	if reads != 4 {
+		t.Fatal("task read added a live hold lookup", reads)
+	}
 }
 
 func TestTaskHoldReadinessDeadline(t *testing.T) {
@@ -268,6 +271,40 @@ func TestTaskHoldReadinessPreservesRefusalsAndCompletion(t *testing.T) {
 			out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, task.TaskID))
 			if len(out.HeldNotices) != 1 || out.HoldsDrained == late || out.TimedOut || out.SnapshotNeeded {
 				t.Fatal("terminal hold history changed", out)
+			}
+		})
+	}
+}
+
+func TestTaskHoldReadinessRepeatedRecoveries(t *testing.T) {
+	for _, registration := range []bool{false, true} {
+		t.Run(map[bool]string{false: "blocked-during-read", true: "blocked-at-registration"}[registration], func(t *testing.T) {
+			f, db, h := observationHoldFixture(t)
+			task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
+			requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+			blocked := h
+			blocked.Actionable, blocked.Reason = false, "starting"
+			for cycle := 0; cycle < 4; cycle++ {
+				if registration {
+					f.holds.setLive(runID, []model.LiveHold{blocked})
+				}
+				task = createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: task.TaskID})
+				f.holds.setLive(runID, []model.LiveHold{blocked})
+				for i := 0; i < 3; i++ {
+					if got := readObservation(t, f, task.TaskID); got.Status != "working" {
+						t.Fatal("blocked hold delivered", cycle, got.Status)
+					}
+				}
+				requireObservationDeliveries(t, db, task.TaskID, 0)
+				f.holds.setLive(runID, []model.LiveHold{h})
+				requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+				requireObservationDeliveries(t, db, task.TaskID, 1)
+			}
+			task = createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: task.TaskID})
+			for i := 0; i < 3; i++ {
+				if got := readObservation(t, f, task.TaskID); got.Status != "working" {
+					t.Fatal("unchanged hold repeated", got.Status)
+				}
 			}
 		})
 	}
