@@ -74,11 +74,14 @@ def inventory(paths):
     return sorted(names)
 
 
-def lane_environment(base, name):
-    env = dict(base)
+def race_flags(base):
     flag = "-gcflags=modernc.org/...=-race=false"
-    if flag not in env.get("GOFLAGS", "").split():
-        env["GOFLAGS"] = env.get("GOFLAGS", "") + " " + flag
+    flags = base.get("GOFLAGS", "")
+    return flags if flag in flags.split() else flags + " " + flag
+
+
+def lane_environment(base, name):
+    env = dict(base, GOFLAGS=race_flags(base))
     for key, leaf in (("GOTMPDIR", "go"), ("TMPDIR", "tmp"), ("GOLANGCI_LINT_CACHE", "lint")):
         directory = Path(base["TMPDIR"]) / name if key == "TMPDIR" else Path(base["GOTMPDIR"]) / name / leaf
         directory.mkdir(parents=True, exist_ok=True)
@@ -590,7 +593,9 @@ def main(ci=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--inventory"]:
+    if sys.argv[1:] == ["--race-flags"]:
+        print(race_flags(os.environ))
+    elif sys.argv[1:2] == ["--inventory"]:
         print("\n".join(inventory(sys.argv[2:])))
     else:
         sys.exit(main(sys.argv[2] if sys.argv[1:2] == ["--ci-shard"] else None))

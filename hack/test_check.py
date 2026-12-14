@@ -201,6 +201,8 @@ PROBE = '''import json, os, pathlib, subprocess, sys, time
 args = sys.argv[1:]
 root = pathlib.Path(os.environ["PROBE_ROOT"])
 program = pathlib.Path(sys.argv[0]).name
+if program == "python3" and args == ["-I", "hack/check_go.py", "--race-flags"]:
+    os.execv(sys.executable, [sys.executable, *args])
 if program == "go":
     if args[:2] == ["env", "GOCACHE"]:
         print(root / "cache")
@@ -512,6 +514,27 @@ class CheckFlow(unittest.TestCase):
                         self.assertEqual(["-I", "hack/check_go.py", "--ci-shard", shard], events[-1]["args"])
                     self.assertTrue(all("-p=1" in event["GOFLAGS"] for event in events))
                     self.assertFalse(any(Path(event["GOTMPDIR"]).exists() for event in events))
+
+    def test_direct_race_commands_share_test_flags_without_changing_product(self):
+        flag = "-gcflags=modernc.org/...=-race=false"
+        for args in (["store-check"], ["ci-shard", "ordering"], ["ci-shard", "workflow-0"]):
+            with self.subTest(args=args):
+                directory, env = self.fixture(p="2")
+                for name in ("go", "python", "ui"):
+                    (directory / name).touch()
+                result = subprocess.run(["bash", "hack/check.sh", *args], cwd=directory,
+                                        env=env, text=True, capture_output=True, timeout=30)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                rows = [json.loads(row) for row in (directory / "events").read_text().splitlines()]
+                race = [row for row in rows if "-race" in row["args"]]
+                self.assertTrue(race)
+                for row in race:
+                    self.assertEqual(1, row["GOFLAGS"].split().count(flag), row)
+                    if args == ["store-check"]:
+                        self.assertIn("-tags=store_integration", row["GOFLAGS"])
+                for row in rows:
+                    if row["stage"] == "product":
+                        self.assertNotIn(flag, row["GOFLAGS"])
 
     def test_fast_gates_precede_concurrent_complete_suites(self):
         result, events = self.probe()

@@ -14,11 +14,17 @@ fi
 
 unset CI_PRODUCT
 
+race_go() {
+    local flags
+    flags=$(python3 -I hack/check_go.py --race-flags) || return
+    run env GOFLAGS="$flags" go "$@"
+}
+
 store_check() {
     command -v bao >/dev/null || failure 1 'store-check requires bao on PATH'
     local output status=0
     # GOFLAGS also reaches the signed-fixture rebuild inside the test process.
-    output=$(run env GOFLAGS="$GOFLAGS -tags=store_integration" go test -v -race -count=1 -timeout=10m ./cmd/oberth -run '^TestComposedStoreRefusesConditionedPathFromBranchPod$') || status=$?
+    output=$(GOFLAGS="$GOFLAGS -tags=store_integration" race_go test -v -race -count=1 -timeout=10m ./cmd/oberth -run '^TestComposedStoreRefusesConditionedPathFromBranchPod$') || status=$?
     printf '%s\n' "$output"
     ((status == 0)) || exit "$status"
     [[ $output == *'--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod ('* ]] || failure 1 'store-check did not pass the real-store condition test'
@@ -67,7 +73,7 @@ workflow_checks() {
     local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
     check_one workflow run python3 -I hack/check_go.py --ci-shard workflow-0
     check_one vet vet
-    check_one ordering run go -C test/ordering test -json -race -count=1 -timeout=10m ./...
+    check_one ordering race_go -C test/ordering test -json -race -count=1 -timeout=10m ./...
     checks_finish
 }
 lint() {
@@ -218,7 +224,7 @@ case ${1:-check} in
             plans) lane plans plan_tests ;;
             python) lane python python_tests ;;
             vet) lane vet vet ;;
-            ordering) lane ordering run go -C test/ordering test -json -race -count=1 -timeout=10m ./... ;;
+            ordering) lane ordering race_go -C test/ordering test -json -race -count=1 -timeout=10m ./... ;;
             workflow-0) lane workflow workflow_checks ;;
             *) lane go run python3 -I hack/check_go.py --ci-shard "$2" ;;
         esac
