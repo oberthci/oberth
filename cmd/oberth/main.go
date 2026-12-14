@@ -76,8 +76,12 @@ func profileBase(env func(string) string, home func() (string, error)) (string, 
 		}
 		base = filepath.Join(base, ".config")
 	}
-	base, err := installer.ResolveConfigPath(base)
-	return filepath.Join(base, "oberth"), err
+	// Local commands do not need an accessible configuration directory.
+	// Profile readers and writers report access failures when they use it.
+	if resolved, err := installer.ResolveConfigPath(base); err == nil {
+		base = resolved
+	}
+	return filepath.Join(base, "oberth"), nil
 }
 
 func (a application) run(ctx context.Context, args []string) (code int) {
