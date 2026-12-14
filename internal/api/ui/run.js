@@ -47,7 +47,8 @@ function updateSelectedStep(view, selected) {
  if (!view.logBusy) view.logReload?.();
  else { view.logDirty = true; view.logWake?.(); }
 }
-function selectedHold(view, step) { return view.holds?.find(hold => hold.step === step.plan_path); }
+function stepSelector(step) { return step.plan_path || step.name; }
+function selectedHold(view, step) { return view.holds?.find(hold => hold.step === stepSelector(step)); }
 function stepRetry(view, step, hold) {
  const source = hold || view.holds?.find(candidate => candidate.actionable && !candidate.availability_unknown);
  const refusal = view.holdsUnknown ? "hold availability unknown. List holds or retry." : !source ? "Restarting from a step requires an actionable live hold. Use Rerun for the whole plan." : source.availability_unknown ? "hold availability unknown. List holds or retry." : !source.actionable ? source.remedy || "This hold cannot resume. List holds or retry." : "";
@@ -69,10 +70,10 @@ function stepHeader(step, view = {}) {
  const tools = h("div", {class: "log-tools"});
  let release, unavailable = "", stepRefusal = "";
  if (view.run) {
-  const {source, refusal, offered} = stepRetry(view, step, hold); unavailable = refusal; if (!hold) stepRefusal = view.holdsUnknown ? refusal : view.run.unarmed_steps?.find(item => item.step === step.plan_path)?.reason || "";
+  const {source, refusal, offered} = stepRetry(view, step, hold); unavailable = refusal; if (!hold) stepRefusal = view.holdsUnknown ? refusal : view.run.unarmed_steps?.find(item => item.step === stepSelector(step))?.reason || "";
   view.actionButtons = (view.actionButtons || []).filter(node => node.isConnected);
   if (offered) {
-   const resume = action(hold ? "Resume from here" : "Rerun from here", () => call("run_resume", {id: view.run.id, step: source.step, pod_uid: source.pod_uid, hold_generation: source.hold_generation, ...(hold ? {} : {from_step: step.plan_path})}, view.controller.signal), view);
+   const resume = action(hold ? "Resume from here" : "Rerun from here", () => call("run_resume", {id: view.run.id, step: source.step, pod_uid: source.pod_uid, hold_generation: source.hold_generation, ...(hold ? {} : {from_step: stepSelector(step)})}, view.controller.signal), view);
    resume.classList.add("primary");
    if (unavailable) { resume.unavailable = true; resume.disabled = true; resume.title = unavailable; }
    tools.append(resume);
