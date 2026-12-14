@@ -17,7 +17,7 @@ func TestUIHoldStatsSummaryAndCoverage(t *testing.T) {
 	f := setup(t, nil)
 	source := uiRequest(f, "/assets/status.js").Body.String()
 	app := uiRequest(f, "/assets/app.js").Body.String()
-	source = app[strings.Index(app, "function duration("):strings.Index(app, "function clock(")] + source
+	source = app[strings.Index(app, "function countText("):strings.Index(app, "function pagePosition(")] + app[strings.Index(app, "function duration("):strings.Index(app, "function clock(")] + source
 	raw, err := json.Marshal(skewWireStats())
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func TestUIHoldVelocityReasons(t *testing.T) {
 	f := setup(t, nil)
 	source := uiRequest(f, "/assets/status.js").Body.String()
 	app := uiRequest(f, "/assets/app.js").Body.String()
-	source = app[strings.Index(app, "function duration("):strings.Index(app, "function clock(")] + source
+	source = app[strings.Index(app, "function countText("):strings.Index(app, "function pagePosition(")] + app[strings.Index(app, "function duration("):strings.Index(app, "function clock(")] + source
 	script := `const window={}, time=v=>v, h=(tag,attrs,...children)=>({children:children.flat().filter(x=>x!=null)}); const text=n=>typeof n==='object'?n.children.map(text).join(' '):String(n);` + source + `
  const stats={totals:{run_count:4,failed_steps:7,assisted_failed_runs:3,resumed_failed_runs:1,resumed_unknown_runs:1,failed_steps_without_recorded_hold:1,released_holds:2,patches_captured:3,resumed_passed_runs:2,reruns_avoided:4,successful_continuations:3,median_run_minutes:6,not_offered_reasons:[{reason:'reads a secret',count:3}],refusals:[{reason:'hold changed',count:5}],abandon_reasons:[{reason:'other: source change',count:1}]},repositories:[],claims:{live_by_source:{push:1,run:2,explicit:3},ended_unrenewed_24h:4}};
  const words=holdStatsRows(stats).map(text).join(' ');

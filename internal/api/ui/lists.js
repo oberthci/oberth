@@ -84,10 +84,10 @@ function repoRow(repo, why = "", label = repo.repo) {
  const latestState = repo.latest_run ? state(repo.latest_run.status, repo.latest_run.display_reason) : null;
  if (latestState) { latestState.setAttribute("id", cellID("status")); latestState.setAttribute("aria-label", repo.latest_run.status); }
  const identity = repo.ssh_identity;
- const key = identity && (identity.display_reason ? identity.display_reason + " " + (identity.remedy || "") : identity.source);
+ const key = identity && (identity.display_reason ? identity.display_reason + " " + (identity.remedy || "") : "SSH key: " + identity.source);
  const name = h("span", {class: "repo-name", title: repo.repo}, label);
  const cells = [h("span", {id: cellID(0), class: "repo-cell mono"}, name, key && why !== identity?.display_reason ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
-  identity.display_reason || h("span", {title: identity.source}, identity.source === "upstream" ? "U" : "R")) : null),
+  identity.display_reason || h("span", {title: key}, identity.source === "upstream" ? "U" : "R")) : null),
   h("span", {id: cellID(1), class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
   h("span", {id: cellID(2), class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? repo.latest_run.display_reason : null}, repo.latest_run ? latestState : repoMissingRun(repo)),
   repo.latest_run ? time(repo.latest_run.created_at, {id: cellID(3), class: "repo-when"}) : h("time", {id: cellID(3), class: "repo-when", title: repoMissingRun(repo)}, "—")];

@@ -35,13 +35,13 @@ function statusScreen(view) {
    get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), view.stats]);
   if (signal.aborted) return;
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
-  const velocity = number(totals.resumed_passed_runs) + " fixed, " + number(totals.reruns_avoided) + " reruns avoided";
+  const velocity = number(totals.resumed_passed_runs) + " fixed, " + countText(totals.reruns_avoided, "rerun") + " avoided";
   const agents = milestoneAgents(workspaceAgents(presence.agents), true);
   const general = [["Version", status.version],
-   ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length)), ", " + number((repositories.upstreams || []).length) + " upstreams"]],
+   ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
    ["Runs today", [number(counts.total), ", ", h("a", {href: "/runs?view=failed&upstreams=*"}, number(counts.failed) + " failed")]],
    ["Agents", agents || "unknown"]];
-  const summary = number(totals.run_count) + " runs, " + number(totals.resumes) + " resumes, " + velocity + (stats.partial ? " (partial)" : "");
+  const summary = countText(totals.run_count, "run") + ", " + countText(totals.resumes, "resume") + ", " + velocity + (stats.partial ? " (partial)" : "");
   view.serverDetail = detail(status.detail, view.serverDetail?.open);
   details.replaceChildren(h("summary", {}, "Fix-resume · last 24h: " + summary), ...holdStatsRows(stats));
   region.replaceChildren(h("div", {class: "issue-list"}, h("section", {class: "list-panel", "aria-label": "This server"}, h("h2", {class: "section-heading"}, "This server"),
@@ -89,9 +89,9 @@ function holdStatsRows(stats) {
   row("Pickup to resume samples", c.hold_to_resume_samples, false, sub),
   row("Pickup to resume unknown", c.hold_to_resume_unknown, false, sub),
  ];
- const rows = [row("Totals", c.run_count + " runs"), ...countRows(c),
+ const rows = [row("Totals", countText(c.run_count, "run")), ...countRows(c),
   ...(stats.claims ? [...["push", "run", "explicit"].map(source => row("Live " + source + " claims", number(stats.claims.live_by_source[source]))), row("Unrenewed claims (24h)", stats.claims.ended_unrenewed_24h)] : [row("Live claims", "unknown")]),
-  ...(stats.repositories || []).flatMap(repo => [row(repo.repo, repo.run_count + " runs", true), ...countRows(repo, true)])];
+  ...(stats.repositories || []).flatMap(repo => [row(repo.repo, countText(repo.run_count, "run"), true), ...countRows(repo, true)])];
  for (const [label, runs] of [["Top exec runs (up to 5)", c.top_exec_runs], ["Top hold runs (up to 5)", c.top_hold_runs]]) {
   rows.push(row(label, runs?.length ? "" : "none"));
   for (const run of runs || []) rows.push(row(h("a", {href: "/runs/" + encodeURIComponent(run.id), title: run.id}, run.id.slice(0, 12)), run.count + " (" + run.share_percent.toFixed(1) + "%)"), row(run.repo, "", true, true));

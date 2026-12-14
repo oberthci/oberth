@@ -1,3 +1,4 @@
+import {webTexts} from './web-texts.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
 
@@ -101,6 +102,8 @@ export async function repositories(client){
  check(keyNames.some(name=>name.startsWith('key ')&&name.includes('repository')&&!name.includes('SHA256:'))&&keyNames.some(name=>name.startsWith('refused ')&&name.includes('SSH identity refused. Ask an administrator.')),'repository source/refusal accessible name is wrong '+JSON.stringify(keyNames));
  await client.evaluate(`document.querySelector('#ui-key-names').remove()`);
  results.push({keyNames:keyNames.filter(name=>name.startsWith('key ')||name.startsWith('refused '))});
+ results.push({webTexts:await webTexts(client)});
+ await client.loaded("/repos?view=all&upstreams=*", ".repos .bar");
  // A bar opens its own run, not the row's run list.
  const navigated=client.nextEvent('Page.navigatedWithinDocument');
  await client.evaluate(`document.querySelector('.repos a.row[data-key="origin/team/web"] .bar:last-child').click()`);

@@ -96,7 +96,7 @@ export async function listRows(client) {
      const reasons=['no branches synced','SSH identity refused.','R'.repeat(40)],remedy='Ask an administrator to inspect the repository key.';
      if(width<500)homes=await repositoryReasonHomes(client,{width,theme},reasons,remedy);
      check(reasons.every(reason=>width>=500?metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.whole&&(reason===reasons[0]||fact.title.includes(remedy)))):homes.filter(home=>home.reason===reason).length===2&&homes.filter(home=>home.reason===reason).every(home=>home.whole&&(reason===reasons[0]||home.remedy===remedy))),'attention reason or SSH remedy is not visible in its home '+context);
-     check(metrics.rows.filter(row=>['U','R'].includes(row.identity?.text)).every(row=>[row.identity.legend,row.identity.title,row.identity.label].every(value=>value===(row.identity.text==='U'?'upstream':'repository'))),'identity source mark lacks its legend '+context);
+     check(metrics.rows.filter(row=>['U','R'].includes(row.identity?.text)).every(row=>[row.identity.legend,row.identity.title,row.identity.label].every(value=>value==='SSH key: '+(row.identity.text==='U'?'upstream':'repository'))),'identity source mark lacks its legend '+context);
     }
     results.push({width,theme,path,heights:metrics.rows.map(row=>row.height),...(homes?{homes}:{})});
    }

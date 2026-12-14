@@ -91,6 +91,7 @@ function pager(position, newerHref, olderHref, label = "Pages", words = ["Newer"
  const link = (text, href, key) => href ? h("a", {href, "aria-keyshortcuts": key}, text) : h("span", {"aria-disabled": "true"}, text);
  return h("div", {class: "pages", role: "group", "aria-label": label}, h("span", {class: "position", title: position}, position), link("< " + words[0], newerHref, "ArrowLeft"), link(words[1] + (olderKey ? " >" : ""), olderHref, olderKey));
 }
+function countText(count, noun) { return count + " " + noun + (count === 1 ? "" : "s"); }
 function pagePosition(page, length, exact = true) { return (length ? number((page.offset || 0) + 1) + "-" + number((page.offset || 0) + length) : "0") + " of " + (exact ? "" : ">=") + number(page.total); }
 
 function placePopover(popup, trigger) {

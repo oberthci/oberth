@@ -101,6 +101,8 @@ func TestStatusOverviewPartsAndScope(t *testing.T) {
 	for _, file := range []string{"issue-data.js", "milestones.js", "issue-views.js", "status.js"} {
 		source += uiRequest(setup(t, nil), "/assets/"+file).Body.String() + "\n"
 	}
+	app := uiRequest(setup(t, nil), "/assets/app.js").Body.String()
+	source += app[strings.Index(app, "function countText("):strings.Index(app, "function pagePosition(")]
 	encoded, _ := json.Marshal(source)
 	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
  const h=(tag,attrs={},...children)=>({tag,attrs,get href(){return this.attrs.href},set href(value){this.attrs.href=value},children:children.flat(Infinity).filter(x=>x!=null),append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes.flat(Infinity)},get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ')}});

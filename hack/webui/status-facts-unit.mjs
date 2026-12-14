@@ -18,7 +18,7 @@ async function facts(shared=false){
  const main=new Node('main'),signal={aborted:false};
  const box={URL,URLSearchParams,Date,window:{},number:String,time:String,detail:()=>null,refresh(){},location:{href:'http://test/status?upstreams=mirror'},document:{querySelector:selector=>selector==='#main'?main:new Node('div'),createElement:tag=>new Node(tag)},get:async path=>path.startsWith('/api/status')?{version:'1',settings:[]}:path.startsWith('/api/repos')?{repositories:[{},{}],upstreams:[]}:path.startsWith('/api/issues')?{agents:{count:7}}:{server_time:'2026-12-09T12:00:00Z',passed:4,failed:1,queued:0,running:0,cancelled:0},call:async()=>({totals:{run_count:0,resumes:0,resumed_passed_runs:0,reruns_avoided:0}})};
  vm.createContext(box);
- const app=await source('app.js');vm.runInContext(app.slice(0,app.indexOf('function button(')),box);
+ const app=await source('app.js');vm.runInContext(app.match(/^function countText.*$/m)[0],box);vm.runInContext(app.slice(0,app.indexOf('function button(')),box);
  for(const name of ['upstreams.js','issue-data.js','milestones.js','issue-views.js','status.js'])vm.runInContext(await source(name),box);
  vm.runInContext('upstreamSelection=["mirror"]',box);
  if(shared)vm.runInContext('milestoneAgents=agents=>h("a",{href:"/agents?view=online"},String(agents.online-1)+" active agents")',box);

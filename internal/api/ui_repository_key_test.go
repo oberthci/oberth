@@ -29,8 +29,8 @@ const box={h,params:()=>'',refName:x=>x,time:x=>x,state:()=>h('span'),notEvidenc
 for(const source of ['repository','upstream']){
  const row=box.repoRow({repo:'origin/team/widget',branch_count:0,ssh_identity:{source,fingerprint:'SHA256:public'}});
  const glyph=row.children[0].children[1];
- if(row.textContent.includes('SHA256:')||glyph.attrs.title!==source||glyph.attrs['aria-label']!==source||!rowName(row).includes(source)||rowName(row).includes('SHA256:')||all(row).some(node=>Object.values(node.attrs).some(value=>String(value).includes('SHA256:'))))throw Error('repository identity must disclose only its source');
- if(glyph.children[0].children[0] !== (source==='upstream'?'U':'R')||glyph.children[0].attrs.title!==source)throw Error('identity source glyph or legend missing');
+ if(row.textContent.includes('SHA256:')||glyph.attrs.title!=='SSH key: '+source||glyph.attrs['aria-label']!=='SSH key: '+source||!rowName(row).includes(source)||rowName(row).includes('SHA256:')||all(row).some(node=>Object.values(node.attrs).some(value=>String(value).includes('SHA256:'))))throw Error('repository identity must disclose only its source');
+ if(glyph.children[0].children[0] !== (source==='upstream'?'U':'R')||glyph.children[0].attrs.title!=='SSH key: '+source)throw Error('identity source glyph or legend missing');
  if(row.children[0].children[0].attrs.title!=='origin/team/widget')throw Error('full repository title missing');
 }
 const refused=box.repoRow({repo:'origin/team/widget',branch_count:0,ssh_identity:{display_reason:'SSH identity refused.',remedy:'Ask an administrator to inspect the repository key.'}});
