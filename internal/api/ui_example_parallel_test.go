@@ -63,6 +63,7 @@ func exampleRunGet(runs []apicontract.RunRecord, parallel apicontract.RunRecord,
 				fallback = runs[0]
 				fallback.ID = args.ID
 				fallback.Ref = "feature/pass"
+				fallback.Next = "oberth promote " + *fallback.CommitSHA
 			}
 			return exampleStepPage(fallback, args), nil
 		}, nil
