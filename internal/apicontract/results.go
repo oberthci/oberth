@@ -227,12 +227,13 @@ type RepoPage struct {
 	Repositories []Repository `json:"repositories"`
 }
 type Identity struct {
-	Identity    string   `json:"identity"`
-	Fingerprint string   `json:"fingerprint"`
-	Admin       bool     `json:"admin"`
-	Scope       []string `json:"scope"`
-	PublicKey   string   `json:"public_key,omitempty"`
-	Certificate string   `json:"certificate,omitempty"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+	Identity    string     `json:"identity"`
+	Fingerprint string     `json:"fingerprint"`
+	Admin       bool       `json:"admin"`
+	Scope       []string   `json:"scope"`
+	PublicKey   string     `json:"public_key,omitempty"`
+	Certificate string     `json:"certificate,omitempty"`
 }
 type IdentityPage struct {
 	Uplinks []Uplink `json:"uplinks"`

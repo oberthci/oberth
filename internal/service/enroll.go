@@ -120,6 +120,7 @@ func (s *Service) PrepareUplinkAdd(ctx context.Context, c apicontract.Caller, q 
 		if err = s.c.People.Enrollment.RegisterIdentity(ctx, s.peopleAction(a, "identity.changed", q.Reason, ""), v); err != nil {
 			return apicontract.Identity{}, err
 		}
+		out.ExpiresAt = &v.Key.ExpiresAt
 		return out, nil
 	}), nil
 }

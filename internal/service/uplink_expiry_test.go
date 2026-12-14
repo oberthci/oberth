@@ -47,4 +47,5 @@ func checkUplinkLifetime(t *testing.T, kind string) {
 	if err != nil || !uplink.ExpiresAt.Equal(want) {
 		t.Fatal("enrollment omitted the uplink lifetime", uplink.ExpiresAt, want, err)
 	}
+	assertCMDOUTIssuedExpiry(t, issued, want)
 }

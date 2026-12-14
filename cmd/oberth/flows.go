@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -23,6 +24,7 @@ type flowSession struct {
 	logFollow        bool
 	readIdentity     *readIdentity
 	logTimingCaveats []string
+	logUsage         *logcontract.Usage
 }
 type flowCommand struct {
 	name, usage, summary string

@@ -14,6 +14,10 @@ func (s *Service) PrepareUplinkList(ctx context.Context, c apicontract.Caller, _
 		out := apicontract.IdentityPage{Uplinks: []apicontract.Uplink{}}
 		for _, k := range keys {
 			v := apicontract.Uplink{Identity: k.Identity, Fingerprint: k.Fingerprint, Admin: k.Admin, Scope: publicScope(k.Scope)}
+			v.NoExpiry = k.ExpiresAt.IsZero()
+			if !v.NoExpiry {
+				v.ExpiresAt = &k.ExpiresAt
+			}
 			if k.Revoked {
 				v.RevokedAt = k.RevokedAt
 			}

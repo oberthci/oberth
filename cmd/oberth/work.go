@@ -403,7 +403,7 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		}
 		wholeHeld := s.wholeLogHold(&cursor, run, step.Path, logs.Meta)
 		if wholeHeld || !followRun && heldFollowSnapshot(step, request, *logs) {
-			run, err = s.pauseLogFollow(*logs, &cursor, run, step)
+			run, err = s.pauseLogFollow(&cursor, run, step)
 			if err != nil {
 				return run, err
 			}
@@ -434,9 +434,6 @@ func (s *flowSession) endLogLine(cursor *logCursor) error {
 
 func (s *flowSession) finishLogStep(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, path string) error {
 	if err := s.endLogLine(cursor); err != nil {
-		return err
-	}
-	if err := s.printLogUsage(logs.Usage); err != nil {
 		return err
 	}
 	for _, step := range run.Steps {

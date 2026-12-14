@@ -8,6 +8,14 @@ import (
 func renderSettings(out io.Writer, status map[string]any, detail bool) error {
 	metadata := maps.Clone(status)
 	delete(metadata, "settings")
+	for _, key := range []string{"ready", "version"} {
+		if value, ok := metadata[key]; ok {
+			if err := renderFacts(out, key, value, detail); err != nil {
+				return err
+			}
+			delete(metadata, key)
+		}
+	}
 	if err := renderObject(out, "", metadata, detail); err != nil {
 		return err
 	}

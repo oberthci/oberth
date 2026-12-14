@@ -36,11 +36,8 @@ func logStepHeld(run stepmodel.RunSummary, path string) bool {
 	return false
 }
 
-func (s *flowSession) finishHeldFollow(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, path string) error {
+func (s *flowSession) finishHeldFollow(cursor *logCursor, run stepmodel.RunSummary, path string) error {
 	if err := s.endLogLine(cursor); err != nil {
-		return err
-	}
-	if err := s.printLogUsage(logs.Usage); err != nil {
 		return err
 	}
 	return s.fact("%s", logHeldReason(run, path))
@@ -206,8 +203,8 @@ func (s *flowSession) announceLogRestart(cursor *logCursor) error {
 	return s.fact("Log source changed; output starts again.")
 }
 
-func (s *flowSession) waitHeldLog(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, path string) (stepmodel.RunSummary, error) {
-	if err := s.finishHeldFollow(logs, cursor, run, path); err != nil {
+func (s *flowSession) waitHeldLog(cursor *logCursor, run stepmodel.RunSummary, path string) (stepmodel.RunSummary, error) {
+	if err := s.finishHeldFollow(cursor, run, path); err != nil {
 		return run, err
 	}
 	for logStepHeld(run, path) && !logRunFinished(run) {
@@ -226,7 +223,7 @@ func heldFollowSnapshot(step stepmodel.RunStep, request apicontract.RunLogsArgs,
 
 func (s *flowSession) finishFollowPage(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (bool, error) {
 	if !cursor.followRun && followingHeld(step, run, logs) {
-		return true, s.finishHeldFollow(logs, cursor, run, step.Path)
+		return true, s.finishHeldFollow(cursor, run, step.Path)
 	}
 	if logOutputFinished(run, step.Path, logs.Meta, cursor.runWasActive) {
 		return true, s.finishLogStep(logs, cursor, run, step.Path)

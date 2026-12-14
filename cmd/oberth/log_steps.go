@@ -78,12 +78,19 @@ func (s *flowSession) logPlanComplete(request apicontract.RunLogsArgs, run stepm
 }
 
 func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
+	if err := s.printLogUsage(s.logUsage); err != nil {
+		return err
+	}
 	for _, caveat := range s.logTimingCaveats {
 		if err := s.fact("%s", caveat); err != nil {
 			return err
 		}
 	}
-	if err := s.fact("run: %s\nresult: %s", run.ID, run.Status); err != nil {
+	result := string(run.Status)
+	if run.DisplayReason != "" {
+		result += " · " + displayReason(s.app.out, run.DisplayReason)
+	}
+	if err := s.fact("run: %s\nresult: %s", run.ID, result); err != nil {
 		return err
 	}
 	return s.showNext(run.Next)
@@ -336,6 +343,7 @@ func (s *flowSession) heldTailComplete(selection logSelection, run stepmodel.Run
 }
 
 func (s *flowSession) logStatus(logs apicontract.LogResult, id string, cursor *logCursor) (stepmodel.RunSummary, error) {
+	s.logUsage = logs.Usage
 	var err error
 	var run stepmodel.RunSummary
 	if !s.options.json {
@@ -382,11 +390,11 @@ func (s *flowSession) wholeLogHold(cursor *logCursor, run stepmodel.RunSummary, 
 	return cursor.heldReads >= 10
 }
 
-func (s *flowSession) pauseLogFollow(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
+func (s *flowSession) pauseLogFollow(cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
 	if cursor.followRun {
 		return s.waitWholeRunHeld(cursor, run, step)
 	}
-	return s.waitHeldLog(logs, cursor, run, step.Path)
+	return s.waitHeldLog(cursor, run, step.Path)
 }
 
 func (s *flowSession) finishRunLogPage(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (bool, error) {

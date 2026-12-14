@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
@@ -60,7 +62,7 @@ func invite(s *flowSession, args []string) error {
 		return err
 	}
 	s.last, _ = json.Marshal(result)
-	return s.fact("invitation: %s\nrecipient runs: oberth join %s", path, shellArgument(path))
+	return s.fact("invitation: %s\nscope: %s\nexpires: %s\nrecipient runs: oberth join %s", path, strings.Join(result.Scope, ", "), result.ExpiresAt.Format(time.RFC3339), shellArgument(path))
 }
 func invitationScope(rest []string, repo string) (string, error) {
 	switch {
