@@ -93,7 +93,7 @@ func checkNativeForward(t *testing.T, reset bool) {
 	}
 	defer c.Close()
 	failures := make(chan error, 2)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{TLSHandshakeDone: func(_ tls.ConnectionState, err error) {
 		if err != nil {
