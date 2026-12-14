@@ -10,8 +10,8 @@ async function context(){
  for(const file of ['issue-data.js','issues.js','lists.js','status.js'])vm.runInContext(await uiSource(file),box);
  return box;
 }
-test('Status upstream and fix-resume counters agree for zero, one and several',async()=>{
- for(const count of [0,1,2]){
+test('Status upstream and fix-resume counters agree for zero, one, several and thousands',async()=>{
+ for(const count of [0,1,2,1234]){
   const box=await context(),suffix=count===1?'':'s',totals={run_count:count,resumes:count,resumed_passed_runs:count,reruns_avoided:count};
   box.get=async path=>path.startsWith('/api/status')?{version:'1'}:path.startsWith('/api/repos')?{repositories:[{}],upstreams:Array(count).fill({})}:{};
   box.runsToday=async()=>({total:count,failed:count});box.call=async()=>({totals});box.holdStatsRows=()=>[];
@@ -23,9 +23,9 @@ test('Status upstream and fix-resume counters agree for zero, one and several',a
   for(const name of ['Totals','origin/team/sample'])assert.equal(rows.find(n=>n.children[0].textContent===name).children[1].textContent,count+' run'+suffix);
  }
 });
-test('activity call counts agree for zero, one, several and absent counts',async()=>{
+test('activity call counts agree for zero, one, several, thousands and absent counts',async()=>{
  const box=await context();
- for(const count of [0,1,2,null]){
+ for(const count of [0,1,2,1234,null]){
   const section=box.issueActivity({id:42,activityRows:[{kind:'tool',what:'Inspect',at:'2026-12-01',calls:count}]},new URLSearchParams());
   assert.equal(nodes(section).find(n=>n.attrs.class==='activity-name').textContent,'Inspect'+(count===null?'':` · ${count} call${count===1?'':'s'}`));
  }
