@@ -199,7 +199,7 @@ func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObserv
 		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, false)
 	}
 	candidate.attempted = now
-	err, cutoff := e.queryHoldProbe(ctx, &candidate.hold, memo.probeError)
+	err, cutoff := e.queryHoldProbe(ctx, &candidate.hold, memo)
 	if cutoff {
 		// A shared cutoff is scheduling pressure, not evidence of a pod failure.
 		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, true)
@@ -232,7 +232,7 @@ func (e *Executor) saveHoldProbe(key holdPodKey, candidate, memo holdObservation
 	e.holdMu.Unlock()
 }
 
-func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold, previous error) (error, bool) {
+func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold, previous holdObservation) (error, bool) {
 	timeout := errors.New("hold probe timeout")
 	probe, cancel := context.WithTimeoutCause(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout), timeout)
 	defer cancel()
@@ -244,7 +244,7 @@ func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold, previo
 		switch {
 		case endedHoldContainer(err):
 			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName, "cause", err)
-		case previous == nil && ambiguousHoldProbeEnd(err):
+		case (previous.probed.IsZero() || previous.probeError == nil) && ambiguousHoldProbeEnd(err):
 			e.config.Logger.DebugContext(ctx, "hold probe end unconfirmed", "run_id", h.RunID, "pod", h.PodName, "cause", errors.Join(err, errors.Unwrap(err)))
 		default:
 			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
