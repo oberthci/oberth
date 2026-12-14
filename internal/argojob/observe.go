@@ -389,14 +389,6 @@ func (e *Executor) reportDeleted(ctx context.Context, t *tracking) error {
 	return e.publish(ctx, t, Observation{Status: stepmodel.RunFailed, Phase: stepmodel.NativeError, Reason: reasonDeleted, Failure: &stepmodel.FailureRecord{Class: stepmodel.FailureUnknown, Retry: stepmodel.RetryHint{Action: stepmodel.RetryNone}}})
 }
 
-// Retain the worker's existing cancellation signal across operation deadlines.
-type observationLifetimeKey struct{}
-
-func observationCanceledByShutdown(ctx context.Context, err error) bool {
-	lifetime, ok := ctx.Value(observationLifetimeKey{}).(context.Context)
-	return ok && lifetime.Err() == context.Canceled && ctx.Err() == context.Canceled && errors.Is(err, context.Canceled)
-}
-
 func (e *Executor) logError(ctx context.Context, id string, err error) {
 	if observationCanceledByShutdown(ctx, err) {
 		return

@@ -88,7 +88,7 @@ func TestShutdownCaptureAndObservationLogging(t *testing.T) {
 						if shutdown {
 							want = 0
 						}
-						if shutdown && operation == "observation" && failure == "API lost" {
+						if shutdown && failure == "API lost" {
 							want = 1
 						}
 						if got := strings.Count(output.String(), "level=ERROR"); got != want {
