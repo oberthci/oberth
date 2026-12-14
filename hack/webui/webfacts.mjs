@@ -39,12 +39,13 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
     side.querySelectorAll('.ms-row').forEach(row=>row.remove());
     side.append(...Array.from({length:count},(_,i)=>{const row=original[i%original.length].cloneNode(true);row.dataset.key='invented-'+i;return row}));
     const divider=side.previousElementSibling,box=side.getBoundingClientRect(),parent=side.parentElement.getBoundingClientRect(),last=side.lastElementChild,s=getComputedStyle(last),ds=getComputedStyle(divider),db=divider.getBoundingClientRect();
-    return {count,height:box.height,parentHeight:parent.height,bottom:box.bottom,parentBottom:parent.bottom,dividerBottom:db.bottom,dividerRight:db.right,left:box.left,dividerEdge:ds.borderRightWidth,dividerColor:ds.borderRightColor,lastBottom:last.getBoundingClientRect().bottom,line:s.borderBottomColor,expected:getComputedStyle(side).getPropertyValue('--line').trim(),border:s.borderBottomWidth,rows:[...side.querySelectorAll('.ms-row')].map(row=>row.getBoundingClientRect().height),visible:side.checkVisibility()};
+    return {count,height:box.height,parentHeight:parent.height,bottom:box.bottom,parentBottom:parent.bottom,dividerBottom:db.bottom,dividerRight:db.right,left:box.left,dividerEdge:ds.borderRightWidth,dividerColor:ds.borderRightColor,lastBottom:last.getBoundingClientRect().bottom,line:s.borderBottomColor,shadow:s.boxShadow,expected:getComputedStyle(side.firstElementChild).borderBottomColor,border:s.borderBottomWidth,rows:[...side.querySelectorAll('.ms-row')].map(row=>row.getBoundingClientRect().height),visible:side.checkVisibility()};
   })()`);
    borders.push(border);await capture(`runs-${count}-${width}-${theme}`);
   }
   for(const border of borders)if(border.visible){
-   expect(border.line!=='rgba(0, 0, 0, 0)'&&border.border==='1px','last shared row must be closed',{width,theme,border});
+   expect((border.line!=='rgba(0, 0, 0, 0)'||border.shadow===border.expected+' 0px 1px 0px 0px')&&border.border==='1px','last shared row must be closed',{width,theme,border});
+   expect(border.lastBottom<border.parentBottom||border.line==='rgba(0, 0, 0, 0)','sidebar and frame must not double the bottom line',{width,theme,border});
    expect(Math.abs(border.dividerBottom-border.parentBottom)<1&&border.dividerEdge==='1px'&&Math.abs(border.dividerRight-border.left)<1&&border.rows.every(height=>height===37),'sidebar edges must reach the same bottom',{width,theme,border});
   }
   results.push({width,theme,borders});
@@ -76,13 +77,28 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
   results.push({width,theme,detail});await capture(`finished-empty-log-${width}-${theme}`);
  }
  // The last-row selector is shared by every row list; record all actual page users.
- for(const path of ['/runs','/repos','/issues','/issues/42','/issues/42?tab=activity','/issues?agents=online','/status','/runs/22222222']){
-  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1400,height:900,deviceScaleFactor:1,mobile:false});
+ for(const width of [390,1400])for(const path of ['/runs','/repos','/issues','/issues/42','/issues/42?tab=activity','/issues?agents=online','/status','/runs/22222222']){
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   await client.loaded(path,'main .row');await client.evaluate('screen.reading');
   for(const theme of ['dark','light']){
-   const lists=await client.evaluate(`(()=>{theme(${JSON.stringify(theme)});return [...document.querySelectorAll('.row:last-child')].filter(row=>row.checkVisibility()).map(row=>{const s=getComputedStyle(row);return {parent:row.parentElement.className,bottom:s.borderBottomWidth,color:s.borderBottomColor,top:s.borderTopWidth,height:row.getBoundingClientRect().height}})})()`);
-   expect(lists.every(row=>row.bottom==='0px'||row.color!=='rgba(0, 0, 0, 0)'),'other shared lists keep a visible final boundary',{path,theme,lists});
-   results.push({path,theme,lists});
+   const lists=await client.evaluate(`(()=>{
+    theme(${JSON.stringify(theme)});
+    const painted=(style,edge)=>parseFloat(style['border'+edge+'Width'])>0&&style['border'+edge+'Color']!=='rgba(0, 0, 0, 0)';
+    const rows=[...document.querySelectorAll('.row:last-child')].filter(row=>row.checkVisibility()).map(row=>{
+     const s=getComputedStyle(row),b=row.getBoundingClientRect();let duplicate=false;
+     for(let p=row.parentElement;p&&p!==document.body;p=p.parentElement){
+      const ps=getComputedStyle(p),pb=p.getBoundingClientRect();
+      if(painted(ps,'Bottom')&&Math.abs(pb.bottom-b.bottom-parseFloat(ps.borderBottomWidth))<.1)duplicate=true;
+      const next=p.nextElementSibling?.matches('.pages')?p.nextElementSibling:p.nextElementSibling?.querySelector('.pages');
+      if(next&&painted(getComputedStyle(next),'Top')&&Math.abs(next.getBoundingClientRect().top-b.bottom)<.1)duplicate=true;
+     }
+     return {parent:row.parentElement.className,duplicate:painted(s,'Bottom')&&duplicate};
+    });
+    return {rows,corners:[...document.querySelectorAll('.list-panel')].map(panel=>getComputedStyle(panel).borderBottomLeftRadius)};
+   })()`);
+   expect(lists.rows.every(row=>!row.duplicate),'shared lists must not double their final boundary',{path,width,theme,lists});
+   expect(lists.corners.every(radius=>radius==='8px'),'list panels keep rounded corners',{path,width,theme,lists});
+   results.push({path,width,theme,lists});
   }
  }
  await writeFile(`${client.artifacts}/${phase}-webfacts.json`,JSON.stringify({results,failures},null,2)+'\n');

@@ -96,7 +96,7 @@ details pre { padding: 10px 12px; border: 1px solid var(--line); border-radius: 
 /* tables: runs, repositories, issues */
 .runs:has(> .row), .repos:has(> .row), .issues:has(> .row) { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
 .row { block-size: var(--row); display: grid; gap: 12px; align-items: center; padding: 0 12px; line-height: 22px; white-space: nowrap; border-bottom: 1px solid var(--line); color: var(--fg); overflow-wrap: normal; }
-.row:last-child { border-radius: 0 0 8px 8px; }
+.row:last-child { border-bottom-color: transparent; border-radius: 0 0 8px 8px; }
 a.row:hover { background: var(--panel2); text-decoration: none; }
 a.row:focus-visible { outline-offset: -2px; }
 .row.head { block-size: var(--head); padding-block: 0; background: var(--panel2); color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; border-radius: 8px 8px 0 0; }

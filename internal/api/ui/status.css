@@ -113,6 +113,7 @@
 .workspace.filter-body { grid-template-columns: minmax(0, 1fr) 420px; gap: 0; }
 .filter-body > * { min-width: 0; }
 .filter-body .milestones { top: 48px; border: 0; border-radius: 0; box-shadow: none; }
+.filter-body .milestones > .row:last-child { border-radius: 0; box-shadow: 0 1px var(--line); }
 .filter-body .page-side { position: static; }
 @media (min-width: 1100px) {
  .filter-body > .filter-results { align-self: stretch; border-right: 1px solid var(--line); }
