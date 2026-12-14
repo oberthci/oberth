@@ -28,9 +28,9 @@ type sessionWrite struct {
 func (p *agentPresence) session(ctx context.Context, req rpcRequest, c apicontract.Caller, now time.Time) (string, error) {
 	p.registration.Lock()
 	defer p.registration.Unlock()
-	write, err := p.prepareSession(req, c, now)
-	if err != nil || write.key == "" {
-		return "", err
+	write := p.prepareSession(req, c, now)
+	if write.key == "" {
+		return write.value.Ref, nil
 	}
 	// Store transactions observe leases through Ended; never hold p.mu over I/O.
 	if p.storage != nil && write.persist {
@@ -42,10 +42,10 @@ func (p *agentPresence) session(ctx context.Context, req rpcRequest, c apicontra
 	return write.value.Ref, nil
 }
 
-func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now time.Time) (sessionWrite, error) {
+func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now time.Time) sessionWrite {
 	id, label := leaseSessionLabel(req, c.Actor.Identity)
 	if id == "" {
-		return sessionWrite{}, nil
+		return sessionWrite{}
 	}
 	digest := sha256.Sum256([]byte(c.CredentialID + "\x00" + label.Key() + "\x00" + id))
 	key := hex.EncodeToString(digest[:])
@@ -59,19 +59,21 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 	closing := req.Method == apicontract.SessionEndMethod && len(req.ID) == 0
 	if closing {
 		if !ok {
-			return sessionWrite{}, nil
+			return sessionWrite{}
 		}
 		if v.Ended == nil {
 			v.Ended, v.Last = &now, now
 		}
-		return sessionWrite{key: key, value: v, persist: true}, nil
+		return sessionWrite{key: key, value: v, persist: true}
 	}
 	write := sessionWrite{key: key}
 	if !ok || v.Ended != nil {
-		var err error
-		write.forgotten, err = p.sessionRemovals(c.CredentialID, now)
-		if err != nil {
-			return sessionWrite{}, err
+		var room bool
+		write.forgotten, room = p.sessionRemovals(c.CredentialID, now)
+		if !room {
+			// Presence is optional. Unknown references end claims without
+			// allocating a session or blocking ordinary tool work.
+			return sessionWrite{value: leaseConnection{Ref: rand.Text()}}
 		}
 		v = leaseConnection{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}
 		write.persist = true
@@ -82,13 +84,13 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 	}
 	v.Actor, v.Last = c.Actor.Clone(), now
 	write.value = v
-	return write, nil
+	return write
 }
 
-func (p *agentPresence) sessionRemovals(credential string, now time.Time) ([]string, error) {
+func (p *agentPresence) sessionRemovals(credential string, now time.Time) ([]string, bool) {
 	next := agentPresence{sessions: maps.Clone(p.sessions)}
 	if !next.sessionRoom(credential, now) {
-		return nil, refusal("leaseSessions")
+		return nil, false
 	}
 	var forgotten []string
 	for old := range p.sessions {
@@ -96,7 +98,7 @@ func (p *agentPresence) sessionRemovals(credential string, now time.Time) ([]str
 			forgotten = append(forgotten, old)
 		}
 	}
-	return forgotten, nil
+	return forgotten, true
 }
 
 func (p *agentPresence) commitSession(write sessionWrite) {
