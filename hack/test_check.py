@@ -97,6 +97,31 @@ class Shards(unittest.TestCase):
                     self.assertIn("probe TestSlow", lines[0])
                     self.assertIn("> 120s", lines[0])
 
+    def test_reviewed_limit_covers_only_its_exact_test(self):
+        prefix = check_go.CLI.removesuffix("cmd/oberth")
+        package = "internal/store"
+        test, row = next(iter(json.loads((check_go.ROOT / "hack/slow-tests.json").read_text())[package].items()))
+        for owner, name, elapsed, slow in ((package, test, row["seconds"], False), (package, test, row["seconds"] + 0.01, True),
+                                           (package, test + "Copy", 121, True), ("internal/api", test, 121, True)):
+            with self.subTest(owner=owner, name=name, elapsed=elapsed), tempfile.TemporaryDirectory() as directory:
+                event = dict(Package=prefix + owner, Test=name, Action="pass", Elapsed=elapsed)
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    status, _, _ = check_go.Runner(Path(directory)).run(
+                        "elapsed", [sys.executable, "-I", "-c", "print(" + repr(json.dumps(event)) + ")"], os.environ)
+                self.assertEqual(int(slow), status)
+                self.assertIn("test limit:" if slow else "slow test:", output.getvalue())
+
+    def test_reviewed_limits_name_existing_tests_and_stay_bounded(self):
+        for package, rows in json.loads((check_go.ROOT / "hack/slow-tests.json").read_text()).items():
+            source = "\n".join(path.read_text() for path in (check_go.ROOT / package).glob("*_test.go"))
+            for test, row in rows.items():
+                with self.subTest(package=package, test=test):
+                    self.assertRegex(source, r"(?m)^func " + re.escape(test) + r"\(t \*testing\.T\)")
+                    self.assertEqual({"seconds", "reason"}, set(row))
+                    self.assertIs(int, type(row["seconds"]))
+                    self.assertTrue(check_go.TEST_LIMIT_SECONDS < row["seconds"] <= 600)
+                    self.assertTrue(row["reason"].strip())
+
     def test_cancelled_runner_never_starts_queued_commands(self):
         for received in (signal.SIGTERM, signal.SIGINT):
             with self.subTest(signal=received), tempfile.TemporaryDirectory() as directory:

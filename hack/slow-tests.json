@@ -1,0 +1,40 @@
+{
+  "cmd/oberth": {
+    "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure": {
+      "seconds": 240,
+      "reason": "measured 152 s in run 74edfaff; runs a composed upgrade with signed releases"
+    },
+    "TestPatchKeepOwnerPagePagesOnlyCandidatesAtSixtyThousandRuns": {
+      "seconds": 240,
+      "reason": "measured 139 s in run 74edfaff; inserts 60000 runs to prove the page bound"
+    }
+  },
+  "internal/stateport/fake": {
+    "TestMovingStateContract": {
+      "seconds": 240,
+      "reason": "measured 149 s in run 74edfaff; runs the whole state contract against store and fake"
+    }
+  },
+  "internal/store": {
+    "TestIssueDeliveryRecoversAtSixTimesReviewScale": {
+      "seconds": 360,
+      "reason": "measured 224 s in run 74edfaff; builds six times the review history in SQLite"
+    },
+    "TestObservationFleetBudgets": {
+      "seconds": 240,
+      "reason": "measured 149 s in run 74edfaff; checks the read budgets of a full fleet"
+    },
+    "TestObservationRetainedBudgets": {
+      "seconds": 240,
+      "reason": "measured 148 s in run 74edfaff; checks the read budgets of the retained history"
+    },
+    "TestOpenHoldSQLExaminedRowsAtFiftyThousandRuns": {
+      "seconds": 300,
+      "reason": "measured 173 s in run 74edfaff; counts examined rows over 50000 runs"
+    },
+    "TestReleaseBuildPagesSeekCommitIndexInLargeHistory": {
+      "seconds": 300,
+      "reason": "measured 200 s in run 74edfaff; inserts 50000 runs to prove the index seek"
+    }
+  }
+}
