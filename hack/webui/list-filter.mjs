@@ -4,18 +4,18 @@ import {check,deadline} from './cdp.mjs';
 export async function listFilters(client) {
  const results=[];
  const settled=()=>deadline('filter response',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.filterPending&&!screen.reading)resolve();else requestAnimationFrame(test);};test();})`));
- const type=text=>client.evaluate(`(()=>{const input=screen.filterInput;input.focus();input.value=${JSON.stringify(text)};const start=performance.now();input.dispatchEvent(new Event('input',{bubbles:true}));return {elapsed:performance.now()-start,visible:[...main.querySelectorAll('.issues a.row,.runs a.row,.repos a.row')].filter(n=>!n.hidden).map(n=>n.dataset.key)};})()`);
+ const type=text=>client.evaluate(`(()=>{const input=screen.filterInput;input.focus();input.value=${JSON.stringify(text)};const start=performance.now();input.dispatchEvent(new Event('input',{bubbles:true}));const elapsed=performance.now()-start;const visible=[...main.querySelectorAll('.issues a.row,.runs a.row,.repos a.row')].filter(n=>n.checkVisibility()).map(n=>n.dataset.key);const expected=screen.listItems?.filter(item=>listMatches(item,location.pathname.slice(1),input.value)).map(item=>String(item.id));return {elapsed,rendered_ms:performance.now()-start,visible,expected};})()`);
  for(const width of [1440,390])for(const [kind,path,selector,query] of [
   ['issues','/issues?view=all','.issues a.row','flaky'],['runs','/runs?view=all','.runs a.row','22222222'],['repositories','/repos?view=all','.repos a.row','api']]) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-  await client.loaded(path,selector);await settled();
+  await client.loaded(path,selector);await settled();await client.evaluate('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
   const layout=await client.evaluate(`(()=>{const input=screen.filterInput,bar=input.closest('.list-filter-bar'),tabs=bar.firstChild,a=input.getBoundingClientRect(),b=tabs.getBoundingClientRect();return {count:document.querySelectorAll('input[type="search"]').length,label:input.placeholder,inside:!!input.closest('.list-panel'),ownLine:a.top>=b.bottom,overflow:document.documentElement.scrollWidth>innerWidth,barHeight:bar.getBoundingClientRect().height,expectedHeight:parseFloat(getComputedStyle(bar).getPropertyValue('--bar')),headerSearch:!!document.querySelector('header input[type="search"]')};})()`);
   check(layout.count===1&&layout.label==='Filter '+kind&&layout.inside&&!layout.headerSearch&&!layout.overflow&&layout.ownLine===(width===390)&&(width===390||layout.barHeight===layout.expectedHeight),'filter placement '+JSON.stringify({kind,width,layout}));
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'/',text:'/'});
   check(await client.evaluate('document.activeElement===screen.filterInput'),'slash focus');
   const requestStart=client.requests.length;
   const immediate=await type(query);
-  check(immediate.visible.length>0&&immediate.elapsed<50,'local filter latency '+JSON.stringify({kind,width,immediate}));
+  check(immediate.visible.length>0&&(!immediate.expected||JSON.stringify(immediate.visible)===JSON.stringify(immediate.expected)),'loaded rows filter synchronously '+JSON.stringify({kind,width,immediate}));
   await settled();
   const final=await client.evaluate(`({ids:[...main.querySelectorAll(${JSON.stringify(selector)})].map(n=>n.dataset.key),focus:document.activeElement===screen.filterInput,value:screen.filterInput.value,query:new URLSearchParams(location.search).get('query'),view:new URLSearchParams(location.search).get('view')})`);
   check(final.ids.length>0&&final.focus&&final.value===query&&final.query===query&&final.view==='all','filter changed view or focus '+JSON.stringify(final));

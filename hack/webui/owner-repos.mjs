@@ -34,7 +34,7 @@ export async function ownerRepos(client) {
   await client.evaluate(`main.querySelector('.repo-reset').click()`);await client.evaluate('screen.reading');let reset=await metrics();
   check(!reset.reset&&reset.dim===0&&reset.pressed.length===initial.order.length&&!new URL(reset.url,client.origin).searchParams.has('repos'),'Reset did not clear selection');
   const reads=await client.evaluate(`(async()=>{await screen.reading;const calls=[],original=fetch;window.fetch=(path,options)=>{calls.push(String(path));return original(path,options);};try{await screen.read();return calls.filter(path=>!path.includes('/events/wait'));}finally{window.fetch=original;}})()`);
-  check(reads.length===5&&!reads.some(path=>path.includes('/api/repos')),'Runs refresh must use five reads without history '+JSON.stringify(reads));
+  check(reads.length===2&&!reads.some(path=>path.includes('/api/repos')),'Runs refresh must use two reads without history '+JSON.stringify(reads));
   await client.loaded('/runs?view=all','.runs a.row');
   const refresh=await client.evaluate(`uiFetches.filter(r=>r.path!='/api/events/wait').length`);
   check(refresh===initial.reads,'refresh read count changed '+JSON.stringify({initial:initial.reads,refresh,reads}));

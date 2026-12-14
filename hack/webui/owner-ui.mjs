@@ -74,7 +74,7 @@ export async function ownerUI(client) {
   return {mounted,same:screen===view,repo:new URLSearchParams(location.search).get('repo'),choice:screen.listData.choice.repo};
  })()`);
  check(issueFilter.mounted&&issueFilter.same&&!issueFilter.repo&&!issueFilter.choice,'issue repository filter remounted or kept old scope '+JSON.stringify(issueFilter));
- // Inspect every rendered entry point, plus repository and branch jump choices.
+ // Inspect every rendered Runs entry point.
  const links=new Set();
  for(const path of ['/repos','/issues/42','/runs/22222222','/status']) {
   await client.loaded(path,'#main');await client.evaluate('screen.reading');
