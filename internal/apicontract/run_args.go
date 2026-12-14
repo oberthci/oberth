@@ -53,7 +53,7 @@ type RunLogsArgs struct {
 	Pattern          *string `json:"pattern,omitempty" desc:"Match log lines by regex." maxBytes:"512" sensitive:"false" position:"0"`
 	Raw              bool    `json:"raw,omitempty" desc:"Read stored bytes; omit previews." sensitive:"false" position:"0"`
 	Step             string  `json:"step,omitempty" desc:"Step name or native identity." sensitive:"false" position:"0"`
-	Tail             *bool   `json:"tail,omitempty" desc:"Read back; false reads forward." sensitive:"false" position:"0"`
+	Tail             *bool   `json:"tail,omitempty" desc:"Read back; with source_offset, read forward to EOF without following." sensitive:"false" position:"0"`
 }
 
 type StatusArgs struct {

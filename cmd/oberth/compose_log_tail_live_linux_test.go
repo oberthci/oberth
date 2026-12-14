@@ -59,8 +59,8 @@ func TestComposedRunningTailReadsLiveSnapshot(t *testing.T) {
 		{name: "default limit", text: strings.Repeat("discard\n", 250) + strings.Repeat("keep\n", 200), want: strings.Repeat("keep\n", 120), omit: "discard"},
 		{name: "pattern", text: "match old\nnoise\nmatch last\n", want: "match last\n", omit: "match old", args: []string{"build", "--limit", "1", "--pattern", "match"}},
 		{name: "empty", want: "Step is running; no output yet."},
-		{name: "fragment", text: "complete\nunfinished", want: "complete\n"},
-		{name: "kubelet EOF fragment", text: "complete\nunfinished", want: "complete\n", eof: true},
+		{name: "fragment", text: "complete\nunfinished", want: "complete\nunfinished\n"},
+		{name: "kubelet EOF fragment", text: "complete\nunfinished", want: "complete\nunfinished\n", eof: true},
 		{name: "unavailable", unavailable: true, want: "Live log is unavailable.", code: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -134,7 +134,7 @@ func countTailRequests(app *application, limit int32) *atomic.Int32 {
 
 func checkLiveTailOutput(t *testing.T, tc liveTailCase, code int, output string) {
 	t.Helper()
-	if code != tc.code || !strings.Contains(output, tc.want) || strings.Contains(output, "old\n") || strings.Contains(output, "unfinished") || strings.Contains(output, "capture incomplete") || tc.omit != "" && strings.Contains(output, tc.omit) {
+	if code != tc.code || !strings.Contains(output, tc.want) || strings.Contains(output, "old\n") || strings.Contains(output, "capture incomplete") || tc.omit != "" && strings.Contains(output, tc.omit) {
 		t.Fatal(code, output)
 	}
 	if tc.name == "default limit" && strings.Count(output, "keep\n") != 120 {
@@ -198,11 +198,11 @@ func (p liveTailPods) GetLogs(_ string, opts *core.PodLogOptions) *rest.Request 
 			if p.cluster.unavailable.Load() {
 				return nil, fmt.Errorf("fixture log access failed")
 			}
-			if !opts.Follow {
-				return nil, fmt.Errorf("snapshot must use the live cursor")
+			if opts.Follow {
+				return nil, fmt.Errorf("snapshot must use a finite cursor")
 			}
 			p.cluster.opens.Add(1)
-			return &http.Response{StatusCode: http.StatusOK, Body: &liveTailStream{reader: strings.NewReader(*p.cluster.text.Load()), closed: make(chan struct{}), closes: p.cluster.closes, eof: p.cluster.eof.Load(), delay: time.Duration(p.cluster.delay.Load())}}, nil
+			return &http.Response{StatusCode: http.StatusOK, Body: &liveTailStream{reader: strings.NewReader(*p.cluster.text.Load()), closed: make(chan struct{}), closes: p.cluster.closes, eof: !opts.Follow || p.cluster.eof.Load(), delay: time.Duration(p.cluster.delay.Load())}}, nil
 		}),
 	}
 	return client.Request()

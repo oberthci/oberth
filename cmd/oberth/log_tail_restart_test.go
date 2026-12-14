@@ -44,6 +44,7 @@ func checkTailSourceReplacement(t *testing.T, change string) {
 				page.Content, page.Meta.HasMore = "old source\n", true
 			} else {
 				page.Content, page.Meta.FollowGeneration = "new source\n", 1
+				page.Meta.Follow = false
 			}
 			page.Meta.SourceOffset = int64(len(page.Content))
 			return page, nil

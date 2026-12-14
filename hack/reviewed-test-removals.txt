@@ -1,4 +1,5 @@
 # Reviewed removals: exact test name # review and reason. No patterns.
+go:cmd/oberth:TestSourceFirstPageWaitsForDeliveryWithinBound # LOGTAIL3 owner request: remove the first-page fill timer; TestRunningTailReadsRealEnd pins real EOF and delayed finite reads.
 # UI48 B8 dispositions reviewed against a65ecb63; retained controls cover current rules.
 webui:issue-all-controls.mjs:control:selected-row # UI49 review: The old href-only selected-row navigation was replaced by click toggling and multi-selection; current toggle controls pin it.
 webui:issue-all-controls.mjs:control:tab-position # UI49 review: The per-page tab-position override is gone; shared-tabs/left-edge pins the shared strip.

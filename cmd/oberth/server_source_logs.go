@@ -14,7 +14,7 @@ import (
 
 func (l serverLogs) readSourceLogs(ctx context.Context, run stateport.Run, q apicontract.RunLogsArgs) (apicontract.LogResult, error) {
 	if invalidSourceRequest(q) {
-		return apicontract.LogResult{}, publicerr.New(publicerr.InvalidInput, "Source cursor needs a container.", "Select node_id and container; omit raw, tail and byte_offset when using source_offset.", nil)
+		return apicontract.LogResult{}, publicerr.New(publicerr.InvalidInput, "Source cursor needs a container.", "Select node_id and container; omit raw and byte_offset when using source_offset.", nil)
 	}
 	if q.SourceClose {
 		return apicontract.LogResult{ID: run.ID}, l.owner.sources.closeOwned(run.ID, q)
@@ -102,7 +102,7 @@ func sourceResult(read sourceRead, body []byte, meta runlog.Meta) apicontract.Lo
 }
 
 func invalidSourceRequest(q apicontract.RunLogsArgs) bool {
-	return q.NodeID == "" || q.Container == "" || q.Raw || tailSnapshot(q) || q.ByteOffset != nil
+	return q.NodeID == "" || q.Container == "" || q.Raw || q.ByteOffset != nil
 }
 
 func sourceCursorChanged(q apicontract.RunLogsArgs, entry runlog.ContainerLog) error {

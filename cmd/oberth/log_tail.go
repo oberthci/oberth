@@ -40,6 +40,7 @@ func (s *flowSession) beginTailSource(request *apicontract.RunLogsArgs, logs api
 		return false
 	}
 	selectLogSource(request, logs, 0)
+	request.Tail = new(true)
 	return true
 }
 
@@ -53,8 +54,7 @@ func (s *flowSession) finishTailStep(logs apicontract.LogResult, cursor *logCurs
 	return nil
 }
 
-// Drain the currently available source pages, keeping only the requested tail.
-// Source pages withhold unfinished live records; no follow wait flushes them.
+// Drain a finite source to EOF, keeping only the requested tail.
 func (s *flowSession) tailLiveSource(request apicontract.RunLogsArgs, step stepmodel.RunStep, cursor *logCursor) (stepmodel.RunSummary, error) {
 	defer func() { s.closeLogSource(request) }()
 	limit := *request.Limit
@@ -73,11 +73,14 @@ func (s *flowSession) tailLiveSource(request apicontract.RunLogsArgs, step stepm
 			lines = lines[:len(lines)-1]
 		}
 		content = strings.Join(lines[max(0, len(lines)-limit):], "")
-		if logs.Meta.HasMore {
+		if logs.Meta.Follow || logs.Meta.HasMore {
 			continue
 		}
 		logs.Content = content
 		run, err := s.logStatus(*logs, request.ID, cursor)
+		if err == nil {
+			err = s.endLogLine(cursor)
+		}
 		if err == nil && content == "" && !logStepFinished(run, step.Path) {
 			err = s.fact("Step is running; no output yet.")
 		}

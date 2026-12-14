@@ -16,7 +16,6 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
-	"k8s.io/utils/clock"
 )
 
 const sourceReadBytes = 32 << 10
@@ -337,16 +336,8 @@ func (s *sourceSession) next() {
 	go func() { pending <- readSourceChunk(source.Read, timeout) }()
 }
 
-func (s *sourceSession) fillWindow() time.Duration {
-	if s.native && s.lastOffset < 0 {
-		return time.Second
-	}
-	return 100 * time.Millisecond
-}
-
 func (s *sourceSession) fill(ctx context.Context) error {
-	deadline := (clock.RealClock{}).Now().Add(s.fillWindow())
-	timer := time.NewTimer(deadline.Sub((clock.RealClock{}).Now()))
+	timer := time.NewTimer(100 * time.Millisecond)
 	defer timer.Stop()
 	read := 0
 	for len(s.buffer) < sourceBufferBytes && read < sourceBufferBytes && !s.eof {
@@ -357,7 +348,6 @@ func (s *sourceSession) fill(ctx context.Context) error {
 		case <-timer.C:
 			return nil
 		case chunk := <-s.pending:
-			timer.Reset(min(100*time.Millisecond, deadline.Sub((clock.RealClock{}).Now())))
 			s.pending = nil
 			read += len(chunk.body)
 			s.appendChunk(chunk)
@@ -421,7 +411,7 @@ func (s *sourceSession) owns(read sourceRead) bool {
 
 func (read sourceRead) native() bool { return read.entry.State == runlog.Following }
 func (read sourceRead) final() bool {
-	return read.entry.State == runlog.Captured || read.native() && read.args.SourceStopped
+	return read.entry.State == runlog.Captured || read.native() && (read.args.SourceStopped || tailSnapshot(read.args))
 }
 
 func readSourceChunk(read func([]byte) (int, error), timeout func()) sourceChunk {

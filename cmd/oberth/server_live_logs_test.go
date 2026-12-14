@@ -30,6 +30,7 @@ type liveLogPods struct {
 	closed    bool
 	endFollow bool
 	options   core.PodLogOptions
+	stream    func(core.PodLogOptions) io.ReadCloser
 }
 
 func (p *liveLogPods) Logs(_ context.Context, _ string, options core.PodLogOptions) (io.ReadCloser, error) {
@@ -40,6 +41,9 @@ func (p *liveLogPods) Logs(_ context.Context, _ string, options core.PodLogOptio
 	p.options = options
 	if p.OnLogs != nil {
 		p.OnLogs()
+	}
+	if p.stream != nil {
+		return p.stream(options), nil
 	}
 	if options.Follow && !p.endFollow {
 		return &followingLogSource{pods: p}, nil

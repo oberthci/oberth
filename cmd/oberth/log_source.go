@@ -161,7 +161,7 @@ func (s *flowSession) currentFollowPage(request *apicontract.RunLogsArgs, cursor
 }
 
 func (s *flowSession) readFollowPage(request *apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, bool, error) {
-	if cursor.offset == nil {
+	if cursor.offset == nil && request.SourceOffset == nil {
 		request.Tail = new(cursor.followTail)
 	}
 	logs, err := s.currentLogPage(request, cursor)
@@ -173,15 +173,13 @@ func (s *flowSession) readFollowPage(request *apicontract.RunLogsArgs, cursor *l
 		return nil, false, err
 	}
 	switch p.ID {
-	case "log_source_expired":
+	case "log_source_expired", "log_source_identity":
 		if request.SourceUID == "" {
 			return nil, false, err
 		}
-		request.SourceUID = ""
-		return nil, false, nil
-	case "log_source_identity":
-		if request.SourceUID == "" {
-			return nil, false, err
+		if p.ID == "log_source_expired" {
+			request.SourceUID = ""
+			return nil, false, nil
 		}
 		s.closeLogSource(*request)
 		request.SourceUID = ""
