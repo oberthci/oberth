@@ -35,6 +35,9 @@ func (c BackupConfig) directoryBackup(ctx context.Context) (Archive, error) {
 	if err = syscall.Flock(int(dir.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		return Archive{}, retentionProblem()
 	}
+	// A child that is being started may still hold a copy of this descriptor, and a
+	// close alone would leave the lock with it; unlocking frees it at once.
+	defer func() { _ = syscall.Flock(int(dir.Fd()), syscall.LOCK_UN) }()
 	names, err := c.retainedArchives(root)
 	if err != nil {
 		return Archive{}, err
