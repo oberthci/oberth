@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
@@ -31,7 +32,7 @@ case "$*" in
  'hack/plans/parity.py --check') exit 29;;
 esac
 `)...)
-	if err := os.WriteFile(path, body, 0700); err != nil {
+	if err := testwait.WriteExecutable(path, body, 0700); err != nil {
 		t.Fatal(err)
 	}
 	output, err := executeWorkflowTemplate(t, w, w.GetTemplateByName("lint-and-guards-pass"), values)

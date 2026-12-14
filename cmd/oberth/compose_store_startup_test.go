@@ -3,13 +3,14 @@
 package main
 
 import (
-	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestConditionStoreStartupFailure(t *testing.T) {
@@ -75,7 +76,7 @@ func conditionStoreFailure(t *testing.T, script string) []byte {
 	searchPath := bin
 	if script != "" {
 		searchPath += ":/usr/bin:/bin"
-		if err := os.WriteFile(filepath.Join(bin, "bao"), []byte("#!/bin/sh\n"+script+"\n"), 0700); err != nil {
+		if err := testwait.WriteExecutable(filepath.Join(bin, "bao"), []byte("#!/bin/sh\n"+script+"\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}

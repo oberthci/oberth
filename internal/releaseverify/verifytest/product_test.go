@@ -5,11 +5,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestProductHandoffRequiresFile(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "oberth")
-	if err := os.WriteFile(binary, []byte("check-private executable"), 0555); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte("check-private executable"), 0555); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("OBERTH_CLI", binary)

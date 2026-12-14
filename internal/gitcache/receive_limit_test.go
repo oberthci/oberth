@@ -13,6 +13,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestReceivePackLimitRefusesBeforeRefsMove(t *testing.T) {
@@ -106,7 +107,7 @@ func TestReceiveNativeDiagnosticsStayInServerLog(t *testing.T) {
 	cfg := reviewConfig(t, f)
 	path := filepath.Join(f.Root, "native-failure")
 	body := "#!/bin/sh\ncase \" $* \" in *' receive-pack '*) printf 'fatal: private receive path\\n' >&2; exit 128;; esac\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
-	if err := writeExecutable(path, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(path, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = path

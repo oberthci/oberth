@@ -12,6 +12,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestRejectionWriteFailureStillRestoresRefs(t *testing.T) {
@@ -22,7 +23,7 @@ func TestRejectionWriteFailureStillRestoresRefs(t *testing.T) {
 	wrapper := filepath.Join(f.Root, "git-storage")
 	body := "#!/bin/sh\nif [ -e " + shellQuote(arm) + " ]; then chmod 700 " + shellQuote(f.Store()) +
 		"; fi\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
-	if err := writeExecutable(wrapper, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

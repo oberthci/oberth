@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestLogStoragePreviewFreshProductLinks(t *testing.T) {
@@ -97,7 +98,7 @@ func TestLogUsageStateForeignLinks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			executable := filepath.Join(t.TempDir(), "oberth")
-			storageUsageOK(t, os.WriteFile(executable, make([]byte, 1<<20), 0700))
+			storageUsageOK(t, testwait.WriteExecutable(executable, make([]byte, 1<<20), 0700))
 			checkUnknownStateLink(t, name, executable, executable)
 		})
 	}
@@ -112,7 +113,7 @@ func TestLogUsageStateUnexpectedLinkTargets(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			executable := filepath.Join(dir, "oberth")
-			storageUsageOK(t, os.WriteFile(executable, make([]byte, 1<<20), 0700))
+			storageUsageOK(t, testwait.WriteExecutable(executable, make([]byte, 1<<20), 0700))
 			alias := filepath.Join(dir, "alias")
 			storageUsageOK(t, os.Symlink(executable, alias))
 			for _, target := range []string{alias, dir, filepath.Join(dir, "missing"), filepath.Base(name)} {

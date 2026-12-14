@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestGitHelperPushOptionThroughNativeReceive(t *testing.T) {
@@ -17,7 +18,7 @@ func TestGitHelperPushOptionThroughNativeReceive(t *testing.T) {
 	record := filepath.Join(f.Root, "push-option")
 	hook := filepath.Join(f.Bare, "hooks", "pre-receive")
 	script := "#!/bin/sh\ncat >/dev/null\nprintf '%s' \"$GIT_PUSH_OPTION_0:$GIT_PUSH_OPTION_1\" > " + shellArgument(record) + "\n"
-	if err := os.WriteFile(hook, []byte(script), 0700); err != nil {
+	if err := testwait.WriteExecutable(hook, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	input := nativeAgentPush(t, f)

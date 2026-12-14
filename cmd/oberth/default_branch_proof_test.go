@@ -19,6 +19,7 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // Five admissions of the same published commit must all grant, including a
@@ -153,7 +154,7 @@ for arg do
 done
 exec '%s' "$@"
 `, log, mode, f.Binary, log, f.Binary)
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	hook, err := os.Executable()

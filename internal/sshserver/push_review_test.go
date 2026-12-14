@@ -19,6 +19,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestMain(m *testing.M) {
@@ -337,7 +338,7 @@ func reviewHook(t *testing.T, binary string) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "hook")
 	body := "#!/usr/bin/python3\nimport os,sys\nos.environ['GORACE']='atexit_sleep_ms=0'\nos.execve(" + strconv.Quote(binary) + ",sys.argv,os.environ)\n"
-	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+	if err := testwait.WriteExecutable(path, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return path

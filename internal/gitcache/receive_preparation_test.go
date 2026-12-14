@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 type referencePreparationCase struct {
@@ -139,7 +140,7 @@ func changeReferenceHook(t *testing.T, f *gittest.Fixture, damage string) {
 		t.Fatal(err)
 	}
 	if damage == "bypassed" {
-		if err := writeExecutable(path, []byte("#!/bin/sh\nexit 0\n")); err != nil {
+		if err := testwait.WriteExecutable(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}

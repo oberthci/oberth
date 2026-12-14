@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // A release never tags from a cache the server served instead of the forge:
@@ -27,7 +28,7 @@ func TestReleaseHeadRefusesCachedForgeNoticeBeforeTagging(t *testing.T) {
 			}
 			dir := t.TempDir()
 			script := "#!/bin/sh\nif [ \"$1\" = fetch ]; then\n echo '" + tc.notice + "1m0s.' >&2\n exit 0\nfi\nexec '" + binary + "' \"$@\"\n"
-			if err = os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0700); err != nil {
+			if err = testwait.WriteExecutable(filepath.Join(dir, "git"), []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))

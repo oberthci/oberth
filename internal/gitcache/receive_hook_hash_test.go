@@ -10,6 +10,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestReceiveHashesHookExactlyOncePerPush(t *testing.T) {
@@ -56,7 +57,7 @@ func TestReceiveRefusesSameSizeHookEditWithRestoredMtime(t *testing.T) {
 		t.Fatal(err)
 	}
 	body[0] ^= 1
-	if err = writeExecutable(cfg.HookBinary, body); err != nil {
+	if err = testwait.WriteExecutable(cfg.HookBinary, body, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.Chtimes(cfg.HookBinary, info.ModTime(), info.ModTime()); err != nil {

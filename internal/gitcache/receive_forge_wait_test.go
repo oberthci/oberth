@@ -19,6 +19,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitssh"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/testwait"
 	"k8s.io/utils/clock"
 )
 
@@ -116,7 +117,7 @@ if [ -n "$forge" ] && [ -f '%s' ]; then
 fi
 exec '%s' "$@"
 `, x.producer.Bare, x.marker, x.reads, headDelay.Seconds(), fetchDelay.Seconds(), dead, gitssh.ReasonUnanswered, x.consumer.Binary)
-	if err := writeExecutable(path, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(path, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return path

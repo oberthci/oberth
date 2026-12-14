@@ -18,6 +18,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func completionFixture(t *testing.T) (*gittest.Fixture, *gitcache.Cache, string) {
@@ -293,7 +294,7 @@ func disconnectCommittedHook(t *testing.T, f *gittest.Fixture, damage string) {
 		"if " + strconv.Quote(damage) + "=='bypassed' and sys.argv[1]!='committed': sys.exit(0)\n" +
 		"name='receive-test-disconnect' if sys.argv[1]=='committed' else 'reference-transaction'\n" +
 		"os.execv(" + strconv.Quote(binary) + ",[name,sys.argv[1]])\n"
-	if err := writeExecutable(filepath.Join(f.Store(), "hooks", "reference-transaction"), []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(filepath.Join(f.Store(), "hooks", "reference-transaction"), []byte(body), 0700); err != nil {
 		t.Error(err)
 	}
 }

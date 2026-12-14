@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestTimeoutHoldBindsDeliveredSource(t *testing.T) {
@@ -103,7 +104,7 @@ func checkTimeoutHoldDelivery(t *testing.T, started bool) {
 		script += "printf '\\001' >&3\n"
 	}
 	script += "echo delivery-reached\nread line\nexit 124\n"
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	input, write, err := os.Pipe()

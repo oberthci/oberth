@@ -10,6 +10,7 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
 	core "k8s.io/api/core/v1"
 )
@@ -206,7 +207,7 @@ func cacheSeedAgedEntries(t *testing.T, dir string) (time.Time, []string) {
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte("unused entry"), 0755); err != nil {
+		if err := testwait.WriteExecutable(path, []byte("unused entry"), 0755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -273,7 +274,7 @@ func cacheSeedFixture(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, "bin/go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DOWNLOAD_LOG\"\nif [ \"$*\" = 'list -m -json github.com/argoproj/argo-workflows/v4' ]; then printf '{\"Dir\":\"%s\"}\\n' \"$NATIVE_MODULE\"; fi\n"), 0755); err != nil {
+	if err := testwait.WriteExecutable(filepath.Join(dir, "bin/go"), []byte("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$DOWNLOAD_LOG\"\nif [ \"$*\" = 'list -m -json github.com/argoproj/argo-workflows/v4' ]; then printf '{\"Dir\":\"%s\"}\\n' \"$NATIVE_MODULE\"; fi\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
 

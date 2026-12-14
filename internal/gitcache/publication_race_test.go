@@ -15,6 +15,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestReviewSecondPublicationReceiveFence(t *testing.T) {
@@ -31,7 +32,7 @@ func checkReviewExecutableFork(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- writeExecutable(path, bytes.Repeat([]byte("x"), 1<<20)) }()
+	go func() { done <- testwait.WriteExecutable(path, bytes.Repeat([]byte("x"), 1<<20), 0700) }()
 	reader, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)

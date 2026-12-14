@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"net"
-	"os"
 	"path/filepath"
 	"syscall"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestLocalConnectionFailureKeepsItsNetworkCause(t *testing.T) {
@@ -27,7 +27,7 @@ func TestLocalConnectionFailureKeepsItsNetworkCause(t *testing.T) {
 func TestHostResolverPreservesConnectionFailure(t *testing.T) {
 	dir := t.TempDir()
 	script := []byte("#!/bin/sh\nprintf '127.0.0.1 STREAM endpoint\\n'\n")
-	if err := os.WriteFile(filepath.Join(dir, "getent"), script, 0700); err != nil {
+	if err := testwait.WriteExecutable(filepath.Join(dir, "getent"), script, 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)

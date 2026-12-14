@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // Two fixtures initialize together, as in the random-stop batches. Each writes
@@ -50,7 +51,7 @@ func rsControl(t *testing.T, f *gittest.Fixture, native bool) string {
 		t.Fatal(err)
 	}
 	for name, body := range files {
-		if err = writeExecutable(filepath.Join(control, name), []byte(body)); err != nil {
+		if err = testwait.WriteExecutable(filepath.Join(control, name), []byte(body), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}

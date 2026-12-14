@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestReceiveRejectsChangedHookContent(t *testing.T) {
@@ -22,7 +23,7 @@ func TestReceiveRejectsChangedHookContent(t *testing.T) {
 			f := gittest.New(t)
 			cfg := reviewConfig(t, f)
 			c := thirdInit(t, cfg)
-			if err := writeExecutable(cfg.HookBinary, []byte(body)); err != nil {
+			if err := testwait.WriteExecutable(cfg.HookBinary, []byte(body), 0700); err != nil {
 				t.Fatal(err)
 			}
 			err := assertUncheckedRefused(t, c, f)
@@ -45,7 +46,7 @@ func checkRemovedHookRace(t *testing.T, empty bool) {
 	wrapper := filepath.Join(f.Root, "remove-hook-git")
 	body := "#!/bin/sh\ncase \" $* \" in\n*' receive-pack '*) /bin/rm -- " + shellQuote(cfg.HookBinary) +
 		";;\nesac\nexec /usr/bin/git \"$@\"\n"
-	if err := writeExecutable(wrapper, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper
@@ -110,7 +111,7 @@ func checkUnusableHook(t *testing.T, kind string) {
 			t.Fatal(err)
 		}
 	case "empty":
-		if err := writeExecutable(hook, nil); err != nil {
+		if err := testwait.WriteExecutable(hook, nil, 0700); err != nil {
 			t.Fatal(err)
 		}
 	case "directory":

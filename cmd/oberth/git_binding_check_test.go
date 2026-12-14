@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,7 +94,7 @@ func bindingPolicyGit(t *testing.T, command *repoAddCommand, binary string) (*bi
 	}
 	ssh := filepath.Join(home, "personal-ssh")
 	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> " + shellArgument(record) + "\nexit 1\n"
-	if err := os.WriteFile(ssh, []byte(body), 0700); err != nil {
+	if err := testwait.WriteExecutable(ssh, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	environment := []string{"PATH=" + filepath.Dir(binary) + ":/usr/bin:/bin", "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + filepath.Join(home, "gitconfig"), "GIT_SSH_COMMAND=" + shellArgument(ssh)}

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestReceiveHashesOnlyAtReservationBoundary(t *testing.T) {
@@ -48,7 +50,7 @@ func boundaryCache(t *testing.T) *Cache {
 	t.Helper()
 	root := t.TempDir()
 	hook := filepath.Join(root, "hook")
-	if err := writeExecutable(hook, []byte("#!/bin/sh\nexit 0\n")); err != nil {
+	if err := testwait.WriteExecutable(hook, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	c := &Cache{

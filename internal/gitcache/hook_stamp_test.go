@@ -2,19 +2,19 @@ package gitcache
 
 import (
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestHookIdentityDetectsSameSizeEditWithRestoredMtime(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "hook")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	h := &trustedHook{}
@@ -22,7 +22,7 @@ func TestHookIdentityDetectsSameSizeEditWithRestoredMtime(t *testing.T) {
 		t.Fatal(err)
 	}
 	stamp := h.info.ModTime()
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(path, []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chtimes(path, stamp, stamp); err != nil {
@@ -38,7 +38,7 @@ func TestHookIdentityDetectsCopyOverWithMatchingMetadata(t *testing.T) {
 	for _, replace := range []bool{false, true} {
 		t.Run(map[bool]string{false: "same-inode", true: "replacement-inode"}[replace], func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "hook")
-			if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+			if err := testwait.WriteExecutable(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			h := &trustedHook{}
@@ -72,7 +72,7 @@ func TestHookIdentityDetectsCopyOverWithMatchingMetadata(t *testing.T) {
 func copyHookFile(t *testing.T, path string, body []byte, replace bool) {
 	t.Helper()
 	source := path + ".copy"
-	if err := os.WriteFile(source, body, 0700); err != nil {
+	if err := testwait.WriteExecutable(source, body, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if replace {
@@ -81,19 +81,8 @@ func copyHookFile(t *testing.T, path string, body []byte, replace bool) {
 		}
 		return
 	}
-	in, err := os.Open(source)
-	if err != nil {
+	if err := testwait.WriteExecutable(path, body, 0700); err != nil {
 		t.Fatal(err)
-	}
-	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0700)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, copyErr := io.Copy(out, in)
-	closeErr := out.Close()
-	if copyErr != nil || closeErr != nil {
-		t.Fatal(copyErr, closeErr)
 	}
 }
 
@@ -101,7 +90,7 @@ func TestHookIdentityUnchangedContent(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "hook")
 	body := []byte("#!/bin/sh\nexit 0\n")
-	if err := os.WriteFile(path, body, 0700); err != nil {
+	if err := testwait.WriteExecutable(path, body, 0700); err != nil {
 		t.Fatal(err)
 	}
 	h := &trustedHook{}
@@ -132,18 +121,11 @@ func TestHookIdentityUnchangedContent(t *testing.T) {
 
 func BenchmarkReceiveHookIdentity(b *testing.B) {
 	path := filepath.Join(b.TempDir(), "hook")
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0700)
-	if err != nil {
-		b.Fatal(err)
-	}
-	if _, err = io.CopyN(f, zeroReader{}, 123<<20); err != nil {
-		b.Fatal(err)
-	}
-	if err = f.Close(); err != nil {
+	if err := testwait.WriteExecutable(path, make([]byte, 123<<20), 0700); err != nil {
 		b.Fatal(err)
 	}
 	c := &Cache{config: Config{HookBinary: path}}
-	if err = c.loadHookIdentity(); err != nil {
+	if err := c.loadHookIdentity(); err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()

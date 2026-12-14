@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestFirstPublicationAndResetKeepSeparateAttemptEvidence(t *testing.T) {
@@ -72,7 +73,7 @@ os.close(fd)
 os.execv(` + strconv.Quote(g.Binary) + `,[` + strconv.Quote(g.Binary) + `]+sys.argv[1:])
 `
 	g.Binary = filepath.Join(g.Root, "traced-git")
-	landedOK(t, os.WriteFile(g.Binary, []byte(body), 0700))
+	landedOK(t, testwait.WriteExecutable(g.Binary, []byte(body), 0700))
 	return g
 }
 

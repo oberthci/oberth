@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestComposedPatchOnlySecretOutageExitsBeforeHold(t *testing.T) {
@@ -87,7 +87,7 @@ func TestComposedSecretCommandNeedsNoNamespaces(t *testing.T) {
 
 func TestComposedSecretRootPreservesSharedExecutable(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "oberth")
-	if err := os.WriteFile(binary, []byte("fixture executable"), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte("fixture executable"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.Stat(binary)
@@ -131,18 +131,11 @@ func composedSecretRoot(t *testing.T, binary string) string {
 
 func copyComposedExecutable(t *testing.T, source, target string) {
 	t.Helper()
-	in, err := os.Open(source)
+	body, err := os.ReadFile(source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer in.Close()
-	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0555)
-	if err != nil {
+	if err := testwait.WriteExecutable(target, body, 0555); err != nil {
 		t.Fatal(err)
-	}
-	_, err = io.Copy(out, in)
-	closeErr := out.Close()
-	if err != nil || closeErr != nil {
-		t.Fatal(err, closeErr)
 	}
 }

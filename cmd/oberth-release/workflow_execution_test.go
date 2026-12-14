@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
@@ -64,7 +65,7 @@ exit 1
   'test '*) printf '%s' "${OBERTH_TEST_GIT:-}" > "$FIXTURE_ROOT/test-git"; exit;;
   '-C test/ordering test -race -count=1 -timeout=10m ./...') printf '%s' "${OBERTH_TEST_GIT:-}" > "$FIXTURE_ROOT/ordering-test-git"; exit;;
   'vet '*|tool\ *) exit;;`, 1))
-	if err := os.WriteFile(p, body, 0700); err != nil {
+	if err := testwait.WriteExecutable(p, body, 0700); err != nil {
 		t.Fatal(err)
 	}
 	workflowCheckFixture(t, dir)

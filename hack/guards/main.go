@@ -72,9 +72,47 @@ func inspect(module string, tracked []byte) *inspection {
 		}
 	}
 	c.dependencies(c.policy)
+	for _, f := range c.files {
+		c.executableWrites(f)
+	}
 	c.traceability(c.policy)
 	c.requirements(c.policy)
 	return c
+}
+
+func (c *inspection) executableWrites(f source) {
+	dir := path.Dir(f.name)
+	if dir == "internal/testwait" || !(strings.HasSuffix(f.name, "_test.go") || c.policy.supportParent(dir) != "" || c.policy.Packages[dir].Kind == "test_only") {
+		return
+	}
+	for _, spec := range f.node.Imports {
+		if spec.Path.Value != `"os"` {
+			continue
+		}
+		alias := "os"
+		if spec.Name != nil {
+			alias = spec.Name.Name
+		}
+		ast.Inspect(f.node, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || len(call.Args) != 3 {
+				return true
+			}
+			selector, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || (selector.Sel.Name != "WriteFile" && selector.Sel.Name != "OpenFile") {
+				return true
+			}
+			base, _ := selector.X.(*ast.Ident)
+			mode, _ := call.Args[2].(*ast.BasicLit)
+			if base != nil && base.Name == alias && mode != nil && mode.Kind == token.INT {
+				bits, err := strconv.ParseUint(mode.Value, 0, 32)
+				if err == nil && bits&0111 != 0 {
+					c.add(f.name, f.positions.Position(call.Pos()).Line, "TEST-EXEC", "write programs with testwait.WriteExecutable")
+				}
+			}
+			return true
+		})
+	}
 }
 func read(name string, value any) error {
 	body, err := os.ReadFile(name)

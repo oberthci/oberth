@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func workflowCheckFixture(t *testing.T, dir string) {
@@ -24,7 +25,7 @@ func workflowCheckFixture(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	body = []byte(strings.Replace(string(body), "exit 0", "case \"$*\" in *hack/check_go.py*|*hack/ci_artifacts.py*) exec '"+fixtureExecutable(t, "python3")+"' -I \"$@\";; esac\nexit 0", 1))
-	if err := os.WriteFile(file, body, 0700); err != nil {
+	if err := testwait.WriteExecutable(file, body, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "hack/check-go-fixture.py"), []byte(workflowCheckGo), 0600); err != nil {

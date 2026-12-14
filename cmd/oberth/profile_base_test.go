@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestProfileBaseUsesXDGOrHomeOnEverySystem(t *testing.T) {
@@ -46,7 +47,7 @@ func TestRepoAddPushThroughProfileWithSpaces(t *testing.T) {
 	}
 	binary := filepath.Join(t.TempDir(), "oberth")
 	script := "#!/bin/sh\n[ \"$1\" = --config ] && [ -f \"$2\" ] && [ \"$3\" = --pack ] && [ \"$5\" = git-receive-pack ] || exit 1\nexec git receive-pack " + shellArgument(bare) + "\n"
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	command.app.executable = func() (string, error) { return binary, nil }

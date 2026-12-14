@@ -19,6 +19,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // transferring is the progress line a held fetch prints first, as a forge
@@ -63,7 +64,7 @@ if [ -n "$fetch" ] && [ -n "$held" ]; then
 fi
 exec '%s' "$@"
 `, f.Bare, log, progress, progress, gate, log, f.Binary)
-	if err := writeExecutable(script, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(script, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = script

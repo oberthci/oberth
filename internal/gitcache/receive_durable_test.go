@@ -17,6 +17,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 type preparationStop struct {
@@ -176,7 +177,7 @@ func installPreparationStop(t *testing.T, shape preparationStop, server int) {
 		" if result.returncode: sys.exit(result.returncode)\n" +
 		"if phase=='committed' and " + strconv.Quote(shape.Damage) + "=='between': os.unlink(" + strconv.Quote(path) + ")\n" +
 		"if (phase=='prepared' and boundary=='after') or (phase=='committed' and boundary=='committed'): stop()\n"
-	if err = writeExecutable(path, []byte(body)); err != nil {
+	if err = testwait.WriteExecutable(path, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 }

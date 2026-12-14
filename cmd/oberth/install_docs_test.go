@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/installer"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func installDocSection(t *testing.T, heading string) string {
@@ -171,7 +172,7 @@ esac
 printf '%%s\n' "$action" >> "$calls"
 `, strings.Join(names["PVC"], " "), strings.Join(append([]string{installer.BackupSigningSecret}, names["Secret"]...), " ")),
 	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0700); err != nil {
+		if err := testwait.WriteExecutable(filepath.Join(dir, name), []byte(body), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}

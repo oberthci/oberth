@@ -13,6 +13,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestExpiredReceiveCleanupDoesNotBlockNextOperation(t *testing.T) {
@@ -45,7 +46,7 @@ func expiredReceiveCleanup(t *testing.T, log func(string, string)) cleanupFixtur
 	// The marker affects only this receive's native return, after references commit.
 	body := "#!/bin/sh\n" + shellQuote(f.Binary) + " \"$@\"\nstatus=$?\n" +
 		"case \" $* \" in *' receive-pack '*) if [ -e " + shellQuote(arm) + " ]; then exit 128; fi;; esac\nexit $status\n"
-	if err := writeExecutable(wrapper, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

@@ -10,6 +10,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestReceiveAppliedProcessBudget(t *testing.T) {
@@ -21,7 +22,7 @@ func TestReceiveAppliedProcessBudget(t *testing.T) {
 			log := filepath.Join(f.Root, "git-processes")
 			cfg.Binary = filepath.Join(f.Root, "count-git")
 			body := "#!/bin/sh\nprintf '%s\n' \"$*\" >> " + shellQuote(log) + "\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
-			if err := writeExecutable(cfg.Binary, []byte(body)); err != nil {
+			if err := testwait.WriteExecutable(cfg.Binary, []byte(body), 0700); err != nil {
 				t.Fatal(err)
 			}
 			c := thirdInit(t, cfg)

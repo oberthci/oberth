@@ -3,9 +3,10 @@
 package service_test
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestIssueBrowserNodeCapabilities(t *testing.T) {
@@ -19,7 +20,7 @@ func TestIssueBrowserNodeCapabilities(t *testing.T) {
 		{"supported-with-warning", `{"major":22,"websocket":true}`, "ExperimentalWarning: WebSocket", true},
 	} {
 		node := filepath.Join(t.TempDir(), "node")
-		if err := os.WriteFile(node, []byte("#!/bin/sh\nprintf '%s\\n' '"+tc.warning+"' >&2\nprintf '%s\\n' '"+tc.output+"'\n"), 0700); err != nil {
+		if err := testwait.WriteExecutable(node, []byte("#!/bin/sh\nprintf '%s\\n' '"+tc.warning+"' >&2\nprintf '%s\\n' '"+tc.output+"'\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
 		err := browserNodeCapabilities(t.Context(), node)

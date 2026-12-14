@@ -2,6 +2,7 @@ package gitcache_test
 
 import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,7 +20,7 @@ func damageCompletionHook(t *testing.T, f *gittest.Fixture, damage string) {
 	switch damage {
 	case "missing":
 	case "empty":
-		err = writeExecutable(path, nil)
+		err = testwait.WriteExecutable(path, nil, 0700)
 	case "not-executable":
 		err = os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0600)
 	case "link":
@@ -32,7 +33,7 @@ func damageCompletionHook(t *testing.T, f *gittest.Fixture, damage string) {
 			t.Fatal(e)
 		}
 		body := "#!/usr/bin/python3\nimport os\nos.environ['GORACE']='atexit_sleep_ms=0'\nos.execv(" + strconv.Quote(binary) + ",['reference-transaction','future'])\n"
-		err = writeExecutable(path, []byte(body))
+		err = testwait.WriteExecutable(path, []byte(body), 0700)
 	default:
 		t.Fatal("unknown hook fixture", damage)
 	}

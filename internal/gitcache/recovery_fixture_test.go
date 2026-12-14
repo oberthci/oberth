@@ -16,6 +16,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func reviewConfig(t *testing.T, f *gittest.Fixture) gitcache.Config {
@@ -52,7 +53,7 @@ func reviewWrapper(t *testing.T, f *gittest.Fixture) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := writeExecutable(shim, image); err != nil {
+	if err := testwait.WriteExecutable(shim, image, 0700); err != nil {
 		t.Fatal(err)
 	}
 	body := `#!/usr/bin/python3
@@ -74,7 +75,7 @@ if all(x in sys.argv[1:] for x in cfg.get('args', ['NEVER'])):
    REVIEW_MARKER=root+'/stopped')
 os.execv('/usr/bin/git',['git']+sys.argv[1:])
 `
-	if e := writeExecutable(script, []byte(body)); e != nil {
+	if e := testwait.WriteExecutable(script, []byte(body), 0700); e != nil {
 		t.Fatal(e)
 	}
 	return script
@@ -148,7 +149,7 @@ func fastHook(t *testing.T, binary string) string {
 	body := "#!/usr/bin/python3\nimport os,sys\n" +
 		"os.environ['GORACE']='atexit_sleep_ms=0'\nos.execve(" +
 		strconv.Quote(binary) + ",sys.argv,os.environ)\n"
-	if err := writeExecutable(path, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(path, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return path

@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/gitssh"
 	"github.com/oberthci/oberth/internal/installer"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestUpgradeRollbackAndInstallRerunKeepTheProfileGitHelperWorking(t *testing.T) {
@@ -134,7 +135,7 @@ func helperClients(t *testing.T, names ...string) map[string]string {
 			t.Fatal(err)
 		}
 		clients[name] = filepath.Join(dir, "oberth")
-		if err := os.WriteFile(clients[name], []byte("#!/bin/sh\n"), 0700); err != nil {
+		if err := testwait.WriteExecutable(clients[name], []byte("#!/bin/sh\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}

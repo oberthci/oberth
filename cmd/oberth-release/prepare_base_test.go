@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/go-containerregistry/pkg/v1/empty"
 	"github.com/google/go-containerregistry/pkg/v1/layout"
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 )
 
@@ -112,7 +113,7 @@ func configureBaseFixture(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	body = []byte(strings.Replace(string(body), "#!/bin/sh\n", "#!/bin/sh\n"+baseFixtureCommands(), 1))
-	if err := os.WriteFile(path, body, 0700); err != nil {
+	if err := testwait.WriteExecutable(path, body, 0700); err != nil {
 		t.Fatal(err)
 	}
 }

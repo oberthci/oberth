@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/oberthci/oberth/internal/gitcache/contracttest"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -15,6 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestComposedRegistrationFencesCachedProducerEvidence(t *testing.T) {
@@ -67,7 +67,7 @@ func composedEvidenceCache(t *testing.T, f *gittest.Fixture, id int64, now func(
 	// Transport slowness answers immediately, so only the cache can decide.
 	binary := filepath.Join(t.TempDir(), "git")
 	body := fmt.Sprintf("#!/bin/sh\nfor a do\n if [ \"$a\" = ls-remote ]; then printf '%%s\\n' %q >&2; exit 128; fi\ndone\nexec %q \"$@\"\n", gitssh.ReasonUnanswered, f.Binary)
-	if err := os.WriteFile(binary, []byte(body), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	c, err := gitcache.New(t.Context(), gitcache.Config{Root: filepath.Join(f.Root, "cache"), Scratch: filepath.Join(f.Root, "scratch"), Binary: binary, Now: now,

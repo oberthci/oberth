@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestGitShellParserPathsAreQuoted(t *testing.T) {
@@ -25,7 +26,7 @@ func checkGitShellParserPath(t *testing.T, name string) {
 	t.Helper()
 	app, _, _ := fixture(t, fake.Bindings())
 	binary := filepath.Join(t.TempDir(), "oberth")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '%s\\000' \"$@\"\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte("#!/bin/sh\nprintf '%s\\000' \"$@\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	app.executable = func() (string, error) { return binary, nil }

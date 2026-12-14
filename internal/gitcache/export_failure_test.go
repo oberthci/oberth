@@ -12,6 +12,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"github.com/oberthci/oberth/internal/sourcedelivery"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestFailedHistoryReleasesScratchBeforeNextBuilder(t *testing.T) {
@@ -124,7 +125,7 @@ if 'index-pack' in sys.argv and not os.path.exists(control+'/ready'):
  sys.exit(1)
 os.execv(%q,[%q]+sys.argv[1:])
 `, control, mode, mode, real, real)
-	if err := writeExecutable(wrapper, []byte(program)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(program), 0700); err != nil {
 		t.Fatal(err)
 	}
 	c.config.Binary = wrapper

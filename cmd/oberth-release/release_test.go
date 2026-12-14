@@ -27,6 +27,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 	"github.com/google/go-containerregistry/pkg/v1/validate"
 	"github.com/oberthci/oberth/internal/staticgit"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func setup(t *testing.T) options {
@@ -87,7 +88,7 @@ func copyFile(t *testing.T, from, to string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(to, body, 0755); err != nil {
+	if err := testwait.WriteExecutable(to, body, 0755); err != nil {
 		t.Fatal(err)
 	}
 }

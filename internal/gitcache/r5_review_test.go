@@ -5,6 +5,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/contracttest"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"os"
 	"os/exec"
@@ -33,7 +34,7 @@ func fourthCrashFixture(t *testing.T) (*gittest.Fixture, *gitcache.Cache, gitcac
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = writeExecutable(filepath.Join(root, "hook.saved"), original); err != nil {
+	if err = testwait.WriteExecutable(filepath.Join(root, "hook.saved"), original, 0700); err != nil {
 		t.Fatal(err)
 	}
 	wrapper := filepath.Join(root, "crash-git")
@@ -44,7 +45,7 @@ func fourthCrashFixture(t *testing.T) (*gittest.Fixture, *gitcache.Cache, gitcac
 		"/bin/cp -p \"$R/hook.saved\" " + shellQuote(cfg.HookBinary) +
 		"; kill -KILL $$; fi;;\n" +
 		"esac\nexec /usr/bin/git \"$@\"\n"
-	if err = writeExecutable(wrapper, []byte(body)); err != nil {
+	if err = testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

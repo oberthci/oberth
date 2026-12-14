@@ -12,6 +12,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 type recordedSSH struct {
@@ -24,7 +25,7 @@ func recordSSH(t *testing.T, directory string) recordedSSH {
 	home := t.TempDir()
 	program, record := filepath.Join(home, "ssh"), filepath.Join(home, "invocations")
 	script := "#!/bin/sh\nprintf 'HOME=%s\\000AGENT=%s\\000COMMAND=%s\\000' \"$HOME\" \"$SSH_AUTH_SOCK\" \"$GIT_SSH_COMMAND\" >> \"$SSH_RECORD\"\nprintf '%s\\000' \"$@\" >> \"$SSH_RECORD\"\nprintf '0000'\ncat >/dev/null\n"
-	if err := os.WriteFile(program, []byte(script), 0700); err != nil {
+	if err := testwait.WriteExecutable(program, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return recordedSSH{directory: directory, program: program, record: record, home: home, environment: []string{

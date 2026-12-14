@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"github.com/oberthci/oberth/internal/runtimeconfig"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ func checkDeliveryExecutionBudget(t *testing.T, rerun bool) {
 	binary := filepath.Join(t.TempDir(), "oberth")
 	// The supplied wrapper acknowledges only after delivery and actual Start.
 	script := "#!/bin/sh\necho delivery-pending\nread line\nprintf '\\001' >&3\necho user-started\nread line\n"
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	input, write, err := os.Pipe()
@@ -86,7 +87,7 @@ func startTimeoutDelivery(t *testing.T, r holdRuntime, rerun bool) <-chan int {
 func TestTimeoutDeliveryCutoffPropagation(t *testing.T) {
 	r, clock := portableTimeoutRuntime(t)
 	binary := filepath.Join(t.TempDir(), "oberth")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '%s' \"$OBERTH_HOLD_START_DEADLINE\"\nprintf '\\001' >&3\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte("#!/bin/sh\nprintf '%s' \"$OBERTH_HOLD_START_DEADLINE\"\nprintf '\\001' >&3\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
@@ -112,7 +113,7 @@ func TestTimeoutDeliveryCutoffPropagation(t *testing.T) {
 func TestTimeoutDeliveryFailedWrapperClosesReceipt(t *testing.T) {
 	r, _ := portableTimeoutRuntime(t)
 	binary := filepath.Join(t.TempDir(), "oberth")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nsleep 60 </dev/null >/dev/null 2>&1 &\nexit 42\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte("#!/bin/sh\nsleep 60 </dev/null >/dev/null 2>&1 &\nexit 42\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cmd, receipt, err := r.authoredCommand([]string{binary, "secretstore", "exec", "--"})
@@ -153,7 +154,7 @@ func checkDeliveryRerunDuration(t *testing.T, launch bool) {
 	if launch {
 		script = "#!/bin/sh\necho delivery-pending\nread line\nprintf '\\001' >&3\necho user-started\nread line\nexit 7\n"
 	}
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	input, write, err := os.Pipe()

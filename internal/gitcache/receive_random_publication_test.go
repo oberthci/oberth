@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // The child stops at the opened-file boundary, while rsClaim owns seq.lock.
@@ -86,7 +88,7 @@ func rsPublicationCommand(t *testing.T, control, writer, stream string) *exec.Cm
 		// Stop the real wrapper's numeric counter write at that boundary.
 		body = strings.Replace(body, "#!/bin/bash\n", "#!/bin/bash\n"+rsStopCounterWrite, 1)
 		wrapper := filepath.Join(control, writer)
-		if err := writeExecutable(wrapper, []byte(body)); err != nil {
+		if err := testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 			t.Fatal(err)
 		}
 		cmd = exec.CommandContext(ctx, "/bin/bash", wrapper)

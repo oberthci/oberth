@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/releaseverify"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func publicPin(t *testing.T, scalar byte) []byte {
@@ -41,7 +42,7 @@ func pinFixture(t *testing.T, script []byte) {
 		if err := os.MkdirAll(filepath.Dir(edit.path), 0755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(edit.path, edit.body, 0755); err != nil {
+		if err := testwait.WriteExecutable(edit.path, edit.body, 0755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -107,7 +108,7 @@ func TestReleasePinProvisionReplaceAndRepair(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertPin(t, second)
-	if err := os.WriteFile(fetchScriptPath, script, 0755); err != nil {
+	if err := testwait.WriteExecutable(fetchScriptPath, script, 0755); err != nil {
 		t.Fatal(err)
 	}
 	if err := provisionReleaseKey(other, false); err != nil {

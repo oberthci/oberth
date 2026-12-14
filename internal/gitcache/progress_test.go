@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/oberthci/oberth/internal/gitcache/contracttest"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"path/filepath"
 	"strings"
@@ -23,7 +24,7 @@ func TestNativeIdleAndTotalBudgetsStopAndJoinStalledGit(t *testing.T) {
 				t.Fatal(err)
 			}
 			binary := filepath.Join(dir, "git")
-			if err := writeExecutable(binary, []byte("#!/bin/sh\nread line < '"+fifo+"'\n")); err != nil {
+			if err := testwait.WriteExecutable(binary, []byte("#!/bin/sh\nread line < '"+fifo+"'\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			c, err := New(t.Context(), Config{Root: t.TempDir(), Scratch: t.TempDir(), Binary: binary})

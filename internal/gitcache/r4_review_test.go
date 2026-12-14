@@ -16,6 +16,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func thirdInit(t *testing.T, cfg gitcache.Config) *gitcache.Cache {
@@ -170,7 +171,7 @@ func TestThirdMissingHookProgramFailsClosed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = writeExecutable(hook, body); err != nil {
+			if err = testwait.WriteExecutable(hook, body, 0700); err != nil {
 				t.Fatal(err)
 			}
 			cfg.HookBinary = hook

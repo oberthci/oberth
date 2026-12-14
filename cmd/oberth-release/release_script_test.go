@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/releaseverify"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,7 +67,7 @@ func TestReleaseRequiresTestedDefaultHistory(t *testing.T) {
 			env := releaseEnvironment(t)
 			directory := t.TempDir()
 			git := filepath.Join(directory, "git")
-			if err := os.WriteFile(git, []byte("#!/bin/sh\ncase \"$*\" in *HEAD*) printf '%s\\n' \"$HEAD_COMMIT\";; *) printf '%s\\n' \"$TAG_COMMIT\";; esac\n"), 0700); err != nil {
+			if err := testwait.WriteExecutable(git, []byte("#!/bin/sh\ncase \"$*\" in *HEAD*) printf '%s\\n' \"$HEAD_COMMIT\";; *) printf '%s\\n' \"$TAG_COMMIT\";; esac\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			env["PATH"] = directory + string(os.PathListSeparator) + os.Getenv("PATH")
@@ -173,7 +174,7 @@ func TestSigningRequiresThePreparedExecutable(t *testing.T) {
 }
 func writeFixtureCommand(t *testing.T, path, body string) {
 	t.Helper()
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nset -eu\n"+body), 0700); err != nil {
+	if err := testwait.WriteExecutable(path, []byte("#!/bin/sh\nset -eu\n"+body), 0700); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -183,7 +184,7 @@ func TestReleaseScriptRejectsDifferentPublicOriginBeforeEffects(t *testing.T) {
 	env["RELEASE_ORIGIN"] = "https://other.oberth.ci/oberth"
 	bin := t.TempDir()
 	marker := filepath.Join(bin, "contacted")
-	if err := os.WriteFile(filepath.Join(bin, "curl"), []byte("#!/bin/sh\nprintf contacted > \"$CONTACT_MARKER\"\nexit 1\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(filepath.Join(bin, "curl"), []byte("#!/bin/sh\nprintf contacted > \"$CONTACT_MARKER\"\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	env["PATH"], env["CONTACT_MARKER"] = bin+string(os.PathListSeparator)+os.Getenv("PATH"), marker

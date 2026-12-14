@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 type publishFixture struct {
@@ -240,7 +241,7 @@ func publicationFailureCases() []publicationCase {
 		{name: "upstream hook policy", class: "refused",
 			contains: "upstream refused push", change: func(t *testing.T, p *publishFixture) {
 				hook := filepath.Join(p.f.Bare, "hooks", "pre-receive")
-				if err := writeExecutable(hook, []byte("#!/bin/sh\necho protected by policy >&2\nexit 1\n")); err != nil {
+				if err := testwait.WriteExecutable(hook, []byte("#!/bin/sh\necho protected by policy >&2\nexit 1\n"), 0700); err != nil {
 					t.Fatal(err)
 				}
 			}},

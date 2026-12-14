@@ -1,4 +1,5 @@
 {
+  "TEST-EXEC": ["Executable fixture write is unsafe.", "Write programs with testwait.WriteExecutable."],
   "DEP": ["Import or symbol is not permitted.", "Follow the permissions in docs/plans/dependencies.json."],
   "DEP-CLOSED": ["Import is not declared.", "Remove the import or review its dependency permission."],
   "DEP-POLICY": ["Dependency policy is invalid.", "Correct the offending key in docs/plans/dependencies.json."],

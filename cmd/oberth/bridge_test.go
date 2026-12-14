@@ -17,6 +17,7 @@ import (
 	"github.com/oberthci/oberth/internal/logcontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestBridgeDisplayBlock(t *testing.T) {
@@ -97,14 +98,14 @@ func TestRegistrationNamesAbsoluteExecutable(t *testing.T) {
 	if err := os.Mkdir(filepath.Dir(real), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(real, []byte("installed"), 0700); err != nil {
+	if err := testwait.WriteExecutable(real, []byte("installed"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(root, "oberth-link")
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, "oberth"), []byte("planted"), 0700); err != nil {
+	if err := testwait.WriteExecutable(filepath.Join(root, "oberth"), []byte("planted"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", ".")

@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // packagedWrapper pauses the fixture's own Git: an older system Git does not
@@ -26,7 +27,7 @@ func packagedWrapper(t *testing.T, f *gittest.Fixture) string {
 	if bytes.Count(body, system) != 1 {
 		t.Fatal("Git wrapper changed")
 	}
-	if err = writeExecutable(script, bytes.Replace(body, system, []byte("os.execv('"+f.Binary+"'"), 1)); err != nil {
+	if err = testwait.WriteExecutable(script, bytes.Replace(body, system, []byte("os.execv('"+f.Binary+"'"), 1), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return script

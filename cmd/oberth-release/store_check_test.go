@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow"
 	"helm.sh/helm/v3/pkg/chart/loader"
 )
@@ -113,7 +114,7 @@ func executeStoreCheck(t *testing.T, wf *wfv1.Workflow, step *wfv1.Template, sta
 fi
 `
 	body = []byte(strings.Replace(string(body), "#!/bin/sh\n", "#!/bin/sh\n"+probe, 1))
-	if err := os.WriteFile(goPath, body, 0700); err != nil {
+	if err := testwait.WriteExecutable(goPath, body, 0700); err != nil {
 		t.Fatal(err)
 	}
 	values["STORE_TEST_STATE"] = state

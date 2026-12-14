@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 type rollbackFixture struct {
@@ -174,7 +175,7 @@ func failedRollbackWrapper(t *testing.T, f *gittest.Fixture, cfg gitcache.Config
 		t.Fatal(err)
 	}
 	saved := filepath.Join(f.Root, "hook.saved")
-	if err = writeExecutable(saved, original); err != nil {
+	if err = testwait.WriteExecutable(saved, original, 0700); err != nil {
 		t.Fatal(err)
 	}
 	wrapper := filepath.Join(f.Root, "git")
@@ -183,7 +184,7 @@ func failedRollbackWrapper(t *testing.T, f *gittest.Fixture, cfg gitcache.Config
 		"; /usr/bin/git \"$@\"; rc=$?; /bin/cp -p \"$R/hook.saved\" " + shellQuote(cfg.HookBinary) + "; exit $rc; fi;;\n" +
 		"*' update-ref '*' --no-deref '*) if [ -e \"$R/arm\" ]; then kill -KILL $$; fi;;\n" +
 		"esac\nexec /usr/bin/git \"$@\"\n"
-	if err = writeExecutable(wrapper, []byte(script)); err != nil {
+	if err = testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return wrapper

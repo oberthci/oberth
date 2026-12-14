@@ -10,6 +10,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestStuckMarkerIsSetAsideAndRepositoryServes(t *testing.T) {
@@ -105,7 +106,7 @@ func TestScalePartialGenerationAndAnotherSnapshotKeepRecoveryBounded(t *testing.
 	wrapper := filepath.Join(f.Root, "partial-git")
 	script := "#!/bin/sh\ncase \" $* \" in\n*' update-ref '*' --no-deref '*) echo $$ > " +
 		strconv.Quote(filepath.Join(f.Root, "stopped")) + "; kill -STOP $$;;\nesac\nexec /usr/bin/git \"$@\"\n"
-	if err := writeExecutable(wrapper, []byte(script)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

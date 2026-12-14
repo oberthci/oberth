@@ -25,6 +25,7 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	utilexec "k8s.io/client-go/util/exec"
@@ -257,7 +258,7 @@ func workspaceGitProbe(t *testing.T) string {
 	dir := t.TempDir()
 	probe := filepath.Join(dir, "called")
 	binary := filepath.Join(dir, "git")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf touched > \"$OBERTH_ASSIST_GIT_PROBE\"\nexit 77\n"), 0755); err != nil {
+	if err := testwait.WriteExecutable(binary, []byte("#!/bin/sh\nprintf touched > \"$OBERTH_ASSIST_GIT_PROBE\"\nexit 77\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("OBERTH_ASSIST_GIT_PROBE", probe)

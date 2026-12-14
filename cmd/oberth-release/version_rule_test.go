@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/internal/workflowpolicy"
 )
 
@@ -16,7 +17,7 @@ func TestReleaseVersionRuleMatchesPublicationScript(t *testing.T) {
 		t.Run(version, func(t *testing.T) {
 			env := releaseEnvironment(t)
 			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\nprintf '%040d\\n' 0\n"), 0700); err != nil {
+			if err := testwait.WriteExecutable(filepath.Join(dir, "git"), []byte("#!/bin/sh\nprintf '%040d\\n' 0\n"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			env["PATH"] = dir + string(os.PathListSeparator) + os.Getenv("PATH")

@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestClientUpgradeRepairsShimAndKeepsCheckoutWorking(t *testing.T) {
@@ -92,7 +94,7 @@ func upgradeBinaries(t *testing.T) (string, string, string) {
 	old := filepath.Join(dir, "oberth-v0.24.0")
 	newer := filepath.Join(dir, "oberth-v0.24.1")
 	for _, path := range []string{old, newer} {
-		if err := os.WriteFile(path, []byte("#!/bin/sh\nprintf '%s' "+shellArgument(filepath.Base(path))), 0700); err != nil {
+		if err := testwait.WriteExecutable(path, []byte("#!/bin/sh\nprintf '%s' "+shellArgument(filepath.Base(path))), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}

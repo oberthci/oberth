@@ -17,6 +17,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // silentForge makes every Git command that names an armed fixture forge
@@ -57,7 +58,7 @@ func holdForges(t *testing.T, cfg *gitcache.Config, binary string, forges map[st
 		"    if [ \"$code\" -eq 0 ] && [ -s '%[8]s'.$$.out ]; then echo captured; else echo refused; fi > '%[8]s.ready'\n    read _ < '%[6]s'\n    cat '%[8]s'.$$.out; cat '%[8]s'.$$.err >&2; exit $code\n  fi\n"+
 		"  read _ < '%[6]s'\nfi\nexec '%[7]s' \"$@\"\n",
 		match.String(), s.armed, s.only, s.log, s.failure, gate, binary, s.late)
-	if err := writeExecutable(script, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(script, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = script

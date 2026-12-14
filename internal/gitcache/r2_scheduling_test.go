@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestSilentLocalGCOutlivesTransferIdleWindow(t *testing.T) {
@@ -56,7 +57,7 @@ func TestGCContinuesAfterOneRepositoryFails(t *testing.T) {
 		"if 'gc' in sys.argv and os.getcwd().endswith('/a.git'):sys.exit(1)\n" +
 		"os.execv('/usr/bin/git',['git']+sys.argv[1:])\n" +
 		""
-	if err := writeExecutable(wrapper, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // The hook may be any size at startup (race-built test binaries exceed 256 MiB);
@@ -11,7 +13,7 @@ import (
 func TestHookIdentityBounds(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "hook")
-	if err := writeExecutable(path, []byte("#!/bin/sh\nexit 0\n")); err != nil {
+	if err := testwait.WriteExecutable(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	h := &trustedHook{}

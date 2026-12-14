@@ -5,6 +5,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/testwait"
 	"io"
 	"os"
 	"path/filepath"
@@ -46,7 +47,7 @@ func thirdCleanupReceive(t *testing.T) (*gittest.Fixture, *gitcache.Cache, <-cha
 		"*' update-ref '*) if [ -e \"$R/arm\" ]; then export LD_PRELOAD=\"$R/fault.so\"" +
 		" REVIEW_NEEDLE=packed-refs REVIEW_PHASE=before REVIEW_MARKER=\"$R/stopped\"; fi;;\n" +
 		"esac\nexec /usr/bin/git \"$@\"\n"
-	if err := writeExecutable(wrapper, []byte(script)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

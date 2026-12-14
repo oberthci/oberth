@@ -1,9 +1,9 @@
 package argojob
 
 import (
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
-	"os"
 	"path/filepath"
 	"testing"
 )
@@ -20,7 +20,7 @@ func TestSecretCommandStartControlsOriginalAndRerunHold(t *testing.T) {
 				script = clean + "printf '\\001' >&3\nexit 1\n"
 			}
 			binary := filepath.Join(t.TempDir(), "oberth")
-			if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+			if err := testwait.WriteExecutable(binary, []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
 			command := []string{binary, "secretstore", "exec", "--", "unused"}

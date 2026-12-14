@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 type ancestryIdentityFixture struct {
@@ -49,7 +51,7 @@ func newAncestryIdentityFixture(t *testing.T) ancestryIdentityFixture {
 	wrapper := filepath.Join(root, "git-wrapper")
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
 	body := "#!/bin/sh\nfor arg do\n if [ \"$arg\" = merge-base ]; then echo called >> " + quote(log) + "; fi\ndone\nexec " + quote(binary) + " \"$@\"\n"
-	if err := writeExecutable(wrapper, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return ancestryIdentityFixture{cache: &Cache{config: Config{Root: root, Binary: wrapper}, budgets: defaultGitBudgets()},

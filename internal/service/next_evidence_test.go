@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestNextResumedPassStartsEvidenceOnUnchangedGitRef(t *testing.T) {
@@ -77,7 +78,7 @@ func unchangedGitFix(t *testing.T) string {
 	git("-C", work, "config", "remote.oberth.receivepack", `sh -c 'git receive-pack "$@"; status=$?; cat >/dev/null; exit $status' receive-pack`)
 	hook := filepath.Join(remote, "hooks", "pre-receive")
 	marker := filepath.Join(remote, "received")
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\ncat > received\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(hook, []byte("#!/bin/sh\ncat > received\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	git("-C", work, "push", "-u", "oberth", "HEAD")

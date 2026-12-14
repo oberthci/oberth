@@ -10,12 +10,14 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestDocumentedRemovalSelectorsMatchNativeRuns(t *testing.T) {
 	dir := t.TempDir()
 	stub := "#!/bin/sh\n[ \"$1 $2 $3 $4 $5 $7\" = '--context chosen -n retained delete -l' ] || exit 1\nprintf '%s %s\\n' \"$6\" \"$8\"\n"
-	if err := os.WriteFile(filepath.Join(dir, "kubectl"), []byte(stub), 0700); err != nil {
+	if err := testwait.WriteExecutable(filepath.Join(dir, "kubectl"), []byte(stub), 0700); err != nil {
 		t.Fatal(err)
 	}
 	section := installDocSection(t, "## Remove an installation")

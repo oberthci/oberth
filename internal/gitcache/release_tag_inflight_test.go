@@ -12,6 +12,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // holdForgeTagPush lets the forge push of tag land, then holds the push
@@ -37,7 +38,7 @@ if [ -n "$push" ] && [ -n "$tag" ]; then
 fi
 exec '%s' "$@"
 `, tag, binary, gate, binary)
-	if err := writeExecutable(script, []byte(body)); err != nil {
+	if err := testwait.WriteExecutable(script, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}
 	return script

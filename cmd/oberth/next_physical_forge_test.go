@@ -21,6 +21,7 @@ import (
 	ports "github.com/oberthci/oberth/internal/service/contracttest"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // The source adapter, Submitter, and Git cache are the production composition.
@@ -136,7 +137,7 @@ func physicalReadCache(t *testing.T, forge *gittest.Fixture, mode string) (*gitc
 	wrapper := filepath.Join(t.TempDir(), "git-counter")
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\\''") + "'" }
 	script := "#!/bin/sh\nop=\nexternal=0\nfor arg in \"$@\"; do\n case \"$arg\" in\n clone|fetch|ls-remote) op=\"$arg\";;\n esac\n if test \"$arg\" = " + quote(forge.Bare) + "; then external=1; fi\ndone\nif test \"$external\" = 1 && test -n \"$op\"; then printf '%s\\n' \"$op\" >> " + quote(trace) + "; fi\nexec " + quote(forge.Binary) + " \"$@\"\n"
-	if err := os.WriteFile(wrapper, []byte(script), 0700); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	var offset atomic.Int64

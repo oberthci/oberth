@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // Covers: REQ-C12-001
@@ -67,7 +69,7 @@ func TestAgentRejectsMissingSharedCLI(t *testing.T) {
 	directory := t.TempDir()
 	missing, marker := filepath.Join(directory, "absent-cli"), filepath.Join(directory, "build-called")
 	fakeGo := "#!/bin/sh\n: > \"$AGENT_BUILD_MARKER\"\nexit 97\n"
-	if err := os.WriteFile(filepath.Join(directory, "go"), []byte(fakeGo), 0755); err != nil {
+	if err := testwait.WriteExecutable(filepath.Join(directory, "go"), []byte(fakeGo), 0755); err != nil {
 		t.Fatal(err)
 	}
 	binary, err := os.Executable()

@@ -13,6 +13,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestHintR2WireReasonIsOnlyTranslatedForPeople(t *testing.T) {
@@ -67,7 +68,7 @@ func TestHintR2LocalGitCancellation(t *testing.T) {
 			}
 			defer pipe.Close()
 			script := "#!/bin/sh\nprintf x > \"$HINTCLI_READY\"\nexec /bin/sleep 600\n"
-			if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0700); err != nil {
+			if err := testwait.WriteExecutable(filepath.Join(dir, "git"), []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
@@ -122,7 +123,7 @@ func TestHintR2AuthoringJSONDoesNotProbeRemote(t *testing.T) {
 
 func TestHintR2GitFailureKeepsDiagnostic(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\nprintf 'invented Git refusal' >&2\nexit 7\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(filepath.Join(dir, "git"), []byte("#!/bin/sh\nprintf 'invented Git refusal' >&2\nexit 7\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))

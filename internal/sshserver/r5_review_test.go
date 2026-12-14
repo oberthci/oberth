@@ -6,7 +6,7 @@ import (
 	"context"
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/publicerr"
-	"os"
+	"github.com/oberthci/oberth/internal/testwait"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -90,7 +90,7 @@ func checkMissingHookPush(t *testing.T, change string) {
 		wrapper := filepath.Join(t.TempDir(), "git")
 		script := "#!/bin/sh\ncase \" $* \" in\n*' receive-pack '*) /bin/rm -- " +
 			strconv.Quote(c.HookBinary) + ";;\nesac\nexec /usr/bin/git \"$@\"\n"
-		if err := os.WriteFile(wrapper, []byte(script), 0700); err != nil {
+		if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 			t.Fatal(err)
 		}
 		c.Binary = wrapper

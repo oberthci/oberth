@@ -92,7 +92,7 @@ func brokenStartupTarget(t *testing.T, shape string) string {
 	var err error
 	switch shape {
 	case "empty":
-		err = os.WriteFile(path, nil, 0755)
+		err = testwait.WriteExecutable(path, nil, 0755)
 	case "directory":
 		err = os.Mkdir(path, 0755)
 	case "dangling":

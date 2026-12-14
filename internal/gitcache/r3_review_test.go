@@ -17,6 +17,7 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 	"github.com/oberthci/oberth/internal/gitport"
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestR2CrashDuringReconciliation(t *testing.T) {
@@ -94,7 +95,7 @@ func TestR2ReconciliationTurnoverBound(t *testing.T) {
 	script := "#!/bin/sh\ncase \" $* \" in\n*' update-ref '*' --no-deref '*) echo $$ > " +
 		strconv.Quote(filepath.Join(f.Root, "stopped")) +
 		"; kill -STOP $$;;\nesac\nexec /usr/bin/git \"$@\"\n"
-	if err := writeExecutable(wrapper, []byte(script)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper
@@ -210,7 +211,7 @@ func TestR2TransientMirrorCountAtLimit(t *testing.T) {
 		" REVIEW_NEEDLE=refs/oberth/upstream/heads/aaa REVIEW_PHASE=after REVIEW_MARKER=" +
 		strconv.Quote(filepath.Join(f.Root, "stopped")) +
 		";;\nesac\nexec /usr/bin/git \"$@\"\n"
-	if err := writeExecutable(wrapper, []byte(script)); err != nil {
+	if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

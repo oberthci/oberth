@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // An SCP-style address keeps Git's meaning in the stored ssh:// address: a
@@ -39,7 +41,7 @@ func gitSSHRequest(t *testing.T, address string) string {
 	dir := t.TempDir()
 	recorder := filepath.Join(dir, "ssh")
 	record := filepath.Join(dir, "request")
-	if err := os.WriteFile(recorder, []byte("#!/bin/sh\nfor last in \"$@\"; do :; done\nprintf '%s' \"$last\" > \""+record+"\"\nexit 1\n"), 0700); err != nil {
+	if err := testwait.WriteExecutable(recorder, []byte("#!/bin/sh\nfor last in \"$@\"; do :; done\nprintf '%s' \"$last\" > \""+record+"\"\nexit 1\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	command := exec.CommandContext(t.Context(), "git", "ls-remote", "--", address)
