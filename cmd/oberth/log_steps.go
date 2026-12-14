@@ -359,6 +359,24 @@ func wholeRunLogHeld(followRun bool, run stepmodel.RunSummary, path string, meta
 	return followRun && !logRunFinished(run) && logStepHeld(run, path) && !meta.Copying && (!meta.Follow || meta.SourceUID == "")
 }
 
+// A stopped page may lack a held reason after the container becomes unavailable.
+// Require consecutive observations so a transient stale hold cannot end a follow.
+func (s *flowSession) wholeLogHold(cursor *logCursor, run stepmodel.RunSummary, path string, meta logcontract.Meta) bool {
+	if !wholeRunLogHeld(cursor.followRun, run, path, meta) {
+		cursor.heldReads = 0
+		return false
+	}
+	if s.logFollow || meta.Reason == logHeldReason(run, path) {
+		return true
+	}
+	if meta.Follow {
+		cursor.heldReads = 0
+		return false
+	}
+	cursor.heldReads++
+	return cursor.heldReads >= 10
+}
+
 func (s *flowSession) pauseLogFollow(logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
 	if cursor.followRun {
 		return s.waitWholeRunHeld(cursor, run, step)

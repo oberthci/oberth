@@ -347,6 +347,7 @@ func (s *flowSession) releaseReceipt(run string) error {
 }
 
 type logCursor struct {
+	heldReads    int
 	heading      string
 	followRun    bool
 	offset       *int64
@@ -411,6 +412,7 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 			return run, err
 		}
 		if more {
+			cursor.heldReads = 0
 			continue
 		}
 		currentStep := step
@@ -421,9 +423,10 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 			}
 		}
 		if beginSourceFollow(&request, *logs, currentStep, runActive, logStepFinished(run, step.Path)) {
+			cursor.heldReads = 0
 			continue
 		}
-		wholeHeld := wholeRunLogHeld(followRun, run, step.Path, logs.Meta) && (s.logFollow || logs.Meta.Reason == logHeldReason(run, step.Path))
+		wholeHeld := s.wholeLogHold(&cursor, run, step.Path, logs.Meta)
 		if wholeHeld || !followRun && heldFollowSnapshot(step, request, *logs) {
 			run, err = s.pauseLogFollow(*logs, &cursor, run, step)
 			if err != nil {
