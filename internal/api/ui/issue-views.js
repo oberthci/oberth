@@ -76,6 +76,7 @@ function viewTabs(definitions, current, url, label, disableEmpty = true, control
 
 // Measure full labels and only rendered controls after a paint or viewport resize.
 function fitTabs(root) {
+ fitRepoHistory(root);
  fitIssueHolders(root);
  fitRunMessages(root);
  for (const strip of root.querySelectorAll(".lens-tabs")) {

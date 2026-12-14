@@ -126,10 +126,16 @@ time { font-variant-numeric: tabular-nums; }
 .repos .key-source { flex: none; }
 .repos a.row > span:first-child { font-weight: 700; }
 /* Keep the newest run at the right edge; a narrow strip clips the oldest bars. */
-.recent { display: flex; justify-content: flex-end; gap: 2px; height: 16px; }
-.bar { flex: none; width: var(--run-bar-width); border-radius: 1px; background: currentColor; }
+.recent { display: flex; container-type: inline-size; justify-content: flex-end; gap: 2px; height: 12px; }
+.bar { flex: none; width: max(var(--run-bar-width), calc((100cqw - 38px) / 20)); border-radius: 1px; background: color-mix(in srgb, currentColor var(--history-ink, 50%), var(--panel)); }
 .bar.other { color: var(--other-status); }
-.recent:hover .bar:not(:hover) { opacity: .45; }
+.bar.failed { --history-ink: 69%; }
+.bar.other { --history-ink: 89%; }
+[data-theme="light"] .bar.passed { --history-ink: 72%; }
+[data-theme="light"] .bar.failed { --history-ink: 64%; }
+[data-theme="light"] .bar.running { --history-ink: 74%; }
+[data-theme="light"] .bar.other { --history-ink: 68%; }
+.bar:is(:hover, :focus-visible), .repos a.row:focus-visible .bar { background: currentColor; }
 
 /* one run: header band, step list, terminal log */
 .back { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); font-size: 11px; }
@@ -301,6 +307,7 @@ header nav a:hover { background: var(--panel2); }
  header nav a { padding-inline: 8px; font-size: 12px; }
  :root[data-theme] header nav a { letter-spacing: 0; }
  header > button, #upstream-toggle { padding-inline: clamp(1px, calc(4vw - 39px), 6px); }
+ :root:has(.repository-workspace) header > button, :root:has(.repository-workspace) #upstream-toggle { padding-inline: 8px; }
  .server-name { display: none; }
 }
 @media (max-width: 999px) {
@@ -349,5 +356,4 @@ header nav a:hover { background: var(--panel2); }
 :is(.mark.running, .mark.working, .step-icon.running) { position: relative; background: none; }
 :is(.mark.running, .mark.working, .step-icon.running)::after { content: ""; position: absolute; width: 3px; height: 3px; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 1.5px solid currentColor; border-radius: 50%; box-sizing: border-box; }
 
-[data-theme="light"] .recent:hover .bar:not(:hover) { opacity: 1; }
 [data-theme="light"] button:disabled, [data-theme="light"] .pages > [aria-disabled] { opacity: 1; }

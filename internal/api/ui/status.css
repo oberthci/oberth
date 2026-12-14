@@ -33,12 +33,11 @@
    sideways: names and the latest run shrink to what may never be cut (a key reason, the status chip and
    time), the branch column and its heading give way only when nothing else can, and the recent-run bars,
    decoration with a title on each bar, give up their oldest bars first. */
-.repository-workspace .repos { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content) minmax(min-content, max-content) max-content minmax(var(--run-bar-width), 1fr) max-content; column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
+.repository-workspace .repos { display: grid; grid-template-columns: minmax(min-content, .45fr) minmax(0, max-content) minmax(min-content, max-content) max-content minmax(var(--run-bar-width), 1.55fr) max-content; column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
 .repository-workspace .repos > .row { grid-column: 1 / -1; grid-template-columns: subgrid; font-size: 12px; }
 .repository-workspace .repos > .empty { grid-column: 1 / -1; }
 .repository-workspace .repos a.row > .branch { contain: inline-size; }
 .repository-workspace .repos .recent { overflow: hidden; }
-.repository-workspace .repos .row.head > :nth-child(3) { contain: inline-size; }
 .repository-workspace .repos .row.head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .repository-workspace .repos .head { border-radius: 0; }
 .archive-choice { display: flex; flex: none; align-items: center; gap: 6px; margin: 0 10px 0 auto; font-size: 11px; color: var(--muted); }

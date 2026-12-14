@@ -39,6 +39,15 @@ function fitRunMessages(root) {
   if (needed() > room + .5) cell.classList.add("held-prefix-only");
  }
 }
+function fitRepoHistory(root) {
+ for (const list of root.querySelectorAll(".repository-workspace .repos")) {
+  list.style.removeProperty("grid-template-columns");
+  const columns = getComputedStyle(list).gridTemplateColumns.split(" ").map(Number.parseFloat), history = columns.length - 2;
+  const freed = columns[history] * .2;
+  columns[history] -= freed; columns[history + 1] += freed;
+  list.style.gridTemplateColumns = columns.map(width => width + "px").join(" ");
+ }
+}
 function repoMissingRun(repo) {
  if (!repo.default_branch) return "default branch unknown";
  const reason = "no run on " + refName(repo.default_branch);
