@@ -99,3 +99,38 @@ func assertEgressReviewHint(t *testing.T, review []string) {
 		}
 	}
 }
+
+func TestEgressNarrowingReviewStaysWithinTerminalWidth(t *testing.T) {
+	for _, old := range []string{"public", "disabled", "legacy"} {
+		t.Run(old, func(t *testing.T) {
+			f, maintenance := maintenanceFixture(t)
+			if old == "disabled" {
+				f.charts.History.Deployed.Values["policies"].(map[string]any)["egress"] = false
+			}
+			if old == "legacy" {
+				delete(f.charts.History.Deployed.Values, "egressNetwork")
+			}
+			enabled := true
+			f.choices.Egress = &enabled
+			f.choices.Values = map[string]any{"policies": map[string]any{"internet": false}}
+			plan, err := maintenance.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer plan.Plan.Close()
+			seen := 0
+			for _, line := range plan.Plan.Review() {
+				if !strings.HasPrefix(line, "Run egress:") {
+					continue
+				}
+				seen++
+				if len(line) > 80 {
+					t.Fatalf("egress review is %d columns: %s", len(line), line)
+				}
+			}
+			if seen != 1 {
+				t.Fatalf("egress review has %d summary rows", seen)
+			}
+		})
+	}
+}
