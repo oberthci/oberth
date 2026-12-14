@@ -331,7 +331,8 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         gate = self.run_gate()
         self.assertEqual(0, gate.returncode, gate.stdout)
         for fault in ("", "product-before", "product", "tooling", "index", "mode", "skip", "missing"):
-            with self.subTest(fault=fault), patch.dict(os.environ, ISOLATION_EVENTS=json.dumps(events), ISOLATION_FAULT=fault):
+            with self.subTest(fault=fault), patch.dict(os.environ, ISOLATION_EVENTS=json.dumps(events), ISOLATION_FAULT=fault,
+                                                         CHECK_CACHE_DIR=str(self.bin_path.parent / "check-cache")):
                 result, vm = self.run_vm_script(real_make=True)
                 receipt = vm / "repo.git/worktrees/src/hold-isolation" / (head + ".json")
                 if fault:
