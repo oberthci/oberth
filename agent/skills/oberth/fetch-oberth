@@ -230,8 +230,17 @@ fi
     ln -s "oberth-$version" "$work/oberth" && mv -f "$work/staged" "$bin/oberth-$version" &&
     mv -f "$work/oberth" "$bin/oberth"; } 2>/dev/null || fail 'Verified install failed.' 'Check user bin permissions and free space, then retry.'
 printf 'installed oberth %s at %s/oberth (signature verified)\n' "$version" "$bin"
-case :${PATH:-}: in
-    *:"$bin":*|*:"$HOME/.local/bin":*) ;;
-    *) printf '%s is not on PATH. Add it for this shell:\n' "$bin"
-       printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"' ;;
-esac
+install_directory_on_path() {
+    path_tail=${PATH:-}
+    while :; do
+        path_entry=${path_tail%%:*}
+        if [ "$(CDPATH='' cd "${path_entry:-.}" 2>/dev/null && pwd -P)" = "$bin" ]; then
+            return 0
+        fi
+        case $path_tail in *:*) path_tail=${path_tail#*:} ;; *) return 1 ;; esac
+    done
+}
+if ! install_directory_on_path; then
+    printf '%s is not on PATH. Add it for this shell:\n' "$bin"
+    printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"'
+fi

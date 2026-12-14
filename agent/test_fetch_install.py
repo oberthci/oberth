@@ -11,17 +11,20 @@ from fetch_support import FetchCase, serve
 
 class InstallContract(FetchCase):
     def test_path_notice_only_when_install_directory_is_absent(self):
-        for present in (False, True):
-            with self.subTest(present=present):
+        alias = self.home / "bin alias"
+        alias.symlink_to(self.home / ".local/bin")
+        for entry in (None, str(self.home / ".local/bin"),
+                      str(self.home / ".local/bin") + "/", str(alias)):
+            with self.subTest(entry=entry):
                 env = self.tools()
-                if present:
-                    env["PATH"] += ":" + str(self.home / ".local/bin")
+                if entry is not None:
+                    env["PATH"] += ":" + entry
                 with serve(self.files, self.requests) as origin:
                     result = self.fetch(origin, "--force", overrides=env)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 notice = b"is not on PATH."
-                self.assertEqual(notice in result.stdout, not present)
-                if not present:
+                self.assertEqual(notice in result.stdout, entry is None)
+                if entry is None:
                     self.assertIn(b'export PATH="$HOME/.local/bin:$PATH"', result.stdout)
 
     def test_existing_client_reports_version_and_requires_force_for_explicit_replacement(self):
