@@ -47,6 +47,9 @@ func assertPipelineRequests(t *testing.T, raw []byte) {
 		if slices.Contains([]string{"go-shard", "browser", "go-prepare", "browser-prepare"}, template.Name) {
 			memoryBound = resources.Requests.Memory().String() == "6Gi" && resources.Limits.Memory().String() == "8Gi"
 		}
+		if template.Name == "cache-save" {
+			memoryBound = resources.Requests.Memory().String() == "128Mi" && resources.Limits.Memory().String() == "512Mi"
+		}
 		if resources.Requests.Memory().IsZero() || resources.Requests.Cpu().IsZero() || !memoryBound {
 			t.Fatal("container must retain its measured memory and CPU reservation", template.Name, resources)
 		}

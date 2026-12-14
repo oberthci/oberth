@@ -103,7 +103,7 @@ spec:
         volumeMounts:
           - {name: cache, mountPath: /cache, readOnly: true}
           - {name: seed, mountPath: /cache-seed}
-        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: '1', memory: 128Mi}}
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: '1', memory: 512Mi}}
     # The pin and script come from this admitted commit; the disk Job verifies
     # both archive digests before it publishes disk.img for the VMI to boot.
     - name: guest-pin
