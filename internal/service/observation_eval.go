@@ -24,7 +24,7 @@ func (s *Service) evaluateObservation(ctx context.Context, a actor.Actor, v *sta
 
 func (s *Service) evaluateRunObservation(ctx context.Context, a actor.Actor, v *stateport.ObservationRecord, state *observationState) (any, bool, error) {
 	if v.Target == "" && state.CommitSHA != "" {
-		r, err := s.commitRun(ctx, a, runQuery{Repo: v.Repo, SHA: state.CommitSHA, Trigger: state.CommitTrigger})
+		r, err := s.commitRun(ctx, a, runQuery{Repo: v.Repo, SHA: state.CommitSHA, Trigger: state.CommitTrigger, Action: v.Tool})
 		if missingCommitRun(err) {
 			return apicontract.WaitResult{CommitSHA: state.CommitSHA, TimedOut: !s.c.Now().Before(v.Deadline)}, !s.c.Now().Before(v.Deadline), nil
 		}

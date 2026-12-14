@@ -105,13 +105,19 @@ func missingCommitRun(err error) bool { var missing *commitRunAbsence; return er
 func (s *Service) commitRun(ctx context.Context, a actor.Actor, q runQuery) (stateport.Run, error) {
 	r, err := s.resolveRun(ctx, a, q)
 	if isMissing(err) && commitRevision(q) != "" {
-		// Recheck the repository before describing a visible commit's absent run.
-		if q.Repo != "" {
-			if _, authErr := s.resolveRepo(ctx, a, q.Repo); authErr != nil {
-				return r, runLookupError(authErr)
+		// Absence names the resolved commit, so confirm current read authority.
+		sha, authErr := authorizedRead(ctx, s, readAuthority{a, q.Action}, func(ctx context.Context, current actor.Actor) (string, error) {
+			if q.Repo != "" {
+				if _, err := s.resolveRepo(ctx, current, q.Repo); err != nil {
+					return "", runLookupError(err)
+				}
 			}
+			return commitRevision(q), nil
+		})
+		if authErr != nil {
+			return r, authErr
 		}
-		return r, noCommitRun(commitRevision(q))
+		return r, noCommitRun(sha)
 	}
 	return r, err
 }
@@ -141,8 +147,25 @@ func (s *Service) waitCommitRun(ctx context.Context, a actor.Actor, q runQuery, 
 		case <-s.ctx.Done():
 			return apicontract.WaitResult{}, refuse(unavailable)
 		case <-wait.Done():
-			return apicontract.WaitResult{CommitSHA: commitRevision(q), TimedOut: true}, nil
+			return s.commitWaitTimeout(ctx, current, q)
 		case <-sub.C:
 		}
 	}
+}
+
+func (s *Service) commitWaitTimeout(ctx context.Context, a actor.Actor, q runQuery) (apicontract.WaitResult, error) {
+	return authorizedRead(ctx, s, readAuthority{a, q.Action}, func(ctx context.Context, current actor.Actor) (apicontract.WaitResult, error) {
+		r, err := s.commitRun(ctx, current, q)
+		if missingCommitRun(err) {
+			return apicontract.WaitResult{CommitSHA: commitRevision(q), TimedOut: true}, nil
+		}
+		if err != nil {
+			return apicontract.WaitResult{}, err
+		}
+		view, err := s.view(ctx, current, r)
+		if err != nil {
+			return apicontract.WaitResult{}, err
+		}
+		return apicontract.WaitResult{Run: &view, UnarmedSteps: unarmedSteps(r), TimedOut: true}, nil
+	})
 }

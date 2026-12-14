@@ -260,6 +260,7 @@ func (s *Service) prepareRunList(ctx context.Context, a actor.Actor, q runQuery)
 }
 
 func (s *Service) prepareStatus(ctx context.Context, a actor.Actor, q runQuery) (func(context.Context) (stepmodel.RunSummary, error), error) {
+	q.Action = "commit_status"
 	a, err := s.allow(ctx, a, "commit_status")
 	if err != nil {
 		return nil, err
