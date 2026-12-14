@@ -100,9 +100,8 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	p.review = append(p.review, strings.Split(maintenanceNotice, "\n")...)
-	p.review = append(p.review, upgradeRunsReviewLines(count)...)
+	p.review = append(p.review, upgradeOutageReview(count)...)
 	p.review = append(p.review,
-		"A secret step starting during the short server gap can fail.",
 		"Log backfill: one-time storage up to 64 MiB per finished run.",
 		"Uninstall releases archive finalizers first; preserve needed logs before uninstall.",
 		fmt.Sprintf("Backup: %t; rollback record is saved before changes.", !o.NoBackup),

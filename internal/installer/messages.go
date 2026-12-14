@@ -304,3 +304,7 @@ func grantProblems(catalogue map[string]Problem) map[string]Problem {
 	}
 	return catalogue
 }
+
+func upgradeOutageReview(count int) []string {
+	return append(upgradeRunsReviewLines(count), "A secret step starting during the short server gap can fail.")
+}

@@ -46,32 +46,7 @@ func TestHintR2AuthoringSetupAdvice(t *testing.T) {
 		for _, branch := range []string{"main", "topic"} {
 			for _, remote := range []bool{false, true} {
 				t.Run(command+"/"+branch+map[bool]string{false: "/missing", true: "/bound"}[remote], func(t *testing.T) {
-					b := fake.Bindings()
-					b.RunCheck.Handler = &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true}}
-					app, out, diag := fixture(t, b)
-					app.directory = t.TempDir()
-					if _, err := runGit(t.Context(), app.directory, "init", "--initial-branch", branch); err != nil {
-						t.Fatal(err)
-					}
-					if remote {
-						if _, err := runGit(t.Context(), app.directory, "remote", "add", "oberth", "https://forge.example/team/widget"); err != nil {
-							t.Fatal(err)
-						}
-					}
-					args := []string{command}
-					if command == "check" {
-						args = append(args, "--repo", "origin/team/widget")
-					}
-					if code := app.run(t.Context(), args); code != 0 {
-						t.Fatal(code, diag.String())
-					}
-					want := "oberth repo add <forge-URL>"
-					if remote {
-						want = "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1"
-					}
-					if !strings.Contains(out.String(), want) || !remote && strings.Contains(out.String(), "git push") {
-						t.Fatal(out.String())
-					}
+					checkHintAuthoringSetup(t, command, branch, remote)
 				})
 			}
 		}
@@ -155,5 +130,36 @@ func TestHintR2GitFailureKeepsDiagnostic(t *testing.T) {
 	problem := publicerr.Classify(err)
 	if err == nil || problem.Reason() != "Git checkout operation failed." || problem.Detail != "invented Git refusal" {
 		t.Fatal(problem)
+	}
+}
+
+func checkHintAuthoringSetup(t *testing.T, command, branch string, remote bool) {
+	t.Helper()
+
+	b := fake.Bindings()
+	b.RunCheck.Handler = &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true}}
+	app, out, diag := fixture(t, b)
+	app.directory = t.TempDir()
+	if _, err := runGit(t.Context(), app.directory, "init", "--initial-branch", branch); err != nil {
+		t.Fatal(err)
+	}
+	if remote {
+		if _, err := runGit(t.Context(), app.directory, "remote", "add", "oberth", "https://forge.example/team/widget"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := []string{command}
+	if command == "check" {
+		args = append(args, "--repo", "origin/team/widget")
+	}
+	if code := app.run(t.Context(), args); code != 0 {
+		t.Fatal(code, diag.String())
+	}
+	want := "oberth repo add <forge-URL>"
+	if remote {
+		want = "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1"
+	}
+	if !strings.Contains(out.String(), want) || !remote && strings.Contains(out.String(), "git push") {
+		t.Fatal(out.String())
 	}
 }

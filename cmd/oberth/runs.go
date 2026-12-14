@@ -117,27 +117,7 @@ func renderNext(out io.Writer, next string) error {
 
 // cliNext separates the server's command from its human-facing annotation.
 func cliNext(next string) (string, string) {
-	quote, split := byte(0), -1
-	for i := 0; i < len(next); i++ {
-		c := next[i]
-		if c == '\\' && quote != '\'' {
-			i++
-			continue
-		}
-		if quote != 0 {
-			if c == quote {
-				quote = 0
-			}
-			continue
-		}
-		if c == '\'' || c == '"' {
-			quote = c
-		}
-		if c == '#' && i > 0 && next[i-1] == ' ' {
-			split = i - 1
-			break
-		}
-	}
+	split := nextCommentStart(next)
 	if split < 0 {
 		return next, ""
 	}
@@ -285,4 +265,28 @@ func displayReason(out io.Writer, reason string) string {
 		return reason
 	}
 	return apicontract.HumanReason(reason)
+}
+
+func nextCommentStart(next string) int {
+	quote := byte(0)
+	for i := 0; i < len(next); i++ {
+		c := next[i]
+		if c == '\\' && quote != '\'' {
+			i++
+			continue
+		}
+		if quote != 0 {
+			if c == quote {
+				quote = 0
+			}
+			continue
+		}
+		if c == '\'' || c == '"' {
+			quote = c
+		}
+		if c == '#' && i > 0 && next[i-1] == ' ' {
+			return i - 1
+		}
+	}
+	return -1
 }

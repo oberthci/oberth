@@ -35,7 +35,7 @@ func TestReadyTargetAfterExpiredWaitCompletesTheRecordWithoutChanges(t *testing.
 	if code := app.run(t.Context(), append(args, "--dry-run")); code != 0 {
 		t.Fatal("ready target review failed", code, diagnostic)
 	}
-	if text := out.String(); !strings.Contains(text, "Recovery: complete the ready upgrade; no chart or database changes.") || strings.Contains(text, "Repair:") {
+	if text := out.String(); !strings.Contains(text, "Recovery: complete the ready upgrade; no chart or database changes.") || strings.Contains(text, "Repair:") || strings.Contains(text, "server gap") {
 		t.Fatal("review does not say it completes the record", text)
 	}
 	out.Reset()

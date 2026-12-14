@@ -44,3 +44,20 @@ func TestRVHintsInstallApplyRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestInstallDryRunDoesNotEchoStoreCredentials(t *testing.T) {
+	engine, charts := offlineInstallEngine(t, t.TempDir())
+	flags := installationFlags("install")
+	if err := flags.Parse([]string{"--context=chosen", "--chart=../../charts/oberth", "--dry-run", "--external-store=https://user:fixture-private-value@store.example"}); err != nil {
+		t.Fatal(err)
+	}
+	request := installationRequest{name: "install", flags: flags}
+	session := installationSession{engine: engine, request: request, choices: request.choices()}
+	var out bytes.Buffer
+	if err := session.applyInstallation(t.Context(), strings.NewReader(""), &out); err == nil {
+		t.Fatal("credential-bearing store URL accepted")
+	}
+	if strings.Contains(out.String(), "fixture-private-value") || strings.Contains(out.String(), "Apply with:") || len(charts.Applies) != 0 {
+		t.Fatal("invalid secret input reached the apply advice")
+	}
+}

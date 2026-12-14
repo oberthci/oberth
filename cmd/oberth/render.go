@@ -37,30 +37,8 @@ func (a application) render(data json.RawMessage, refused bool, o commonOptions)
 	if v, ok := value.(map[string]any); ok && v["totals"] != nil && v["row_cap"] != nil {
 		return renderHoldStats(a.out, v, o.detail)
 	}
-	switch o.resultName {
-	case "issue_create", "issue_close":
-		var receipt apicontract.IssueResult
-		if err := json.Unmarshal(data, &receipt); err != nil {
-			return err
-		}
-		verb := "created"
-		if o.resultName == "issue_close" {
-			verb = "closed"
-		}
-		_, err := fmt.Fprintf(a.out, "#%d %s\n", receipt.ID, verb)
+	if handled, err := a.renderReceipt(data, value, o); handled {
 		return err
-	case "run_resume":
-		var receipt apicontract.ResumeResult
-		if err := json.Unmarshal(data, &receipt); err != nil {
-			return err
-		}
-		if err := renderFacts(a.out, "", value, o.detail); err != nil {
-			return err
-		}
-		if receipt.Run != "" {
-			return renderNext(a.out, "oberth run wait "+publicerr.ShellWord(receipt.Run))
-		}
-		return nil
 	}
 	declareEmptyLists(value, o.resultType)
 	return renderFacts(a.out, "", value, o.detail)
@@ -80,21 +58,7 @@ func renderFacts(out io.Writer, path string, value any, detail bool) error {
 			}
 		}
 	default:
-		if v == nil || v == "" {
-			return nil
-		}
-		if path == "" {
-			path = "result"
-		}
-		text := fmt.Sprint(v)
-		if path == "display_reason" || strings.HasSuffix(path, ".display_reason") {
-			text = displayReason(out, text)
-		}
-		for _, line := range strings.Split(text, "\n") {
-			if _, err := fmt.Fprintln(out, factLine(factLabel(path), line)); err != nil {
-				return err
-			}
-		}
+		return renderFact(out, path, v)
 	}
 	return nil
 }
@@ -210,6 +174,54 @@ func (a application) writeRefusal(refusal refusalMessage, detail bool) error {
 	}
 	for _, line := range lines {
 		if err := writeWrapped(a.diagnostic, safeDisplay(line)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a application) renderReceipt(data json.RawMessage, value any, o commonOptions) (bool, error) {
+	switch o.resultName {
+	case "issue_create", "issue_close":
+		var receipt apicontract.IssueResult
+		if err := json.Unmarshal(data, &receipt); err != nil {
+			return true, err
+		}
+		verb := "created"
+		if o.resultName == "issue_close" {
+			verb = "closed"
+		}
+		_, err := fmt.Fprintf(a.out, "#%d %s\n", receipt.ID, verb)
+		return true, err
+	case "run_resume":
+		var receipt apicontract.ResumeResult
+		if err := json.Unmarshal(data, &receipt); err != nil {
+			return true, err
+		}
+		if err := renderFacts(a.out, "", value, o.detail); err != nil {
+			return true, err
+		}
+		if receipt.Run != "" {
+			return true, renderNext(a.out, "oberth run wait "+publicerr.ShellWord(receipt.Run))
+		}
+		return true, nil
+	}
+	return false, nil
+}
+
+func renderFact(out io.Writer, path string, v any) error {
+	if v == nil || v == "" {
+		return nil
+	}
+	if path == "" {
+		path = "result"
+	}
+	text := fmt.Sprint(v)
+	if path == "display_reason" || strings.HasSuffix(path, ".display_reason") {
+		text = displayReason(out, text)
+	}
+	for _, line := range strings.Split(text, "\n") {
+		if _, err := fmt.Fprintln(out, factLine(factLabel(path), line)); err != nil {
 			return err
 		}
 	}
