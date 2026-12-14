@@ -64,7 +64,7 @@ func (s *flowSession) followLogStatus(request *apicontract.RunLogsArgs, logs api
 		return run, false, err
 	}
 	previous := *request
-	more := moreFollowPages(request, logs, cursor, run)
+	more := moreFollowPages(request, logs, cursor, run, path)
 	if more && previous.SourceUID != request.SourceUID {
 		s.closeLogSource(previous)
 		changed = true
@@ -79,7 +79,7 @@ func followingHeld(step stepmodel.RunStep, run stepmodel.RunSummary, logs apicon
 	return step.Status != stepmodel.StepHeld && !logs.Meta.Copying && logStepHeld(run, step.Path) && (!logs.Meta.Follow || logs.Meta.SourceUID == "")
 }
 
-func moreFollowPages(request *apicontract.RunLogsArgs, logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary) bool {
+func moreFollowPages(request *apicontract.RunLogsArgs, logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, path string) bool {
 	if logs.Meta.HasMore {
 		return true
 	}
@@ -87,7 +87,7 @@ func moreFollowPages(request *apicontract.RunLogsArgs, logs apicontract.LogResul
 		return false
 	}
 	for _, step := range run.Steps {
-		if step.Path != request.Step || len(step.Attempts) == 0 {
+		if step.Path != path || len(step.Attempts) == 0 {
 			continue
 		}
 		node := step.Attempts[len(step.Attempts)-1].NodeID
