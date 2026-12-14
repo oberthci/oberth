@@ -63,6 +63,7 @@ type sourceSession struct {
 	offset, skip                   int64
 	eof, reset, final, closed      bool
 	native                         bool
+	followInput                    bool
 	archiveBytes                   int64
 	archiveState                   runlog.CaptureState
 	dropPartial                    bool
@@ -223,6 +224,7 @@ func (s *sourceSession) open(ctx context.Context, open func(context.Context, boo
 	closeSource := sync.OnceFunc(func() { _ = source.Close() })
 	stopClose := context.AfterFunc(life, closeSource)
 	s.source, s.release, s.final, s.native, s.life = source, release, final, native, life
+	s.followInput = native && !final
 	s.cancel = func() { stopClose(); cancel(context.Canceled); closeSource() }
 	s.timeout = func() { cancel(context.DeadlineExceeded) }
 	s.readOffset = 0

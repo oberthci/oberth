@@ -43,7 +43,7 @@ func (s *sourceSession) reopen(ctx context.Context, open func(context.Context, b
 }
 
 func (s *sourceSession) discardLiveFragment() {
-	if s.native && !s.final {
+	if s.followInput {
 		// A live transport can append an unterminated diagnostic before EOF.
 		// Only committed bytes and complete buffered records prove its prefix.
 		s.buffer = s.buffer[:bytes.LastIndexByte(s.buffer, '\n')+1]
@@ -96,6 +96,7 @@ func (s *sourceSession) fillCandidate(ctx context.Context) error {
 	}
 	s.source, s.cancel, s.timeout, s.life, s.release = c.source, c.cancel, c.timeout, c.life, c.release
 	s.pending, s.readOffset, s.eof, s.final, s.native = c.pending, c.readOffset, c.eof, c.final, c.native
+	s.followInput = c.followInput
 	s.prefix, s.hashOffset, s.expectedPrefix, s.prefixChanged = c.prefix, c.hashOffset, nil, false
 	s.skip, s.restartCount = 0, c.restartCount
 	if s.offset == c.offset {
