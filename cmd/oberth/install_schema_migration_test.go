@@ -28,7 +28,7 @@ func TestUpgradePreviousReleaseThroughVerifiedBackupAndServerOpen(t *testing.T) 
 	for _, prior := range []struct {
 		version string
 		schema  int
-	}{{"v0.30.48", 22}, {"v0.30.58", store.Schema}, {"v0.30.59", store.Schema}} {
+	}{{"v0.30.48", 22}, {"v0.30.58", store.Schema}} {
 		t.Run(prior.version, func(t *testing.T) { checkPreviousReleaseUpgrade(t, prior.version, prior.schema) })
 	}
 }
@@ -44,7 +44,7 @@ func checkPreviousReleaseUpgrade(t *testing.T, version string, schema int) {
 	source := previousUpgradeSource(t, path, options)
 	m := installer.Maintenance{Engine: f.engine, Source: source, Options: options,
 		ReleaseFiles: func(context.Context, string) (fs.FS, error) { return os.DirFS(directory), nil }}
-	target, _ := signedInstallSchema(t, "v0.30.60", store.Schema)
+	target, _ := signedInstallSchema(t, "v0.30.59", store.Schema)
 	p, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func checkPreviousReleaseUpgrade(t *testing.T, version string, schema int) {
 	if err != nil {
 		t.Fatal("previous-release upgrade refused before server migration", err)
 	}
-	if opened != 1 || result.BackupPath == "" || result.Upgrade.From != version || result.Upgrade.To != "v0.30.60" {
+	if opened != 1 || result.BackupPath == "" || result.Upgrade.From != version || result.Upgrade.To != "v0.30.59" {
 		t.Fatal("upgrade omitted its verified backup or server open")
 	}
 	assertUpgradedDatabase(t, f, path, before)

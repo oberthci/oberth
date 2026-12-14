@@ -9,7 +9,7 @@ import (
 func schemaVersionRefusal(kind refusal, number int) error {
 	code, reason, remedy := message(kind)
 	if number >= 6 && number < Schema-1 && (kind == olderSchema || kind == migrationGap) {
-		return publicerr.New(code, fmt.Sprintf("Schema %d is too old.", number), "Restore with v0.30.59, then upgrade.", nil)
+		return publicerr.New(code, fmt.Sprintf("Schema %d is too old.", number), "Restore with v0.30.58, then upgrade.", nil)
 	}
 	return publicerr.New(code, fmt.Sprintf(reason, number), fmt.Sprintf(remedy, number), nil)
 }

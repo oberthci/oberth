@@ -145,7 +145,7 @@ server/chart. Unlike restore below, archives exclude Secrets, store data and log
 runs, evidence, timing receipts and audit entries are lost. Newer archives cannot recover older
 servers. Never lower schema numbers or drop tables to downgrade.
 Current database recovery accepts schemas 22 and 23. Older database archives receive
-“Restore with v0.30.59, then upgrade.” For database-only archives, use that release's
+“Restore with v0.30.58, then upgrade.” For database-only archives, use that release's
 `restore-database`, start its server to migrate to 23, take a fresh backup, then upgrade.
 Keep the original until recovery and the fresh backup are verified. Full installation
 archives retain the matching source-release requirement in the restore recipe below.
