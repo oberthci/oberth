@@ -83,7 +83,7 @@ function reposScreen(view) {
   const branches = [...new Set(selected.map(repo => refName(repo.default_branch || "")))].filter(Boolean);
   const latestTitle = "Latest on " + (branches.length === 1 ? branches[0] : "default branch");
   panel.replaceChildren(h("div", {class: "repos needs-attention"},
-   h("div", {class: "row head"}, ["Repository", "Default branch", latestTitle, "When", "last runs", "Why"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
+   h("div", {class: "row head"}, ["Repository", "Default branch", latestTitle, "When", "last runs", "Reason"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
    rows.length ? rows : empty(copy.emptyRepos)));
  };
 }

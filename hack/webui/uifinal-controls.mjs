@@ -62,7 +62,7 @@ try {
     } else {
      await browser.evaluate(`window.removalSheet=new CSSStyleSheet();removalSheet.replaceSync('.repository-workspace .repos.needs-attention{grid-template-columns:minmax(0,1fr) max-content}.repository-workspace .repos.needs-attention .row > .repo-why{display:block}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,removalSheet]`);
      const removed=await measureRuleLayout(browser,input);
-     check(removed.failures.some(f=>f.rule==='G2'&&f.selector.includes('repos'))&&removed.failures.some(f=>f.rule==='G1'&&f.sideways),'restoring the phone Why column must reproduce G1/G2');
+     check(removed.failures.some(f=>f.rule==='G2'&&f.selector.includes('repos'))&&removed.failures.some(f=>f.rule==='G1'&&f.sideways),'restoring the phone Reason column must reproduce G1/G2');
      const shot=await browser.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/repos-removed-320-dark.png',Buffer.from(shot.data,'base64'));
      await browser.evaluate('document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==removalSheet)');
      const restored=await measureRuleLayout(browser,input);

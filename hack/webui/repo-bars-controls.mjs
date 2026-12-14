@@ -1,5 +1,6 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('repositories',[
+ {name:'reason-heading',file:'lists.js',from:'"last runs", "Reason"',to:'"last runs", "Why"',failure:'repositories page overflowed or lost its head'},
  {name:'history-gap',file:'status.css',from:'.repository-workspace .repos .row > :nth-child(5) { display: flex; }',to:'.repository-workspace .repos .row > :nth-child(5) { display: flex; } @media (min-width: 1340px) and (max-width: 1439px) { .repository-workspace .repos .row > :nth-child(5) { display: none; } }',failure:'history visible and When intrinsic'},
  {name:'fixed-bars',file:'app.css',from:'.bar { flex: none; width: var(--run-bar-width);',to:'.bar { flex: none; width: 14px;',failure:'fixed upright history bars and equal gaps'},
  {name:'upright-height',file:'app.css',from:'gap: var(--run-bar-gap); height: 20px; background: var(--panel);',to:'gap: var(--run-bar-gap); height: 12px; background: var(--panel);',failure:'fixed upright history bars and equal gaps'},

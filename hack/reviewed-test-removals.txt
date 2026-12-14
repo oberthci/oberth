@@ -22,10 +22,10 @@ webui:milestone-view-controls.mjs:control:6-open-sidebar-order # UI49 review: Th
 webui:narrow-viewport-controls.mjs:control:phone-header-fonts # UI49 review: The old composite grid and 10px phone font rules are gone; B1 font-floor and the current header-label controls carry their function.
 webui:phone-followup-controls.mjs:control:issue-panel-heading # UI49 review: The old activity-title heading was removed by Description/Activity tabs.
 webui:polish-controls.mjs:control:sidebar-tracks # UI49 review: The old ms-done flex layout no longer sizes the fraction; the fixed shared fraction track owns alignment.
-webui:repositories-controls.mjs:control:branch-count-cell # UI49 review: The branch-count column and its fault hover label are gone; the current Why column is pinned by list-rows/refusal-text and repository reason-home controls.
-webui:repositories-controls.mjs:control:fault-wording # UI49 review: The branch-count column and its fault hover label are gone; the current Why column is pinned by list-rows/refusal-text and repository reason-home controls.
-webui:repositories-controls.mjs:control:zero-reason # UI49 review: The branch-count column and its fault hover label are gone; the current Why column is pinned by list-rows/refusal-text and repository reason-home controls.
-webui:repositories-controls.mjs:control:zero-warning # UI49 review: The branch-count column and its fault hover label are gone; the current Why column is pinned by list-rows/refusal-text and repository reason-home controls.
+webui:repositories-controls.mjs:control:branch-count-cell # UI49 review: The branch-count column and its fault hover label are gone; the current Reason column is pinned by list-rows/refusal-text and repository reason-home controls.
+webui:repositories-controls.mjs:control:fault-wording # UI49 review: The branch-count column and its fault hover label are gone; the current Reason column is pinned by list-rows/refusal-text and repository reason-home controls.
+webui:repositories-controls.mjs:control:zero-reason # UI49 review: The branch-count column and its fault hover label are gone; the current Reason column is pinned by list-rows/refusal-text and repository reason-home controls.
+webui:repositories-controls.mjs:control:zero-warning # UI49 review: The branch-count column and its fault hover label are gone; the current Reason column is pinned by list-rows/refusal-text and repository reason-home controls.
 webui:run-views-controls.mjs:control:side-bars-capped # UI49 review: The Runs side panel has no recent-run bar column now.
 webui:shared-tabs-controls.mjs:control:left-filter-columns # UI49 review: UI48 A (#2359) restores the right sidebar; shared-tabs/sidebar-side pins it.
 webui:issue-followup-controls.mjs:control:repo-enter # UIALL49 logpane #2339 review: repository jumps on Issues retain issue filters; these removed checks pinned the regressed Runs navigation. Current jump-repo checks pin the restored behavior.
