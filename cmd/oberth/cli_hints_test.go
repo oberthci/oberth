@@ -3,12 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -32,6 +34,26 @@ func TestCLIHintNewBranchPush(t *testing.T) {
 			want := "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1"
 			if !strings.Contains(out.String(), want) {
 				t.Fatalf("missing safe push recipe: %q", out.String())
+			}
+			for _, line := range strings.Split(out.String(), "\n") {
+				if !strings.HasPrefix(line, "git push ") {
+					continue
+				}
+				words := strings.Fields(strings.ReplaceAll(line, "<new-branch>", "reviewed-topic"))
+				if len(words) != 6 || words[4] != "-o" {
+					t.Fatal("invalid push recipe", line)
+				}
+				_, ref, ok := strings.Cut(words[3], ":")
+				if !ok {
+					t.Fatal("push recipe has no destination", line)
+				}
+				if _, err := runGit(t.Context(), app.directory, "check-ref-format", ref); err != nil {
+					t.Fatal("invalid destination ref", ref, err)
+				}
+				options, err := gitcache.ParsePushOptions(words[5:])
+				if err != nil || !options.Run {
+					t.Fatal("push recipe does not request a full run", options, err)
+				}
 			}
 		})
 	}
@@ -149,5 +171,13 @@ func TestCLIHintDeliveredPromotionDoesNotRepeat(t *testing.T) {
 			}
 			requireServerNext(t, out.String(), next)
 		})
+	}
+}
+
+func TestCLIHintMixedFailureIsNotAnOrdinaryStop(t *testing.T) {
+	app, _, diag := fixture(t, fake.Bindings())
+	_ = app.failed(errors.Join(context.Canceled, errors.New("write failed")))
+	if !strings.Contains(diag.String(), "Command failed.") {
+		t.Fatal(diag.String())
 	}
 }

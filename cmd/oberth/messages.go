@@ -46,7 +46,7 @@ func errorRefusal(err error) refusalMessage {
 	}
 	if errors.As(err, &public) {
 		refusal.Reason, refusal.Remedy = public.Reason(), public.Remedy()
-	} else if errors.Is(err, context.Canceled) {
+	} else if cancellationOnly(err) {
 		return refusalMessage{Reason: "Stopped."}
 	}
 	var explained *publicerr.Error
