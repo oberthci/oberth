@@ -14,7 +14,10 @@ func TestForeignReleaseMessagesDescribeTheirOwner(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"secret", "manifest", "namespace"} {
 		for _, recheck := range []bool{false, true} {
-			t.Run(shape+map[bool]string{true: "/recheck"}[recheck], func(t *testing.T) { foreignMessageCase(t, shape, recheck) })
+			t.Run(shape+map[bool]string{true: "/recheck"}[recheck], func(t *testing.T) {
+				t.Parallel()
+				foreignMessageCase(t, shape, recheck)
+			})
 		}
 	}
 }

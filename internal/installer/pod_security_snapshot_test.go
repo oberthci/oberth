@@ -14,7 +14,10 @@ import (
 func TestPipelinePodSecurityUsesNamespaceSnapshot(t *testing.T) {
 	t.Parallel()
 	for _, phase := range []string{"prepare", "revalidate"} {
-		t.Run(phase, func(t *testing.T) { checkPipelineNamespaceSnapshot(t, phase) })
+		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
+			checkPipelineNamespaceSnapshot(t, phase)
+		})
 	}
 }
 

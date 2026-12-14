@@ -22,6 +22,7 @@ func TestSealedStoreRefusesOrdinaryUpgradeInReview(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"", "v0.30.25"} {
 		t.Run("version "+version, func(t *testing.T) {
+			t.Parallel()
 			f, m := maintenanceFixture(t)
 			target := f.release
 			if version != "" {

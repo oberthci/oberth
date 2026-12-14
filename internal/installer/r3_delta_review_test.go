@@ -107,7 +107,10 @@ func deltaDeleteClient(t *testing.T) *deltaDeletionKube {
 func TestDeltaHistoryCannotDeleteUnrelatedObject(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"clean", "upgrade", "repair", "rollback"} {
-		t.Run(mode, func(t *testing.T) { deltaHistoryDeletionCase(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			deltaHistoryDeletionCase(t, mode)
+		})
 	}
 }
 

@@ -16,7 +16,10 @@ func TestPipelinePodSecurityRefusesBeforeWrites(t *testing.T) {
 	t.Parallel()
 	for _, level := range []string{"", "privileged", "Baseline", "unknown"} {
 		for _, phase := range []string{"prepare", "apply", "before-write"} {
-			t.Run(level+"/"+phase, func(t *testing.T) { podSecurityRefusalCase(t, level, phase) })
+			t.Run(level+"/"+phase, func(t *testing.T) {
+				t.Parallel()
+				podSecurityRefusalCase(t, level, phase)
+			})
 		}
 	}
 }
@@ -49,7 +52,10 @@ func podSecurityRefusalCase(t *testing.T, level, phase string) {
 func TestPipelinePodSecurityUpgradeRefusesBeforeWrites(t *testing.T) {
 	t.Parallel()
 	for _, atApply := range []bool{false, true} {
-		t.Run(boolText(atApply), func(t *testing.T) { upgradePodSecurityRefusalCase(t, atApply) })
+		t.Run(boolText(atApply), func(t *testing.T) {
+			t.Parallel()
+			upgradePodSecurityRefusalCase(t, atApply)
+		})
 	}
 }
 

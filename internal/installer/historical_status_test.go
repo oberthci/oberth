@@ -60,6 +60,7 @@ func TestRollbackToReleasedChartUsesItsDeclaredValues(t *testing.T) {
 }
 
 func TestRollbackToPreviousReleaseHasNoMissingPriorityClass(t *testing.T) {
+	t.Parallel()
 	old := archivedRelease(t, "v0.30.15", "508a087f17d41cc00b710590a840404424859a0346e96b019ea526a38e69effd")
 	rollbackToReleasedChart(t, old, []string{"observations", "sourceDelivery", "assistEnabled", "egressNetwork", "servicePort", "restorePending", "backup"})
 }

@@ -109,8 +109,10 @@ func assertEgressReviewHint(t *testing.T, review []string) {
 }
 
 func TestEgressNarrowingReviewStaysWithinTerminalWidth(t *testing.T) {
+	t.Parallel()
 	for _, old := range []string{"public", "disabled", "legacy"} {
 		t.Run(old, func(t *testing.T) {
+			t.Parallel()
 			f, maintenance := maintenanceFixture(t)
 			if old == "disabled" {
 				f.charts.History.Deployed.Values["policies"].(map[string]any)["egress"] = false

@@ -46,7 +46,10 @@ func (s *rootRevocation) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestBootstrapRootRevocationProof(t *testing.T) {
 	t.Parallel()
 	for _, lostReply := range []bool{false, true} {
-		t.Run(boolText(lostReply), func(t *testing.T) { bootstrapRevokeCase(t, lostReply) })
+		t.Run(boolText(lostReply), func(t *testing.T) {
+			t.Parallel()
+			bootstrapRevokeCase(t, lostReply)
+		})
 	}
 }
 func bootstrapRevokeCase(t *testing.T, lostReply bool) {

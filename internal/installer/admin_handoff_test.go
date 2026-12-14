@@ -201,6 +201,7 @@ func TestAdministratorHandoffRejectsUnconfinedOrCompletedOwnerProof(t *testing.T
 	t.Parallel()
 	for _, pending := range []bool{false, true} {
 		t.Run(map[bool]string{false: "completed", true: "unconfined"}[pending], func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			first := apply(t, f, prepare(t, f))
 			profile := first.Profile

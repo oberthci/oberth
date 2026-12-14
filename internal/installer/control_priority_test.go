@@ -6,6 +6,7 @@ func TestControlPodsHaveInstallationPriority(t *testing.T) {
 	t.Parallel()
 	for _, namespace := range []string{"oberth", "second", "system"} {
 		t.Run(namespace, func(t *testing.T) {
+			t.Parallel()
 			objects := renderedIn(t, nil, namespace)
 			name := "oberth-control-" + namespace
 			priority := object(t, objects, "PriorityClass", name)

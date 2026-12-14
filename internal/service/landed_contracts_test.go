@@ -21,9 +21,17 @@ import (
 // Both implementations run the SAME suite and consume the actual admitted seal.
 func TestLandedStoreSharedRunContracts(t *testing.T) {
 	t.Parallel()
-	t.Run("real", func(t *testing.T) { contracttest.RunSuite(t, landedRunFixture) })
-	t.Run("fake", func(t *testing.T) {
+	t.Run("real", func(t *testing.T) {
+		t.Parallel()
 		contracttest.RunSuite(t, func(t *testing.T) contracttest.RunFixture {
+			t.Parallel()
+			return landedRunFixture(t)
+		})
+	})
+	t.Run("fake", func(t *testing.T) {
+		t.Parallel()
+		contracttest.RunSuite(t, func(t *testing.T) contracttest.RunFixture {
+			t.Parallel()
 			f := ownerFixture(t)
 			f.Admit = landedAdmission
 			return f

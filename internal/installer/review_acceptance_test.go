@@ -28,7 +28,10 @@ import (
 func TestReviewSchemaDowngradeRefusesBeforeChanges(t *testing.T) {
 	t.Parallel()
 	for _, noBackup := range []bool{false, true} {
-		t.Run(boolText(noBackup), func(t *testing.T) { reviewSchemaDowngrade(t, noBackup) })
+		t.Run(boolText(noBackup), func(t *testing.T) {
+			t.Parallel()
+			reviewSchemaDowngrade(t, noBackup)
+		})
 	}
 }
 func reviewSchemaDowngrade(t *testing.T, noBackup bool) {

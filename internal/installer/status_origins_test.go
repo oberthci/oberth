@@ -23,8 +23,10 @@ func planStatusOrigins(t *testing.T, p *installer.Plan) map[string]string {
 }
 
 func TestStatusOriginsAcrossInstallUpgradeAndRollback(t *testing.T) {
+	t.Parallel()
 	for _, explicitURL := range []string{"", "https://localhost:30443"} {
 		t.Run(explicitURL, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			f.choices.URL = explicitURL
 			installed := prepare(t, f)

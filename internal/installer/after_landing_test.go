@@ -115,7 +115,10 @@ func TestHistoryRemediesNameRecoverableState(t *testing.T) {
 func TestNativeDeletionAlreadyGoneDoesNotBlockUpgrade(t *testing.T) {
 	t.Parallel()
 	for _, foreign := range []bool{false, true} {
-		t.Run(boolText(foreign), func(t *testing.T) { deletionReadCase(t, http.StatusNotFound, foreign) })
+		t.Run(boolText(foreign), func(t *testing.T) {
+			t.Parallel()
+			deletionReadCase(t, http.StatusNotFound, foreign)
+		})
 	}
 }
 
