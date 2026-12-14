@@ -27,6 +27,9 @@ func TestFiftyLargestSavedRepairsAndFiveLiveRunsSurviveRestart(t *testing.T) {
 	c = NewCheckpoints(c.directory)
 	assertLargestCheckpoints(t, c, []State{first, second})
 	fillLargestCheckpointFiles(t, c)
+	if err := c.capacity(CheckpointName(largestCheckpointName(50)), checkpointBytesLimit); err != nil {
+		t.Fatal("full saved/live workload cannot admit a maximal replacement", err)
+	}
 	stored := checkpointDiskBytes(t, c)
 	if stored+checkpointBytesLimit > GlobalBytes {
 		t.Fatal("maximal replacement lacks disk headroom", stored)
@@ -43,7 +46,8 @@ func TestFiftyLargestSavedRepairsAndFiveLiveRunsSurviveRestart(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	runtime.KeepAlive(saved)
 	runtime.KeepAlive(c)
-	if after.HeapAlloc > before.HeapAlloc+MaxWire {
+	// Retaining even one maximal input body (MaxBytes) must exceed the allowance.
+	if after.HeapAlloc > before.HeapAlloc+MaxFile {
 		t.Fatalf("checkpoint memory grew with saved runs: before=%d after=%d", before.HeapAlloc, after.HeapAlloc)
 	}
 	t.Logf("3 real two-repair runs plus 52 measured-size files; retained heap before=%d after=%d", before.HeapAlloc, after.HeapAlloc)
