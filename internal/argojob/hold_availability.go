@@ -38,13 +38,12 @@ func (e *Executor) observeHoldAvailability(ctx context.Context, t *tracking, h *
 	_, err := e.checkHoldEligibility(ctx, holdEligibilityRequest{binding: t.binding, hold: h, observed: true, offers: offers})
 	holdAvailability(h, err)
 	key := h.NodeID + "/" + h.PodUID + "/" + strconv.FormatInt(h.Generation, 10)
-	diagnostic := h.Reason + "/" + h.Detail
 	if t.holdReasons == nil {
 		t.holdReasons = map[string]string{}
 	}
-	if t.holdReasons[key] != diagnostic {
+	if previous, seen := t.holdReasons[key]; !seen || previous != h.Reason {
 		e.config.Logger.Info("hold availability", "run", h.RunID, "workflow", t.binding.Workflow.Name, "node", h.NodeID, "pod", h.PodName, "generation", h.Generation, "step", h.Step, "reason", h.Reason, "detail", h.Detail, "remedy", h.Remedy)
-		t.holdReasons[key] = diagnostic
+		t.holdReasons[key] = h.Reason
 	}
 	e.updateHoldClock(ctx, h, err)
 }

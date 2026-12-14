@@ -265,16 +265,39 @@ func ambiguousHoldProbeEnd(err error) bool {
 	if errors.As(err, &exit) {
 		return exit.Exited() && (exit.ExitStatus() == 137 || exit.ExitStatus() == 143)
 	}
-	const prefix = "failed to exec in container: failed to load task: no running task found: task "
-	const suffix = " not found"
 	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
 		message := strings.TrimPrefix(cause.Error(), "Internal error occurred: ")
 		message = strings.TrimPrefix(message, "error executing command in container: ")
-		if strings.HasPrefix(message, prefix) && strings.HasSuffix(message, suffix) && len(message) > len(prefix)+len(suffix) {
+		if ambiguousHoldProbeMessage(message) {
 			return true
 		}
 	}
 	return false
+}
+
+func ambiguousHoldProbeMessage(message string) bool {
+	const loadPrefix = "failed to load task: no running task found: "
+	const createPrefix = "failed to create exec "
+	const prefix, suffix = "task ", " not found"
+	message = strings.TrimPrefix(message, "failed to exec in container: ")
+	switch {
+	case message == "ttrpc: closed", message == "failed to load task: ttrpc: closed":
+		return true
+	case strings.HasPrefix(message, loadPrefix):
+		message = strings.TrimPrefix(message, loadPrefix)
+	case strings.HasPrefix(message, createPrefix):
+		exec, tail, ok := strings.Cut(strings.TrimPrefix(message, createPrefix), ": ")
+		if !ok || exec == "" {
+			return false
+		}
+		if tail == "ttrpc: closed" {
+			return true
+		}
+		message = tail
+	default:
+		return false
+	}
+	return strings.HasPrefix(message, prefix) && strings.HasSuffix(message, suffix) && len(message) > len(prefix)+len(suffix)
 }
 
 // A stale running Pod can outlive main. Keep other exec failures actionable.

@@ -20,11 +20,18 @@ import (
 
 const probeTaskMissing = "error executing command in container: failed to exec in container: failed to load task: no running task found: task <id> not found"
 
+const probeExecTaskMissing = `error executing command in container: failed to exec in container: failed to create exec "exec-id": task task-id not found`
+const probeTTRPCClosed = `error executing command in container: failed to exec in container: failed to create exec "exec-id": ttrpc: closed`
+
 func ambiguousProbeErrors() []error {
 	return []error{
 		fmt.Errorf("remote probe: %w", kexec.CodeExitError{Err: errors.New("command terminated with exit code 137"), Code: 137}),
 		fmt.Errorf("remote probe: %w", kexec.CodeExitError{Err: errors.New("command terminated with exit code 143"), Code: 143}),
 		fmt.Errorf("remote probe: %w", apierrors.NewInternalError(errors.New(probeTaskMissing))),
+		fmt.Errorf("remote probe: %w", apierrors.NewInternalError(errors.New(probeExecTaskMissing))),
+		fmt.Errorf("remote probe: %w", apierrors.NewInternalError(errors.New(probeTTRPCClosed))),
+		apierrors.NewInternalError(errors.New("ttrpc: closed")),
+		apierrors.NewInternalError(errors.New("error executing command in container: failed to exec in container: failed to load task: ttrpc: closed")),
 	}
 }
 
@@ -74,6 +81,12 @@ func TestHoldProbeOtherFailuresRemainImmediateErrors(t *testing.T) {
 		apierrors.NewBadRequest(probeTaskMissing),
 		apierrors.NewInternalError(errors.New("unrelated native failure")),
 		apierrors.NewInternalError(errors.New("no running task found")),
+		apierrors.NewInternalError(errors.New("failed to exec in container: failed to create exec permission denied")),
+		apierrors.NewInternalError(errors.New("failed to exec in container: failed to create exec : task task-id not found")),
+		apierrors.NewInternalError(errors.New("failed to exec in container: failed to create exec exec-id: task  not found")),
+		apierrors.NewInternalError(errors.New("unrelated failure: ttrpc: closed")),
+		apierrors.NewBadRequest(probeExecTaskMissing),
+		apierrors.NewForbidden(schema.GroupResource{Resource: "pods/exec"}, "fixture", errors.New(probeTTRPCClosed)),
 		publicerr.New(publicerr.Forbidden, "access denied", "Restore access.", ambiguousProbeErrors()[0]),
 		apierrors.NewForbidden(schema.GroupResource{Resource: "pods/exec"}, "fixture", errors.New(probeTaskMissing)),
 		apierrors.NewForbidden(schema.GroupResource{Resource: "pods/exec"}, "fixture", errors.New("command terminated with exit code 137")),
