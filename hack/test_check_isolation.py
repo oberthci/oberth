@@ -44,6 +44,7 @@ if os.environ.get("DIRTY_AFTER"):
     pathlib.Path("source").write_text("changed during run")
 for event in json.loads(os.environ["EVENTS"]):
     print(json.dumps(event))
+print(os.environ.get("GO_STDERR", ""), end="", file=sys.stderr)
 sys.exit(int(os.environ.get("GO_EXIT", "0")))
 ''')
         go.chmod(0o755)
@@ -105,6 +106,13 @@ sys.exit(int(os.environ.get("GO_EXIT", "0")))
                 self.assertNotEqual(0, result.returncode, result.stdout)
                 self.assertIn("MISSING", result.stdout + result.stderr)
                 self.assertFalse(self.receipt().exists())
+
+    def test_build_diagnostics_do_not_replace_json_events(self):
+        self.env["GO_STDERR"] = "go: downloading example.test/dependency v1.0.0\n"
+        result = self.proof()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn(self.env["GO_STDERR"], result.stderr)
+        self.assertEqual(self.events, json.loads(self.receipt().read_text())["events"])
 
     def test_dirty_source_before_or_during_run_has_no_proof(self):
         (self.root / "source").write_text("dirty")

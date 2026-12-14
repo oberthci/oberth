@@ -56,9 +56,10 @@ def proof():
     command = ["go", "test", "-json", "-race", "-count=1", "-timeout=10m",
                "./internal/argojob", "./internal/service", "-run", "^(" + "|".join(names) + ")$"]
     started = time.monotonic()
-    result = subprocess.run(command, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    result = subprocess.run(command, env=env, text=True, capture_output=True)
     seconds = time.monotonic() - started
     print(result.stdout, end="")
+    print(result.stderr, end="", file=sys.stderr)
     if result.returncode:
         raise ValueError(f"isolation test command failed ({result.returncode}, {seconds:.3f}s)")
     events = [json.loads(line) for line in result.stdout.splitlines()]
