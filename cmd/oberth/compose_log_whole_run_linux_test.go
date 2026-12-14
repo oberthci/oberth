@@ -74,9 +74,11 @@ func checkComposedWholeRunLog(t *testing.T, cancelled bool) {
 		}
 		return nil
 	}
-	if code := app.run(t.Context(), []string{"log", run.ID}); code != 0 || diagnostic.Len() != 0 {
-		t.Fatal(code, waits, out.String(), diagnostic.String())
+	code, text := app.run(t.Context(), []string{"log", run.ID}), diagnostic.String()
+	if !cancelled {
+		text = withoutReconnectNotice(text)
 	}
+	checkCursorLogEnd(t, code, text)
 	checkComposedWholeRunLogOutput(t, cancelled, waits, out.String())
 }
 

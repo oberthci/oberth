@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/restartretry"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -110,6 +112,7 @@ func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
 	f.deliverSource(t, run)
 	f.waitRun(t, func(r stateport.Run) bool { return r.Status == stepmodel.RunRunning })
 	app, out, diagnostic := f.revokeApplication(t)
+	poll := cursorLogPoll(t)
 	phase := 0
 	// Resolve each connection against the current listener across the restart.
 	app.config.Transport.(*http.Transport).DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -121,7 +124,9 @@ func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
 	app.config.Wait = func(context.Context, time.Duration) error {
 		switch phase {
 		case 0:
-			requireCursorLogLine(t, out.String(), "before restart\n")
+			if !cursorLogLineShown(t, out.String(), "before restart\n") {
+				return poll("the line before the restart", out)
+			}
 			stopCursorServer(t, stop, done)
 			text.Store(new("before restart\nafter restart\n"))
 			if ended {
@@ -146,29 +151,78 @@ func checkComposedLogFollowerRestart(t *testing.T, ended bool) {
 		case 2:
 			if ended {
 				completeCursorCapture(t, f, run, finishCapture)
+				phase = 3
 				return nil
 			}
-			requireCursorLogLine(t, out.String(), "after restart\n")
+			if !cursorLogLineShown(t, out.String(), "after restart\n") {
+				return poll("the line after the restart", out)
+			}
 			f.finishNative(t, run)
 			f.waitLogProjection(t)
 			phase = 3
 		default:
-			return context.DeadlineExceeded
+			// The capture can commit after the terminal status, so more polls are right.
+			return poll("the end of the log after the run passed", out)
 		}
 		return nil
 	}
 	code := app.run(t.Context(), []string{"log", run.ID, "build"})
-	if code != 0 || phase < 2 || diagnostic.Len() != 0 {
-		t.Fatal("restart lost or repeated a line", code, phase, out.String(), diagnostic.String())
+	if phase != 3 {
+		t.Errorf("follower ended in phase %d, want 3", phase)
 	}
+	checkCursorLogEnd(t, code, withoutReconnectNotice(diagnostic.String()))
 	requireCursorLogLine(t, out.String(), "before restart\n")
 	requireCursorLogLine(t, out.String(), "after restart\n")
+	if t.Failed() {
+		t.Logf("output:\n%s", out.String())
+	}
+}
+
+// withoutReconnectNotice drops the one notice that a client prints when a
+// restart takes over two seconds, which depends on the load of the machine.
+func withoutReconnectNotice(diagnostic string) string {
+	return strings.Replace(diagnostic, "Server is not answering; trying again for up to 75 s.\n", "", 1)
+}
+
+func checkCursorLogEnd(t *testing.T, code int, diagnostic string) {
+	t.Helper()
+	if code != 0 {
+		t.Errorf("log exit code is %d, want 0", code)
+	}
+	if diagnostic != "" {
+		t.Errorf("log diagnostic is %q, want none", diagnostic)
+	}
 }
 
 func requireCursorLogLine(t *testing.T, output, line string) {
 	t.Helper()
-	if strings.Count(output, line) != 1 {
-		t.Fatal("line lost or repeated", line, output)
+	if n := strings.Count(output, line); n != 1 {
+		t.Errorf("log shows line %q %d times, want once; output:\n%s", line, n, output)
+	}
+}
+
+// cursorLogLineShown stops at a repeated line. A page without the line yet is
+// no loss while the follower still polls.
+func cursorLogLineShown(t *testing.T, output, line string) bool {
+	t.Helper()
+	n := strings.Count(output, line)
+	if n > 1 {
+		t.Fatalf("log shows line %q %d times, want once; output:\n%s", line, n, output)
+	}
+	return n == 1
+}
+
+// cursorLogPoll pauses the follower between two polls. The fixture deadline,
+// not a number of polls, ends a follower that never gets what it waits for.
+func cursorLogPoll(t *testing.T) func(string, *bytes.Buffer) error {
+	t.Helper()
+	until, cancel := testwait.Context(t)
+	t.Cleanup(cancel)
+	return func(awaited string, out *bytes.Buffer) error {
+		if err := restartretry.Wait(until, 50*time.Millisecond); err != nil {
+			t.Fatalf("follower still waits for %s: %v; output:\n%s", awaited, err, out.String())
+		}
+		return nil
 	}
 }
 

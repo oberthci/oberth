@@ -58,17 +58,22 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 	waitEarlyLogStep(t, f, run, 0, stepmodel.StepRunning)
 	app, out, diagnostic := f.revokeApplication(t)
 	stale, requested := queueFirstStepSnapshot(t, &app)
+	poll := cursorLogPoll(t)
 	step, part, waits := 0, 1, 0
-	firstFinished := false
+	firstFinished, ended := false, false
 	app.config.Wait = func(_ context.Context, delay time.Duration) error {
-		waits++
-		if waits > 10 || delay != time.Second {
-			return context.DeadlineExceeded
+		if delay != time.Second {
+			t.Fatal("log poll delay", delay)
+		}
+		if ended {
+			// The capture can commit after the terminal status, so more polls are right.
+			return poll("the end of the log after the run passed", out)
 		}
 		if whole && firstFinished && step == 0 {
 			if !requested[run.Admission.Plan.Entries[1].Path] {
-				return nil
+				return poll("the first read of the second step", out)
 			}
+			waits++
 			step, part = 1, 1
 			text.Store(new("test part 1\n"))
 			earlyLogNativeStep(t, f, run, step, false)
@@ -76,7 +81,10 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 			return nil
 		}
 		name := run.Admission.Plan.Entries[step].Name
-		requireCursorLogLine(t, out.String(), fmt.Sprintf("%s part %d\n", name, part))
+		if !cursorLogLineShown(t, out.String(), fmt.Sprintf("%s part %d\n", name, part)) {
+			return poll(fmt.Sprintf("%s part %d", name, part), out)
+		}
+		waits++
 		if part < 3 {
 			part++
 			text.Store(new(*text.Load() + fmt.Sprintf("%s part %d\n", name, part)))
@@ -84,16 +92,14 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 		}
 		earlyLogNativeStep(t, f, run, step, true)
 		waitEarlyLogStep(t, f, run, step, stepmodel.StepPassed)
-		firstFinished = true
+		firstFinished, ended = true, !whole || step == 1
 		return nil
 	}
 	args := []string{"log", run.ID}
 	if !whole {
 		args = append(args, "build")
 	}
-	if code := app.run(t.Context(), args); code != 0 || diagnostic.Len() != 0 {
-		t.Fatal(code, waits, out.String(), diagnostic.String())
-	}
+	checkCursorLogEnd(t, app.run(t.Context(), args), diagnostic.String())
 	want := 1
 	if whole {
 		want = 2
