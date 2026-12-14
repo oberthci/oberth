@@ -144,6 +144,9 @@ func (s *sourceSession) window(ctx context.Context, read sourceRead) (apicontrac
 	consumed := meta.SourceOffset - s.offset
 	if meta.OmittedLongLines > 0 && consumed > 0 && s.buffer[consumed-1] != '\n' {
 		s.dropPartial = true
+		if s.followInput {
+			meta.SourceOffset -= min(consumed, int64(runlog.MaxRecordBytes))
+		}
 	}
 	return sourceResult(read, body, s.replyMeta(read, meta)), err
 }
@@ -212,6 +215,10 @@ func (s *sourceSession) discardPartial() int64 {
 	if end >= 0 {
 		skipped = end + 1
 		s.dropPartial = false
+	} else if s.followInput && !s.eof {
+		// Keep an uncommitted tail until the next chunk reveals a newline or
+		// live EOF; omission must not commit an unseen transport diagnostic.
+		skipped = max(0, skipped-runlog.MaxRecordBytes)
 	}
 	if s.hashOffset >= s.offset {
 		s.hashBuffer(s.offset + int64(skipped))
