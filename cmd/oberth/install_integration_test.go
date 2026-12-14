@@ -84,3 +84,21 @@ func TestSecretStepPreservesCommandArguments(t *testing.T) {
 		t.Fatal("step argv was reparsed", args, err)
 	}
 }
+
+func TestInstallDryRunEndsWithApplyCommand(t *testing.T) {
+	engine, charts := offlineInstallEngine(t, t.TempDir())
+	flags := installationFlags("install")
+	if err := flags.Parse([]string{"--context=chosen", "--chart=../../charts/oberth", "--namespace=oberth", "--dry-run"}); err != nil {
+		t.Fatal(err)
+	}
+	request := installationRequest{name: "install", flags: flags}
+	session := installationSession{engine: engine, request: request, choices: request.choices()}
+	var out bytes.Buffer
+	if err := session.applyInstallation(t.Context(), strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	want := "Nothing was changed. Apply with: oberth install --chart=../../charts/oberth --context=chosen --namespace=oberth --yes\n"
+	if !strings.HasSuffix(out.String(), want) || len(charts.Applies) != 0 {
+		t.Fatal(out.String())
+	}
+}

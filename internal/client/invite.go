@@ -31,7 +31,11 @@ func ReservePrivate(path string) error {
 func reservePrivate(root *os.Root, name string) (*os.File, error) {
 	file, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return nil, fileFailure(filepath.Join(root.Name(), name), "write", err)
+		operation := "write"
+		if errors.Is(err, fs.ErrExist) {
+			operation = "exists"
+		}
+		return nil, fileFailure(filepath.Join(root.Name(), name), operation, err)
 	}
 	return file, nil
 }

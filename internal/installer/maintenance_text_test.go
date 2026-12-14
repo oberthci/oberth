@@ -123,3 +123,22 @@ func TestMaintenanceHoldRefusalReportsUnknownAndPausedTime(t *testing.T) {
 		})
 	}
 }
+
+func TestUpgradeReviewExplainsContinuingRunsAndSecretGap(t *testing.T) {
+	f, m := maintenanceFixture(t)
+	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Plan.Close()
+	text := strings.Join(p.Plan.Review(), "\n")
+	for _, want := range []string{"Runs: 3; running and queued workflows continue.", "A secret step starting during the short server gap can fail.", "Unlabelled workflows stay outside Oberth."} {
+		if !strings.Contains(text, want) {
+			t.Fatal("missing upgrade fact", want, text)
+		}
+	}
+	if strings.Contains(text, "finish those first") {
+		t.Fatal(text)
+	}
+	assertMaintenanceReviewJSON(t, p.Plan)
+}

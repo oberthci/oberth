@@ -101,6 +101,8 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 	}
 	p.review = append(p.review, strings.Split(maintenanceNotice, "\n")...)
 	p.review = append(p.review, upgradeRunsReview(count),
+		"Unlabelled workflows stay outside Oberth.",
+		"A secret step starting during the short server gap can fail.",
 		"Log backfill: one-time storage up to 64 MiB per finished run.",
 		"Uninstall releases archive finalizers first; preserve needed logs before uninstall.",
 		fmt.Sprintf("Backup: %t; rollback record is saved before changes.", !o.NoBackup),

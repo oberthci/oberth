@@ -57,6 +57,7 @@ func catalogue() map[string][2]string {
 
 func fileMessages() map[string][2]string {
 	return map[string][2]string{
+		"exists":    {"Destination file already exists.", "Choose a new file path."},
 		"write":     {"Cannot save the private client file.", "Use an owned destination directory with mode 700."},
 		"unsafe":    {"Client file is not safe to use.", "Use an owned regular file; remove group and other write permissions."},
 		"private":   {"Client file is not private.", "Run chmod 600 on the file shown below."},
