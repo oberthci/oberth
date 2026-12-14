@@ -111,6 +111,7 @@ func (s *Service) inheritObservation(ctx context.Context, a actor.Actor, v state
 	}
 	if previous.Until == "held" {
 		state.Cursor, state.Delivered = previous.Cursor, slices.Clone(previous.Delivered)
+		state.Rearmed = slices.Clone(previous.Rearmed)
 		rearmPendingHolds(&state, next.Pending)
 	}
 	mergeSavedHolds(&state, previous)
@@ -118,7 +119,13 @@ func (s *Service) inheritObservation(ctx context.Context, a actor.Actor, v state
 }
 
 func rearmPendingHolds(state *observationState, pending map[string]bool) {
-	state.Delivered = slices.DeleteFunc(state.Delivered, func(id string) bool { return pending[id] })
+	state.Delivered = slices.DeleteFunc(state.Delivered, func(id string) bool {
+		if !pending[id] {
+			return false
+		}
+		state.Rearmed = append(state.Rearmed, id)
+		return true
+	})
 }
 
 func sameObservationRun(old, current stateport.ObservationRecord) bool {
@@ -167,7 +174,9 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 		state.Saved = live
 		mergeSavedHolds(state, previous)
 	}
-	if !s.c.Now().Before(v.Deadline) {
+	if terminal(e.Run.Status) || !s.c.Now().Before(v.Deadline) {
+		state.Delivered = append(state.Delivered, state.Rearmed...)
+		state.Rearmed = nil
 		pending = nil
 	}
 	e.Result.HeldNotices = []model.HeldNotice{}
@@ -215,7 +224,7 @@ func accountHold(e *holdEvaluation, h model.HeldNotice, pending map[string]bool)
 	if slices.Contains(state.Delivered, identity) {
 		return true
 	}
-	if h.HeldSince.IsZero() || len(state.Delivered) == heldIdentities {
+	if h.HeldSince.IsZero() || (len(state.Delivered)+len(state.Rearmed) == heldIdentities && !slices.Contains(state.Rearmed, identity)) {
 		state.Incomplete = true
 		return false
 	}
@@ -223,6 +232,7 @@ func accountHold(e *holdEvaluation, h model.HeldNotice, pending map[string]bool)
 		return false
 	}
 	state.Delivered = append(state.Delivered, identity)
+	state.Rearmed = slices.DeleteFunc(state.Rearmed, func(id string) bool { return id == identity })
 	out.HeldNotices = append(out.HeldNotices, h)
 	return true
 }

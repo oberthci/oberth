@@ -23,6 +23,7 @@ type observationState struct {
 	Baseline           [32]byte
 	Cursor             int64
 	Delivered          []string
+	Rearmed            []string `json:",omitempty"`
 	Saved              []model.HeldNotice
 	Incomplete         bool
 	IncompleteReported bool
