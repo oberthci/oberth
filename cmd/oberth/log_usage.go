@@ -17,7 +17,7 @@ func (s *flowSession) printLogUsage(usage *logcontract.Usage) error {
 	}{
 		{usage.Trimmed, "log trimmed"},
 		{usage.CaptureLimited, usage.CaptureReason},
-		{usage.Incomplete, "capture incomplete"},
+		{usage.Incomplete && !s.logRunActive, "capture incomplete"},
 		{s.options.detail && !usage.AccountingComplete, "accounting incomplete"},
 		{usage.PurgePending, "purge pending"},
 		{usage.PurgeCompleted, "logs purged"},

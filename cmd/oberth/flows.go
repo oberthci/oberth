@@ -22,6 +22,7 @@ type flowSession struct {
 	resolved         client.Options
 	last             json.RawMessage
 	logFollow        bool
+	logRunActive     bool
 	readIdentity     *readIdentity
 	logTimingCaveats []string
 	logUsage         *logcontract.Usage

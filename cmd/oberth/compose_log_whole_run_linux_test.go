@@ -85,7 +85,7 @@ func checkComposedWholeRunLog(t *testing.T, cancelled bool) {
 func checkComposedWholeRunLogOutput(t *testing.T, cancelled bool, waits int, text string) {
 	t.Helper()
 	if cancelled {
-		if waits != 1 || !strings.Contains(text, "build: step skipped\n") || !strings.Contains(text, "result: cancelled\n") {
+		if waits != 1 || !strings.Contains(text, "build: step skipped\n") || !strings.Contains(text, "result: cancelled by install-admin\n") {
 			t.Fatal(waits, text)
 		}
 		return

@@ -234,8 +234,8 @@ func TestCMDOUTHeldLogNotices(t *testing.T) {
 			if code != wantCode {
 				t.Fatal(code, diag.String())
 			}
-			if strings.Count(out.String(), "capture incomplete") != 1 || !strings.HasSuffix(out.String(), "capture incomplete\n") {
-				t.Fatal("held capture notice lost or repeated", out.String())
+			if strings.Contains(out.String(), "capture incomplete") {
+				t.Fatal("running held capture reported incomplete", out.String())
 			}
 		})
 	}
@@ -256,8 +256,8 @@ func TestCMDOUTLiveTailReadFailure(t *testing.T) {
 	if code := app.run(t.Context(), []string{"log", "run", "--tail"}); code == 0 || reads != 2 {
 		t.Fatal(code, reads, diag.String())
 	}
-	if strings.Count(out.String(), "capture incomplete") != 1 {
-		t.Fatal("last successful tail read's notice lost", out.String())
+	if strings.Contains(out.String(), "capture incomplete") {
+		t.Fatal("running capture reported incomplete after failed read", out.String())
 	}
 }
 

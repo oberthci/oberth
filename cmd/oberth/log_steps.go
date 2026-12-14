@@ -19,6 +19,7 @@ func (s *flowSession) logRunInfo(id string) (stepmodel.RunSummary, error) {
 		if err := s.invokeLog("run_get", request, &page); err != nil {
 			return result, err
 		}
+		s.logRunActive = !logRunFinished(page)
 		steps := append(result.Steps, page.Steps...)
 		page.Steps = steps
 		result = page
@@ -85,7 +86,12 @@ func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
 	}
 	result := string(run.Status)
 	if run.DisplayReason != "" {
-		result += " · " + displayReason(s.app.out, run.DisplayReason)
+		reason := displayReason(s.app.out, run.DisplayReason)
+		if reason == result || strings.HasPrefix(reason, result+" ") {
+			result = reason
+		} else {
+			result += " · " + reason
+		}
 	}
 	if err := s.fact("run: %s\nresult: %s", run.ID, result); err != nil {
 		return err
