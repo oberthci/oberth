@@ -123,13 +123,7 @@ func release(s *flowSession, args []string) error {
 	if _, err = s.git("push", "--", "oberth", "refs/tags/"+tag+":refs/tags/"+tag); err != nil {
 		return err
 	}
-	run, err := s.waitFor(apicontract.WaitArgs{Repo: repo, Ref: "refs/tags/" + tag, Trigger: string(model.TriggerTag)})
-	if publicerr.Classify(err).Code() == publicerr.NotFound {
-		// The push changed nothing: the tag came from the forge, so its version is spent.
-		problem := flowError("release_unrun", err)
-		problem.Context = []string{"Used version: " + tag}
-		return problem
-	}
+	run, err := s.releaseRun(repo, tag)
 	if err != nil {
 		return err
 	}

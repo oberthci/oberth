@@ -20,7 +20,7 @@ func failedRelease(t *testing.T, status stepmodel.RunStatus) string {
 	wait := &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{}
 	wait.Run = func(context.Context) (apicontract.WaitResult, error) {
 		inputs, _, _ := wait.Observed()
-		if inputs[len(inputs)-1].Ref == "" {
+		if inputs[len(inputs)-1].ID == "" {
 			return apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "main-run", Status: stepmodel.RunPassed, CommitSHA: ptrReleaseSHA()}}, nil
 		}
 		if status == "" {
@@ -29,8 +29,8 @@ func failedRelease(t *testing.T, status stepmodel.RunStatus) string {
 		return apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: status, CommitSHA: ptrReleaseSHA()}}, nil
 	}
 	b.CommitWait.Handler = wait
-	if status == "" {
-		b.CommitWait.Handler = missingReleaseWait{wait}
+	if status != "" {
+		b.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: releaseRunPage("release-run")}
 	}
 	b.RunCheck.Handler = &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true, ReleaseTag: "v0.1.0", CommitSHA: ptrReleaseSHA()}}
 	app, _, diagnostic := fixture(t, b)
@@ -44,18 +44,6 @@ func failedRelease(t *testing.T, status stepmodel.RunStatus) string {
 		t.Fatal("an unfinished release succeeded", code, diagnostic.String())
 	}
 	return diagnostic.String()
-}
-
-// A missing selector is refused during registration, before any Task exists.
-type missingReleaseWait struct {
-	apicontract.Handler[apicontract.WaitArgs, apicontract.WaitResult]
-}
-
-func (h missingReleaseWait) Prepare(ctx context.Context, c apicontract.Caller, q apicontract.WaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
-	if q.Ref != "" {
-		return nil, publicerr.New(publicerr.NotFound, "Run not found.", "List runs with oberth run list and select a visible run.", nil)
-	}
-	return h.Handler.Prepare(ctx, c, q)
 }
 
 func TestFailedReleaseNamesAdministratorForRerun(t *testing.T) {

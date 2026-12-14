@@ -251,6 +251,7 @@ func TestFlowMessageCatalogue(t *testing.T) {
 func TestReleaseTagsPushesAndWaits(t *testing.T) {
 	t.Parallel()
 	b := fake.Bindings()
+	b.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: releaseRunPage("release-run")}
 	b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "project", DefaultBranch: "main"}}}}
 	b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed}}}
 	b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 42, Kind: string(model.EventReleasePublished), RunID: "release-run"}}}}}
@@ -385,12 +386,13 @@ func TestInviteDefaultsToPrivateCustody(t *testing.T) {
 
 func TestFailedReleaseStopsBeforePublicationWait(t *testing.T) {
 	b := fake.Bindings()
+	b.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: releaseRunPage("failed-release")}
 	b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "project", DefaultBranch: "main"}}}}
 	wait := &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{}
 	wait.Run = func(context.Context) (apicontract.WaitResult, error) {
 		inputs, _, _ := wait.Observed()
 		state := stepmodel.RunPassed
-		if inputs[len(inputs)-1].Ref != "" {
+		if inputs[len(inputs)-1].ID != "" {
 			state = stepmodel.RunFailed
 		}
 		return apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "failed-release", Status: state, CommitSHA: ptrReleaseSHA()}}, nil

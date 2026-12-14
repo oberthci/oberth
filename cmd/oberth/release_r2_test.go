@@ -47,6 +47,7 @@ func newReleaseFixture(t *testing.T) *releaseFixture {
 	checked := &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true, ReleaseTag: "v0.1.0", CommitSHA: &sha}}
 	waited := &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release", Status: stepmodel.RunPassed, CommitSHA: &sha}}}
 	b.RunCheck.Handler, b.CommitWait.Handler = checked, waited
+	b.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: releaseRunPage("release")}
 	events := &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Kind: string(model.EventReleasePublished), RunID: "release"}}}}}
 	b.EventsWait.Handler = events
 	app, out, diagnostic := fixture(t, b)
