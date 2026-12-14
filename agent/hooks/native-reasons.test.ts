@@ -34,8 +34,8 @@ test('a stale assisted pass keeps its qualification at narrow widths', async () 
   for (const width of [8, 30, 40, 60, 80, 120]) {
     const box = boxRows(state, 3, width)
     const runs = table([run], now, width).split('\n')
-    expect(box[1]).toContain('assisted; not checked by every step')
-    expect(runs[1]).toContain('assisted; not checked by every step')
+    expect(box[1]).toContain('assisted; not every step checked')
+    expect(runs[1]).toContain('assisted; not every step checked')
     if (width === 60) {
       expect(box).toHaveLength(2)
       expect(runs).toHaveLength(2)

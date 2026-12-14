@@ -8,6 +8,8 @@ const empty: Snapshot = { recent: [], reachable: false, now: 0, singleProfile: f
 const snapshot = atom({ plugin: 'oberth', key: 'snapshot' } as const, empty, { shape: 'runs-2' })
 // The box's round border and one cell of padding on each side.
 const FRAME = 4
+// Claude indents command output by five terminal cells.
+const COMMAND_INDENT = 5
 const errorText = (error: unknown) => error instanceof Error ? error.message : 'Unable to read Oberth runs.'
 // Each refresh is one list read per profile. Pending automatic and explicit reads share a round.
 type Page = Awaited<ReturnType<typeof list>>
@@ -66,7 +68,7 @@ function commands(on: On, options: PluginOptions, current: () => Loop) {
       const page = await poll($, options, current(), count)
       const single = page.clocks.length + page.errors.length === 1
       const problems = page.errors.map(error => single ? error.reason : `Profile ${JSON.stringify(error.profile)}: ${error.reason}`)
-      const rows = page.runs.length || !problems.length ? table(page.runs.slice(0, count), await $.clock.now(), e.presentation.columns) : ''
+      const rows = page.runs.length || !problems.length ? table(page.runs.slice(0, count), await $.clock.now(), e.presentation.columns - COMMAND_INDENT) : ''
       return { text: [rows, ...problems].filter(Boolean).join('\n') }
     } catch (error) { return { text: errorText(error) } }
   })

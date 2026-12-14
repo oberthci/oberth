@@ -360,6 +360,37 @@ test('selected workflow message gives way before box names without changing colu
   expect(boxRows(state, 3, ordinary[1]!.length)).toEqual(boxRows(plain, 3, ordinary[1]!.length))
 })
 
+test('mixed assisted, cancelled, failed and held rows fit every host width from 60 to 120', { options: { ...options, runs: 4 } }, async ($, on) => {
+  bottom(on)
+  mock.clock(on, { now: Date.parse('2026-11-18T00:01:00Z') })
+  const rows = [
+    { ...run('aaaaaaaa000000000000000000000000', 'passed'), display_reason: 'passed before patch; not predictive' },
+    { ...run('bbbbbbbb000000000000000000000000', 'cancelled'), display_reason: 'cancelled by user' },
+    { ...run('cccccccc000000000000000000000000', 'failed'), display_reason: 'exited with code 2', failure: lintFailure },
+    { ...run('dddddddd000000000000000000000000'), display_reason: 'held for a fix' },
+  ].map(row => ({ ...row, ref: 'refs/heads/' + 'long-topic-'.repeat(8) }))
+  cli(on, () => rows)
+  await startSession($, on)
+  for (let columns = 60; columns <= 120; columns++) {
+    const listed = (await $.command.run({ ...commandInput, presentation: { isFullscreen: false, columns }, command: 'oberth-runs', args: '' })).text!.split('\n')
+    const boxed = await boxLines($, 'terminal', columns - 5)
+    for (const [lines, overhead] of [[listed, 5], [boxed, 9]] as const) {
+      expect(lines).toHaveLength(rows.length + 1)
+      for (const line of lines) expect(testCells(line) + overhead).toBeLessThanOrEqual(columns)
+      for (const [index, row] of rows.entries()) expect(lines[index + 1]).toContain(row.status)
+      expect(lines[1]).toContain('assisted; not every step checked')
+      expect(lines[2]).toContain('cancelled by user')
+      expect(lines[3]).toContain('exited with code 2')
+      expect(lines[4]).toContain('held for a fix')
+      // The status column ends one cell after its longest entry.
+      const status = lines[2]!.indexOf('■ cancelled')
+      const following = lines[2]!.slice(status + '■ cancelled'.length)
+      expect(following.startsWith(' ')).toBe(true)
+      expect(following.startsWith('  ')).toBe(false)
+    }
+  }
+})
+
 test('/oberth-runs prints the box rows and a reason for failed rows', { options }, async ($, on) => {
   bottom(on)
   mock.clock(on, { now: Date.parse('2026-11-18T00:01:00Z') })
@@ -368,7 +399,7 @@ test('/oberth-runs prints the box rows and a reason for failed rows', { options 
   cli(on, () => rows)
   await startSession($, on)
   const listed = (await $.command.run({ ...commandInput, command: 'oberth-runs', args: '' })).text!.split('\n')
-  const box = await boxLines($, 'terminal', commandInput.presentation.columns + 4)
+  const box = await boxLines($, 'terminal', commandInput.presentation.columns - 5 + 4)
   expect(listed[0]).toBe(box[0] + ' REASON')
   expect(listed.slice(1)).toEqual(box.slice(1))
   rows = [run(), failed]
@@ -380,7 +411,7 @@ test('/oberth-runs prints the box rows and a reason for failed rows', { options 
   for (const line of narrow.text!.split('\n')) expect(line.length).toBeLessThanOrEqual(40)
   // The reason stays whole; the names give way first.
   rows = [{ ...failed, ref: 'refs/heads/own-v0.30.10', failure: { ...lintFailure, failed_step_name: 'go-tests-pass-with-race' } }]
-  const tight = (await $.command.run({ ...commandInput, presentation: { isFullscreen: false, columns: 87 }, command: 'oberth-runs', args: '' })).text!.split('\n')
+  const tight = (await $.command.run({ ...commandInput, presentation: { isFullscreen: false, columns: 92 }, command: 'oberth-runs', args: '' })).text!.split('\n')
   expect(tight[1]).toMatch(/^aaaaaaaa obe… +own… +✗ failed .* go-tests-pass-with-race: exited with code 2$/)
   for (const line of tight) expect(line.length).toBeLessThanOrEqual(87)
 })

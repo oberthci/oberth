@@ -13,7 +13,7 @@ func TestHintR2OldWireReasonKeepsWarning(t *testing.T) {
 	page.Runs[0].Status = stepmodel.RunPassed
 	page.Runs[0].DisplayReason = "passed before patch; not predictive"
 	row := string(footerRows(page, nil, now))
-	if !strings.Contains(row, `"color":"status-metadata"`) || !strings.Contains(row, "assisted; not checked by every step") || strings.Contains(row, "passed before patch; not predictive") {
+	if !strings.Contains(row, `"color":"status-metadata"`) || !strings.Contains(row, "assisted; not every step checked") || strings.Contains(row, "passed before patch; not predictive") {
 		t.Fatal(row)
 	}
 	if notEvidence(page.Runs[0]) != "passed before patch; not predictive" {

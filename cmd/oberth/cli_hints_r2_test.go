@@ -18,7 +18,7 @@ import (
 
 func TestHintR2WireReasonIsOnlyTranslatedForPeople(t *testing.T) {
 	const wire = "passed before patch; not predictive"
-	const plain = "assisted; not checked by every step"
+	const plain = "assisted; not every step checked"
 	value := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "12345678", Ref: "refs/heads/topic", Status: stepmodel.RunPassed, DisplayReason: wire}}
 	b := fake.Bindings()
 	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: value}

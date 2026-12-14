@@ -152,7 +152,8 @@ function fit(table: string[][], requested: number, first: boolean, kept: string[
     return keep && !clipped.includes(keep) ? keep : clipped
   }
   const shown = (row: string[], upto: number, keep: string) => row.slice(0, upto).flatMap((cell, index) =>
-    widths[index] ? [pad(fitted(cell, widths[index]!, index === last ? keep : ''), widths[index]!)] : [])
+    // At the physical minimum, status padding gives way before a whole reason.
+    widths[index] ? [pad(fitted(cell, widths[index]!, index === last ? keep : ''), index === 3 && over() > 0 ? cells(cell) : widths[index]!)] : [])
   return table.map((row, index) => shown(row, row.length, kept[index]!).join(' ').trimEnd())
 }
 
@@ -172,7 +173,7 @@ const selected = (run: Run) => run.selected_file ? `${run.selected_file} selecte
 export const RESUMED_REASON = 'resumed; not evidence'
 export const ASSISTED_REASON = 'assisted; not evidence'
 export const PATCH_REASON = 'passed before patch; not predictive'
-const humanReason = (reason: string) => reason === PATCH_REASON ? 'assisted; not checked by every step' : reason
+const humanReason = (reason: string) => reason === PATCH_REASON ? 'assisted; not every step checked' : reason
 export const notEvidence = (run: Run) => [RESUMED_REASON, ASSISTED_REASON, PATCH_REASON].includes(run.display_reason) ? run.display_reason : ''
 
 // Selection and failed step give way before names; evidence reasons stay whole.
