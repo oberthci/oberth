@@ -104,6 +104,16 @@ test('run, queued, repository, hold, issue and activity renderers share timestam
 });
 
 const descendants = node => !node || typeof node !== 'object' ? [] : [node, ...(node.children || []).flatMap(descendants)];
+test('running without a start shows only age; other run dates keep released wording', () => {
+ const created_at = new Date(now - 60000).toISOString();
+ for (const status of ['running', 'queued', 'cancelled', 'failed', 'passed']) {
+  const run = {status, created_at, started_at: null};
+  assert.equal(box.runWhen(run).textContent, (status === 'running' ? '' : 'queued ') + '1m ago', status);
+  const started = box.runWhen({...run, started_at: created_at});
+  assert.equal(started.textContent, '1m ago · 1m 0s', status + ' with start');
+  assert.equal(timestamps(started)[0].dateTime, created_at);
+ }
+});
 // Resolve the row's explicit accessible-name references, including key disclosures.
 const accessibleName = row => {
  const all = descendants(row);
