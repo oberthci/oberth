@@ -227,7 +227,6 @@ These remain in the server namespace; Helm never owned the five Secrets:
 | Secret `oberth-ssh-host` | Server SSH host private key and public key. |
 | Secret `oberth-store-tls` | Store TLS certificate and private key. |
 | Backup ConfigMap and Secret | `oberth-backup` settings; `oberth-backup-signing` private key. |
-
 Cluster-wide PriorityClasses `oberth-run-<namespace>-<tier>` stay too: by default tiers `lint`,
 `qualification`, `promotion` and `release`. Delete them by exact name.
 Save data and keys; choose ONE cleanup. Keep volumes for data; storage class controls reclamation.
@@ -273,7 +272,8 @@ After preserving its recovery material and archives, remove the local profile us
 rm -r -- /absolute/path/to/installation-profile
 ```
 This removes credentials, recovery material, records and backups. Select a live `OBERTH_PROFILE`.
-Remove its joined uplink profiles too, and link `~/.config/oberth/current` if its profile is gone.
+Joined uplink profiles are separate directories; remove this installation's the same way. Delete the
+link `~/.config/oberth/current` if it names a removed profile.
 ## Command counts
 | First green path | Commands | Flags |
 | --- | --- | --- |
