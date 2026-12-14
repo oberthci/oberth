@@ -206,10 +206,6 @@ func assertRollbackGrantRefusal(t *testing.T, f fixture, m installer.Maintenance
 	history := f.charts.History
 	applies := len(f.charts.Applies)
 	f.client.ClearActions()
-	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error {
-		t.Fatal("refused rollback released finalizers")
-		return nil
-	}
 	err := m.Rollback(t.Context())
 	var refusal *installer.Problem
 	if !errors.As(err, &refusal) || refusal.Code != code {

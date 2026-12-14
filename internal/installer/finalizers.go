@@ -19,21 +19,7 @@ type FinalizerScope struct{ Namespace, Instance string }
 
 const archiveFinalizer = "oberth.ci/run-record"
 
-func (e *Engine) releaseRunFinalizers(ctx context.Context, scope FinalizerScope) error {
-	if e.Finalizers != nil {
-		return e.Finalizers(ctx, scope)
-	}
-	if e.Cluster.Config == nil {
-		return problem("wiring", nil)
-	}
-	client, err := argoclient.NewForConfig(e.Cluster.Config)
-	if err != nil {
-		return (&finalizerProgress{}).failure("create finalizer client", scope.Namespace+"/*", err)
-	}
-	return ReleaseRunFinalizers(ctx, client, scope)
-}
-
-// ReleaseRunFinalizers is used before rollback and by the pre-delete Helm hook.
+// ReleaseRunFinalizers is used by the pre-delete Helm hook.
 // It grants no Workflow deletion authority and never removes another finalizer.
 func ReleaseRunFinalizers(ctx context.Context, client argoclient.Interface, scope FinalizerScope) error {
 	progress := &finalizerProgress{}

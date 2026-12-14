@@ -14,7 +14,7 @@ import (
 )
 
 func TestStoppedRollbackKeepsTargetAfterUpgrade(t *testing.T) {
-	for _, stage := range []string{"not started", "before chart", "after chart", "readiness", "after readiness"} {
+	for _, stage := range []string{"not started", "before chart", "after chart", "readiness"} {
 		for _, forward := range []bool{false, true} {
 			direction := "rollback"
 			if forward {
@@ -96,28 +96,19 @@ func upgradeTarget(t *testing.T, f fixture, m installer.Maintenance, target inst
 
 func interruptTargetRollback(t *testing.T, f fixture, m installer.Maintenance, stage string) {
 	t.Helper()
-	endpoint, finalizers := f.engine.CheckEndpoint, f.engine.Finalizers
+	endpoint, holds := f.engine.CheckEndpoint, m.LiveHolds
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	switch stage {
 	case "before chart":
-		f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error { return context.Canceled }
+		m.LiveHolds = func(context.Context) (installer.HoldSummary, error) { return installer.HoldSummary{}, context.Canceled }
 	case "after chart":
 		f.charts.Fail = context.Canceled
 	case "readiness":
 		f.engine.CheckEndpoint = func(context.Context, installer.Profile) error { cancel(); return context.Canceled }
-	case "after readiness":
-		calls := 0
-		f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error {
-			calls++
-			if calls == 2 {
-				return context.Canceled
-			}
-			return nil
-		}
 	}
 	err := m.Rollback(ctx)
-	f.engine.CheckEndpoint, f.engine.Finalizers, f.charts.Fail = endpoint, finalizers, nil
+	f.engine.CheckEndpoint, m.LiveHolds, f.charts.Fail = endpoint, holds, nil
 	if !errors.Is(err, context.Canceled) || m.RollbackFinished() {
 		t.Fatal("rollback did not stop at the requested boundary", stage, err)
 	}

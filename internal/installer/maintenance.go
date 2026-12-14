@@ -102,7 +102,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 	p.review = append(p.review, strings.Split(maintenanceNotice, "\n")...)
 	p.review = append(p.review, upgradeRunsReview(count),
 		"Log backfill: one-time storage up to 64 MiB per finished run.",
-		"Rollback and uninstall release archive finalizers first; preserve needed logs before either.",
+		"Uninstall releases archive finalizers first; preserve needed logs before uninstall.",
 		fmt.Sprintf("Backup: %t; rollback record is saved before changes.", !o.NoBackup),
 		"Automatic upgrade backups are database-only; take a full backup separately.")
 	p.review = append(p.review, record.backupScopeReview())

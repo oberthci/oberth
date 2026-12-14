@@ -104,10 +104,8 @@ func (m Maintenance) applyRollback(ctx context.Context, r Record) error {
 			return err
 		}
 	}
-	rollbackStep(ctx, "release archive finalizers", "Workflow "+pipeline+"/*", true)
-	if err = m.Engine.releaseRunFinalizers(ctx, FinalizerScope{Namespace: pipeline, Instance: r.Namespace}); err != nil {
-		return err
-	}
+	// Keep archive finalizers: the restored server needs them to collect Pods
+	// after saving run evidence and logs.
 	rolled := m.Engine.watchController(ctx, r.Namespace)
 	rollbackStep(ctx, "apply earlier chart", "Helm release "+r.Namespace+"/oberth", true)
 	if err = m.revertChart(ctx, r, plan); err != nil {
@@ -215,14 +213,6 @@ func (m Maintenance) finishRollback(ctx context.Context, r Record, plan *Plan, r
 	}
 	if err != nil {
 		return described("upgrade-failed", err, "Retry: oberth rollback")
-	}
-	pipeline := profile.PipelineNamespace
-	if pipeline == "" {
-		pipeline = pipelineNamespace(r.Namespace)
-	}
-	rollbackStep(ctx, "finish archive finalizers", "Workflow "+pipeline+"/*", true)
-	if err = m.Engine.releaseRunFinalizers(ctx, FinalizerScope{Namespace: pipeline, Instance: r.Namespace}); err != nil {
-		return err
 	}
 	rollbackStep(ctx, "save restored profile", m.Engine.Credentials.path, true)
 	if err = m.Engine.Credentials.saveProfile(profile, publicDigest(raw)); err != nil {

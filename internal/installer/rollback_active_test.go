@@ -28,8 +28,6 @@ func TestRollbackRefusesLiveHoldsWithoutWritesThenCanContinue(t *testing.T) {
 	f, m := upgradedRollbackFixture(t)
 	holds := 2
 	m.LiveHolds = func(context.Context) (installer.HoldSummary, error) { return installer.HoldSummary{Count: holds}, nil }
-	finalizers := 0
-	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error { finalizers++; return nil }
 	before, history, applies := directoryBytes(t, f.dir), f.charts.History, len(f.charts.Applies)
 	err := m.Rollback(t.Context())
 	assertLiveHoldsRefusal(t, err)
@@ -38,7 +36,7 @@ func TestRollbackRefusesLiveHoldsWithoutWritesThenCanContinue(t *testing.T) {
 			t.Fatal("rollback hold refusal lost context", err)
 		}
 	}
-	if finalizers != 0 || len(f.charts.Applies) != applies || !reflect.DeepEqual(before, directoryBytes(t, f.dir)) || !reflect.DeepEqual(history, f.charts.History) {
+	if len(f.charts.Applies) != applies || !reflect.DeepEqual(before, directoryBytes(t, f.dir)) || !reflect.DeepEqual(history, f.charts.History) {
 		t.Fatal("live-hold refusal changed installation")
 	}
 	holds = 0
@@ -46,20 +44,15 @@ func TestRollbackRefusesLiveHoldsWithoutWritesThenCanContinue(t *testing.T) {
 		t.Fatal("drained rollback cannot continue", err)
 	}
 	holds = 2
-	finalizers = 0
-	if err := m.Rollback(t.Context()); err != nil || finalizers != 0 {
-		t.Fatal("completed rollback was replayed", err, finalizers)
+	if err := m.Rollback(t.Context()); err != nil {
+		t.Fatal("completed rollback was replayed", err)
 	}
 }
 
-func TestRollbackHoldReadFailureStopsBeforeFinalizers(t *testing.T) {
+func TestRollbackHoldReadFailureStopsBeforeWrites(t *testing.T) {
 	f, m := upgradedRollbackFixture(t)
 	failure := errors.New("hold query unavailable")
 	m.LiveHolds = func(context.Context) (installer.HoldSummary, error) { return installer.HoldSummary{}, failure }
-	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error {
-		t.Fatal("unreadable holds changed finalizers")
-		return nil
-	}
 	before := directoryBytes(t, f.dir)
 	err := m.Rollback(t.Context())
 	if !errors.Is(err, failure) || !strings.Contains(err.Error(), "Step: check live holds") || !reflect.DeepEqual(before, directoryBytes(t, f.dir)) {
@@ -67,24 +60,23 @@ func TestRollbackHoldReadFailureStopsBeforeFinalizers(t *testing.T) {
 	}
 }
 
-func TestRollbackFinalizerStopNamesCauseAndCanBeRestarted(t *testing.T) {
+func TestRollbackChartStopNamesCauseAndCanBeRestarted(t *testing.T) {
 	f, m := upgradedRollbackFixture(t)
-	failure := errors.New("workflow mutation refused")
-	calls := 0
-	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error { calls++; return failure }
+	failure := errors.New("chart mutation reply lost")
+	f.charts.Fail = failure
 	applies := len(f.charts.Applies)
 	err := m.Rollback(t.Context())
-	for _, text := range []string{"Step: release archive finalizers", "Object: Workflow oberth-runs/*", "Cause: workflow mutation refused", "Changes: rollback writes may"} {
+	for _, text := range []string{"Step: apply earlier chart", "Object: Helm release oberth/oberth", "Cause: chart mutation reply lost", "Changes: rollback writes may"} {
 		if err == nil || !strings.Contains(err.Error(), text) {
-			t.Fatal("finalizer stop lost context", text, err)
+			t.Fatal("chart stop lost context", text, err)
 		}
 	}
-	if !errors.Is(err, failure) || calls != 1 || len(f.charts.Applies) != applies {
-		t.Fatal("failed rollback repeated writes", err, calls)
+	if !errors.Is(err, failure) || len(f.charts.Applies) != applies+1 {
+		t.Fatal("failed rollback repeated writes", err)
 	}
-	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error { calls++; return nil }
+	f.charts.Fail = nil
 	if err := m.Rollback(t.Context()); err != nil || len(f.charts.Applies) != applies+1 {
-		t.Fatal("stopped rollback did not restart exactly once", err)
+		t.Fatal("stopped rollback replayed chart", err)
 	}
 }
 
@@ -94,10 +86,6 @@ func TestRollbackRechecksLiveHoldsBeforeWrites(t *testing.T) {
 	m.LiveHolds = func(context.Context) (installer.HoldSummary, error) {
 		checks++
 		return installer.HoldSummary{Count: 2 * (checks - 1)}, nil
-	}
-	f.engine.Finalizers = func(context.Context, installer.FinalizerScope) error {
-		t.Fatal("new hold did not stop finalizers")
-		return nil
 	}
 	before, applies := directoryBytes(t, f.dir), len(f.charts.Applies)
 	err := m.Rollback(t.Context())

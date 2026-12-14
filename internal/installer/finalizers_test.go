@@ -1,7 +1,8 @@
 package installer_test
 
 import (
-	"context"
+	"errors"
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -54,34 +55,29 @@ func TestRemovalReleasesOnlyThisInstallationsArchiveFinalizers(t *testing.T) {
 	}
 }
 
-func TestRollbackReleasesArchiveFinalizersBeforeEarlierChart(t *testing.T) {
+func TestRollbackKeepsArchiveFinalizersForRestoredServer(t *testing.T) {
 	t.Parallel()
-	f, m := maintenanceFixture(t)
-	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Plan.Close()
-	if _, err = m.Upgrade(t.Context(), p, p.Plan.Digest(), nil); err != nil {
-		t.Fatal(err)
-	}
+	f, m := upgradedRollbackFixture(t)
 	before := len(f.charts.Applies)
-	cleared := false
-	passes := 0
-	f.engine.Finalizers = func(_ context.Context, scope installer.FinalizerScope) error {
-		if (passes == 0 && len(f.charts.Applies) != before) || scope.Namespace != "oberth-runs" || scope.Instance != "oberth" {
-			t.Error("rollback changed chart or finalizer scope first", scope)
-		}
-		cleared = true
-		passes++
-		return nil
+	f.engine.Cluster.Config.WrapTransport = func(http.RoundTripper) http.RoundTripper {
+		return finalizerRequestRefused{t}
 	}
-	if err = m.Rollback(t.Context()); err != nil {
+	if err := m.Rollback(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !cleared || passes != 2 || len(f.charts.Applies) <= before {
-		t.Fatal("rollback skipped finalizer release before chart change", cleared)
+	if len(f.charts.Applies) != before+1 {
+		t.Fatal("rollback did not restore earlier chart")
 	}
+	if err := m.Rollback(t.Context()); err != nil || len(f.charts.Applies) != before+1 {
+		t.Fatal("completed rollback replayed", err)
+	}
+}
+
+type finalizerRequestRefused struct{ t *testing.T }
+
+func (r finalizerRequestRefused) RoundTrip(*http.Request) (*http.Response, error) {
+	r.t.Error("rollback reached finalizer API")
+	return nil, errors.New("unexpected finalizer request")
 }
 
 func TestUninstallRunsScopedFinalizerHookBeforeDeletingResources(t *testing.T) {
@@ -106,7 +102,7 @@ func TestUninstallRunsScopedFinalizerHookBeforeDeletingResources(t *testing.T) {
 	}
 	defer p.Plan.Close()
 	text := strings.Join(p.Plan.Review(), "\n")
-	if !strings.Contains(text, "64 MiB per finished run") || !strings.Contains(text, "release archive finalizers first") {
+	if !strings.Contains(text, "64 MiB per finished run") || !strings.Contains(text, "Uninstall releases archive finalizers first") {
 		t.Fatal("upgrade review omits backfill or removal consequences", text)
 	}
 }
