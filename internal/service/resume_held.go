@@ -37,7 +37,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	if err != nil {
 		return out, err
 	}
-	h, err := s.selectedHold(ctx, r, q.Step)
+	h, err := s.heldForResume(ctx, r, q.Step)
 	if err != nil {
 		return out, err
 	}

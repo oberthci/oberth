@@ -40,6 +40,8 @@ func TestGoneHoldActionsUseStatusRemedy(t *testing.T) {
 				t.Fatal(err)
 			}
 			r.Status = status
+			// A prior cycle distinguishes a gone hold from its first observation gap.
+			r.Assistance.Cycles = []model.AssistCycle{{Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, NativeUID: r.Origin.NativeUID(), Generation: 1, Outcome: "expired"}}
 			f.store.native.SeedRun(r)
 			audits := len(f.store.native.Audits())
 			_, inspectErr := inspect(t.Context())

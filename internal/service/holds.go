@@ -32,6 +32,10 @@ type holdLease struct {
 	hold model.LiveHold
 }
 
+type missingHoldError struct{ error }
+
+func (e *missingHoldError) Unwrap() error { return e.error }
+
 func (s *Service) liveHolds(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
 	if !r.Origin.AssistRequested || r.Origin.NativeUID() == "" {
 		return []model.LiveHold{}, nil
@@ -117,9 +121,9 @@ func (s *Service) selectHold(ctx context.Context, r stateport.Run, rows []model.
 			return model.LiveHold{}, stateport.CheckHoldRelease("released")
 		}
 		if step != "" && len(rows) > 0 {
-			return model.LiveHold{}, refuse(holdStepMissing)
+			return model.LiveHold{}, &missingHoldError{refuse(holdStepMissing)}
 		}
-		return model.LiveHold{}, refuse(holdInactive)
+		return model.LiveHold{}, &missingHoldError{refuse(holdInactive)}
 	}
 	if len(selected) > 1 {
 		return model.LiveHold{}, bad("step")
@@ -133,6 +137,17 @@ func (s *Service) selectHold(ctx context.Context, r stateport.Run, rows []model.
 	}
 	return h, nil
 }
+
+func (s *Service) heldForResume(ctx context.Context, r stateport.Run, step string) (model.LiveHold, error) {
+	h, err := s.selectedHold(ctx, r, step)
+	if errors.As(err, new(*missingHoldError)) {
+		if problem := stateport.UnconfirmedHold(r, step); problem != nil {
+			return model.LiveHold{}, problem
+		}
+	}
+	return h, err
+}
+
 func selectedHoldRows(rows []model.LiveHold, step string) []model.LiveHold {
 	if step == "" {
 		rows = slices.DeleteFunc(slices.Clone(rows), omittedReleasedHold)
