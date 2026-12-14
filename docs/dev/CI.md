@@ -4,8 +4,8 @@
 Before the final build, run `bash hack/check.sh isolation` on a clean Linux commit.
 All eight tests must pass with race detection; skips fail. Go events and the full
 SHA are recorded under the worktree Git directory. `make check` and
-`hack/rw-gate.sh` always run this proof, even for commits without Go changes.
-A different or dirty commit is not ready. Test Pods keep their existing rights.
+`hack/rw-gate.sh` run it for every commit. Trusted overlays must exactly match
+main's declared tooling, recorded with its SHA. Product edits fail; Pod rights stay.
 The workflow deadline is 5400 seconds. Each test Pod has a 2700-second native
 budget for one live fix and rerun. Go tests stop after 25 minutes: seven leaves
 share one node, so a healthy leaf can take several times its solo duration.

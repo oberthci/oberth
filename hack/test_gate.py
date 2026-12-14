@@ -3,6 +3,7 @@ import os
 import hashlib
 import json
 import re
+import runpy
 import shlex
 from pathlib import Path
 import shutil
@@ -274,6 +275,79 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
                 self.assertEqual(7, failure.returncode, failure.stdout)
                 self.assertEqual((failed_vm / "checks").read_text().splitlines(),
                                  [f"{failed_vm}/src -f Makefile check"])
+
+    def test_isolation_qualifies_candidate_with_trusted_tooling_overlay(self):
+        root = Path(__file__).resolve().parents[1]
+        spec = runpy.run_path(str(root / "hack/hold_isolation.py"))
+        events = [{"Package": package, "Test": name, "Action": action}
+                  for package, names in spec["TESTS"].items()
+                  for name in names for action in ("run", "pass")]
+        events += [{"Package": package, "Action": "pass"} for package in spec["TESTS"]]
+        self.git("checkout", "-q", "main")
+        (self.fixture / "product.txt").write_text("committed product\n")
+        (self.fixture / ".gitignore").write_bytes((root / ".gitignore").read_bytes())
+        self.git("add", "product.txt", ".gitignore")
+        self.git("commit", "-qm", "Add product fixture")
+        main = self.git("rev-parse", "HEAD").decode().strip()
+        self.git("checkout", "-qB", "w0/probe", "main")
+        for name in ("Makefile", "hack/check.sh"):
+            path = self.fixture / name
+            path.write_text(path.read_text() + "\n# candidate tooling\n")
+        (self.fixture / "hack/candidate-only.py").write_text("# candidate fixture\n")
+        (self.fixture / "product.txt").write_text("candidate product\n")
+        self.git("add", "Makefile", "hack/check.sh", "hack/candidate-only.py", "product.txt")
+        self.git("commit", "-qm", "Change candidate tooling")
+        head = self.git("rev-parse", "HEAD").decode().strip()
+        python = self.bin_path / "python3"
+        python.write_text('#!/bin/sh\ncase "$2" in -c|*/hold_isolation.py) exec '
+                          + shlex.quote(shutil.which("python3")) + ' "$@" ;; esac\n'
+                          'case "$*" in *hack/tools/go_tool.py*version*) echo 2.12.2 ;; esac\nexit 0\n')
+        go = self.bin_path / "go"
+        go.write_text("#!" + shutil.which("python3") + "\n" +
+                      "import json, os, pathlib, subprocess, sys\n"
+                      "args=sys.argv[1:]\n"
+                      "if args == ['env','GOVERSION']: print('go1.26.10')\n"
+                      "elif '-json' in args:\n"
+                      " fault=os.environ.get('ISOLATION_FAULT','')\n"
+                      " if fault == 'product': pathlib.Path('product.txt').write_text('committed product\\n')\n"
+                      " if fault == 'tooling': pathlib.Path('Makefile').write_text('wrong tooling')\n"
+                      " if fault == 'index': subprocess.run(['git','add','Makefile'],check=True)\n"
+                      " if fault == 'mode': pathlib.Path('Makefile').chmod(0o755)\n"
+                      " rows=json.loads(os.environ['ISOLATION_EVENTS'])\n"
+                      " if fault == 'skip': rows[1]['Action']='skip'\n"
+                      " if fault == 'missing': rows=rows[2:]\n"
+                      " for row in rows: print(json.dumps(row))\n"
+                      "elif 'build' in args: pathlib.Path(args[args.index('-o')+1]).touch()\n"
+                      "elif any('TestComposedStoreRefusesConditionedPathFromBranchPod' in arg for arg in args):\n"
+                      " print('--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (0.00s)')\n")
+        for name, body in {
+            "bao": "exit 0\n", "chromium": "exit 0\n",
+            "bash": 'case "$*" in *hack/ui-check.sh*) exit 0 ;; *hack/check.sh*check*) if [ "${ISOLATION_FAULT:-}" = product-before ]; then printf "committed product\\n" > product.txt; fi ;; esac\nexec /bin/bash "$@"\n',
+            "golangci-lint": 'printf "2.12.2\\n"\n',
+        }.items():
+            (self.bin_path / name).write_text("#!/bin/sh\n" + body)
+        for name in ("python3", "go", "bao", "chromium", "bash", "golangci-lint"):
+            (self.bin_path / name).chmod(0o755)
+        gate = self.run_gate()
+        self.assertEqual(0, gate.returncode, gate.stdout)
+        for fault in ("", "product-before", "product", "tooling", "index", "mode", "skip", "missing"):
+            with self.subTest(fault=fault), patch.dict(os.environ, ISOLATION_EVENTS=json.dumps(events), ISOLATION_FAULT=fault):
+                result, vm = self.run_vm_script(real_make=True)
+                receipt = vm / "repo.git/worktrees/src/hold-isolation" / (head + ".json")
+                if fault:
+                    self.assertNotEqual(0, result.returncode, result.stdout)
+                    self.assertIn("isolation: MISSING", result.stdout)
+                    self.assertFalse(receipt.exists())
+                else:
+                    self.assertEqual(0, result.returncode, result.stdout)
+                    data = json.loads(receipt.read_text())
+                    self.assertEqual(head, data["head"])
+                    self.assertEqual(main, data["tooling_head"])
+                    self.assertEqual(["Makefile", "hack/candidate-only.py", "hack/check.sh"], data["overlaid_tooling"])
+                    self.assertEqual(8, sum(e.get("Test", "") != "" and e["Action"] == "pass" for e in data["events"]))
+                    self.assertEqual((vm / "src/Makefile").read_bytes(), self.git("show", "main:Makefile"))
+                    branch_receipt = vm / "repo.git/worktrees/branch/hold-isolation" / (head + ".json")
+                    self.assertNotIn("tooling_head", json.loads(branch_receipt.read_text()))
 
     def test_invalid_branch_has_failure_verdict(self):
         result = self.run_gate(branch="invalid..branch")

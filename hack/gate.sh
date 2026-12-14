@@ -107,6 +107,9 @@ tool_paths=(
     hack/guards/main_test.go
     hack/guards/run.py
     hack/guards/test_run.py
+    docs/plans
+    hack/guards
+    hack/plans
 )
 changed=$({
     git diff --name-only "$tooling" "$head" -- "${tool_paths[@]}" docs/plans hack/guards hack/plans hack/devloop hack/base-image go.mod go.sum go.work go.work.sum vendor ':(top,glob)**/vendor/modules.txt' ':(top,glob)**/.gitattributes'
@@ -116,7 +119,7 @@ for file in "${tool_paths[@]}"; do
     git cat-file -e "$tooling:$file" 2>/dev/null || { printf 'FAIL: main lacks %s; review and bootstrap main tooling first\n' "$file" >&2; exit 1; }
 done
 scratch=$(mktemp -d "$GOTMPDIR/gate.XXXXXX")
-run git archive --output="$scratch/tooling.tar" "$tooling" -- "${tool_paths[@]}" docs/plans hack/guards hack/plans
+run git archive --output="$scratch/tooling.tar" "$tooling" -- "${tool_paths[@]}"
 run tar -xf "$scratch/tooling.tar" -C "$scratch"
 git show "$tooling:go.mod" > "$scratch/go.mod"
 git show "$tooling:go.sum" > "$scratch/go.sum"
