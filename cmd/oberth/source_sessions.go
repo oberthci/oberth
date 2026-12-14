@@ -16,6 +16,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
+	"k8s.io/utils/clock"
 )
 
 const sourceReadBytes = 32 << 10
@@ -344,8 +345,8 @@ func (s *sourceSession) fillWindow() time.Duration {
 }
 
 func (s *sourceSession) fill(ctx context.Context) error {
-	deadline := time.Now().Add(s.fillWindow())
-	timer := time.NewTimer(time.Until(deadline))
+	deadline := (clock.RealClock{}).Now().Add(s.fillWindow())
+	timer := time.NewTimer(deadline.Sub((clock.RealClock{}).Now()))
 	defer timer.Stop()
 	read := 0
 	for len(s.buffer) < sourceBufferBytes && read < sourceBufferBytes && !s.eof {
@@ -356,7 +357,7 @@ func (s *sourceSession) fill(ctx context.Context) error {
 		case <-timer.C:
 			return nil
 		case chunk := <-s.pending:
-			timer.Reset(min(100*time.Millisecond, time.Until(deadline)))
+			timer.Reset(min(100*time.Millisecond, deadline.Sub((clock.RealClock{}).Now())))
 			s.pending = nil
 			read += len(chunk.body)
 			s.appendChunk(chunk)

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"k8s.io/utils/clock"
 )
 
 func TestSourceFirstPageWaitsForDeliveryWithinBound(t *testing.T) {
@@ -34,16 +35,16 @@ func checkFirstSourcePage(t *testing.T, delayed bool) {
 	if delayed {
 		want = "available line\n"
 		go func() {
-			time.Sleep(300 * time.Millisecond)
+			(clock.RealClock{}).Sleep(300 * time.Millisecond)
 			_, _ = io.WriteString(writer, "available line\n")
 		}()
 	}
-	started := time.Now()
+	started := (clock.RealClock{}).Now()
 	page, err := session.page(ctx, read, nil)
-	if err != nil || page.Content != want || !page.Meta.Follow || time.Since(started) > time.Second {
-		t.Fatal(page, err, time.Since(started))
+	if err != nil || page.Content != want || !page.Meta.Follow || (clock.RealClock{}).Since(started) > time.Second {
+		t.Fatal(page, err, (clock.RealClock{}).Since(started))
 	}
-	if !delayed && time.Since(started) != time.Second {
-		t.Fatal("first-read wait did not use its bound", time.Since(started))
+	if !delayed && (clock.RealClock{}).Since(started) != time.Second {
+		t.Fatal("first-read wait did not use its bound", (clock.RealClock{}).Since(started))
 	}
 }
