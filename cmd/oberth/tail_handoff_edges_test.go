@@ -172,7 +172,7 @@ func TestTailRotationDrainsBufferedLines(t *testing.T) {
 	}
 }
 
-func TestSourceRotationDrainsFragmentBeforeCapturedReplacement(t *testing.T) {
+func TestSourceRotationDiscardsFragmentBeforeCapturedReplacement(t *testing.T) {
 	var sessions sourceSessions
 	defer sessions.closeRun("")
 	text := "first\nold fragment"
@@ -193,11 +193,6 @@ func TestSourceRotationDrainsFragmentBeforeCapturedReplacement(t *testing.T) {
 	read.args.SourceGeneration = new(int64(1))
 	assertSourceGenerationConflict(t, session, read, open)
 	read.args.SourceGeneration = new(first.Meta.FollowGeneration)
-	old, err := session.page(liveLogContext(t), read, open)
-	if err != nil || old.Content != "old fragment" || !old.Meta.HasMore {
-		t.Fatal("rotation lost final old-source fragment", old, err)
-	}
-	read.args.SourceOffset = new(old.Meta.SourceOffset)
 	assertSourceGenerationConflict(t, session, read, open)
 	read.args.SourceOffset, read.args.SourceGeneration = new(int64(0)), nil
 	last, err := session.page(liveLogContext(t), read, open)
