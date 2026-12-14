@@ -30,7 +30,7 @@ func (e *Executor) sealTiming(ctx context.Context, t *tracking) error {
 	owner.closeTiming(e.config.Now())
 	r.mu.Unlock()
 	if err := e.loadTiming(ctx, t); err != nil {
-		e.releaseTiming(owner)
+		e.finishTimingSeal(ctx, owner, err)
 		return err
 	}
 	r.mu.Lock()
@@ -41,8 +41,15 @@ func (e *Executor) sealTiming(ctx context.Context, t *tracking) error {
 	r.mu.Unlock()
 	err := e.config.Timing.SaveNativeTiming(ctx, batch)
 	// A failed final drain leaves the committed incomplete prefix; it creates no new lifetime.
-	e.releaseTiming(owner)
+	e.finishTimingSeal(ctx, owner, err)
 	return err
+}
+
+// Keep a shutdown-cancelled seal for Run's existing uncancelled final drain.
+func (e *Executor) finishTimingSeal(ctx context.Context, owner *timingOwner, err error) {
+	if !observationCanceledByShutdown(ctx, err) {
+		e.releaseTiming(owner)
+	}
 }
 
 func (e *Executor) releaseTiming(owner *timingOwner) {
