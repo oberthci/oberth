@@ -25,7 +25,7 @@ func TestCMDOUTFIXLogResultStatusWord(t *testing.T) {
 		{stepmodel.RunFailed, "exited with code 1", "failed · exited with code 1"},
 		{stepmodel.RunFailed, "failedness is a different word", "failed · failedness is a different word"},
 		{stepmodel.RunPassed, "", "passed"},
-		{stepmodel.RunPassed, apicontract.PatchUncheckedReason, "passed · patch was not checked by every step"},
+		{stepmodel.RunPassed, apicontract.PatchUncheckedReason, "passed · assisted; not checked by every step"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
 			record := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: tc.status, DisplayReason: tc.reason, Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed}}}}
