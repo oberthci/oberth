@@ -29,9 +29,6 @@ func nameRecordHolds(r stateport.Run, record *apicontract.RunRecord, unknown, hi
 	if record.AssistanceHeader.Reason != "" {
 		record.AssistanceHeader.Step = names.StepSelector(record.AssistanceHeader.Step)
 	}
-	if record.AssistanceExclusion.Reason != "" {
-		record.AssistanceExclusion.Step = names.StepSelector(record.AssistanceExclusion.Step)
-	}
 	if hideSteps {
 		record.Steps = nil
 	}
