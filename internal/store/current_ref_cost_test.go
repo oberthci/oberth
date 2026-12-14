@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -24,7 +26,7 @@ func TestCurrentRefReadsUseIndexedLivenessAtTwentyThousandReceives(t *testing.T)
  SELECT printf('scale-%05d',i),?,printf('refs/heads/%s-%04d',CASE WHEN i%2000<1000 THEN 'b' ELSE 'w' END,i%1000),'failed',0,'{}',
  json_object('id',printf('scale-%05d',i),'repo',?,'ref',printf('refs/heads/%s-%04d',CASE WHEN i%2000<1000 THEN 'b' ELSE 'w' END,i%1000),'status','failed','created_at',?),0,1,0 FROM n`, seed.RepositoryID, seed.Repo, seed.CreatedAt.Format(timestampFormat))
 	requireOK(t, err)
-	// The public write-path projector also seeds this bulk fixture. Receipts
+	// Current index writers seed this bulk fixture. Receipts
 	// total 20,000 including 1,000 deletions and have realistic payload size; later reads must not parse them again.
 	for i := 1; i <= 19000; i++ {
 		ref := fmt.Sprintf("refs/heads/b-%04d", i%1000)
@@ -80,4 +82,23 @@ func requireCurrentRefPlan(t *testing.T, s *Store, query string, args []any) {
 	if strings.Contains(plan, "SCAN receives") || strings.Contains(query, "receives") || !strings.Contains(plan, "SEARCH ref_head USING INDEX") || !strings.Contains(plan, "run_ref") {
 		t.Fatal("current refs must use keyed liveness and run seeks", plan)
 	}
+}
+
+func indexReceiveReceipt(ctx context.Context, tx *sql.Tx, repoID int64, body []byte) error {
+	var binding receiveBinding
+	if err := json.Unmarshal(body, &binding); err != nil {
+		return refuse(corrupt, err)
+	}
+	for _, r := range binding.Received {
+		entry := receivedIndexEntry{repoID: repoID, ref: r.Ref, object: r.ObjectSHA, heads: receiptHeads(binding, r)}
+		if err := indexReceivedHeads(ctx, tx, entry); err != nil {
+			return err
+		}
+	}
+	for _, deletion := range binding.Deletions {
+		if err := indexReceivedDeletion(ctx, tx, repoID, deletion.Request.Ref); err != nil {
+			return err
+		}
+	}
+	return nil
 }

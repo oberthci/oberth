@@ -9,53 +9,6 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-// Receive heads are updated with the immutable receipt in one transaction.
-// Readers share the keyed projection; only migration replays receive history.
-func rebuildReceivedIndex(ctx context.Context, tx *sql.Tx) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM receive_heads`); err != nil {
-		return databaseError(err)
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT repo_id,binding FROM receives ORDER BY rowid`)
-	if err != nil {
-		return databaseError(err)
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var repoID int64
-		var body []byte
-		if err := rows.Scan(&repoID, &body); err != nil {
-			return databaseError(err)
-		}
-		if err := indexReceiveReceipt(ctx, tx, repoID, body); err != nil {
-			return err
-		}
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return databaseError(err)
-	}
-
-	return nil
-}
-
-func indexReceiveReceipt(ctx context.Context, tx *sql.Tx, repoID int64, body []byte) error {
-	var binding receiveBinding
-	if err := json.Unmarshal(body, &binding); err != nil {
-		return refuse(corrupt, err)
-	}
-	for _, r := range binding.Received {
-		entry := receivedIndexEntry{repoID: repoID, ref: r.Ref, object: r.ObjectSHA, heads: receiptHeads(binding, r)}
-		if err := indexReceivedHeads(ctx, tx, entry); err != nil {
-			return err
-		}
-	}
-	for _, deletion := range binding.Deletions {
-		if err := indexReceivedDeletion(ctx, tx, repoID, deletion.Request.Ref); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 type receivedIndexEntry struct {
 	repoID      int64
 	ref, object string

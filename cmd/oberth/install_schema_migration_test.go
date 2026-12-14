@@ -214,11 +214,7 @@ steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown
 				t.Fatal(err)
 			}
 			if query == "SELECT * FROM issues" {
-				for i, col := range columns {
-					if col == "value" {
-						values[i] = upgradeIssueValue(t, values[i], true)
-					}
-				}
+				normalizeUpgradeIssueColumns(t, columns, values)
 			}
 			result = append(result, fmt.Sprint(values...))
 		}
@@ -230,6 +226,15 @@ steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown
 		}
 	}
 	return result
+}
+
+func normalizeUpgradeIssueColumns(t *testing.T, columns []string, values []any) {
+	t.Helper()
+	for i, col := range columns {
+		if col == "value" {
+			values[i] = upgradeIssueValue(t, values[i], true)
+		}
+	}
 }
 
 func assertSchemaRollbackUnchanged(t *testing.T, m installer.Maintenance, f restoreCluster, path string) {
