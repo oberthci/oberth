@@ -42,7 +42,7 @@ func checkPublicHoldWait(t *testing.T, transport, until string) {
 		if err := f.owner.native.Run(ctx); !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
-		f.observed = blocked
+		f.publish(blocked)
 		done := make(chan string, 1)
 		go func() { done <- publicHoldWait(t, f, transport, until) }()
 		synctest.Wait()
@@ -55,7 +55,7 @@ func checkPublicHoldWait(t *testing.T, transport, until string) {
 		}
 		// Both snapshots came from the native observer. Switching only its
 		// published view leaves SQLite and its wake hints untouched.
-		f.observed = ready
+		f.publish(ready)
 		time.Sleep(time.Second) //nolint:forbidigo // synctest owns this clock.
 		synctest.Wait()
 		select {

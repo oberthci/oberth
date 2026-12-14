@@ -23,10 +23,23 @@ type heldStatusNative struct {
 }
 
 func (n heldStatusNative) LiveHolds(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
-	if n.fixture.observed != nil {
-		return n.fixture.observed.LiveHolds(ctx, r)
+	if observed := n.fixture.published(); observed != nil {
+		return observed.LiveHolds(ctx, r)
 	}
 	return n.holdNative.LiveHolds(ctx, r)
+}
+
+func (f *heldStatusFixture) published() *argojob.Executor {
+	f.viewMu.Lock()
+	defer f.viewMu.Unlock()
+	return f.observed
+}
+
+// publish switches the view while a server call of the same test may read it.
+func (f *heldStatusFixture) publish(view *argojob.Executor) {
+	f.viewMu.Lock()
+	defer f.viewMu.Unlock()
+	f.observed = view
 }
 
 func (f *heldStatusFixture) observe(t *testing.T) {
@@ -49,7 +62,7 @@ func (f *heldStatusFixture) observe(t *testing.T) {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		t.Fatalf("native hold observer not ready after %s: %v; fixture errors: %s", time.Since(started), ctx.Err(), f.errors.String()) //nolint:forbidigo // Diagnose incomplete observation instead of publishing it.
 	}
-	f.observed = e
+	f.publish(e)
 }
 
 // Negative fixtures have no successful hold receipt. A native observation error

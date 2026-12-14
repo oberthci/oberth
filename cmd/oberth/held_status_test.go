@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -46,6 +47,7 @@ type heldStatusFixture struct {
 	run      stateport.Run
 	config   argojob.Config
 	observed *argojob.Executor
+	viewMu   sync.Mutex // Guards observed while a server call reads it.
 	runs     *countedHoldRuns
 	errors   bytes.Buffer
 }
