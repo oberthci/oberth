@@ -145,3 +145,13 @@ test('light backlog segment has status contrast on its panel',()=>{
  const foreground=resolve(contextual(['.segment-backlog'],'background'),'light');
  for(const surface of ['panel','panel2'])assert.ok(contrast(foreground,colour(surface,'light'))>=4.5,'backlog on '+surface);
 });
+
+test('light disabled labels retain the requested text contrast',()=>{
+ for(const fallback of ['button:disabled','.pages > [aria-disabled]']){
+  const opacity=Number(contextual(['[data-theme="light"] button:disabled, [data-theme="light"] .pages > [aria-disabled]',fallback],'opacity'));
+  for(const surface of ['bg','panel','panel2']){
+   const foreground=[...colour('muted','light').slice(0,3),opacity],background=colour(surface,'light');
+   assert.ok(contrast(over(foreground,background),background)>=4.5,fallback+' on '+surface);
+  }
+ }
+});
