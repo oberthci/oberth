@@ -1,7 +1,7 @@
 /* Light: @primer/primitives 11.10.1, dist/css/functional/themes/light.css.
    Dark: the existing Dracula palette. */
 :root {
- --bar: 44px; --head: 38px; --row: 37px; --run-bar-width: 8px;
+ --bar: 44px; --head: 38px; --row: 37px; --run-bar-width: 7px; --run-bar-gap: 2px;
  color-scheme: light dark;
  --bg: light-dark(#e6eaef, #282a36);
  --panel: light-dark(#f6f8fa, #21222c);
@@ -130,8 +130,8 @@ time { font-variant-numeric: tabular-nums; }
 .repos .key-source { flex: none; }
 .repos a.row > span:first-child { font-weight: 700; }
 /* Keep the newest run at the right edge; a narrow strip clips the oldest bars. */
-.recent { display: flex; container-type: inline-size; justify-content: flex-end; gap: 2px; height: 12px; background: var(--panel); }
-.bar { flex: none; width: max(var(--run-bar-width), calc((100cqw - 38px) / 20)); border-radius: 1px; background: color-mix(in srgb, currentColor var(--history-ink, 50%), var(--panel)); }
+.recent { display: flex; justify-content: flex-end; gap: var(--run-bar-gap); height: 20px; background: var(--panel); }
+.bar { flex: none; width: var(--run-bar-width); border-radius: 1px; background: color-mix(in srgb, currentColor var(--history-ink, 50%), var(--panel)); }
 .bar.other { color: var(--other-status); }
 .bar.failed { --history-ink: 69%; }
 .bar.other { --history-ink: 90%; }

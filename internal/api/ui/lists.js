@@ -43,7 +43,9 @@ function fitRepoHistory(root) {
  for (const list of root.querySelectorAll(".repository-workspace .repos")) {
   list.style.removeProperty("grid-template-columns");
   const columns = getComputedStyle(list).gridTemplateColumns.split(" ").map(Number.parseFloat), history = columns.length - 2;
-  const freed = columns[history] * .2;
+  const style = getComputedStyle(list);
+  const width = 20 * parseFloat(style.getPropertyValue("--run-bar-width")) + 19 * parseFloat(style.getPropertyValue("--run-bar-gap"));
+  const freed = Math.max(0, columns[history] - width);
   columns[history] -= freed; columns[history + 1] += freed;
   list.style.gridTemplateColumns = columns.map(width => width + "px").join(" ");
  }
@@ -81,7 +83,7 @@ function reposScreen(view) {
   const branches = [...new Set(selected.map(repo => refName(repo.default_branch || "")))].filter(Boolean);
   const latestTitle = "Latest on " + (branches.length === 1 ? branches[0] : "default branch");
   panel.replaceChildren(h("div", {class: "repos needs-attention"},
-   h("div", {class: "row head"}, ["Repository", "Default branch", latestTitle, "When", "Last 20", "Why"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
+   h("div", {class: "row head"}, ["Repository", "Default branch", latestTitle, "When", "last runs", "Why"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
    rows.length ? rows : empty(copy.emptyRepos)));
  };
 }

@@ -18,7 +18,7 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
   // Long names and a maximum-length reason must share the same one-line row.
   const reason=await client.evaluate(`(()=>{
    const list=document.querySelector('.repos');
-   list.replaceChildren(h('div',{class:'row head'},...['Repository','Default branch','Latest on main','When','Last 20','Why'].map(word=>h('span',{},word))),
+   list.replaceChildren(h('div',{class:'row head'},...['Repository','Default branch','Latest on main','When','last runs','Why'].map(word=>h('span',{},word))),
     ...['default branch failed','R'.repeat(40),''].map((why,i)=>repoRow({repo:'origin/team/repository-with-a-long-name-'+i,default_branch:'main',branch_count:2,ssh_identity:{source:'upstream'}},why,'repository-with-a-long-name-'+i)));
    fitTabs(main);
    return {page:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,list:list.scrollWidth,room:list.clientWidth,
