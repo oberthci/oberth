@@ -7,8 +7,8 @@ import (
 
 // UnconfirmedHold distinguishes an initial observation gap from an ended cycle.
 // Admission permits waiting for a hold; it never proves one exists.
-func UnconfirmedHold(r Run, step string) *publicerr.Error {
-	if step == "" || !r.Origin.AssistRequested || r.Status != stepmodel.RunRunning {
+func UnconfirmedHold(r Run, step string, steps []stepmodel.RunStep) *publicerr.Error {
+	if step == "" || !r.Origin.AssistRequested || r.Status != stepmodel.RunRunning || completedHoldStep(steps, step) {
 		return nil
 	}
 	for _, cycle := range r.Assistance.Cycles {
@@ -24,4 +24,14 @@ func UnconfirmedHold(r Run, step string) *publicerr.Error {
 		}
 	}
 	return nil
+}
+
+func completedHoldStep(steps []stepmodel.RunStep, path string) bool {
+	for _, step := range steps {
+		if step.Path != path {
+			continue
+		}
+		return step.Status == stepmodel.StepPassed || step.Status == stepmodel.StepFailed || step.Status == stepmodel.StepSkipped
+	}
+	return false
 }

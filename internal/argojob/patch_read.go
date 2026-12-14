@@ -117,7 +117,11 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 		return model.LiveHold{}, problem
 	}
 	if p.query.Step != "" && len(selected) == 0 {
-		if problem := stateport.UnconfirmedHold(p.run, p.query.Step); problem != nil {
+		steps, err := e.config.Runs.Steps(ctx, p.run.ID)
+		if err != nil {
+			return model.LiveHold{}, err
+		}
+		if problem := stateport.UnconfirmedHold(p.run, p.query.Step, steps); problem != nil {
 			problem.ID = "assist_patch"
 			return model.LiveHold{}, problem
 		}

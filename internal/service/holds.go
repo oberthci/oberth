@@ -140,8 +140,12 @@ func (s *Service) selectHold(ctx context.Context, r stateport.Run, rows []model.
 
 func (s *Service) heldForResume(ctx context.Context, r stateport.Run, step string) (model.LiveHold, error) {
 	h, err := s.selectedHold(ctx, r, step)
-	if errors.As(err, new(*missingHoldError)) {
-		if problem := stateport.UnconfirmedHold(r, step); problem != nil {
+	if step != "" && errors.As(err, new(*missingHoldError)) {
+		steps, readErr := s.c.Runs.Steps(ctx, r.ID)
+		if readErr != nil {
+			return model.LiveHold{}, readErr
+		}
+		if problem := stateport.UnconfirmedHold(r, step, steps); problem != nil {
 			return model.LiveHold{}, problem
 		}
 	}
