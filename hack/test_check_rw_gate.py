@@ -267,7 +267,7 @@ class CoderGate(unittest.TestCase):
         result = self.gate(env=env)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         probes = [json.loads(line) for line in (Path(self.tmp) / "git-probes.jsonl").read_text().splitlines()]
-        self.assertEqual(9, len(probes))
+        self.assertEqual(10, len(probes))
         for tool, args, observed, global_path, no_system in probes:
             with self.subTest(tool=tool, args=args):
                 self.assertEqual([1, 1, 0], observed)
@@ -287,9 +287,9 @@ class CoderGate(unittest.TestCase):
         self.assertIn("PASS attribution", result.stdout)
         self.assertTrue(result.stdout.endswith("RESULT: FAIL\n"))
         calls = [json.loads(line) for line in log.read_text().splitlines()]
-        self.assertEqual(9, len(calls))
+        self.assertEqual(10, len(calls))
         self.assertEqual(["-I", str(self.repo / "hack/test_names.py"), str(self.repo), self.base, self.git("rev-parse", "HEAD").strip()], calls[0][1])
-        self.assertEqual(["test", "-race", "-count=1", "./p"], calls[1][1])
+        self.assertEqual(["test", "-race", "-count=1", "./p"], calls[2][1])
         self.assertEqual([["run", "--config", ".golangci.yml", "./..."]],
                          [args for tool, args, *_ in calls if tool == "golangci-lint"])
         for _, _, scratch, lint, flags in calls:

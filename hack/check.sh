@@ -227,6 +227,7 @@ case ${1:-check} in
             *) lane go run python3 -I hack/check_go.py --ci-shard "$2" ;;
         esac
         ;;
+    isolation) run python3 -I hack/hold_isolation.py ;;
     store-check) store_check ;;
     lint) lint ;;
     lint-selftest) run env GOLANGCI_LINT="${GOLANGCI_LINT:-$PWD/hack/lint-tool.sh}" python3 -I hack/test_lint.py ;;
@@ -235,6 +236,7 @@ case ${1:-check} in
     check)
         init_check
         lane parity run python3 -I hack/plans/parity.py --check
+        lane isolation run python3 -I hack/hold_isolation.py
         lane plans plan_tests
         command -v bao >/dev/null || failure 1 'store-check requires bao on PATH'
         command -v chromium >/dev/null || failure 1 'check requires chromium on PATH'
@@ -243,5 +245,5 @@ case ${1:-check} in
         lane guards guards
         tails 1 ui store
         ;;
-    *) printf 'usage: %s test|store-check|lint|lint-selftest|guards|check\n' "$0" >&2; exit 2 ;;
+    *) printf 'usage: %s test|isolation|store-check|lint|lint-selftest|guards|check\n' "$0" >&2; exit 2 ;;
 esac

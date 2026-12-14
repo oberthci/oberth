@@ -290,6 +290,7 @@ elif program == "linter":
         print(os.environ.get("PROBE_LINT_VERSION", "2.8.0"))
         raise SystemExit(0)
     stage = "lint"
+elif "hack/hold_isolation.py" in args: stage = "isolation"
 elif "parity.py" in " ".join(args): stage = "parity"
 elif "hack/plans" in args: stage = "plans"
 elif "test_check*.py" in args: stage = "check-tests"
@@ -611,8 +612,8 @@ class CheckFlow(unittest.TestCase):
         result, events = self.probe()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         stages = [event["stage"] for event in events]
-        self.assertEqual(["parity", "plans", "check-tests", "vet", "vet", "vet", "vet", "lint", "guards", "examples"], stages[:10])
-        self.assertCountEqual(["product", "store", "go", "ui", "ui-units", "docs-symbols", *(["python"] * 5)], stages[10:])
+        self.assertEqual(["parity", "isolation", "plans", "check-tests", "vet", "vet", "vet", "vet", "lint", "guards", "examples"], stages[:11])
+        self.assertCountEqual(["product", "store", "go", "ui", "ui-units", "docs-symbols", *(["python"] * 5)], stages[11:])
         self.assertIn(["-I", "-m", "unittest", "discover", "-s", "hack/train", "-p", "test_*.py"],
                       [event["args"] for event in events])
         self.assertIn("check-clock: total=", result.stdout)
@@ -627,12 +628,12 @@ class CheckFlow(unittest.TestCase):
         self.assertTrue(all("-p=3" in event["GOFLAGS"] for event in events))
 
     def test_any_gate_or_lane_failure_fails_check(self):
-        for stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "ui-units", "docs-symbols", "examples", "product", "go", "python", "ui"):
+        for stage in ("isolation", "parity", "plans", "check-tests", "vet", "lint", "guards", "ui-units", "docs-symbols", "examples", "product", "go", "python", "ui"):
             with self.subTest(stage=stage):
                 result, events = self.probe(stage)
                 self.assertEqual(19, result.returncode, result.stdout + result.stderr)
                 stages = [event["stage"] for event in events]
-                if stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "examples", "product"):
+                if stage in ("isolation", "parity", "plans", "check-tests", "vet", "lint", "guards", "examples", "product"):
                     self.assertNotIn("go", stages)
                     self.assertNotIn("python", stages)
                     self.assertNotIn("ui", stages)

@@ -46,7 +46,7 @@ func TestNamespaceSkipPolicy(t *testing.T) {
 		output, err := command.CombinedOutput()
 		skipped := strings.Contains(string(output), "--- SKIP: TestNamespaceSkipProcess")
 		if item.skip {
-			if err != nil || !skipped || !strings.Contains(string(output), "fixture: namespace launch") {
+			if err != nil || !skipped || !strings.Contains(string(output), "fixture: namespace launch") || !strings.Contains(string(output), "isolation proof: MISSING:") {
 				t.Fatal("namespace refusal was not reported", item, err, string(output))
 			}
 		} else if err == nil || skipped || !strings.Contains(string(output), "--- FAIL: TestNamespaceSkipProcess") {

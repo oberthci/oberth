@@ -8,7 +8,7 @@ import (
 )
 
 // NamespaceUnavailable handles a failed private-namespace launch. Ordinary CI
-// may report a known kernel refusal; required Linux qualification must fail.
+// reports missing proof for a known kernel refusal; required qualification fails.
 func NamespaceUnavailable(t *testing.T, err error) {
 	t.Helper()
 	if !errors.Is(err, syscall.EPERM) && !errors.Is(err, syscall.ENOSYS) {
@@ -17,5 +17,5 @@ func NamespaceUnavailable(t *testing.T, err error) {
 	if os.Getenv("OBERTH_REQUIRE_HOLD_NAMESPACES") == "1" {
 		t.Fatalf("required namespace test cannot run: %v", err)
 	}
-	t.Skipf("namespaces: SKIPPED: private namespaces unavailable: %v", err)
+	t.Skipf("isolation proof: MISSING: private namespaces unavailable: %v", err)
 }
