@@ -127,12 +127,10 @@ path "auth/token/revoke-self" { capabilities = ["update"] }
 GET to verify, run Check, then POST `/v1/auth/token/revoke-self` to revoke the session:
 `oberth secretstore check --config <config> --ca-file <ca> --token-file <operator-session>`.
 ## Roll back
-Live holds refuse and the server is away about a minute, as for an upgrade. When live holds cannot
-be checked, rollback says so and continues.
-Rollback to v0.30.51 or newer keeps archive finalizers so the restored server saves run evidence
-and logs before collecting Pods. Artifact locations remain in the Workflow until its native TTL.
-Review the saved record with `oberth rollback --dry-run`, then run `oberth rollback --yes` with its
-original profile. A different schema, cluster UID or unexpected revision refuses before writes.
+Live holds refuse; server away about a minute. Unreadable holds are reported; rollback continues.
+Rollback to v0.30.51+ keeps archive finalizers: evidence/logs are saved before Pods are collected.
+Artifact locations stay until native Workflow TTL. Review `oberth rollback --dry-run`; apply with
+`oberth rollback --yes` and original profile. Schema/cluster UID/revision mismatches refuse writes.
 Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed
 source-version files with `--release-dir <directory>`; other versions refuse.
 An edit by an older binary drops labels, milestone and lock display from that issue.
@@ -216,7 +214,7 @@ First `kubectl delete -f` an applied backup schedule; the chart owns its Service
 ```sh
 helm --kube-context "$context" uninstall oberth -n "$namespace" --wait
 ```
-Keep hooks enabled: Helm pre-delete/rollback releases archive finalizers. Copy logs first. Helm
+Keep hooks enabled: Helm pre-delete releases archive finalizers. Copy logs first. Helm
 removes server/controller/store/permissions/policies and its pipeline namespace; existing ones stay.
 These remain in the server namespace; Helm never owned the five Secrets:
 | Object | What remains |
