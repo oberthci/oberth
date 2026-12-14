@@ -39,7 +39,8 @@ func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, l
 		view.DisplayReason = stepmodel.ReasonHeld
 		view.Detail = "An admitted Pod is held for a fix."
 	} else if blocked != nil {
-		view.DisplayReason, view.Detail = holdPresentation(*blocked)
+		reason, detail := holdPresentation(*blocked)
+		view.DisplayReason, view.Detail = reason, detail
 	}
 }
 
@@ -124,7 +125,8 @@ func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, hol
 			view.Steps[i].Status = stepmodel.StepHeld
 			view.Steps[i].DisplayReason = stepmodel.ReasonHeld
 			if hold.Reason != "" {
-				view.Steps[i].DisplayReason, view.Steps[i].Detail = holdPresentation(hold)
+				reason, detail := holdPresentation(hold)
+				view.Steps[i].DisplayReason, view.Steps[i].Detail = reason, detail
 			}
 			view.Steps[i].Attempts[len(step.Attempts)-1].Status = stepmodel.StepHeld
 		}
