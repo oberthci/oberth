@@ -94,7 +94,8 @@ func (e *Executor) unprobedStartup(p *core.Pod, candidate model.LiveHold) bool {
 	e.holdMu.Lock()
 	memo := e.holdObservations[key]
 	e.holdMu.Unlock()
-	if ready || e.started.IsZero() || sameHoldCandidate(memo.hold, candidate) && !memo.probed.IsZero() {
+	// An interrupted probe cannot prove absence; keep its candidate visible.
+	if ready || e.started.IsZero() || sameHoldCandidate(memo.hold, candidate) && (!memo.probed.IsZero() || !memo.attempted.IsZero()) {
 		return false
 	}
 	for _, c := range p.Status.ContainerStatuses {
