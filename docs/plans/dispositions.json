@@ -9390,7 +9390,7 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "3a726a88228ab6c7a25c8ffd42fed0ee66daf520270faec9def6b8292f70ac23",
+    "docs/plans/c1-transport-and-tool-registry.md": "bad95389adfe924fe689bc9166314b22062252e95c40e5705a73e5c945d7f8ed",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
     "docs/plans/c11-cli-and-server-composition.md": "d7afb1859619bb9440aa187d593c8bbe75daf1dffeb261f8d4ef86df47ebbfc6",
     "docs/plans/c12-agent-client.md": "ce9007ee7cd178fafcd05f7e898a1a7f14b1983b93c72cb1b53b36dd106f60ba",
