@@ -49,7 +49,7 @@ func TestReconnectUnsentReadsAndChanges(t *testing.T) {
 			c.now = clock.Now
 			c.diagnostic = &diagnostic
 			_, refused, err := c.Call(t.Context(), definition(t, name), json.RawMessage(`{"id":"12345678"}`))
-			if err != nil || refused || calls != 5 || diagnostic.String() != ReconnectNotice+"\n" {
+			if err != nil || refused || calls != 5 || diagnostic.String() != reconnectNotice+"\n" {
 				t.Fatal(calls, refused, err, diagnostic.String())
 			}
 			for _, body := range bodies {
@@ -76,14 +76,14 @@ func TestReconnectRefusalBoundAndNotice(t *testing.T) {
 				if elapsed < 2*time.Second && diagnostic.Len() != 0 {
 					t.Fatal("early notice")
 				}
-				if elapsed >= 2*time.Second && diagnostic.String() != ReconnectNotice+"\n" {
+				if elapsed >= 2*time.Second && diagnostic.String() != reconnectNotice+"\n" {
 					t.Fatal("missing or repeated notice", diagnostic.String())
 				}
 				clock.Advance(d)
 				return nil
 			}
 			_, _, err := c.Call(t.Context(), definition(t, name), json.RawMessage(`{}`))
-			if err == nil || IsOutcomeUnknown(err) || clock.Now().Sub(start) != 75*time.Second || calls != 75 || diagnostic.String() != ReconnectNotice+"\n" {
+			if err == nil || IsOutcomeUnknown(err) || clock.Now().Sub(start) != 75*time.Second || calls != 75 || diagnostic.String() != reconnectNotice+"\n" {
 				t.Fatal("refusal was unbounded, uncertain, or nested", calls, clock.Now().Sub(start), err, diagnostic.String())
 			}
 		})

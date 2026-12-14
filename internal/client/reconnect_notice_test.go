@@ -34,7 +34,7 @@ func TestReconnectNoticeDuringPendingDial(t *testing.T) {
 		go func() { _, _, err := c.Call(ctx, definition(t, "run_cancel"), json.RawMessage(`{}`)); done <- err }()
 		time.Sleep(2 * time.Second) //nolint:forbidigo // synctest owns this clock.
 		synctest.Wait()
-		if diagnostic.String() != ReconnectNotice+"\n" {
+		if diagnostic.String() != reconnectNotice+"\n" {
 			t.Errorf("after 2s and %d dials: diagnostic=%q", calls, diagnostic.String())
 		}
 		cancel()

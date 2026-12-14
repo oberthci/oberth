@@ -17,8 +17,7 @@ import (
 
 const reconnectWindow = 75 * time.Second
 
-// ReconnectNotice is shared by foreground reads that reload a rotated profile.
-const ReconnectNotice = "Server is not answering; trying again for up to 75 s."
+const reconnectNotice = "Server is not answering; trying again for up to 75 s."
 
 type withoutReconnectKey struct{}
 
@@ -49,7 +48,7 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 			return nil, err
 		}
 		if feedback.notice == nil {
-			feedback.notice = restartretry.NewNotice(max(2*time.Second-c.now().Sub(started), 0), c.diagnostic, ReconnectNotice)
+			feedback.notice = restartretry.NewNotice(max(2*time.Second-c.now().Sub(started), 0), c.diagnostic, reconnectNotice)
 		}
 		if waitErr := c.waitReconnect(req.Context(), left, &feedback); waitErr != nil {
 			return nil, &net.OpError{Op: "dial", Err: waitErr}

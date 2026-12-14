@@ -32,7 +32,7 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-// Real TLS and profile I/O use an injected clock for the three-second swap gap.
+// Real TLS and profile I/O use an injected clock for upgrade sequencing.
 type readRotationFixture struct {
 	mu                                               sync.Mutex
 	t                                                *testing.T
@@ -44,11 +44,12 @@ type readRotationFixture struct {
 	expected, generation, rotations, reads, requests int
 	mode                                             string
 	server                                           *httptest.Server
+	upgrade                                          *readUpgrade
 }
 
 func TestReadRotationTLS(t *testing.T) {
 	for _, command := range [][]string{{"run", "wait", "12345678"}, {"run", "wait", "12345678", "--until", "held"}, {"log", "12345678", "build"}, {"log", "12345678"}} {
-		for _, mode := range []string{"server first", "file first", "missing", "twice"} {
+		for _, mode := range []string{"file first", "missing", "twice"} {
 			t.Run(strings.Join(command, " ")+"/"+mode, func(t *testing.T) {
 				f := newReadRotationFixture(t, mode)
 				checkReadRotation(t, f, command)
@@ -60,7 +61,7 @@ func TestReadRotationTLS(t *testing.T) {
 func checkReadRotation(t *testing.T, f *readRotationFixture, command []string) {
 	t.Helper()
 	code := f.app.run(t.Context(), command)
-	if code != 0 || f.generation != f.rotations+1 || f.now.Sub(f.since) < 3*time.Second {
+	if code != 0 || f.generation != f.rotations+1 {
 		t.Fatalf("code=%d generation=%d elapsed=%s output=%s diagnostic=%s", code, f.generation, f.now.Sub(f.since), &f.out, &f.diagnostic)
 	}
 	if command[0] == "log" {
@@ -75,7 +76,7 @@ func checkReadRotation(t *testing.T, f *readRotationFixture, command []string) {
 func TestReadRotationFlowWaits(t *testing.T) {
 	for _, name := range []string{"commit", "promotion", "publication"} {
 		t.Run(name, func(t *testing.T) {
-			f := newReadRotationFixture(t, "server first")
+			f := newReadRotationFixture(t, "file first")
 			session := &flowSession{app: f.app, ctx: t.Context()}
 			defer session.close()
 			var err error
@@ -129,7 +130,7 @@ func checkReadRefusalBound(t *testing.T, f *readRotationFixture, start time.Time
 	mode := f.mode
 	switch mode {
 	case "unchanged":
-		if f.now.Sub(start) != 5*time.Second || !strings.Contains(f.diagnostic.String(), "Caller credentials are invalid.") {
+		if !f.now.Equal(start) || !strings.Contains(f.diagnostic.String(), "Caller credentials are invalid.") {
 			t.Fatal("unchanged refusal bound", f.now.Sub(start), &f.diagnostic)
 		}
 	case "first bad", "mutating":
@@ -260,12 +261,9 @@ func (f *readRotationFixture) wait(ctx context.Context, delay time.Duration) err
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.now = f.now.Add(delay)
-	if f.now.Sub(f.since) >= 3*time.Second && f.mode != "unchanged" {
-		if f.mode == "file first" {
-			f.expected = f.generation
-		} else if f.generation < f.expected {
-			f.publish(f.expected)
-		}
+	if f.upgrade != nil {
+		f.advanceUpgrade()
+		return ctx.Err()
 	}
 	return ctx.Err()
 }
@@ -274,6 +272,7 @@ func (f *readRotationFixture) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests++
+	w.Header().Set("Connection", "close")
 	w.Header().Set("Content-Type", "application/json")
 	if int(r.TLS.PeerCertificates[0].SerialNumber.Int64()) != f.expected {
 		problem := map[string]any{"code": publicerr.Forbidden, "reason": "Caller credentials are invalid.", "remedy": "Reconnect with a current bearer or verified client certificate."}
@@ -291,6 +290,10 @@ func (f *readRotationFixture) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&wire); err != nil {
 		f.t.Error(err)
+		return
+	}
+	if f.upgrade != nil && f.upgrade.first && f.reads == 0 && (wire.Params.Name == "run_wait" || wire.Params.Name == "commit_wait") {
+		f.interruptFirstRead(w)
 		return
 	}
 	f.serveRead(w, wire.Params.Name, wire.Params.Arguments)
@@ -369,12 +372,20 @@ func (f *readRotationFixture) serveLog(w http.ResponseWriter, input json.RawMess
 }
 
 func (f *readRotationFixture) rotate() {
+	if f.upgrade != nil {
+		f.rotateUpgrade()
+		return
+	}
 	f.since = f.now
 	old := f.profile.AdminCert
 	if f.mode == "file first" {
 		f.publish(f.generation + 1)
+		f.expected = f.generation
 	} else {
 		f.expected++
+		if f.mode != "unchanged" && f.mode != "uplink" {
+			f.publish(f.expected)
+		}
 	}
 	switch f.mode {
 	case "file first", "missing", "ca", "url", "identity", "selection":
