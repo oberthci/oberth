@@ -7,6 +7,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestHoldOriginalLaunchFailureExitsWithoutHold(t *testing.T) {
@@ -31,7 +33,7 @@ func brokenLaunchCommand(t *testing.T, kind string) string {
 	if kind == "interpreter" {
 		mode = 0700
 	}
-	if err := os.WriteFile(command, []byte("#!/missing-interpreter\n"), mode); err != nil {
+	if err := testwait.WriteExecutable(command, []byte("#!/missing-interpreter\n"), mode); err != nil {
 		t.Fatal(err)
 	}
 	return command

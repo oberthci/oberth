@@ -3,6 +3,7 @@ package argojob_test
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/testwait"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,7 +32,7 @@ func checkBrokenHelper(t *testing.T, kind string) {
 		body = []byte("#!/bin/sh\nexit 0\n")
 	}
 	if kind != "missing" {
-		if err = os.WriteFile(binary, body, mode); err != nil {
+		if err = testwait.WriteExecutable(binary, body, mode); err != nil {
 			t.Fatal(err)
 		}
 	}

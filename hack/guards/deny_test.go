@@ -50,3 +50,32 @@ func TestExecutableWritesRequireSharedHelper(t *testing.T) {
 		})
 	}
 }
+
+func TestExecutableWritesResolveImports(t *testing.T) {
+	for _, tc := range []struct {
+		name, imports, body string
+		deny                bool
+	}{
+		{"alias", `files "os"`, `func write(){ files.WriteFile("script", nil, 0700) }`, true},
+		{"raw import", "`os`", `func write(){ os.WriteFile("script", nil, 0700) }`, true},
+		{"dot import", `. "os"`, `func write(){ OpenFile("script", O_WRONLY, 0700) }`, true},
+		{"parentheses", `"os"`, `func write(){ (os.WriteFile)("script", nil, (0700)) }`, true},
+		{"shadow", `"os"`, `var _ = os.ErrNotExist
+func write(os interface { WriteFile(string, []byte, int) error }) { os.WriteFile("memory", nil, 0700) }`, false},
+		{"shadow alias", `files "os"`, `var _ = files.ErrNotExist
+func write(files interface { OpenFile(string, int, int) error }) { files.OpenFile("memory", 0, 0700) }`, false},
+		{"shadow dot", `. "os"`, `var _ = ErrNotExist
+func write(){ WriteFile := func(string, []byte, int) error { return nil }; WriteFile("memory", nil, 0700) }`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := fixture(t)
+			body := "package fixture\nimport " + tc.imports + "\n" + tc.body
+			hits := scan(t, p, map[string]string{"component/a/a_test.go": body})
+			if tc.deny {
+				require(t, hits, "TEST-EXEC")
+			} else {
+				clean(t, hits)
+			}
+		})
+	}
+}

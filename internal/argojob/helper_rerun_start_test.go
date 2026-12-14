@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"bytes"
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow/controllertest"
 	"io"
 	"os"
@@ -57,7 +58,7 @@ func configureRerunStartFailure(t *testing.T, r *holdRuntime, mode string) {
 		if mode == "delivery failed" {
 			permissions = 0700
 		}
-		if err := os.WriteFile(binary, []byte("#!/bin/sh\nexit 1\n"), permissions); err != nil {
+		if err := testwait.WriteExecutable(binary, []byte("#!/bin/sh\nexit 1\n"), permissions); err != nil {
 			t.Fatal(err)
 		}
 		r.command = []string{binary, "secretstore", "exec", "--", "unused"}

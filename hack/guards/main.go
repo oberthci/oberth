@@ -82,11 +82,12 @@ func inspect(module string, tracked []byte) *inspection {
 
 func (c *inspection) executableWrites(f source) {
 	dir := path.Dir(f.name)
-	if dir == "internal/testwait" || !(strings.HasSuffix(f.name, "_test.go") || c.policy.supportParent(dir) != "" || c.policy.Packages[dir].Kind == "test_only") {
+	if dir == "internal/testwait" || !strings.HasSuffix(f.name, "_test.go") && c.policy.supportParent(dir) == "" && c.policy.Packages[dir].Kind != "test_only" {
 		return
 	}
 	for _, spec := range f.node.Imports {
-		if spec.Path.Value != `"os"` {
+		importPath, _ := strconv.Unquote(spec.Path.Value)
+		if importPath != "os" {
 			continue
 		}
 		alias := "os"
@@ -103,13 +104,11 @@ func (c *inspection) executableWriteCalls(f source, alias string) {
 		if !ok || len(call.Args) != 3 {
 			return true
 		}
-		selector, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || !slices.Contains([]string{"WriteFile", "OpenFile"}, selector.Sel.Name) {
+		if !slices.Contains([]string{"WriteFile", "OpenFile"}, executableWriteName(call.Fun, alias)) {
 			return true
 		}
-		base, _ := selector.X.(*ast.Ident)
-		mode, _ := call.Args[2].(*ast.BasicLit)
-		if base != nil && base.Name == alias && mode != nil && mode.Kind == token.INT {
+		mode, _ := ast.Unparen(call.Args[2]).(*ast.BasicLit)
+		if mode != nil && mode.Kind == token.INT {
 			bits, err := strconv.ParseUint(mode.Value, 0, 32)
 			if err == nil && bits&0111 != 0 {
 				c.add(f.name, f.positions.Position(call.Pos()).Line, "TEST-EXEC", "write programs with testwait.WriteExecutable")
@@ -118,6 +117,22 @@ func (c *inspection) executableWriteCalls(f source, alias string) {
 		return true
 	})
 }
+
+func executableWriteName(expr ast.Expr, alias string) string {
+	switch expr := ast.Unparen(expr).(type) {
+	case *ast.SelectorExpr:
+		base, _ := expr.X.(*ast.Ident)
+		if base != nil && base.Name == alias && base.Obj == nil {
+			return expr.Sel.Name
+		}
+	case *ast.Ident:
+		if alias == "." && expr.Obj == nil {
+			return expr.Name
+		}
+	}
+	return ""
+}
+
 func read(name string, value any) error {
 	body, err := os.ReadFile(name)
 	if err != nil {
