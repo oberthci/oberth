@@ -47,19 +47,11 @@ func TestWebViewCommandRunsAsPrinted(t *testing.T) {
 	b := credentialBinding("uplink_add", "")
 	handler := b.UplinkAdd.Handler.(*fake.Handler[apicontract.UplinkAddArgs, apicontract.Identity])
 	app, _, diagnostic := fixture(t, b)
-	directory := filepath.Join(t.TempDir(), "browser-private")
 	lines := strings.Split(joinedWebView("", []string{"origin"}), "\n")
 	if len(lines) != 3 || lines[1] != "mkdir -m 700 <private-directory>" {
 		t.Fatal("printed recipe does not start with the private-directory command", lines)
 	}
-	mkdir := strings.Fields(strings.ReplaceAll(lines[1], "<private-directory>", directory))
-	if output, err := exec.Command(mkdir[0], mkdir[1:]...).CombinedOutput(); err != nil {
-		t.Fatal("printed private directory command refused", err, string(output))
-	}
-	info, err := os.Stat(directory)
-	if err != nil || info.Mode().Perm() != 0700 {
-		t.Fatal("printed recipe did not make a private directory", err)
-	}
+	directory := runWebViewMkdir(t, lines[1])
 	path := filepath.Join(directory, "browser.token")
 	command := strings.Fields(lines[2])
 	for i, word := range command {
@@ -72,6 +64,20 @@ func TestWebViewCommandRunsAsPrinted(t *testing.T) {
 	if calls != 1 || args[0].Identity != "agent-browser" || !slices.Equal(args[0].Scope, []string{"origin"}) || args[0].TTL != "1h" || len(args[0].BearerDigest) != 64 {
 		t.Fatal("printed command sent another request", args, calls)
 	}
+}
+
+func runWebViewMkdir(t *testing.T, line string) string {
+	t.Helper()
+	directory := filepath.Join(t.TempDir(), "browser-private")
+	mkdir := strings.Fields(strings.ReplaceAll(line, "<private-directory>", directory))
+	if output, err := exec.Command(mkdir[0], mkdir[1:]...).CombinedOutput(); err != nil {
+		t.Fatal("printed private directory command refused", err, string(output))
+	}
+	info, err := os.Stat(directory)
+	if err != nil || info.Mode().Perm() != 0700 {
+		t.Fatal("printed recipe did not make a private directory", err)
+	}
+	return directory
 }
 
 // Only a new installation names the join step; an update's identities exist.
