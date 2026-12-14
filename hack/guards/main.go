@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io"
 	"os"
 	"path"
@@ -72,61 +73,19 @@ func inspect(module string, tracked []byte) *inspection {
 		}
 	}
 	c.dependencies(c.policy)
-	for _, f := range c.files {
-		c.executableWrites(f)
-	}
 	c.traceability(c.policy)
 	c.requirements(c.policy)
 	return c
 }
 
-func (c *inspection) executableWrites(f source) {
-	dir := path.Dir(f.name)
-	if dir == "internal/testwait" || !strings.HasSuffix(f.name, "_test.go") && c.policy.supportParent(dir) == "" && c.policy.Packages[dir].Kind != "test_only" {
-		return
-	}
-	for _, spec := range f.node.Imports {
-		importPath, _ := strconv.Unquote(spec.Path.Value)
-		if importPath != "os" {
-			continue
-		}
-		alias := "os"
-		if spec.Name != nil {
-			alias = spec.Name.Name
-		}
-		c.executableWriteCalls(f, alias)
-	}
-}
-
-func (c *inspection) executableWriteCalls(f source, alias string) {
-	ast.Inspect(f.node, func(n ast.Node) bool {
-		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) != 3 {
-			return true
-		}
-		if !slices.Contains([]string{"WriteFile", "OpenFile"}, executableWriteName(call.Fun, alias)) {
-			return true
-		}
-		mode, _ := ast.Unparen(call.Args[2]).(*ast.BasicLit)
-		if mode != nil && mode.Kind == token.INT {
-			bits, err := strconv.ParseUint(mode.Value, 0, 32)
-			if err == nil && bits&0111 != 0 {
-				c.add(f.name, f.positions.Position(call.Pos()).Line, "TEST-EXEC", "write programs with testwait.WriteExecutable")
-			}
-		}
-		return true
-	})
-}
-
-func executableWriteName(expr ast.Expr, alias string) string {
-	switch expr := ast.Unparen(expr).(type) {
+func importedName(expr ast.Expr, alias string, resolve bool) string {
+	switch expr := expr.(type) {
 	case *ast.SelectorExpr:
-		base, _ := expr.X.(*ast.Ident)
-		if base != nil && base.Name == alias && base.Obj == nil {
+		if base, ok := expr.X.(*ast.Ident); ok && base.Name == alias && (!resolve || base.Obj == nil) {
 			return expr.Sel.Name
 		}
 	case *ast.Ident:
-		if alias == "." && expr.Obj == nil {
+		if alias == "." && resolve && expr.Obj == nil {
 			return expr.Name
 		}
 	}
@@ -186,10 +145,9 @@ func (c *inspection) dependencies(p policy) {
 		if !seen[from] && p.owner(from) == "" {
 			c.add(f.name, 1, "OWNER", from)
 		}
-		root := c.module + "/" + from
 		if f.node.Name.Name == "main" && !strings.HasSuffix(f.name, "_test.go") && !mains[from] {
 			if slices.Contains(p.ProductionCommands, from) {
-				c.roots = append(c.roots, root)
+				c.roots = append(c.roots, c.module+"/"+from)
 			} else if p.harness(from) == "" {
 				c.add(f.name, 1, "DEP-ROOT", from)
 			}
@@ -206,6 +164,9 @@ func (c *inspection) imports(f source, p policy) {
 	from := path.Dir(f.name)
 	for _, spec := range f.node.Imports {
 		raw, _ := strconv.Unquote(spec.Path.Value)
+		if raw == "os" && from != "internal/testwait" && f.testSupport(p) {
+			c.symbols(f, spec, rule{}, p)
+		}
 		to, local := strings.CutPrefix(raw+"/", c.module+"/")
 		to = path.Clean(to)
 		if !local || from == to {
@@ -233,41 +194,39 @@ func (c *inspection) rules(f source, spec *ast.ImportSpec, p policy, to string) 
 		case rule.Effect == "deny" && !granted:
 			c.add(f.name, f.positions.Position(spec.Pos()).Line, fmt.Sprintf("DEP%02d", rule.ID), p.owner(from)+" -> "+p.owner(to)+": "+raw)
 			return
-		case rule.Effect == "allow_if_listed" && len(rule.Symbols) > 0:
+		case rule.Effect == "allow_if_listed" && len(rule.Symbols) > 0 && !strings.HasSuffix(f.name, "_test.go"):
 			c.symbols(f, spec, rule, p)
 		}
 	}
 }
 func (c *inspection) symbols(f source, spec *ast.ImportSpec, r rule, p policy) {
-	if strings.HasSuffix(f.name, "_test.go") {
-		return
-	}
 	raw, _ := strconv.Unquote(spec.Path.Value)
+	executable := raw == "os"
+	dir := path.Dir(f.name)
 	alias := path.Base(raw)
 	if spec.Name != nil {
 		alias = spec.Name.Name
 	}
-	if alias == "." {
+	if alias == "." && !executable {
 		c.add(f.name, f.positions.Position(spec.Pos()).Line, fmt.Sprintf("DEP%02d", r.ID), "dot import hides restricted symbols; use an explicit alias")
 		return
 	}
-	allowed := append(r.Symbols["*"], r.Symbols[p.owner(path.Dir(f.name))]...)
-	ast.Inspect(f.node, func(n ast.Node) bool {
-		selector, ok := n.(*ast.SelectorExpr)
-		if !ok {
-			return true
+	allowed := append(r.Symbols["*"], r.Symbols[p.owner(dir)]...)
+	for n := range ast.Preorder(f.node) {
+		expr, _ := n.(ast.Expr)
+		name := importedName(expr, alias, false)
+		if executable {
+			name = executableName(n, alias)
 		}
-		base, _ := selector.X.(*ast.Ident)
-		name := selector.Sel.Name
-		if base != nil && base.Name == alias && !slices.Contains(allowed, name) && !slices.Contains(allowed, path.Base(raw)+"."+name) {
-			c.add(f.name, f.positions.Position(selector.Pos()).Line, fmt.Sprintf("DEP%02d", r.ID), alias+"."+name+" is forbidden here; use a permitted symbol")
+		if executable && name != "" {
+			c.add(f.name, f.positions.Position(n.Pos()).Line, "TEST-EXEC", "write programs with testwait.WriteExecutable")
+		} else if name != "" && !slices.Contains(allowed, name) && !slices.Contains(allowed, path.Base(raw)+"."+name) {
+			c.add(f.name, f.positions.Position(n.Pos()).Line, fmt.Sprintf("DEP%02d", r.ID), alias+"."+name+" is forbidden here; use a permitted symbol")
 		}
-		return true
-	})
+	}
 }
 func (c *inspection) traceability(p policy) {
-	packages := map[string]string{}
-	documented := map[string]bool{}
+	packages, documented := map[string]string{}, map[string]bool{}
 	for _, f := range c.files {
 		dir := path.Dir(f.name)
 		if slices.Contains([]string{"harness", "fixture"}, p.owner(dir)) || strings.HasSuffix(f.name, "_test.go") {
@@ -275,9 +234,8 @@ func (c *inspection) traceability(p policy) {
 		}
 		packages[dir] = f.name
 		for _, match := range specReferences.FindAllStringSubmatch(f.node.Doc.Text(), -1) {
-			ref := strings.TrimSpace(match[1])
 			documented[dir] = true
-			if !c.validSpec(ref) {
+			if ref := strings.TrimSpace(match[1]); !c.validSpec(ref) {
 				c.add(f.name, f.positions.Position(f.node.Doc.Pos()).Line, "TRACE", ref+" is missing; fix the plan file or heading anchor")
 			}
 		}
@@ -292,16 +250,29 @@ func (c *inspection) traceability(p policy) {
 	}
 }
 func (c *inspection) validSpec(ref string) bool {
-	file, anchor, ok := strings.Cut(ref, "#")
-	if !ok || anchor == "" || !strings.HasPrefix(file, "docs/plans/") || path.Clean(file) != file || !strings.HasSuffix(file, ".md") {
+	file, anchor, _ := strings.Cut(ref, "#")
+	if anchor == "" || !strings.HasPrefix(file, "docs/plans/") || path.Clean(file) != file || !strings.HasSuffix(file, ".md") {
 		return false
 	}
 	body, err := os.ReadFile(file)
-	if err != nil {
-		return false
-	}
-	return slices.ContainsFunc(planHeadings.FindAllStringSubmatch(codeFences.ReplaceAllString(string(body), ""), -1), func(heading []string) bool {
+	return err == nil && slices.ContainsFunc(planHeadings.FindAllStringSubmatch(codeFences.ReplaceAllString(string(body), ""), -1), func(heading []string) bool {
 		title := strings.TrimSpace(strings.TrimRight(strings.TrimSpace(heading[1]), "#"))
 		return strings.ReplaceAll(headingPunctuation.ReplaceAllString(strings.ToLower(title), ""), " ", "-") == anchor
 	})
+}
+func (f source) testSupport(p policy) bool {
+	dir := path.Dir(f.name)
+	return strings.HasSuffix(f.name, "_test.go") || p.supportParent(dir) != "" || p.Packages[dir].Kind == "test_only"
+}
+func executableName(n ast.Node, alias string) string {
+	call, ok := n.(*ast.CallExpr)
+	if !ok || len(call.Args) != 3 {
+		return ""
+	}
+	bits, err := strconv.ParseUint(types.ExprString(ast.Unparen(call.Args[2])), 0, 32)
+	name := importedName(ast.Unparen(call.Fun), alias, true)
+	if (err != nil || bits&0111 != 0) && slices.Contains([]string{"WriteFile", "OpenFile"}, name) {
+		return name
+	}
+	return ""
 }

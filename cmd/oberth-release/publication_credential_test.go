@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/releaseverify"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 // Publication writes only to the canonical repository, whatever --origin says.
@@ -40,7 +42,7 @@ func tokenFileFixture(t *testing.T, mode os.FileMode, where string) (string, str
 	if where != "outside" {
 		token = filepath.Join(dir, "github")
 	}
-	if err := os.WriteFile(token, []byte("fixture"), mode); err != nil {
+	if err := testwait.WriteExecutable(token, []byte("fixture"), mode); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(token, mode); err != nil {

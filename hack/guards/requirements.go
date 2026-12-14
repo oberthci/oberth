@@ -28,8 +28,7 @@ func (c *inspection) requirements(p policy) {
 	}
 	for _, f := range c.files {
 		dir := path.Dir(f.name)
-		parent := p.supportParent(dir)
-		if !p.matches(dir, p.Shared) && !p.matches(parent, p.Shared) {
+		if !p.matches(dir, p.Shared) && !p.matches(p.supportParent(dir), p.Shared) {
 			active[p.owner(dir)] = true
 		}
 		c.coverage(f, p, known, covered)
@@ -42,8 +41,7 @@ func (c *inspection) requirementSummary(requirements []requirement, active, cove
 	steps := strings.Split(os.Getenv("OBERTH_GUARDS_WALK_STEPS"), "\n")
 	passed := strings.Split(os.Getenv("OBERTH_GUARDS_WALK_PASSED"), "\n")
 	for _, r := range requirements {
-		needed := r.Inspection.Kind == "contract_test" && active[r.Component] || r.Inspection.Kind != "contract_test" && walk
-		if needed {
+		if r.Inspection.Kind == "contract_test" && active[r.Component] || r.Inspection.Kind != "contract_test" && walk {
 			due++
 			switch {
 			case covered[r.ID]:
@@ -68,7 +66,6 @@ func (c *inspection) coverage(f source, p policy, known map[string]requirement, 
 		}
 	}
 	for _, doc := range f.node.Comments {
-		fn := tests[doc]
 		var ids []string
 		for _, line := range doc.List {
 			if text, ok := strings.CutPrefix(line.Text, "// Covers:"); ok {
@@ -88,16 +85,13 @@ func (c *inspection) coverage(f source, p policy, known map[string]requirement, 
 			c.add(f.name, at, "REQ-WALK", "this requirement uses walk step "+r.Inspection.Name+"; remove the marker")
 			continue
 		}
-		if fn == nil || !f.covers(fn, r, p.owner(path.Dir(f.name))) {
+		if fn := tests[doc]; fn == nil || !f.covers(fn, r, p.owner(path.Dir(f.name))) {
 			c.add(f.name, at, "REQ-COVER", ids[0])
 			continue
 		}
 		covered[ids[0]] = r.Inspection.Kind == "contract_test"
 	}
 }
-
 func (f source) covers(fn *ast.FuncDecl, r requirement, owner string) bool {
-	return fn.Name.Name == r.Inspection.Name &&
-		fn.Recv == nil && strings.HasSuffix(f.name, "_test.go") && owner == r.Component &&
-		f.positions.Position(fn.Doc.End()).Line+1 == f.positions.Position(fn.Pos()).Line
+	return fn.Name.Name == r.Inspection.Name && fn.Recv == nil && strings.HasSuffix(f.name, "_test.go") && owner == r.Component && f.positions.Position(fn.Doc.End()).Line+1 == f.positions.Position(fn.Pos()).Line
 }

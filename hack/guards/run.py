@@ -25,13 +25,13 @@ def finding(rule, file=".", line=1, detail=""):
     reason, remedy = MESSAGES[rule.rstrip("0123456789")]
     return f"{file}:{line}: [{rule}] {reason} {remedy}" + (f" Detail: {detail}" if detail else "")
 
-def command(args, data=None, binary=False, env=None):
-    result = subprocess.run(args, input=data, text=not binary, capture_output=True, check=False, env=GO.environment() if args[0] == "go" else env)
+def command(args, data=None, binary=False, env=None, check=False):
+    result = subprocess.run(args, input=data, text=not binary, capture_output=True, check=check, env=GO.environment() if args[0] == "go" else env)
     if result.returncode: result.stdout += result.stderr
     return result
 
 def grep(args, data=None, program=("git", "grep")):
-    result = command([program[0], "--attr-source="+checked_bytes(["git", "hash-object", "-t", "tree", os.devnull]).decode().strip(), *program[1:], "--no-textconv", *args], data)
+    result = command([program[0], "--attr-source="+command(["git", "hash-object", "-t", "tree", os.devnull], binary=True, check=True).stdout.decode().strip(), *program[1:], "--no-textconv", *args], data)
     if result.returncode not in (0, 1): raise ValueError(result.stdout.strip())
     return result.stdout.splitlines()
 
@@ -49,34 +49,19 @@ def vocabulary():
     return [hit for rule in data["rules"] for hit in hits(
         ["-nIwoF", *(v for t in rule["tokens"] for v in ("-e", t)), "--", *text_paths("retired_vocabulary")], rule["id"])]
 
-def checked_bytes(args, data=None):
-    result = command(args, data, binary=True)
-    if result.returncode: raise ValueError("Unable to read or parse guard input.")
-    return result.stdout
-
-def name_matches(head, ref):
-    result = command(["git", "grep", "--threads=2", "-a", "-n", "-z", "-e", "", *([head] if ref else []), "--", ":/"],binary=True)
-    if result.returncode not in (0, 1): raise ValueError("Unable to read tracked contents.")
-    return sorted(re.findall(rb"([^\0]*)\0([0-9]+)\0([^\n]*)\n", result.stdout),key=lambda row:(row[0],int(row[1])))
-
 def yaml_documents(inputs):
-    raw = checked_bytes(["go", "-C", str(ROOT), *GO.args(ROOT, "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml")[1:]],
-                        json.dumps(inputs).encode())
-    result = json.loads(raw)
-    if len(result) != len(inputs): raise ValueError("Incomplete plugin YAML result.")
-    return result
+    return json.loads(command(["go", "-C", str(ROOT), *GO.args(ROOT, "run", "-p=2", "-buildvcs=false", "./hack/guards", "--yaml")[1:]],
+                              json.dumps(inputs).encode(), binary=True, check=True).stdout)
 
 def names(ref=""):
     try: return name_rows(ref)
-    except history.IncompleteHistory:
-        raise NamesError("Names history requires a complete checkout.") from None
-    except Exception:
-        raise NamesError from None
+    except Exception as error:
+        raise NamesError(str(error) if isinstance(error, history.IncompleteHistory) else "") from None
 
 def name_rows(ref):
     if not (external := os.environ.get("OBERTH_GUARDS_NAMES_FILE")): return [finding("NAME-POLICY")]
     file = Path(external).resolve(strict=True)
-    root = Path(checked_bytes(["git", "rev-parse", "--show-toplevel"]).decode().strip()).resolve()
+    root = Path(command(["git", "rev-parse", "--show-toplevel"], binary=True, check=True).stdout.decode().strip()).resolve()
     if file.is_relative_to(root): return [finding("NAME-POLICY", detail="Names file must resolve outside the repository.")]
     raw = file.read_text().splitlines()
     terms = [term.removeprefix("host:") for term in raw]
@@ -88,46 +73,44 @@ def name_rows(ref):
     files = {template.format(host=terms[i-1].casefold()) for i in hosts for template in scope["files"]}
     allowed = lambda name: name.startswith(tuple(scope["prefixes"])) or name in files
     policy = history.NamePolicy((pattern, plain, host), scope, allowed, finding, yaml_documents)
-    head = checked_bytes(["git", "rev-parse", "--verify", "--end-of-options", (ref or "HEAD")+"^{commit}"]).decode().strip()
+    head = command(["git", "rev-parse", "--verify", "--end-of-options", (ref or "HEAD")+"^{commit}"], binary=True, check=True).stdout.decode().strip()
     policy.published = history.names_base(head)
     paths = ["git", "ls-tree", "-rz", "--full-tree", head] if ref else ["git", "ls-files", "--full-name", "-z", "--", ":/"]
     rows = []
-    for entry in filter(None, checked_bytes(paths).decode(errors="surrogateescape").split("\0")):
+    for entry in filter(None, command(paths, binary=True, check=True).stdout.decode(errors="surrogateescape").split("\0")):
         metadata, name = entry.split("\t", 1) if ref else ("", entry)
         place = policy.mask(name)
         rows.extend(policy.hits(plain if allowed(name) else pattern, place, name))
         if metadata.startswith("120000 "):
-            rows.extend(policy.hits(plain if allowed(name) else pattern, place, checked_bytes(["git", "cat-file", "blob", metadata.split()[2]]).decode(errors="replace"), public=True))
+            rows.extend(policy.hits(plain if allowed(name) else pattern, place, command(["git", "cat-file", "blob", metadata.split()[2]], binary=True, check=True).stdout.decode(errors="replace"), public=True))
         elif not ref and (root/name).is_symlink():
             rows.extend(policy.hits(plain if allowed(name) else pattern, place, os.readlink(root/name), public=True))
         elif allowed(name) and name.endswith((".json", ".yaml", ".yml")) and (metadata.startswith("100") if ref else (root/name).is_file()):
-            raw = checked_bytes(["git","cat-file","blob",metadata.split()[2]]) if ref else (root/name).read_bytes()
-            if name.endswith((".yaml", ".yml")):
-                raw = json.dumps(yaml_documents([raw.decode(errors="replace")])[0])
+            raw = command(["git","cat-file","blob",metadata.split()[2]], binary=True, check=True).stdout if ref else (root/name).read_bytes()
+            if name.endswith((".yaml", ".yml")): raw = json.dumps(yaml_documents([raw.decode(errors="replace")])[0])
             if history.structured_credit(raw,host): rows.append(finding("CREDIT",place))
+    result = command(["git", "grep", "--threads=2", "-a", "-n", "-z", "-e", "", *([head] if ref else []), "--", ":/"], binary=True)
+    if result.returncode not in (0, 1): raise ValueError("Unable to read tracked contents.")
     matched = ((name.decode(errors="surrogateescape").removeprefix(head+":"), int(line), text.decode(errors="replace"))
-               for name, line, text in name_matches(head, ref))
+               for name, line, text in sorted(re.findall(rb"([^\0]*)\0([0-9]+)\0([^\n]*)\n", result.stdout), key=lambda row: (row[0], int(row[1]))))
     for name, group in groupby(matched, key=lambda row: row[0]):
         policy.text(name, ((line, text, True) for _, line, text in group), rows)
     rows.extend(policy.added(head, policy.published))
     address = command(["git", "config", "--get", "user.email"], binary=True).stdout.strip()
     for sha, kind, raw in history.metadata(head, policy.published):
         rows.extend(policy.hits(pattern, kind.decode()+"/"+sha, history.public_metadata(raw, address).decode(errors="replace")))
-    for tag in checked_bytes(["git", "for-each-ref", "--format=%(refname)", "refs/tags"]).decode().splitlines():
+    for tag in command(["git", "for-each-ref", "--format=%(refname)", "refs/tags"], binary=True, check=True).stdout.decode().splitlines():
         rows.extend(policy.hits(pattern, policy.mask(tag), tag))
     return rows
 
 def tool_output(rule, result):
     lines = [line for line in result.stdout.splitlines() if not re.fullmatch(r"exit status \d+", line)]
-    if result.returncode and (rule == "HISTORY" or not any(RULE.search(line) for line in lines)):
-        return [finding(rule, detail="\n".join(lines))]
-    return lines
+    return [finding(rule, detail="\n".join(lines))] if result.returncode and (rule == "HISTORY" or not any(RULE.search(line) for line in lines)) else lines
 
 def walk_steps(tracked):
     file = "test/walk/walklib.py"
     if file not in tracked.split("\0"): return ""
-    tree = ast.parse(Path(file).read_text())
-    tables = [node.value for node in tree.body if isinstance(node, ast.Assign)
+    tables = [node.value for node in ast.parse(Path(file).read_text()).body if isinstance(node, ast.Assign)
               and any(isinstance(t, ast.Name) and t.id == "STEPS" for t in node.targets)]
     if len(tables) != 1 or not isinstance(tables[0], (ast.Tuple, ast.List)):
         raise ValueError("Walk needs one literal STEPS table.")
@@ -141,18 +124,15 @@ def walk_steps(tracked):
 
 def walk_result(steps):
     tracked = command(["git", "ls-tree", "-rz", "--name-only", "HEAD", "--", "test/walk/results/"]).stdout
-    files = sorted(p for p in tracked.split("\0") if re.fullmatch(r"test/walk/results/[^/]+\.json", p))
-    if not files:
-        return "", []
-    file = files[-1]
+    file = max((p for p in tracked.split("\0") if re.fullmatch(r"test/walk/results/[^/]+\.json", p)), default="")
+    if not file: return "", []
     result = json.loads(command(["git", "show", "HEAD:"+file]).stdout)
     if (not isinstance(result, dict) or set(result) != {"commit", "steps"}
             or not isinstance(result["commit"], str) or not re.fullmatch(r"[0-9a-f]{40}", result["commit"])
             or not isinstance(result["steps"], list)):
         raise ValueError(file+": expected commit and steps")
     head = command(["git", "rev-parse", "HEAD"]).stdout.strip()
-    if result["commit"] != head:
-        return "", [f"walk result: {file} stale; ran on {result['commit']}; checking {head}"]
+    if result["commit"] != head: return "", [f"walk result: {file} stale; ran on {result['commit']}; checking {head}"]
     seen, passed = set(), []
     for row in result["steps"]:
         if (not isinstance(row, dict) or set(row) != {"name", "verdict", "evidence_sha256"}
@@ -197,8 +177,7 @@ def deadcode(module, report):
     if any(p.is_symlink() for p in (product, *product.glob("*.go"))) or root not in (report["Roots"] or []):
         return rows + ([finding("PRODUCT", str(product))] if product.exists() or product.is_symlink() else
                        [f"reachability: skipped, {product} is not built yet"])
-    built = command(["go", "build", "-p=2", "-buildvcs=false", "-buildmode=exe", "-o", os.devnull, root])
-    if built.returncode:
+    if (built := command(["go", "build", "-p=2", "-buildvcs=false", "-buildmode=exe", "-o", os.devnull, root])).returncode:
         return rows + tool_output("GO", built)
     deps = command(["go", "list", "-deps", "-f", "{{.ImportPath}}", *report["Roots"]])
     if deps.returncode:

@@ -29,11 +29,12 @@ func discardUnrecordedCase(t *testing.T, kind string) {
 		t.Fatal(err)
 	}
 	if kind != "absent" {
-		mode := os.FileMode(0600)
 		if kind == "public" {
-			mode = 0644
+			err = os.WriteFile(path, []byte("complete unrecorded archive"), 0644)
+		} else {
+			err = os.WriteFile(path, []byte("complete unrecorded archive"), 0600)
 		}
-		if err = os.WriteFile(path, []byte("complete unrecorded archive"), mode); err != nil {
+		if err != nil {
 			t.Fatal(err)
 		}
 	}

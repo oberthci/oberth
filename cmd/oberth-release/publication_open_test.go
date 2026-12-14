@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/releaseverify"
+
+	"github.com/oberthci/oberth/internal/testwait"
 )
 
 func TestPublicationCredentialByteLimit(t *testing.T) {
@@ -58,7 +60,7 @@ func TestPublicationChecksTheOpenedCredentialAfterPathReplacement(t *testing.T) 
 	for _, mode := range []os.FileMode{0600, 0644} {
 		t.Run(mode.String(), func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "credential")
-			if err := os.WriteFile(path, []byte("original"), mode); err != nil {
+			if err := testwait.WriteExecutable(path, []byte("original"), mode); err != nil {
 				t.Fatal(err)
 			}
 			file, err := os.Open(path)
