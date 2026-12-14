@@ -93,26 +93,30 @@ func (c *inspection) executableWrites(f source) {
 		if spec.Name != nil {
 			alias = spec.Name.Name
 		}
-		ast.Inspect(f.node, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok || len(call.Args) != 3 {
-				return true
-			}
-			selector, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || (selector.Sel.Name != "WriteFile" && selector.Sel.Name != "OpenFile") {
-				return true
-			}
-			base, _ := selector.X.(*ast.Ident)
-			mode, _ := call.Args[2].(*ast.BasicLit)
-			if base != nil && base.Name == alias && mode != nil && mode.Kind == token.INT {
-				bits, err := strconv.ParseUint(mode.Value, 0, 32)
-				if err == nil && bits&0111 != 0 {
-					c.add(f.name, f.positions.Position(call.Pos()).Line, "TEST-EXEC", "write programs with testwait.WriteExecutable")
-				}
-			}
-			return true
-		})
+		c.executableWriteCalls(f, alias)
 	}
+}
+
+func (c *inspection) executableWriteCalls(f source, alias string) {
+	ast.Inspect(f.node, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) != 3 {
+			return true
+		}
+		selector, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || (selector.Sel.Name != "WriteFile" && selector.Sel.Name != "OpenFile") {
+			return true
+		}
+		base, _ := selector.X.(*ast.Ident)
+		mode, _ := call.Args[2].(*ast.BasicLit)
+		if base != nil && base.Name == alias && mode != nil && mode.Kind == token.INT {
+			bits, err := strconv.ParseUint(mode.Value, 0, 32)
+			if err == nil && bits&0111 != 0 {
+				c.add(f.name, f.positions.Position(call.Pos()).Line, "TEST-EXEC", "write programs with testwait.WriteExecutable")
+			}
+		}
+		return true
+	})
 }
 func read(name string, value any) error {
 	body, err := os.ReadFile(name)
