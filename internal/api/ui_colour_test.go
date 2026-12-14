@@ -4,6 +4,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +23,10 @@ func luminance(hex string) float64 {
 	return value
 }
 
+func contrast(first, second float64) float64 {
+	return (math.Max(first, second) + 0.05) / (math.Min(first, second) + 0.05)
+}
+
 // palettes reads the two published stylesheet palette values.
 func palettes(t *testing.T, css string) (map[string][]string, int) {
 	t.Helper()
@@ -35,16 +40,26 @@ func TestUIColourTokens(t *testing.T) {
 	_, _, css := uiSources(t)
 	colours, found := palettes(t, css)
 	const themes = 2 // light, dark
-	if len(colours) != 10 || found != themes || len(regexp.MustCompile(`#[0-9a-f]{6}`).FindAllString(css, -1)) != 10*themes+7 {
+	// Surfaces that only the light theme has, with the text colours drawn on them.
+	light := map[string][]string{"eff2f5": {"fg", "muted"}, "dafbe1": {"passed"}, "ffebe9": {"failed"}, "fff8c5": {"running"}, "ddf4ff": {"accent"}}
+	if len(colours) != 10 || found != themes || len(regexp.MustCompile(`#[0-9a-f]{6}`).FindAllString(css, -1)) != 10*themes+7+len(light) {
 		t.Fatal("colour outside paired tokens")
+	}
+	for surface, names := range light {
+		if !strings.Contains(css, "#"+surface) {
+			t.Errorf("light surface #%s is not in the stylesheet", surface)
+		}
+		for _, name := range names {
+			if got := contrast(luminance(colours[name][0]), luminance(surface)); got < 4.5 {
+				t.Errorf("%s on light surface #%s: %.2f", name, surface, got)
+			}
+		}
 	}
 	for _, name := range []string{"fg", "muted", "accent", "passed", "failed", "running", "assist"} {
 		for _, background := range []string{"bg", "panel"} {
 			for theme := range themes {
-				a, b := luminance(colours[name][theme]), luminance(colours[background][theme])
-				contrast := (math.Max(a, b) + 0.05) / (math.Min(a, b) + 0.05)
-				if contrast < 4.5 {
-					t.Errorf("%s on %s theme %d: %.2f", name, background, theme, contrast)
+				if got := contrast(luminance(colours[name][theme]), luminance(colours[background][theme])); got < 4.5 {
+					t.Errorf("%s on %s theme %d: %.2f", name, background, theme, got)
 				}
 			}
 		}
