@@ -238,6 +238,9 @@ func TestPushGuidanceCommandsUseCurrentFixBranch(t *testing.T) {
 	git("init", "-b", "fix/2371-x", local)
 	git("-C", local, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "--allow-empty", "-m", "fixture")
 	git("-C", local, "remote", "add", "oberth", remote)
+	// Git still writes the push options of a dry run after receive-pack may have
+	// ended; reading to the end keeps that write from breaking the pipe.
+	git("-C", local, "config", "remote.oberth.receivepack", `sh -c 'git receive-pack "$@"; status=$?; cat >/dev/null; exit $status' receive-pack`)
 	a := caller()
 	a.Scope = []string{":push", repository}
 	rows := append(pushNextGuidance(t, a), pushRemedyGuidance(t)...)
