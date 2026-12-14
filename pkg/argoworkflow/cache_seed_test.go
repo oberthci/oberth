@@ -185,9 +185,6 @@ func TestCacheSeedPreservesEntryAge(t *testing.T) {
 			for range 2 {
 				runCacheSeedCommand(t, w, "cache-warm", dir)
 				roots := []string{"cache/build"}
-				if file == "build" {
-					roots = append(roots, "lint/build")
-				}
 				runCacheSeedCommand(t, w, "cache-save", dir)
 				roots = append(roots, "seed/build")
 				for _, root := range roots {
@@ -200,7 +197,11 @@ func TestCacheSeedPreservesEntryAge(t *testing.T) {
 
 func cacheSeedAgedEntries(t *testing.T, dir string) (time.Time, []string) {
 	t.Helper()
-	old := time.Unix(1_600_000_000, 0)
+	info, err := os.Stat(filepath.Join(dir, "seed/build/existing"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := info.ModTime().Add(-24 * time.Hour)
 	// Go expires executable entries by directory mtime, other entries by file mtime.
 	for _, leaf := range []string{"00/unused-a", "00/tool-d/tool"} {
 		path := filepath.Join(dir, "seed/build", leaf)
@@ -238,8 +239,15 @@ func TestCacheSeedDoesNotResurrectEvictedEntries(t *testing.T) {
 		t.Run(file, func(t *testing.T) {
 			w := cacheSeedWorkflow(t, file)
 			dir := cacheSeedFixture(t)
-			_, leaves := cacheSeedAgedEntries(t, dir)
+			old, leaves := cacheSeedAgedEntries(t, dir)
 			runCacheSeedCommand(t, w, "cache-warm", dir)
+			// The seed entry becomes unused for over 48 hours before Go trims the run.
+			expired := old.Add(-25 * time.Hour)
+			for _, leaf := range leaves {
+				if err := os.Chtimes(filepath.Join(dir, "seed/build", leaf), expired, expired); err != nil {
+					t.Fatal(err)
+				}
+			}
 			for range 2 {
 				// Model Go trimming an unused entry from the run's native cache.
 				for _, leaf := range leaves {
@@ -320,16 +328,11 @@ func assertSeedRoundTrip(t *testing.T, w *wf.Workflow, dir string) {
 func assertPrivateLintSeed(t *testing.T, file, dir string) {
 	t.Helper()
 	if file == "build" {
-		body, err := os.ReadFile(filepath.Join(dir, "lint/build/public"))
-		if err != nil || string(body) != "compiled public source" {
-			t.Fatal("lint did not receive independent public seed", err)
+		if _, err := os.Stat(filepath.Join(dir, "lint/build")); !os.IsNotExist(err) {
+			t.Fatal("warm created a second Go cache for lint", err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "cache/build/public"), []byte("run changed"), 0644); err != nil {
-			t.Fatal(err)
-		}
-		body, err = os.ReadFile(filepath.Join(dir, "lint/build/public"))
-		if err != nil || string(body) != "compiled public source" {
-			t.Fatal("lint and public caches share writable files", err)
+		if body, err := os.ReadFile(filepath.Join(dir, "lint/private")); err != nil || string(body) != "private lint cache" {
+			t.Fatal("private lint analysis cache changed", err)
 		}
 	}
 }
@@ -412,6 +415,9 @@ func TestCacheSeedKeepsCompleteEntriesOnCopyFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(dir, "source/entry"), []byte("new complete entry"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	code := `import runpy, shutil, subprocess, sys
 from pathlib import Path
 probe = '''import fcntl, os, sys
@@ -434,6 +440,8 @@ try:
     runpy.run_path(sys.argv[0], run_name='__main__')
 except OSError:
     pass
+else:
+    raise AssertionError('copy failure was not exercised')
 `
 	command := exec.CommandContext(t.Context(), "python3", "-I", "-c", code, "../../hack/cache-seed.py", filepath.Join(dir, "source"), filepath.Join(dir, "destination"))
 	if output, err := command.CombinedOutput(); err != nil {

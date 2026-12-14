@@ -1,0 +1,190 @@
+package argoworkflow
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
+)
+
+func TestCacheSeedCopiesOnlyNewOrResizedEntries(t *testing.T) {
+	dir := incrementalSeedFixture(t)
+	for _, entry := range []struct{ path, body string }{
+		{"source/same-a", "same"}, {"destination/same-a", "same"},
+		{"source/resized-d", "replacement"}, {"destination/resized-d", "old"},
+		{"source/new-d", strings.Repeat("n", 1<<20)},
+	} {
+		writeIncrementalSeed(t, dir, entry.path, entry.body)
+	}
+	kept, err := os.Stat(filepath.Join(dir, "destination/same-a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	setIncrementalSeedAge(t, dir, "source/same-a", 1_699_999_000)
+	setIncrementalSeedAge(t, dir, "destination/same-a", 1_699_800_000)
+	output := runIncrementalSeed(t, dir)
+	after, err := os.Stat(filepath.Join(dir, "destination/same-a"))
+	if err != nil || !os.SameFile(kept, after) {
+		t.Fatal("same-size entry was copied", err)
+	}
+	if after.ModTime().Unix() != 1_699_999_000 {
+		t.Fatal("newer last-use time was lost", after.ModTime())
+	}
+	for _, name := range []string{"resized-d", "new-d"} {
+		want, err := os.ReadFile(filepath.Join(dir, "source", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(dir, "destination", name))
+		if err != nil || string(got) != string(want) {
+			t.Fatal("missing new or resized entry", name, err)
+		}
+	}
+	if !regexp.MustCompile(`^files copied: 2, files skipped: 1, MiB: 1\.000, seconds: [0-9]+\.[0-9]{3}\n$`).MatchString(output) {
+		t.Fatal("copy statistics do not describe the transfer", output)
+	}
+	if again := runIncrementalSeed(t, dir); !strings.Contains(again, "files copied: 0, files skipped: 3, MiB: 0.000, seconds:") {
+		t.Fatal("unchanged copy moved cache bytes", again)
+	}
+}
+
+func TestCacheSeedRetainsOtherBuildsAndLatestUse(t *testing.T) {
+	dir := incrementalSeedFixture(t)
+	for _, path := range []string{"source/shared-a", "destination/shared-a", "destination/other-d", "source/00/tool-d/tool", "destination/00/tool-d/tool"} {
+		writeIncrementalSeed(t, dir, path, "complete")
+	}
+	setIncrementalSeedAge(t, dir, "source/shared-a", 1_699_990_000)
+	setIncrementalSeedAge(t, dir, "destination/shared-a", 1_699_999_000)
+	setIncrementalSeedAge(t, dir, "source/00/tool-d", 1_699_990_000)
+	setIncrementalSeedAge(t, dir, "destination/00/tool-d", 1_699_999_000)
+	runIncrementalSeed(t, dir)
+	for _, path := range []string{"destination/shared-a", "destination/00/tool-d"} {
+		info, err := os.Stat(filepath.Join(dir, path))
+		if err != nil || info.ModTime().Unix() != 1_699_999_000 {
+			t.Fatal("older build rolled back another build's last use", path, info, err)
+		}
+	}
+	if body, err := os.ReadFile(filepath.Join(dir, "destination/other-d")); err != nil || string(body) != "complete" {
+		t.Fatal("save discarded another build's recent entry", err)
+	}
+}
+
+func TestCacheSeedExpiresAfter48Hours(t *testing.T) {
+	dir := incrementalSeedFixture(t)
+	const cutoff = 1_700_000_000 - 48*60*60
+	for _, root := range []string{"source", "destination"} {
+		for _, entry := range []struct {
+			name string
+			age  int64
+		}{
+			{"old-a", cutoff - 1}, {"boundary-a", cutoff}, {"recent-a", cutoff + 1},
+			{"00/old-d/tool", cutoff + 1}, {"00/used-d/tool", cutoff - 1},
+		} {
+			path := root + "/" + entry.name
+			writeIncrementalSeed(t, dir, path, "complete")
+			setIncrementalSeedAge(t, dir, path, entry.age)
+		}
+		setIncrementalSeedAge(t, dir, root+"/00/old-d", cutoff-1)
+		setIncrementalSeedAge(t, dir, root+"/00/used-d", cutoff+1)
+	}
+	// Exercise both source filtering and destination pruning.
+	writeIncrementalSeed(t, dir, "source/only-old-d", "unused")
+	setIncrementalSeedAge(t, dir, "source/only-old-d", cutoff-1)
+	writeIncrementalSeed(t, dir, "source/only-boundary-a", "boundary")
+	setIncrementalSeedAge(t, dir, "source/only-boundary-a", cutoff)
+	writeIncrementalSeed(t, dir, "source/01/used-d/tool", "complete")
+	setIncrementalSeedAge(t, dir, "source/01/used-d/tool", cutoff-1)
+	setIncrementalSeedAge(t, dir, "source/01/used-d", cutoff+1)
+	for round := range 2 {
+		want := "files copied: 2, files skipped: 6, MiB: 0.000"
+		if round > 0 {
+			want = "files copied: 0, files skipped: 8, MiB: 0.000"
+		}
+		if output := runIncrementalSeed(t, dir); !strings.Contains(output, want) {
+			t.Fatal("expired entries were transferred", output)
+		}
+		for _, path := range []string{"old-a", "only-old-d", "00/old-d"} {
+			if _, err := os.Stat(filepath.Join(dir, "destination", path)); !os.IsNotExist(err) {
+				t.Fatal("expired entry survived or was resurrected", path, err)
+			}
+		}
+		for _, path := range []string{"boundary-a", "only-boundary-a", "recent-a", "00/used-d/tool", "01/used-d/tool"} {
+			if _, err := os.Stat(filepath.Join(dir, "destination", path)); err != nil {
+				t.Fatal("recent entry was expired", path, err)
+			}
+		}
+	}
+}
+
+func TestBuildCacheWarmsOnceAndLintUsesRunGoCache(t *testing.T) {
+	w := cacheSeedWorkflow(t, "build")
+	warm := w.GetTemplateByName("cache-warm").Container
+	if strings.Count(strings.Join(warm.Args, " "), "hack/cache-seed.py") != 1 {
+		t.Fatal("warm must copy the public build cache once", warm.Args)
+	}
+	for _, mount := range warm.VolumeMounts {
+		if mount.Name == "lint-cache" {
+			t.Fatal("warm still mounts the second build cache")
+		}
+	}
+	lint, err := defaults.Template(w.Spec.TemplateDefaults, w.GetTemplateByName("lint-and-guards-pass"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mount := range lint.Container.VolumeMounts {
+		if mount.MountPath == "/cache/build" && mount.Name == "cache" && mount.SubPath == "build" && !mount.ReadOnly {
+			return
+		}
+	}
+	t.Fatal("lint must use the run's public Go cache", lint.Container.VolumeMounts)
+}
+
+func incrementalSeedFixture(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, name := range []string{"source", "destination"} {
+		if err := os.Mkdir(filepath.Join(dir, name), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func writeIncrementalSeed(t *testing.T, dir, name, body string) {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0755); err != nil {
+		t.Fatal(err)
+	}
+	setIncrementalSeedAge(t, dir, name, 1_699_900_000)
+}
+
+func setIncrementalSeedAge(t *testing.T, dir, name string, epoch int64) {
+	t.Helper()
+	stamp := time.Unix(epoch, 0)
+	if err := os.Chtimes(filepath.Join(dir, name), stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func runIncrementalSeed(t *testing.T, dir string) string {
+	t.Helper()
+	code := `import runpy, sys, time
+time.time = lambda: 1700000000
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')`
+	command := exec.CommandContext(t.Context(), "python3", "-I", "-c", code, "../../hack/cache-seed.py", filepath.Join(dir, "source"), filepath.Join(dir, "destination"))
+	output, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("cache copy: %v\n%s", err, output)
+	}
+	return string(output)
+}

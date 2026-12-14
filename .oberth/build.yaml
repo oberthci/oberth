@@ -271,11 +271,11 @@ spec:
         - {name: lint-tmp, emptyDir: {sizeLimit: 1792Mi}}
       container:
         command: [bash, hack/static.sh]
-        # Lint keeps a per-run cache and reads the public seed.
-        # Keep a separate per-run claim; /cache overrides the path in templateDefaults.
+        # Lint shares the run's Go cache; its analysis cache stays on the separate claim.
         volumeMounts:
           - {name: seed, mountPath: /cache/modules, subPath: modules, readOnly: true}
           - {name: lint-cache, mountPath: /cache}
+          - {name: cache, mountPath: /cache/build, subPath: build}
           - {name: lint-tmp, mountPath: /tmp}
           # Guards read the built executable here; temporary writes stay in the Pod's emptyDir.
           - {name: work, mountPath: /work/shared, readOnly: true}
@@ -309,8 +309,6 @@ spec:
           - |
             mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
             python3 -I hack/cache-seed.py /cache-seed/build /cache/build
-            mkdir -p /lint-cache/build
-            python3 -I hack/cache-seed.py /cache-seed/build /lint-cache/build
             go mod download
             go -C test/ordering mod download
             go -C test/walk/fixture mod download
@@ -323,7 +321,6 @@ spec:
             done
         volumeMounts:
           - {name: seed, mountPath: /cache-seed}
-          - {name: lint-cache, mountPath: /lint-cache}
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
     - name: cache-save
       inputs:

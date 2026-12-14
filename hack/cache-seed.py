@@ -1,32 +1,69 @@
-"""Mirror native Go cache entries, preserving metadata and complete files."""
+"""Merge recent native Go cache entries, preserving metadata and complete files."""
 import fcntl
 import os
 from pathlib import Path
 import shutil
 import sys
 import tempfile
+import time
 
+def last_used(directory, directory_info, entry_info):
+    # Go marks executable use on the enclosing -d directory, not its file.
+    return directory_info.st_mtime if directory.name.endswith("-d") else entry_info.st_mtime
+
+
+started = time.monotonic()
 source, destination = map(Path, sys.argv[1:])
 # Shared readers and an exclusive writer keep pruning from racing other copies.
 source_lock = os.open(source, os.O_RDONLY)
 destination_lock = os.open(destination, os.O_RDONLY)
 fcntl.flock(source_lock, fcntl.LOCK_SH)
 fcntl.flock(destination_lock, fcntl.LOCK_EX)
+cutoff = time.time() - 48 * 60 * 60
+copied = skipped = copied_bytes = 0
 with tempfile.TemporaryDirectory(prefix=".cache-seed-", dir=destination.parent) as staging:
     temporary = Path(staging) / "entry"
-    for directory, directories, files in os.walk(destination, topdown=False):
-        original = source / Path(directory).relative_to(destination)
-        for name in files:
-            if not (original / name).exists():
-                (Path(directory) / name).unlink()
-        for name in directories:
-            if not (original / name).exists():
-                (Path(directory) / name).rmdir()
     for directory, _, files in os.walk(source, topdown=False):
-        target = destination / Path(directory).relative_to(source)
+        directory = Path(directory)
+        directory_info = directory.stat()
+        target = destination / directory.relative_to(source)
+        target_info = target.stat() if target.exists() else directory_info
         target.mkdir(parents=True, exist_ok=True)
         for name in files:
-            shutil.copy2(Path(directory) / name, temporary)
-            os.replace(temporary, target / name)
-        # Go uses the directory mtime to expire cached tool executables.
+            original, entry = directory / name, target / name
+            info = original.stat()
+            used = last_used(directory, directory_info, info)
+            if used < cutoff:
+                skipped += 1
+                continue
+            try:
+                existing = entry.stat()
+            except FileNotFoundError:
+                existing = None
+            if existing is not None and existing.st_size == info.st_size:
+                if info.st_mtime_ns > existing.st_mtime_ns:
+                    shutil.copystat(original, entry)
+                skipped += 1
+                continue
+            shutil.copy2(original, temporary)
+            os.replace(temporary, entry)
+            copied += 1
+            copied_bytes += info.st_size
         shutil.copystat(directory, target)
+        if target_info.st_mtime_ns > directory_info.st_mtime_ns:
+            os.utime(target, ns=(target_info.st_atime_ns, target_info.st_mtime_ns))
+    # Merge first so a build's newer last-use time protects an existing seed entry.
+    for directory, directories, files in os.walk(destination, topdown=False):
+        directory = Path(directory)
+        directory_info = directory.stat()
+        for name in files:
+            entry = directory / name
+            used = last_used(directory, directory_info, entry.stat())
+            if used < cutoff:
+                entry.unlink()
+        for name in directories:
+            entry = directory / name
+            if not any(entry.iterdir()):
+                entry.rmdir()
+print(f"files copied: {copied}, files skipped: {skipped}, "
+      f"MiB: {copied_bytes / (1024 * 1024):.3f}, seconds: {time.monotonic() - started:.3f}")

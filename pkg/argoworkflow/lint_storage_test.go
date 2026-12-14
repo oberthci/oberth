@@ -54,11 +54,12 @@ func assertLintMounts(t *testing.T, container *core.Container) {
 	want := map[string]core.VolumeMount{
 		"/cache/modules": {Name: "seed", MountPath: "/cache/modules", SubPath: "modules", ReadOnly: true},
 		"/cache":         {Name: "lint-cache", MountPath: "/cache"},
+		"/cache/build":   {Name: "cache", MountPath: "/cache/build", SubPath: "build"},
 		"/tmp":           {Name: "lint-tmp", MountPath: "/tmp"},
 		"/work/shared":   {Name: "work", MountPath: "/work/shared", ReadOnly: true},
 	}
 	if len(container.VolumeMounts) != len(want) || !reflect.DeepEqual(mounts, want) {
-		t.Fatal("lint must write only its private caches and Pod-local scratch", mounts)
+		t.Fatal("lint must share only the run Go cache and keep analysis and scratch private", mounts)
 	}
 }
 
