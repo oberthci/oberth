@@ -5,9 +5,13 @@ import (
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func (s *Service) pushResumeAdvice(ctx context.Context, a actor.Actor, r stateport.Run) bool {
+	if r.Failure != nil && r.Failure.Class == stepmodel.FailureInfrastructure {
+		return false
+	}
 	if !pushResumable(a, r, s.c.Now()) || !s.pushAllowed(ctx, a, r) {
 		return false
 	}
