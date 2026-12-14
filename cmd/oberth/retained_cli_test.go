@@ -92,6 +92,12 @@ func checkRetainedCLIState(t *testing.T, reader serverLogs, mode string, args []
 		t.Fatal("CLI added a probe or skipped the authoritative read", reads, code, out.String(), diagnostic.String())
 	}
 	if mode == "empty" {
+		if len(args) == 2 {
+			if code != 130 || waits != 1 || out.Len() != 0 {
+				t.Fatal("whole-run empty selection did not wait", code, waits, out.String(), diagnostic.String())
+			}
+			return
+		}
 		if code != 1 || waits != 0 || !strings.Contains(diagnostic.String(), "Step has not started.") || strings.Contains(out.String(), "main output") {
 			t.Fatal("true empty selection did not refuse", code, waits, out.String(), diagnostic.String())
 		}

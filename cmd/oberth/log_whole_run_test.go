@@ -87,6 +87,9 @@ func TestWholeRunLogWaitsInPlanOrder(t *testing.T) {
 				logReads++
 				inputs, _, _ := logs.Observed()
 				q := inputs[len(inputs)-1]
+				if waits == 1 {
+					return apicontract.LogResult{}, notStartedLog(stepmodel.RunStep{Status: stepmodel.StepPending}, "")
+				}
 				if waits < 3 || q.Pattern == nil || *q.Pattern != "PASS" {
 					t.Error("unstarted log probe or pattern lost", waits, q)
 					return apicontract.LogResult{}, context.Canceled
@@ -103,7 +106,7 @@ func TestWholeRunLogWaitsInPlanOrder(t *testing.T) {
 				t.Fatal(code, out.String(), diagnostic.String())
 			}
 			want := "== prepare ==\nPASS prepare\n== test ==\nPASS test\nrun: run\nresult: passed\n"
-			if out.String() != want || waits != 4 || logReads != 3 {
+			if out.String() != want || waits != 4 || logReads != 4 {
 				t.Fatal(waits, logReads, out.String())
 			}
 		})
@@ -122,7 +125,7 @@ func TestWholeRunLogNamesStepsThatNeverStart(t *testing.T) {
 				}
 				return apicontract.RunRecord{RunSummary: run}, nil
 			}}
-			logs := &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{}
+			logs := &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Error: notStartedLog(stepmodel.RunStep{Status: stepmodel.StepPending}, "")}
 			b.RunLogs.Handler = logs
 			app, out, diagnostic := fixture(t, b)
 			app.config.Wait = func(context.Context, time.Duration) error {
@@ -138,8 +141,8 @@ func TestWholeRunLogNamesStepsThatNeverStart(t *testing.T) {
 			if !strings.HasPrefix(out.String(), "lint: step skipped\ntest: step not started\n") {
 				t.Fatal("missing one-line step notices", out.String())
 			}
-			if _, _, calls := logs.Observed(); calls != 0 {
-				t.Fatal("read nonexistent output", calls)
+			if _, _, calls := logs.Observed(); calls != 2 {
+				t.Fatal("unstarted output must be checked initially and at completion", calls)
 			}
 		})
 	}
@@ -147,6 +150,7 @@ func TestWholeRunLogNamesStepsThatNeverStart(t *testing.T) {
 
 func TestWholeRunLogCancellationWhileWaiting(t *testing.T) {
 	b := fake.Bindings()
+	b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Error: notStartedLog(stepmodel.RunStep{Status: stepmodel.StepQueued}, "")}
 	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunQueued, Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepQueued}}}}}
 	app, out, diagnostic := fixture(t, b)
 	app.config.Wait = func(context.Context, time.Duration) error { return context.Canceled }

@@ -36,6 +36,7 @@ type logSelection struct {
 	shown     map[string]bool
 	snapshot  bool
 	followRun bool
+	waiting   bool
 }
 
 func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
@@ -85,24 +86,33 @@ func followWholeRun(request apicontract.RunLogsArgs, run stepmodel.RunSummary) b
 
 func (s *flowSession) logSelectedStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
 	if selection.followRun {
-		if logStepNotStarted(step) && !logRunFinished(run) {
-			return s.waitLogRun(request.ID)
-		}
 		_, available := stepLogRequest(request, step)
-		if !available || logStepNotStarted(step) {
-			selection.shown[step.Path] = true
-			notice := "step not started"
-			if step.Status == stepmodel.StepSkipped {
-				notice = "step skipped"
-			}
-			return run, s.fact("%s: %s", step.Name, notice)
+		if !available {
+			return run, s.wholeRunStepNotice(step, selection)
+		}
+		if selection.waiting && logStepNotStarted(step) && !logRunFinished(run) {
+			return s.waitLogRun(request.ID)
 		}
 	}
 	next, err := s.printLogStep(request, step, run, selection)
-	if selection.followRun && unstartedLogReply(err) && !logRunFinished(run) {
+	if selection.followRun && unstartedLogReply(err) {
+		selection.waiting = true
+		if logRunFinished(run) {
+			return run, s.wholeRunStepNotice(step, selection)
+		}
 		return s.waitLogRun(request.ID)
 	}
+	selection.waiting = false
 	return next, err
+}
+
+func (s *flowSession) wholeRunStepNotice(step stepmodel.RunStep, selection *logSelection) error {
+	selection.shown[step.Path], selection.waiting = true, false
+	notice := "step not started"
+	if step.Status == stepmodel.StepSkipped {
+		notice = "step skipped"
+	}
+	return s.fact("%s: %s", step.Name, notice)
 }
 
 func (s *flowSession) printLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
