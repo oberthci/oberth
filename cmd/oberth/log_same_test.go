@@ -182,7 +182,7 @@ func stoppedShortLogOpener(unexpected bool, failures int, opens *int) func(conte
 	}
 }
 
-func TestLogSameRecordedRotationDrainsInterruptedFragment(t *testing.T) {
+func TestLogSameRecordedRotationDiscardsInterruptedFragment(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var sessions sourceSessions
 		defer sessions.closeRun("")
@@ -201,8 +201,8 @@ func TestLogSameRecordedRotationDrainsInterruptedFragment(t *testing.T) {
 		read.args.SourceUID, read.args.SourceOffset, read.args.SourceGeneration = first.Meta.SourceUID, new(first.Meta.SourceOffset), new(first.Meta.FollowGeneration)
 		read.entry.SourceGeneration = 1
 		last, err := session.page(liveLogContext(t), read, open)
-		if err != nil || last.Content != "fragment" || last.Meta.Follow || !last.Meta.HasMore {
-			t.Fatal("recorded rotation did not drain the interrupted old fragment", last, err)
+		if publicerr.Classify(err).ID != "log_source_changed" || last.Content != "" {
+			t.Fatal("recorded rotation trusted an uncommitted live fragment", last, err)
 		}
 	})
 }
@@ -298,7 +298,7 @@ func checkLogSameGenerationPages(t *testing.T, state runlog.CaptureState) {
 		stalled = logSamePageStalled(t, page, *read.args.SourceOffset, stalled)
 		output.WriteString(page.Content)
 		read.args.SourceOffset, read.args.SourceGeneration = new(page.Meta.SourceOffset), new(page.Meta.FollowGeneration)
-		if output.String() == "first\nold fragmentreplacement\n" {
+		if output.String() == "first\nreplacement\n" {
 			return
 		}
 		if !page.Meta.HasMore {

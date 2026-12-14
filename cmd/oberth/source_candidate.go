@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -20,6 +21,7 @@ func (s *sourceSession) start(ctx context.Context, open func(context.Context, bo
 
 func (s *sourceSession) reopen(ctx context.Context, open func(context.Context, bool) (io.ReadCloser, error), final bool) error {
 	s.closeInput()
+	s.discardLiveFragment()
 	end := s.offset + int64(len(s.buffer))
 	expected := s.expectedPrefix
 	if s.hashOffset >= s.offset {
@@ -38,6 +40,14 @@ func (s *sourceSession) reopen(ctx context.Context, open func(context.Context, b
 	}
 	s.candidate = candidate
 	return nil
+}
+
+func (s *sourceSession) discardLiveFragment() {
+	if s.native && !s.final {
+		// A live transport can append an unterminated diagnostic before EOF.
+		// Only committed bytes and complete buffered records prove its prefix.
+		s.buffer = s.buffer[:bytes.LastIndexByte(s.buffer, '\n')+1]
+	}
 }
 
 func (s *sourceSession) closeCandidate() {

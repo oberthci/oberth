@@ -140,7 +140,7 @@ func checkReviewLogSameCut(t *testing.T, cut int, ending error) {
 	})
 }
 
-func TestReviewLogSameInterruptedFragmentThenGeneration(t *testing.T) {
+func TestReviewLogSameInterruptedFragmentDoesNotSurviveGeneration(t *testing.T) {
 	for _, state := range []runlog.CaptureState{runlog.Following, runlog.Captured} {
 		for _, ending := range []error{io.EOF, io.ErrUnexpectedEOF} {
 			t.Run(fmt.Sprintf("%s/%v", state, ending), func(t *testing.T) {
@@ -172,24 +172,15 @@ func checkReviewLogSameGeneration(t *testing.T, state runlog.CaptureState, cutEn
 	}
 	read.entry.SourceGeneration = 1
 	read.entry.State = state
-	for range 20 {
-		page, err := s.page(liveLogContext(t), read, open)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if page.Content == "old fragment" {
-			return
-		}
-		if !page.Meta.HasMore || page.Meta.SourceOffset != 6 {
-			t.Fatal("unexpected handoff cursor", page.Meta)
-		}
-		if page.Content != "" {
-			t.Fatalf("unexpected old fragment %q", page.Content)
-		}
-		read.args.SourceOffset = new(page.Meta.SourceOffset)
-		<-time.After(time.Second)
+	page, err := s.page(liveLogContext(t), read, open)
+	if publicerr.Classify(err).ID != "log_source_changed" || page.Content != "" {
+		t.Fatal("recorded rotation trusted an uncommitted live fragment", page, err)
 	}
-	t.Fatalf("recorded replacement stuck behind interrupted fragment: opens=%d offset=%d buffer=%q generation=%d", opens, s.offset, s.buffer, s.generation)
+	read.args.SourceOffset, read.args.SourceGeneration = new(int64(0)), nil
+	page, err = s.page(liveLogContext(t), read, open)
+	if err != nil || page.Content != "replacement\n" || page.Meta.FollowGeneration != 1 {
+		t.Fatal("recorded rotation did not follow its replacement", page, err)
+	}
 }
 
 type reviewLogSamePods struct {

@@ -87,3 +87,5 @@ go:internal/installer:TestRollbackFinalizerStopNamesCauseAndCanBeRestarted # #23
 go:internal/installer:TestRollbackHoldReadFailureStopsBeforeFinalizers # #2396 renames this to TestRollbackHoldReadFailureStopsBeforeWrites; the refusal and unchanged files assertions remain.
 
 go:cmd/oberth:TestSourceLargeReplayOutgrowsIdlePauseCap # Replaced by TestSourceLargeReplayPauseCapsAtMinute for the requested 60-second replay bound (#2387).
+go:cmd/oberth:TestLogSameRecordedRotationDrainsInterruptedFragment # #2387 explicitly discards uncommitted suffixes from live EOF; TestLogSameRecordedRotationDiscardsInterruptedFragment pins rejection while final snapshot fragments remain covered.
+go:cmd/oberth:TestReviewLogSameInterruptedFragmentThenGeneration # #2387 explicitly stops trusting live EOF fragments; TestReviewLogSameInterruptedFragmentDoesNotSurviveGeneration pins the single reset and replacement across native and captured states.

@@ -389,6 +389,9 @@ func (s *sourceSession) appendChunk(chunk sourceChunk) {
 		s.expectedPrefix = nil
 	}
 	s.buffer = append(s.buffer, chunk.body[skip:]...)
+	if errors.Is(chunk.err, io.EOF) || errors.Is(chunk.err, io.ErrUnexpectedEOF) {
+		s.discardLiveFragment()
+	}
 }
 
 func (s *sourceSession) hashBuffer(end int64) {
