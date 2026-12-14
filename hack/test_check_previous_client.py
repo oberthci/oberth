@@ -14,6 +14,18 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = runpy.run_path(str(ROOT / "hack/tools/go_tool.py"))
 
 
+class PreviousClientVersionTests(unittest.TestCase):
+    def test_pin_tracks_previous_plugin_patch(self):
+        version = json.loads((ROOT / "agent/.claude-plugin/plugin.json").read_text())["version"]
+        major, minor, patch_version = map(int, version.split("."))
+        self.assertGreater(patch_version, 0, "Plugin version must have a previous patch release.")
+        previous = f"v{major}.{minor}.{patch_version - 1}"
+        pin = json.loads((ROOT / ".oberth/pins/previous-client.json").read_text())
+        self.assertEqual(pin["version"], previous,
+                         f"Previous client must precede plugin {version}; with RELEASE_TOOL and verified RELEASE_DIR set, "
+                         f"run VERSION={previous} bash hack/release.sh pin-previous-client and commit the pin.")
+
+
 class PreviousClientTests(unittest.TestCase):
     def setUp(self):
         self.scratch = tempfile.TemporaryDirectory()
