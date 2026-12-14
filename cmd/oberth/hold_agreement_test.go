@@ -270,7 +270,7 @@ func TestPublicClosedHoldCycleReadActionAgreement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q := stateport.HoldAction{RunID: current.ID, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "finish", Outcome: "abandoned", NativeUID: current.Origin.NativeUID(), Generation: h.Generation}}
+	q := stateport.HoldAction{RunID: current.ID, Revision: current.Revision, Step: current.Admission.Plan.StepPath(h.Step), NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "finish", Outcome: "abandoned", NativeUID: current.Origin.NativeUID(), Generation: h.Generation}}
 	if err := f.owner.c.store.Assist(t.Context(), stateport.Action{Actor: "operator"}, q); err != nil {
 		t.Fatal(err)
 	}
