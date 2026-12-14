@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/oberthci/oberth/internal/store"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -20,6 +19,7 @@ import (
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"github.com/oberthci/oberth/internal/store"
 )
 
 func rvNow() time.Time {
@@ -146,15 +146,17 @@ func checkTaskEvaluationDeliveryBound(t *testing.T, afterChange bool) {
 	close(slow.release)
 	<-done
 }
+
+// Sample the hour-long load's steady rate instead of repeating identical cycles.
 func TestRVTwentyAgentsOneHour(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) { checkTaskLoadHour(t, 40) })
+	synctest.Test(t, func(t *testing.T) { checkTaskLoadRate(t, 40) })
 }
 
 func TestRVOneAgentOneHour(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) { checkTaskLoadHour(t, 2) })
+	synctest.Test(t, func(t *testing.T) { checkTaskLoadRate(t, 2) })
 }
 
-func checkTaskLoadHour(t *testing.T, waits int) {
+func checkTaskLoadRate(t *testing.T, waits int) {
 	t.Helper()
 
 	f, reads := meteredTaskFixture(t)
@@ -176,21 +178,52 @@ func checkTaskLoadHour(t *testing.T, waits int) {
 		wg.Go(func() { rvPollTask(ctx, t, srv.Handler(), &observers[i]) })
 	}
 	synctest.Wait()
-	<-time.NewTimer(time.Hour - time.Nanosecond).C
+	// Let the first 1s poll + 8.9s held reply finish before sampling.
+	<-time.NewTimer(10 * time.Second).C
 	synctest.Wait()
+	// Each equal window covers ten complete 9.9s cycles. Measuring both
+	// windows checks that the quiet-task rate stays constant after startup.
+	const window = 99 * time.Second
+	previousReads := reads.Load()
+	previousGets := make([]int64, waits)
+	for i := range observers {
+		previousGets[i] = observers[i].gets.Load()
+	}
+	for sample := range 2 {
+		<-time.NewTimer(window).C
+		synctest.Wait()
+		var total int64
+		for i := range observers {
+			gets := observers[i].gets.Load() - previousGets[i]
+			if gets != 10 {
+				t.Errorf("window %d task %d: gets=%d, want 10", sample, i, gets)
+			}
+			previousGets[i] += gets
+			total += gets
+		}
+		statements := reads.Load() - previousReads
+		previousReads += statements
+		requestsPerMinute := float64(total) / float64(waits/2) / window.Minutes()
+		readsPerMinute := float64(statements) / float64(waits/2) / window.Minutes()
+		if readsPerMinute > 280 {
+			t.Errorf("window %d per-agent/min: SQL reads=%.6f (max 280)", sample, readsPerMinute)
+		}
+		t.Logf("window %d (%s): %d agents x 2 tasks, gets=%d per-agent/min=%.6f; SQL reads=%d per-agent/min=%.6f", sample, window, waits/2, total, requestsPerMinute, statements, readsPerMinute)
+	}
 	cancel()
 	wg.Wait()
-	total := 0
-	for _, o := range observers {
-		total += o.gets
+	for i := range observers {
+		o := &observers[i]
+		durable, err := f.s.ReadTask(t.Context(), who, o.task.TaskID, false)
+		if err != nil || durable.TaskID != o.task.TaskID || durable.Status != "working" {
+			t.Errorf("lost task %s: %+v, %v", o.task.TaskID, durable, err)
+		}
 	}
-	t.Logf("%d agents x 2 tasks, hour: gets=%d per-agent/min=%.6f per-task=%d; one shared identity, no refusals", waits/2, total, float64(total)/float64(waits/2)/60, observers[0].gets)
-	t.Logf("SQL reader statements=%d per-agent/min=%.6f per-task/min=%.6f", reads.Load(), float64(reads.Load())/float64(waits/2)/60, float64(reads.Load())/float64(waits)/60)
 }
 
 type rvLoadObserver struct {
 	task apicontract.Task
-	gets int
+	gets atomic.Int64
 }
 
 func rvPollTask(ctx context.Context, t *testing.T, handler http.Handler, observer *rvLoadObserver) {
@@ -210,7 +243,7 @@ func rvPollTask(ctx context.Context, t *testing.T, handler http.Handler, observe
 		req.Header = wire.Headers()
 		req.Header.Set("Authorization", "Bearer valid")
 		req.Header.Set("Content-Type", "application/json")
-		observer.gets++
+		observer.gets.Add(1)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, req)
 		if ctx.Err() != nil {
@@ -220,12 +253,16 @@ func rvPollTask(ctx context.Context, t *testing.T, handler http.Handler, observe
 			Result apicontract.Task
 			Error  json.RawMessage
 		}
-		if json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Result.TaskID == "" || len(out.Error) > 0 {
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &out) != nil || out.Result.TaskID != observer.task.TaskID || len(out.Error) > 0 {
 			t.Errorf("observer response: %s", w.Body.String())
 			return
 		}
 		if out.Result.Status != "working" {
 			t.Errorf("quiet task became %s", out.Result.Status)
+			return
+		}
+		if out.Result.PollIntervalMS != 1000 {
+			t.Errorf("task poll interval=%dms, want 1000ms", out.Result.PollIntervalMS)
 			return
 		}
 		observer.task = out.Result
