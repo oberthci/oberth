@@ -25,6 +25,7 @@ func (s unavailableDeliveryStore) IssueDelivery(ctx context.Context, scope state
 }
 
 func TestIssueDeliveryRefusalsNameNextCall(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, branch, status, reason, next string
 		incomplete                         bool
@@ -35,6 +36,7 @@ func TestIssueDeliveryRefusalsNameNextCall(t *testing.T) {
 		{"read only", "topic", "merged", "Delivery is read-only.", "issue_get", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			// Evidence budgets observe logical time rather than host scheduling.
 			synctest.Test(t, func(t *testing.T) {
 				p := people(t)

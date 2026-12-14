@@ -21,6 +21,7 @@ func TestAdministratorStatusUsesLiveStoreMetadata(t *testing.T) {
 	p := people(t)
 	for _, tool := range []string{"admin_version", "system_status"} {
 		t.Run(tool, func(t *testing.T) {
+			t.Parallel()
 			for _, d := range apicontract.Definitions(p.f.s.Bindings()) {
 				if d.Name != tool {
 					continue
@@ -64,6 +65,7 @@ func TestAdministratorStatusRefusesUnavailableMetadata(t *testing.T) {
 	t.Parallel()
 	for _, missing := range []bool{false, true} {
 		t.Run(map[bool]string{false: "read-failure", true: "missing-port"}[missing], func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			p.f.c.People.StateMetadata = stateMetadataFunc(func(context.Context) (int, stateport.Protocol, error) {
 				return 0, stateport.Protocol{}, errors.New("read unavailable")

@@ -86,6 +86,7 @@ func TestSecondReviewControlParentManagement(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"missing", "empty", "replaced"} {
 		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			p := f.parent.DeepCopy()
 			switch shape {
@@ -146,6 +147,7 @@ func TestSecondReviewControlSealedAuthority(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{"plan", "grants", "templates"} {
 		t.Run(field, func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			c := f.executorConfig()
 			c.ChildRuns = secondChangedAdmission{ChildRuns: f.s, field: field}
@@ -175,6 +177,7 @@ func TestSecondReviewExternalOwnerShapes(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"missing", "noncontroller", "foreign-kind", "missing-parent", "recreated-parent"} {
 		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			switch shape {
 			case "missing":
@@ -304,6 +307,7 @@ func TestSecondReviewRecoveryRetriesChildProofWithoutWatchEvent(t *testing.T) {
 	// Slow durable work crosses the former test deadline in virtual time.
 	for _, delay := range []time.Duration{0, 2 * time.Second} {
 		t.Run(delay.String(), func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
 			synctest.Test(t, func(t *testing.T) {

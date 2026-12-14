@@ -18,8 +18,20 @@ import (
 
 func TestLandedStateSharedContract(t *testing.T) {
 	t.Parallel()
-	t.Run("store", func(t *testing.T) { statecontract.RunSuite(t, realRunFixture) })
-	t.Run("fake", func(t *testing.T) { statecontract.RunSuite(t, memoryRunFixture) })
+	t.Run("store", func(t *testing.T) {
+		t.Parallel()
+		statecontract.RunSuite(t, func(t *testing.T) statecontract.RunFixture {
+			t.Parallel()
+			return realRunFixture(t)
+		})
+	})
+	t.Run("fake", func(t *testing.T) {
+		t.Parallel()
+		statecontract.RunSuite(t, func(t *testing.T) statecontract.RunFixture {
+			t.Parallel()
+			return memoryRunFixture(t)
+		})
+	})
 }
 
 func TestSubmitBindsRealStoreAndAdoptsPersistedWorkflow(t *testing.T) {
@@ -112,6 +124,7 @@ func TestNativeBindingAndEvidenceSharedContract(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"store", "fake"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			statecontract.NativeSuite(t, func(t *testing.T) statecontract.NativeFixture {
 				r := requestForProgress()
 				p := compositionAdmission(t, "native-contract", r)

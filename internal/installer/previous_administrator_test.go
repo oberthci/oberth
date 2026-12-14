@@ -16,7 +16,10 @@ import (
 func TestPreviousAdministratorIsConfinedVerifiedAndReadOnly(t *testing.T) {
 	t.Parallel()
 	for _, failure := range []string{"", "completed", "expired", "missing", "foreign-path"} {
-		t.Run(failure, func(t *testing.T) { previousAdministratorCase(t, failure) })
+		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
+			previousAdministratorCase(t, failure)
+		})
 	}
 }
 

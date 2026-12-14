@@ -9,6 +9,8 @@ import (
 )
 
 func TestNativeTuningReviewReadsReleaseChartDefaults(t *testing.T) {
+	t.Parallel()
+	// Cases stay serial: both policies replace the same Plan request and review fields.
 	ch, err := loader.Load("../../charts/oberth")
 	if err != nil {
 		t.Fatal(err)

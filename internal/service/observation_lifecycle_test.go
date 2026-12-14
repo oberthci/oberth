@@ -39,6 +39,7 @@ func TestTaskOrphanQuotaReclaimedAtDeadline(t *testing.T) {
 }
 
 func TestTaskRetainedQuotaAndExpiry(t *testing.T) {
+	t.Parallel()
 	f, db, _, _ := realNoticeFixture(t)
 	v := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID})
 	if _, err := f.s.ReadTask(t.Context(), workerCaller(), v.TaskID, true); err != nil {
@@ -147,6 +148,7 @@ func TestTaskSavesLiveHoldAtFinishedRegistration(t *testing.T) {
 }
 
 func TestTaskHoldBookkeepingOverflowIsIncomplete(t *testing.T) {
+	t.Parallel()
 	f, _, _, h := realNoticeFixture(t)
 	for i := range 260 {
 		h.PodUID = fmt.Sprintf("pod-%d", i)

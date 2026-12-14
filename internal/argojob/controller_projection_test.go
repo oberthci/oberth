@@ -46,7 +46,10 @@ func TestProjectionAgainstActualControllerStatuses(t *testing.T) {
 	checkControllerMounts(t, directory)
 	names := []string{"TestSecondDAGLoopExitGroup", "TestSecondDAGLoopLifecycle", "TestSecondDefaultExpansionBounded", "TestSecondExitHookNativePath", "TestSecondTemplateDefaultsKeepDAGType", "continueon-loop-hooks", "withparam-previous-output", "dag-retry-hooks"}
 	for _, name := range names {
-		t.Run(name, func(t *testing.T) { checkControllerProjection(t, directory, name) })
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkControllerProjection(t, directory, name)
+		})
 	}
 }
 func checkControllerProjection(t *testing.T, directory, name string) {

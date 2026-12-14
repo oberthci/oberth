@@ -127,6 +127,8 @@ func TestSourceSizingRefusesChartsWithoutTheSetting(t *testing.T) {
 }
 
 func TestCompletionRefusesSourceSizingChanges(t *testing.T) {
+	t.Parallel()
+	// Choice checks stay serial: they probe one pending upgrade before its completion.
 	f, m, target := pendingWithOlderBackups(t)
 	f.engine.CheckEndpoint = func(context.Context, installer.Profile) error { return nil }
 	for _, c := range []installer.Choices{
@@ -147,6 +149,7 @@ func TestCompletionRefusesSourceSizingChanges(t *testing.T) {
 }
 
 func TestSignedUpgradeAndRollbackKeepSourceSizing(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	f.choices.SourceConcurrentRuns = new(30)
 	f.choices.Values = map[string]any{"storage": map[string]any{"size": "24Gi"}}

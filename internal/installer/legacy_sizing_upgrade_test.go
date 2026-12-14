@@ -10,6 +10,7 @@ import (
 )
 
 func TestLegacySizingUpgradeReviewsHistoricalCeiling(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		saved                    int
 		parallel                 any
@@ -22,6 +23,7 @@ func TestLegacySizingUpgradeReviewsHistoricalCeiling(t *testing.T) {
 		{2, float64(2), "Parallel runs: 2 (saved choice)", "Parallel runs: 2 (saved choice)", "2"},
 	} {
 		t.Run(fmt.Sprint(tc.saved), func(t *testing.T) {
+			t.Parallel()
 			f := legacySizingFixture(t, tc.saved)
 			m := upgradeFixtureAfter(t, &f)
 			p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
@@ -111,8 +113,10 @@ func TestRunSizingReviewDistinguishesFallbackFromExplicitFour(t *testing.T) {
 }
 
 func TestLegacyUnsizedParallelUpgradeKeepsSavedValue(t *testing.T) {
+	t.Parallel()
 	for _, saved := range []int{0, 8} {
 		t.Run(fmt.Sprint(saved), func(t *testing.T) {
+			t.Parallel()
 			f := legacySizingFixture(t, saved)
 			runs := f.charts.History.Deployed.Values["runs"].(map[string]any)
 			runs["sizing"] = nil
@@ -133,9 +137,11 @@ func TestLegacyUnsizedParallelUpgradeKeepsSavedValue(t *testing.T) {
 }
 
 func TestLegacySizingUpgradeExplicitParallelWins(t *testing.T) {
+	t.Parallel()
 	for _, saved := range []int{0, 4, 8} {
 		for _, selected := range []int{0, 2, 8, -1} {
 			t.Run(fmt.Sprintf("saved%d/selected%d", saved, selected), func(t *testing.T) {
+				t.Parallel()
 				checkLegacyParallelUpgrade(t, saved, selected)
 			})
 		}

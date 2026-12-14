@@ -314,6 +314,7 @@ func reviewStartHelper(t *testing.T) (*exec.Cmd, string) {
 }
 
 func TestReviewReleaseReplyBeforeExit(t *testing.T) {
+	// Rounds stay serial: all releases contribute to the same lost-reply count.
 	t.Parallel()
 	lost := 0
 	const rounds = 200

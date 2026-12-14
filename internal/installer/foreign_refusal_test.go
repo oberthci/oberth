@@ -30,6 +30,7 @@ func TestForeignFailedLatestCannotDowngradeRunningVersion(t *testing.T) {
 	t.Parallel()
 	for _, running := range []string{"v0.30.25", "v0.30.27"} {
 		t.Run(running, func(t *testing.T) {
+			t.Parallel()
 			f, store, kc := foreignInstallFixture(t, false)
 			changeRevision(t, store, 1, func(record *release.Release) {
 				record.Chart.Metadata.AppVersion = running

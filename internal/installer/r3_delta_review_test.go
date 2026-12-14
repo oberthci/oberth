@@ -129,6 +129,7 @@ func TestDeltaLocalCannotReplaceVerifiedAfterRecordChange(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"replayed-local-profile", "edited-kind"} {
 		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			f.release = localVersion(t, "v0.30.27", 2)
 			apply(t, f, prepare(t, f))
@@ -210,7 +211,10 @@ func TestDeltaFailedFirstInstallUnknownSchemaRefuses(t *testing.T) {
 func TestDeltaLocalProfileShapesRefuse(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"missing", "empty", "directory", "outside-symlink", "missing-kind", "unknown-kind"} {
-		t.Run(shape, func(t *testing.T) { deltaProfileShapeCase(t, shape) })
+		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
+			deltaProfileShapeCase(t, shape)
+		})
 	}
 }
 

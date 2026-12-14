@@ -8,11 +8,13 @@ import (
 )
 
 func TestRunPolicyCanRemoveNamespaceShare(t *testing.T) {
+	t.Parallel()
 	for _, namespaces := range []string{
 		`{"oberth-runs":{"cpuMilli":9000,"memoryMi":49152,"pods":80,"ephemeralGi":256}}`,
 		`{"children":null,"oberth-runs":{"cpuMilli":9000,"memoryMi":49152,"pods":80,"ephemeralGi":256}}`,
 	} {
 		t.Run(namespaces, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			f.choices.Values = runPolicyFixture()
 			apply(t, f, prepare(t, f))
@@ -38,12 +40,14 @@ func TestRunPolicyCanRemoveNamespaceShare(t *testing.T) {
 }
 
 func TestRunPolicyCanRestoreAbsentDefaultsWithoutChangingOtherChoices(t *testing.T) {
+	t.Parallel()
 	for _, reset := range []string{
 		`{"default":{"cpu":null},"defaultRequest":{"ephemeral-storage":null}}`,
 		`{"default":{},"defaultRequest":{}}`,
 		`{"default":null,"defaultRequest":null}`,
 	} {
 		t.Run(reset, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			resources, err := installer.ResourceChoices(`{"server":{"requests":{"ephemeral-storage":"256Mi"}},"controller":{"requests":{"ephemeral-storage":"128Mi"}},"store":{"requests":{"ephemeral-storage":"64Mi"}},"executor":{"requests":{"cpu":"100m"}}}`)
 			if err != nil {

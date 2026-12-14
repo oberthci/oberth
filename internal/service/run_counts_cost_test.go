@@ -25,6 +25,8 @@ func (r *reviewRunReads) Runs(ctx context.Context, f stateport.RunFilter) ([]sta
 	return rows, err
 }
 func TestReviewHeldCountsHistoryCost(t *testing.T) {
+	t.Parallel()
+	// Queries stay serial: they reset and assert one shared read-count spy.
 	p := people(t)
 	seedListMeasurement(t, p)
 	db, err := sql.Open("sqlite", p.path)

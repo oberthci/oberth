@@ -34,6 +34,7 @@ func TestAcceptedStopThenSucceededCannotHideCancelledStep(t *testing.T) {
 	for _, native := range []bool{false, true} {
 		for _, phase := range []wf.NodePhase{wf.NodeFailed, wf.NodeSucceeded} {
 			t.Run(fmt.Sprintf("native_stop_%t/%s", native, phase), func(t *testing.T) {
+				t.Parallel()
 				checkAcceptedStopFinish(t, stopFinishCase{phase: phase, nativeStop: native})
 			})
 		}
@@ -44,6 +45,7 @@ func TestDeclaredAllowedFailureStillPassesAfterStop(t *testing.T) {
 	t.Parallel()
 	for _, native := range []bool{false, true} {
 		t.Run(fmt.Sprintf("native_stop_%t", native), func(t *testing.T) {
+			t.Parallel()
 			checkAcceptedStopFinish(t, stopFinishCase{phase: wf.NodeFailed, nativeStop: native, tolerated: true})
 		})
 	}

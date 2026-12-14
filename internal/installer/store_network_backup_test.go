@@ -54,6 +54,7 @@ func TestStoreIngressWaitsForOlderBackupJobs(t *testing.T) {
 	t.Parallel()
 	for _, state := range []string{"running", "complete", "failed"} {
 		t.Run(state, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			pod := corev1.PodTemplateSpec{Spec: corev1.PodSpec{ServiceAccountName: "oberth-backup"}}
 			job := &batchv1.Job{ObjectMeta: metav1.ObjectMeta{Name: "oberth-backup-old", Namespace: "oberth"}, Spec: batchv1.JobSpec{Template: pod}}

@@ -82,15 +82,20 @@ func checkExpiredIssueLease(t *testing.T, p *peopleFixture, id int64) {
 }
 
 func TestIssueLeaseCoordinatorReleaseAndOverride(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		t.Run(map[bool]string{false: "fake", true: "store"}[real], func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			if !real {
 				p.f.c.People.Issues = p.f.store.native
 				p.f.restart(t)
 			}
 			for _, status := range []string{"review", "waiting", "closed", "holder-close", "break", "same-review", "session"} {
-				t.Run(status, func(t *testing.T) { checkCoordinatorRelease(t, p, status) })
+				t.Run(status, func(t *testing.T) {
+					// Cases stay serial: status variants use one store and lease session.
+					checkCoordinatorRelease(t, p, status)
+				})
 			}
 		})
 	}

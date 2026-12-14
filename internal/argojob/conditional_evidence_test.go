@@ -47,7 +47,10 @@ func TestConditionalSkipThroughNativeFinish(t *testing.T) {
 		{name: "skipped-and-failed", capture: "when-skipped", change: "other-failed", excluded: true},
 		{name: "skipped-and-inspected", capture: "when-skipped", inspect: true, excluded: true},
 	} {
-		t.Run(tc.name, func(t *testing.T) { conditionalFinish(t, tc) })
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			conditionalFinish(t, tc)
+		})
 	}
 }
 

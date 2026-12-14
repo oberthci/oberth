@@ -96,3 +96,4 @@ go:cmd/oberth:TestReadRotationKeepsAcceptedLongPoll # ADMWAIT2 08:13 removes pri
 go:internal/service:TestObservationAdvertisesPollBackoff # #2424 replaces growing intervals with TestObservationAdvertisesFixedPollInterval; TestTaskVerdictLatency pins delivery and load.
 go:internal/service:TestGate77BlockedHoldAtEveryDeadline # LINT58 renames to TestTaskBlockedHoldDoesNotRepeatAtSuccessiveDeadlines; the body and all four deadline cycles are unchanged.
 go:internal/service:TestGate77BlockedHoldAtRunEnd # LINT58 renames to TestTaskBlockedHoldDoesNotRepeatAtRunEnd; the body and every assertion are unchanged.
+go:internal/service:TestRVHintsReleasedNextValue # #2466: identical body retained by TestCLIHintFullRunKeepsWireAdvice; both fail the missing full-run advice suffix control.

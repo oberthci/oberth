@@ -54,6 +54,7 @@ func TestForeignHistoryCannotBypassFailedFirstVersionGate(t *testing.T) {
 	t.Parallel()
 	for _, foreign := range []bool{false, true} {
 		t.Run(boolText(foreign), func(t *testing.T) {
+			t.Parallel()
 			f, store, kc := foreignInstallFixture(t, false)
 			if foreign {
 				appendForeignRevisions(t, store)
@@ -84,6 +85,7 @@ func TestForeignFailedAttemptKeepsNativeObsoleteDeletion(t *testing.T) {
 	t.Parallel()
 	for _, foreign := range []bool{false, true} {
 		t.Run(boolText(foreign), func(t *testing.T) {
+			t.Parallel()
 			f, store, kc := foreignInstallFixture(t, true)
 			if foreign {
 				appendForeignRevisions(t, store)
@@ -101,7 +103,10 @@ func TestForeignDeployedRevisionAllowsReviewedInstallerRepair(t *testing.T) {
 	t.Parallel()
 	for _, state := range []release.Status{release.StatusPendingUpgrade, release.StatusUninstalled} {
 		for _, deployed := range []bool{false, true} {
-			t.Run(string(state)+"/"+boolText(deployed), func(t *testing.T) { foreignRepairCase(t, state, deployed) })
+			t.Run(string(state)+"/"+boolText(deployed), func(t *testing.T) {
+				t.Parallel()
+				foreignRepairCase(t, state, deployed)
+			})
 		}
 	}
 }
@@ -191,6 +196,7 @@ func TestForeignRemovalRemedyReusesNamespace(t *testing.T) {
 	t.Parallel()
 	for _, status := range []release.Status{release.StatusUninstalled, release.StatusUninstalling} {
 		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
 			f, store, kc := foreignInstallFixture(t, false)
 			appendForeignRevisions(t, store)
 			changeRevision(t, store, 3, func(record *release.Release) { record.Info.Status = status })
@@ -218,7 +224,10 @@ func TestForeignRemovalRemedyReusesNamespace(t *testing.T) {
 func TestForeignRollbackRemedyCreatesUsableNextTransition(t *testing.T) {
 	t.Parallel()
 	for _, pending := range []bool{false, true} {
-		t.Run(boolText(pending), func(t *testing.T) { foreignRemedyCase(t, pending) })
+		t.Run(boolText(pending), func(t *testing.T) {
+			t.Parallel()
+			foreignRemedyCase(t, pending)
+		})
 	}
 }
 

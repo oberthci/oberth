@@ -56,6 +56,7 @@ func TestInvitationRequiresItsServerAndAuthority(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{"server", "pin"} {
 		t.Run(field, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			v, q := reviewInvitation(t, p)
 			if field == "server" {
@@ -105,6 +106,7 @@ func TestRotationCannotChangeAuthorityOrExecutionPolicy(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{"admin", "kind_and_push_policy", "scope"} {
 		t.Run(field, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			old := registerReviewKey(t, p, "rotate")
 			next := stateport.Key{Identity: old.Identity, Fingerprint: "replacement", Kind: "agent", ParkOnPush: true, Scope: []string{}}

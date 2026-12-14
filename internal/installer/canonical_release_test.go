@@ -63,7 +63,10 @@ func TestCanonicalReleaseRequiresExactRequestedVersion(t *testing.T) {
 func TestRollbackAuthenticatesEarlierArtifactBeforeAnyWrite(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"tampered chart", "tampered signature", "wrong version", "wrong schema", "wrong protocol"} {
-		t.Run(kind, func(t *testing.T) { rollbackReleaseRefusal(t, kind) })
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			rollbackReleaseRefusal(t, kind)
+		})
 	}
 }
 func rollbackReleaseRefusal(t *testing.T, kind string) {

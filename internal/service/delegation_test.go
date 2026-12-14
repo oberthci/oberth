@@ -68,8 +68,10 @@ func TestDelegatedReleaseRerunAndAudit(t *testing.T) {
 }
 
 func TestDelegatedReleaseRerunRefusesUnprovenOrPublished(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"started", "retry", "timestamp", "missing", "dynamic", "other-repo", "revoked", "incomplete", "unknown", "credential", "no-boundary", "extra"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			delegate(t, p, "release-rerun")
 			r := delegatedRelease(t, p)
@@ -129,8 +131,10 @@ func TestDelegatedFirstReleaseIdentity(t *testing.T) {
 }
 
 func TestDelegatedIdentityCannotBroadenAuthority(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"other-repo", "ci", "secret", "delegate", "released", "revoked", "prepared-revoked"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			delegate(t, p, "release-identity")
 			q := apicontract.AccessAllowArgs{Repo: repository, Kind: "identity", Workflow: ".oberth/release.yaml", Step: "publish", Secret: "identity", Audience: "publisher"}

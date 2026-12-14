@@ -12,10 +12,13 @@ type openLeaseBridge struct{}
 
 func (openLeaseBridge) Ended(string) *time.Time { return nil }
 func TestIssueLeaseReleasedBridgeCannotRevive(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		t.Run(map[bool]string{false: "fake", true: "store"}[real], func(t *testing.T) {
+			t.Parallel()
 			for _, operation := range []string{"review", "waiting", "break", "holder-close"} {
 				t.Run(operation, func(t *testing.T) {
+					t.Parallel()
 					checkReleasedBridge(t, real, operation)
 				})
 			}

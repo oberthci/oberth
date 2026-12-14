@@ -21,6 +21,7 @@ func TestReadinessLimitUsesPlainSeconds(t *testing.T) {
 		{time.Millisecond, "waiting for server (up to 1 s)"},
 	} {
 		t.Run(tc.text, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			f.engine.Timeout = tc.limit
 			p := prepare(t, f)

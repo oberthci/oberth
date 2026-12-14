@@ -13,9 +13,11 @@ import (
 )
 
 func TestIssueTransitionBudget(t *testing.T) {
+	t.Parallel()
 	for _, backend := range []string{"store", "fake"} {
 		for _, transition := range []string{"close", "reopen", "release"} {
 			t.Run(backend+"/"+transition, func(t *testing.T) {
+				t.Parallel()
 				p := people(t)
 				if backend == "fake" {
 					p.f.c.People.Issues = p.f.store.native

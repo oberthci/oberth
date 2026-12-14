@@ -15,6 +15,7 @@ import (
 )
 
 func TestLargeGeneratedPatchThroughHelperAndRestart(t *testing.T) {
+	t.Parallel()
 	f := newPatchFixture(t)
 	files := map[string]string{}
 	for name, size := range map[string]int{"generated/large.txt": 5 << 20, "generated/small.txt": 2 << 20} {

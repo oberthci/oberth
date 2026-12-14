@@ -305,6 +305,7 @@ func TestDelta2ActualNativeResultsStayOrdinary(t *testing.T) {
 	delta2Controller(t, directory)
 	for name, document := range map[string]string{"parent": delta2Parent, "dynamic": delta2Dynamic} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := delta2Admission(t, document)
 			var w wf.Workflow
 			readNativeJSON(t, filepath.Join(directory, name+"-native.json"), &w)

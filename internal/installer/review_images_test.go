@@ -11,6 +11,7 @@ func TestImageReferencesAppearInJSONAndDetailOnly(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"local", "signed"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			want := map[string]string{"server": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth:dev", "source": "europe-west4-docker.pkg.dev/skipopsmain/oberth/oberth-source-plugin:dev"}
 			if kind == "signed" {

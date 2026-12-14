@@ -48,9 +48,12 @@ func TestCompositionRequiresTypedFields(t *testing.T) {
 		{"server": map[string]any{"witness": map[string]any{}}},
 		{"witness": map[string]any{"endpoint": "https://witness.oberth.ci"}},
 	} {
-		if err := compositionRenderError(t, values); err == nil {
-			t.Fatal("configuration refused by the server was rendered", values)
-		}
+		t.Run(jsonOf(t, values), func(t *testing.T) {
+			t.Parallel()
+			if err := compositionRenderError(t, values); err == nil {
+				t.Fatal("configuration refused by the server was rendered", values)
+			}
+		})
 	}
 	config := serverJSON(t, rendered(t, map[string]any{"runs": map[string]any{"parallel": 0}, "schedules": map[string]any{"max_entries": 0}, "assist": map[string]any{"ttl_seconds": 60, "default_ttl_seconds": 60}}))
 	if jsonOf(t, config["schedules"]) != `{"max_entries":0}` || jsonOf(t, config["assist"]) != `{"default_on":true,"default_ttl_seconds":60,"notice_ttl_seconds":300,"ttl_seconds":60}` {
@@ -69,11 +72,17 @@ func TestCompositionHTTPSValues(t *testing.T) {
 		{"https://user:password@oberth.ci", false}, {"https://oberth.ci?q=1", false}, {"https://oberth.ci#part", false},
 		{"https://:8200", false}, {"https://[]:8200", false}, {"https:opaque", false}, {"https://oberth.ci:bad", false},
 	} {
-		for _, values := range []map[string]any{{"server": map[string]any{"public": map[string]any{"url": tc.url}}}, {"secretStore": map[string]any{"address": tc.url}}} {
-			if err := compositionRenderError(t, values); (err == nil) != tc.ok {
-				t.Fatal(tc, err)
+		t.Run(tc.url, func(t *testing.T) {
+			t.Parallel()
+			for _, values := range []map[string]any{{"server": map[string]any{"public": map[string]any{"url": tc.url}}}, {"secretStore": map[string]any{"address": tc.url}}} {
+				t.Run(jsonOf(t, values), func(t *testing.T) {
+					t.Parallel()
+					if err := compositionRenderError(t, values); (err == nil) != tc.ok {
+						t.Fatal(tc, err)
+					}
+				})
 			}
-		}
+		})
 	}
 }
 

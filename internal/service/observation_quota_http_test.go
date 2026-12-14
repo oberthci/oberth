@@ -20,6 +20,7 @@ import (
 )
 
 func TestBusyIdentityPollsAndPromotesWithoutRetainedTasks(t *testing.T) {
+	t.Parallel()
 	f := busyObservationFixture(t)
 	remote := quotaHTTPClient(t, f)
 	for range 4 {

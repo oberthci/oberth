@@ -10,8 +10,10 @@ import (
 )
 
 func TestRVRepeatedTargetRepairPhaseAndKeyRecovery(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []installer.Phase{installer.Checking, installer.Creating, installer.Saving, installer.Installing, installer.Endpoint, installer.Installed} {
 		t.Run(string(phase), func(t *testing.T) {
+			t.Parallel()
 			f, m := rollbackTargetFixture(t)
 			f.engine.GitHelper = func(context.Context, installer.Profile) ([]string, bool) { return nil, true }
 			endpoint := f.engine.CheckEndpoint
@@ -47,12 +49,16 @@ func TestRVRepeatedTargetRepairPhaseAndKeyRecovery(t *testing.T) {
 }
 
 func TestRVRepeatedTargetChangedPortRollbackUsesRestoredEndpoint(t *testing.T) {
+	t.Parallel()
 	for _, interrupted := range []bool{false, true} {
 		name := "complete"
 		if interrupted {
 			name = "interrupted before readiness"
 		}
-		t.Run(name, func(t *testing.T) { repeatedTargetEndpoint(t, interrupted) })
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repeatedTargetEndpoint(t, interrupted)
+		})
 	}
 }
 

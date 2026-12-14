@@ -56,7 +56,7 @@ func TestCommonShapeLocationExpressionsRefuse(t *testing.T) {
 }
 
 func TestCommonShapesNative(t *testing.T) {
-	// Run beneath an armed outer step, as the branch pipeline does.
+	// Serial: t.Setenv reproduces the armed outer step environment.
 	t.Setenv("OBERTH_HOLD_SOURCE", "1")
 	t.Setenv("OBERTH_HOLD_INPUTS", "[]")
 	t.Setenv("OBERTH_HOLD_PATCH_ONLY", "1")

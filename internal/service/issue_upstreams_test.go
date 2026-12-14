@@ -144,8 +144,10 @@ func TestIssueImportMissingUpstreamNeedsExplicitMapping(t *testing.T) {
 }
 
 func TestIssueCreateRequiresARegisteredChoice(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"none", "several", "unknown"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			q := apicontract.IssueCreateArgs{Title: "task", Body: new("body")}
 			switch mode {

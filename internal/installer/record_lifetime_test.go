@@ -17,6 +17,7 @@ func TestExplicitAnswersReplaceRecordWithoutRevisions(t *testing.T) {
 	t.Parallel()
 	for _, incomplete := range []bool{false, true} {
 		t.Run(map[bool]string{false: "completed record", true: "answers only"}[incomplete], func(t *testing.T) {
+			t.Parallel()
 			replaceRecordCase(t, incomplete)
 		})
 	}
@@ -104,6 +105,7 @@ func TestAnyExistingRevisionKeepsRecordedAnswersBinding(t *testing.T) {
 	t.Parallel()
 	for _, state := range []string{"pending-install", "pending-upgrade", "pending-rollback", "failed", "uninstalling", "uninstalled"} {
 		t.Run(state, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			apply(t, f, prepare(t, f))
 			f.charts.History = installer.History{}

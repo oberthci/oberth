@@ -22,12 +22,14 @@ import (
 )
 
 func TestTaskCommitRegistrationWake(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		ref   bool
 		delay time.Duration
 	}{{"sha", false, 500 * time.Millisecond}, {"branch", true, 500 * time.Millisecond}, {"late", false, 11 * time.Second}} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) { checkCommitRegistrationWake(t, tc.ref, tc.delay) })
 		})
 	}

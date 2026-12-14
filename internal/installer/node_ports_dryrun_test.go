@@ -137,6 +137,7 @@ func checkServiceDryRun(t *testing.T, a ktesting.Action, port int, existing bool
 }
 
 func TestServiceDryRunRefusalExplainsCause(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, code string
 		cause      error
@@ -149,6 +150,7 @@ func TestServiceDryRunRefusalExplainsCause(t *testing.T) {
 	} {
 		for _, recheck := range []bool{false, true} {
 			t.Run(tc.name+map[bool]string{true: " recheck"}[recheck], func(t *testing.T) {
+				t.Parallel()
 				f := setup(t)
 				var plan *installer.Plan
 				if recheck {
@@ -165,7 +167,7 @@ func TestServiceDryRunRefusalExplainsCause(t *testing.T) {
 				if !errors.As(err, &problem) || problem.Code != tc.code {
 					t.Fatal(err)
 				}
-			assertDryRunCause(t, problem, tc.cause, tc.name == "unrelated invalid field")
+				assertDryRunCause(t, problem, tc.cause, tc.name == "unrelated invalid field")
 				assertNoInstallWrites(t, f)
 			})
 		}

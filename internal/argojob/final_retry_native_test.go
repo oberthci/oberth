@@ -17,7 +17,7 @@ import (
 )
 
 func TestFinalRetryNative(t *testing.T) {
-	// Run beneath an armed outer step, as the branch pipeline does.
+	// Serial: t.Setenv changes the outer step environment and each clock mode.
 	t.Setenv("OBERTH_HOLD_SOURCE", "1")
 	t.Setenv("OBERTH_HOLD_INPUTS", "[]")
 	t.Setenv("OBERTH_HOLD_PATCH_ONLY", "1")

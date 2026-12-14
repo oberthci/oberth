@@ -24,7 +24,10 @@ import (
 func TestHistoryDeletionRequiresNamespaceAndLiveReleaseOwnership(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"owned server", "owned pipeline", "owned cluster", "foreign namespace", "manager", "release", "release namespace"} {
-		t.Run(shape, func(t *testing.T) { deletionAuthorityCase(t, shape) })
+		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
+			deletionAuthorityCase(t, shape)
+		})
 	}
 }
 func deletionAuthorityCase(t *testing.T, shape string) {
@@ -120,6 +123,7 @@ func TestInstallSameVersionIgnoresEditableProfileFacts(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"", "local", "verified", "other"} {
 		t.Run(fmt.Sprintf("kind-%s", kind), func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			f.release = localVersion(t, "dev", 2)
 			apply(t, f, prepare(t, f))
@@ -137,6 +141,7 @@ func TestInstallVersionChangeRequiresUpgradeForEveryHistoryState(t *testing.T) {
 	t.Parallel()
 	for _, state := range []string{"deployed", "failed", "pending-install", "pending-upgrade", "pending-rollback"} {
 		t.Run(state, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			f.release = localVersion(t, "dev", 2)
 			apply(t, f, prepare(t, f))
@@ -177,6 +182,7 @@ func TestFailedFirstInstallWithoutProfileRefusesEvenSameVersion(t *testing.T) {
 	t.Parallel()
 	for _, verified := range []bool{false, true} {
 		t.Run(boolText(verified), func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			if verified {
 				f.release = loadFixture(t, releaseFixture(t))

@@ -39,28 +39,32 @@ func TestSourceSizingChecksArchiveStorageBeforePreview(t *testing.T) {
 }
 
 func TestSourceSizingKeepsSelectionAcrossUpgradeAndRollback(t *testing.T) {
+	t.Parallel()
 	for _, runs := range []*int{nil, new(4), new(30)} {
-		f := setup(t)
-		f.choices.SourceConcurrentRuns = runs
-		apply(t, f, prepare(t, f))
-		assertSavedSourceChoice(t, f, runs)
-		f.choices = installer.Choices{Context: "test"}
-		apply(t, f, prepare(t, f))
-		assertSavedSourceChoice(t, f, runs)
-		m := upgradeFixtureAfter(t, &f)
-		p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer p.Plan.Close()
-		if _, err = m.Upgrade(t.Context(), p, p.Plan.Digest(), nil); err != nil {
-			t.Fatal(err)
-		}
-		assertSavedSourceChoice(t, f, runs)
-		if err = m.Rollback(t.Context()); err != nil {
-			t.Fatal(err)
-		}
-		assertSavedSourceChoice(t, f, runs)
+		t.Run(jsonOf(t, runs), func(t *testing.T) {
+			t.Parallel()
+			f := setup(t)
+			f.choices.SourceConcurrentRuns = runs
+			apply(t, f, prepare(t, f))
+			assertSavedSourceChoice(t, f, runs)
+			f.choices = installer.Choices{Context: "test"}
+			apply(t, f, prepare(t, f))
+			assertSavedSourceChoice(t, f, runs)
+			m := upgradeFixtureAfter(t, &f)
+			p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer p.Plan.Close()
+			if _, err = m.Upgrade(t.Context(), p, p.Plan.Digest(), nil); err != nil {
+				t.Fatal(err)
+			}
+			assertSavedSourceChoice(t, f, runs)
+			if err = m.Rollback(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			assertSavedSourceChoice(t, f, runs)
+		})
 	}
 }
 

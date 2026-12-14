@@ -35,8 +35,12 @@ func (p collectedPodClient) Delete(ctx context.Context, name string, opts meta.D
 }
 
 func TestFinishedWorkflowCollectsPendingPodsBeforeWorkflowTTL(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []wf.WorkflowPhase{wf.WorkflowSucceeded, wf.WorkflowFailed, wf.WorkflowError} {
-		t.Run(string(phase), func(t *testing.T) { collectPendingPods(t, phase) })
+		t.Run(string(phase), func(t *testing.T) {
+			t.Parallel()
+			collectPendingPods(t, phase)
+		})
 	}
 }
 
@@ -137,8 +141,10 @@ func (p *failedCollectedPods) Delete(ctx context.Context, name string, opts meta
 }
 
 func TestCollectionPodDeleteFailureRetainsFinalizerAndReplays(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"list", "delete", "uid", "resourceVersion", "reply"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			db, native, binding, pod := collectionFixture(t)
 			client := &failedCollectedPods{Pods: &fake.Pods{Object: pod}, failure: failure}
 			e := argojob.New(argojob.Config{Runs: db, Workflows: native, Pods: client})

@@ -13,6 +13,7 @@ func TestSecretPutRechecksCallerBeforeAuditAndWrite(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"unchanged", "administrator removed", "scope narrowed"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			q := secretTarget()
 			approveSecret(t, p, q)

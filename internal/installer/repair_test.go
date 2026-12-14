@@ -23,6 +23,7 @@ func TestPendingReleaseRepair(t *testing.T) {
 	for _, deployed := range []bool{false, true} {
 		for _, owned := range []bool{false, true} {
 			t.Run(strings.Join([]string{boolText(deployed), boolText(owned)}, "/"), func(t *testing.T) {
+				t.Parallel()
 				pendingCase(t, deployed, owned)
 			})
 		}

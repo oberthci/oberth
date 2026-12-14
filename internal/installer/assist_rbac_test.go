@@ -19,6 +19,7 @@ func TestAssistExecChartUsesSingleGate(t *testing.T) {
 	t.Logf("AssistEnabled=%t", admissioncontract.AssistEnabled)
 	for _, override := range []any{nil, true, false} {
 		t.Run(fmt.Sprint(override), func(t *testing.T) {
+			t.Parallel()
 			values := map[string]any{"pipeline": map[string]any{"namespace": "jobs"}}
 			if override != nil {
 				values["assistEnabled"] = override
@@ -138,8 +139,12 @@ func assertAssistPermissionReview(t *testing.T, plan *installer.Plan, runs, serv
 }
 
 func TestAssistDefaultSettingAndReview(t *testing.T) {
+	t.Parallel()
 	for _, option := range []any{nil, true, false} {
-		t.Run(fmt.Sprint(option), func(t *testing.T) { checkAssistDefaultSetting(t, option) })
+		t.Run(fmt.Sprint(option), func(t *testing.T) {
+			t.Parallel()
+			checkAssistDefaultSetting(t, option)
+		})
 	}
 	for _, bad := range []any{"true", 1, nil} {
 		if err := compositionRenderError(t, map[string]any{"assist": map[string]any{"default_on": bad}}); err == nil {
@@ -211,16 +216,20 @@ func TestShippedAssistTTLAllowsThirtyMinuteFix(t *testing.T) {
 }
 
 func TestNoticeWindowChartDefaultAndBounds(t *testing.T) {
+	t.Parallel()
 	config := serverJSON(t, rendered(t, nil))["assist"].(map[string]any)
 	if config["notice_ttl_seconds"] != float64(300) {
 		t.Fatal("shipped notice window", config)
 	}
 	for _, value := range []any{1, 300, 14400, 0, -1, 14401, 1.5, "300"} {
-		seconds, integer := value.(int)
-		valid := integer && seconds >= 1 && seconds <= 14400
-		values := map[string]any{"assist": map[string]any{"notice_ttl_seconds": value}}
-		if err := compositionRenderError(t, values); (err == nil) != valid {
-			t.Fatal(value, err)
-		}
+		t.Run(jsonOf(t, value), func(t *testing.T) {
+			t.Parallel()
+			seconds, integer := value.(int)
+			valid := integer && seconds >= 1 && seconds <= 14400
+			values := map[string]any{"assist": map[string]any{"notice_ttl_seconds": value}}
+			if err := compositionRenderError(t, values); (err == nil) != valid {
+				t.Fatal(value, err)
+			}
+		})
 	}
 }

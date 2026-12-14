@@ -36,8 +36,12 @@ func pendingIdentity(t *testing.T, p *peopleFixture, q apicontract.AccessAllowAr
 }
 
 func TestDelegationReviewIdentityRecipe(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"audience", "step", "file", "wildcard", "absent", "advisory", "authored", "wrong-code", "read-error", "missing-port"} {
-		t.Run(mode, func(t *testing.T) { checkDelegationIdentityRecipe(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			checkDelegationIdentityRecipe(t, mode)
+		})
 	}
 }
 
@@ -111,8 +115,10 @@ func TestDelegationReviewIdentityCannotRegrantRepository(t *testing.T) {
 }
 
 func TestDelegationReviewPartialPublishBlocksIdentity(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"failed", "cancelled", "retry", "non-tag-trigger", "unmarked"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			delegate(t, p, "release-identity")
 			r := delegatedRelease(t, p)
@@ -142,8 +148,12 @@ func TestDelegationReviewPartialPublishBlocksIdentity(t *testing.T) {
 }
 
 func TestDelegationReviewRerunChecksWholeRef(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"newer-published", "newer-unpublished", "older-published", "prepared-newer"} {
-		t.Run(mode, func(t *testing.T) { checkDelegationRefHistory(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			checkDelegationRefHistory(t, mode)
+		})
 	}
 }
 

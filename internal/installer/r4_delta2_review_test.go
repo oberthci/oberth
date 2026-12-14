@@ -47,7 +47,10 @@ func delta2Native(t *testing.T, f fixture, pending, poison bool) (*storage.Stora
 func TestDelta2EngineDeletionRefusesBeforeCredentialWrites(t *testing.T) {
 	t.Parallel()
 	for _, pending := range []bool{false, true} {
-		t.Run(boolText(pending), func(t *testing.T) { delta2EngineDeletionCase(t, pending) })
+		t.Run(boolText(pending), func(t *testing.T) {
+			t.Parallel()
+			delta2EngineDeletionCase(t, pending)
+		})
 	}
 }
 func delta2EngineDeletionCase(t *testing.T, pending bool) {

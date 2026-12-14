@@ -14,6 +14,7 @@ func TestUpgradeFailureKeepsCauseWithoutInstallRemedy(t *testing.T) {
 	t.Parallel()
 	for _, schema := range []int{1, 2} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
+			t.Parallel()
 			f, m := maintenanceFixture(t)
 			target := loadFixture(t, releaseFor(t, "v0.30.25", schema))
 			plan, err := m.PlanUpgrade(t.Context(), target, f.choices, installer.UpgradeOptions{})

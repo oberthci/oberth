@@ -49,7 +49,10 @@ func (k *foreignHookClient) Create(items kube.ResourceList) (*kube.Result, error
 func TestForeignHookCleanupKeepsTargetObject(t *testing.T) {
 	t.Parallel()
 	for _, foreign := range []bool{false, true} {
-		t.Run(boolText(foreign), func(t *testing.T) { foreignHookCase(t, foreign) })
+		t.Run(boolText(foreign), func(t *testing.T) {
+			t.Parallel()
+			foreignHookCase(t, foreign)
+		})
 	}
 }
 

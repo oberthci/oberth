@@ -17,12 +17,14 @@ import (
 )
 
 func TestDelegatedReleaseAnyFailureClass(t *testing.T) {
+	t.Parallel()
 	for _, class := range []stepmodel.FailureClass{stepmodel.FailureAuthor, stepmodel.FailureDeadline, stepmodel.FailureUnknown, stepmodel.FailureInvariant, stepmodel.FailureInfrastructure, ""} {
 		name := string(class)
 		if name == "" {
 			name = "missing-failure-record"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			delegate(t, p, "release-rerun")
 			r := delegatedRelease(t, p)

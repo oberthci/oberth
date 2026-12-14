@@ -114,7 +114,10 @@ func (k *historyTargetKube) Update(_ kube.ResourceList, target kube.ResourceList
 func TestReviewHistoryCannotSupplyAppliedBytes(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"manifest", "hook", "both"} {
-		t.Run(shape, func(t *testing.T) { reviewHistoryTarget(t, shape) })
+		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
+			reviewHistoryTarget(t, shape)
+		})
 	}
 }
 func reviewHistoryTarget(t *testing.T, shape string) {
@@ -157,7 +160,10 @@ func reviewHistoryTarget(t *testing.T, shape string) {
 func TestReviewRecoveryFileShapes(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"missing", "directory", "outside symlink", "wide file"} {
-		t.Run(shape, func(t *testing.T) { reviewRecoveryFileShape(t, shape) })
+		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
+			reviewRecoveryFileShape(t, shape)
+		})
 	}
 }
 func reviewRecoveryFileShape(t *testing.T, shape string) {

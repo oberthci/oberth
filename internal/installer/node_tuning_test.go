@@ -15,25 +15,29 @@ import (
 const sizingFixture = `{"allocatableMilliCPU":10500,"nonRunMilliCPU":1100,"typicalPodMilliCPU":[2000,500,500]}`
 
 func TestNodeTuningCapUsesWholeRunRequestsAndExplicitOverride(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		chosen any
 		cpu    int
 		want   string
 	}{{nil, 10500, "2"}, {nil, 16500, "4"}, {0, 10500, "0"}, {2, 10500, "2"}, {8, 10500, "8"}} {
-		values, err := installer.RunSizingChoices(sizingFixture)
-		if err != nil {
-			t.Fatal(err)
-		}
-		runs := values["runs"].(map[string]any)
-		runs["parallel"] = tc.chosen
-		runs["sizing"].(map[string]any)["allocatableMilliCPU"] = tc.cpu
-		data := object(t, rendered(t, values), "ConfigMap", "oberth-controller-config")["data"].(map[string]any)
-		if data["parallelism"] != tc.want {
-			t.Fatal(tc, data["parallelism"])
-		}
-		if runs["parallel"] != tc.chosen {
-			t.Fatal("render mutated explicit override")
-		}
+		t.Run(jsonOf(t, []any{tc.chosen, tc.cpu}), func(t *testing.T) {
+			t.Parallel()
+			values, err := installer.RunSizingChoices(sizingFixture)
+			if err != nil {
+				t.Fatal(err)
+			}
+			runs := values["runs"].(map[string]any)
+			runs["parallel"] = tc.chosen
+			runs["sizing"].(map[string]any)["allocatableMilliCPU"] = tc.cpu
+			data := object(t, rendered(t, values), "ConfigMap", "oberth-controller-config")["data"].(map[string]any)
+			if data["parallelism"] != tc.want {
+				t.Fatal(tc, data["parallelism"])
+			}
+			if runs["parallel"] != tc.chosen {
+				t.Fatal("render mutated explicit override")
+			}
+		})
 	}
 }
 
@@ -72,6 +76,7 @@ func TestNodeTuningReviewShowsExistingCapWhenSizingIsAdded(t *testing.T) {
 }
 
 func TestNodeTuningReviewShowsSourceDeliveryBelowEffectiveRunCap(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		chosen int
@@ -87,6 +92,7 @@ func TestNodeTuningReviewShowsSourceDeliveryBelowEffectiveRunCap(t *testing.T) {
 		{"unsized cap", 8, nil, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			f.choices.Parallel, f.choices.SourceConcurrentRuns = &tc.chosen, tc.source
 			if tc.sized {

@@ -16,6 +16,7 @@ func TestForeignHistoryStillRequiresProfileKey(t *testing.T) {
 	for _, key := range []string{"absent", "foreign", "missing"} {
 		for _, recheck := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/recheck=%t", key, recheck), func(t *testing.T) {
+				t.Parallel()
 				f, store, kc := foreignInstallFixture(t, false)
 				appendForeignRevisions(t, store)
 				var profile installer.Profile
@@ -75,6 +76,7 @@ func TestForeignHistoryKeepsOtherChartNamespaceHolds(t *testing.T) {
 	for _, target := range []string{"oberth", "oberth-runs"} {
 		for _, recheck := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/recheck=%t", target, recheck), func(t *testing.T) {
+				t.Parallel()
 				f, store, kc := foreignInstallFixture(t, false)
 				appendForeignRevisions(t, store)
 				var plan *installer.Plan
@@ -104,6 +106,7 @@ func TestForeignHistoryRestoresAppliedEndpointAnswers(t *testing.T) {
 	t.Parallel()
 	for _, status := range []release.Status{release.StatusDeployed, release.StatusUninstalled} {
 		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			f.release = loadFixture(t, releaseFixture(t))
 			f.choices = installer.Choices{Context: "test", URL: "https://ci.oberth.example:41443", SSHPort: 41022, PipelineNamespace: "custom-jobs", HTTPSNodePort: 31443, SSHNodePort: 31022}

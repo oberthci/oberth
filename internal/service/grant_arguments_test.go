@@ -36,6 +36,7 @@ func TestAccessRefusalsNameTheArgument(t *testing.T) {
 		{"inexact secret", func(q *apicontract.AccessAllowArgs) { q.Secret = "/walk/value" }, "Invalid field: secret."},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			q := tuple
 			tc.edit(&q)
 			for _, revoke := range []bool{false, true} {

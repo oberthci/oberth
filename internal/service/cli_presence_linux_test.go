@@ -11,6 +11,7 @@ import (
 )
 
 func TestCLIAndMCPLeasesWithPodHostname(t *testing.T) {
+	t.Parallel()
 	hostname, err := exec.LookPath("hostname")
 	if err != nil {
 		t.Fatal("hostname tool unavailable", err)

@@ -46,6 +46,7 @@ func TestChartRefusalKeepsItsOwnReason(t *testing.T) {
 	for _, code := range []string{"history-delete", "release-provenance"} {
 		for _, phase := range []string{"read", "preview", "apply"} {
 			t.Run(code+"/"+phase, func(t *testing.T) {
+				t.Parallel()
 				f := setup(t)
 				cause := errors.New("native diagnostic")
 				want := installer.NewProblem(code, cause, "ConfigMap oberth/owned")

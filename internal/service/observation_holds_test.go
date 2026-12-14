@@ -58,9 +58,13 @@ func requireObservationHold(t *testing.T, task apicontract.Task, h model.HeldNot
 }
 
 func TestTaskHoldReadinessSources(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"live", "journal", "saved"} {
 		for _, reason := range []string{"run is still finishing", "starting"} {
-			t.Run(source+"/"+reason, func(t *testing.T) { checkTaskHoldReadinessSource(t, source, reason) })
+			t.Run(source+"/"+reason, func(t *testing.T) {
+				t.Parallel()
+				checkTaskHoldReadinessSource(t, source, reason)
+			})
 		}
 	}
 }
@@ -187,9 +191,11 @@ func TestTaskHoldReadinessContinuationUsesRegistrationSnapshot(t *testing.T) {
 }
 
 func TestTaskHoldReadinessDeadline(t *testing.T) {
+	t.Parallel()
 	for _, source := range []string{"live", "journal", "saved"} {
 		for _, reason := range []string{"run is still finishing", "starting"} {
 			t.Run(source+"/"+reason, func(t *testing.T) {
+				t.Parallel()
 				f, db, h := observationHoldFixture(t)
 				if source == "journal" {
 					if err := f.s.Held(t.Context(), h.HeldNotice); err != nil {
@@ -243,8 +249,10 @@ func TestTaskHoldReadinessRetainsPendingHistory(t *testing.T) {
 }
 
 func TestTaskHoldReadinessPreservesRefusalsAndCompletion(t *testing.T) {
+	t.Parallel()
 	for _, reason := range []string{"pipeline changed", "secret step follows", "hold expired", "result consumed"} {
 		t.Run(reason, func(t *testing.T) {
+			t.Parallel()
 			f, _, h := observationHoldFixture(t)
 			h.Actionable, h.Reason = false, reason
 			f.holds.setLive(runID, []model.LiveHold{h})
@@ -258,6 +266,7 @@ func TestTaskHoldReadinessPreservesRefusalsAndCompletion(t *testing.T) {
 	}
 	for _, late := range []bool{false, true} {
 		t.Run(map[bool]string{false: "terminal", true: "late terminal"}[late], func(t *testing.T) {
+			t.Parallel()
 			f, _, h := observationHoldFixture(t)
 			if err := f.s.Held(t.Context(), h.HeldNotice); err != nil {
 				t.Fatal(err)
@@ -280,8 +289,10 @@ func TestTaskHoldReadinessPreservesRefusalsAndCompletion(t *testing.T) {
 }
 
 func TestTaskHoldReadinessRepeatedRecoveries(t *testing.T) {
+	t.Parallel()
 	for _, registration := range []bool{false, true} {
 		t.Run(map[bool]string{false: "blocked-during-read", true: "blocked-at-registration"}[registration], func(t *testing.T) {
+			t.Parallel()
 			checkTaskHoldReadinessRecoveries(t, registration)
 		})
 	}

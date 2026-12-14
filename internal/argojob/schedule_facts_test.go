@@ -20,6 +20,7 @@ func TestScheduleProducerMatchesChildRequirements(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, address string }{{"default", ""}, {"secret-address", "https://secrets.oberth.ci"}} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			assertScheduleFactContract(t, realScheduleFixture(t, argoworkflow.Policy{SecretstoreAddress: tc.address}))
 		})
 	}

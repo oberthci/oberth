@@ -7,6 +7,7 @@ import (
 )
 
 func TestAdministratorRepairKeepsUnchangedWorkingGitKey(t *testing.T) {
+	t.Parallel()
 	f, m := interruptedPreChartRollback(t)
 	plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{NoBackup: true})
 	if err != nil {

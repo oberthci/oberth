@@ -13,6 +13,7 @@ import (
 )
 
 func TestUpgradeChecksDelegatedGrantDowngrade(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, current, target string
 		revoked               bool
@@ -29,6 +30,7 @@ func TestUpgradeChecksDelegatedGrantDowngrade(t *testing.T) {
 		{"delegation prerelease", "v0.30.28-rc1", "v0.30.27", false, "authority-downgrade", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f, m := delegationDowngradeFixture(t, tc.current)
 			target := loadFixture(t, releaseFor(t, tc.target, 1))
 			reads := 0
@@ -156,8 +158,10 @@ func grantRollbackFixture(t *testing.T, current string) (fixture, installer.Main
 }
 
 func TestRollbackChecksDelegatedGrantDowngrade(t *testing.T) {
+	t.Parallel()
 	for _, current := range []string{"v0.30.28", "v0.30.28-rc1"} {
 		t.Run(current, func(t *testing.T) {
+			t.Parallel()
 			f, m := grantRollbackFixture(t, current)
 			reads := 0
 			m.AuthorityGrants = func(context.Context) ([]stateport.GrantChange, error) {
@@ -225,6 +229,7 @@ func assertRollbackGrantRefusal(t *testing.T, f fixture, m installer.Maintenance
 }
 
 func TestRollbackAllowsRevokedDelegations(t *testing.T) {
+	t.Parallel()
 	f, m := grantRollbackFixture(t, "v0.30.28")
 	reads := 0
 	m.AuthorityGrants = func(context.Context) ([]stateport.GrantChange, error) {
@@ -244,8 +249,10 @@ func TestRollbackAllowsRevokedDelegations(t *testing.T) {
 }
 
 func TestRollbackRefusesUnavailableGrantFacts(t *testing.T) {
+	t.Parallel()
 	for _, missing := range []bool{false, true} {
 		t.Run(boolText(missing), func(t *testing.T) {
+			t.Parallel()
 			f, m := grantRollbackFixture(t, "v0.30.28")
 			m.AuthorityGrants = nil
 			code := "wiring"
@@ -259,8 +266,10 @@ func TestRollbackRefusesUnavailableGrantFacts(t *testing.T) {
 }
 
 func TestUpgradeAndRollbackBeforeDelegationsSkipGrantReads(t *testing.T) {
+	t.Parallel()
 	for _, rollback := range []bool{false, true} {
 		t.Run(boolText(rollback), func(t *testing.T) {
+			t.Parallel()
 			var f fixture
 			var m installer.Maintenance
 			if rollback {

@@ -53,8 +53,12 @@ type exportedIssue struct {
 // The fixture files are the external exporter's actual output, compressed for storage.
 // The independent expectations come from source database rows, not issue conversion.
 func TestIssueExporterFixtureRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
-		t.Run(fmt.Sprint(real), func(t *testing.T) { checkExporterFixture(t, real) })
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			t.Parallel()
+			checkExporterFixture(t, real)
+		})
 	}
 }
 

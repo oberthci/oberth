@@ -21,6 +21,7 @@ func TestNamespaceRolesCannotOverlap(t *testing.T) {
 	} {
 		for _, recheck := range []bool{false, true} {
 			t.Run(tc.name+map[bool]string{true: " recheck"}[recheck], func(t *testing.T) {
+				t.Parallel()
 				namespaceRoleOverlapCase(t, tc, recheck)
 			})
 		}

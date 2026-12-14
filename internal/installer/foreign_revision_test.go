@@ -56,6 +56,7 @@ func TestForeignRevisionInstallReapplyReviewsAndBinds(t *testing.T) {
 	t.Parallel()
 	for _, local := range []bool{true, false} {
 		t.Run(boolText(local), func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			if !local {
 				f.release = loadFixture(t, releaseFixture(t))
@@ -191,7 +192,10 @@ func TestForeignManifestUsesNativeDeletionBaseline(t *testing.T) {
 func TestForeignNewestRefusesRollbackButAllowsNewUpgrade(t *testing.T) {
 	t.Parallel()
 	for _, pending := range []bool{false, true} {
-		t.Run(boolText(pending), func(t *testing.T) { foreignRollbackCase(t, pending) })
+		t.Run(boolText(pending), func(t *testing.T) {
+			t.Parallel()
+			foreignRollbackCase(t, pending)
+		})
 	}
 }
 

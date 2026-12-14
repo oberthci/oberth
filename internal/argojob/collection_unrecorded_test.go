@@ -18,6 +18,7 @@ import (
 )
 
 func TestCollectionArchivesUnrecordedPodBeforeDelete(t *testing.T) {
+	t.Parallel()
 	db, f, b, pod := collectionFixture(t)
 	f.Object.DeletionTimestamp = nil
 	f.Object.Status.Phase = wf.WorkflowFailed

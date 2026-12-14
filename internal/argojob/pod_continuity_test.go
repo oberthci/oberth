@@ -23,6 +23,7 @@ func TestPodContinuityThroughNativeFinish(t *testing.T) {
 				name = mode + "/unarmed"
 			}
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
 				conditionalFinish(t, conditionalEvidenceCase{name: name, capture: "restart-container", continuity: mode, unarmed: unarmed, excluded: !unarmed && mode != "proven"})
 			})
 		}

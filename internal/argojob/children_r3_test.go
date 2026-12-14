@@ -34,6 +34,7 @@ func TestRestoreRetryUsesAdmissionExpiryKind(t *testing.T) {
 		{"older_expiry", publicerr.Forbidden, true, false, publicerr.Forbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			if !tc.current {
 				advanceChildSchedule(t, f, "b", "schedules: [{name: nightly, cron: '0 3 * * *'}]")

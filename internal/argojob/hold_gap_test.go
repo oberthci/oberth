@@ -99,8 +99,12 @@ func (p terminalLookupPods) Get(_ context.Context, name string, _ meta.GetOption
 }
 
 func TestReviewTerminalFallbackRequestScaling(t *testing.T) {
+	t.Parallel()
 	for _, count := range []int{32, 256} {
-		t.Run(fmt.Sprint(count), func(t *testing.T) { checkTerminalFallbackBound(t, count) })
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			t.Parallel()
+			checkTerminalFallbackBound(t, count)
+		})
 	}
 }
 

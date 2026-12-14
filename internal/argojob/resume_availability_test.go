@@ -97,8 +97,10 @@ func (p *resumeFactProgress) SaveProgress(ctx context.Context, id string, value 
 }
 
 func TestCollectedResumeAvailabilitySurvivesRecovery(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"available", "expired", "margin", "margin ended", "stopped", "deleted", "offloaded", "no finish", "store recovery"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			db, native, b, _ := collectionFixture(t)
 			w := native.Object
 			w.Status.Phase, w.Status.Nodes = wf.WorkflowFailed, nil

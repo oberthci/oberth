@@ -51,6 +51,7 @@ func TestBorrowedDefinitionsPreservePayloads(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			reader := definitionFixture(t, f, "control")
 			tc.change(reader.Objects[tc.definition].Spec.Versions[0].Schema.OpenAPIV3Schema)

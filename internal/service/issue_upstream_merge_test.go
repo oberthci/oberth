@@ -23,9 +23,13 @@ func (s *countedIssueUpstreams) UpstreamBindings(ctx context.Context) ([]statepo
 }
 
 func TestIssueCreateMergedUpstreamPrecedence(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		for _, mode := range []string{"explicit", "repository", "uplink", "choices", "unknown", "removed-scope"} {
-			t.Run(fmt.Sprint(real)+"/"+mode, func(t *testing.T) { checkMergedIssueUpstream(t, real, mode) })
+			t.Run(fmt.Sprint(real)+"/"+mode, func(t *testing.T) {
+				t.Parallel()
+				checkMergedIssueUpstream(t, real, mode)
+			})
 		}
 	}
 }

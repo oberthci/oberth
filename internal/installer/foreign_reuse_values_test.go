@@ -22,7 +22,10 @@ func TestNativeReuseValuesRequiresReviewedRecovery(t *testing.T) {
 		t.Fatal("outside-change review cannot show a complete revision number")
 	}
 	for _, operation := range []string{"install", "upgrade"} {
-		t.Run(operation, func(t *testing.T) { nativeReuseValuesCase(t, operation) })
+		t.Run(operation, func(t *testing.T) {
+			t.Parallel()
+			nativeReuseValuesCase(t, operation)
+		})
 	}
 }
 

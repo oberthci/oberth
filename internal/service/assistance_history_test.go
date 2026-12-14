@@ -15,6 +15,7 @@ import (
 )
 
 func TestAssistanceExclusionHistoricalRunGet(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	oracle := openHistoricalAssistance(t, f)
 	wants := map[string]model.AssistanceExclusion{
@@ -33,7 +34,10 @@ func TestAssistanceExclusionHistoricalRunGet(t *testing.T) {
 		if !ok {
 			t.Fatal("fixture missing history", name)
 		}
-		t.Run(name, func(t *testing.T) { checkHistoricalAssistance(t, f, r, want) })
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkHistoricalAssistance(t, f, r, want)
+		})
 	}
 	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: "origin/team/repo", Limit: 100})
 	if err != nil || len(page.Runs) < len(wants) {

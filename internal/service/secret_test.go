@@ -91,6 +91,7 @@ func TestSecretWriterRefusesAnotherRepositoryAndUnapprovedTuple(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{"repo", "workflow", "step", "secret", "revoked"} {
 		t.Run(field, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			q := secretTarget()
 			approveSecret(t, p, q)
@@ -152,6 +153,7 @@ func TestSecretWriterSanitizesDependencyErrorsAndSeparatesReleaseAccount(t *test
 	t.Parallel()
 	for _, sealed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "private-error", true: "sealed"}[sealed], func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			q := secretTarget()
 			q.Workflow = ".oberth/publish.yaml"

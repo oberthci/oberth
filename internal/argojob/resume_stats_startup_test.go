@@ -18,12 +18,15 @@ func TestReviewTerminalResumeContainerNeverStarted(t *testing.T) {
 }
 
 func TestTerminalResumeStatsContainerEvidence(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []wf.NodePhase{wf.NodeRunning, wf.NodeSucceeded, wf.NodeFailed} {
 		t.Run(string(phase), func(t *testing.T) {
+			t.Parallel()
 			checkTerminalResumeContainer(t, phase, new(time.Minute), 1)
 		})
 	}
 	t.Run("carried-container", func(t *testing.T) {
+		t.Parallel()
 		checkTerminalResumeContainer(t, wf.NodeError, new(-time.Hour), 0)
 	})
 }

@@ -10,9 +10,11 @@ import (
 )
 
 func TestIssueImportDisjointFilesInEitherOrder(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		for _, reverse := range []bool{false, true} {
 			t.Run(fmt.Sprint(real, reverse), func(t *testing.T) {
+				t.Parallel()
 				checkDisjointImportFiles(t, real, reverse)
 			})
 		}

@@ -59,6 +59,7 @@ func TestSnapshotPermissionRefusalKeepsRetainedArchives(t *testing.T) {
 	t.Parallel()
 	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
 			snapshotPermissionRefusal(t, status)
 		})
 	}
@@ -99,6 +100,7 @@ func TestUpgradeReviewReportsSnapshotReadAccess(t *testing.T) {
 		{"unknown", 503, "Full backup: unverified; store access check failed."},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
 			upgradeSnapshotReview(t, scenario.code, scenario.want)
 		})
 	}

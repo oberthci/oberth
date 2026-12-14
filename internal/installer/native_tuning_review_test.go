@@ -61,6 +61,7 @@ func TestNativeTuningUpgradeReviewShowsValuesAndRemovals(t *testing.T) {
 }
 
 func TestRunSizingExplicitOverridePersistsAndNullRestoresAutomatic(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	var err error
 	f.choices.Values, err = installer.RunSizingChoices(sizingFixture)

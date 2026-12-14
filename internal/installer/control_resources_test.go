@@ -50,6 +50,7 @@ func TestNativeResourceChoicesRejectTemplateInputs(t *testing.T) {
 }
 
 func TestNativeResourceChoicesSurviveInstallerReviewAndUpgrade(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	values, err := installer.ResourceChoices(`{"server":{"requests":{"ephemeral-storage":"256Mi"}},"controller":{"requests":{"ephemeral-storage":"128Mi"}},"store":{"requests":{"ephemeral-storage":"64Mi"}}}`)
 	if err != nil {
@@ -68,9 +69,12 @@ func TestNativeResourceChoicesSurviveInstallerReviewAndUpgrade(t *testing.T) {
 	apply(t, f, prepare(t, f))
 	last := f.charts.Applies[len(f.charts.Applies)-1]
 	for _, tc := range [][2]string{{"Deployment", "oberth"}, {"Deployment", installer.ControllerDeployment}, {"StatefulSet", "oberth-store"}} {
-		if !strings.Contains(jsonOf(t, object(t, rendered(t, last.Values), tc[0], tc[1])), "ephemeral-storage") {
-			t.Fatal("saved resource choice lost on upgrade", tc)
-		}
+		t.Run(tc[1], func(t *testing.T) {
+			t.Parallel()
+			if !strings.Contains(jsonOf(t, object(t, rendered(t, last.Values), tc[0], tc[1])), "ephemeral-storage") {
+				t.Fatal("saved resource choice lost on upgrade", tc)
+			}
+		})
 	}
 }
 

@@ -17,6 +17,7 @@ func TestIssueLockDisplayRoundTripAndAuthority(t *testing.T) {
 	t.Parallel()
 	for _, real := range []bool{false, true} {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			if !real {
 				p.f.c.People.Issues = p.f.store.native
@@ -86,6 +87,7 @@ func TestIssueLockRefusesUnmaskedAccountBeforeStorage(t *testing.T) {
 	t.Parallel()
 	for _, real := range []bool{false, true} {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			if !real {
 				p.f.c.People.Issues = p.f.store.native
@@ -110,9 +112,13 @@ func TestIssueLockRefusesUnmaskedAccountBeforeStorage(t *testing.T) {
 }
 
 func TestIssueDeclaredVendorRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		for _, vendor := range []string{"claude", "chatgpt", "gemini", "other"} {
-			t.Run(fmt.Sprint(real)+"/"+vendor, func(t *testing.T) { checkIssueDeclaredVendorRoundTrip(t, real, vendor) })
+			t.Run(fmt.Sprint(real)+"/"+vendor, func(t *testing.T) {
+				t.Parallel()
+				checkIssueDeclaredVendorRoundTrip(t, real, vendor)
+			})
 		}
 	}
 }

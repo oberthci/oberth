@@ -11,6 +11,7 @@ func TestOwnMissingDefinitionsUseChartRepair(t *testing.T) {
 	t.Parallel()
 	for _, missing := range []string{"one", "all"} {
 		t.Run(missing, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			reader := definitionFixture(t, f, "oberth")
 			apply(t, f, prepare(t, f))
@@ -47,6 +48,7 @@ func TestMissingBorrowedDefinitionsStillRequireTheirOwner(t *testing.T) {
 	t.Parallel()
 	for _, missing := range []string{"one", "all"} {
 		t.Run(missing, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			reader := definitionFixture(t, f, "control")
 			apply(t, f, prepare(t, f))

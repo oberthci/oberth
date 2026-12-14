@@ -13,7 +13,10 @@ import (
 func TestFailedFirstVerifiedInstallRefusesLocalChart(t *testing.T) {
 	t.Parallel()
 	for _, profile := range []bool{true, false} {
-		t.Run(boolText(profile), func(t *testing.T) { failedVerifiedLocalCase(t, profile) })
+		t.Run(boolText(profile), func(t *testing.T) {
+			t.Parallel()
+			failedVerifiedLocalCase(t, profile)
+		})
 	}
 }
 func failedVerifiedLocalCase(t *testing.T, keepProfile bool) {

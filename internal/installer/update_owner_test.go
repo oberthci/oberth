@@ -18,7 +18,10 @@ func TestExistingInstallationRequiresOriginalProfile(t *testing.T) {
 	for _, changedPorts := range []bool{false, true} {
 		for _, recheck := range []bool{false, true} {
 			for _, key := range []string{"absent", "foreign", "missing"} {
-				t.Run(key+map[bool]string{true: "/ports"}[changedPorts]+map[bool]string{true: "/recheck"}[recheck], func(t *testing.T) { requireInstallationOwner(t, ownerCase{key, changedPorts, recheck}) })
+				t.Run(key+map[bool]string{true: "/ports"}[changedPorts]+map[bool]string{true: "/recheck"}[recheck], func(t *testing.T) {
+					t.Parallel()
+					requireInstallationOwner(t, ownerCase{key, changedPorts, recheck})
+				})
 			}
 		}
 	}

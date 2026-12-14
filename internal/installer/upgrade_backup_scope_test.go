@@ -3,6 +3,7 @@ package installer_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -12,8 +13,10 @@ import (
 )
 
 func TestUpgradeBackupScopeDefaultsAndHistoryOption(t *testing.T) {
+	t.Parallel()
 	for _, history := range []bool{false, true} {
 		t.Run(map[bool]string{false: "essential", true: "history"}[history], func(t *testing.T) {
+			t.Parallel()
 			f, m := maintenanceFixture(t)
 			// A previous history selection must not change this upgrade's default.
 			m.Options.WithHistory = true
@@ -49,9 +52,13 @@ func TestUpgradeBackupScopeDefaultsAndHistoryOption(t *testing.T) {
 }
 
 func TestUpgradeFailureNamesActualBackupScope(t *testing.T) {
+	t.Parallel()
 	for _, schema := range []int{1, 2} {
 		for _, essential := range []bool{false, true} {
-			checkUpgradeFailureScope(t, schema, essential)
+			t.Run(fmt.Sprintf("schema%d/essential%t", schema, essential), func(t *testing.T) {
+				t.Parallel()
+				checkUpgradeFailureScope(t, schema, essential)
+			})
 		}
 	}
 }

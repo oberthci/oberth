@@ -15,6 +15,7 @@ func TestVersionMismatchSurvivesEveryWaitBoundary(t *testing.T) {
 	t.Parallel()
 	for _, boundary := range []string{"pause", "probe", "next iteration"} {
 		t.Run(boundary, func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) { versionExpiryCase(t, boundary) })
 		})
 	}
@@ -55,6 +56,7 @@ func TestLatestReplyDecidesReadinessDeadlineReason(t *testing.T) {
 	t.Parallel()
 	for _, code := range []string{"connect", "starting", ""} {
 		t.Run(code, func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				f := setup(t)
 				p := prepare(t, f)

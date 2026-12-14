@@ -19,6 +19,7 @@ func TestRemovedRepairCanRetryAfterNativeCreateStops(t *testing.T) {
 	for _, stop := range []string{"api-create", "write-guard"} {
 		for _, route := range []struct{ command, version string }{{"install", "v0.30.25"}, {"upgrade", "v0.30.25"}, {"upgrade", "v0.30.27"}} {
 			t.Run(stop+"/"+route.command+"/"+route.version, func(t *testing.T) {
+				t.Parallel()
 				removedRepairStopCase(t, stop, route.command, route.version)
 			})
 		}
@@ -195,6 +196,7 @@ func TestUpgradeWithoutDeployedSourceRejectsOtherStates(t *testing.T) {
 	t.Parallel()
 	for _, status := range []release.Status{release.StatusFailed, release.StatusPendingUpgrade, release.StatusUninstalled} {
 		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
 			f, store, kc := foreignInstallFixture(t, false)
 			changeRevision(t, store, 1, func(r *release.Release) { r.Info.Status = status })
 			unchanged := unchangedInstallation(t, f, store, kc)

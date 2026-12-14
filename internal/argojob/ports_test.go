@@ -15,6 +15,7 @@ func TestProgressPortContract(t *testing.T) {
 	for _, kind := range []string{"store", "fake"} {
 		for _, dynamic := range []bool{false, true} {
 			t.Run(kind+map[bool]string{false: "/static", true: "/dynamic"}[dynamic], func(t *testing.T) {
+				t.Parallel()
 				contracttest.Progress(t, func(t *testing.T) contracttest.ProgressFixture {
 					r := requestForProgress()
 					document := `{"apiVersion":"argoproj.io/v1alpha1","kind":"Workflow","spec":{"entrypoint":"main","templates":[{"name":"main","dag":{"tasks":[{"name":"build","template":"build"}]}},{"name":"build","container":{"image":"example.test/build:1","command":["true"]}}]}}`

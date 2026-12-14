@@ -17,6 +17,8 @@ import (
 )
 
 func TestScheduledChildRunSlotNative(t *testing.T) {
+	t.Parallel()
+	// Cases stay serial: both phases mutate the same child adoption fixture.
 	f := newChildFixture(t)
 	directory := t.TempDir()
 	raw, err := json.Marshal(f.child)

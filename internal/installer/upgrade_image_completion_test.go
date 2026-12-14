@@ -31,8 +31,12 @@ func TestCompletionReviewRequiresReviewedImage(t *testing.T) {
 }
 
 func TestCompletionAuthenticatesRecordedImageBeforeAdvancing(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"ready", "wrong image", "missing loader", "unavailable", "tampered", "wrong schema"} {
-		t.Run(mode, func(t *testing.T) { recordedImageBeforeAdvancing(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			recordedImageBeforeAdvancing(t, mode)
+		})
 	}
 }
 

@@ -104,9 +104,11 @@ func (r taskReadRuns) Run(ctx context.Context, id string) (stateport.Run, error)
 
 // Completed Tasks keep completion facts and a run reference, never rendered runs.
 func TestFailureEvidenceTaskRendersEachReaderWithoutStoredProjection(t *testing.T) {
+	t.Parallel()
 	for _, tool := range []string{"run_wait", "commit_wait"} {
 		for _, firstAdmin := range []bool{true, false} {
 			t.Run(tool+"/"+map[bool]string{true: "admin_then_scoped", false: "scoped_then_admin"}[firstAdmin], func(t *testing.T) {
+				t.Parallel()
 				checkCompletedTaskReaders(t, tool, firstAdmin)
 			})
 		}

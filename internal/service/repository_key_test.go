@@ -12,8 +12,10 @@ import (
 )
 
 func TestRepositoryKeyActionsAreAdminOnlyAndAuditBeforeStorage(t *testing.T) {
+	t.Parallel()
 	for _, operation := range []string{"show", "rotate", "remove", "create"} {
 		t.Run(operation, func(t *testing.T) {
+			t.Parallel()
 			checkRepositoryKeyAuthority(t, operation)
 		})
 	}

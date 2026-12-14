@@ -30,6 +30,7 @@ func TestFailedLatestCannotHideRunningVersion(t *testing.T) {
 	for _, outside := range []bool{false, true} {
 		for _, state := range []release.Status{release.StatusFailed, release.StatusPendingUpgrade} {
 			t.Run(boolText(outside)+"/"+string(state), func(t *testing.T) {
+				t.Parallel()
 				f := setup(t)
 				f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))
 				apply(t, f, prepare(t, f))
@@ -56,6 +57,7 @@ func TestPartialPruningNeverDefaultsAppliedSettings(t *testing.T) {
 	t.Parallel()
 	for _, state := range []release.Status{release.StatusFailed, release.StatusPendingUpgrade} {
 		t.Run(string(state), func(t *testing.T) {
+			t.Parallel()
 			f, store, kc := foreignInstallFixture(t, false)
 			changeRevision(t, store, 1, func(record *release.Release) {
 				record.Config["database"] = map[string]any{"file": "/var/lib/oberth/custom.db"}
@@ -83,6 +85,7 @@ func TestApprovalBindsNativeDeletionFacts(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"manifest", "predecessor"} {
 		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
 			nativeDeletionApprovalCase(t, shape)
 		})
 	}
@@ -132,6 +135,7 @@ func TestOrdinaryApplyClearsNativeRollbackLineage(t *testing.T) {
 	t.Parallel()
 	for _, interrupted := range []bool{false, true} {
 		t.Run(boolText(interrupted), func(t *testing.T) {
+			t.Parallel()
 			ordinaryApplyAfterRollbackCase(t, interrupted)
 		})
 	}

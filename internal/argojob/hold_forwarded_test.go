@@ -11,14 +11,17 @@ import (
 )
 
 func TestHoldLiteralForwardedInputInventory(t *testing.T) {
+	t.Parallel()
 	for _, route := range []string{"dag", "steps", "nested", "inline"} {
 		t.Run(route, func(t *testing.T) {
+			t.Parallel()
 			for _, declared := range []bool{false, true} {
 				name := "forwarded"
 				if declared {
 					name = "declared-and-forwarded"
 				}
 				t.Run(name, func(t *testing.T) {
+					t.Parallel()
 					checkHoldForwardedInput(t, route, declared, name)
 				})
 			}

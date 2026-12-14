@@ -23,8 +23,12 @@ import (
 )
 
 func TestHoldShippedWorkflowsArm(t *testing.T) {
+	t.Parallel()
 	for _, file := range []string{".oberth/build.yaml", ".oberth/release.yaml", ".oberth/walk-vm.yaml", "docs/examples/build.yaml", "docs/examples/cache.yaml", "docs/examples/release.yaml", "docs/examples/pin.yaml"} {
-		t.Run(file, func(t *testing.T) { checkShippedHold(t, file) })
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			checkShippedHold(t, file)
+		})
 	}
 }
 

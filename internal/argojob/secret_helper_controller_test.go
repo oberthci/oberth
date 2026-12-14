@@ -19,6 +19,7 @@ import (
 )
 
 func TestSecretHelperNativePods(t *testing.T) {
+	// Cases stay serial: workflows form one input batch for the native Pod oracle.
 	t.Parallel()
 	directory := t.TempDir()
 	for _, kind := range []string{"container", "script", "container-set", "init", "defaults", "inline"} {

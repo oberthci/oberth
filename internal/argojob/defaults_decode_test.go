@@ -42,6 +42,8 @@ func defaultsDecodeWorkflow(kind string, fixed bool) *wf.Workflow {
 }
 
 func TestDefaultsDecodeSubmissionAndNativePods(t *testing.T) {
+	t.Parallel()
+	// Cases stay serial: the native controller consumes their batch before Pod checks.
 	directory := t.TempDir()
 	for _, kind := range []string{"mounts", "env"} {
 		checkDecodeSubmissionRefusal(t, kind)

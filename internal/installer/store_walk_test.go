@@ -186,17 +186,21 @@ func walkActivation(t *testing.T, resume bool) {
 }
 
 func TestStoreUnexpectedHealthNamesStatus(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{204, 403, 500} {
-		backend := &activatingStore{health: []int{status}}
-		f := activatingFixture(t, backend)
-		p := prepare(t, f)
-		_, err := f.engine.Apply(t.Context(), p, p.Digest(), nil)
-		var refusal *installer.Problem
-		if !errors.As(err, &refusal) || refusal.Code != "store-health" || !strings.Contains(refusal.Detail, fmt.Sprintf("HTTP %d", status)) {
-			t.Fatal("unexpected health lost its cause", err)
-		}
-		if len(refusal.Reason) > 40 || len(refusal.Remedy) > 120 || countPath(backend.requests, "/sys/health") != 1 || countPath(backend.requests, "/sys/mounts") != 0 {
-			t.Fatal("health failure was retried or misreported", refusal, backend.requests)
-		}
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			t.Parallel()
+			backend := &activatingStore{health: []int{status}}
+			f := activatingFixture(t, backend)
+			p := prepare(t, f)
+			_, err := f.engine.Apply(t.Context(), p, p.Digest(), nil)
+			var refusal *installer.Problem
+			if !errors.As(err, &refusal) || refusal.Code != "store-health" || !strings.Contains(refusal.Detail, fmt.Sprintf("HTTP %d", status)) {
+				t.Fatal("unexpected health lost its cause", err)
+			}
+			if len(refusal.Reason) > 40 || len(refusal.Remedy) > 120 || countPath(backend.requests, "/sys/health") != 1 || countPath(backend.requests, "/sys/mounts") != 0 {
+				t.Fatal("health failure was retried or misreported", refusal, backend.requests)
+			}
+		})
 	}
 }

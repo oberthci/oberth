@@ -126,8 +126,12 @@ func assertRemovalRevokes(t *testing.T, p *peopleFixture, want int) {
 }
 
 func TestRepositoryRemovalKeepsRepositoryUntilSecretCleanupSucceeds(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"sealed", "audit", "unconfigured", "publication", "second-tier"} {
-		t.Run(failure, func(t *testing.T) { checkRemovalCleanupFailure(t, failure) })
+		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
+			checkRemovalCleanupFailure(t, failure)
+		})
 	}
 }
 

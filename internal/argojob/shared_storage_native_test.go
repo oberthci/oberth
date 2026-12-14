@@ -15,6 +15,7 @@ import (
 )
 
 func TestHoldSharedStorageNative(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, actor string
 		storage     []string
@@ -30,6 +31,7 @@ func TestHoldSharedStorageNative(t *testing.T) {
 		{"ordinary init", "ordinary init", []string{"writable", "device", "per-run device"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			directory := t.TempDir()
 			writeSharedStorageCases(t, directory, tc.actor, tc.storage)
 			command := holdControllerFixture.Command(t.Context(), t, "-test.count=1", "-test.timeout=120s", "-test.run=^TestOberthSharedStorage$", "-test.v")

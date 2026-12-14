@@ -16,7 +16,10 @@ func TestScheduledChildRefusesUnstampedSpecChanges(t *testing.T) {
 		if replay {
 			stage = "observation"
 		}
-		t.Run(stage, func(t *testing.T) { checkScheduleSpecRefusals(t, replay) })
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			checkScheduleSpecRefusals(t, replay)
+		})
 	}
 }
 

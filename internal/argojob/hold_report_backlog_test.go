@@ -17,10 +17,12 @@ import (
 )
 
 func TestReview2PendingLookupsSurviveReportBackoff(t *testing.T) {
+	t.Parallel()
 	checkPendingReportBackoff(t, false)
 }
 
 func TestHoldReportPendingLookupsSurviveReceiptBackoff(t *testing.T) {
+	t.Parallel()
 	checkPendingReportBackoff(t, true)
 }
 
@@ -78,6 +80,7 @@ func checkPendingReportBackoff(t *testing.T, receiptError bool) {
 }
 
 func TestReview2BackoffRetiresBeforeReachableReceipt(t *testing.T) {
+	t.Parallel()
 	const count = 128
 	f, w := terminalBacklog(t, count, "retire")
 	now := f.config.Now()

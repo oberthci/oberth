@@ -9,8 +9,10 @@ import (
 )
 
 func TestUplinkEnrollmentKindsPersistOneLifetime(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"ssh", "certificate", "bearer", "certificate-and-bearer"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			checkUplinkLifetime(t, kind)
 		})
 	}

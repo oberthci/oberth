@@ -90,8 +90,10 @@ func (p *sourceNamespacePods) Exec(ctx context.Context, q ExecRequest) error {
 }
 
 func TestHoldSourceSweepKillsRPCClientAndRecoversReceipt(t *testing.T) {
+	t.Parallel()
 	for _, changed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "dispatch", true: "refusal"}[changed], func(t *testing.T) {
+			t.Parallel()
 			pods := sourceTransportPods(t)
 			f := newPatchFixture(t)
 			e := f.e

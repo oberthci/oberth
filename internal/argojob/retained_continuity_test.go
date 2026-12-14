@@ -38,10 +38,12 @@ func TestReviewMissingCurrentNodeMustExclude(t *testing.T) {
 }
 
 func TestReviewRetainedProofThroughRealFinish(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"complete", "missing", "offloaded", "offloaded-unreadable", "offloaded-replaced"} {
 		for _, unarmed := range []bool{false, true} {
 			name := mode + map[bool]string{false: "/armed", true: "/unarmed"}[unarmed]
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
 				f := newRetainedProofFixture(t, unarmed)
 				f.seed(t, unarmed)
 				f.finalInputs(t, mode)

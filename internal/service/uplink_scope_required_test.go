@@ -9,9 +9,11 @@ import (
 )
 
 func TestUplinkCreationRequiresExplicitScopeBeforeIssuance(t *testing.T) {
+	t.Parallel()
 	for index, scope := range [][]string{nil, {}, {"*", "origin"}} {
 		for _, kind := range []string{"ssh", "certificate", "browser"} {
 			t.Run(kind+"/"+[]string{"omitted", "empty", "mixed"}[index], func(t *testing.T) {
+				t.Parallel()
 				checkUplinkScopeRefusal(t, scope, kind)
 			})
 		}

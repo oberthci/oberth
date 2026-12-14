@@ -26,6 +26,7 @@ import (
 )
 
 func TestPodEvidenceNativeCreationAndRestrictedPolicy(t *testing.T) {
+	t.Parallel()
 	directory := t.TempDir()
 	for _, kind := range []string{"unarmed", "default", "explicit", "mixed", "source", "artifacts"} {
 		w := podEvidenceAdmission(t, kind).View().Workflow
@@ -41,7 +42,10 @@ func TestPodEvidenceNativeCreationAndRestrictedPolicy(t *testing.T) {
 	evaluator, err := psapolicy.NewEvaluator(psapolicy.DefaultChecks(), nil)
 	compositionOK(t, err)
 	for _, kind := range []string{"unarmed", "default", "explicit", "mixed", "source", "artifacts"} {
-		t.Run(kind, func(t *testing.T) { checkPodEvidenceNativeCase(t, directory, kind, evaluator) })
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			checkPodEvidenceNativeCase(t, directory, kind, evaluator)
+		})
 	}
 }
 

@@ -18,6 +18,7 @@ func TestApprovedDeletionBaselineReachesNativeWrite(t *testing.T) {
 	for _, timing := range []string{"before-validation", "after-validation", "native-write", "before-repair"} {
 		for _, shape := range []string{"manifest", "predecessor"} {
 			t.Run(timing+"/"+shape, func(t *testing.T) {
+				t.Parallel()
 				approvedDeletionWriteCase(t, timing, shape)
 			})
 		}
@@ -113,7 +114,10 @@ func bindChartHistory(t *testing.T, port installer.ChartPort, request *installer
 func TestRemovedInstallerRevisionKeepsReviewedChoices(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"single", "upgraded", "failed"} {
-		t.Run(shape, func(t *testing.T) { removedInstallerChoicesCase(t, shape) })
+		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
+			removedInstallerChoicesCase(t, shape)
+		})
 	}
 }
 

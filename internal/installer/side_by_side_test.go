@@ -60,7 +60,10 @@ func TestWorkflowDefinitionOwnershipCases(t *testing.T) {
 	t.Parallel()
 	for _, owner := range []string{"absent", "oberth", "control"} {
 		for _, reader := range []string{"fake", "typed"} {
-			t.Run(owner+"/"+reader, func(t *testing.T) { definitionOwnershipCase(t, owner, reader) })
+			t.Run(owner+"/"+reader, func(t *testing.T) {
+				t.Parallel()
+				definitionOwnershipCase(t, owner, reader)
+			})
 		}
 	}
 }
@@ -120,6 +123,7 @@ func TestWorkflowDefinitionIncompatibilityRefusesBeforeWrites(t *testing.T) {
 	t.Parallel()
 	for _, change := range []string{"served", "storage", "stored", "field", "spec field", "field type", "scope", "read failure"} {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			reader := definitionFixture(t, f, "control")
 			api := reader

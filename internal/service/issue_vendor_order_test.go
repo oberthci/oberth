@@ -13,9 +13,11 @@ import (
 )
 
 func TestIssueVendorLatestLiveClaim(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		for _, order := range []string{"newer-high-id", "newer-low-id", "same-time"} {
 			t.Run(fmt.Sprint(real)+"/"+order, func(t *testing.T) {
+				t.Parallel()
 				checkIssueVendorOrder(t, real, order)
 			})
 		}

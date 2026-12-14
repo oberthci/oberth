@@ -14,6 +14,8 @@ import (
 )
 
 func TestNotFoundDeliveryDoesNotRevealExistence(t *testing.T) {
+	t.Parallel()
+	// Cases stay serial: each reply is compared with the preceding case.
 	const id = "abcdef02000000000000000000000002"
 	replies := map[string]string{}
 	for _, location := range []string{"absent", "other installation", "other repository", "other tenant"} {

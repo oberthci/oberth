@@ -18,6 +18,7 @@ func TestForeignReleaseNamespace(t *testing.T) {
 		for _, status := range []release.Status{release.StatusDeployed, release.StatusFailed, release.StatusPendingInstall} {
 			for _, recheck := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s/%s/recheck=%t", role, status, recheck), func(t *testing.T) {
+					t.Parallel()
 					foreignNamespaceCase(t, role, status, recheck)
 				})
 			}
@@ -73,7 +74,10 @@ func TestForeignNamespaceHooksListsAndUnreadableManifests(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"hook", "list", "manifest", "invalid-list", "invalid-name", "own-name"} {
 		for _, recheck := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/recheck=%t", shape, recheck), func(t *testing.T) { foreignManifestCase(t, shape, recheck) })
+			t.Run(fmt.Sprintf("%s/recheck=%t", shape, recheck), func(t *testing.T) {
+				t.Parallel()
+				foreignManifestCase(t, shape, recheck)
+			})
 		}
 	}
 }

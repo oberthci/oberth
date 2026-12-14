@@ -13,7 +13,10 @@ import (
 func TestReadyTargetReappliesUndeployedRevision(t *testing.T) {
 	t.Parallel()
 	for _, status := range []string{"failed", "pending-upgrade"} {
-		t.Run(status, func(t *testing.T) { reapplyReadyTarget(t, status) })
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+			reapplyReadyTarget(t, status)
+		})
 	}
 }
 

@@ -55,6 +55,7 @@ func archivedRelease(t *testing.T, version, digest string) releaseData {
 }
 
 func TestRollbackToReleasedChartUsesItsDeclaredValues(t *testing.T) {
+	t.Parallel()
 	rollbackToReleasedChart(t, historicalStatusRelease(t), []string{"observations", "sourceDelivery", "assistEnabled", "statusChosen", "statusOrigins", "statusPodSecurity", "egressNetwork", "servicePort", "restorePending", "backup"})
 }
 

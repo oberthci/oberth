@@ -122,6 +122,7 @@ func TestRollbackRestoresTheSourcePins(t *testing.T) {
 		"cleared": {installer.Choices{Context: "test", SourcePins: saved}, installer.Choices{Context: "test", ClearSourcePins: true}, map[string]any{"origin/team/widget": []any{"origin/team/source"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			f.choices = tc.install
 			apply(t, f, prepare(t, f))

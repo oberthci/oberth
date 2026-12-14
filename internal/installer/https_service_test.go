@@ -33,6 +33,7 @@ func TestHTTPSServiceKeepsItsDefaultAndExplicitPorts(t *testing.T) {
 	t.Parallel()
 	for _, port := range []int{0, 8443, 9443} {
 		t.Run(fmt.Sprint(port), func(t *testing.T) {
+			t.Parallel()
 			want := port
 			if want == 0 {
 				want = 8443

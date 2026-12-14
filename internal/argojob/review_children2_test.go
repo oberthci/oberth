@@ -41,6 +41,7 @@ func TestReviewAdmissionAnnotationShapesRefuse(t *testing.T) {
 	t.Parallel()
 	for name, value := range map[string]*string{"missing": nil, "empty": new(string), "upper": nil} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			switch name {
 			case "missing":

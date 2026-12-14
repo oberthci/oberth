@@ -14,9 +14,11 @@ import (
 )
 
 func TestDeletedBranchStopsHeldAndUnknownWorkflows(t *testing.T) {
+	t.Parallel()
 	for _, unknown := range []bool{false, true} {
 		for _, picked := range []bool{false, true} {
 			t.Run(map[bool]string{false: "held", true: "unknown"}[unknown]+map[bool]string{false: "/offered", true: "/picked"}[picked], func(t *testing.T) {
+				t.Parallel()
 				checkDeletedHeldRun(t, unknown, picked)
 			})
 		}

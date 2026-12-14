@@ -88,6 +88,7 @@ func TestPipelinePodSecurityReviewAndVerification(t *testing.T) {
 	t.Parallel()
 	for _, level := range []string{"", "baseline", "restricted"} {
 		t.Run(level, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			want := "baseline (new)"
 			if level != "" {

@@ -35,6 +35,7 @@ func TestUnrecordedPodReplacementExcludesArmedRun(t *testing.T) {
 		{name: "missing-pending-pod-recreated", capture: "restart-pending-missed-pod", lostWrite: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			raw, err := os.ReadFile("testdata/armed-evidence-" + tc.capture + ".json")
 			compositionOK(t, err)
 			var f restartLimitCapture
@@ -46,9 +47,11 @@ func TestUnrecordedPodReplacementExcludesArmedRun(t *testing.T) {
 			}
 			// The first execution was not observed. Only this final native result reaches finish.
 			t.Run("armed", func(t *testing.T) {
+				t.Parallel()
 				conditionalFinish(t, conditionalEvidenceCase{name: tc.name, capture: tc.capture, change: "unobserved-replacement", restarted: false, excluded: true})
 			})
 			t.Run("unarmed", func(t *testing.T) {
+				t.Parallel()
 				conditionalFinish(t, conditionalEvidenceCase{name: tc.name, capture: tc.capture, change: "unobserved-replacement", restarted: false, unarmed: true, excluded: false})
 			})
 		})
@@ -64,6 +67,7 @@ func TestObservedPodReplacementExcludesArmedRun(t *testing.T) {
 				name = capture + "/unarmed"
 			}
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
 				conditionalFinish(t, conditionalEvidenceCase{name: name, capture: capture, change: "observed-replacement", unarmed: unarmed, excluded: !unarmed})
 			})
 		}

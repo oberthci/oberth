@@ -31,6 +31,8 @@ func (upstreamCycleSequence) Generate(r *rand.Rand, _ int) reflect.Value {
 }
 
 func TestResumeFromStepCycleIdentityProperty(t *testing.T) {
+	t.Parallel()
+	// Cases stay serial: quick.Check consumes each t.Run result synchronously.
 	caseNumber := 0
 	property := func(sequence upstreamCycleSequence) bool {
 		caseNumber++

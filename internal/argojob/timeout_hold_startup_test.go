@@ -22,8 +22,12 @@ import (
 // Reconcile admitted workflows through the pinned production controller. The
 // Pod includes the bounded hold window while init runs and main has not started.
 func TestTimeoutHoldNativeStartupDeadline(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"container", "script", "inherited", "init"} {
-		t.Run(kind, func(t *testing.T) { checkTimeoutHoldNativeStartup(t, kind) })
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			checkTimeoutHoldNativeStartup(t, kind)
+		})
 	}
 }
 
@@ -127,8 +131,12 @@ func checkNativeTimeoutResume(t *testing.T, pod *core.Pod) {
 }
 
 func TestTimeoutHoldTimingIsolation(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"container", "script", "inherited", "source", "output-plugin", "archive-plugin", "archive-fallback", "archive-incomplete-plugin", "archive-logs", "archive-override-plugin"} {
-		t.Run(kind, func(t *testing.T) { checkTimingIsolation(t, kind) })
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			checkTimingIsolation(t, kind)
+		})
 	}
 }
 func checkTimingIsolation(t *testing.T, kind string) {

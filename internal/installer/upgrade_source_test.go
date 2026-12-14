@@ -33,6 +33,7 @@ func TestBundledStoreUpgradeRefusesOldSource(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"v0.0.9", "v0.30.0", "v0.30.20", "v0.30.21"} {
 		t.Run(version, func(t *testing.T) {
+			t.Parallel()
 			f, backend, m := storeUpgradeFixture(t, version)
 			target := loadFixture(t, releaseFor(t, "v0.30.29", 1))
 			before, history, applies := directoryBytes(t, f.dir), jsonOf(t, f.charts.History), len(f.charts.Applies)
@@ -74,6 +75,7 @@ func TestSupportedStoreUpgradeKeepsConfigAndPodTemplate(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"v0.30.22", "v0.30.27", "v0.30.28"} {
 		t.Run(version, func(t *testing.T) {
+			t.Parallel()
 			f, backend, m := storeUpgradeFixture(t, version)
 			source := f.charts.Applies[len(f.charts.Applies)-1]
 			before := len(backend.Calls)

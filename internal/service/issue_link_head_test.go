@@ -54,8 +54,12 @@ func TestIssueExplicitLinkCurrentHead(t *testing.T) {
 }
 
 func TestIssueExplicitLinkReleaseCommitOnMain(t *testing.T) {
+	t.Parallel()
 	for _, branch := range []string{"main", "equivalent"} {
-		t.Run(branch, func(t *testing.T) { checkLinkedReleaseCommit(t, branch) })
+		t.Run(branch, func(t *testing.T) {
+			t.Parallel()
+			checkLinkedReleaseCommit(t, branch)
+		})
 	}
 }
 func checkLinkedReleaseCommit(t *testing.T, branch string) {

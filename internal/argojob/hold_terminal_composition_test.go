@@ -17,8 +17,12 @@ import (
 )
 
 func TestHoldTerminalOutcomeBeforeRunFinish(t *testing.T) {
+	t.Parallel()
 	for _, outcome := range []string{"passed", "expired", "unknown", "wrong Pod", "wrong generation", "wrong operation", "malformed", "restarted", "write retry", "persistent write failure"} {
-		t.Run(outcome, func(t *testing.T) { checkHoldTerminalFinish(t, outcome) })
+		t.Run(outcome, func(t *testing.T) {
+			t.Parallel()
+			checkHoldTerminalFinish(t, outcome)
+		})
 	}
 }
 

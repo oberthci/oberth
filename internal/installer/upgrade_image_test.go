@@ -20,12 +20,16 @@ import (
 // The signed chart asks for digest b; the live server runs digest c but
 // legitimately reports the same version (for example a same-version image correction).
 func TestUpgradeDoesNotCompleteWrongImage(t *testing.T) {
+	t.Parallel()
 	for _, recovery := range []bool{false, true} {
 		name := "ordinary"
 		if recovery {
 			name = "recovery"
 		}
-		t.Run(name, func(t *testing.T) { synctest.Test(t, func(t *testing.T) { wrongImageUpgrade(t, recovery) }) })
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) { wrongImageUpgrade(t, recovery) })
+		})
 	}
 }
 
@@ -113,6 +117,7 @@ func useVerifiedReadyEndpoint(t *testing.T, f fixture) {
 }
 
 func TestUpgradeCancellationKeepsRecovery(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		f, m := rolloutMaintenanceFixture(t)
 		serverRolloutFixture(t, f, 40)
@@ -187,8 +192,12 @@ func (f fixture) reviewedImageArrival(t *testing.T, d *appsv1.Deployment, pod *c
 }
 
 func TestUpgradeRequiresRunningReadyImage(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"template", "pod image", "running image", "pod unready", "container unready", "container waiting", "pod pending", "terminating", "missing pod", "stale generation", "old replicas", "extra old runtime"} {
-		t.Run(mode, func(t *testing.T) { synctest.Test(t, func(t *testing.T) { requireImageEvidence(t, mode) }) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) { requireImageEvidence(t, mode) })
+		})
 	}
 }
 

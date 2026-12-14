@@ -14,6 +14,7 @@ import (
 )
 
 func TestCapOnlyInstallKeepsServerAndStoreTemplates(t *testing.T) {
+	t.Parallel()
 	native := controllertest.New(map[string]string{"oberth_cap_reload_test.go": "testdata/cap_reload_controller_test.go"})
 	t.Cleanup(func() {
 		if err := native.Close(); err != nil {
@@ -22,6 +23,7 @@ func TestCapOnlyInstallKeepsServerAndStoreTemplates(t *testing.T) {
 	})
 	for _, origins := range []string{"recorded", "absent", "sparse"} {
 		t.Run(origins, func(t *testing.T) {
+			t.Parallel()
 			requests := capInstalls(t, origins)
 			configs := assertCapTemplates(t, requests)
 			runNativeCapReload(t, native, configs)

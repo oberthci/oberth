@@ -24,12 +24,14 @@ func shortUnreadableServerProbe(t *testing.T, m *installer.Maintenance) {
 }
 
 func TestRollbackGrantOverrideRequiresUnreadableServer(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ mode, code string }{
 		{"offline", ""}, {"timeout", "authority-read"}, {"readable", "authority-override"}, {"delegations", "authority-override"},
 		{"forbidden", "authority-read"}, {"bad-reply", "authority-read"}, {"no-warning", "wiring"},
 		{"back-online", "authority-override"}, {"metadata-readable", "authority-override"},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
+			t.Parallel()
 			f, m := grantRollbackFixture(t, "v0.30.28")
 			m.ForceDowngradeWithoutGrantCheck = true
 			shortUnreadableServerProbe(t, &m)

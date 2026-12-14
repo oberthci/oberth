@@ -40,6 +40,7 @@ func TestUpgradePollsTransientTLSAndStatusUntilReady(t *testing.T) {
 	t.Parallel()
 	for _, code := range []string{"tls", "starting", "connect", "ready-version", "replica failure"} {
 		t.Run(code, func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				pollTransientUpgrade(t, code)
 			})
@@ -51,6 +52,7 @@ func TestUpgradeUnreadyReportsRolloutCauseAndCanRecover(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"controller failure", "controller creation failure", "deadline", "stalled probe", "schema change"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				unreadyUpgrade(t, mode)
 			})
@@ -62,6 +64,7 @@ func TestUpgradeUsesCurrentRolloutProgress(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"existing progress", "new progress", "stale failure", "completed rollout", "completed endpoint lag", "paused rollout", "paused resumes", "parent cancellation"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				currentRolloutProgress(t, mode)
 			})

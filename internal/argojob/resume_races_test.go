@@ -16,6 +16,7 @@ func TestResumeRaces(t *testing.T) {
 	t.Parallel()
 	for _, scenario := range []string{"changed version", "replaced Pod", "saved stop", "terminal successor", "stop after delete"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			checkResumeRace(t, scenario)
 		})
 	}
@@ -25,6 +26,7 @@ func TestResumeStopAfterOwnershipMoves(t *testing.T) {
 	t.Parallel()
 	for _, lostReply := range []bool{false, true} {
 		t.Run(map[bool]string{false: "restart", true: "lost reply"}[lostReply], func(t *testing.T) {
+			t.Parallel()
 			s, in, native, pods := resumeRecoveryFixture(t)
 			config := resumeRecoveryConfig(s, native, pods)
 			config.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {

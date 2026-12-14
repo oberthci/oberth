@@ -15,7 +15,10 @@ func TestMissingNamespaceMarksUseReleaseMembership(t *testing.T) {
 	for _, marks := range []string{"absent", "partial", "other manager"} {
 		for _, role := range []string{"server", "pipeline"} {
 			for _, recheck := range []bool{false, true} {
-				t.Run(marks+"/"+role+map[bool]string{true: " recheck"}[recheck], func(t *testing.T) { missingNamespaceMarksCase(t, []string{marks, role}, recheck) })
+				t.Run(marks+"/"+role+map[bool]string{true: " recheck"}[recheck], func(t *testing.T) {
+					t.Parallel()
+					missingNamespaceMarksCase(t, []string{marks, role}, recheck)
+				})
 			}
 		}
 	}
@@ -90,7 +93,10 @@ func TestUnreadableNamespaceMembershipRefusesBeforeWrites(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"secret", "manifest", "list"} {
 		for _, recheck := range []bool{false, true} {
-			t.Run(shape+map[bool]string{true: " recheck"}[recheck], func(t *testing.T) { unreadableMembershipCase(t, shape, recheck) })
+			t.Run(shape+map[bool]string{true: " recheck"}[recheck], func(t *testing.T) {
+				t.Parallel()
+				unreadableMembershipCase(t, shape, recheck)
+			})
 		}
 	}
 }

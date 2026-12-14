@@ -10,6 +10,7 @@ func TestRollbackReviewNamesScheduleAdmissionCutover(t *testing.T) {
 	t.Parallel()
 	for _, version := range []string{"v0.30.18", "v0.30.19"} {
 		t.Run(version, func(t *testing.T) {
+			t.Parallel()
 			_, m := upgradeWithServicePort(t, releaseFor(t, version, 6))
 			lines, err := m.RollbackReview()
 			if err != nil {

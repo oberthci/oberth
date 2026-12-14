@@ -25,6 +25,7 @@ func upgradedRollbackFixture(t *testing.T) (fixture, installer.Maintenance) {
 }
 
 func TestRollbackRefusesLiveHoldsWithoutWritesThenCanContinue(t *testing.T) {
+	t.Parallel()
 	f, m := upgradedRollbackFixture(t)
 	holds := 2
 	m.LiveHolds = func(context.Context) (installer.HoldSummary, error) { return installer.HoldSummary{Count: holds}, nil }
@@ -61,6 +62,7 @@ func TestRollbackHoldReadFailureStopsBeforeWrites(t *testing.T) {
 }
 
 func TestRollbackChartStopNamesCauseAndCanBeRestarted(t *testing.T) {
+	t.Parallel()
 	f, m := upgradedRollbackFixture(t)
 	failure := errors.New("chart mutation reply lost")
 	f.charts.Fail = failure
@@ -96,6 +98,7 @@ func TestRollbackRechecksLiveHoldsBeforeWrites(t *testing.T) {
 }
 
 func TestRollbackCompletionReadStopNamesCauseAndChanges(t *testing.T) {
+	t.Parallel()
 	_, m := upgradedRollbackFixture(t)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()

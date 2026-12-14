@@ -38,6 +38,8 @@ func TestRepositoryFilterReadsNoGitAndDetailReadsOnlySelectedRepository(t *testi
 }
 
 func TestStoreCountsAllStatusesWithinCallerScope(t *testing.T) {
+	t.Parallel()
+	// Filter reads stay serial: the caller authority changes after the loop.
 	p := people(t)
 	seedListMeasurement(t, p)
 	db, err := sql.Open("sqlite", p.path)

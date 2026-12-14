@@ -14,7 +14,10 @@ import (
 func TestSecretRevokeFailureStaysRevokedAndRepeatsDelete(t *testing.T) {
 	t.Parallel()
 	for _, failure := range []string{"sealed", "unreachable", "role-refused", "audit", "unconfigured"} {
-		t.Run(failure, func(t *testing.T) { checkSecretRevokeFailure(t, failure) })
+		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
+			checkSecretRevokeFailure(t, failure)
+		})
 	}
 }
 
@@ -97,7 +100,10 @@ func TestSecretRevokeRequiresAdministrator(t *testing.T) {
 func TestNonStoreGrantRevocationNeverDeletes(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []stateport.GrantKind{stateport.GrantSecret, stateport.GrantConfigMap, stateport.GrantImagePull, stateport.GrantAudience, stateport.GrantPVC} {
-		t.Run(string(kind), func(t *testing.T) { checkNonStoreRevoke(t, kind) })
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			checkNonStoreRevoke(t, kind)
+		})
 	}
 }
 

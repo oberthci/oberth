@@ -48,8 +48,12 @@ func assertCMDOUTIssuedExpiry(t *testing.T, issued apicontract.Identity, want ti
 }
 
 func TestCMDOUTOtherIdentityResponsesRemainUnchanged(t *testing.T) {
+	t.Parallel()
 	for _, command := range []string{"certificate", "renew", "scope", "rotate"} {
-		t.Run(command, func(t *testing.T) { checkCMDOUTOtherIdentityResponse(t, command) })
+		t.Run(command, func(t *testing.T) {
+			t.Parallel()
+			checkCMDOUTOtherIdentityResponse(t, command)
+		})
 	}
 }
 

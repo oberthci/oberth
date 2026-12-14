@@ -47,6 +47,7 @@ func TestRecordedChildBoundaryChecks(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
 			proof, err := f.s.ChildProof(t.Context(), f.child.Name)
@@ -86,6 +87,7 @@ func TestChildAcceptanceFactMismatchesArePermanent(t *testing.T) {
 		"entry":      func(p *nativebinding.ChildBinding) { p.ScheduleEntry = "other" },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			proof, found, _, err := f.syncer.ChildBinding(t.Context(), f.child)
 			compositionOK(t, err)
@@ -330,6 +332,7 @@ func TestTerminalChildIgnoredRegardlessOfEvidence(t *testing.T) {
 	t.Parallel()
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
 		t.Run(string(status), func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
 			r, err := f.s.Run(t.Context(), f.child.Name)
@@ -370,6 +373,7 @@ func TestMalformedChildAdmissionIsReportedOnce(t *testing.T) {
 	t.Parallel()
 	for name, digest := range map[string]string{"empty": "", "uppercase": strings.Repeat("A", 64), "short": strings.Repeat("f", 40), "nonhex": "not-a-digest"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			f.child.Annotations[nativebinding.AdmissionAnnotation] = digest
 			c := f.executorConfig()

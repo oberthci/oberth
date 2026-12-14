@@ -42,6 +42,7 @@ func TestUnreadyStartupStopsAtReadinessBound(t *testing.T) {
 	t.Parallel()
 	for _, readyAfter := range []time.Duration{time.Hour, 0} {
 		t.Run(readyAfter.String(), func(t *testing.T) {
+			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				f, m := maintenanceFixture(t)
 				plan, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})

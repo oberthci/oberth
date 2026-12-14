@@ -14,6 +14,7 @@ import (
 )
 
 func TestIssueUpstreamViewerBrowser(t *testing.T) {
+	t.Parallel()
 	chromium, err := exec.LookPath("chromium")
 	if err != nil {
 		t.Fatal("browser assertion requires chromium")

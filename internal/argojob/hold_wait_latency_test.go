@@ -76,6 +76,7 @@ func TestReviewRunningSiblingBeforeDispatch(t *testing.T) {
 }
 
 func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
+	t.Parallel()
 	f, _ := waitObservationFixture(t, "default")
 	nativeHeldSibling(t, f, "ahead")
 	cache := f.config.Cache.(*fake.Cache)
@@ -114,8 +115,12 @@ func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
 }
 
 func TestDefaultHoldPauseTracksChangedEligibility(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"sibling finished", "native deadline", "changed spec", "missing receipt", "pending sibling"} {
-		t.Run(change, func(t *testing.T) { checkChangedHoldEligibility(t, change) })
+		t.Run(change, func(t *testing.T) {
+			t.Parallel()
+			checkChangedHoldEligibility(t, change)
+		})
 	}
 }
 

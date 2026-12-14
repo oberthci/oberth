@@ -18,7 +18,10 @@ func TestEveryReleaseStateHasANextAction(t *testing.T) {
 		{"uninstalling", "finish removing"}, {"uninstalled", "finish removing"},
 		{"unknown", "refuse"}, {"superseded", "apply"},
 	} {
-		t.Run(row.state, func(t *testing.T) { releaseStateCase(t, row.state, row.action) })
+		t.Run(row.state, func(t *testing.T) {
+			t.Parallel()
+			releaseStateCase(t, row.state, row.action)
+		})
 	}
 }
 func releaseStateCase(t *testing.T, state, action string) {

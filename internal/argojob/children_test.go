@@ -122,6 +122,7 @@ func TestScheduledChildRestartBetweenObservationAndCommit(t *testing.T) {
 	t.Parallel()
 	for _, committed := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before_commit", true: "lost_reply"}[committed], func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			c := f.executorConfig()
 			c.ChildRuns = interruptedChildStore{f.s, committed}
@@ -153,6 +154,7 @@ func TestScheduledChildRefusesForgedAndMislabelledObjects(t *testing.T) {
 		"spec":       func(w *wf.Workflow) { w.Spec.Templates[0].Container.Command = []string{"false"} },
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			change(f.child)
 			if err := f.executor().RecordChildForTest(t.Context(), f.child); err == nil {
@@ -186,6 +188,7 @@ func TestScheduledChildEditedParentUsesFrozenAdmissionAndOrphanNeedsProof(t *tes
 	t.Parallel()
 	for _, recorded := range []bool{false, true} {
 		t.Run(map[bool]string{false: "unproven_orphan", true: "proven_orphan"}[recorded], func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			parent := f.parent.DeepCopy()
 			parent.Spec.WorkflowSpec.Templates[0].Container.Command = []string{"new"}
@@ -234,6 +237,7 @@ func TestScheduleWalkRecordsOneChildAndAdoptsSameUID(t *testing.T) {
 	// Slow durable work crosses the former test deadline in virtual time.
 	for _, delay := range []time.Duration{0, 6 * time.Second} {
 		t.Run(delay.String(), func(t *testing.T) {
+			t.Parallel()
 			f := newChildFixture(t)
 			adopter := f.executor()
 			synctest.Test(t, func(t *testing.T) {

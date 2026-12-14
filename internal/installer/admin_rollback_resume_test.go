@@ -81,6 +81,7 @@ func TestInterruptedPreChartRollbackRefusesUnrelatedRevisions(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"foreign", "missing ID", "other ID", "other version", "before target"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f, m := interruptedPreChartRollback(t)
 			switch name {
 			case "foreign":

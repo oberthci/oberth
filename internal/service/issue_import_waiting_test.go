@@ -13,10 +13,13 @@ import (
 )
 
 func TestReviewWaitingImportBoundary(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			t.Parallel()
 			for _, reason := range []string{"", "   ", "line one\nline two", strings.Repeat("x", 41), "line\u2028two"} {
 				t.Run(fmt.Sprintf("reason=%q", reason), func(t *testing.T) {
+					t.Parallel()
 					p := waitingImportFixture(t, real)
 					if _, err := importCall(t, p, importArgs(t, importRecord(5))); err != nil {
 						t.Fatal(err)

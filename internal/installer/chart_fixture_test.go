@@ -122,6 +122,7 @@ func compactDefinition(object map[string]any) ([]byte, error) {
 }
 
 func TestInstallerFixturePreservesRenderedContract(t *testing.T) {
+	t.Parallel()
 	for _, values := range []map[string]any{nil,
 		{"pipeline": map[string]any{"namespace": "runs"}, "runs": map[string]any{"parallel": 0}},
 		{"argoNative": map[string]any{"crds": map[string]any{"keep": false}}},
@@ -129,6 +130,7 @@ func TestInstallerFixturePreservesRenderedContract(t *testing.T) {
 		{"secretStore": map[string]any{"bundled": false, "address": "https://external.oberth.svc"}},
 	} {
 		t.Run(fmt.Sprint(values), func(t *testing.T) {
+			t.Parallel()
 			want := renderedIn(t, values, "frontdoor")
 			ch, err := loader.Load(fixtureChartPath(t))
 			if err != nil {

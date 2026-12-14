@@ -189,6 +189,7 @@ func TestCiIssueClosesAfterLaterPassContract(t *testing.T) {
 	t.Parallel()
 	for _, real := range []bool{false, true} {
 		t.Run(fmt.Sprint("real=", real), func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			f := p.f
 			var runStore service.RunStore = f.store.native

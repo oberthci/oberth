@@ -23,13 +23,18 @@ type pushGuidanceRow struct {
 // The same inventory checks live producers and all loaded references. A tool
 // being registered is insufficient: this actor must be allowed to use it.
 func TestPushWorkflowGuidance(t *testing.T) {
+	t.Parallel()
+	// Producer reads stay serial: they build the inventory consumed by the subtests.
 	a := caller()
 	a.Scope = []string{":push", repository}
 	rows := pushNextGuidance(t, a)
 	rows = append(rows, pushRemedyGuidance(t)...)
 	rows = append(rows, pushSkillGuidance(t)...)
 	for _, row := range rows {
-		t.Run(row.name, func(t *testing.T) { checkPushGuidance(t, a, row) })
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			checkPushGuidance(t, a, row)
+		})
 	}
 }
 

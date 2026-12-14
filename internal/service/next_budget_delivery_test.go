@@ -82,8 +82,12 @@ func seedNextMixedRefs(t *testing.T, f *fixture) {
 }
 
 func TestNextForgeBudgetTaskDelivery(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"stall", "error", "fast"} {
-		t.Run(mode, func(t *testing.T) { checkNextForgeTaskDelivery(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			checkNextForgeTaskDelivery(t, mode)
+		})
 	}
 }
 

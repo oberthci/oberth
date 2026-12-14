@@ -27,9 +27,11 @@ import (
 // notifications. Both paths use the real service, SQLite store and HTTP handler;
 // the bridge path runs the same stdio bridge as the mcp command.
 func TestTaskVerdictLatency(t *testing.T) {
+	t.Parallel()
 	for _, bridge := range []bool{false, true} {
 		for i := range 10 {
 			t.Run(fmt.Sprintf("bridge=%t/case=%d", bridge, i), func(t *testing.T) {
+				t.Parallel()
 				synctest.Test(t, func(t *testing.T) { taskVerdictLatency(t, bridge, i) })
 			})
 		}

@@ -88,6 +88,7 @@ func TestInstallAdminReplacesCertificateAndPushAuthority(t *testing.T) {
 	t.Parallel()
 	for _, which := range []string{"certificate", "both", "push"} {
 		t.Run(which, func(t *testing.T) {
+			t.Parallel()
 			checkInstallRotation(t, which)
 		})
 	}

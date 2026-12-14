@@ -23,6 +23,7 @@ type invitationAddressCase struct {
 }
 
 func TestReviewInvitationAddressMatchesActualRequest(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []invitationAddressCase{
 		{"root", "https://ci.example", "https://ci.example", "/mcp/enroll", true},
 		{"root-to-mcp", "https://ci.example", "https://ci.example/mcp", "/mcp/enroll", true},
@@ -43,7 +44,10 @@ func TestReviewInvitationAddressMatchesActualRequest(t *testing.T) {
 		{"empty-query", "https://ci.example/mcp", "https://ci.example/mcp?", "/mcp/enroll", false},
 		{"empty-fragment", "https://ci.example/mcp", "https://ci.example/mcp#", "/mcp/enroll", false},
 	} {
-		t.Run(tc.name, func(t *testing.T) { checkInvitationRequest(t, tc) })
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkInvitationRequest(t, tc)
+		})
 	}
 }
 

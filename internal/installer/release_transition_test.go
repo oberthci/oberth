@@ -88,7 +88,10 @@ func TestLocalReleaseTransitions(t *testing.T) {
 func TestInstallRerunRefusesSchemaDowngrade(t *testing.T) {
 	t.Parallel()
 	for _, local := range []bool{false, true} {
-		t.Run(boolText(local), func(t *testing.T) { installRerunSchemaCase(t, local) })
+		t.Run(boolText(local), func(t *testing.T) {
+			t.Parallel()
+			installRerunSchemaCase(t, local)
+		})
 	}
 }
 func installRerunSchemaCase(t *testing.T, local bool) {
@@ -177,6 +180,7 @@ func TestLocalChartRequiresKnownMatchingProvenance(t *testing.T) {
 	t.Parallel()
 	for _, shape := range []string{"missing kind", "different version"} {
 		t.Run(shape, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			apply(t, f, prepare(t, f))
 			store, _ := delta2Native(t, f, false, false)

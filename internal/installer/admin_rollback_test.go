@@ -21,6 +21,7 @@ func TestRollbackCompletesAdministratorHandoffBeforeChartChange(t *testing.T) {
 	t.Parallel()
 	for _, publication := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before chart", true: "secret publication"}[publication], func(t *testing.T) {
+			t.Parallel()
 			rollbackAdministratorHandoff(t, publication)
 		})
 	}

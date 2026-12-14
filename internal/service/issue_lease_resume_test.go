@@ -118,8 +118,12 @@ func TestIdleBridgeFreshClaimThroughMCP(t *testing.T) {
 }
 
 func TestBridgeGenerationSurvivesTransportRestart(t *testing.T) {
+	t.Parallel()
 	for _, end := range []string{"live", "closed", "idle"} {
-		t.Run(end, func(t *testing.T) { checkBridgeGenerationRestart(t, end) })
+		t.Run(end, func(t *testing.T) {
+			t.Parallel()
+			checkBridgeGenerationRestart(t, end)
+		})
 	}
 }
 

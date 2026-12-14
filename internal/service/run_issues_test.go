@@ -15,8 +15,12 @@ import (
 )
 
 func TestRunIssuesMatchBranchAndReadScope(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
-		t.Run(fmt.Sprint(real), func(t *testing.T) { checkRunIssues(t, real) })
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			t.Parallel()
+			checkRunIssues(t, real)
+		})
 	}
 }
 

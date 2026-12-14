@@ -14,7 +14,10 @@ func TestSecretRevokeDeletesOnlySelectedAccountPath(t *testing.T) {
 	t.Parallel()
 	for _, step := range []string{"build", "*"} {
 		for _, release := range []bool{false, true} {
-			t.Run(step+map[bool]string{false: "/ci", true: "/release"}[release], func(t *testing.T) { checkSecretRevokeAccount(t, step, release) })
+			t.Run(step+map[bool]string{false: "/ci", true: "/release"}[release], func(t *testing.T) {
+				t.Parallel()
+				checkSecretRevokeAccount(t, step, release)
+			})
 		}
 	}
 }

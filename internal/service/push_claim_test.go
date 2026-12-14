@@ -49,8 +49,10 @@ func pushClaimFixture(t *testing.T, mode string) (*peopleFixture, apicontract.Ca
 }
 
 func TestPushOwnedIssueClaim(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"own", "foreign", "expired", "released", "unclaimed", "scope"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			checkPushOwnedIssueClaim(t, mode)
 		})
 	}

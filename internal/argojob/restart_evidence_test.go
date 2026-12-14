@@ -22,7 +22,10 @@ func TestRestartThroughNativeFinish(t *testing.T) {
 		{name: "restart-disabled-failure", capture: "restart-held-status-lost-disabled", restarted: false, excluded: true},
 		{name: "when-skipped-no-restart", capture: "when-skipped", restarted: false, excluded: false},
 	} {
-		t.Run(tc.name, func(t *testing.T) { conditionalFinish(t, tc) })
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			conditionalFinish(t, tc)
+		})
 	}
 }
 

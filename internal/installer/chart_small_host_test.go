@@ -14,11 +14,13 @@ import (
 )
 
 func TestServerCPURequestsLeaveRoomForRuns(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		cpu    int64
 		server string
 	}{{2000, "500m"}, {4000, "500m"}, {4150, ""}, {6000, ""}} {
 		t.Run(fmt.Sprintf("%dm", tc.cpu), func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			node := &corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "small"}, Status: corev1.NodeStatus{
 				Allocatable: corev1.ResourceList{corev1.ResourceCPU: *resource.NewMilliQuantity(tc.cpu, resource.DecimalSI), corev1.ResourceMemory: resource.MustParse("8Gi")},

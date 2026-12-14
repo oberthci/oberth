@@ -38,7 +38,10 @@ func TestChartDoesNotOwnSyncLimits(t *testing.T) {
 func TestUpgradePreservesExternalSyncLimits(t *testing.T) {
 	t.Parallel()
 	for _, poisoned := range []bool{false, true} {
-		t.Run(boolText(poisoned), func(t *testing.T) { syncLimitsUpgradeCase(t, poisoned) })
+		t.Run(boolText(poisoned), func(t *testing.T) {
+			t.Parallel()
+			syncLimitsUpgradeCase(t, poisoned)
+		})
 	}
 }
 

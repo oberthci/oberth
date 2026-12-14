@@ -16,6 +16,7 @@ func TestRV1ReadyCompletionFinishesAdministratorHandoff(t *testing.T) {
 	t.Parallel()
 	for _, schema := range []int{1, 2} {
 		t.Run(fmt.Sprintf("schema %d", schema), func(t *testing.T) {
+			t.Parallel()
 			readyCompletionHandoff(t, schema)
 		})
 	}

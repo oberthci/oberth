@@ -134,6 +134,7 @@ func TestSourceScratchFloor(t *testing.T) {
 		ok       bool
 	}{{"2Gi", true}, {"1856Mi", true}, {"1855Mi", false}, {"1.8125Gi", true}, {"1946157056", true}, {"1946157055", false}, {"1946157055.9", true}, {"1946157056e0", true}, {"1856wat", false}, {"", false}} {
 		t.Run(tc.quantity, func(t *testing.T) {
+			t.Parallel()
 			ch, err := loader.Load(chartPath())
 			if err != nil {
 				t.Fatal(err)

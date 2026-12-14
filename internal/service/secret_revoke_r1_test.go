@@ -17,7 +17,10 @@ import (
 func TestSecretRevokeAfterReleaseRouteChange(t *testing.T) {
 	t.Parallel()
 	for _, wasRelease := range []bool{false, true} {
-		t.Run(map[bool]string{false: "ci-to-release", true: "release-to-ci"}[wasRelease], func(t *testing.T) { checkRevokeRouteChange(t, wasRelease) })
+		t.Run(map[bool]string{false: "ci-to-release", true: "release-to-ci"}[wasRelease], func(t *testing.T) {
+			t.Parallel()
+			checkRevokeRouteChange(t, wasRelease)
+		})
 	}
 }
 
@@ -95,7 +98,10 @@ func restartSecretDatabase(t *testing.T, p *peopleFixture) {
 func TestSecretDismissCannotEndAnApprovedOrRevokedGrant(t *testing.T) {
 	t.Parallel()
 	for _, revoked := range []bool{false, true} {
-		t.Run(map[bool]string{false: "approved-after-preparation", true: "revoked-delete-pending"}[revoked], func(t *testing.T) { checkProtectedDismiss(t, revoked) })
+		t.Run(map[bool]string{false: "approved-after-preparation", true: "revoked-delete-pending"}[revoked], func(t *testing.T) {
+			t.Parallel()
+			checkProtectedDismiss(t, revoked)
+		})
 	}
 }
 
@@ -103,6 +109,7 @@ func TestSecretDismissPendingReturnsCommittedState(t *testing.T) {
 	t.Parallel()
 	for _, publishFails := range []bool{false, true} {
 		t.Run(map[bool]string{false: "published", true: "incomplete-publication"}[publishFails], func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			if publishFails {
 				p.publish.Fence = func(context.Context, func(context.Context) (stateport.AuthoritySnapshot, error)) error {
@@ -212,7 +219,10 @@ func TestSecretDeleteFollowsFailedAuthorityPublication(t *testing.T) {
 func TestSecretRevokeRetainsFailureFromEitherAccount(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []identityname.Kind{identityname.StepCI, identityname.Step, identityname.StepCIDefault} {
-		t.Run(string(kind), func(t *testing.T) { checkDeleteAccountFailure(t, kind) })
+		t.Run(string(kind), func(t *testing.T) {
+			t.Parallel()
+			checkDeleteAccountFailure(t, kind)
+		})
 	}
 }
 

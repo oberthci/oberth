@@ -65,7 +65,10 @@ func TestFreshUpgradeRequiresLiveStateWithoutWritingRecord(t *testing.T) {
 func TestRecordedRepairRefusesChangedTargetAndCluster(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"version", "cluster", "schema", "record uid", "record context"} {
-		t.Run(kind, func(t *testing.T) { recordedRepairRefusal(t, kind) })
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			recordedRepairRefusal(t, kind)
+		})
 	}
 }
 
@@ -137,6 +140,7 @@ func TestNewUpgradeFloorUsesLiveSchemaEvenWhenOptionsClaimAnother(t *testing.T) 
 	t.Parallel()
 	for _, schema := range []int{1, 7} {
 		t.Run(fmt.Sprint(schema), func(t *testing.T) {
+			t.Parallel()
 			f, m := maintenanceFixture(t)
 			m.Options.Schema = 99
 			calls := 0

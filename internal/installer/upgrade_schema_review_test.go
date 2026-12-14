@@ -13,6 +13,7 @@ func TestUpgradeReviewNamesOnlyChangedLiveSchema(t *testing.T) {
 	for _, tc := range []struct{ from, to int }{{1, 1}, {1, 2}, {8, 9}, {10, 11}, {11, 11}} {
 		for _, noBackup := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d_to_%d/no_backup_%t", tc.from, tc.to, noBackup), func(t *testing.T) {
+				t.Parallel()
 				assertUpgradeSchemaReview(t, tc.from, tc.to, noBackup)
 			})
 		}

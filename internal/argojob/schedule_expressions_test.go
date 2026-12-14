@@ -30,6 +30,7 @@ func TestScheduleRefusesExpressionsOutsideTemplates(t *testing.T) {
 		{"template-defaults", "  entrypoint: build", "  entrypoint: build\n  templateDefaults:\n    container:\n      env: [{name: RUN_NOTE, value: '{{workflow.name}}'}]", "spec.templateDefaults.container.env[0].value"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f, _ := unpublishedScheduleFixture(t, strings.Replace(scheduleWorkflow, tc.old, tc.replacement, 1))
 			admit := f.config.Admit
 			var refusal error
@@ -99,6 +100,7 @@ func TestScheduleTemplateExpressionsRecordInitializedChild(t *testing.T) {
 	t.Parallel()
 	for _, expression := range []string{"{{workflow.name}}", "{{workflow.scheduledTime}}", "{{workflow.parameters.x}}"} {
 		t.Run(expression, func(t *testing.T) {
+			t.Parallel()
 			document := strings.Replace(scheduleWorkflow, "  entrypoint: build", "  entrypoint: build\n  arguments:\n    parameters: [{name: x, value: literal}]", 1)
 			document = strings.Replace(document, `command: ["true"]`, `command: ["echo", "`+expression+`"]`, 1)
 			f := realScheduleDocument(t, document)

@@ -94,10 +94,12 @@ func TestResumablePrivateEnrollmentContract(t *testing.T) {
 	t.Parallel()
 	for _, phase := range []installer.Phase{installer.Checking, installer.ReleaseChecked, installer.Creating, installer.Saving, installer.Installing, installer.Waiting, installer.Endpoint, installer.Installed} {
 		t.Run(string(phase), func(t *testing.T) {
+			t.Parallel()
 			resumeAfterPhase(t, phase)
 		})
 	}
 	t.Run("missing administrator key refuses", func(t *testing.T) {
+		t.Parallel()
 		f := setup(t)
 		r := apply(t, f, prepare(t, f))
 		if r.Profile.Identity != "admin" {

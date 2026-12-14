@@ -8,8 +8,10 @@ import (
 )
 
 func TestRollbackRetiresPreviousAdministratorAfterCompletion(t *testing.T) {
+	t.Parallel()
 	for _, repaired := range []bool{true, false} {
 		t.Run(map[bool]string{true: "helper repaired", false: "helper unavailable"}[repaired], func(t *testing.T) {
+			t.Parallel()
 			f, m := interruptedPreChartRollback(t)
 			staged := savedRotationProfile(t, f)
 			if staged.PreviousAdminKey == "" {

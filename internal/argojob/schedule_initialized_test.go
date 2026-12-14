@@ -41,6 +41,7 @@ func TestScheduleRecordsControllerInitializedChild(t *testing.T) {
 			name = "replay-after-initialization"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := realScheduleFixture(t)
 			retained, err := f.s.ScheduleAdmission(t.Context(), f.configRepositoryID(t), "nightly", f.prepared.View().Digest)
 			compositionOK(t, err)

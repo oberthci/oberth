@@ -101,8 +101,10 @@ func (s *countedInvitations) Invite(ctx context.Context, action stateport.Action
 }
 
 func TestRedeemRefusesChangedPublicAddressBeforeSpendingInvitation(t *testing.T) {
+	t.Parallel()
 	for _, address := range []string{"https://other.example/mcp", "https://ci.example:444/mcp", "https://ci.example/other", "http://ci.example/mcp"} {
 		t.Run(address, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			invitation, q := reviewInvitation(t, p)
 			p.f.c.People.PublicURL = address

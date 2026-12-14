@@ -15,6 +15,7 @@ import (
 )
 
 func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
+	t.Parallel()
 	p := issueUpstreamPeople(t, true)
 	p.f.restart(t)
 	root := seedWorkspaceDeliveries(t, p)

@@ -231,6 +231,7 @@ func TestRollbackRefusesRecreatedCluster(t *testing.T) {
 }
 
 func TestUpgradeBackupBoundOverridesRecordedRepair(t *testing.T) {
+	t.Parallel()
 	f, m := maintenanceFixture(t)
 	// A failed backup leaves a pending record. Its old bound must not defeat a
 	// raised bound on the retry, before any installation changes are applied.

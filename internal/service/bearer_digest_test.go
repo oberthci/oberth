@@ -34,6 +34,7 @@ func TestBearerDigestRefusalLeavesNoIdentity(t *testing.T) {
 	t.Parallel()
 	for _, digest := range []string{"not-a-digest", strings.Repeat("a", 63), strings.Repeat("A", 64)} {
 		t.Run(digest[:1], func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			_, key := publicKeys(t)
 			call, err := p.f.s.PrepareUplinkAdd(t.Context(), adminCaller(), apicontract.UplinkAddArgs{Scope: []string{"*"}, Identity: "invalid-bearer", SshPublicKey: key, BearerDigest: digest})

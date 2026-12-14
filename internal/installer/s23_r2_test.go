@@ -141,6 +141,7 @@ func TestStoreRolesShareChartProjectedTokenAudience(t *testing.T) {
 	t.Parallel()
 	for _, audience := range []string{"oberth-store", "store-only"} {
 		t.Run(audience, func(t *testing.T) {
+			t.Parallel()
 			f, backend := storeEngine(t)
 			open := f.engine.OpenStore
 			var settings secretstore.Config

@@ -12,6 +12,7 @@ import (
 )
 
 func TestUpgradeChecksResolvedRuntimeImage(t *testing.T) {
+	t.Parallel()
 	for _, recovery := range []bool{false, true} {
 		name := "ordinary"
 		if recovery {
@@ -19,6 +20,7 @@ func TestUpgradeChecksResolvedRuntimeImage(t *testing.T) {
 		}
 		for _, identity := range []string{"signed", "wrong", "missing", "config digest"} {
 			t.Run(name+"/"+identity, func(t *testing.T) {
+				t.Parallel()
 				synctest.Test(t, func(t *testing.T) { upgradeRuntimeImage(t, recovery, identity) })
 			})
 		}

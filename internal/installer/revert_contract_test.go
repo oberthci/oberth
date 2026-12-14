@@ -41,7 +41,10 @@ func TestVerifiedEarlierChartApplyContract(t *testing.T) {
 			return installer.ChartForTest(&action.Configuration{Releases: store, KubeClient: &kubefake.PrintingKubeClient{Out: io.Discard}, Capabilities: caps, Log: func(string, ...any) {}})
 		}},
 	} {
-		t.Run(factory.name, func(t *testing.T) { verifiedEarlierApply(t, factory.new()) })
+		t.Run(factory.name, func(t *testing.T) {
+			t.Parallel()
+			verifiedEarlierApply(t, factory.new())
+		})
 	}
 }
 func verifiedEarlierApply(t *testing.T, port installer.ChartPort) {

@@ -16,6 +16,7 @@ func TestDeltaFailedFirstInstallLocalEligibility(t *testing.T) {
 	t.Parallel()
 	for _, verified := range []bool{false, true} {
 		t.Run(boolText(verified), func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			if verified {
 				f.release = loadFixture(t, releaseFor(t, "v0.30.27", 2))

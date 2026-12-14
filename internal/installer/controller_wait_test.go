@@ -78,6 +78,7 @@ func TestUpgradeReturnsOnlyOnceTheChangedControllerRolledOut(t *testing.T) {
 		{"template unchanged, controller unavailable", false, 0, 0, false},
 	} {
 		t.Run(shape.name, func(t *testing.T) {
+			t.Parallel()
 			f, m, controller := rollingFixture(t, shape.change, shape.rollAfter)
 			if strings.HasSuffix(shape.name, "unavailable") {
 				unavailable(t, controller)

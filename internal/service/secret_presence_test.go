@@ -93,6 +93,7 @@ func TestSecretPresenceChecksEveryReadableAccount(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"ci", "default", "release"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			f := attachRevokeStore(t, p)
 			q := secretTarget()
@@ -130,7 +131,10 @@ func TestSecretPresenceChecksEveryReadableAccount(t *testing.T) {
 func TestSecretPresenceIsAdminOnlyAndUsesLiveAuthority(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"worker", "demoted", "scope narrowed", "materialization"} {
-		t.Run(mode, func(t *testing.T) { checkPresenceAuthority(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			checkPresenceAuthority(t, mode)
+		})
 	}
 }
 

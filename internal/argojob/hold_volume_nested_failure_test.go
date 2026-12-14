@@ -10,10 +10,12 @@ import (
 )
 
 func TestHoldSharedVolumeNestedFailureDependsAdmission(t *testing.T) {
+	t.Parallel()
 	for _, invocation := range []string{"template", "inline", "templateRef"} {
 		for _, wrapper := range []string{"direct", "dag", "steps"} {
 			for _, expression := range []string{"consume.Failed", "consume.Errored", "consume", "!consume.Failed", "consume.Succeeded || consume.Failed", "consume.Succeeded", "(consume.Succeeded && consume.Succeeded)", ""} {
 				t.Run(invocation+"/"+wrapper+"/"+expression, func(t *testing.T) {
+					t.Parallel()
 					checkNestedFailureDepends(t, invocation, wrapper, expression)
 				})
 			}

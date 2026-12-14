@@ -27,7 +27,10 @@ func TestURLChangeRequiresThePinnedNewHostCertificate(t *testing.T) {
 		{name: "untrusted new host", host: "new.oberth.ci", untrusted: true, code: "tls", want: rolloutCounts{1, 0, 1}},
 		{name: "unrelated host", host: "unrelated.oberth.ci", code: "tls", want: rolloutCounts{1, 0, 1}},
 	} {
-		t.Run(scenario.name, func(t *testing.T) { urlRolloutCase(t, scenario) })
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+			urlRolloutCase(t, scenario)
+		})
 	}
 }
 

@@ -19,7 +19,10 @@ import (
 func TestEvictionObservationSurvivesEventExpiryAndPodGC(t *testing.T) {
 	t.Parallel()
 	for _, tc := range evictionCases() {
-		t.Run(tc.name, func(t *testing.T) { evictionDurable(t, tc) })
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			evictionDurable(t, tc)
+		})
 	}
 }
 

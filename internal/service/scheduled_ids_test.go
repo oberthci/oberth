@@ -126,7 +126,10 @@ func TestScheduledRunIDsUseRealScopedResolverForEveryOperation(t *testing.T) {
 			if visible {
 				name = "visible"
 			}
-			t.Run(op.name+"/"+name, func(t *testing.T) { checkScheduledOperation(t, op, visible) })
+			t.Run(op.name+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				checkScheduledOperation(t, op, visible)
+			})
 		}
 	}
 }
@@ -171,6 +174,7 @@ func TestScheduledRunIDsRejectMalformedAndNeverExpandNativePrefixes(t *testing.T
 			continue
 		}
 		t.Run(op.name, func(t *testing.T) {
+			t.Parallel()
 			f, r := scheduledRunFixture(t, repository)
 			finishScheduledOperation(t, f, op.name, r.ID)
 			real := f.c.Runs
@@ -199,6 +203,7 @@ func TestScheduledRunIDCannotResolveAnotherRepositoryChild(t *testing.T) {
 	f, r := scheduledRunFixture(t, "private/team/hidden")
 	for _, op := range scheduledOperations() {
 		t.Run(op.name, func(t *testing.T) {
+			t.Parallel()
 			_, err := op.run(t, f, workerCaller(), r.ID)
 			code := publicerr.NotFound
 			if op.name == "purge" {
@@ -210,6 +215,7 @@ func TestScheduledRunIDCannotResolveAnotherRepositoryChild(t *testing.T) {
 }
 
 func TestScheduledRunIDsPreserveAgentActionPolicyAndHexSelectors(t *testing.T) {
+	// Cases stay serial: operations reuse the same scheduled run and service fixture.
 	t.Parallel()
 	f, r := scheduledRunFixture(t, repository)
 	if err := f.s.Finished(t.Context(), service.FinishedRun{RunID: r.ID, Status: stepmodel.RunPassed}); err != nil {

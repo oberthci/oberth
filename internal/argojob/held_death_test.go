@@ -22,12 +22,16 @@ import (
 
 // Exercise the armed publisher's evidence write, not just the pure projection.
 func TestHeldDeathFinishesWithNativeEvidence(t *testing.T) {
+	t.Parallel()
 	for _, death := range []string{"oom", "eviction", "deleted", "node gone", "helper exit", "deadline"} {
 		for _, order := range []string{"pod first", "pod before node", "receipt first", "restart", "stuck", "cancel"} {
 			if order == "stuck" && death != "oom" {
 				continue
 			}
-			t.Run(death+"/"+order, func(t *testing.T) { checkHeldDeath(t, death, order) })
+			t.Run(death+"/"+order, func(t *testing.T) {
+				t.Parallel()
+				checkHeldDeath(t, death, order)
+			})
 		}
 	}
 }

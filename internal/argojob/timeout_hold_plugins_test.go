@@ -219,9 +219,13 @@ func TestHoldIssuedSourceLocationArms(t *testing.T) {
 }
 
 func TestHoldLiteralLocationPods(t *testing.T) {
+	t.Parallel()
 	for _, shape := range []string{"archive", "output", "fallback", "input", "defaults"} {
 		for _, value := range []string{"", "nonempty"} {
-			t.Run(shape+"/"+value, func(t *testing.T) { checkHoldLiteralLocationPod(t, shape, value) })
+			t.Run(shape+"/"+value, func(t *testing.T) {
+				t.Parallel()
+				checkHoldLiteralLocationPod(t, shape, value)
+			})
 		}
 	}
 }

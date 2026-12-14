@@ -14,10 +14,13 @@ import (
 )
 
 func TestRunPagerRoundTripAndScope(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			t.Parallel()
 			for _, latest := range []bool{false, true} {
 				t.Run(fmt.Sprint(latest), func(t *testing.T) {
+					t.Parallel()
 					p := seedRunPager(t, real, latest)
 					checkRunPager(t, p.f, latest)
 				})

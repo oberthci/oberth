@@ -15,8 +15,10 @@ import (
 )
 
 func TestHTTPUpstreamIssuePagesIntersectAuthority(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			t.Parallel()
 			p := issueUpstreamPeople(t, real)
 			registerIssueUpstream(t, p, "private")
 			for range 60 {
@@ -40,6 +42,7 @@ func TestHTTPUpstreamIssuePagesIntersectAuthority(t *testing.T) {
 				{"none hides unauthorized global", "&upstreams=", workerCaller(), 0, 0, 0, 0, 0, 0, 0},
 			} {
 				t.Run(test.name, func(t *testing.T) {
+					t.Parallel()
 					page := readUpstreamIssuePage(t, p, test.who, test.query)
 					assertUpstreamIssuePage(t, page, test)
 				})

@@ -18,6 +18,8 @@ import (
 )
 
 func TestArtifactMirrorNative(t *testing.T) {
+	t.Parallel()
+	// Cases stay serial: they write one batch consumed by the native controller below.
 	directory := t.TempDir()
 	for _, kind := range []string{"container", "script"} {
 		for _, shape := range []string{"artifacts", "private mirror", "private init mirror", "readonly mirror", "readonly claim mirror", "shared mirror", "shared init mirror", "source mirror", "source shared mirror", "source mixed shared mirror", "source mixed readonly mirror", "claim mirror", "sidecar writer", "optional", "volume", "remount", "unknown", "secret", "output secret", "archive secret"} {

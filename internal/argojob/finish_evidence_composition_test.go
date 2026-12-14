@@ -17,7 +17,10 @@ import (
 func TestArmedFirstTerminalPersistsEvidenceBeforeFinish(t *testing.T) {
 	t.Parallel()
 	for _, stale := range []bool{false, true} {
-		t.Run(map[bool]string{false: "first_observation", true: "previous_running"}[stale], func(t *testing.T) { checkArmedTerminalEvidence(t, stale) })
+		t.Run(map[bool]string{false: "first_observation", true: "previous_running"}[stale], func(t *testing.T) {
+			t.Parallel()
+			checkArmedTerminalEvidence(t, stale)
+		})
 	}
 }
 func checkArmedTerminalEvidence(t *testing.T, stale bool) {

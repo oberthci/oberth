@@ -67,6 +67,7 @@ func TestStepPodsCanReachServerGitSSH(t *testing.T) {
 	t.Parallel()
 	for _, namespace := range []string{"oberth", "control"} {
 		t.Run(namespace, func(t *testing.T) {
+			t.Parallel()
 			objects := renderedIn(t, map[string]any{"pipeline": map[string]any{"namespace": "steps"}}, namespace)
 			var policy networkingv1.NetworkPolicy
 			decodeObject(t, object(t, objects, "NetworkPolicy", "oberth-egress"), &policy)

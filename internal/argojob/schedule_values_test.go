@@ -40,6 +40,7 @@ func TestScheduledChildCorrelatedFrozenChangesRefusedByAdmission(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"oberth-ref", "oberth-sha"} {
 		t.Run(key, func(t *testing.T) {
+			t.Parallel()
 			f := realScheduleFixture(t)
 			if key == "oberth-ref" {
 				f.child.Annotations[nativebinding.RefAnnotation] = "refs/heads/other"

@@ -16,8 +16,12 @@ import (
 )
 
 func TestEndedInterventionArchivesThroughService(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"exec-only", "exec-resume-passed", "capture-failed", "abandoned", "expired-after-exec", "cancelled-held", "restart-before-finish", "old-stuck-row"} {
-		t.Run(mode, func(t *testing.T) { archiveEndedIntervention(t, mode) })
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			archiveEndedIntervention(t, mode)
+		})
 	}
 }
 

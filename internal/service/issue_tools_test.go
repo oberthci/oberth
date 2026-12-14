@@ -19,6 +19,7 @@ func TestScopedIssueToolContract(t *testing.T) {
 	t.Parallel()
 	for _, real := range []bool{false, true} {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			t.Parallel()
 			p := people(t)
 			if !real {
 				p.f.c.People.Issues = p.f.store.native

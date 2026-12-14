@@ -16,6 +16,7 @@ import (
 )
 
 func TestResourceDefaultsUpgradeFromNativeHistory(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, oldCPU, authored, cpu, memory string
 		historical                          bool
@@ -30,6 +31,7 @@ func TestResourceDefaultsUpgradeFromNativeHistory(t *testing.T) {
 		{"released partial choice", "500m", `{"server":{"requests":{"memory":"2Gi"}}}`, "3", "2Gi", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			old := resourceDefaultChart(t, tc.oldCPU)
 			port := resourceDefaultPort()
 			request := ChartRequest{Local: true, Chart: old, Namespace: "oberth", Values: resourceChoicesForTest(t, tc.authored)}

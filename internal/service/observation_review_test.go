@@ -149,6 +149,7 @@ func checkTaskEvaluationDeliveryBound(t *testing.T, afterChange bool) {
 
 // Sample the hour-long load's steady rate instead of repeating identical cycles.
 func TestRVTwentyAgentsOneHour(t *testing.T) {
+	t.Parallel()
 	synctest.Test(t, func(t *testing.T) { checkTaskLoadRate(t, 40) })
 }
 

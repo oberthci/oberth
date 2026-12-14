@@ -18,6 +18,7 @@ func TestInterruptedFirstInstallRetainsAnswers(t *testing.T) {
 	t.Parallel()
 	for _, stage := range []string{"first mutation", "before revision", "revision is pending"} {
 		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
 			interruptedAnswersCase(t, stage)
 		})
 	}
@@ -27,6 +28,7 @@ func TestPendingInstallAnswersMustMatchLocalRecord(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{"namespace", "https", "ssh", "servicePort"} {
 		t.Run(field, func(t *testing.T) {
+			t.Parallel()
 			pendingAnswersCase(t, field)
 		})
 	}

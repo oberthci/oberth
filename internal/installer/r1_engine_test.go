@@ -23,6 +23,7 @@ func TestReadinessWaitAnnouncedAndBounded(t *testing.T) {
 	t.Parallel()
 	for _, stop := range []bool{false, true} {
 		t.Run(boolText(stop), func(t *testing.T) {
+			t.Parallel()
 			readinessCase(t, stop)
 		})
 	}
@@ -136,6 +137,7 @@ func TestHostAndForgeIdentityLossRefuses(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"oberth-ssh-host", "oberth-forge-key"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			f := setup(t)
 			apply(t, f, prepare(t, f))
 			if err := f.client.CoreV1().Secrets("oberth").Delete(t.Context(), name, metav1.DeleteOptions{}); err != nil {

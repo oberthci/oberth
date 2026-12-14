@@ -59,6 +59,7 @@ type administratorCut struct {
 }
 
 func TestAdministratorInterruptionKeepsExactlyOneServerKey(t *testing.T) {
+	t.Parallel()
 	for _, cut := range []administratorCut{
 		{name: "before files", phase: installer.Saving},
 		{name: "before secret", secret: true, pending: true},
@@ -68,7 +69,10 @@ func TestAdministratorInterruptionKeepsExactlyOneServerKey(t *testing.T) {
 		{name: "helper switched", phase: installer.Endpoint},
 		{name: "completed", phase: installer.Installed},
 	} {
-		t.Run(cut.name, func(t *testing.T) { interruptedAdministrator(t, cut) })
+		t.Run(cut.name, func(t *testing.T) {
+			t.Parallel()
+			interruptedAdministrator(t, cut)
+		})
 	}
 }
 

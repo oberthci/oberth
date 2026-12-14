@@ -77,9 +77,13 @@ func (p declaredVendorPresence) LiveAgents(actor.Actor, time.Time) map[string]st
 }
 
 func TestReviewDeclaredVendorPresencePrecedence(t *testing.T) {
+	t.Parallel()
 	for _, real := range []bool{false, true} {
 		for _, vendor := range []string{"gemini", "other", ""} {
-			t.Run(fmt.Sprint(real)+"/"+vendor, func(t *testing.T) { checkDeclaredVendorPresence(t, real, vendor) })
+			t.Run(fmt.Sprint(real)+"/"+vendor, func(t *testing.T) {
+				t.Parallel()
+				checkDeclaredVendorPresence(t, real, vendor)
+			})
 		}
 	}
 }

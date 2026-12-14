@@ -46,8 +46,10 @@ func TestDefaultArmedSourceFreeFastPassEvidence(t *testing.T) {
 }
 
 func TestDefaultArmedSourceFreeThroughFinish(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"ordinary", "missing", "unreadable", "replaced", "uncertain", "restarted", "unknown", "inspected", "held"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			checkDefaultEvidenceFinish(t, mode)
 		})
 	}

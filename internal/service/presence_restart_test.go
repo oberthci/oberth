@@ -61,8 +61,12 @@ func restartPresenceBridge(m *leaseMCP) *leaseMCP {
 }
 
 func TestPresenceRecentClaimSurvivesLongGenerationRestart(t *testing.T) {
+	t.Parallel()
 	for _, first := range []string{"reader", "reconnect", "EOF"} {
-		t.Run(first, func(t *testing.T) { checkRenewedPresenceRestart(t, first) })
+		t.Run(first, func(t *testing.T) {
+			t.Parallel()
+			checkRenewedPresenceRestart(t, first)
+		})
 	}
 }
 

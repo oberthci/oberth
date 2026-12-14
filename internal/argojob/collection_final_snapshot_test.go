@@ -71,8 +71,10 @@ func (s *blockedFinalSnapshot) Read([]byte) (int, error) {
 func (s *blockedFinalSnapshot) Close() error { close(s.closed); return nil }
 
 func TestExpiredHandoffFinalCaptureAndRelease(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"captured", "blocked", "missing-identity", "missing-logs"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			db, native, b, pod := collectionFixture(t)
 			native.Object.DeletionTimestamp = nil
 			native.Object.Status.Nodes = wf.Nodes{}

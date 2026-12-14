@@ -18,6 +18,7 @@ import (
 )
 
 func TestScheduledRunIDHTTPUsesRealServiceAndStoreScope(t *testing.T) {
+	// Cases stay serial: each scope replaces the same actor and authenticator.
 	t.Parallel()
 	f, r := scheduledRunFixture(t, repository)
 	auth := apifake.NewAuth(apicontract.Caller{Actor: admin(), CredentialID: "test-credential"})
