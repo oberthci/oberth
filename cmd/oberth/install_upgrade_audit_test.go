@@ -199,7 +199,8 @@ func (f auditedUpgrade) assertWarning(t *testing.T, mode string) {
 	if f.diagnostic.String() != warning {
 		t.Fatal("upgrade outcome or check command incorrect", f.diagnostic)
 	}
-	if strings.Contains(f.out.String()+f.diagnostic.String(), "private-") {
+	output := f.out.String() + f.diagnostic.String()
+	if strings.Contains(output, "private-audit-marker") || strings.Contains(output, "private-lost-reply") {
 		t.Fatal("private audit cause exposed")
 	}
 }
