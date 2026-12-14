@@ -94,7 +94,7 @@ type rotationResult struct {
 func (r rotationResult) check(t *testing.T, broken bool) {
 	t.Helper()
 	if broken {
-		want := "Log connection could not be renewed.\nRe-run the command.\n"
+		want := client.ReconnectNotice + "\nLog connection could not be renewed.\nRe-run the command.\n"
 		if r.err == nil || r.diagnostic != want {
 			t.Fatal("unclear rotation failure", r.err, r.diagnostic)
 		}

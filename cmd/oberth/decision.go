@@ -9,7 +9,6 @@ import (
 
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/client"
 	"golang.org/x/sys/unix"
 )
 
@@ -69,12 +68,15 @@ func readDecisionLine(ctx context.Context, in io.Reader) (string, error) {
 	return string(line), nil
 }
 
-func (a application) callExplicit(ctx context.Context, remote *client.Client, call remoteCall) (json.RawMessage, bool, error) {
+func (a application) callExplicit(ctx context.Context, session *flowSession, call remoteCall) (json.RawMessage, bool, error) {
 	if call.definition.Name == "run_next" {
-		return remote.CallDecision(ctx, call.definition, call.input, a.decisionAnswer)
+		return session.remote.CallDecision(ctx, call.definition, call.input, a.decisionAnswer)
 	}
 	if call.definition.Name == "run_wait" {
-		return a.waitRun(ctx, remote, call)
+		return a.waitRun(ctx, session, call)
 	}
-	return callRemote(ctx, remote, call)
+	if call.definition.LongPoll && !call.definition.Mutation {
+		return session.callRead(ctx, call)
+	}
+	return callRemote(ctx, session.remote, call)
 }

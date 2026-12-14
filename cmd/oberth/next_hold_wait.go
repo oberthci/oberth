@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -18,12 +17,12 @@ func waitHoldKey(h model.HeldNotice) string {
 	return h.NodeID + ":" + h.PodUID + ":" + strconv.FormatInt(h.Generation, 10)
 }
 
-func (a application) currentWaitHolds(ctx context.Context, deadline time.Time, remote *client.Client, id string) (json.RawMessage, bool, error) {
+func (a application) currentWaitHolds(ctx context.Context, deadline time.Time, session *flowSession, id string) (json.RawMessage, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, deadline.Add(30*time.Second).Sub(a.config.Time()))
 	defer cancel()
 	row, _, _ := findCommand(commands(), []string{"run", "hold", "list"})
 	input, _ := json.Marshal(apicontract.RunHoldListArgs{ID: id})
-	return remote.Call(ctx, row.definition, input)
+	return session.callRead(ctx, remoteCall{definition: row.definition, input: input})
 }
 
 func (a application) nextHoldCommand(data json.RawMessage, resume bool) error {
@@ -59,12 +58,12 @@ type holdWait struct {
 	previous []string
 }
 
-func (a application) filterWaitHolds(ctx context.Context, remote *client.Client, wait holdWait, result *apicontract.WaitResult) (json.RawMessage, bool, error) {
+func (a application) filterWaitHolds(ctx context.Context, session *flowSession, wait holdWait, result *apicontract.WaitResult) (json.RawMessage, bool, error) {
 	if result.TimedOut || result.Run == nil || result.Run.Status != stepmodel.RunRunning {
 		data, err := json.Marshal(result)
 		return data, false, err
 	}
-	notices, refused, err := a.currentWaitHolds(ctx, wait.deadline, remote, result.Run.ID)
+	notices, refused, err := a.currentWaitHolds(ctx, wait.deadline, session, result.Run.ID)
 	if err != nil || refused {
 		return notices, refused, err
 	}

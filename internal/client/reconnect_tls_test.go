@@ -89,7 +89,7 @@ func TestReconnectTLSHandshakeTimeoutBeforeHTTP(t *testing.T) {
 		var diagnostic bytes.Buffer
 		c.diagnostic = &diagnostic
 		_, _, err := c.Call(t.Context(), definition(t, "run_cancel"), json.RawMessage(`{"id":"12345678"}`))
-		if err != nil || calls.Load() != 3 || requests.Load() != 1 || diagnostic.String() != reconnectNotice+"\n" {
+		if err != nil || calls.Load() != 3 || requests.Load() != 1 || diagnostic.String() != ReconnectNotice+"\n" {
 			t.Fatal("TLS handshake timeout did not reconnect before HTTP", calls.Load(), requests.Load(), err, diagnostic.String())
 		}
 	})

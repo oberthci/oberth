@@ -145,7 +145,8 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	if err != nil {
 		return a.failedDetail(err, options.detail)
 	}
-	defer remote.Close()
+	session := &flowSession{app: a, ctx: ctx, options: options, remote: remote, resolved: resolved}
+	defer session.close()
 	paths, err := client.ReserveCredentials(a.base, row.definition, resolved)
 	if err != nil {
 		return a.failedDetail(err, options.detail)
@@ -156,7 +157,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 			return a.failedDetail(err, options.detail)
 		}
 	}
-	data, refused, err := a.callExplicit(ctx, remote, remoteCall{definition: row.definition, input: input, bearerFile: options.bearerFile, afterHolds: options.afterHolds})
+	data, refused, err := a.callExplicit(ctx, session, remoteCall{definition: row.definition, input: input, bearerFile: options.bearerFile, afterHolds: options.afterHolds})
 	if err != nil {
 		var problems usageProblems
 		if errors.As(err, &problems) {

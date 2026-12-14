@@ -21,7 +21,7 @@ type flowSession struct {
 	resolved         client.Options
 	last             json.RawMessage
 	logFollow        bool
-	logIdentity      *logIdentity
+	readIdentity     *readIdentity
 	logTimingCaveats []string
 }
 type flowCommand struct {
@@ -89,6 +89,10 @@ func (s *flowSession) connect() error {
 	return err
 }
 func (s *flowSession) invoke(name string, args, out any) error {
+	return s.invokeCall(name, args, out, false)
+}
+
+func (s *flowSession) invokeCall(name string, args, out any, read bool) error {
 	if err := s.connect(); err != nil {
 		return err
 	}
@@ -108,7 +112,14 @@ func (s *flowSession) invoke(name string, args, out any) error {
 		}
 	}
 	var raw json.RawMessage
-	if err := s.remote.Invoke(s.ctx, name, args, &raw); err != nil {
+	invoke := func(ctx context.Context) error { return s.remote.Invoke(ctx, name, args, &raw) }
+	var err error
+	if (read || row.definition.LongPoll) && !row.definition.Mutation {
+		err = s.read(s.ctx, invoke, read)
+	} else {
+		err = invoke(s.ctx)
+	}
+	if err != nil {
 		return err
 	}
 	public, err := client.SaveCredentials(raw, paths)

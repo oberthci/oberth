@@ -6,11 +6,10 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/client"
 )
 
 // Each foreground wait can end at the server cap before the CLI deadline.
-func (a application) waitRun(ctx context.Context, remote *client.Client, call remoteCall) (json.RawMessage, bool, error) {
+func (a application) waitRun(ctx context.Context, session *flowSession, call remoteCall) (json.RawMessage, bool, error) {
 	name, seconds := apicontract.TimeoutSeconds(call.definition, call.input)
 	deadline := a.config.Time().Add(time.Duration(seconds) * time.Second)
 	var args map[string]json.RawMessage
@@ -22,7 +21,7 @@ func (a application) waitRun(ctx context.Context, remote *client.Client, call re
 		if err := ctx.Err(); err != nil {
 			return nil, false, err
 		}
-		next, refused, expired, err := a.waitRunCall(ctx, remote, call, deadline)
+		next, refused, expired, err := a.waitRunCall(ctx, session, call, deadline)
 		if expired {
 			return data, false, nil
 		}
@@ -35,7 +34,7 @@ func (a application) waitRun(ctx context.Context, remote *client.Client, call re
 			return nil, false, err
 		}
 		if string(args["until"]) == `"held"` {
-			data, refused, err = a.filterWaitHolds(ctx, remote, holdWait{deadline: deadline, previous: call.afterHolds}, &result)
+			data, refused, err = a.filterWaitHolds(ctx, session, holdWait{deadline: deadline, previous: call.afterHolds}, &result)
 			if err != nil || refused {
 				return data, refused, err
 			}
@@ -51,10 +50,10 @@ func (a application) waitRun(ctx context.Context, remote *client.Client, call re
 }
 
 // Share one response allowance across renewals, retries and reads.
-func (a application) waitRunCall(ctx context.Context, remote *client.Client, call remoteCall, deadline time.Time) (json.RawMessage, bool, bool, error) {
+func (a application) waitRunCall(ctx context.Context, session *flowSession, call remoteCall, deadline time.Time) (json.RawMessage, bool, bool, error) {
 	request, cancel := context.WithTimeout(ctx, deadline.Add(30*time.Second).Sub(a.config.Time()))
 	defer cancel()
-	next, refused, err := callRemote(request, remote, call)
+	next, refused, err := session.callRead(request, call)
 	expired := err != nil && request.Err() == context.DeadlineExceeded && ctx.Err() == nil
 	return next, refused, expired, err
 }
