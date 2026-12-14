@@ -14,17 +14,11 @@ fi
 
 unset CI_PRODUCT
 
-race_go() {
-    local flags
-    flags=$(python3 -I hack/check_go.py --race-flags) || return
-    run env GOFLAGS="$flags" go "$@"
-}
-
 store_check() {
     command -v bao >/dev/null || failure 1 'store-check requires bao on PATH'
     local output status=0
     # GOFLAGS also reaches the signed-fixture rebuild inside the test process.
-    output=$(GOFLAGS="$GOFLAGS -tags=store_integration" race_go test -v -race -count=1 -timeout=10m ./cmd/oberth -run '^TestComposedStoreRefusesConditionedPathFromBranchPod$') || status=$?
+    output=$(run env GOFLAGS="$GOFLAGS -tags=store_integration" python3 -I hack/check_go.py --ci-shard store-check) || status=$?
     printf '%s\n' "$output"
     ((status == 0)) || exit "$status"
     [[ $output == *'--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod ('* ]] || failure 1 'store-check did not pass the real-store condition test'
@@ -34,7 +28,9 @@ python_tests() {
     local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
     check_one history run python3 -I -m unittest discover -s hack -p 'test_history.py'
     check_one gate run python3 -I -m unittest discover -s hack -p 'test_gate.py'
-    check_one ui run python3 -I -m unittest discover -s hack -p 'test_ui.py'
+    if [[ ${1:-} != ci ]]; then
+        check_one ui run python3 -I -m unittest discover -s hack -p 'test_ui.py'
+    fi
     check_one docs run python3 -I -m unittest discover -s hack -p 'test_docs.py'
     check_one guard-tests run python3 -I -m unittest discover -s hack/guards -p 'test_*.py'
     check_one train run python3 -I -m unittest discover -s hack/train -p 'test_*.py'
@@ -73,7 +69,7 @@ workflow_checks() {
     local CHECK_GROUP_FAILURES=() CHECK_GROUP_STATUS=0
     check_one workflow run python3 -I hack/check_go.py --ci-shard workflow-0
     check_one vet vet
-    check_one ordering race_go -C test/ordering test -json -race -count=1 -timeout=10m ./...
+    check_one ordering run python3 -I hack/check_go.py --ci-shard ordering
     checks_finish
 }
 lint() {
@@ -118,7 +114,9 @@ init_check() {
     CHECK_ARTIFACTS=$(mktemp -d "${CHECK_ARTIFACTS:-$PWD/.cache/check}/run.XXXXXX")
     export CHECK_ARTIFACTS
     CHECK_PIDS=()
-    export OBERTH_CLI="${CI_PRODUCT:-$CHECK_ROOT/product/oberth}"
+    if [[ ${1:-} != store ]]; then
+        export OBERTH_CLI="${CI_PRODUCT:-$CHECK_ROOT/product/oberth}"
+    fi
     # Give each lane a process group, including gates that run sequentially.
     set -m
     trap finish_check EXIT
@@ -220,15 +218,15 @@ case ${1:-check} in
         case ${2:-} in plans|python) unset CI_PREPARED CI_PRODUCT CI_INPUT_ROOT CI_NATIVE_INVENTORY CI_EXECUTOR ;; esac
         case ${2:?CI shard name required} in
             plans) lane plans plan_tests ;;
-            python) lane python python_tests ;;
+            python) lane python python_tests ci ;;
             vet) lane vet vet ;;
-            ordering) lane ordering race_go -C test/ordering test -json -race -count=1 -timeout=10m ./... ;;
+            ordering) lane ordering run python3 -I hack/check_go.py --ci-shard ordering ;;
             workflow-0) lane workflow workflow_checks ;;
             *) lane go run python3 -I hack/check_go.py --ci-shard "$2" ;;
         esac
         ;;
     isolation) run python3 -I hack/hold_isolation.py ;;
-    store-check) store_check ;;
+    store-check) init_check store; lane store store_check ;;
     lint) lint ;;
     lint-selftest) run env GOLANGCI_LINT="${GOLANGCI_LINT:-$PWD/hack/lint-tool.sh}" python3 -I hack/test_lint.py ;;
     guards) guards ;;

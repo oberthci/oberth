@@ -643,7 +643,7 @@ class HoldNamespaceGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp)
             for name, body in {
-                "python3": 'case "$*" in *--race-flags) printf "%s\\n" "$GOFLAGS"; exit ;; *hack/check_go.py*) exec go test -v -race -count=1 -timeout=30m ./... ;; esac\nexit 0\n',
+                "python3": 'case "$*" in *hack/check_go.py*) exec go test -v -race -count=1 -timeout=30m ./... ;; esac\nexit 0\n',
                 "bash": 'case "$*" in *hack/ui-check.sh*) exit 0 ;; esac\nexec /bin/bash "$@"\n',
                 "bao": "exit 0\n",
                 "chromium": "exit 0\n",

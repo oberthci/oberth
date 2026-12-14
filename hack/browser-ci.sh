@@ -44,6 +44,8 @@ if [[ -z ${CI_PRODUCT:-} ]]; then check_one product go build -p=1 -o "$OBERTH_CL
 case $part in
     go)
         check_one browser-go python3 -I hack/check_go.py --ci-shard browser
+        unset CI_PREPARED CI_PRODUCT CI_INPUT_ROOT CI_NATIVE_INVENTORY CI_EXECUTOR
+        check_one browser-units python3 -I -m unittest discover -s hack -p test_ui.py
         ;;
     ui-*) check_one browser-ui bash hack/ui-check.sh "--shard=${part#ui-}" ;;
 esac

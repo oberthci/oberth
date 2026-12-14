@@ -97,33 +97,44 @@ class Shards(unittest.TestCase):
                     self.assertIn("probe TestSlow", lines[0])
                     self.assertIn("> 120s", lines[0])
 
-    def test_parallel_parent_uses_longest_case_and_scoped_trial_limit(self):
-        trial = {("probe", "TestParent"): (180, "server trial fixture build")}
-        cases = ((121, {}, 1), (120, {}, 0), (121, trial, 0), (181, trial, 1),
-                 (121, {("other", "TestParent"): (180, "other package fixture")}, 1))
-        for elapsed, exceptions, wanted in cases:
-            with self.subTest(elapsed=elapsed, exceptions=exceptions), tempfile.TemporaryDirectory() as directory:
-                events = [dict(Package="probe", Test="TestParent", Action="run"),
-                          dict(Package="other", Test="TestParent", Action="run")]
-                for name, seconds in (("parallel", elapsed), ("short", 1)):
-                    events.extend(dict(Package="probe", Test="TestParent/" + name, Action=action,
-                                       **({"Elapsed": seconds} if action == "pass" else {}))
-                                  for action in ("run", "pause", "cont", "pass"))
-                events.extend(dict(Package=package, Test="TestParent", Action="pass", Elapsed=0)
-                              for package in ("other", "probe"))
-                payload = "\n".join(json.dumps(event) for event in events)
-                with patch.object(check_go, "TEST_LIMIT_EXCEPTIONS", exceptions, create=True), \
-                        contextlib.redirect_stdout(io.StringIO()) as output:
-                    status, recorded, _ = check_go.Runner(Path(directory)).run(
-                        "parallel", [sys.executable, "-I", "-c", "print(" + repr(payload) + ")"], os.environ)
-                self.assertEqual(wanted, status)
-                self.assertEqual(events, recorded)
+    def test_time_limit_includes_parallel_children_and_excludes_parent_pause(self):
+        for paused, end, expected in ((False, 121, 1), (False, 120, 0),
+                                      (True, 721, 1), (True, 720, 0)):
+            with self.subTest(paused=paused, end=end), tempfile.TemporaryDirectory() as directory:
+                def event(action, seconds, test="TestParent", elapsed=0, package="probe"):
+                    return dict(Package=package, Test=test, Action=action, Elapsed=elapsed,
+                                Time=f"2026-01-01T00:{seconds // 60:02d}:{seconds % 60:02d}.123456789Z")
+                events = [event("run", 0)]
+                if paused:
+                    events.extend([event("pause", 1), event("cont", 601)])
+                events.extend([event("run", end - 119, "TestParent/child"),
+                               event("pass", end, "TestParent/child", 119),
+                               event("pass", end, elapsed=1)])
+                # A same-named test in another package cannot reset this clock.
+                events.insert(-1, event("run", end - 1, package="other"))
+                events.append(event("pass", end, package="other"))
+                probe = "print(" + repr("\n".join(json.dumps(e) for e in events)) + ")"
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    status, _, _ = check_go.Runner(Path(directory)).run(
+                        "parallel-time", [sys.executable, "-I", "-c", probe], os.environ)
+                self.assertEqual(expected, status)
                 lines = [line for line in output.getvalue().splitlines() if line.startswith("test limit:")]
-                self.assertEqual(wanted, len(lines))
-                if wanted:
-                    self.assertIn("probe TestParent " + str(elapsed) + "s", lines[0])
-                    if exceptions == trial:
-                        self.assertIn("> 180s (server trial fixture build)", lines[0])
+                self.assertEqual(expected, len(lines))
+                if expected:
+                    self.assertIn("probe TestParent 121s > 120s", lines[0])
+
+    def test_time_limit_counts_successive_parallel_waves(self):
+        events = [dict(Package="probe", Test="TestWaves", Action="run", Time="2026-01-01T00:00:00Z")]
+        for name, start, end in (("first", "00:00", "01:01"), ("second", "01:01", "02:02")):
+            events.extend([dict(Package="probe", Test="TestWaves/" + name, Action="cont", Time="2026-01-01T00:" + start + "Z"),
+                           dict(Package="probe", Test="TestWaves/" + name, Action="pass", Elapsed=61, Time="2026-01-01T00:" + end + "Z")])
+        events.append(dict(Package="probe", Test="TestWaves", Action="pass", Elapsed=0, Time="2026-01-01T00:02:02Z"))
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()) as output:
+            payload = "\n".join(json.dumps(event) for event in events)
+            status, _, _ = check_go.Runner(Path(directory)).run(
+                "waves", [sys.executable, "-I", "-c", "print(" + repr(payload) + ")"], os.environ)
+        self.assertEqual(1, status)
+        self.assertIn("test limit: probe TestWaves 122s > 120s", output.getvalue())
 
     def test_cancelled_runner_never_starts_queued_commands(self):
         for received in (signal.SIGTERM, signal.SIGINT):
@@ -275,8 +286,6 @@ PROBE = '''import json, os, pathlib, subprocess, sys, time
 args = sys.argv[1:]
 root = pathlib.Path(os.environ["PROBE_ROOT"])
 program = pathlib.Path(sys.argv[0]).name
-if program == "python3" and args == ["-I", "hack/check_go.py", "--race-flags"]:
-    os.execv(sys.executable, [sys.executable, *args])
 if program == "go":
     if args[:2] == ["env", "GOCACHE"]:
         print(root / "cache")
@@ -287,7 +296,6 @@ if program == "go":
     if args[:1] == ["build"]:
         pathlib.Path(args[args.index("-o") + 1]).write_text("product")
     stage = "examples" if "./pkg/argoworkflow" in args else "product" if "build" in args else "store" if "test" in args else "vet"
-    if stage == "store": print("--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (0.01s)")
 elif program == "linter":
     if args == ["version", "--short"]:
         print(os.environ.get("PROBE_LINT_VERSION", "2.8.0"))
@@ -300,9 +308,10 @@ elif "test_check*.py" in args: stage = "check-tests"
 elif "hack/guards/run.py" in args: stage = "guards"
 elif "test_ui.py" in args: stage = "ui-units"
 elif "test_docs.py" in args: stage = "docs-symbols"
-elif "hack/check_go.py" in args: stage = "go"
+elif "hack/check_go.py" in args: stage = "store" if args[-1] in ("ordering", "store-check") else "go"
 elif "ui" in args: stage = "ui"
 else: stage = "python"
+if stage == "store": print("--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (0.01s)")
 record = dict(stage=stage, args=args, pid=os.getpid(), group=os.getpgrp(), **{key:os.environ.get(key) for key in
               ("GOTMPDIR", "TMPDIR", "GOLANGCI_LINT_CACHE", "GOFLAGS", "OBERTH_UI_ARTIFACTS", "OBERTH_CLI")})
 fd = os.open(root / "events", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
@@ -563,7 +572,7 @@ class CheckFlow(unittest.TestCase):
         for shard, stages, failing in (
                 ("installer-0", ["product", "go"], "go"),
                 ("plans", ["product", "plans", "check-tests"], "check-tests"),
-                ("python", ["product", "python", "python", "ui-units", "docs-symbols", "python", "python", "python"], "python"),
+                ("python", ["product", "python", "python", "docs-symbols", "python", "python", "python"], "python"),
                 ("vet", ["product"] + ["vet"] * 4, "vet"),
                 ("workflow-0", ["product", "go"] + ["vet"] * 4 + ["store"], "go"),
                 ("ordering", ["product", "store"], "store")):

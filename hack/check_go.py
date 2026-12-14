@@ -2,6 +2,7 @@
 from collections import Counter
 from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -24,8 +25,6 @@ INSTALLER = "github.com/oberthci/oberth/internal/installer"
 STORE = CLI.removesuffix("cmd/oberth") + "internal/store"
 MIGRATION_TEST = "TestMigrationReleaseCoverage"
 TEST_LIMIT_SECONDS = 120
-# (Go import path, top-level test): (seconds, reason), measured by the server trial.
-TEST_LIMIT_EXCEPTIONS = {}
 # A leaf shares the node with up to seven others, so its tests take several times
 # their solo duration. This bound stops a hang; the 45-minute step deadline stays above it.
 LEAF_TIMEOUT = "25m"
@@ -63,6 +62,28 @@ def run_pattern(names):
 
 def test_passed(name, events):
     return any(e.get("Test") == name and e.get("Action") == "pass" for e in events)
+
+
+def test_duration(event, clocks):
+    elapsed = event.get("Elapsed", 0)
+    test, action = event.get("Test", ""), event.get("Action")
+    if not test or "/" in test or action not in ("run", "pause", "cont", "pass", "fail", "skip") or "Time" not in event:
+        return elapsed
+    key = event["Package"], test
+    whole, fraction, zone = re.fullmatch(r"(.{19})(\.\d+)?(Z|[+-]\d\d:\d\d)", event["Time"]).groups()
+    now = datetime.fromisoformat(whole + zone.replace("Z", "+00:00")).timestamp() + float(fraction or 0)
+    if action == "run":
+        clocks[key] = now, 0
+    elif key in clocks:
+        started, active = clocks[key]
+        if action == "pause":
+            clocks[key] = None, active + now - started
+        elif action == "cont":
+            clocks[key] = now, active
+        else:
+            del clocks[key]
+            elapsed = max(elapsed, active + (now - started if started is not None else 0))
+    return elapsed
 
 
 def coverage(expected, events):
@@ -129,8 +150,8 @@ class Runner:
     def run(self, name, args, env, cwd=ROOT, capture=False):
         started = time.monotonic()
         events, output = [], []
+        clocks = {}
         slow = False
-        longest = {}
         with ExitStack() as resources:
             diagnostics = resources.enter_context((self.artifacts / (name + ".stderr.log")).open("w+")) if capture else None
             with self.lock:
@@ -155,16 +176,11 @@ class Runner:
                                 continue
                             events.append(event)
                             test = event.get("Test", "")
-                            if test and event.get("Action") in ("pass", "fail", "skip"):
-                                key = event["Package"], test.split("/", 1)[0]
-                                longest[key] = max(longest.get(key, 0), event.get("Elapsed", 0))
-                                if "/" not in test:
-                                    elapsed = longest.pop(key)
-                                    limit, reason = TEST_LIMIT_EXCEPTIONS.get(key, (TEST_LIMIT_SECONDS, ""))
-                                    if elapsed > limit:
-                                        slow = True
-                                        detail = f" ({reason})" if reason else ""
-                                        print(f"test limit: {event['Package']} {test} {elapsed:g}s > {limit:g}s{detail}", flush=True)
+                            elapsed = test_duration(event, clocks)
+                            if (test and "/" not in test and event.get("Action") in ("pass", "fail", "skip")
+                                    and elapsed > TEST_LIMIT_SECONDS):
+                                slow = True
+                                print(f"test limit: {event['Package']} {test} {elapsed:g}s > {TEST_LIMIT_SECONDS}s", flush=True)
                             if "Output" in event:
                                 print(event["Output"], end="", flush=True)
                             if "Test" not in event and event.get("Action") in ("pass", "fail", "skip"):
@@ -566,6 +582,11 @@ def prepare_browser_ci(runner, base):
     return 0
 
 
+def run_ordering(runner, base):
+    return runner.run("go-ordering", ["go", "-C", "test/ordering", "test", "-json", "-race",
+                                     "-count=1", "-timeout=10m", "./..."], lane_environment(base, "ordering"))
+
+
 def run_stages(ci=None):
     base = dict(os.environ)
     artifacts = Path(base["CHECK_ARTIFACTS"])
@@ -574,6 +595,13 @@ def run_stages(ci=None):
     for received in (signal.SIGTERM, signal.SIGINT):
         signal.signal(received, runner.stop)
     try:
+        if ci in ("ordering", "store-check"):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                if ci == "ordering":
+                    return pool.submit(run_ordering, runner, base).result()[0]
+                return pool.submit(runner.run, "store-check", ["go", "test", "-json", "-race", "-count=1",
+                                   "-timeout=10m", "./cmd/oberth", "-run", "^TestComposedStoreRefusesConditionedPathFromBranchPod$"],
+                                   lane_environment(base, "store-check")).result()[0]
         if ci == "prepare":
             with ThreadPoolExecutor(max_workers=1) as pool:
                 return pool.submit(prepare_ci, runner, base).result()
@@ -603,8 +631,7 @@ def run_stages(ci=None):
                 pool.submit(runner.run, "go-packages", [*common, *(p for p in packages if p not in (CLI, INSTALLER))], env),
                 pool.submit(runner.run, "go-installer", [*common, "-parallel=" + base["CHECK_PARALLEL"], INSTALLER],
                             lane_environment(base, "installer")),
-                pool.submit(runner.run, "go-ordering", ["go", "-C", "test/ordering", "test", "-json", "-race",
-                            "-count=1", "-timeout=10m", "./..."], lane_environment(base, "ordering")),
+                pool.submit(run_ordering, runner, base),
             ]
             results = [future.result() for future in futures]
         migration_passed = test_passed(MIGRATION_TEST,
@@ -630,9 +657,7 @@ def main(ci=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--race-flags"]:
-        print(race_flags(os.environ))
-    elif sys.argv[1:2] == ["--inventory"]:
+    if sys.argv[1:2] == ["--inventory"]:
         print("\n".join(inventory(sys.argv[2:])))
     else:
         sys.exit(main(sys.argv[2] if sys.argv[1:2] == ["--ci-shard"] else None))

@@ -20,7 +20,7 @@ func migrationCoverage(target schemaDefinition) error {
 	return nil
 }
 
-// Invoked by the release guard, including when the schema number alone changes.
+// Required by the store test lane, including when the schema number alone changes.
 func TestMigrationReleaseCoverage(t *testing.T) {
 	target := currentSchema()
 	requireOK(t, migrationCoverage(target))
