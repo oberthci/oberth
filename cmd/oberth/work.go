@@ -407,7 +407,14 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		if more {
 			continue
 		}
-		if beginSourceFollow(&request, *logs, step, runActive) {
+		currentStep := step
+		for _, current := range run.Steps {
+			if current.Path == step.Path {
+				currentStep = current
+				break
+			}
+		}
+		if beginSourceFollow(&request, *logs, currentStep, runActive) {
 			continue
 		}
 		wholeHeld := wholeRunLogHeld(followRun, run, step.Path, logs.Meta)

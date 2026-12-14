@@ -54,13 +54,29 @@ func (p cursorLogPods) GetLogs(_ string, opts *core.PodLogOptions) *rest.Request
 		Client: fakerest.CreateHTTPClient(func(*http.Request) (*http.Response, error) {
 			body := io.NopCloser(strings.NewReader(*p.text.Load()))
 			if opts.Follow {
-				body = &sequentialSource{body: strings.NewReader(*p.text.Load())}
+				body = &cursorLogSource{text: p.text}
 			}
 			return &http.Response{StatusCode: http.StatusOK, Body: body}, nil
 		}),
 	}
 	return client.Request()
 }
+
+type cursorLogSource struct {
+	text   *atomic.Pointer[string]
+	offset int
+}
+
+func (s *cursorLogSource) Read(p []byte) (int, error) {
+	n := copy(p, (*s.text.Load())[s.offset:])
+	s.offset += n
+	if n == 0 {
+		return 0, io.ErrNoProgress
+	}
+	return n, nil
+}
+
+func (*cursorLogSource) Close() error { return nil }
 
 func TestComposedLogFollowerSurvivesServerRestart(t *testing.T) {
 	for _, ended := range []bool{false, true} {
