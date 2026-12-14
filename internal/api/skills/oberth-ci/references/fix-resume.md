@@ -7,10 +7,10 @@ No observer, form, retry advice or inspection reruns.
 
 `oberth run wait <run> --until held`: copy its next-hold command.
 MCP Tasks: after_task. Blocking MCP: `run_wait {"id":"11111111","until":"held"}`.
-Read current availability:
+Read run_hold_list for current availability:
 `run_hold_list {"id":"11111111"}`: actionable/detail/remedy; blocked holds may show.
 Failed lookup is not empty. Use names exactly as listed. Held waits defer brief resume blocks.
-Exec works while resume waits for sibling receipts.
+Exec skips sibling receipt waits.
 CLI logs end; `oberth log <run> <step> --follow` waits. Offers: pusher/admin.
 Accept refusals; operator restores pods/exec.
 
