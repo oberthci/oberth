@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -85,7 +86,7 @@ func (s *Service) PrepareRunCheck(ctx context.Context, c apicontract.Caller, q a
 }
 func (s *Service) PrepareRunWait(ctx context.Context, c apicontract.Caller, q apicontract.RunWaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
 	if q.AfterTask != "" {
-		return nil, bad("after_task")
+		return nil, publicerr.New(publicerr.InvalidInput, "Invalid field: after_task.", "Leave out after_task for a blocking wait.", nil)
 	}
 	timeout := toolTimeout(q.TimeoutS)
 

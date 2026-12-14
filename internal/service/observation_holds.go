@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base32"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -18,6 +19,22 @@ import (
 
 const heldPage = 32
 const heldIdentities = 256
+const taskIDLength = 26
+
+func validateAfterTask(id string) error {
+	if id == "" {
+		return nil
+	}
+	// Task IDs use rand.Text's standard RFC 4648 alphabet.
+	encoding := base32.StdEncoding.WithPadding(base32.NoPadding)
+	if len(id) == taskIDLength {
+		decoded, err := encoding.DecodeString(id)
+		if err == nil && len(decoded) == encoding.DecodedLen(len(id)) {
+			return nil
+		}
+	}
+	return publicerr.New(publicerr.InvalidInput, "Invalid after_task ID.", "Use the server's taskId (26 capital letters and digits), not the host's background ID.", nil)
+}
 
 func heldIdentity(h model.HeldNotice) string {
 	identity, _ := json.Marshal([]string{h.RunID, h.Step, h.NodeID, h.PodUID, fmt.Sprint(h.Generation)})

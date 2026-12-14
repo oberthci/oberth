@@ -111,6 +111,11 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 	if name == "run_wait" {
 		var q apicontract.RunWaitArgs
 		err := json.Unmarshal(raw, &q)
+		if err == nil {
+			if err := validateAfterTask(q.AfterTask); err != nil {
+				return runQuery{}, "", "", 0, err
+			}
+		}
 		if !validWaitUntil(q.Until) {
 			err = bad("until")
 		}

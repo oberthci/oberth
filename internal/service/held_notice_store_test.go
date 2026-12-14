@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"bytes"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"testing"
@@ -30,6 +31,7 @@ func realNoticeFixture(t *testing.T) (*fixture, *store.Store, string, model.Held
 }
 func useNoticeStore(t *testing.T, f *fixture, state *store.Store) {
 	t.Helper()
+	f.c.NewID = rand.Text
 	f.c.Runs, f.c.Catalog, f.c.Events = state, state, state
 	f.c.HoldStore, f.c.Publications, f.c.Promotions = state, state, state
 	f.restart(t)

@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -25,7 +26,7 @@ func TestRV1PredecessorDoesNotRevealForeignOwnerExistence(t *testing.T) {
 	}
 	var first *apicontract.WaitResult
 	var refusal string
-	for _, id := range []string{foreign.TaskID, strings.Repeat("f", 32)} {
+	for _, id := range []string{foreign.TaskID, rand.Text()} {
 		_, err := db.PredecessorObservation(t.Context(), workerCaller().Actor.Identity, id)
 		requireCode(t, err, publicerr.NotFound)
 		if refusal != "" && refusal != err.Error() {
@@ -51,7 +52,7 @@ func TestPredecessorStillRefusesSameOwnerWrongRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row.ID, row.Target = f.nextID(), strings.Repeat("e", 32)
+	row.ID, row.Target = rand.Text(), strings.Repeat("e", 32)
 	if err := db.InsertObservation(t.Context(), row); err != nil {
 		t.Fatal(err)
 	}
