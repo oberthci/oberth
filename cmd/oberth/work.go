@@ -400,30 +400,11 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 	followRun := selection.followRun
 	cursor := logCursor{heading: step.Name, followTail: tailSnapshot(request), runWasActive: runActive, followRun: followRun}
 	for {
-		logs, err := s.currentFollowPage(&request, &cursor)
-		if err != nil {
-			return stepmodel.RunSummary{}, err
-		}
-		if logs == nil {
-			continue
-		}
-		run, more, err := s.followLogStatus(&request, *logs, &cursor, step.Path)
+		logs, run, err := s.nextFollowLogPage(&request, &cursor, step, runActive)
 		if err != nil {
 			return run, err
 		}
-		if more {
-			cursor.heldReads = 0
-			continue
-		}
-		currentStep := step
-		for _, current := range run.Steps {
-			if current.Path == step.Path {
-				currentStep = current
-				break
-			}
-		}
-		if beginSourceFollow(&request, *logs, currentStep, runActive, logStepFinished(run, step.Path)) {
-			cursor.heldReads = 0
+		if logs == nil {
 			continue
 		}
 		wholeHeld := s.wholeLogHold(&cursor, run, step.Path, logs.Meta)

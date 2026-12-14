@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-func beginSourceFollow(request *apicontract.RunLogsArgs, logs apicontract.LogResult, step stepmodel.RunStep, runActive, finished bool) bool {
-	if !runActive || !finished && step.Status != stepmodel.StepRunning && step.Status != stepmodel.StepPending && step.Status != stepmodel.StepHeld || request.SourceOffset != nil || !logs.Meta.Follow || len(logs.Containers) != 1 {
+func beginSourceFollow(request *apicontract.RunLogsArgs, logs apicontract.LogResult, step stepmodel.RunStep, finished bool) bool {
+	if !finished && step.Status != stepmodel.StepRunning && step.Status != stepmodel.StepPending && step.Status != stepmodel.StepHeld || request.SourceOffset != nil || !logs.Meta.Follow || len(logs.Containers) != 1 {
 		return false
 	}
 	if logs.Meta.Tail {
@@ -64,7 +64,10 @@ func (s *flowSession) followLogStatus(request *apicontract.RunLogsArgs, logs api
 		return run, false, err
 	}
 	previous := *request
-	more := moreFollowPages(request, logs, cursor, run, path)
+	more := moreFollowPages(request, logs, run, path)
+	if previous.NodeID != request.NodeID {
+		cursor.offset, cursor.selection, cursor.followTail = nil, "", false
+	}
 	if more && previous.SourceUID != request.SourceUID {
 		s.closeLogSource(previous)
 		changed = true
@@ -79,7 +82,7 @@ func followingHeld(step stepmodel.RunStep, run stepmodel.RunSummary, logs apicon
 	return step.Status != stepmodel.StepHeld && !logs.Meta.Copying && logStepHeld(run, step.Path) && (!logs.Meta.Follow || logs.Meta.SourceUID == "")
 }
 
-func moreFollowPages(request *apicontract.RunLogsArgs, logs apicontract.LogResult, cursor *logCursor, run stepmodel.RunSummary, path string) bool {
+func moreFollowPages(request *apicontract.RunLogsArgs, logs apicontract.LogResult, run stepmodel.RunSummary, path string) bool {
 	if logs.Meta.HasMore {
 		return true
 	}
@@ -96,10 +99,40 @@ func moreFollowPages(request *apicontract.RunLogsArgs, logs apicontract.LogResul
 		}
 		request.NodeID, request.Container, request.Raw = node, "", true
 		request.SourceOffset, request.SourceUID, request.SourceGeneration = nil, "", nil
-		request.ByteOffset, cursor.offset, cursor.selection, cursor.followTail = nil, nil, "", false
+		request.ByteOffset = nil
 		return true
 	}
 	return false
+}
+
+func (s *flowSession) nextFollowLogPage(request *apicontract.RunLogsArgs, cursor *logCursor, step stepmodel.RunStep, runActive bool) (*apicontract.LogResult, stepmodel.RunSummary, error) {
+	logs, err := s.currentFollowPage(request, cursor)
+	if err != nil || logs == nil {
+		return logs, stepmodel.RunSummary{}, err
+	}
+	run, more, err := s.followLogStatus(request, *logs, cursor, step.Path)
+	if err != nil {
+		return nil, run, err
+	}
+	if more {
+		cursor.heldReads = 0
+		return nil, run, nil
+	}
+	current := currentLogStep(run, step)
+	if runActive && beginSourceFollow(request, *logs, current, logStepFinished(run, step.Path)) {
+		cursor.heldReads = 0
+		return nil, run, nil
+	}
+	return logs, run, nil
+}
+
+func currentLogStep(run stepmodel.RunSummary, previous stepmodel.RunStep) stepmodel.RunStep {
+	for _, step := range run.Steps {
+		if step.Path == previous.Path {
+			return step
+		}
+	}
+	return previous
 }
 
 func (s *flowSession) closeLogSource(request apicontract.RunLogsArgs) {

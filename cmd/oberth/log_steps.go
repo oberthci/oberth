@@ -33,10 +33,11 @@ func (s *flowSession) logRunInfo(id string) (stepmodel.RunSummary, error) {
 }
 
 type logSelection struct {
-	shown     map[string]bool
-	snapshot  bool
-	followRun bool
-	waiting   bool
+	waitingSince time.Time
+	shown        map[string]bool
+	snapshot     bool
+	followRun    bool
+	waiting      bool
 }
 
 func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
@@ -49,19 +50,19 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 	if err := s.checkLogStep(request, run); err != nil {
 		return err
 	}
-	waitingSince := s.app.config.Time()
+	selection.waitingSince = s.app.config.Time()
 	for {
 		step, found := nextLogStep(run.Steps, request.Step, selection.shown)
-		if !found && (selection.snapshot || tailSnapshot(request) && !s.logFollow || logSelectionFinished(run, request)) {
+		if !found && s.logPlanComplete(request, run, selection) {
 			return s.logSummary(run)
 		}
 		if found {
-			run, err = s.logSelectedStep(request, step, run, &selection, waitingSince)
+			run, err = s.logSelectedStep(request, step, run, &selection)
 			if !selection.waiting {
-				waitingSince = s.app.config.Time()
+				selection.waitingSince = s.app.config.Time()
 			}
 		} else {
-			run, err = s.waitLogRun(request.ID, waitingSince)
+			run, err = s.waitLogRun(request.ID, selection.waitingSince)
 		}
 		if err != nil {
 			return err
@@ -70,6 +71,10 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 			return s.logSummary(run)
 		}
 	}
+}
+
+func (s *flowSession) logPlanComplete(request apicontract.RunLogsArgs, run stepmodel.RunSummary, selection logSelection) bool {
+	return selection.snapshot || tailSnapshot(request) && !s.logFollow || logSelectionFinished(run, request)
 }
 
 func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
@@ -88,14 +93,14 @@ func followWholeRun(request apicontract.RunLogsArgs, run stepmodel.RunSummary) b
 	return request.Step == "" && !tailSnapshot(request) && !logRunFinished(run)
 }
 
-func (s *flowSession) logSelectedStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection, waitingSince time.Time) (stepmodel.RunSummary, error) {
+func (s *flowSession) logSelectedStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
 	if selection.followRun {
 		_, available := stepLogRequest(request, step)
 		if !available {
 			return run, s.wholeRunStepNotice(step, selection)
 		}
 		if selection.waiting && logStepNotStarted(step) && !logRunFinished(run) {
-			return s.waitLogRun(request.ID, waitingSince)
+			return s.waitLogRun(request.ID, selection.waitingSince)
 		}
 	}
 	next, err := s.printLogStep(request, step, run, selection)
@@ -104,7 +109,7 @@ func (s *flowSession) logSelectedStep(request apicontract.RunLogsArgs, step step
 		if logRunFinished(run) {
 			return run, s.wholeRunStepNotice(step, selection)
 		}
-		return s.waitLogRun(request.ID, waitingSince)
+		return s.waitLogRun(request.ID, selection.waitingSince)
 	}
 	selection.waiting = false
 	return next, err
