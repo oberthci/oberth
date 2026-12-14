@@ -38,15 +38,15 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
    const count=${count};
     side.querySelectorAll('.ms-row').forEach(row=>row.remove());
     side.append(...Array.from({length:count},(_,i)=>{const row=original[i%original.length].cloneNode(true);row.dataset.key='invented-'+i;return row}));
-    const divider=side.previousElementSibling,box=side.getBoundingClientRect(),parent=side.parentElement.getBoundingClientRect(),last=side.lastElementChild,s=getComputedStyle(last),ds=getComputedStyle(divider),db=divider.getBoundingClientRect();
-    return {count,height:box.height,parentHeight:parent.height,bottom:box.bottom,parentBottom:parent.bottom,dividerBottom:db.bottom,dividerRight:db.right,left:box.left,dividerEdge:ds.borderRightWidth,dividerColor:ds.borderRightColor,lastBottom:last.getBoundingClientRect().bottom,line:s.borderBottomColor,shadow:s.boxShadow,expected:getComputedStyle(side.firstElementChild).borderBottomColor,border:s.borderBottomWidth,rows:[...side.querySelectorAll('.ms-row')].map(row=>row.getBoundingClientRect().height),visible:side.checkVisibility()};
+    const divider=side.previousElementSibling,box=side.getBoundingClientRect(),parent=side.parentElement.getBoundingClientRect(),last=side.lastElementChild,s=getComputedStyle(last),ds=getComputedStyle(divider),db=divider.getBoundingClientRect(),ss=getComputedStyle(side);
+    return {count,top:box.top,dividerTop:db.top,frame:ss.borderBottomWidth,frameColor:ss.borderBottomColor,radius:ss.borderBottomLeftRadius,height:box.height,parentHeight:parent.height,bottom:box.bottom,parentBottom:parent.bottom,dividerBottom:db.bottom,dividerRight:db.right,left:box.left,dividerEdge:ds.borderRightWidth,dividerColor:ds.borderRightColor,lastBottom:last.getBoundingClientRect().bottom,line:s.borderBottomColor,shadow:s.boxShadow,expected:getComputedStyle(side.firstElementChild).borderBottomColor,border:s.borderBottomWidth,rows:[...side.querySelectorAll('.ms-row')].map(row=>row.getBoundingClientRect().height),visible:side.checkVisibility()};
   })()`);
    borders.push(border);await capture(`runs-${count}-${width}-${theme}`);
   }
   for(const border of borders)if(border.visible){
-   expect((border.line!=='rgba(0, 0, 0, 0)'||border.shadow===border.expected+' 0px 1px 0px 0px')&&border.border==='1px','last shared row must be closed',{width,theme,border});
-   expect(border.lastBottom<border.parentBottom||border.line==='rgba(0, 0, 0, 0)','sidebar and frame must not double the bottom line',{width,theme,border});
-   expect(Math.abs(border.dividerBottom-border.parentBottom)<1&&border.dividerEdge==='1px'&&Math.abs(border.dividerRight-border.left)<1&&border.rows.every(height=>height===37),'sidebar edges must reach the same bottom',{width,theme,border});
+   expect(border.frame==='1px'&&border.frameColor===border.expected&&border.radius==='8px'&&Math.abs(border.bottom-border.lastBottom-1)<1,'sidebar floating frame must close its last row',{width,theme,border});
+   expect(border.line==='rgba(0, 0, 0, 0)'&&border.shadow==='none','sidebar and frame must not double the bottom line',{width,theme,border});
+   expect((width>=1100?Math.abs(border.left-border.dividerRight-16)<1&&Math.abs(border.top-border.dividerTop)<1:Math.abs(border.top-border.dividerBottom-16)<1)&&border.rows.every(height=>height===37),'sidebar floats beside or below the list with equal rows',{width,theme,border});
   }
   results.push({width,theme,borders});
 

@@ -264,7 +264,7 @@ const issueRead=(client,mark)=>client.requests.slice(mark).filter(request=>reque
 async function issueChipsAndPaging(client){
  await client.loaded('/issues?view=all','.issues a.row');
  const first=await client.evaluate(issueState);
- check(first.tabs.length===8&&first.tabs.find(t=>t[1])[0]==='Open64'&&first.position==='1-50 of 64'&&first.rows.length===50,'view tabs or first page wrong '+JSON.stringify(first));
+ check(first.tabs.length===9&&first.tabs.find(t=>t[1])[0]==='Open64'&&first.position==='1-50 of 64'&&first.rows.length===50,'view tabs or first page wrong '+JSON.stringify(first));
  let mark=client.requests.length;
  await client.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`);
  await settle(client,`document.querySelector('.pages .position')?.textContent==='51-64 of 64'`,'older page');

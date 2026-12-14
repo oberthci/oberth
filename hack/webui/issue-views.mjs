@@ -14,8 +14,8 @@ export async function issueViews(client) {
  try {
   await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelector('.issues [data-key=\"12154\"] .status-word')?.textContent==='Idle'&&!document.querySelector('main h1')`),'All default must include the ended-claim issue classified Idle');
   for(const key of ['working','review','blocked','idle','merged','backlog','all','closed']) {
-   await load('/issues?view='+key);const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.dataset.key),tabs:document.querySelectorAll('.ltab').length,zero:[...document.querySelectorAll('.ltab.none')].every(t=>t.tagName==='SPAN'),head:[...document.querySelectorAll('.column-heading')].map(c=>c.textContent)})`);
-   check(state.view===key&&state.tabs===8&&state.zero,'view address or zero links wrong');
+   await load('/issues?view='+key);const state=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,rows:[...document.querySelectorAll('.issues a.row')].map(r=>r.dataset.key),tabs:document.querySelectorAll('.ltab').length,zero:[...document.querySelectorAll('.ltab.none:not(.agents)')].every(t=>t.tagName==='SPAN'),head:[...document.querySelectorAll('.column-heading')].map(c=>c.textContent)})`);
+   check(state.view===key&&state.tabs===9&&state.zero,'view address or zero links wrong');
    const selector={working:'working',idle:'idle',merged:'merged',blocked:'blocked',review:'review',backlog:'backlog',closed:'closed'}[key];
    const expected=fixture.issues.filter(i=>key==='all'?i.state==='open':fixtureIssueView(i)===selector).map(i=>String(i.id)).sort();
    check(JSON.stringify([...state.rows].sort())===JSON.stringify(expected),'view rows wrong '+key+' '+JSON.stringify(state));

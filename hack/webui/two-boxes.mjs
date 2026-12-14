@@ -15,7 +15,7 @@ export async function twoBoxes(client) {
    const strip=document.querySelector('[aria-label="Issue views"]'),tabs=[...strip.querySelectorAll('.ltab')],agent=tabs[2];
    return {order:tabs.map(n=>n.classList[1]),tag:agent.tagName,text:agent.textContent,count:agent.querySelector('b')?.textContent,href:agent.getAttribute('href'),title:agent.title,old:!!strip.querySelector('.tab-agents'),colour:getComputedStyle(agent.querySelector('b')||agent).color,peer:getComputedStyle(tabs[0].querySelector('b')).color};
   })()`);
-  check(count.order.join(',')==='all,working,agents,review,blocked,idle,merged,backlog,closed'&&count.tag==='A'&&count.text==='Agents10'&&count.count==='10'&&count.href==='/issues?agents=online'&&count.title==='ChatGPT 4 · Claude 6'&&!count.old&&count.colour===count.peer,'Agents tab immediately after Working '+JSON.stringify(count));
+  check(count.order.join(',')==='all,working,agents,review,blocked,idle,merged,backlog,closed'&&count.tag==='A'&&count.text==='Agents10'&&count.count==='10'&&count.href==='/issues?agents=online&upstreams=*'&&count.title==='ChatGPT 4 · Claude 6'&&!count.old&&count.colour===count.peer,'Agents tab immediately after Working '+JSON.stringify(count));
   await client.evaluate(`document.querySelector('.ltab.agents').focus()`);
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await client.evaluate('screen.reading');

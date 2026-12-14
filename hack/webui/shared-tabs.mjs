@@ -3,6 +3,7 @@ import {check} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 import {tabLayout} from './tab-layout.mjs';
 import {twoBoxes} from './two-boxes.mjs';
+import {classicScrollbar} from './narrow-viewport.mjs';
 
 export async function sharedTabs(client,{baseline=process.argv.includes('--baseline')}={}) {
  if(!baseline)await twoBoxes(client);
@@ -20,7 +21,7 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
    const pages=[];
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    for(const [page,path,label] of [['runs','/runs?view=all','Run views'],['repos','/repos?view=all','Repository views'],['issues','/issues?view=all','Issue views']]) {
-    await client.loaded(path,'.lens-tabs');await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    await client.loaded(path,'.lens-tabs');await client.evaluate('screen.reading');await classicScrollbar(client);await client.evaluate(`theme(${JSON.stringify(palette)})`);
     const geometry=await client.evaluate(`(()=>{
      const pagePickerAbove=()=>{const picker=document.querySelector('.milestone-picker'),list=document.querySelector('.issues');return !picker||picker.checkVisibility()&&picker.getBoundingClientRect().bottom<=list.getBoundingClientRect().top;};
      const strip=document.querySelector('[aria-label=${JSON.stringify(label)}]'),panel=strip.closest('.list-panel'),allTabs=[...strip.querySelectorAll('.ltab')],tabs=allTabs.filter(n=>n.checkVisibility()),first=tabs[0],r=strip.getBoundingClientRect(),p=panel.getBoundingClientRect(),f=first.getBoundingClientRect(),s=getComputedStyle(first),side=document.querySelector('main aside.milestones'),list=document.querySelector('.runs,.repos,.issues'),sideBox=side?.getBoundingClientRect(),listBox=list.getBoundingClientRect();
@@ -61,7 +62,7 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
     pages.push({page,...geometry});results.push({page,width,palette,...geometry});
    }
    if(!baseline&&width>=1100)check(pages.filter(p=>p.page!=='repos').every(p=>Math.abs(p.filter.width-pages[0].filter.width)<=1),'filter columns must have the same width');
-   if(!baseline)check(pages.every(p=>Math.abs(p.left-pages[0].left)<=1&&Math.abs(p.top-pages[0].top)<=1&&p.height===pages[0].height&&JSON.stringify(p.style)===JSON.stringify(pages[0].style)),'primary tab strips must share position, height and style '+JSON.stringify({width,palette,pages}));
+   if(!baseline)check(pages.every(p=>Math.abs(p.left-pages[0].left)<=1&&Math.abs(p.top-pages[0].top)<=1&&p.height===pages[0].height&&JSON.stringify(p.style)===JSON.stringify({...pages[0].style,padding:p.panelWidth<=1000?'4px':'8px',gap:p.panelWidth<=1000?'4px':'6px'})),'primary tab strips must share position, height and style '+JSON.stringify({width,palette,pages}));
   }
   results.push({layout:await tabLayout(client,{baseline})});
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}

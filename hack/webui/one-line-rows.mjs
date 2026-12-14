@@ -108,7 +108,7 @@ export async function oneLineRows(client) {
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/issues?view=all','.issues a.row');
-  check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.ltab').length===8&&[...document.querySelectorAll('.issues .issue-group')].some(n=>n.textContent.includes('Upgrade without downtime'))`),'workspace grouping or chips missing');
+  check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.ltab').length===9&&[...document.querySelectorAll('.issues .issue-group')].some(n=>n.textContent.includes('Upgrade without downtime'))`),'workspace grouping or chips missing');
   check(await client.evaluate(`document.querySelector('.ltab.agents').textContent==='Agents3'&&document.querySelector('.ltab.agents').title.includes('ChatGPT 1')&&!document.querySelector('.issue-stats')&&!document.querySelector('main').textContent.includes('finished, not closed')`),'wire presence misplaced or redundant finished strip returned');
   await client.loaded('/issues?view=merged','.issues a.row');
   check(await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(row=>row.dataset.key).sort().join()==='12145,12150,12153'`),'Merged must list delivered issues ahead of their live claims');
