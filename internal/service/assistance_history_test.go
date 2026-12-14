@@ -3,6 +3,7 @@ package service_test
 import (
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -10,33 +11,32 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
 )
 
 func TestAssistanceExclusionHistoricalRunGet(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
-	oracle := openHistoricalAssistance(t, f)
-	wants := map[string]model.AssistanceExclusion{
-		"historical-cycle":          {Reason: "held", Step: "build"},
-		"historical-held":           {Reason: "held", Step: "build"},
-		"historical-expired":        {Reason: "hold expired", Step: "build"},
-		"historical-replaced":       {Reason: "pod replaced", Step: "build"},
-		"historical-unknown":        {Reason: "hold state unknown", Step: "(unknown)"},
-		"historical-root":           {Reason: "held", Step: ""},
-		"historical-resumed":        {Reason: "resumed", Step: "build"},
-		"historical-resume-missing": {Reason: "resumed", Step: "(unknown)"},
-		"historical-unused":         {},
+	openHistoricalAssistance(t, f)
+	// The fixture numbers its runs in this order.
+	wants := []struct {
+		name string
+		want model.AssistanceExclusion
+	}{
+		{"historical-cycle", model.AssistanceExclusion{Reason: "held", Step: "build"}},
+		{"historical-held", model.AssistanceExclusion{Reason: "held", Step: "build"}},
+		{"historical-expired", model.AssistanceExclusion{Reason: "hold expired", Step: "build"}},
+		{"historical-replaced", model.AssistanceExclusion{Reason: "pod replaced", Step: "build"}},
+		{"historical-unknown", model.AssistanceExclusion{Reason: "hold state unknown", Step: "(unknown)"}},
+		{"historical-root", model.AssistanceExclusion{Reason: "held", Step: ""}},
+		{"historical-resumed", model.AssistanceExclusion{Reason: "resumed", Step: "build"}},
+		{"historical-resume-missing", model.AssistanceExclusion{Reason: "resumed", Step: "(unknown)"}},
+		{"historical-unused", model.AssistanceExclusion{}},
 	}
-	for name, want := range wants {
-		r, ok := oracle[name]
-		if !ok {
-			t.Fatal("fixture missing history", name)
-		}
-		t.Run(name, func(t *testing.T) {
+	for i, tc := range wants {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			checkHistoricalAssistance(t, f, r, want)
+			checkHistoricalAssistance(t, f, fmt.Sprintf("%032x", i+1), tc.want)
 		})
 	}
 	page, err := f.s.RunList(t.Context(), caller(), viewQuery{Repo: "origin/team/repo", Limit: 100})
@@ -50,9 +50,10 @@ func TestAssistanceExclusionHistoricalRunGet(t *testing.T) {
 	}
 }
 
-func openHistoricalAssistance(t *testing.T, f *fixture) map[string]stateport.Run {
+// openHistoricalAssistance reads schema 12 history that v0.30.58 migrated to schema 23.
+func openHistoricalAssistance(t *testing.T, f *fixture) {
 	t.Helper()
-	file, err := os.Open("../store/testdata/migrations/schema12.sqlite.gz")
+	file, err := os.Open("testdata/historical-assistance.sqlite.gz")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,22 +76,12 @@ func openHistoricalAssistance(t *testing.T, f *fixture) map[string]stateport.Run
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-
-	metadata, err := os.ReadFile("../store/testdata/migrations/schema12.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var oracle struct{ Historical map[string]stateport.Run }
-	if err = json.Unmarshal(metadata, &oracle); err != nil {
-		t.Fatal(err)
-	}
 	useNoticeStore(t, f, db)
-	return oracle.Historical
 }
 
-func checkHistoricalAssistance(t *testing.T, f *fixture, r stateport.Run, want model.AssistanceExclusion) {
+func checkHistoricalAssistance(t *testing.T, f *fixture, id string, want model.AssistanceExclusion) {
 	t.Helper()
-	call, err := f.s.Bindings().RunGet.Handler.Prepare(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunGetArgs{ID: r.ID})
+	call, err := f.s.Bindings().RunGet.Handler.Prepare(t.Context(), apicontract.Caller{Actor: caller()}, apicontract.RunGetArgs{ID: id})
 	if err != nil {
 		t.Fatal(err)
 	}
