@@ -392,13 +392,13 @@ func (e *Executor) reportDeleted(ctx context.Context, t *tracking) error {
 // Retain the worker's existing cancellation signal across operation deadlines.
 type observationLifetimeKey struct{}
 
-func observationCanceledByShutdown(ctx context.Context) bool {
+func observationCanceledByShutdown(ctx context.Context, err error) bool {
 	lifetime, ok := ctx.Value(observationLifetimeKey{}).(context.Context)
-	return ok && lifetime.Err() == context.Canceled && ctx.Err() == context.Canceled
+	return ok && lifetime.Err() == context.Canceled && ctx.Err() == context.Canceled && errors.Is(err, context.Canceled)
 }
 
 func (e *Executor) logError(ctx context.Context, id string, err error) {
-	if observationCanceledByShutdown(ctx) {
+	if observationCanceledByShutdown(ctx, err) {
 		return
 	}
 	if err == nil {

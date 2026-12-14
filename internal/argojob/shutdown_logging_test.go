@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -87,6 +88,9 @@ func TestShutdownCaptureAndObservationLogging(t *testing.T) {
 						if shutdown {
 							want = 0
 						}
+						if shutdown && operation == "observation" && failure == "API lost" {
+							want = 1
+						}
 						if got := strings.Count(output.String(), "level=ERROR"); got != want {
 							t.Fatalf("got %d errors, want %d: %s", got, want, output.String())
 						}
@@ -129,7 +133,7 @@ func TestShutdownRecoveryLogging(t *testing.T) {
 
 func TestShutdownFinalDrainFailureRemainsError(t *testing.T) {
 	e, _, memory, _ := timingFixture(t)
-	memory.failure = errors.New("final receipt write failed")
+	memory.failure = fmt.Errorf("final receipt write failed: %w", context.Canceled)
 	var output bytes.Buffer
 	e.config.Logger = slog.New(slog.NewTextHandler(&output, nil))
 	ctx, stop := context.WithCancel(t.Context())

@@ -53,7 +53,7 @@ func (e *Executor) discoverChild(ctx context.Context, name string) {
 		e.childNotices[name] = childNotice{uid: w.UID, permanent: permanent}
 	}
 	e.mu.Unlock()
-	if err != nil && !reported && !observationCanceledByShutdown(ctx) {
+	if err != nil && !reported && !observationCanceledByShutdown(ctx, err) {
 		e.config.Logger.ErrorContext(ctx, childNotRecorded, "workflow", name, "reason", publicerr.Classify(err).Reason(), "remedy", childRemedy, "cause", err)
 	}
 	if err != nil && !permanent {

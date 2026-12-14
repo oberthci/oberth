@@ -108,7 +108,7 @@ func (e *Executor) project(ctx context.Context, t *tracking, w *wf.Workflow, pod
 		if err != nil {
 			in.Infrastructure, in.DeliveryEvidenceUnavailable = nil, true
 		}
-		if (err != nil || slices.ContainsFunc(in.Infrastructure, func(r runlog.InfrastructureReceipt) bool { return r.Uncertain })) && !observationCanceledByShutdown(ctx) {
+		if (err != nil || slices.ContainsFunc(in.Infrastructure, func(r runlog.InfrastructureReceipt) bool { return r.Uncertain })) && !observationCanceledByShutdown(ctx, err) {
 			e.config.Logger.ErrorContext(ctx, "Delivery evidence unavailable", "run", t.binding.RunID)
 		}
 		if e.config.Pods != nil && len(in.Infrastructure) > 0 {
