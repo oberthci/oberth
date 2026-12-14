@@ -27,6 +27,17 @@ func TestWriteExecutablePreservesFileSemanticsAndReleasesLock(t *testing.T) {
 			}
 		})
 	}
+	if err := WriteExecutable(filepath.Join(path, "missing"), nil, 0700); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("write error", err)
+	}
+	if !syscall.ForkLock.TryLock() {
+		t.Fatal("writer retained fork lock")
+	}
+	syscall.ForkLock.Unlock()
+}
+
+func TestWriteExecutableTruncatesWithoutReplacing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "script")
 	if err := WriteExecutable(path, []byte("old content"), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -41,11 +52,4 @@ func TestWriteExecutablePreservesFileSemanticsAndReleasesLock(t *testing.T) {
 	if err != nil || !os.SameFile(before, after) || after.Mode().Perm() != 0700 || after.Size() != 3 {
 		t.Fatal("rewrite must preserve inode and mode and truncate", after, err)
 	}
-	if err := WriteExecutable(filepath.Join(path, "missing"), nil, 0700); !errors.Is(err, syscall.ENOTDIR) {
-		t.Fatal("write error", err)
-	}
-	if !syscall.ForkLock.TryLock() {
-		t.Fatal("writer retained fork lock")
-	}
-	syscall.ForkLock.Unlock()
 }

@@ -104,7 +104,7 @@ func (c *inspection) executableWriteCalls(f source, alias string) {
 			return true
 		}
 		selector, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || (selector.Sel.Name != "WriteFile" && selector.Sel.Name != "OpenFile") {
+		if !ok || !slices.Contains([]string{"WriteFile", "OpenFile"}, selector.Sel.Name) {
 			return true
 		}
 		base, _ := selector.X.(*ast.Ident)
