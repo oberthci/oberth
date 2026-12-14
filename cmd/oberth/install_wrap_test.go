@@ -59,7 +59,7 @@ func TestInstallOutputSeparatesPublicKeyAndBrowserSteps(t *testing.T) {
 	if err := showInstallation(&out, installer.Result{DeployPublicKey: "ssh-ed25519 fixture-public-key", Profile: installer.Profile{CAFile: "/profile/ca.crt"}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Deploy public key:\nssh-ed25519 fixture-public-key\n", "Web view:\n", "1. Trust the Server CA shown above in your browser.\n", "2. Create a sign-in bearer with this command:\n", "3. Open the server URL and sign in with the bearer from the new file.\n"} {
+	for _, want := range []string{"Deploy public key:\nssh-ed25519 fixture-public-key\n", "Web view:\n", "1. Trust the Server CA shown above in your browser.\n", "2. Create a sign-in bearer with these commands:\n", "3. Open the server URL and sign in with the bearer from the new file.\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal("missing separate installation step", want, out.String())
 		}
