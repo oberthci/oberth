@@ -23,7 +23,9 @@ import (
 
 func previousReleaseClient(t *testing.T, ctx context.Context) string {
 	t.Helper()
-	program, err := exec.CommandContext(ctx, "python3", "-I", "../../hack/tools/go_tool.py", "previous-client").Output()
+	command := exec.CommandContext(ctx, "python3", "-I", "../../hack/tools/go_tool.py", "previous-client")
+	command.Stderr = os.Stderr
+	program, err := command.Output()
 	if err != nil {
 		t.Fatal("pinned previous client is required", err)
 	}

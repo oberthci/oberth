@@ -114,10 +114,14 @@ def previous_client(root, cache):
             downloaded = Path(scratch) / "download"
             origin = re.search(r'^const Origin = "(.*)"$', (root / "internal/releaseverify/origin.go").read_text(), re.M)[1]
             url = origin + "/" + pin["version"] + "/oberth-" + target
-            run(["curl", "--disable", "--fail", "--silent", "--show-error", "--location",
-                 "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "3",
-                 "--max-time", "120", "--max-filesize", "268435456", "--output", str(downloaded), url],
-                capture_output=True, check=True)
+            try:
+                run(["curl", "--disable", "--fail", "--silent", "--show-error", "--location",
+                     "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "3",
+                     "--max-time", "120", "--max-filesize", "268435456", "--output", str(downloaded), url],
+                    capture_output=True, check=True)
+            except subprocess.CalledProcessError as error:
+                detail = (error.stderr or b"").decode(errors="replace").strip()
+                raise RuntimeError(f"Previous client download failed (curl {error.returncode}): {detail}") from None
             if checksum(downloaded) != expected:
                 raise ValueError("Previous client checksum differs.")
             downloaded.chmod(0o555)

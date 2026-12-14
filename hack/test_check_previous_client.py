@@ -66,8 +66,17 @@ class PreviousClientTests(unittest.TestCase):
     def test_missing_program_is_failure(self):
         def unavailable(argv, **kwargs):
             raise subprocess.CalledProcessError(22, argv)
-        with self.assertRaises(subprocess.CalledProcessError):
+        with self.assertRaisesRegex(RuntimeError, "Previous client download failed.*22"):
             self.fetch_client(unavailable)
+        self.assertEqual(list((self.root / "cache").iterdir()), [])
+
+    def test_unresponsive_host_has_a_deadline_and_diagnostic(self):
+        def timeout(argv, **kwargs):
+            self.assertEqual(argv[argv.index("--max-time") + 1], "120")
+            self.assertNotIn("--retry", argv)
+            raise subprocess.CalledProcessError(28, argv, stderr=b"curl: (28) Timeout was reached")
+        with self.assertRaisesRegex(RuntimeError, "Previous client download failed.*Timeout was reached"):
+            self.fetch_client(timeout)
         self.assertEqual(list((self.root / "cache").iterdir()), [])
 
     def test_pin_update_reads_all_release_targets_and_refuses_partial_input(self):
