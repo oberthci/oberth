@@ -15,12 +15,16 @@ func beginSourceFollow(request *apicontract.RunLogsArgs, logs apicontract.LogRes
 	if logs.Meta.Tail {
 		return true // Drain forward retained pages before entering native cursor space.
 	}
+	selectLogSource(request, logs, logs.Meta.FollowSkipBytes)
+	return true
+}
+
+func selectLogSource(request *apicontract.RunLogsArgs, logs apicontract.LogResult, offset int64) {
 	source := logs.Containers[0]
 	request.NodeID, request.Container = source.NodeID, source.Container
 	request.Raw, request.Tail, request.ByteOffset = false, new(false), nil
-	request.SourceOffset = new(logs.Meta.FollowSkipBytes)
+	request.SourceOffset = new(offset)
 	request.SourceGeneration = new(logs.Meta.FollowGeneration)
-	return true
 }
 
 func logStepHeld(run stepmodel.RunSummary, path string) bool {
@@ -149,40 +153,48 @@ func (s *flowSession) closeLogSource(request apicontract.RunLogsArgs) {
 }
 
 func (s *flowSession) currentFollowPage(request *apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, error) {
+	logs, changed, err := s.readFollowPage(request, cursor)
+	if err == nil && changed {
+		err = s.announceLogRestart(cursor)
+	}
+	return logs, err
+}
+
+func (s *flowSession) readFollowPage(request *apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, bool, error) {
 	if cursor.offset == nil {
 		request.Tail = new(cursor.followTail)
 	}
 	logs, err := s.currentLogPage(request, cursor)
 	if err == nil || request.SourceOffset == nil {
-		return logs, err
+		return logs, false, err
 	}
 	p := publicerr.Classify(err)
 	if p.Code() != publicerr.Conflict {
-		return nil, err
+		return nil, false, err
 	}
 	switch p.ID {
 	case "log_source_expired":
 		if request.SourceUID == "" {
-			return nil, err
+			return nil, false, err
 		}
 		request.SourceUID = ""
-		return nil, nil
+		return nil, false, nil
 	case "log_source_identity":
 		if request.SourceUID == "" {
-			return nil, err
+			return nil, false, err
 		}
 		s.closeLogSource(*request)
 		request.SourceUID = ""
 	case "log_source_changed":
 		if request.SourceGeneration == nil && *request.SourceOffset == 0 {
-			return nil, err
+			return nil, false, err
 		}
 	default:
-		return nil, err
+		return nil, false, err
 	}
 
 	request.SourceOffset, request.SourceGeneration = new(int64(0)), nil
-	return nil, s.announceLogRestart(cursor)
+	return nil, true, nil
 }
 
 func (s *flowSession) announceLogRestart(cursor *logCursor) error {

@@ -336,8 +336,16 @@ func (s *sourceSession) next() {
 	go func() { pending <- readSourceChunk(source.Read, timeout) }()
 }
 
+func (s *sourceSession) fillWindow() time.Duration {
+	if s.native && s.lastOffset < 0 {
+		return time.Second
+	}
+	return 100 * time.Millisecond
+}
+
 func (s *sourceSession) fill(ctx context.Context) error {
-	timer := time.NewTimer(100 * time.Millisecond)
+	deadline := time.Now().Add(s.fillWindow())
+	timer := time.NewTimer(time.Until(deadline))
 	defer timer.Stop()
 	read := 0
 	for len(s.buffer) < sourceBufferBytes && read < sourceBufferBytes && !s.eof {
@@ -348,6 +356,7 @@ func (s *sourceSession) fill(ctx context.Context) error {
 		case <-timer.C:
 			return nil
 		case chunk := <-s.pending:
+			timer.Reset(min(100*time.Millisecond, time.Until(deadline)))
 			s.pending = nil
 			read += len(chunk.body)
 			s.appendChunk(chunk)

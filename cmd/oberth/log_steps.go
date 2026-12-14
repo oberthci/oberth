@@ -261,7 +261,7 @@ func notStartedLog(step stepmodel.RunStep, runReason string) error {
 
 func (s *flowSession) readLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
 	if selection.snapshot || !s.logFollow && (tailSnapshot(request) || !selection.followRun && heldTailStep(step)) {
-		return s.tailStepLog(request, step)
+		return s.tailStepLog(request, step, run)
 	}
 	return s.followStepLog(request, step, !logRunFinished(run), selection)
 }
