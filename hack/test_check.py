@@ -92,6 +92,61 @@ class Shards(unittest.TestCase):
                 with socket.socket(socket.AF_UNIX) as singleton:
                     singleton.bind(str(profile / "SingletonSocket"))
 
+    def test_sql_race_flag_is_test_only_and_inherited_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = dict(os.environ, GOTMPDIR=directory, TMPDIR=directory,
+                        GOFLAGS="-p=2 -buildvcs=false")
+            env = check_go.lane_environment(base, "sql")
+            nested = check_go.lane_environment(env, "nested")
+            flag = "-gcflags=modernc.org/...=-race=false"
+            self.assertEqual(1, env["GOFLAGS"].split().count(flag))
+            self.assertEqual(env["GOFLAGS"], nested["GOFLAGS"])
+            self.assertEqual("-p=2 -buildvcs=false", base["GOFLAGS"])
+
+    def test_sql_lane_still_detects_oberth_races_and_nested_go_inherits_flags(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "probe_test.go"
+            source.write_text('''package store
+import (
+    "database/sql"
+    "os/exec"
+    "strings"
+    "sync"
+    "testing"
+    _ "modernc.org/sqlite"
+)
+func TestSQLRaceProbe(t *testing.T) {
+    out, err := exec.Command("go", "env", "GOFLAGS").Output()
+    if err != nil || !strings.Contains(string(out), "-gcflags=modernc.org/...=-race=false") {
+        t.Fatal("nested go lost test flags", err, string(out))
+    }
+    db, err := sql.Open("sqlite", ":memory:")
+    if err != nil { t.Fatal(err) }; defer db.Close()
+    if _, err := db.Exec("SELECT 1"); err != nil { t.Fatal(err) }
+    var shared int
+    var workers sync.WaitGroup
+    start := make(chan struct{})
+    for i := 0; i < 2; i++ {
+        workers.Go(func() { <-start; for j := 0; j < 1000; j++ { shared++ } })
+    }
+    close(start); workers.Wait()
+    t.Log(shared)
+}
+''')
+            overlay = root / "overlay.json"
+            overlay.write_text(json.dumps({"Replace": {str(ROOT / "internal/store/sqlrace_probe_test.go"): str(source)}}))
+            env = check_go.lane_environment(dict(os.environ, GOTMPDIR=directory, TMPDIR=directory), "probe")
+            runner = check_go.Runner(root)
+            status, _, _ = runner.run("race", ["go", "test", "-race", "-json", "-count=1",
+                                             "-overlay=" + str(overlay), "-run=^TestSQLRaceProbe$", "./internal/store"], env, ROOT)
+            self.assertNotEqual(0, status)
+            log = (root / "race.log").read_text()
+            self.assertIn("WARNING: DATA RACE", log)
+            self.assertIn("probe_test.go:", log)
+            self.assertIn(check_go.CLI.removesuffix("cmd/oberth") + "internal/store", log)
+            self.assertNotIn("nested go lost test flags", log)
+
     def test_go_runner_keeps_every_package_and_propagates_each_failure(self):
         names = ["TestOne", "TestTwo", "TestNested", "FuzzSeed", "Example_four"]
         failing_shard = next(f"cli-shard-{i}" for i, shard in enumerate(check_go.shard_plan(names, 4)) if shard)
@@ -121,7 +176,7 @@ class Shards(unittest.TestCase):
                         pattern = next(arg.removeprefix("-test.run=") for arg in args if arg.startswith("-test.run="))
                         selected = [test for test in names if re.fullmatch(pattern, test)]
                         events = [{"Test": test, "Action": action} for test in selected for action in ("run", "pass")]
-                        self.assertEqual(fixture_flags, env["GOFLAGS"])
+                        self.assertEqual(fixture_flags + " -gcflags=modernc.org/...=-race=false", env["GOFLAGS"])
                         self.assertIn("-test.parallel=12", args)
                         self.assertIn("-test.timeout=30m", args)
                     return (19 if broken == name else 0), events, ""

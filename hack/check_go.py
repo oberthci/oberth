@@ -76,6 +76,9 @@ def inventory(paths):
 
 def lane_environment(base, name):
     env = dict(base)
+    flag = "-gcflags=modernc.org/...=-race=false"
+    if flag not in env.get("GOFLAGS", "").split():
+        env["GOFLAGS"] = env.get("GOFLAGS", "") + " " + flag
     for key, leaf in (("GOTMPDIR", "go"), ("TMPDIR", "tmp"), ("GOLANGCI_LINT_CACHE", "lint")):
         directory = Path(base["TMPDIR"]) / name if key == "TMPDIR" else Path(base["GOTMPDIR"]) / name / leaf
         directory.mkdir(parents=True, exist_ok=True)
