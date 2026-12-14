@@ -44,6 +44,7 @@ type Fixture struct {
 	files     map[string]string
 	directory string
 	result    func() (string, error)
+	prepared  bool
 }
 
 // New maps controller test basenames to the caller's source fixture files.
@@ -57,6 +58,9 @@ func (f *Fixture) binaryPath(ctx context.Context, t *testing.T) string {
 	binary, err := f.compilation(ctx, Module(ctx, t))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if f.prepared && os.Getenv("OBERTH_CONTROLLER_TEST") != "" {
+		t.Log("using prepared controller oracle")
 	}
 	return binary
 }
@@ -77,6 +81,21 @@ func (f *Fixture) compile(ctx context.Context, module string) (string, error) {
 		return "", err
 	}
 	f.directory = directory
+	if binary := os.Getenv("OBERTH_CONTROLLER_TEST"); f.prepared && binary != "" {
+		// The runner verified source, flags, toolchain and digest before handoff.
+		native := filepath.Join(f.directory, "native", "workflow", "controller")
+		if err := os.MkdirAll(filepath.Dir(native), 0700); err != nil {
+			return "", err
+		}
+		if err := os.CopyFS(native, os.DirFS(filepath.Join(module, "workflow", "controller"))); err != nil {
+			return "", err
+		}
+		return binary, nil
+	}
+	return f.build(ctx, module)
+}
+
+func (f *Fixture) build(ctx context.Context, module string) (string, error) {
 	native := filepath.Join(f.directory, "native")
 	if err := os.CopyFS(native, os.DirFS(module)); err != nil {
 		return "", err

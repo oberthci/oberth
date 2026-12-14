@@ -9,9 +9,9 @@ The workflow deadline is 5400 seconds. Each test Pod has a 2700-second native
 budget for one live fix and rerun. Go tests stop after 25 minutes: seven leaves
 share one node, so a healthy leaf can take several times its solo duration.
 
-Every invocation builds the product CLI and test executables from current
-source in private scratch. Go's build cache shares compilation work; executable
-paths are never shared across Pods or live-fix invocations; a failed compilation can be repaired and rerun.
+Compile-go builds the product, test executables and combined controller oracle once.
+Its manifest binds source, flags, toolchain and file digests; shards take verified
+private copies. Changed inputs compile afresh, including held-step live fixes.
 
 The Go package inventory in `hack/ci-shards.json` must match `go list ./...`
 exactly once. That file owns the package placements and partition counts.

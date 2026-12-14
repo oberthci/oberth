@@ -1,6 +1,7 @@
 package controllertest
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"os"
@@ -85,5 +86,45 @@ func TestFixtureCompilationReusesIdenticalSourceAcrossDirectories(t *testing.T) 
 	}
 	if digests[0] != digests[1] {
 		t.Fatal("private source directories prevented identical controller compilation")
+	}
+}
+
+func TestPackageHandoffDoesNotCompileAndKeepsControllerData(t *testing.T) {
+	module := t.TempDir()
+	data := filepath.Join(module, "workflow", "controller", "testdata")
+	if err := os.MkdirAll(data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "case.yaml"), []byte("controller data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(t.TempDir(), "controller.test")
+	if err := os.WriteFile(binary, []byte("prepared program"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OBERTH_CONTROLLER_TEST", binary)
+	fixture := Package("internal/argojob")
+	t.Cleanup(func() {
+		if err := fixture.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	got, err := fixture.compilation(t.Context(), module)
+	if err != nil || got != binary {
+		t.Fatalf("prepared controller was compiled again: %q, %v", got, err)
+	}
+	raw, err := os.ReadFile(filepath.Join(fixture.directory, "native", "workflow", "controller", "testdata", "case.yaml"))
+	if err != nil || string(raw) != "controller data" {
+		t.Fatalf("controller working directory lost its fixture data: %q, %v", raw, err)
+	}
+}
+
+func TestPrepareHonorsCancellation(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := Prepare(ctx, t.TempDir())
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled preparation continued: %v", err)
 	}
 }

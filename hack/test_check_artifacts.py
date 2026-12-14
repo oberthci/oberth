@@ -334,6 +334,97 @@ func TestSharedPrograms(t *testing.T) {
             self.assertEqual(0, check_go.run_ci_shard(self.runner, env, 'cli-0'), output.getvalue())
         self.assertIn('--- PASS: TestSharedPrograms', output.getvalue())
 
+    def controller_fixture(self):
+        directory = self.root / 'internal/argojob'
+        directory.mkdir()
+        package = directory / 'value_test.go'
+        package.write_text('''package argojob
+import ("os"; "os/exec"; "testing")
+func TestController(t *testing.T) {
+    binary := os.Getenv("OBERTH_CONTROLLER_TEST")
+    if binary == "" { t.Fatal("controller program missing") }
+    if raw, err := exec.Command(binary, "-test.run=^TestOracle$").CombinedOutput(); err != nil { t.Fatalf("controller: %v %s", err, raw) }
+}
+''')
+        controller = self.root / 'pkg/argoworkflow/controllertest'
+        controller.mkdir(parents=True)
+        (controller / 'compiler.go').write_text('package controllertest\n')
+        oracle = self.root / 'oracle'
+        oracle.mkdir()
+        (oracle / 'oracle_test.go').write_text('package oracle\nimport "testing"\nfunc TestOracle(t *testing.T){}\n')
+        helper = self.root / 'hack/checkfixture'
+        helper.mkdir()
+        (helper / 'main.go').write_text('''//go:build ignore
+package main
+import ("encoding/json"; "os"; "os/exec"; "path/filepath")
+func main() {
+    binary := filepath.Join(os.Args[2], "controller.test")
+    command := exec.Command("go", "test", "-c", "-race", "-o", binary, "./oracle")
+    command.Stderr = os.Stderr
+    if err := command.Run(); err != nil { panic(err) }
+    json.NewEncoder(os.Stdout).Encode(map[string]string{"binary": binary})
+}
+''')
+        (self.root / 'hack/ci-shards.json').write_text(json.dumps({'support': {'packages': ['internal/example', 'internal/argojob', 'pkg/argoworkflow/controllertest', 'oracle'], 'test_shards': 1}}))
+        with patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+            prepared = self.prepare()
+        self.assertEqual(1, sum(call.args[0] == 'prepare-controller' for call in called.call_args_list))
+        return prepared
+
+    def test_controller_is_prepared_once_and_handed_off_privately(self):
+        prepared = self.controller_fixture()
+        with contextlib.redirect_stdout(io.StringIO()) as output, patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+            self.assertEqual(0, check_go.run_ci_shard(self.runner, self.base, 'support-0'), output.getvalue())
+        calls = [call for call in called.call_args_list if call.args[0].startswith('ci-') and call.args[0].endswith('internal_argojob')]
+        self.assertEqual(1, len(calls))
+        for call in calls:
+            binary = Path(call.args[2]['OBERTH_CONTROLLER_TEST'])
+            original = self.output / prepared['controller']
+            self.assertFalse(binary.samefile(original))
+            self.assertEqual(ci_artifacts.file_digest(original), ci_artifacts.file_digest(binary))
+        self.assertFalse(any(call.args[1][:2] in (['go', 'test'], ['go', 'run'], ['go', 'list']) for call in called.call_args_list))
+
+    def test_controller_corruption_fails_before_test_execution(self):
+        prepared = self.controller_fixture()
+        binary = self.output / prepared['controller']
+        raw = binary.read_bytes()
+        for damaged in ('digest', 'missing', 'symlink'):
+            with self.subTest(damaged=damaged):
+                binary.chmod(0o755)
+                if damaged == 'digest':
+                    binary.write_bytes(raw + b'changed')
+                else:
+                    binary.unlink()
+                    if damaged == 'symlink':
+                        binary.symlink_to(self.output / 'oberth')
+                with contextlib.redirect_stdout(io.StringIO()), patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+                    with self.assertRaises((ValueError, FileNotFoundError)):
+                        check_go.run_ci_shard(self.runner, self.base, 'support-0')
+                self.assertFalse(any(call.args[0].startswith('ci-') for call in called.call_args_list))
+                if binary.is_symlink():
+                    binary.unlink()
+                binary.write_bytes(raw)
+                binary.chmod(0o555)
+
+    def test_controller_falls_back_after_source_flags_or_toolchain_changes(self):
+        self.controller_fixture()
+        for env in (dict(self.base, GOFLAGS='-trimpath'), dict(self.base, GOAMD64='v2')):
+            self.assertIsNone(ci_artifacts.load(self.output, self.root, env))
+        context = ci_artifacts.context(self.root, self.base)
+        context['go']['GOVERSION'] = 'go1.99.0'
+        with patch.object(ci_artifacts, 'context', return_value=context):
+            self.assertIsNone(ci_artifacts.load(self.output, self.root, self.base))
+        compiler = self.root / 'pkg/argoworkflow/controllertest/compiler.go'
+        compiler.write_text(compiler.read_text() + '// changed compiler flags\n')
+        self.assertIsNone(ci_artifacts.load(self.output, self.root, self.base))
+        (self.root / 'internal/argojob/value_test.go').write_text('''package argojob
+import ("os"; "testing")
+func TestFallback(t *testing.T) { if os.Getenv("OBERTH_CONTROLLER_TEST") != "" { t.Fatal("stale controller") } }
+''')
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(0, check_go.run_ci_shard(self.runner, dict(self.base, OBERTH_CONTROLLER_TEST='/stale'), 'support-0'), output.getvalue())
+        self.assertIn('--- PASS: TestFallback', output.getvalue())
+
     def test_changed_commit_invalidates_identical_source_bytes(self):
         prepared = self.prepare()
         subprocess.run(['git', '-c', 'user.name=owner', '-c', 'user.email=owner@oberth.ci', 'commit', '--allow-empty', '-qm', 'Changed identity'], cwd=self.root, check=True)

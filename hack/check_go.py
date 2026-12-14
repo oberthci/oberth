@@ -279,7 +279,7 @@ def ci_shard(name, packages):
 
 
 def run_ci_shard(runner, base, name):
-    base = {key: value for key, value in base.items() if key not in ('OBERTH_STORE_TEST', 'OBERTH_ARGOJOB_TEST')}
+    base = {key: value for key, value in base.items() if key not in ('OBERTH_STORE_TEST', 'OBERTH_ARGOJOB_TEST', 'OBERTH_CONTROLLER_TEST')}
     prepared = ci_artifacts.load(base["CI_PREPARED"], ROOT, base) if base.get("CI_PREPARED") else None
     env = lane_environment(base, name)
     env["GOFLAGS"] = env.get("GOFLAGS", "") + " -tags=ci_go"
@@ -316,6 +316,13 @@ def run_ci_shard(runner, base, name):
     selected = shard_plan(expected, count, weights)[index] if expected else []
     (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")
     result, failed = 0, []
+    controller_binary = None
+    controller_packages = (CLI, INSTALLER, CLI.removesuffix('cmd/oberth') + 'internal/argojob',
+                           CLI.removesuffix('cmd/oberth') + 'pkg/argoworkflow')
+    if prepared is not None and prepared.get("controller") and any(package in controller_packages for package in tests):
+        relative = prepared["controller"]
+        controller_binary = ci_artifacts.copy_file(
+            base["CI_PREPARED"], prepared, relative, Path(env["GOTMPDIR"]) / relative)
     for package, names in tests.items():
         chosen = [test for test in names if package + " " + test in selected]
         if not chosen and (names or index != 0):
@@ -335,6 +342,8 @@ def run_ci_shard(runner, base, name):
                 return status
             if Counter(test_names(listing)) != Counter(names):
                 raise ValueError("compiled CI test inventory differs: " + package)
+            if controller_binary is not None and package in controller_packages:
+                test_env['OBERTH_CONTROLLER_TEST'] = str(controller_binary)
             if package == CLI:
                 for name in ('store', 'argojob'):
                     relative = prepared["packages"][CLI.removesuffix('cmd/oberth') + 'internal/' + name]["binary"]
@@ -426,7 +435,18 @@ def prepare_ci(runner, base):
             rows[package] = row
     if result:
         return result
-    ci_artifacts.publish(directory, ROOT, base, before, rows)
+    controller = None
+    if CLI.removesuffix('cmd/oberth') + 'pkg/argoworkflow/controllertest' in packages:
+        target = directory / "controller"
+        target.mkdir()
+        # The controller dependency graph is large; keep it outside the two
+        # link workers until concurrent peak memory is qualified below 8 GiB.
+        status, _, raw = runner.run("prepare-controller", ["go", "run", "./hack/checkfixture/main.go", "--controller", str(target)],
+                                    env, ROOT, capture=True)
+        if status:
+            return status
+        controller = str(Path(json.loads(raw)["binary"]).relative_to(directory))
+    ci_artifacts.publish(directory, ROOT, base, before, rows, controller)
     return 0
 
 

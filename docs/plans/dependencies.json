@@ -1023,6 +1023,12 @@
         "C13"
       ]
     },
+    "pkg/argoworkflow/controllertest": {
+      "owner": "C4",
+      "kind": "test_only",
+      "contents": "Pinned controller fixture sources and shared CI oracle compiler; never product imports",
+      "consumers": ["C4", "C5", "C9"]
+    },
     "internal/testwait": {
       "owner": "C13",
       "kind": "test_only",
@@ -1696,7 +1702,8 @@
       "internal/testwait"
     ],
     "hack/checkfixture": [
-      "internal/releaseverify/verifytest"
+      "internal/releaseverify/verifytest",
+      "pkg/argoworkflow/controllertest"
     ],
 
     "internal/gitcache": [

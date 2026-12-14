@@ -59,7 +59,7 @@ def external_inputs(value):
     return value['external_replacements'] or any(flag.startswith(('-overlay', '-modfile')) for flag in value['flags']) or value['go']['GOWORK'] not in ('', 'off')
 
 
-def publish(directory, root, env, before, rows):
+def publish(directory, root, env, before, rows, controller=None):
     directory = Path(directory)
     if directory.resolve().is_relative_to(Path(root).resolve()):
         raise ValueError('CI compilation artifacts must be outside the source')
@@ -70,7 +70,7 @@ def publish(directory, root, env, before, rows):
         if path.is_file():
             path.chmod(0o555 if path.stat().st_mode & stat.S_IXUSR else 0o444)
             files[str(path.relative_to(directory))] = file_digest(path)
-    value = {'version': 1, 'context': before, 'packages': rows, 'files': files}
+    value = {'version': 1, 'context': before, 'packages': rows, 'files': files, 'controller': controller}
     temporary = directory / 'manifest.tmp'
     temporary.write_text(json.dumps(value, indent=2) + '\n')
     temporary.chmod(0o444)

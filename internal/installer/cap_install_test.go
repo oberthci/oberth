@@ -15,7 +15,7 @@ import (
 
 func TestCapOnlyInstallKeepsServerAndStoreTemplates(t *testing.T) {
 	t.Parallel()
-	native := controllertest.New(map[string]string{"oberth_cap_reload_test.go": "testdata/cap_reload_controller_test.go"})
+	native := controllertest.Package("internal/installer")
 	t.Cleanup(func() {
 		if err := native.Close(); err != nil {
 			t.Error(err)
