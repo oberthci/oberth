@@ -21,50 +21,50 @@ func TestCollectionResumesAfterFinishAndBackfillsMissingTTL(t *testing.T) {
 	for _, historical := range []bool{false, true} {
 		t.Run(map[bool]string{false: "current", true: "historical"}[historical], func(t *testing.T) {
 			t.Parallel()
-			s, f, b, pod := collectionFixture(t)
-			r, err := s.Run(t.Context(), b.RunID)
-			compositionOK(t, err)
-			compositionOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
-			before := collectionHistory(t, s, b.RunID)
-			if historical {
-				f.Object.Spec.TTLStrategy, f.Object.Finalizers = nil, nil
-			} else {
-				f.Object.Finalizers = append(f.Object.Finalizers, "another.ci/owner")
-			}
-			logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
-			compositionOK(t, err)
-			logs.BindArchiveOwner(s)
-			defer func() { compositionOK(t, logs.Close()) }()
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-			defer cancel()
-			collected := false
-			native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {
-				collected = true
-				if historical && string(before) != string(collectionHistory(t, s, b.RunID)) {
-					t.Fatal("collection rewrote finished history")
-				}
-				body, _, err := logs.Read(t.Context(), b.RunID, runlog.ReadRequest{OwnOnly: true})
-				if err != nil || string(body) != "container output\n" {
-					t.Fatal("collection lost archived logs", string(body), err)
-				}
-				checkCollectedWorkflow(t, w, historical)
-				cancel()
-			}}
-			cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
-			e := argojob.New(argojob.Config{Runs: s, Progress: s, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock})
-			cache.Changed(b.Workflow.Name)
-			_ = e.Run(ctx)
-			if !collected {
-				t.Fatal("watch replay did not resume collection", historical, ctx.Err())
-			}
+			checkCollectionRecovery(t, historical)
 		})
 	}
 }
 
-func checkCollectedWorkflow(t *testing.T, w *wf.Workflow, historical bool) {
+func checkCollectionRecovery(t *testing.T, historical bool) {
 	t.Helper()
-	if w.Spec.TTLStrategy == nil || *w.Spec.TTLStrategy.SecondsAfterCompletion != 86400 || !historical && !slices.Equal(w.Finalizers, []string{"another.ci/owner"}) {
-		t.Error("collection lost TTL or another owner's finalizer", w.Spec.TTLStrategy, w.Finalizers)
+	s, f, b, pod := collectionFixture(t)
+	r, err := s.Run(t.Context(), b.RunID)
+	compositionOK(t, err)
+	compositionOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}))
+	before := collectionHistory(t, s, b.RunID)
+	if historical {
+		f.Object.Spec.TTLStrategy, f.Object.Finalizers = nil, nil
+	} else {
+		f.Object.Finalizers = append(f.Object.Finalizers, "another.ci/owner")
+	}
+	logs, err := runlog.Open(t.Context(), t.TempDir(), 4096)
+	compositionOK(t, err)
+	logs.BindArchiveOwner(s)
+	defer func() { compositionOK(t, logs.Close()) }()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	collected := false
+	native := collectionNative{Workflows: f, collected: func(w *wf.Workflow) {
+		collected = true
+		if historical && string(before) != string(collectionHistory(t, s, b.RunID)) {
+			t.Fatal("collection rewrote finished history")
+		}
+		body, _, err := logs.Read(t.Context(), b.RunID, runlog.ReadRequest{OwnOnly: true})
+		if err != nil || string(body) != "container output\n" {
+			t.Fatal("collection lost archived logs", string(body), err)
+		}
+		if w.Spec.TTLStrategy == nil || *w.Spec.TTLStrategy.SecondsAfterCompletion != 86400 || !historical && !slices.Equal(w.Finalizers, []string{"another.ci/owner"}) {
+			t.Error("collection lost TTL or another owner's finalizer", w.Spec.TTLStrategy, w.Finalizers)
+		}
+		cancel()
+	}}
+	cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
+	e := argojob.New(argojob.Config{Runs: s, Progress: s, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock})
+	cache.Changed(b.Workflow.Name)
+	_ = e.Run(ctx)
+	if !collected {
+		t.Fatal("watch replay did not resume collection", historical, ctx.Err())
 	}
 }
 
