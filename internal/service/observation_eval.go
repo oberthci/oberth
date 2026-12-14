@@ -70,7 +70,7 @@ func (s *Service) evaluateAnyObservation(ctx context.Context, e holdEvaluation) 
 	if err != nil {
 		return nil, false, err
 	}
-	live, unknown := s.observedLiveHolds(ctx, e.Run)
+	live, _, unknown := s.observedLiveHolds(ctx, e.Run)
 	changed := current != state.Baseline || !reflect.DeepEqual(live, state.Saved)
 	if changed && !unknown && !s.c.Now().After(v.Deadline) {
 		return e.Result, true, nil

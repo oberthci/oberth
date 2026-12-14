@@ -103,9 +103,10 @@ func (s *Service) registerRunObservation(ctx context.Context, a actor.Actor, v *
 			return state, 0, err
 		}
 	}
-	state.Saved, state.Incomplete = s.observedLiveHolds(ctx, r)
+	var pending map[string]bool
+	state.Saved, pending, state.Incomplete = s.observedLiveHolds(ctx, r)
 	if after != "" {
-		state, err = s.inheritObservation(ctx, a, *v, holdContinuation{State: state, ID: after})
+		state, err = s.inheritObservation(ctx, a, *v, holdContinuation{State: state, ID: after, Pending: pending})
 		if err != nil {
 			return state, 0, err
 		}

@@ -7,9 +7,10 @@ No observer, form, retry advice or inspection reruns.
 
 `oberth run wait <run> --until held`: copy its next-hold command.
 MCP Tasks: after_task. Blocking MCP: `run_wait {"id":"11111111","until":"held"}`.
-Read run_hold_list for current availability:
+Read current availability:
 `run_hold_list {"id":"11111111"}`: actionable/detail/remedy; blocked holds may show.
-Failed lookup is not an empty list. Use names exactly as listed. Held waits need resume readiness.
+Failed lookup is not empty. Use names exactly as listed. Held waits defer brief resume blocks.
+Exec works while resume waits for sibling receipts.
 CLI logs end; `oberth log <run> <step> --follow` waits. Offers: pusher/admin.
 Accept refusals; operator restores pods/exec.
 
@@ -20,13 +21,13 @@ Reuse the assisted push consent for exec and resume in this run:
 Read step/argv/timeout; mv a sibling temporary file over read-only source.
 Never change mount permissions. Generators: cat f > f.tmp && mv f.tmp f.
 `oberth run hold exec --id 11111111 --step test --stdin --argv '["git","apply","-"]' < f`
-Input: 65536 bytes/60s; MCP string; old helpers refuse. Keep write guards.
+Input: 65536 bytes/60s; MCP string. Keep write guards.
 Step identity/mounts; not secret-free. Read inspection exit_code:
 zero never resumes the original command or proves a fix. Lost replies/exits unknown.
 Never replay an exec if uncertain. Resolve uncertain resume by exact generation/operation receipt.
 Helper deadlines bound waiting only; native results decide.
 
-Rerun: `run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
+`run_resume {"id":"11111111","step":"test","pod_uid":"pod-uid","hold_generation":1}`.
 After reruns read a fresh hold list; match pod_uid/hold_generation. On rehold repeat
 inspect/fix/resume. Never commit or push between live fixes. Add `"from_step":"gen"` for an
 armed upstream plan path. Rerun it and dependants in fresh Pods with the combined patch;

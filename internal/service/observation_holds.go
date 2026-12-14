@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"slices"
 	"sort"
-	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -41,33 +40,39 @@ func heldIdentity(h model.HeldNotice) string {
 	return fmt.Sprintf("%x", sha256.Sum256(identity))
 }
 
-func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run) ([]model.HeldNotice, bool) {
+func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run) ([]model.HeldNotice, map[string]bool, bool) {
 	if !r.Origin.AssistRequested {
-		return nil, false
+		return nil, nil, false
 	}
 	rows, err := s.liveHolds(ctx, r)
 	if err != nil {
-		return nil, true
+		return nil, nil, true
 	}
 	out := []model.HeldNotice{}
+	pending := map[string]bool{}
 	incomplete := false
 	for _, h := range rows {
 		if h.AvailabilityUnknown {
 			incomplete = true
 			continue
 		}
+		if !terminal(r.Status) && !h.Actionable && (h.Reason == "run is still finishing" || h.Reason == "starting") {
+			pending[heldIdentity(h.HeldNotice)] = true
+			continue
+		}
 		if len(out) == heldIdentities {
 			incomplete = true
-			break
+			continue
 		}
 		out = append(out, h.HeldNotice)
 	}
-	return out, incomplete
+	return out, pending, incomplete
 }
 
 type holdContinuation struct {
-	State observationState
-	ID    string
+	State   observationState
+	ID      string
+	Pending map[string]bool
 }
 
 func (s *Service) inheritObservation(ctx context.Context, a actor.Actor, v stateport.ObservationRecord, next holdContinuation) (observationState, error) {
@@ -100,6 +105,7 @@ func (s *Service) inheritObservation(ctx context.Context, a actor.Actor, v state
 	}
 	if previous.Until == "held" {
 		state.Cursor, state.Delivered = previous.Cursor, slices.Clone(previous.Delivered)
+		state.Delivered = slices.DeleteFunc(state.Delivered, func(id string) bool { return next.Pending[id] })
 	}
 	mergeSavedHolds(&state, previous)
 	return state, nil
@@ -143,14 +149,14 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 		return nil, false, err
 	}
 	state.Incomplete = state.Incomplete || page.Gap
-	live, unknown := s.observedLiveHolds(ctx, e.Run)
+	live, pending, unknown := s.observedLiveHolds(ctx, e.Run)
 	state.Incomplete = state.Incomplete || unknown
 	e.Result.HeldNotices = []model.HeldNotice{}
-	blocked := accountHoldPage(page, &e)
+	blocked := accountHoldPage(page, &e, pending)
 	remaining := append(slices.Clone(state.Saved), live...)
 	sort.Slice(remaining, func(i, j int) bool { return heldIdentity(remaining[i]) < heldIdentity(remaining[j]) })
 	for _, h := range remaining {
-		if !accountHold(state, &e.Result, h, v.Deadline) {
+		if !accountHold(&e, h, pending) {
 			blocked = true
 		}
 	}
@@ -162,7 +168,7 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 	return e.Result, ready, nil
 }
 
-func accountHoldPage(page model.EventPage, e *holdEvaluation) bool {
+func accountHoldPage(page model.EventPage, e *holdEvaluation, pending map[string]bool) bool {
 	blocked := false
 	for _, event := range page.Events {
 		var h model.HeldNotice
@@ -171,7 +177,7 @@ func accountHoldPage(page model.EventPage, e *holdEvaluation) bool {
 			blocked = true
 			continue
 		}
-		if !accountHold(e.State, &e.Result, h, e.Record.Deadline) {
+		if !accountHold(e, h, pending) {
 			blocked = true
 		}
 		if !blocked {
@@ -184,7 +190,8 @@ func accountHoldPage(page model.EventPage, e *holdEvaluation) bool {
 	return blocked
 }
 
-func accountHold(state *observationState, out *apicontract.WaitResult, h model.HeldNotice, deadline time.Time) bool {
+func accountHold(e *holdEvaluation, h model.HeldNotice, pending map[string]bool) bool {
+	state, out, deadline := e.State, &e.Result, e.Record.Deadline
 	identity := heldIdentity(h)
 	if slices.Contains(state.Delivered, identity) {
 		return true
@@ -193,7 +200,7 @@ func accountHold(state *observationState, out *apicontract.WaitResult, h model.H
 		state.Incomplete = true
 		return false
 	}
-	if h.HeldSince.After(deadline) || len(out.HeldNotices) == heldPage {
+	if pending[identity] || h.HeldSince.After(deadline) || len(out.HeldNotices) == heldPage {
 		return false
 	}
 	state.Delivered = append(state.Delivered, identity)
