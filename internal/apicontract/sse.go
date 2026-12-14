@@ -41,7 +41,7 @@ func ReadSSE(reader io.Reader, limit int, emit func(SSEFrame) error) error {
 		if errors.Is(err, bufio.ErrTooLong) {
 			return ErrReplySize
 		}
-		return replyError(err)
+		return err
 	}
 	// A truncated frame is not delivered or acknowledged by its cursor.
 	if size > 0 {
