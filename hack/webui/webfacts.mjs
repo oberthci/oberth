@@ -13,8 +13,8 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
  const ready=()=>deadline('web facts log',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();})`));
  for(const width of [390,1400])for(const theme of ['dark','light']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-  await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
   await client.loaded('/repos?view=all&upstreams=*','.repos a.row');
+  await client.evaluate(`theme(${JSON.stringify(theme)})`);
   // Long names and a maximum-length reason must share the same one-line row.
   const reason=await client.evaluate(`(()=>{
    const list=document.querySelector('.repos');
