@@ -28,6 +28,10 @@ func upgradeRunsReview(count int) string {
 	return fmt.Sprintf("Runs: %d; running and queued workflows continue.", count)
 }
 
+func upgradeRunsReviewLines(count int) []string {
+	return []string{upgradeRunsReview(count), "Unlabelled workflows stay outside Oberth."}
+}
+
 // Problem separates a stable refusal from its complete diagnostic.
 type Problem struct {
 	Code, Reason, Remedy, Detail string

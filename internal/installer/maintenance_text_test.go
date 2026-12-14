@@ -142,3 +142,16 @@ func TestUpgradeReviewExplainsContinuingRunsAndSecretGap(t *testing.T) {
 	}
 	assertMaintenanceReviewJSON(t, p.Plan)
 }
+
+func TestUpgradeReviewOnlyUninstallReleasesArchiveFinalizers(t *testing.T) {
+	f, m := maintenanceFixture(t)
+	p, err := m.PlanUpgrade(t.Context(), f.release, f.choices, installer.UpgradeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Plan.Close()
+	text := strings.Join(p.Plan.Review(), "\n")
+	if !strings.Contains(text, "Uninstall releases archive finalizers first; preserve needed logs before uninstall.") || strings.Contains(text, "Rollback and uninstall release archive finalizers") {
+		t.Fatal(text)
+	}
+}

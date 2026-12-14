@@ -68,7 +68,7 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	if complete != nil {
-		complete.Plan.review = append(complete.Plan.review, upgradeRunsReview(count))
+		complete.Plan.review = append(complete.Plan.review, upgradeRunsReviewLines(count)...)
 		complete.Plan.review = append(complete.Plan.review, m.Engine.reviewBackup(ctx, complete.Plan)...)
 		complete.Plan.rehash()
 		return complete, nil
@@ -100,8 +100,8 @@ func (m Maintenance) PlanUpgrade(ctx context.Context, r Release, c Choices, o Up
 		return fail(err)
 	}
 	p.review = append(p.review, strings.Split(maintenanceNotice, "\n")...)
-	p.review = append(p.review, upgradeRunsReview(count),
-		"Unlabelled workflows stay outside Oberth.",
+	p.review = append(p.review, upgradeRunsReviewLines(count)...)
+	p.review = append(p.review,
 		"A secret step starting during the short server gap can fail.",
 		"Log backfill: one-time storage up to 64 MiB per finished run.",
 		"Uninstall releases archive finalizers first; preserve needed logs before uninstall.",
