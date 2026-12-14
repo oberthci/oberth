@@ -9,7 +9,7 @@
 .agent.offline .host { color: var(--muted); }
 .host { max-width: 10ch; overflow: hidden; text-overflow: ellipsis; }
 .milestone-picker { display: none; max-width: 36ch; }
-.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
+.workspace { --workspace-gap: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: var(--workspace-gap); align-items: start; }
 .issue-list { min-width: 0; }
 .issues { display: grid; grid-template-columns: max-content minmax(0, 1fr) repeat(3, max-content); column-gap: 10px; }
 .issues .row { column-gap: 10px; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding-block: 0; line-height: 22px; }

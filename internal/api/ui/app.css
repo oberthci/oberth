@@ -130,7 +130,7 @@ time { font-variant-numeric: tabular-nums; }
 .bar { flex: none; width: max(var(--run-bar-width), calc((100cqw - 38px) / 20)); border-radius: 1px; background: color-mix(in srgb, currentColor var(--history-ink, 50%), var(--panel)); }
 .bar.other { color: var(--other-status); }
 .bar.failed { --history-ink: 69%; }
-.bar.other { --history-ink: 89%; }
+.bar.other { --history-ink: 90%; }
 [data-theme="light"] .bar.passed { --history-ink: 72%; }
 [data-theme="light"] .bar.failed { --history-ink: 64%; }
 [data-theme="light"] .bar.running { --history-ink: 74%; }

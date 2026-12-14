@@ -40,6 +40,28 @@ export async function repoBars(client) {
   const visible=await client.evaluate(`[...document.querySelectorAll('.repos a.row .recent')].every(n=>n.checkVisibility()&&n.getBoundingClientRect().width>=8)&&document.documentElement.scrollWidth<=innerWidth`);
   check(visible,'repository history viewport sweep at '+width);
  }
+ results.push({appearance:await repoAppearance(client)});
  await writeFile(client.artifacts+'/repo-bars.json',JSON.stringify({viewportSweep:{from:1000,to:1920,step:1},results},null,2)+'\n');
+ return results;
+}
+
+export async function repoAppearance(client) {
+ const results=[];
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+ await client.loaded('/repos?view=all&upstreams=*','.repos .bar');await client.evaluate('screen.reading');
+ for(const palette of ['dark','light']) {
+  await client.evaluate(`theme(${JSON.stringify(palette)})`);
+  const facts=await client.evaluate(`(()=>{
+   const table=document.querySelector('.repos'),saved=table.style.gridTemplateColumns,after=getComputedStyle(table).gridTemplateColumns.split(' ').map(parseFloat);
+   table.style.removeProperty('grid-template-columns');const before=getComputedStyle(table).gridTemplateColumns.split(' ').map(parseFloat);table.style.gridTemplateColumns=saved;
+   const context=document.createElement('canvas').getContext('2d'),rgb=colour=>{context.fillStyle=colour;context.fillRect(0,0,1,1);return [...context.getImageData(0,0,1,1).data].slice(0,3);};
+   const luminance=colour=>colour.reduce((sum,c,i)=>{c/=255;return sum+(c<=.04045?c/12.92:((c+.055)/1.055)**2.4)*[.2126,.7152,.0722][i];},0),panel=rgb(getComputedStyle(table.closest('.list-panel')).backgroundColor),background=luminance(panel);
+   return {before,after,colours:['passed','failed','running','other'].map(kind=>{const bar=table.querySelector('.bar.'+kind),style=getComputedStyle(bar),fill=rgb(style.backgroundColor),light=luminance(fill);return {kind,ink:style.getPropertyValue('--history-ink').trim()||'50%',fill,panel,contrast:(Math.max(light,background)+.05)/(Math.min(light,background)+.05),height:bar.getBoundingClientRect().height,border:style.borderTopWidth};})};
+  })()`);
+  check(Math.abs(facts.after[4]-.8*facts.before[4])<.1&&Math.abs(facts.after[5]-facts.before[5]-.2*facts.before[4])<.1,'twenty percent of history goes to Why '+JSON.stringify({palette,facts}));
+  check(facts.colours.every(c=>c.contrast>=3&&c.height===12&&c.border==='0px'),'soft history fill contrast and height '+JSON.stringify({palette,facts}));
+  results.push({palette,...facts});
+ }
+ await writeFile(client.artifacts+'/repo-appearance.json',JSON.stringify(results,null,2)+'\n');
  return results;
 }

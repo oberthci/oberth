@@ -133,11 +133,17 @@ test('light selectable dimmed rows retain text and status contrast',()=>{
   assert.ok(contrast(over(foreground,background),background)>=4.5,name+' in dimmed row on '+surface);
  }
 });
-test('light hovered history retains every status colour',()=>{
- const opacity=Number(contextual(['[data-theme="light"] .recent:hover .bar:not(:hover)','.recent:hover .bar:not(:hover)'],'opacity'));
- for(const name of ['passed','failed','running','other-status'])for(const surface of ['panel','panel2']){
-  const foreground=[...colour(name,'light').slice(0,3),opacity],background=colour(surface,'light');
-  assert.ok(contrast(over(foreground,background),background)>=4.5,name+' in hovered history on '+surface);
+test('soft history fills retain 3:1 and hover or row focus restores full colour',()=>{
+ assert.equal(contextual(['.bar:is(:hover, :focus-visible), .repos a.row:focus-visible .bar'],'background'),'currentColor');
+ const fill=contextual(['.bar'],'background'),fallback=Number(fill.match(/--history-ink, (\d+)%/)[1]);
+ for(const palette of ['dark','light'])for(const [kind,name] of [['passed','passed'],['failed','failed'],['running','running'],['other','other-status']]){
+  let ink=fallback;
+  for(const selector of ['.bar.'+kind,'[data-theme="'+palette+'"] .bar.'+kind])for(const block of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))if(block[1].trim()===selector){
+   const value=block[2].match(/--history-ink:\s*(\d+)%/);if(value)ink=Number(value[1]);
+  }
+  const mixed=percent=>resolve('color-mix(in srgb, var(--'+name+') '+percent+'%, var(--panel))',palette).map((value,index)=>index<3?Math.round(value):value),panel=colour('panel',palette);
+  assert.ok(contrast(mixed(ink),panel)>=3,palette+' '+kind+' '+ink+'%');
+  if(ink>50)assert.ok(contrast(mixed(ink-1),panel)<3,'use the softest whole-percent mix: '+palette+' '+kind);
  }
 });
 

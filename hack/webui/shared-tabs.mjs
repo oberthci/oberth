@@ -35,7 +35,7 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
      if(geometry.panelWidth>600)check(geometry.countVisibility.every(Boolean),'all tab counts must be visible at desktop widths '+JSON.stringify({page,width,palette,geometry}));
      if(geometry.panelWidth>600)check(geometry.shownCountVisibility.every(Boolean),'visible tabs must retain counts above 600px');
      if(width>=1100&&page!=='repos')check(geometry.filter.visible&&geometry.filter.right,'filter column must be on the right '+JSON.stringify({page,width,palette,geometry}));
-     if(width>=1100&&page!=='repos')check(Math.abs(geometry.filter.width-(width<1340?280:420))<=1,'filter columns retain their widths');
+     if(width>=1100&&page!=='repos')check(Math.abs(geometry.filter.width-(width<1340?264:404))<=1,'filter columns retain their widths');
      if(page!=='repos')check(geometry.filter.sourceOrder,'keyboard order must reach the list before its side panel');
      if(width<1100&&page!=='repos')check(geometry.filter.visible&&geometry.filter.below&&geometry.filter.pickerAbove,'narrow boxes must keep the list before its side panel');
      if(page==='repos'&&width>=380)check(geometry.archive,'Show archived must remain reachable above 360px '+JSON.stringify({width,palette,geometry}));

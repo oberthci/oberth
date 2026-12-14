@@ -102,10 +102,15 @@
 }
 
 /* Issues and Runs share floating list and filter boxes. */
+.workspace.filter-body { grid-template-columns: minmax(0, 1fr) calc(420px - var(--workspace-gap)); }
+@media (min-width: 1100px) and (max-width: 1339px) {
+ .workspace.filter-body { grid-template-columns: minmax(0, 1fr) calc(280px - var(--workspace-gap)); }
+}
 .filter-body > * { min-width: 0; }
 .filter-body .milestones { top: 48px; overflow: clip; }
 .filter-body .row.head { border-radius: 0; }
 @media (max-width: 1099px) {
+ .workspace.filter-body { grid-template-columns: minmax(0, 1fr); }
  .filter-body > .milestones { display: grid; position: static; }
 }
 
