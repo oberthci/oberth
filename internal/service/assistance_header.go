@@ -21,7 +21,9 @@ func (s *Service) holdNameSteps(ctx context.Context, r stateport.Run, live holdS
 }
 
 func nameRecordHolds(r stateport.Run, record *apicontract.RunRecord, unknown, hideSteps bool) {
-	record.AssistanceHeader = assistanceHeader(*record, unknown)
+	display := *record
+	display.Steps = r.Steps
+	record.AssistanceHeader = assistanceHeader(display, unknown)
 	record.Holds = namedHolds(r, record.Holds)
 	names := r.StepNames()
 	if record.AssistanceHeader.Reason != "" {

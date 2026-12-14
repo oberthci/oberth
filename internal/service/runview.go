@@ -127,7 +127,7 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 		return apicontract.RunRecord{}, err
 	}
 	hideSteps := r.Steps == nil
-	r, err = s.holdNameSteps(ctx, r, live)
+	named, err := s.holdNameSteps(ctx, r, live)
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
@@ -156,7 +156,7 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 	if options.detail && r.Origin.HasAssistance() {
 		record.AssistanceExclusion = r.Origin.AssistanceExclusion
 	}
-	nameRecordHolds(r, &record, unknown, hideSteps)
+	nameRecordHolds(named, &record, unknown, hideSteps)
 	return record, nil
 }
 
