@@ -162,3 +162,21 @@ func TestEntrySkillTeachesOnePushForTerminalFix(t *testing.T) {
 		t.Fatal("entry point hides terminal retry")
 	}
 }
+
+func TestEntrySkillTeachesBlockingHoldLoop(t *testing.T) {
+	f := setup(t, nil)
+	text := readSkillText(t, f, skillManifest(t, f).URI)
+	for _, phrase := range []string{
+		"If run_wait blocks",
+		"first: `run_wait {\"id\":\"11111111\",\"until\":\"held\"}`",
+		"Handle holds, resume, repeat until terminal.",
+		"At terminal read `run_get {\"id\":\"11111111\"}` once; reuse it.",
+		"Background Tasks:",
+		"attach one finished observer",
+		`"after_task":"<finished-task-id>"`,
+	} {
+		if !strings.Contains(text, phrase) {
+			t.Fatal("blocking/background observation guidance missing", phrase)
+		}
+	}
+}
