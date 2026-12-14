@@ -16,15 +16,14 @@ class StoreCheck(unittest.TestCase):
             for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find"):
                 (binary / name).symlink_to(shutil.which(name))
             bodies = {
-                "python3": 'case "$*" in *--race-flags) printf "%s\\n" "$GOFLAGS" ;; esac\n',
+                "python3": 'case "$*" in *"hack/check_go.py --ci-shard store-check") ;; *) exit 0 ;; esac\n'
+                           'printf "GOFLAGS=%s\\n" "$GOFLAGS"\n',
                 "linter": 'echo ' + pins["LINT_VERSION"].removeprefix("v") + '\n',
-                "go": 'if [ "$*" = "env GOVERSION" ]; then echo go' + pins["GO_VERSION"] + '; exit; fi\n'
-                      'printf "GOFLAGS=%s\\n" "$GOFLAGS"\n'
-                      'case "$*" in *TestComposedStoreRefusesConditionedPathFromBranchPod*) ;; *) exit 23 ;; esac\n',
+                "go": 'if [ "$*" = "env GOVERSION" ]; then echo go' + pins["GO_VERSION"] + '; exit; fi\nexit 23\n',
             }
             if bao:
                 bodies["bao"] = "exit 0\n"
-            bodies["go"] += {
+            bodies["python3"] += {
                 "pass": "printf '%s\\n' '--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (1.00s)'\n",
                 "zero": "printf '%s\\n' 'testing: warning: no tests to run' 'PASS'\n",
                 "skip": "printf '%s\\n' '--- SKIP: TestComposedStoreRefusesConditionedPathFromBranchPod (0.00s)' 'PASS'\n",

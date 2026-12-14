@@ -299,7 +299,9 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         self.git("commit", "-qm", "Change candidate tooling")
         head = self.git("rev-parse", "HEAD").decode().strip()
         python = self.bin_path / "python3"
-        python.write_text('#!/bin/sh\ncase "$2" in -c|*/hold_isolation.py) exec '
+        python.write_text('#!/bin/sh\ncase "$*" in *"hack/check_go.py --ci-shard store-check")\n'
+                          'exec go test -run TestComposedStoreRefusesConditionedPathFromBranchPod ;; esac\n'
+                          'case "$2" in -c|*/hold_isolation.py) exec '
                           + shlex.quote(shutil.which("python3")) + ' "$@" ;; esac\n'
                           'case "$*" in *hack/tools/go_tool.py*version*) echo 2.12.2 ;; esac\nexit 0\n')
         go = self.bin_path / "go"
@@ -643,7 +645,9 @@ class HoldNamespaceGate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             binary = Path(tmp)
             for name, body in {
-                "python3": 'case "$*" in *hack/check_go.py*) exec go test -v -race -count=1 -timeout=30m ./... ;; esac\nexit 0\n',
+                "python3": 'case "$*" in *"hack/check_go.py --ci-shard store-check")\n'
+                           '  exec go test -run TestComposedStoreRefusesConditionedPathFromBranchPod ;;\n'
+                           '  *hack/check_go.py*) exec go test -v -race -count=1 -timeout=30m ./... ;; esac\nexit 0\n',
                 "bash": 'case "$*" in *hack/ui-check.sh*) exit 0 ;; esac\nexec /bin/bash "$@"\n',
                 "bao": "exit 0\n",
                 "chromium": "exit 0\n",

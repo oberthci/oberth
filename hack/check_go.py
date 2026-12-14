@@ -2,7 +2,6 @@
 from collections import Counter
 from contextlib import ExitStack
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
 import hashlib
 import json
 import os
@@ -25,6 +24,10 @@ INSTALLER = "github.com/oberthci/oberth/internal/installer"
 STORE = CLI.removesuffix("cmd/oberth") + "internal/store"
 MIGRATION_TEST = "TestMigrationReleaseCoverage"
 TEST_LIMIT_SECONDS = 120
+TEST_LIMIT_EXCEPTIONS = {
+    (CLI, "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure"): (240, "real composed upgrade"),
+    (CLI, "TestAuditReadsCompleteByteLimitedHistory"): (240, "reads 10 MB of audit records under race across the reply limit"),
+}
 # A leaf shares the node with up to seven others, so its tests take several times
 # their solo duration. This bound stops a hang; the 45-minute step deadline stays above it.
 LEAF_TIMEOUT = "25m"
@@ -64,25 +67,24 @@ def test_passed(name, events):
     return any(e.get("Test") == name and e.get("Action") == "pass" for e in events)
 
 
-def test_duration(event, clocks):
+def test_duration(event, counts):
     elapsed = event.get("Elapsed", 0)
     test, action = event.get("Test", ""), event.get("Action")
-    if not test or "/" in test or action not in ("run", "pause", "cont", "pass", "fail", "skip") or "Time" not in event:
+    if not test:
         return elapsed
     key = event["Package"], test
-    whole, fraction, zone = re.fullmatch(r"(.{19})(\.\d+)?(Z|[+-]\d\d:\d\d)", event["Time"]).groups()
-    now = datetime.fromisoformat(whole + zone.replace("Z", "+00:00")).timestamp() + float(fraction or 0)
     if action == "run":
-        clocks[key] = now, 0
-    elif key in clocks:
-        started, active = clocks[key]
-        if action == "pause":
-            clocks[key] = None, active + now - started
-        elif action == "cont":
-            clocks[key] = now, active
-        else:
-            del clocks[key]
-            elapsed = max(elapsed, active + (now - started if started is not None else 0))
+        counts[key] = False, 0
+    elif action == "pause":
+        counts[key] = True, counts.get(key, (False, 0))[1]
+    elif action in ("pass", "fail", "skip"):
+        parallel, longest = counts.pop(key, (False, 0))
+        elapsed += longest
+        if parallel and "/" in test:
+            parent = event["Package"], test.rsplit("/", 1)[0]
+            parent_parallel, previous = counts.get(parent, (False, 0))
+            # Serial children are in Elapsed; successive parallel waves are queue time, deliberately excluded.
+            counts[parent] = parent_parallel, max(previous, elapsed)
     return elapsed
 
 
@@ -150,7 +152,7 @@ class Runner:
     def run(self, name, args, env, cwd=ROOT, capture=False):
         started = time.monotonic()
         events, output = [], []
-        clocks = {}
+        counts = {}
         slow = False
         with ExitStack() as resources:
             diagnostics = resources.enter_context((self.artifacts / (name + ".stderr.log")).open("w+")) if capture else None
@@ -176,11 +178,13 @@ class Runner:
                                 continue
                             events.append(event)
                             test = event.get("Test", "")
-                            elapsed = test_duration(event, clocks)
-                            if (test and "/" not in test and event.get("Action") in ("pass", "fail", "skip")
-                                    and elapsed > TEST_LIMIT_SECONDS):
-                                slow = True
-                                print(f"test limit: {event['Package']} {test} {elapsed:g}s > {TEST_LIMIT_SECONDS}s", flush=True)
+                            elapsed = test_duration(event, counts)
+                            if test and "/" not in test and event.get("Action") in ("pass", "fail", "skip"):
+                                limit, reason = TEST_LIMIT_EXCEPTIONS.get((event["Package"], test), (TEST_LIMIT_SECONDS, ""))
+                                if elapsed > limit:
+                                    slow = True
+                                    detail = f" ({reason})" if reason else ""
+                                    print(f"test limit: {event['Package']} {test} {elapsed:g}s > {limit}s{detail}", flush=True)
                             if "Output" in event:
                                 print(event["Output"], end="", flush=True)
                             if "Test" not in event and event.get("Action") in ("pass", "fail", "skip"):

@@ -48,8 +48,8 @@ Exact-once checks reject missing/duplicated events. Retain their removal control
    bindings through controllertest.Environment, then append explicit inputs.
    Mutation controls share writableCopy for private copies of read-only inputs.
 2. Weights use execution-node receipts, including interrupted-test lower bounds.
-   The Go runner fails any completed top-level test over 120 seconds, on one line: parallel
-   children count, its own pause before resuming does not.
+   The Go runner limits each top-level test to 120 seconds (exact exceptions in TEST_LIMIT_EXCEPTIONS),
+   counting its own Elapsed plus the longest direct parallel child count, excluding queue time.
    Unknown tests retain weight 1. Laptop timings do not qualify node speed.
 3. Independent checks use `hack/check-group.sh` to finish and report every failure.
    Inventory/tool/credential prerequisites still fail closed before dependent work.

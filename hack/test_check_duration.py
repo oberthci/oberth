@@ -5,7 +5,7 @@ import sys
 import unittest
 
 import test_check
-from test_check import PROBE
+from test_check import PROBE, RUNNER_DELEGATE
 
 
 GO_EVENTS = '''import json, os, pathlib, sys
@@ -32,11 +32,7 @@ class DurationEntrypoints(unittest.TestCase):
         for name in ("go", "python", "ui"):
             (directory / name).touch()
         (directory / "bin/go").write_text("#!" + sys.executable + "\n" + GO_EVENTS + PROBE)
-        delegate = '''import os, sys
-if "hack/check_go.py" in sys.argv and sys.argv[-1] in ("ordering", "store-check"):
-    os.execv(sys.executable, [sys.executable, *sys.argv[1:]])
-'''
-        (directory / "bin/python3").write_text("#!" + sys.executable + "\n" + delegate + PROBE)
+        (directory / "bin/python3").write_text("#!" + sys.executable + "\n" + RUNNER_DELEGATE + PROBE)
         (directory / "test-cli").write_text("null")
         env.pop("OBERTH_CLI", None)
         return directory, env
