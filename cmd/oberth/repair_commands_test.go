@@ -185,6 +185,7 @@ func TestRepairDocumentCommands(t *testing.T) {
 		if err != nil || fields["id"] != f.status.run.ID || !strings.HasPrefix(line, "oberth "+want[i]+" ") {
 			t.Fatal("documented command failed the CLI parser", line, fields, err)
 		}
+		checkRepairDocumentStep(t, line, fields, h.Step)
 		words, ok := shellWords(line)
 		if !ok {
 			t.Fatal("documented command is not shell-copyable", line)
@@ -204,5 +205,12 @@ func finishRepairDocumentRun(t *testing.T, f *productionChain) {
 	}
 	if err := f.status.owner.c.store.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunPassed}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func checkRepairDocumentStep(t *testing.T, line string, fields map[string]string, step string) {
+	t.Helper()
+	if strings.HasPrefix(line, "oberth run patch ") && fields["step"] != step {
+		t.Fatal("documented patch must select the held step", fields)
 	}
 }
