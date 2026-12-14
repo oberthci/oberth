@@ -148,15 +148,15 @@ func keepDiagnosis(old, current stepmodel.RunStep) bool {
 	if retainEviction(old, current) {
 		return true
 	}
-	// Keep the command receipt through collection, but let a later typed native
-	// cause explain the container's death instead of freezing its command exit.
-	if oldHold, currentHold := holdCommandFailure(old), holdCommandFailure(current); oldHold || currentHold {
-		return keepHoldDiagnosis(old, current, oldHold)
-	}
 	// A terminal node can arrive while its Pod still shows startup. An observed
 	// command exit supersedes that provisional diagnosis for the same attempt.
 	if current.HasAuthoredExit() && startupDiagnosis(old) {
 		return false
+	}
+	// Keep the command receipt through collection, but let a later typed native
+	// cause explain the container's death instead of freezing its command exit.
+	if oldHold, currentHold := holdCommandFailure(old), holdCommandFailure(current); oldHold || currentHold {
+		return keepHoldDiagnosis(old, current, oldHold)
 	}
 	return mergeStatus(old.Status, current.Status) != current.Status ||
 		staleStartupAfterExit(old, current) ||
