@@ -277,7 +277,7 @@ This removes credentials, recovery material, records and backups. Select a live 
 Joined uplink profiles are separate directories; remove this installation's the same way. Delete the
 link `~/.config/oberth/current` if it names a removed profile. Each checkout keeps its Git remote
 `oberth` and local `[oberth]` section: run `git remote remove oberth` and
-`git config --local --remove-section oberth` there. The forge keeps its deploy keys: delete them there.
+`git config --local --remove-section oberth` there. The forge keeps deploy keys: delete them there.
 ## Command counts
 | First green path | Commands | Flags |
 | --- | --- | --- |
