@@ -171,7 +171,7 @@ const selected = (run: Run) => run.selected_file ? `${run.selected_file} selecte
 // and such a pass is drawn grey, as other runs that are no result.
 export const RESUMED_REASON = 'resumed; not evidence'
 export const ASSISTED_REASON = 'assisted; not evidence'
-export const PATCH_REASON = 'passed before patch; not predictive'
+export const PATCH_REASON = 'patch was not checked by every step'
 export const notEvidence = (run: Run) => [RESUMED_REASON, ASSISTED_REASON, PATCH_REASON].includes(run.display_reason) ? run.display_reason : ''
 
 // Selection and failed step give way before names; evidence reasons stay whole.

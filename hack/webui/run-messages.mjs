@@ -9,7 +9,7 @@ export async function runMessages(client) {
   {id:'message-held',status:'failed',held:true,assist_count:0,display_reason:'test failed: exit 2',message:'held for a fix · test failed: exit 2'},
   {id:'message-pass',status:'passed',assist_count:1,display_reason:'assisted; not evidence',message:'assisted ×1 · not evidence'},
   {id:'message-fail',status:'failed',assist_count:2,display_reason:'exited with code 1',message:'assisted ×2 · exited with code 1'},
-  {id:'message-before',status:'passed',assist_count:3,display_reason:'passed before patch; not predictive',detail:'Steps passed before patch: build. This check did not validate the patched source.',message:'assisted ×3 · not evidence'},
+  {id:'message-before',status:'passed',assist_count:3,display_reason:'patch was not checked by every step',detail:'Steps passed before patch: build. This check did not validate the patched source.',message:'assisted ×3 · not evidence'},
   // A 40-character reason, the longest the server sends, on an assisted run (REL61b P2-2).
   {id:'message-long',status:'failed',assist_count:2,display_reason:'secret store sealed: unseal it to resume',message:'assisted ×2 · secret store sealed: unseal it to resume'},
  ];

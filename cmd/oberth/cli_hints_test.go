@@ -1,0 +1,153 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+func TestCLIHintNewBranchPush(t *testing.T) {
+	for _, name := range []string{"init", "check"} {
+		t.Run(name, func(t *testing.T) {
+			b := fake.Bindings()
+			b.RunCheck.Handler = &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true}}
+			app, out, diag := fixture(t, b)
+			app.directory = t.TempDir()
+			app.git = func(context.Context, []string) (string, error) { return app.directory, nil }
+			args := []string{name}
+			if name == "check" {
+				args = append(args, "--repo", "origin/team/widget")
+			}
+			if code := app.run(t.Context(), args); code != 0 {
+				t.Fatal(code, diag.String())
+			}
+			want := "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1"
+			if !strings.Contains(out.String(), want) {
+				t.Fatalf("missing safe push recipe: %q", out.String())
+			}
+		})
+	}
+}
+
+func TestCLIHintCancellation(t *testing.T) {
+	for _, err := range []error{context.Canceled, fmt.Errorf("stopped: %w", context.Canceled)} {
+		app, _, diag := fixture(t, fake.Bindings())
+		if code := app.failedDetail(err, true); code != 130 || diag.String() != "Stopped.\n" {
+			t.Fatalf("cancel: code=%d diagnostic=%q", code, diag.String())
+		}
+	}
+	// Public refusals can carry recovery facts after an interrupted mutation.
+	app, _, diag := fixture(t, fake.Bindings())
+	problem := publicerr.New(publicerr.Unavailable, "Outcome unknown.", "Read current state before retrying.", context.Canceled)
+	if code := app.failed(problem); code != 130 || !strings.Contains(diag.String(), "Outcome unknown.") {
+		t.Fatal(code, diag.String())
+	}
+}
+
+func TestCLIHintResumeWaitAndJSON(t *testing.T) {
+	for _, mode := range []string{"held", "retry"} {
+		for _, asJSON := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/json=%t", mode, asJSON), func(t *testing.T) {
+				value := apicontract.ResumeResult{Run: "12345678", Cycle: 1, Mode: mode, Detail: "Resumed selected step."}
+				b := fake.Bindings()
+				b.RunResume.Handler = &fake.Handler[apicontract.RunResumeArgs, apicontract.ResumeResult]{Value: value}
+				app, out, diag := fixture(t, b)
+				args := []string{"run", "resume", "12345678", "--step", "build", "--pod-uid", "pod", "--hold-generation", "1"}
+				if asJSON {
+					args = append(args, "--json")
+				}
+				if code := app.run(t.Context(), args); code != 0 {
+					t.Fatal(code, diag.String())
+				}
+				if asJSON {
+					var got apicontract.ResumeResult
+					if err := json.Unmarshal(out.Bytes(), &got); err != nil || got != value {
+						t.Fatal("JSON changed", got, err)
+					}
+					return
+				}
+				if !strings.Contains(out.String(), "next: oberth run wait 12345678\n") || !strings.Contains(out.String(), value.Detail) {
+					t.Fatal(out.String())
+				}
+			})
+		}
+	}
+}
+
+func TestCLIHintIssueMutationReceiptAndJSON(t *testing.T) {
+	for _, action := range []string{"create", "close"} {
+		for _, asJSON := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/json=%t", action, asJSON), func(t *testing.T) {
+				value := apicontract.IssueResult{ID: 7, State: model.IssueOpen, Issue: &model.Issue{ID: 7, Title: "Invented task", Body: "Invented description"}}
+				b := fake.Bindings()
+				args := []string{"issue", action, "--title", "Invented task", "--body", "Invented description"}
+				verb := "created"
+				if action == "create" {
+					b.IssueCreate.Handler = &fake.Handler[apicontract.IssueCreateArgs, apicontract.IssueResult]{Value: value}
+				} else {
+					value.State = model.IssueClosed
+					b.IssueClose.Handler = &fake.Handler[apicontract.IssueCloseArgs, apicontract.IssueResult]{Value: value}
+					args = []string{"issue", "close", "7", "--reason", "Resolved"}
+					verb = "closed"
+				}
+				app, out, diag := fixture(t, b)
+				if asJSON {
+					args = append(args, "--json")
+				}
+				if code := app.run(t.Context(), args); code != 0 {
+					t.Fatal(code, diag.String())
+				}
+				if asJSON {
+					var got apicontract.IssueResult
+					if err := json.Unmarshal(out.Bytes(), &got); err != nil || got.ID != 7 || got.Issue == nil || got.Issue.Title != value.Issue.Title || got.State != value.State {
+						t.Fatal("JSON changed", got, err)
+					}
+					return
+				}
+				if want := fmt.Sprintf("#7 %s\n", verb); out.String() != want {
+					t.Fatalf("got %q want %q", out.String(), want)
+				}
+			})
+		}
+	}
+}
+
+func TestCLIHintDeliveredPromotionDoesNotRepeat(t *testing.T) {
+	for _, mode := range []string{"delivered", "other commit", "json"} {
+		t.Run(mode, func(t *testing.T) {
+			b, sha := deliveredPromotionBindings()
+			next := "oberth promote " + sha
+			if mode == "other commit" {
+				next = "oberth promote " + strings.Repeat("b", 40)
+			}
+			b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "tested-run", Status: stepmodel.RunPassed, Next: next}}}
+			app, out, diag := fixture(t, b)
+			args := []string{"promote", sha, "--repo", "origin/team/widget"}
+			if mode == "json" {
+				args = append(args, "--json")
+			}
+			if code := app.run(t.Context(), args); code != 0 {
+				t.Fatal(code, diag.String())
+			}
+			if mode == "json" {
+				var result apicontract.WaitResult
+				if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Run == nil || result.Run.Next != next {
+					t.Fatal("JSON changed", out.String(), err)
+				}
+				return
+			}
+			if mode == "delivered" {
+				next = "oberth log tested-run"
+			}
+			requireServerNext(t, out.String(), next)
+		})
+	}
+}

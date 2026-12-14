@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"io"
 	"reflect"
 	"slices"
@@ -14,6 +15,7 @@ import (
 
 func (c command) resultOptions(o commonOptions, refused bool) commonOptions {
 	o.resultType = c.definition.ResultType
+	o.resultName = c.definition.Name
 	o.detail = o.detail || c.definition.Name == "run_resume" || c.definition.Name == "run_patch" || c.definition.Name == "schedule_list" || c.definition.Name == "run_hold_list" || refused && c.definition.Name == "access_revoke"
 	return o
 }
@@ -34,6 +36,31 @@ func (a application) render(data json.RawMessage, refused bool, o commonOptions)
 	}
 	if v, ok := value.(map[string]any); ok && v["totals"] != nil && v["row_cap"] != nil {
 		return renderHoldStats(a.out, v, o.detail)
+	}
+	switch o.resultName {
+	case "issue_create", "issue_close":
+		var receipt apicontract.IssueResult
+		if err := json.Unmarshal(data, &receipt); err != nil {
+			return err
+		}
+		verb := "created"
+		if o.resultName == "issue_close" {
+			verb = "closed"
+		}
+		_, err := fmt.Fprintf(a.out, "#%d %s\n", receipt.ID, verb)
+		return err
+	case "run_resume":
+		var receipt apicontract.ResumeResult
+		if err := json.Unmarshal(data, &receipt); err != nil {
+			return err
+		}
+		if err := renderFacts(a.out, "", value, o.detail); err != nil {
+			return err
+		}
+		if receipt.Run != "" {
+			return renderNext(a.out, "oberth run wait "+publicerr.ShellWord(receipt.Run))
+		}
+		return nil
 	}
 	declareEmptyLists(value, o.resultType)
 	return renderFacts(a.out, "", value, o.detail)
@@ -166,7 +193,11 @@ type refusalMessage struct {
 }
 
 func (a application) writeRefusal(refusal refusalMessage, detail bool) error {
-	lines := append([]string{refusal.Reason, cliHoldReleaseRemedy(refusal.Remedy, nil)}, refusal.Context...)
+	lines := []string{refusal.Reason}
+	if refusal.Remedy != "" {
+		lines = append(lines, cliHoldReleaseRemedy(refusal.Remedy, nil))
+	}
+	lines = append(lines, refusal.Context...)
 	if refusal.Detail != "" {
 		text := "More detail is available with --detail."
 		if detail || strings.HasPrefix(refusal.Detail, "Reference: ") {

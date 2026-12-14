@@ -157,7 +157,7 @@ func footerRun(run apicontract.RunRecord, runs []apicontract.RunRecord, now time
 const (
 	reasonResumed     = "resumed; not evidence"
 	reasonAssisted    = "assisted; not evidence"
-	reasonBeforePatch = "passed before patch; not predictive"
+	reasonBeforePatch = apicontract.PatchUncheckedReason
 )
 
 func notEvidence(run apicontract.RunRecord) string {

@@ -32,7 +32,7 @@ func TestNextAdviceRespectsActionAuthority(t *testing.T) {
 				forbidden = "oberth run rerun "
 			case "default branch push denies agent":
 				r.Ref = "refs/heads/main"
-				forbidden = "git push oberth HEAD -o oberth.run=1"
+				forbidden = "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1"
 			case "default hold resume denies other owner":
 				r.Origin.AssistDefault, r.Origin.Actor = true, "different-owner"
 			}

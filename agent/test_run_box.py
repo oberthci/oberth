@@ -120,6 +120,16 @@ class RunBoxContract(unittest.TestCase):
             self.assertIn('"' + words + '"', (ROOT / "internal/client/bridge_statusline.go").read_text())
             self.assertIn('"' + words + '"', (ROOT / "internal/api/ui/app.js").read_text())
 
+    def test_patch_reason_matches_every_reader(self):
+        contract = (ROOT / "internal/apicontract/guidance.go").read_text()
+        reason = re.search(r'PatchUncheckedReason = "([^"]+)"', contract).group(1)
+        self.assertLessEqual(len(reason), 40)
+        self.assertIn("export const PATCH_REASON = '" + reason + "'", (AGENT / "hooks/model.ts").read_text())
+        for path in ("internal/service/patch_invalidation.go", "internal/client/bridge_statusline.go"):
+            self.assertIn("apicontract.PatchUncheckedReason", (ROOT / path).read_text())
+        for path in ("internal/api/ui/app.js", "internal/api/ui/run.js"):
+            self.assertIn('"' + reason + '"', (ROOT / path).read_text())
+
     def test_one_profile_option_for_single_and_merged_views(self):
         manifest = json.loads((AGENT / ".claude-plugin/plugin.json").read_text())
         self.assertEqual(set(manifest["userConfig"]), {"executable", "profile", "runs"})

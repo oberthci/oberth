@@ -23,6 +23,7 @@ type commonOptions struct {
 	bearerFile         string
 	transport          client.Options
 	resultType         reflect.Type
+	resultName         string
 	input              json.RawMessage
 	detail, json, help bool
 }

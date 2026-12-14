@@ -108,7 +108,7 @@ func TestSavedPatchPushAdviceRequiresOwnedReadablePatch(t *testing.T) {
 			r.Origin.Actor = a.Identity
 			r.FinishedAt = new(f.c.Now())
 			r.Assistance = model.AssistHistory{Count: 1, Patch: model.AssistPatch{State: "sealed", Digest: head, Size: 9, Version: 1}}
-			want, reads := "git push oberth HEAD -o oberth.run=1 # review patch and commit first", 3
+			want, reads := "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 # review; commit", 3
 			switch mode {
 			case "expired":
 				want = "oberth log " + runID

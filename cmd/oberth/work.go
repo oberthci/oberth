@@ -70,7 +70,12 @@ func (s *flowSession) promotionCI(repo string, status apicontract.PromotionWaitR
 	if err = s.fact("CI run: %s\nresult: %s", run.ID, run.Status); err != nil {
 		return err
 	}
-	if err = s.showNext(run.Next); err != nil {
+	next := run.Next
+	// The delivered receipt is newer than cached branch-head advice.
+	if run.Status == stepmodel.RunPassed && next == "oberth promote "+publicerr.ShellWord(sha) {
+		next = "oberth log " + publicerr.ShellWord(run.ID)
+	}
+	if err = s.showNext(next); err != nil {
 		return err
 	}
 	if run.Status != stepmodel.RunPassed {

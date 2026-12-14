@@ -7,7 +7,7 @@ function runMessagePrefix(run) { return run.selected_file ? run.selected_file + 
 function runMessageAssist(run) { return run.assist_count > 0 ? assistSummary(run) : ""; }
 function runMessageCause(run) {
  const reason = run.display_reason || "";
- const cause = ["passed before patch", "passed before patch; not predictive"].includes(reason) || (run.assist_count > 0 && reason === "assisted; not evidence") ? "not evidence" : reason;
+ const cause = ["passed before patch", "patch was not checked by every step"].includes(reason) || (run.assist_count > 0 && reason === "assisted; not evidence") ? "not evidence" : reason;
  return [run.held && cause !== "held for a fix" ? "held for a fix" : "", cause].filter(Boolean).join(" · ");
 }
 function runMessageReason(run) { return [runMessageAssist(run), runMessageCause(run)].filter(Boolean).join(" · "); }

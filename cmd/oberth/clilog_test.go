@@ -28,7 +28,7 @@ func TestPlainHeldLogPrintsBeforeWaiting(t *testing.T) {
 		return context.Canceled
 	}
 	code := app.run(t.Context(), []string{"log", f.run.ID, "build", "--follow"})
-	if code != 130 || waits != 1 || strings.Count(out.String(), pods.text) != 1 || pods.Opens != 1 || !pods.closed {
+	if code != 130 || waits != 1 || strings.Count(out.String(), pods.text) != 1 || pods.Opens != 1 || !pods.closed || diagnostic.String() != "Stopped.\n" {
 		t.Fatal(code, waits, pods.Opens, out.String(), diagnostic.String())
 	}
 }

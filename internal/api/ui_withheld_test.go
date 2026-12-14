@@ -24,7 +24,7 @@ func TestWebUIWithheldPassUsesNeutralStatusAndBar(t *testing.T) {
 		source = append(append(source, part...), '\n')
 	}
 	encoded, _ := json.Marshal(string(source))
-	reasons, _ := json.Marshal([]string{admissioncontract.CredentialWithheldReason, admissioncontract.CredentialUnverifiedReason, "passed before patch", "passed before patch; not predictive"})
+	reasons, _ := json.Marshal([]string{admissioncontract.CredentialWithheldReason, admissioncontract.CredentialUnverifiedReason, "passed before patch", "patch was not checked by every step"})
 	program := fmt.Sprintf(`const vm=require('node:vm');
 function element(){return {attrs:{},children:[],dataset:{},append(...children){this.children.push(...children)},setAttribute(key,value){this.attrs[key]=value},addEventListener(){},querySelector(){return element()}}}
 const box={Event,matchMedia(){return {matches:false,addEventListener(){}}},document:{createElement:element,querySelector:element,querySelectorAll(){return []},documentElement:element(),addEventListener(){},dispatchEvent(){}},window:{addEventListener(){}},localStorage:{getItem(){return null},setItem(){}},setInterval(){},fitTabs(){},fitHeaderJump(){}};

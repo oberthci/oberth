@@ -134,7 +134,7 @@ func (s *flowSession) joined(result model.InviteCertificate, name, ca string, bo
 	}
 	next := "next: oberth repo list"
 	if bound {
-		next = "next: git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1"
+		next = "next: " + apicontract.NewBranchRunCommand
 	}
 	if err := s.fact("%s", next); err != nil || s.options.json {
 		return err

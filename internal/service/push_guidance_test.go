@@ -103,7 +103,7 @@ func checkPushRetryChoice(t *testing.T, scenario, next string) {
 	if scenario == "author" && next != "git push oberth HEAD -o oberth.resume=1" {
 		t.Errorf("eligible push retry: %q", next)
 	}
-	if (scenario == "expired" || scenario == "unknown availability") && !strings.HasPrefix(next, "git push oberth HEAD -o oberth.run=1") {
+	if (scenario == "expired" || scenario == "unknown availability") && !strings.HasPrefix(next, "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1") {
 		t.Errorf("unavailable retry: %q", next)
 	}
 	if scenario == "foreign assisted pass" && strings.Contains(next, "patch") {

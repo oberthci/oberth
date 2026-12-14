@@ -154,7 +154,7 @@ const qualifiedPassMeanings = {
  "credential withheld: not default branch": "credential withheld: not default branch",
  "credential withheld: default unverified": "credential withheld: default unverified",
  "passed before patch": "passed before patch",
- "passed before patch; not predictive": "passed before patch"
+ "patch was not checked by every step": "passed before patch"
 };
 const notEvidenceReasons = Object.keys(qualifiedPassMeanings);
 function notEvidence(reason) { return notEvidenceReasons.includes(reason); }

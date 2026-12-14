@@ -25,7 +25,7 @@ test('terminal duration is frozen through a long decision gap', async () => {
 
 test('a stale assisted pass keeps its qualification at narrow widths', async () => {
   const now = Date.parse('2026-11-18T00:01:00Z')
-  const reason = 'passed before patch; not predictive'
+  const reason = 'patch was not checked by every step'
   const run: Run = { id: 'cad7d9ec000000000000000000000000', repo: 'origin/team/long-repository', ref: 'refs/heads/long-topic',
     status: 'passed', display_reason: reason, created_at: '2026-11-18T00:00:00Z', started_at: '2026-11-18T00:00:00Z', finished_at: '2026-11-18T00:00:45Z',
     step_count: 2, steps_planned_exact: true, passed: 2, failed: 0, skipped: 0 }

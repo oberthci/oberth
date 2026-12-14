@@ -42,7 +42,7 @@ func initialize(s *flowSession, args []string) error {
 	if err = writeStarter(dir, name, *force); err != nil {
 		return err
 	}
-	return s.fact("wrote .oberth/%s (1 step)\nnext: git push oberth HEAD -o oberth.run=1", name)
+	return s.fact("wrote .oberth/%s (1 step)\nnext: %s", name, apicontract.NewBranchRunCommand)
 }
 func starterWorkflow() string {
 	return "apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nmetadata:\n  generateName: build-\nspec:\n  entrypoint: build\n  templates:\n    - name: build\n      container:\n        image: " + containerimage.Utility + "\n        command: [sh, -c]\n        args: [\"echo build passed\"]\n"
@@ -140,7 +140,7 @@ func check(s *flowSession, args []string) error {
 			return err
 		}
 	}
-	return s.fact("next: git push oberth HEAD -o oberth.run=1")
+	return s.fact("next: %s", apicontract.NewBranchRunCommand)
 }
 
 func writeStarter(dir, name string, force bool) error {

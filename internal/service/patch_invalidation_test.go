@@ -61,7 +61,7 @@ func finishedPatchRun(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	stored, err := f.store.Run(t.Context(), runID)
-	if err != nil || stored.DisplayReason != "passed before patch; not predictive" {
+	if err != nil || stored.DisplayReason != "patch was not checked by every step" {
 		t.Fatal("terminal record lost qualification", stored, err)
 	}
 	return f
@@ -69,7 +69,7 @@ func finishedPatchRun(t *testing.T) *fixture {
 
 func assertPatchPrediction(t *testing.T, r stepmodel.RunSummary) {
 	t.Helper()
-	if r.Status != stepmodel.RunPassed || r.DisplayReason != "passed before patch; not predictive" || !strings.Contains(r.Detail, "contracts") || !strings.Contains(r.Detail, "unassisted") || len(r.PassedBeforePatch) != 1 || r.PassedBeforePatch[0] != "contracts" {
+	if r.Status != stepmodel.RunPassed || r.DisplayReason != "patch was not checked by every step" || !strings.Contains(r.Detail, "contracts") || !strings.Contains(r.Detail, "unassisted") || len(r.PassedBeforePatch) != 1 || r.PassedBeforePatch[0] != "contracts" {
 		t.Fatal("native pass presented as predictive", r)
 	}
 }
@@ -177,13 +177,13 @@ func TestFinishedPatchReasonRequiresPassedStep(t *testing.T) {
 			}
 			stored, err := f.store.Run(t.Context(), runID)
 			want := status == stepmodel.StepPassed
-			if err != nil || (stored.DisplayReason == "passed before patch; not predictive") != want {
+			if err != nil || (stored.DisplayReason == "patch was not checked by every step") != want {
 				t.Fatal("terminal reason disagrees with qualified steps", stored.DisplayReason, err)
 			}
 			assertInFlightPatchPages(t, f, want)
 			wait, err := f.s.PrepareRunWait(t.Context(), workerCaller(), apicontract.RunWaitArgs{ID: runID})
 			out, err := execute(t.Context(), wait, err)
-			if err != nil || out.Run == nil || (out.Run.DisplayReason == "passed before patch; not predictive") != want {
+			if err != nil || out.Run == nil || (out.Run.DisplayReason == "patch was not checked by every step") != want {
 				t.Fatal("wait reason disagrees with qualified steps", out, err)
 			}
 		})

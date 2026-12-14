@@ -32,9 +32,9 @@ func TestNextRejectedAdmissionRecovery(t *testing.T) {
 		t.Fatal("full-run push should remain authorized", decision, err)
 	}
 	t.Logf("rejected run: has admission=%t; default snapshot=%q; native UID=%q; steps=%d; full-run push action=%q; next=%q", stored.HasAdmission, stored.DefaultBranch(), stored.Origin.NativeUID(), len(got.Steps), decision.Action, got.Next)
-	requireNextAdvice(t, got.RunSummary, "git push oberth HEAD -o oberth.run=1 # fix and commit first")
+	requireNextAdvice(t, got.RunSummary, "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 # fix; commit first")
 	for _, view := range readNextViews(t, f, stored) {
-		requireNextAdvice(t, view, "git push oberth HEAD -o oberth.run=1 # fix and commit first")
+		requireNextAdvice(t, view, "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 # fix; commit first")
 	}
 	if got.Status != stepmodel.RunFailed {
 		t.Fatal(got.Status)
@@ -308,7 +308,7 @@ func TestNextRejectedAdmissionPolicyFileFailureKeepsPush(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireNextAdvice(t, got.RunSummary, "git push oberth HEAD -o oberth.run=1 # fix and commit first")
+	requireNextAdvice(t, got.RunSummary, "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 # fix; commit first")
 }
 
 func TestNextSnapshotDoesNotAuthorizeDefaultPushOrResume(t *testing.T) {
