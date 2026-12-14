@@ -142,7 +142,7 @@ async function headerNotice(client) {
       for(const name of ['store-0','compile','unit-tests']) {
        replace(screen.logHeader,stepHeader({...original,name},screen));await Promise.resolve();const line=document.querySelector('.log-line');line.scrollIntoView({block:'center'});
        const heading=line.querySelector('h2'),range=document.createRange();range.selectNodeContents(heading);const box=line.getBoundingClientRect(),hr=heading.getBoundingClientRect();
-       const facts=['.step-pod','.step-size','.step-start'].map(s=>{const n=line.querySelector(s);return n.checkVisibility()&&n.getBoundingClientRect().width>0;});
+       const facts=['.step-pod','.step-start'].map(s=>{const n=line.querySelector(s);return n.checkVisibility()&&n.getBoundingClientRect().width>0;});
        const actions=[...document.querySelectorAll('.loghead button')].filter(n=>n.checkVisibility()||n.matches('.log-tools button:first-child')).map(n=>{const r=n.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return n.checkVisibility()&&r.left>=box.left-.5&&r.right<=box.right+.5&&(hit===n||n.contains(hit));});
        result.push({name,shown:hr.width,needs:range.getBoundingClientRect().width,height:box.height,smallText:[...line.querySelectorAll('.step-status,button')].map(n=>parseFloat(getComputedStyle(n).fontSize)),facts,actions:actions.every(Boolean),overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth});
       }

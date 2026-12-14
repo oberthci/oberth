@@ -17,7 +17,7 @@ await runControls('log-pane',[
  {
   "name": "pod-only-spare-space",
   "file": "run.js",
-  "from": "h2, .step-status, .step-start, .step-attempt, .step-size, .step-pod",
+  "from": "h2, .step-status, .step-start, .step-attempt, .step-pod",
   "to": "h2",
   "failure": "visible header facts must be whole"
  },

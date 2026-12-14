@@ -13,9 +13,9 @@ export async function logPane(client) {
   await deadline('log snapshot',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.logBusy)resolve();else requestAnimationFrame(test);};test();})`));
   const labels=await client.evaluate(`[...document.querySelectorAll('.step-attempt option')].map(n=>n.textContent)`);
   check(labels.join(',')==='1 of 2,2 of 2','attempt labels exceed the total '+JSON.stringify(labels));
-  const initial=await client.evaluate(`({text:screen.logRegions.output.textContent,sources:screen.logSources,size:document.querySelector('.step-size').textContent,notice:document.querySelector('.log-status').textContent})`);
+  const initial=await client.evaluate(`({text:screen.logRegions.output.textContent,sources:screen.logSources,size:document.querySelector('.step-size'),notice:document.querySelector('.log-status').textContent})`);
   check(!initial.text.includes('command attempt one'),'newest attempt mixed earlier output '+JSON.stringify({state,initial}));
-  check(initial.text.includes('command attempt two')&&!initial.notice.includes('no output')&&initial.sources?.[0]?.container==='main'&&initial.size==='log 2048 B','main command container was not displayed '+JSON.stringify({state,initial}));
+  check(initial.text.includes('command attempt two')&&!initial.notice.includes('no output')&&initial.sources?.[0]?.container==='main'&&initial.size===null,'main command container was not displayed '+JSON.stringify({state,initial}));
   const combined=await client.evaluate(`get('/api/runs/${id}/logs?step=x-test&raw=true')`);
   check(combined.content.includes('command attempt one')&&combined.content.includes('command attempt two'),'fixture must expose aggregate unscoped logs');
   for(const width of [1440,1100,700,375,320])for(const palette of ['dark','light']) {
@@ -61,10 +61,10 @@ export async function logPane(client) {
    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.logPaneCopied=text;}}});
    [...document.querySelectorAll('.log-tools button')].find(n=>n.textContent==='Copy').click();
    [...document.querySelectorAll('.log-tools button')].find(n=>n.textContent==='Raw').click();
-   const result={before,text:screen.logRegions.output.textContent,picked:screen.logAttempt,node:screen.logNode,raw:document.querySelector('dialog.raw-log').textContent,copied:window.logPaneCopied,size:document.querySelector('.step-size').textContent};
+   const result={before,text:screen.logRegions.output.textContent,picked:screen.logAttempt,node:screen.logNode,raw:document.querySelector('dialog.raw-log').textContent,copied:window.logPaneCopied,size:document.querySelector('.step-size')};
    document.querySelector('dialog.raw-log').close();return result;
   })()`);
-  check(picked.before.includes('command attempt one')&&picked.text===picked.before&&picked.picked===0&&picked.node==='command-one'&&picked.copied===picked.text&&picked.raw.includes(picked.text)&&picked.size==='log 1024 B','picked attempt did not survive reload or Raw/Copy '+JSON.stringify({state,picked}));
+  check(picked.before.includes('command attempt one')&&picked.text===picked.before&&picked.picked===0&&picked.node==='command-one'&&picked.copied===picked.text&&picked.raw.includes(picked.text)&&picked.size===null,'picked attempt did not survive reload or Raw/Copy '+JSON.stringify({state,picked}));
   await client.evaluate(`document.querySelector('.log-controls button').click()`);
   await ready(client);
   const earlier=await client.evaluate(`({text:screen.logRegions.output.textContent,node:screen.logNode,picked:screen.logAttempt})`);

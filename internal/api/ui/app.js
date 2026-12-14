@@ -326,8 +326,10 @@ function chooseStep(view, step, path, pane, scroll) {
  pane.replaceChildren(view.logHeader);
  const controls = h("div", {class: "log-controls"}), status = h("div", {class: "log-status"}), output = h("pre", {tabindex: "0"}), gutter = h("div", {class: "gutter", "aria-hidden": "true"}, "");
  const terminal = h("div", {class: "terminal"}, gutter, output);
+ const updateTerminal = () => { const selected = view.logStep; terminal.hidden = selected.status === "skipped" || !selected.started_at && ["pending", "queued"].includes(selected.status) || ["passed", "failed", "cancelled"].includes(selected.status) && !output.textContent; };
  pane.append(status, controls, terminal);
  const regions = {controls, status, output, gutter, decorate: true, update: result => {
+  updateTerminal();
   view.logUsage = result.usage; view.logSources = result.containers; view.logNotice = logMessage(view, result); replace(view.logHeader, stepHeader(view.logStep, view));
  }};
  view.logRegions = regions;
@@ -342,7 +344,7 @@ function chooseStep(view, step, path, pane, scroll) {
  regions.reload = (restart = false, byteOffset) => {
   const selected = view.logStep, args = {...attemptArgs(view.logAttempt), byte_offset: byteOffset};
   view.logNode = selected.attempts?.[view.logAttempt]?.node_id;
-  terminal.hidden = selected.status === "skipped" || args.step !== undefined && !selected.started_at && ["pending", "queued"].includes(selected.status);
+  updateTerminal();
   if (selected.status !== "skipped") return loadLog(view, path, args, regions, restart);
  };
  view.selectAttempt = (index, manual = true) => {

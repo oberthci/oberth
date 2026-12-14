@@ -70,7 +70,7 @@ export async function listRows(client) {
        assist:row.querySelector('.message-assist')&&{text:row.querySelector('.message-assist').textContent,shown:visible(row.querySelector('.message-assist')),whole:whole(row.querySelector('.message-assist'))},
        attributes:[row,...row.querySelectorAll('[title],[aria-label]')].flatMap(node=>[node.title,node.getAttribute('aria-label')]).filter(Boolean),
        identity:row.querySelector('.key-source')&&{label:row.querySelector('.key-source').getAttribute('aria-label'),text:row.querySelector('.key-source').textContent,title:row.querySelector('.key-source').title,legend:row.querySelector('.key-source [title]')?.title},
-       facts:[...row.querySelectorAll('.state,.message-reason,.key-reason,.repo-why')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,title:cell.title,whole:whole(cell),overflow:getComputedStyle(cell).textOverflow}))};
+       facts:[...row.querySelectorAll('.state,.message-reason,.key-reason,.repo-why')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,title:cell.title,whole:whole(cell),phoneReason:innerWidth<500&&cell.matches('.repo-why')&&cell.checkVisibility()&&cell.clientWidth>0,overflow:getComputedStyle(cell).textOverflow}))};
      })};
     })()`);
     if(['light','dark'].includes(theme))await ruleLayout(client,{path,width,theme,rowProfile:'lists',fixture:'long lists'});
@@ -79,7 +79,7 @@ export async function listRows(client) {
     check(!metrics.tableOverflow,'list scrolls horizontally '+context);
     check(metrics.rows.every(row=>(path==='/status'?Math.abs(row.content-row.line)<1:row.height===37)&&row.cells.every(cell=>cell.height<=row.line+1&&cell.space==='nowrap')),'list row is not one line '+context);
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
-    check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
+    check(metrics.rows.every(row=>row.facts.every(fact=>fact.phoneReason?fact.overflow==='ellipsis':fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
     if(path==='/runs'){
      if(width<600)check(metrics.rows.every(row=>row.cells.length===4&&row.names.length===2&&row.facts.length===0),'phone Runs rows keep status repository branch and age '+context);
      check((width<600||metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · '+'R'.repeat(40))))&&metrics.rows.every(row=>row.facts.length===(width<600?0:2)),'40-character reason hidden '+context);
@@ -90,8 +90,9 @@ export async function listRows(client) {
     }
     let homes;
     if(path==='/repos'){
+     check(width>=500||metrics.rows.every(row=>row.facts.some(fact=>fact.phoneReason)),'phone reason must remain visible '+context);
      check(metrics.rows.every(row=>row.names.every(name=>!name.cut||name.width>=name.min)),'repository name has no readable room '+context);
-     if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<500?1:width<600?2:3)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
+     if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<600?2:3)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
      check(metrics.rows.every(row=>![row.text,...row.attributes].some(text=>text.includes('SHA256:'))),'fingerprint still in repository row '+context);
      const reasons=['no branches synced','SSH identity refused.','R'.repeat(40)],remedy='Ask an administrator to inspect the repository key.';
      if(width<500)homes=await repositoryReasonHomes(client,{width,theme},reasons,remedy);

@@ -1,3 +1,4 @@
+import {webFacts} from './webfacts.mjs';
 import {ownerUI} from './owner-ui.mjs';
 import {renderedJumpPlaceholder} from './header-labels.mjs';
 import {currentFailures} from './current-failures.mjs';
@@ -10,6 +11,7 @@ import {strayText,cellOverlap,columnAlignment} from './layout-checks.mjs';
 import {tallerDraw} from './one-line-rows.mjs';
 
 export async function runViews(client) {
+ await webFacts(client);
  await ownerUI(client);
  await optionalRepositoryFacts(client);
  await runIssueLink(client);

@@ -92,7 +92,6 @@ function stepHeader(step, view = {}) {
  const line = h("div", {class: "log-line"}, h("span", {class: "log-who"}, stepIcon(step), h("h2", {title: step.name}, step.name)),
   h("span", {class: "step-status"}, step.status === "skipped" ? "not run" : step.status, " ", clock(step)),
   h("span", {class: "step-start"}, h("span", {class: "fact-label"}, "started "), offset), h("span", {class: "step-attempt"}, h("span", {class: "fact-label"}, "attempt "), selection),
-  h("span", {class: "step-size"}, "log ", view.logUsage?.body?.logical === undefined ? "unknown" : view.logUsage.body.logical + " B"),
   h("span", {class: "step-pod", title: pod}, "pod ", pod), tools);
  Promise.resolve().then(() => { if (!line.isConnected) return; fitStepHeader(line); document.fonts.ready.then(() => fitStepHeader(line)); });
  const reason = plainReason(step.display_reason === "held for a fix" && runHeld(view.run || {}) ? "" : step.display_reason || (step.status === "skipped" ? "Not run: a required step did not pass." : ""));
@@ -102,7 +101,7 @@ function stepHeader(step, view = {}) {
 }
 function fitStepHeader(line) {
  if (!line?.isConnected) return;
- const classes = ["without-pod", "without-size", "without-start", "without-attempt", "without-duration", "without-tools", "without-status", "name-floor", "without-action"];
+ const classes = ["without-pod", "without-start", "without-attempt", "without-duration", "without-tools", "without-status", "name-floor", "without-action"];
  const tools = line.querySelector(".log-tools"), more = line.nextElementSibling, first = more.querySelector(".primary");
  line.classList.remove(...classes);
  if (first) tools.prepend(first);
@@ -117,7 +116,7 @@ function fitStepHeader(line) {
 }
 function stepHeaderClipped(line) {
  const range = document.createRange();
- const facts = [...line.querySelectorAll("h2, .step-status, .step-start, .step-attempt, .step-size, .step-pod")].filter(node => node.checkVisibility());
+ const facts = [...line.querySelectorAll("h2, .step-status, .step-start, .step-attempt, .step-pod")].filter(node => node.checkVisibility());
  return facts.some(node => { range.selectNodeContents(node); return range.getBoundingClientRect().width > node.getBoundingClientRect().width; }) || line.lastElementChild.getBoundingClientRect().right > line.getBoundingClientRect().right;
 }
 // A rail row keeps its whole name; a duration without room yields.
@@ -183,6 +182,6 @@ function runActions(view, run, repositories) {
  if (["queued", "running"].includes(run.status)) region.append(action("Cancel", () => call("run_cancel", args, signal), view, {question: copy.cancel[0]}));
  if (["passed", "failed", "cancelled"].includes(run.status)) region.append(action("Rerun", () => call("run_rerun", args, signal), view, {rerun: true}));
  const repository = repositories.find(repo => repo.repo === run.repo);
- if (run.status === "passed" && !runAssistanceExcluded(run) && run.commit_sha && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
+ if (run.status === "passed" && !runAssistanceExcluded(run) && run.commit_sha && run.next?.startsWith("oberth promote ") && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
  return region;
 }

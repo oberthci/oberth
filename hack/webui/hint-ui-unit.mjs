@@ -6,7 +6,7 @@ const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(
 const text=n=>typeof n==='object'?n.children.map(text).join(''):String(n);
 const box={h,action:label=>h('button',{},label),refName:ref=>ref.replace(/^refs\/heads\//,''),copy:{cancel:['Cancel?']}};
 vm.createContext(box);vm.runInContext(await uiSource('run.js'),box);
-const base={id:'invented',repo:'origin/team/sample',ref:'refs/heads/topic',commit_sha:'a'.repeat(40),status:'passed'};
+const base={id:'invented',repo:'origin/team/sample',ref:'refs/heads/topic',commit_sha:'a'.repeat(40),next:'oberth promote '+'a'.repeat(40),status:'passed'};
 const repositories=[{repo:base.repo,default_branch:'main'}];
 function buttons(run,repos=repositories){return box.runActions({controller:new AbortController()},run,repos).children.map(text);}
 test('passed repair cannot offer Promote and explains the required unassisted pass',()=>{
