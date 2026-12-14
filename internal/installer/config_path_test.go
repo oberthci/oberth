@@ -33,6 +33,13 @@ func TestCustodyPreservesCallerPath(t *testing.T) {
 		if err = c.save("private", []byte("fixture")); err != nil {
 			t.Fatal(err)
 		}
+		physical, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.root.Name() != physical {
+			t.Error("custody must open the resolved path checked by the checkout guard")
+		}
 		if got := c.pathFor("private"); got != filepath.Join(path, "private") {
 			t.Error("custody changed the caller's profile path", got)
 		}

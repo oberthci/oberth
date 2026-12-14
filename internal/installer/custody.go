@@ -57,13 +57,14 @@ func OpenConfigDir(path string) (*ConfigDir, error) {
 	if err != nil {
 		return nil, problem("custody", err)
 	}
-	if err = credentialPath(path); err != nil {
+	physical, err := credentialPath(path)
+	if err != nil {
 		return nil, err
 	}
-	if _, err = os.Stat(path); isAbsent(err) {
+	if _, err = os.Stat(physical); isAbsent(err) {
 		return &ConfigDir{path: path}, nil
 	}
-	root, err := os.OpenRoot(path)
+	root, err := os.OpenRoot(physical)
 	if err != nil {
 		return nil, problem("custody", err)
 	}
@@ -175,18 +176,18 @@ func (c *ConfigDir) saveProfile(p Profile, id string) error {
 	return c.directory.Sync()
 }
 
-func credentialPath(path string) error {
+func credentialPath(path string) (string, error) {
 	path, err := ResolveConfigPath(path)
 	if err != nil {
-		return problem("custody", err)
+		return "", problem("custody", err)
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
-		return problem("custody", err)
+		return "", problem("custody", err)
 	}
 	cwd, err = ResolveConfigPath(cwd)
 	if err != nil {
-		return problem("custody", err)
+		return "", problem("custody", err)
 	}
 	home, _ := os.UserHomeDir()
 	home, _ = ResolveConfigPath(home)
@@ -194,12 +195,12 @@ func credentialPath(path string) error {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 			rel, err := filepath.Rel(dir, path)
 			if err != nil || rel == "." || rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				return described("custody", err, "Profile directory is inside the current checkout: "+path)
+				return "", described("custody", err, "Profile directory is inside the current checkout: "+path)
 			}
 			break
 		}
 	}
-	return nil
+	return path, nil
 }
 
 // Creation is deferred until an approved operation needs to persist credentials.
