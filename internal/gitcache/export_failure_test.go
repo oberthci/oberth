@@ -124,7 +124,7 @@ if 'index-pack' in sys.argv and not os.path.exists(control+'/ready'):
  sys.exit(1)
 os.execv(%q,[%q]+sys.argv[1:])
 `, control, mode, mode, real, real)
-	if err := os.WriteFile(wrapper, []byte(program), 0700); err != nil {
+	if err := writeExecutable(wrapper, []byte(program)); err != nil {
 		t.Fatal(err)
 	}
 	c.config.Binary = wrapper

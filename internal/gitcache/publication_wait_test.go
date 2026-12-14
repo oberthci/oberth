@@ -26,7 +26,7 @@ func packagedWrapper(t *testing.T, f *gittest.Fixture) string {
 	if bytes.Count(body, system) != 1 {
 		t.Fatal("Git wrapper changed")
 	}
-	if err = writeReviewExecutable(script, bytes.Replace(body, system, []byte("os.execv('"+f.Binary+"'"), 1)); err != nil {
+	if err = writeExecutable(script, bytes.Replace(body, system, []byte("os.execv('"+f.Binary+"'"), 1)); err != nil {
 		t.Fatal(err)
 	}
 	return script

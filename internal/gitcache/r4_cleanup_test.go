@@ -46,7 +46,7 @@ func thirdCleanupReceive(t *testing.T) (*gittest.Fixture, *gitcache.Cache, <-cha
 		"*' update-ref '*) if [ -e \"$R/arm\" ]; then export LD_PRELOAD=\"$R/fault.so\"" +
 		" REVIEW_NEEDLE=packed-refs REVIEW_PHASE=before REVIEW_MARKER=\"$R/stopped\"; fi;;\n" +
 		"esac\nexec /usr/bin/git \"$@\"\n"
-	if err := os.WriteFile(wrapper, []byte(script), 0700); err != nil {
+	if err := writeExecutable(wrapper, []byte(script)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

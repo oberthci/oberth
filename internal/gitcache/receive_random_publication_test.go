@@ -86,7 +86,7 @@ func rsPublicationCommand(t *testing.T, control, writer, stream string) *exec.Cm
 		// Stop the real wrapper's numeric counter write at that boundary.
 		body = strings.Replace(body, "#!/bin/bash\n", "#!/bin/bash\n"+rsStopCounterWrite, 1)
 		wrapper := filepath.Join(control, writer)
-		if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+		if err := writeExecutable(wrapper, []byte(body)); err != nil {
 			t.Fatal(err)
 		}
 		cmd = exec.CommandContext(ctx, "/bin/bash", wrapper)

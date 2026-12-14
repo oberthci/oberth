@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -38,7 +37,7 @@ if [ -n "$push" ] && [ -n "$tag" ]; then
 fi
 exec '%s' "$@"
 `, tag, binary, gate, binary)
-	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
+	if err := writeExecutable(script, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	return script

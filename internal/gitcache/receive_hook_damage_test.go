@@ -19,7 +19,7 @@ func damageCompletionHook(t *testing.T, f *gittest.Fixture, damage string) {
 	switch damage {
 	case "missing":
 	case "empty":
-		err = os.WriteFile(path, nil, 0700)
+		err = writeExecutable(path, nil)
 	case "not-executable":
 		err = os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0600)
 	case "link":
@@ -32,7 +32,7 @@ func damageCompletionHook(t *testing.T, f *gittest.Fixture, damage string) {
 			t.Fatal(e)
 		}
 		body := "#!/usr/bin/python3\nimport os\nos.environ['GORACE']='atexit_sleep_ms=0'\nos.execv(" + strconv.Quote(binary) + ",['reference-transaction','future'])\n"
-		err = os.WriteFile(path, []byte(body), 0700)
+		err = writeExecutable(path, []byte(body))
 	default:
 		t.Fatal("unknown hook fixture", damage)
 	}

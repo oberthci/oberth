@@ -63,7 +63,7 @@ if [ -n "$fetch" ] && [ -n "$held" ]; then
 fi
 exec '%s' "$@"
 `, f.Bare, log, progress, progress, gate, log, f.Binary)
-	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
+	if err := writeExecutable(script, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = script

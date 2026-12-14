@@ -139,7 +139,7 @@ func changeReferenceHook(t *testing.T, f *gittest.Fixture, damage string) {
 		t.Fatal(err)
 	}
 	if damage == "bypassed" {
-		if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		if err := writeExecutable(path, []byte("#!/bin/sh\nexit 0\n")); err != nil {
 			t.Fatal(err)
 		}
 	}

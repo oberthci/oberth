@@ -170,7 +170,7 @@ func TestThirdMissingHookProgramFailsClosed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = os.WriteFile(hook, body, 0700); err != nil {
+			if err = writeExecutable(hook, body); err != nil {
 				t.Fatal(err)
 			}
 			cfg.HookBinary = hook

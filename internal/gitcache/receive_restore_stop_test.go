@@ -88,7 +88,7 @@ if sys.argv[-3:]==['update-ref','--stdin','--no-deref']:
  if count==1: os.kill(os.getpid(),signal.SIGKILL)
 os.execv(` + strconv.Quote(f.Binary) + `,['git']+sys.argv[1:])
 `
-	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+	if err := writeExecutable(path, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	return path

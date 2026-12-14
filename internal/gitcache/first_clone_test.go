@@ -31,7 +31,7 @@ func slowForge(t *testing.T, f *gittest.Fixture, cfg *gitcache.Config) (func(), 
 		t.Fatal(err)
 	}
 	body := fmt.Sprintf("#!/bin/sh\nfor a do\n  if [ \"$a\" = clone ]; then\n    echo clone >> '%s'\n    read _ < '%s'\n    break\n  fi\ndone\nexec '%s' \"$@\"\n", log, gate, f.Binary)
-	if err := os.WriteFile(script, []byte(body), 0700); err != nil {
+	if err := writeExecutable(script, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = script

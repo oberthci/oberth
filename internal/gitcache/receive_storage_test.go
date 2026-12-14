@@ -22,7 +22,7 @@ func TestRejectionWriteFailureStillRestoresRefs(t *testing.T) {
 	wrapper := filepath.Join(f.Root, "git-storage")
 	body := "#!/bin/sh\nif [ -e " + shellQuote(arm) + " ]; then chmod 700 " + shellQuote(f.Store()) +
 		"; fi\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
-	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+	if err := writeExecutable(wrapper, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

@@ -21,7 +21,7 @@ func TestReceiveAppliedProcessBudget(t *testing.T) {
 			log := filepath.Join(f.Root, "git-processes")
 			cfg.Binary = filepath.Join(f.Root, "count-git")
 			body := "#!/bin/sh\nprintf '%s\n' \"$*\" >> " + shellQuote(log) + "\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
-			if err := os.WriteFile(cfg.Binary, []byte(body), 0700); err != nil {
+			if err := writeExecutable(cfg.Binary, []byte(body)); err != nil {
 				t.Fatal(err)
 			}
 			c := thirdInit(t, cfg)

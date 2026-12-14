@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -57,7 +56,7 @@ func TestGCContinuesAfterOneRepositoryFails(t *testing.T) {
 		"if 'gc' in sys.argv and os.getcwd().endswith('/a.git'):sys.exit(1)\n" +
 		"os.execv('/usr/bin/git',['git']+sys.argv[1:])\n" +
 		""
-	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+	if err := writeExecutable(wrapper, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

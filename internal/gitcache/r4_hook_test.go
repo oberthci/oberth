@@ -22,7 +22,7 @@ func TestReceiveRejectsChangedHookContent(t *testing.T) {
 			f := gittest.New(t)
 			cfg := reviewConfig(t, f)
 			c := thirdInit(t, cfg)
-			if err := os.WriteFile(cfg.HookBinary, []byte(body), 0700); err != nil {
+			if err := writeExecutable(cfg.HookBinary, []byte(body)); err != nil {
 				t.Fatal(err)
 			}
 			err := assertUncheckedRefused(t, c, f)
@@ -45,7 +45,7 @@ func checkRemovedHookRace(t *testing.T, empty bool) {
 	wrapper := filepath.Join(f.Root, "remove-hook-git")
 	body := "#!/bin/sh\ncase \" $* \" in\n*' receive-pack '*) /bin/rm -- " + shellQuote(cfg.HookBinary) +
 		";;\nesac\nexec /usr/bin/git \"$@\"\n"
-	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+	if err := writeExecutable(wrapper, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper
@@ -110,7 +110,7 @@ func checkUnusableHook(t *testing.T, kind string) {
 			t.Fatal(err)
 		}
 	case "empty":
-		if err := os.WriteFile(hook, nil, 0700); err != nil {
+		if err := writeExecutable(hook, nil); err != nil {
 			t.Fatal(err)
 		}
 	case "directory":

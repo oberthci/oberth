@@ -106,7 +106,7 @@ func TestReceiveNativeDiagnosticsStayInServerLog(t *testing.T) {
 	cfg := reviewConfig(t, f)
 	path := filepath.Join(f.Root, "native-failure")
 	body := "#!/bin/sh\ncase \" $* \" in *' receive-pack '*) printf 'fatal: private receive path\\n' >&2; exit 128;; esac\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
-	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+	if err := writeExecutable(path, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = path

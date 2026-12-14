@@ -31,7 +31,7 @@ func checkReviewExecutableFork(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- writeReviewExecutable(path, bytes.Repeat([]byte("x"), 1<<20)) }()
+	go func() { done <- writeExecutable(path, bytes.Repeat([]byte("x"), 1<<20)) }()
 	reader, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)

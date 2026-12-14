@@ -56,7 +56,7 @@ func TestReceiveRefusesSameSizeHookEditWithRestoredMtime(t *testing.T) {
 		t.Fatal(err)
 	}
 	body[0] ^= 1
-	if err = os.WriteFile(cfg.HookBinary, body, info.Mode()); err != nil {
+	if err = writeExecutable(cfg.HookBinary, body); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.Chtimes(cfg.HookBinary, info.ModTime(), info.ModTime()); err != nil {

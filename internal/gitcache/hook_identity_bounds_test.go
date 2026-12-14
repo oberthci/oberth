@@ -11,7 +11,7 @@ import (
 func TestHookIdentityBounds(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "hook")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+	if err := writeExecutable(path, []byte("#!/bin/sh\nexit 0\n")); err != nil {
 		t.Fatal(err)
 	}
 	h := &trustedHook{}

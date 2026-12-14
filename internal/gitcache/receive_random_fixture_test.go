@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"syscall"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
@@ -50,12 +49,8 @@ func rsControl(t *testing.T, f *gittest.Fixture, native bool) string {
 	if err = os.Mkdir(control, 0700); err != nil {
 		t.Fatal(err)
 	}
-	// A parallel fork must not inherit an executable's writable descriptor:
-	// it can keep the file busy until exec, after WriteFile has closed it here.
-	syscall.ForkLock.RLock()
-	defer syscall.ForkLock.RUnlock()
 	for name, body := range files {
-		if err = os.WriteFile(filepath.Join(control, name), []byte(body), 0700); err != nil {
+		if err = writeExecutable(filepath.Join(control, name), []byte(body)); err != nil {
 			t.Fatal(err)
 		}
 	}

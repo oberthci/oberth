@@ -19,7 +19,7 @@ func TestNativeReceiveExitRejectsCommittedRefs(t *testing.T) {
 	path := filepath.Join(f.Root, "native-exit")
 	body := "#!/bin/sh\n" + shellQuote(f.Binary) + " \"$@\"\nstatus=$?\n" +
 		"case \" $* \" in *' receive-pack '*) exit 128;; esac\nexit $status\n"
-	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+	if err := writeExecutable(path, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = path

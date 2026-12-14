@@ -116,7 +116,7 @@ if [ -n "$forge" ] && [ -f '%s' ]; then
 fi
 exec '%s' "$@"
 `, x.producer.Bare, x.marker, x.reads, headDelay.Seconds(), fetchDelay.Seconds(), dead, gitssh.ReasonUnanswered, x.consumer.Binary)
-	if err := os.WriteFile(path, []byte(body), 0700); err != nil {
+	if err := writeExecutable(path, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	return path

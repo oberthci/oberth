@@ -105,7 +105,7 @@ func TestScalePartialGenerationAndAnotherSnapshotKeepRecoveryBounded(t *testing.
 	wrapper := filepath.Join(f.Root, "partial-git")
 	script := "#!/bin/sh\ncase \" $* \" in\n*' update-ref '*' --no-deref '*) echo $$ > " +
 		strconv.Quote(filepath.Join(f.Root, "stopped")) + "; kill -STOP $$;;\nesac\nexec /usr/bin/git \"$@\"\n"
-	if err := os.WriteFile(wrapper, []byte(script), 0700); err != nil {
+	if err := writeExecutable(wrapper, []byte(script)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper

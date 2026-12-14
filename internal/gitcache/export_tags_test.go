@@ -28,7 +28,7 @@ func checkArchiveTagBatch(t *testing.T, count int) {
 	program := fmt.Sprintf("#!/usr/bin/python3\nimport json, os, sys\nwith open(%q, 'a') as log: log.write(json.dumps(sys.argv[1:])+'\\n')\nos.execv(%q, [%q]+sys.argv[1:])\n", commands, real, real)
 	native := os.Getenv("PERF_TAG_NATIVE") == "1"
 	if !native {
-		if err := os.WriteFile(wrapper, []byte(program), 0700); err != nil {
+		if err := writeExecutable(wrapper, []byte(program)); err != nil {
 			t.Fatal(err)
 		}
 		f.Binary = wrapper

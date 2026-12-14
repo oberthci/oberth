@@ -45,7 +45,7 @@ func expiredReceiveCleanup(t *testing.T, log func(string, string)) cleanupFixtur
 	// The marker affects only this receive's native return, after references commit.
 	body := "#!/bin/sh\n" + shellQuote(f.Binary) + " \"$@\"\nstatus=$?\n" +
 		"case \" $* \" in *' receive-pack '*) if [ -e " + shellQuote(arm) + " ]; then exit 128; fi;; esac\nexit $status\n"
-	if err := os.WriteFile(wrapper, []byte(body), 0700); err != nil {
+	if err := writeExecutable(wrapper, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Binary = wrapper
