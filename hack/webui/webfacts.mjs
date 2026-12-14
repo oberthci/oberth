@@ -20,6 +20,7 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
    const list=document.querySelector('.repos');
    list.replaceChildren(h('div',{class:'row head'},...['Repository','Default branch','Latest on main','When','Last 20','Why'].map(word=>h('span',{},word))),
     ...['default branch failed','R'.repeat(40),''].map((why,i)=>repoRow({repo:'origin/team/repository-with-a-long-name-'+i,default_branch:'main',branch_count:2,ssh_identity:{source:'upstream'}},why,'repository-with-a-long-name-'+i)));
+   fitTabs(main);
    return {page:document.documentElement.scrollWidth,client:document.documentElement.clientWidth,list:list.scrollWidth,room:list.clientWidth,
     rows:[...list.querySelectorAll('a.row')].map(row=>{const why=row.querySelector('.repo-why'),s=getComputedStyle(why);return {height:row.getBoundingClientRect().height,text:why.textContent,title:why.title,visible:why.checkVisibility(),width:why.clientWidth,scroll:why.scrollWidth,ellipsis:s.textOverflow,nowrap:s.whiteSpace}})};
   })()`);

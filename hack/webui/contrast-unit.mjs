@@ -134,6 +134,7 @@ test('light selectable dimmed rows retain text and status contrast',()=>{
  }
 });
 test('soft history fills retain 3:1 and hover or row focus restores full colour',()=>{
+ assert.equal(contextual(['.recent'],'background'),'var(--panel)','history keeps its contrast surface when the row is hovered');
  assert.equal(contextual(['.bar:is(:hover, :focus-visible), .repos a.row:focus-visible .bar'],'background'),'currentColor');
  const fill=contextual(['.bar'],'background'),fallback=Number(fill.match(/--history-ink, (\d+)%/)[1]);
  for(const palette of ['dark','light'])for(const [kind,name] of [['passed','passed'],['failed','failed'],['running','running'],['other','other-status']]){

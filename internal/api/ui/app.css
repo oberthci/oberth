@@ -130,7 +130,7 @@ time { font-variant-numeric: tabular-nums; }
 .repos .key-source { flex: none; }
 .repos a.row > span:first-child { font-weight: 700; }
 /* Keep the newest run at the right edge; a narrow strip clips the oldest bars. */
-.recent { display: flex; container-type: inline-size; justify-content: flex-end; gap: 2px; height: 12px; }
+.recent { display: flex; container-type: inline-size; justify-content: flex-end; gap: 2px; height: 12px; background: var(--panel); }
 .bar { flex: none; width: max(var(--run-bar-width), calc((100cqw - 38px) / 20)); border-radius: 1px; background: color-mix(in srgb, currentColor var(--history-ink, 50%), var(--panel)); }
 .bar.other { color: var(--other-status); }
 .bar.failed { --history-ink: 69%; }
