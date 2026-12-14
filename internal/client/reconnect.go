@@ -33,10 +33,7 @@ func (c *Client) reconnect(req *http.Request) (response *http.Response, err erro
 	var recovery *taskRecovery
 	if req.Header.Get("Mcp-Method") == "tasks/get" {
 		identity, identityErr := c.taskIdentity()
-		if identityErr != nil {
-			return nil, identityErr
-		}
-		recovery = &taskRecovery{identity: identity}
+		recovery = &taskRecovery{identity: identity, identityRead: identityErr == nil}
 		ctx, cancel := context.WithTimeout(req.Context(), reconnectTimeout(req.Context(), apicontract.Definition{}, nil))
 		recovery.cancel = cancel
 		req = req.WithContext(ctx)
@@ -48,15 +45,18 @@ func (c *Client) reconnect(req *http.Request) (response *http.Response, err erro
 	return c.reconnectAttempts(parent, req, recovery)
 }
 
-func (c *Client) reconnectAttempts(ctx context.Context, req *http.Request, recovery *taskRecovery) (*http.Response, error) {
+func (c *Client) reconnectAttempts(ctx context.Context, req *http.Request, recovery *taskRecovery) (response *http.Response, err error) {
 	started := c.now()
 	feedback := reconnectFeedback{started: started}
-	defer func() { feedback.notice.Stop() }()
+	defer func() {
+		feedback.notice.Stop()
+		err = recovery.expiryFailure(ctx, feedback.started, c.now(), err)
+	}()
 	for {
-		attempt := connectionState{recoveringTask: recovery.active()}
+		var attempt connectionState
 		left := reconnectWindow - c.now().Sub(feedback.started)
 		response, err := c.connectionAttempt(req, &attempt, left, feedback.notice)
-		if !attempt.retryable(req, response, err) {
+		if !attempt.retryable(req, response, err, recovery) {
 			return response, err
 		}
 		if attempt.connected.Load() {
@@ -109,9 +109,10 @@ func (c *Client) reconnectWait(ctx context.Context, left time.Duration, feedback
 }
 
 type taskRecovery struct {
-	cancel   context.CancelFunc
-	identity [3][32]byte
-	budget   *restartretry.Budget
+	cancel       context.CancelFunc
+	identity     [3][32]byte
+	identityRead bool
+	budget       *restartretry.Budget
 }
 
 func (r *taskRecovery) finish(response *http.Response) {
@@ -129,6 +130,7 @@ func (r *taskRecovery) start(parent context.Context, req *http.Request, feedback
 	if r == nil || r.budget != nil {
 		return req
 	}
+	// A recovered refusal followed by a lost answer is two outages, each capped at 75 s.
 	feedback.notice.Stop()
 	*feedback = reconnectFeedback{started: now}
 	r.cancel()
@@ -137,6 +139,16 @@ func (r *taskRecovery) start(parent context.Context, req *http.Request, feedback
 	budget := restartretry.New(feedback.started, feedback.started.Add(reconnectWindow))
 	r.budget = &budget
 	return req.WithContext(ctx)
+}
+
+func (r *taskRecovery) expiryFailure(parent context.Context, since, now time.Time, err error) error {
+	if !r.active() || now.Sub(since) < reconnectWindow || !errors.Is(err, context.DeadlineExceeded) || parent.Err() != nil {
+		return err
+	}
+	if deadline, ok := parent.Deadline(); ok && !now.Before(deadline) {
+		return err
+	}
+	return failure("connect", err)
 }
 
 func (r *taskRecovery) active() bool { return r != nil && r.budget != nil }
@@ -246,14 +258,13 @@ func readReconnectContext(parent, current context.Context, stopCurrent context.C
 // connectionState keeps retries before HTTP acquisition. A closed handshake
 // additionally requires a known read; refused dials and stalls retain their scope.
 type connectionState struct {
-	recoveringTask                   bool
 	connected, handshaking, answered atomic.Bool
 	received                         atomic.Int64
 	stalled                          bool
 }
 
-func (s *connectionState) retryable(req *http.Request, response *http.Response, err error) bool {
-	return response == nil && (s.unsent(req, err) || s.lostTask(req, err))
+func (s *connectionState) retryable(req *http.Request, response *http.Response, err error, recovery *taskRecovery) bool {
+	return response == nil && (s.unsent(req, err) || recovery != nil && recovery.identityRead && s.lostTask(req, err))
 }
 
 func (s *connectionState) lostTask(req *http.Request, err error) bool {
@@ -316,9 +327,7 @@ func (c *Client) connectionAttempt(req *http.Request, state *connectionState, le
 		GotConn: func(httptrace.GotConnInfo) {
 			state.connected.Store(true)
 			stop()
-			if !state.recoveringTask {
-				notice.Stop()
-			}
+			notice.Stop()
 		},
 		GotFirstResponseByte: func() { state.answered.Store(true) },
 		TLSHandshakeStart:    func() { state.handshaking.Store(true) },

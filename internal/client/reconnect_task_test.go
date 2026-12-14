@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -35,6 +36,8 @@ func lostTaskClient(t *testing.T, cause error, handler http.HandlerFunc, away fu
 	t.Cleanup(func() { _ = server.Close(); _ = listener.Close(); <-done })
 	start := (Config{}).Time()
 	attempts := &atomic.Int32{}
+	var peersMu sync.Mutex
+	var peers []net.Conn
 	rt := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: "listener.test", Time: fake.NewClock().Now}, DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 		attempts.Add(1)
 		if away != nil && away((Config{}).Time().Sub(start)) {
@@ -44,6 +47,9 @@ func lostTaskClient(t *testing.T, cause error, handler http.HandlerFunc, away fu
 		if err != nil {
 			return nil, err
 		}
+		peersMu.Lock()
+		peers = append(peers, conn)
+		peersMu.Unlock()
 		return &forwardEndConn{Conn: conn, cause: cause}, nil
 	}}
 	c, err := New(Config{Options: Options{URL: "https://listener.test"}, Transport: rt, Now: (Config{}).Time, Wait: (Config{}).WaitFor})
@@ -51,6 +57,14 @@ func lostTaskClient(t *testing.T, cause error, handler http.HandlerFunc, away fu
 		t.Fatal(err)
 	}
 	t.Cleanup(c.Close)
+	// Close raw pipes before simultaneous TLS close-notify writes can block teardown.
+	t.Cleanup(func() {
+		peersMu.Lock()
+		defer peersMu.Unlock()
+		for _, peer := range peers {
+			_ = peer.Close()
+		}
+	})
 	return c, attempts
 }
 
