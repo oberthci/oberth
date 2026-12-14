@@ -16,7 +16,7 @@ class StoreCheck(unittest.TestCase):
             for name in ("bash", "dirname", "env", "mkdir", "mktemp", "cat", "find"):
                 (binary / name).symlink_to(shutil.which(name))
             bodies = {
-                "python3": "exit 0\n",
+                "python3": 'case "$*" in *--race-flags) printf "%s\\n" "$GOFLAGS" ;; esac\n',
                 "linter": 'echo ' + pins["LINT_VERSION"].removeprefix("v") + '\n',
                 "go": 'if [ "$*" = "env GOVERSION" ]; then echo go' + pins["GO_VERSION"] + '; exit; fi\n'
                       'printf "GOFLAGS=%s\\n" "$GOFLAGS"\n'
