@@ -11,11 +11,10 @@ paths are never shared across Pods or live-fix invocations. Failed compilation
 can be repaired and invoked again without colliding with an earlier attempt.
 
 The Go package inventory in `hack/ci-shards.json` must match `go list ./...`
-exactly once. CLI has fourteen partitions; installer has six and store has ten.
-Service has three weighted partitions; gitcache and argojob have two each.
-Release, core and support have separate leaves. The workflow/API leaf also runs
-vet and ordering, reporting every failure. Plans/runner and other Python have
-separate tasks. Every partition
+exactly once. That file owns the package placements and partition counts.
+Heavy packages use weighted test partitions; release, core and support have
+separate leaves. The workflow/API leaf also runs vet and ordering, reporting
+every failure. Plans/runner and other Python have separate tasks. Every partition
 compares listed test names with actual starts and completions, including seeds.
 
 Post-prepare compute Pods request 950m CPU so a larger request cannot wait
@@ -37,19 +36,21 @@ The tests in `hack/test_check.py` and `hack/test_check_ci.py` pin runner coverag
 Exact-once checks reject missing/duplicated events. Retain their removal controls.
 
 1. Host-tool tests belong to their executor: the Go build tag excludes Node/Chrome tests
-   from Go Pods; the browser Go task runs their exact inventory and Python/unit checks.
+   from Go Pods; the browser Go task runs their exact inventory.
    Two UI tasks partition the shared lane registry with node weights and exact coverage;
    each retains the 600-second budget, pinned tools and separate private artifacts.
    Local/landing suites stay untagged and require the tools. Missing tools and
-   browser skips fail. The browser compiler cache belongs to its pinned executor.
+   browser skips fail. Compile-browser builds the API example server once; both UI
+   tasks copy its verified binary privately. Changed source compiles afresh.
    Font archives have fixed checksums; only regular data enters private scratch.
    No system install or package script runs. Native fixtures remove outer Oberth
    bindings through controllertest.Environment, then append explicit inputs.
    Mutation controls share writableCopy for private copies of read-only inputs.
 2. Weights use execution-node receipts, including interrupted-test lower bounds.
-   Tests over 120 seconds get a leaf alone; every leaf targets eight minutes
-   within the unchanged 12-minute limit.
+   The Go runner fails any completed top-level test over 120 seconds, naming it
+   on one line.
    Unknown tests retain weight 1. Laptop timings do not qualify node speed.
 3. Independent checks use `hack/check-group.sh` to finish and report every failure.
    Inventory/tool/credential prerequisites still fail closed before dependent work.
-   Python/UI unit tests retain their standalone Python/guards owners.
+   The Python task owns UI and docs unit checks. Store shards own migration
+   release coverage, require its name in the inventory and reject a skipped check.

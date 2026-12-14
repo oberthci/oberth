@@ -26,11 +26,33 @@ export CHROMIUM_BIN
 CHROMIUM_BIN=$(command -v chromium)
 printf 'ui-browser: RUN (chromium is available)\n'
 export OBERTH_UI_STEP_FILE="$OBERTH_UI_ARTIFACTS/check-step"
-printf 'compile example server' > "$OBERTH_UI_STEP_FILE"
-# The compile shares the CPU with the parallel gate; only the browser run has the hang limit.
-if ! timeout --signal=KILL 600s go test -c -p="${CHECK_P:-1}" -buildvcs=false -o "$OBERTH_UI_BINARY" ./internal/api; then
-    printf 'ui-browser: FAIL (compile example server)\n' >&2
-    exit 1
+if [[ -n ${CI_PREPARED:-} ]]; then
+    result=0
+    python3 -B -I - "$OBERTH_UI_BINARY" <<'PYTHON' || result=$?
+import os
+from pathlib import Path
+import sys
+sys.path.insert(0, "hack")
+import ci_artifacts
+prepared = ci_artifacts.load(os.environ["CI_PREPARED"], Path.cwd(), dict(os.environ))
+if prepared is None:
+    raise SystemExit(3)
+row = prepared["packages"]["github.com/oberthci/oberth/internal/api"]
+ci_artifacts.copy_file(os.environ["CI_PREPARED"], prepared, row["binary"], sys.argv[1])
+PYTHON
+    case $result in
+        0) ;;
+        3) unset CI_PREPARED ;;
+        *) exit "$result" ;;
+    esac
+fi
+if [[ -z ${CI_PREPARED:-} ]]; then
+    printf 'compile example server' > "$OBERTH_UI_STEP_FILE"
+    # Only the browser run has the hang limit.
+    if ! timeout --signal=KILL 600s go test -c -p="${CHECK_P:-1}" -buildvcs=false -o "$OBERTH_UI_BINARY" ./internal/api; then
+        printf 'ui-browser: FAIL (compile example server)\n' >&2
+        exit 1
+    fi
 fi
 printf 'launch browser' > "$OBERTH_UI_STEP_FILE"
 # One hard-kill limit for the full browser lane, not per group. Concurrent runs

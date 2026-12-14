@@ -46,7 +46,7 @@ esac''',
         return subprocess.run(['/bin/bash', 'hack/browser-ci.sh'], cwd=checkout, env=env | {'BROWSER_PART': part}, capture_output=True, text=True, timeout=30)
 
     def test_missing_tool_and_failed_compile_or_test_never_pass(self):
-        for broken, code in (('node', 1), ('google-chrome-stable', 1), ('compile', 19), ('tests', 23), ('fonts', 29), ('units', 37), ('ui', 31)):
+        for broken, code in (('node', 1), ('google-chrome-stable', 1), ('compile', 19), ('tests', 23), ('fonts', 29), ('ui', 31)):
             with self.subTest(broken=broken):
                 root, checkout, tools, scratch, env = self.fixture()
                 if broken in ('node', 'google-chrome-stable'):
@@ -59,15 +59,15 @@ esac''',
 
     def test_independent_checks_all_run_and_report_all_failures(self):
         root, checkout, tools, scratch, env = self.fixture()
-        env['BROKEN'] = 'compile,tests,units'
+        env['BROKEN'] = 'compile,tests'
         result = self.run_task(checkout, env)
         self.assertEqual(19, result.returncode, result.stdout + result.stderr)
-        for failure in ('product(19)', 'browser-go(23)', 'browser-units(37)'):
+        for failure in ('product(19)', 'browser-go(23)'):
             self.assertIn(failure, result.stderr)
         rows = (root / 'receipts').read_text().splitlines()
         self.assertTrue(any(row.startswith('build ') for row in rows), rows)
         self.assertIn('python -I hack/check_go.py --ci-shard browser', rows)
-        self.assertIn('python -I -m unittest discover -s hack -p test_ui.py', rows)
+        self.assertNotIn('python -I -m unittest discover -s hack -p test_ui.py', rows)
         self.assertFalse(any(row.startswith('ui ') for row in rows), rows)
 
     def test_invocations_build_privately_and_both_ui_halves_have_distinct_artifacts(self):
@@ -79,7 +79,7 @@ esac''',
         builds = [row for row in rows if row.startswith('build ')]
         self.assertEqual(4, len(set(builds)), rows)
         self.assertEqual(2, rows.count('python -I hack/check_go.py --ci-shard browser'), rows)
-        self.assertEqual(2, rows.count('python -I -m unittest discover -s hack -p test_ui.py'), rows)
+        self.assertEqual(0, rows.count('python -I -m unittest discover -s hack -p test_ui.py'), rows)
         ui = [row for row in rows if row.startswith('ui ')]
         self.assertEqual(2, len(ui), rows)
         self.assertTrue(ui[0].endswith(' --shard=0'), rows)

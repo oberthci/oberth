@@ -71,6 +71,31 @@ class CIShards(unittest.TestCase):
                 self.assertEqual(0 if not broken else (1 if broken == 'missing-event' else 9), status)
                 self.assertEqual(2 if broken == 'list' else 3, len(calls))
 
+    def test_store_owner_requires_named_passing_migration_check(self):
+        for broken in ("", "missing", "renamed", "skip", "child", "fail", "exit"):
+            with self.subTest(broken=broken), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                base = dict(os.environ, GOTMPDIR=directory, TMPDIR=directory, CHECK_PARALLEL="2")
+                name = check_go.MIGRATION_TEST
+                listed = [] if broken == "missing" else [name + "Renamed" if broken == "renamed" else name]
+                def probe(runner, stage, args, env, cwd=None, capture=False):
+                    if stage == "go-list":
+                        return 0, [], check_go.STORE
+                    if stage == "ci-list":
+                        return 0, [], "\n".join(json.dumps(dict(Package=check_go.STORE, Output=n)) for n in listed)
+                    test = name + "/child" if broken == "child" else name
+                    action = broken if broken in ("skip", "fail") else "pass"
+                    events = [dict(Package=check_go.STORE, Test=test, Action=a) for a in ("run", action)]
+                    return int(broken == "exit"), events, ""
+                with patch.object(check_go.Runner, "run", probe), \
+                        patch.object(check_go, "ci_shard", return_value=([check_go.STORE], 1, 0)), \
+                        patch.object(check_go, "measured_seconds", return_value={}):
+                    if broken in ("missing", "renamed"):
+                        with self.assertRaisesRegex(ValueError, "store test inventory requires " + name):
+                            check_go.run_ci_shard(check_go.Runner(root), base, "store-0")
+                    else:
+                        self.assertEqual(int(bool(broken)), check_go.run_ci_shard(check_go.Runner(root), base, "store-0"))
+
     def test_cli_pod_launches_one_shard_with_its_own_exact_inventory(self):
         names = [f"TestCommand{i}" for i in range(60)]
         for broken in ("", "cli-compile", "cli-list", "cli-shard-2", "missing-event"):
@@ -146,7 +171,7 @@ class CurrentSource(unittest.TestCase):
             (root / 'hack/ci-shards.json').write_text(json.dumps({'store': {'packages': ['internal/store'], 'test_shards': 4}}))
             (root / 'hack/ci-test-weights.json').write_text(json.dumps({'internal/store': {}}))
             source, test = root / 'internal/store/value.go', root / 'internal/store/value_test.go'
-            original = 'package store\nimport "testing"\nfunc TestLiveFix(t *testing.T) { if Value()!=1 { t.Fatal("current production source executed") } }\n'
+            original = 'package store\nimport "testing"\nfunc TestMigrationReleaseCoverage(t *testing.T) {}\nfunc TestLiveFix(t *testing.T) { if Value()!=1 { t.Fatal("current production source executed") } }\n'
             source.write_text('package store\nfunc Value() int { return 1 }\n')
             test.write_text(original)
             (root / 'tmp').mkdir()

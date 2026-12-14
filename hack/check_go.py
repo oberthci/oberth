@@ -21,6 +21,9 @@ from rw_gate import test_litter, untracked_files
 ROOT = Path(__file__).resolve().parents[1]
 CLI = "github.com/oberthci/oberth/cmd/oberth"
 INSTALLER = "github.com/oberthci/oberth/internal/installer"
+STORE = CLI.removesuffix("cmd/oberth") + "internal/store"
+MIGRATION_TEST = "TestMigrationReleaseCoverage"
+TEST_LIMIT_SECONDS = 120
 # A leaf shares the node with up to seven others, so its tests take several times
 # their solo duration. This bound stops a hang; the 45-minute step deadline stays above it.
 LEAF_TIMEOUT = "25m"
@@ -54,6 +57,10 @@ def measured_seconds(package):
 def run_pattern(names):
     # An empty shard must match nothing, never the default (all tests).
     return "^(" + "|".join(re.escape(name) for name in names) + ")$" if names else "^$"
+
+
+def test_passed(name, events):
+    return any(e.get("Test") == name and e.get("Action") == "pass" for e in events)
 
 
 def coverage(expected, events):
@@ -120,6 +127,7 @@ class Runner:
     def run(self, name, args, env, cwd=ROOT, capture=False):
         started = time.monotonic()
         events, output = [], []
+        slow = False
         with ExitStack() as resources:
             diagnostics = resources.enter_context((self.artifacts / (name + ".stderr.log")).open("w+")) if capture else None
             with self.lock:
@@ -143,6 +151,11 @@ class Runner:
                                 print(line, end="", flush=True)
                                 continue
                             events.append(event)
+                            test = event.get("Test", "")
+                            if (test and "/" not in test and event.get("Action") in ("pass", "fail", "skip")
+                                    and event.get("Elapsed", 0) > TEST_LIMIT_SECONDS):
+                                slow = True
+                                print(f"test limit: {event['Package']} {test} {event['Elapsed']:g}s > {TEST_LIMIT_SECONDS}s", flush=True)
                             if "Output" in event:
                                 print(event["Output"], end="", flush=True)
                             if "Test" not in event and event.get("Action") in ("pass", "fail", "skip"):
@@ -156,7 +169,7 @@ class Runner:
                 finally:
                     with self.lock:
                         self.children.discard(child)
-        status = status if status >= 0 else 128 - status
+        status = (status if status >= 0 else 128 - status) or int(slow)
         self.clock("stage=" + name, time.monotonic() - started, status)
         if capture and status:
             print("".join(output), end="", flush=True)
@@ -263,6 +276,8 @@ def run_ci_shard(runner, base, name):
             test = event.get("Output", "").strip()
             if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", test):
                 tests[event["Package"]].append(test)
+    if STORE in tests and MIGRATION_TEST not in tests[STORE]:
+        raise ValueError("store test inventory requires " + MIGRATION_TEST)
     expected = [package + " " + test for package, names in tests.items() for test in names]
     weights = {}
     if len(packages) == 1:
@@ -295,6 +310,8 @@ def run_ci_shard(runner, base, name):
                        "-test.parallel=" + base["CHECK_PARALLEL"], "-test.run=" + run_pattern(chosen)]
         status, events, _ = runner.run("ci-" + package.replace("/", "_"), command, test_env, cwd)
         valid, line = coverage(chosen, events)
+        if package == STORE and MIGRATION_TEST in chosen:
+            valid = valid and test_passed(MIGRATION_TEST, events)
         print(package + ": " + line + " (exact-once=" + str(valid).lower() + ")", flush=True)
         if status or not valid:
             result = result or status or 1
@@ -575,7 +592,12 @@ def run_stages(ci=None):
                             "-count=1", "-timeout=10m", "./..."], lane_environment(base, "ordering")),
             ]
             results = [future.result() for future in futures]
-        statuses = [value if isinstance(value, int) else value[0] for value in results]
+        migration_passed = test_passed(MIGRATION_TEST,
+                                     (event for value in results if not isinstance(value, int)
+                                      for event in value[1] if event.get("Package") == STORE))
+        if not migration_passed:
+            print("store suite requires passing " + MIGRATION_TEST, flush=True)
+        statuses = [value if isinstance(value, int) else value[0] for value in results] + [int(not migration_passed)]
         return next((status for status in statuses if status), 0)
     finally:
         runner.finish()

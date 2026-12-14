@@ -39,13 +39,13 @@ esac
 	if err == nil {
 		t.Fatal("independent failures passed")
 	}
-	for _, failure := range []string{"lint(2)", "guards(2)", "ui(23)", "parity(29)"} {
+	for _, failure := range []string{"lint(2)", "guards(2)", "parity(29)"} {
 		if !strings.Contains(string(output), failure) {
 			t.Fatal("static step hid a failure", failure, string(output))
 		}
 	}
 	body, readErr := os.ReadFile(values["STATIC_LOG"])
-	if readErr != nil || string(body) != "diff\nlint\nguards\nunits\ndocs\nexamples\nparity\n" {
+	if readErr != nil || string(body) != "diff\nlint\nguards\nexamples\nparity\n" {
 		t.Fatal("public static checks differ", readErr, string(body))
 	}
 }
@@ -85,7 +85,7 @@ case "$*" in
 				t.Fatal("static entry point failed", err, string(output))
 			}
 			body, err := os.ReadFile(log)
-			if err != nil || string(body) != "lint\nguards\nunits\ndocs\nexamples\nparity\n" {
+			if err != nil || string(body) != "lint\nguards\nexamples\nparity\n" {
 				t.Fatal("static entry point checks differ", err, string(body))
 			}
 		})

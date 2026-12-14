@@ -1,5 +1,7 @@
 """Deciding probes for check ordering, concurrency, isolation and shard coverage."""
 from collections import Counter
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -57,6 +59,11 @@ class Shards(unittest.TestCase):
         events[1]["Action"] = "skip"
         self.assertTrue(check_go.coverage(names, events)[0])
 
+    def test_generic_coverage_keeps_skip_semantics_outside_the_store_owner(self):
+        name = check_go.MIGRATION_TEST
+        events = [{"Test": name, "Action": action} for action in ("run", "skip")]
+        self.assertTrue(check_go.coverage([name], events)[0])
+
     def test_runner_keeps_failure_and_package_wall_time(self):
         with tempfile.TemporaryDirectory() as directory:
             runner = check_go.Runner(Path(directory))
@@ -65,6 +72,30 @@ class Shards(unittest.TestCase):
             runner.finish()
             self.assertEqual(17, status)
             self.assertIn("package=probe wall=1.250s status=fail", (Path(directory) / "go-packages.clock").read_text())
+
+    def test_top_level_time_limit_fails_successful_commands_without_waiting(self):
+        for test, action, elapsed, code in (("TestSlow", "pass", 120.01, 0),
+                                            ("TestSlow", "fail", 121, 17),
+                                            ("TestSlow", "skip", 121, 0),
+                                            ("TestAtLimit", "pass", 120, 0),
+                                            ("TestParent/child", "pass", 121, 0),
+                                            (None, "pass", 121, 0)):
+            with self.subTest(test=test, action=action), tempfile.TemporaryDirectory() as directory:
+                event = dict(Package="probe", Action=action, Elapsed=elapsed)
+                if test is not None:
+                    event["Test"] = test
+                probe = "print(" + repr(json.dumps(event)) + "); raise SystemExit(" + str(code) + ")"
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    status, events, _ = check_go.Runner(Path(directory)).run(
+                        "elapsed", [sys.executable, "-I", "-c", probe], os.environ)
+                slow = test == "TestSlow"
+                self.assertEqual(code or int(slow), status)
+                self.assertEqual([event], events)
+                lines = [line for line in output.getvalue().splitlines() if line.startswith("test limit:")]
+                self.assertEqual(int(slow), len(lines))
+                if slow:
+                    self.assertIn("probe TestSlow", lines[0])
+                    self.assertIn("> 120s", lines[0])
 
     def test_cancelled_runner_never_starts_queued_commands(self):
         for received in (signal.SIGTERM, signal.SIGINT):
@@ -147,6 +178,20 @@ func TestSQLRaceProbe(t *testing.T) {
             self.assertIn(check_go.CLI.removesuffix("cmd/oberth") + "internal/store", log)
             self.assertNotIn("nested go lost test flags", log)
 
+    def test_local_suite_requires_migration_coverage_to_pass(self):
+        for action in ("pass", "skip", "fail", "missing"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as directory:
+                def probe(runner, name, args, env, cwd=None, capture=False):
+                    if name == "go-list":
+                        return 0, [], "\n".join((check_go.CLI, check_go.INSTALLER, check_go.STORE))
+                    events = [dict(Package=check_go.STORE, Test=check_go.MIGRATION_TEST, Action=action)]
+                    return 0, events if name == "go-packages" and action != "missing" else [], ""
+                with patch.dict(os.environ, CHECK_ARTIFACTS=directory, GOTMPDIR=directory,
+                                TMPDIR=directory, CHECK_PARALLEL="2", CHECK_SHARDS="2"), \
+                        patch.object(check_go.Runner, "run", probe), patch.object(check_go.signal, "signal"), \
+                        patch.object(check_go, "run_shards", return_value=0):
+                    self.assertEqual(int(action != "pass"), check_go.run_stages())
+
     def test_go_runner_keeps_every_package_and_propagates_each_failure(self):
         names = ["TestOne", "TestTwo", "TestNested", "FuzzSeed", "Example_four"]
         failing_shard = next(f"cli-shard-{i}" for i, shard in enumerate(check_go.shard_plan(names, 4)) if shard)
@@ -164,14 +209,15 @@ func TestSQLRaceProbe(t *testing.T) {
                     calls.append((name, args, env))
                     self.assertEqual("1", env["OBERTH_REQUIRE_HOLD_NAMESPACES"])
                     if name == "go-list":
-                        return (19 if broken == name else 0), [], "\n".join([check_go.CLI, check_go.INSTALLER, "probe/other"]) + "\n"
+                        return (19 if broken == name else 0), [], "\n".join([check_go.CLI, check_go.INSTALLER, check_go.STORE, "probe/other"]) + "\n"
                     if name == "cli-compile":
                         return (19 if broken == name else 0), [], json.dumps({"binary": str(root / "oberth-fixture.test"), "GOFLAGS": fixture_flags})
                     if name == "cli-list":
                         self.assertEqual(str(check_go.ROOT / "cmd/oberth"), env["PWD"])
                         self.assertFalse(any(key in env for key in check_go.ci_artifacts.HANDOFF_ENV))
                         return (19 if broken == name else 0), [], "\n".join(names + ["BenchmarkNotRun"]) + "\n"
-                    events = []
+                    events = ([{"Package": check_go.STORE, "Test": check_go.MIGRATION_TEST, "Action": "pass"}]
+                              if name == "go-packages" else [])
                     if name.startswith("cli-shard-"):
                         pattern = next(arg.removeprefix("-test.run=") for arg in args if arg.startswith("-test.run="))
                         selected = [test for test in names if re.fullmatch(pattern, test)]
@@ -223,8 +269,8 @@ elif "parity.py" in " ".join(args): stage = "parity"
 elif "hack/plans" in args: stage = "plans"
 elif "test_check*.py" in args: stage = "check-tests"
 elif "hack/guards/run.py" in args: stage = "guards"
-elif "test_ui.py" in args and not os.environ.get("OBERTH_CLI"): stage = "ui-units"
-elif "test_docs.py" in args and not os.environ.get("OBERTH_CLI"): stage = "docs-symbols"
+elif "test_ui.py" in args: stage = "ui-units"
+elif "test_docs.py" in args: stage = "docs-symbols"
 elif "hack/check_go.py" in args: stage = "go"
 elif "ui" in args: stage = "ui"
 else: stage = "python"
@@ -488,7 +534,7 @@ class CheckFlow(unittest.TestCase):
         for shard, stages, failing in (
                 ("installer-0", ["product", "go"], "go"),
                 ("plans", ["product", "plans", "check-tests"], "check-tests"),
-                ("python", ["product"] + ["python"] * 7, "python"),
+                ("python", ["product", "python", "python", "ui-units", "docs-symbols", "python", "python", "python"], "python"),
                 ("vet", ["product"] + ["vet"] * 4, "vet"),
                 ("workflow-0", ["product", "go"] + ["vet"] * 4 + ["store"], "go"),
                 ("ordering", ["product", "store"], "store")):
@@ -540,8 +586,8 @@ class CheckFlow(unittest.TestCase):
         result, events = self.probe()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         stages = [event["stage"] for event in events]
-        self.assertEqual(["parity", "plans", "check-tests", "vet", "vet", "vet", "vet", "lint", "guards", "ui-units", "docs-symbols", "examples"], stages[:12])
-        self.assertCountEqual(["product", "store", "go", "ui", *(["python"] * 7)], stages[12:])
+        self.assertEqual(["parity", "plans", "check-tests", "vet", "vet", "vet", "vet", "lint", "guards", "examples"], stages[:10])
+        self.assertCountEqual(["product", "store", "go", "ui", "ui-units", "docs-symbols", *(["python"] * 5)], stages[10:])
         self.assertIn(["-I", "-m", "unittest", "discover", "-s", "hack/train", "-p", "test_*.py"],
                       [event["args"] for event in events])
         self.assertIn("check-clock: total=", result.stdout)
@@ -561,7 +607,7 @@ class CheckFlow(unittest.TestCase):
                 result, events = self.probe(stage)
                 self.assertEqual(19, result.returncode, result.stdout + result.stderr)
                 stages = [event["stage"] for event in events]
-                if stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "ui-units", "docs-symbols", "examples", "product"):
+                if stage in ("parity", "plans", "check-tests", "vet", "lint", "guards", "examples", "product"):
                     self.assertNotIn("go", stages)
                     self.assertNotIn("python", stages)
                     self.assertNotIn("ui", stages)
@@ -610,7 +656,7 @@ class CheckSpeed(unittest.TestCase):
             if event["stage"] in ("store", "go", "python"):
                 self.assertEqual(product, event["OBERTH_CLI"])
             if event["stage"] in ("ui-units", "docs-symbols"):
-                self.assertEqual("", event["OBERTH_CLI"], "guard UI units and docs precede the shared CLI build")
+                self.assertEqual(product, event["OBERTH_CLI"], "Python owner uses the current shared CLI")
         self.assertFalse(Path(product).exists(), "product survived check cleanup")
 
     def test_lint_cache_survives_worktrees_and_tracks_tool_versions(self):

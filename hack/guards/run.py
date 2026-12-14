@@ -15,7 +15,6 @@ from tools import go_tool as GO
 MESSAGES = json.loads(Path(__file__).with_name("messages.json").read_text())
 RULE = re.compile(r"^.+:\d+: \[([A-Z][A-Z0-9-]*)\](?: |$)")
 KEYWORDS = re.compile(r"keywords: \[([A-Z, ]+)\]")
-MIGRATION_TEST = "TestMigrationReleaseCoverage"
 SKIPS = r'\.Skip(f|Now)?[[:space:]]*\([[:space:]]*(\)|"[[:space:]]*")'
 
 class NamesError(ValueError): pass
@@ -118,11 +117,11 @@ def name_rows(ref):
         rows.extend(policy.hits(pattern, policy.mask(tag), tag))
     return rows
 
-def tool_output(rule, result, test=""):
+def tool_output(rule, result):
     lines = [line for line in result.stdout.splitlines() if not re.fullmatch(r"exit status \d+", line)]
-    if (result.returncode or test and not re.search(rf"^--- PASS: {re.escape(test)}(?: |$)", result.stdout, re.M)) and (rule == "HISTORY" or test or not any(RULE.search(line) for line in lines)):
+    if result.returncode and (rule == "HISTORY" or not any(RULE.search(line) for line in lines)):
         return [finding(rule, detail="\n".join(lines))]
-    return [] if test else lines
+    return lines
 
 def walk_steps(tracked):
     file = "test/walk/walklib.py"
@@ -215,7 +214,7 @@ def checks(private=True):
     policy = command(["python3", "-I", "hack/plans/parity.py", "--check"])
     if policy.returncode: return tool_output("POLICY", policy)
     module, report = analysis()
-    rows = pins() + vocabulary() + (names() if private else []) + tool_output("SCHEMA", command(GO.args(ROOT, *"test -v -p=2 -buildvcs=false -count=1 -timeout=120s ./internal/store -run".split(), "^"+MIGRATION_TEST+"$")), MIGRATION_TEST)
+    rows = pins() + vocabulary() + (names() if private else [])
     markers = "|".join(s.strip() for s in KEYWORDS.search(Path(".golangci.yml").read_text())[1].split(","))
     rows.extend(hits(["-nIwE", markers, "--", *text_paths("leftovers"), ":!*.go", ":!.golangci.yml"], "LEFTOVER"))
     rows.extend(hits(["-nIE", SKIPS, "--", "*_test.go", *text_paths("leftovers")[1:]], "SKIP"))
