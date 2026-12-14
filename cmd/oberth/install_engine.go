@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -306,13 +305,7 @@ func installationApproval(ctx context.Context, review installationReview, in io.
 		}
 		if review.request.enabled("dry-run") {
 			if review.request.name == "install" {
-				command := "oberth install"
-				review.request.flags.Visit(func(f *flag.Flag) {
-					if f.Name != "dry-run" && f.Name != "yes" {
-						command += " --" + f.Name + "=" + publicerr.ShellWord(f.Value.String())
-					}
-				})
-				_, err := fmt.Fprintln(out, "Nothing was changed. Apply with: "+command+" --yes")
+				_, err := fmt.Fprintln(out, "Nothing was changed. Apply with: "+installationApplyCommand(review.request))
 				return "", err
 			}
 			return "", nil
