@@ -23,8 +23,7 @@ func TestPatchFactsClockAcceptsHelperRenewal(t *testing.T) {
 
 func TestPatchFactsClockChangesReachLog(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		r, _ := testHoldRuntime(t)
-		o := newHoldOwner(t.Context(), r, holdConfig{uid: "uid", ttl: 30 * time.Minute, notice: 5 * time.Minute}, 7)
+		o, _ := noticeOwner(t, 1800, 300)
 		defer o.close()
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -40,7 +39,7 @@ func TestPatchFactsClockChangesReachLog(t *testing.T) {
 			t.Fatal(reply)
 		}
 		synctest.Wait()
-		if !slices.Contains(strings.Split(strings.TrimSpace(diagnostic.String()), "\n"), "oberth-hold: hold clock: 1800 seconds remaining; ttl paused: true; sibling wait; 4h cap") {
+		if !slices.Contains(strings.Split(strings.TrimSpace(diagnostic.String()), "\n"), "oberth-hold: held while sibling steps finish, until 04:00 UTC at the latest; repair or release it.") {
 			t.Fatal("clock renewal missing from log", diagnostic.String())
 		}
 		cancel()

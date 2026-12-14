@@ -98,3 +98,15 @@ func TestIssuePresenceGuidanceCountsClaimants(t *testing.T) {
 	}
 	t.Fatal("issue_list definition missing")
 }
+
+func TestHumanReasonKeepsAssistedQualification(t *testing.T) {
+	for _, reason := range []string{"", "held for a fix", "resumed; not evidence", "assisted; not evidence", apicontract.PatchUncheckedReason} {
+		want := reason
+		if reason == apicontract.PatchUncheckedReason {
+			want = "assisted; patch was not checked by every step"
+		}
+		if got := apicontract.HumanReason(reason); got != want {
+			t.Fatalf("HumanReason(%q) = %q, want %q", reason, got, want)
+		}
+	}
+}

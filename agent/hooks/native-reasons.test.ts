@@ -31,8 +31,8 @@ test('a stale assisted pass keeps its qualification at narrow widths', async () 
     step_count: 2, steps_planned_exact: true, passed: 2, failed: 0, skipped: 0 }
   expect(notEvidence(run)).toBe(reason)
   const state: Snapshot = { recent: [run], now, reachable: true, singleProfile: true }
-  for (const width of [40, 60, 80]) {
-    expect(boxRows(state, 3, width)[1]).toContain('patch was not checked by every step')
-    expect(table([run], now, width)).toContain('patch was not checked by every step')
+  for (const width of [8, 30, 40, 60, 80, 120]) {
+    expect(boxRows(state, 3, width)[1]).toContain('assisted; patch was not checked by every step')
+    expect(table([run], now, width)).toContain('assisted; patch was not checked by every step')
   }
 })

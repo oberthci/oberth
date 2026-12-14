@@ -172,7 +172,7 @@ const selected = (run: Run) => run.selected_file ? `${run.selected_file} selecte
 export const RESUMED_REASON = 'resumed; not evidence'
 export const ASSISTED_REASON = 'assisted; not evidence'
 export const PATCH_REASON = 'passed before patch; not predictive'
-const humanReason = (reason: string) => reason === PATCH_REASON ? 'patch was not checked by every step' : reason
+const humanReason = (reason: string) => reason === PATCH_REASON ? 'assisted; patch was not checked by every step' : reason
 export const notEvidence = (run: Run) => [RESUMED_REASON, ASSISTED_REASON, PATCH_REASON].includes(run.display_reason) ? run.display_reason : ''
 
 // Selection and failed step give way before names; evidence reasons stay whole.

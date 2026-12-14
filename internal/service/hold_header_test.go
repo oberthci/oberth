@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -135,4 +138,51 @@ func TestRunningAssistanceHeaderUsesStepNameBeforePagination(t *testing.T) {
 		t.Fatal("display changed frozen evidence", got.AssistanceExclusion)
 	}
 	checkServerAssistanceHeader(t, got, model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: "verify"})
+}
+
+func TestCancelledUnknownHoldHeaderKeepsPromotionExcluded(t *testing.T) {
+	f, db, _, _ := realNoticeFixture(t)
+	if err := f.s.Finished(t.Context(), service.FinishedRun{RunID: runID, Status: stepmodel.RunCancelled}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := db.Run(t.Context(), runID)
+	if err != nil || before.Origin.AssistanceExclusion.Reason != model.AssistanceHoldUnknown || !before.Origin.HoldExcluded {
+		t.Fatal("cancelled armed run lost its frozen exclusion", before, err)
+	}
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := f.s.RunList(t.Context(), caller(), viewQuery{})
+	if err != nil || len(page.Runs) != 1 {
+		t.Fatal(page, err)
+	}
+	if got.AssistanceExclusion != before.Origin.AssistanceExclusion {
+		t.Fatal("display changed evidence", got.AssistanceExclusion)
+	}
+	checkServerAssistanceHeader(t, got, model.AssistanceExclusion{})
+	checkServerAssistanceHeader(t, page.Runs[0], model.AssistanceExclusion{})
+	after, err := db.Run(t.Context(), runID)
+	if err != nil || !reflect.DeepEqual(before, after) {
+		t.Fatal("display changed stored run", after, err)
+	}
+	for _, actor := range []apicontract.Caller{{Actor: caller()}, {Actor: admin()}} {
+		_, err := f.s.PreparePromote(t.Context(), actor, apicontract.PromoteArgs{Repo: repository, SHA: head})
+		requireCode(t, err, publicerr.Forbidden)
+	}
+}
+
+func TestCancelledKnownAssistanceHeaderStaysVisible(t *testing.T) {
+	for _, reason := range []string{model.AssistanceResumed, model.AssistancePodReplaced} {
+		f := setup(t)
+		r := f.seed(stepmodel.RunCancelled)
+		r.Origin.HoldExcluded = true
+		r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: reason, Step: "build"}
+		f.store.native.SeedRun(r)
+		got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkServerAssistanceHeader(t, got, r.Origin.AssistanceExclusion)
+	}
 }

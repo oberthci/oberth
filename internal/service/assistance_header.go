@@ -35,6 +35,9 @@ func nameRecordHolds(r stateport.Run, record *apicontract.RunRecord, unknown, hi
 }
 
 func assistanceHeader(record apicontract.RunRecord, unknown bool) model.AssistanceExclusion {
+	if record.Status == stepmodel.RunCancelled && record.AssistanceExclusion.Reason == model.AssistanceHoldUnknown {
+		return model.AssistanceExclusion{}
+	}
 	if !terminal(record.Status) && record.DisplayReason == stepmodel.ReasonHeld {
 		for _, hold := range record.Holds {
 			if hold.Actionable && !hold.AvailabilityUnknown {

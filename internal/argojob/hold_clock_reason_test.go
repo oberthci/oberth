@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"testing"
@@ -30,6 +31,68 @@ func TestNoticePauseKeepsLimitingClockReason(t *testing.T) {
 			e.setHoldWait(t.Context(), &h, true)
 			if h.RemainingMS != wantRemaining || h.ClockReason != wantReason || !h.TTLPaused {
 				t.Fatal("pause lost limiting clock", h)
+			}
+		})
+	}
+}
+
+func TestHoldClockPlainSentence(t *testing.T) {
+	for _, mode := range []string{"notice", "pickup", "native", "cap"} {
+		t.Run(mode, func(t *testing.T) {
+			o, clock := noticeOwner(t, 1800, 300)
+			clock.advance(time.Minute)
+			if mode != "notice" {
+				o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "operator", Op: "pickup"})
+			}
+			if mode == "native" {
+				o.nativeDeadline = clock.Now().Add(2 * time.Minute)
+			}
+			if mode == "cap" {
+				o.deadline = o.since.Add(5 * time.Hour)
+			}
+			want := "oberth-hold: held until " + clock.Now().Add(o.timeLeft()).UTC().Format("15:04") + " UTC; repair or release it.\n"
+			var out bytes.Buffer
+			o.logHoldClock(&out)
+			if out.String() != want {
+				t.Fatalf("got %q, want %q", out.String(), want)
+			}
+		})
+	}
+}
+
+func TestPausedHoldClockPlainSentence(t *testing.T) {
+	for _, native := range []bool{false, true} {
+		t.Run(fmt.Sprint(native), func(t *testing.T) {
+			o, clock := noticeOwner(t, 1800, 300)
+			o.admit(t.Context(), holdRequest{Version: holdProtocol, UID: "uid", Generation: 1, OperationID: "siblings", Op: "pause"})
+			clock.advance(time.Hour)
+			deadline := o.since.Add(4 * time.Hour)
+			if native {
+				o.nativeDeadline = clock.Now().Add(2 * time.Minute)
+				deadline = o.nativeDeadline
+			}
+			want := "oberth-hold: held while sibling steps finish, until " + deadline.UTC().Format("15:04") + " UTC at the latest; repair or release it.\n"
+			var out bytes.Buffer
+			o.logHoldClock(&out)
+			if out.String() != want {
+				t.Fatalf("got %q, want %q", out.String(), want)
+			}
+		})
+	}
+}
+
+func TestInactiveHoldClockDoesNotLog(t *testing.T) {
+	for _, closed := range []bool{false, true} {
+		t.Run(fmt.Sprint(closed), func(t *testing.T) {
+			o, _ := noticeOwner(t, 1800, 300)
+			o.closed = closed
+			if !closed {
+				o.rerun = &holdRequest{Generation: 1, OperationID: "rerun"}
+			}
+			var out bytes.Buffer
+			o.logHoldClock(&out)
+			if out.Len() != 0 {
+				t.Fatal("inactive hold logged a clock", out.String())
 			}
 		})
 	}

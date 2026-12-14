@@ -294,12 +294,13 @@ func (o *holdOwner) logHoldClock(w io.Writer) {
 		o.unlock()
 		return
 	}
-	f := o.statusFrame("")
 	now := o.runtime.now()
-	o.unlock()
-	text := fmt.Sprintf("oberth-hold: hold clock: %d seconds remaining; ttl paused: %t; %s", (f.RemainingMS+999)/1000, f.TTLPaused, f.ClockReason)
-	if !f.TTLPaused {
-		text += "; until " + now.Add(time.Duration(f.RemainingMS)*time.Millisecond).UTC().Format("15:04") + " UTC"
+	deadline := now.Add(o.remainingAtLocked(now))
+	until, latest := "held until", ""
+	if !o.pausedAt.IsZero() {
+		deadline = now.Add(o.holdLimitAtLocked(now))
+		until, latest = "held while sibling steps finish, until", " at the latest"
 	}
-	_, _ = fmt.Fprintln(w, text)
+	o.unlock()
+	_, _ = fmt.Fprintf(w, "oberth-hold: %s %s UTC%s; repair or release it.\n", until, deadline.UTC().Format("15:04"), latest)
 }
