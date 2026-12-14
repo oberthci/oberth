@@ -6,10 +6,11 @@ the pinned public base. Backup inspection and restore preserve the archived byte
 they never migrate a database. Restore verifies before publishing the database
 or host pins.
 
-For an older backup: “Restore with v0.30.58, then upgrade.” Stop at that release,
-verify and restore the backup there, start its server to migrate the database to
-23, take a fresh backup, and then upgrade. Keep the original backup until the
-recovered installation and its fresh backup have been verified.
+For an older backup: “Backup schema 18 is too old. Restore with its release, then
+upgrade via v0.30.58 to this one.” Use the backup's source release for both archive
+kinds, preserving a full backup's matching-schema requirement. Upgrade the recovered
+installation to v0.30.58 (schema 23), verify a fresh backup, then upgrade here. Keep
+the original archive until recovery and the fresh backup have been verified.
 
 `schema22` pins the last migration's source and `schema23` pins v0.30.58.
 Each gzip database has a JSON preservation oracle and a frozen builder, with

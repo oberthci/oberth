@@ -2,6 +2,7 @@ package stateport
 
 import (
 	"encoding/hex"
+	"fmt"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -116,4 +117,15 @@ func (o Options) BackupScope() string {
 // BackupScope names the archive's recorded scope. A full archive is the zero value.
 func (r BackupReport) BackupScope() string {
 	return (Options{WithHistory: !r.Essential}).BackupScope()
+}
+
+// OldSchemaError identifies a retired schema without carrying private archive details.
+type OldSchemaError struct{ Schema int }
+
+func (*OldSchemaError) Error() string { return "old database schema is unsupported" }
+
+// Refusal supplies the same safe recovery route at database and installation boundaries.
+func (e *OldSchemaError) Refusal() *publicerr.Error {
+	return publicerr.New(publicerr.SchemaRefused, fmt.Sprintf("Backup schema %d is too old.", e.Schema),
+		"Restore with its release, upgrade via v0.30.58 to this one.", e)
 }

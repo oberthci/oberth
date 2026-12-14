@@ -141,13 +141,12 @@ For database-only archives, verify the digest, decrypt privately and pipe to the
 server/chart. Unlike restore below, archives exclude Secrets, store data and logs. All post-backup
 runs, evidence, timing receipts and audit entries are lost. Newer archives cannot recover older
 servers. Never lower schema numbers or drop tables to downgrade.
-Since v0.30.59, database recovery accepts schemas 22 and 23. Older database archives receive
-“Restore with v0.30.58, then upgrade.” Use its `restore-database` on an empty volume, start its
-server to migrate to 23, then back up and upgrade. Verify recovery and the fresh backup before
-discarding the original. Full installation archives require their source release (see below).
-For same-schema v0.30.19 → v0.30.18 rollback, pause schedules and finish/cancel every child;
-verify collection before removing YAML declarations. Verify CronWorkflows are gone; recreate
-schedules with the restored release before resuming them.
+Since v0.30.59, database recovery accepts schemas 22 and 23. Older archives receive
+“Backup schema 18 is too old. Restore with its release, upgrade via v0.30.58 to this one.”
+Use the backup's source release on an empty volume, then upgrade the recovered installation
+via v0.30.58 to this release; verify a fresh backup before discarding the original.
+For same-schema rollback, pause schedules and finish/cancel every child;
+verify collection before removing YAML declarations, then recreate schedules before resuming them.
 ## Back up
 `oberth backup --out <new-archive-file>` encrypts state, bundled store data and five installation
 Secrets: CA key, forge deploy key, SSH host key, store TLS and administrator public login keys.

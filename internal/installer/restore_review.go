@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"hash"
 	"io"
 	"os"
 	"reflect"
@@ -72,11 +73,15 @@ func readRestore(ctx context.Context, config RestoreReviewConfig, files *restore
 	limit, _ := options.Limit()
 	bounded := &io.LimitedReader{R: decrypted, N: limit + (64 << 10) + 1}
 	result, err = inspectInstallationBundle(ctx, bundleInspection{in: bounded, inspector: inspector, options: options, files: files})
-	if err == nil {
-		_, err = io.Copy(io.Discard, bounded) // Authenticate the age stream through EOF.
-	}
-	if err != nil || bounded.N == 0 || ctx.Err() != nil || hex.EncodeToString(digest.Sum(nil)) != expected {
+	old := oldSchemaError(err)
+	if err != nil && old == nil {
 		return RestoreReview{}, restoreProblem()
+	}
+	if err := finishRestoreArchive(ctx, bounded, digest, expected); err != nil {
+		return RestoreReview{}, err
+	}
+	if old != nil {
+		return RestoreReview{}, old.Refusal()
 	}
 	result.Path, result.SHA256 = path, hex.EncodeToString(digest.Sum(nil))
 	return result, nil
@@ -112,8 +117,13 @@ func inspectInstallationBundle(ctx context.Context, c bundleInspection) (Restore
 	if err != nil {
 		return result, restoreProblem()
 	}
+	var old *stateport.OldSchemaError
 	if err = reader.read("database.tar", c.files.member("database.tar", func(in io.Reader) error {
 		result.Database, err = c.inspector.Inspect(ctx, c.options, in)
+		old = oldSchemaError(err)
+		if old != nil {
+			return nil
+		}
 		return err
 	})); err != nil {
 		return result, restoreProblem()
@@ -135,13 +145,11 @@ func inspectInstallationBundle(ctx context.Context, c bundleInspection) (Restore
 			return result, restoreProblem()
 		}
 	}
-	expected := append([]bundleMember{}, reader.members...)
-	var manifest bundleManifest
-	if err = reader.json("manifest.json", &manifest, 1<<20); err != nil || !reflect.DeepEqual(manifest.Members, expected) || !reflect.DeepEqual(manifest.Report, result.Database) {
-		return result, restoreProblem()
+	if err := verifyRestoreManifest(reader, result.Database, old); err != nil {
+		return result, err
 	}
-	if _, err = reader.parts.NextPart(); !errors.Is(err, io.EOF) {
-		return result, restoreProblem()
+	if old != nil {
+		return result, old.Refusal()
 	}
 	result.DryRun, result.ClusterUID, result.Namespace = true, info.ClusterUID, info.Namespace
 	result.PipelineNamespace, result.ServerVersion = info.PipelineNamespace, info.ServerVersion
@@ -155,4 +163,40 @@ func inspectInstallationBundle(ctx context.Context, c bundleInspection) (Restore
 
 func restoreProblem() error {
 	return publicerr.New(publicerr.InvalidInput, "Installation backup review failed.", "Restore with the same or a newer release, a complete installation backup and its private age identity file.", nil)
+}
+
+func oldSchemaError(err error) *stateport.OldSchemaError {
+	var old *stateport.OldSchemaError
+	if errors.As(err, &old) {
+		return old
+	}
+	return nil
+}
+
+func verifyRestoreManifest(reader *bundleReader, report stateport.BackupReport, old *stateport.OldSchemaError) error {
+	expected := append([]bundleMember{}, reader.members...)
+	var manifest bundleManifest
+	if err := reader.json("manifest.json", &manifest, 1<<20); err != nil {
+		return restoreProblem()
+	}
+	if old != nil {
+		if manifest.Report.Schema != old.Schema || manifest.Report.Validate() != nil {
+			return restoreProblem()
+		}
+		report = manifest.Report
+	}
+	if !reflect.DeepEqual(manifest.Members, expected) || !reflect.DeepEqual(manifest.Report, report) {
+		return restoreProblem()
+	}
+	if _, err := reader.parts.NextPart(); !errors.Is(err, io.EOF) {
+		return restoreProblem()
+	}
+	return nil
+}
+
+func finishRestoreArchive(ctx context.Context, in *io.LimitedReader, digest hash.Hash, expected string) error {
+	if _, err := io.Copy(io.Discard, in); err != nil || in.N == 0 || ctx.Err() != nil || hex.EncodeToString(digest.Sum(nil)) != expected {
+		return restoreProblem()
+	}
+	return nil
 }

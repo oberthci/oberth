@@ -95,7 +95,7 @@ func assertOldSchemaAdvice(t *testing.T, err error) {
 	t.Helper()
 	requireCode(t, err, publicerr.SchemaRefused)
 	problem := publicerr.Classify(err)
-	if problem.Remedy() != "Restore with v0.30.58, then upgrade." {
+	if problem.Remedy() != "Restore with its release, upgrade via v0.30.58 to this one." {
 		t.Fatal("old schema lost its recovery release", err)
 	}
 }
