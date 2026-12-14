@@ -34,7 +34,8 @@ The server owns the forge pin; the profile's `SSH trust` file pins the Oberth se
 (`--known-hosts` replaces it). Exit 3: the deploy key was rejected; add it, retry. Binds `oberth`.
 `--upstream <name>` selects an identity with its settings; otherwise reuse a match or host.
 Use the printed path for accounts/releases; [bind](agents.md#install-invite-and-join).
-Install/upgrade: `--source-concurrent-runs N` (1..100, default 4) sizes sources and agent waits.
+Install/upgrade: `--parallel N|auto` sets the run cap; `auto` uses CPU sizing or a fallback of four.
+`--source-concurrent-runs N` (1..100, default 4) sizes sources and agent waits.
 Chart: `sourceDelivery.concurrentRuns`; upgrades keep choices; 4 resets. Review shows size changes;
 admission is independent. Older charts accept omitted/default sizes; other sizes need support.
 Install/upgrade: `--logs-budget-bytes N` sets chart `logs.retention_budget_bytes` (default 2GiB).
@@ -275,7 +276,8 @@ rm -r -- /absolute/path/to/installation-profile
 This removes credentials, recovery material, records and backups. Select a live `OBERTH_PROFILE`.
 Joined uplink profiles are separate directories; remove this installation's the same way. Delete the
 link `~/.config/oberth/current` if it names a removed profile. Each checkout keeps its Git remote
-`oberth`: run `git remote remove oberth` there. The forge keeps its deploy keys: delete them there.
+`oberth` and local `[oberth]` section: run `git remote remove oberth` and
+`git config --local --remove-section oberth` there. The forge keeps its deploy keys: delete them there.
 ## Command counts
 | First green path | Commands | Flags |
 | --- | --- | --- |

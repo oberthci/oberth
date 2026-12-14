@@ -46,7 +46,7 @@ func review(p *Plan, release string) []string {
 	}
 	lines := []string{
 		"Context: " + p.choices.Context + "; Cluster: " + p.address + " (UID: " + p.uid + ")",
-		"Namespaces: " + p.choices.Namespace + " / " + p.choices.PipelineNamespace + "; Pod Security: " + strings.ReplaceAll(p.serverPodSecurity, " (new namespace)", " (new)") + "/" + strings.ReplaceAll(p.podSecurity, " (new namespace)", " (new)"),
+		"Namespaces: serve in " + p.choices.Namespace + " (" + strings.ReplaceAll(p.serverPodSecurity, " (new namespace)", " new") + "), run in " + p.choices.PipelineNamespace + " (" + strings.ReplaceAll(p.podSecurity, " (new namespace)", " new") + ").",
 		https, ssh, reviewServicePort(p),
 		"Release: " + release,
 		reviewResources(p, values),
@@ -80,7 +80,7 @@ func review(p *Plan, release string) []string {
 	lines = append(lines, reviewBackupLimit(p)...)
 	lines = append(lines, reviewSourcePins(p.history.Choices.Values, values, p.history.Deployed.Number > 0)...)
 	lines = append(lines, "Profile: "+p.directory,
-		"Files: installation.json, admin key/cert, CA, known_hosts, age/unseal keys",
+		"Files: save installation.json, admin identity, CA, SSH trust and recovery keys.",
 		"Admin: "+p.admin.action+"; Full values: --detail")
 	lines = append(lines, reviewHistory(p)...)
 	if p.previous.AdminKey != "" && !p.previous.BootstrapPending && !p.choices.keepAdministrator {
@@ -120,7 +120,7 @@ func reviewSettings(p *Plan, values map[string]any) []string {
 			line = reviewRunSizing(p, values, value)
 		}
 		if setting.section == "secretStore" && p.history.Deployed.Number == 0 && value == "on" {
-			line += "; full backup after bootstrap."
+			line += "; run oberth backup after installation."
 		}
 		lines = append(lines, line)
 	}
@@ -235,11 +235,11 @@ func reviewLogRetention(values map[string]any) []string {
 }
 
 func reviewAssistPermission(p *Plan, values map[string]any) string {
-	line := fmt.Sprintf("pods/exec create %s/oberth in %s", p.choices.Namespace, p.choices.PipelineNamespace)
+	line := fmt.Sprintf("Let %s/oberth exec in %s Pods", p.choices.Namespace, p.choices.PipelineNamespace)
 	if settingText(values, "assist", "default_on") == "on" {
-		line += fmt.Sprintf("; default: %ss hold uses run slot", settingText(values, "assist", "default_ttl_seconds"))
+		line += fmt.Sprintf("; default %ss holds use run slots.", settingText(values, "assist", "default_ttl_seconds"))
 	} else {
-		line += "; default: off"
+		line += "; holds default off."
 	}
 	return line
 }

@@ -125,13 +125,13 @@ func TestAssistExecInstallAndUpgradeReview(t *testing.T) {
 
 func assertAssistPermissionReview(t *testing.T, plan *installer.Plan, runs, server string) {
 	t.Helper()
-	want := fmt.Sprintf("pods/exec create %s/oberth in %s", server, runs)
+	want := fmt.Sprintf("Let %s/oberth exec in %s Pods", server, runs)
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, review := range []string{strings.Join(plan.Review(), "\n"), string(raw)} {
-		if strings.Contains(review, want) != admissioncontract.AssistEnabled || strings.Contains(review, "pods/exec") != admissioncontract.AssistEnabled {
+		if strings.Contains(review, want) != admissioncontract.AssistEnabled || strings.Contains(review, " exec in ") != admissioncontract.AssistEnabled {
 			t.Fatal("review differs from the rendered assist permission", review)
 		}
 	}
@@ -169,12 +169,12 @@ func checkAssistDefaultSetting(t *testing.T, option any) {
 func checkAssistDefaultReview(t *testing.T, plan *installer.Plan, on bool) {
 	t.Helper()
 	count := 0
-	want := "; default: off"
+	want := "; holds default off."
 	if on {
-		want = "; default: 1800s hold uses run slot"
+		want = "; default 1800s holds use run slots."
 	}
 	for _, line := range plan.Review() {
-		if !strings.HasPrefix(line, "pods/exec create ") {
+		if !strings.HasPrefix(line, "Let ") {
 			continue
 		}
 		count++

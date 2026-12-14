@@ -8,6 +8,7 @@ import (
 	"errors"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -67,7 +68,7 @@ func (c *Client) Invite(ctx context.Context, args apicontract.UplinkInviteArgs, 
 	}
 	root, err := directory(filepath.Dir(path), true)
 	if err != nil {
-		return result, err
+		return result, outputFileFailure(path, err)
 	}
 	defer root.Close()
 	name := filepath.Base(path)
@@ -115,13 +116,23 @@ func ActivateBearer(ctx context.Context, path string, activate func(context.Cont
 		return err
 	}
 	if err := ReservePrivate(path); err != nil {
-		return err
+		return outputFileFailure(path, err)
 	}
 	secret := rand.Text()
 	if err := WritePrivate(path, []byte(secret)); err != nil {
-		return err
+		return outputFileFailure(path, err)
 	}
 	return activate(ctx, apicontract.SecretDigest(secret))
+}
+
+// Explicit output paths need relocation advice; managed profiles keep their remedy.
+func outputFileFailure(path string, err error) error {
+	var failure *fileError
+	if !errors.As(err, &failure) || failure.path != filepath.Dir(path) {
+		return err
+	}
+	message := fileMessages()["output"]
+	return &fileError{publicerr.New(failure.public.Code(), message[0], message[1], err), failure.path}
 }
 
 func reserveSelection(base, name string) (*os.Root, string, error) {

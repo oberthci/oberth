@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -25,12 +27,12 @@ func TestInstallResultSaysHowToOpenTheWebView(t *testing.T) {
 	}
 	for _, text := range []string{joinedWebView("", []string{"origin"})} {
 		lines := strings.Split(text, "\n")
-		if len(lines) != 2 || len([]rune(lines[0])) > 120 || !strings.HasPrefix(lines[1], "oberth uplink add ") {
+		if len(lines) != 3 || len([]rune(lines[0])) > 120 || lines[1] != "mkdir -m 700 <private-directory>" || !strings.HasPrefix(lines[2], "oberth uplink add ") {
 			t.Fatal("web view is not one short line and its command", text)
 		}
-		for _, guide := range []string{"--identity <unused-name> ", " --ttl 1h ", " --bearer-file <new-file>"} {
-			if !strings.Contains(lines[1], guide) {
-				t.Fatal("web view command differs from the Browser access guide", guide, lines[1])
+		for _, guide := range []string{"--identity <unused-name> ", " --ttl 1h ", " --bearer-file <private-directory>/browser.token"} {
+			if !strings.Contains(lines[2], guide) {
+				t.Fatal("web view command differs from the Browser access guide", guide, lines[2])
 			}
 		}
 	}
@@ -45,10 +47,23 @@ func TestWebViewCommandRunsAsPrinted(t *testing.T) {
 	b := credentialBinding("uplink_add", "")
 	handler := b.UplinkAdd.Handler.(*fake.Handler[apicontract.UplinkAddArgs, apicontract.Identity])
 	app, _, diagnostic := fixture(t, b)
-	path := filepath.Join(filepath.Dir(app.env("OBERTH_TOKEN_FILE")), "browser-bearer")
-	command := strings.Fields(strings.Split(joinedWebView("", []string{"origin"}), "\n")[1])
+	directory := filepath.Join(t.TempDir(), "browser-private")
+	lines := strings.Split(joinedWebView("", []string{"origin"}), "\n")
+	if len(lines) != 3 || lines[1] != "mkdir -m 700 <private-directory>" {
+		t.Fatal("printed recipe does not start with the private-directory command", lines)
+	}
+	mkdir := strings.Fields(strings.ReplaceAll(lines[1], "<private-directory>", directory))
+	if output, err := exec.Command(mkdir[0], mkdir[1:]...).CombinedOutput(); err != nil {
+		t.Fatal("printed private directory command refused", err, string(output))
+	}
+	info, err := os.Stat(directory)
+	if err != nil || info.Mode().Perm() != 0700 {
+		t.Fatal("printed recipe did not make a private directory", err)
+	}
+	path := filepath.Join(directory, "browser.token")
+	command := strings.Fields(lines[2])
 	for i, word := range command {
-		command[i] = strings.NewReplacer("<unused-name>", "agent-browser", "<new-file>", path, "'", "").Replace(word)
+		command[i] = strings.NewReplacer("<unused-name>", "agent-browser", "<private-directory>/browser.token", path, "'", "").Replace(word)
 	}
 	if code := app.run(t.Context(), command[1:]); code != 0 {
 		t.Fatal("printed web view command refused", code, diagnostic.String())
@@ -65,6 +80,9 @@ func TestAppliedUpdatePrintsNoFirstRunStep(t *testing.T) {
 		var out bytes.Buffer
 		if err := (application{}).showApplied(&out, installer.Result{Next: "next", Updated: updated}); err != nil {
 			t.Fatal(err)
+		}
+		if !strings.Contains(strings.Join(strings.Fields(out.String()), " "), strings.Join(strings.Fields(installWebView()), " ")) {
+			t.Fatal("apply omits shared web sign-in recipe", out.String())
 		}
 		if strings.Contains(out.String(), "oberth join") == updated {
 			t.Fatal("join step shown for the wrong apply", updated, out.String())

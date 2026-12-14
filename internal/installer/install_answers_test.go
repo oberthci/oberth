@@ -65,7 +65,7 @@ func interruptedAnswersCase(t *testing.T, stage string) {
 	f.choices = installer.Choices{Context: "test"}
 	next := prepare(t, f)
 	review := strings.Join(next.Review(), "\n")
-	for _, want := range []string{"Namespaces: second / jobs", "node port 31443", "node port 31022", "HTTPS Service port: 443 (--service-port)"} {
+	for _, want := range []string{"Namespaces: serve in second", "run in jobs", "node port 31443", "node port 31022", "HTTPS Service port: 443 (--service-port)"} {
 		if !strings.Contains(review, want) {
 			t.Fatal("retry discarded answer", review)
 		}

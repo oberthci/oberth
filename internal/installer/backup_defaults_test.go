@@ -50,7 +50,7 @@ func TestFreshInstallReviewsDefaultSnapshotProvisioning(t *testing.T) {
 	f := setup(t)
 	p := prepare(t, f)
 	text := strings.Join(p.Review(), "\n")
-	if !strings.Contains(text, "full backup after bootstrap.") || !strings.Contains(text, installer.BackupLogHint) {
+	if !strings.Contains(text, "run oberth backup after installation.") || !strings.Contains(text, installer.BackupLogHint) {
 		t.Fatal("fresh review omitted backup defaults or log exclusion", text)
 	}
 }

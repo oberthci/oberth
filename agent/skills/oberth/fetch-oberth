@@ -243,4 +243,5 @@ install_directory_on_path() {
 if ! install_directory_on_path; then
     printf '%s is not on PATH. Add it for this shell:\n' "$bin"
     printf '%s\n' 'export PATH="$HOME/.local/bin:$PATH"'
+    printf '%s\n' 'For new terminal windows, add that export to your shell profile.'
 fi

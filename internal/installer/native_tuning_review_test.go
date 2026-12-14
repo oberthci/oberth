@@ -80,7 +80,7 @@ func TestRunSizingExplicitOverridePersistsAndNullRestoresAutomatic(t *testing.T)
 	assertSizingReview(t, p, "Parallel runs: 8 -> 2 (--parallel)")
 	apply(t, f, p)
 	f.choices = installer.Choices{Context: "test"}
-	assertSizingReview(t, prepare(t, f), "Parallel runs: 2 (CPU sized)")
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 2; the limit is calculated from available CPU.")
 }
 
 func TestNativeTuningUnchangedValuesStayInDetail(t *testing.T) {
@@ -97,10 +97,10 @@ func TestNativeTuningUnchangedValuesStayInDetail(t *testing.T) {
 			t.Fatalf("detail omits %q", want)
 		}
 	}
-	assertCompactNativeTuning(t, p, "Native tuning: target release defaults; --detail shows them")
+	assertCompactNativeTuning(t, p, "Native tuning: use target release defaults; see --detail.")
 	apply(t, f, p)
 	p = prepare(t, f)
-	assertCompactNativeTuning(t, p, "Native tuning: unchanged; --detail shows target release defaults and choices")
+	assertCompactNativeTuning(t, p, "Native tuning: keep current choices; see --detail for target defaults.")
 	for _, want := range []string{
 		"PriorityClass release: 30000 -> 30000", "PriorityClass promotion: 20000 -> 20000",
 		"PriorityClass qualification: 10000 -> 10000", "PriorityClass lint: 0 -> 0",

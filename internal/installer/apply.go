@@ -97,7 +97,7 @@ func (e *Engine) apply(ctx context.Context, p *Plan, approved string, progress P
 		return Result{}, err
 	}
 	reminder := "Copy " + profile.BackupKey + " off this machine."
-	reminder += "\nCopy the profile's backup_public_key off this machine too."
+	reminder += "\nCopy backup_public_key from " + e.Credentials.pathFor("installation.json") + " off this machine too."
 	if profile.RecoveryKey != "" {
 		reminder += "\nCopy " + profile.RecoveryKey + " off this machine."
 	}

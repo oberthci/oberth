@@ -15,10 +15,10 @@ func TestLegacySizingUpgradeReviewsHistoricalCeiling(t *testing.T) {
 		parallel                 any
 		review, retained, native string
 	}{
-		{0, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3 (CPU sized)", "3"},
-		{8, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3 (CPU sized)", "3"},
-		{4, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3 (CPU sized)", "3"},
-		{3, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3 (CPU sized)", "3"},
+		{0, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3; the limit is calculated from available CPU.", "3"},
+		{8, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3; the limit is calculated from available CPU.", "3"},
+		{4, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3; the limit is calculated from available CPU.", "3"},
+		{3, nil, "Parallel runs: 3 (saved default, now auto)", "Parallel runs: 3; the limit is calculated from available CPU.", "3"},
 		{2, float64(2), "Parallel runs: 2 (saved choice)", "Parallel runs: 2 (saved choice)", "2"},
 	} {
 		t.Run(fmt.Sprint(tc.saved), func(t *testing.T) {

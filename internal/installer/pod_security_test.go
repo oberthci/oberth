@@ -95,7 +95,7 @@ func TestPipelinePodSecurityReviewAndVerification(t *testing.T) {
 				want = level
 			}
 			plan := prepare(t, f)
-			if !strings.Contains(strings.Join(plan.Review(), "\n"), "Pod Security: restricted (new)/"+want) {
+			if !strings.Contains(strings.Join(plan.Review(), "\n"), "oberth (restricted new), run in oberth-runs ("+strings.ReplaceAll(want, " (new)", " new")+").") {
 				t.Fatal(plan.Review())
 			}
 			if level != "" {

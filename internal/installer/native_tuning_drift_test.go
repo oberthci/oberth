@@ -35,7 +35,7 @@ func TestNativeTuningReviewReadsReleaseChartDefaults(t *testing.T) {
 		p.request.Values = values
 		p.nativeTuningReview, p.nativeTuningDetail = reviewNativeTuning(p, before, values)
 		lines := nativeTuningDetailText(t, p)
-		if strings.Join(p.nativeTuningReview, "\n") != "Native tuning: target release defaults; --detail shows them" {
+		if strings.Join(p.nativeTuningReview, "\n") != "Native tuning: use target release defaults; see --detail." {
 			t.Fatal("fresh install expands native tuning in compact review", p.nativeTuningReview)
 		}
 		want := []string{"Native tuning defaults: target release; arrows compare saved choices.", "PriorityClass release: 40000", "PriorityClass promotion: 25000", "PriorityClass qualification: 15000", "PriorityClass lint: 100"}

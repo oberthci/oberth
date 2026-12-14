@@ -91,9 +91,9 @@ func formatNativeTuning(upgrade bool, old, next map[string]string) (compact, det
 		}
 	}
 	if len(compact) == 0 {
-		compact = []string{"Native tuning: target release defaults; --detail shows them"}
+		compact = []string{"Native tuning: use target release defaults; see --detail."}
 		if upgrade {
-			compact = []string{"Native tuning: unchanged; --detail shows target release defaults and choices"}
+			compact = []string{"Native tuning: keep current choices; see --detail for target defaults."}
 		}
 	}
 	return compact, detail

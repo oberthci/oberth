@@ -18,7 +18,7 @@ func TestSecondInstallationAnswersSurviveRerunAndUpgrade(t *testing.T) {
 	definitionFixture(t, f, "control")
 	p := prepare(t, f)
 	review := strings.Join(p.Review(), "\n")
-	for _, want := range []string{"Namespaces: second / jobs", "HTTPS: https://ci.example:443 -> node port 31443", "SSH: ci.example:2222 -> node port 31022"} {
+	for _, want := range []string{"Namespaces: serve in second", "run in jobs", "HTTPS: https://ci.example:443 -> node port 31443", "SSH: ci.example:2222 -> node port 31022"} {
 		if !strings.Contains(review, want) {
 			t.Fatal("public mapping missing", want, review)
 		}

@@ -63,6 +63,7 @@ func fileMessages() map[string][2]string {
 		"private":   {"Client file is not private.", "Run chmod 600 on the file shown below."},
 		"missing":   {"Client file was not found.", "Check the file path or select an installed profile."},
 		"directory": {"Client directory is not private or owned by this user.", "Use an owned directory and run chmod 700 on the path shown below."},
+		"output":    {"Client directory is not private or owned by this user.", "Create a private directory with mkdir -m 700 and use a path inside it."},
 		"pair":      {"Client certificate and key do not form a usable pair.", "Use a matching client certificate and key in the selected profile or explicit credential files."},
 		"trust":     {"CA file contains no usable certificates.", "Select the installation's CA certificate file."},
 		"profile":   {"Client profile metadata is invalid.", "Select an installed profile with OBERTH_PROFILE or run oberth join."},

@@ -47,7 +47,8 @@ func replaceRecordCase(t *testing.T, incomplete bool) {
 		t.Fatal("replacement lost", result.Profile.Namespace, result.Profile.PipelineNamespace)
 	}
 	f.choices = installer.Choices{Context: "test"}
-	if !strings.Contains(strings.Join(prepare(t, f).Review(), "\n"), "Namespaces: "+result.Profile.Namespace+" / "+result.Profile.PipelineNamespace) {
+	review := strings.Join(prepare(t, f).Review(), "\n")
+	if !strings.Contains(review, "Namespaces: serve in "+result.Profile.Namespace) || !strings.Contains(review, "run in "+result.Profile.PipelineNamespace) {
 		t.Fatal("new record not restored")
 	}
 }
@@ -61,7 +62,7 @@ func TestRecordRestoresAnswersWithoutRevisions(t *testing.T) {
 	f.choices = installer.Choices{Context: "test"}
 	before := installationRecord(t, f)
 	review := strings.Join(prepare(t, f).Review(), "\n")
-	for _, expected := range []string{"Namespaces: second / jobs", "node port 31443", "node port 31022"} {
+	for _, expected := range []string{"Namespaces: serve in second", "run in jobs", "node port 31443", "node port 31022"} {
 		if !strings.Contains(review, expected) {
 			t.Fatal(review)
 		}
@@ -140,7 +141,7 @@ func TestIncompleteRecordNamespaceReplacementSurvivesInterruption(t *testing.T) 
 	}
 	f.choices = installer.Choices{Context: "test"}
 	next := prepare(t, f)
-	if !strings.Contains(strings.Join(next.Review(), "\n"), "Namespaces: second / jobs") {
+	if !strings.Contains(strings.Join(next.Review(), "\n"), "Namespaces: serve in second") || !strings.Contains(strings.Join(next.Review(), "\n"), "run in jobs") {
 		t.Fatal("replacement not recorded before mutation", next.Review())
 	}
 }

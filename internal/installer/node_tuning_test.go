@@ -45,19 +45,19 @@ func TestNodeTuningSizingSurvivesUpgradeAndReviewIsOneBoundedLine(t *testing.T) 
 		t.Fatal(err)
 	}
 	p := prepare(t, f)
-	assertSizingReview(t, p, "Parallel runs: 2 (CPU sized)")
+	assertSizingReview(t, p, "Parallel runs: 2; the limit is calculated from available CPU.")
 	apply(t, f, p)
 	last := f.charts.Applies[len(f.charts.Applies)-1]
 	if last.Values["runs"].(map[string]any)["parallel"] != nil {
 		t.Fatal("derived cap became a saved override")
 	}
 	f.choices = installer.Choices{Context: "test"}
-	assertSizingReview(t, prepare(t, f), "Parallel runs: 2 (CPU sized)")
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 2; the limit is calculated from available CPU.")
 	f.choices.Values, err = installer.RunSizingChoices(strings.Replace(sizingFixture, "10500", "16500", 1))
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertSizingReview(t, prepare(t, f), "Parallel runs: 2 -> 4 (CPU sized)")
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 2 -> 4; the limit is calculated from available CPU.")
 }
 
 func TestNodeTuningReviewShowsExistingCapWhenSizingIsAdded(t *testing.T) {
@@ -68,7 +68,7 @@ func TestNodeTuningReviewShowsExistingCapWhenSizingIsAdded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertSizingReview(t, prepare(t, f), "Parallel runs: 4 -> 2 (CPU sized)")
+	assertSizingReview(t, prepare(t, f), "Parallel runs: 4 -> 2; the limit is calculated from available CPU.")
 }
 
 func TestNodeTuningReviewShowsSourceDeliveryBelowEffectiveRunCap(t *testing.T) {

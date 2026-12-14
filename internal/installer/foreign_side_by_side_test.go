@@ -116,7 +116,7 @@ func TestForeignHistoryRestoresAppliedEndpointAnswers(t *testing.T) {
 			unchanged := unchangedInstallation(t, f, store, kc)
 			plan := prepare(t, f)
 			review := strings.Join(plan.Review(), "\n")
-			for _, line := range []string{"Namespaces: oberth / custom-jobs", "HTTPS: https://ci.oberth.example:41443 -> node port 31443", "SSH: ci.oberth.example:41022 -> node port 31022"} {
+			for _, line := range []string{"Namespaces: serve in oberth", "run in custom-jobs", "HTTPS: https://ci.oberth.example:41443 -> node port 31443", "SSH: ci.oberth.example:41022 -> node port 31022"} {
 				if !strings.Contains(review, line) {
 					t.Fatal("review lost applied answers", review)
 				}

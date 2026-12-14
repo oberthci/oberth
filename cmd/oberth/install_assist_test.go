@@ -189,7 +189,7 @@ func TestAssistFlagsInstallDefaultsWithinChosenCap(t *testing.T) {
 		t.Fatal("omitted default exceeded chosen cap", err)
 	}
 	defer plan.Close()
-	if review := strings.Join(plan.Review(), "\n"); !strings.Contains(review, "Assist TTL seconds: 60") || !strings.Contains(review, "default: 60s hold uses run slot") {
+	if review := strings.Join(plan.Review(), "\n"); !strings.Contains(review, "Assist TTL seconds: 60") || !strings.Contains(review, "default 60s holds use run slots.") {
 		t.Fatal("review lost the chosen cap or bounded default", review)
 	}
 	config := assistRenderedConfig(t, charts.Previews[0])

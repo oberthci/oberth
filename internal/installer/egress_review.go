@@ -7,16 +7,16 @@ import (
 
 func egressMode(values map[string]any) string {
 	if settingText(values, "policies", "egress") != "on" {
-		return "off"
+		return "allow all destinations"
 	}
 	network, _ := values["egressNetwork"].(map[string]any)
 	if network["version"] == nil {
-		return "link-local filter"
+		return "block link-local addresses"
 	}
 	if settingText(values, "policies", "internet") == "on" {
-		return "internet open, internal closed"
+		return "allow public internet"
 	}
-	return "explicit destinations"
+	return "allow only listed destinations"
 }
 
 func reviewEgress(p *Plan, values map[string]any) []string {
@@ -25,9 +25,9 @@ func reviewEgress(p *Plan, values map[string]any) []string {
 	if p.history.Deployed.Number > 0 && before != next {
 		next = before + " -> " + next
 	}
-	lines := []string{"Run egress: " + next + " (--no-egress)"}
-	if len(lines[0])+len("; needs NetworkPolicy.") <= 80 {
-		lines[0] += "; needs NetworkPolicy."
+	lines := []string{"Run egress: " + next + " (--no-egress)."}
+	if len(lines[0])+len(" Enforce NetworkPolicy.") <= 80 {
+		lines[0] += " Enforce NetworkPolicy."
 	} else {
 		lines = append(lines, "Egress requires NetworkPolicy enforcement.")
 	}

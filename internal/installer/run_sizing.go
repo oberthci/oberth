@@ -201,7 +201,7 @@ func reviewRunSizing(p *Plan, values map[string]any, value string) string {
 	if runs["sizing"] == nil {
 		return "Parallel runs: " + value + " (fallback; --parallel auto)"
 	}
-	return fmt.Sprintf("Parallel runs: %s (CPU sized)", value)
+	return fmt.Sprintf("Parallel runs: %s; the limit is calculated from available CPU.", value)
 }
 
 func chosenRunParallel(runs map[string]any) (int, error) {

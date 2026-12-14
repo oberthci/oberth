@@ -26,6 +26,9 @@ class InstallContract(FetchCase):
                 self.assertEqual(notice in result.stdout, entry is None)
                 if entry is None:
                     self.assertIn(b'export PATH="$HOME/.local/bin:$PATH"', result.stdout)
+                    self.assertIn(b'For new terminal windows, add that export to your shell profile.', result.stdout)
+                for name in (".profile", ".bash_profile", ".bashrc", ".zprofile", ".zshrc"):
+                    self.assertFalse((self.home / name).exists(), name)
 
     def test_existing_client_reports_version_and_requires_force_for_explicit_replacement(self):
         for installed in ("v1.0.0", "v1.2.3", "v2.0.0"):

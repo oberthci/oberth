@@ -4,16 +4,16 @@ import "encoding/json"
 
 // webBearerCommand is the Browser access guide's command for a sign-in bearer:
 // an unused identity name, the given upstream scope, one hour, a new private
-// file.
+// file inside a new private directory.
 func webBearerCommand(scope string) string {
-	return "oberth uplink add --identity <unused-name> --scope " + shellArgument(scope) + " --ttl 1h --bearer-file <new-file>"
+	return "mkdir -m 700 <private-directory>\noberth uplink add --identity <unused-name> --scope " + shellArgument(scope) + " --ttl 1h --bearer-file <private-directory>/browser.token"
 }
 
 // installWebView tells the administrator how to open the web view: the browser
 // trusts the installation's CA, printed above as Server CA, and signs in with a
-// bearer the command on the next line writes.
+// bearer the commands below create.
 func installWebView() string {
-	return "Web view:\n1. Trust the Server CA shown above in your browser.\n2. Create a sign-in bearer with this command:\n" + webBearerCommand(`["<upstream>"]`) + "\n3. Open the server URL and sign in with the bearer from the new file."
+	return "Web view:\n1. Trust the Server CA shown above in your browser.\n2. Create a sign-in bearer with these commands:\n" + webBearerCommand(`["<upstream>"]`) + "\n3. Open the server URL and sign in with the bearer from the new file."
 }
 
 // joinedWebView names the joined profile's CA file; an administrator writes the

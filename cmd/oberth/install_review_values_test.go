@@ -26,7 +26,7 @@ func TestFreshInstallReviewKeepsNamespaceValuesWhole(t *testing.T) {
 			want = line + "\n"
 		}
 	}
-	if len(want) <= 80 || !strings.Contains(want, "; Pod Security: ") {
+	if len(want) <= 80 || !strings.Contains(want, ", run in ") {
 		t.Fatal("fixture needs an overlong namespace review", want)
 	}
 	for _, args := range [][]string{{"--dry-run"}, {"--yes"}, nil} {

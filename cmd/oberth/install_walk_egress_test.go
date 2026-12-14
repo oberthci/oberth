@@ -46,7 +46,7 @@ func checkWalkInstallSSHAllowance(t *testing.T, cidr, format string) {
 		t.Fatal(err)
 	}
 	visible := strings.Join(strings.Fields(out.String()), " ")
-	for _, want := range []string{"Egress allow: " + cidr + " TCP/22", "Run egress: internet open, internal closed"} {
+	for _, want := range []string{"Egress allow: " + cidr + " TCP/22", "Run egress: allow public internet"} {
 		if !strings.Contains(visible, want) {
 			t.Fatal("walk install hid its operator exception from Review", out.String())
 		}
