@@ -119,3 +119,20 @@ func TestTerminalAssistanceHeaderMissingStepDoesNotExposePath(t *testing.T) {
 		t.Fatal("display changed frozen evidence", got.AssistanceExclusion)
 	}
 }
+
+func TestRunningAssistanceHeaderUsesStepNameBeforePagination(t *testing.T) {
+	f := setup(t)
+	r := f.seed(stepmodel.RunRunning)
+	r.Origin.HoldExcluded = true
+	r.Origin.AssistanceExclusion = model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: "[0].verify"}
+	f.store.native.SeedRun(r)
+	f.store.native.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "[0].verify", Name: "verify", Status: stepmodel.StepRunning}, {Path: "[1].package", Name: "package", Status: stepmodel.StepRunning}})
+	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID, Offset: 1, Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.AssistanceExclusion != r.Origin.AssistanceExclusion {
+		t.Fatal("display changed frozen evidence", got.AssistanceExclusion)
+	}
+	checkServerAssistanceHeader(t, got, model.AssistanceExclusion{Reason: model.AssistanceHoldUnknown, Step: "verify"})
+}

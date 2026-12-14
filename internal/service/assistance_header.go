@@ -21,7 +21,7 @@ func assistanceHeader(record apicontract.RunRecord, unknown bool) model.Assistan
 		return model.AssistanceExclusion{}
 	}
 	cause := record.AssistanceExclusion
-	if terminal(record.Status) && cause.Reason != "" && cause.Step != "" {
+	if cause.Reason != "" && cause.Step != "" {
 		for _, step := range record.Steps {
 			if step.Path == cause.Step && step.Name != "" {
 				cause.Step = step.Name
