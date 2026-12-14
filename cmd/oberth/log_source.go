@@ -168,7 +168,7 @@ func (s *flowSession) waitHeldLog(logs apicontract.LogResult, cursor *logCursor,
 	}
 	for logStepHeld(run, path) && !logRunFinished(run) {
 		var err error
-		run, err = s.waitLogRun(run.ID)
+		run, err = s.waitLogRun(run.ID, time.Time{})
 		if err != nil {
 			return run, err
 		}
