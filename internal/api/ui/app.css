@@ -1,7 +1,7 @@
 /* Light: @primer/primitives 11.10.1, dist/css/functional/themes/light.css.
    Dark: the existing Dracula palette. */
 :root {
- --bar: 44px; --head: 38px; --row: 37px;
+ --bar: 44px; --head: 38px; --row: 37px; --run-bar-width: 8px;
  color-scheme: light dark;
  --bg: light-dark(#f6f8fa, #282a36);
  --panel: light-dark(#ffffff, #21222c);
@@ -125,10 +125,9 @@ time { font-variant-numeric: tabular-nums; }
 .repos .repo-name, .repos .branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .repos .key-source { flex: none; }
 .repos a.row > span:first-child { font-weight: 700; }
-/* The last 20 runs: a 5px bar each with a 2px gap fill the 138px column; the
-   newest sits at the right edge so rows line up by recency. */
+/* Keep the newest run at the right edge; a narrow strip clips the oldest bars. */
 .recent { display: flex; justify-content: flex-end; gap: 2px; height: 16px; }
-.bar { flex: none; width: 5px; border-radius: 1px; background: currentColor; }
+.bar { flex: none; width: var(--run-bar-width); border-radius: 1px; background: currentColor; }
 .bar.other { color: var(--other-status); }
 .recent:hover .bar:not(:hover) { opacity: .45; }
 

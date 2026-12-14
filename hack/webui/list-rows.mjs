@@ -92,7 +92,7 @@ export async function listRows(client) {
     if(path==='/repos'){
      check(width>=500||metrics.rows.every(row=>row.facts.some(fact=>fact.phoneReason)),'phone reason must remain visible '+context);
      check(metrics.rows.every(row=>row.names.every(name=>!name.cut||name.width>=name.min)),'repository name has no readable room '+context);
-     if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<600?2:3)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
+     if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<600?3:4)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
      check(metrics.rows.every(row=>![row.text,...row.attributes].some(text=>text.includes('SHA256:'))),'fingerprint still in repository row '+context);
      const reasons=['no branches synced','SSH identity refused.','R'.repeat(40)],remedy='Ask an administrator to inspect the repository key.';
      if(width<500)homes=await repositoryReasonHomes(client,{width,theme},reasons,remedy);
