@@ -6,6 +6,13 @@ import (
 	"testing"
 )
 
+func TestResolveConfigPathRefusesEmpty(t *testing.T) {
+	path, err := ResolveConfigPath("")
+	if path != "" || !os.IsNotExist(err) {
+		t.Fatalf("empty configuration path: got %q, %v; want missing path", path, err)
+	}
+}
+
 func TestCustodyPreservesCallerPath(t *testing.T) {
 	for _, existing := range []bool{false, true} {
 		parent := t.TempDir()
