@@ -91,14 +91,14 @@ func TestReleaseClearsPendingReasonAndDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	values, err := s.Containers(t.Context(), "run")
-	if err != nil || values[0].Reason != pendingReason || values[0].Detail != pendingDetail {
-		t.Fatal(values, err)
+	saved, err := s.load("run")
+	if err != nil || saved.Containers[0].Reason != pendingReason || saved.Containers[0].Detail != pendingDetail {
+		t.Fatal(saved, err)
 	}
 	if err = r.Release(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	values, err = s.Containers(t.Context(), "run")
+	values, err := s.Containers(t.Context(), "run")
 	if err != nil || values[0].Reason != "" || values[0].Detail != "" {
 		t.Fatal(values, err)
 	}

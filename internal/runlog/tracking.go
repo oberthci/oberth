@@ -223,6 +223,8 @@ func (s *Store) availability(run string, entries []ContainerLog) {
 		}
 		if _, active := s.active.Load(copyKey(run, entries[i])); !active {
 			entries[i].State = Interrupted
+		} else {
+			entries[i].Reason, entries[i].Detail = "", ""
 		}
 	}
 }

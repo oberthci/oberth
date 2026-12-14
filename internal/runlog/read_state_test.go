@@ -198,6 +198,10 @@ func TestRestartedCopyIsIncompleteRatherThanStillCopying(t *testing.T) {
 	}
 	defer func() { _ = reopened.Close() }()
 	assertReadRefusal(t, reopened, "container capture incomplete")
+	_, meta, err := reopened.Read(t.Context(), "run", ReadRequest{})
+	if err != nil || meta.Copying || meta.Follow || !meta.Truncated || meta.Reason != pendingReason || meta.Detail != pendingDetail {
+		t.Fatal("restart lost the incomplete-capture advice", meta, err)
+	}
 }
 func TestReleaseRestoresFollowingAvailability(t *testing.T) {
 	s := newStore(t, 1024)

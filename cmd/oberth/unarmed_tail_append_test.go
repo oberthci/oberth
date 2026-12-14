@@ -94,6 +94,7 @@ func unarmedTailAppend(t *testing.T, ending stepmodel.RunStatus, tail bool) stri
 			return context.DeadlineExceeded
 		}
 		if waits == 1 {
+			assertNoPrematureRerun(t, out.String()+diagnostic.String())
 			return pending.Capture(ctx, runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("finished attempt\n"))})
 		}
 		assertFirstCaptureRead(t, waits, out.String())
@@ -112,6 +113,13 @@ func unarmedTailAppend(t *testing.T, ending stepmodel.RunStatus, tail bool) stri
 		t.Fatal("tail lost or replayed appended capture", code, waits, out.String(), diagnostic.String())
 	}
 	return out.String()
+}
+
+func assertNoPrematureRerun(t *testing.T, output string) {
+	t.Helper()
+	if strings.Contains(output, "run again") || strings.Contains(output, "container capture incomplete") {
+		t.Fatal("follower advised a rerun while the copy was active", output)
+	}
 }
 
 func assertFirstCaptureRead(t *testing.T, waits int, output string) {
@@ -142,5 +150,8 @@ func assertUnarmedCopyingTail(t *testing.T, reader serverLogs, run stateport.Run
 	page, err := reader.Read(t.Context(), run, apicontract.RunLogsArgs{ID: run.ID, Step: "build", Tail: new(true), Raw: true})
 	if err != nil || page.Content != "earlier attempt\n" || page.Meta.Bytes != 16 || page.Meta.NextByteOffset != 0 || !page.Meta.Copying || page.Meta.Follow || page.Meta.HasMore || len(page.Containers) != 0 {
 		t.Fatal("fixture did not retain an aggregate tail beside an active copy", page, err)
+	}
+	if page.Meta.Reason != "" || page.Meta.Detail != "" || page.Meta.Truncated {
+		t.Fatal("active copy was reported as incomplete", page.Meta)
 	}
 }
