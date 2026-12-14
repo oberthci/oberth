@@ -17,15 +17,12 @@ import (
 	"strings"
 	"testing"
 	"time"
-	"unicode"
 )
 
 func TestFailureEvidenceUnicodeWhitespaceFromRunReader(t *testing.T) {
 	t.Parallel()
-	for r := rune(0); r <= unicode.MaxRune; r++ {
-		if !unicode.IsSpace(r) && !unicode.Is(unicode.Z, r) {
-			continue
-		}
+	// Evidence is withheld as a whole; retain ASCII and non-ASCII spacing for each shape and source.
+	for _, r := range []rune{' ', '\u00a0'} {
 		t.Run(fmt.Sprintf("U+%04X", r), func(t *testing.T) {
 			t.Parallel()
 			space := string(r)

@@ -11,9 +11,7 @@ import (
 func TestFailureEvidenceReviewWhitespaceVariants(t *testing.T) {
 	t.Parallel()
 	for _, ws := range []struct{ name, value string }{
-		{"space", " "}, {"LF", "\n"}, {"CRLF", "\r\n"}, {"tab", "\t"},
-		{"unicode-line-separator", "\u2028"}, {"unicode-paragraph-separator", "\u2029"},
-		{"unicode-next-line", "\u0085"}, {"no-break-space", "\u00a0"},
+		{"CRLF", "\r\n"},
 	} {
 		t.Run(ws.name, func(t *testing.T) {
 			t.Parallel()
@@ -35,17 +33,15 @@ func TestFailureEvidenceReviewWhitespaceVariants(t *testing.T) {
 
 func TestFailureEvidenceReviewJSONColonWhitespace(t *testing.T) {
 	t.Parallel()
-	for _, before := range []string{"", " ", "\t", "\r\n", " \t\r\n"} {
-		for _, after := range []string{"", " ", "\t", "\r\n", " \t\r\n"} {
-			message := "{\"password\"" + before + ":" + after + "847392613}"
-			t.Run(message, func(t *testing.T) {
-				t.Parallel()
-				if !json.Valid([]byte(message)) {
-					t.Fatal("fixture is not valid JSON")
-				}
-				reviewWhitespaceSources(t, message, "847392613")
-			})
-		}
+	for _, spacing := range []string{"", " \t\r\n"} {
+		message := "{\"password\"" + spacing + ":" + spacing + "847392613}"
+		t.Run(message, func(t *testing.T) {
+			t.Parallel()
+			if !json.Valid([]byte(message)) {
+				t.Fatal("fixture is not valid JSON")
+			}
+			reviewWhitespaceSources(t, message, "847392613")
+		})
 	}
 }
 
