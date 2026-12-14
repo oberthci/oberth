@@ -106,7 +106,7 @@ func (s *Server) taskRPC(w http.ResponseWriter, r *http.Request, c apicontract.C
 		err = refusal("task")
 	}
 	if err == nil {
-		ctx, cancel := s.taskRequestContext(r.Context())
+		ctx, cancel := s.taskReadContext(r.Context(), x.req.Method)
 		defer cancel()
 		task, readErr := deliverTask(ctx, budget, func(ctx context.Context) (apicontract.Task, error) {
 			return s.readTask(ctx, c, p.TaskID, x.req.Method)

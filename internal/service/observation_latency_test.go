@@ -279,8 +279,8 @@ func checkLatencyResult(t *testing.T, f *fixture, task apicontract.Task, result 
 		t.Fatal("task not complete", err, task.Status)
 	}
 	t.Logf("MEASURE state=%s cli-wake=%s task-end=%s client=%s lag=%s requests=%d notifications=%d", result.changeAt, result.wake, row.Updated.Sub(at()), result.elapsed, result.elapsed-result.changeAt, result.requests, result.notifications)
-	// A quiet get holds for 9.9s and the client waits the advertised 1s.
-	limit := 1 + int(result.changeAt/(10900*time.Millisecond))
+	// A quiet get holds for 8.9s and the client waits the advertised 1s.
+	limit := 1 + int(result.changeAt/(9900*time.Millisecond))
 	if result.requests-2 > limit {
 		t.Errorf("task used %d gets; bounded request budget is %d", result.requests-2, limit)
 	}

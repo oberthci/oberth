@@ -256,9 +256,12 @@ func TestRVTaskSurvivesHTTPDrainAndDatabaseReopen(t *testing.T) {
 		}
 		srv.BeginDrain()
 		<-done
-		var interrupted struct{ Error struct{ Code int } }
+		var interrupted struct {
+			Result apicontract.Task
+			Error  json.RawMessage
+		}
 		_ = json.Unmarshal(w.Body.Bytes(), &interrupted)
-		if interrupted.Error.Code != -32001 {
+		if len(interrupted.Error) > 0 || interrupted.Result.Status != "working" {
 			t.Fatalf("drain reply: %s", w.Body.String())
 		}
 		if err := f.s.Shutdown(t.Context()); err != nil {
@@ -287,7 +290,7 @@ func TestRVTaskSurvivesHTTPDrainAndDatabaseReopen(t *testing.T) {
 		if result.Result.Status != "completed" {
 			t.Fatalf("reopened task: %s", w.Body.String())
 		}
-		t.Log("pending HTTP read returned -32001; durable task stayed working; reopened server returned completed for the same task")
+		t.Log("idle HTTP read returned working during drain; durable task stayed working; reopened server returned completed for the same task")
 	})
 }
 

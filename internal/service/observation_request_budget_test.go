@@ -63,7 +63,7 @@ func checkTaskWaitRequestBudget(t *testing.T, change bool) {
 		}
 	}
 	out := <-done
-	if elapsed := rvNow().Sub(start); elapsed != 9900*time.Millisecond || out.Status != "working" {
+	if elapsed := rvNow().Sub(start); elapsed != 9*time.Second || out.Status != "working" {
 		t.Fatalf("request returned at %s: %s", elapsed, out.Status)
 	}
 	if !change && runs.calls != initial {
@@ -88,13 +88,13 @@ func TestTaskWaitDefersLateChange(t *testing.T) {
 			close(changed)
 		}()
 		first, err := f.s.WaitTask(t.Context(), workerCaller(), task.TaskID)
-		if err != nil || first.Status != "working" || rvNow().Sub(start) != 9900*time.Millisecond {
+		if err != nil || first.Status != "working" || rvNow().Sub(start) != 9*time.Second {
 			t.Fatal("late change retained first read", first, err, rvNow().Sub(start))
 		}
 		<-time.NewTimer(time.Second).C
 		<-changed
 		next, err := f.s.WaitTask(t.Context(), workerCaller(), task.TaskID)
-		if err != nil || next.Status != "completed" || rvNow().Sub(start) != 10900*time.Millisecond {
+		if err != nil || next.Status != "completed" || rvNow().Sub(start) != 10*time.Second {
 			t.Fatal("next read lost late change", next, err)
 		}
 	})

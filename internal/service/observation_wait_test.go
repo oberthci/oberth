@@ -35,7 +35,7 @@ func TestTaskWaitDeadline(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if out.Status != "working" || now().Sub(start) != 9900*time.Millisecond {
+		if out.Status != "working" || now().Sub(start) != 9*time.Second {
 			t.Fatal("quiet request did not return its first snapshot", out)
 		}
 		out, err = f.s.ReadTask(t.Context(), workerCaller(), task.TaskID, false)

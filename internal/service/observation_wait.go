@@ -15,7 +15,7 @@ func (s *Service) WaitTask(ctx context.Context, c apicontract.Caller, id string)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 	// Leave time to encode and deliver the already-read state before expiry.
-	idle, stopIdle := context.WithDeadline(ctx, deadline.Add(-100*time.Millisecond))
+	idle, stopIdle := context.WithDeadline(ctx, deadline.Add(-time.Second))
 	defer stopIdle()
 	v, state, err := s.loadObservation(ctx, c, id)
 	if err != nil {
@@ -27,26 +27,32 @@ func (s *Service) WaitTask(ctx context.Context, c apicontract.Caller, id string)
 	}
 	scope.Observations = []string{id}
 	sub := s.c.Events.Subscribe(scope)
-	defer sub.Close()
+	defer func() { sub.Close() }()
 	for {
 		task, readErr := s.ReadTask(ctx, c, id, false)
 		if readErr != nil || task.Status != "working" {
 			return task, readErr
 		}
-		select {
-		case <-sub.C:
-			if idle.Err() != nil {
-				return task, nil
+		changed := sub.C
+		if v.Tool == "commit_wait" && v.Target == "" {
+			current, _, loadErr := s.loadObservation(ctx, c, id)
+			if loadErr != nil {
+				return apicontract.Task{}, loadErr
 			}
-		case <-idle.Done():
-			if ctx.Err() != nil {
-				return apicontract.Task{}, ctx.Err()
+			if current.Target != "" {
+				scope := taskRunChangeScope(current)
+				scope.Observations = []string{id}
+				next := s.c.Events.Subscribe(scope)
+				sub.Close()
+				sub = next
+				v = current
+				ready := make(chan struct{})
+				close(ready)
+				changed = ready
 			}
-			return task, nil
-		case <-s.ctx.Done():
-			return apicontract.Task{}, refuse(unavailable)
-		case <-ctx.Done():
-			return apicontract.Task{}, ctx.Err()
+		}
+		if !apicontract.WaitTaskChange(idle, changed, s.ctx.Done()) {
+			return s.taskWaitResult(ctx, task)
 		}
 	}
 }
@@ -64,6 +70,23 @@ func (s *Service) taskChangeScope(ctx context.Context, c apicontract.Caller, v s
 		}
 		return eventChangeScope(a, prepared), nil
 	default:
-		return stateport.ChangeScope{Runs: []string{v.Target}, Invalidations: []string{v.Repo}}, nil
+		return taskRunChangeScope(v), nil
 	}
+}
+
+func (s *Service) taskWaitResult(ctx context.Context, task apicontract.Task) (apicontract.Task, error) {
+	if ctx.Err() != nil {
+		return apicontract.Task{}, ctx.Err()
+	}
+	if s.ctx.Err() != nil {
+		return apicontract.Task{}, refuse(unavailable)
+	}
+	return task, nil
+}
+
+func taskRunChangeScope(v stateport.ObservationRecord) stateport.ChangeScope {
+	if v.Target == "" {
+		return stateport.ChangeScope{Repositories: []string{v.Repo}}
+	}
+	return stateport.ChangeScope{Runs: []string{v.Target}, Invalidations: []string{v.Repo}}
 }
