@@ -18,7 +18,7 @@ func TestWebStepReasonPreservesFailureEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	encoded, _ := json.Marshal(string(source))
+	encoded, _ := json.Marshal(uiReasonPresentation(t) + "\n" + string(source))
 	program := fmt.Sprintf(`const vm=require('node:vm');
  const box={h:(tag,attrs,...children)=>({tag,attrs,children}),clock:()=>null,notEvidence:()=>false};
  vm.createContext(box);vm.runInContext(%s,box);

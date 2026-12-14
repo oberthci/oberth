@@ -30,7 +30,7 @@ test('qualified passes explain the run cause instead of reader permissions',asyn
   'credential withheld: not default branch':/credentials.*not.*default branch/i,
   'credential withheld: default unverified':/credentials.*default branch.*verified/i,
   'passed before patch':/pass.*before.*patch/i,
-  'patch was not checked by every step':/pass.*before.*patch/i,
+  'passed before patch; not predictive':/pass.*before.*patch/i,
  };
  for(const [reason,expected] of Object.entries(meanings)){
   const rendered=pill.state('passed',reason),meaning=box.glossary[vm.runInContext('qualifiedPassMeanings',pill)[reason]];
@@ -90,6 +90,6 @@ test('G5 vocabulary fixture passes and removing the rename fails',()=>{
 test('unchecked patch cause keeps its qualification without repeating assistance',async()=>{
  const run={};vm.createContext(run);
  vm.runInContext(await readFile(new URL('internal/api/ui/run.js',root),'utf8'),run);
- assert.equal(run.runMessageCause({display_reason:'patch was not checked by every step',assist_count:3}),'not evidence');
+ assert.equal(run.runMessageCause({display_reason:'passed before patch; not predictive',assist_count:3}),'not evidence');
  assert.equal(run.runMessageCause({display_reason:'image pull failed',assist_count:0}),'image pull failed');
 });

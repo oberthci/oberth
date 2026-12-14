@@ -183,7 +183,7 @@ func TestBridgeFooterNotEvidenceReason(t *testing.T) {
 	t.Parallel()
 	now := fake.NewClock().Now()
 	page := footerPage(now)
-	for _, c := range []struct{ status, reason, color string }{{"passed", "assisted; not evidence", "status-metadata"}, {"passed", "resumed; not evidence", "status-metadata"}, {"passed", "credential withheld: not default branch", "status-metadata"}, {"passed", "credential withheld: default unverified", "status-metadata"}, {"passed", "patch was not checked by every step", "status-metadata"}, {"failed", "resumed; not evidence", "red"}, {"passed", "", "green"}} {
+	for _, c := range []struct{ status, reason, color string }{{"passed", "assisted; not evidence", "status-metadata"}, {"passed", "resumed; not evidence", "status-metadata"}, {"passed", "credential withheld: not default branch", "status-metadata"}, {"passed", "credential withheld: default unverified", "status-metadata"}, {"passed", "passed before patch; not predictive", "status-metadata"}, {"failed", "resumed; not evidence", "red"}, {"passed", "", "green"}} {
 		page.Runs[0].Status, page.Runs[0].DisplayReason = stepmodel.RunStatus(c.status), c.reason
 		var row struct {
 			Children []struct {
@@ -204,7 +204,7 @@ func TestBridgeFooterNotEvidenceReason(t *testing.T) {
 			}
 			continue
 		}
-		if reason := row.Children[2]; len(row.Children) != 4 || reason.Children[0] != c.reason || reason.Props.Color != c.color {
+		if reason := row.Children[2]; len(row.Children) != 4 || reason.Children[0] != apicontract.HumanReason(c.reason) || reason.Props.Color != c.color {
 			t.Fatal("reason cell", c, row)
 		}
 	}

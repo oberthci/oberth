@@ -23,6 +23,9 @@ func runGit(ctx context.Context, dir string, args ...string) (string, error) {
 	var diagnostic bytes.Buffer
 	command.Stderr = &diagnostic
 	output, err := command.Output()
+	if err != nil && ctx.Err() != nil {
+		return "", ctx.Err()
+	}
 	if len(args) > 0 && args[0] == "fetch" && strings.Contains(diagnostic.String(), gitport.ForgeCacheNotice) {
 		return "", publicerr.New(publicerr.Unavailable, gitport.ForgeReason, gitport.ForgeRemedy, nil)
 	}

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -70,12 +72,7 @@ func (s *flowSession) promotionCI(repo string, status apicontract.PromotionWaitR
 	if err = s.fact("CI run: %s\nresult: %s", run.ID, run.Status); err != nil {
 		return err
 	}
-	next := run.Next
-	// The delivered receipt is newer than cached branch-head advice.
-	if run.Status == stepmodel.RunPassed && next == "oberth promote "+publicerr.ShellWord(sha) {
-		next = "oberth log " + publicerr.ShellWord(run.ID)
-	}
-	if err = s.showNext(next); err != nil {
+	if err = s.showNext(run.Next); err != nil {
 		return err
 	}
 	if run.Status != stepmodel.RunPassed {
@@ -319,6 +316,9 @@ func (s *flowSession) commit(args []string) (string, error) {
 	}
 	sha, err := s.git("rev-parse", "--verify", "--end-of-options", ref+"^{commit}")
 	if err != nil {
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return "", err
+		}
 		return "", usageProblems{"Cannot resolve a local commit.", "Commit: " + commandWord(ref), "Use the full commit ID with --repo, or run inside a checkout."}
 	}
 	return sha, nil

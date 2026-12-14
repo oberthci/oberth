@@ -95,7 +95,7 @@ func checkInitForceReplacement(t *testing.T, name, kind string) {
 	if os.SameFile(info, siblingInfo) {
 		t.Fatal("selected file still shares sibling storage")
 	}
-	want := "wrote .oberth/" + name + " (1 step)\nnext:\ngit push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1\n"
+	want := "wrote .oberth/" + name + " (1 step)\nnext:\noberth repo add <forge-URL>\n"
 	if out.String() != want {
 		t.Fatalf("output=%q want=%q", out.String(), want)
 	}

@@ -42,7 +42,10 @@ func initialize(s *flowSession, args []string) error {
 	if err = writeStarter(dir, name, *force); err != nil {
 		return err
 	}
-	return s.fact("wrote .oberth/%s (1 step)\nnext: %s", name, apicontract.NewBranchRunCommand)
+	if err := s.fact("wrote .oberth/%s (1 step)", name); err != nil {
+		return err
+	}
+	return s.authorNext()
 }
 func starterWorkflow() string {
 	return "apiVersion: argoproj.io/v1alpha1\nkind: Workflow\nmetadata:\n  generateName: build-\nspec:\n  entrypoint: build\n  templates:\n    - name: build\n      container:\n        image: " + containerimage.Utility + "\n        command: [sh, -c]\n        args: [\"echo build passed\"]\n"
@@ -140,7 +143,7 @@ func check(s *flowSession, args []string) error {
 			return err
 		}
 	}
-	return s.fact("next: %s", apicontract.NewBranchRunCommand)
+	return s.authorNext()
 }
 
 func writeStarter(dir, name string, force bool) error {
@@ -214,4 +217,20 @@ func authoredFailure(path, reason string, cause error) error {
 	refusal := flowError("input", cause)
 	refusal.Context = []string{"File: " + path + ": " + reason}
 	return refusal
+}
+
+func (s *flowSession) authorNext() error {
+	if s.options.json {
+		return nil
+	}
+	remotes, err := s.git("remote")
+	if err != nil {
+		return err
+	}
+	for _, remote := range strings.Fields(remotes) {
+		if remote == "oberth" {
+			return s.fact("next: %s", apicontract.NewBranchRunCommand)
+		}
+	}
+	return s.fact("next: oberth repo add <forge-URL>")
 }

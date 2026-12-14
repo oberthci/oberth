@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"io"
 	"strings"
 	"text/tabwriter"
@@ -35,7 +36,7 @@ func factLabel(path string) string {
 
 func renderLatestRun(out io.Writer, path string, run map[string]any) error {
 	text := publicText(run["id"]) + "  " + publicText(run["status"])
-	if reason := publicText(run["display_reason"]); reason != "" {
+	if reason := apicontract.HumanReason(publicText(run["display_reason"])); reason != "" {
 		text += "  " + reason
 	}
 	return writeWrapped(out, strings.ReplaceAll(factLabel(path), "latest run", "latest default-branch run")+": "+text)

@@ -164,14 +164,15 @@ function rows(runs: Run[], now: number, width: number, last: Last): string[] {
   ].map(clean))], width, last.first, ['', ...runs.map(run => clean(last.kept(run)))])
 }
 
-const specific = (run: Run) => [run.status, `step ${run.status}`, `run ${run.status}`, `run is ${run.status}`].includes(run.display_reason) ? '' : run.display_reason
+const specific = (run: Run) => [run.status, `step ${run.status}`, `run ${run.status}`, `run is ${run.status}`].includes(run.display_reason) ? '' : humanReason(run.display_reason)
 const selected = (run: Run) => run.selected_file ? `${run.selected_file} selected` : ''
 
 // A resumed or assisted run is never evidence: its row says so whole, passed rows included,
 // and such a pass is drawn grey, as other runs that are no result.
 export const RESUMED_REASON = 'resumed; not evidence'
 export const ASSISTED_REASON = 'assisted; not evidence'
-export const PATCH_REASON = 'patch was not checked by every step'
+export const PATCH_REASON = 'passed before patch; not predictive'
+const humanReason = (reason: string) => reason === PATCH_REASON ? 'patch was not checked by every step' : reason
 export const notEvidence = (run: Run) => [RESUMED_REASON, ASSISTED_REASON, PATCH_REASON].includes(run.display_reason) ? run.display_reason : ''
 
 // Selection and failed step give way before names; evidence reasons stay whole.
@@ -186,7 +187,7 @@ export function boxRows(state: Snapshot, count: number, width: number): string[]
 // its reason, kept before the names; a not-evidence row leads with its reason, whole;
 // other reasons only repeat the status word.
 const reason = (run: Run) => notEvidence(run)
-  ? [notEvidence(run), selected(run), failedStep(run)].filter(Boolean).join(' · ')
+  ? [humanReason(notEvidence(run)), selected(run), failedStep(run)].filter(Boolean).join(' · ')
   : [selected(run), [failedStep(run), specific(run)].filter(Boolean).join(': ')].filter(Boolean).join(' · ')
 
 export function table(runs: Run[], now: number, width: number): string {

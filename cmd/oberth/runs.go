@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"io"
 	"slices"
@@ -43,7 +44,7 @@ func runTableRows(runs []any) ([][]string, error) {
 		}
 		id := publicText(run["id"])
 		ref := strings.TrimPrefix(publicText(run["ref"]), "refs/heads/")
-		reason := publicText(run["display_reason"])
+		reason := apicontract.HumanReason(publicText(run["display_reason"]))
 		if file := publicText(run["selected_file"]); file != "" {
 			reason = strings.TrimSuffix(file+" selected · "+reason, " · ")
 		}
@@ -144,7 +145,7 @@ func renderFailure(out io.Writer, run map[string]any, detail bool) error {
 	}
 	if failure, ok := run["failure"].(map[string]any); ok {
 		if name := publicText(failure["failed_step_name"]); name != "" {
-			if err := writeWrapped(out, "Failed step "+name+": "+publicText(run["display_reason"])); err != nil {
+			if err := writeWrapped(out, "Failed step "+name+": "+apicontract.HumanReason(publicText(run["display_reason"]))); err != nil {
 				return err
 			}
 		}
@@ -177,7 +178,7 @@ func renderSteps(out io.Writer, steps []any, detail bool) error {
 		if assisted {
 			row = append(row, publicText(step["assist_state"]))
 		}
-		rows = append(rows, append(row, publicText(step["display_reason"])))
+		rows = append(rows, append(row, apicontract.HumanReason(publicText(step["display_reason"]))))
 	}
 	if err := renderTable(out, rows); err != nil {
 		return err

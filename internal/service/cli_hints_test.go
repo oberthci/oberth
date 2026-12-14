@@ -21,7 +21,7 @@ func TestCLIHintPatchReason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != stepmodel.RunPassed || got.DisplayReason != "patch was not checked by every step" || len([]rune(got.DisplayReason)) > 40 {
+	if got.Status != stepmodel.RunPassed || got.DisplayReason != "passed before patch; not predictive" || len([]rune(got.DisplayReason)) > 40 {
 		t.Fatal(got.DisplayReason)
 	}
 }

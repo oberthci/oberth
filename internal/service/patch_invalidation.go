@@ -6,13 +6,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-const reasonPassedBeforePatch = apicontract.PatchUncheckedReason
+const reasonPassedBeforePatch = "passed before patch; not predictive"
 
 // The qualification is durable run metadata, independent of both native
 // progress writes and the requested step/cycle page. Native verdicts stay intact.

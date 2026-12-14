@@ -145,8 +145,9 @@ function refName(ref) { return ref.startsWith("refs/tags/") ? "tag " + ref.slice
 function state(status, reason) {
  const kind = status === "passed" && notEvidence(reason) ? "other" : status;
  const mark = kind === "other" && reason === "assisted; not evidence" ? assistMark("assisted: not evidence") : h("span", {class: "mark " + kind, "aria-hidden": "true"});
- return h("span", {class: "state " + kind, title: kind === "other" ? statusGlossary[qualifiedPassMeanings[reason]] || reason : statusGlossary[reason === "held for a fix" ? "held" : status] || status}, mark, status + " ");
+ return h("span", {class: "state " + kind, title: kind === "other" ? statusGlossary[qualifiedPassMeanings[reason]] || plainReason(reason) : statusGlossary[reason === "held for a fix" ? "held" : status] || status}, mark, status + " ");
 }
+function plainReason(reason) { return reason === "passed before patch; not predictive" ? "patch was not checked by every step" : reason; }
 // Qualified passes keep their reason and use the neutral colour.
 const qualifiedPassMeanings = {
  "resumed; not evidence": "fixed",
@@ -154,7 +155,7 @@ const qualifiedPassMeanings = {
  "credential withheld: not default branch": "credential withheld: not default branch",
  "credential withheld: default unverified": "credential withheld: default unverified",
  "passed before patch": "passed before patch",
- "patch was not checked by every step": "passed before patch"
+ "passed before patch; not predictive": "passed before patch"
 };
 const notEvidenceReasons = Object.keys(qualifiedPassMeanings);
 function notEvidence(reason) { return notEvidenceReasons.includes(reason); }

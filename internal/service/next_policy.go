@@ -35,6 +35,8 @@ func withNextRead(ctx context.Context, action string) context.Context {
 	return context.WithValue(ctx, nextReadKey{}, &nextRead{deadline: now.Add(budget), single: single})
 }
 
+func nextPolicyKey(repo string) string { return "next-policy:" + repo }
+
 func (s *Service) advicePromotionPolicy(ctx context.Context, a actor.Actor, repo, sha string) (gitport.Ref, promotionPolicy, error) {
 	frame := ctx.Value(nextReadKey{}).(*nextRead)
 	if frame.durableOnly {
@@ -56,7 +58,7 @@ func (n *nextRead) policy(ctx context.Context, s *Service, repo string) promotio
 	defer cancel()
 	value := promotionPolicySnapshot{err: read.Err()}
 	if value.err == nil {
-		cached, err := s.nextPolicies.load(read, s, "next-policy:"+repo, func() promotionPolicySnapshot {
+		cached, err := s.nextPolicies.load(read, s, nextPolicyKey(repo), func() promotionPolicySnapshot {
 			if s.c.AdviceFile == nil {
 				return promotionPolicySnapshot{err: refuse(unavailable)}
 			}

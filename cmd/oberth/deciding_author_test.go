@@ -69,7 +69,7 @@ func TestDecidingInitReleasePreservesBuild(t *testing.T) {
 	if err != nil || string(release) != starterWorkflow() {
 		t.Fatal("release starter missing", err)
 	}
-	want := "wrote .oberth/release.yaml (1 step)\nnext:\ngit push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1\n"
+	want := "wrote .oberth/release.yaml (1 step)\nnext:\noberth repo add <forge-URL>\n"
 	if out.String() != want {
 		t.Fatalf("release starter output=%q want=%q", out.String(), want)
 	}

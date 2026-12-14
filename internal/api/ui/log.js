@@ -6,7 +6,7 @@ function commandLogSource(logs = [], nodeID) {
  return sources.find(item => item.container === "main") || sources[0];
 }
 function logMessage(view, result) {
- if (result.display_reason) return result.display_reason;
+ if (result.display_reason) return plainReason(result.display_reason);
  if (view.logStep?.status === "held" && result.meta.follow) return "";
  return result.meta.reason || (result.content ? "" : copy.emptyLog[0]);
 }

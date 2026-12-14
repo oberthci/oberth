@@ -125,8 +125,8 @@ class RunBoxContract(unittest.TestCase):
         reason = re.search(r'PatchUncheckedReason = "([^"]+)"', contract).group(1)
         self.assertLessEqual(len(reason), 40)
         self.assertIn("export const PATCH_REASON = '" + reason + "'", (AGENT / "hooks/model.ts").read_text())
-        for path in ("internal/service/patch_invalidation.go", "internal/client/bridge_statusline.go"):
-            self.assertIn("apicontract.PatchUncheckedReason", (ROOT / path).read_text())
+        self.assertIn('const reasonPassedBeforePatch = "' + reason + '"', (ROOT / "internal/service/patch_invalidation.go").read_text())
+        self.assertIn("apicontract.PatchUncheckedReason", (ROOT / "internal/client/bridge_statusline.go").read_text())
         for path in ("internal/api/ui/app.js", "internal/api/ui/run.js"):
             self.assertIn('"' + reason + '"', (ROOT / path).read_text())
 

@@ -23,7 +23,12 @@ func TestCLIHintNewBranchPush(t *testing.T) {
 			b.RunCheck.Handler = &fake.Handler[apicontract.RunCheckArgs, apicontract.RunCheckResult]{Value: apicontract.RunCheckResult{OK: true}}
 			app, out, diag := fixture(t, b)
 			app.directory = t.TempDir()
-			app.git = func(context.Context, []string) (string, error) { return app.directory, nil }
+			app.git = func(_ context.Context, args []string) (string, error) {
+				if args[0] == "remote" {
+					return "oberth", nil
+				}
+				return app.directory, nil
+			}
 			args := []string{name}
 			if name == "check" {
 				args = append(args, "--repo", "origin/team/widget")
@@ -146,7 +151,7 @@ func TestCLIHintDeliveredPromotionDoesNotRepeat(t *testing.T) {
 	for _, mode := range []string{"delivered", "other commit", "json"} {
 		t.Run(mode, func(t *testing.T) {
 			b, sha := deliveredPromotionBindings()
-			next := "oberth promote " + sha
+			next := "oberth log tested-run"
 			if mode == "other commit" {
 				next = "oberth promote " + strings.Repeat("b", 40)
 			}
@@ -165,9 +170,6 @@ func TestCLIHintDeliveredPromotionDoesNotRepeat(t *testing.T) {
 					t.Fatal("JSON changed", out.String(), err)
 				}
 				return
-			}
-			if mode == "delivered" {
-				next = "oberth log tested-run"
 			}
 			requireServerNext(t, out.String(), next)
 		})

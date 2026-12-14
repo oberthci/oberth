@@ -118,7 +118,7 @@ func footerRows(page apicontract.RunPage, err error, now time.Time) json.RawMess
 		children = append(children, map[string]any{"type": "text", "props": map[string]any{"color": color}, "children": []any{text}})
 		if reason != "" {
 			// Its own cell, so the row wraps before the reason and never cuts it.
-			children = append(children, map[string]any{"type": "text", "props": map[string]any{"color": color}, "children": []any{reason}})
+			children = append(children, map[string]any{"type": "text", "props": map[string]any{"color": color}, "children": []any{apicontract.HumanReason(reason)}})
 		}
 	}
 	data, _ := json.Marshal(map[string]any{"type": "row", "props": map[string]any{"gap": 2, "wrap": "wrap"}, "children": children})

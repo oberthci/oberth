@@ -31,8 +31,22 @@ func (s *Service) settle(ctx context.Context, p model.Publication, failure error
 			action.Events = append(action.Events, e)
 		}
 	}
+	// Serialize durable delivery with in-flight advisory cache loads.
+	refreshPolicy := result.Delivered && p.PromotionID != ""
+	if refreshPolicy {
+		unlock, err := s.acquire(write, nextPolicyKey(p.Repo))
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
 	if err := s.c.Publications.SettlePublication(write, action, result); err != nil {
 		return err
+	}
+	if refreshPolicy {
+		s.mu.Lock()
+		delete(s.nextPolicies.values, nextPolicyKey(p.Repo))
+		s.mu.Unlock()
 	}
 	current, err := s.c.Publications.Publication(write, p.ID)
 	if err == nil && current.Status == model.PublicationPending {

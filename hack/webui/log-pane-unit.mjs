@@ -6,7 +6,7 @@ import {test} from 'node:test';
 const log=await readFile(new URL('../../internal/api/ui/log.js',import.meta.url),'utf8');
 const app=await readFile(new URL('../../internal/api/ui/app.js',import.meta.url),'utf8');
 function context() {
- const box={};vm.createContext(box);vm.runInContext(log,box);return box;
+ const box={};vm.createContext(box);const start=app.indexOf("function plainReason(");assert.ok(start>=0);vm.runInContext(app.slice(start,app.indexOf("\n",start)),box);vm.runInContext(log,box);return box;
 }
 test('command log source prefers main and excludes hold helpers within each attempt',()=>{
  const box=context();
@@ -98,6 +98,7 @@ test('held follow notice yields to the hold while failure and empty running noti
   ['held',{meta:{reason:'out of memory'}},'out of memory'],
   ['failed',{meta:{reason:'step timed out'}},'step timed out'],
   ['running',{meta:{reason:'waiting for a node'}},'waiting for a node'],
+  ['passed',{display_reason:'passed before patch; not predictive',meta:{}},'patch was not checked by every step'],
   ['passed',{content:'output',meta:{}},''],
   ['passed',{meta:{}},'This step wrote no output.'],
  ]) {

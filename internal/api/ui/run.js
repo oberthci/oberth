@@ -7,7 +7,7 @@ function runMessagePrefix(run) { return run.selected_file ? run.selected_file + 
 function runMessageAssist(run) { return run.assist_count > 0 ? assistSummary(run) : ""; }
 function runMessageCause(run) {
  const reason = run.display_reason || "";
- const cause = ["passed before patch", "patch was not checked by every step"].includes(reason) || (run.assist_count > 0 && reason === "assisted; not evidence") ? "not evidence" : reason;
+ const cause = ["passed before patch", "passed before patch; not predictive"].includes(reason) || (run.assist_count > 0 && reason === "assisted; not evidence") ? "not evidence" : reason;
  return [run.held && cause !== "held for a fix" ? "held for a fix" : "", cause].filter(Boolean).join(" · ");
 }
 function runMessageReason(run) { return [runMessageAssist(run), runMessageCause(run)].filter(Boolean).join(" · "); }
@@ -94,7 +94,7 @@ function stepHeader(step, view = {}) {
   h("span", {class: "step-size"}, "log ", view.logUsage?.body?.logical === undefined ? "unknown" : view.logUsage.body.logical + " B"),
   h("span", {class: "step-pod", title: pod}, "pod ", pod), tools);
  Promise.resolve().then(() => { if (!line.isConnected) return; fitStepHeader(line); document.fonts.ready.then(() => fitStepHeader(line)); });
- const reason = step.display_reason === "held for a fix" && runHeld(view.run || {}) ? "" : step.display_reason || (step.status === "skipped" ? "Not run: a required step did not pass." : "");
+ const reason = plainReason(step.display_reason === "held for a fix" && runHeld(view.run || {}) ? "" : step.display_reason || (step.status === "skipped" ? "Not run: a required step did not pass." : ""));
  const next = hold ? [runHeld(view.run || {}) ? "" : "Held for a fix, ", view.holdsUnknown || hold.availability_unknown ? "" : !Number.isFinite(hold.remaining_seconds) ? "availability unknown. " : hold.remaining_seconds + "s left" + (hold.clock_reason ? " · " + hold.clock_reason : "") + ". ", [hold.reason === "availability unknown" && (view.holdsUnknown || hold.availability_unknown) ? "" : hold.reason, hold.detail, unavailable || hold.remedy || "Push the fix with -o oberth.resume=1, or resume from here."].filter(value => value && value !== reason && !(value === "held for a fix" && runHeld(view.run || {}))).join(" · ")].join("") : step.status === "held" && !view.holdsUnknown ? (runHeld(view.run || {}) || reason === "held for a fix" ? "Availability unknown. Read the current hold before resuming." : "Held for a fix; availability unknown. Read the current hold before resuming.") : "";
  const diagnosis = stepDiagnosis(step, view, hold), hasReason = reason || diagnosis || next || step.status === "failed";
  return [line, h("div", {class: "step-more"}), !hasReason && stepRefusal ? h("p", {class: "step-action-status muted"}, stepRefusal) : null, hasReason ? h("div", {class: "step-reason" + (hold || step.status === "held" ? " held" : "")}, reason ? h("p", {}, reason) : null, diagnosis ? h("p", {}, diagnosis) : null, next ? h("p", {class: "step-next"}, next) : null, stepRefusal ? h("p", {class: "step-next"}, stepRefusal) : null, h("div", {class: "step-actions"}, release && globalThis.matchMedia?.("(max-width: 699px)")?.matches ? release : null, step.status === "failed" && view.run?.failure ? action("Rerun and hold failed step", () => call("run_rerun", {id: view.run.id, reason: "web UI", assist: true}, view.controller.signal), view, {rerun: true}) : null)) : null].filter(Boolean);
@@ -149,7 +149,7 @@ function rawStepLog(view) {
 }
 function stepIcon(step) {
  const qualified = step.status === "passed" && notEvidence(step.display_reason);
- return h("span", {class: "step-icon " + step.status + (qualified ? " other" : ""), role: "img", "aria-label": step.status === "skipped" ? "not run" : step.status, title: step.display_reason || step.status});
+ return h("span", {class: "step-icon " + step.status + (qualified ? " other" : ""), role: "img", "aria-label": step.status === "skipped" ? "not run" : step.status, title: plainReason(step.display_reason) || step.status});
 }
 function assistMark(label, value = "") {
  return h("span", {class: "assist-mark" + (value ? " " + value : ""), title: label, role: "img", "aria-label": label}, document.querySelector("#assist-mark").content.cloneNode(true));

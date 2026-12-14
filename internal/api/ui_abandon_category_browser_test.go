@@ -28,7 +28,7 @@ func runUIActionContract(t *testing.T, scenario string) {
 	if !ok {
 		t.Fatal("action boundary missing")
 	}
-	run := uiRequest(f, "/assets/run.js").Body.String()
+	run := uiReasonPresentation(t) + "\n" + uiRequest(f, "/assets/run.js").Body.String()
 	harness := `
 let calls=[], prompts=[], confirms=[], refreshed=0, navigated=[], errors=[], answer=null, approved=true;
 const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat(),append(...nodes){this.children.push(...nodes)}});
