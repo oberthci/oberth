@@ -305,7 +305,7 @@ header nav a:hover { background: var(--panel2); }
  .server-name { display: none; }
 }
 @media (max-width: 999px) {
- header { display: grid; grid-template-columns: minmax(min-content, 1fr) 24px repeat(3, max-content); gap: 4px 3px; padding: 4px 8px 8px; }
+ header { display: grid; grid-template-columns: minmax(min-content, 1fr) 24px repeat(3, minmax(min-content, max-content)); gap: 4px 3px; padding: 4px 8px 8px; }
  header .brand { grid-column: 1; grid-row: 1; font-size: 13px; margin-right: 0; min-width: 0; white-space: normal; }
  header .brand .logo { display: none; }
  header nav { grid-column: 2 / -1; grid-row: 1; order: 0; min-width: 0; }
@@ -318,7 +318,7 @@ header nav a:hover { background: var(--panel2); }
  #upstream-picker { grid-column: 3; grid-row: 2; min-width: 0; }
  #theme { grid-column: 4; grid-row: 2; }
  #signout { grid-column: 5; grid-row: 2; }
- #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px clamp(1px, calc(2vw - 9px), 5px); font-size: 11px; line-height: 1.2; letter-spacing: 0; white-space: normal; }
+ #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px 5px; font-size: 11px; line-height: 1.2; letter-spacing: 0; white-space: normal; }
  #upstream-toggle { white-space: nowrap; }
  #upstream-options { left: 0; right: auto; width: 180px; }
  .jump input { padding-right: 8px; }

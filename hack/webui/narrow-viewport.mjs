@@ -38,7 +38,7 @@ export async function classicScrollbar(client,gutter=15) {
 
 export async function narrowViewport(client,{baseline=process.argv.includes('--baseline')}={}) {
  const results=[],tracking=new Map(),started=performance.now();
- if(!baseline){await headerJumpLabels(client);await openJumpList(client);await headerPaintFit(client);}
+ if(!baseline){await headerButtonPadding(client);await headerJumpLabels(client);await openJumpList(client);await headerPaintFit(client);}
  const countFixture=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const factFetch=fetch;
   window.fetch=async(path,options)=>{
@@ -258,7 +258,7 @@ export async function headerRoomSweep(client) {
 // A rendered page can introduce the classic scrollbar after the header mounts.
 export async function headerPaintFit(client) {
  try {
-  await client.cdp('Emulation.setDeviceMetricsOverride',{width:400,height:800,deviceScaleFactor:1,mobile:false});
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:420,height:800,deviceScaleFactor:1,mobile:false});
   await client.loaded('/issues/42','.issue h1');await client.evaluate('screen.reading');
   await client.evaluate('theme("dark");document.fonts.ready');await classicScrollbar(client,15);
   const result=await client.evaluate(`(async()=>{
@@ -270,7 +270,37 @@ export async function headerPaintFit(client) {
    return {before,client:root.clientWidth,label:(${headerLabel.toString()})(input,document.querySelector('header'),root.clientWidth)};
   })()`);
   await writeFile(client.artifacts+'/header-paint-fit.json',JSON.stringify(result,null,2)+'\n');
-  check(result.before.client===400&&result.before.text===result.before.hint&&result.client===385,'header paint fixture must introduce a 15px scrollbar '+JSON.stringify(result));
+  check(result.before.client===420&&result.before.text===result.before.hint&&result.client===405,'header paint fixture must introduce a 15px scrollbar '+JSON.stringify(result));
   check(result.label.whole&&!result.label.clipped,'header placeholder must refit before the painted read returns '+JSON.stringify(result));
+ }finally{await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');}
+}
+
+export async function headerButtonPadding(client,{baseline=false}={}) {
+ const results=[];
+ try {
+  await client.loaded('/repos?view=all','.repos');await client.evaluate('screen.reading');
+  await classicScrollbar(client,17);
+  for(const width of [360,390,430,1280])for(const palette of palettes) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
+   await client.evaluate(`theme(${JSON.stringify(palette)});document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))`);
+   const metrics=await client.evaluate(`(()=>{
+    const root=document.documentElement,header=document.querySelector('header');
+    const buttons=[...header.querySelectorAll('#theme,#signout,#upstream-toggle')].map(node=>{
+     const style=getComputedStyle(node),box=node.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(node);
+     const ink=[...range.getClientRects()].filter(r=>r.width&&r.height);
+     return {id:node.id,paddingLeft:parseFloat(style.paddingLeft),paddingRight:parseFloat(style.paddingRight),left:Math.min(...ink.map(r=>r.left))-box.left-parseFloat(style.borderLeftWidth),right:box.right-Math.max(...ink.map(r=>r.right))-parseFloat(style.borderRightWidth),label:(${headerLabel.toString()})(node,header,root.clientWidth)};
+    });
+    return {client:root.clientWidth,scroll:root.scrollWidth,buttons};
+   })()`);
+   const row={width,palette,...metrics};results.push(row);
+   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+   await writeFile(`${client.artifacts}/header-buttons-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+  }
+  await writeFile(client.artifacts+'/header-button-metrics.json',JSON.stringify(results,null,2)+'\n');
+  if(!baseline)for(const row of results) {
+   check(row.scroll<=row.client,'header button padding must not cause page overflow '+JSON.stringify(row));
+   check(row.buttons.length===3&&row.buttons.every(b=>b.paddingLeft>=4.9&&b.paddingRight>=4.9&&b.left>=4.5&&b.right>=4.5&&b.label.whole&&!b.label.breaks.length),'phone header buttons must keep normal padding around whole text '+JSON.stringify(row));
+  }
+  return results;
  }finally{await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');}
 }
