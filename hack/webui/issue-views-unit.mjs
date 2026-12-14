@@ -58,7 +58,7 @@ test('each view delegates one stream and preserves paging in both directions',as
 test('All always counts and reads open issues, including in a milestone',async()=>{
  assert.equal(box.issueViewCount({views:{working:4}},'working'),4);
  assert.equal(box.issueViewCount({merged:null,views:{merged:2}},'merged'),2);
- for(const choice of [{},{milestone:'7'},{unassigned:'true'}]){
+ for(const choice of [{},{milestone:'7'}]){
   assert.equal(box.issueViewState('all',choice),'open');
   assert.equal(box.issueViewCount({open:24,closed:3},'all',choice),24);
   assert.equal(box.issueViewCount({open:24,closed:3},'closed',choice),3);
@@ -93,9 +93,9 @@ test('issue choices ignore deleted status URL keys',async()=>{
  const source=await readFile(new URL('../../internal/api/ui/issues.js',import.meta.url),'utf8');
  const choices={URLSearchParams};vm.createContext(choices);
  vm.runInContext(source.slice(0,source.indexOf('const number'))+';globalThis.choice = issueChoice;',choices);
- const choice=choices.choice(new URLSearchParams('state=closed&work_status=waiting&stale=true&view=review'));
+ const choice=choices.choice(new URLSearchParams('state=closed&work_status=waiting&stale=true&unassigned=true&view=review'));
  assert.equal(choice.view,'review');
- for(const key of ['state','work_status','stale'])assert.ok(!Object.hasOwn(choice,key),'deleted key '+key+' is still read');
+ for(const key of ['state','work_status','stale','unassigned'])assert.ok(!Object.hasOwn(choice,key),'deleted key '+key+' is still read');
  assert.equal(typeof box.issueFilterView,'undefined','filter translation shim still exists');
 });
 test('workspace adapter lets count-only reads avoid the workspace payload',async()=>{
@@ -114,13 +114,13 @@ test('working rows start without waiting for workspace metadata',async()=>{
 });
 
 test('milestone navigation clears status and cursors while retaining visible scope',()=>{
- const choice={view:'working',before:9,after:10,kind:'manual',milestone:8,unassigned:'true',query:'term',returnView:'working',repo:'origin/team/api',label:'ready'};
+ const choice={view:'working',before:9,after:10,kind:'manual',milestone:8,query:'term',returnView:'working',repo:'origin/team/api',label:'ready'};
  const q=new URL(box.milestoneURL(choice,7),'http://test').searchParams;
  assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'7');assert.equal(q.get('returnView'),'all');
- for(const key of ['before','after','kind','unassigned'])assert.equal(q.has(key),false,key);
+ for(const key of ['before','after','kind'])assert.equal(q.has(key),false,key);
  for(const key of ['repo','label','query'])assert.equal(q.get(key),choice[key]);
  const clear=new URL(box.milestoneURL(choice,''),'http://test').searchParams;
- assert.equal(clear.get('view'),'working');assert.equal(clear.has('milestone'),false);assert.equal(clear.has('unassigned'),false);
+ assert.equal(clear.get('view'),'working');assert.equal(clear.has('milestone'),false);
 });
 
 test('workspace counts use plain digits and the glossary uses the owner names',async()=>{

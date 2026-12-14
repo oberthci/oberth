@@ -51,7 +51,6 @@ test('milestone selections toggle independently, clear cursors and exclude overl
  const milestones=[{id:1,state:'open'},{id:2,milestone:1,state:'open'},{id:3,state:'open'}];
  const selected=ids=>new URL(box.milestoneSelection({view:'review',milestone:'2',before:42,repo:'origin/team/api'},ids,milestones),'http://test').searchParams;
  assert.equal(selected(['2','3']).get('milestones'),'2,3');assert.equal(selected(['1','2','3']).get('milestones'),'1,3');
- assert.equal(selected(['2','none']).get('milestones'),'2,none');
  for(const ids of [[],['2'],['2','3']]){const q=selected(ids);assert.equal(q.get('view'),'review');assert.equal(q.get('repo'),'origin/team/api');assert.equal(q.has('before'),false);}
  assert.equal(selected([]).has('milestone'),false);
 });

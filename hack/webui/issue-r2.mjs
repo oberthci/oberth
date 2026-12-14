@@ -22,8 +22,6 @@ export async function issueR2(client, only) {
   await load('/issues?view=all&query=flaky&repo=origin%2Fteam%2Fapi&label=ready&before=99999','.lens-tabs');
   await type('');await settle();
   check(await client.evaluate(`(()=>{const q=new URLSearchParams(location.search);return !q.has('query')&&!q.has('before')&&!q.has('after')&&q.get('view')==='all'&&q.get('repo')==='origin/team/api'&&q.get('label')==='ready';})()`),'F2: clearing lost scope or retained cursors');
-  await load('/issues?view=all&query=flaky&unassigned=true&after=1','.lens-tabs');await type('');await settle();
-  check(await client.evaluate(`(()=>{const q=new URLSearchParams(location.search);return !q.has('query')&&!q.has('before')&&!q.has('after')&&q.get('view')==='all'&&q.get('unassigned')==='true';})()`),'F2: clearing lost unassigned scope or after cursor');
   await load('/issues?view=all&query=flaky');await type('temporary');await key('Escape');
   check(await client.evaluate(`document.querySelector('#header-jump input').value==='flaky'&&new URLSearchParams(location.search).get('query')==='flaky'&&document.querySelector('.jump-list').hidden`),'F2: Escape hides an applied query');results.clear=true;
  }

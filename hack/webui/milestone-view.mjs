@@ -19,7 +19,7 @@ export async function milestoneView(client) {
   await client.loaded('/issues?milestone=7&view=all','.lens-tabs [aria-current="page"]');
   check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelectorAll('.issues a.row').length===0&&!document.querySelector('.issue-group')`),'explicit All milestone changed');
   await client.loaded('/issues?view=closed','.lens-tabs [aria-current="page"]');
-  check(await client.evaluate(`document.querySelector('.milestones .head').textContent==='MilestoneClosedDone'&&document.querySelector('.ms-row').firstChild.textContent==='Release <ready>'&&document.querySelector('.ms-row:last-child').firstChild.textContent==='No milestone'`),'milestone table or ordering wrong');
+  check(await client.evaluate(`document.querySelector('.milestones .head').textContent==='MilestoneClosedDone'&&document.querySelector('.ms-row').firstChild.textContent==='Release <ready>'&&document.querySelectorAll('.ms-row').length===2`),'milestone table or ordering wrong');
   for(const palette of ['light','dark']){await client.evaluate(`theme(${JSON.stringify(palette)})`);check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].every(r=>r.getBoundingClientRect().height===37)&&document.documentElement.scrollWidth<=innerWidth`),'milestone row wraps');}
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/milestone-table.png',Buffer.from(shot.data,'base64'));
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
@@ -63,16 +63,17 @@ async function plainIssueList(client) {
  const key=async key=>{await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key});};
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
-  for(const scope of ['', '&milestone=7','&milestones=7,8','&unassigned=true']){
+  for(const scope of ['', '&milestone=7','&milestones=7,8']){
    let path='/issues?view=all'+scope,actual=[],firstPage;
    do {
     await client.loaded(path,'.issues .head');await client.evaluate('screen.reading');
     const page=await ids();firstPage??=page;actual.push(...page);
     check(await client.evaluate(`!document.querySelector('.issue-group')`),'plain list has no milestone headings');
+    check(await client.evaluate(`![...document.querySelectorAll('.ms-name,.milestone-picker option')].some(n=>n.textContent.startsWith('No milestone'))`),'milestone filters offer only actual milestones');
     await client.evaluate('refresh(screen)');check(JSON.stringify(await ids())===JSON.stringify(page),'live refresh must keep server order');
     path=await client.evaluate(`[...document.querySelectorAll('.pages a')].find(n=>n.textContent==='Older >')?.getAttribute('href')`);
    }while(path);
-   const expected=fixture.issues.filter(i=>scope.includes('unassigned')?!i.milestone:scope.includes('milestones=')?[7,8].includes(i.milestone):scope?i.milestone===7:true).map(i=>i.id);
+   const expected=fixture.issues.filter(i=>scope.includes('milestones=')?[7,8].includes(i.milestone):scope?i.milestone===7:true).map(i=>i.id);
    check(JSON.stringify(actual)===JSON.stringify(expected),'plain list preserves server order across pages '+scope);
    if(actual.length>50){
     await client.evaluate(`document.querySelector('.pages a[aria-keyshortcuts=ArrowLeft]').click();void 0`);await client.evaluate('screen.reading');
@@ -93,6 +94,16 @@ async function plainIssueList(client) {
   check(await client.evaluate(`document.querySelector('.milestone-picker').checkVisibility()&&document.querySelector('.milestone-picker').selectedOptions[0].textContent==='2 milestones'&&[...document.querySelectorAll('.ms-row[aria-current=true]')].every(n=>n.checkVisibility())`),'selected milestones stay visible on narrow screens');
   await client.evaluate(`document.querySelector('.milestones .repo-reset').click();void 0`);await client.evaluate('screen.reading');
   check(await client.evaluate(`!new URLSearchParams(location.search).has('milestone')&&!new URLSearchParams(location.search).has('milestones')&&!document.querySelector('.ms-row[aria-current=true]')`),'Reset clears milestone selections');
+  for(const name of ['all','working','review','closed','merged','blocked','idle','backlog']){
+   await client.loaded('/issues?view='+name+'&milestones=7,8','.issues .head');await client.evaluate('screen.reading');
+   await client.evaluate(`document.querySelector('.milestones .repo-reset').click();void 0`);await client.evaluate('screen.reading');
+   check(await client.evaluate(`new URLSearchParams(location.search).get('view')===${JSON.stringify(name)}&&!new URLSearchParams(location.search).has('milestone')&&!new URLSearchParams(location.search).has('milestones')`),'Reset returns to the current unfiltered view');
+  }
+  await client.loaded('/issues?view=all&unassigned=true','.issues .head');await client.evaluate('screen.reading');
+  check(JSON.stringify(await ids())===JSON.stringify(fixture.issues.slice(0,50).map(i=>i.id)),'old unassigned address shows the default list');
+  check(await client.evaluate(`!new URLSearchParams(location.search).has('unassigned')`),'removed unassigned filter disappears from the address');
+  await client.evaluate(`workspaceData.milestones=[];refresh(screen)`);
+  check(await client.evaluate(`!document.querySelector('.milestones').checkVisibility()&&!document.querySelector('.milestone-picker').checkVisibility()&&document.querySelector('.milestones').getBoundingClientRect().height===0`),'empty milestone filters leave no frame or keyboard stop');
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  return results;
 }

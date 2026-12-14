@@ -112,7 +112,7 @@ export async function oneLineRows(client) {
   check(await client.evaluate(`document.querySelector('.ltab.agents').textContent==='Agents3'&&document.querySelector('.ltab.agents').title.includes('ChatGPT 1')&&!document.querySelector('.issue-stats')&&!document.querySelector('main').textContent.includes('finished, not closed')`),'wire presence misplaced or redundant finished strip returned');
   await client.loaded('/issues?view=merged','.issues a.row');
   check(await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(row=>row.dataset.key).sort().join()==='12145,12150,12153'`),'Merged must list delivered issues ahead of their live claims');
-  for(const [query,count] of [['view=all&milestone=101',6],['view=all&milestone=102',2],['view=all&unassigned=true',2],['kind=milestone&view=closed',1],['view=merged',0],['view=all&query=Wrapper',2]]) {
+  for(const [query,count] of [['view=all&milestone=101',6],['view=all&milestone=102',2],['kind=milestone&view=closed',1],['view=merged',0],['view=all&query=Wrapper',2]]) {
    const emptyMerged=query==='view=merged'?await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:"workspaceData.issues.forEach(issue=>issue.delivery='none');"}):null;
    try {
     await client.loaded('/issues?'+query,count?'.issues a.row':'.issues .empty');

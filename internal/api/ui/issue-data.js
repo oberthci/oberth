@@ -24,7 +24,7 @@ function workspaceIssue(issue) {
 function workspacePage(page) {
  const workspace = page.workspace || {};
  return {...page, issues: (page.issues || []).map(workspaceIssue), counts: page.counts || {},
-  milestones: workspace.milestones || [], unassigned: workspace.unassigned,
+  milestones: workspace.milestones || [],
   presence: workspaceAgents(page.agents)};
 }
 function workspaceAgents(agents) {
@@ -40,7 +40,7 @@ function workspaceAgents(agents) {
 async function readIssuePage(choice, signal, workspace = false) {
  if (choice.milestones) {
   // Read one bounded page per disjoint scope; no unbounded all-issues download.
-  const pages = await Promise.all(selectedMilestones(choice).map((id, index) => readIssuePage({...choice, milestones: null, milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null}, signal, workspace && index === 0)));
+  const pages = await Promise.all(selectedMilestones(choice).map((id, index) => readIssuePage({...choice, milestones: null, milestone: id}, signal, workspace && index === 0)));
   const limit = choice.limit || 50, all = pages.flatMap(page => page.issues).sort((a, b) => b.id - a.id);
   const issues = choice.after ? all.slice(-limit) : all.slice(0, limit), first = issues[0]?.id;
   const total = pages.reduce((sum, page) => sum + page.total, 0), offset = pages.reduce((sum, page) => sum + page.offset + page.issues.filter(issue => issue.id > first).length, 0);

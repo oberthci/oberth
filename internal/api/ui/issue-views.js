@@ -25,8 +25,8 @@ function issueViewURL(choice, patch = {}) {
 }
 function milestoneDefaultView(milestone) { return milestone && (milestone.state === "closed" || milestone.counts?.open === 0) ? "closed" : "all"; }
 function milestoneURL(choice, id, milestone) {
- if (!id) return issueViewURL(choice, {milestone: null, milestones: null, unassigned: null, kind: null});
- return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestones: null, milestone: id === "none" ? null : id, unassigned: id === "none" ? "true" : null, kind: null});
+ if (!id) return issueViewURL(choice, {milestone: null, milestones: null, kind: null});
+ return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestones: null, milestone: id, kind: null});
 }
 function pageSide(title, rows, summary = "", action = null) {
  return h("aside", {class: "milestones page-side", "aria-label": title},

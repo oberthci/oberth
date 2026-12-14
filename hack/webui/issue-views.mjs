@@ -30,7 +30,7 @@ export async function issueViews(client) {
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await load('/issues?view=working');
-  const ordered=await client.evaluate(`[...document.querySelectorAll('.ms-row')].filter(n=>n.querySelector('.ms-name').textContent!=='No milestone').map(n=>Number(n.querySelector('.ms-count').textContent))`);
+  const ordered=await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(n=>Number(n.querySelector('.ms-count').textContent))`);
   check(ordered.every((count,i)=>!i||count<=ordered[i-1]),'milestone work order wrong '+JSON.stringify(ordered));
   check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].filter(r=>r.getAttribute('aria-current')!=='true').length>0`),'milestone work order wrong');const before=await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`);
   await load('/issues?view=working&milestone=102');check(await client.evaluate(`!document.querySelector('.issue-group')&&document.querySelector('.ms-row[aria-current="true"]')`),'selected milestone scope missing');

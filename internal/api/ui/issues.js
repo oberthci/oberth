@@ -1,6 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChoice = query => Object.fromEntries(["view", "returnView", "query", "before", "after", "milestone", "milestones", "unassigned", "kind", "label", "repo"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["view", "returnView", "query", "before", "after", "milestone", "milestones", "kind", "label", "repo"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US", {useGrouping: false});
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
@@ -107,10 +107,10 @@ function issuesScreen(view, id) {
   const readSignal = view.readController?.signal || signal;
   const revision = view.revision, query = new URLSearchParams(location.search), choice = issueChoice(query);
   if (choice.milestones) {
-   const metadata = await readIssuePage({...choice, milestones: null, milestone: null, unassigned: null, limit: 1}, readSignal, true);
+   const metadata = await readIssuePage({...choice, milestones: null, milestone: null, limit: 1}, readSignal, true);
    const canonical = new URL(milestoneSelection(choice, selectedMilestones(choice), metadata.milestones), location.href);
    Object.assign(choice, issueChoice(canonical.searchParams), {before: choice.before, after: choice.after});
-   for (const key of ["milestones", "milestone", "unassigned"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
+   for (const key of ["milestones", "milestone"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
   }
   if (signal.aborted || view.revision !== revision) return;
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : null, initialState = issueViewState(requested || "all", choice);
@@ -119,12 +119,13 @@ function issuesScreen(view, id) {
   const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
   if (signal.aborted || view.revision !== revision) return;
   choice.view = requested || milestoneDefaultView(initial.milestones?.find(item => String(item.id) === choice.milestone));
+  query.delete("unassigned");
   query.set("view", choice.view);
   if (!choice.query) { choice.returnView = null; query.delete("returnView"); }
   history.replaceState(null, "", "/issues?" + query);
   let page = ["all", "closed"].includes(choice.view) ? initial : pendingPage;
   if (!requested && choice.view === "closed") page = await readIssueView(choice, "closed", readSignal);
-  page = {...page, milestones: initial.milestones, counts: initial.counts, unassigned: initial.unassigned, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
+  page = {...page, milestones: initial.milestones, counts: initial.counts, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
   if (signal.aborted || view.revision !== revision) return;
   const now = Date.now();
   view.jumpData = {page, choice};

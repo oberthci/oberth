@@ -24,7 +24,7 @@ function viewMilestones(page, choice) {
   (issueViewCount(b.counts, choice.view, {milestone: b.id}) || 0) - (issueViewCount(a.counts, choice.view, {milestone: a.id}) || 0) || issueListTitle(a).localeCompare(issueListTitle(b), "en", {numeric: true}));
 }
 function selectedMilestones(choice) {
- return [...new Set((choice.milestones || (choice.unassigned === "true" ? "none" : choice.milestone) || "").toString().split(",").filter(Boolean))];
+ return [...new Set((choice.milestones || choice.milestone || "").toString().split(",").filter(Boolean))];
 }
 function milestoneSelection(choice, ids, milestones) {
  if (ids.length === 1 && !selectedMilestones(choice).length) return milestoneURL(choice, ids[0], milestones.find(item => String(item.id) === ids[0]));
@@ -32,19 +32,19 @@ function milestoneSelection(choice, ids, milestones) {
  const added = ids.filter(id => !selectedMilestones(choice).includes(id));
  const scopes = ids.filter(id => !added.some(child => milestones.find(m => String(m.id) === child)?.milestone === Number(id)));
  const selected = scopes.filter(id => !scopes.some(other => other !== id && milestones.find(m => String(m.id) === id)?.milestone === Number(other)));
- return issueViewURL(choice, {milestone: selected.length === 1 && selected[0] !== "none" ? selected[0] : null,
-  unassigned: selected.length === 1 && selected[0] === "none" ? "true" : null, milestones: selected.length > 1 ? selected.join(",") : null});
+ return issueViewURL(choice, {milestone: selected.length === 1 ? selected[0] : null, milestones: selected.length > 1 ? selected.join(",") : null});
 }
 function paintMilestones(sidebar, picker, page, choice) {
  const selected = selectedMilestones(choice), current = selected.length === 1 ? selected[0] : "";
- const milestones = viewMilestones(page, choice), entries = [...milestones, ...(choice.view !== "working" || page.unassigned?.views?.working || selected.includes("none") ? [{id: "none", title: "No milestone", counts: page.unassigned}] : [])];
+ const entries = viewMilestones(page, choice);
+ sidebar.hidden = !entries.length;
  const url = id => milestoneURL(choice, id, page.milestones.find(item => String(item.id) === String(id)));
  sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + "ch");
  replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones",
   selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(milestoneSelection(choice, [], page.milestones))}, "Reset") : null),
   h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Done")),
   ...entries.map(item => {
-   const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, choice.view, {milestone: item.id === "none" ? null : item.id});
+   const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, choice.view, {milestone: item.id});
    const toggle = () => navigate(milestoneSelection(choice, chosen ? selected.filter(value => value !== id) : [...selected, id], page.milestones));
    return h("a", {"data-key": id, class: "row ms-row" + (hits === 0 ? " quiet" : "") + (selected.length && !chosen ? " repo-dimmed" : ""), href: url(item.id), "aria-current": chosen ? "true" : null, "aria-pressed": String(!selected.length || chosen), role: "button",
     onclick: event => { if (!event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); toggle(); } },
@@ -54,5 +54,6 @@ function paintMilestones(sidebar, picker, page, choice) {
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
   })]);
  const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);
+ picker.hidden = !entries.length && !selectedClosed;
  replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries, ...(selectedClosed ? [{...selectedClosed, counts: selectedClosed.counts || page.counts}] : [])].map(item => h("option", {value: url(item.id), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
 }

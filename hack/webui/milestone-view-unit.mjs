@@ -2,7 +2,7 @@ import {uiSource} from '../test-support/ui-source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-function element(tag,attrs={}) {return {tag,attrs,style:{setProperty(k,v){this[k]=v;}},children:[],setAttribute(k,v){this.attrs[k]=v;},addEventListener(){},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},get firstChild(){return this.children[0];},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}};}
+function element(tag,attrs={}) {return {tag,attrs,style:{setProperty(k,v){this[k]=v;}},children:[],setAttribute(k,v){this.attrs[k]=v;},listeners:{},addEventListener(name,fn){this.listeners[name]=fn;},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},get firstChild(){return this.children[0];},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}};}
 const find=(node,p)=>[node,...(node.children||[]).filter(n=>typeof n==='object').flatMap(n=>find(n,p))].filter(p);
 const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c);
 const source=uiSource;
@@ -37,9 +37,9 @@ test('milestone keeps its sidebar bar and Reset without list headings',async()=>
  assert.equal(nodes(n=>n.tag==='input').length,0);
  assert.equal(nodes(cls('ms-row')).length,0,'Working always hides milestones without working issues');
 });
-test('one milestone table sorts counts then naturally, dims zeros and puts unassigned last',async()=>{
+test('one milestone table sorts counts then naturally and dims zeros',async()=>{
  const {nodes}=await screen('?view=all',{open:0,closed:0});
- assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[0].textContent),['G1','G2','G11 <ready>','No milestone']);
+ assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[0].textContent),['G1','G2','G11 <ready>']);
  assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneOpenDone');
  const zero=nodes(cls('ms-row'))[2];assert.ok(cls('quiet')(zero));assert.equal(zero.children[1].textContent,'0');assert.equal(zero.children[2].textContent,'0/0');
 });
@@ -53,7 +53,7 @@ test('milestone comparison counts ignore scope, selected row is marked, closed s
 test('all-open columns and filters retain their own scope',async()=>{
  const {box,nodes}=await screen('?view=all',{open:2});assert.equal(nodes(cls('issue-group')).length,0);
  assert.deepEqual(nodes(cls('column-heading')).map(n=>n.textContent),['#','Issue','Repo','Status','Agent','Last activity']);
- const url=new URL(box.issueViewURL({query:'term',repo:'origin/team/api',before:9},{unassigned:'true'}),'http://test');assert.equal(url.searchParams.get('unassigned'),'true');assert.equal(url.searchParams.get('query'),'term');assert.equal(url.searchParams.has('before'),false);
+ const url=new URL(box.issueViewURL({query:'term',repo:'origin/team/api',before:9},{milestone:'7'}),'http://test');assert.equal(url.searchParams.get('milestone'),'7');assert.equal(url.searchParams.get('query'),'term');assert.equal(url.searchParams.has('before'),false);
 });
 
 test('all-open pages retain one bounded metadata read when active and stale do not overlap',async()=>{
@@ -145,7 +145,7 @@ test('plain issue rows preserve server order through every view, scope, page and
  let ids=[91,83,77,69],seen=[];
  box.issueRow=issue=>element('a',{class:'row','data-key':String(issue.id)});
  box.readIssuePage=async q=>{seen.push(q);return {issues:ids.map((id,i)=>({id,milestone:[8,7,null,8][i]})),milestones,counts:{},unassigned:{},total:8,offset:q.before?4:0,next_before:69,next_after:q.before?61:0};};
- for(const name of ['all','working','review','closed','merged','blocked','idle','backlog'])for(const scope of ['','&milestone=7','&milestones=7,8','&unassigned=true']){
+ for(const name of ['all','working','review','closed','merged','blocked','idle','backlog'])for(const scope of ['','&milestone=7','&milestones=7,8']){
   for(const cursor of ['','&before=69','&after=61']){
    ids=cursor?[61,55,43,37]:[91,83,77,69];seen=[];
    box.location.search='?view='+name+scope+cursor;await view.read();
@@ -156,4 +156,37 @@ test('plain issue rows preserve server order through every view, scope, page and
    assert.deepEqual(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)).map(n=>Number(n.attrs['data-key'])),ids,'refresh keeps the new server order');
   }
  }
+});
+
+
+test('milestone filters offer only milestones and Reset preserves every view',async()=>{
+ const {box}=await screen('?view=all');
+ const milestones=[{id:7,title:'Plan A',state:'open',counts:{open:2,views:{working:2}}},{id:8,title:'Plan B',state:'open',counts:{open:1,views:{working:1}}}];
+ const page={milestones,counts:{},unassigned:{open:12,views:{working:12}}};
+ for(const name of ['all','working','review','closed','merged','blocked','idle','backlog'])for(const scope of [{milestone:'7'},{milestones:'7,8'}]){
+  const side=element('aside'),picker=element('select'),choice={view:name,before:'42',repo:'origin/team/api',...scope};
+  box.paintMilestones(side,picker,page,choice);
+  assert.deepEqual(find(side,cls('ms-row')).map(n=>n.attrs['data-key']).sort(),['7','8'],'only milestone scopes are offered');
+  assert.ok(picker.children.every(n=>n.attrs.title!=='No milestone'));
+  let destination;box.navigate=url=>{destination=url;};
+  find(side,n=>n.tag==='button'&&n.textContent==='Reset')[0].listeners.click();
+  const q=new URL(destination,'http://test').searchParams;
+  assert.equal(q.get('view'),name);assert.equal(q.get('repo'),choice.repo);
+  for(const key of ['milestone','milestones','unassigned','before','after'])assert.equal(q.has(key),false,key);
+ }
+});
+test('removed unassigned address opens the default list without an API filter',async()=>{
+ for(const name of ['all','working','closed']){
+  const {box,reads}=await screen('?view='+name+'&unassigned=true',{open:2});
+  assert.ok(reads.every(q=>!Object.hasOwn(q,'unassigned')));
+  const q=new URLSearchParams(box.location.search);
+  assert.equal(q.get('view'),name);assert.equal(q.has('unassigned'),false);
+ }
+});
+test('empty milestone filters hide their frame and picker and can reappear',async()=>{
+ const {box}=await screen('?view=all'),side=element('aside'),picker=element('select');
+ box.paintMilestones(side,picker,{milestones:[],counts:{}},{view:'all'});
+ assert.equal(side.hidden,true,'empty milestone box has no frame');assert.equal(picker.hidden,true,'empty picker has no keyboard stop');
+ box.paintMilestones(side,picker,{milestones:[{id:7,title:'Plan',state:'open'}],counts:{}},{view:'all'});
+ assert.equal(side.hidden,false);assert.equal(picker.hidden,false);
 });
