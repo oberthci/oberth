@@ -16,23 +16,23 @@ import (
 )
 
 type runQuery struct {
-	AfterHolds                 []string
-	Repos                      []string
-	Since                      string
-	StepView                   string
-	Active                     bool
-	Repo, ID, SHA, Ref, Action string
-	Offset, Limit              int
-	Helpers                    bool
-	View                       bool
-	Before, After, RefGlob     string
-	Status                     stepmodel.RunStatus
-	Latest, Own, Held          bool
-	Until                      string
-	AssistAfter                int64
-	AssistLimit                int
-	Trigger                    model.RunTrigger
-	Upstreams                  []string
+	AfterHolds                    []string
+	Repos                         []string
+	Since                         string
+	StepView                      string
+	Active                        bool
+	Repo, ID, SHA, Ref, Action    string
+	Offset, Limit                 int
+	Helpers                       bool
+	View                          bool
+	Before, After, RefGlob, Query string
+	Status                        stepmodel.RunStatus
+	Latest, Own, Held             bool
+	Until                         string
+	AssistAfter                   int64
+	AssistLimit                   int
+	Trigger                       model.RunTrigger
+	Upstreams                     []string
 }
 
 // PrepareRunGet authorizes and resolves before transport opens a stream.
@@ -189,7 +189,7 @@ func (s *Service) listFilter(ctx context.Context, a actor.Actor, q runQuery) (st
 	if err != nil {
 		return stateport.RunFilter{}, err
 	}
-	f := stateport.RunFilter{CurrentRefs: q.Latest, Since: since, Active: q.Active, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
+	f := stateport.RunFilter{CurrentRefs: q.Latest, Since: since, Active: q.Active, Repositories: scope, Cursor: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Query: q.Query, Status: q.Status, Latest: q.Latest, Limit: pageLimit(q.Limit, 50)}
 	if q.After != "" {
 		f.Cursor = q.After
 		f.Newer = true

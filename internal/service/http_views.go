@@ -28,10 +28,10 @@ func (s *Service) prepareCounts(ctx context.Context, c apicontract.Caller, q api
 	if err != nil {
 		return nil, err
 	}
-	if !q.Latest && q.Since == "" && q.Until == "" && !q.ByRepo && !q.Held && q.Repo == "" && q.Ref == "" {
+	if !q.Latest && q.Since == "" && q.Until == "" && !q.ByRepo && !q.Held && q.Repo == "" && q.Ref == "" && q.Query == "" {
 		return bounded(func(ctx context.Context) (apicontract.RunCounts, error) { return s.countRuns(ctx, scope) }), nil
 	}
-	return bounded(func(ctx context.Context) (apicontract.RunCounts, error) { return s.groupedRunCounts(ctx, f, q) }), nil
+	return bounded(func(ctx context.Context) (apicontract.RunCounts, error) { return s.runViewCounts(ctx, f, q) }), nil
 }
 
 // nil is All; an allocated empty selection is None. Unknown names can only

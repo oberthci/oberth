@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"slices"
 	"strings"
 	"sync"
@@ -20,10 +21,12 @@ type issueFact struct {
 	upstream, repo, state       string
 	workStatus, kind            string
 	branch, delivery, updatedAt string
-	releasedIn                  string
+	releasedIn, search          string
 	milestone                   any
 	updated, floor              sql.NullFloat64
 	malformed                   bool
+	labels                      []string
+	labelsKnown                 bool
 }
 
 // issueFacts is an in-process cache of every issue's facts, ordered by ID; it
@@ -48,16 +51,18 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, ok,
  CASE WHEN ok THEN json_extract(value,'$.updated_at') END,
  CASE WHEN ok THEN max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) END,
  CASE WHEN ok THEN json_extract(value,'$.released_in') END,
- CASE WHEN ok THEN json_extract(value,'$.milestone') END
+ CASE WHEN ok THEN json_extract(value,'$.milestone') END,
+ CASE WHEN ok THEN ` + issueSearchText + ` END,
+ CASE WHEN ok THEN coalesce(json_extract(value,'$.labels'),'[]') END
 FROM (SELECT id, revision, upstream, repo, state, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 
 // readIssueFacts reads the facts of the given issues (nil: all), ordered by
 // ID. A malformed record is marked instead of failing the read.
 func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, error) {
-	query, args := issueFactColumns+`)`, []any{}
+	query, args := issueFactColumns+`) AS issues`, []any{}
 	if ids != nil {
-		query = issueFactColumns + ` WHERE id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + `))`
+		query = issueFactColumns + ` WHERE id IN (` + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + `)) AS issues`
 		for _, id := range ids {
 			args = append(args, id)
 		}
@@ -71,8 +76,8 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 	for rows.Next() {
 		var f issueFact
 		var ok bool
-		var status, kind, branch, updated, releasedIn any
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &f.milestone); err != nil {
+		var status, kind, branch, updated, releasedIn, search, labels any
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &f.milestone, &search, &labels); err != nil {
 			return nil, err
 		}
 		f.malformed = !ok
@@ -81,6 +86,10 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 		f.branch, _ = branch.(string)
 		f.updatedAt, _ = updated.(string)
 		f.releasedIn, _ = releasedIn.(string)
+		f.search, _ = search.(string)
+		f.search = strings.ToLower(f.search)
+		labelJSON, _ := labels.(string)
+		f.labelsKnown = json.Unmarshal([]byte(labelJSON), &f.labels) == nil
 		facts = append(facts, f)
 	}
 	return facts, rows.Err()
@@ -195,8 +204,8 @@ func sameIssueKeys(ctx context.Context, tx *sql.Tx, facts []issueFact) (bool, er
 	return i == len(facts), rows.Err()
 }
 
-// cachedTotals applies the scan's totals rules to facts. It declines a text
-// query and a malformed issue in the set, which only the scan reports.
+// cachedTotals applies the scan's totals rules to facts. It declines a
+// malformed issue in the set, which only the scan reports.
 func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact) bool {
 	newer := newerThan(page.Issues, l.filter)
 	var c model.IssueCounts
@@ -243,7 +252,34 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 	if v.malformed {
 		return false, false
 	}
-	return l.filter.IncludesKind(model.IssueKind(v.kind)), true
+	if !l.filter.IncludesKind(model.IssueKind(v.kind)) || !strings.Contains(v.search, strings.ToLower(l.filter.Query)) {
+		return false, true
+	}
+	return l.metadataMatches(v)
+}
+
+// metadataMatches shares exact label and milestone scope with page selection and totals.
+func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
+	f := l.filter
+	if f.Label != "" {
+		if !v.labelsKnown {
+			return false, false
+		}
+		if !slices.Contains(v.labels, f.Label) {
+			return false, true
+		}
+	}
+	if f.Unassigned && v.milestone != nil {
+		return false, true
+	}
+	if f.Milestone == 0 {
+		return true, true
+	}
+	id, ok := v.milestone.(int64)
+	if l.parents == nil || v.milestone != nil && !ok {
+		return false, false
+	}
+	return l.parents[id], true
 }
 
 // selects is the selection rule over a listed record.

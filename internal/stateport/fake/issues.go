@@ -2,6 +2,7 @@ package fake
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -285,7 +286,7 @@ func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
 	if q.Query == "" {
 		return true
 	}
-	text := v.Title + " " + v.Body
+	text := fmt.Sprintf("#%d ", v.ID) + v.Title + " " + v.Body + " " + v.Repo + " " + strings.Join(v.Labels, " ")
 	if v.ShortTitle != "" {
 		text += " " + v.ShortTitle
 	}

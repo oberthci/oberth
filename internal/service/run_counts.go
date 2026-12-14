@@ -37,7 +37,7 @@ func runCountFilter(scope []string, q apicontract.UpstreamViewArgs) (stateport.R
 	if q.Since != "" && q.Until != "" && until.Before(since) {
 		return stateport.RunFilter{}, bad("until")
 	}
-	filter := stateport.RunFilter{CurrentRefs: q.Latest, Repositories: scope, Ref: q.Ref, Since: since, Limit: stateport.RunPageLimit}
+	filter := stateport.RunFilter{CurrentRefs: q.Latest, Repositories: scope, Ref: q.Ref, Query: q.Query, Since: since, Limit: stateport.RunPageLimit}
 	if q.Until != "" {
 		filter.Until = &until
 	}
@@ -88,4 +88,32 @@ func (s *Service) groupedRunCounts(ctx context.Context, f stateport.RunFilter, q
 
 func runCountValues(counts map[stepmodel.RunStatus]int) apicontract.RunCounts {
 	return apicontract.RunCounts{Queued: counts[stepmodel.RunQueued], Running: counts[stepmodel.RunRunning], Passed: counts[stepmodel.RunPassed], Failed: counts[stepmodel.RunFailed], Cancelled: counts[stepmodel.RunCancelled]}
+}
+
+// runViewCounts keeps the list's four count scopes in one response.
+func (s *Service) runViewCounts(ctx context.Context, f stateport.RunFilter, q apicontract.UpstreamViewArgs) (apicontract.RunCounts, error) {
+	out, err := s.groupedRunCounts(ctx, f, q)
+	if err != nil || !q.ByRepo || q.Latest || q.Held || q.Since != "" || q.Until != "" {
+		return out, err
+	}
+	views := map[string][]apicontract.RunRepositoryCounts{}
+	out.Views = &views
+	for _, key := range []string{"passed", "failed", "held"} {
+		scope, args := f, q
+		if key == "held" {
+			args.Held = true
+		} else {
+			scope.Since = out.ServerTime.Add(-24 * time.Hour)
+			scope.Status = stepmodel.RunStatus(key)
+		}
+		if key == "failed" {
+			scope.CurrentRefs = true
+		}
+		counts, readErr := s.groupedRunCounts(ctx, scope, args)
+		if readErr != nil {
+			return apicontract.RunCounts{}, readErr
+		}
+		views[key] = *counts.Repositories
+	}
+	return out, nil
 }

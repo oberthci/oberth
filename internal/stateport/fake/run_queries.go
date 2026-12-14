@@ -245,7 +245,22 @@ func selectedRun(r stateport.Run, q stateport.RunFilter) bool {
 	if q.CommitSHA != "" && (r.CommitSHA == nil || *r.CommitSHA != q.CommitSHA) {
 		return false
 	}
+	if !runTextMatches(r, q.Query) {
+		return false
+	}
+
 	return q.RefGlob == "" || stateport.MatchRefGlob(q.RefGlob, r.Ref)
+}
+
+func runTextMatches(r stateport.Run, query string) bool {
+	if query == "" {
+		return true
+	}
+	commit := ""
+	if r.CommitSHA != nil {
+		commit = *r.CommitSHA
+	}
+	return strings.Contains(strings.ToLower(r.ID+" "+commit+" "+r.Repo+" "+r.Ref), strings.ToLower(query))
 }
 
 // commitCandidate matches a visible run by object or commit prefix; a resumed

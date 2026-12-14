@@ -13,7 +13,7 @@ func TestRunListHelpNamesViewsAndLiveHolds(t *testing.T) {
 		t.Fatal("run list help failed", out.String())
 	}
 	text := strings.Join(strings.Fields(out.String()), " ")
-	for _, want := range []string{"all/history/running/held", "running excludes open cycles, held includes them.", "--held (boolean): Runs with live assistance holds.", "--after (string): Page newer runs by cursor."} {
+	for _, want := range []string{"all/history/running/held", "running excludes open cycles, held includes them.", "--held (boolean): Runs with live assistance holds.", "--after (string): Page newer runs by cursor.", "--query (string): Filter run ID, commit, repository and branch; case insensitive."} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("run list help omits %q: %s", want, text)
 		}

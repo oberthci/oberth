@@ -35,7 +35,7 @@ func (s *testService) RunList(ctx context.Context, a actor.Actor, q viewQuery) (
 	return execute(ctx, call, err)
 }
 func (s *testService) PrepareRunList(ctx context.Context, a actor.Actor, q viewQuery) (apicontract.Call[apicontract.RunPage], error) {
-	return s.Service.PrepareRunList(ctx, apicontract.Caller{Actor: a}, apicontract.RunListArgs{Repo: q.Repo, Before: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Status: string(q.Status), Latest: q.Latest, Own: q.Own, Held: q.Held, Limit: q.Limit, Upstreams: q.Upstreams})
+	return s.Service.PrepareRunList(ctx, apicontract.Caller{Actor: a}, apicontract.RunListArgs{Repo: q.Repo, Before: q.Before, Ref: q.Ref, RefGlob: q.RefGlob, Query: q.Query, Status: string(q.Status), Latest: q.Latest, Own: q.Own, Held: q.Held, Limit: q.Limit, Upstreams: q.Upstreams})
 }
 func (s *testService) Status(ctx context.Context, a actor.Actor, q viewQuery) (stepmodel.RunSummary, error) {
 	if q.ID != "" && q.Repo == "" {
@@ -159,6 +159,7 @@ func (s *testService) Logs(ctx context.Context, a actor.Actor, q logRequest) (ap
 }
 
 type viewQuery struct {
+	Query              string
 	Repo, ID, SHA, Ref string
 	Offset, Limit      int
 	Helpers            bool

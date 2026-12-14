@@ -57,6 +57,12 @@ func (l *issueList) observeWorkspace(ctx context.Context, s *Store, scope issueS
 	if err != nil {
 		return err
 	}
+	if l.filter.Milestone > 0 {
+		parents, err := l.workspaceParents(scope, l.filter.Milestone)
+		if err == nil {
+			l.parents = parents
+		}
+	}
 	return l.readViews(ctx, scope, facts)
 }
 
@@ -65,11 +71,10 @@ func (l issueList) observedSet() (string, []any) {
 	return l.viewSet(set, args)
 }
 
-// Scalar filters use the snapshot's existing facts and view rule. The rowid
+// Filters use the snapshot's existing facts and view rule. The rowid
 // lookup fetches bodies only for the chosen page, without sorting authored JSON.
 func (l issueList) pageIDs() ([]int64, bool) {
-	f := l.filter
-	if l.facts == nil || l.in == nil || f.Query != "" || f.Milestone != 0 || f.Label != "" || f.Unassigned {
+	if l.facts == nil || l.in == nil {
 		return nil, false
 	}
 	ids := []int64{}

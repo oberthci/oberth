@@ -17,6 +17,7 @@ type RunGetArgs struct {
 }
 
 type RunListArgs struct {
+	Query     string   `json:"query,omitempty" desc:"Filter run ID, commit, repository and branch; case insensitive." sensitive:"false" position:"0"`
 	After     string   `json:"after,omitempty" desc:"Page newer runs by cursor." sensitive:"false" position:"0"`
 	Repos     []string `json:"repos,omitempty" desc:"Select repos you may read." maxItems:"32" sensitive:"false" position:"0"`
 	Since     string   `json:"since,omitempty" desc:"Created since this RFC3339 instant." sensitive:"false" position:"0"`

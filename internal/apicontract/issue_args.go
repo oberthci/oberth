@@ -60,7 +60,7 @@ type IssueListArgs struct {
 	Before             int64    `json:"before,omitempty" desc:"Use returned older page cursor." min:"0" sensitive:"false" position:"0"`
 	Kind               string   `json:"kind,omitempty" desc:"manual/ci/milestone; milestones need explicit kind." sensitive:"false" position:"0"`
 	Limit              int      `json:"limit,omitempty" desc:"Page size; use returned cursors." min:"1" max:"50" sensitive:"false" position:"0"`
-	Query              string   `json:"query,omitempty" desc:"Search issue titles and bodies." sensitive:"false" position:"0"`
+	Query              string   `json:"query,omitempty" desc:"Filter issue number, title, text, repository and label; case insensitive." sensitive:"false" position:"0"`
 	Repo               string   `json:"repo,omitempty" desc:"Visible repository: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
 	State              string   `json:"state,omitempty" desc:"State; defaults to the service policy." sensitive:"false" position:"0"`
 	WorkStatus         string   `json:"work_status,omitempty" desc:"working review blocked idle merged released backlog closed." sensitive:"false" position:"0"`

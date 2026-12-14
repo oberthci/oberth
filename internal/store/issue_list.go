@@ -63,6 +63,7 @@ func upstreamIssueScope(scope stateport.IssueScope) issueScope {
 // issueList is one list read: the issue set (scope, repository, kind and
 // query) inside a read-only transaction, and the filter that pages it.
 type issueList struct {
+	parents  map[int64]bool
 	facts    []issueFact
 	views    map[int64]string
 	locks    map[int64]model.IssueLock
@@ -123,6 +124,8 @@ func (s *Store) issuePage(ctx context.Context, scope issueScope, f model.IssueFi
 	return page, err
 }
 
+const issueSearchText = `'#' || id || ' ' || json_extract(value,'$.title') || ' ' || coalesce(json_extract(value,'$.body'),'') || ' ' || coalesce(repo,'') || ' ' || coalesce((SELECT group_concat(value,' ') FROM json_each(issues.value,'$.labels')),'') || coalesce(' ' || nullif(json_extract(value,'$.short_title'),''),'')`
+
 // issueSet selects the scope's issues matching the filter's repository, kind
 // and query. Authored facts remain separate from the observed view.
 func issueSet(scope string, args []any, f model.IssueFilter) (string, []any) {
@@ -150,7 +153,7 @@ func issueSet(scope string, args []any, f model.IssueFilter) (string, []any) {
 		args = append(args, f.Label)
 	}
 	if f.Query != "" {
-		query += ` AND instr(lower(json_extract(value,'$.title') || ' ' || json_extract(value,'$.body') || coalesce(' ' || nullif(json_extract(value,'$.short_title'),''),'')),lower(?))>0`
+		query += ` AND oberth_contains_fold(?,` + issueSearchText + `)`
 		args = append(args, f.Query)
 	}
 	return query, args
@@ -301,13 +304,11 @@ func withIssueDelivery(set string, args []any, delivery map[int64]string) (strin
 }
 
 func (l issueList) readPage(ctx context.Context, page *stateport.IssuePage, facts []issueFact) error {
-	f := l.filter
 	var err error
 	if page.Issues, err = l.rows(ctx); err != nil {
 		return err
 	}
-	cached := f.Query == "" && f.Milestone == 0 && f.Label == "" && !f.Unassigned
-	cached = cached && l.cachedTotals(page, facts)
+	cached := l.cachedTotals(page, facts)
 	if !cached {
 		if err = l.totals(ctx, page); err != nil {
 			return err

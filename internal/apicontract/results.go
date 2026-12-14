@@ -53,6 +53,7 @@ type RunRepositoryCounts struct {
 	Counts map[stepmodel.RunStatus]int `json:"counts"`
 }
 type RunCounts struct {
+	Views *map[string][]RunRepositoryCounts `json:"views,omitempty"`
 	// Total covers the complete authorized selection; legacy counts omit it.
 	Total        *int                   `json:"total,omitempty"`
 	Repositories *[]RunRepositoryCounts `json:"repositories,omitempty"`

@@ -46,16 +46,16 @@ type RunFilter struct {
 	CurrentRefs bool
 	Since       time.Time
 	// HoldFinishedSince omits terminal runs finished before the live-hold lookback.
-	HoldFinishedSince                      *time.Time
-	Until                                  *time.Time
-	Active                                 bool
-	Repositories                           []string
-	Before                                 int64
-	Cursor, CommitSHA, Ref, RefGlob, Actor string
-	Limit                                  int
-	Status                                 stepmodel.RunStatus
-	Trigger                                model.RunTrigger
-	Latest, LatestRepository               bool
+	HoldFinishedSince                             *time.Time
+	Until                                         *time.Time
+	Active                                        bool
+	Repositories                                  []string
+	Before                                        int64
+	Cursor, CommitSHA, Ref, RefGlob, Actor, Query string
+	Limit                                         int
+	Status                                        stepmodel.RunStatus
+	Trigger                                       model.RunTrigger
+	Latest, LatestRepository                      bool
 	// SkipResumed leaves out resumed runs: selection by commit or ref never
 	// picks one; only its own ID names it.
 	SkipResumed bool
