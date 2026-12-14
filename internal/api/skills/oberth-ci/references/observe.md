@@ -15,8 +15,9 @@ conversation before CI. Cached tools may work; valid calls cannot detect a stale
 Zero discovery TTL retains prose. Keep server origin on references. Clear
 CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1, start a new
 session, rediscover and attach; CI never restarts. Protocol/header mismatch: end Task observation;
-show the update remedy once. Without MCP Tasks (including "Observation Tasks are required."), use
-the verified joined CLI's installed references/cli.md procedure.
+show the update remedy once. Only on "Observation Tasks are required.", use
+the verified joined CLI's references/cli.md.
+Blocking: repeat the same wait on deadline.
 
 Use events_wait only for explicit event/issue browsing: select issue.updated and
 refresh issue_list or issue_get. Continue next_after_id with unchanged filters; changed filters

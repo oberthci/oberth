@@ -168,15 +168,51 @@ func TestEntrySkillTeachesBlockingHoldLoop(t *testing.T) {
 	text := readSkillText(t, f, skillManifest(t, f).URI)
 	for _, phrase := range []string{
 		"If run_wait blocks",
-		"first: `run_wait {\"id\":\"11111111\",\"until\":\"held\"}`",
-		"Handle holds, resume, repeat until terminal.",
+		"`run_wait {\"id\":\"11111111\",\"until\":\"held\"}`",
+		"Handle holds, resume, then wait with until=held again until terminal.",
 		"At terminal read `run_get {\"id\":\"11111111\"}` once; reuse it.",
 		"Background Tasks:",
 		"attach one finished observer",
-		`"after_task":"<finished-task-id>"`,
+		`"after_task":"<server-task-id>"`,
 	} {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("blocking/background observation guidance missing", phrase)
+		}
+	}
+}
+
+func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
+	f := setup(t, nil)
+	uri := skillManifest(t, f).URI
+	text := strings.Join(strings.Fields(readSkillText(t, f, uri)), " ")
+	for _, phrase := range []string{
+		"If you leave a hold, wait with until=finished.",
+		"Reuse that action's consent.",
+		"With consent:",
+		"With exact-SHA/destination consent:",
+		"Otherwise read failure.retry_hint.action:",
+		"server's 26-character task ID, not host background ID",
+		"Reattach unfinished holds with the previous after_task. Initial coverage includes all retained notices, even released holds; notices grant no inspection access.",
+		"Decline, no answer, release and TTL never cancel finished observation.",
+	} {
+		if !strings.Contains(text, phrase) {
+			t.Fatal("hold observation rule missing", phrase)
+		}
+	}
+	repair := readSkillText(t, f, strings.TrimSuffix(uri, "SKILL.md")+"references/fix-resume.md")
+	if !strings.Contains(repair, "Blocking MCP: `run_wait {\"id\":\"11111111\",\"until\":\"held\"}`") {
+		t.Fatal("held repair omits blocking MCP form")
+	}
+	if !strings.Contains(strings.Join(strings.Fields(repair), " "), "Resolve uncertain resume by exact generation/operation receipt.") {
+		t.Fatal("uncertain resume receipt rule missing")
+	}
+	recovery := readSkillText(t, f, strings.TrimSuffix(uri, "SKILL.md")+"references/observe.md")
+	for _, phrase := range []string{
+		`Only on "Observation Tasks are required.", use`,
+		"Blocking: repeat the same wait on deadline.",
+	} {
+		if !strings.Contains(recovery, phrase) {
+			t.Fatal("blocking recovery guidance missing", phrase)
 		}
 	}
 }
