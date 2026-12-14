@@ -36,7 +36,7 @@ func TestUnconfirmedHoldOnlyBeforeFirstCycle(t *testing.T) {
 			r.Status = tc.status
 			r.Admission.Plan.Entries = []admissioncontract.PlanEntry{{Path: "build", HoldArmed: tc.armed}}
 			if tc.prior != "" {
-				r.Assistance.Cycles = []model.AssistCycle{{Step: tc.prior}}
+				r.Assistance = model.AssistHistory{StepOutcomes: map[string]string{tc.prior: "expired"}}
 			}
 			steps := []stepmodel.RunStep{{Path: "build", Status: tc.stepStatus}}
 			p := stateport.UnconfirmedHold(r, tc.step, steps)

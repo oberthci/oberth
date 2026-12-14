@@ -11,10 +11,9 @@ func UnconfirmedHold(r Run, step string, steps []stepmodel.RunStep) *publicerr.E
 	if step == "" || !r.Origin.AssistRequested || r.Status != stepmodel.RunRunning || completedHoldStep(steps, step) {
 		return nil
 	}
-	for _, cycle := range r.Assistance.Cycles {
-		if cycle.Step == step {
-			return nil
-		}
+	// Cycle rows are paged; the per-step summary covers the whole run.
+	if _, observed := r.Assistance.StepOutcomes[step]; observed {
+		return nil
 	}
 	for _, entry := range r.Admission.Plan.Entries {
 		if entry.Path == step && entry.HoldArmed {
