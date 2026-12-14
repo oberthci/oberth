@@ -22,7 +22,7 @@ class TestNames(unittest.TestCase):
             (repo / 'pkg').mkdir()
             (repo / 'hack/webui').mkdir(parents=True)
             (repo / 'pkg/old_test.go').write_text('package example\nfunc TestKept(t *testing.T) {}\nfunc TestLost(t *testing.T) {}\n')
-            (repo / 'hack/webui/lane.mjs').write_text("export async function lane(client) {}\ntest('lost assertion',()=>{});\n")
+            (repo / 'hack/webui/lane.mjs').write_text("export async function lane(client) {}\ntest('lost assertion ',()=>{});\n")
             (repo / 'hack/webui/lane-controls.mjs').write_text("{name:'lost-control',file:'app.js'}\n")
             (repo / 'hack/webui/kept.mjs').write_text("export function keptLane() {}\ntest('kept assertion',()=>{});\nconst fixture={name:'old fixture name'};\n")
             base = commit()
@@ -36,7 +36,7 @@ class TestNames(unittest.TestCase):
             head = commit()
             removed, unreviewed = compare(repo, base, head)
             self.assertEqual(removed, unreviewed)
-            self.assertEqual(removed, ['go:pkg:TestLost', 'webui:function:lane', 'webui:lane-controls.mjs:control:lost-control', 'webui:test:lost assertion'])
+            self.assertEqual(removed, ['go:pkg:TestLost', 'webui:function:lane', 'webui:lane-controls.mjs:control:lost-control', 'webui:test:lost assertion '])
             command = [sys.executable, str(Path(__file__).with_name('test_names.py')), directory, base, head]
             output = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(output.returncode, 1)

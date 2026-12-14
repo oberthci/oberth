@@ -138,7 +138,7 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
  }
 }
 
-function headerRoom(header,clientWidth) {
+export function headerRoom(header,clientWidth) {
  const jump=header.querySelector('.jump'),style=getComputedStyle(header);
  const last=Math.max(0,...[...header.children].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().right));
  const jumpStyle=jump?getComputedStyle(jump):null;

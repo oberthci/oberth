@@ -47,7 +47,7 @@ def reviewed_names(repo, head):
     path = 'hack/reviewed-test-removals.txt'
     files = git(repo, 'ls-tree', '--name-only', head, '--', path).decode().splitlines()
     reviews = git(repo, 'show', head + ':' + path).decode().splitlines() if files else []
-    return {name.strip() for line in reviews for name, sep, reason in [line.partition(' # ')]
+    return {name.lstrip() for line in reviews for name, sep, reason in [line.partition(' # ')]
             if sep and name.strip() and reason.strip()}
 
 
