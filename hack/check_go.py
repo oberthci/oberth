@@ -24,6 +24,8 @@ INSTALLER = "github.com/oberthci/oberth/internal/installer"
 STORE = CLI.removesuffix("cmd/oberth") + "internal/store"
 MIGRATION_TEST = "TestMigrationReleaseCoverage"
 TEST_LIMIT_SECONDS = 120
+# (Go import path, top-level test): (seconds, reason), measured by the server trial.
+TEST_LIMIT_EXCEPTIONS = {}
 # A leaf shares the node with up to seven others, so its tests take several times
 # their solo duration. This bound stops a hang; the 45-minute step deadline stays above it.
 LEAF_TIMEOUT = "25m"
@@ -128,6 +130,7 @@ class Runner:
         started = time.monotonic()
         events, output = [], []
         slow = False
+        longest = {}
         with ExitStack() as resources:
             diagnostics = resources.enter_context((self.artifacts / (name + ".stderr.log")).open("w+")) if capture else None
             with self.lock:
@@ -152,10 +155,16 @@ class Runner:
                                 continue
                             events.append(event)
                             test = event.get("Test", "")
-                            if (test and "/" not in test and event.get("Action") in ("pass", "fail", "skip")
-                                    and event.get("Elapsed", 0) > TEST_LIMIT_SECONDS):
-                                slow = True
-                                print(f"test limit: {event['Package']} {test} {event['Elapsed']:g}s > {TEST_LIMIT_SECONDS}s", flush=True)
+                            if test and event.get("Action") in ("pass", "fail", "skip"):
+                                key = event["Package"], test.split("/", 1)[0]
+                                longest[key] = max(longest.get(key, 0), event.get("Elapsed", 0))
+                                if "/" not in test:
+                                    elapsed = longest.pop(key)
+                                    limit, reason = TEST_LIMIT_EXCEPTIONS.get(key, (TEST_LIMIT_SECONDS, ""))
+                                    if elapsed > limit:
+                                        slow = True
+                                        detail = f" ({reason})" if reason else ""
+                                        print(f"test limit: {event['Package']} {test} {elapsed:g}s > {limit:g}s{detail}", flush=True)
                             if "Output" in event:
                                 print(event["Output"], end="", flush=True)
                             if "Test" not in event and event.get("Action") in ("pass", "fail", "skip"):

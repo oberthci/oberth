@@ -97,6 +97,34 @@ class Shards(unittest.TestCase):
                     self.assertIn("probe TestSlow", lines[0])
                     self.assertIn("> 120s", lines[0])
 
+    def test_parallel_parent_uses_longest_case_and_scoped_trial_limit(self):
+        trial = {("probe", "TestParent"): (180, "server trial fixture build")}
+        cases = ((121, {}, 1), (120, {}, 0), (121, trial, 0), (181, trial, 1),
+                 (121, {("other", "TestParent"): (180, "other package fixture")}, 1))
+        for elapsed, exceptions, wanted in cases:
+            with self.subTest(elapsed=elapsed, exceptions=exceptions), tempfile.TemporaryDirectory() as directory:
+                events = [dict(Package="probe", Test="TestParent", Action="run"),
+                          dict(Package="other", Test="TestParent", Action="run")]
+                for name, seconds in (("parallel", elapsed), ("short", 1)):
+                    events.extend(dict(Package="probe", Test="TestParent/" + name, Action=action,
+                                       **({"Elapsed": seconds} if action == "pass" else {}))
+                                  for action in ("run", "pause", "cont", "pass"))
+                events.extend(dict(Package=package, Test="TestParent", Action="pass", Elapsed=0)
+                              for package in ("other", "probe"))
+                payload = "\n".join(json.dumps(event) for event in events)
+                with patch.object(check_go, "TEST_LIMIT_EXCEPTIONS", exceptions, create=True), \
+                        contextlib.redirect_stdout(io.StringIO()) as output:
+                    status, recorded, _ = check_go.Runner(Path(directory)).run(
+                        "parallel", [sys.executable, "-I", "-c", "print(" + repr(payload) + ")"], os.environ)
+                self.assertEqual(wanted, status)
+                self.assertEqual(events, recorded)
+                lines = [line for line in output.getvalue().splitlines() if line.startswith("test limit:")]
+                self.assertEqual(wanted, len(lines))
+                if wanted:
+                    self.assertIn("probe TestParent " + str(elapsed) + "s", lines[0])
+                    if exceptions == trial:
+                        self.assertIn("> 180s (server trial fixture build)", lines[0])
+
     def test_cancelled_runner_never_starts_queued_commands(self):
         for received in (signal.SIGTERM, signal.SIGINT):
             with self.subTest(signal=received), tempfile.TemporaryDirectory() as directory:

@@ -48,12 +48,12 @@ Exact-once checks reject missing/duplicated events. Retain their removal control
    bindings through controllertest.Environment, then append explicit inputs.
    Mutation controls share writableCopy for private copies of read-only inputs.
 2. Weights use execution-node receipts, including interrupted-test lower bounds.
-   The Go runner fails any completed top-level test over 120 seconds, naming it on one line.
+   The Go runner fails a top-level test whose longest case is over 120 seconds, on one line;
+   `TEST_LIMIT_EXCEPTIONS` in `hack/check_go.py` holds reviewed limits with reasons.
    Unknown tests retain weight 1. Laptop timings do not qualify node speed.
 3. Independent checks use `hack/check-group.sh` to finish and report every failure.
    Inventory/tool/credential prerequisites still fail closed before dependent work.
-   The Python task owns UI and docs unit checks. Store shards own migration release
-   coverage, require its name in the inventory and reject a skipped check.
+   The Python task owns UI and docs unit checks; store shards own the migration release check, by name.
 API tests run the previous client (`.oberth/pins/previous-client.json`) over TLS; missing
 or bad bytes fail (`hack/tools/go_tool.py previous-client`).
 Build tests want that pin one patch before the plugin version; their failure names the
