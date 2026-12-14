@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -31,16 +32,35 @@ func projectHoldSummary(view *stepmodel.RunSummary, steps []stepmodel.RunStep, l
 		}
 	}
 	projectHeldSteps(view, steps, live.holds)
-	if verified || blocked != nil {
+	if live.started(view, steps) {
 		view.Status = stepmodel.RunRunning
 	}
 	if verified {
 		view.DisplayReason = stepmodel.ReasonHeld
 		view.Detail = "An admitted Pod is held for a fix."
 	} else if blocked != nil {
-		view.DisplayReason = blocked.Reason
-		view.Detail = strings.TrimSpace(blocked.Detail + " " + blocked.Remedy)
+		view.DisplayReason, view.Detail = holdPresentation(*blocked)
 	}
+}
+
+// A failed lookup alone is not evidence that execution started.
+func (live holdSnapshot) started(view *stepmodel.RunSummary, steps []stepmodel.RunStep) bool {
+	for _, hold := range live.holds {
+		if hold.RunID == view.ID && (hold.AvailabilityUnknown || holdSummaryBinding(view.ID, steps, hold)) {
+			return true
+		}
+	}
+	return live.err != nil && (view.Running+view.Passed+view.Failed+view.Unknown > 0 || slices.ContainsFunc(steps, stepmodel.RunStep.Started))
+}
+
+func holdPresentation(hold model.LiveHold) (string, string) {
+	reason := hold.Reason
+	detail := strings.TrimSpace(hold.Detail + " " + hold.Remedy)
+	if reason == "starting" {
+		detail = strings.TrimSpace(reason + " " + detail)
+		reason = stepmodel.ReasonHeld
+	}
+	return reason, detail
 }
 
 func summarizeHoldSnapshot(run string, steps []stepmodel.RunStep, live holdSnapshot) (bool, bool, *model.LiveHold) {
@@ -104,8 +124,7 @@ func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, hol
 			view.Steps[i].Status = stepmodel.StepHeld
 			view.Steps[i].DisplayReason = stepmodel.ReasonHeld
 			if hold.Reason != "" {
-				view.Steps[i].DisplayReason = hold.Reason
-				view.Steps[i].Detail = strings.TrimSpace(hold.Detail + " " + hold.Remedy)
+				view.Steps[i].DisplayReason, view.Steps[i].Detail = holdPresentation(hold)
 			}
 			view.Steps[i].Attempts[len(step.Attempts)-1].Status = stepmodel.StepHeld
 		}
