@@ -2,6 +2,8 @@ package service_test
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -24,28 +26,42 @@ func TestTaskWaitCancellationAndAuthority(t *testing.T) {
 }
 
 func TestTaskWaitDeadline(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		f, _, _, _ := realNoticeFixture(t)
-		now := time.Now //nolint:forbidigo // synctest supplies the clock.
-		start := now()
-		f.c.Now = func() time.Time { return at().Add(now().Sub(start)) }
-		f.restart(t)
-		task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, TimeoutS: 1})
-		out, err := f.s.WaitTask(t.Context(), workerCaller(), task.TaskID)
-		if err != nil {
+	for _, tool := range []string{"run_wait", "commit_wait", "events_wait", "promote_status"} {
+		for _, seconds := range []int{2, 3, 5, 8} {
+			t.Run(fmt.Sprintf("%s/%d", tool, seconds), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) { checkTaskWaitDeadline(t, tool, seconds) })
+			})
+		}
+	}
+}
+
+func checkTaskWaitDeadline(t *testing.T, tool string, seconds int) {
+	t.Helper()
+	f, db, _, _ := realNoticeFixture(t)
+	start := rvNow()
+	f.c.Now = func() time.Time { return at().Add(rvNow().Sub(start)) }
+	f.restart(t)
+	var args any = apicontract.RunWaitArgs{ID: runID, TimeoutS: seconds}
+	switch tool {
+	case "commit_wait":
+		args = apicontract.WaitArgs{Repo: repository, SHA: strings.Repeat("c", 40), TimeoutS: seconds}
+	case "events_wait":
+		args = apicontract.EventsWaitArgs{RunIDs: []string{runID}, Kinds: []string{"run.held"}, TimeoutS: seconds}
+	case "promote_status":
+		p := model.Promotion{ID: "deadline-promotion", Repo: repository, Actor: caller().Identity, Caller: caller(), ResultSHA: head}
+		if err := db.PreparePromotion(t.Context(), stateport.Action{Actor: caller().Identity}, p); err != nil {
 			t.Fatal(err)
 		}
-		if out.Status != "working" || now().Sub(start) != 9*time.Second {
-			t.Fatal("quiet request did not return its first snapshot", out)
-		}
-		out, err = f.s.ReadTask(t.Context(), workerCaller(), task.TaskID, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !observationPayload[apicontract.WaitResult](t, out).TimedOut {
-			t.Fatal("lost task deadline", out)
-		}
-	})
+		args = apicontract.PromoteStatusArgs{ID: p.ID, TimeoutS: seconds}
+	}
+	task := createObservation(t, f, tool, args)
+	out, err := f.s.WaitTask(t.Context(), workerCaller(), task.TaskID)
+	if err != nil || out.Status != "completed" || rvNow().Sub(start) != time.Duration(seconds)*time.Second {
+		t.Fatal("task missed its deadline", out, err, rvNow().Sub(start))
+	}
+	if payload := observationPayload[map[string]any](t, out); payload["timed_out"] != true {
+		t.Fatal("lost task deadline", out)
+	}
 }
 
 func checkTaskWaitCancellation(t *testing.T, mode string) {

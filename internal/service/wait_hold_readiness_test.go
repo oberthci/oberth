@@ -125,7 +125,7 @@ func TestWaitStopsRecheckingWhenHoldDisappears(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := heldFixture(t)
 		h := fixtureHold(runID)
-		h.Actionable = false
+		h.Actionable, h.Reason = false, "starting"
 		f.holds.setLive(runID, []model.LiveHold{h})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -153,7 +153,7 @@ func TestWaitRecheckedHoldReauthorizesBeforeDelivery(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := heldFixture(t)
 		h := fixtureHold(runID)
-		h.Actionable = false
+		h.Actionable, h.Reason = false, "starting"
 		reads := 0
 		f.holds.Listing = func(context.Context, stateport.Run) ([]model.LiveHold, error) {
 			reads++

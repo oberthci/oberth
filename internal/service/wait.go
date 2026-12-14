@@ -193,7 +193,7 @@ func waitHolds(r stateport.RunState, o *waitOptions, live holdSnapshot) ([]model
 		if !heldStepBinding(r.ID, h) {
 			continue
 		}
-		if !h.Actionable {
+		if holdResumePending(o.run, h) {
 			unusable = true
 			continue
 		}

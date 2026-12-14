@@ -12,7 +12,7 @@ import (
 )
 
 func TestWaitHeldUsesListedActionability(t *testing.T) {
-	for _, mode := range []string{"actionable", "refused", "sibling wait", "unknown", "rerunning", "old run", "no generation"} {
+	for _, mode := range []string{"actionable", "refused", "sibling wait", "native deadline", "unknown", "rerunning", "old run", "no generation"} {
 		t.Run(mode, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				f := heldFixture(t)
@@ -20,11 +20,12 @@ func TestWaitHeldUsesListedActionability(t *testing.T) {
 				h.State, h.Actionable = "held", true
 				h = waitEligibilityHold(h, mode)
 				f.holds.setLive(runID, []model.LiveHold{h})
+				reports := map[string]bool{"actionable": true, "refused": true, "sibling wait": true, "native deadline": true}[mode]
 				result, err := f.s.Wait(t.Context(), caller(), viewQuery{ID: runID, Until: "held"}, time.Second)
-				if err != nil || result.Run == nil || result.TimedOut != (mode != "actionable") {
+				if err != nil || result.Run == nil || result.TimedOut == reports {
 					t.Fatal("wait disagrees with listed eligibility", mode, result, err)
 				}
-				if mode == "refused" || mode == "sibling wait" {
+				if reports && mode != "actionable" {
 					if result.Run.DisplayReason != h.Reason || !strings.Contains(result.Run.Detail, h.Detail) || strings.Contains(result.Run.Detail, "verified live") {
 						t.Fatal("wait hid the listed refusal", result.Run)
 					}
@@ -55,6 +56,8 @@ func waitEligibilityHold(h model.LiveHold, mode string) model.LiveHold {
 	switch mode {
 	case "refused":
 		h.Actionable, h.Reason, h.Detail = false, "resume could not start", "Workflow is shutting down: Stop"
+	case "native deadline":
+		h.Actionable, h.Reason, h.Detail = false, "native deadline too soon", "Only 1000 ms remain for a fix and rerun."
 	case "sibling wait":
 		h.Actionable, h.Reason, h.Detail = false, "resume after 1 active step", "waiting: another step is still running"
 	case "unknown":

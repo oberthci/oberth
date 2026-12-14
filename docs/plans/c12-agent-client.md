@@ -108,7 +108,7 @@ already-loaded event-loop prose can remain valid syntax while becoming stale sem
 The server-owned oberth-ci skill carries two independent observation phases per exact receipt run.
 Keep until:finished active throughout, and attach until:held for assistance-enabled runs; rearm with after_task before handling notices.
 Initial holds include retained pre-attachment history and saved live holds. Drain pages at terminal; incomplete history never certifies holds_drained.
-Tasks/get retains handles across restart, with two-second then ten-second polling. Declining inspection never ends finished coverage.
+Tasks/get retains handles across restart, wakes on stored changes or the wait deadline, and rechecks temporarily blocked holds each second. Declining inspection never ends finished coverage.
 No global event cursor, event-ID set, pre-push snapshot or promotion-triggered restart remains. Parked pushes have no run; request CI with oberth.run=1.
 Explicit event/issue browsing retains events_wait, whose deadline ends waiting rather than ID-page eligibility.
 

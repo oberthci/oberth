@@ -8,6 +8,10 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+// taskHoldWaitKey carries only the current read's pending-hold hint. It adds
+// no durable state or second lookup to decide whether to wake this request.
+type taskHoldWaitKey struct{}
+
 // WaitTask owns only this request's subscription. Disconnecting leaves the
 // durable observation intact; every wake and final delivery rechecks authority.
 func (s *Service) WaitTask(ctx context.Context, c apicontract.Caller, id string) (apicontract.Task, error) {
@@ -29,7 +33,9 @@ func (s *Service) WaitTask(ctx context.Context, c apicontract.Caller, id string)
 	sub := s.c.Events.Subscribe(scope)
 	defer func() { sub.Close() }()
 	for {
-		task, readErr := s.ReadTask(ctx, c, id, false)
+		pending := false
+		read := context.WithValue(ctx, taskHoldWaitKey{}, &pending)
+		task, readErr := s.ReadTask(read, c, id, false)
 		if readErr != nil || task.Status != "working" {
 			return task, readErr
 		}
@@ -51,10 +57,25 @@ func (s *Service) WaitTask(ctx context.Context, c apicontract.Caller, id string)
 				changed = ready
 			}
 		}
-		if !apicontract.WaitTaskChange(idle, changed, s.ctx.Done()) {
+		if !s.waitTaskChange(idle, changed, v.Deadline, pending) {
 			return s.taskWaitResult(ctx, task)
 		}
 	}
+}
+
+func (s *Service) waitTaskChange(idle context.Context, changed <-chan struct{}, deadline time.Time, pending bool) bool {
+	delay := deadline.Sub(s.c.Now())
+	if pending {
+		delay = min(delay, time.Second)
+	}
+	wake, cancel := context.WithTimeout(idle, delay)
+	defer cancel()
+	if apicontract.WaitTaskChange(wake, changed, s.ctx.Done()) {
+		return true
+	}
+	// Only our timer restarts evaluation. Drain, shutdown and request expiry
+	// still end this open question without touching its durable observation.
+	return wake.Err() != nil && idle.Err() == nil && s.ctx.Err() == nil
 }
 
 func (s *Service) taskChangeScope(ctx context.Context, c apicontract.Caller, v stateport.ObservationRecord, state observationState) (stateport.ChangeScope, error) {

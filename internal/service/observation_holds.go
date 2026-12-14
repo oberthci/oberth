@@ -68,6 +68,9 @@ func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run, omitPe
 		}
 		out = append(out, h.HeldNotice)
 	}
+	if waiting, ok := ctx.Value(taskHoldWaitKey{}).(*bool); ok {
+		*waiting = len(pending) > 0
+	}
 	return out, pending, incomplete
 }
 
