@@ -26,7 +26,7 @@ export async function issueHolder(client) {
       const visibleText=node=>{const walk=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);let text='',n;while(n=walk.nextNode())if(shown(n.parentElement))text+=n.textContent;return text;};
       return {overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,
        holders:[...document.querySelectorAll('.issues a.row > .holder,.issue .holder')].map(node=>({text:node.textContent,visible:shown(node),hidden:!!node.closest('.agent-hidden'),name:node.querySelector('.holder-name')?.textContent,nameWhole:!shown(node)||!node.querySelector('.holder-name')||whole(node.querySelector('.holder-name'))&&getComputedStyle(node.querySelector('.holder-name')).textOverflow!=='ellipsis',age:node.querySelector('.holder-age')?.checkVisibility()})),
-       joined:[...document.querySelectorAll('.holder,.group-count,.issue-reason')].filter(shown).map(node=>({text:visibleText(node).trim(),rendered:node.innerText.replace(/\\n/g,'').trim()})),
+       joined:[...document.querySelectorAll('.holder,.issue-reason')].filter(shown).map(node=>({text:visibleText(node).trim(),rendered:node.innerText.replace(/\\n/g,'').trim()})),
        labelsWhole:[...document.querySelectorAll('.issues .issue-label')].filter(shown).every(whole),
        misplaced:document.querySelectorAll('.issue-title .holder').length,
        prior:document.querySelector('.issues [data-key="70"] > .holder')?.textContent,

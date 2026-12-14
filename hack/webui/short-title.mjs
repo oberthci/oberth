@@ -33,8 +33,8 @@ export async function shortTitle(client) {
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
-  const milestone=await client.evaluate(`({group:document.querySelector('.group-name[href*="102"]').textContent,hover:document.querySelector('.group-name[href*="102"]').title,side:document.querySelector('.ms-row[href*="102"] .ms-name').textContent,picker:[...document.querySelectorAll('.milestone-picker option')].find(n=>n.value.includes('102')).textContent,pickerHover:[...document.querySelectorAll('.milestone-picker option')].find(n=>n.value.includes('102')).title})`);
-  check(milestone.group==='Compact milestone'&&milestone.side==='Compact milestone'&&milestone.picker.startsWith('Compact milestone')&&milestone.hover===fixture.milestones[1].title&&milestone.pickerHover===fixture.milestones[1].title,'milestone lists must prefer short title and retain full hover '+JSON.stringify(milestone));
+  const milestone=await client.evaluate(`({hover:document.querySelector('.ms-row[href*="102"] .ms-name').title,side:document.querySelector('.ms-row[href*="102"] .ms-name').textContent,picker:[...document.querySelectorAll('.milestone-picker option')].find(n=>n.value.includes('102')).textContent,pickerHover:[...document.querySelectorAll('.milestone-picker option')].find(n=>n.value.includes('102')).title})`);
+  check(milestone.side==='Compact milestone'&&milestone.picker.startsWith('Compact milestone')&&milestone.hover===fixture.milestones[1].title&&milestone.pickerHover===fixture.milestones[1].title,'milestone lists must prefer short title and retain full hover '+JSON.stringify(milestone));
   const crowded=await client.evaluate(`(async()=>{
    workspaceData.issues[0].labels=['one long label here','two long labels here','third long label','fourth long label','fifth long label','sixth long label'];
    await screen.read();fitIssueHolders(main);

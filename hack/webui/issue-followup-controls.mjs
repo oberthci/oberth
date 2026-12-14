@@ -12,8 +12,6 @@ for(const c of [
  {name:'working-selector',file:'issue-views.js',from:'readIssuePage({...choice, view, state: issueViewState(view), limit: 50}',to:'readIssuePage({...choice, view: "all", state: issueViewState(view), limit: 50}',failure:"'working'"},
  {name:'return-view',file:'issue-views.js',from:'else if (patch.view && !Object.hasOwn(patch, "query")) next.returnView = patch.view;',to:'',failure:"'working'"},
  {name:'orphan-return-view',file:'issue-views.js',from:'if (!next.query) next.returnView = null;',to:'if (!next.query) next.returnView = choice.returnView;',failure:'true !== false'},
- {name:'group-page-count',file:'milestones.js',from:'h("b", {}, number(rows.length))',to:'h("b", {}, number(scope ? page.total : rows.length))',failure:"'400' !== '1'"},
- {name:'group-count-label',file:'milestones.js',from:'" on this page"',to:'""',failure:'/on this page/'},
  {name:'agent-singular',file:'milestones.js',from:'agents.online === 1 ? " agent" : " agents"',to:'" agents"',failure:'/1 agent online/'},
  {name:'dead-helper',file:'upstreams.js',from:'"use strict";',to:'"use strict"; function hasViewFilters() {}',failure:'doesNotMatch'},
 ]) {

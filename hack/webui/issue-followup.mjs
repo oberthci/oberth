@@ -56,7 +56,7 @@ export async function issueFollowup(client) {
     return {header:rect(header),nav:rect(nav),jump:rect(jump),navLinks:[...nav.children].map(rect),placeholder:input.placeholder,label:input.getAttribute('aria-label'),
      rowVisible:row?.checkVisibility(),nameFits:name&&name.scrollWidth<=name.clientWidth,nameOverflow:name&&getComputedStyle(name).textOverflow,closed:done&&rect(done),figureVisible:figure?.checkVisibility(),agents:agents&&rect(agents),agentsText:agents?.textContent,
      review:review&&getComputedStyle(review).backgroundColor,reviewToken:review&&getComputedStyle(document.documentElement).getPropertyValue('--review').trim(),
-     overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};
+     overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};
    })()`);
    check(width!==1100||geometry.header.height<=49,'header must be one row at 1100 '+JSON.stringify({width,palette,path,...geometry}));
    check(width!==400||geometry.header.height<=101,'phone header must stay within 100px '+JSON.stringify({width,palette,path,...geometry}));

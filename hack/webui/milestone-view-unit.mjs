@@ -6,7 +6,7 @@ function element(tag,attrs={}) {return {tag,attrs,style:{setProperty(k,v){this[k
 const find=(node,p)=>[node,...(node.children||[]).filter(n=>typeof n==='object').flatMap(n=>find(n,p))].filter(p);
 const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c);
 const source=uiSource;
-async function screen(search='',{open=0,closed=2,state='open',total}={}) {
+async function screen(search='',{open=0,closed=2,state='open'}={}) {
  const milestones=[{id:7,title:'G11 <ready>',state,...(state==='open'?{counts:{open,closed,views:{backlog:open,closed}}}:{})},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
  const box={URL,URLSearchParams,main:element('main'),document:{createElement:element},location:{search,href:'http://example.test/issues'},upstreamURL:p=>p,fullTime:v=>v,get:async()=>({}),replace:(n,c)=>n.replaceChildren(...c),empty:words=>{const el=element('div');el.append(...words);return el;},
   params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),history:{replaceState(_s,_t,url){box.location.search=new URL(url,'http://example.test').search;}}};
@@ -14,7 +14,7 @@ async function screen(search='',{open=0,closed=2,state='open',total}={}) {
 vm.runInContext(app.slice(app.indexOf('function time('), app.indexOf('function fullTimes(')), box);
  vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
- const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='all'?open+closed:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state==='all'?(i<open?'open':'closed'):q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed,views:{backlog:open,closed}},allCounts:{open:3,closed},unassigned:{},total:total??issues.length,offset:0};};
+ const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='all'?open+closed:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state==='all'?(i<open?'open':'closed'):q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));return {issues,milestones,counts:{open,closed,views:{backlog:open,closed}},allCounts:{open:3,closed},unassigned:{},total:issues.length,offset:0};};
  const view={controller:new AbortController()};box.issuesScreen(view);await view.read();return {box,view,reads,nodes:p=>find(box.main,p)};
 }
 test('finished milestone defaults to Closed; explicit view wins and unrelated scope survives',async()=>{
@@ -25,13 +25,11 @@ test('finished milestone defaults to Closed; explicit view wins and unrelated sc
  }
  assert.equal(new URLSearchParams((await screen('?milestone=7&view=all')).box.location.search).get('view'),'all');
 });
-test('milestone has one bar home and a plain page divider with Reset',async()=>{
+test('milestone keeps its sidebar bar and Reset without list headings',async()=>{
  for(const open of [0,2]){
   const {nodes}=await screen('?milestone=7&view=all',{open});
   assert.equal(nodes(n=>n.tag==='h1').length,0);
-  assert.equal(nodes(cls('scoped')).length,1);
-  const divider=nodes(cls('scoped'))[0];assert.equal(divider.textContent,'G11 <ready> · '+open+' on this page');
-  for(const name of ['done-bar','group-fraction','group-progress','unscope'])assert.equal(find(divider,cls(name)).length,0);
+  assert.equal(nodes(cls('issue-group')).length,0);
   assert.equal(nodes(n=>n.tag==='button'&&n.textContent==='Reset').length,1);
  }
  const {nodes}=await screen('?view=working&hideIdle=false',{open:2});
@@ -53,7 +51,7 @@ test('milestone comparison counts ignore scope, selected row is marked, closed s
  assert.equal(nodes(n=>n.tag==='option'&&n.attrs.selected===''&&n.attrs.value)[0].textContent,'G11 <ready> 2/2');
 });
 test('all-open columns and filters retain their own scope',async()=>{
- const {box,nodes}=await screen('?view=all',{open:2});assert.equal(nodes(cls('issue-group')).length,1);
+ const {box,nodes}=await screen('?view=all',{open:2});assert.equal(nodes(cls('issue-group')).length,0);
  assert.deepEqual(nodes(cls('column-heading')).map(n=>n.textContent),['#','Issue','Repo','Status','Agent','Last activity']);
  const url=new URL(box.issueViewURL({query:'term',repo:'origin/team/api',before:9},{unassigned:'true'}),'http://test');assert.equal(url.searchParams.get('unassigned'),'true');assert.equal(url.searchParams.get('query'),'term');assert.equal(url.searchParams.has('before'),false);
 });
@@ -65,14 +63,6 @@ test('all-open pages retain one bounded metadata read when active and stale do n
  }
 });
 
-test('scoped group counts consistently describe the current page',async()=>{
- for(const scope of ['milestone=7','unassigned=true']){
-  const {nodes}=await screen('?view=all&before=99&'+scope,{open:2,closed:0,total:247});
-  assert.equal(nodes(cls('group-count'))[0].textContent,' · 2 on this page');
- }
- const {nodes}=await screen('?view=all',{open:2,closed:0,total:247});
- assert.equal(nodes(cls('group-count'))[0].textContent,' · 2 on this page');
-});
 test('explicit filtered views start with one row of workspace metadata',async()=>{
  for(const view of ['working','idle','merged','blocked','review']){
   const {reads}=await screen('?view='+view,{open:2});assert.equal(reads[0].limit,1);
@@ -147,4 +137,23 @@ test('equal-count milestones sort by the visible short name naturally',async()=>
  assert.deepEqual(Array.from(box.viewMilestones({milestones:items},{view:'all'}),i=>i.id),[3,2,1]);
  items[0].counts.open=2;
  assert.deepEqual(Array.from(box.viewMilestones({milestones:items},{view:'all'}),i=>i.id),[1,3,2]);
+});
+
+test('plain issue rows preserve server order through every view, scope, page and refresh',async()=>{
+ const {box,view,nodes}=await screen('?view=all');
+ const milestones=[{id:7,title:'Plan A',state:'open'},{id:8,title:'Plan B',state:'open'}];
+ let ids=[91,83,77,69],seen=[];
+ box.issueRow=issue=>element('a',{class:'row','data-key':String(issue.id)});
+ box.readIssuePage=async q=>{seen.push(q);return {issues:ids.map((id,i)=>({id,milestone:[8,7,null,8][i]})),milestones,counts:{},unassigned:{},total:8,offset:q.before?4:0,next_before:69,next_after:q.before?61:0};};
+ for(const name of ['all','working','review','closed','merged','blocked','idle','backlog'])for(const scope of ['','&milestone=7','&milestones=7,8','&unassigned=true']){
+  for(const cursor of ['','&before=69','&after=61']){
+   ids=cursor?[61,55,43,37]:[91,83,77,69];seen=[];
+   box.location.search='?view='+name+scope+cursor;await view.read();
+   assert.deepEqual(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)).map(n=>Number(n.attrs['data-key'])),ids,'plain rows keep server order');
+   assert.equal(nodes(cls('issue-group')).length,0,'no milestone headings between issues');
+   if(cursor)assert.ok(seen.some(q=>q[cursor.includes('before')?'before':'after']));
+   ids=[ids[2],ids[0],ids[3],ids[1]];await view.read();
+   assert.deepEqual(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)).map(n=>Number(n.attrs['data-key'])),ids,'refresh keeps the new server order');
+  }
+ }
 });

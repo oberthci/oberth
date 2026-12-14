@@ -29,18 +29,17 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
    for(const width of [320,400,768,1100,1440])for(const palette of ['dark','light']) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(palette)})`);
     const geometry=await client.evaluate(`(()=>{
-     const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.runs a.row')].filter(n=>n.checkVisibility());
+     const rows=[...document.querySelectorAll('.issues a.row,.milestones .row,.runs a.row')].filter(n=>n.checkVisibility());
      const bars=selector=>[...document.querySelectorAll(selector)].filter(n=>n.checkVisibility()).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,width:r.width};});
      const parts=selector=>[...document.querySelectorAll(selector)].filter(n=>n.checkVisibility()).map(n=>({right:n.getBoundingClientRect().right,align:getComputedStyle(n).textAlign,whole:n.scrollWidth<=n.clientWidth}));
-     const fractions=parts('.ms-fraction'),groupFractions=parts('.group-fraction'),counts=parts('.ms-row .ms-count');
-     return {overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(n=>({text:n.textContent.slice(0,100),height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth,wrap:getComputedStyle(n).whiteSpace})),side:bars('.ms-row .done-bar'),groups:bars('.issue-group .done-bar'),fractions,groupFractions,counts,headings:[...document.querySelectorAll('.issue-group')].map(n=>({display:getComputedStyle(n).display,long:n.querySelector('.group-name')?.textContent.length>60,count:n.querySelector('.group-count').checkVisibility()})),activity:[...document.querySelectorAll('.issues .touched')].map(n=>n.checkVisibility()),info:document.querySelectorAll('.row .state .status-info').length,header:document.querySelector('.milestones .head')?.textContent};
+     const fractions=parts('.ms-fraction'),counts=parts('.ms-row .ms-count');
+     return {overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(n=>({text:n.textContent.slice(0,100),height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth,wrap:getComputedStyle(n).whiteSpace})),side:bars('.ms-row .done-bar'),fractions,counts,headings:document.querySelectorAll('.issue-group').length,activity:[...document.querySelectorAll('.issues .touched')].map(n=>n.checkVisibility()),info:document.querySelectorAll('.row .state .status-info').length,header:document.querySelector('.milestones .head')?.textContent};
     })()`);
     if(!baseline){
-     if(['working','idle','blocked'].includes(view))check(geometry.headings.length>=2&&geometry.headings.some(n=>n.long),'fixture must have multiple headings and a long title '+view);
-     for(const kind of ['side','groups'])check(geometry[kind].every(b=>Math.abs(b.left-geometry[kind][0].left)<=1&&Math.abs(b.width-geometry[kind][0].width)<=1),'milestone bars do not align '+JSON.stringify({view,width,palette,kind,geometry}));
-     for(const parts of [geometry.fractions,geometry.groupFractions,geometry.counts])check(parts.every(f=>f.whole&&f.align==='right'&&Math.abs(f.right-parts[0].right)<=1),'fractions or counts do not align');
+     check(geometry.side.every(b=>Math.abs(b.left-geometry.side[0].left)<=1&&Math.abs(b.width-geometry.side[0].width)<=1),'milestone bars do not align '+JSON.stringify({view,width,palette,geometry}));
+     for(const parts of [geometry.fractions,geometry.counts])check(parts.every(f=>f.whole&&f.align==='right'&&Math.abs(f.right-parts[0].right)<=1),'fractions or counts do not align');
      check(!geometry.overflow&&geometry.rows.every(r=>!r.scroll&&r.wrap==='nowrap'&&[37,38,44].includes(r.height)),'polish row overflow '+JSON.stringify({view,width,palette,geometry}));
-     check(geometry.headings.every(n=>n.display==='flex'&&n.count),'milestone divider lost its page count '+JSON.stringify({view,width,headings:geometry.headings}));
+     check(geometry.headings===0,'issues must be one plain list');
      if(view!=='blocked'&&view!=='runs')check(geometry.activity.length>1&&geometry.activity.every(visible=>visible===(width>=1100)),'Last activity header and cells must appear together from 1100px '+JSON.stringify({view,width,palette,activity:geometry.activity}));
      check(geometry.info===0,'row info icons remain');
     }
@@ -59,7 +58,7 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
      const bad=await client.evaluate(`(()=>{
       let bad=null;for(let width=${edges[i]};width<${edges[i+1]};width++) {
        document.documentElement.style.width=width+'px';
-       const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.runs a.row')].filter(n=>n.checkVisibility());
+       const rows=[...document.querySelectorAll('.issues a.row,.milestones .row,.runs a.row')].filter(n=>n.checkVisibility());
        if(rows.some(n=>n.scrollWidth>n.clientWidth||![37,38,44].includes(n.getBoundingClientRect().height))){bad={width,rows:rows.filter(n=>n.scrollWidth>n.clientWidth).map(n=>n.className)};break;}
       }document.documentElement.style.width='';return bad;
      })()`);

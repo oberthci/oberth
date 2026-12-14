@@ -10,7 +10,7 @@ import {inlineFontDraw} from './layout-checks.mjs';
 // of the workspace breakpoints, and desktop/phone delivery sizes.
 const widths=[320,339,340,359,360,383,384,400,410,411,430,499,500,519,520,599,600,619,620,679,680,759,760,768,780,798,800,819,820,839,840,860,899,900,919,920,960,1024,1099,1100,1101,1199,1200,1201,1279,1280,1339,1340,1440,1579,1580,1600,1920];
 export async function noRowScrollbars(client,context) {
- const cells=await client.evaluate(`[...document.querySelectorAll('main .row *,main .setting-row *,main .issue-group *,main .ms-row *')].filter(cell=>cell.checkVisibility()).map(cell=>{
+ const cells=await client.evaluate(`[...document.querySelectorAll('main .row *,main .setting-row *,main .ms-row *')].filter(cell=>cell.checkVisibility()).map(cell=>{
   const style=getComputedStyle(cell);
   return {text:cell.textContent,overflowX:style.overflowX,overflowY:style.overflowY};
  }).filter(cell=>[cell.overflowX,cell.overflowY].some(value=>value==='auto'||value==='scroll'))`);
@@ -54,7 +54,7 @@ export async function oneLineRows(client) {
       list?.classList.remove(...fit);
       const baseColumns=list?[...list.querySelector('a.row').children].map((n,i)=>visible(n)?i:null).filter(i=>i!==null).join(','):'';
       list?.classList.add(...fit);
-      const rows=[...document.querySelectorAll('.issues a.row,.issue-group,.milestones .row,.issue-event')].filter(row=>visible(row)&&!row.closest('.page-fact'));
+      const rows=[...document.querySelectorAll('.issues a.row,.milestones .row,.issue-event')].filter(row=>visible(row)&&!row.closest('.page-fact'));
       return {baseColumns,font:list?getComputedStyle(list).font:'',available:document.querySelector('.issues')?.clientWidth||document.documentElement.clientWidth,hostShown:!!document.querySelector('.issues .holder-host')?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(row=>({height:row.getBoundingClientRect().height,detailAgent:!!row.closest('.issue')&&!!row.querySelector('.holder'),expected:row.classList.contains('ms-title')?44:row.classList.contains('head')?38:37,line:getComputedStyle(row).lineHeight,cells:[...row.children].filter(visible).map(cell=>cell.getBoundingClientRect().height)})),
        names:[...document.querySelectorAll('.title,.host,.account,.activity-name,.milestone-name')].filter(node=>visible(node)&&node.textContent&&!node.closest('.head')).map(node=>({text:node.textContent,title:node.title,cut:node.scrollWidth>node.clientWidth,overflow:getComputedStyle(node).textOverflow})),
        facts:[...document.querySelectorAll('.status-word,.reason,.issue-label')].filter(visible).map(node=>({text:node.textContent,whole:whole(node),overflow:getComputedStyle(node).textOverflow})),
@@ -108,7 +108,7 @@ export async function oneLineRows(client) {
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
   await client.loaded('/issues?view=all','.issues a.row');
-  check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.ltab').length===9&&[...document.querySelectorAll('.issues .issue-group')].some(n=>n.textContent.includes('Upgrade without downtime'))`),'workspace grouping or chips missing');
+  check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===11&&document.querySelectorAll('.ltab').length===9&&!document.querySelector('.issue-group')`),'workspace rows or chips missing');
   check(await client.evaluate(`document.querySelector('.ltab.agents').textContent==='Agents3'&&document.querySelector('.ltab.agents').title.includes('ChatGPT 1')&&!document.querySelector('.issue-stats')&&!document.querySelector('main').textContent.includes('finished, not closed')`),'wire presence misplaced or redundant finished strip returned');
   await client.loaded('/issues?view=merged','.issues a.row');
   check(await client.evaluate(`[...document.querySelectorAll('.issues a.row')].map(row=>row.dataset.key).sort().join()==='12145,12150,12153'`),'Merged must list delivered issues ahead of their live claims');
@@ -117,7 +117,6 @@ export async function oneLineRows(client) {
    try {
     await client.loaded('/issues?'+query,count?'.issues a.row':'.issues .empty');
     check(await client.evaluate(`document.querySelectorAll('.issues a.row').length===${count}`),'workspace filter failed '+query);
-    if(query==='view=all&milestone=101')check(await client.evaluate(`document.querySelector('.issue-group').textContent.includes('6 on this page')`),'parent scope header did not count its child issues');
    }finally{if(emptyMerged)await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:emptyMerged.identifier});}
   }
   await client.loaded('/issues/12154?tab=activity','.issue-event');

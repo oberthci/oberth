@@ -42,10 +42,6 @@
 .issues.title-room .labels { flex: none; margin-left: auto; }
 .issue-label { display: inline-flex; align-items: center; height: 18px; margin: 2px 0 2px 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 11px; line-height: 1; }
 .issue-label.system { border-color: var(--edge); color: var(--fg); }
-.issues .issue-group { display: flex; gap: 12px; background: var(--panel2); color: var(--muted); font-size: 12px; }
-.issues .issue-group:has(.group-name[href]) { cursor: pointer; }
-.group-name { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.group-count { display: block; flex: none; }
 .milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .milestones { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
 .milestones { position: sticky; top: 60px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
@@ -111,7 +107,6 @@
 .holder .vendor-glyph { margin-right: 6px; }
 .holder-name { flex: none; }
 .holder-age { flex: none; white-space: pre; }
-.issues .issue-group.scoped { color: var(--fg); background: color-mix(in srgb, var(--accent) var(--selection-tint), var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .milestones { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px; }
 .milestones .ms-title { display: flex; block-size: var(--bar); align-items: center; background: var(--panel2); font-size: 12px; font-weight: 700; }
 .milestones .head { letter-spacing: 0; font-size: 11px; }
@@ -123,12 +118,7 @@
 .ms-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) var(--selection-tint), var(--panel)); box-shadow: inset 3px 0 var(--accent); }
 .ms-row[aria-current="true"] .ms-name { font-weight: 700; }
 
-@media (max-width: 760px) {
- .issues .issue-group { gap: 6px; }
- .group-count { font-size: 11px; }
-}
 .ltab.none b { color: var(--dim); }
-.issues .group-count b { color: var(--fg); font-weight: 600; }
 
 @media (min-width: 1100px) and (max-width: 1339px) {
  .workspace { grid-template-columns: minmax(0, 1fr) 280px; }
@@ -176,7 +166,6 @@
 .ms-done > .ms-fraction { min-width: 0; }
 .ms-title { gap: 8px; }
 .ms-title .workspace-stat { font-size: 11px; }
-.group-count { white-space: nowrap; }
 .issues .touched { color: var(--muted); font-weight: 400; }
 @media (min-width: 1100px) and (max-width: 1339px) {
  .milestones:not(.run-side):not(.page-side) { column-gap: 7px; }

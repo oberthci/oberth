@@ -45,14 +45,6 @@ export async function issueAll(client) {
   }
   await load('/issues?view=working&milestone=7');
   state=await click(`[...document.querySelectorAll('.ms-row')].find(n=>n.getAttribute('aria-current')==='true').click()`);pin(state.milestone===null&&state.view==='working','selected milestone toggles off and keeps view',state);
-  for(const target of [`.issue-group .group-name`,`.issue-group`]) {
-   await load('/issues?view=working');
-   state=await click(`document.querySelector(${JSON.stringify(target)}).click()`);scoped(state);
-  }
-  pin(await client.evaluate(`document.querySelector('.group-name').tagName==='A'&&new URL(document.querySelector('.group-name').href).searchParams.get('view')==='all'`),'milestone group title must be a shareable keyboard link',state);
-  await load('/issues?view=working');
-  await client.evaluate(`document.querySelector('.group-name').focus()`);
-  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter'});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter'});await client.evaluate('screen.reading');scoped(await snapshot());
   await load('/issues?milestone=7&view=all');
   state=await click(`document.querySelector('.milestones .repo-reset').click()`);
   pin(!state.milestone&&state.view==='all'&&state.ids.length===26&&state.closed===0,'clear milestone must return to global open All',state);
@@ -63,7 +55,7 @@ export async function issueAll(client) {
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter'});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter'});await client.evaluate('screen.reading');scoped(await snapshot());
   for(const width of [1440,1100,400])for(const palette of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(palette)})`);
-   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.issue-group,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height),allVisible:document.querySelector('.ltab.all').checkVisibility(),allX:document.querySelector('.ltab.all').getBoundingClientRect().x,movingX:document.querySelector('.ltab.working').getBoundingClientRect().x,movingVisible:document.querySelector('.ltab.working').checkVisibility(),more:document.querySelector('.tab-more').checkVisibility()&&[...document.querySelector('.tab-more').options].some(o=>new URL(o.value||'/',location.href).searchParams.get('view')==='working'&&!o.disabled)})`);
+   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height),allVisible:document.querySelector('.ltab.all').checkVisibility(),allX:document.querySelector('.ltab.all').getBoundingClientRect().x,movingX:document.querySelector('.ltab.working').getBoundingClientRect().x,movingVisible:document.querySelector('.ltab.working').checkVisibility(),more:document.querySelector('.tab-more').checkVisibility()&&[...document.querySelector('.tab-more').options].some(o=>new URL(o.value||'/',location.href).searchParams.get('view')==='working'&&!o.disabled)})`);
    pin(!geometry.overflow&&geometry.rows.every(h=>h===37)&&geometry.allVisible&&(geometry.movingVisible?geometry.allX<geometry.movingX:geometry.more),'All and milestone rows must remain discoverable and one line',{width,palette,...geometry});results.push({width,palette,...geometry});
    if(palette==='light'){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/issue-all-${width}.png`,Buffer.from(shot.data,'base64'));}
   }

@@ -28,10 +28,8 @@ test('repository jump preserves its page and search return view follows explicit
  let url=new URL(box.issueViewURL({view:'all',query:'test',returnView:'working'},{view:'blocked'}),'http://test');assert.equal(url.searchParams.get('returnView'),'blocked');
  url=new URL(box.issueViewURL({view:'blocked',query:null,returnView:'working'}),'http://test');assert.equal(url.searchParams.has('returnView'),false);
 });
-test('group issue and agent counts consistently describe this page; presence is singular',async()=>{
- const box=await context();box.issueRow=()=>node('row');
- const group=box.groupIssues({issues:[{id:1,milestone:7,lock:{owner:'one'}}],total:400,milestones:[{id:7,title:'Plan',state:'open',counts:{working:400,views:{working:400}}}]},0,{milestone:'7',view:'working'})[0];
- const text=JSON.stringify(group);assert.equal(group.children[1].children[1].children[0],'1');assert.match(text,/on this page/);assert.doesNotMatch(text,/400 working/);
+test('agent presence is singular',async()=>{
+ const box=await context();
  assert.match(textContent(box.milestoneAgents({online:1,vendors:{other:1}})),/1 agent online/);assert.doesNotMatch(textContent(box.milestoneAgents({online:1,vendors:{}})),/1 agents/);
 });
 test('unused upstream helper functions have no surviving definitions',async()=>{

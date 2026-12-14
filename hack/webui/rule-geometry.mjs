@@ -13,7 +13,7 @@ export function ruleGeometry(totalRows,headerLabel,{rowProfile}={}) {
   }
   return out;
  };
- const rowNodes=document.querySelectorAll(rowProfile==='workspace'?'.issues a.row,.issue-group,.milestones .row,.issue-fields .row,.issue-event':'.row:not(.head),.setting-row:not(.head)');
+ const rowNodes=document.querySelectorAll(rowProfile==='workspace'?'.issues a.row,.milestones .row,.issue-fields .row,.issue-event':'.row:not(.head),.setting-row:not(.head)');
  const rows=[...rowNodes].filter(node=>visible(node)&&!node.matches('.issue-detail-workspace .page-fact')).map(node=>{
   const lines=rects(node),box=node.getBoundingClientRect();
   const container=node.closest('.runs,.repos,.settings-scroll,.page-side,.issue-runs');

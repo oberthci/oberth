@@ -44,8 +44,8 @@ export async function agentsList(client) {
     if([400,1440].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/agents-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));}
    }
   }
-  await client.loaded('/issues?view=working','.issue-group');await client.evaluate('screen.reading');
-  check(await client.evaluate(`(()=>{const groups=[...document.querySelectorAll('.issue-group')];return groups.length>0&&groups.every(n=>!n.textContent.includes(' agent')&&!n.querySelector('.group-progress,.done-bar,.group-fraction')&&n.querySelector('.group-count').textContent===' · '+n.querySelector('.group-count b').textContent+' on this page')&&groups.reduce((sum,n)=>sum+Number(n.querySelector('.group-count b').textContent),0)===document.querySelectorAll('.issues a.row').length;})()`),'group headers retain accurate page counts without duplicate agent or progress facts');
+  await client.loaded('/issues?view=working','.issues .head');await client.evaluate('screen.reading');
+  check(await client.evaluate(`!document.querySelector('.issue-group')`),'working issues have no milestone headings');
   await client.evaluate(`workspaceData.agents={count:0,by_vendor:{},rows:[]};document.querySelector('a.ltab.agents').click()`);await client.evaluate('screen.reading');
   check(await client.evaluate(`document.querySelectorAll('.online-agent').length===0&&document.querySelector('.ltab.agents').textContent==='Agents0'&&document.querySelector('.ltab.agents').getAttribute('aria-current')==='page'`),'zero online agents');
   await writeFile(client.artifacts+'/agents-list.json',JSON.stringify(results,null,2)+'\n');

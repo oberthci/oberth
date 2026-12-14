@@ -135,7 +135,7 @@ function issuesScreen(view, id) {
   paintMilestones(sidebar, picker, page, choice);
   region.className = "issues lens-" + choice.view;
   replace(region, [h("div", {class: "row head", "aria-hidden": "true"}, issueViewColumns(choice.view).map(([text, name]) => h("span", {class: "column-heading " + name}, text))),
-   ...groupIssues(page, now, choice),
+   ...page.issues.map(issue => issueRow(issue, location.search, now, choice.view)),
    ...(!page.issues.length ? [empty(choice.view === "working" ? ["No issues are working here. Agents show up as soon as they take an issue."] : ["No issues here."])] : [])]);
  };
 }

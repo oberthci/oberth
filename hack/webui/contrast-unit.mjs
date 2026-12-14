@@ -84,7 +84,7 @@ for(const palette of ['light','dark'])test(`${palette}: contrast audit of every 
   const background=over(resolve(expression,palette),colour('panel',palette));
   const names=selector.includes('.step-reason')?['fg','muted','accent',selector.includes('.held')?'running':'failed']
    :selector.includes('.chip')?['accent']:selector.includes('.repo-filter')||selector.includes('header nav')?['fg']
-   :selector.includes('.issue-group')?['fg','muted']:normal;
+   :normal;
   for(const name of names)check(name,selector,background);
  }
  for(const name of ['tfg','tmuted','taccent','tassist','tfailed'])check(name,'log',colour('tbg',palette));
