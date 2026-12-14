@@ -63,8 +63,9 @@ a starter. Replace angle-bracket placeholders. For an existing cluster, follow t
    oberth run wait <run>
    ```
 After CLI setup: eight commands; an agent's separate install review adds one. Port and flag counts:
-[installation](docs/install.md#command-counts). `run wait` exits 0 even if the run failed. Open the
-printed watch link and [sign in](docs/operations.md#browser-access) to see steps and logs.
+[installation](docs/install.md#command-counts). `run wait` exits 1 if the run failed or was
+cancelled, and 0 if it passed or the wait timed out. Open the printed watch link and
+[sign in](docs/operations.md#browser-access) to see steps and logs.
 ## First release
 [Release](docs/releasing.md#release-your-project): commit the publisher, grant secrets as admin,
 promote, sync the checkout, wait for passing CI, then release. A matching checkout needs three
