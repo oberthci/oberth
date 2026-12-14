@@ -4,6 +4,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"os"
 	"sort"
 	"testing"
 	"time"
@@ -29,6 +30,9 @@ func listTimeMixedStore(t *testing.T) *Store {
 
 // Record real adapter cost without a wall-time assertion on shared hosts.
 func TestListTimeMixedMeasurements(t *testing.T) {
+	if os.Getenv("LISTPAGE_TIMING") == "" {
+		t.Skip("opt-in mixed issue list measurement")
+	}
 	s := listTimeMixedStore(t)
 	scope := stateport.IssueScope{Upstreams: []string{"origin"}}
 	for _, view := range []string{"working", "merged"} {

@@ -79,6 +79,7 @@ func TestLocalInventoryNeverRenewsSnapshotObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	x.c = reviewNew(t, x.cfg)
+	gitcache.SetRefreshWait(x.c, time.Second)
 	x.forge.arm(t, "pipeline")
 	gitcache.SetHeadWait(x.c, 100*time.Millisecond)
 	if got := <-asyncPin(t, x, x.pipeline.Commit); got.reachable || got.err == nil {
@@ -129,6 +130,7 @@ func TestUnfinishedEvidenceMarkerFencesAValidStamp(t *testing.T) {
 		t.Fatal(err)
 	}
 	x.c = reviewNew(t, x.cfg)
+	gitcache.SetRefreshWait(x.c, time.Second)
 	gitcache.SetHeadWait(x.c, 100*time.Millisecond)
 	if got := <-asyncPin(t, x, x.pipeline.Commit); got.reachable || got.err == nil {
 		t.Fatal("unfinished evidence publication supplied a trusted snapshot", got)

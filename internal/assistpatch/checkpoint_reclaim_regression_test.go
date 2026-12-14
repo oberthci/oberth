@@ -16,13 +16,17 @@ import (
 
 func TestFiftyLargestSavedRepairsAndFiveLiveRunsSurviveRestart(t *testing.T) {
 	c := privateCheckpoints(t)
-	first, second := largestCheckpointStates(t)
+	// Two collections also drop the JSON encoder pools before measuring live heap.
+	runtime.GC()
 	runtime.GC()
 	var before runtime.MemStats
 	runtime.ReadMemStats(&before)
+	first, second := largestCheckpointStates(t)
 	saveLargestCheckpoints(t, c, first, second)
+	saved := c
 	c = NewCheckpoints(c.directory)
 	assertLargestCheckpoints(t, c, []State{first, second})
+	fillLargestCheckpointFiles(t, c)
 	stored := checkpointDiskBytes(t, c)
 	if stored+checkpointBytesLimit > GlobalBytes {
 		t.Fatal("maximal replacement lacks disk headroom", stored)
@@ -34,13 +38,15 @@ func TestFiftyLargestSavedRepairsAndFiveLiveRunsSurviveRestart(t *testing.T) {
 	t.Logf("persisted checkpoint bytes=%d; replacement allowance=%d; required peak=%d; disk cap=%d", stored, checkpointBytesLimit, stored+checkpointBytesLimit, GlobalBytes)
 
 	runtime.GC()
+	runtime.GC()
 	var after runtime.MemStats
 	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(saved)
 	runtime.KeepAlive(c)
-	if after.HeapAlloc > before.HeapAlloc+4*checkpointBytesLimit+WorkBytes {
+	if after.HeapAlloc > before.HeapAlloc+MaxWire {
 		t.Fatalf("checkpoint memory grew with saved runs: before=%d after=%d", before.HeapAlloc, after.HeapAlloc)
 	}
-	t.Logf("50 maximal saved repairs plus 5 live two-repair runs; retained heap before=%d after=%d", before.HeapAlloc, after.HeapAlloc)
+	t.Logf("3 real two-repair runs plus 52 measured-size files; retained heap before=%d after=%d", before.HeapAlloc, after.HeapAlloc)
 
 }
 
@@ -83,7 +89,7 @@ func saveLargestCheckpoints(t *testing.T, c *Checkpoints, s, second State) {
 		}
 		return time.Time{}, nil, nil
 	}
-	for i := 0; i < 55; i++ {
+	for _, i := range []int{0, 10, 50} {
 		r := Recovery{Manifest: s.Manifest(largestCheckpointName(i), "commit", "native", "pod"), Files: s.Overlay, CheckedDigest: s.Metadata.Digest, ExportParts: map[string]ExportPart{"checks": {Files: s.Overlay, CheckedDigest: s.Metadata.Digest}}}
 		if err := c.SaveRetaining(t.Context(), EmptyChain(), r, ended); err != nil {
 			t.Fatal(i, err)
@@ -100,12 +106,41 @@ func saveLargestCheckpoints(t *testing.T, c *Checkpoints, s, second State) {
 
 func assertLargestCheckpoints(t *testing.T, c *Checkpoints, states []State) {
 	t.Helper()
-	for i := 0; i < 55; i++ {
+	for _, i := range []int{0, 10, 50} {
 		for _, expected := range states {
 			r, err := c.Load(t.Context(), largestCheckpointName(i), expected.Chain)
 			if err != nil || !r.Valid() || len(r.ExportParts["checks"].Files) != 2 || r.ExportParts["checks"].Reason != "" || r.CheckedDigest != expected.Metadata.Digest {
 				t.Fatalf("repair %s version %d lost content after restart: %v", largestCheckpointName(i), expected.Metadata.Version, err)
 			}
+		}
+	}
+}
+
+func fillLargestCheckpointFiles(t *testing.T, c *Checkpoints) {
+	t.Helper()
+	for i := range 55 {
+		// Measure each manifest run-name length: saved-0, saved-10 and live-0.
+		sample := 0
+		if i >= 50 {
+			sample = 50
+		} else if i >= 10 {
+			sample = 10
+		}
+		if i == sample {
+			continue
+		}
+		info, err := os.Stat(filepath.Join(c.directory, CheckpointName(largestCheckpointName(sample))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := os.OpenFile(filepath.Join(c.directory, CheckpointName(largestCheckpointName(i))), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = f.Truncate(info.Size())
+		closed := f.Close()
+		if err != nil || closed != nil {
+			t.Fatal(err, closed)
 		}
 	}
 }

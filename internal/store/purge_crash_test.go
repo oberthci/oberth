@@ -73,6 +73,7 @@ func TestPurgeCrashMatrix(t *testing.T) {
 	for _, point := range purgefixture.PurgeSQLPoints() {
 		for _, mode := range []string{"io-error", "process-death"} {
 			t.Run(point+"/"+mode, func(t *testing.T) {
+				t.Parallel()
 				checkPurgeSQLCrash(t, point, mode)
 			})
 		}
