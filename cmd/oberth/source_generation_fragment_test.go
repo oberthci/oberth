@@ -57,6 +57,11 @@ func checkGenerationEndFragment(t *testing.T, state runlog.CaptureState, ending 
 		t.Fatal("recorded end trusted a pending live suffix", last, err)
 	}
 	read.args.SourceOffset = new(last.Meta.SourceOffset)
+	checkGenerationReplacement(t, s, read, open)
+}
+
+func checkGenerationReplacement(t *testing.T, s *sourceSession, read sourceRead, open func(context.Context, bool) (io.ReadCloser, error)) {
+	t.Helper()
 	if _, err := s.page(liveLogContext(t), read, open); publicerr.Classify(err).ID != "log_source_changed" {
 		t.Fatal("recorded replacement did not reset once", err)
 	}

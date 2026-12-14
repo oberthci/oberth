@@ -182,12 +182,14 @@ func (c *sourceSessions) closeOwned(id string, q apicontract.RunLogsArgs) error 
 
 func (s *sourceSession) open(ctx context.Context, open func(context.Context, bool) (io.ReadCloser, error), final, native bool) error {
 	release := func() {}
+	s.followInput = false
 	if native {
 		var err error
 		release, err = apicontract.ReserveNativeLog(ctx)
 		if err != nil {
 			return err
 		}
+		s.followInput = !final
 	}
 	life, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
 	stop := context.AfterFunc(ctx, func() { cancel(context.Cause(ctx)) })
@@ -218,13 +220,13 @@ func (s *sourceSession) open(ctx context.Context, open func(context.Context, boo
 	}
 	if _, retained := source.(retainedSource); retained {
 		native = false
+		s.followInput = false
 		release()
 		release = func() {}
 	}
 	closeSource := sync.OnceFunc(func() { _ = source.Close() })
 	stopClose := context.AfterFunc(life, closeSource)
 	s.source, s.release, s.final, s.native, s.life = source, release, final, native, life
-	s.followInput = native && !final
 	s.cancel = func() { stopClose(); cancel(context.Canceled); closeSource() }
 	s.timeout = func() { cancel(context.DeadlineExceeded) }
 	s.readOffset = 0
