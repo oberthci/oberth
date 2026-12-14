@@ -13,11 +13,9 @@ import (
 
 func TestLogFollowEOFBeforeRecordedStop(t *testing.T) {
 	for _, middle := range []bool{false, true} {
-		for i := range 200 {
-			t.Run(fmt.Sprintf("middle=%t/%d", middle, i), func(t *testing.T) {
-				checkLogFollowEOF(t, middle)
-			})
-		}
+		t.Run(fmt.Sprintf("middle=%t", middle), func(t *testing.T) {
+			checkLogFollowEOF(t, middle)
+		})
 	}
 }
 
@@ -41,7 +39,8 @@ func checkLogFollowEOF(t *testing.T, middle bool) {
 			<-time.After(time.Second)
 			waits++
 			switch waits {
-			case 1: // EOF arrives while the step still appears to be running.
+			case 1:
+				assertLogFollowEOFBeforeStop(t, f)
 			case 2:
 				f.pods.text = body.String()
 			case 3:
@@ -62,4 +61,18 @@ func checkLogFollowEOF(t *testing.T, middle bool) {
 			f.assertLine(t, fmt.Sprintf("line %02d\n", i))
 		}
 	})
+}
+
+func assertLogFollowEOFBeforeStop(t *testing.T, f *runningTailFixture) {
+	t.Helper()
+	// Drain the finite stream before allowing the recorded stop.
+	synctest.Wait()
+	if len(f.reader.owner.sources.entries) != 1 || f.status != stepmodel.StepRunning {
+		t.Fatal("expected one live cursor before the recorded stop")
+	}
+	for _, source := range f.reader.owner.sources.entries {
+		if !source.liveEOF() {
+			t.Fatal("follow must reach EOF before the recorded stop")
+		}
+	}
 }
