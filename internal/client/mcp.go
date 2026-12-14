@@ -33,6 +33,7 @@ type Client struct {
 	now                 func() time.Time
 	wait                func(context.Context, time.Duration) error
 	certificate         string
+	keyFile             string
 	identityMu          sync.Mutex
 	identityDigest      [32]byte
 }
@@ -64,7 +65,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate}, nil
+	return &Client{issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate, keyFile: cfg.Options.ClientKey}, nil
 }
 
 // Close releases idle connections after a command.

@@ -167,8 +167,13 @@ func lostReply(err error) bool {
 }
 
 func (b *bridge) direct(ctx context.Context, req rpcRequest) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, reconnectTimeout(ctx, apicontract.Definition{}, nil))
-	defer cancel()
+	// tasks/get owns its transport allowance in reconnect so a late lost
+	// answer can start one outage window under the original host context.
+	if req.Method != "tasks/get" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, reconnectTimeout(ctx, apicontract.Definition{}, nil))
+		defer cancel()
+	}
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, err

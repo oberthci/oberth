@@ -2,12 +2,14 @@ package client
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptrace"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -26,34 +28,51 @@ func WithoutReconnect(ctx context.Context) context.Context {
 	return context.WithValue(ctx, withoutReconnectKey{}, true)
 }
 
-func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
+func (c *Client) reconnect(req *http.Request) (response *http.Response, err error) {
+	parent := req.Context()
+	var recovery *taskRecovery
+	if req.Header.Get("Mcp-Method") == "tasks/get" {
+		identity, identityErr := c.taskIdentity()
+		if identityErr != nil {
+			return nil, identityErr
+		}
+		recovery = &taskRecovery{identity: identity}
+		ctx, cancel := context.WithTimeout(req.Context(), reconnectTimeout(req.Context(), apicontract.Definition{}, nil))
+		recovery.cancel = cancel
+		req = req.WithContext(ctx)
+	}
+	defer func() { recovery.finish(response) }()
 	if req.Context().Value(withoutReconnectKey{}) == true {
 		return c.http.Do(req)
 	}
+	return c.reconnectAttempts(parent, req, recovery)
+}
+
+func (c *Client) reconnectAttempts(ctx context.Context, req *http.Request, recovery *taskRecovery) (*http.Response, error) {
 	started := c.now()
 	feedback := reconnectFeedback{started: started}
 	defer func() { feedback.notice.Stop() }()
 	for {
-		var attempt connectionState
-		left := reconnectWindow - c.now().Sub(started)
+		attempt := connectionState{recoveringTask: recovery.active()}
+		left := reconnectWindow - c.now().Sub(feedback.started)
 		response, err := c.connectionAttempt(req, &attempt, left, feedback.notice)
-		if response != nil || !attempt.unsent(req, err) {
+		if !attempt.retryable(req, response, err) {
 			return response, err
 		}
-		left = reconnectWindow - c.now().Sub(started)
+		if attempt.connected.Load() {
+			req = recovery.start(ctx, req, &feedback, c.now())
+		}
+		left = reconnectWindow - c.now().Sub(feedback.started)
 		if left <= 0 {
 			return nil, unsentDialError(err)
 		}
 		if !replayableBody(req) {
 			return nil, err
 		}
-		if feedback.notice == nil {
-			feedback.notice = restartretry.NewNotice(max(2*time.Second-c.now().Sub(started), 0), c.diagnostic, reconnectNotice)
+		if waitErr := c.reconnectWait(req.Context(), left, &feedback, recovery); waitErr != nil { //nolint:contextcheck // Wait under the renewed transport allowance, still derived from the host parent.
+			return nil, waitErr
 		}
-		if waitErr := c.waitReconnect(req.Context(), left, &feedback); waitErr != nil {
-			return nil, &net.OpError{Op: "dial", Err: waitErr}
-		}
-		if c.now().Sub(started) >= reconnectWindow {
+		if c.now().Sub(feedback.started) >= reconnectWindow {
 			return nil, unsentDialError(err)
 		}
 		if replayErr := replayBody(req); replayErr != nil {
@@ -61,6 +80,66 @@ func (c *Client) reconnect(req *http.Request) (*http.Response, error) {
 		}
 	}
 }
+
+func (c *Client) reconnectWait(ctx context.Context, left time.Duration, feedback *reconnectFeedback, recovery *taskRecovery) error {
+	if feedback.notice == nil {
+		feedback.notice = restartretry.NewNotice(max(2*time.Second-c.now().Sub(feedback.started), 0), c.diagnostic, reconnectNotice)
+	}
+	delay := time.Second
+	if recovery != nil && recovery.budget != nil {
+		var ok bool
+		delay, ok = recovery.budget.Next(c.now())
+		if !ok {
+			delay = left
+		}
+	}
+	if err := c.waitReconnect(ctx, left, delay, feedback); err != nil {
+		return &net.OpError{Op: "dial", Err: err}
+	}
+	if recovery != nil && recovery.budget != nil {
+		current, err := c.taskIdentity()
+		if err != nil {
+			return err
+		}
+		if current != recovery.identity {
+			return failure("profile", nil)
+		}
+	}
+	return nil
+}
+
+type taskRecovery struct {
+	cancel   context.CancelFunc
+	identity [3][32]byte
+	budget   *restartretry.Budget
+}
+
+func (r *taskRecovery) finish(response *http.Response) {
+	if r == nil {
+		return
+	}
+	if response == nil {
+		r.cancel()
+		return
+	}
+	response.Body = &connectionBody{ReadCloser: response.Body, cancel: r.cancel}
+}
+
+func (r *taskRecovery) start(parent context.Context, req *http.Request, feedback *reconnectFeedback, now time.Time) *http.Request {
+	if r == nil || r.budget != nil {
+		return req
+	}
+	feedback.notice.Stop()
+	*feedback = reconnectFeedback{started: now}
+	r.cancel()
+	ctx, cancel := context.WithTimeout(parent, reconnectWindow)
+	r.cancel = cancel
+	budget := restartretry.New(feedback.started, feedback.started.Add(reconnectWindow))
+	r.budget = &budget
+	return req.WithContext(ctx)
+}
+
+func (r *taskRecovery) active() bool { return r != nil && r.budget != nil }
 
 func unsentDialError(err error) error {
 	if failedInitialDial(err) {
@@ -124,8 +203,8 @@ type reconnectFeedback struct {
 	notice  *restartretry.Notice
 }
 
-func (c *Client) waitReconnect(ctx context.Context, left time.Duration, f *reconnectFeedback) error {
-	delay := min(time.Second, left)
+func (c *Client) waitReconnect(ctx context.Context, left, delay time.Duration, f *reconnectFeedback) error {
+	delay = min(delay, left)
 	if untilNotice := 2*time.Second - c.now().Sub(f.started); untilNotice > 0 {
 		delay = min(delay, untilNotice)
 	}
@@ -167,9 +246,18 @@ func readReconnectContext(parent, current context.Context, stopCurrent context.C
 // connectionState keeps retries before HTTP acquisition. A closed handshake
 // additionally requires a known read; refused dials and stalls retain their scope.
 type connectionState struct {
-	connected, handshaking atomic.Bool
-	received               atomic.Int64
-	stalled                bool
+	recoveringTask                   bool
+	connected, handshaking, answered atomic.Bool
+	received                         atomic.Int64
+	stalled                          bool
+}
+
+func (s *connectionState) retryable(req *http.Request, response *http.Response, err error) bool {
+	return response == nil && (s.unsent(req, err) || s.lostTask(req, err))
+}
+
+func (s *connectionState) lostTask(req *http.Request, err error) bool {
+	return req.Header.Get("Mcp-Method") == "tasks/get" && s.connected.Load() && !s.answered.Load() && restartretry.Transient(err)
 }
 
 func (s *connectionState) unsent(req *http.Request, err error) bool {
@@ -204,8 +292,7 @@ func reconnectRead(req *http.Request) bool {
 	return false
 }
 
-// Trace connection acquisition so an error cannot authorize replay after HTTP.
-// A connected request is never tried again, so its notice ends there too.
+// Trace acquisition and the first HTTP response byte separately from TLS reads.
 func (c *Client) connectionAttempt(req *http.Request, state *connectionState, left time.Duration, notice *restartretry.Notice) (*http.Response, error) {
 	ctx, cancel := context.WithCancel(req.Context())
 	ctx = context.WithValue(ctx, connectBudgetKey{}, left)
@@ -226,8 +313,15 @@ func (c *Client) connectionAttempt(req *http.Request, state *connectionState, le
 		}
 	}
 	trace := &httptrace.ClientTrace{
-		GotConn:           func(httptrace.GotConnInfo) { state.connected.Store(true); stop(); notice.Stop() },
-		TLSHandshakeStart: func() { state.handshaking.Store(true) },
+		GotConn: func(httptrace.GotConnInfo) {
+			state.connected.Store(true)
+			stop()
+			if !state.recoveringTask {
+				notice.Stop()
+			}
+		},
+		GotFirstResponseByte: func() { state.answered.Store(true) },
+		TLSHandshakeStart:    func() { state.handshaking.Store(true) },
 	}
 	response, err := c.http.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	stop()
@@ -266,3 +360,26 @@ type connectionBody struct {
 }
 
 func (b *connectionBody) Close() error { defer b.cancel(); return b.ReadCloser.Close() }
+
+// A recovery belongs to the identity that opened the host's request.
+func (c *Client) taskIdentity() ([3][32]byte, error) {
+	var identity [3][32]byte
+	for i, path := range []string{c.tokenFile, c.certificate, c.keyFile} {
+		if path == "" {
+			continue
+		}
+		read := ReadPrivate
+		if i == 1 {
+			read = ReadPublic
+		}
+		data, err := read(path)
+		if err != nil {
+			return identity, err
+		}
+		if i == 0 {
+			data = []byte(strings.TrimSpace(string(data)))
+		}
+		identity[i] = sha256.Sum256(data)
+	}
+	return identity, nil
+}
