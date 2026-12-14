@@ -19,7 +19,6 @@ a starter. Replace angle-bracket placeholders. For an existing cluster, follow t
    The script comes from `main` over HTTPS; it verifies release checksums with its pinned key
    and checks the binary and release record against them. See [installation](docs/install.md).
    The export applies to this shell; for future macOS zsh login shells, add it to `~/.zprofile`.
-
 1. Install. Supply the reachable HTTPS address, read the review and confirm when ready:
    ```sh
    oberth install --context <context> --url <https-url>
@@ -28,7 +27,6 @@ a starter. Replace angle-bracket placeholders. For an existing cluster, follow t
    Add `--ssh-port <port>` if the default is unreachable. Give the printed public deploy key forge
    write access. Copy `backup.agekey` off-machine privately. Install saves your administrator
    profile: connection details, credentials and server SSH host keys used by `repo add`.
-
 2. Register the repository and bind this checkout, with the forge's own SSH URL:
    ```sh
    oberth repo add <forge-url>
@@ -44,7 +42,6 @@ a starter. Replace angle-bracket placeholders. For an existing cluster, follow t
    Use `--repin` only after a changed forge key has been independently verified.
    Use the printed repository name; its first component is the upstream. The server pins the forge
    key; it never reads your SSH files.
-
 3. Create an [uplink](docs/agents.md) for the approved upstream. Join with its file:
    ```sh
    oberth invite <upstream>
@@ -52,7 +49,6 @@ a starter. Replace angle-bracket placeholders. For an existing cluster, follow t
    ```
    Join switches this checkout, bound in step 2, to the uplink and keeps your administrator
    profile selected. It binds no other clone; there, run `oberth repo add <forge-url>`.
-
 4. If migrating issues, finish the [issue import](docs/issue-import.md) now, before any
    CI-enabled push can create native issue numbers. Push a branch, then follow its run ID and final
    state: this starts CI on the new installation. Keep the previous installation until import and
@@ -62,10 +58,9 @@ a starter. Replace angle-bracket placeholders. For an existing cluster, follow t
    oberth log <run>
    oberth run wait <run>
    ```
-After CLI setup: eight commands; an agent's separate install review adds one. Port and flag counts:
-[installation](docs/install.md#command-counts). `run wait` exits 1 if the run failed or was
-cancelled, and 0 if it passed or the wait timed out. Open the printed watch link and
-[sign in](docs/operations.md#browser-access) to see steps and logs.
+After CLI setup: eight commands; agent review adds one. [Counts](docs/install.md#command-counts).
+`run wait`: exit 1 for failed/cancelled runs, 0 for passed runs or timeout. Open the watch link;
+[sign in](docs/operations.md#browser-access) for steps and logs.
 ## First release
 [Release](docs/releasing.md#release-your-project): commit the publisher, grant secrets as admin,
 promote, sync the checkout, wait for passing CI, then release. A matching checkout needs three
