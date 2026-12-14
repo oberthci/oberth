@@ -22,7 +22,7 @@ func TestSSEReadErrorPreservesCause(t *testing.T) {
 			if strings.HasSuffix(prefix, "\n\n") {
 				wantFrames = 1
 			}
-			if err != cause || errors.Is(err, apicontract.ErrReply) || frames != wantFrames {
+			if !errors.Is(err, cause) || errors.Is(err, apicontract.ErrReply) || frames != wantFrames {
 				t.Fatalf("prefix=%q frames=%d want=%d cause=%v err=%v", prefix, frames, wantFrames, cause, err)
 			}
 		}
