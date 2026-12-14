@@ -2,7 +2,7 @@
 
 The supported schemas are 22 and 23. Server startup alone applies the retained
 22-to-23 step in one transaction. Schema 23 is also the schema of v0.30.58,
-the previous release. Backup inspection and restore preserve the archived bytes;
+the pinned public base. Backup inspection and restore preserve the archived bytes;
 they never migrate a database. Restore verifies before publishing the database
 or host pins.
 

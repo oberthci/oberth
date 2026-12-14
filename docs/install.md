@@ -135,20 +135,16 @@ Artifact locations stay until native Workflow TTL. Review `oberth rollback --dry
 Reruns resume rollback; without its record, inspect the deployed revision. Offline, use signed
 source-version files with `--release-dir <directory>`; other versions refuse.
 An edit by an older binary drops labels, milestone and lock display from that issue.
-Schema 16 cannot roll back to 15. Recover with the signed source release and its pre-upgrade archive
-(`oberth rollback --dry-run` / `rollback.json`) or a data-volume copy. Stop writers; preserve 16.
-Restore an empty volume for the original installation, keeping a copy's database/log layout.
 For database-only archives, verify the digest, decrypt privately and pipe to the source-version
 `oberth restore-database --destination /restore/oberth.db --schema-identity oberth-schema-v1
 --audit-domain oberth-audit-v2`. Keep original Secrets/store/chart choices; run its verified
 server/chart. Unlike restore below, archives exclude Secrets, store data and logs. All post-backup
 runs, evidence, timing receipts and audit entries are lost. Newer archives cannot recover older
 servers. Never lower schema numbers or drop tables to downgrade.
-Current database recovery accepts schemas 22 and 23. Older database archives receive
-“Restore with v0.30.58, then upgrade.” For database-only archives, use that release's
-`restore-database`, start its server to migrate to 23, take a fresh backup, then upgrade.
-Keep the original until recovery and the fresh backup are verified. Full installation
-archives retain the matching source-release requirement in the restore recipe below.
+Since v0.30.59, database recovery accepts schemas 22 and 23. Older database archives receive
+“Restore with v0.30.58, then upgrade.” Use its `restore-database` on an empty volume, start its
+server to migrate to 23, then back up and upgrade. Verify recovery and the fresh backup before
+discarding the original. Full installation archives require their source release (see below).
 For same-schema v0.30.19 → v0.30.18 rollback, pause schedules and finish/cancel every child;
 verify collection before removing YAML declarations. Verify CronWorkflows are gone; recreate
 schedules with the restored release before resuming them.
