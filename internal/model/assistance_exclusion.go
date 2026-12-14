@@ -16,6 +16,8 @@ const (
 type AssistanceExclusion struct {
 	Reason string `json:"reason"`
 	Step   string `json:"step"`
+	// StepName is populated only for live headers; Step keeps its existing meaning.
+	StepName string `json:"step_name,omitempty"`
 }
 
 // HeldExclusion records an observed hold, which alone proves no outcome.

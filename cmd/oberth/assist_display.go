@@ -71,7 +71,11 @@ func renderAssistFacts(out io.Writer, run map[string]any, detail bool) error {
 }
 
 func assistanceHeaderLine(run, header map[string]any) string {
-	line := publicText(header["reason"]) + " · " + assistStep(header["step"])
+	name := header["step_name"]
+	if publicText(name) == "" {
+		name = header["step"]
+	}
+	line := publicText(header["reason"]) + " · " + assistStep(name)
 	if header["reason"] != "held" {
 		return line
 	}

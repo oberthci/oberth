@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -9,11 +10,26 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
+func (s *Service) recordAssistanceHeader(ctx context.Context, record apicontract.RunRecord, unknown bool) (model.AssistanceExclusion, error) {
+	if record.Steps == nil && record.DisplayReason == stepmodel.ReasonHeld {
+		steps, err := s.c.Runs.Steps(ctx, record.ID)
+		if err != nil {
+			return model.AssistanceExclusion{}, err
+		}
+		record.Steps = steps
+	}
+	return assistanceHeader(record, unknown), nil
+}
+
 func assistanceHeader(record apicontract.RunRecord, unknown bool) model.AssistanceExclusion {
 	if !terminal(record.Status) && record.DisplayReason == stepmodel.ReasonHeld {
 		for _, hold := range record.Holds {
 			if hold.Actionable && !hold.AvailabilityUnknown {
-				return model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: hold.Step}
+				header := model.AssistanceExclusion{Reason: model.AssistanceHeld, Step: hold.Step}
+				if name := assistanceStepName(record, hold.Step); name != hold.Step {
+					header.StepName = name
+				}
+				return header
 			}
 		}
 	}
@@ -26,17 +42,21 @@ func assistanceHeader(record apicontract.RunRecord, unknown bool) model.Assistan
 func assistanceExclusionWithStepName(record apicontract.RunRecord) model.AssistanceExclusion {
 	cause := record.AssistanceExclusion
 	if cause.Reason != "" && cause.Step != "" {
-		for _, step := range record.Steps {
-			if step.Path == cause.Step && step.Name != "" {
-				cause.Step = step.Name
-				return cause
-			}
-		}
-		if strings.ContainsAny(cause.Step, "[]") {
-			cause.Step = model.AssistanceUnknownStep
-		}
+		cause.Step = assistanceStepName(record, cause.Step)
 	}
 	return cause
+}
+
+func assistanceStepName(record apicontract.RunRecord, path string) string {
+	for _, step := range record.Steps {
+		if step.Path == path && step.Name != "" {
+			return step.Name
+		}
+	}
+	if strings.ContainsAny(path, "[]") {
+		return model.AssistanceUnknownStep
+	}
+	return path
 }
 
 func heldHeaderCurrent(record apicontract.RunRecord, unknown bool) bool {

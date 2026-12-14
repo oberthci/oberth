@@ -160,8 +160,8 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 	if options.detail && r.Origin.HasAssistance() {
 		record.AssistanceExclusion = r.Origin.AssistanceExclusion
 	}
-	record.AssistanceHeader = assistanceHeader(record, unknown)
-	return record, nil
+	record.AssistanceHeader, err = s.recordAssistanceHeader(ctx, record, unknown)
+	return record, err
 }
 
 func advisoryFindings(findings []admissioncontract.Finding) []apicontract.Finding {

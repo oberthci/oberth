@@ -119,9 +119,17 @@ func TestRunningArmedCommandIsNotAnUnknownHold(t *testing.T) {
 		calls++
 		return kexec.CodeExitError{Err: errors.New("hold closed before failure"), Code: 122}
 	}
-	rows, err := argojob.New(f.config).Holds(t.Context(), f.request.Binding)
+	e := argojob.New(f.config)
+	rows, err := e.Holds(t.Context(), f.request.Binding)
 	if err != nil || len(rows) != 0 || calls != 1 {
 		t.Fatal("running command was not checked or was advertised as a hold", rows, err, calls)
+	}
+	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	rows, err = e.LiveHolds(t.Context(), r)
+	if err != nil || len(rows) != 0 || calls != 2 {
+		t.Fatal("completed startup probe did not remove the passive hold row", rows, err, calls)
 	}
 }
 
