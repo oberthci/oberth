@@ -127,7 +127,7 @@ func retryLogCLIArgs(id string, named, tail bool) []string {
 		args = append(args, "build")
 	}
 	if tail {
-		args = append(args, "--tail")
+		args = append(args, "--tail", "--follow")
 	}
 	return args
 }

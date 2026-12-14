@@ -27,7 +27,7 @@ func TestTailCaptureBeforeFirstSourceRead(t *testing.T) {
 		}
 	}
 	f.app.config.Wait = func(context.Context, time.Duration) error { return context.DeadlineExceeded }
-	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"})
+	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow"})
 	t.Logf("code=%d output=%q diagnostic=%q", code, f.out.String(), f.diagnostic.String())
 	if !switched || code != 0 || strings.Count(f.out.String(), " completion\n") != 1 {
 		t.Fatal("capture before first native page dropped retained fragment continuation")
@@ -165,7 +165,7 @@ func TestTailRotationDrainsBufferedLines(t *testing.T) {
 		f.finish(ctx, t)
 		return nil
 	}
-	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"})
+	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow"})
 	t.Logf("code=%d source_reads=%d waits=%d output=%q diagnostic=%q", code, sourceReads, waits, f.out.String(), f.diagnostic.String())
 	if code != 0 || strings.Count(f.out.String(), "first\n") != 1 || strings.Count(f.out.String(), "second\n") != 1 || strings.Count(f.out.String(), "replacement\n") != 1 {
 		t.Fatal("CLI rotation lost already buffered old-source line")

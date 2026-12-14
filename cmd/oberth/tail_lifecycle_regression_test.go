@@ -29,7 +29,7 @@ func TestTailHandoffContinuesRetainedFragment(t *testing.T) {
 		}
 		return nil
 	}
-	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"})
+	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow"})
 	if code != 0 || strings.Count(f.out.String(), " completion\n") != 1 {
 		t.Fatalf("handoff lost split line: code=%d waits=%d out=%q diagnostic=%q", code, waits, f.out.String(), f.diagnostic.String())
 	}
@@ -60,7 +60,7 @@ func TestTailFollowsSourceRotation(t *testing.T) {
 				}
 				return nil
 			}
-			code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"})
+			code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow"})
 			if code != 0 || strings.Count(f.out.String(), "new\n") != 1 || strings.Count(f.out.String(), "next\n") != 1 {
 				t.Fatalf("rotation lost output: code=%d waits=%d out=%q diagnostic=%q", code, waits, f.out.String(), f.diagnostic.String())
 			}
@@ -85,7 +85,7 @@ func TestTailNativeCallsPerPoll(t *testing.T) {
 		}
 		return nil
 	}
-	f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--detail"})
+	f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow", "--detail"})
 	if waits != 2 {
 		t.Fatal("did not observe two polls", waits, f.diagnostic.String())
 	}
@@ -107,7 +107,7 @@ func TestTailEndsWhenStepFinishesBeforeRun(t *testing.T) {
 				}
 				return nil
 			}
-			code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"})
+			code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow"})
 			if code != 0 || waits != 1 || strings.Count(f.out.String(), "final fragment\n") != 1 {
 				t.Fatalf("finished step waited for whole run/archive: code=%d waits=%d out=%q diagnostic=%q", code, waits, f.out.String(), f.diagnostic.String())
 			}

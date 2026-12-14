@@ -163,25 +163,20 @@ func TestSourceReadReservesUntilSourceCloses(t *testing.T) {
 
 func TestWholeRunningTailReturnsAtHoldBeforePendingSibling(t *testing.T) {
 	b := fake.Bindings()
-	waits := 0
-	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Run: func(context.Context) (apicontract.RunRecord, error) {
-		step := stepmodel.StepRunning
-		if waits > 0 {
-			step = stepmodel.StepHeld
-		}
-		return apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning, Next: "oberth log run build", Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: step}, {Path: "other", Name: "other", Status: stepmodel.StepPending}}}}, nil
-	}}
-	b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Value: apicontract.LogResult{Meta: logcontract.Meta{Follow: true}}}
+	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning, Next: "oberth log run build", Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepHeld}, {Path: "other", Name: "other", Status: stepmodel.StepPending}}}}}
+	b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
+		return func(context.Context) (apicontract.LogResult, error) {
+			if q.Step == "other" {
+				return apicontract.LogResult{}, notStartedLog(stepmodel.RunStep{Status: stepmodel.StepPending}, "")
+			}
+			return apicontract.LogResult{Content: "held failure\n", Meta: logcontract.Meta{LivePreview: true, Reason: stepmodel.ReasonHeld}}, nil
+		}, nil
+	})
 	app, out, diagnostic := fixture(t, b)
-	app.config.Wait = func(context.Context, time.Duration) error {
-		waits++
-		if waits > 1 {
-			return context.DeadlineExceeded
-		}
-		return nil
-	}
-	if code := app.run(t.Context(), []string{"log", "run", "--tail"}); code != 0 || waits != 1 || strings.Contains(out.String(), "== other ==") || strings.Count(out.String(), "held for a fix") != 1 {
-		t.Fatal("whole-run follower waited beyond a hold", code, waits, out.String(), diagnostic.String())
+	waits := 0
+	app.config.Wait = func(context.Context, time.Duration) error { waits++; return context.Canceled }
+	if code := app.run(t.Context(), []string{"log", "run", "--tail"}); code != 0 || waits != 0 || strings.Count(out.String(), "held failure\n") != 1 || !strings.Contains(out.String(), "== other ==\nstep not started") {
+		t.Fatal("whole-run snapshot waited on a pending sibling", code, waits, out.String(), diagnostic.String())
 	}
 	requireServerNext(t, out.String(), "oberth log run build")
 }
@@ -241,7 +236,7 @@ func TestSourceFollowerDrainsAfterTerminalObservation(t *testing.T) {
 		}
 		return nil
 	}
-	if code := app.run(t.Context(), []string{"log", "run", "build", "--tail"}); code != 0 || reads != 3 || strings.Count(out.String(), "last fragment\n") != 1 {
+	if code := app.run(t.Context(), []string{"log", "run", "build", "--tail", "--follow"}); code != 0 || reads != 3 || strings.Count(out.String(), "last fragment\n") != 1 {
 		t.Fatal("run_get completion discarded a source page", code, reads, out.String(), diagnostic.String())
 	}
 }
@@ -287,7 +282,7 @@ func TestSourceFollowerChangesNativeAttemptFromBeginning(t *testing.T) {
 		}
 		return nil
 	}
-	if code := app.run(t.Context(), []string{"log", "run", "build", "--tail"}); code != 0 || strings.Count(out.String(), "one\n") != 1 || strings.Count(out.String(), "two\n") != 500 {
+	if code := app.run(t.Context(), []string{"log", "run", "build", "--tail", "--follow"}); code != 0 || strings.Count(out.String(), "one\n") != 1 || strings.Count(out.String(), "two\n") != 500 {
 		t.Fatal("follow lost a native attempt", code, waits, out.Len(), diagnostic.String())
 	}
 	if strings.Count(out.String(), "Log source changed; output starts again.\n") != 1 {

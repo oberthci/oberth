@@ -40,8 +40,8 @@ func TestReviewFinishedTailKeepsRetainedPages(t *testing.T) {
 	b.RunLogs.Handler = apicontract.HandlerFunc[apicontract.RunLogsArgs, apicontract.LogResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunLogsArgs) (apicontract.Call[apicontract.LogResult], error) {
 		return func(ctx context.Context) (apicontract.LogResult, error) {
 			reads++
-			if !q.Raw {
-				t.Error("unarmed tail left the retained follow path")
+			if q.Raw {
+				t.Error("finite tail entered the raw follow path")
 			}
 			data, meta, err := store.Read(ctx, id, logRequest(q))
 			t.Logf("page=%d bytes=%d more=%v next=%d", reads, len(data), meta.HasMore, meta.NextByteOffset)

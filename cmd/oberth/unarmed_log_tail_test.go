@@ -82,7 +82,7 @@ func checkUnassistedRunningLog(t *testing.T, tail bool) {
 	}
 	args := []string{"log", run.ID, "build"}
 	if tail {
-		args = append(args, "--tail")
+		args = append(args, "--tail", "--follow")
 	}
 	code := app.run(t.Context(), args)
 	if code != 0 || waits != 3 || strings.Count(out.String(), "unassisted final output\n") != 1 || strings.Count(out.String(), "second captured line\n") != 1 {

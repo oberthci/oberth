@@ -181,7 +181,7 @@ func checkFollowingTailScope(t *testing.T, scope followingTailScope, status step
 	if scope.named {
 		args = append(args, "other")
 	}
-	code := app.run(t.Context(), append(args, "--tail"))
+	code := app.run(t.Context(), append(args, "--tail", "--follow"))
 	if code != 0 || waits != 1 || reads != 2 || strings.Count(out.String(), "named final output\n") != 1 || strings.Contains(out.String(), "== build ==") || strings.Contains(out.String(), "step not started") {
 		t.Fatal("named tail became a whole-run snapshot", code, waits, reads, out.String(), diagnostic.String())
 	}

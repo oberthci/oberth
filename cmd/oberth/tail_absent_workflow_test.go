@@ -30,7 +30,7 @@ func TestTailAbsentWorkflowNativeCallsPerPoll(t *testing.T) {
 		}
 		return nil
 	}
-	app.run(t.Context(), []string{"log", run.ID, "build", "--tail", "--detail"})
+	app.run(t.Context(), []string{"log", run.ID, "build", "--tail", "--follow", "--detail"})
 	if waits != 2 {
 		t.Fatal("did not reach steady polling", waits, diagnostic.String())
 	}

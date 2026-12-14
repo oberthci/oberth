@@ -27,7 +27,7 @@ func TestSourceCaptureBeforeFirstPageKeepsOmittedRecordOmitted(t *testing.T) {
 		}
 	}
 	f.app.config.Wait = func(context.Context, time.Duration) error { return context.DeadlineExceeded }
-	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"})
+	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow"})
 	t.Logf("switched=%t code=%d output=%q diagnostic=%q", switched, code, f.out.String(), f.diagnostic.String())
 	if !switched || code != 0 || strings.Contains(f.out.String(), "suffix\n") || strings.Count(f.out.String(), "next\n") != 1 {
 		t.Fatal("first archived handoff emitted the suffix of an omitted long record")

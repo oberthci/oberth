@@ -53,7 +53,7 @@ func checkLogSameReconnect(t *testing.T, unexpected bool, failures int) {
 			}
 			return nil
 		}
-		if code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"}); code != 0 {
+		if code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow"}); code != 0 {
 			t.Fatal(code, f.out.String(), f.diagnostic.String())
 		}
 		f.assertLine(t, "first live line\n")

@@ -138,7 +138,7 @@ func (g *logFollowerGroup) start(t *testing.T, readers *sharedLogReaders) {
 			}
 		}
 		go func() {
-			code := app.run(g.ctx, []string{"log", readers.f.run.ID, "build", "--tail"})
+			code := app.run(g.ctx, []string{"log", readers.f.run.ID, "build", "--tail", "--follow"})
 			g.done <- logFollowerOutcome{i, code, out.String(), diagnostic.String()}
 		}()
 	}

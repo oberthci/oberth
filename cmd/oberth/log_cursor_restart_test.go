@@ -207,7 +207,7 @@ func TestLostCursorKeepsOldAttemptSeparate(t *testing.T) {
 		}
 		return nil
 	}
-	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"})
+	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow"})
 	if code != 0 || waits != 2 {
 		t.Fatal(code, waits, f.out.String(), f.diagnostic.String())
 	}

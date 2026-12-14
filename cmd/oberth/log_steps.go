@@ -51,7 +51,7 @@ func (s *flowSession) logPlannedSteps(request apicontract.RunLogsArgs) error {
 	}
 	for {
 		step, found := nextLogStep(run.Steps, request.Step, selection.shown)
-		if !found && (selection.snapshot || logSelectionFinished(run, request)) {
+		if !found && (selection.snapshot || tailSnapshot(request) && !s.logFollow || logSelectionFinished(run, request)) {
 			return s.logSummary(run)
 		}
 		if found {
@@ -247,7 +247,7 @@ func notStartedLog(step stepmodel.RunStep, runReason string) error {
 }
 
 func (s *flowSession) readLogStep(request apicontract.RunLogsArgs, step stepmodel.RunStep, run stepmodel.RunSummary, selection *logSelection) (stepmodel.RunSummary, error) {
-	if selection.snapshot || !selection.followRun && !s.logFollow && heldTailStep(step) {
+	if selection.snapshot || !s.logFollow && (tailSnapshot(request) || !selection.followRun && heldTailStep(step)) {
 		return s.tailStepLog(request, step)
 	}
 	return s.followStepLog(request, step, !logRunFinished(run), selection)

@@ -105,7 +105,7 @@ func unarmedTailAppend(t *testing.T, ending stepmodel.RunStatus, tail bool) stri
 	}
 	args := []string{"log", run.ID, "build"}
 	if tail {
-		args = append(args, "--tail")
+		args = append(args, "--tail", "--follow")
 	}
 	code := app.run(t.Context(), args)
 	if code != 0 || waits != 3 || strings.Count(out.String(), "earlier attempt\n") != 1 {

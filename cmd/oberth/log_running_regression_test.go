@@ -159,7 +159,7 @@ func (f *runningTailFixture) finish(ctx context.Context, t *testing.T) {
 
 func (f *runningTailFixture) follow(t *testing.T, waits *int, want int) {
 	t.Helper()
-	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail"})
+	code := f.app.run(t.Context(), []string{"log", f.run.ID, "build", "--tail", "--follow"})
 	if code != 0 || *waits != want {
 		t.Fatalf("follower did not return: code=%d waits=%d want=%d output=%q diagnostic=%q", code, *waits, want, f.out.String(), f.diagnostic.String())
 	}
