@@ -5,7 +5,7 @@ import {test} from 'node:test';
 const source=uiSource;
 const node=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null),style:{setProperty(k,v){this[k]=v;}},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;}});
 const textContent=n=>n&&typeof n==='object'?(n.children||[]).map(textContent).join(''):String(n??'');
-async function context(){const box={URLSearchParams,document:{createDocumentFragment:()=>node("fragment")},location:{search:'',pathname:'/issues'},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),vendorName:{other:'Other'},fullTime:String,time:String,empty:words=>node("p",{},...words),visibleIssue:()=>true};box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);for(const file of ['issue-data.js','issue-views.js','milestones.js','issues.js','jump.js'])vm.runInContext(await source(file),box);return box;}
+async function context(){const box={URLSearchParams,document:{createDocumentFragment:()=>node("fragment")},location:{search:'',pathname:'/issues'},h:node,main:node('main'),number:String,params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),vendorName:{other:'Other'},fullTime:String,time:String,empty:words=>node("p",{},...words),visibleIssue:()=>true};box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);for(const file of ['issue-data.js','issue-views.js','milestones.js','issues.js'])vm.runInContext(await source(file),box);return box;}
 test('detail uses milestone context from the issue without an aggregate read',async()=>{
  for(const milestone of [undefined,7]) {
   const box=await context();let calls=0;
@@ -22,11 +22,10 @@ test('working rows use one server selection for arbitrary stale stretches and cu
  const box=await context(),calls=[];box.readIssuePage=async q=>{calls.push(q);return {issues:[{id:1,view:'working'}],total:1,offset:50};};
  for(const choice of [{},{before:10},{after:1}]){calls.length=0;const page=await box.readIssueView(choice,'working');assert.equal(calls.length,1);assert.equal(calls[0].view,'working');assert.equal(Object.hasOwn(calls[0],'work_status'),false);assert.equal(Object.hasOwn(calls[0],'stale'),false);assert.equal(page.total,1);assert.equal(page.offset,50);}
 });
-test('repository jump preserves its page and search return view follows explicit navigation',async()=>{
- const box=await context();box.visibleRepo=()=>true;vm.runInContext('jumpRepos=[{repo:"origin/team/api"}]',box);
- for(const page of ['issues','runs','repos','status']){const result=box.jumpSuggestions('api',{jumpData:{choice:{view:'working'}}},page).find(o=>o.kind==='repo');assert.equal(result.href,page==='issues'?'/issues?view=working&repo=origin%2Fteam%2Fapi':'/runs?repos=origin%2Fteam%2Fapi');}
- let url=new URL(box.issueViewURL({view:'all',query:'test',returnView:'working'},{view:'blocked'}),'http://test');assert.equal(url.searchParams.get('returnView'),'blocked');
- url=new URL(box.issueViewURL({view:'blocked',query:null,returnView:'working'}),'http://test');assert.equal(url.searchParams.has('returnView'),false);
+test('text filter preserves the chosen view across explicit navigation',async()=>{
+ const box=await context();
+ const url=new URL(box.issueViewURL({view:'working',query:'test'},{view:'blocked'}),'http://test');
+ assert.equal(url.searchParams.get('view'),'blocked');assert.equal(url.searchParams.get('query'),'test');
 });
 test('agent presence is singular',async()=>{
  const box=await context();

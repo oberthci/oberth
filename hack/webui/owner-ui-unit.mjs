@@ -39,5 +39,6 @@ test('in-place repository choices keep view, upstream, search and agent routes d
  vm.createContext(box);vm.runInContext(app.slice(app.indexOf('function listScope('),app.indexOf('async function route(')),box);
  const original='?view=all&upstreams=origin&repo=origin/team/api&before=old';
  assert.equal(box.listScope(original),box.listScope('?upstreams=origin&view=all&repo=origin/team/web'));
- for(const changed of ['?view=working&upstreams=origin','?view=all&upstreams=mirror','?view=all&upstreams=origin&query=text','?view=all&upstreams=origin&agents=online'])assert.notEqual(box.listScope(original),box.listScope(changed));
+ assert.equal(box.listScope(original),box.listScope('?upstreams=origin&view=all&query=text'));
+ for(const changed of ['?view=working&upstreams=origin','?view=all&upstreams=mirror','?view=all&upstreams=origin&agents=online'])assert.notEqual(box.listScope(original),box.listScope(changed));
 });

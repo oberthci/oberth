@@ -37,7 +37,7 @@ export async function runMessages(client) {
       textWidth,fullAtFloor:context.measureText(text).width*11/parseFloat(getComputedStyle(message).fontSize),expectedWidth:context.measureText(shown).width,reasonRight:reason.getBoundingClientRect().right,state:row.querySelector('.state').className,font:parseFloat(getComputedStyle(row).fontSize),messageFont:parseFloat(getComputedStyle(message).fontSize),room:message.clientWidth};
     });
     const list=document.querySelector('.runs'),listBox=list.getBoundingClientRect();
-    const before=screen.jumpData.runs.find(run=>run.id==='message-before');
+    const before=screen.listItems.find(run=>run.id==='message-before');
     return {rows,overflow:document.documentElement.scrollWidth>innerWidth,listScroll:list.scrollWidth-list.clientWidth,listRight:Math.min(listBox.right,innerWidth)};
    })()`);
    const context=JSON.stringify({width,theme,...metrics});

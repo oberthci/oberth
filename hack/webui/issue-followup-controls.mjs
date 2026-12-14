@@ -23,7 +23,6 @@ for(const c of [
 }
 await runControls('issue-followup',[
  {name:'review-colour',file:'issues.css',from:'.segment-review { background: var(--review); }',to:'.segment-review { background: var(--running); }',failure:'review segment has its own token colour'},
- {name:'jump-label',file:'jump.js',from:'Jump to a view, milestone, repository, label or issue',to:'Jump to a view, milestone, repo, label or issue',failure:'jump label matches available destinations'},
  {name:'desktop-header',file:'app.css',from:'header { gap: 8px; padding-inline: 12px; }',to:'header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; }',failure:'header must be one row at 1100'},
  {name:'phone-header',file:'app.css',from:'header { display: grid; grid-template-columns:',to:'header { display: flex; flex-wrap: wrap; grid-template-columns:',failure:'phone header must stay within 100px'},
 ].filter(control=>!process.argv[2]||process.argv[2]===control.name));

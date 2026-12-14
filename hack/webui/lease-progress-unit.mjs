@@ -19,7 +19,7 @@ function element(tag,attrs={}) {return {tag,attrs,children:[],style:{setProperty
 const source=uiSource;
 const screen={URLSearchParams,upstreamURL:path=>path,main:element('main'),document:{createElement:element},location:{search:'?view=working&hideIdle=false&returnView=all'},history:{replaceState(){}},
  params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),replace:(n,c)=>n.replaceChildren(...c),get:async()=>({}),empty:()=>element('empty')};
-screen.statusInfo=()=>null;screen.tabGlossary=()=>null;vm.createContext(screen);
+screen.statusInfo=()=>null;screen.tabGlossary=()=>null;screen.listFilterBar=(_view,tabs)=>tabs;vm.createContext(screen);
 const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),screen);
 vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),screen);
  for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),screen);
@@ -33,6 +33,6 @@ assert.equal(requests[1].view,'working');assert.equal(Object.hasOwn(requests[1],
 assert(requests.every(q=>!Object.hasOwn(q,'hideIdle')&&!Object.hasOwn(q,'returnView')),'UI-only filters must not reach the API');
 finishMetadata({issues:[],total:0,offset:0,counts:{open:7,working:2},workspace:{milestones:[{id:7,title:'Idle retained',state:'open',counts:{}}]},agents:{count:3,by_vendor:{claude:3}}});
 await pending;
-assert.equal(view.jumpData.page.counts.working,2);assert.equal(view.jumpData.page.milestones[0]?.id,7);
-assert.equal(view.jumpData.page.presence.online,3);assert.equal(view.jumpData.choice.hideIdle,undefined);
+assert.equal(view.listData.page.counts.working,2);assert.equal(view.listData.page.milestones[0]?.id,7);
+assert.equal(view.listData.page.presence.online,3);assert.equal(view.listData.choice.hideIdle,undefined);
 console.log('lease refresh starts rows with metadata and retains workspace counts');

@@ -31,7 +31,7 @@ export async function catalogLive(client) {
    return catalogFetch(path,options);
   };`});
  const settled=()=>deadline('catalog live subscription',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(catalogState.next&&!screen.reading)resolve();else requestAnimationFrame(test);};test();})`));
- const snapshot=()=>client.evaluate(`({runs:screen.jumpData.runs.map(r=>r.repo),picker:[...main.querySelectorAll('.repo-toggle')].map(n=>n.dataset.repo),jump:jumpRepos.map(r=>r.repo),pressed:[...main.querySelectorAll('.repo-toggle[aria-pressed="true"]')].map(n=>n.dataset.repo),chips:[...main.querySelectorAll('.repo-chip')].map(n=>n.getAttribute('aria-label')),url:location.search,side:main.querySelector('.run-side').textContent,tabs:main.querySelector('[aria-label="Run views"]').textContent,calls:catalogState.reads,notice:notice.textContent})`);
+ const snapshot=()=>client.evaluate(`({runs:screen.listItems.map(r=>r.repo),picker:[...main.querySelectorAll('.repo-toggle')].map(n=>n.dataset.repo),pressed:[...main.querySelectorAll('.repo-toggle[aria-pressed="true"]')].map(n=>n.dataset.repo),chips:[...main.querySelectorAll('.repo-chip')].map(n=>n.getAttribute('aria-label')),url:location.search,side:main.querySelector('.run-side').textContent,tabs:main.querySelector('[aria-label="Run views"]').textContent,calls:catalogState.reads,notice:notice.textContent})`);
  const emit=async(repo,{add=false,mode='ok'}={})=>{
   await settled();
   await client.evaluate(`(()=>{const s=catalogState;s.reads=[];s.mode=${JSON.stringify(mode)};if(${add})s.added.push(${JSON.stringify(repo)});s.events.push({id:++s.cursor,kind:'run.finished',repo:${JSON.stringify(repo)},run_id:'new-run-0'});s.next();})()`);
@@ -39,7 +39,7 @@ export async function catalogLive(client) {
  };
  const reads=(result,catalog,runs=1,selected='')=>{
   const repos=result.calls.filter(path=>path.startsWith('/api/repos?')).map(path=>new URL(path,client.origin)),facts=repos.filter(url=>url.searchParams.has('repo')),names=repos.filter(url=>url.searchParams.get('names_only')==='true');
-  check(result.calls.length===4+runs+catalog+Number(!!selected)&&repos.length===catalog+Number(!!selected),'unexpected live catalog reads '+JSON.stringify(result));
+  check(result.calls.length===1+runs+catalog+Number(!!selected)&&repos.length===catalog+Number(!!selected),'unexpected live catalog reads '+JSON.stringify(result));
   check(names.length===catalog&&names.every(url=>url.pathname+url.search==='/api/repos?names_only=true&archived=include'),'catalog refresh must read names only '+JSON.stringify(result.calls));
   check(facts.length===Number(!!selected)&&facts.every(url=>url.searchParams.get('repo')===selected&&url.searchParams.get('archived')==='include'&&!url.searchParams.has('names_only')&&!url.searchParams.has('recent_runs')),'attention home must read only current canonical repository facts '+JSON.stringify(result.calls));
  };
@@ -53,7 +53,6 @@ export async function catalogLive(client) {
    const added=await emit(repo,{add:true});
    if(!selection)check(added.runs.includes(repo),'new run did not arrive live');
    check(added.picker.includes(repo),'live run is visible but its repository is missing from the picker');reads(added,1,1,selection?'origin/team/api':'');
-   check(added.jump.includes(repo),'refreshed catalog did not reach the shared jump picker');
    if(selection)check(added.pressed.join()==='origin/team/api'&&added.chips.join()==='Remove origin/team/api'&&added.url===before.url&&added.runs.every(name=>name==='origin/team/api'),'catalog refresh changed selected repository '+JSON.stringify(added));
    const repeated=await emit(repo);reads(repeated,0,1,selection?'origin/team/api':'');
    const second=await emit('origin/team/another-repo',{add:true});reads(second,1,1,selection?'origin/team/api':'');

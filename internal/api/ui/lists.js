@@ -64,13 +64,20 @@ function repoAttention(repo, now) {
  return "";
 }
 function reposScreen(view) {
- const query = new URLSearchParams(location.search), panel = h("div"), tabs = h("div");
+ const panel = h("div"), tabs = h("div");
+ let query, page;
+ const bar = listFilterBar(view, tabs, "repositories");
  const url = patch => "/repos?" + params({...Object.fromEntries(query), ...patch});
- main.append(h("div", {class: "workspace repository-workspace"}, h("section", {class: "issue-list list-panel"}, tabs, panel)));
+ main.append(h("div", {class: "workspace repository-workspace"}, h("section", {class: "issue-list list-panel"}, bar, panel)));
  view.read = async () => {
-  const page = await get("/api/repos?" + params({archived: query.get("archived"), recent_runs: true}), view.controller.signal);
+  page = await get("/api/repos?" + params({archived: new URLSearchParams(location.search).get("archived"), recent_runs: true}), view.controller.signal);
   if (view.controller.signal.aborted) return;
-  const repos = page.repositories.filter(item => visibleRepo(item.repo)), now = Date.now();
+  view.paint();
+ };
+ view.paint = () => {
+  if (!page) return;
+  query = new URLSearchParams(location.search);
+  const repos = page.repositories.filter(item => visibleRepo(item.repo) && listMatches(item, "repositories", query.get("query"))), now = Date.now();
   const reasons = new Map(repos.map(repo => [repo.repo, repoAttention(repo, now)]));
   const current = ["attention", "healthy", "all"].includes(query.get("view")) ? query.get("view") : "all";
   const count = repos.filter(repo => reasons.get(repo.repo)).length;
@@ -84,7 +91,7 @@ function reposScreen(view) {
   const latestTitle = "Latest on " + (branches.length === 1 ? branches[0] : "default branch");
   panel.replaceChildren(h("div", {class: "repos needs-attention"},
    h("div", {class: "row head"}, ["Repository", "Default branch", latestTitle, "When", "last runs", "Reason"].map((text, index) => h("span", {title: text, class: index === 3 ? "repo-when" : null}, text))),
-   rows.length ? rows : empty(copy.emptyRepos)));
+   rows.length ? rows : empty(query.get("query") ? ["No repositories match this filter."] : copy.emptyRepos)));
  };
 }
 // A repository row links to its run list. Its name is its text cells: the bars

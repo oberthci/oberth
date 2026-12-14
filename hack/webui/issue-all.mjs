@@ -50,9 +50,6 @@ export async function issueAll(client) {
   pin(!state.milestone&&state.view==='all'&&state.ids.length===26&&state.closed===0,'clear milestone must return to global open All',state);
   await load('/issues?view=working');
   state=await click(`const picker=document.querySelector('.milestone-picker');picker.value=[...picker.options].find(o=>o.textContent.startsWith('G1 ')).value;picker.dispatchEvent(new Event('change',{bubbles:true}))`);scoped(state);
-  await load('/issues?view=working');
-  await client.evaluate(`const jump=document.querySelector('#header-jump input');jump.focus();jump.value='G1';jump.dispatchEvent(new Event('input',{bubbles:true}));`);
-  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter'});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter'});await client.evaluate('screen.reading');scoped(await snapshot());
   for(const width of [1440,1100,400])for(const palette of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height),allVisible:document.querySelector('.ltab.all').checkVisibility(),allX:document.querySelector('.ltab.all').getBoundingClientRect().x,movingX:document.querySelector('.ltab.working').getBoundingClientRect().x,movingVisible:document.querySelector('.ltab.working').checkVisibility(),more:document.querySelector('.tab-more').checkVisibility()&&[...document.querySelector('.tab-more').options].some(o=>new URL(o.value||'/',location.href).searchParams.get('view')==='working'&&!o.disabled)})`);

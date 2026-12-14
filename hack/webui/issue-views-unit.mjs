@@ -101,7 +101,7 @@ test('issue choices ignore deleted status URL keys',async()=>{
 test('workspace adapter lets count-only reads avoid the workspace payload',async()=>{
  const calls=[],adapter={upstreamIssues:async choice=>{calls.push(choice);return {issues:[],counts:{open:3}};}};vm.createContext(adapter);
  vm.runInContext(await uiSource('issue-data.js'),adapter);
- await adapter.readIssuePage({limit:1,returnView:"working"});await adapter.readIssuePage({limit:1},undefined,true);
+ await adapter.readIssuePage({limit:1});await adapter.readIssuePage({limit:1},undefined,true);
  assert.equal(Object.hasOwn(calls[0],"returnView"),false);
  assert.equal(calls[0].workspace,false);assert.equal(calls[1].workspace,true);
 });
@@ -114,9 +114,9 @@ test('working rows start without waiting for workspace metadata',async()=>{
 });
 
 test('milestone navigation clears status and cursors while retaining visible scope',()=>{
- const choice={view:'working',before:9,after:10,kind:'manual',milestone:8,query:'term',returnView:'working',repo:'origin/team/api',label:'ready'};
+ const choice={view:'working',before:9,after:10,kind:'manual',milestone:8,query:'term',repo:'origin/team/api',label:'ready'};
  const q=new URL(box.milestoneURL(choice,7),'http://test').searchParams;
- assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'7');assert.equal(q.get('returnView'),'all');
+ assert.equal(q.get('view'),'all');assert.equal(q.get('milestone'),'7');assert.equal(q.has('returnView'),false);
  for(const key of ['before','after','kind'])assert.equal(q.has(key),false,key);
  for(const key of ['repo','label','query'])assert.equal(q.get(key),choice[key]);
  const clear=new URL(box.milestoneURL(choice,''),'http://test').searchParams;
@@ -166,9 +166,7 @@ test('Open and six disjoint open views include Backlog before Closed',async()=>{
  const counts={open:64,closed:3,views:{working:5,review:4,blocked:3,idle:2,merged:10,backlog:40}};
  assert.equal(defs.filter(([k])=>!['all','closed'].includes(k)).reduce((n,[k])=>n+box.issueViewCount(counts,k),0),box.issueViewCount(counts,'all'));
  const calls=[];box.readIssuePage=async q=>{calls.push(q);return {};};await box.readIssueView({},'backlog');assert.equal(calls[0].view,'backlog');
- const source=await readFile(new URL('../../internal/api/ui/jump.js',import.meta.url),'utf8');
- box.location={search:''};vm.runInContext(source,box);
- assert.ok(box.jumpSuggestions('Backlog',{jumpData:{choice:{}}},'issues').some(n=>n.label==='Backlog'&&n.href.includes('view=backlog')));
+
 });
 
 test('every issue view shares columns with Status only on Open',()=>{

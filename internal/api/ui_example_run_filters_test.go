@@ -14,7 +14,11 @@ func exampleRunScope(run apicontract.RunRecord, q apicontract.RunListArgs) bool 
 }
 func exampleRunHeld(run apicontract.RunRecord) bool { return strings.HasPrefix(run.ID, "22222222") }
 func exampleRunMatches(run apicontract.RunRecord, q apicontract.RunListArgs) bool {
-	if !exampleRunScope(run, q) {
+	commit := ""
+	if run.CommitSHA != nil {
+		commit = *run.CommitSHA
+	}
+	if !exampleRunScope(run, q) || !strings.Contains(strings.ToLower(run.ID+" "+commit+" "+run.Repo+" "+run.Ref), strings.ToLower(q.Query)) {
 		return false
 	}
 	if q.View == "running" && (!slices.Contains([]stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning}, run.Status) || exampleRunHeld(run)) {
@@ -27,10 +31,10 @@ func exampleRunMatches(run apicontract.RunRecord, q apicontract.RunListArgs) boo
 	return since.IsZero() || !run.CreatedAt.Before(since)
 }
 func exampleCountsExtended(q apicontract.UpstreamViewArgs) bool {
-	return len(q.Repos) > 0 || q.ByRepo || q.Latest || q.Held || q.Since != "" || q.Until != "" || q.Repo != "" || q.Ref != ""
+	return len(q.Repos) > 0 || q.ByRepo || q.Latest || q.Held || q.Since != "" || q.Until != "" || q.Repo != "" || q.Ref != "" || q.Query != ""
 }
 func exampleCountsFilter(q apicontract.UpstreamViewArgs, runs []apicontract.RunRecord) (apicontract.RunListArgs, []apicontract.RunRecord) {
-	filter := apicontract.RunListArgs{Repos: q.Repos, Repo: q.Repo, Ref: q.Ref, Since: q.Since, Latest: q.Latest}
+	filter := apicontract.RunListArgs{Repos: q.Repos, Repo: q.Repo, Ref: q.Ref, Since: q.Since, Latest: q.Latest, Query: q.Query}
 	if q.Held {
 		filter.View = "held"
 	}

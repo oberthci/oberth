@@ -4,11 +4,30 @@ import (
 	"context"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"time"
 )
 
 func exampleRunCounts(runs []apicontract.RunRecord) apicontract.HandlerFunc[apicontract.UpstreamViewArgs, apicontract.RunCounts] {
 	return func(_ context.Context, _ apicontract.Caller, q apicontract.UpstreamViewArgs) (apicontract.Call[apicontract.RunCounts], error) {
-		return func(context.Context) (apicontract.RunCounts, error) { return exampleCounts(runs, q), nil }, nil
+		return func(context.Context) (apicontract.RunCounts, error) {
+			out := exampleCounts(runs, q)
+			if q.ByRepo && !q.Latest && !q.Held && q.Since == "" && q.Until == "" {
+				views := map[string][]apicontract.RunRepositoryCounts{}
+				out.Views = &views
+				for _, key := range []string{"passed", "failed", "held"} {
+					args := q
+					if key == "held" {
+						args.Held = true
+					} else {
+						args.Since = browserNow().Add(-24 * time.Hour).Format(time.RFC3339)
+					}
+					args.Latest = key == "failed"
+					values := exampleCounts(runs, args)
+					views[key] = *values.Repositories
+				}
+			}
+			return out, nil
+		}, nil
 	}
 }
 func exampleCounts(runs []apicontract.RunRecord, q apicontract.UpstreamViewArgs) apicontract.RunCounts {

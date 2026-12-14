@@ -24,8 +24,8 @@ test('Runs reads only canonical repos and never translates repo',()=>{
   assert.deepEqual(Array.from(got),query.includes('&')?['mirror/team/widget']:[]);
  }
 });
-test('all Runs links use repos, including title, repo rows, issues and jump',async()=>{
- for(const file of ['run.js','lists.js','issues.js','jump.js']) {
+test('all Runs links use repos, including title, repo rows and issues',async()=>{
+ for(const file of ['run.js','lists.js','issues.js']) {
   const text=await readFile(new URL('../../internal/api/ui/'+file,import.meta.url),'utf8');
   const links=[...text.matchAll(/"\/runs\?" \+ params\(\{([^}]+)\}/g)].map(m=>m[1]);
   assert.ok(links.length,file+' has no checked Runs links');

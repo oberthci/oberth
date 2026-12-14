@@ -1,0 +1,69 @@
+import {writeFile} from 'node:fs/promises';
+import {check,deadline} from './cdp.mjs';
+
+export async function listFilters(client) {
+ const results=[];
+ const settled=()=>deadline('filter response',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.filterPending&&!screen.reading)resolve();else requestAnimationFrame(test);};test();})`));
+ const type=text=>client.evaluate(`(()=>{const input=screen.filterInput;input.focus();input.value=${JSON.stringify(text)};const start=performance.now();input.dispatchEvent(new Event('input',{bubbles:true}));return {elapsed:performance.now()-start,visible:[...main.querySelectorAll('.issues a.row,.runs a.row,.repos a.row')].filter(n=>!n.hidden).map(n=>n.dataset.key)};})()`);
+ for(const width of [1440,390])for(const [kind,path,selector,query] of [
+  ['issues','/issues?view=all','.issues a.row','flaky'],['runs','/runs?view=all','.runs a.row','22222222'],['repositories','/repos?view=all','.repos a.row','api']]) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  await client.loaded(path,selector);await settled();
+  const layout=await client.evaluate(`(()=>{const input=screen.filterInput,bar=input.closest('.list-filter-bar'),tabs=bar.firstChild,a=input.getBoundingClientRect(),b=tabs.getBoundingClientRect();return {count:document.querySelectorAll('input[type="search"]').length,label:input.placeholder,inside:!!input.closest('.list-panel'),ownLine:a.top>=b.bottom,overflow:document.documentElement.scrollWidth>innerWidth,barHeight:bar.getBoundingClientRect().height,expectedHeight:parseFloat(getComputedStyle(bar).getPropertyValue('--bar')),headerSearch:!!document.querySelector('header input[type="search"]')};})()`);
+  check(layout.count===1&&layout.label==='Filter '+kind&&layout.inside&&!layout.headerSearch&&!layout.overflow&&layout.ownLine===(width===390)&&(width===390||layout.barHeight===layout.expectedHeight),'filter placement '+JSON.stringify({kind,width,layout}));
+  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'/',text:'/'});
+  check(await client.evaluate('document.activeElement===screen.filterInput'),'slash focus');
+  const requestStart=client.requests.length;
+  const immediate=await type(query);
+  check(immediate.visible.length>0&&immediate.elapsed<50,'local filter latency '+JSON.stringify({kind,width,immediate}));
+  await settled();
+  const final=await client.evaluate(`({ids:[...main.querySelectorAll(${JSON.stringify(selector)})].map(n=>n.dataset.key),focus:document.activeElement===screen.filterInput,value:screen.filterInput.value,query:new URLSearchParams(location.search).get('query'),view:new URLSearchParams(location.search).get('view')})`);
+  check(final.ids.length>0&&final.focus&&final.value===query&&final.query===query&&final.view==='all','filter changed view or focus '+JSON.stringify(final));
+  const reads=client.requests.slice(requestStart).filter(r=>r.path.startsWith('/api/')&&!['/api/events/wait','/api/status'].includes(r.path));
+  check(reads.length<=(kind==='repositories'?0:2),'typing request budget '+JSON.stringify(reads));
+  // Read refreshes preserve the exact input node, selection and focus.
+  const retained=await client.evaluate(`(async()=>{const input=screen.filterInput;input.setSelectionRange(1,2);await refresh(screen);return {same:input===screen.filterInput,focus:document.activeElement===input,start:input.selectionStart,end:input.selectionEnd,value:input.value};})()`);
+  check(retained.same&&retained.focus&&retained.start===1&&retained.end===2&&retained.value===query,'refresh changed input '+JSON.stringify(retained));
+  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape'});await settled();
+  check(await client.evaluate(`screen.filterInput.value===''&&!new URLSearchParams(location.search).has('query')&&document.activeElement===screen.filterInput`),'Escape did not clear');
+  results.push({kind,width,layout,immediate,reads:reads.map(r=>r.path),retained});
+ }
+ // Text composes with repository scope and cursors without changing the view.
+ await client.loaded('/issues?view=all&repo=origin/team/api','.issues a.row');await settled();await type('flaky');await settled();
+ check(await client.evaluate(`screen.listItems.every(i=>i.repo==='origin/team/api')&&new URLSearchParams(location.search).get('repo')==='origin/team/api'`),'issue scope lost');
+ await client.evaluate(`main.querySelector('.issue-filter[data-filter="repo"] a').click()`);await settled();
+ check(await client.evaluate(`screen.filterInput.value==='flaky'&&new URLSearchParams(location.search).get('query')==='flaky'&&!new URLSearchParams(location.search).has('repo')`),'scope removal lost text');
+ await client.loaded('/issues?view=all&query=%20','.issues a.row');await settled();
+ await client.evaluate(`main.querySelector('.pages a[aria-keyshortcuts="ArrowRight"]').click()`);await settled();
+ check(await client.evaluate(`screen.listData.page.offset===50&&screen.filterInput.value===' '&&new URLSearchParams(location.search).has('before')`),'paging lost text or order');
+ await client.loaded('/issues?view=all','.issues a.row');await settled();await type('#12');await settled();
+ check(await client.evaluate(`screen.listItems.length===0&&Number(main.querySelector('.ltab.closed b').textContent)===1&&new URLSearchParams(location.search).get('view')==='all'`),'empty chosen view hid Closed match');
+ await client.evaluate(`main.querySelector('.ltab.closed').click()`);await settled();
+ check(await client.evaluate(`screen.listItems[0].id===12&&screen.filterInput.value==='#12'`),'Closed match lost text');
+ // A burst uses only one trailing list/count pair. All history, number and Closed counts survive.
+ await client.loaded('/issues?view=all','.issues a.row');await settled();
+ let start=client.requests.length;
+ await client.evaluate(`for(let i=1;i<=10;i++){screen.filterInput.value='abcdefghij'.slice(0,i);screen.filterInput.dispatchEvent(new Event('input'));}`);await settled();
+ check(client.requests.slice(start).filter(r=>r.path==='/api/issues').length<=2,'ten letters exceeded issue budget');
+ await type('#1');await settled();
+ check(await client.evaluate(`screen.listItems.some(i=>i.id===1)&&Number(document.querySelector('.ltab.closed b').textContent)>0&&new URLSearchParams(location.search).get('view')==='all'`),'number/history/Closed matches lost');
+ await client.loaded('/runs?view=all','.runs a.row');await settled();start=client.requests.length;
+ await client.evaluate(`for(let i=1;i<=10;i++){screen.filterInput.value='abcdefghij'.slice(0,i);screen.filterInput.dispatchEvent(new Event('input'));}`);await settled();
+ check(client.requests.slice(start).filter(r=>['/api/runs','/api/runs/counts'].includes(r.path)).length<=2,'ten letters exceeded run budget');
+ // Delay an old answer beyond a newer answer, including a transport that ignores cancellation.
+ await client.loaded('/issues?view=all','.issues a.row');await settled();
+ await client.evaluate(`window.filterFetch=fetch;window.oldFilterRelease=null;window.fetch=async(path,options)=>{const u=new URL(path,location.href);if(u.pathname==='/api/issues'&&u.searchParams.get('query')==='old-answer'){const response=await filterFetch(path,{...options,signal:undefined});await new Promise(r=>oldFilterRelease=r);return response;}return filterFetch(path,options);};`);
+ await type('old-answer');await deadline('old request delayed',()=>client.evaluate(`new Promise(resolve=>{const test=()=>oldFilterRelease?resolve():requestAnimationFrame(test);test();})`));
+ await type('flaky');await settled();
+ const stale=await client.evaluate(`(async()=>{const before=main.textContent;oldFilterRelease();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return {same:before===main.textContent,value:screen.filterInput.value};})()`);
+ check(stale.same&&stale.value==='flaky','stale response replaced a newer filter');
+ await client.evaluate('window.fetch=filterFetch');
+ // replaceState means a reload keeps text and Back returns to the preceding page.
+ await client.loaded('/repos','.repos a.row');await client.evaluate(`navigate('/issues?view=all')`);await settled();await type('flaky');await settled();
+ await client.evaluate(`history.back()`);await deadline('filter back',()=>client.evaluate(`new Promise(resolve=>{const test=()=>location.pathname==='/repos'&&document.querySelector('.repos')?resolve():requestAnimationFrame(test);test();})`));
+ await client.loaded('/issues?view=all&query=flaky','.issues a.row');await settled();
+ check(await client.evaluate(`screen.filterInput.value==='flaky'&&screen.listItems.every(i=>/flaky/i.test(i.title))`),'reload lost filter');
+ for(const [path,selector] of [['/status','.server-facts'],['/issues/42','.issue h1'],['/runs/22222222','.run-identity']]){await client.loaded(path,selector);check(await client.evaluate(`!document.querySelector('.list-filter,header input[type="search"]')`),'detail/status has search '+path);}
+ await writeFile(client.artifacts+'/list-filter.json',JSON.stringify({results,stale},null,2));
+ return results;
+}

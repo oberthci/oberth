@@ -81,7 +81,6 @@ export async function ruleChecks(client) {
      check(item.themeControl==='Theme: '+item.palette,'theme control differs from measured palette');
      check(item.noticeMeasured,'G4 refused request was not measured');
      check(item.actualGutter===item.gutter,'rule matrix did not install its scrollbar '+JSON.stringify({path,width,...item}));
-     check(item.menu,'rule matrix did not open jump suggestions '+JSON.stringify({path,width,palette:item.palette}));
      const {closed,open,...context}=item;
      const coverage=[...ruleCoverage(closed,path,{production:true}),...ruleCoverage(open,path,{production:true})];
      check(!coverage.length,'rule measurement floor '+JSON.stringify({path,width,...context,coverage}));

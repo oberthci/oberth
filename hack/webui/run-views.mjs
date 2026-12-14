@@ -1,6 +1,5 @@
 import {webFacts} from './webfacts.mjs';
 import {ownerUI} from './owner-ui.mjs';
-import {renderedJumpPlaceholder} from './header-labels.mjs';
 import {currentFailures} from './current-failures.mjs';
 import {ownerRepos} from './owner-repos.mjs';
 import {catalogLive} from './catalog-live.mjs';
@@ -26,7 +25,6 @@ export async function runViews(client) {
    if(view==='failed') {
     const request=client.requests.findLast(request=>request.path==='/api/runs'),query=new URL(request.url).searchParams;
     check(query.get('latest')==='true'&&query.get('status')==='failed','Failed today must select current failures');
-    check(client.requests.some(request=>request.path==='/api/runs/counts'&&new URL(request.url).searchParams.get('latest')==='true'),'current failure counts missing');
    }
    if(view==='held') {
     const request=client.requests.findLast(request=>request.path==='/api/runs'),query=new URL(request.url).searchParams;
@@ -37,17 +35,14 @@ export async function runViews(client) {
     const tabs=[...document.querySelectorAll('[aria-label="Run views"] .ltab')];
     const rows=[...document.querySelectorAll('.runs a.row')];
     return {tabs:tabs.map(tab=>({text:tab.textContent,current:tab.getAttribute('aria-current')})), title:document.querySelector('main > h1')?.textContent,
-     rows:rows.map(row=>({held:screen.jumpData.runs.find(run=>run.id===row.dataset.key)?.held,message:row.querySelector(".message")?.textContent,height:row.getBoundingClientRect().height,overflow:row.scrollWidth>row.clientWidth})),
-     side:[...document.querySelectorAll('.run-side > .ms-row')].map(row=>({repo:row.dataset.repo,count:Number(row.querySelector('.ms-count').textContent),expected:screen.jumpData.runs.filter(run=>run.repo===row.dataset.repo).length})),
-     jump:document.querySelector('#header-jump input').placeholder,overflow:document.documentElement.scrollWidth>innerWidth};
+     rows:rows.map(row=>({held:screen.listItems.find(run=>run.id===row.dataset.key)?.held,message:row.querySelector(".message")?.textContent,height:row.getBoundingClientRect().height,overflow:row.scrollWidth>row.clientWidth})),
+     side:[...document.querySelectorAll('.run-side > .ms-row')].map(row=>({repo:row.dataset.repo,count:Number(row.querySelector('.ms-count').textContent),expected:screen.listItems.filter(run=>run.repo===row.dataset.repo).length})),
+     jump:document.querySelector('.list-filter input').placeholder,overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
    check(!metrics.title&&!metrics.overflow&&metrics.rows.length&&metrics.rows.every(row=>row.height===37&&!row.overflow),'Runs rows/frame invalid '+JSON.stringify({width,theme,view,metrics}));
    check(metrics.rows.every(row=>row.message.startsWith('held for a fix')===!!row.held)&&(view!=='held'||metrics.rows.every(row=>row.held)),'held run message missing in '+view+' '+JSON.stringify(metrics.rows));
    await tallerDraw(client,{width,theme,view});
    check(metrics.tabs.map(tab=>tab.text.replace(/[0-9,]+$/,'')).join('|')==='All runs|Running|Held for a fix|Failed today|Passed today','Runs tabs missing '+JSON.stringify(metrics));
-   const hint='Jump to a repository, branch or run',middle='Jump to a run',jump=await renderedJumpPlaceholder(client,hint,middle);
-   const expected=jump.fullWidth<=jump.content?hint:jump.middleWidth<=jump.content?middle:jump.shortWidth<=jump.content?'Jump':'';
-   check(metrics.tabs.filter(tab=>tab.current==='page').length===1&&metrics.jump===expected&&(!jump.text||jump.width<=jump.renderedWidth),'Runs selection/jump missing '+JSON.stringify({metrics,expected,jump}));
    check(metrics.side.every(row=>row.count===row.expected),'picker count differs from current view '+JSON.stringify({view,side:metrics.side}));
    if(width===1440)check(metrics.side.length>0,'repository membership missing');
    await strayText(client,{width,theme,view});

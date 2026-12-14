@@ -69,7 +69,7 @@ async function get(path, signal) {
  const page = await (await exchange(path, {signal})).json();
  if (!signal?.aborted && path.startsWith("/api/repos?")) {
   const query = new URLSearchParams(path.split("?")[1]);
-  if (!query.has("repo")) discoverUpstreams(page, !query.has("archived") || query.get("archived") === "include");
+  if (!query.has("repo")) discoverUpstreams(page);
  }
  return page;
 }
@@ -174,8 +174,9 @@ document.addEventListener("click", event => {
  event.preventDefault(); navigate(link.pathname + link.search);
 });
 window.addEventListener("popstate", () => route(true));
-window.addEventListener("resize", () => { fitTabs(main); fitHeaderJump(); placeStepRelease(); });
+window.addEventListener("resize", () => { fitTabs(main); placeStepRelease(); });
 function refresh(view, spaced = false) {
+ if (view.filterPending) { view.dirty = true; return view.reading || Promise.resolve(); }
  view.dirty = true; view.urgent ||= !spaced;
  if (!spaced) view.readPause?.abort();
  if (!view.reading) {
@@ -202,7 +203,7 @@ async function redraw(view, spaced) {
    finally { signal.removeEventListener("abort", stop); fitTabs(main); updateReloadLinks(); }
    if (revision !== view.revision) return false;
    view.search = location.search;
-   fitHeaderJump();
+
    view.readSucceeded = true;
    view.readError?.remove(); view.liveError?.remove();
    if (spaced && !immediate && !view.urgent) {
@@ -274,7 +275,7 @@ document.addEventListener("visibilitychange", async () => {
 });
 function listScope(search) {
  const query = new URLSearchParams(search);
- for (const key of ["repo", "repos", "before", "after"]) query.delete(key);
+ for (const key of ["repo", "repos", "before", "after", "query"]) query.delete(key);
  query.sort();
  return query.toString();
 }
@@ -285,6 +286,7 @@ async function route(inPlace = false) {
   if (repositoryChoice(screen.search) === repositoryChoice(location.search)) scrollTo(0, 0);
   screen.revision = (screen.revision || 0) + 1;
   screen.readController?.abort(); screen.reading = null;
+  screen.filterInput.value = new URLSearchParams(location.search).get("query") || "";
   screen.requery(); updateReloadLinks();
   return refresh(screen);
  }
@@ -296,7 +298,6 @@ async function route(inPlace = false) {
  readUpstreamURL();
  updateReloadLinks();
  const parts = location.pathname.split("/").filter(Boolean);
- mountHeaderJump(view, parts[0]);
  document.querySelectorAll("nav a").forEach(link => { if (link.pathname === "/" + parts[0]) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
  try {
   if (parts[0] === "runs" && parts[1]) runScreen(view, parts[1]);
@@ -307,7 +308,7 @@ async function route(inPlace = false) {
   if (view.controller.signal.aborted) return;
   await refresh(view);
   if (!view.controller.signal.aborted && document.activeElement === document.body && focus) main.querySelector(focus)?.focus({preventScroll: true});
-  if (!view.controller.signal.aborted && (upstreamNames === null || jumpRepos === null)) await get("/api/repos?names_only=true", view.controller.signal);
+  if (!view.controller.signal.aborted && upstreamNames === null) await get("/api/repos?names_only=true", view.controller.signal);
   if (view.filter) live(view);
  } catch (error) {
   if (view.controller.signal.aborted) return;
@@ -388,7 +389,7 @@ function action(label, task, view, options = {}) {
  return node;
 }
 const themeButton = document.querySelector("#theme");
-document.addEventListener("themechange", () => { fitTabs(main); fitHeaderJump(); });
+document.addEventListener("themechange", () => { fitTabs(main); });
 paintTheme();
 themeButton.addEventListener("click", () => theme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
 // Escape leaves an issue for the issue list it came from, and on a run list
@@ -404,11 +405,15 @@ function escapeTarget() {
 document.addEventListener("keydown", event => {
  const raw = document.querySelector("dialog.raw-log[open]");
  if (raw) { if (event.key === "Escape") { event.preventDefault(); raw.close(); } return; }
- if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.target.closest("input,textarea,select,[contenteditable]")) return;
+ if (event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && event.key !== "/") || event.target.closest("input,textarea,select,[contenteditable]")) return;
  const paths = ["/runs", "/repos", "/issues", "/status"];
- if (event.key === "/") { event.preventDefault(); document.querySelector("#header-jump input").focus(); }
+ if (event.key === "/") { event.preventDefault(); document.querySelector(".list-filter input")?.focus(); }
  else if (/^[1-4]$/.test(event.key)) { event.preventDefault(); navigate(paths[Number(event.key) - 1]); }
- else if (event.key === "Escape") { event.preventDefault(); navigate(escapeTarget()); }
+ else if (event.key === "Escape") {
+  event.preventDefault();
+  if (screen?.filterInput?.value) { screen.filterInput.value = ""; screen.filterInput.dispatchEvent(new Event("input")); }
+  else navigate(escapeTarget());
+ }
  else if (["ArrowLeft", "ArrowRight"].includes(event.key) && main.querySelector(`.pages a[aria-keyshortcuts="${event.key}"]`)) { event.preventDefault(); main.querySelector(`.pages a[aria-keyshortcuts="${event.key}"]`).click(); }
  else if (["j", "k", "ArrowDown", "ArrowUp"].includes(event.key)) {
   const rows = Array.from(main.querySelectorAll("a.row")), index = rows.indexOf(document.activeElement);

@@ -10,7 +10,7 @@ async function screen(search='',{open=0,closed=2,state='open'}={}) {
  const milestones=[{id:7,title:'G11 <ready>',state,...(state==='open'?{counts:{open,closed,views:{backlog:open,closed}}}:{})},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
  const box={URL,URLSearchParams,main:element('main'),document:{createElement:element},location:{search,href:'http://example.test/issues'},upstreamURL:p=>p,fullTime:v=>v,get:async()=>({}),replace:(n,c)=>n.replaceChildren(...c),empty:words=>{const el=element('div');el.append(...words);return el;},
   params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),history:{replaceState(_s,_t,url){box.location.search=new URL(url,'http://example.test').search;}}};
- box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
+ box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;box.listFilterBar=(_view,tabs)=>tabs;vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
 vm.runInContext(app.slice(app.indexOf('function time('), app.indexOf('function fullTimes(')), box);
  vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);
@@ -88,12 +88,12 @@ test('explicit and cursored working snapshots select leases across statuses and 
   return {issues:selected,total,offset:0,counts,allCounts:counts,milestones,unassigned:{},next_before:0,next_after:0};
  };
  box.location.search='?view=working';await view.read();
- assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and older rows, excludes ended claims');
- assert.equal(view.jumpData.page.total,2);assert.equal(reads.length,2,'explicit working starts rows and metadata together');
+ assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and older rows, excludes ended claims');
+ assert.equal(view.listData.page.total,2);assert.equal(reads.length,2,'explicit working starts rows and metadata together');
  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Working2');
  assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['2'],'Working shows issue counts');
  reads.length=0;box.location.search='?view=working&before=99999';await view.read();
- assert.deepEqual(Array.from(view.jumpData.page.issues,i=>i.id),[40,39]);assert.equal(view.jumpData.page.total,2);
+ assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39]);assert.equal(view.listData.page.total,2);
  assert.equal(reads.length,2);assert.ok(reads.some(q=>q.view==='working'&&!q.work_status),'cursored path must retain the working reader');
 });
 

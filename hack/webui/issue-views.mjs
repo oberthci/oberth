@@ -35,17 +35,6 @@ export async function issueViews(client) {
   check(await client.evaluate(`[...document.querySelectorAll('.ms-row')].filter(r=>r.getAttribute('aria-current')!=='true').length>0`),'milestone work order wrong');const before=await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`);
   await load('/issues?view=working&milestone=102');check(await client.evaluate(`!document.querySelector('.issue-group')&&document.querySelector('.ms-row[aria-current="true"]')`),'selected milestone scope missing');
   check(JSON.stringify(before)===JSON.stringify(await client.evaluate(`[...document.querySelectorAll('.ms-row')].map(r=>r.querySelector('.ms-count').textContent)`)),'sidebar counts follow selected milestone');
-  await load('/issues?view=all');
-  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'/',text:'/'});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'/'});
-  check(await client.evaluate(`document.activeElement===document.querySelector('#header-jump input')`),'slash does not focus jump');
-  await client.evaluate(`document.activeElement.value='G';document.activeElement.dispatchEvent(new Event('input',{bubbles:true}))`);
-  check(await client.evaluate(`[...document.querySelectorAll('.jump-option')].slice(0,3).map(n=>n.firstChild.textContent).join()==='G1,G2,G11'`),'natural jump order');
-  for(const key of ['ArrowDown','ArrowUp','Escape'])await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key});
-  check(await client.evaluate(`document.querySelector('.jump-list').hidden&&document.activeElement!==document.querySelector('#header-jump input')`),'escape leaves jump open');
-  await client.evaluate(`const jump=document.querySelector('#header-jump input');jump.focus();jump.value='#12154';jump.dispatchEvent(new Event('input',{bubbles:true}));`);
-  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter'});await settle(`location.pathname==='/issues/12154'&&document.querySelector('.issue h1')`);
-  await load('/issues?view=all');await client.evaluate(`const jump=document.querySelector('#header-jump input');jump.focus();jump.value='share';jump.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));`);
-  await settle(`new URLSearchParams(location.search).get('query')==='share'&&document.querySelector('.lens-tabs')`);
   for(const width of [1440,1100,400])for(const palette of ['light','dark'])for(const key of ['working','idle','blocked','all']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await load('/issues?view='+key);await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const metrics=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>({height:n.getBoundingClientRect().height,space:getComputedStyle(n).whiteSpace})),buttonWrap:[...document.querySelectorAll('header button')].some(n=>n.scrollHeight>n.clientHeight),offenders:[...document.querySelectorAll('body *')].filter(n=>n.getBoundingClientRect().right>innerWidth+1&&n.checkVisibility()).map(n=>n.className||n.tagName).slice(0,20),navWeight:getComputedStyle(document.querySelector('header nav a[aria-current]')).fontWeight,zeroDim:[...document.querySelectorAll('.ltab.none')].every(n=>getComputedStyle(n).color===getComputedStyle(n.querySelector('b')).color),nav:getComputedStyle(document.querySelector('header nav a[aria-current]')).boxShadow})`);
@@ -56,7 +45,7 @@ export async function issueViews(client) {
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});await load('/issues?view=working&milestone=102');
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/issues-scoped.png',Buffer.from(shot.data,'base64'));
-  for(const [path,selector] of [['/runs','.runs a.row'],['/repos','.repos a.row'],['/status','.server-facts']]){await client.loaded(path,selector);check(await client.evaluate(`!document.querySelector('main h1')&&!!document.querySelector('#header-jump input')`),'list title or header jump wrong '+path);}
+  for(const [path,selector] of [['/runs','.runs a.row'],['/repos','.repos a.row'],['/status','.server-facts']]){await client.loaded(path,selector);check(await client.evaluate(`!document.querySelector('main h1')&&!document.querySelector('header input[type="search"]')&&document.querySelectorAll('.list-filter input').length===(location.pathname==='/status'?0:1)`),'list title or header jump wrong '+path);}
   // All remains the default with and without ended claims.
   for(const [ended,expected] of [[true,'all'],[false,'all']]){const change=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`workspaceData.issues=workspaceData.issues.filter(i=>!i.lock);if(!${ended})workspaceData.issues.forEach(i=>i.last_worker=null);`});try{await load('/issues');check(await client.evaluate(`new URLSearchParams(location.search).get('view')===${JSON.stringify(expected)}`),'All default '+expected);}finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:change.identifier});}}
 

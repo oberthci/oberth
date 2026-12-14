@@ -120,7 +120,7 @@ export async function upstreams(client) {
   await settled(`new URLSearchParams(location.search).get('view')==='working'&&!!document.querySelector('.issues a.row')`);await audit();
   await evaluate(`document.querySelector('.ltab.all').click()`);
   await settled(`new URLSearchParams(location.search).get('view')==='all'&&!!document.querySelector('.issues a.row')`);
-  await evaluate(`const search=document.querySelector('#header-jump input');search.focus();search.value='cache';search.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('.jump-option:last-child').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}))`);
+  await evaluate(`const search=document.querySelector('.list-filter input');search.focus();search.value='cache';search.dispatchEvent(new Event('input',{bubbles:true}));`);
   await settled(`new URLSearchParams(location.search).get('query')==='cache'&&!!document.querySelector('.issues a.row')&&Array.from(document.querySelectorAll('.issues .title')).every(node=>node.textContent.toLowerCase().includes('cache'))`);await audit();
   await client.loaded('/status?upstreams=origin','.server-facts');await audit();
   await client.loaded('/runs/33333333?upstreams=origin','.terminal pre');await audit();

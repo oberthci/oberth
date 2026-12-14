@@ -80,9 +80,6 @@ for(const palette of ['light','dark'])test(`${palette}: text, semantic badges, s
  for(const name of ['fg','muted','accent'])check(name,'selected');
  for(const name of ['fg','muted','accent','passed','failed','running'])check('header-'+name,'header-bg');
  for(const name of ['fg','muted','accent'])check('header-'+name,'header-panel');
- const jump=declaration('.jump-option[aria-selected="true"]','background').replace('var(--accent)','var(--header-accent)');
- const selectedJump=over(resolve(jump,palette),colour('header-panel',palette));
- for(const name of ['fg','muted','accent'])assert.ok(contrast(colour('header-'+name,palette),selectedJump)>=4.5,palette+' selected jump '+name);
  for(const [kind,name] of [['passed','passed'],['failed','failed'],['running','running'],['working','accent'],['merged','merged'],['review','review']])check(name,'fill-'+kind);
  check('muted','state-fill');
  for(const name of ['tfg','tmuted','taccent','tassist','tfailed'])check(name,'tbg');

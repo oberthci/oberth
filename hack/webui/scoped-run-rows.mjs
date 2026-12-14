@@ -3,7 +3,7 @@ import {classicScrollbar} from './narrow-viewport.mjs';
 
 export async function scopedRunRows(client) {
  await client.loaded('/runs?view=all','.runs a.row');await client.evaluate('screen.reading');
- const repos=await client.evaluate(`[...new Set(screen.jumpData.runs.map(run=>run.repo))]`);
+ const repos=await client.evaluate(`[...new Set(screen.listItems.map(run=>run.repo))]`);
  check(repos.length>=2,'scoped row fixture needs two repositories');
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const scopedFetch=fetch,fixtureRepo=${JSON.stringify(repos[0])};

@@ -1,6 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChoice = query => Object.fromEntries(["view", "returnView", "query", "before", "after", "milestone", "milestones", "kind", "label", "repo"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["view", "query", "before", "after", "milestone", "milestones", "kind", "label", "repo"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US", {useGrouping: false});
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
@@ -100,8 +100,11 @@ function issuesScreen(view, id) {
  const signal = view.controller.signal, tabs = h("div"), scope = h("div", {class: "issue-scope"}), bottom = h("div"), region = h("div", {class: "issues"});
  const sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
  const picker = h("select", {class: "milestone-picker", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
- main.append(scope, filterWorkspace(tabs, [picker, region, bottom], sidebar, "issues-workspace"));
- view.requery = () => {};
+ const bar = listFilterBar(view, tabs, "issues");
+ main.append(scope, filterWorkspace(bar, [picker, region, bottom], sidebar, "issues-workspace"));
+ view.requery = () => {
+  if (view.listData) view.listData.choice.query = new URLSearchParams(location.search).get("query");
+ };
  view.discovery = get("/api/repos?names_only=true", signal).catch(() => null);
  view.read = async () => {
   const readSignal = view.readController?.signal || signal;
@@ -121,14 +124,14 @@ function issuesScreen(view, id) {
   choice.view = requested || milestoneDefaultView(initial.milestones?.find(item => String(item.id) === choice.milestone));
   query.delete("unassigned");
   query.set("view", choice.view);
-  if (!choice.query) { choice.returnView = null; query.delete("returnView"); }
   history.replaceState(null, "", "/issues?" + query);
   let page = ["all", "closed"].includes(choice.view) ? initial : pendingPage;
   if (!requested && choice.view === "closed") page = await readIssueView(choice, "closed", readSignal);
   page = {...page, milestones: initial.milestones, counts: initial.counts, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
   if (signal.aborted || view.revision !== revision) return;
   const now = Date.now();
-  view.jumpData = {page, choice};
+  view.listItems = page.issues;
+  view.listData = {page, choice};
   replace(scope, [page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
    ...["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))].filter(Boolean));
   replace(tabs, [issueViewTabs(page, choice)]);
@@ -148,9 +151,7 @@ function issueScreen(view, id) {
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "activity"].includes(query.get("tab")) ? query.get("tab") : "description";
-  view.jumpData = {choice: issueChoice(query), page: {issues: [issue], milestones: []}};
   const milestone = issue.milestone_summary;
-  view.jumpData.page.milestones = milestone ? [milestone] : [];
   const milestoneValue = milestone ? h("span", {class: "detail-milestone"}, h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, issueListTitle(milestone)), milestone.counts ? h("span", {}, milestoneCount(milestone.counts)) : null) : issue.kind === "milestone" ? issue.title : issue.milestone ? "Milestone #" + issue.milestone : "No milestone";
   const code = issue.code || {}, codeValue = h("span", {class: "issue-code"},
    h("span", {class: "code-repo", title: code.repo || issuePlace(issue)}, shortIssueRepo(code.repo || issuePlace(issue))),

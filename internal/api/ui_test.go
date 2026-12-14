@@ -27,7 +27,7 @@ func uiRequest(f *fixture, path string) *httptest.ResponseRecorder {
 
 // uiScripts are the page's scripts, app.js first so its copy catalogue leads the sources.
 func uiScripts() []string {
-	return []string{"app.js", "theme.js", "status-glossary.js", "log.js", "issues.js", "issue-views.js", "jump.js", "issue-data.js", "milestones.js", "run.js", "run-views.js", "status.js", "upstreams.js", "lists.js"}
+	return []string{"app.js", "theme.js", "status-glossary.js", "log.js", "issues.js", "issue-views.js", "list-filter.js", "issue-data.js", "milestones.js", "run.js", "run-views.js", "status.js", "upstreams.js", "lists.js"}
 }
 
 // Each script and the stylesheet stay under the 500-line file budget.
@@ -210,7 +210,7 @@ func TestUITruncationKeepsDisclosure(t *testing.T) {
 func clippingOutsideDisclosures(css string) string {
 	// The repository list's recent-run bars are decoration, not text: each bar keeps its title, and a narrow
 	// column drops the oldest bars first. Its column headings keep their words as titles.
-	names := map[string]bool{".pages .position": true, ".repository-workspace .repos .recent": true, ".repository-workspace .repos .row.head > span": true, ".jump-label": true, ".runs .row > .repo": true, ".runs .row > .ref": true, ".message-prefix": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".repos .repo-name": true, ".repos .branch": true, ".repos .latest-ref": true, ".issues .place": true, ".issues .lock-owner": true}
+	names := map[string]bool{".pages .position": true, ".repository-workspace .repos .recent": true, ".repository-workspace .repos .row.head > span": true, ".runs .row > .repo": true, ".runs .row > .ref": true, ".message-prefix": true, ".repo-filter": true, ".repo-group-name": true, ".issues .row > .title": true, ".steps .step-name": true, ".repos .repo-name": true, ".repos .branch": true, ".repos .latest-ref": true, ".issues .place": true, ".issues .lock-owner": true}
 	rules := regexp.MustCompile(`/\*[\s\S]*?\*/`).ReplaceAllString(css, "")
 	clips := regexp.MustCompile(`(?i)text-overflow|overflow(?:-[xy])?\s*:\s*(?:clip|hidden)\b`)
 	bounded := regexp.MustCompile(`(?i)max-height\s*:`)
@@ -233,7 +233,7 @@ func clippingOutsideDisclosures(css string) string {
 func TestUILiveObservationUsesEvents(t *testing.T) {
 	_, js, _ := uiSources(t)
 	// The display clock and bounded status probe do not poll run data.
-	if strings.Count(js, "setInterval(") != 2 || strings.Count(js, "setTimeout(") != 2 || !strings.Contains(js, "setInterval(readStatus, 2000)") || !strings.Contains(js, "setTimeout(finish, milliseconds)") {
+	if strings.Count(js, "setInterval(") != 2 || strings.Count(js, "setTimeout(") != 3 || !strings.Contains(js, "setInterval(readStatus, 2000)") || !strings.Contains(js, "setTimeout(finish, milliseconds)") {
 		t.Fatal("unexpected polling timer")
 	}
 	if strings.Contains(js, "http-equiv") || !strings.Contains(js, `call("events_wait"`) {

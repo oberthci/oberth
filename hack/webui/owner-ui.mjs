@@ -3,7 +3,7 @@ import {check,deadline} from './cdp.mjs';
 export async function ownerUI(client) {
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  await client.loaded('/runs','.runs a.row');
- const landing=await client.evaluate(`({tab:document.querySelector('[aria-label="Run views"] [aria-current="page"]').classList[1],running:Number(document.querySelector('.ltab.running b').textContent),held:Number(document.querySelector('.ltab.held b').textContent),rows:screen.jumpData.runs.length,count:Number(document.querySelector('.ltab.all b').textContent)})`);
+ const landing=await client.evaluate(`({tab:document.querySelector('[aria-label="Run views"] [aria-current="page"]').classList[1],running:Number(document.querySelector('.ltab.running b').textContent),held:Number(document.querySelector('.ltab.held b').textContent),rows:screen.listItems.length,count:Number(document.querySelector('.ltab.all b').textContent)})`);
  check(landing.tab==='all'&&landing.running>0&&landing.held>0&&landing.rows===landing.count,'owner bare runs must show All with active and held runs '+JSON.stringify(landing));
  const rapid=await client.evaluate(`(async()=>{
   await screen.reading;
@@ -20,21 +20,21 @@ export async function ownerUI(client) {
  await deadline('first repository filter read',()=>client.evaluate(`new Promise(resolve=>{const test=()=>ownerFilter.entered()?resolve():requestAnimationFrame(test);test();})`));
  const result=await deadline('newer repository choice before older response',()=>client.evaluate(`(async()=>{
   const view=screen,workspace=main.firstElementChild,rows=main.querySelector('.runs'),b=${JSON.stringify(rapid.b)},entry=main.querySelector('[data-repo="'+b+'"]');
-  let stalePaint=false;const observer=new MutationObserver(()=>{if(screen.jumpData.runs.some(run=>run.repo!==${JSON.stringify(rapid.a)}&&run.repo!==b))stalePaint=true;});
+  let stalePaint=false;const observer=new MutationObserver(()=>{if(screen.listItems.some(run=>run.repo!==${JSON.stringify(rapid.a)}&&run.repo!==b))stalePaint=true;});
   observer.observe(rows,{childList:true});
   const before=scrollY;entry.click();
   const immediate={repos:new URLSearchParams(location.search).get('repos'),pressed:entry.getAttribute('aria-pressed'),sameView:screen===view,connected:rows.isConnected,focus:document.activeElement.dataset.repo,scroll:scrollY};
   await screen.reading;
-  const beforeLate=screen.jumpData.runs.map(run=>run.id);
+  const beforeLate=screen.listItems.map(run=>run.id);
   ownerFilter.release();await ownerFilter.first;
-  const after={repos:screen.jumpData.runs.map(run=>run.repo),count:Number(main.querySelector('.ltab.all b').textContent),focus:document.activeElement.dataset.repo,scroll:scrollY,sameWorkspace:workspace===main.firstElementChild,stalePaint,paints:ownerFilter.paints,beforeLate};
+  const after={repos:screen.listItems.map(run=>run.repo),count:Number(main.querySelector('.ltab.all b').textContent),focus:document.activeElement.dataset.repo,scroll:scrollY,sameWorkspace:workspace===main.firstElementChild,stalePaint,paints:ownerFilter.paints,beforeLate};
   ownerFilter.restore();observer.disconnect();main.style.minHeight='';
   return {before,immediate,after};
  })()`));
  check(result.immediate.sameView&&result.immediate.connected&&result.immediate.pressed==='true'&&result.immediate.repos.split(',').length===2&&result.immediate.focus===rapid.b&&result.immediate.scroll===result.before,'repository filter remounted or delayed the next click '+JSON.stringify(result));
  check(result.after.sameWorkspace&&result.after.focus===rapid.b&&result.after.scroll===result.before&&result.after.repos.every(repo=>[rapid.a,rapid.b].includes(repo))&&result.after.count===result.after.repos.length&&!result.after.stalePaint&&result.after.paints.every(paint=>paint.count===result.after.count&&paint.ids.length===result.after.repos.length),'repository filter lost focus/scroll or accepted a stale result '+JSON.stringify(result));
  // Native history events run the same in-place read, with the previous selection.
- const back=await client.evaluate(`(async()=>{const view=screen;history.back();await new Promise(resolve=>addEventListener('popstate',resolve,{once:true}));await screen.reading;return {same:screen===view,repos:new URLSearchParams(location.search).get('repos'),runs:screen.jumpData.runs.map(run=>run.repo)};})()`);
+ const back=await client.evaluate(`(async()=>{const view=screen;history.back();await new Promise(resolve=>addEventListener('popstate',resolve,{once:true}));await screen.reading;return {same:screen===view,repos:new URLSearchParams(location.search).get('repos'),runs:screen.listItems.map(run=>run.repo)};})()`);
  check(back.same&&back.repos===rapid.a&&back.runs.every(repo=>repo===rapid.a),'repository filter back did not restore selection '+JSON.stringify(back));
  const forward=await client.evaluate(`(async()=>{const view=screen;history.forward();await new Promise(resolve=>addEventListener('popstate',resolve,{once:true}));await screen.reading;return {same:screen===view,repos:new URLSearchParams(location.search).get('repos')};})()`);
  check(forward.same&&forward.repos.split(',').length===2,'repository filter forward did not restore selection '+JSON.stringify(forward));
@@ -64,21 +64,21 @@ export async function ownerUI(client) {
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  // Older and Newer keep the workspace but show the next page from its top.
  await client.loaded('/runs?view=all','.runs a.row');
- const paged=await client.evaluate(`(async()=>{await screen.reading;main.style.minHeight='1800px';scrollTo(0,300);const before=scrollY;navigate('/runs?view=all&before='+screen.jumpData.runs.at(-1).id);await screen.reading;const after=scrollY;main.style.minHeight='';return {before,after};})()`);
+ const paged=await client.evaluate(`(async()=>{await screen.reading;main.style.minHeight='1800px';scrollTo(0,300);const before=scrollY;navigate('/runs?view=all&before='+screen.listItems.at(-1).id);await screen.reading;const after=scrollY;main.style.minHeight='';return {before,after};})()`);
  check(paged.before>0&&paged.after===0,'another page must start at its top '+JSON.stringify(paged));
  // The issue repository filter uses the same mounted list and history behavior.
  await client.loaded('/issues?view=all&repo=origin/team/api','.issues');
  const issueFilter=await client.evaluate(`(async()=>{
   await screen.reading;const view=screen,workspace=main.firstElementChild,link=main.querySelector('.issue-filter[data-filter="repo"] a');
   if(!link)return {missing:true};link.click();const mounted=workspace===main.firstElementChild;await screen.reading;
-  return {mounted,same:screen===view,repo:new URLSearchParams(location.search).get('repo'),choice:screen.jumpData.choice.repo};
+  return {mounted,same:screen===view,repo:new URLSearchParams(location.search).get('repo'),choice:screen.listData.choice.repo};
  })()`);
  check(issueFilter.mounted&&issueFilter.same&&!issueFilter.repo&&!issueFilter.choice,'issue repository filter remounted or kept old scope '+JSON.stringify(issueFilter));
  // Inspect every rendered entry point, plus repository and branch jump choices.
  const links=new Set();
  for(const path of ['/repos','/issues/42','/runs/22222222','/status']) {
   await client.loaded(path,'#main');await client.evaluate('screen.reading');
-  const hrefs=await client.evaluate(`(()=>{const links=[...document.querySelectorAll('a[href]')].map(a=>a.pathname==='/runs'?a.pathname+a.search:null).filter(Boolean);for(const q of ['api','main'])for(const item of jumpSuggestions(q,screen,'runs'))if(new URL(item.href,location.href).pathname==='/runs')links.push(item.href);return links;})()`);
+  const hrefs=await client.evaluate(`[...document.querySelectorAll('a[href]')].filter(a=>a.pathname==='/runs').map(a=>a.pathname+a.search)`);
   for(const href of hrefs)links.add(href);
  }
  for(const href of links) {

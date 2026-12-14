@@ -55,7 +55,6 @@ async function readIssuePage(choice, signal, workspace = false) {
    next_after: issues.length && offset ? first : 0, next_before: issues.length && offset + issues.length < total ? issues.at(-1).id : 0};
  }
  const query = {...choice, workspace};
- delete query.returnView;
  delete query.hideIdle;
  return workspacePage(await upstreamIssues(query, signal));
 }

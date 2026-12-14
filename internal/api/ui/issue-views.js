@@ -19,8 +19,6 @@ function issueViewCount(counts = {}, view) {
 const issueViewTitle = view => issueViewDefinitions[view].title;
 function issueViewURL(choice, patch = {}) {
  const next = {...choice, before: null, after: null, ...patch};
- if (!next.query) next.returnView = null;
- else if (patch.view && !Object.hasOwn(patch, "query")) next.returnView = patch.view;
  return "/issues?" + params(next);
 }
 function milestoneDefaultView(milestone) { return milestone && (milestone.state === "closed" || milestone.counts?.open === 0) ? "closed" : "all"; }

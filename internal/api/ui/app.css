@@ -47,7 +47,6 @@
  --issue-label-border: light-dark(color-mix(in srgb, currentColor 20%, transparent), var(--line));
  --log-error-tint: 9%;
  --reason-tint: 9%;
- --jump-tint: 14%;
  --tfg: #f8f8f2;
  --tmuted: #b0b8d1;
  --taccent: #bd93f9;
@@ -67,7 +66,6 @@
  --header-fg: #f8f8f2; --header-muted: #b9c0d8; --header-border: #4d5066;
  --header-edge: #7a7f9c; --header-accent: #bd93f9;
  --header-passed: #50fa7b; --header-failed: #ff8f8f; --header-running: #f0c040;
- --log-error-tint: 1%; --reason-tint: 1%; --jump-tint: 1%;
 }
 [data-theme="dark"] {
  color-scheme: dark;
@@ -266,7 +264,7 @@ a.repo-group .chevron { visibility: hidden; }
  .server-name { display: none; }
  /* A phone header has no room for the version or a reload word: the light alone
     shows the state, and when unreachable the light itself is the reload link. */
- .server { position: relative; }
+ .server { position: relative; margin-left: auto; }
  .server .slot { position: absolute; inset: -12px -8px; }
  .server .ver { display: none; }
  .server .reload { color: transparent; }
@@ -330,16 +328,6 @@ header nav { flex: none; align-self: stretch; gap: 2px; }
 header nav a { height: auto; min-width: 0; padding: 0 10px; border: 0; border-radius: 0; font-size: 13px; }
 header nav a:hover { background: var(--panel2); }
 :root header nav a[aria-current="page"] { color: var(--fg); border: 0; font-weight: 700; background: var(--header-current); box-shadow: inset 0 -3px var(--accent); }
-.jump { position: relative; flex: 0 1 360px; min-width: 100px; margin-left: auto; }
-.jump input { width: 100%; padding-right: 36px; font-size: 11px; height: 32px; }
-.jump input:placeholder-shown::-webkit-search-cancel-button { display: none; }
-.jump kbd { position: absolute; right: 8px; top: 7px; height: 18px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font: 11px/16px var(--mono); pointer-events: none; }
-.jump:focus-within kbd { display: none; }
-.jump-list { position: absolute; top: calc(100% + 6px); left: 0; min-width: 360px; width: 100%; border: 1px solid var(--edge); border-radius: 8px; padding: 4px; background: var(--panel); box-shadow: 0 16px 40px var(--shadow); z-index: 20; }
-.jump-option { display: flex; align-items: center; gap: 16px; padding: 6px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; white-space: nowrap; }
-.jump-option[aria-selected="true"] { background: color-mix(in srgb, var(--accent) var(--jump-tint), transparent); }
-.jump-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
-.jump-label mark { background: none; color: var(--accent); font-weight: 700; }
 @media (min-width: 760px) {
  :root .brand { flex: 0 0 214px; margin-right: 0; }
 }
@@ -358,8 +346,7 @@ header nav a:hover { background: var(--panel2); }
  header .brand .logo { display: none; }
  header nav { grid-column: 2 / -1; grid-row: 1; order: 0; min-width: 0; }
  header nav a, :root[data-theme] header nav a { flex: 1 1 auto; min-height: 40px; height: auto; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: normal; }
- #header-jump { grid-column: 1; grid-row: 2; min-width: 0; margin: 0; }
- #server { grid-column: 2; grid-row: 2; position: relative; justify-content: center; }
+ #server { margin-left: 0; grid-column: 2; grid-row: 2; position: relative; justify-content: center; }
  #server .server-name, #server .ver { display: none; }
  #server .slot { position: absolute; inset: -12px 0; }
  #server .reload { font-size: 0; }
@@ -369,13 +356,10 @@ header nav a:hover { background: var(--panel2); }
  #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px 5px; font-size: 11px; line-height: 1.2; letter-spacing: 0; white-space: normal; }
  #upstream-toggle { white-space: nowrap; }
  #upstream-options { left: 0; right: auto; width: 180px; }
- .jump input { padding-right: 8px; }
- .jump kbd { display: none; }
 }
-@media (max-width: 359px) { header { column-gap: 1px; padding-inline: 4px; } .jump input { padding-left: 6px; padding-right: 2px; max-width: calc(4.5ch + 16px); } #theme, #signout, #upstream-toggle { padding-inline: 0; letter-spacing: -.6px; } }
+@media (max-width: 359px) { header { column-gap: 1px; padding-inline: 4px; } #theme, #signout, #upstream-toggle { padding-inline: 0; letter-spacing: -.6px; } }
 @media (max-width: 759px) {
  .server .reload { font-size: 0; }
- .jump-list { position: fixed; top: auto; left: 8px; right: 8px; width: auto; min-width: 0; margin-top: 6px; }
 }
 
 .issue-filter { overflow-wrap: anywhere; }
@@ -386,7 +370,7 @@ header nav a:hover { background: var(--panel2); }
 
 .workspace.repository-workspace { grid-template-columns: minmax(0, 1fr); }
 
-.server { position: relative; }
+.server { position: relative; margin-left: auto; }
 .server-home { position: absolute; inset: 0; z-index: 1; }
 .server .reload { position: relative; z-index: 2; }
 

@@ -3,7 +3,7 @@ import {assertFontSet} from './font-sets.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {statusFacts} from './status-facts.mjs';
-import {headerLabel,renderedJumpPlaceholder,assertJumpListSizing} from './header-labels.mjs';
+import {headerLabel} from './header-labels.mjs';
 import {pageOverflow} from './page-overflow.mjs';
 
 const pages=[['issues','/issues?view=all','.issues'],['status','/status','.server-facts'],['runs','/runs?view=all','.runs'],['repos','/repos?view=all','.repos'],['issue-detail','/issues/12154','.issue'],['run-detail','/runs/22222222','.run-identity']];
@@ -38,7 +38,7 @@ export async function classicScrollbar(client,gutter=15) {
 
 export async function narrowViewport(client,{baseline=process.argv.includes('--baseline')}={}) {
  const results=[],tracking=new Map(),started=performance.now();
- if(!baseline){await headerButtonPadding(client);await headerJumpLabels(client);await openJumpList(client);await headerPaintFit(client);}
+ if(!baseline){await headerButtonPadding(client);}
  const countFixture=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const factFetch=fetch;
   window.fetch=async(path,options)=>{
@@ -138,82 +138,7 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
  }
 }
 
-export async function headerJumpLabels(client) {
- const results=[];
- try {
-  for(const [page,path,selector] of pages)for(const gutter of [15,17]) {
-   await client.loaded(path,selector);await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
-   if(!results.length)await assertJumpListSizing(client);
-   for(const palette of palettes) {
-    await client.evaluate(`theme(${JSON.stringify(palette)})`);
-    // Change the width on the mounted input: this also pins the resize path.
-    for(const width of [1440,1000,700,375,320,360,1100,1299,1300,1301]) {
-     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
-     await client.evaluate('document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
-     const hint=page.startsWith('issue')?'Jump or search':page.startsWith('run')?'Jump to a repository, branch or run':'Jump to a repository';
-     const middle=page.startsWith('issue')?'Search':page.startsWith('run')?'Jump to a run':'Jump to a repo';
-     const measured=await renderedJumpPlaceholder(client,hint,middle);
-     const expected=measured.fullWidth<=measured.content?hint:measured.middleWidth<=measured.content?middle:measured.shortWidth<=measured.content?'Jump':'';
-     const result={page,viewportWidth:width,gutter,palette,expected,...measured};results.push(result);
-     if(measured.width>measured.renderedWidth||measured.text!==expected)await writeFile(client.artifacts+'/header-jump-failure.json',JSON.stringify(result,null,2)+'\n');
-     if(width===320)check(measured.text==='Jump','320px jump hint must stay visible '+JSON.stringify(result));
-     check((!measured.text||measured.width<=measured.renderedWidth)&&measured.text===expected,'jump placeholder must fit as whole words '+JSON.stringify(result));
-     check(measured.aria===(page.startsWith('issue')?'Jump to a view, milestone, repository, label or issue':hint),'jump accessible label changed '+JSON.stringify(result));
-    }
-   }
-  }
-  await writeFile(client.artifacts+'/header-jump-metrics.json',JSON.stringify(results,null,2)+'\n');
-  return results;
- } finally {
-  await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');
- }
-}
-
-export async function openJumpList(client) {
- const results=[];
- try {
-  for(const gutter of [15,17]) {
-   for(const path of gutter===15?['/issues?view=all','/runs?view=all']:['/issues?view=all']) {
-    await client.loaded(path,path.startsWith('/runs')?'.runs':'.issues');await client.evaluate('screen.reading');await classicScrollbar(client,gutter);
-    for(const palette of palettes) {
-     await client.evaluate(`theme(${JSON.stringify(palette)})`);
-     for(const width of path.startsWith('/runs')?[360]:[375,320,360,700,759,760,1000,1299,1300,1301,1440])for(const query of path.startsWith('/runs')?['flaky']:['flaky','42']) {
-      await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false});
-      await client.evaluate(`(()=>{const input=document.querySelector('#header-jump input');input.value='';input.focus();})()`);
-      await client.cdp('Input.insertText',{text:query});
-      const measured=await client.evaluate(`new Promise(resolve=>requestAnimationFrame(()=>{
-       const root=document.documentElement,list=document.querySelector('#jump-list'),input=document.querySelector('#header-jump input'),box=list.getBoundingClientRect(),field=input.getBoundingClientRect(),header=document.querySelector('header');
-       const fractionalEdges=innerWidth===360&&root.clientWidth===345?[...document.querySelectorAll('body *')].filter(n=>n.checkVisibility()).map(n=>{const b=n.getBoundingClientRect();return {name:n.id||(typeof n.className==='string'?n.className:n.className.baseVal)||n.tagName,left:b.left,right:b.right,width:b.width,inHeader:n!==header&&header.contains(n)};}).filter(n=>n.width>0):[];
-       const headerRight=header.getBoundingClientRect().right-parseFloat(getComputedStyle(header).paddingRight);
-       resolve({fractionalEdges,headerRight,open:!list.hidden,client:root.clientWidth,scroll:root.scrollWidth,left:box.left,right:box.right,top:box.top,bottom:box.bottom,fieldBottom:field.bottom,listWidth:list.clientWidth,listScroll:list.scrollWidth,options:[...list.children].map(row=>({width:row.clientWidth,scroll:row.scrollWidth,height:row.getBoundingClientRect().height})),expanded:input.getAttribute('aria-expanded'),selected:input.getAttribute('aria-activedescendant'),focused:document.activeElement===input});
-      }))`);
-      const result={path,width,gutter,palette,query,...measured};results.push(result);
-      await writeFile(client.artifacts+'/open-jump-metrics.json',JSON.stringify(results,null,2)+'\n');
-      check(result.open&&result.expanded==='true'&&result.selected==='jump-option-0'&&result.focused,'jump list must open with keyboard focus '+JSON.stringify(result));
-      check(result.client===width-gutter&&result.scroll<=result.client&&result.left>=0&&result.right<=result.client&&result.listScroll<=result.listWidth&&result.options.every(row=>row.scroll<=row.width),'open jump list must fit the usable width '+JSON.stringify(result));
-      if(result.fractionalEdges.length){
-       check(result.fractionalEdges.every(n=>n.left>=0&&n.right<=result.client),'phone fractional edges must fit the usable width '+JSON.stringify(result));
-       check(result.fractionalEdges.filter(n=>n.inHeader).every(n=>n.right<=result.headerRight),'phone header fractional edges must fit its padding '+JSON.stringify(result));
-      }
-      check(result.top>=result.fieldBottom&&result.top<=result.fieldBottom+16&&result.bottom<=800,'jump list must stay below its field and in view '+JSON.stringify(result));
-      if(width===320&&palette==='dark'&&query==='42'){
-       const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/open-jump-'+gutter+'.png',Buffer.from(shot.data,'base64'));
-      }
-      await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});
-      check(await client.evaluate("document.querySelector('#jump-list').hidden&&document.querySelector('#header-jump input').getAttribute('aria-expanded')==='false'"),'Escape must close the jump list');
-     }
-    }
-   }
-  }
-  return results;
- } finally {
-  await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');
- }
-}
-
-
-// Include reclaimable Jump width and its auto margin, not just trailing space.
-export function headerRoom(header,clientWidth) {
+function headerRoom(header,clientWidth) {
  const jump=header.querySelector('.jump'),style=getComputedStyle(header);
  const last=Math.max(0,...[...header.children].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().right));
  const jumpStyle=jump?getComputedStyle(jump):null;
@@ -254,26 +179,6 @@ export async function headerRoomSweep(client) {
  }
 }
 
-
-// A rendered page can introduce the classic scrollbar after the header mounts.
-export async function headerPaintFit(client) {
- try {
-  await client.cdp('Emulation.setDeviceMetricsOverride',{width:420,height:800,deviceScaleFactor:1,mobile:false});
-  await client.loaded('/issues/42','.issue h1');await client.evaluate('screen.reading');
-  await client.evaluate('theme("dark");document.fonts.ready');await classicScrollbar(client,15);
-  const result=await client.evaluate(`(async()=>{
-   const root=document.documentElement,input=document.querySelector('#header-jump input');
-   root.style.setProperty('overflow-y','auto','important');root.style.setProperty('scrollbar-gutter','auto','important');
-   main.replaceChildren();fitHeaderJump();
-   const before={client:root.clientWidth,text:input.placeholder,hint:input.dataset.hint};
-   await redraw({dirty:true,urgent:true,controller:new AbortController(),read:async()=>{const spacer=h('div');spacer.style.height='2000px';main.replaceChildren(spacer);}},false);
-   return {before,client:root.clientWidth,label:(${headerLabel.toString()})(input,document.querySelector('header'),root.clientWidth)};
-  })()`);
-  await writeFile(client.artifacts+'/header-paint-fit.json',JSON.stringify(result,null,2)+'\n');
-  check(result.before.client===420&&result.before.text===result.before.hint&&result.client===405,'header paint fixture must introduce a 15px scrollbar '+JSON.stringify(result));
-  check(result.label.whole&&!result.label.clipped,'header placeholder must refit before the painted read returns '+JSON.stringify(result));
- }finally{await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');}
-}
 
 export async function headerButtonPadding(client,{baseline=false}={}) {
  const results=[];

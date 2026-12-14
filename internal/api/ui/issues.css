@@ -265,3 +265,17 @@
 .issues.name-room .touched { display: none; }
 .issues.name-room .labels { display: flex; flex: 1 1 0; }
 .issue-detail-workspace .short-title { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+.list-filter-bar { height: var(--bar); display: flex; align-items: center; border-bottom: 1px solid var(--line); min-width: 0; }
+.list-filter-bar > :first-child { height: 100%; flex: 1; min-width: 0; }
+.list-filter-bar .lens-tabs { block-size: 100%; border-bottom: 0; }
+.list-filter { position: relative; flex: 0 0 180px; margin: 0 8px; }
+.list-filter input { width: 100%; height: 28px; font-size: 11px; padding-right: 24px; }
+.list-filter kbd { position: absolute; right: 8px; top: 5px; color: var(--muted); font: 11px/18px var(--mono); pointer-events: none; }
+.list-filter:focus-within kbd, .list-filter input:not(:placeholder-shown) + kbd { display: none; }
+.issues .row[hidden], .runs .row[hidden], .issues .issue-group[hidden] { display: none; }
+@media (max-width: 760px) {
+ .list-filter-bar { height: auto; flex-wrap: wrap; }
+ .list-filter-bar > :first-child { height: var(--bar); flex-basis: 100%; }
+ .list-filter { flex: 1 1 100%; margin: 0 8px 8px; }
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -61,7 +62,10 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 				if q.View != "" {
 					v.View = v.WorkspaceView(browserNow())
 				}
-				if !strings.Contains(strings.ToLower(v.Title), strings.ToLower(q.Query)) {
+				if q.Repo != "" && q.Repo != v.Repo || q.Label != "" && !slices.Contains(v.Labels, q.Label) {
+					continue
+				}
+				if !strings.Contains(strings.ToLower("#"+strconv.FormatInt(v.ID, 10)+" "+v.Title+" "+v.Body+" "+v.Repo+" "+strings.Join(v.Labels, " ")), strings.ToLower(q.Query)) {
 					continue
 				}
 				exampleCount(&page.Counts, v)

@@ -124,7 +124,7 @@ export async function serverNeighbours(client) {
     try {for(const state of ['ready','unreachable']) {
      server.dataset.state=state;paintServer();
      const home=server.querySelector(state==='ready'?'.server-home':'.reload').getBoundingClientRect(),center=home.y+home.height/2;
-     for(const selector of ['#header-jump input','#upstream-toggle']) {
+     for(const selector of ['#upstream-toggle']) {
       const node=document.querySelector(selector);if(!node.checkVisibility())continue;
       const box=node.getBoundingClientRect(),x=selector.includes('jump')?box.right-1:box.left+1,y=Math.max(box.top+1,Math.min(center,box.bottom-1)),top=document.elementFromPoint(x,y);
       checks.push({selector,state,x,y,owns:node.contains(top),top:top?.className||top?.id||top?.tagName});

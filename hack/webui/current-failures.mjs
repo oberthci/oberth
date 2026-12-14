@@ -13,6 +13,7 @@ export async function currentFailures(client) {
    if(url.searchParams.has('held'))return new Response(JSON.stringify(data));
    const latest=url.searchParams.get('latest')==='true',failed=latest?1:59;
    data.failed=failed;
+   for(const group of data.views?.failed||[])group.counts.failed=group.repo==='origin/team/api'?1:0;
    for(const group of data.repositories||[])group.counts.failed=group.repo==='origin/team/api'?failed:0;
    return new Response(JSON.stringify(data));
   };`});
