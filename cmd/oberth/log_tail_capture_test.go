@@ -82,7 +82,7 @@ func checkFollowingHeldCaptures(t *testing.T, initial string, resume bool) {
 	// Pin retained cursor continuation independently of running-step hold termination.
 	session := &flowSession{ctx: t.Context(), app: app}
 	defer session.close()
-	_, err := session.followStepLog(apicontract.RunLogsArgs{ID: run.ID, Step: entry.Step, Tail: new(true), Pattern: new("marker")}, stepmodel.RunStep{Path: entry.Step, Name: "build", Status: stepmodel.StepHeld}, false, false)
+	_, err := session.followStepLog(apicontract.RunLogsArgs{ID: run.ID, Step: entry.Step, Tail: new(true), Pattern: new("marker")}, stepmodel.RunStep{Path: entry.Step, Name: "build", Status: stepmodel.StepHeld}, false, &logSelection{})
 	if err != nil || waits != 2 || pods.Opens != 0 {
 		t.Fatal("tail lost or replayed a held capture", err, reads, waits, out.String(), diagnostic.String())
 	}

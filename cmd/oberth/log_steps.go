@@ -250,7 +250,7 @@ func (s *flowSession) readLogStep(request apicontract.RunLogsArgs, step stepmode
 	if selection.snapshot || !selection.followRun && !s.logFollow && heldTailStep(step) {
 		return s.tailStepLog(request, step)
 	}
-	return s.followStepLog(request, step, !logRunFinished(run), selection.followRun)
+	return s.followStepLog(request, step, !logRunFinished(run), selection)
 }
 
 func (s *flowSession) waitWholeRunHeld(cursor *logCursor, run stepmodel.RunSummary, step stepmodel.RunStep) (stepmodel.RunSummary, error) {
@@ -260,7 +260,7 @@ func (s *flowSession) waitWholeRunHeld(cursor *logCursor, run stepmodel.RunSumma
 	if err := s.fact("%s: %s; inspect with oberth run get %s", step.Name, logHeldReason(run, step.Path), publicerr.ShellWord(run.ID)); err != nil {
 		return run, err
 	}
-	for logStepHeld(run, step.Path) && !logRunFinished(run) {
+	for s.logFollow && logStepHeld(run, step.Path) && !logRunFinished(run) {
 		var err error
 		run, err = s.waitLogRun(run.ID)
 		if err != nil {

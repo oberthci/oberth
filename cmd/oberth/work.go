@@ -388,9 +388,10 @@ func (s *flowSession) currentLogPage(request *apicontract.RunLogsArgs, cursor *l
 	return &logs, nil
 }
 
-func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmodel.RunStep, runActive, followRun bool) (stepmodel.RunSummary, error) {
+func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmodel.RunStep, runActive bool, selection *logSelection) (stepmodel.RunSummary, error) {
 	request.Raw = true
 	defer func() { s.closeLogSource(request) }()
+	followRun := selection.followRun
 	cursor := logCursor{heading: step.Name, followTail: tailSnapshot(request), runWasActive: runActive, followRun: followRun}
 	for {
 		logs, err := s.currentFollowPage(&request, &cursor)
@@ -417,11 +418,15 @@ func (s *flowSession) followStepLog(request apicontract.RunLogsArgs, step stepmo
 		if beginSourceFollow(&request, *logs, currentStep, runActive) {
 			continue
 		}
-		wholeHeld := wholeRunLogHeld(followRun, run, step.Path, logs.Meta)
-		if wholeHeld || heldFollowSnapshot(step, request, *logs) {
+		wholeHeld := wholeRunLogHeld(followRun, run, step.Path, logs.Meta) && (s.logFollow || logs.Meta.Reason == logHeldReason(run, step.Path))
+		if wholeHeld || !followRun && heldFollowSnapshot(step, request, *logs) {
 			run, err = s.pauseLogFollow(*logs, &cursor, run, step)
 			if err != nil {
 				return run, err
+			}
+			if wholeHeld && !s.logFollow {
+				selection.snapshot, selection.followRun = true, false
+				return run, nil
 			}
 			s.closeLogSource(request)
 			request.SourceUID = ""

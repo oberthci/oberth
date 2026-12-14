@@ -57,7 +57,7 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 	earlyLogNativeStep(t, f, run, 0, false)
 	waitEarlyLogStep(t, f, run, 0, stepmodel.StepRunning)
 	app, out, diagnostic := f.revokeApplication(t)
-	stale := queueFirstStepSnapshot(t, &app)
+	stale, requested := queueFirstStepSnapshot(t, &app)
 	step, part, waits := 0, 1, 0
 	firstFinished := false
 	app.config.Wait = func(_ context.Context, delay time.Duration) error {
@@ -66,6 +66,9 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 			return context.DeadlineExceeded
 		}
 		if whole && firstFinished && step == 0 {
+			if !requested[run.Admission.Plan.Entries[1].Path] {
+				return nil
+			}
 			step, part = 1, 1
 			text.Store(new("test part 1\n"))
 			earlyLogNativeStep(t, f, run, step, false)
@@ -95,7 +98,7 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 	if whole {
 		want = 2
 	}
-	if len(stale) != want || waits != want*3+want-1 {
+	if len(stale) != want || waits < want*3+want-1 {
 		t.Fatal("did not follow each queued snapshot live", stale, waits, out.String())
 	}
 	for i := 0; i < want; i++ {
@@ -111,9 +114,10 @@ func checkComposedEarlyLog(t *testing.T, whole bool) {
 // Preserve a queued first snapshot on the wire while the composed server already
 // has the running projection and live log source. Once that step is read,
 // subsequent status reads are untouched.
-func queueFirstStepSnapshot(t *testing.T, app *application) map[string]bool {
+func queueFirstStepSnapshot(t *testing.T, app *application) (map[string]bool, map[string]bool) {
 	t.Helper()
 	seen := map[string]bool{}
+	requested := map[string]bool{}
 	started := map[string]bool{}
 	original := app.config.Transport
 	app.config.Transport = testTransport(func(q *http.Request) (*http.Response, error) {
@@ -132,6 +136,9 @@ func queueFirstStepSnapshot(t *testing.T, app *application) map[string]bool {
 			if err := json.Unmarshal(body, &call); err != nil {
 				return nil, err
 			}
+		}
+		if call.Params.Name == "run_logs" {
+			requested[call.Params.Arguments.Step] = true
 		}
 		response, err := original.RoundTrip(q)
 		if err != nil {
@@ -181,7 +188,7 @@ func queueFirstStepSnapshot(t *testing.T, app *application) map[string]bool {
 		response.ContentLength = int64(len(data))
 		return response, nil
 	})
-	return seen
+	return seen, requested
 }
 
 func waitEarlyLogStep(t *testing.T, f *composedFixture, run stateport.Run, index int, status stepmodel.StepStatus) {

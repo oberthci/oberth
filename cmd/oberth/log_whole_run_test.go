@@ -198,7 +198,7 @@ func TestWholeRunLogHeldStepWaitsWithoutRepeating(t *testing.T) {
 		}
 		return nil
 	}
-	if code := app.run(t.Context(), []string{"log", f.run.ID}); code != 0 || diagnostic.Len() != 0 {
+	if code := app.run(t.Context(), []string{"log", f.run.ID, "--follow"}); code != 0 || diagnostic.Len() != 0 {
 		t.Fatal(code, waits, out.String(), diagnostic.String())
 	}
 	for _, part := range []string{"== build ==\n", pods.text, "after release\n", "held for a fix; inspect with"} {
@@ -232,7 +232,7 @@ func TestWholeRunLogBecomesHeld(t *testing.T) {
 		}
 		return nil
 	}
-	if code := f.app.run(t.Context(), []string{"log", f.run.ID}); code != 0 || f.diagnostic.Len() != 0 {
+	if code := f.app.run(t.Context(), []string{"log", f.run.ID, "--follow"}); code != 0 || f.diagnostic.Len() != 0 {
 		t.Fatal(code, waits, f.out.String(), f.diagnostic.String())
 	}
 	for _, part := range []string{"== build ==\n", "first live line\n", "after release\n", "held for a fix; inspect with"} {
@@ -261,7 +261,7 @@ func TestWholeRunLogEndsWithStaleHeldStep(t *testing.T) {
 	}}
 	app, out, diagnostic := fixture(t, b)
 	app.config.Wait = func(context.Context, time.Duration) error { waits++; return nil }
-	if code := app.run(t.Context(), []string{"log", "run"}); code != 0 || waits != 1 || reads != 2 || strings.Count(out.String(), "held for a fix") != 1 || !strings.Contains(out.String(), "result: cancelled\n") {
+	if code := app.run(t.Context(), []string{"log", "run", "--follow"}); code != 0 || waits != 1 || reads != 2 || strings.Count(out.String(), "held for a fix") != 1 || !strings.Contains(out.String(), "result: cancelled\n") {
 		t.Fatal(code, waits, reads, out.String(), diagnostic.String())
 	}
 }
