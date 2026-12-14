@@ -15,6 +15,8 @@ import (
 )
 
 type observationState struct {
+	CommitSHA          string
+	CommitTrigger      model.RunTrigger
 	Scope              []string
 	Admin              bool
 	Until              string
@@ -109,7 +111,7 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 	if name == "run_wait" {
 		var q apicontract.RunWaitArgs
 		err := json.Unmarshal(raw, &q)
-		if q.Until != "" && q.Until != "finished" && q.Until != "held" && q.Until != "any" {
+		if !validWaitUntil(q.Until) {
 			err = bad("until")
 		}
 		if q.AfterTask != "" && q.Until != "held" {
@@ -290,7 +292,7 @@ func freezeObservationResult(v *stateport.ObservationRecord, state *observationS
 	// The frozen result now owns an immediate event snapshot's bytes.
 	state.EventSnapshot = nil
 	v.Status = "completed"
-	if out, ok := value.(apicontract.WaitResult); ok && !overflow {
+	if out, ok := value.(apicontract.WaitResult); ok && !overflow && out.Run != nil {
 		// The run record owns raw evidence and structured facts. Only completion
 		// metadata belongs here; render the referenced run for each delivery.
 		out.Run = nil

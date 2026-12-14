@@ -277,7 +277,7 @@ func TestScheduledRunIDRoutesCancellationToTheExactChild(t *testing.T) {
 }
 
 func scheduledResolverCalls(name string, visible bool) int {
-	if !visible && name == "purge" {
+	if !visible && (name == "purge" || name == "status") {
 		return 0
 	}
 	if visible && (name == "get" || name == "status" || name == "holds") {

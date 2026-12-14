@@ -28,7 +28,7 @@ func waitingFor(d apicontract.Definition, input json.RawMessage) string {
 		case publicText(args["sha"]) != "":
 			target = "CI at " + publicText(args["sha"])
 		case publicText(args["ref"]) != "":
-			target = "the release run of " + publicText(args["ref"])
+			target = "CI at the current commit of " + publicText(args["ref"])
 		default:
 			target = "the selected run"
 		}

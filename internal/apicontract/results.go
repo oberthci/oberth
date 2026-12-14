@@ -65,6 +65,7 @@ type RunCounts struct {
 	Cancelled    int                    `json:"cancelled"`
 }
 type WaitResult struct {
+	CommitSHA      string                `json:"commit_sha,omitempty"` // Selected commit when no run was recorded before timeout.
 	UnarmedSteps   []model.UnarmedStep   `json:"unarmed_steps,omitempty"`
 	HeldNotices    []model.HeldNotice    `json:"held_notices,omitempty"`
 	SnapshotNeeded bool                  `json:"snapshot_needed,omitempty"`

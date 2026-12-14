@@ -264,13 +264,21 @@ func (s *Service) prepareStatus(ctx context.Context, a actor.Actor, q runQuery) 
 	if err != nil {
 		return nil, err
 	}
-	_, err = s.resolveRun(ctx, a, q)
+	selected, err := s.commitQuery(ctx, a, q)
+	if err != nil {
+		return nil, err
+	}
+	_, err = s.commitRun(ctx, a, selected)
 	if err != nil {
 		return nil, err
 	}
 	return bounded(func(ctx context.Context) (stepmodel.RunSummary, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "commit_status"}, func(ctx context.Context, a actor.Actor) (stepmodel.RunSummary, error) {
-			r, err := s.resolveRun(ctx, a, q)
+			selected, err := s.commitQuery(ctx, a, q)
+			if err != nil {
+				return stepmodel.RunSummary{}, err
+			}
+			r, err := s.commitRun(ctx, a, selected)
 			if err != nil {
 				return stepmodel.RunSummary{}, err
 			}

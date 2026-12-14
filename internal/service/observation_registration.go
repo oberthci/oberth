@@ -85,7 +85,13 @@ func (s *Service) registerRunObservation(ctx context.Context, a actor.Actor, v *
 	if err != nil {
 		return state, 0, err
 	}
-	r, err := s.resolveRun(ctx, a, q)
+	q.Action = v.Tool
+	q, r, err := s.observationRun(ctx, a, q)
+	if missingCommitRun(err) && q.Repo != "" {
+		v.Repo, state.CommitSHA, state.CommitTrigger, state.Until = q.Repo, commitRevision(q), q.Trigger, until
+		timeout, err := observationTimeout(seconds, 86400)
+		return state, timeout, err
+	}
 	if err != nil {
 		return state, 0, err
 	}
@@ -106,6 +112,20 @@ func (s *Service) registerRunObservation(ctx context.Context, a actor.Actor, v *
 	}
 	timeout, err := observationTimeout(seconds, 86400)
 	return state, timeout, err
+}
+
+func (s *Service) observationRun(ctx context.Context, a actor.Actor, q runQuery) (runQuery, stateport.Run, error) {
+	if q.Action == "commit_wait" {
+		var err error
+		q, err = s.commitQuery(ctx, a, q)
+		if err != nil {
+			return q, stateport.Run{}, err
+		}
+		r, err := s.commitRun(ctx, a, q)
+		return q, r, err
+	}
+	r, err := s.resolveRun(ctx, a, q)
+	return q, r, err
 }
 
 func observationBaseline(r stateport.Run) ([32]byte, error) {

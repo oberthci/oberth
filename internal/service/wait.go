@@ -15,8 +15,20 @@ func (s *Service) prepareWait(ctx context.Context, a actor.Actor, q runQuery, ti
 	if err != nil {
 		return nil, err
 	}
-	if q.Until != "" && q.Until != "finished" && q.Until != "held" && q.Until != "any" {
+	if !validWaitUntil(q.Until) {
 		return nil, bad("until")
+	}
+	if q.Action == "commit_wait" {
+		q, err = s.commitQuery(ctx, a, q)
+		if err != nil {
+			return nil, err
+		}
+		if commitRevision(q) != "" && q.Repo != "" {
+			if _, err := s.commitRun(ctx, a, q); err != nil && !missingCommitRun(err) {
+				return nil, err
+			}
+			return func(ctx context.Context) (apicontract.WaitResult, error) { return s.waitCommitRun(ctx, a, q, timeout) }, nil
+		}
 	}
 	r, err := s.resolveRun(ctx, a, q)
 	if err != nil {
@@ -27,6 +39,15 @@ func (s *Service) prepareWait(ctx context.Context, a actor.Actor, q runQuery, ti
 		defer sub.Close()
 		return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, waitOptions{until: q.Until, timeout: timeout, changed: sub.C, run: r, actor: a, action: q.Action})
 	}, nil
+}
+
+func validWaitUntil(until string) bool {
+	switch until {
+	case "", "finished", "held", "any":
+		return true
+	default:
+		return false
+	}
 }
 
 type waitOptions struct {

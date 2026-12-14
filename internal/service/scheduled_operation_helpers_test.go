@@ -27,9 +27,9 @@ func (r countedScheduledReads) ResolveRun(ctx context.Context, scope []string, i
 	*r.calls++
 	return r.RunStore.ResolveRun(ctx, scope, id)
 }
-func (r countedScheduledReads) RunByRef(ctx context.Context, scope []string, ref string) (stateport.Run, error) {
+func (r countedScheduledReads) RunByCommit(ctx context.Context, scope []string, ref string) (stateport.Run, error) {
 	*r.calls++
-	return r.RunStore.RunByRef(ctx, scope, ref)
+	return r.RunStore.RunByCommit(ctx, scope, ref)
 }
 
 func finishScheduledOperation(t *testing.T, f *fixture, name, id string) {

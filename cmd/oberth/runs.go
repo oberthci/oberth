@@ -236,6 +236,9 @@ func renderWait(out io.Writer, value map[string]any, detail bool) error {
 	if run, ok := value["run"].(map[string]any); ok {
 		return renderRun(out, run, detail)
 	}
+	if sha := publicText(value["commit_sha"]); sha != "" {
+		return writeWrapped(out, "No run for commit "+sha+".")
+	}
 	return writeWrapped(out, "No run matched.")
 }
 func renderPromotion(out io.Writer, value map[string]any, detail bool) error {
