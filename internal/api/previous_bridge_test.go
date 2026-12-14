@@ -8,33 +8,69 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/oberthci/oberth/internal/api"
+	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"k8s.io/utils/clock"
 )
 
-// The release walk supplies its already verified installed executable.
-func TestPreviousReleaseBridgeDisplaysProtocolFloor(t *testing.T) {
-	binary := os.Getenv("OBERTH_PREVIOUS_CLIENT")
-	if binary == "" {
-		t.Skip("set OBERTH_PREVIOUS_CLIENT to the verified v0.30.18 executable")
+func previousReleaseClient(t *testing.T, ctx context.Context) string {
+	t.Helper()
+	program, err := exec.CommandContext(ctx, "python3", "-I", "../../hack/tools/go_tool.py", "previous-client").Output()
+	if err != nil {
+		t.Fatal("pinned previous client is required", err)
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
+	binary := strings.TrimSpace(string(program))
+	pin, err := os.ReadFile("../../.oberth/pins/previous-client.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var release struct{ Version string }
+	if err := json.Unmarshal(pin, &release); err != nil {
+		t.Fatal(err)
+	}
 	version, err := exec.CommandContext(ctx, binary, "version").Output()
-	if err != nil || !strings.HasPrefix(string(version), "oberth v0.30.18 ") {
-		t.Fatal("previous release executable required", err)
+	if err != nil || !strings.HasPrefix(string(version), "oberth "+release.Version+" ") {
+		t.Fatal("pinned previous release executable required", err)
 	}
-	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) {
+	return binary
+}
+
+func TestPreviousReleaseBridgeDisplaysProtocolFloor(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	binary := previousReleaseClient(t, ctx)
+	run := stepmodel.RunSummary{ID: "1234567890abcdef1234567890abcdef", Status: stepmodel.RunRunning}
+	notice := model.HeldNotice{RunID: run.ID, Step: "build", NodeID: "build-node", PodUID: "build-pod", Generation: 1, TTLSeconds: 600}
+	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		// Real socket deadlines require the wall clock, not the recorder's clock.
 		c.Runtime.Now = clock.RealClock{}.Now
+		b.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: apicontract.RunPage{Total: 1, Runs: []apicontract.RunRecord{{RunSummary: run}}}}
+		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &run, HeldNotices: []model.HeldNotice{notice}}}
 	})
 	server := httptest.NewTLSServer(f.server.Handler())
 	defer server.Close()
+	exchange := previousBridge(t, ctx, binary, server)
+	var discovery struct{ SupportedVersions []string }
+	exchange("server/discover", nil, &discovery)
+	if !slices.Contains(discovery.SupportedVersions, apicontract.ProtocolVersion) {
+		t.Fatal("previous client cannot discover protocol floor", discovery)
+	}
+	checkPreviousRunPage(t, exchange, run)
+	checkPreviousHoldNotice(t, exchange, run, notice)
+}
+
+type previousExchange func(string, map[string]any, any)
+
+func previousBridge(t *testing.T, ctx context.Context, binary string, server *httptest.Server) previousExchange {
+	t.Helper()
 	base := t.TempDir()
 	dir := filepath.Join(base, "oberth", "previous")
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -52,21 +88,120 @@ func TestPreviousReleaseBridgeDisplaysProtocolFloor(t *testing.T) {
 	}
 	command := exec.CommandContext(ctx, binary, "mcp", "--profile", "previous")
 	command.Env = []string{"HOME=" + base, "XDG_CONFIG_HOME=" + base}
-	command.Stdin = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"walk18","version":"v0.30.18"}}}` + "\n")
-	output, err := command.Output()
+	input, err := command.StdinPipe()
 	if err != nil {
-		t.Fatal("previous bridge failed", err)
+		t.Fatal(err)
 	}
-	var reply struct {
-		Error struct {
-			Message string
-			Data    struct{ Reason, Remedy string }
+	output, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = command.Process.Kill()
+		_ = input.Close()
+		_ = command.Wait()
+	})
+	return previousProtocol(t, json.NewEncoder(input), json.NewDecoder(output))
+}
+
+func previousProtocol(t *testing.T, encode *json.Encoder, decode *json.Decoder) previousExchange {
+	t.Helper()
+	sequence := 0
+	return func(method string, params map[string]any, result any) {
+		sequence++
+		t.Helper()
+		if params == nil {
+			params = map[string]any{}
+		}
+		meta := apicontract.ClientMetadata()
+		meta[apicontract.ClientCapabilitiesMeta] = json.RawMessage(`{"extensions":{"io.modelcontextprotocol/tasks":{}}}`)
+		params["_meta"] = meta
+		if err := encode.Encode(map[string]any{"jsonrpc": "2.0", "id": sequence, "method": method, "params": params}); err != nil {
+			t.Fatal(err)
+		}
+		var reply struct {
+			JSONRPC string
+			ID      int
+			Error   json.RawMessage
+			Result  json.RawMessage
+		}
+		if err := decode.Decode(&reply); err != nil {
+			t.Fatal("previous bridge did not answer", method, err)
+		}
+		if reply.JSONRPC != "2.0" || reply.ID != sequence || len(reply.Error) != 0 {
+			t.Fatalf("previous bridge refused %s: %s", method, reply.Error)
+		}
+		checkPreviousResultType(t, params, reply.Result)
+		if err := json.Unmarshal(reply.Result, result); err != nil {
+			t.Fatal("invalid previous bridge result", method, err)
 		}
 	}
-	if err := json.Unmarshal(output, &reply); err != nil {
-		t.Fatal("invalid bridge output", err)
+}
+
+func checkPreviousRunPage(t *testing.T, exchange previousExchange, run stepmodel.RunSummary) {
+	t.Helper()
+	var result json.RawMessage
+	exchange("tools/call", map[string]any{"name": "run_list", "arguments": map[string]any{}}, &result)
+	var page struct {
+		Total int
+		Runs  []struct{ ID, Status string }
 	}
-	if reply.Error.Message != "MCP 2026-07-28 is required." || !strings.Contains(reply.Error.Data.Remedy, "client matching the server release") {
-		t.Fatal("installed bridge lost floor or remedy", string(output))
+	if json.Unmarshal(previousContent(t, result), &page) != nil || page.Total != 1 || len(page.Runs) != 1 || page.Runs[0].ID != run.ID || page.Runs[0].Status != string(run.Status) {
+		t.Fatal("previous client lost run page", string(result))
+	}
+}
+
+func checkPreviousHoldNotice(t *testing.T, exchange previousExchange, run stepmodel.RunSummary, notice model.HeldNotice) {
+	t.Helper()
+	var task struct {
+		TaskID string `json:"taskId"`
+		Status string
+		Result json.RawMessage
+	}
+	exchange("tools/call", map[string]any{"name": "run_wait", "arguments": map[string]any{"id": run.ID, "until": "held"}}, &task)
+	if task.TaskID == "" || task.Status != "working" {
+		t.Fatal("previous client did not attach hold observation", task)
+	}
+	exchange("tasks/get", map[string]any{"taskId": task.TaskID}, &task)
+	var held struct {
+		Run         *struct{ ID string }
+		HeldNotices []struct {
+			RunID      string `json:"run_id"`
+			Step       string
+			Generation int64 `json:"hold_generation"`
+		} `json:"held_notices"`
+	}
+	if task.Status != "completed" || json.Unmarshal(previousContent(t, task.Result), &held) != nil || held.Run == nil || held.Run.ID != run.ID || len(held.HeldNotices) != 1 {
+		t.Fatal("previous client lost hold notice", task)
+	}
+	if got := held.HeldNotices[0]; got.RunID != notice.RunID || got.Step != notice.Step || got.Generation != notice.Generation {
+		t.Fatal("previous client changed hold identity", got)
+	}
+}
+
+func previousContent(t *testing.T, raw json.RawMessage) []byte {
+	t.Helper()
+	var result struct {
+		IsError bool
+		Content []struct{ Type, Text string }
+	}
+	if json.Unmarshal(raw, &result) != nil || result.IsError || len(result.Content) == 0 || result.Content[0].Type != "text" {
+		t.Fatal("previous client lost tool content", string(raw))
+	}
+	return []byte(result.Content[0].Text)
+}
+
+func checkPreviousResultType(t *testing.T, params map[string]any, raw json.RawMessage) {
+	t.Helper()
+	want := "complete"
+	if params["name"] == "run_wait" {
+		want = "task"
+	}
+	var result struct{ ResultType string }
+	if json.Unmarshal(raw, &result) != nil || result.ResultType != want {
+		t.Fatal("previous client received invalid result type", string(raw))
 	}
 }

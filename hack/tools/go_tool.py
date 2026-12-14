@@ -1,7 +1,11 @@
-"""Select the module closure for trusted Go tool builds."""
+"""Load pinned gate tools and select their trusted Go module closure."""
 import atexit
 from functools import cache
 import os
+import hashlib
+import json
+import platform
+import re
 from pathlib import Path
 import shutil
 import signal
@@ -76,9 +80,66 @@ def tool(modfile, package, execute, *arguments):
     return execute([program, *arguments], env=environment())
 
 
+def checksum(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(64 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def pin_previous_client(root, version, sums):
+    pattern = (root / "internal/workflowpolicy/release-version.pattern").read_text().strip()
+    if not re.fullmatch(pattern, version):
+        raise ValueError("Previous client release version is invalid.")
+    entries = dict((name, digest) for digest, name in (line.split() for line in sums.read_text().splitlines()))
+    targets = ("darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64")
+    pins = {target: entries.get("oberth-" + target, "") for target in targets}
+    if any(not re.fullmatch("[0-9a-f]{64}", digest) for digest in pins.values()):
+        raise ValueError("Previous client checksums are incomplete.")
+    (root / ".oberth/pins/previous-client.json").write_text(json.dumps({"version": version, "sha256": pins}, indent=2) + "\n")
+
+
+def previous_client(root, cache):
+    pin = json.loads((root / ".oberth/pins/previous-client.json").read_text())
+    arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine(), platform.machine())
+    target = platform.system().lower() + "-" + arch
+    expected = pin["sha256"][target]
+    if not re.fullmatch("[0-9a-f]{64}", expected):
+        raise ValueError("Previous client checksum is invalid.")
+    program = cache / expected / "oberth"
+    if not program.exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="previous-client-", dir=cache) as scratch:
+            downloaded = Path(scratch) / "download"
+            origin = re.search(r'^const Origin = "(.*)"$', (root / "internal/releaseverify/origin.go").read_text(), re.M)[1]
+            url = origin + "/" + pin["version"] + "/oberth-" + target
+            run(["curl", "--disable", "--fail", "--silent", "--show-error", "--location",
+                 "--proto", "=https", "--proto-redir", "=https", "--max-redirs", "3",
+                 "--max-time", "120", "--max-filesize", "268435456", "--output", str(downloaded), url],
+                capture_output=True, check=True)
+            if checksum(downloaded) != expected:
+                raise ValueError("Previous client checksum differs.")
+            downloaded.chmod(0o555)
+            program.parent.mkdir(exist_ok=True)
+            downloaded.replace(program)
+            return program
+    if checksum(program) != expected:
+        raise ValueError("Previous client cache checksum differs.")
+    return program
+
+
 if __name__ == "__main__":
     for received in (signal.SIGINT, signal.SIGTERM):
         signal.signal(received, lambda received, frame: sys.exit(128 + received))
+    root = Path(__file__).resolve().parents[2]
+    if sys.argv[1] == "previous-client":
+        cache = Path(subprocess.check_output(["go", "env", "GOCACHE"], text=True).strip()) / "oberth-tools/previous-client"
+        print(previous_client(root, cache))
+        sys.exit(0)
+    if sys.argv[1] == "pin-previous-client":
+        pin_previous_client(root, sys.argv[2], Path(sys.argv[3]))
+        sys.exit(0)
     modules = {"lint": ("go.mod", "github.com/golangci/golangci-lint/v2/cmd/golangci-lint"),
                "deadcode": ("deadcode.mod", "golang.org/x/tools/cmd/deadcode")}
     manifest, package = modules[sys.argv[1]]

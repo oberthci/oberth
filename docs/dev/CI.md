@@ -54,3 +54,7 @@ Exact-once checks reject missing/duplicated events. Retain their removal control
    Inventory/tool/credential prerequisites still fail closed before dependent work.
    The Python task owns UI and docs unit checks. Store shards own migration
    release coverage, require its name in the inventory and reject a skipped check.
+API tests run the previous client (`.oberth/pins/previous-client.json`) over TLS.
+`hack/tools/go_tool.py previous-client` verifies its bytes; missing or bad bytes fail.
+After each release, with the existing `RELEASE_TOOL` and verified `RELEASE_DIR`:
+`VERSION=vX.Y.Z bash hack/release.sh pin-previous-client`, then commit the updated pin.

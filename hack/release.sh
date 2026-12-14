@@ -13,6 +13,12 @@ work=${RELEASE_SHARED:-/work/shared}
 # A Pod cannot change the mode of a mounted volume's root, so keep to a directory below it.
 private=${RELEASE_PRIVATE:-/run/private/release}
 tool=${RELEASE_TOOL:-/work/shared/oberth-release}
+# Refresh the next build's previous-client pin from this verified release.
+if [[ $operation = pin-previous-client ]]; then
+    "$tool" signature --dir "$dir"
+    python3 -I hack/tools/go_tool.py pin-previous-client "$version" "$dir/SHA256SUMS"
+    exit 0
+fi
 case $operation in
     check)
         commit=$(git rev-parse HEAD)
