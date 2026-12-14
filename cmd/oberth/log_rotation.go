@@ -76,18 +76,19 @@ func (s *flowSession) read(ctx context.Context, invoke func(context.Context) err
 	if !identity.administrator {
 		return s.readLog(ctx, invoke)
 	}
-	err := invoke(ctx)
-	if ctx.Err() != nil || !readAuthenticationFailed(err) {
-		return err
+	for {
+		err := invoke(ctx)
+		if ctx.Err() != nil || !readAuthenticationFailed(err) {
+			return err
+		}
+		changed, reloadErr := s.reloadReadIdentity()
+		if reloadErr != nil {
+			return reloadErr
+		}
+		if !changed {
+			return err
+		}
 	}
-	changed, reloadErr := s.reloadReadIdentity()
-	if reloadErr != nil {
-		return reloadErr
-	}
-	if !changed {
-		return err
-	}
-	return invoke(ctx)
 }
 
 func (s *flowSession) readLog(ctx context.Context, invoke func(context.Context) error) error {
@@ -152,18 +153,14 @@ func (s *flowSession) savedReadIdentity(profile string) (*readIdentity, error) {
 	}
 	if len(data) > 0 {
 		leaf, err := clientcert.ParseCertificate(data)
-		if err != nil {
-			return nil, err
+		if err == nil {
+			identity.subject = leaf.RawSubject
+			identity.administrator = profile != "" && s.resolved.TokenFile == "" && leaf.Subject.CommonName == "admin"
 		}
-		identity.subject = leaf.RawSubject
-		identity.administrator = profile != "" && s.resolved.TokenFile == "" && leaf.Subject.CommonName == "admin"
 	}
 	if identity.administrator {
 		p, _, err := client.SelectedProfile(s.app.base, profile)
-		if err != nil {
-			return nil, err
-		}
-		identity.administrator = !p.Uplink
+		identity.administrator = err == nil && !p.Uplink
 		identity.owner = p.Identity
 	}
 	identity.digest, identity.authority = sha256.Sum256(data), sha256.Sum256(ca)

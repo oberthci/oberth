@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 type readUpgrade struct {
@@ -276,5 +278,127 @@ func TestReadRotationNonAdministratorWaitAfterLog(t *testing.T) {
 				t.Fatal("wait renewed a non-administrator", err, f.requests-before)
 			}
 		})
+	}
+}
+
+func TestReadRotationTwoChangesInFirstPoll(t *testing.T) {
+	for _, name := range []string{"run", "held", "commit"} {
+		t.Run(name, func(t *testing.T) {
+			f := newReadRotationFixture(t, "measured")
+			f.rotations = 0
+			f.upgrade = &readUpgrade{oldCert: f.profile.AdminCert, oldKey: f.profile.AdminKey, first: true}
+			f.app.config.Now = func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.now }
+			interruptSecondRead(t, f)
+			runFirstPoll(t, f, name)
+			if f.generation != 3 || f.reads != 1 {
+				t.Fatal("first poll did not cross both changes", f.generation, f.reads)
+			}
+			for _, name := range []string{"admin-2.crt", "admin-2.key"} {
+				if _, err := os.Stat(filepath.Join(filepath.Dir(f.profile.CAFile), name)); !os.IsNotExist(err) {
+					t.Fatal("intermediate credentials survived", name, err)
+				}
+			}
+		})
+	}
+}
+
+func runFirstPoll(t *testing.T, f *readRotationFixture, name string) {
+	t.Helper()
+	if name == "commit" {
+		session := &flowSession{app: f.app, ctx: t.Context()}
+		defer session.close()
+		if _, err := session.waitFor(apicontract.WaitArgs{Repo: "forge/team/project", SHA: strings.Repeat("a", 40)}); err != nil {
+			t.Fatal(err, &f.diagnostic)
+		}
+	} else {
+		command := []string{"run", "wait", "12345678"}
+		if name == "held" {
+			command = append(command, "--until", "held")
+		}
+		if code := f.app.run(t.Context(), command); code != 0 {
+			t.Fatal(code, &f.diagnostic)
+		}
+	}
+}
+
+// The first repeated long poll also loses its socket before any reply. The
+// intermediate pair is pruned, so its transport's next attempt finds no file.
+func interruptSecondRead(t *testing.T, f *readRotationFixture) {
+	t.Helper()
+	original := f.server.Config.Handler
+	f.server.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS.PeerCertificates[0].SerialNumber.Int64() != 2 {
+			original.ServeHTTP(w, r)
+			return
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		cert, key := f.profile.AdminCert, f.profile.AdminKey
+		f.publish(3)
+		f.expected = 3
+		for _, path := range []string{cert, key} {
+			if err := os.Remove(path); err != nil {
+				t.Error(err)
+			}
+		}
+		connection, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if err = connection.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func TestReadRotationExplicitCertificateWithoutProfile(t *testing.T) {
+	for _, command := range [][]string{{"run", "wait", "12345678"}, {"log", "12345678", "build"}, {"log", "12345678"}} {
+		t.Run(strings.Join(command, " "), func(t *testing.T) {
+			f := newReadRotationFixture(t, "explicit")
+			f.rotations = 0
+			if err := os.Remove(filepath.Join(f.app.base, "installed", "installation.json")); err != nil {
+				t.Fatal(err)
+			}
+			command = append(command, "--url", f.server.URL, "--ca-file", f.profile.CAFile, "--client-cert", f.profile.AdminCert, "--client-key", f.profile.AdminKey)
+			if code := f.app.run(t.Context(), command); code != 0 {
+				t.Fatal(code, &f.diagnostic)
+			}
+		})
+	}
+}
+
+func TestReadRotationLogCertificatePEM(t *testing.T) {
+	f := newReadRotationFixture(t, "explicit")
+	data, err := client.ReadPublic(f.profile.AdminCert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = client.WritePrivate(f.profile.AdminCert, append(data, data...)); err != nil {
+		t.Fatal(err)
+	}
+	bindings := fake.Bindings()
+	bindings.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Run: func(context.Context) (apicontract.RunRecord, error) {
+		return apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "12345678", Status: stepmodel.RunPassed, Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepPassed}}}}, nil
+	}}
+	bindings.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Run: func(context.Context) (apicontract.LogResult, error) {
+		return apicontract.LogResult{Content: "line-1\n"}, nil
+	}}
+	app, out, diagnostic := fixture(t, bindings)
+	original := app.env
+	app.env = func(name string) string {
+		switch name {
+		case "OBERTH_CA_FILE":
+			return f.profile.CAFile
+		case "OBERTH_CLIENT_CERT":
+			return f.profile.AdminCert
+		case "OBERTH_CLIENT_KEY":
+			return f.profile.AdminKey
+		default:
+			return original(name)
+		}
+	}
+	if code := app.run(t.Context(), []string{"log", "12345678", "build"}); code != 0 || strings.Count(out.String(), "line-1\n") != 1 {
+		t.Fatal(code, out, diagnostic)
 	}
 }
