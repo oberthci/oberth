@@ -16,6 +16,9 @@
 .issues .row > * { min-width: 0; white-space: nowrap; }
 .issues .row > * { text-align: left; }
 .issues .head > .column-heading { color: inherit; font: inherit; letter-spacing: inherit; }
+.issues:has(> .empty) .head > .place { min-inline-size: 16ch; }
+.issues:has(> .empty) .head > .state-heading { min-inline-size: 84px; }
+.issues:has(> .empty) .head > .agent { min-inline-size: 24ch; }
 .issue-id, .issues .place, .touched { color: var(--muted); }
 .issue-id { font-weight: 700; }
 .issue-title { display: flex; align-items: center; min-width: 0; }

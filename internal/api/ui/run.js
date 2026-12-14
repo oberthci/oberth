@@ -28,6 +28,7 @@ function runHeader(run, actions) {
   summaryLine(run.next?.startsWith("oberth run patch ") || run.next?.startsWith("Saved patch ") ? run.next : "", "run-next")].filter(Boolean);
 }
 function runNotice(run) {
+ if (run.status === "passed" && runAssistanceExcluded(run)) return summaryLine("Cannot promote: needs an unassisted pass", "run-notice");
  const detail = (run.detail || "").split("\n");
  // A cancellation names who stopped the run, also when it killed a step. The detail keeps a name too long for the reason.
  if (run.status === "cancelled") return summaryLine(run.display_reason !== "run cancelled" && run.display_reason || detail.find(line => line.startsWith("Cancelled by ")) || run.display_reason, "run-notice");
@@ -174,12 +175,13 @@ function stepRow(view, step, path, pane) {
   event.preventDefault(); chooseStep(view, step, path, pane, true);
  }}, stepIcon(step), h("span", {class: "step-label"}, h("span", {class: "step-name", title: step.name}, step.name), stepAssistMark(step.assist_state), step.credential_intent ? h("span", {class: "secret"}, "secret") : null), step.started_at ? clock(step) : h("span", {class: "duration"}, "-"));
 }
+function runAssistanceExcluded(run) { return !!run.assistance_exclusion?.reason || run.assist_count > 0; }
 function runActions(view, run, repositories) {
  view.actionButtons = [];
  const region = h("div", {class: "run-actions"}), signal = view.controller.signal, args = {id: run.id, reason: "web UI"};
  if (["queued", "running"].includes(run.status)) region.append(action("Cancel", () => call("run_cancel", args, signal), view, {question: copy.cancel[0]}));
  if (["passed", "failed", "cancelled"].includes(run.status)) region.append(action("Rerun", () => call("run_rerun", args, signal), view, {rerun: true}));
  const repository = repositories.find(repo => repo.repo === run.repo);
- if (run.status === "passed" && run.commit_sha && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
+ if (run.status === "passed" && !runAssistanceExcluded(run) && run.commit_sha && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
  return region;
 }

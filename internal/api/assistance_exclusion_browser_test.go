@@ -19,7 +19,7 @@ func TestLiveHoldHeaderPreservesFrozenWireCause(t *testing.T) {
  const run={display_reason:'held for a fix',assistance_header:{reason:'held',step:'test'},assistance_exclusion:cause,steps:[],holds:[{step:'wrong',actionable:true}]};
  const before=JSON.stringify(run);
  if(runNotice({...run,status:'running'})!==null)throw Error('live hold repeated at run level');
- if(runNotice({...run,status:'passed',display_reason:'assisted; not evidence'})!==null)throw Error('assistance repeated at run level');
+ if(runNotice({...run,status:'passed',display_reason:'assisted; not evidence'})?.text!=='Cannot promote: needs an unassisted pass')throw Error('passed assistance lost its promotion explanation');
  if(JSON.stringify(run)!==before||JSON.stringify(cause)!=='{"reason":"held","step":"build"}')throw Error('wire cause changed');
 
  `

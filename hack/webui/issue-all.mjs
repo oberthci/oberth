@@ -1,8 +1,10 @@
+import {emptyIssueHeaders} from './hint-ui.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection,fixtureIssueCounts} from './workspace-fixture.mjs';
 
 export async function issueAll(client) {
+ await emptyIssueHeaders(client);
  step('All landing and open milestone navigation');
  const fixture=workspaceFixture(),base=fixture.issues[0],failures=[],results=[];
  const tally=fixtureIssueCounts,statuses=[...Array(4).fill('working'),...Array(2).fill('review'),...Array(2).fill('waiting'),...Array(16).fill('backlog')];

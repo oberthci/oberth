@@ -1,7 +1,9 @@
+import {repairedRunPromotion} from './hint-ui.mjs';
 import {check} from './cdp.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
 
 export async function runReasons(client) {
+ await repairedRunPromotion(client);
  await unknownHoldMessage(client);
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   window.reasonScene='failed';const reasonFetch=fetch;
