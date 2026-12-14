@@ -135,10 +135,10 @@ time { font-variant-numeric: tabular-nums; }
 .bar.other { color: var(--other-status); }
 .bar.failed { --history-ink: 69%; }
 .bar.other { --history-ink: 90%; }
-[data-theme="light"] .bar.passed { --history-ink: 72%; }
-[data-theme="light"] .bar.failed { --history-ink: 64%; }
-[data-theme="light"] .bar.running { --history-ink: 74%; }
-[data-theme="light"] .bar.other { --history-ink: 68%; }
+[data-theme="light"] .bar.passed { --history-ink: 69%; }
+[data-theme="light"] .bar.failed { --history-ink: 62%; }
+[data-theme="light"] .bar.running { --history-ink: 69%; }
+[data-theme="light"] .bar.other { --history-ink: 70%; }
 .bar:is(:hover, :focus-visible), .repos a.row:focus-visible .bar { background: currentColor; }
 
 /* one run: header band, step list, terminal log */
