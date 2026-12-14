@@ -45,7 +45,7 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request, c apicontrac
 	if err == nil {
 		ctx, cancel := s.taskRequestContext(r.Context())
 		defer cancel()
-		task, createErr := deliverTask(ctx, budget, func() (apicontract.Task, error) {
+		task, createErr := deliverTask(ctx, budget, func(ctx context.Context) (apicontract.Task, error) {
 			return s.config.Observations.CreateTask(ctx, c, p.Name, raw)
 		})
 		err = createErr
@@ -108,7 +108,7 @@ func (s *Server) taskRPC(w http.ResponseWriter, r *http.Request, c apicontract.C
 	if err == nil {
 		ctx, cancel := s.taskRequestContext(r.Context())
 		defer cancel()
-		task, readErr := deliverTask(ctx, budget, func() (apicontract.Task, error) {
+		task, readErr := deliverTask(ctx, budget, func(ctx context.Context) (apicontract.Task, error) {
 			return s.readTask(ctx, c, p.TaskID, x.req.Method)
 		})
 		err = readErr
@@ -133,10 +133,13 @@ func (s *Server) taskRPC(w http.ResponseWriter, r *http.Request, c apicontract.C
 	s.writeRPC(w, r, x.resp)
 }
 
-func deliverTask(ctx context.Context, budget *deliveryBudget, call func() (apicontract.Task, error)) (apicontract.Task, error) {
+func deliverTask(ctx context.Context, budget *deliveryBudget, call func(context.Context) (apicontract.Task, error)) (apicontract.Task, error) {
 	deadline, _ := ctx.Deadline()
-	budget.install(deadline)
-	return ownedCall(ctx, call, func() {
+	_ = http.NewResponseController(budget.writer).SetWriteDeadline(deadline)
+	// The timeout reply shares the request's delivery budget with its work.
+	ctx, cancel := context.WithDeadline(ctx, deadline.Add(-100*time.Millisecond))
+	defer cancel()
+	return ownedCall(ctx, func() (apicontract.Task, error) { return call(ctx) }, func() {
 		budget.expire(ctx, apicontract.Metadata{OutputBytes: apicontract.ResponseBytes}, nil)
 	})
 }

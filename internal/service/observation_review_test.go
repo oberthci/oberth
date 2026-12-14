@@ -137,7 +137,7 @@ func checkTaskEvaluationDeliveryBound(t *testing.T, afterChange bool) {
 	<-slow.expired
 	synctest.Wait()
 	t.Logf("evaluation context expired at %s; HTTP reply bytes=%d", rvNow().Sub(start), w.Body.Len())
-	if rvNow().Sub(start) != 10*time.Second {
+	if rvNow().Sub(start) != 9900*time.Millisecond {
 		t.Errorf("reply budget expired at %s", rvNow().Sub(start))
 	}
 	if w.Body.Len() == 0 {

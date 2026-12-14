@@ -32,7 +32,7 @@ func TestTaskRequestDeadlineIsIndependentOfObservation(t *testing.T) {
 		w := httptest.NewRecorder()
 		f.server.Handler().ServeHTTP(w, taskWireRequest("tools/call", map[string]any{"name": "run_wait", "arguments": map[string]any{"id": "12345678", "timeout_s": 1}}, parent))
 		assertSuccess(t, w)
-		if outer.Sub(deadline) != 50*time.Second || seconds != 1 {
+		if outer.Sub(deadline) != 50100*time.Millisecond || seconds != 1 {
 			t.Fatal("HTTP deadline replaced the observation deadline", outer.Sub(deadline), seconds)
 		}
 	})
