@@ -15,6 +15,7 @@ import (
 	"github.com/oberthci/oberth/internal/nativebinding"
 	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	kexec "k8s.io/client-go/util/exec"
 	"k8s.io/utils/clock"
 )
 
@@ -198,7 +199,7 @@ func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObserv
 		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, false)
 	}
 	candidate.attempted = now
-	err, cutoff := e.queryHoldProbe(ctx, &candidate.hold)
+	err, cutoff := e.queryHoldProbe(ctx, &candidate.hold, memo.probeError)
 	if cutoff {
 		// A shared cutoff is scheduling pressure, not evidence of a pod failure.
 		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, true)
@@ -231,7 +232,7 @@ func (e *Executor) saveHoldProbe(key holdPodKey, candidate, memo holdObservation
 	e.holdMu.Unlock()
 }
 
-func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold) (error, bool) {
+func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold, previous error) (error, bool) {
 	timeout := errors.New("hold probe timeout")
 	probe, cancel := context.WithTimeoutCause(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout), timeout)
 	defer cancel()
@@ -240,13 +241,40 @@ func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold) (error
 	// even if exec returns after both its own and the parent's deadlines.
 	cutoff := err != nil && ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
 	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
-		if endedHoldContainer(err) {
+		switch {
+		case endedHoldContainer(err):
 			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName, "cause", err)
-		} else {
+		case previous == nil && ambiguousHoldProbeEnd(err):
+			e.config.Logger.DebugContext(ctx, "hold probe end unconfirmed", "run_id", h.RunID, "pod", h.PodName, "cause", errors.Join(err, errors.Unwrap(err)))
+		default:
 			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
 		}
 	}
 	return err, cutoff
+}
+
+func ambiguousHoldProbeEnd(err error) bool {
+	if holdRefusal(err) {
+		return false
+	}
+	var status apierrors.APIStatus
+	if errors.As(err, &status) && !apierrors.IsInternalError(err) {
+		return false
+	}
+	var exit kexec.ExitError
+	if errors.As(err, &exit) {
+		return exit.Exited() && (exit.ExitStatus() == 137 || exit.ExitStatus() == 143)
+	}
+	const prefix = "failed to exec in container: failed to load task: no running task found: task "
+	const suffix = " not found"
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		message := strings.TrimPrefix(cause.Error(), "Internal error occurred: ")
+		message = strings.TrimPrefix(message, "error executing command in container: ")
+		if strings.HasPrefix(message, prefix) && strings.HasSuffix(message, suffix) && len(message) > len(prefix)+len(suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 // A stale running Pod can outlive main. Keep other exec failures actionable.
