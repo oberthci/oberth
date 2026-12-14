@@ -12,9 +12,6 @@ source_lock = os.open(source, os.O_RDONLY)
 destination_lock = os.open(destination, os.O_RDONLY)
 fcntl.flock(source_lock, fcntl.LOCK_SH)
 fcntl.flock(destination_lock, fcntl.LOCK_EX)
-for stale in destination.parent.glob(".cache-seed-*"):
-    if stale.is_dir() and not stale.is_symlink():
-        shutil.rmtree(stale)
 with tempfile.TemporaryDirectory(prefix=".cache-seed-", dir=destination.parent) as staging:
     temporary = Path(staging) / "entry"
     for directory, directories, files in os.walk(destination, topdown=False):

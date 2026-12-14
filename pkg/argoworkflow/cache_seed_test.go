@@ -36,14 +36,14 @@ func TestOwnCacheSaveMemoryHeadroom(t *testing.T) {
 	}
 }
 
-func TestCacheSeedRemovesKilledCopyLeftovers(t *testing.T) {
+func TestCacheSeedConcurrentDestinationsKeepStaging(t *testing.T) {
 	dir := t.TempDir()
-	for _, leaf := range []string{"source", "destination", ".cache-seed-killed/nested", "unrelated"} {
+	for _, leaf := range []string{"source", "destination", "other", "unrelated"} {
 		if err := os.MkdirAll(filepath.Join(dir, leaf), 0755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, leaf := range []string{"source/entry", ".cache-seed-killed/nested/partial", "unrelated/keep"} {
+	for _, leaf := range []string{"source/entry", "unrelated/keep"} {
 		if err := os.WriteFile(filepath.Join(dir, leaf), []byte("complete"), 0644); err != nil {
 			t.Fatal(err)
 		}
@@ -52,20 +52,14 @@ func TestCacheSeedRemovesKilledCopyLeftovers(t *testing.T) {
 		t.Fatal(err)
 	}
 	code := `import runpy, shutil, subprocess, sys
-original = shutil.rmtree
-def remove(path, *args, **kwargs):
-    if str(path).endswith('.cache-seed-killed'):
-        subprocess.run([sys.executable, '-I', '-c', '''import fcntl, os, sys
-descriptor = os.open(sys.argv[1], os.O_RDONLY)
-try:
-    fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-except BlockingIOError:
-    pass
-else:
-    raise AssertionError('cleanup must hold the destination lock')
-''', sys.argv[-1]], check=True)
-    return original(path, *args, **kwargs)
-shutil.rmtree = remove
+from pathlib import Path
+original = shutil.copy2
+def overlap(source, target, **kwargs):
+    # The first copy holds its locks and owns target's staging directory.
+    subprocess.run([sys.executable, '-I', sys.argv[0], sys.argv[1],
+                    str(Path(sys.argv[2]).with_name('other'))], check=True, timeout=10)
+    return original(source, target, **kwargs)
+shutil.copy2 = overlap
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name='__main__')
 `
@@ -73,12 +67,9 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatal(err, string(output))
 	}
-	if _, err := os.Stat(filepath.Join(dir, ".cache-seed-killed")); !os.IsNotExist(err) {
-		t.Fatal("killed copy left staging data", err)
-	}
-	for _, leaf := range []string{"destination/entry", "unrelated/keep", ".cache-seed-link/keep"} {
+	for _, leaf := range []string{"destination/entry", "other/entry", "unrelated/keep", ".cache-seed-link/keep"} {
 		if body, err := os.ReadFile(filepath.Join(dir, leaf)); err != nil || string(body) != "complete" {
-			t.Fatal("cleanup damaged the cache or unrelated data", leaf, string(body), err)
+			t.Fatal("overlapping copies damaged the cache or unrelated data", leaf, string(body), err)
 		}
 	}
 }
