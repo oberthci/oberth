@@ -136,7 +136,7 @@ test('Issue list owns exactly one online Agents link across metadata refreshes a
    await view.read();
    const links=nodes(n=>n.attrs?.href?.startsWith('/issues?agents=online'));
    assert.equal(links.length,1);
-   assert.equal(links[0].textContent,'3 agents online');
+   assert.equal(links[0].textContent,'Agents3');
   }
  }
 });

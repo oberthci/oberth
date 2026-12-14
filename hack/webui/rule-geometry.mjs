@@ -34,7 +34,7 @@ export function ruleGeometry(totalRows,headerLabel,{rowProfile}={}) {
  });
  const panels=[...document.querySelectorAll('.filter-body')].filter(body=>visible(body.querySelector('aside'))).map(body=>{
   const side=body.querySelector('aside').getBoundingClientRect(),list=body.querySelector('.filter-results').getBoundingClientRect();
-  return {selector:describe(body),right:side.left>=list.right-.5,above:side.bottom<=list.top+.5,columns:getComputedStyle(body).gridTemplateColumns.split(' ').length};
+  return {selector:describe(body),right:side.left>=list.right-.5,below:side.top>=body.querySelector('.list-panel').getBoundingClientRect().bottom-.5,columns:getComputedStyle(body).gridTemplateColumns.split(' ').length};
  });
  const root=document.documentElement;
  const regions=[{selector:'document',client:root.clientWidth,scroll:root.scrollWidth}];

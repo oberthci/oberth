@@ -33,16 +33,16 @@ function pageSide(title, rows, summary = "", action = null) {
   h("div", {class: "row ms-title"}, h("span", {}, title), h("span", {class: "muted"}, summary), action), rows);
 }
 function filterWorkspace(tabs, content, sidebar, classes = "") {
- return h("div", {class: "workspace filter-workspace " + classes}, h("section", {class: "issue-list list-panel"}, tabs,
-  h("div", {class: "workspace filter-body"}, h("div", {class: "filter-results"}, content), sidebar)));
+ return h("div", {class: "workspace filter-workspace filter-body " + classes}, h("section", {class: "issue-list list-panel"}, tabs,
+  h("div", {class: "filter-results"}, content)), sidebar);
 }
 function pageFact(label, value, title = typeof value === "string" ? value : null) {
  return h("div", {class: "row ms-row page-fact"}, h("span", {class: "muted"}, label), h("span", {class: "fact-value", title}, value));
 }
 function issueViewTabs(page, choice) {
- return viewTabs(issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice), null, issueViewDefinitions[view].short || title]), choice.view,
-  view => issueViewURL(choice, {view}), "Issue views", true,
-  [h("span", {class: "tab-agents"}, milestoneAgents(page.presence))]);
+ const definitions = issueViews.map(([view, title]) => [view, title, issueViewCount(page.counts, view, choice), null, issueViewDefinitions[view].short || title]);
+ if (page.presence) definitions.splice(2, 0, ["agents", "Agents", page.presence.online, null, "Agents", {href: "/issues?agents=online", title: agentVendors(page.presence)}]);
+ return viewTabs(definitions, choice.view, view => issueViewURL(choice, {view}), "Issue views");
 }
 
 async function readIssueView(choice, view, signal) {
@@ -63,13 +63,14 @@ function issueViewColumns(view) {
 // Exact-zero list tabs are dim text; empty detail tabs stay reachable. Omitted counts have no badge.
 function viewTabs(definitions, current, url, label, disableEmpty = true, controls = [], glossary = true) {
  const more = definitions.length > 3 || controls.length > 0;
- return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short]) => {
-  const disabled = disableEmpty && count === 0;
-  const tab = h(disabled ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (disabled ? " none" : ""), href: disabled ? null : url(key),
-   "aria-current": current === key ? "page" : null, "aria-disabled": disabled ? "true" : null}, short ? h("span", {class: "tab-title", "data-short": short, title}, title) : title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
+ const disabled = (count, link) => disableEmpty && count === 0 && !link.href;
+ return h("div", {class: "lens-tabs", role: "navigation", "aria-label": label}, definitions.map(([key, title, count, tone, short, link = {}]) => {
+  const zero = disableEmpty && count === 0, inactive = disabled(count, link);
+  const tab = h(inactive ? "span" : "a", {class: "ltab " + key + (tone ? " " + tone : "") + (zero ? " none" : ""), href: inactive ? null : link.href || url(key), title: link.title,
+   "aria-current": current === key ? "page" : null, "aria-disabled": inactive ? "true" : null}, short ? h("span", {class: "tab-title", "data-short": short, title}, title) : title, count === undefined ? null : h("b", {}, count === null ? "?" : number(count)));
   return tab;
  }), more ? h("select", {class: "tab-more", "aria-label": "More " + label.toLowerCase(), onchange: event => { if (event.target.value) navigate(event.target.value); }},
-  h("option", {value: "", selected: "", disabled: ""}, "More"), definitions.map(([key, title, count]) => h("option", {value: url(key), disabled: disableEmpty && count === 0 ? "" : null}, title + (count === undefined ? "" : " " + (count === null ? "?" : number(count)))))) : null,
+  h("option", {value: "", selected: "", disabled: ""}, "More"), definitions.map(([key, title, count, , , link = {}]) => h("option", {value: link.href || url(key), title: link.title, disabled: disabled(count, link) ? "" : null}, title + (count === undefined ? "" : " " + (count === null ? "?" : number(count)))))) : null,
  glossary ? tabGlossary(definitions, label) : null, controls);
 }
 

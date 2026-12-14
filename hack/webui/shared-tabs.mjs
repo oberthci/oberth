@@ -2,8 +2,10 @@ import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 import {tabLayout} from './tab-layout.mjs';
+import {twoBoxes} from './two-boxes.mjs';
 
 export async function sharedTabs(client,{baseline=process.argv.includes('--baseline')}={}) {
+ if(!baseline)await twoBoxes(client);
  const source=workspaceInjection(workspaceFixture())+`
  const tabCountsFetch=fetch;
  window.fetch=async(path,options)=>{
@@ -23,18 +25,18 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
      const pagePickerAbove=()=>{const picker=document.querySelector('.milestone-picker'),list=document.querySelector('.issues');return !picker||picker.checkVisibility()&&picker.getBoundingClientRect().bottom<=list.getBoundingClientRect().top;};
      const strip=document.querySelector('[aria-label=${JSON.stringify(label)}]'),panel=strip.closest('.list-panel'),allTabs=[...strip.querySelectorAll('.ltab')],tabs=allTabs.filter(n=>n.checkVisibility()),first=tabs[0],r=strip.getBoundingClientRect(),p=panel.getBoundingClientRect(),f=first.getBoundingClientRect(),s=getComputedStyle(first),side=document.querySelector('main aside.milestones'),list=document.querySelector('.runs,.repos,.issues'),sideBox=side?.getBoundingClientRect(),listBox=list.getBoundingClientRect();
      return {label:strip.getAttribute('aria-label'),left:r.left,top:r.top,height:r.height,firstLeft:f.left,panelLeft:p.left,first:first.className,firstText:first.firstChild.textContent,allCount:strip.querySelector('.ltab.all b').textContent,
-      panelWidth:strip.clientWidth,moreWidth:strip.querySelector('.tab-more')?.checkVisibility()?strip.querySelector('.tab-more').getBoundingClientRect().width:null,shownCountVisibility:tabs.map(n=>n.querySelector('b').checkVisibility()),countVisibility:allTabs.map(n=>n.querySelector('b').checkVisibility()),archive:strip.querySelector('.archive-choice')?.checkVisibility(),filter:{visible:Boolean(side?.checkVisibility()),right:sideBox?.left>=listBox.right-1,above:sideBox?.bottom<=listBox.top+1,width:sideBox?.width,sourceOrder:!side||Boolean(list.closest(".filter-results").compareDocumentPosition(side)&Node.DOCUMENT_POSITION_FOLLOWING),pickerAbove:pagePickerAbove()},scroll:strip.scrollWidth>strip.clientWidth,overflow:document.documentElement.scrollWidth>innerWidth,wrap:getComputedStyle(strip).flexWrap,
+      panelWidth:strip.clientWidth,moreWidth:strip.querySelector('.tab-more')?.checkVisibility()?strip.querySelector('.tab-more').getBoundingClientRect().width:null,shownCountVisibility:tabs.map(n=>n.querySelector('b').checkVisibility()),countVisibility:allTabs.map(n=>n.querySelector('b').checkVisibility()),archive:strip.querySelector('.archive-choice')?.checkVisibility(),filter:{visible:Boolean(side?.checkVisibility()),right:sideBox?.left>=listBox.right-1,below:sideBox?.top>=panel.getBoundingClientRect().bottom+15,width:sideBox?.width,sourceOrder:!side||Boolean(list.closest(".filter-results").compareDocumentPosition(side)&Node.DOCUMENT_POSITION_FOLLOWING),pickerAbove:pagePickerAbove()},scroll:strip.scrollWidth>strip.clientWidth,overflow:document.documentElement.scrollWidth>innerWidth,wrap:getComputedStyle(strip).flexWrap,
       style:{font:s.fontSize,padding:s.paddingInline,gap:s.gap,color:s.color,border:s.borderLeftWidth,active:s.boxShadow},
       fonts:tabs.map(n=>parseFloat(getComputedStyle(n).fontSize)),gaps:tabs.slice(1).map((n,i)=>n.getBoundingClientRect().left-tabs[i].getBoundingClientRect().right+parseFloat(getComputedStyle(n).paddingLeft)+parseFloat(getComputedStyle(tabs[i]).paddingRight)),padding:parseFloat(s.paddingLeft),stripGap:parseFloat(getComputedStyle(strip).columnGap),info:document.querySelectorAll('main .status-info').length,stripInfo:strip.querySelectorAll(':scope > .status-info').length,counts:allTabs.map(n=>n.querySelector('b')?.textContent),whole:tabs.every(n=>{const b=n.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&n.scrollWidth<=n.clientWidth;}),
       rows:[...document.querySelectorAll('.runs a.row,.repos a.row,.issues a.row')].map(n=>({height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth}))};
     })()`);
     if(!baseline){
-     if([900,1100,1150].includes(width))check(geometry.countVisibility.every(Boolean),'all tab counts must be visible at desktop widths '+JSON.stringify({page,width,palette,geometry}));
+     if(geometry.panelWidth>600)check(geometry.countVisibility.every(Boolean),'all tab counts must be visible at desktop widths '+JSON.stringify({page,width,palette,geometry}));
      if(geometry.panelWidth>600)check(geometry.shownCountVisibility.every(Boolean),'visible tabs must retain counts above 600px');
      if(width>=1100&&page!=='repos')check(geometry.filter.visible&&geometry.filter.right,'filter column must be on the right '+JSON.stringify({page,width,palette,geometry}));
      if(width>=1100&&page!=='repos')check(Math.abs(geometry.filter.width-(width<1340?280:420))<=1,'filter columns retain their widths');
      if(page!=='repos')check(geometry.filter.sourceOrder,'keyboard order must reach the list before its side panel');
-     if(width<1100&&page!=='repos')check(!geometry.filter.visible&&geometry.filter.pickerAbove,'narrow list must keep its visible picker above the rows and hide its side panel');
+     if(width<1100&&page!=='repos')check(geometry.filter.visible&&geometry.filter.below&&geometry.filter.pickerAbove,'narrow boxes must keep the list before its side panel');
      if(page==='repos'&&width>=380)check(geometry.archive,'Show archived must remain reachable above 360px '+JSON.stringify({width,palette,geometry}));
      check(geometry.moreWidth===null||geometry.moreWidth>=72,'More control must keep its full label '+JSON.stringify({page,width,palette,geometry}));
      check(geometry.fonts.every(n=>n>=12)&&geometry.gaps.every(n=>n>=8)&&geometry.padding>=4,'tab labels need 12px text and a visible gap '+JSON.stringify({page,width,palette,geometry}));

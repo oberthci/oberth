@@ -31,12 +31,12 @@ export async function issueTabs(client) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(palette)})`);
     await client.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
     const geometry=await client.evaluate(`(()=>{
-     const strip=document.querySelector('[aria-label="Issue views"]'),presence=[...document.querySelectorAll('.workspace-stat')].find(n=>n.textContent==='12345 agents online'&&n.checkVisibility()),box=strip.getBoundingClientRect(),tabs=[...strip.querySelectorAll('.ltab')].filter(n=>n.checkVisibility()),agents=strip.querySelector('.tab-agents'),agentBox=agents?.checkVisibility()?agents.getBoundingClientRect():null;
-     return {labels:tabs.every(n=>{const title=n.querySelector('.tab-title');return !!title&&title.getBoundingClientRect().width>0&&(getComputedStyle(title).fontSize!=='0px'||getComputedStyle(title,'::after').content.includes(JSON.stringify(title.dataset.short)));}),presence:presence?.innerText,presenceCount:document.querySelectorAll('a.workspace-stat[href*="agents=online"]').length,presenceWhole:!!presence&&presence.scrollWidth<=presence.clientWidth,container:getComputedStyle(strip.closest('.issue-list')).containerType,font:getComputedStyle(tabs[0]).fontSize,agentDisplay:agents&&getComputedStyle(agents).display,panelWidth:box.width,scrollWidth:strip.scrollWidth,agentWidth:agentBox?.width,scroll:strip.scrollWidth>strip.clientWidth,wrap:getComputedStyle(strip).flexWrap,tabs:tabs.length,choices:strip.querySelector('.tab-more').checkVisibility()?strip.querySelectorAll('.tab-more option:not([disabled])').length:0,whole:tabs.every(n=>{const r=n.getBoundingClientRect();return r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top&&r.bottom<=box.bottom&&n.scrollWidth<=n.clientWidth&&(!agentBox||r.right<=agentBox.left);}),pageOverflow:document.documentElement.scrollWidth>innerWidth};
+     const strip=document.querySelector('[aria-label="Issue views"]'),presence=strip.querySelector('.ltab.agents'),box=strip.getBoundingClientRect(),tabs=[...strip.querySelectorAll('.ltab')].filter(n=>n.checkVisibility());
+     return {labels:tabs.every(n=>{const title=n.querySelector('.tab-title');return !!title&&title.getBoundingClientRect().width>0&&(getComputedStyle(title).fontSize!=='0px'||getComputedStyle(title,'::after').content.includes(JSON.stringify(title.dataset.short)));}),presence:presence?.textContent,presenceCount:strip.querySelectorAll('a.ltab.agents[href*="agents=online"]').length,presenceWhole:!!presence&&(!presence.checkVisibility()||presence.scrollWidth<=presence.clientWidth),container:getComputedStyle(strip.closest('.issue-list')).containerType,font:getComputedStyle(tabs[0]).fontSize,panelWidth:box.width,scrollWidth:strip.scrollWidth,scroll:strip.scrollWidth>strip.clientWidth,wrap:getComputedStyle(strip).flexWrap,tabs:tabs.length,choices:strip.querySelector('.tab-more').checkVisibility()?strip.querySelectorAll('.tab-more option:not([disabled])').length:0,whole:tabs.every(n=>{const r=n.getBoundingClientRect();return r.left>=box.left-1&&r.right<=box.right+1&&r.top>=box.top&&r.bottom<=box.bottom&&n.scrollWidth<=n.clientWidth;}),pageOverflow:document.documentElement.scrollWidth>innerWidth};
     })()`);
-    check(!geometry.scroll&&!geometry.pageOverflow&&geometry.wrap==='nowrap'&&(geometry.tabs===8||geometry.tabs===1&&geometry.choices===8)&&geometry.whole&&geometry.labels,'issue tabs scroll, wrap or overlap '+JSON.stringify({view,width,palette,...geometry}));
+    check(!geometry.scroll&&!geometry.pageOverflow&&geometry.wrap==='nowrap'&&(geometry.tabs===9||geometry.tabs===1&&geometry.choices===9)&&geometry.whole&&geometry.labels,'issue tabs scroll, wrap or overlap '+JSON.stringify({view,width,palette,...geometry}));
     check(geometry.presenceCount===1,'exactly one online Agents element may exist '+JSON.stringify({view,width,palette,...geometry}));
-    check(geometry.presenceWhole&&geometry.presence===(width<1030?'12345 online':geometry.presence?.includes('agents')?'12345 agents online':'12345 online'),'agent presence must stay visible and whole '+JSON.stringify({view,width,palette,...geometry}));
+    check(geometry.presenceWhole&&geometry.presence==='Agents12345','Agents count must stay reachable and whole '+JSON.stringify({view,width,palette,...geometry}));
     results.push({view,viewport:width,palette,...geometry});
     if([320,400,1100,1200].includes(width)) {
      const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
@@ -52,8 +52,8 @@ export async function issueTabs(client) {
      for(let width=286;width<=1440;width++) {
       panel.style.width=width+'px';
       fitTabs(panel);
-      const box=strip.getBoundingClientRect(),agents=strip.querySelector('.tab-agents'),agentBox=agents?.checkVisibility()?agents.getBoundingClientRect():null;
-      if(strip.scrollWidth>strip.clientWidth||[...strip.querySelectorAll('.ltab')].filter(n=>n.checkVisibility()).some(n=>{const r=n.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1||n.scrollWidth>n.clientWidth||(agentBox&&r.right>agentBox.left);})) { failure={width,scroll:strip.scrollWidth,client:strip.clientWidth};break; }
+      const box=strip.getBoundingClientRect();
+      if(strip.scrollWidth>strip.clientWidth||[...strip.querySelectorAll('.ltab')].filter(n=>n.checkVisibility()).some(n=>{const r=n.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1||n.scrollWidth>n.clientWidth;})) { failure={width,scroll:strip.scrollWidth,client:strip.clientWidth};break; }
      }
     } finally {panel.style.cssText=previous;fitTabs(panel);}
     return failure;
@@ -63,7 +63,7 @@ export async function issueTabs(client) {
   for(const width of [1440,1100,400,320]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=all&milestones=102,103','.lens-tabs');await client.evaluate('screen.reading');
-   const presence=await client.evaluate(`(()=>{const n=[...document.querySelectorAll('.workspace-stat')].find(n=>n.textContent==='12345 agents online'&&n.checkVisibility());return {reset:!!document.querySelector('.milestones .repo-reset'),visible:!!n,whole:!!n&&n.scrollWidth<=n.clientWidth};})()`);
+   const presence=await client.evaluate(`(()=>{const n=document.querySelector('.ltab.agents');return {reset:!!document.querySelector('.milestones .repo-reset'),visible:!!n,whole:!!n&&(!n.checkVisibility()||n.scrollWidth<=n.clientWidth)};})()`);
    check(presence.reset&&presence.visible&&presence.whole,'selected milestones must retain whole agent presence '+JSON.stringify({width,presence}));
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/presence-selected-${width}.png`,Buffer.from(shot.data,'base64'));
    results.push({selected:true,width,presence});

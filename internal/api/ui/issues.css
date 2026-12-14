@@ -130,8 +130,6 @@
 .ltab.none b { color: var(--dim); }
 .issues .group-count b { color: var(--fg); font-weight: 600; }
 
-.tab-agents { display: inline-flex; flex: none; margin-left: auto; color: var(--muted); }
-
 @media (min-width: 1100px) and (max-width: 1339px) {
  .workspace { grid-template-columns: minmax(0, 1fr) 280px; }
  .issues .host { max-width: 5ch; }
@@ -151,9 +149,6 @@
 /* Every page uses the shared strip and the same responsive tab styling. */
 .list-panel:has(.lens-tabs) { container-type: inline-size; }
 @container (max-width: 1000px) {
- .workspace .list-panel .lens-tabs[aria-label="Issue views"] .tab-agents { position: static; flex: none; padding-inline: 4px; }
- .lens-tabs[aria-label="Issue views"] .agent-noun { display: none; }
- .lens-tabs[aria-label="Issue views"] .workspace-stat { font-size: 11px; }
  .lens-tabs .ltab { padding-inline: 4px; gap: 4px; }
 }
 .tab-more { display: none; min-inline-size: 76px; align-self: center; font-size: 12px; max-width: 100px; }
@@ -188,8 +183,6 @@
 }
 
 .agents-panel { min-width: 0; }
-.agents-heading { margin: 0; padding: 12px; font-size: inherit; }
-.agents-heading .workspace-stat { font-size: inherit; }
 .agents-list .row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1.8fr) max-content; align-items: center; gap: 12px; }
 .agents-list .row > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agents-list .agent-identity { display: flex; align-items: center; gap: 6px; }
@@ -222,7 +215,6 @@
 }
 
 @media (min-width: 1100px) { .issues .row { column-gap: 6px; padding-inline: 6px; } }
-@media (min-width: 1100px) { .tab-agents { margin-right: 12px; } }
 .issues.repo-short .row:not(.head) > .place { max-width: 6ch; }
 
 @media (max-width: 1099px) {
@@ -235,8 +227,6 @@
  .issue-head { flex-wrap: wrap; }
  .issue-head h1 { flex-basis: 100%; }
  .list-panel .milestone-picker { display: block; margin: 8px 12px; max-width: calc(100% - 24px); }
- .tab-agents { display: inline-flex; margin-left: auto; }
- .lens-tabs .tab-agents { position: sticky; right: 0; z-index: 1; margin-left: auto; padding-inline: 8px; align-items: center; background: var(--panel); border-left: 1px solid var(--line); }
  .issues .touched { display: none; }
 }
 

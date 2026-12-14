@@ -211,12 +211,12 @@ function onlineAgentRow(agent, now) {
   h("span", {class: "agent-seen"}, agent.run_id ? time(agent.last_seen, {"data-compact": "true"}, now) : null));
 }
 function agentsScreen(view) {
- const signal = view.controller.signal, heading = h("h1", {class: "agents-heading"}), list = h("div", {class: "agents-list"});
- main.append(h("a", {class: "back", href: "/issues"}, "< Issues"), h("section", {class: "list-panel agents-panel"}, heading, list));
+ const signal = view.controller.signal, tabs = h("div"), list = h("div", {class: "agents-list"});
+ main.append(h("a", {class: "back", href: "/issues"}, "< Issues"), h("section", {class: "list-panel agents-panel"}, tabs, list));
  view.read = async () => {
   const page = await readIssuePage({limit: 1}, signal, true);
   if (signal.aborted) return;
-  heading.replaceChildren(milestoneAgents(page.presence));
+  tabs.replaceChildren(issueViewTabs(page, {view: "agents"}));
   list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Current activity", "Last seen"].map(word => h("span", {}, word))),
    ...(page.agents?.rows || []).map(agent => onlineAgentRow(agent, Date.now())));
  };

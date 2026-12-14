@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 const box={URLSearchParams,milestoneAgents:()=>null};vm.createContext(box);
 vm.runInContext(await uiSource('issue-data.js'),box);
-vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-views.js',import.meta.url),'utf8'),box);
+vm.runInContext(await uiSource('issue-views.js'),box);
 const common=await readFile(new URL('../../internal/api/ui/app.js',import.meta.url),'utf8');
 vm.runInContext(common.slice(common.indexOf('function pager('),common.indexOf('function params(')),box);
 const plain=v=>JSON.parse(JSON.stringify(v));
@@ -203,4 +203,26 @@ test('workspace fixtures keep delivery and handoffs ahead of live work and ended
   [{lock:{expires_at:'2026-11-16T20:21:59Z',migrated:true}},'idle'],
   [{},'backlog'],
  ])assert.equal(fixtureIssueView(issue),want,JSON.stringify(issue));
+});
+
+
+test('Agents is the third shared tab with vendor title, link and zero tone',async()=>{
+ const ui={h:(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)}),number:String,URLSearchParams,tabGlossary:()=>null,
+  params:values=>new URLSearchParams(Object.entries(values).filter(([,v])=>v!=null)).toString(),vendorName:{chatgpt:'ChatGPT',claude:'Claude'}};
+ vm.createContext(ui);vm.runInContext(await uiSource('milestones.js'),ui);vm.runInContext(await uiSource('issue-views.js'),ui);
+ for(const online of [0,1,10,12345]) {
+  const strip=ui.issueViewTabs({presence:{online,vendors:{chatgpt:online}},counts:{open:18,views:{working:11}}},{view:'agents'});
+  const tabs=strip.children.filter(n=>n.attrs.class?.startsWith('ltab')),agent=tabs[2];
+  assert.equal(agent.attrs.class,'ltab agents'+(online===0?' none':''));assert.equal(agent.tag,'a');
+  assert.equal(agent.attrs.href,'/issues?agents=online');assert.equal(agent.attrs.title,'ChatGPT '+online);assert.equal(agent.attrs['aria-current'],'page');
+  assert.equal(agent.children[0].children[0],'Agents');assert.equal(agent.children[1].tag,'b');assert.equal(agent.children[1].children[0],String(online));
+ }
+});
+test('both shared workspaces keep tabs within the list before a sibling side box',()=>{
+ const ui={h:(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null)})};vm.createContext(ui);vm.runInContext(box.filterWorkspace.toString(),ui);
+ for(const page of ['issues','runs']) {
+  const tabs=ui.h('nav'),content=ui.h('article'),side=ui.h('aside'),workspace=ui.filterWorkspace(tabs,[content],side,page+'-workspace');
+  assert.equal(workspace.children.length,2);assert.equal(workspace.children[0].children[0],tabs);assert.equal(workspace.children[1],side);
+  assert.equal(workspace.children[0].children[1].children[0],content);
+ }
 });

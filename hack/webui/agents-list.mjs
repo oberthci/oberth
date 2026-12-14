@@ -13,9 +13,9 @@ export async function agentsList(client) {
  ]};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
-  await client.loaded('/issues?view=working','.workspace-stat');await client.evaluate('screen.reading');
-  const expected=await client.evaluate(`Number(document.querySelector('a.workspace-stat').textContent.match(/\\d+/)[0])`);
-  await client.evaluate(`document.querySelector('a.workspace-stat').click()`);
+  await client.loaded('/issues?view=working','.ltab.agents');await client.evaluate('screen.reading');
+  const expected=await client.evaluate(`Number(document.querySelector('a.ltab.agents').textContent.match(/\\d+/)[0])`);
+  await client.evaluate(`document.querySelector('a.ltab.agents').click()`);
   await client.evaluate('screen.reading');
   const opened=await client.evaluate(`({agents:document.querySelectorAll('.online-agent').length,issues:document.querySelectorAll('.issues a.row').length})`);
   check(opened.agents===expected,'online link count must equal agent rows '+JSON.stringify({expected,...opened}));
@@ -26,7 +26,7 @@ export async function agentsList(client) {
     const geometry=await client.evaluate(`(()=>{
      const headerLabel=${headerLabel.toString()},head=document.querySelector('.agents-list .head');
      const rows=[...document.querySelectorAll('.online-agent')],list=document.querySelector('.agents-list');
-     return {headers:[...head.children].filter(n=>n.checkVisibility()).map(n=>headerLabel(n,head,document.documentElement.clientWidth)),count:Number(document.querySelector('.agents-heading').textContent.match(/\\d+/)[0]),rows:rows.length,
+     return {headers:[...head.children].filter(n=>n.checkVisibility()).map(n=>headerLabel(n,head,document.documentElement.clientWidth)),count:Number(document.querySelector('.ltab.agents b').textContent),rows:rows.length,
       overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth||list.scrollWidth>list.clientWidth,
       oneLine:rows.every(r=>r.getBoundingClientRect().height===37&&r.scrollWidth<=r.clientWidth&&[...r.children].filter(n=>n.checkVisibility()).every(n=>getComputedStyle(n).whiteSpace==='nowrap')),
       names:rows.map(r=>r.querySelector('.agent-identity').textContent),glyphs:rows.every(r=>r.querySelector('.vendor-glyph')),
@@ -46,8 +46,8 @@ export async function agentsList(client) {
   }
   await client.loaded('/issues?view=working','.issue-group');await client.evaluate('screen.reading');
   check(await client.evaluate(`(()=>{const groups=[...document.querySelectorAll('.issue-group')];return groups.length>0&&groups.every(n=>!n.textContent.includes(' agent')&&!n.querySelector('.group-progress,.done-bar,.group-fraction')&&n.querySelector('.group-count').textContent===' · '+n.querySelector('.group-count b').textContent+' on this page')&&groups.reduce((sum,n)=>sum+Number(n.querySelector('.group-count b').textContent),0)===document.querySelectorAll('.issues a.row').length;})()`),'group headers retain accurate page counts without duplicate agent or progress facts');
-  await client.evaluate(`workspaceData.agents={count:0,by_vendor:{},rows:[]};document.querySelector('a.workspace-stat').click()`);await client.evaluate('screen.reading');
-  check(await client.evaluate(`document.querySelectorAll('.online-agent').length===0&&document.querySelector('.agents-heading').textContent==='0 agents online'`),'zero online agents');
+  await client.evaluate(`workspaceData.agents={count:0,by_vendor:{},rows:[]};document.querySelector('a.ltab.agents').click()`);await client.evaluate('screen.reading');
+  check(await client.evaluate(`document.querySelectorAll('.online-agent').length===0&&document.querySelector('.ltab.agents').textContent==='Agents0'&&document.querySelector('.ltab.agents').getAttribute('aria-current')==='page'`),'zero online agents');
   await writeFile(client.artifacts+'/agents-list.json',JSON.stringify(results,null,2)+'\n');
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  return results;

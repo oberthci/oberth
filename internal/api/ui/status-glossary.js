@@ -50,6 +50,7 @@ function statusInfo(word, meaning = Object.hasOwn(statusGlossary, word) ? status
 // One glossary per strip, using its existing tab labels.
 function tabGlossary(definitions, label) {
  const meanings = {
+  agents: "Agents online now. Open the list to see their activity.",
   running: "Work is running or waiting. Follow it for the latest result.",
   failed: "Execution failed. Check its logs before trying again.",
   passed: "Execution passed. Check any warnings before using it as evidence.",

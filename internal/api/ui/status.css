@@ -108,21 +108,12 @@
  .repository-workspace .repos.needs-attention .row > .repo-why { overflow: hidden; text-overflow: ellipsis; }
 }
 
-/* All three lists share a strip above their results and right filter. */
-.workspace.filter-workspace { grid-template-columns: minmax(0, 1fr); }
-.workspace.filter-body { grid-template-columns: minmax(0, 1fr) 420px; gap: 0; }
+/* Issues and Runs share floating list and filter boxes. */
 .filter-body > * { min-width: 0; }
-.filter-body .milestones { top: 48px; border: 0; border-radius: 0; box-shadow: none; }
-.filter-body .milestones > .row:last-child { border-radius: 0; box-shadow: 0 1px var(--line); }
-.filter-body .page-side { position: static; }
-@media (min-width: 1100px) {
- .filter-body > .filter-results { align-self: stretch; border-right: 1px solid var(--line); }
-}
-@media (min-width: 1100px) and (max-width: 1339px) {
- .workspace.filter-body { grid-template-columns: minmax(0, 1fr) 280px; }
-}
+.filter-body .milestones { top: 48px; overflow: clip; }
+.filter-body .row.head { border-radius: 0; }
 @media (max-width: 1099px) {
- .workspace.filter-body { grid-template-columns: minmax(0, 1fr); }
+ .filter-body > .milestones { display: grid; position: static; }
 }
 
 @media (max-width: 399px) { .hold-stats-table { font-size: 11px; } }
