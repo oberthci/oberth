@@ -71,10 +71,10 @@ func rollbackActiveRunCollection(t *testing.T) {
 	if string(before) != string(after) || rollback.charts.History.Latest.Version != "v0.30.51" {
 		t.Fatal("rollback changed an active Workflow or missed its target")
 	}
-	finishRollbackCollection(t, reader, run.ID, config, native)
+	reader.finishRollbackCollection(t, run.ID, config, native)
 }
 
-func finishRollbackCollection(t *testing.T, reader serverLogs, id string, config argojob.Config, native *nativefake.Workflows) {
+func (reader serverLogs) finishRollbackCollection(t *testing.T, id string, config argojob.Config, native *nativefake.Workflows) {
 	t.Helper()
 	db := reader.owner.c.store
 	// Completion happens only after rollback, with a fresh executor and durable
@@ -102,10 +102,10 @@ func finishRollbackCollection(t *testing.T, reader serverLogs, id string, config
 	if got := native.Object.Status.Nodes[node.ID].Outputs.Artifacts; len(got) != 1 || got[0].S3.Key != artifact.S3.Key {
 		t.Fatal("collection changed artifact location", got)
 	}
-	assertRollbackCollection(t, reader, id, native, pods)
+	reader.assertRollbackCollection(t, id, native, pods)
 }
 
-func assertRollbackCollection(t *testing.T, reader serverLogs, id string, native *nativefake.Workflows, pods *nativefake.Pods) {
+func (reader serverLogs) assertRollbackCollection(t *testing.T, id string, native *nativefake.Workflows, pods *nativefake.Pods) {
 	t.Helper()
 	saved, err := reader.owner.c.store.Run(t.Context(), id)
 	if err != nil || saved.Status != stepmodel.RunPassed || !saved.EvidenceComplete || pods.Deletes != 1 || !slices.Equal(native.Object.Finalizers, []string{"example.ci/guard"}) {

@@ -82,23 +82,7 @@ func TestWholeRunLogWaitsInPlanOrder(t *testing.T) {
 				reads++
 				return wholeRunLogPlan(initial, waits), nil
 			}}
-			logs := &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{}
-			logs.Run = func(context.Context) (apicontract.LogResult, error) {
-				logReads++
-				inputs, _, _ := logs.Observed()
-				q := inputs[len(inputs)-1]
-				if waits == 1 {
-					return apicontract.LogResult{}, notStartedLog(stepmodel.RunStep{Status: stepmodel.StepPending}, "")
-				}
-				if waits < 3 || q.Pattern == nil || *q.Pattern != "PASS" {
-					t.Error("unstarted log probe or pattern lost", waits, q)
-					return apicontract.LogResult{}, context.Canceled
-				}
-				if q.Step == "prepare" && q.ByteOffset != nil {
-					return apicontract.LogResult{Meta: logcontract.Meta{NextByteOffset: 13}}, nil
-				}
-				return apicontract.LogResult{Content: "PASS " + q.Step + "\n", Meta: logcontract.Meta{NextByteOffset: 13}}, nil
-			}
+			logs := wholeRunPlanLogs(t, &waits, &logReads)
 			b.RunLogs.Handler = logs
 			app, out, diagnostic := fixture(t, b)
 			app.config.Wait = wholeRunLogPoll(t, &waits, &reads, out)
@@ -111,6 +95,28 @@ func TestWholeRunLogWaitsInPlanOrder(t *testing.T) {
 			}
 		})
 	}
+}
+
+func wholeRunPlanLogs(t *testing.T, waits, logReads *int) *fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult] {
+	t.Helper()
+	logs := &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{}
+	logs.Run = func(context.Context) (apicontract.LogResult, error) {
+		(*logReads)++
+		inputs, _, _ := logs.Observed()
+		q := inputs[len(inputs)-1]
+		if *waits == 1 {
+			return apicontract.LogResult{}, notStartedLog(stepmodel.RunStep{Status: stepmodel.StepPending}, "")
+		}
+		if *waits < 3 || q.Pattern == nil || *q.Pattern != "PASS" {
+			t.Error("unstarted log probe or pattern lost", *waits, q)
+			return apicontract.LogResult{}, context.Canceled
+		}
+		if q.Step == "prepare" && q.ByteOffset != nil {
+			return apicontract.LogResult{Meta: logcontract.Meta{NextByteOffset: 13}}, nil
+		}
+		return apicontract.LogResult{Content: "PASS " + q.Step + "\n", Meta: logcontract.Meta{NextByteOffset: 13}}, nil
+	}
+	return logs
 }
 
 func TestWholeRunLogNamesStepsThatNeverStart(t *testing.T) {

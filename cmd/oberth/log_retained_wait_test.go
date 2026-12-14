@@ -76,7 +76,7 @@ func TestWholeRunLogReadsRetainedAtCompletion(t *testing.T) {
 		if waits > 1 {
 			return context.Canceled
 		}
-		captureReaderContainers(t, reader, run)
+		captureReaderContainersContext(ctx, t, reader, run)
 		current, err := reader.owner.c.store.Run(ctx, run.ID)
 		if err != nil {
 			t.Fatal(err)

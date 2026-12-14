@@ -76,13 +76,18 @@ func saveReaderStep(t *testing.T, reader serverLogs, run stateport.Run, step ste
 
 func captureReaderContainers(t *testing.T, reader serverLogs, run stateport.Run) {
 	t.Helper()
+	captureReaderContainersContext(t.Context(), t, reader, run)
+}
+
+func captureReaderContainersContext(ctx context.Context, t *testing.T, reader serverLogs, run stateport.Run) {
+	t.Helper()
 	for _, container := range []string{"main", "init-artifact-oberth", "wait"} {
 		entry := runlog.ContainerLog{NodeID: "node", Step: run.Admission.Plan.Entries[0].Path, PodUID: "pod-uid", PodName: "pod", Namespace: "runs", Container: container, Main: container == "main"}
-		reservation, err := reader.owner.c.logs.Reserve(t.Context(), run.ID, entry)
+		reservation, err := reader.owner.c.logs.Reserve(ctx, run.ID, entry)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = reservation.Capture(t.Context(), runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader(container + " output\n"))}); err != nil {
+		if err = reservation.Capture(ctx, runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader(container + " output\n"))}); err != nil {
 			t.Fatal(err)
 		}
 	}

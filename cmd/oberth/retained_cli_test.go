@@ -93,9 +93,7 @@ func checkRetainedCLIState(t *testing.T, reader serverLogs, mode string, args []
 	}
 	if mode == "empty" {
 		if len(args) == 2 {
-			if code != 130 || waits != 1 || out.Len() != 0 {
-				t.Fatal("whole-run empty selection did not wait", code, waits, out.String(), diagnostic.String())
-			}
+			checkEmptyRetainedCLIWait(t, code, waits, out.String())
 			return
 		}
 		if code != 1 || waits != 0 || !strings.Contains(diagnostic.String(), "Step has not started.") || strings.Contains(out.String(), "main output") {
@@ -107,6 +105,13 @@ func checkRetainedCLIState(t *testing.T, reader serverLogs, mode string, args []
 		t.Fatal("CLI hid retained evidence", code, waits, out.String(), diagnostic.String())
 	}
 	checkRetainedCLIFollow(t, mode, code, waits)
+}
+
+func checkEmptyRetainedCLIWait(t *testing.T, code, waits int, output string) {
+	t.Helper()
+	if code != 130 || waits != 1 || output != "" {
+		t.Fatal("whole-run empty selection did not wait", code, waits, output)
+	}
 }
 
 func checkRetainedCLIFollow(t *testing.T, mode string, code, waits int) {
