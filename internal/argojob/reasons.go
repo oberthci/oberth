@@ -159,6 +159,21 @@ func diagnosePod(d *diagnosis, p *core.Pod, template *wf.Template) bool {
 	if typedPodReason(d, p) {
 		return true
 	}
+	if diagnoseInitContainers(d, p) {
+		return true
+	}
+	for _, c := range stepContainerStatuses(template, p) {
+		if diagnoseContainer(d, c) {
+			if c.Name == "wait" && d.class != stepmodel.FailureInfrastructure {
+				d.class = stepmodel.FailureUnknown
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func diagnoseInitContainers(d *diagnosis, p *core.Pod) bool {
 	for _, c := range p.Status.InitContainerStatuses {
 		if initialContainerWaiting(d, p, c) {
 			return true
@@ -170,14 +185,6 @@ func diagnosePod(d *diagnosis, p *core.Pod, template *wf.Template) bool {
 				if c.Name == "init-artifact-oberth" {
 					d.reason = reasonSource
 				}
-			}
-			return true
-		}
-	}
-	for _, c := range stepContainerStatuses(template, p) {
-		if diagnoseContainer(d, c) {
-			if c.Name == "wait" && d.class != stepmodel.FailureInfrastructure {
-				d.class = stepmodel.FailureUnknown
 			}
 			return true
 		}

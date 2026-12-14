@@ -20,6 +20,10 @@ func assistanceHeader(record apicontract.RunRecord, unknown bool) model.Assistan
 	if record.AssistanceExclusion.Reason == model.AssistanceHeld && !heldHeaderCurrent(record, unknown) {
 		return model.AssistanceExclusion{}
 	}
+	return assistanceExclusionWithStepName(record)
+}
+
+func assistanceExclusionWithStepName(record apicontract.RunRecord) model.AssistanceExclusion {
 	cause := record.AssistanceExclusion
 	if cause.Reason != "" && cause.Step != "" {
 		for _, step := range record.Steps {
