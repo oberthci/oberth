@@ -7,18 +7,32 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func (s *Service) recordAssistanceHeader(ctx context.Context, record apicontract.RunRecord, unknown bool) (model.AssistanceExclusion, error) {
-	if record.Steps == nil && record.DisplayReason == stepmodel.ReasonHeld {
-		steps, err := s.c.Runs.Steps(ctx, record.ID)
-		if err != nil {
-			return model.AssistanceExclusion{}, err
-		}
-		record.Steps = steps
+func (s *Service) holdNameSteps(ctx context.Context, r stateport.Run, live holdSnapshot) (stateport.Run, error) {
+	if r.Steps != nil || terminal(r.Status) || !live.present() {
+		return r, nil
 	}
-	return assistanceHeader(record, unknown), nil
+	steps, err := s.c.Runs.Steps(ctx, r.ID)
+	r.Steps = steps
+	return r, err
+}
+
+func nameRecordHolds(r stateport.Run, record *apicontract.RunRecord, unknown, hideSteps bool) {
+	record.AssistanceHeader = assistanceHeader(*record, unknown)
+	record.Holds = namedHolds(r, record.Holds)
+	names := r.StepNames()
+	if record.AssistanceHeader.Reason != "" {
+		record.AssistanceHeader.Step = names.StepSelector(record.AssistanceHeader.Step)
+	}
+	if record.AssistanceExclusion.Reason != "" {
+		record.AssistanceExclusion.Step = names.StepSelector(record.AssistanceExclusion.Step)
+	}
+	if hideSteps {
+		record.Steps = nil
+	}
 }
 
 func assistanceHeader(record apicontract.RunRecord, unknown bool) model.AssistanceExclusion {

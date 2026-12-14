@@ -19,6 +19,30 @@ type Plan struct {
 	Exact   bool        `json:"exact"`
 }
 
+// StepSelector keeps native paths for nested calls and names an executable root
+// by its admitted name. The root's durable path remains empty.
+func (p Plan) StepSelector(path string) string {
+	if path != "" {
+		return path
+	}
+	for _, entry := range p.Entries {
+		if entry.Path == path {
+			return entry.Name
+		}
+	}
+	return path
+}
+
+// StepPath resolves a public selector without changing the admitted identity.
+func (p Plan) StepPath(selector string) string {
+	for _, entry := range p.Entries {
+		if p.StepSelector(entry.Path) == selector {
+			return entry.Path
+		}
+	}
+	return selector
+}
+
 // WithheldReason is the first admitted credential withholding qualification.
 func (p Plan) WithheldReason() string {
 	for _, entry := range p.Entries {

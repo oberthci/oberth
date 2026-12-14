@@ -66,7 +66,7 @@ func checkFromPlan(plan admissioncontract.Plan, from string) error {
 	if !plan.Exact {
 		return resumeRefusal("upstream retry unavailable", "plan is unresolved")
 	}
-	entry := slices.IndexFunc(plan.Entries, func(e admissioncontract.PlanEntry) bool { return e.Path == from })
+	entry := slices.IndexFunc(plan.Entries, func(e admissioncontract.PlanEntry) bool { return plan.StepSelector(e.Path) == from })
 	if entry < 0 {
 		return resumeRefusal("upstream step not found", "use a plan path from run_get")
 	}
@@ -93,7 +93,7 @@ func fromStepNode(w *wf.Workflow, in fromStepInput) (string, error) {
 		if key != in.hold.NodeID && !n.Phase.Fulfilled(nil) {
 			return "", resumeFinishing("another native attempt has not ended")
 		}
-		if paths[key].name != in.from {
+		if in.plan.StepSelector(paths[key].name) != in.from {
 			continue
 		}
 		candidate := upstreamProducer(w, n, retries)

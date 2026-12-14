@@ -12,7 +12,7 @@ func unarmedSteps(r stateport.Run) []model.UnarmedStep {
 	var out []model.UnarmedStep
 	for _, entry := range r.Admission.Plan.Entries {
 		if reason := entry.UnarmedReason(); reason != "" {
-			out = append(out, model.UnarmedStep{Step: entry.Path, Name: entry.Name, Reason: reason})
+			out = append(out, model.UnarmedStep{Step: r.StepNames().StepSelector(entry.Path), Name: entry.Name, Reason: reason})
 		}
 	}
 	return out

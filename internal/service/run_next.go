@@ -43,10 +43,11 @@ func nextLive(r stateport.Run, live holdSnapshot) string {
 		if live.err != nil || !h.Actionable || h.AvailabilityUnknown || !holdSummaryBinding(r.ID, r.Steps, h) {
 			continue
 		}
-		if strings.ContainsAny(h.Step, "\r\n\x00") || strings.HasPrefix(h.Step, "-") {
+		step := r.StepNames().StepSelector(h.Step)
+		if strings.ContainsAny(step, "\r\n\x00") || strings.HasPrefix(step, "-") {
 			return log
 		}
-		command := log + " " + publicerr.ShellWord(h.Step)
+		command := log + " " + publicerr.ShellWord(step)
 		if h.RemainingMS > 0 && !h.TTLPaused {
 			timed := fmt.Sprintf("%s # %dm left to pick up", command, (h.RemainingMS+59999)/60000)
 			if utf8.RuneCountInString(timed) <= 80 {

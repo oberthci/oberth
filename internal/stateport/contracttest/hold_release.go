@@ -12,7 +12,7 @@ import (
 
 type holdReleaseReader interface {
 	HoldRelease(context.Context, stateport.HoldAction) (string, error)
-	HoldReleased(context.Context, string, string, string) (bool, error)
+	HoldReleased(context.Context, string, *string, string) (bool, error)
 }
 
 func checkHoldReleaseCompletion(t *testing.T, f RunFixture) {
@@ -24,7 +24,7 @@ func checkHoldReleaseCompletion(t *testing.T, f RunFixture) {
 	q := cycleIntent(r, "build", 1)
 	q.Cycle.Operation, q.Argv, q.TimeoutS, q.Category = "abandon", nil, 0, "infra"
 	r = writeCycle(t, f, "operator", q)
-	released, err := p.HoldReleased(t.Context(), r.ID, "build", r.Origin.NativeUID())
+	released, err := p.HoldReleased(t.Context(), r.ID, new("build"), r.Origin.NativeUID())
 	mustRun(t, err)
 	if released {
 		t.Fatal("intent was treated as completion")
@@ -84,9 +84,14 @@ func checkReleasedHoldScope(t *testing.T, p holdReleaseReader, r stateport.Run) 
 		"implicit step":  {r.ID, "", r.Origin.NativeUID()},
 		"other run":      {"other", "build", r.Origin.NativeUID()},
 		"other step":     {r.ID, "test", r.Origin.NativeUID()},
+		"empty path":     {r.ID, "", r.Origin.NativeUID()},
 		"other workflow": {r.ID, "build", "other"},
 	} {
-		got, err := p.HoldReleased(t.Context(), q[0], q[1], q[2])
+		var step *string
+		if name != "implicit step" {
+			step = new(q[1])
+		}
+		got, err := p.HoldReleased(t.Context(), q[0], step, q[2])
 		mustRun(t, err)
 		if got != (name == "exact" || name == "implicit step") {
 			t.Fatal("completion diagnostic crossed scope", name, got)
@@ -121,5 +126,41 @@ func checkReleaseReadScope(t *testing.T, f RunFixture, r stateport.Run, q statep
 		if field == "unknown generation" {
 			requireCycleRefusal(t, f, r, other)
 		}
+	}
+}
+
+func checkRootHoldReleasePaths(t *testing.T, f RunFixture) {
+	r := assistCyclePlanRun(t, f, true)
+	p := f.Port.(holdReleaseReader)
+	// A root's new public name is not its durable action path.
+	named := cycleIntent(r, r.Admission.Plan.Entries[0].Name, 1)
+	if err := moving(t, f).Assist(t.Context(), stateport.Action{Actor: "operator"}, named); err == nil {
+		t.Fatal("hold action accepted a display name as a plan path")
+	}
+	sibling := cycleIntent(r, "test", 1)
+	sibling.Cycle.Operation, sibling.Argv, sibling.TimeoutS, sibling.Category = "abandon", nil, 0, "infra"
+	r = writeCycle(t, f, "operator", sibling)
+	sibling.Cycle.Operation = "abandon_ack"
+	r = writeCycle(t, f, "operator", sibling)
+	rootPath := r.Admission.Plan.StepPath(r.Admission.Plan.Entries[0].Name)
+	released, err := p.HoldReleased(t.Context(), r.ID, new(rootPath), r.Origin.NativeUID())
+	mustRun(t, err)
+	if released {
+		t.Fatal("named root selected sibling release")
+	}
+	root := cycleIntent(r, "", 1)
+	root.NodeID, root.PodUID = "root", "root-pod"
+	r = writeCycle(t, f, "operator", root)
+	if r.Assistance.StepCounts[""] != 1 {
+		t.Fatal("empty-path record lost its counter", r.Assistance)
+	}
+	root.Cycle.Operation, root.Argv, root.TimeoutS, root.Category = "abandon", nil, 0, "infra"
+	r = writeCycle(t, f, "operator", root)
+	root.Cycle.Operation = "abandon_ack"
+	r = writeCycle(t, f, "operator", root)
+	released, err = p.HoldReleased(t.Context(), r.ID, new(rootPath), r.Origin.NativeUID())
+	mustRun(t, err)
+	if !released {
+		t.Fatal("named root lost its empty-path acknowledgement")
 	}
 }

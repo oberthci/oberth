@@ -6,6 +6,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
+	"slices"
 )
 
 func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, out *apicontract.RunRecord) error {
@@ -20,11 +21,14 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 	if err != nil {
 		return err
 	}
-	out.AssistCount, out.AssistSteps = h.Count, h.Steps
+	out.AssistCount, out.AssistSteps = h.Count, slices.Clone(h.Steps)
+	for i := range out.AssistSteps {
+		out.AssistSteps[i] = r.StepNames().StepSelector(out.AssistSteps[i])
+	}
 	stepAssistance(r, h, out.Steps)
 	out.AssistPatch = &stepmodel.AssistPatch{PatchDigest: h.Patch.Digest, Bytes: h.Patch.Size, State: h.Patch.State, Version: h.Patch.Version}
 	for _, c := range h.Cycles {
-		out.AssistCycles = append(out.AssistCycles, apicontract.AssistCycle{Sequence: c.Sequence, Step: c.Step, Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
+		out.AssistCycles = append(out.AssistCycles, apicontract.AssistCycle{Sequence: c.Sequence, Step: r.StepNames().StepSelector(c.Step), Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
 	}
 	if len(h.Cycles) > 0 && h.Cycles[len(h.Cycles)-1].Sequence < h.LastSequence {
 		next := h.Cycles[len(h.Cycles)-1].Sequence
@@ -39,7 +43,10 @@ func (s *Service) assistSummary(ctx context.Context, r stateport.Run, v *stepmod
 		if err != nil {
 			return err
 		}
-		v.AssistCount, v.AssistSteps = h.Count, h.Steps
+		v.AssistCount, v.AssistSteps = h.Count, slices.Clone(h.Steps)
+		for i := range v.AssistSteps {
+			v.AssistSteps[i] = r.StepNames().StepSelector(v.AssistSteps[i])
+		}
 		p := h.Patch
 		v.AssistPatch = &stepmodel.AssistPatch{PatchDigest: p.Digest, Bytes: p.Size, Version: p.Version, State: p.State}
 	}

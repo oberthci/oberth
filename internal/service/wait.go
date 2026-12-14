@@ -197,7 +197,9 @@ func waitHolds(r stateport.RunState, o *waitOptions, live holdSnapshot) ([]model
 			unusable = true
 			continue
 		}
-		out = append(out, h.HeldNotice)
+		notice := h.HeldNotice
+		notice.Step = o.run.StepNames().StepSelector(notice.Step)
+		out = append(out, notice)
 	}
 	return out, unusable, nil
 }

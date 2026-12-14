@@ -111,9 +111,14 @@ func (s *Service) selectHold(ctx context.Context, r stateport.Run, rows []model.
 	if !r.Origin.AssistRequested {
 		return model.LiveHold{}, refuse(holdNotRequested)
 	}
-	selected := selectedHoldRows(rows, step)
+	names := r.StepNames()
+	selected := selectedHoldRows(rows, step, names)
 	if len(selected) == 0 {
-		released, err := s.c.HoldStore.HoldReleased(ctx, r.ID, step, r.Origin.NativeUID())
+		var path *string
+		if step != "" {
+			path = new(names.StepPath(step))
+		}
+		released, err := s.c.HoldStore.HoldReleased(ctx, r.ID, path, r.Origin.NativeUID())
 		if err != nil {
 			return model.LiveHold{}, err
 		}
@@ -152,7 +157,7 @@ func (s *Service) heldForResume(ctx context.Context, r stateport.Run, step strin
 	return h, err
 }
 
-func selectedHoldRows(rows []model.LiveHold, step string) []model.LiveHold {
+func selectedHoldRows(rows []model.LiveHold, step string, names admissioncontract.Plan) []model.LiveHold {
 	if step == "" {
 		rows = slices.DeleteFunc(slices.Clone(rows), omittedReleasedHold)
 	}
@@ -161,7 +166,7 @@ func selectedHoldRows(rows []model.LiveHold, step string) []model.LiveHold {
 		if step == "" && h.AvailabilityUnknown {
 			continue
 		}
-		if step == "" || h.Step == step {
+		if step == "" || names.StepSelector(h.Step) == step {
 			selected = append(selected, h)
 		}
 	}
@@ -262,10 +267,30 @@ func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r st
 	}
 	rows = slices.DeleteFunc(rows, omittedReleasedHold)
 	for _, step := range unarmed {
-		rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: step.Step}, Reason: step.Reason})
+		rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: r.StepNames().StepPath(step.Step)}, Reason: step.Reason})
 	}
 	rows, err = s.failedHoldRows(ctx, r, rows)
+	rows = namedHolds(r, rows)
 	return apicontract.HoldPage{Holds: rows}, err
+}
+
+func (s *Service) recordHolds(ctx context.Context, a actor.Actor, r stateport.Run, saved *holdSnapshot) (holdSnapshot, error) {
+	if saved == nil {
+		return s.viewHolds(ctx, a, r)
+	}
+	if !a.CanTouchRepository(r.Repo) {
+		return holdSnapshot{}, refuse(forbidden)
+	}
+	return *saved, nil
+}
+
+func namedHolds(r stateport.Run, rows []model.LiveHold) []model.LiveHold {
+	rows = slices.Clone(rows)
+	names := r.StepNames()
+	for i := range rows {
+		rows[i].Step = names.StepSelector(rows[i].Step)
+	}
+	return rows
 }
 
 func (s *Service) prepareHold(ctx context.Context, c apicontract.Caller, id, action string) (holdRequest, error) {

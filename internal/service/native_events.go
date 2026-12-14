@@ -80,6 +80,7 @@ func (s *Service) heldEventData(ctx context.Context, a actor.Actor, e model.Agen
 	}
 	for _, node := range nodes {
 		if node.NodeID == notice.NodeID && node.PodUID == notice.PodUID && node.PodUID != "" && node.Path == notice.Step {
+			notice.Step = r.StepNames().StepSelector(notice.Step)
 			body, _ := json.Marshal(notice)
 			return body
 		}

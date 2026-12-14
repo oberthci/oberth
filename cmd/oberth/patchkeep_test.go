@@ -354,7 +354,7 @@ func sealCheckedServicePatch(t *testing.T, f deliveryFixture, input checkedPatch
 		err = f.o.c.store.Assist(ctx, stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: id, Revision: current.Revision, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: binding.Workflow.UID, Generation: h.Generation}})
 		return "resume-op", err
 	}, BeforeDispatch: func(context.Context) error { return nil }})
-	if exportReason != "" && (err != nil || *dispatches != 1 || exportNote != fmt.Sprintf("Step %q: %s.", h.Step, exportReason)) {
+	if exportReason != "" && (err != nil || *dispatches != 1 || exportNote != fmt.Sprintf("Step %q: %s.", r.Admission.Plan.StepSelector(h.Step), exportReason)) {
 		t.Fatal("export note refused or misdescribed repair", err, *dispatches, exportNote)
 	}
 

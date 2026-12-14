@@ -122,18 +122,14 @@ type runRecordOptions struct {
 // record shows a resolved run with a header selected from the bound hold snapshot.
 // Callers pass only runs already resolved inside the caller's repository scope.
 func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, options runRecordOptions) (apicontract.RunRecord, error) {
-	var live holdSnapshot
-	if options.holds != nil {
-		if !a.CanTouchRepository(r.Repo) {
-			return apicontract.RunRecord{}, refuse(forbidden)
-		}
-		live = *options.holds
-	} else {
-		var err error
-		live, err = s.viewHolds(ctx, a, r)
-		if err != nil {
-			return apicontract.RunRecord{}, err
-		}
+	live, err := s.recordHolds(ctx, a, r, options.holds)
+	if err != nil {
+		return apicontract.RunRecord{}, err
+	}
+	hideSteps := r.Steps == nil
+	r, err = s.holdNameSteps(ctx, r, live)
+	if err != nil {
+		return apicontract.RunRecord{}, err
 	}
 	r = r.Clone()
 	bindNativeReferences(&r)
@@ -160,8 +156,8 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 	if options.detail && r.Origin.HasAssistance() {
 		record.AssistanceExclusion = r.Origin.AssistanceExclusion
 	}
-	record.AssistanceHeader, err = s.recordAssistanceHeader(ctx, record, unknown)
-	return record, err
+	nameRecordHolds(r, &record, unknown, hideSteps)
+	return record, nil
 }
 
 func advisoryFindings(findings []admissioncontract.Finding) []apicontract.Finding {

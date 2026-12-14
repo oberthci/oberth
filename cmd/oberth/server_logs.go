@@ -107,6 +107,7 @@ func selectPlannedStep(r stateport.Run, steps []stepmodel.RunStep, request runlo
 		}
 	}
 	if request.Selector.StepSet && !slices.Contains(request.PlannedSteps, request.Selector.Step) {
+		request.Selector.Step = r.StepNames().StepPath(request.Selector.Step)
 		request.Selector.Step = authoredStepPath(steps, request.Selector.Step)
 	}
 	return request

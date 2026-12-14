@@ -178,7 +178,7 @@ func (f *heldStatusFixture) pickUp(t *testing.T) {
 	}
 	h := holds.Holds[0]
 	pod := f.config.Cache.Pods(f.run.Origin.WorkflowName)[0]
-	entry := runlog.ContainerLog{NodeID: h.NodeID, Step: h.Step, PodUID: h.PodUID, PodName: h.PodName, Namespace: pod.Namespace, Container: "main", Main: true, State: runlog.Following}
+	entry := runlog.ContainerLog{NodeID: h.NodeID, Step: f.run.Admission.Plan.StepPath(h.Step), PodUID: h.PodUID, PodName: h.PodName, Namespace: pod.Namespace, Container: "main", Main: true, State: runlog.Following}
 	if err := f.owner.c.logs.Track(t.Context(), f.run.ID, []runlog.ContainerLog{entry}); err != nil {
 		t.Fatal(err)
 	}

@@ -110,7 +110,7 @@ func (e *Executor) selectedPatchHold(ctx context.Context, p patchRead) (model.Li
 	if err != nil {
 		return model.LiveHold{}, err
 	}
-	selected := patchHoldRows(rows, p.query.Step)
+	selected := patchHoldRows(rows, p.query.Step, p.run)
 	if p.query.Step == "" && len(rows) == 0 {
 		problem := publicerr.New(publicerr.InvalidTransition, "Patch is readable after the run ends.", "Read the patch after the run ends: oberth run patch <run>.", nil)
 		problem.ID = "assist_patch"
@@ -166,13 +166,13 @@ func (e *Executor) missingPatchHoldRemedy(ctx context.Context, p patchRead, rows
 	return "List held steps: oberth run hold list <run>."
 }
 
-func patchHoldRows(rows []model.LiveHold, step string) []model.LiveHold {
+func patchHoldRows(rows []model.LiveHold, step string, r stateport.Run) []model.LiveHold {
 	var selected []model.LiveHold
 	for _, h := range rows {
 		if step == "" && h.AvailabilityUnknown {
 			continue
 		}
-		if step == "" || h.Step == step {
+		if step == "" || r.StepNames().StepSelector(h.Step) == step {
 			selected = append(selected, h)
 		}
 	}
@@ -236,7 +236,7 @@ func retainedPatchStep(p patchRead) bool {
 		return true
 	}
 	for _, c := range p.run.Assistance.Cycles {
-		if c.Step == p.query.Step && c.Patch.State == "sealed" {
+		if p.run.StepNames().StepSelector(c.Step) == p.query.Step && c.Patch.State == "sealed" {
 			return true
 		}
 	}

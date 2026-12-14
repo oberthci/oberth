@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -172,7 +173,7 @@ func (e *Executor) checkExportPart(ctx context.Context, r stateport.Run, s assis
 
 func (e *Executor) checkCombinedExport(ctx context.Context, r stateport.Run, step string, s *assistpatch.State) {
 	s.CheckedDigest = ""
-	if patchExportNote(*s) != "" {
+	if patchExportNote(*s, r.StepNames()) != "" {
 		return
 	}
 	if e.config.PatchSecrets != nil {
@@ -230,7 +231,7 @@ func (e *Executor) patchPartState(ctx context.Context, r stateport.Run, s assist
 
 func (e *Executor) exportPatchPart(ctx context.Context, r stateport.Run, s assistpatch.State, step string) (assistpatch.State, error) {
 	if step == "" {
-		if note := patchExportNote(s); note != "" {
+		if note := patchExportNote(s, r.StepNames()); note != "" {
 			return assistpatch.State{}, patchExportRefusal(note, s.ExportParts)
 		}
 		if s.CheckedDigest != s.Metadata.Digest {
@@ -238,7 +239,7 @@ func (e *Executor) exportPatchPart(ctx context.Context, r stateport.Run, s assis
 		}
 		return s, nil
 	}
-	part, ok := s.ExportParts[step]
+	part, ok := s.ExportParts[r.StepNames().StepPath(step)]
 	if !ok {
 		return assistpatch.State{}, assistpatch.Refuse("step has no patch contribution")
 	}
@@ -255,11 +256,11 @@ func (e *Executor) exportPatchPart(ctx context.Context, r stateport.Run, s assis
 	return candidate, nil
 }
 
-func patchExportNote(s assistpatch.State) string {
+func patchExportNote(s assistpatch.State, names admissioncontract.Plan) string {
 	var blocked []string
 	for step, part := range s.ExportParts {
 		if part.Reason != "" {
-			blocked = append(blocked, fmt.Sprintf("Step %q: %s.", step, part.Reason))
+			blocked = append(blocked, fmt.Sprintf("Step %q: %s.", names.StepSelector(step), part.Reason))
 		}
 	}
 	slices.Sort(blocked)

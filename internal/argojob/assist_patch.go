@@ -226,7 +226,7 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return err
 	}
 	if cycle.Patch.State == "sealed" {
-		notifyPatchExport(q, *s)
+		notifyPatchExport(q, *s, r)
 		return e.ensureSealedCapture(ctx, q, r, sealedCapture{cycle: cycle, head: *s})
 	}
 	var capture assistpatch.Capture
@@ -262,14 +262,14 @@ func (e *Executor) prepareHeldPatch(ctx context.Context, q HoldResumeRequest, w 
 		return err
 	}
 	*s = next
-	notifyPatchExport(q, next)
+	notifyPatchExport(q, next, r)
 	prepared = true
 	return nil
 }
 
-func notifyPatchExport(q HoldResumeRequest, s assistpatch.State) {
+func notifyPatchExport(q HoldResumeRequest, s assistpatch.State, r stateport.Run) {
 	if q.ExportNote != nil {
-		q.ExportNote(patchExportNote(s))
+		q.ExportNote(patchExportNote(s, r.StepNames()))
 	}
 }
 

@@ -156,6 +156,9 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 	}
 	complete := !page.HasMore && !blocked && !state.Incomplete
 	ready := s.holdObservationReady(&e, complete)
+	for i := range e.Result.HeldNotices {
+		e.Result.HeldNotices[i].Step = e.Run.StepNames().StepSelector(e.Result.HeldNotices[i].Step)
+	}
 	return e.Result, ready, nil
 }
 

@@ -83,7 +83,7 @@ func (m *runMemory) releaseHoldCycle(r *stateport.Run, actor string, q stateport
 	return applyAssistCycle(r, actor, q, m.now)
 }
 
-func (f *Runs) HoldReleased(ctx context.Context, runID, step, nativeUID string) (bool, error) {
+func (f *Runs) HoldReleased(ctx context.Context, runID string, step *string, nativeUID string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.before(ctx, "HoldReleased", false); err != nil {
@@ -94,7 +94,7 @@ func (f *Runs) HoldReleased(ctx context.Context, runID, step, nativeUID string) 
 		if !ok {
 			continue
 		}
-		if (step == "" || a.Step == step) && a.Cycle.NativeUID == nativeUID && a.Cycle.Operation == "abandon_ack" {
+		if (step == nil || a.Step == *step) && a.Cycle.NativeUID == nativeUID && a.Cycle.Operation == "abandon_ack" {
 			return true, nil
 		}
 	}
