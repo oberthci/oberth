@@ -53,30 +53,38 @@ func TestSourceTricklingReconnectLimitsReplayCost(t *testing.T) {
 	})
 }
 
-func TestSourceLargeReplayOutgrowsIdlePauseCap(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var sessions sourceSessions
-		defer sessions.closeRun("")
-		read := testSourceRead()
-		read.args.SourceOffset = new(int64(64 << 20))
-		sessions.mu.Lock()
-		session, err := sessions.lookup(read)
-		sessions.mu.Unlock()
-		if err != nil {
-			t.Fatal(err)
-		}
-		session.buffer = []byte("x")
-		session.paceReopen(64<<20, false)
-		opens := 0
-		open := func(context.Context, bool) (io.ReadCloser, error) {
-			opens++
-			return io.NopCloser(strings.NewReader("")), nil
-		}
-		<-time.After(6 * time.Minute)
-		if err := session.recoverEOF(liveLogContext(t), open, false); err != nil || opens != 0 {
-			t.Fatal("idle pause cap allowed a large historical replay too soon", opens, err)
-		}
-	})
+func TestSourceLargeReplayPauseCapsAtMinute(t *testing.T) {
+	for _, size := range []int64{10 << 20, 64 << 20} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var sessions sourceSessions
+				defer sessions.closeRun("")
+				read := testSourceRead()
+				read.args.SourceOffset = new(size)
+				sessions.mu.Lock()
+				session, err := sessions.lookup(read)
+				sessions.mu.Unlock()
+				if err != nil {
+					t.Fatal(err)
+				}
+				session.buffer = []byte("x")
+				session.paceReopen(size, false)
+				opens := 0
+				open := func(context.Context, bool) (io.ReadCloser, error) {
+					opens++
+					return io.NopCloser(strings.NewReader("")), nil
+				}
+				<-time.After(59 * time.Second)
+				if err := session.recoverEOF(liveLogContext(t), open, false); err != nil || opens != 0 {
+					t.Fatal("large replay reopened before its pace", opens, err)
+				}
+				<-time.After(time.Second)
+				if err := session.recoverEOF(liveLogContext(t), open, false); err != nil || opens != 1 {
+					t.Fatal("large replay blocked live output beyond a minute", opens, err)
+				}
+			})
+		})
+	}
 }
 
 func TestSourceHealthyProgressShortensRecoveryPause(t *testing.T) {
@@ -93,7 +101,7 @@ func TestSourceHealthyProgressShortensRecoveryPause(t *testing.T) {
 		}
 		session.buffer = []byte("x")
 		session.paceReopen(64<<20, false)
-		<-time.After(time.Minute)
+		<-time.After(30 * time.Second)
 		session.offset += 8 << 20
 		opens := 0
 		open := func(context.Context, bool) (io.ReadCloser, error) {

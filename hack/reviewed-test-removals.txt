@@ -85,3 +85,5 @@ webui:rule-input-controls.mjs:control:mono workspace event rows # #2390 moves on
 go:internal/installer:TestRollbackReleasesArchiveFinalizersBeforeEarlierChart # #2396 replaces unconditional rollback release with TestRollbackKeepsArchiveFinalizersForRestoredServer and TestRollbackActiveRunCollectsAfterRestoredServerFinishes; uninstall removal remains covered.
 go:internal/installer:TestRollbackFinalizerStopNamesCauseAndCanBeRestarted # #2396 removes that rollback mutation boundary; TestRollbackChartStopNamesCauseAndCanBeRestarted pins the remaining chart failure and restart boundary.
 go:internal/installer:TestRollbackHoldReadFailureStopsBeforeFinalizers # #2396 renames this to TestRollbackHoldReadFailureStopsBeforeWrites; the refusal and unchanged files assertions remain.
+
+go:cmd/oberth:TestSourceLargeReplayOutgrowsIdlePauseCap # Replaced by TestSourceLargeReplayPauseCapsAtMinute for the requested 60-second replay bound (#2387).
