@@ -150,6 +150,7 @@ func (s *flowSession) closeLogSource(request apicontract.RunLogsArgs) {
 	request.SourceClose = true
 	var ignored apicontract.LogResult
 	_ = cleanup.invokeLog("run_logs", request, &ignored)
+	s.remote, s.resolved, s.readIdentity = cleanup.remote, cleanup.resolved, cleanup.readIdentity
 }
 
 func (s *flowSession) currentFollowPage(request *apicontract.RunLogsArgs, cursor *logCursor) (*apicontract.LogResult, error) {
