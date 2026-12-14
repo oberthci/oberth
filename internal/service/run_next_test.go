@@ -33,7 +33,7 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 		{"pipeline changed", stepmodel.RunFailed, func(r *stateport.Run) {
 			r.DisplayReason = "pipeline changed; push for a full run"
 			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
-		}, "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1"},
+		}, "git push oberth HEAD -o oberth.run=1"},
 		{"unknown", stepmodel.RunFailed, nil, "oberth log " + runID},
 		{"passed branch", stepmodel.RunPassed, nil, "oberth promote " + head},
 		{"passed default", stepmodel.RunPassed, func(r *stateport.Run) { r.Ref = "refs/heads/main" }, "oberth log " + runID},
@@ -50,7 +50,7 @@ func TestRunNextAdviceAcrossReads(t *testing.T) {
 		{"no binding", stepmodel.RunFailed, func(r *stateport.Run) {
 			r.Origin.WorkflowUID = ""
 			r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureAuthor}
-		}, "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 # fix; commit first"},
+		}, "git push oberth HEAD -o oberth.run=1 # fix and commit first"},
 		{"unknown default", stepmodel.RunPassed, func(r *stateport.Run) { r.Admission.SourceBindings = nil }, "oberth log " + runID},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

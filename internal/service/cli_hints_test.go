@@ -6,13 +6,13 @@ import (
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestCLIHintFullRunUsesNewBranch(t *testing.T) {
+func TestCLIHintFullRunKeepsWireAdvice(t *testing.T) {
 	f := rejectedNextFixture(t)
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	requireNextAdvice(t, got.RunSummary, "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 # fix; commit first")
+	requireNextAdvice(t, got.RunSummary, "git push oberth HEAD -o oberth.run=1 # fix and commit first")
 }
 
 func TestCLIHintPatchReason(t *testing.T) {

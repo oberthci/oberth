@@ -1,6 +1,6 @@
 # Holds
 
-Source patches stale in-flight main-source passes: patch was not checked by every step.
+Source patches stale in-flight main-source passes: passed before patch; not predictive.
 Empty/non-source edits add none; unresolved scopes stay conservative. Later checkouts get patches.
 Facts survive restarts/empty fixes; RF stays unproven.
 

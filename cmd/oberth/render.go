@@ -88,7 +88,7 @@ func renderFacts(out io.Writer, path string, value any, detail bool) error {
 		}
 		text := fmt.Sprint(v)
 		if path == "display_reason" || strings.HasSuffix(path, ".display_reason") {
-			text = apicontract.HumanReason(text)
+			text = displayReason(out, text)
 		}
 		for _, line := range strings.Split(text, "\n") {
 			if _, err := fmt.Fprintln(out, factLine(factLabel(path), line)); err != nil {

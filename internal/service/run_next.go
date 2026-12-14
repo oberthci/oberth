@@ -5,14 +5,13 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-const nextFullRun = apicontract.NewBranchRunCommand
+const nextFullRun = "git push oberth HEAD -o oberth.run=1"
 
 // runNext uses scoped view facts without probing or mutating execution.
 // Admission and Argo still validate every explicitly requested retry.
@@ -20,7 +19,7 @@ func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, permiss
 	var command string
 	switch {
 	case permissions.savedPatch && permissions.pushOnly && permissions.push:
-		command = nextFullRun + " # review; commit"
+		command = nextFullRun + " # review patch and commit first"
 	case permissions.savedPatch:
 		command = "oberth run patch " + publicerr.ShellWord(r.ID)
 		if permissions.push {
@@ -83,7 +82,7 @@ func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) str
 func nextAuthorFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {
 	if !nextResume(r) || !p.resume {
 		if p.push && p.patch {
-			return nextFullRun + " # fix; commit first"
+			return nextFullRun + " # fix and commit first"
 		}
 		return nextReadCommand(r)
 	}

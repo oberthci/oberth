@@ -14,7 +14,7 @@ func renderRuns(out io.Writer, runs []any, page map[string]any, detail bool) err
 	if len(runs) == 0 {
 		return writeWrapped(out, "no runs")
 	}
-	rows, err := runTableRows(runs)
+	rows, err := runTableRows(out, runs)
 	if err != nil {
 		return err
 	}
@@ -35,7 +35,7 @@ func renderRuns(out io.Writer, runs []any, page map[string]any, detail bool) err
 	return nil
 }
 
-func runTableRows(runs []any) ([][]string, error) {
+func runTableRows(out io.Writer, runs []any) ([][]string, error) {
 	rows := [][]string{{"ID", "STATUS", "REF", "REASON"}}
 	for _, row := range runs {
 		run, ok := row.(map[string]any)
@@ -44,7 +44,7 @@ func runTableRows(runs []any) ([][]string, error) {
 		}
 		id := publicText(run["id"])
 		ref := strings.TrimPrefix(publicText(run["ref"]), "refs/heads/")
-		reason := apicontract.HumanReason(publicText(run["display_reason"]))
+		reason := displayReason(out, publicText(run["display_reason"]))
 		if file := publicText(run["selected_file"]); file != "" {
 			reason = strings.TrimSuffix(file+" selected · "+reason, " · ")
 		}
@@ -196,7 +196,7 @@ func renderFailure(out io.Writer, run map[string]any, detail bool) error {
 	}
 	if failure, ok := run["failure"].(map[string]any); ok {
 		if name := publicText(failure["failed_step_name"]); name != "" {
-			if err := writeWrapped(out, "Failed step "+name+": "+apicontract.HumanReason(publicText(run["display_reason"]))); err != nil {
+			if err := writeWrapped(out, "Failed step "+name+": "+displayReason(out, publicText(run["display_reason"]))); err != nil {
 				return err
 			}
 		}
@@ -229,7 +229,7 @@ func renderSteps(out io.Writer, steps []any, detail bool) error {
 		if assisted {
 			row = append(row, publicText(step["assist_state"]))
 		}
-		rows = append(rows, append(row, apicontract.HumanReason(publicText(step["display_reason"]))))
+		rows = append(rows, append(row, displayReason(out, publicText(step["display_reason"]))))
 	}
 	if err := renderTable(out, rows); err != nil {
 		return err
@@ -278,4 +278,11 @@ func stepName(step map[string]any) string {
 		return name
 	}
 	return publicText(step["plan_path"])
+}
+
+func displayReason(out io.Writer, reason string) string {
+	if _, agent := out.(agentDisplayWriter); agent {
+		return reason
+	}
+	return apicontract.HumanReason(reason)
 }

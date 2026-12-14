@@ -13,7 +13,7 @@ import (
 func TestRunListKeepsSelectionInExistingReasonColumn(t *testing.T) {
 	for _, file := range []string{"", "hack/walk-vm.yaml"} {
 		for _, reason := range []string{"", "step failed"} {
-			rows, err := runTableRows([]any{map[string]any{"id": "deadbeef", "status": "passed", "ref": "refs/heads/topic", "selected_file": file, "display_reason": reason}})
+			rows, err := runTableRows(nil, []any{map[string]any{"id": "deadbeef", "status": "passed", "ref": "refs/heads/topic", "selected_file": file, "display_reason": reason}})
 			if err != nil || len(rows) != 2 || !slices.Equal(rows[0], []string{"ID", "STATUS", "REF", "REASON"}) || len(rows[1]) != 4 {
 				t.Fatal("workflow selection changed the list columns", rows, err)
 			}
