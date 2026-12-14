@@ -187,7 +187,7 @@ func checkCMDOUTAuthoringHint(t *testing.T, command string) {
 
 func assertCMDOUTInitHint(t *testing.T, text, path string) {
 	t.Helper()
-	add, commit, push := strings.Index(text, "git add "+path), strings.Index(text, "git commit"), strings.Index(text, apicontract.NewBranchRunCommand)
+	add, commit, push := strings.Index(text, "git add :/"+path), strings.Index(text, "git commit"), strings.Index(text, apicontract.NewBranchRunCommand)
 	if add < 0 || commit < add || push < commit {
 		t.Fatal("init hint must add and commit before push", text)
 	}
@@ -258,5 +258,48 @@ func TestCMDOUTLiveTailReadFailure(t *testing.T) {
 	}
 	if strings.Count(out.String(), "capture incomplete") != 1 {
 		t.Fatal("last successful tail read's notice lost", out.String())
+	}
+}
+
+func TestCMDOUTInitHintFromSubdirectory(t *testing.T) {
+	for _, release := range []bool{false, true} {
+		t.Run(map[bool]string{false: "build", true: "release"}[release], func(t *testing.T) { checkCMDOUTInitHintFromSubdirectory(t, release) })
+	}
+}
+
+func checkCMDOUTInitHintFromSubdirectory(t *testing.T, release bool) {
+	t.Helper()
+	app, out, diag := fixture(t, fake.Bindings())
+	root := t.TempDir()
+	if _, err := runGit(t.Context(), root, "init"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runGit(t.Context(), root, "remote", "add", "oberth", "https://example.invalid/repository"); err != nil {
+		t.Fatal(err)
+	}
+	app.directory = filepath.Join(root, "nested")
+	if err := os.Mkdir(app.directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"init"}
+	name := "build.yaml"
+	if release {
+		args = append(args, "--release")
+		name = "release.yaml"
+	}
+	if code := app.run(t.Context(), args); code != 0 {
+		t.Fatal(code, diag.String())
+	}
+	_, hint, ok := strings.Cut(out.String(), "git add ")
+	if !ok {
+		t.Fatal("staging hint missing")
+	}
+	path, _, _ := strings.Cut(hint, "\n")
+	if result, err := runGit(t.Context(), app.directory, "add", strings.TrimSpace(path)); err != nil {
+		t.Fatal("printed staging command fails in invoking directory", err, result)
+	}
+	staged, err := runGit(t.Context(), root, "diff", "--cached", "--name-only")
+	if err != nil || strings.TrimSpace(staged) != ".oberth/"+name {
+		t.Fatal("wrong file staged", err, staged)
 	}
 }

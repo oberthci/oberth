@@ -230,7 +230,7 @@ func (s *flowSession) authorNext(path string) error {
 	for _, remote := range strings.Fields(remotes) {
 		if remote == "oberth" {
 			if path != "" {
-				return s.fact("next: git add %s\ngit commit -m 'Add Oberth workflow'\n%s", path, apicontract.NewBranchRunCommand)
+				return s.fact("next: git add :/%s\ngit commit -m 'Add Oberth workflow'\n%s", path, apicontract.NewBranchRunCommand)
 			}
 			return s.fact("next: %s", apicontract.NewBranchRunCommand)
 		}
