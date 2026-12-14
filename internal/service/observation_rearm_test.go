@@ -12,7 +12,7 @@ import (
 
 // A hold that was delivered while usable and is then blocked for a passing
 // reason, with an agent that waits in a chain of 60 s deadlines.
-func TestGate77BlockedHoldAtEveryDeadline(t *testing.T) {
+func TestTaskBlockedHoldDoesNotRepeatAtSuccessiveDeadlines(t *testing.T) {
 	f, _, h := observationHoldFixture(t)
 	task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
 	first := observationPayload[apicontract.WaitResult](t, readObservation(t, f, task.TaskID))
@@ -37,7 +37,7 @@ func TestGate77BlockedHoldAtEveryDeadline(t *testing.T) {
 }
 
 // The same hold, blocked until the run ends.
-func TestGate77BlockedHoldAtRunEnd(t *testing.T) {
+func TestTaskBlockedHoldDoesNotRepeatAtRunEnd(t *testing.T) {
 	f, _, h := observationHoldFixture(t)
 	task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
 	requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)

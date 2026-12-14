@@ -94,3 +94,5 @@ go:cmd/oberth:TestSourceRotationDrainsFragmentBeforeCapturedReplacement # #2387 
 go:cmd/oberth:TestReadRotationGraceDeadline # ADMWAIT2 08:13 removes the certificate grace timer; unchanged refusals now end immediately.
 go:cmd/oberth:TestReadRotationKeepsAcceptedLongPoll # ADMWAIT2 08:13 removes prior acceptance and server-first gaps; replaced by TestReadRotationKeepsRenewedLongPoll.
 go:internal/service:TestObservationAdvertisesPollBackoff # #2424 replaces growing intervals with TestObservationAdvertisesFixedPollInterval; TestTaskVerdictLatency pins delivery and load.
+go:internal/service:TestGate77BlockedHoldAtEveryDeadline # LINT58 renames to TestTaskBlockedHoldDoesNotRepeatAtSuccessiveDeadlines; the body and all four deadline cycles are unchanged.
+go:internal/service:TestGate77BlockedHoldAtRunEnd # LINT58 renames to TestTaskBlockedHoldDoesNotRepeatAtRunEnd; the body and every assertion are unchanged.
