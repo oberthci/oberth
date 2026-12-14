@@ -96,7 +96,6 @@ release claims. Use `volumeClaimTemplates` for per-run storage and dependencies 
 finish first. Patch-only holds retain writable shared-cache claims until their Pods exit. With
 ReadWriteOnce storage, other runs' Pods on different nodes can wait throughout the hold. Release the
 hold or use per-run claims to avoid that wait.
-
 ## Secrets and identity
 
 Declarations request authority; only an administrator grants it for an exact repo/file/step. Branch
@@ -140,7 +139,6 @@ Use the administrator profile for that command. The command prints:
 A lost reply leaves the outcome unknown; inspect the grant and stored state before retrying. Static
 store rules let the server write values; each step reads only its own prefix. Inspect and revoke
 through [grant operations](operations.md#grants-and-secrets).
-
 ## Kubernetes resources and virtual machines
 
 Ordinary containers need no capability grant, but a resource beyond `cpu`, `memory`,

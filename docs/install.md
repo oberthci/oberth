@@ -227,6 +227,7 @@ These remain in the server namespace; Helm never owned the five Secrets:
 | Secret `oberth-ssh-host` | Server SSH host private key and public key. |
 | Secret `oberth-store-tls` | Store TLS certificate and private key. |
 | Backup ConfigMap and Secret | `oberth-backup` settings; `oberth-backup-signing` private key. |
+
 Cluster-wide PriorityClasses `oberth-run-<namespace>-<tier>` stay too: by default tiers `lint`,
 `qualification`, `promotion` and `release`. Delete them by exact name.
 Save data and keys; choose ONE cleanup. Keep volumes for data; storage class controls reclamation.
@@ -280,5 +281,6 @@ link `~/.config/oberth/current` if it names a removed profile.
 | Terminal, default ports: install with `--context` | 8 | 3 |
 | Unattended, mapped ports: apply only, with `--yes --url --ssh-port` | 8 | 6 |
 | Agent, mapped ports: address and SSH port on both commands | 9 | 10 |
+
 After CLI setup; includes registration refusal/retry. Agents add dry-run; required env adds a flag.
 Three release commands assume no refusals; grants add approval/retries. `secret put`: three flags.

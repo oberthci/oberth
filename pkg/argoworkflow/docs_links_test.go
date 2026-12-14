@@ -209,6 +209,55 @@ func TestDocumentationLineLength(t *testing.T) {
 	}
 }
 
+// GitHub renders a paragraph directly after a table row as one more row.
+func documentationTableText(body string) []int {
+	fences := regexp.MustCompile("^ *(`{3,}|~{3,})")
+	divider := regexp.MustCompile(`^ *\|(?: *:?-+:? *\|)+ *$`)
+	end := regexp.MustCompile(`^ *(?:$|#{1,6} |>|[-*+] |[0-9]+[.)] )`)
+	var found []int
+	fence, table := "", false
+	for number, line := range strings.Split(body, "\n") {
+		mark := fences.FindStringSubmatch(line)
+		switch {
+		case fence != "":
+			if mark != nil && strings.HasPrefix(mark[1], fence) {
+				fence = ""
+			}
+		case mark != nil:
+			fence, table = mark[1], false
+		case divider.MatchString(line):
+			table = true
+		case end.MatchString(line):
+			table = false
+		case table && !strings.HasPrefix(strings.TrimSpace(line), "|"):
+			found, table = append(found, number+1), false
+		}
+	}
+	return found
+}
+
+func TestDocumentationKeepsTextOutOfTables(t *testing.T) {
+	t.Parallel()
+	const table = "| Name | Use |\n| --- | :-: |\n| one | two |\n"
+	for body, want := range map[string][]int{
+		table + "Text in the table.\n": {4}, table + "\nText.\n": nil, table + "## Heading\nText.\n": nil, table + "- Item\n": nil,
+		"```text\n" + table + "Text.\n```\nText.\n": nil, table + "```sh\ntrue\n```\nText.\n": nil,
+	} {
+		if got := documentationTableText(body); !slices.Equal(got, want) {
+			t.Errorf("table text lines %v, want %v in\n%s", got, want, body)
+		}
+	}
+	for _, file := range documentationPages(t) {
+		body, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range documentationTableText(string(body)) {
+			t.Errorf("%s:%d: text directly after a table row becomes a row; add a blank line", file, line)
+		}
+	}
+}
+
 func TestDocumentationWrappedLinks(t *testing.T) {
 	t.Parallel()
 	body := "[text that wraps\nonto another line](docs/absent.md)"
