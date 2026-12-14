@@ -28,9 +28,21 @@ func TestMigrationReleaseCoverage(t *testing.T) {
 	// Pin the retained step and the actual previous release independently.
 	for number := target.number - 1; number <= target.number; number++ {
 		path, fixture := migrationFixturePath(t, number)
+		source := pool(path, "ro", testOptions(), 1)
+		var key string
+		requireOK(t, source.QueryRowContext(t.Context(), `SELECT ssh_key_fingerprint FROM repositories WHERE id=?`, fixture.Repository.ID).Scan(&key))
+		requireOK(t, source.Close())
+		if key == "" {
+			t.Fatal("fixture has no recorded repository key")
+		}
 		s, err := Open(t.Context(), path, testOptions())
 		requireOK(t, err)
 		assertMigrationRecords(t, s, fixture)
+		var preserved string
+		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT ssh_key_fingerprint FROM repositories WHERE id=?`, fixture.Repository.ID).Scan(&preserved))
+		if preserved != key {
+			t.Fatal("migration changed the recorded repository key")
+		}
 		requireOK(t, s.Close())
 	}
 }
