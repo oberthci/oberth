@@ -181,22 +181,59 @@ func TestTaskHoldReadinessContinuationUsesRegistrationSnapshot(t *testing.T) {
 }
 
 func TestTaskHoldReadinessDeadline(t *testing.T) {
-	f, db, h := observationHoldFixture(t)
-	if err := f.s.Held(t.Context(), h.HeldNotice); err != nil {
-		t.Fatal(err)
+	for _, source := range []string{"live", "journal", "saved"} {
+		for _, reason := range []string{"run is still finishing", "starting"} {
+			t.Run(source+"/"+reason, func(t *testing.T) {
+				f, db, h := observationHoldFixture(t)
+				if source == "journal" {
+					if err := f.s.Held(t.Context(), h.HeldNotice); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if source != "saved" {
+					h.Actionable, h.Reason = false, reason
+					f.holds.setLive(runID, []model.LiveHold{h})
+				}
+				task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1})
+				h.Actionable, h.Reason = false, reason
+				f.holds.setLive(runID, []model.LiveHold{h})
+				if got := readObservation(t, f, task.TaskID); got.Status != "working" {
+					t.Fatal("blocked hold ended before the deadline", got.Status)
+				}
+				requireObservationDeliveries(t, db, task.TaskID, 0)
+				f.offset.Store(int64(time.Second))
+				requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+				requireObservationDeliveries(t, db, task.TaskID, 1)
+			})
+		}
 	}
-	h.Actionable, h.Reason = false, "run is still finishing"
-	f.holds.setLive(runID, []model.LiveHold{h})
-	task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1})
-	if got := readObservation(t, f, task.TaskID); got.Status != "working" {
-		t.Fatal("blocked hold ended before the deadline", got.Status)
+}
+
+func TestTaskHoldReadinessRetainsPendingHistory(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		t.Run(map[bool]string{false: "registration", true: "read"}[late], func(t *testing.T) {
+			f, db, h := observationHoldFixture(t)
+			h.Actionable, h.Reason = false, "starting"
+			rows := []model.LiveHold{h}
+			if late {
+				rows = nil
+			}
+			f.holds.setLive(runID, rows)
+			task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
+			f.holds.setLive(runID, []model.LiveHold{h})
+			if got := readObservation(t, f, task.TaskID); got.Status != "working" {
+				t.Fatal("pending hold delivered", got.Status)
+			}
+			requireObservationDeliveries(t, db, task.TaskID, 0)
+			f.restart(t)
+			f.holds.setLive(runID, nil)
+			if err := f.s.Finished(t.Context(), service.FinishedRun{RunID: runID, Status: stepmodel.RunFailed}); err != nil {
+				t.Fatal(err)
+			}
+			requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+			requireObservationDeliveries(t, db, task.TaskID, 1)
+		})
 	}
-	f.offset.Store(int64(time.Second))
-	out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, task.TaskID))
-	if !out.TimedOut || out.SnapshotNeeded || len(out.HeldNotices) != 0 || out.HoldsDrained {
-		t.Fatal("pending hold changed the deadline outcome", out)
-	}
-	requireObservationDeliveries(t, db, task.TaskID, 0)
 }
 
 func TestTaskHoldReadinessPreservesRefusalsAndCompletion(t *testing.T) {

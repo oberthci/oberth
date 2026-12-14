@@ -40,7 +40,7 @@ func heldIdentity(h model.HeldNotice) string {
 	return fmt.Sprintf("%x", sha256.Sum256(identity))
 }
 
-func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run) ([]model.HeldNotice, map[string]bool, bool) {
+func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run, omitPending bool) ([]model.HeldNotice, map[string]bool, bool) {
 	if !r.Origin.AssistRequested {
 		return nil, nil, false
 	}
@@ -56,9 +56,11 @@ func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run) ([]mod
 			incomplete = true
 			continue
 		}
-		if !terminal(r.Status) && !h.Actionable && (h.Reason == "run is still finishing" || h.Reason == "starting") {
+		if holdResumePending(r, h) {
 			pending[heldIdentity(h.HeldNotice)] = true
-			continue
+			if omitPending {
+				continue
+			}
 		}
 		if len(out) == heldIdentities {
 			incomplete = true
@@ -67,6 +69,10 @@ func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run) ([]mod
 		out = append(out, h.HeldNotice)
 	}
 	return out, pending, incomplete
+}
+
+func holdResumePending(r stateport.Run, h model.LiveHold) bool {
+	return !terminal(r.Status) && !h.Actionable && (h.Reason == "run is still finishing" || h.Reason == "starting")
 }
 
 type holdContinuation struct {
@@ -149,8 +155,16 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 		return nil, false, err
 	}
 	state.Incomplete = state.Incomplete || page.Gap
-	live, pending, unknown := s.observedLiveHolds(ctx, e.Run)
+	live, pending, unknown := s.observedLiveHolds(ctx, e.Run, false)
 	state.Incomplete = state.Incomplete || unknown
+	if len(pending) > 0 {
+		previous := *state
+		state.Saved = live
+		mergeSavedHolds(state, previous)
+	}
+	if !s.c.Now().Before(v.Deadline) {
+		pending = nil
+	}
 	e.Result.HeldNotices = []model.HeldNotice{}
 	blocked := accountHoldPage(page, &e, pending)
 	remaining := append(slices.Clone(state.Saved), live...)
