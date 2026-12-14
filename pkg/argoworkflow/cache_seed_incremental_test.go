@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
 )
 
@@ -161,7 +162,7 @@ func writeIncrementalSeed(t *testing.T, dir, name, body string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(body), 0755); err != nil {
+	if err := testwait.WriteExecutable(path, []byte(body), 0755); err != nil {
 		t.Fatal(err)
 	}
 	setIncrementalSeedAge(t, dir, name, 1_699_900_000)
