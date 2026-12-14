@@ -322,6 +322,7 @@ func (e *Executor) startCaptureWorkers(ctx context.Context, count int) <-chan st
 	return done
 }
 func (e *Executor) captureBatch(ctx context.Context, job captureJob) {
+	ctx = context.WithValue(ctx, observationLifetimeKey{}, ctx)
 	var failed []runlog.ContainerLog
 	defer func() { e.captured(job, failed) }()
 	budget := captureBudget

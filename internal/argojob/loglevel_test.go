@@ -136,6 +136,7 @@ func TestNativeReadTimeoutUntilCollectionGiveUpLogsOneError(t *testing.T) {
 func TestObservationRefusalAndOtherCallersRemainErrors(t *testing.T) {
 	t.Parallel()
 	for _, err := range []error{
+		context.Canceled,
 		context.DeadlineExceeded,
 		errors.New("evidence refused"),
 		&nativebinding.Refusal{},

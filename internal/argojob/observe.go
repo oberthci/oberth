@@ -147,6 +147,7 @@ func (e *Executor) retire(t *tracking) {
 // Run consumes recovery and native change notifications through the same queue.
 func (e *Executor) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
+	ctx = context.WithValue(ctx, observationLifetimeKey{}, ctx)
 	e.queue.Add("")
 	logsDone := e.startCaptures(ctx)
 	collectionDone := make(chan struct{})
@@ -387,7 +388,19 @@ func (e *Executor) adoptionFailed(ctx context.Context, t *tracking, err error) e
 func (e *Executor) reportDeleted(ctx context.Context, t *tracking) error {
 	return e.publish(ctx, t, Observation{Status: stepmodel.RunFailed, Phase: stepmodel.NativeError, Reason: reasonDeleted, Failure: &stepmodel.FailureRecord{Class: stepmodel.FailureUnknown, Retry: stepmodel.RetryHint{Action: stepmodel.RetryNone}}})
 }
+
+// Retain the worker's existing cancellation signal across operation deadlines.
+type observationLifetimeKey struct{}
+
+func observationCanceledByShutdown(ctx context.Context) bool {
+	lifetime, ok := ctx.Value(observationLifetimeKey{}).(context.Context)
+	return ok && lifetime.Err() == context.Canceled && ctx.Err() == context.Canceled
+}
+
 func (e *Executor) logError(ctx context.Context, id string, err error) {
+	if observationCanceledByShutdown(ctx) {
+		return
+	}
 	if err == nil {
 		e.config.Logger.InfoContext(ctx, "native observation recovered", "run_id", id)
 		return

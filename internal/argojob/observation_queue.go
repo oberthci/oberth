@@ -36,6 +36,7 @@ func (e *Executor) processObservation(ctx context.Context, name string) {
 		return
 	}
 	parent := ctx
+	ctx = context.WithValue(ctx, observationLifetimeKey{}, parent)
 	budget := e.observationBudget(t)
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
