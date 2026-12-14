@@ -94,3 +94,30 @@ func checkTaskRearmedContinuation(t *testing.T, reason string) {
 		t.Fatal("recovered hold delivered twice", got)
 	}
 }
+
+func TestTaskHoldReadinessRecoversBetweenWaits(t *testing.T) {
+	f, db, h := observationHoldFixture(t)
+	task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
+	requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+	blocked := h
+	blocked.Actionable, blocked.Reason = false, "starting"
+	f.holds.setLive(runID, []model.LiveHold{blocked})
+	task = createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: task.TaskID, TimeoutS: 60})
+	if got := readObservation(t, f, task.TaskID); got.Status != "working" {
+		t.Fatal("blocked hold delivered before deadline", got)
+	}
+	f.offset.Store(int64(60 * time.Second))
+	out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, task.TaskID))
+	if len(out.HeldNotices) != 0 || !out.TimedOut || out.SnapshotNeeded {
+		t.Fatal("blocked hold delivered at deadline", out)
+	}
+	f.restart(t)
+	f.holds.setLive(runID, []model.LiveHold{h})
+	task = createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: task.TaskID})
+	requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+	requireObservationDeliveries(t, db, task.TaskID, 1)
+	task = createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: task.TaskID})
+	if got := readObservation(t, f, task.TaskID); got.Status != "working" {
+		t.Fatal("recovery delivered more than once", got)
+	}
+}

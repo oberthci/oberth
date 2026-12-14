@@ -31,7 +31,7 @@ func TestObservationRearmedIdentityBudget(t *testing.T) {
 				h.PodUID = "new-pod"
 			}
 			e := holdEvaluation{Record: &stateport.ObservationRecord{Deadline: now.Add(time.Hour)}, State: &state}
-			if got := accountHold(&e, h, nil); got != recovery {
+			if got := accountHold(&e, h, map[string]bool{}); got != recovery {
 				t.Fatal("identity budget denied recovery or admitted a new identity", got)
 			}
 			if state.Incomplete == recovery || len(state.Delivered)+len(state.Rearmed) != heldIdentities {

@@ -174,9 +174,11 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 		state.Saved = live
 		mergeSavedHolds(state, previous)
 	}
-	if terminal(e.Run.Status) || !s.c.Now().Before(v.Deadline) {
+	if terminal(e.Run.Status) {
 		state.Delivered = append(state.Delivered, state.Rearmed...)
 		state.Rearmed = nil
+	}
+	if !s.c.Now().Before(v.Deadline) {
 		pending = nil
 	}
 	e.Result.HeldNotices = []model.HeldNotice{}
@@ -221,7 +223,8 @@ func accountHoldPage(page model.EventPage, e *holdEvaluation, pending map[string
 func accountHold(e *holdEvaluation, h model.HeldNotice, pending map[string]bool) bool {
 	state, out, deadline := e.State, &e.Result, e.Record.Deadline
 	identity := heldIdentity(h)
-	if slices.Contains(state.Delivered, identity) {
+	// A deadline ends this wait, but leaves recovery armed for its successor.
+	if slices.Contains(state.Delivered, identity) || (pending == nil && slices.Contains(state.Rearmed, identity)) {
 		return true
 	}
 	if h.HeldSince.IsZero() || (len(state.Delivered)+len(state.Rearmed) == heldIdentities && !slices.Contains(state.Rearmed, identity)) {
