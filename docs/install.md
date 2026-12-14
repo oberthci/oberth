@@ -273,8 +273,7 @@ After preserving its recovery material and archives, remove the local profile us
 rm -r -- /absolute/path/to/installation-profile
 ```
 This removes credentials, recovery material, records and backups. Select a live `OBERTH_PROFILE`.
-Joined uplink profiles are separate directories; remove this installation's the same way. Delete the
-link `~/.config/oberth/current` if it names a removed profile.
+Remove its joined uplink profiles too, and link `~/.config/oberth/current` if its profile is gone.
 ## Command counts
 | First green path | Commands | Flags |
 | --- | --- | --- |

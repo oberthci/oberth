@@ -39,9 +39,8 @@ a starter. Replace angle-bracket placeholders. For an existing cluster, follow t
    ```sh
    oberth repo add <forge-url> --expected-host-fingerprint <fingerprint>
    ```
-   Use `--repin` only after a changed forge key has been independently verified.
-   Use the printed repository name; its first component is the upstream. The server pins the forge
-   key; it never reads your SSH files.
+   Use `--repin` only after independently verifying a changed forge key. Use the printed repository
+   name; it starts with the upstream. The server pins the forge key; it never reads your SSH files.
 3. Create an [uplink](docs/agents.md) for the approved upstream. Join with its file:
    ```sh
    oberth invite <upstream>

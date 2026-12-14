@@ -69,7 +69,6 @@ patches use at most 2,200 MiB, with the old file during atomic replacement; save
 inode free for state writes. Pressure removes only oldest ended patches with no unfinished
 operation. Before rollback to v0.30.51, export needed patches and copy the state volume: its startup
 drops patch files above 16 MiB and it refuses new repairs above 64 MiB stored.
-
 ## Browser access
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
