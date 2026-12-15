@@ -208,6 +208,12 @@ const results=[];
    contrastChecks.push({width,path,...await themeContrast(client)});
   }
  }
+ for(const palette of ['light','dark']){
+  await loaded('/runs?view=all','.runs a.row');await evaluate('screen.reading');
+  await evaluate(`theme(${JSON.stringify(palette)});{const input=document.querySelector('#header-jump input');input.focus();input.value='api';input.dispatchEvent(new Event('input',{bubbles:true}));}`);
+  check(await evaluate(`document.querySelector('.jump-option[aria-selected="true"] mark')?.checkVisibility()`),'selected search highlight missing from contrast fixture');
+  contrastChecks.push({width:1440,path:'selected search suggestion',...await themeContrast(client)});
+ }
  await evaluate(`localStorage.setItem('oberth.token','invalid')`);
  await loaded('/runs','#signin:not([hidden])');
  const auth = await evaluate(`({reason:document.querySelector('#notice').textContent,password:document.querySelector('#signin input').type,hidden:document.querySelector('main').hidden})`);

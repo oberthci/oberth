@@ -47,7 +47,7 @@
  --issue-label-border: light-dark(color-mix(in srgb, currentColor 20%, transparent), var(--line));
  --log-error-tint: 9%;
  --reason-tint: 9%;
- --jump-tint: 18%;
+ --jump-tint: 14%;
  --tfg: #f8f8f2;
  --tmuted: #b0b8d1;
  --taccent: #bd93f9;

@@ -70,30 +70,25 @@ inode free for state writes. Pressure removes only oldest ended patches with no 
 operation. Before rollback to v0.30.51, export needed patches and copy the state volume: its startup
 drops patch files above 16 MiB and it refuses new repairs above 64 MiB stored.
 ## Browser access
-The browser defaults to the light Dracula by day theme. The Theme button saves a light or dark choice.
-Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
-proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
-using `--web-url` for bearer sessions only. Extra origins cannot authorize certificate sessions or
-enrollment. Match scheme, host and port exactly; suffixes, other ports and HTTP refuse. Requests
-without Origin keep existing rules. Open the browser URL or watch link for Runs, Repositories,
-Issues and Status. On the direct URL, use a bearer or browser certificate. Create a short-lived
-credential outside Git on the admin profile; add `--ssh-public-key` only for Git access.
-Choose an unused identity name. Scope accepts upstream names (every repository there) or exact
-`upstream/organization/name` repositories. Only `["*"]` lifts the limit; `[]` refuses.
+Light Dracula by day is the default. The Theme button saves a light or dark choice.
+Keep `public.url` directly reachable with end-to-end mTLS for CLI, MCP and uplinks. Browser proxies:
+set `public.web_urls` via `--web-url` at [install/upgrade](install.md#review-and-install).
+Extra origins allow bearer sessions, never certificates or enrollment. Match scheme, host and port;
+suffixes, other ports and HTTP refuse. Requests without Origin keep existing rules. Open the browser
+URL/watch link; direct URLs allow bearer or browser certificate. On the admin profile, create a
+short-lived credential outside Git with an unused identity name; `--ssh-public-key` is only for Git.
+Scope: upstream (all repos) or exact `upstream/organization/name`; `["*"]` lifts it, `[]` refuses.
 One public PEM CSR: `--csr-file x.csr`/`--csr "$(cat x.csr)"`/`--csr="$(cat x.csr)"`; keep key local
 ```sh
 mkdir -m 700 <private-directory>
 oberth uplink add --identity browser-reader --scope '["<upstream>"]' \
   --bearer-file <private-directory>/browser.token --ttl 1h --reason 'Browser access'
 ```
-The new private bearer file refuses overwrites. Keep bearer/key out of Git, reports and chat.
-Transfer privately; paste only into this installation's Sign in form, never a URL or argument. The
-browser stores and sends it only for this origin, using the authorization header. Sign out; use
-trusted profiles on shared machines. The public shell has no run data. Reads obey scope; actions
-need suitable state and authority. Bearer TTL: 1h; revoke to end access:
-```sh
-oberth uplink revoke browser-reader --reason 'End browser access'
-```
+The private bearer file refuses overwrites. Keep bearer/key out of Git, reports and chat; transfer
+privately. Paste only into this installation's Sign in form, never a URL or argument. Storage and
+authorization headers use only this origin. Sign out; use trusted profiles on shared machines. The
+public shell has no run data. Reads obey scope; actions need state/authority. TTL: 1h; revoke:
+`oberth uplink revoke browser-reader --reason 'End browser access'`
 Revocation cannot retract copied data. Issue bodies are plain text. An administrator closes a CI
 issue with `oberth issue close <id> --reason '<why>'`. Views use claims, live runs and delivery.
 Only review and waiting are authored; waiting requires a reason. Clear work_status to end a handoff.

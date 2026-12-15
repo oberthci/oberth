@@ -23,6 +23,14 @@ const controls=[
  {name:'dark-log-highlight',file:'app.css',from:'--log-error-tint: 9%;',to:'--log-error-tint: 12%;',test:'contrast',failure:'dark: text, semantic badges'},
  {name:'tinted-tabs',file:'issues.css',from:'background: var(--strip); --dim:',to:'background: var(--panel); --dim:',test:'contrast',failure:'palette is centralized'},
  {name:'selected-row',file:'issues.css',from:'background: var(--selected);',to:'background: var(--panel);',test:'contrast',failure:'palette is centralized'},
+ {name:'non-root-light-dark',file:'runs.css',from:'.loghead { background: light-dark(var(--panel2), transparent);',to:'.loghead { background: light-dark(9%, transparent);',test:'contrast',failure:'light-dark only receives color values'},
+ {name:'assist-log-surface',file:'runs.css',from:'.run-workspace .terminal .assist-banner { color: var(--tmuted); }',to:'.run-workspace .terminal .assist-banner { color: var(--muted); }',test:'contrast',failure:'assist log text and marks retain contrast'},
+ {name:'backlog-design-fill',file:'issues.css',from:'.segment-backlog { background: var(--backlog); }',to:'.segment-backlog { background: var(--panel); }',test:'contrast',failure:'palette is centralized'},
+ {name:'step-row-divider',file:'runs.css',from:'border-top: 1px solid var(--inner-line);',to:'border-top: 1px solid var(--line);',test:'contrast',failure:'palette is centralized'},
+ {name:'neutral-badge-border',file:'app.css',from:'--badge-border: light-dark(color-mix(in srgb, currentColor 20%, transparent)',to:'--badge-border: light-dark(color-mix(in srgb, currentColor 100%, transparent)',test:'contrast',failure:'1c light grey palette'},
+ {name:'neutral-label-background',file:'app.css',from:'--issue-label-fill: light-dark(color-mix(in srgb, currentColor 4%, var(--panel))',to:'--issue-label-fill: light-dark(color-mix(in srgb, currentColor 90%, var(--panel))',test:'contrast',failure:'1c light grey palette'},
+ {name:'selected-jump-contrast',file:'app.css',from:'--jump-tint: 1%;',to:'--jump-tint: 99%;',test:'contrast',failure:'light: text, semantic badges'},
+ {name:'dark-selected-jump',file:'app.css',from:'--jump-tint: 14%;',to:'--jump-tint: 18%;',test:'contrast',failure:'dark: text, semantic badges'},
 ];
 const sources=new Map();
 for(const control of controls)sources.set(control.file,await readFile(new URL('../../internal/api/ui/'+control.file,import.meta.url),'utf8'));

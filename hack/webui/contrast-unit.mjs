@@ -38,6 +38,12 @@ function luminance(c){return c.slice(0,3).reduce((sum,v,i)=>{v/=255;return sum+(
 function contrast(a,b){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
 function tinted(tone,percent,surface,palette){return over(resolve(`color-mix(in srgb, ${tone} ${percent}, transparent)`,palette),surface);}
 
+function declaration(selector,property){
+ const blocks=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m=>m[1].replace(/\/\*[\s\S]*?\*\//g,'').trim()===selector);
+ const values=blocks.flatMap(m=>m[2].split(';').map(part=>part.trim()).filter(part=>part.startsWith(property+':')));
+ assert.ok(values.length,'missing '+property+' for '+selector);
+ return values.at(-1).slice(property.length+1).trim();
+}
 
 const normal=['fg','muted','accent','passed','failed','running','assist','merged','review'];
 const surfaces=['bg','panel','panel2','strip','row-hover'];
@@ -56,6 +62,11 @@ test('1c light grey palette and dark window palette match the selected design',(
   'header-panel':['#343746','#282a36'],'header-panel2':['#383b4c','#282a36'],'header-muted':['#b9c0d8','#b0b8d1'],
   'header-shadow':['rgb(30 32 44 / .18)','rgb(0 0 0 / .30)'],
   'header-border':['#4d5066','#44475a'],'header-failed':['#ff8f8f','#ff5555'],scroll:['#868a98','#5a5f78'],
+  backlog:['#8d86a8','#44475a'],
+  'badge-border':['color-mix(in srgb, currentColor 20%, transparent)','color-mix(in srgb, currentColor 45%, transparent)'],
+  'semantic-badge-border':['color-mix(in srgb, currentColor 35%, transparent)','color-mix(in srgb, currentColor 45%, transparent)'],
+  'issue-label-fill':['color-mix(in srgb, currentColor 4%, var(--panel))','transparent'],
+  'issue-label-border':['color-mix(in srgb, currentColor 20%, transparent)','var(--line)'],
  };
  for(const [name,values] of Object.entries(expected))for(const [i,palette] of ['light','dark'].entries())assert.deepEqual(colour(name,palette),resolve(values[i],palette),palette+' '+name);
 });
@@ -69,13 +80,17 @@ for(const palette of ['light','dark'])test(`${palette}: text, semantic badges, s
  for(const name of ['fg','muted','accent'])check(name,'selected');
  for(const name of ['fg','muted','accent','passed','failed','running'])check('header-'+name,'header-bg');
  for(const name of ['fg','muted','accent'])check('header-'+name,'header-panel');
+ const jump=declaration('.jump-option[aria-selected="true"]','background').replace('var(--accent)','var(--header-accent)');
+ const selectedJump=over(resolve(jump,palette),colour('header-panel',palette));
+ for(const name of ['fg','muted','accent'])assert.ok(contrast(colour('header-'+name,palette),selectedJump)>=4.5,palette+' selected jump '+name);
  for(const [kind,name] of [['passed','passed'],['failed','failed'],['running','running'],['working','accent'],['merged','merged'],['review','review']])check(name,'fill-'+kind);
  check('muted','state-fill');
  for(const name of ['tfg','tmuted','taccent','tassist','tfailed'])check(name,'tbg');
  const logHighlight=tinted('var(--tfailed)',token('log-error-tint',palette),colour('tbg',palette),palette);
  assert.ok(contrast(colour('tfailed',palette),logHighlight)>=4.5,palette+' log error highlight');
  for(const name of ['failed','running']){
-  const background=tinted(`var(--${name})`,token('reason-tint',palette),colour('panel',palette),palette);
+  const selector=name==='failed'?'.step-reason':'.step-reason.held';
+  const background=over(resolve(declaration(selector,'background'),palette),colour('panel',palette));
   for(const text of ['fg','muted','accent',name])assert.ok(contrast(colour(text,palette),background)>=4.5,palette+' reason '+text);
  }
 });
@@ -104,13 +119,24 @@ test('palette is centralized and former light overrides are gone',()=>{
  assert.match(css,/\.lens-tabs \{[^}]*background: var\(--strip\);/);
  assert.match(css,/\.row.head \{[^}]*border-bottom-color: var\(--strip-line\);/);
  assert.match(css,/\.row \{[^}]*border-bottom: 1px solid var\(--inner-line\);/);
+ assert.match(css,/\.run-workspace \.steps \.row \{[^}]*border-top: 1px solid var\(--inner-line\);/);
+ assert.equal(declaration('.segment-backlog','background'),'var(--backlog)');
+ assert.equal(declaration('.issue-label','background'),'var(--issue-label-fill)');
+ assert.equal(declaration('.issue-label','border'),'1px solid var(--issue-label-border)');
  assert.match(css,/\.ms-row\[aria-current="true"\] \{ background: var\(--selected\); box-shadow: inset 3px 0 var\(--selected-mark\);/);
 });
 test('light-dark only receives color values',()=>{
- for(const match of root.matchAll(/light-dark\(/g)){
+ for(const match of css.matchAll(/light-dark\(/g)){
   const start=match.index+match[0].length;let end=start,depth=1;
-  for(;depth;end++){if(root[end]==='(')depth++;if(root[end]===')')depth--;}
-  for(const expression of split(root.slice(start,end-1)))assert.ok(Array.isArray(resolve(expression,'dark')),'light-dark requires colors: '+expression);
+  for(;depth;end++){if(css[end]==='(')depth++;if(css[end]===')')depth--;}
+  for(const expression of split(css.slice(start,end-1)))assert.ok(Array.isArray(resolve(expression,'dark')),'light-dark requires colors: '+expression);
+ }
+});
+
+test('assist log text and marks retain contrast on their actual terminal surface',()=>{
+ for(const palette of ['light','dark'])for(const selector of ['.run-workspace .terminal .assist-banner','.run-workspace .terminal .assist-log-mark']){
+  const foreground=resolve(declaration(selector,'color'),palette);
+  assert.ok(contrast(foreground,colour('tbg',palette))>=4.5,palette+' '+selector);
  }
 });
 
