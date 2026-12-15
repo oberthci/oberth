@@ -7,7 +7,7 @@ import (
 
 func TestLiveHoldPublishesPatchOnlyCapability(t *testing.T) {
 	for _, only := range []bool{false, true} {
-		raw, err := json.Marshal(LiveHold{PatchOnly: only})
+		raw, err := json.Marshal(LiveHold{HeldNotice: HeldNotice{PatchOnly: only}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -15,7 +15,7 @@ func TestLiveHoldPublishesPatchOnlyCapability(t *testing.T) {
 		if err := json.Unmarshal(raw, &wire); err != nil {
 			t.Fatal(err)
 		}
-		if only && wire["patch_only"] != true || !only && wire["patch_only"] != nil {
+		if only && wire["patch_only"] != true || !only && wire["patch_only"] != false {
 			t.Fatalf("patch-only capability %t: %s", only, raw)
 		}
 		var got LiveHold

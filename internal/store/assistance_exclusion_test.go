@@ -30,7 +30,7 @@ func checkDurableExclusion(t *testing.T, cause string) {
 	switch cause {
 	case "held":
 		since := s.options.Clock()
-		body, err := json.Marshal(model.HeldNotice{Step: path, HeldSince: since, TTLSeconds: 3600})
+		body, err := json.Marshal(model.HeldNotice{Step: path, HeldSince: since, SecondsAfterOpen: 3600})
 		requireOK(t, err)
 		_, err = eventForTest(t.Context(), s, stateport.EventWrite{Event: model.AgentEvent{Kind: string(model.EventRunHeld), RunID: r.ID, Repo: r.Repo, At: since, Data: body}, Dedupe: "notice"})
 		requireOK(t, err)
@@ -143,7 +143,7 @@ func TestAssistanceExclusionDelayedFinalization(t *testing.T) {
 			since := s.options.Clock()
 			now := since
 			s.options.Clock = func() time.Time { return now }
-			body, err := json.Marshal(model.HeldNotice{Step: "build", HeldSince: since, TTLSeconds: 60})
+			body, err := json.Marshal(model.HeldNotice{Step: "build", HeldSince: since, SecondsAfterOpen: 60})
 			requireOK(t, err)
 			_, err = eventForTest(t.Context(), s, stateport.EventWrite{Event: model.AgentEvent{Kind: string(model.EventRunHeld), RunID: r.ID, Repo: r.Repo, At: since, Data: body}, Dedupe: "held"})
 			requireOK(t, err)

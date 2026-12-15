@@ -98,7 +98,7 @@ func unrecordedHoldFixture(t *testing.T, tc unrecordedHoldCase) (*Store, statepo
 		requireOK(t, err)
 	}
 	if tc.name == "held-cancelled" {
-		body, err := json.Marshal(model.HeldNotice{Step: path, HeldSince: s.options.Clock(), TTLSeconds: 60})
+		body, err := json.Marshal(model.HeldNotice{Step: path, HeldSince: s.options.Clock(), SecondsAfterOpen: 60})
 		requireOK(t, err)
 		_, err = eventForTest(t.Context(), s, stateport.EventWrite{Event: model.AgentEvent{Kind: string(model.EventRunHeld), RunID: r.ID, Repo: r.Repo, Data: body}, Dedupe: "held"})
 		requireOK(t, err)

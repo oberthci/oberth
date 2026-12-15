@@ -64,6 +64,7 @@ func (o *holdOwner) statusFrame(id string) holdFrame {
 			f.ClockReason = "native deadline"
 		}
 	}
+	f.OpenBy = wall.Add(max(0, o.remainingAtLocked(wall)))
 	f.Checking = o.pendingRerun != nil && o.pendingRerun.OperationID == id && o.pendingRerun.Generation == o.generation
 	for _, result := range o.results {
 		f.Results = append(f.Results, result)

@@ -43,7 +43,7 @@ func checkHoldGapWithoutPickup(t *testing.T, mode string) {
 	n := nativeNode(w.Name, "", wf.NodeFailed, compositionClock().Add(-time.Minute).Unix())
 	n.Name = w.Name
 	pod := nativePod(w, n, 7)
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock().Add(-time.Minute), TTLSeconds: 1200}, PodName: pod.Name}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock().Add(-time.Minute), SecondsAfterOpen: 1200}, PodName: pod.Name}
 	cache := &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{pod}}
 	c.Cache, c.Pods = cache, &nativefake.Pods{Object: pod}
 	if mode == "observed" {

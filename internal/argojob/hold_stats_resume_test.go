@@ -46,7 +46,7 @@ func checkHoldStatsResume(t *testing.T, gap bool) {
 	n.Name, n.FinishedAt = w.Name, meta.Time{}
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowRunning, wf.Nodes{n.ID: n}
 	pod := nativePod(w, n, 0)
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock().Add(-time.Minute), TTLSeconds: 1200}, PodName: pod.Name}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock().Add(-time.Minute), SecondsAfterOpen: 1200}, PodName: pod.Name}
 	// The logical step can include earlier work; continuation accounting uses the held generation.
 	compositionOK(t, s.SaveProgress(t.Context(), h.RunID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: "", Status: stepmodel.StepRunning, StartedAt: &start}}}))
 	seq, err := s.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: h.RunID, Nodes: 1})

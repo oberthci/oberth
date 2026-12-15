@@ -91,7 +91,7 @@ func checkDefaultEvidenceFinish(t *testing.T, mode string) {
 		compositionOK(t, s.Assist(t.Context(), stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Step: "", NodeID: n.ID, PodUID: string(pod.UID), Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: "exec", Generation: 1, NativeUID: r.Origin.NativeUID()}, Revision: r.Revision, Argv: []string{"true"}, TimeoutS: 60}))
 	}
 	if mode == "held" {
-		compositionOK(t, svc.Held(t.Context(), model.HeldNotice{RunID: r.ID, Step: "", NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock(), TTLSeconds: 180}))
+		compositionOK(t, svc.Held(t.Context(), model.HeldNotice{RunID: r.ID, Step: "", NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock(), SecondsAfterOpen: 180}))
 	}
 	config.Cache = &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{pod}}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)

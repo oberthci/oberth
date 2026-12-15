@@ -44,7 +44,7 @@ func checkNativeOpenedHold(t *testing.T, outcome string) {
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowRunning, wf.Nodes{n.ID: n}
 	pod := nativePod(w, n, 0)
 	pod.Status.ContainerStatuses[0].State = core.ContainerState{Running: &core.ContainerStateRunning{}}
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: now, TTLSeconds: 1200}, PodName: pod.Name}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: now, SecondsAfterOpen: 1200}, PodName: pod.Name}
 	cache := &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{pod}}
 	c.Cache, c.Pods = cache, &nativefake.Pods{Object: pod, ExecFunc: func(_ context.Context, q argojob.ExecRequest) error {
 		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"held\",\"generation\":1,\"heldSince\":%q,\"ttl\":1200,\"remaining_ms\":1200000}\n", h.HeldSince.Format(time.RFC3339))

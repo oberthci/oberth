@@ -27,7 +27,7 @@ func checkRepairStatsSurfaces(t *testing.T, outcome string) {
 	f.owner.c.clock.Now = func() time.Time { return now }
 	f = heldStatusFor(t, f.owner, f.config, f.run.ID)
 	pod := f.config.Cache.Pods(f.run.Origin.WorkflowName)[0]
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: f.run.ID, Step: f.run.Admission.Plan.Entries[0].Path, NodeID: "node", PodUID: string(pod.UID), Generation: 1, HeldSince: f.owner.c.clock.Now(), TTLSeconds: 1200}, State: "held"}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: f.run.ID, Step: f.run.Admission.Plan.Entries[0].Path, NodeID: "node", PodUID: string(pod.UID), Generation: 1, HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 1200}, State: "held"}
 	if err := (nativeReporter{owner: &serverOwners{service: f.svc}}).HoldResult(t.Context(), h); err != nil {
 		t.Fatal(err)
 	}

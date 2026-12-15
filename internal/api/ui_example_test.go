@@ -206,7 +206,7 @@ func exampleHoldList(at time.Time) apicontract.HandlerFunc[apicontract.RunHoldLi
 				rows = append(rows, logPaneHold(q.ID))
 			}
 			if strings.HasPrefix(q.ID, "33333333") || strings.HasPrefix(q.ID, "22222222") {
-				rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: q.ID, Step: "x-test", NodeID: "attempt-two", PodUID: "pod-uid", HeldSince: at.Add(-time.Hour), TTLSeconds: 1200}, PodName: logPanePod, RemainingMS: 600000, AvailabilityUnknown: strings.HasPrefix(q.ID, "22222222")})
+				rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: q.ID, Step: "x-test", NodeID: "attempt-two", PodUID: "pod-uid", HeldSince: at.Add(-time.Hour), SecondsAfterOpen: 1200}, PodName: logPanePod, RemainingMS: 600000, AvailabilityUnknown: strings.HasPrefix(q.ID, "22222222")})
 			}
 			return apicontract.HoldPage{Holds: rows}, nil
 		}, nil

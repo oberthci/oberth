@@ -293,6 +293,7 @@ func (e *Executor) checkHoldEligibility(ctx context.Context, q holdEligibilityRe
 	if left, _ := inPodDeadline(w, pods, *h, in.Now); left >= 0 {
 		if left < h.RemainingMS {
 			h.ClockReason = "native deadline"
+			h.OpenBy = in.Now.Add(time.Duration(left) * time.Millisecond)
 		}
 		h.RemainingMS = min(h.RemainingMS, left)
 	}

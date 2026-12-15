@@ -5,9 +5,9 @@ Never exec into secret-reading Pods, even read-only.
 Never print secrets, credential files or the environment during assistance.
 No observer, form, retry advice or inspection reruns.
 
-`oberth run wait <run> --until held`: copy its next-hold command.
+open_by: unopened end; seconds_after_open: pickup budget. Read first_command.
 MCP Tasks: after_task. Blocking MCP: `run_wait {"id":"11111111","until":"held"}`.
-Read run_hold_list for current availability:
+run_hold_list for current availability:
 `run_hold_list {"id":"11111111"}`: actionable/detail/remedy; blocked holds may show.
 Failed lookup is not empty. Use names exactly as listed. Held waits defer brief resume blocks.
 Exec skips sibling receipt waits.
@@ -47,6 +47,6 @@ review](patch.md). Never replace input artifacts.
 
 `oberth run hold stats --since 7d --repo origin/a/b --detail`
 Totals/repos: `run_hold_stats {"since":"7d"}`.
-Captures: sealed patches; missing: unknown. Partial: row cap.
+Captures sealed; missing unknown; partial at row cap.
 Detail: unrecorded holds, abandon reasons, from_step resumes, unknown waits.
 Repeats within 60s per run/actor/reason/step count once.

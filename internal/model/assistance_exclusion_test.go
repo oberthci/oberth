@@ -22,7 +22,7 @@ func TestAssistanceExclusionJSONAndReasonBudget(t *testing.T) {
 }
 
 func TestHeldExclusionDoesNotInferOutcome(t *testing.T) {
-	raw, err := json.Marshal(HeldNotice{Step: "build", HeldSince: time.Unix(1, 0), TTLSeconds: 60})
+	raw, err := json.Marshal(HeldNotice{Step: "build", HeldSince: time.Unix(1, 0), SecondsAfterOpen: 60})
 	if err != nil {
 		t.Fatal(err)
 	}

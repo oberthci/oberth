@@ -46,7 +46,7 @@ func liveResumeKind(t *testing.T, kind string) *liveResumeFixture {
 	owner.SeedRun(r)
 	compositionOK(t, owner.BindWorkflow(t.Context(), stateport.Action{Actor: "operator"}, b))
 	f := &liveResumeFixture{config: config, pods: pods}
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, Step: "inline", NodeID: "held", PodUID: string(pods.Object.UID), Generation: 1, HeldSince: time.Unix(100, 0), TTLSeconds: 1200}, State: "held", PodName: pods.Object.Name, OriginalExit: 7, RemainingMS: 60000}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: b.RunID, Step: "inline", NodeID: "held", PodUID: string(pods.Object.UID), Generation: 1, HeldSince: time.Unix(100, 0), SecondsAfterOpen: 1200}, State: "held", PodName: pods.Object.Name, OriginalExit: 7, RemainingMS: 60000}
 	w := config.Workflows.(*fake.Workflows).Object
 	n := w.Status.Nodes[h.NodeID]
 	n.StartedAt.Time = h.HeldSince.Add(-time.Second)
@@ -279,7 +279,7 @@ func TestAssistRunningPodGapClosesOnlyAfterVerdict(t *testing.T) {
 	n.Name = w.Name
 	w.Status.Phase, w.Status.Nodes = wf.WorkflowRunning, wf.Nodes{n.ID: n}
 	pod := nativePod(w, n, 0)
-	h := model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock(), TTLSeconds: 1200}
+	h := model.HeldNotice{RunID: p.View().RunID, NodeID: n.ID, PodUID: string(pod.UID), Generation: 1, HeldSince: compositionClock(), SecondsAfterOpen: 1200}
 	svc := conditionalService(t, s, s)
 	compositionOK(t, svc.Held(t.Context(), h))
 	r, err := s.Run(t.Context(), h.RunID)

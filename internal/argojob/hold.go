@@ -208,7 +208,8 @@ func (e *Executor) queryHoldStatus(ctx context.Context, h *model.LiveHold) error
 		h.AvailabilityUnknown = true
 		return nil
 	}
-	h.HeldSince, h.TTLSeconds, h.RemainingMS = status.HeldSince, status.TTL, status.RemainingMS
+	h.HeldSince, h.SecondsAfterOpen, h.RemainingMS = status.HeldSince, status.TTL, status.RemainingMS
+	h.OpenBy = status.OpenBy
 	h.Generation, h.State, h.Results, h.OriginalExit = status.Generation, status.Type, status.Results, status.OriginalExit
 	h.TTLPaused, h.ClockReason, h.PatchOnly = status.TTLPaused, status.ClockReason, status.Reason == patchOnlyHoldReason
 	h.CommandDurationMS = min(max(0, status.CommandDurationMS), admissioncontract.MaxHoldTTL.Milliseconds())

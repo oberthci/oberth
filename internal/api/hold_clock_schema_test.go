@@ -3,6 +3,8 @@ package api_test
 import (
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"os"
+	"strings"
 	"testing"
 )
 
@@ -20,10 +22,27 @@ func TestHoldClockSchemaMatchesWire(t *testing.T) {
 				schema = schema["runs"].(apicontract.Schema)["items"].(apicontract.Schema)["properties"].(apicontract.Schema)
 			}
 			fields := schema["holds"].(apicontract.Schema)["items"].(apicontract.Schema)["properties"].(apicontract.Schema)
-			for _, name := range []string{"remaining_seconds", "remaining_ms", "ttl_seconds"} {
+			if fields["ttl_seconds"] != nil {
+				t.Errorf("%s retains ttl_seconds", tool.Name)
+			}
+			for _, name := range []string{"remaining_seconds", "remaining_ms", "seconds_after_open", "open_by"} {
 				if fields[name] == nil {
 					t.Errorf("%s omits %s", tool.Name, name)
 				}
+			}
+		}
+	}
+}
+
+func TestHoldReferencesNameBothTimes(t *testing.T) {
+	for _, name := range []string{"fix-resume.md", "hold-details.md"} {
+		data, err := os.ReadFile("skills/oberth-ci/references/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, field := range []string{"open_by", "seconds_after_open"} {
+			if !strings.Contains(string(data), field) {
+				t.Fatalf("%s omits %s", name, field)
 			}
 		}
 	}

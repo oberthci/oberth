@@ -163,7 +163,7 @@ func TestBNoticeRefusalDoesNotBlockNativeResult(t *testing.T) {
 	saved, finished := 0, 0
 	c.Reporter = &reportSpy{HeldFunc: func(_ context.Context, h model.HeldNotice) error {
 		saved++
-		if h.PodUID != string(p.Object.UID) || h.TTLSeconds != 1200 || !h.HeldSince.Equal(time.Unix(100, 0)) {
+		if h.PodUID != string(p.Object.UID) || h.SecondsAfterOpen != 1200 || !h.HeldSince.Equal(time.Unix(100, 0)) {
 			t.Error(h)
 		}
 		w.Object.Status.Phase = wf.WorkflowFailed

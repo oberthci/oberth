@@ -18,13 +18,17 @@ const (
 
 // HeldNotice describes one observed hold entry. It carries no outcome or live countdown.
 type HeldNotice struct {
-	Generation int64     `json:"hold_generation"`
-	RunID      string    `json:"run_id"`
-	Step       string    `json:"step"`
-	NodeID     string    `json:"node_id"`
-	PodUID     string    `json:"pod_uid"`
-	HeldSince  time.Time `json:"held_since,omitzero"`
-	TTLSeconds int64     `json:"ttl_seconds"`
+	Generation       int64     `json:"hold_generation"`
+	RunID            string    `json:"run_id"`
+	Step             string    `json:"step"`
+	NodeID           string    `json:"node_id"`
+	PodUID           string    `json:"pod_uid"`
+	HeldSince        time.Time `json:"held_since,omitzero"`
+	OpenBy           time.Time `json:"open_by,omitzero"`
+	SecondsAfterOpen int64     `json:"seconds_after_open"`
+	PatchOnly        bool      `json:"patch_only"`
+	FirstCommand     string    `json:"first_command"`
+	Guidance         string    `json:"guidance,omitempty"`
 }
 
 // ContinuationKey identifies the exact helper entry across blocking wait requests.
@@ -39,7 +43,6 @@ type LiveHold struct {
 	// RestartCycle and NativeUID bind a replacement to its accepted upstream retry.
 	RestartCycle        int64        `json:"-"`
 	NativeUID           string       `json:"-"`
-	PatchOnly           bool         `json:"patch_only,omitempty"`
 	CommandDurationMS   int64        `json:"-"`
 	OriginalExit        int          `json:"-"`
 	State               string       `json:"-"`

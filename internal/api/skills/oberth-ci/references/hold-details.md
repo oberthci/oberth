@@ -1,13 +1,13 @@
 # Holds
 
-Source patches stale in-flight main-source passes: passed before patch; not predictive.
+Source patches stale earlier main-source passes; not predictive.
 Empty/non-source edits add none; unresolved scopes stay conservative. Later checkouts get patches.
-Facts survive restarts/empty fixes; RF stays unproven.
+Facts survive restarts; RF stays unproven.
 
 assist_count: attempted interventions, including no-exec resume and unknown dispatch; Execs share a
 generation cycle, not successful fixes. Competing resume adds zero. A refusal after acceptance
 counts zero when no rerun was dispatched: refused after accept, no dispatch. Unknown dispatch
-counts; read receipt. Show ordered steps, actors, outcomes, fixed causes. Assist opt-in with all
+counts; read receipt. Show steps, actors, outcomes, causes. Assist opt-in with all
 steps passing and no interventions stays ordinary evidence. Never rely on zero assist_count alone.
 Read run_get assistance_exclusion's frozen reason and step; promotion refusals identify both.
 Upgrades freeze known causes; missing facts show hold state unknown and (unknown) step. Native
@@ -19,10 +19,11 @@ Pending/running siblings allow resume once native receipts settle. Sibling activ
 capped at four hours from first failure. Native deadlines keep counting and allow arming. Resume
 needs one second plus command duration before the earliest deadline or refuses with "native deadline
 too soon". Accepted reruns keep native deadlines; later failures end assist. Notice:
-assist.notice_ttl_seconds (300s, max TTL). First exec/held logs/run_patch/resume grants
+assist.notice_ttl_seconds (300s, max TTL). Exec/held logs/run_patch/resume grants
 assist.default_ttl_seconds (shipped as 1800 seconds) to default offers; -o oberth.assist=1 uses
-assist.ttl_seconds (default 1800 seconds). No TTL/cap renewal. run_hold_list: remaining_seconds is
-remaining time; ttl_seconds is configured. Read expiry/clock reason. Refusal stats: "hold processes
+assist.ttl_seconds (default 1800 seconds). No renewal. run_hold_list: remaining_seconds is
+remaining time. open_by: unopened end; seconds_after_open: pickup budget. Read expiry/clock
+reason. Refusal stats: "hold processes
 remain" means a complete nonempty scan; retry after exit or abandon. "hold scan unavailable; retry
 resume" means an incomplete scan; retry, check procfs if persistent. Consumed outputs.result,
 unresolved output paths and unsupported globals prevent arming; literal outputs.result text does

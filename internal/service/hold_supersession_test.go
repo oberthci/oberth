@@ -58,7 +58,7 @@ func TestObservedHoldOfferRetainsHelperOpening(t *testing.T) {
 	}
 	// Bind the exact native identity without invoking a hold reader.
 	contracttest.BindCycleRun(t, db, r)
-	notice.HeldSince, notice.TTLSeconds = at(), 1200
+	notice.HeldSince, notice.SecondsAfterOpen = at(), 1200
 	h := model.LiveHold{HeldNotice: notice, State: "held"}
 	if err := f.s.ObserveHold(t.Context(), h); err != nil {
 		t.Fatal(err)

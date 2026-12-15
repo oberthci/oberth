@@ -50,7 +50,7 @@ func TestPreviousReleaseBridgeDisplaysProtocolFloor(t *testing.T) {
 	defer cancel()
 	binary := previousReleaseClient(t, ctx)
 	run := stepmodel.RunSummary{ID: "1234567890abcdef1234567890abcdef", Status: stepmodel.RunRunning}
-	notice := model.HeldNotice{RunID: run.ID, Step: "build", NodeID: "build-node", PodUID: "build-pod", Generation: 1, TTLSeconds: 600}
+	notice := model.HeldNotice{RunID: run.ID, Step: "build", NodeID: "build-node", PodUID: "build-pod", Generation: 1, SecondsAfterOpen: 600}
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		// Real socket deadlines require the wall clock, not the recorder's clock.
 		c.Runtime.Now = clock.RealClock{}.Now

@@ -73,7 +73,7 @@ func BenchmarkServerReadLiveHold(b *testing.B) {
 		for i := range rows {
 			rows[i].AvailabilityUnknown, rows[i].Actionable = false, true
 			rows[i].State, rows[i].Reason, rows[i].Generation = "held", "", 1
-			rows[i].HeldSince, rows[i].TTLSeconds, rows[i].RemainingMS = serverReadClock(), 1200, 60000
+			rows[i].HeldSince, rows[i].SecondsAfterOpen, rows[i].RemainingMS = serverReadClock(), 1200, 60000
 		}
 		return rows, err
 	}

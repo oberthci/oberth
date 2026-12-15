@@ -261,7 +261,7 @@ func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r st
 		}
 	}
 	unarmed := unarmedSteps(r)
-	rows, err := s.liveHolds(ctx, r)
+	rows, err := s.noticeHolds(ctx, r)
 	if err != nil {
 		return apicontract.HoldPage{}, err
 	}
@@ -288,6 +288,7 @@ func namedHolds(r stateport.Run, rows []model.LiveHold) []model.LiveHold {
 	rows = slices.Clone(rows)
 	names := r.StepNames()
 	for i := range rows {
+		rows[i].HeldNotice = heldCommand(r, rows[i].HeldNotice)
 		rows[i].Step = names.StepSelector(rows[i].Step)
 	}
 	return rows

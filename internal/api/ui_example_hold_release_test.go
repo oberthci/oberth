@@ -42,9 +42,9 @@ func holdReleaseExample(t *testing.T) http.Handler {
 		steps = append(steps, other)
 	}
 	store.SeedSteps(id, steps)
-	hold := model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: path, NodeID: "node", PodUID: "pod-uid", Generation: 1, HeldSince: testNow(), TTLSeconds: 1200}, PodName: "pod", State: "held", Actionable: true, RemainingMS: 600000}
+	hold := model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: path, NodeID: "node", PodUID: "pod-uid", Generation: 1, HeldSince: testNow(), SecondsAfterOpen: 1200}, PodName: "pod", State: "held", Actionable: true, RemainingMS: 600000}
 	if os.Getenv("OBERTH_UI_HOLD_PHASE") == "notice" {
-		hold.TTLSeconds, hold.RemainingMS = 0, 300000
+		hold.SecondsAfterOpen, hold.RemainingMS = 0, 300000
 	}
 	r, err := store.Run(t.Context(), id)
 	if err != nil {

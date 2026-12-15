@@ -44,7 +44,7 @@ func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run, omitPe
 	if !r.Origin.AssistRequested {
 		return nil, nil, false
 	}
-	rows, err := s.liveHolds(ctx, r)
+	rows, err := s.noticeHolds(ctx, r)
 	if err != nil {
 		return nil, nil, true
 	}
@@ -196,6 +196,7 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 	complete := !page.HasMore && !blocked && !state.Incomplete
 	ready := s.holdObservationReady(&e, complete)
 	for i := range e.Result.HeldNotices {
+		e.Result.HeldNotices[i] = heldCommand(e.Run, e.Result.HeldNotices[i])
 		e.Result.HeldNotices[i].Step = e.Run.StepNames().StepSelector(e.Result.HeldNotices[i].Step)
 	}
 	return e.Result, ready, nil

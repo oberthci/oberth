@@ -43,10 +43,10 @@ Missing exits: unknown.
 Do not abandon before resuming.
 Release never reruns:
 `oberth run hold release <run> --step <step> --category outside-container`.
-Holds occupy Pod/run capacity until TTL expiry. Explicit
+Holds use Pod/run capacity until TTL expiry. Explicit
 -o oberth.assist=1 uses assist.ttl_seconds (default 1800 seconds); default offers use
 assist.default_ttl_seconds (shipped as 1800 seconds). remaining_seconds is remaining time;
-ttl_seconds is configured. Read expiry.
+seconds_after_open is configured. Read expiry.
 Running/pending siblings permit resume; old checkouts do not validate the final patch.
 Both offers pause idle TTL for siblings, capped at four hours from first failure.
 Under 60s left skips the offer. Resume needs command duration plus 1s.

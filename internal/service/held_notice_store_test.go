@@ -27,7 +27,7 @@ func realNoticeFixture(t *testing.T) (*fixture, *store.Store, string, model.Held
 		t.Fatal(err)
 	}
 	useNoticeStore(t, f, state)
-	return f, state, path, model.HeldNotice{Generation: 1, RunID: runID, Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", HeldSince: at().Add(-5 * time.Minute), TTLSeconds: 1200}
+	return f, state, path, model.HeldNotice{Generation: 1, RunID: runID, Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", HeldSince: at().Add(-5 * time.Minute), SecondsAfterOpen: 1200, OpenBy: at(), FirstCommand: "oberth log " + runID + " build"}
 }
 func useNoticeStore(t *testing.T, f *fixture, state *store.Store) {
 	t.Helper()
@@ -64,7 +64,7 @@ func TestBImmutableHeldEventRealStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := heldEvent(t, state)
-	checkHeldEventClockNames(t, first.Data, h.TTLSeconds)
+	checkHeldEventClockNames(t, first.Data, h.SecondsAfterOpen)
 	f.offset.Store(int64(2 * time.Hour))
 	if err = f.s.Held(t.Context(), h); err != nil {
 		t.Fatal("replay at another server clock refused", err)
@@ -153,7 +153,7 @@ func checkNoticeControl(t *testing.T, state *store.Store, before stateport.Run) 
 // A native deadline can leave less than a whole second when first observed.
 func TestHeldNoticeAcceptsZeroCappedTTL(t *testing.T) {
 	f, state, _, h := realNoticeFixture(t)
-	h.TTLSeconds = 0
+	h.SecondsAfterOpen = 0
 	if err := f.s.Held(t.Context(), h); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestHeldNoticeAcceptsZeroCappedTTL(t *testing.T) {
 	if err := json.Unmarshal(heldEvent(t, state).Data, &payload); err != nil {
 		t.Fatal(err)
 	}
-	if value, ok := payload["ttl_seconds"]; !ok || value != float64(0) {
+	if value, ok := payload["seconds_after_open"]; !ok || value != float64(0) {
 		t.Fatal("zero capped TTL was lost", payload)
 	}
 }
@@ -172,7 +172,7 @@ func checkHeldEventClockNames(t *testing.T, data []byte, ttl int64) {
 	if err := json.Unmarshal(data, &wire); err != nil {
 		t.Fatal(err)
 	}
-	if wire["ttl_seconds"] != float64(ttl) || wire["remaining_seconds"] != nil {
+	if wire["seconds_after_open"] != float64(ttl) || wire["remaining_seconds"] != nil {
 		t.Fatal("notice changed configured TTL meaning", wire)
 	}
 }

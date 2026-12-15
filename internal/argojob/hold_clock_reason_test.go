@@ -13,7 +13,7 @@ import (
 type noticeWaitPods struct{ Pods }
 
 func (noticeWaitPods) Exec(_ context.Context, q ExecRequest) error {
-	_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"siblings","remaining_ms":300000,"ttl_paused":true,"clock_reason":"sibling wait; 4h cap"}`)
+	_, err := fmt.Fprint(q.Err, `oberth-hold: {"t":"held","generation":1,"operation_id":"siblings","remaining_ms":300000,"open_by":"2026-01-01T00:05:00Z","ttl_paused":true,"clock_reason":"sibling wait; 4h cap"}`)
 	return err
 }
 
@@ -23,13 +23,16 @@ func TestNoticePauseKeepsLimitingClockReason(t *testing.T) {
 			e := &Executor{config: Config{Pods: noticeWaitPods{}, ObservationTimeout: time.Minute}}
 			h := model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, PodUID: "uid"}, RemainingMS: 600000, ClockReason: "notice window"}
 			wantRemaining, wantReason := int64(300000), "sibling wait; 4h cap"
+			wantOpenBy := time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC)
 			if native {
 				h.RemainingMS = 10000
+				h.OpenBy = time.Date(2026, 1, 1, 0, 0, 10, 0, time.UTC)
+				wantOpenBy = h.OpenBy
 				h.ClockReason = "native deadline"
 				wantRemaining, wantReason = 10000, "native deadline"
 			}
 			e.setHoldWait(t.Context(), &h, true)
-			if h.RemainingMS != wantRemaining || h.ClockReason != wantReason || !h.TTLPaused {
+			if h.RemainingMS != wantRemaining || h.ClockReason != wantReason || !h.OpenBy.Equal(wantOpenBy) || !h.TTLPaused {
 				t.Fatal("pause lost limiting clock", h)
 			}
 		})

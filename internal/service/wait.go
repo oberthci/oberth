@@ -128,7 +128,7 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	o.run.RunSummary = r.RunSummary
 	live := holdSnapshot{}
 	if !terminal(r.Status) {
-		live.holds, live.err = s.liveHolds(wait, o.run)
+		live.holds, live.err = s.noticeHolds(wait, o.run)
 	}
 	current, err := s.viewWithHolds(ctx, o.actor, o.run, live)
 	if err != nil {

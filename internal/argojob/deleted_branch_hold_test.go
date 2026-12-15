@@ -28,7 +28,7 @@ func TestDeletedBranchStopsHeldAndUnknownWorkflows(t *testing.T) {
 func checkDeletedHeldRun(t *testing.T, unknown, picked bool) {
 	t.Helper()
 	f := newHeldDeathFixture(t)
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: f.b.RunID, NodeID: f.n.ID, PodUID: string(f.pod.UID), Generation: 1, HeldSince: compositionClock(), TTLSeconds: 1200}, PodName: f.pod.Name, State: "held"}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: f.b.RunID, NodeID: f.n.ID, PodUID: string(f.pod.UID), Generation: 1, HeldSince: compositionClock(), SecondsAfterOpen: 1200}, PodName: f.pod.Name, State: "held"}
 	if !unknown || picked {
 		compositionOK(t, f.svc.ObserveHold(t.Context(), h))
 	}

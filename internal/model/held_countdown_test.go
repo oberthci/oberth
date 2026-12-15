@@ -10,7 +10,7 @@ import (
 
 func TestLiveHoldClockNamesAndRoundTrip(t *testing.T) {
 	for _, remaining := range []int64{292000, 1792500, 10000, 1, 0} {
-		h := LiveHold{HeldNotice: HeldNotice{RunID: "run", Step: "build", Generation: 1, HeldSince: time.Unix(100, 0).UTC(), TTLSeconds: 1800}, RemainingMS: remaining, ClockReason: "notice window", TTLPaused: true, Actionable: true}
+		h := LiveHold{HeldNotice: HeldNotice{RunID: "run", Step: "build", Generation: 1, HeldSince: time.Unix(100, 0).UTC(), SecondsAfterOpen: 1800}, RemainingMS: remaining, ClockReason: "notice window", TTLPaused: true, Actionable: true}
 		raw, err := json.Marshal(h)
 		if err != nil {
 			t.Fatal(err)
@@ -20,9 +20,9 @@ func TestLiveHoldClockNamesAndRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := (remaining + 999) / 1000
-		checkLiveHoldClockNames(t, raw, h.TTLSeconds, want)
-		if got.TTLSeconds != h.TTLSeconds {
-			t.Errorf("remaining %dms: ttl_seconds = %d, want %d", remaining, got.TTLSeconds, h.TTLSeconds)
+		checkLiveHoldClockNames(t, raw, h.SecondsAfterOpen, want)
+		if got.SecondsAfterOpen != h.SecondsAfterOpen {
+			t.Errorf("remaining %dms: seconds_after_open = %d, want %d", remaining, got.SecondsAfterOpen, h.SecondsAfterOpen)
 		}
 		again, err := json.Marshal(got)
 		if err != nil || !bytes.Equal(raw, again) {
@@ -63,7 +63,10 @@ func checkLiveHoldClockNames(t *testing.T, raw []byte, ttl, remaining int64) {
 	if err := json.Unmarshal(raw, &wire); err != nil {
 		t.Fatal(err)
 	}
-	if wire["remaining_seconds"] != float64(remaining) || wire["ttl_seconds"] != float64(ttl) {
+	if _, ok := wire["ttl_seconds"]; ok {
+		t.Fatal("removed field survived", wire)
+	}
+	if wire["remaining_seconds"] != float64(remaining) || wire["seconds_after_open"] != float64(ttl) {
 		t.Errorf("hold clock names disagree: %s", raw)
 	}
 }

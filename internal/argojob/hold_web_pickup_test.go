@@ -74,6 +74,7 @@ type noticeReadHolds struct {
 
 func (h noticeReadHolds) List(ctx context.Context, _ stateport.Run) ([]model.LiveHold, error) {
 	_, f, _, _ := h.owner.admit(ctx, holdRequest{Version: holdProtocol, UID: "uid", Op: "status"})
+	h.hold.OpenBy = f.OpenBy
 	h.hold.RemainingMS, h.hold.ClockReason, h.hold.TTLPaused = f.RemainingMS, f.ClockReason, f.TTLPaused
 	return []model.LiveHold{h.hold}, nil
 }
@@ -130,7 +131,7 @@ func noticeReadService(t *testing.T, o *holdOwner, clock *holdTestClock) (*servi
 	runs.SeedRepository(stateport.Repository{ID: 1, Upstream: "origin", Canonical: repo, Name: "widget"})
 	r := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "abcdef01", Repo: repo, Status: stepmodel.RunRunning, CreatedAt: clock.Now()}, HasAdmission: true, Admission: admissioncontract.PreparedView{Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldEligible: true, HoldArmed: true}}}}, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}, WorkflowUID: "workflow", WorkflowName: "workflow"}}
 	runs.SeedRun(r)
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "uid", Generation: 1, HeldSince: clock.Now(), TTLSeconds: 1800}, PodName: "pod", State: "held", Actionable: true}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "uid", Generation: 1, HeldSince: clock.Now(), SecondsAfterOpen: 1800}, PodName: "pod", State: "held", Actionable: true}
 	runs.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepRunning, Diagnostic: &stepmodel.NativeDiagnostic{Source: h.NodeID, WorkflowUID: r.Origin.NativeUID()}, Attempts: []stepmodel.StepAttempt{{NodeID: h.NodeID, PodName: h.PodName, Status: stepmodel.StepRunning}}}})
 	c := service.Config{Runs: runs, Catalog: runs, Events: runs, HoldStore: runs,
 		Publications: struct{ service.PublicationStore }{}, Promotions: struct{ service.PromotionStore }{},
@@ -166,7 +167,7 @@ func assertHoldWaitReason(t *testing.T, svc *service.Service, caller apicontract
 		t.Fatal(page, err)
 	}
 	h := page.Holds[0]
-	if h.TTLSeconds != 1800 || h.RemainingMS != want.remaining || h.ClockReason != want.clockReason {
+	if h.SecondsAfterOpen != 1800 || h.RemainingMS != want.remaining || h.ClockReason != want.clockReason {
 		t.Fatal("configured TTL replaced the live end", h)
 	}
 	if want.reason == "held for a fix" {
@@ -187,7 +188,7 @@ func assertNoticeCountdown(t *testing.T, h model.LiveHold) {
 		t.Fatal(err)
 	}
 	var wire model.LiveHold
-	if err = json.Unmarshal(raw, &wire); err != nil || wire.TTLSeconds != 1800 || wire.RemainingSeconds != 150 {
+	if err = json.Unmarshal(raw, &wire); err != nil || wire.SecondsAfterOpen != 1800 || wire.RemainingSeconds != 150 {
 		t.Fatal("public configured TTL or remaining time disagrees with notice clock", string(raw), err)
 	}
 }

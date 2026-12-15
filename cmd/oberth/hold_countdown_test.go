@@ -72,7 +72,7 @@ func checkPublicHoldWindow(t *testing.T, seconds int64, reason string) {
 	}
 	// Public serialization must not replace the configured TTL used internally.
 	holds, err := f.observed.LiveHolds(t.Context(), f.run)
-	if err != nil || len(holds) != 1 || holds[0].TTLSeconds != 1800 {
+	if err != nil || len(holds) != 1 || holds[0].SecondsAfterOpen != 1800 {
 		t.Fatal("configured native TTL changed", holds, err)
 	}
 }
@@ -116,7 +116,7 @@ func checkHoldCountdown(t *testing.T, raw []byte, remaining int64, reason string
 	}
 	h := value.Holds[0]
 	want := (remaining + 999) / 1000
-	if h.TTLSeconds != 1800 || h.RemainingMS != remaining || h.ClockReason != reason {
+	if h.SecondsAfterOpen != 1800 || h.RemainingMS != remaining || h.ClockReason != reason {
 		t.Errorf("countdown disagrees: %+v; want %ds", h, want)
 	}
 	var wire any
@@ -133,7 +133,7 @@ func checkHoldClockNames(t *testing.T, value any, remaining int64) {
 	switch v := value.(type) {
 	case map[string]any:
 		if _, ok := v["remaining_ms"]; ok {
-			if v["ttl_seconds"] != float64(1800) || v["remaining_seconds"] != float64(remaining) {
+			if v["seconds_after_open"] != float64(1800) || v["remaining_seconds"] != float64(remaining) {
 				t.Errorf("clock names: %+v", v)
 			}
 		}

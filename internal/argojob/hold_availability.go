@@ -78,5 +78,6 @@ func (e *Executor) setHoldWait(ctx context.Context, h *model.LiveHold, paused bo
 		h.TTLPaused = frame.TTLPaused
 		return
 	}
+	h.OpenBy = frame.OpenBy
 	h.RemainingMS, h.TTLPaused, h.ClockReason = frame.RemainingMS, frame.TTLPaused, frame.ClockReason
 }

@@ -47,7 +47,7 @@ func TestListedHoldUsesEarlierNativeDeadline(t *testing.T) {
 	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(60))
 	rows, err := argojob.New(f.config).Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
-	if len(rows) != 1 || rows[0].RemainingMS != 10000 || !rows[0].Actionable {
+	if len(rows) != 1 || rows[0].RemainingMS != 10000 || !rows[0].OpenBy.Equal(compositionClock().Add(10*time.Second)) || !rows[0].Actionable {
 		t.Fatal("hold listing ignored the native Pod deadline", rows)
 	}
 	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(50))

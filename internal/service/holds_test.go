@@ -18,7 +18,7 @@ import (
 )
 
 func fixtureHold(id string) model.LiveHold {
-	return model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, RunID: id, Step: "build", NodeID: "node", PodUID: "pod-uid", HeldSince: at(), TTLSeconds: 1200}, PodName: "held-pod", State: "held", Actionable: true, RemainingMS: 1200000}
+	return model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, RunID: id, Step: "build", NodeID: "node", PodUID: "pod-uid", HeldSince: at(), SecondsAfterOpen: 1200, FirstCommand: "oberth log " + id + " build"}, PodName: "held-pod", State: "held", Actionable: true, RemainingMS: 1200000}
 }
 func heldFixture(t *testing.T) *fixture {
 	t.Helper()

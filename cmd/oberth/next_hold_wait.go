@@ -39,7 +39,7 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []
 			keys = append(keys, key)
 			if resume && !result.TimedOut && result.Run.Status == stepmodel.RunRunning && waitHoldActionable(holds, result.Run.ID, key) {
 				h.RunID = result.Run.ID
-				if err := renderHoldResume(a.out, h); err != nil {
+				if err := renderHeldPickup(a.out, h); err != nil {
 					return err
 				}
 			}

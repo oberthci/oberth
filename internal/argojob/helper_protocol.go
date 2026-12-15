@@ -45,6 +45,7 @@ type holdFrame struct {
 	Checking          bool               `json:"checking,omitempty"`
 	Remedy            string             `json:"remedy,omitempty"`
 	HeldSince         time.Time          `json:"heldSince,omitzero"`
+	OpenBy            time.Time          `json:"open_by,omitzero"`
 	TTL               int64              `json:"ttl,omitempty"`
 	ClockReason       string             `json:"clock_reason,omitempty"`
 	TTLPaused         bool               `json:"ttl_paused,omitempty"`
