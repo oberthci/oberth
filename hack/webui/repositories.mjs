@@ -181,7 +181,7 @@ async function repositoryDefaultReasons(client) {
    await client.loaded('/repos?view=attention&upstreams=*','.repos a.row');
    const row=await client.evaluate(`(()=>{const row=document.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent.trim(),why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,height:row.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth};})()`);
    const reason=scenario==='feature-only'?'no default branch run':scenario==='default-unknown'?'default branch unknown':'default branch idle 7d';
-   check(row.why===reason&&(scenario==='default-idle'?row.latest==='passed':row.latest==='no default branch run'),'repository default-branch reason is false '+JSON.stringify({scenario,row}));
+   check(row.why===reason&&(scenario==='default-idle'?row.latest==='passed':row.latest===reason),'repository default-branch reason is false '+JSON.stringify({scenario,row}));
    check(row.bars===(scenario==='default-idle'?1:0)&&row.height<=44&&row.scroll<=width&&reason.length<=40,'default-branch reason lost history or whole words '+JSON.stringify({width,scenario,row}));
    results.push({width,scenario,...row});
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}

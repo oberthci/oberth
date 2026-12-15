@@ -29,7 +29,12 @@ for(const count of [1,3,32,1,0,null]){
  const reason=box.repoAttention(repo),row=box.repoRow(repo,reason),cell=row.children[5];
  if(row.children.length!==6||cell.textContent!==(count===0?'no branches synced':''))throw Error('repository reason cell lost its reason or layout');
  if(cell.attrs.class!=='repo-why running'||cell.attrs.title!==reason||reason.length>40)throw Error('repository reason lacks its whole short title');
-}`, encoded)
+}
+for(const [branch,reason] of [['','default branch unknown'],['refs/heads/main','no default branch run']]){
+ const row=box.repoRow({repo:'origin/team/widget',default_branch:branch},'');
+ if(row.children[2].textContent!==reason||row.children[3].attrs.title!==reason)throw Error('missing default run invented certainty');
+}
+`, encoded)
 	if out, err := exec.CommandContext(t.Context(), node, "-e", program).CombinedOutput(); err != nil {
 		t.Fatalf("attention reason cell: %v %s", err, out)
 	}

@@ -89,6 +89,7 @@ function reposScreen(view) {
 // inside it are links of their own, and a link's name would otherwise take in
 // every bar's title.
 function repoRow(repo, why = "", label = repo.repo) {
+ const missingRun = repo.default_branch ? "no default branch run" : "default branch unknown";
  const cellID = index => "repo-" + encodeURIComponent(repo.repo) + "-" + index;
  const latestState = repo.latest_run ? state(repo.latest_run.status, repo.latest_run.display_reason) : null;
  if (latestState) { latestState.setAttribute("id", cellID("status")); latestState.setAttribute("aria-label", repo.latest_run.status); }
@@ -98,8 +99,8 @@ function repoRow(repo, why = "", label = repo.repo) {
  const cells = [h("span", {id: cellID(0), class: "repo-cell mono"}, name, key && why !== identity?.display_reason ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
   identity.display_reason || h("span", {title: key}, identity.source === "upstream" ? "U" : "R")) : null),
   h("span", {id: cellID(1), class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
-  h("span", {id: cellID(2), class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? plainReason(repo.latest_run.display_reason) : null}, repo.latest_run ? latestState : "no default branch run"),
-  repo.latest_run ? time(repo.latest_run.created_at, {id: cellID(3), class: "repo-when"}) : h("time", {id: cellID(3), class: "repo-when", title: "no default branch run"}, "—")];
+  h("span", {id: cellID(2), class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? plainReason(repo.latest_run.display_reason) : null}, repo.latest_run ? latestState : missingRun),
+  repo.latest_run ? time(repo.latest_run.created_at, {id: cellID(3), class: "repo-when"}) : h("time", {id: cellID(3), class: "repo-when", title: missingRun}, "—")];
  return h("a", {class: "row", href: "/runs?" + params({repos: repo.repo}), "data-key": repo.repo, "aria-labelledby": [0, 1, ...(repo.latest_run ? ["status"] : [2]), 3, 4].map(cellID).join(" ")},
   cells.slice(0, 4), recentRuns(repo.recent_runs || []), h("span", {id: cellID(4), "aria-label": why === identity?.display_reason ? key : null, class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
 }
