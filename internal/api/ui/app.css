@@ -1,5 +1,4 @@
-/* Light: @primer/primitives 11.10.1, dist/css/functional/themes/light.css.
-   Dark: the existing Dracula palette. */
+/* Light: adapted Primer palette. Dark: Dracula. */
 :root {
  --bar: 44px; --head: 38px; --row: 37px; --run-bar-width: 7px; --run-bar-gap: 2px;
  color-scheme: light dark;

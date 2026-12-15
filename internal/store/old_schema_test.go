@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -30,6 +31,11 @@ func TestOldSchemaRefusedBeforeChanges(t *testing.T) {
 			before := backupSourceBytes(t, path)
 			_, err = Open(t.Context(), path, testOptions())
 			assertOldSchemaAdvice(t, err)
+			problem := publicerr.Classify(err)
+			var old *stateport.OldSchemaError
+			if problem.Reason() != fmt.Sprintf("Database schema %d is too old.", number) || !errors.As(err, &old) || old.Schema != number {
+				t.Fatal("database open lost its schema refusal", err)
+			}
 			if before != backupSourceBytes(t, path) {
 				t.Fatal("refused open changed source")
 			}
@@ -40,6 +46,7 @@ func TestOldSchemaRefusedBeforeChanges(t *testing.T) {
 				var snapshot bytes.Buffer
 				_, err = b.Snapshot(t.Context(), opts, &snapshot)
 				assertOldSchemaAdvice(t, err)
+				assertOldBackupReason(t, err, number)
 				if snapshot.Len() != 0 || before != backupSourceBytes(t, path) {
 					t.Fatal("refused snapshot changed source or emitted output")
 				}
@@ -67,8 +74,10 @@ func checkOldSchemaArchives(t *testing.T, b *Backup, opts stateport.Options, arc
 		}
 		_, err := b.Inspect(t.Context(), current, bytes.NewReader(archive))
 		assertOldSchemaAdvice(t, err)
+		assertOldBackupReason(t, err, opts.Schema)
 		_, err = b.InspectRecorded(t.Context(), current, bytes.NewReader(archive))
 		assertOldSchemaAdvice(t, err)
+		assertOldBackupReason(t, err, opts.Schema)
 		target := t.TempDir()
 		destination := filepath.Join(target, "restored.sqlite")
 		pins := HostPinsPath(destination)
@@ -78,6 +87,7 @@ func checkOldSchemaArchives(t *testing.T, b *Backup, opts stateport.Options, arc
 		requireOK(t, err)
 		_, err = b.Restore(t.Context(), stateport.RestoreRequest{Options: current, Destination: destination}, bytes.NewReader(archive))
 		assertOldSchemaAdvice(t, err)
+		assertOldBackupReason(t, err, opts.Schema)
 		after, err := os.ReadDir(target)
 		requireOK(t, err)
 		if !reflect.DeepEqual(entries, after) {
@@ -88,6 +98,13 @@ func checkOldSchemaArchives(t *testing.T, b *Backup, opts stateport.Options, arc
 		if string(body) != "existing pins" {
 			t.Fatal("refused restore replaced pins")
 		}
+	}
+}
+
+func assertOldBackupReason(t *testing.T, err error, number int) {
+	t.Helper()
+	if publicerr.Classify(err).Reason() != fmt.Sprintf("Backup schema %d is too old.", number) {
+		t.Fatal("backup lost its schema refusal", err)
 	}
 }
 

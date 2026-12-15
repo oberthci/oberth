@@ -3,7 +3,10 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -51,6 +54,10 @@ func (s *Store) prepareSchema(ctx context.Context, target schemaDefinition) erro
 		return checkLayout(ctx, s.readers, target.baseline)
 	}
 	if err := target.checkMigrations(number); err != nil {
+		var old *stateport.OldSchemaError
+		if errors.As(err, &old) {
+			return publicerr.New(publicerr.SchemaRefused, fmt.Sprintf("Database schema %d is too old.", old.Schema), publicerr.Classify(err).Remedy(), old)
+		}
 		return err
 	}
 	return migrate(ctx, s.writer, s.options.Protocol, target)

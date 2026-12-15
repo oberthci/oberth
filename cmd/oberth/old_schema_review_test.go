@@ -95,10 +95,8 @@ func assertSchemaReviewDiagnostic(t *testing.T, kind, got string) {
 	t.Helper()
 	got = strings.Join(strings.Fields(got), " ")
 	if kind == "old" {
-		for _, text := range []string{"Backup schema 18 is too old.", "Restore with its release, upgrade via v0.30.58 to this one."} {
-			if !strings.Contains(got, text) {
-				t.Fatal("old backup lost its recovery advice", got)
-			}
+		if got != "Backup schema 18 is too old. Restore with its release, upgrade via v0.30.58 to this one." {
+			t.Fatal("old backup lost its recovery advice", got)
 		}
 		return
 	}
