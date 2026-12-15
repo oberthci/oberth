@@ -3,6 +3,7 @@ package main
 import (
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -73,6 +74,14 @@ func prepareCIShardGroup(t *testing.T, wf *wfv1.Workflow, broken bool) map[strin
 	t.Helper()
 	dir := workflowFixture(t)
 	values := workflowValues(dir)
+	// Resolve the host's qualified inputs before PATH and caches become the
+	// workflow sandbox's. The compile fixture copies them instead of rebuilding.
+	command := exec.CommandContext(t.Context(), fixtureExecutable(t, "python3"), "-B", "-I", "../../hack/git_fixtures.py", "check")
+	preparedGit, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatal("host prepared Git fixtures unavailable", err, string(preparedGit))
+	}
+	values["WORKFLOW_GIT_FIXTURES"] = strings.TrimSpace(string(preparedGit))
 	private := t.TempDir()
 	values["GOTMPDIR"], values["TMPDIR"] = private, private
 	values["BUILD_LOG"] = filepath.Join(private, "build.log")
@@ -179,12 +188,12 @@ else:
     print(json.dumps({'Action':'pass','Package':package,'Elapsed':0.01}))
 `
 
-const workflowPreparedGit = `import shutil, sys
+const workflowPreparedGit = `import os, shutil, sys
 sys.dont_write_bytecode = True
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import git_fixtures
-source = git_fixtures.check(git_fixtures.location())
+source = git_fixtures.check(os.environ["WORKFLOW_GIT_FIXTURES"])
 shutil.copytree(source, sys.argv[1])
 git_fixtures.check(sys.argv[1])
 `
