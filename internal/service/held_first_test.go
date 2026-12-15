@@ -122,7 +122,7 @@ func checkHeldFirstTransports(t *testing.T, f *fixture, phase string) {
 		t.Fatal(webList)
 	}
 	checkHeldFirstRecord(t, webList.Runs[0], phase)
-	remote := quotaHTTPClient(t, f)
+	remote := quotaHTTPClient(t, f, workerCaller())
 	get := quotaCall[apicontract.RunRecord](t, remote, "run_get", apicontract.RunGetArgs{ID: runID})
 	checkHeldFirstRecord(t, get, phase)
 	page := quotaCall[apicontract.RunPage](t, remote, "run_list", apicontract.RunListArgs{Held: true})

@@ -34,3 +34,19 @@ func TestEventKindsMatchContractGolden(t *testing.T) {
 		t.Fatal("global event scope changed")
 	}
 }
+
+func TestStandingWatchKindsAreIndependent(t *testing.T) {
+	first := StandingWatchKinds()
+	if len(first) != 5 {
+		t.Fatal(first)
+	}
+	for _, kind := range first {
+		if !EventKind(kind).Valid() || EventKind(kind).Global() {
+			t.Fatal(kind)
+		}
+	}
+	first[0] = "changed"
+	if StandingWatchKinds()[0] != string(EventRunHeld) {
+		t.Fatal("caller changed shared kinds")
+	}
+}

@@ -27,7 +27,7 @@ func TestHeldRunOverridesQueuedProjection(t *testing.T) {
 		var web apicontract.RunRecord
 		readCurrentFailureView(t, f, "/api/runs/"+runID, &web)
 		assertHeldRecord(t, web)
-		remote := quotaHTTPClient(t, f)
+		remote := quotaHTTPClient(t, f, workerCaller())
 		mcp := quotaCall[apicontract.RunRecord](t, remote, "run_get", apicontract.RunGetArgs{ID: runID})
 		assertHeldRecord(t, mcp)
 		listed := quotaCall[apicontract.RunPage](t, remote, "run_list", apicontract.RunListArgs{})

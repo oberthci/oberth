@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,7 +23,7 @@ import (
 func TestBusyIdentityPollsAndPromotesWithoutRetainedTasks(t *testing.T) {
 	t.Parallel()
 	f := busyObservationFixture(t)
-	remote := quotaHTTPClient(t, f)
+	remote := quotaHTTPClient(t, f, workerCaller())
 	for range 4 {
 		run := quotaCall[apicontract.RunRecord](t, remote, "run_get", apicontract.RunGetArgs{ID: runID})
 		if run.ID != runID {
@@ -76,9 +77,8 @@ func busyObservationFixture(t *testing.T) *fixture {
 	return f
 }
 
-func quotaHTTPClient(t *testing.T, f *fixture) *client.Client {
+func quotaHTTPClient(t *testing.T, f *fixture, c apicontract.Caller) *client.Client {
 	t.Helper()
-	c := workerCaller()
 	c.CredentialID = "credential"
 	server := serviceHTTPServer(t, f, apifake.NewAuth(c))
 	host := httptest.NewTLSServer(server.Handler())
@@ -120,4 +120,18 @@ func TestForegroundWaitRejectsTaskContinuation(t *testing.T) {
 	old := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
 	_, err := f.s.PrepareRunWait(t.Context(), workerCaller(), apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: old.TaskID})
 	requireCode(t, err, publicerr.InvalidInput)
+}
+
+func TestPushOnlyStandingWatchRefusal(t *testing.T) {
+	f, _, _, _ := realNoticeFixture(t)
+	a := caller()
+	a.Scope = []string{":push", repository}
+	f.store.Actors[a.Fingerprint] = a
+	who := workerCaller()
+	who.Actor = a
+	remote := quotaHTTPClient(t, f, who)
+	_, err := remote.ObserveEvents(t.Context(), apicontract.EventsWaitArgs{Own: true})
+	if err == nil || !strings.Contains(err.Error(), "This operation requires more authority") {
+		t.Fatal("watch lost public authority refusal", err)
+	}
 }

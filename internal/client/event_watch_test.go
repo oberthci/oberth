@@ -109,3 +109,37 @@ func TestStandingWatchCreateRefusal(t *testing.T) {
 		t.Fatal("task refusal lost", err)
 	}
 }
+
+func TestStandingWatchClientSession(t *testing.T) {
+	refs := make([]string, 0, 3)
+	rt := roundTrip(func(r *http.Request) (*http.Response, error) {
+		req := readBridgeRequest(r)
+		var ref string
+		_ = json.Unmarshal(req.Metadata().Meta[apicontract.LeaseSessionMeta], &ref)
+		if len(ref) < 16 {
+			t.Error("watch omitted session reference")
+		}
+		refs = append(refs, ref)
+		payload, _ := json.Marshal(apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{}, NextAfterID: 9}, TimedOut: true})
+		result, _ := json.Marshal(map[string]any{"resultType": "complete", "structuredContent": json.RawMessage(payload), "content": []map[string]string{{"type": "text", "text": string(payload)}}, "isError": false})
+		return protocolResponse(r, 200, map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": struct {
+			apicontract.Task
+			ResultType string `json:"resultType"`
+		}{apicontract.Task{TaskID: "watch", Status: "completed", Result: result}, "task"}}), nil
+	})
+	for _, calls := range []int{2, 1} {
+		c, err := New(Config{Options: Options{URL: "https://127.0.0.1"}, Transport: rt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range calls {
+			if _, err := c.ObserveEvents(t.Context(), apicontract.EventsWaitArgs{Own: true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.Close()
+	}
+	if refs[0] != refs[1] || refs[0] == refs[2] {
+		t.Fatal("watch sessions were renewed or shared")
+	}
+}

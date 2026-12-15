@@ -60,6 +60,7 @@ Size for agents: install/upgrade `--source-concurrent-runs N` (1..100, default 4
 Each identity may hold 64 HTTP event waits, 64 native log streams and 64 active MCP Tasks.
 Each identity gets four waits and four streams outside shared pools of max(256,64+N) each.
 Retention: `observations.retainedPerIdentity` sets Tasks per identity (1..65536, default 1024).
+Owned event watches with a session reference use that cap per session; other Tasks share the identity cap.
 At limit times N, the largest holder's oldest finished Task goes after its first hour.
 Refusals show usage and time until a slot opens; polling, mutations and CLI waits retain no Tasks.
 A quota follow notice preserves promotion success; use its command to follow CI later.

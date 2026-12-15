@@ -2,6 +2,7 @@ package client
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -25,6 +26,7 @@ type Config struct {
 }
 
 type Client struct {
+	eventSession        string
 	leaseSession        string
 	issueAccount        string
 	diagnostic          io.Writer
@@ -65,7 +67,7 @@ func New(cfg Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Client{issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate, keyFile: cfg.Options.ClientKey}, nil
+	return &Client{eventSession: rand.Text(), issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate, keyFile: cfg.Options.ClientKey}, nil
 }
 
 // Close releases idle connections after a command.

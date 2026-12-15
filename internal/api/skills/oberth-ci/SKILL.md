@@ -9,7 +9,7 @@ Ask again before commit, push or promote; release needs exact consent.
 Reuse that action's consent.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
-Maintenance needs explicit authorization for its target and changes after reviewing active runs.
+Maintenance needs explicit consent for target and changes after reviewing active runs.
 For :push throughout these references, use Git and existing reads, get or append your live claim,
 or list, exec, resume or patch your own holds; otherwise ask an operator.
 
@@ -22,14 +22,13 @@ Read:
 arming/input refusals or missing receipts.
 [recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
 replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads.
-
 Reuse evidence; no reference needs rereading.
-
 With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 No oberth.run/oberth.resume: parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep it.
+-o oberth.agent=lane or OBERTH_AGENT
 Review/waiting/close/release/delete/merge ends it; reads never renew.
 After pushing, resolve the receipt to its exact run ID.
 If run_wait blocks: `run_wait {"id":"11111111","until":"held"}`.

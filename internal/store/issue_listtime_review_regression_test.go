@@ -65,3 +65,27 @@ func TestIssueListTimeNestedMilestoneScope(t *testing.T) {
 		t.Fatalf("visible nested issue missing: rows=%d total=%d open=%d", len(p.Issues), p.Total, p.Workspace.Counts.Open)
 	}
 }
+
+func TestIssueMilestoneZeroIsNotUnassigned(t *testing.T) {
+	s := testStore(t)
+	a := stateport.Action{Actor: "operator"}
+	unassigned, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "Unassigned work", Upstream: "origin"})
+	requireOK(t, err)
+	invalid, err := s.CreateIssue(t.Context(), a, model.Issue{Kind: model.IssueManual, Title: "Invalid parent", Upstream: "origin"})
+	requireOK(t, err)
+	_, err = s.writer.ExecContext(t.Context(), `UPDATE issues SET value=json_set(value,'$.milestone',0) WHERE id=?`, invalid.ID)
+	requireOK(t, err)
+	for _, filter := range []model.IssueFilter{{Unassigned: true, Limit: 10}, {Milestones: []int64{0}, Limit: 10}} {
+		set, args := issueSet("1", nil, filter)
+		var count int
+		requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM (`+set+`)`, args...).Scan(&count))
+		if count != 1 {
+			t.Fatalf("SQL matched zero parent: %d rows", count)
+		}
+		page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, filter)
+		requireOK(t, err)
+		if page.Total != 1 || len(page.Issues) != 1 || page.Issues[0].ID != unassigned.ID {
+			t.Fatalf("zero parent treated as unassigned: %+v", page)
+		}
+	}
+}

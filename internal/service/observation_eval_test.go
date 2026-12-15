@@ -40,3 +40,19 @@ func TestTaskAnyHoldReadiness(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskAnyIgnoresMovingOpenBy(t *testing.T) {
+	f, _, h := observationHoldFixture(t)
+	task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "any"})
+	f.offset.Store(int64(time.Second))
+	h.OpenBy = h.OpenBy.Add(time.Second)
+	f.holds.setLive(runID, []model.LiveHold{h})
+	if got := readObservation(t, f, task.TaskID); got.Status != "working" {
+		t.Fatal("moving open_by completed unchanged hold", got.Status)
+	}
+	h.Generation++
+	f.holds.setLive(runID, []model.LiveHold{h})
+	if got := readObservation(t, f, task.TaskID); got.Status != "completed" {
+		t.Fatal("new hold entry was ignored", got.Status)
+	}
+}

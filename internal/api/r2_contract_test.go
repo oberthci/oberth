@@ -220,7 +220,7 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 func TestStandingWatchSkillContract(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	for _, phrase := range []string{"keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "Never loop on a timeout", "within 4 minutes", "run.held", "run.finished", "promotion.finished", "publication.failed", "release.published"} {
+	for _, phrase := range []string{"keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "Never loop on a timeout", "within 4 minutes", "-o oberth.agent=lane or OBERTH_AGENT", "run.held", "run.finished", "promotion.finished", "publication.failed", "release.published"} {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("standing watch rule missing", phrase)
 		}
