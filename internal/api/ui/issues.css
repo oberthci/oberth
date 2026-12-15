@@ -157,11 +157,11 @@
 .legend-entry + .legend-entry { margin-top: 8px; }
 .legend-entry > b, .legend-entry > span { display: block; }
 
-.milestones:not(.run-side):not(.page-side) { grid-template-columns: minmax(0, 1fr) max-content 36px calc(var(--ms-fraction-width, 5ch) + 12px); font-family: var(--mono); }
+.milestones:not(.run-side):not(.page-side) { grid-template-columns: minmax(0, 1fr) max-content; font-family: var(--mono); }
 .milestones .row { column-gap: inherit; }
-.ms-done { display: contents; }
-.head .ms-done { display: block; grid-column: 3 / -1; text-align: right; }
-.ms-done > .ms-fraction { min-width: 0; }
+.ms-done { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.head .ms-done { display: block; text-align: right; }
+.ms-done > .ms-fraction { min-width: var(--ms-fraction-width, 4ch); }
 .ms-title { gap: 8px; }
 .ms-title .workspace-stat { font-size: 11px; }
 .issues .touched { color: var(--muted); font-weight: 400; }
@@ -280,6 +280,7 @@
  .list-filter { flex: 1 1 100%; margin: 0 8px 8px; }
 }
 
-.issue-priority { flex: none; width: 1ch; margin-left: 4px; font-size: 11px; color: var(--muted); }
+.issues a.row { position: relative; }
+.issue-priority { position: absolute; inset-inline-start: 4px; top: 2px; font-size: 8px; line-height: 8px; color: var(--muted); }
 .issue-priority.high { color: var(--failed); }
 .issue-priority.low { color: var(--dim); }

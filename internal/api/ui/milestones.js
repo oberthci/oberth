@@ -21,7 +21,7 @@ function milestoneAgents(agents, all = false) {
 }
 function viewMilestones(page, choice) {
  return page.milestones.filter(item => item.state === "open" && (choice.view !== "working" || item.counts?.views?.working || selectedMilestones(choice).includes(String(item.id)))).sort((a, b) =>
-  (issueViewCount(b.counts, choice.view, {milestone: b.id}) || 0) - (issueViewCount(a.counts, choice.view, {milestone: a.id}) || 0) || issueListTitle(a).localeCompare(issueListTitle(b), "en", {numeric: true}));
+  (b.counts?.open || 0) - (a.counts?.open || 0) || issueListTitle(a).localeCompare(issueListTitle(b), "en", {numeric: true}));
 }
 function selectedMilestones(choice) {
  return [...new Set((choice.milestones || choice.milestone || "").toString().split(",").filter(Boolean))];
@@ -42,7 +42,7 @@ function paintMilestones(sidebar, picker, page, choice) {
  sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + "ch");
  replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones",
   selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(milestoneSelection(choice, [], page.milestones))}, "Reset") : null),
-  h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Done")),
+  h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-done"}, "Progress")),
   ...entries.map(item => {
    const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, choice.view, {milestone: item.id});
    const toggle = () => navigate(milestoneSelection(choice, chosen ? selected.filter(value => value !== id) : [...selected, id], page.milestones));
@@ -50,7 +50,7 @@ function paintMilestones(sidebar, picker, page, choice) {
     onclick: event => { if (!event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); toggle(); } },
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); toggle(); } },
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},
-    h("span", {class: "ms-name", title: item.title}, issueListTitle(item)), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : number(hits)),
+    h("span", {class: "ms-name", title: item.title}, issueListTitle(item)),
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
   })]);
  const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);

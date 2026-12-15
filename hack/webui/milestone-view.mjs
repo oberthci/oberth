@@ -19,7 +19,7 @@ export async function milestoneView(client) {
   await client.loaded('/issues?milestone=7&view=all','.lens-tabs [aria-current="page"]');
   check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'&&document.querySelectorAll('.issues a.row').length===0&&!document.querySelector('.issue-group')`),'explicit All milestone changed');
   await client.loaded('/issues?view=closed','.lens-tabs [aria-current="page"]');
-  check(await client.evaluate(`document.querySelector('.milestones .head').textContent==='MilestoneClosedDone'&&document.querySelector('.ms-row:not(.priority-row)').firstChild.textContent==='Release <ready>'&&document.querySelectorAll('.ms-row:not(.priority-row)').length===2`),'milestone table or ordering wrong');
+  check(await client.evaluate(`document.querySelector('.milestones .head').textContent==='MilestoneProgress'&&document.querySelector('.ms-row:not(.priority-row)').firstChild.textContent==='Next release'&&document.querySelectorAll('.ms-row:not(.priority-row)').length===2`),'milestone table or ordering wrong');
   for(const palette of ['light','dark']){await client.evaluate(`theme(${JSON.stringify(palette)})`);check(await client.evaluate(`[...document.querySelectorAll('.ms-row:not(.priority-row)')].every(r=>r.getBoundingClientRect().height===37)&&document.documentElement.scrollWidth<=innerWidth`),'milestone row wraps');}
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/milestone-table.png',Buffer.from(shot.data,'base64'));
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});}
@@ -27,6 +27,7 @@ export async function milestoneView(client) {
  results.push({pages:await milestonePageCounts(client)});
  results.push({focus:await milestoneFocus(client)});
  results.push({pending:await milestonePending(client)});
+ results.push({progress:await milestoneProgress(client)});
  return results;
 }
 
@@ -39,14 +40,14 @@ async function milestonePageCounts(client) {
  try {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   for(const view of ['all','working','review','blocked','idle','merged','backlog','closed'])for(const id of [7,8]){
-   let path='/issues?view='+view+'&milestone='+id,total=0,expected,pages=0;
+   let path='/issues?view='+view+'&milestone='+id,total=0,expected,progress,pages=0;
    do {
     await client.loaded(path,'.issues .head');await client.evaluate('screen.reading');
-    const page=await client.evaluate(`({count:Number(document.querySelector('.ms-row:not(.priority-row)[aria-current="true"] .ms-count').textContent),rows:document.querySelectorAll('.issues a.row').length,older:[...document.querySelectorAll('.pages a')].find(n=>n.textContent==='Older >')?.getAttribute('href')})`);
-    expected??=page.count;check(expected===page.count,'milestone count must stay stable across pages');
+    const page=await client.evaluate(`({count:screen.listData.page.total,progress:document.querySelector('.ms-row:not(.priority-row)[aria-current="true"] .ms-fraction').textContent,rows:document.querySelectorAll('.issues a.row').length,older:[...document.querySelectorAll('.pages a')].find(n=>n.textContent==='Older >')?.getAttribute('href')})`);
+    expected??=page.count;progress??=page.progress;check(expected===page.count&&progress===page.progress,'milestone count and progress must stay stable across pages');
     total+=page.rows;path=page.older;pages++;
    }while(path);
-   check(expected===total,'milestone side count must equal rows across pages '+JSON.stringify({view,id,expected,total,pages}));
+   check(expected===total,'milestone page total must equal rows across pages '+JSON.stringify({view,id,expected,total,pages}));
    results.push({view,id,expected,total,pages});
   }
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
@@ -105,5 +106,51 @@ async function plainIssueList(client) {
   await client.evaluate(`workspaceData.milestones=[];refresh(screen)`);
   check(await client.evaluate(`!document.querySelector('.milestone-picker').checkVisibility()&&!document.querySelector('.milestones .head')&&!document.querySelector('.ms-row:not(.priority-row)')&&document.querySelectorAll('.priority-row').length===3`),'empty milestone filters leave no heading or keyboard stop beside priority');
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
+ return results;
+}
+
+async function milestoneProgress(client) {
+ step('two-column milestone progress and unfinished-first order');
+ const fixture=workspaceFixture(),base=fixture.issues[0];
+ const plans=[
+  {id:701,title:'Large plan',open:5,closed:2},
+  {id:702,title:'Plan 11',open:2,closed:1},
+  {id:703,title:'Plan 2',open:2,closed:0},
+  {id:704,title:'Finished 11',open:0,closed:3},
+  {id:705,title:'Finished 2',open:0,closed:2}
+ ];
+ fixture.milestones=[...plans].reverse().map(({id,title})=>({id,title,state:'open',kind:'milestone',priority:'medium'}));
+ let next=900;
+ fixture.issues=plans.flatMap(plan=>Array.from({length:plan.open+plan.closed},(_,i)=>({...base,id:next--,title:'Progress example '+next,milestone:plan.id,priority:i<plan.open?['high','medium','low'][i%3]:'medium',state:i<plan.open?'open':'closed',lock:null,delivery:plan.id===701&&i===0?'merged':'none',work_status:'',labels:[]})));
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
+ const load=async path=>{await client.loaded(path,'.milestones .ms-row:not(.priority-row)');await client.evaluate('screen.reading');};
+ try {
+  for(const width of [320,768,1280])for(const palette of ['light','dark']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1200,deviceScaleFactor:1,mobile:false});
+   await load('/issues?view=all&upstreams=*');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+   const state=await client.evaluate(`({head:[...document.querySelector('.milestones .head').children].map(n=>n.textContent),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ms-row:not(.priority-row)')].map(row=>{const progress=row.querySelector('.ms-done'),bar=progress.querySelector('.done-bar'),fraction=progress.querySelector('.ms-fraction');return {id:Number(row.dataset.key),height:row.getBoundingClientRect().height,columns:row.children.length,pieces:progress.children.length,fraction:fraction.textContent,whole:fraction.scrollWidth<=fraction.clientWidth,bar:bar.getBoundingClientRect().left,right:fraction.getBoundingClientRect().right,segments:[...bar.children].map(n=>n.getBoundingClientRect().width)};})})`);
+   check(JSON.stringify(state.head)==='["Milestone","Progress"]','milestone progress header '+JSON.stringify(state));
+   check(JSON.stringify(state.rows.map(r=>r.id))==='[701,703,702,705,704]','unfinished-first milestone order '+JSON.stringify(state));
+   check(JSON.stringify(state.rows.map(r=>r.fraction))==='["3/7","0/2","1/3","2/2","3/3"]','complete progress fractions '+JSON.stringify(state));
+   check(!state.overflow&&state.rows.every(r=>r.height===37&&r.columns===2&&r.pieces===2&&r.whole&&r.segments.every(w=>w>=2-1/64)),'two-column progress must stay one line '+JSON.stringify({width,palette,state}));
+   check(state.rows.every(r=>Math.abs(r.bar-state.rows[0].bar)<1&&Math.abs(r.right-state.rows[0].right)<1),'progress bars and fractions must align');
+   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/milestones-progress-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+   results.push({width,palette,...state});
+  }
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+  await load('/issues?milestone=705&upstreams=*');
+  const finished=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,key:document.querySelector('.ms-row:not(.priority-row)[aria-current=true]')?.dataset.key,weight:getComputedStyle(document.querySelector('.ms-row:not(.priority-row)[aria-current=true] .ms-name')).fontWeight})`);
+  check(finished.view==='closed'&&finished.count===2&&finished.key==='705'&&finished.weight==='700','finished milestone selection keeps default view and shared selected row '+JSON.stringify(finished));
+  const selected=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/milestones-progress-selected-1280-dark.png',Buffer.from(selected.data,'base64'));
+  await client.evaluate(`document.querySelector('.milestones .repo-reset').click();void 0`);await client.evaluate('screen.reading');
+  check(await client.evaluate(`!new URLSearchParams(location.search).has('milestone')&&!document.querySelector('.ms-row:not(.priority-row)[aria-current=true]')&&new URLSearchParams(location.search).get('view')==='closed'`),'milestone progress Reset preserves current view');
+  await load('/issues?milestone=703&upstreams=*');
+  check(await client.evaluate(`new URLSearchParams(location.search).get('view')==='all'`),'unfinished milestone defaults to All');
+  await client.evaluate(`document.querySelector('.ms-row[data-key="702"]').click();void 0`);await client.evaluate('screen.reading');
+  check(await client.evaluate(`document.querySelectorAll('.ms-row:not(.priority-row)[aria-current=true]').length===2`),'progress rows preserve multi-selection');
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
+ }
  return results;
 }

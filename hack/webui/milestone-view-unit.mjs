@@ -40,8 +40,8 @@ test('milestone keeps its sidebar bar and Reset without list headings',async()=>
 test('one milestone table sorts counts then naturally and dims zeros',async()=>{
  const {nodes}=await screen('?view=all',{open:0,closed:0});
  assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[0].textContent),['G1','G2','G11 <ready>']);
- assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneOpenDone');
- const zero=nodes(cls('ms-row'))[2];assert.ok(cls('quiet')(zero));assert.equal(zero.children[1].textContent,'0');assert.equal(zero.children[2].textContent,'0/0');
+ assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneProgress');
+ const zero=nodes(cls('ms-row'))[2];assert.ok(cls('quiet')(zero));assert.equal(zero.children.length,2);assert.equal(zero.children[1].textContent,'0/0');
 });
 test('milestone comparison counts ignore scope, selected row is marked, closed scope stays in picker only',async()=>{
  const a=await screen('?view=all'),b=await screen('?view=all&milestone=7');
@@ -91,7 +91,7 @@ test('explicit and cursored working snapshots select leases across statuses and 
  assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and older rows, excludes ended claims');
  assert.equal(view.listData.page.total,2);assert.equal(reads.length,2,'explicit working starts rows and metadata together');
  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Working2');
- assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['2'],'Working shows issue counts');
+ assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['0/2'],'Working keeps complete milestone progress');
  reads.length=0;box.location.search='?view=working&before=99999';await view.read();
  assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39]);assert.equal(view.listData.page.total,2);
  assert.equal(reads.length,2);assert.ok(reads.some(q=>q.view==='working'&&!q.work_status),'cursored path must retain the working reader');
@@ -219,4 +219,31 @@ test('priority page counts keep high and medium separate from low',async()=>{
  assert.deepEqual(options.map(n=>n.textContent),['High + medium','High','Medium','Low','All priorities']);
  assert.equal(new URL(options[0].attrs.value,'http://example.test').searchParams.get('priority'),'high,medium');
  assert.equal(options[0].attrs.selected,'');
+});
+
+test('milestones use two columns and one progress bar with a whole fraction',async()=>{
+ for(const name of ['all','closed','review']) {
+  const {nodes}=await screen('?view='+name,{open:2});
+  const head=nodes(n=>cls('head')(n)&&n.children.some(c=>c.textContent==='Milestone'))[0];
+  assert.deepEqual(head.children.map(n=>n.textContent),['Milestone','Progress']);
+  for(const row of nodes(cls('ms-row'))) {
+   assert.equal(row.children.length,2,'name and progress are the only cells');
+   assert.equal(find(row,cls('done-bar')).length,1);
+   assert.equal(find(row,cls('ms-fraction')).length,1);
+   assert.equal(find(row,cls('ms-count')).length,0,'no duplicate current-view count');
+  }
+ }
+});
+
+test('unfinished milestones sort by open issues before finished names regardless of view',async()=>{
+ const {box}=await screen('?view=all');
+ const milestones=[
+  {id:1,title:'Completed 11',counts:{open:0,closed:3}},
+  {id:2,title:'Plan 11',counts:{open:2,closed:4}},
+  {id:3,title:'Plan 2',counts:{open:2,closed:1}},
+  {id:4,title:'Busy plan',counts:{open:7,closed:0}},
+  {id:5,title:'Completed 2',counts:{open:0,closed:9}}
+ ].map(m=>({...m,state:'open'}));
+ for(const view of ['all','closed','review','blocked'])
+  assert.deepEqual(Array.from(box.viewMilestones({milestones},{view}),m=>m.id),[4,3,2,5,1]);
 });

@@ -48,7 +48,7 @@ async function leaseMilestoneWidth(client) {
   for(const width of [1440,1600]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=working','.ms-row:not(.priority-row)');await client.evaluate('screen.reading');
-   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ms-row:not(.priority-row)')].map(row=>{const name=row.querySelector('.ms-name'),count=row.querySelector('.ms-count'),done=row.querySelector('.ms-done');return {name:name.textContent,available:name.clientWidth,needed:name.scrollWidth,height:row.getBoundingClientRect().height,space:getComputedStyle(count).whiteSpace,count:count.textContent,countFits:count.scrollWidth<=count.clientWidth,bar:!!row.querySelector('.done-bar .segment-working')&&!!row.querySelector('.done-bar .segment-closed'),tooltip:row.title,done:done.textContent};})})`);
+   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ms-row:not(.priority-row)')].map(row=>{const name=row.querySelector('.ms-name'),count=row.querySelector('.ms-fraction'),done=row.querySelector('.ms-done');return {name:name.textContent,available:name.clientWidth,needed:name.scrollWidth,height:row.getBoundingClientRect().height,space:getComputedStyle(count).whiteSpace,count:count.textContent,countFits:count.scrollWidth<=count.clientWidth,bar:!!row.querySelector('.done-bar .segment-working')&&!!row.querySelector('.done-bar .segment-closed'),tooltip:row.title,done:done.textContent};})})`);
    results.push({width,...geometry});
    await writeFile(client.artifacts+'/lease-milestone-width.json',JSON.stringify(results,null,2)+'\n');
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/lease-milestone-'+width+'.png',Buffer.from(shot.data,'base64'));
@@ -90,12 +90,12 @@ async function stuckRowsFit(client) {
        oneLine:[...row.children].filter(c=>c.checkVisibility()).every(c=>getComputedStyle(c).whiteSpace==='nowrap'&&c.getBoundingClientRect().height<=22),
        holder:holder?.checkVisibility()||false,quiet:quiet?.checkVisibility()||false,
        statusFits:!state||state.getBoundingClientRect().right<=box.right};
-     }),count:document.querySelector('.ms-count.working')?.textContent})`);
+     }),count:String(screen.listData.page.milestones.find(m=>m.id===7)?.counts?.views?.working||0),progress:document.querySelector('.ms-row:not(.priority-row) .ms-fraction')?.textContent})`);
      const context={width,view,palette,...metrics};results.push(context);
      pin(metrics.page&&metrics.rows.every(r=>r.height===37&&r.oneLine&&r.scroll<=r.client&&r.statusFits),'issue rows must fit one line',context);
      // Last activity also yields when a whole Agent needs its column.
      if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100&&!metrics.room)&&r.holder===!metrics.hidden),'Idle must show holders and preserve responsive activity ages',context);
-     if(view==='working')pin(metrics.count==='1','milestone must count working issues',context);
+     if(view==='working')pin(metrics.count==='1'&&metrics.progress==='0/5','milestone must count working issues and show complete progress',context);
      // Record all failures before stopping, so the baseline proves every regression.
      try {await cellOverlap(client,{width,view,palette},'.issues a.row');} catch(error) {failures.push(error.message);}
      if(view==='idle') {
