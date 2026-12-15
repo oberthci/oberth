@@ -139,17 +139,22 @@ class PreparedGit(unittest.TestCase):
         output = self.handoff()
         for changed in (False, True):
             env = dict(os.environ, CI_PREPARED=str(output), GOTMPDIR=str(self.temporary),
-                       HTTPS_PROXY='http://127.0.0.1:1', ALL_PROXY='http://127.0.0.1:1', NO_PROXY='')
+                       HTTPS_PROXY='http://127.0.0.1:1', https_proxy='http://127.0.0.1:1',
+                       HTTP_PROXY='http://127.0.0.1:1', http_proxy='http://127.0.0.1:1',
+                       ALL_PROXY='http://127.0.0.1:1', NO_PROXY='', no_proxy='',
+                       GOPROXY='off', GOSUMDB='off')
             if changed:
                 env['GOFLAGS'] = env.get('GOFLAGS', '') + ' -trimpath'
             command = ('source hack/ci-inputs.sh; ci_inputs || exit $?; '
                        '"$OBERTH_TEST_GIT" --version; '
                        'test -n "$OBERTH_TEST_GIT_FIXTURES"; '
-                       'test "${CI_PRODUCT:+product}" = "' + ('' if changed else 'product') + '"')
+                       'test "${CI_PRODUCT:+product}" = "' + ('' if changed else 'product') + '" || exit 1; make git-floor')
             result = subprocess.run(['bash', '-c', command], cwd=ROOT, env=env,
-                                    capture_output=True, text=True, timeout=60)
+                                    capture_output=True, text=True, timeout=360)
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             self.assertIn('git version 2.56.0', result.stdout)
+            self.assertIn('git version 2.51.0', result.stdout)
+            self.assertIn('all 12 required tests passed', result.stdout)
 
     def test_ci_handoff_refuses_missing_or_corrupt_native_git(self):
         output = self.handoff()
