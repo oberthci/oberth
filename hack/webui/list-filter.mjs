@@ -90,13 +90,14 @@ export async function filterAppearance(client) {
   await client.evaluate(`theme(${JSON.stringify(palette)});document.activeElement?.blur();document.fonts.ready`);
   const appearance=()=>client.evaluate(`(()=>{
    const input=document.querySelector('.list-filter input'),bar=input.closest('.list-filter-bar'),tabs=bar.querySelector('.lens-tabs'),kbd=bar.querySelector('kbd'),style=getComputedStyle(input);
-   return {background:style.backgroundColor,bar:getComputedStyle(bar).backgroundColor,tabs:getComputedStyle(tabs).backgroundColor,
+   return {border:style.borderTopColor,borderWidth:style.borderTopWidth,hintBorder:getComputedStyle(kbd).borderTopColor,expectedBorder:getComputedStyle(bar).borderBottomColor,background:style.backgroundColor,bar:getComputedStyle(bar).backgroundColor,tabs:getComputedStyle(tabs).backgroundColor,
     hint:kbd.checkVisibility(),focus:input.matches(':focus-visible'),outline:style.outlineStyle,outlineWidth:style.outlineWidth,
     overflow:document.documentElement.scrollWidth>innerWidth,count:document.querySelectorAll('.list-filter input').length};
   })()`);
   const rest=await appearance();
   check(rest.bar===rest.tabs&&(rest.background==='rgba(0, 0, 0, 0)'||rest.background===rest.bar),'filter background must match its bar '+JSON.stringify({page,width,palette,rest}));
   check(rest.count===1&&rest.hint&&!rest.focus&&!rest.overflow,'filter at rest '+JSON.stringify({page,width,palette,rest}));
+  check(rest.border===rest.expectedBorder&&rest.hintBorder===rest.expectedBorder&&rest.borderWidth==='1px','filter must retain its original quiet border '+JSON.stringify({page,width,palette,rest}));
   const contrast=await themeContrast(client);
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
   await writeFile(`${client.artifacts}/filter-${page}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
