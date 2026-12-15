@@ -30,25 +30,25 @@ func TestPublicHoldWaitReasonStates(t *testing.T) {
 	server := liveLogAPI(t, f.svc.Bindings())
 	for _, phase := range []string{"offered", "read again", "picked up", "ended"} {
 		t.Run(phase, func(t *testing.T) {
-			want, holdReason, holdCount := "held; not picked up yet, 4 min left", "held; not picked up yet, 4 min left", 1
+			want := "held; not picked up yet, 4 min left"
 			if phase == "read again" {
 				remaining = 3 * 60 * 1000
 				f.observe(t)
 				f.owner.native = f.observed
-				want, holdReason = "held; not picked up yet, 3 min left", "held; not picked up yet, 3 min left"
+				want = "held; not picked up yet, 3 min left"
 			}
 			if phase == "picked up" {
 				heldStatusTool(t, server, "run_logs", apicontract.RunLogsArgs{ID: f.run.ID, Step: "build", Tail: new(true)})
-				want, holdReason = "held for a fix", ""
+				want = "held for a fix"
 				remaining = 30 * 60 * 1000
 				f.observe(t)
 				f.owner.native = f.observed
 			}
 			if phase == "ended" {
 				pods.Object.Status.ContainerStatuses = nil
-				want, holdReason, holdCount = "", "", 0
+				want = ""
 			}
-			checkPublicWaitReason(t, f, want, holdReason, holdCount, remaining)
+			checkPublicWaitReason(t, f, want, remaining)
 		})
 	}
 	if *pickups != 1 {
@@ -70,8 +70,15 @@ func checkWaitRunReason(t *testing.T, raw []byte, want string, remaining int64) 
 	}
 }
 
-func checkPublicWaitReason(t *testing.T, f *heldStatusFixture, want, holdReason string, holdCount int, remaining int64) {
+func checkPublicWaitReason(t *testing.T, f *heldStatusFixture, want string, remaining int64) {
 	t.Helper()
+	holdReason, holdCount := want, 1
+	if want == "held for a fix" {
+		holdReason = ""
+	}
+	if want == "" {
+		holdCount = 0
+	}
 	server := liveLogAPI(t, f.svc.Bindings())
 	for _, raw := range [][]byte{
 		heldStatusTool(t, server, "run_get", apicontract.RunGetArgs{ID: f.run.ID}),
