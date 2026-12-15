@@ -120,7 +120,7 @@ test('palette is centralized and former light overrides are gone',()=>{
  assert.equal(declaration('.segment-backlog','background'),'var(--backlog)');
  assert.equal(declaration('.issue-label','background'),'var(--issue-label-fill)');
  assert.equal(declaration('.issue-label','border'),'1px solid var(--issue-label-border)');
- assert.match(css,/\.milestones \.ms-row\[aria-current="true"\], \.repo-side :is\(\.repo-filter, \.repo-group\)\[aria-current="true"\] \{ background: linear-gradient\(var\(--accent\), var\(--accent\)\) left \/ 3px 100% no-repeat, color-mix\(in srgb, var\(--selected\) 50%, var\(--panel\)\); background-origin: border-box; border-bottom-color: transparent; outline: none; color: var\(--fg\); font-weight: 700;/);
+ assert.match(css,/\.milestones \.ms-row\[aria-current="true"\], \.repo-side :is\(\.repo-filter, \.repo-group\)\[aria-current="true"\] \{ background: linear-gradient\(var\(--accent\), var\(--accent\)\) left \/ 3px 100% no-repeat, color-mix\(in srgb, var\(--selected\) 50%, var\(--panel\)\); background-origin: border-box; border-bottom-color: transparent; color: var\(--fg\); font-weight: 700;/);
 });
 test('selectable side-panel rows share one selection rule',()=>{
  const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([,selector])=>/\.(ms-row|repo-filter|repo-group).*aria-current="true"/.test(selector));

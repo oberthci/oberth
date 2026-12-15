@@ -208,7 +208,7 @@ main:has(> .repo-side) .filters > label { display: none; }
 .repo-group-name { display: inline-block; max-width: calc(100% - 20px); vertical-align: top; overflow: hidden; text-overflow: ellipsis; }
 .repo-group:hover, .repo-filter:hover { color: var(--fg); text-decoration: none; }
 .repo-filter:hover { background: var(--panel2); }
-.milestones .ms-row[aria-current="true"], .repo-side :is(.repo-filter, .repo-group)[aria-current="true"] { background: linear-gradient(var(--accent), var(--accent)) left / 3px 100% no-repeat, color-mix(in srgb, var(--selected) 50%, var(--panel)); background-origin: border-box; border-bottom-color: transparent; outline: none; color: var(--fg); font-weight: 700; }
+.milestones .ms-row[aria-current="true"], .repo-side :is(.repo-filter, .repo-group)[aria-current="true"] { background: linear-gradient(var(--accent), var(--accent)) left / 3px 100% no-repeat, color-mix(in srgb, var(--selected) 50%, var(--panel)); background-origin: border-box; border-bottom-color: transparent; color: var(--fg); font-weight: 700; }
 .chevron { display: inline-block; width: 6px; height: 6px; margin: 0 10px 3px 2px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .repo-group[aria-expanded="false"] .chevron { margin-bottom: 1px; transform: rotate(-45deg); }
 a.repo-group .chevron { visibility: hidden; }

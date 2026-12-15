@@ -10,7 +10,7 @@ const selectedStyle = `row => {
  row.append(probe);probe.style.backgroundColor='var(--selected)';const full=rgb(getComputedStyle(probe).backgroundColor);
  probe.style.backgroundColor='var(--accent)';const accent=getComputedStyle(probe).backgroundColor;probe.remove();
  const panel=getComputedStyle(row.closest('aside')).backgroundColor,surface=rgb(panel);
- return {background:style.backgroundColor,bar:style.backgroundImage,barSize:style.backgroundSize,origin:style.backgroundOrigin,divider:style.borderBottomColor,color:style.color,outline:style.outlineStyle,weight:style.fontWeight,nameWeight:name.fontWeight,shadow:style.boxShadow,
+ return {background:style.backgroundColor,bar:style.backgroundImage,barSize:style.backgroundSize,origin:style.backgroundOrigin,divider:style.borderBottomColor,color:style.color,weight:style.fontWeight,nameWeight:name.fontWeight,shadow:style.boxShadow,
   halfTint:rgb(style.backgroundColor).every((n,i)=>Math.abs(n-(full[i]+surface[i])/2)<=1),tintContrast:contrast(style.backgroundColor,panel),textContrast:contrast(style.color,style.backgroundColor),barContrast:contrast(accent,style.backgroundColor)};
 }`;
 const inventory = `() => [...main.querySelectorAll('aside [role="button"], aside button, aside a[aria-current], .repo-side [aria-current]')].filter(row=>!row.matches('.repo-reset'))`;
@@ -24,10 +24,10 @@ export async function repoPick(client) {
   await client.evaluate(`theme(${JSON.stringify(palette)});main.querySelector('.milestones .ms-row').click()`);await client.evaluate('screen.reading');
   const reference=await client.evaluate(`(()=>{
    const row=main.querySelector('.milestones .ms-row[aria-current="true"]');
-   return {style:(${selectedStyle})(row),accent:getComputedStyle(row).getPropertyValue('--accent').trim(),selected:row.checkVisibility()};
+   return {style:(${selectedStyle})(row),outline:getComputedStyle(row).outlineStyle,accent:getComputedStyle(row).getPropertyValue('--accent').trim(),selected:row.checkVisibility()};
   })()`);
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:fixture.identifier});
-  check(reference.selected&&reference.style.outline==='none'&&reference.style.bar.startsWith('linear-gradient(')&&reference.style.barSize==='3px 100%, auto'&&reference.style.origin==='border-box, border-box'&&reference.style.divider==='rgba(0, 0, 0, 0)'&&reference.style.halfTint&&reference.style.weight==='700'&&reference.style.nameWeight==='700','Milestones selected row needs half tint, 3px left bar and bold text '+JSON.stringify(reference));
+  check(reference.selected&&reference.outline==='none'&&reference.style.bar.startsWith('linear-gradient(')&&reference.style.barSize==='3px 100%, auto'&&reference.style.origin==='border-box, border-box'&&reference.style.divider==='rgba(0, 0, 0, 0)'&&reference.style.halfTint&&reference.style.weight==='700'&&reference.style.nameWeight==='700','Milestones selected row needs half tint, 3px left bar and bold text '+JSON.stringify(reference));
   // Repositories has no side panel; Status's Server parts are facts, not choices.
   // Freeze this inventory so future selectable rows must join the comparison.
   const pages=[];
@@ -45,6 +45,7 @@ export async function repoPick(client) {
    check(milestone.visible&&milestone.height===37&&!milestone.overflow&&JSON.stringify(milestone.style)===JSON.stringify(reference.style),'Milestones selection must retain shared style at every viewport '+JSON.stringify({width,palette,milestone,reference}));
    const issueShot=await client.cdp('Page.captureScreenshot',{format:'png'});
    await writeFile(client.artifacts+'/milestone-pick-'+width+'-'+palette+'.png',Buffer.from(issueShot.data,'base64'));
+   await tabTo(client,'.milestones .ms-row[aria-current="true"]');await selectedFocus(client);
    await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:issueFixture.identifier});
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs?view=all&upstreams=*','.runs a.row');await client.evaluate('screen.reading');
@@ -64,7 +65,7 @@ export async function repoPick(client) {
      url:location.pathname+location.search,selected:selected.map(row=>({repo:row.dataset.repo,style:(${selectedStyle})(row)})),
      plain:unselected.every(row=>(getComputedStyle(row).outlineStyle==='none'||row.matches(':focus-visible'))&&getComputedStyle(row).backgroundColor!==${JSON.stringify(reference.style.background)}&&getComputedStyle(row).backgroundImage==='none'&&getComputedStyle(row).fontWeight!=='700'&&getComputedStyle(row,'::before').content==='none'),
      counts:[...side.querySelectorAll('.ms-count')].map(row=>row.textContent),repos:screen.listItems.map(run=>run.repo),rowHeights:[...side.querySelectorAll('[data-repo]')].map(row=>row.getBoundingClientRect().height),
-     block:selected.length===2&&selected[0].nextElementSibling===selected[1]&&Math.abs(selected[0].getBoundingClientRect().bottom-selected[1].getBoundingClientRect().top)<.01&&selected.every(row=>getComputedStyle(row).borderBottomColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(row).outlineStyle==='none'),
+     block:selected.length===2&&selected[0].nextElementSibling===selected[1]&&Math.abs(selected[0].getBoundingClientRect().bottom-selected[1].getBoundingClientRect().top)<.01&&selected.every(row=>getComputedStyle(row).borderBottomColor==='rgba(0, 0, 0, 0)'&&(getComputedStyle(row).outlineStyle==='none'||row.matches(':focus-visible'))),
      visible:selected.some(row=>row.checkVisibility())||[...main.querySelectorAll('.repo-chip')].some(row=>row.checkVisibility()),overflow:document.documentElement.scrollWidth>innerWidth};
    })()`);
    await toggle(before.repos[0]);const one=await facts();
@@ -83,14 +84,10 @@ export async function repoPick(client) {
    check(reset.same&&!reset.selected.length&&reset.plain&&!new URL(reset.url,client.origin).searchParams.has('repos')&&reset.replaces===4&&!reset.pushes,'Reset must clear selection in place '+JSON.stringify(reset));
    {
     // Real Tab traversal reaches rows; native keys exercise both activation paths.
-    await client.evaluate(`main.querySelector('.list-filter input').focus()`);
-    for(let i=0;i<20;i++) {
-     await key(client,'Tab',9);
-     if(await client.evaluate(`document.activeElement.matches('.repo-toggle')`))break;
-    }
-    check(await client.evaluate(`document.activeElement.matches('.repo-toggle')`),'Tab must reach repository rows');
+    await tabTo(client,'.repo-toggle');
     await key(client,' ',32);await client.evaluate('screen.reading');
     check((await facts()).selected.length===1,'Space must select repository row');
+    await selectedFocus(client);
     await key(client,'Enter',13);await client.evaluate('screen.reading');
     check((await facts()).selected.length===0,'Enter must clear repository row');
    }
@@ -116,6 +113,18 @@ export async function repoPick(client) {
  check(await client.evaluate(`main.querySelector('.repo-toggle[aria-pressed="true"]').dataset.repo===${JSON.stringify(repo)}`),'Repositories link lost repository choice');
  await writeFile(client.artifacts+'/repo-pick.json',JSON.stringify(results,null,2)+'\n');
  return results;
+}
+async function tabTo(client,selector) {
+ await client.evaluate(`main.querySelector('.list-filter input').focus()`);
+ for(let i=0;i<20;i++) {
+  await key(client,'Tab',9);
+  if(await client.evaluate(`document.activeElement.matches(${JSON.stringify(selector)})`))return;
+ }
+ check(false,'Tab must reach '+selector);
+}
+async function selectedFocus(client) {
+ const focus=await client.evaluate(`(()=>{const row=document.activeElement,style=getComputedStyle(row);return {selected:row.getAttribute('aria-current'),visible:row.matches(':focus-visible'),outline:style.outlineStyle,width:style.outlineWidth};})()`);
+ check(focus.selected==='true'&&focus.visible&&focus.outline==='solid'&&focus.width==='2px','selected row must retain keyboard focus indicator '+JSON.stringify(focus));
 }
 async function key(client,key,code) {
  for(const type of ['keyDown','keyUp'])await client.cdp('Input.dispatchKeyEvent',{type,key,code:key===' '?'Space':key,windowsVirtualKeyCode:code});
