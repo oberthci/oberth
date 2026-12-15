@@ -345,7 +345,7 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 				// Keep repository facts visible without exposing private paths,
 				// key bytes, or an unverified fingerprint from the failed read.
 				out[i].SSHIdentity = &apicontract.RepositoryIdentity{
-					DisplayReason: "SSH identity refused.",
+					DisplayReason: reasonRepoIdentity,
 					Remedy:        "Ask an administrator to inspect the repository key, then rotate or remove it and verify forge access.",
 				}
 				continue
@@ -353,6 +353,7 @@ func (s *Service) repoViews(ctx context.Context, a actor.Actor, repos []statepor
 			out[i].SSHIdentity = &apicontract.RepositoryIdentity{Source: identity.Source, Fingerprint: identity.Fingerprint}
 		}
 	}
+	setRepositoryReasons(out, s.c.Now())
 	return out, nil
 }
 

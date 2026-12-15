@@ -42,6 +42,7 @@ function fitRunMessages(root) {
 function fitRepoHistory(root) {
  for (const list of root.querySelectorAll(".repository-workspace .repos")) {
   list.style.removeProperty("grid-template-columns");
+  if (!list.querySelector(".repo-why")?.checkVisibility()) continue;
   const columns = getComputedStyle(list).gridTemplateColumns.split(" ").map(Number.parseFloat), history = columns.length - 2;
   const style = getComputedStyle(list);
   const width = 20 * parseFloat(style.getPropertyValue("--run-bar-width")) + 19 * parseFloat(style.getPropertyValue("--run-bar-gap"));
@@ -50,18 +51,8 @@ function fitRepoHistory(root) {
   list.style.gridTemplateColumns = columns.map(width => width + "px").join(" ");
  }
 }
-function repoMissingRun(repo) {
- if (!repo.default_branch) return "default branch unknown";
- const reason = "no run on " + refName(repo.default_branch);
- return reason.length <= 40 ? reason : "no default branch run";
-}
-function repoAttention(repo, now) {
- if (repo.ssh_identity?.display_reason) return repo.ssh_identity.display_reason;
- if (repo.branch_count === 0) return "no branches synced";
- if (repo.latest_run?.status === "failed") return "default branch failed";
- if (!repo.latest_run) return repoMissingRun(repo);
- if (now - Date.parse(repo.latest_run.created_at) >= 7 * 86400000) return "default branch idle 7d";
- return "";
+function repoAttention(repo) {
+ return repo.display_reason || "";
 }
 function reposScreen(view) {
  const panel = h("div"), tabs = h("div");
@@ -77,8 +68,8 @@ function reposScreen(view) {
  view.paint = () => {
   if (!page) return;
   query = new URLSearchParams(location.search);
-  const repos = page.repositories.filter(item => visibleRepo(item.repo) && listMatches(item, "repositories", query.get("query"))), now = Date.now();
-  const reasons = new Map(repos.map(repo => [repo.repo, repoAttention(repo, now)]));
+  const repos = page.repositories.filter(item => visibleRepo(item.repo) && listMatches(item, "repositories", query.get("query")));
+  const reasons = new Map(repos.map(repo => [repo.repo, repoAttention(repo)]));
   const current = ["attention", "healthy", "all"].includes(query.get("view")) ? query.get("view") : "all";
   const count = repos.filter(repo => reasons.get(repo.repo)).length;
   const selected = repos.filter(repo => current === "all" || Boolean(reasons.get(repo.repo)) === (current === "attention"));
@@ -104,11 +95,12 @@ function repoRow(repo, why = "", label = repo.repo) {
  const identity = repo.ssh_identity;
  const key = identity && (identity.display_reason ? identity.display_reason + " " + (identity.remedy || "") : "SSH key: " + identity.source);
  const name = h("span", {class: "repo-name", title: repo.repo}, label);
+ const missingRun = repo.default_branch ? "no default branch run" : "default branch unknown";
  const cells = [h("span", {id: cellID(0), class: "repo-cell mono"}, name, key && why !== identity?.display_reason ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
   identity.display_reason || h("span", {title: key}, identity.source === "upstream" ? "U" : "R")) : null),
   h("span", {id: cellID(1), class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
-  h("span", {id: cellID(2), class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? plainReason(repo.latest_run.display_reason) : null}, repo.latest_run ? latestState : repoMissingRun(repo)),
-  repo.latest_run ? time(repo.latest_run.created_at, {id: cellID(3), class: "repo-when"}) : h("time", {id: cellID(3), class: "repo-when", title: repoMissingRun(repo)}, "—")];
+  h("span", {id: cellID(2), class: "latest", title: repo.latest_run && notEvidence(repo.latest_run.display_reason) ? plainReason(repo.latest_run.display_reason) : null}, repo.latest_run ? latestState : missingRun),
+  repo.latest_run ? time(repo.latest_run.created_at, {id: cellID(3), class: "repo-when"}) : h("time", {id: cellID(3), class: "repo-when", title: missingRun}, "—")];
  return h("a", {class: "row", href: "/runs?" + params({repos: repo.repo}), "data-key": repo.repo, "aria-labelledby": [0, 1, ...(repo.latest_run ? ["status"] : [2]), 3, 4].map(cellID).join(" ")},
   cells.slice(0, 4), recentRuns(repo.recent_runs || []), h("span", {id: cellID(4), "aria-label": why === identity?.display_reason ? key : null, class: "repo-why running" + (why === identity?.display_reason ? " key-reason" : ""), title: why === identity?.display_reason ? key : why}, why));
 }

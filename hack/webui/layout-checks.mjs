@@ -107,12 +107,12 @@ export async function widerDraw(client,context,selector='main') {
   const list=document.querySelector(${JSON.stringify(selector)}),spacing=list.style.letterSpacing;
   list.style.letterSpacing='.12em';fitRunMessages(main);fitRepoHistory(main);
   try {
-   const reasons=[...list.querySelectorAll('.key-reason,.repo-why,.message-reason')].filter(node=>node.checkVisibility()&&node.textContent.trim()).map(node=>({text:node.textContent,cut:node.scrollWidth>node.clientWidth+1||getComputedStyle(node).textOverflow==='ellipsis',disclosed:node.matches('.repo-why')&&node.clientWidth>0&&getComputedStyle(node).textOverflow==='ellipsis'&&node.title.startsWith(node.textContent)}));
+   const reasons=[...list.querySelectorAll('.key-reason,.repo-why,.message-reason')].filter(node=>node.checkVisibility()&&node.textContent.trim()).map(node=>({text:node.textContent,cut:node.scrollWidth>node.clientWidth+1||getComputedStyle(node).textOverflow==='ellipsis'}));
    // The disclosed fix-resume statistics intentionally use a labelled scrolling region.
    const scrolling=[...list.querySelectorAll('*')].filter(node=>!node.closest('.stats-details')&&['auto','scroll'].includes(getComputedStyle(node).overflowX)&&node.scrollWidth>node.clientWidth+1).map(node=>node.getAttribute('aria-label')||node.className);
    return {scroll:list.scrollWidth,client:list.clientWidth,tracks:getComputedStyle(list).gridTemplateColumns,reasons,scrolling,page:document.documentElement.scrollWidth>innerWidth};
   } finally {list.style.letterSpacing=spacing;fitRunMessages(main);fitRepoHistory(main);}
  })()`);
- check(wide.scroll<=wide.client&&!wide.scrolling.length&&!wide.page&&wide.reasons.every(reason=>!reason.cut||reason.disclosed),'list scrolls sideways or cuts a reason with wider font metrics '+JSON.stringify({context,...wide}));
+ check(wide.scroll<=wide.client&&!wide.scrolling.length&&!wide.page&&wide.reasons.every(reason=>!reason.cut),'list scrolls sideways or cuts a reason with wider font metrics '+JSON.stringify({context,...wide}));
  return wide;
 }

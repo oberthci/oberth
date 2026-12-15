@@ -1,5 +1,6 @@
 import {repoBars} from './repo-bars.mjs';
 import {webTexts} from './web-texts.mjs';
+import {wholeDetailValue} from './issue-detail-whole.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
 
@@ -36,7 +37,7 @@ export async function repositories(client){
    // The bars live inside the row's link: the strip is hidden from the accessibility tree, so the
    // bars are no separate nodes in it (the row's name is checked below).
    check(row.hidden==='true','bar strip exposed inside the row link '+JSON.stringify(row));
-   if(!letters)check(row.latest==='no run on main'&&!row.bars.length,'repository without runs not marked '+JSON.stringify(row));
+   if(!letters)check(row.latest==='no default branch run'&&!row.bars.length,'repository without runs not marked '+JSON.stringify(row));
    // Every visible cell stays within one line, including on a phone.
    check(row.cells.every(height=>height<=24)&&row.height<=44,'repository row is not one line '+JSON.stringify({width,row}));
   }
@@ -78,7 +79,7 @@ export async function repositories(client){
  const names=nodes.filter(node=>node.role?.value==='link'&&!node.ignored).map(node=>node.name?.value||'');
  const rowText=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>Array.from(row.children).filter(cell=>!cell.matches('.recent')).map(cell=>cell.textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' '))`);
  const labels=await client.evaluate(`Array.from(document.querySelectorAll('.repos a.row')).map(row=>row.getAttribute('aria-labelledby')?.split(' ').map(id=>document.getElementById(id).textContent.replace(/\\s+/g,' ').trim()).filter(Boolean).join(' ') || row.getAttribute('aria-label'))`);
- check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no run on main — no branches synced')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · main · ')),'row link names are not their text cells '+JSON.stringify({rowText,names}));
+ check(JSON.stringify(labels)===JSON.stringify(rowText)&&rowText.length===3&&rowText.includes('cli main no default branch run — no branches synced')&&rowText.every(text=>names.includes(text))&&!names.some(name=>name.includes(' · main · ')),'row link names are not their text cells '+JSON.stringify({rowText,names}));
  results.push({rowNames:rowText});
  // Advance the same connected rows without a read; the real accessibility tree must follow.
  const tick=await client.evaluate(`(()=>{
@@ -137,7 +138,7 @@ async function repositoryBranchLifecycle(client){
      const response=await branchFetch(path,options);
      if(new URL(path,location.href).pathname!=='/api/repos'||!response.ok)return response;
      const page=await response.json();
-     page.repositories.find(repo=>repo.repo==='origin/team/api').branch_count=${count};
+     Object.assign(page.repositories.find(repo=>repo.repo==='origin/team/api'),{branch_count:${count},display_reason:${JSON.stringify(count===0?'no branches synced':'')}});
      return new Response(JSON.stringify(page),{status:response.status,headers:response.headers});
     };`});
    try {
@@ -169,6 +170,7 @@ async function repositoryDefaultReasons(client) {
     const response=await defaultFetch(path,options);
     if(new URL(path,location.href).pathname!=='/api/repos'||!response.ok)return response;
     const page=await response.json(),repo=page.repositories[0];
+    repo.display_reason=${JSON.stringify(scenario==='default-unknown'?'default branch unknown':scenario==='default-idle'?'default branch idle 7d':'no default branch run')};
     repo.default_branch=${JSON.stringify(scenario==='default-unknown'?'':'refs/heads/main')};
     repo.branch_count=${scenario==='default-unknown'?'null':'2'};
     repo.recent_runs=${scenario==='default-idle'?"[{...repo.recent_runs.at(-1),created_at:'2026-11-08T14:00:00Z'}]":'[]'};
@@ -178,8 +180,8 @@ async function repositoryDefaultReasons(client) {
   try {
    await client.loaded('/repos?view=attention&upstreams=*','.repos a.row');
    const row=await client.evaluate(`(()=>{const row=document.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent.trim(),why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,height:row.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth};})()`);
-   const reason=scenario==='feature-only'?'no run on main':scenario==='default-unknown'?'default branch unknown':'default branch idle 7d';
-   check(row.why===reason&&(scenario==='default-idle'?row.latest==='passed':row.latest===reason),'repository default-branch reason is false '+JSON.stringify({scenario,row}));
+   const reason=scenario==='feature-only'?'no default branch run':scenario==='default-unknown'?'default branch unknown':'default branch idle 7d';
+   check(row.why===reason&&(scenario==='default-idle'?row.latest==='passed':row.latest===(scenario==='default-unknown'?'default branch unknown':'no default branch run')),'repository default-branch reason is false '+JSON.stringify({scenario,row}));
    check(row.bars===(scenario==='default-idle'?1:0)&&row.height<=44&&row.scroll<=width&&reason.length<=40,'default-branch reason lost history or whole words '+JSON.stringify({width,scenario,row}));
    results.push({width,scenario,...row});
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
@@ -188,45 +190,72 @@ async function repositoryDefaultReasons(client) {
  return results;
 }
 
-// Exercise the real renderer and resize fitting with a maximum-length refusal.
+// A full 40-character reason must fit; below 600px a row tap opens the
+// existing repository notice, including its remedy, without a hover gesture.
 async function repositoryLongReasons(client) {
- const reason='Repository identity refused; ask an administrator to restore repository access.';
+ const reason='Repository access needs an administrator';
  const remedy='Check the repository identity.';
+ check(reason.length===40,'maximum reason fixture must be 40 characters');
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
   const reasonFetch=fetch;
   window.fetch=async(path,options)=>{
    const response=await reasonFetch(path,options);
    if(new URL(path,location.href).pathname!=='/api/repos'||!response.ok)return response;
    const page=await response.json();
+   page.repositories[0].display_reason=${JSON.stringify(reason)};
    page.repositories[0].ssh_identity={display_reason:${JSON.stringify(reason)},remedy:${JSON.stringify(remedy)}};
    return new Response(JSON.stringify(page));
   };`});
  const results=[];
  try {
-  for(const palette of ['dark','light'])for(const view of ['all','attention']) {
+  for(const palette of ['dark','light'])for(const view of ['all','attention'])for(const width of [320,501,599,600,768,1280]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/repos?view='+view+'&upstreams=*','.repos a.row');
    await client.evaluate(`theme(${JSON.stringify(palette)})`);
-   for(let width=320;width<=1000;width++) {
-    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-    const value=await client.evaluate(`(()=>{
-     fitTabs(main);
-     const list=document.querySelector('.repos'),row=list.querySelector('a.row'),cell=row.querySelector('.repo-why'),style=getComputedStyle(cell);
-     return {pageWidth:document.documentElement.scrollWidth,listWidth:list.clientWidth,listScroll:list.scrollWidth,height:row.getBoundingClientRect().height,
-      text:cell.textContent,title:cell.title,ellipsis:style.textOverflow,nowrap:style.whiteSpace,clipped:cell.scrollWidth>cell.clientWidth};
-    })()`);
-    check(value.pageWidth<=width&&value.listScroll<=value.listWidth&&value.height===37&&value.text===reason&&value.title===reason+' '+remedy&&value.ellipsis==='ellipsis'&&value.nowrap==='nowrap',
-     'long repository reason overflowed or lost its title '+JSON.stringify({palette,view,width,...value}));
-    if([320,760,999,1000].includes(width)) {
-     check(value.clipped,'long repository reason did not truncate '+JSON.stringify({palette,view,width,...value}));
-     results.push({palette,view,width,...value});
+   const value=await client.evaluate(`(()=>{
+    fitTabs(main);
+    const list=document.querySelector('.repos'),row=list.querySelector('a.row'),cell=row.querySelector('.repo-why'),style=getComputedStyle(cell);
+    const range=document.createRange();range.selectNodeContents(cell);
+    const ink=range.getBoundingClientRect(),box=cell.getBoundingClientRect();
+    const probes=[];
+    if(innerWidth>=600)for(const text of ['W'.repeat(40),'Repository identity needs administrator']) {
+     cell.textContent=text;fitTabs(main);
+     const r=document.createRange();r.selectNodeContents(cell);const textBox=r.getBoundingClientRect(),cellBox=cell.getBoundingClientRect();
+     probes.push({text,length:text.length,whole:cell.scrollWidth<=cell.clientWidth&&textBox.left>=cellBox.left-.5&&textBox.right<=cellBox.right+.5,overflow:list.scrollWidth>list.clientWidth||document.documentElement.scrollWidth>innerWidth});
+    }
+    cell.textContent=${JSON.stringify(reason)};fitTabs(main);
+    return {pageWidth:document.documentElement.scrollWidth,listWidth:list.clientWidth,listScroll:list.scrollWidth,height:row.getBoundingClientRect().height,
+     probes,text:cell.textContent,visible:cell.checkVisibility(),nowrap:style.whiteSpace,whole:cell.scrollWidth<=cell.clientWidth&&ink.left>=box.left-.5&&ink.right<=box.right+.5};
+   })()`);
+   check(value.pageWidth<=width&&value.listScroll<=value.listWidth&&value.height===37&&value.text===reason,
+    'repository reason changed row or overflowed '+JSON.stringify({palette,view,width,...value}));
+   check(width<600?!value.visible:value.visible&&value.whole&&value.nowrap==='nowrap'&&value.probes.every(probe=>probe.whole&&!probe.overflow),
+    'repository reason must be whole '+JSON.stringify({palette,view,width,...value}));
+   if([320,600,768,1280].includes(width)) {
+    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+    await writeFile(`${client.artifacts}/repositories-reason-${view}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+   }
+   if(width<600) {
+    await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    const point=await client.evaluate(`(()=>{const r=document.querySelector('.repos a.row').getBoundingClientRect();return {x:r.x+20,y:r.y+r.height/2};})()`);
+    await client.cdp('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+    await client.cdp('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await deadline('repository tap notice',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(location.pathname==='/runs'&&notice.textContent.includes(${JSON.stringify(reason)}))resolve();else requestAnimationFrame(test);};test();})`));
+    const notice=await client.evaluate(`(()=>{const n=document.querySelector('#notice'),p=n.querySelector('p');return {text:n.textContent,whole:[...n.querySelectorAll('p')].filter(p=>p.textContent).every(${wholeDetailValue.toString()}),visible:p?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth};})()`);
+    check(notice.visible&&notice.whole&&!notice.overflow&&notice.text.includes(reason)&&notice.text.includes(remedy),'tap must reveal whole repository reason and remedy '+JSON.stringify({width,palette,notice}));
+    await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
+    value.tapNotice=notice;
+    if(width===320) {
      const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
-     await writeFile(`${client.artifacts}/repositories-reason-${view}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+     await writeFile(`${client.artifacts}/repositories-tap-${view}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
     }
    }
+   results.push({palette,view,width,...value});
   }
  } finally {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
   await client.evaluate(`theme('dark')`);
  }
- return {widths:681,palettes:2,views:2,captures:results};
+ return results;
 }

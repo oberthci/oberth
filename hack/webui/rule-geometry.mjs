@@ -54,7 +54,7 @@ export function ruleGeometry(totalRows,headerLabel,{rowProfile}={}) {
  }));
  const targets={rows:rowNodes.length,words:wordNodes.length,triggers:0,settings:0};
  const messageKind=node=>node.matches('.state')?'status-chip':node.matches('.effective-settings .muted')?'setting-source':node.matches('.run-trigger,.run-fact > :last-child')?'run-trigger':node.matches('.summary-text,.reason,.run-notice,.step-reason')?'run-reason':'message';
- const messages=[...document.querySelectorAll('.stats-reason > span:first-child,.state,.message-reason,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice,.server-facts .fact-value,.run-notice,.step-reason,.effective-settings .muted,.run-trigger,.run-fact > :last-child')]
+ const messages=[...document.querySelectorAll('.stats-reason > span:first-child,.state,.message-reason,.repo-why,.key-reason,.status-word,.reason,.issue-label,.summary-text,.blocked-reason,.holder-name,#notice,.server-facts .fact-value,.run-notice,.step-reason,.effective-settings .muted,.run-trigger,.run-fact > :last-child')]
  .filter(node=>!node.matches('.run-fact > :last-child')||node.parentElement.firstElementChild.textContent.trim()==='Trigger')
  .map(node=>({node,kind:messageKind(node)})).filter(({node,kind})=>{
   if(kind==='run-trigger')targets.triggers++;if(kind==='setting-source')targets.settings++;

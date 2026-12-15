@@ -113,7 +113,7 @@ async function runsScreen(view) {
    h("span", {class: "ms-name"}, labels.get(repo.repo)),
    h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)));
   replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(runViewURL(query, {repos: null}))}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
-  const reason = repository && repoAttention(repository, Date.now());
+  const reason = repository && repoAttention(repository);
   view.repoNotice?.remove();
   if (reason || repositoryError) {
    view.repoNotice ||= h("div", {"data-key": "repository-attention"});

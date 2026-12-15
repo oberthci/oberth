@@ -42,12 +42,14 @@ func literalMessage(expr ast.Expr, limit int) error {
 }
 func TestReasonCatalog(t *testing.T) {
 	t.Parallel()
-	src, err := os.ReadFile("reasons.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := checkCatalogue(src); err != nil {
-		t.Fatal(err)
+	for _, file := range []string{"reasons.go", "repository_reasons.go"} {
+		src, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := checkCatalogue(src); err != nil {
+			t.Fatalf("%s: %v", file, err)
+		}
 	}
 	steptest.AssertReasons(t, reasonQueued, reasonRunning, reasonPassed, reasonFailed, reasonCancelled, reasonUnknown, reasonParked, reasonDeleted, reasonPurged, reasonRelease, reasonHeld)
 	for i, d := range diagnostics() {

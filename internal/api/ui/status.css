@@ -29,11 +29,9 @@
 /* Repositories: the header and every row share one grid (rows are subgrids),
    so each column starts at the same place on every row and every tab. Branch
    names do not size their column: the "Default branch" header does, and the
-   names ellipsize inside it. No column has a fixed minimum, so wider font metrics never push the list
-   sideways: names and the latest run shrink to what may never be cut (the status chip and
-   time), the branch column and its heading give way only when nothing else can, and the recent-run bars,
-   decoration with a title on each bar, give up their oldest bars first. */
-.repository-workspace .repos { display: grid; grid-template-columns: minmax(min-content, .45fr) minmax(0, max-content) minmax(min-content, max-content) max-content minmax(var(--run-bar-width), 1.55fr) fit-content(50%); column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
+   names ellipsize inside it. Reasons reserve their whole text; names and recent
+   history give way first. Below 600px the row opens the full repository notice. */
+.repository-workspace .repos { display: grid; grid-template-columns: minmax(min-content, .45fr) minmax(0, max-content) minmax(min-content, max-content) max-content minmax(var(--run-bar-width), 1.55fr) max-content; column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }
 .repository-workspace .repos > .row { grid-column: 1 / -1; grid-template-columns: subgrid; font-size: 12px; }
 .repository-workspace .repos > .empty { grid-column: 1 / -1; }
 .repository-workspace .repos a.row > .branch { contain: inline-size; }
@@ -42,7 +40,7 @@
 .repository-workspace .repos .row.head > span:nth-child(3) { max-width: 32ch; } /* a long branch in "Latest on" ends in an ellipsis */
 .repository-workspace .repos .head { border-radius: 0; }
 .archive-choice { display: flex; flex: none; align-items: center; gap: 6px; margin: 0 10px 0 auto; font-size: 11px; color: var(--muted); }
-.repo-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repo-why { white-space: nowrap; }
 .issue-detail-workspace .issue-tab-body { min-width: 0; }
 .issue-tab-body > .empty { border: 0; }
 .issue-tab-body .issue-body { border: 0; border-radius: 0; margin: 0; }
@@ -52,7 +50,7 @@
  .pages-workspace .page-side { position: static; }
 }
 @media (max-width: 999px) {
- .repository-workspace .repos { grid-template-columns: minmax(0, 1fr) max-content max-content minmax(var(--run-bar-width), 1fr) fit-content(50%); column-gap: 8px; }
+ .repository-workspace .repos { grid-template-columns: minmax(0, 1fr) max-content max-content minmax(var(--run-bar-width), 1fr) max-content; column-gap: 8px; }
  .repository-workspace .repos > .row { gap: 8px; padding-inline: 8px; font-size: 11px; }
  .repository-workspace .repos .row > :nth-child(2) { display: none; }
  .repository-workspace .repos .row.head { display: none; }
@@ -66,7 +64,7 @@
 .page-side { overflow-x: auto; }
 
 @media (max-width: 999px) {
- .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) max-content minmax(var(--run-bar-width), 1fr) fit-content(50%); }
+ .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) max-content minmax(var(--run-bar-width), 1fr) max-content; }
  .repository-workspace .repos.needs-attention .row > :nth-child(3) { display: none; }
 }
 .page-side .fact-value { display: flex; align-items: center; justify-content: flex-end; height: 22px; }
@@ -94,7 +92,8 @@
 }
 
 @media (max-width: 599px) {
- .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) minmax(var(--run-bar-width), .3fr) fit-content(50%); }
+ .repository-workspace .repos.needs-attention { grid-template-columns: minmax(0, 1fr) minmax(var(--run-bar-width), .3fr); }
+ .repository-workspace .repos .row > .repo-why { display: none; }
  .repository-workspace .repos.needs-attention .row > .repo-when { display: none; }
 }
 
