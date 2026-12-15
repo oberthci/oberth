@@ -56,7 +56,7 @@ func checkFollowNativeHoldEnd(t *testing.T, outcome string, explicit bool) {
 	app, out, diagnostic := fixtureCaller(t, f.svc.Bindings(), c)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	app.out = &watchStopWriter{out: out, cancel: cancel, lines: 1}
+	app.out = &watchStopWriter{out: out, cancel: cancel, lines: 2}
 	args := []string{"events", "wait", "--follow", "--after-id", fmt.Sprint(before.LatestID)}
 	if explicit {
 		args = append(args, "--kinds", `["run.hold_ended"]`)
@@ -69,8 +69,18 @@ func checkFollowNativeHoldEnd(t *testing.T, outcome string, explicit bool) {
 			t.Fatalf("follow missing %q: %s (%s)", word, out.String(), diagnostic.String())
 		}
 	}
-	if strings.Count(out.String(), "\n") != 1 {
-		t.Fatal("end duplicated", out.String())
+	checkWatchResumeCursor(t, out.String(), before.LatestID)
+}
+
+func checkWatchResumeCursor(t *testing.T, output string, after int64) {
+	t.Helper()
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	if len(lines) != 2 || !strings.HasPrefix(lines[1], "next_after_id: ") {
+		t.Fatal("expected one hold end and its resume cursor", output)
+	}
+	var cursor int64
+	if _, err := fmt.Sscanf(lines[1], "next_after_id: %d", &cursor); err != nil || cursor <= after {
+		t.Fatal("hold end did not advance the resume cursor", output, err)
 	}
 }
 
