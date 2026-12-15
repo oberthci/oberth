@@ -1,4 +1,5 @@
 """Run the contracts with an unrelated HOME and checkout path."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -6,7 +7,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 
 from test_guidance import docs_guard
 
@@ -34,9 +37,44 @@ class PortabilityContract(unittest.TestCase):
                 executable = str(scratch / "oberth")
                 docs_guard.run(["go", "build", "-p=1", "-o", executable, "./cmd/oberth"])
                 env["OBERTH_CLI"] = executable
-            result = subprocess.run([sys.executable, "-m", "unittest", "test_fetch", "test_fetch_install", "test_guidance", "test_evidence_guard"], cwd=checkout / "agent", env=env, capture_output=True, timeout=180, check=False)
-            self.assertEqual(result.returncode, 0, result.stdout.decode() + result.stderr.decode())
+            groups = (("test_fetch", "test_fetch_install"), ("test_guidance", "test_evidence_guard"))
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = [pool.submit(subprocess.run, [sys.executable, "-m", "unittest", *modules],
+                                       cwd=checkout / "agent", env=env, capture_output=True,
+                                       timeout=180, check=False) for modules in groups]
+                for modules, result in zip(groups, results):
+                    with self.subTest(modules=modules):
+                        completed = result.result()
+                        self.assertEqual(completed.returncode, 0,
+                                         completed.stdout.decode() + completed.stderr.decode())
             self.assertFalse((home / "work").exists())
+
+
+class PortabilityRunner(unittest.TestCase):
+    def test_independent_suites_share_checkout_and_cli(self):
+        ready = threading.Barrier(2)
+        calls = []
+        groups = {("test_fetch", "test_fetch_install"), ("test_guidance", "test_evidence_guard")}
+
+        def run(args, **kwargs):
+            self.assertIn(tuple(args[3:]), groups)
+            calls.append((tuple(args[3:]), kwargs))
+            # Both subprocess calls must be live before either returns. This is
+            # an event rendezvous; the timeout only bounds a broken runner.
+            ready.wait(timeout=10)
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+
+        cli = str(Path(__file__).resolve())
+        with patch.dict(os.environ, OBERTH_CLI=cli), patch.object(docs_guard, "run", return_value="{}"), \
+                patch.object(subprocess, "run", side_effect=run):
+            PortabilityContract("test_unrelated_home_and_checkout_path").debug()
+        self.assertEqual({modules for modules, _ in calls}, groups)
+        self.assertEqual(len(calls), 2)
+        first, second = (kwargs for _, kwargs in calls)
+        self.assertEqual(first["cwd"], second["cwd"])
+        self.assertEqual(first["env"], second["env"])
+        self.assertEqual(first["env"]["OBERTH_CLI"], cli)
+        self.assertNotEqual(Path(first["env"]["HOME"]), Path.home())
 
 
 if __name__ == "__main__":
