@@ -34,7 +34,10 @@ static:
 ui-check:
 	@bash hack/ui-check.sh
 
-.PHONY: rw-gate report-check
+.PHONY: rw-gate report-check git-floor
+git-floor:
+	@bash hack/git-floor.sh
+
 rw-gate:
 	@bash hack/rw-gate.sh "$(CURDIR)" "$(BASE)" $(GATE_FLAGS)
 

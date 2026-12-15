@@ -24,7 +24,6 @@ func TestRefusedPushWithOpenInputReleasesRepository(t *testing.T) {
 func checkRefusedOpenPush(t *testing.T, shape string) {
 	t.Helper()
 	f := gittest.New(t)
-	f.RequirePreparingPhase(t)
 	c := receiveCache(t, f, func(context.Context, gitcache.ReceiveEvent, *gitcache.ReceiveSource) error { return nil })
 	for _, name := range []string{"topic", "second", "third"} {
 		f.Git(t, f.Store(), "update-ref", "refs/heads/"+name, f.Commit)

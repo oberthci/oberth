@@ -26,6 +26,11 @@ func readHookUpdates(input io.Reader) ([]RefUpdate, error) {
 }
 
 func callTransactionGate(ctx context.Context, phase string, input io.Reader) error {
+	// Publication waiting belongs to pre-receive. Newer Git also announces
+	// preparing here; it must not start another wait for the same push.
+	if phase == "preparing" {
+		return nil
+	}
 	request := gateRequest{Phase: phase}
 	if phase == "prepared" {
 		var err error

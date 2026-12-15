@@ -14,6 +14,12 @@ source hack/gate-pins
 go install -p=2 -buildvcs=false github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"$LINT_VERSION"
 ```
 
+`make git-floor` builds checksum-pinned Git 2.51.0 in private scratch and runs
+the native cache and CLI Git paths, without platform skips. It requires Linux,
+a C toolchain, curl, make, tar and Python; zlib is built from pinned source. `make check` and
+the workflow CI leaf run it. This is a local-repository compatibility fixture;
+the shipped server continues to use the qualified, patched Git 2.56 build.
+
 `make test` runs race-enabled unit tests; `make lint` checks `.golangci.yml`;
 `make guards` checks the declared package imports, retired words, spec references,
 requirement coverage and unused code. `make check` first runs parity, plan and

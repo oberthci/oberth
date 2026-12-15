@@ -59,6 +59,8 @@ func runPublicationRace(t *testing.T, first string) {
 	cfg := reviewConfig(t, f)
 	cfg.Binary = reviewWrapper(t, f)
 	c := reviewNew(t, cfg)
+	// This test holds publication to exercise the prepared refusal, without waiting.
+	gitcache.SetPublicationWait(c, 0)
 	if err := c.Init(t.Context(), gittest.Repository); err != nil {
 		t.Fatal(err)
 	}

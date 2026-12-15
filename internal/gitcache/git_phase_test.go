@@ -3,8 +3,18 @@ package gitcache
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 )
+
+func TestNativePreparingDoesNotRepeatPublicationWait(t *testing.T) {
+	// Waiting is requested by pre-receive, even when native Git has no
+	// preparing phase. A native notification needs no second gate call.
+	t.Setenv("OBERTH_RECEIVE_GATE", "")
+	if err := callTransactionGate(t.Context(), "preparing", strings.NewReader("")); err != nil {
+		t.Fatal("native preparing contacted the gate again", err)
+	}
+}
 
 func TestUnknownTransactionPhaseNamesPackagedGit(t *testing.T) {
 	t.Parallel()

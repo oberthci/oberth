@@ -14,8 +14,7 @@ import (
 	"github.com/oberthci/oberth/internal/testwait"
 )
 
-// packagedWrapper pauses the fixture's own Git: an older system Git does not
-// announce a ref transaction before it locks the refs.
+// packagedWrapper pauses the fixture's selected Git, including floor builds.
 func packagedWrapper(t *testing.T, f *gittest.Fixture) string {
 	t.Helper()
 	script := reviewWrapper(t, f)
@@ -37,7 +36,6 @@ func packagedWrapper(t *testing.T, f *gittest.Fixture) string {
 // delivery to the forge. It waits; the delivery still records its ref.
 func TestQuickSecondPushPassesAfterTheFirstIsPublished(t *testing.T) {
 	f := gittest.New(t)
-	f.RequirePreparingPhase(t)
 	cfg := reviewConfig(t, f)
 	cfg.Binary = packagedWrapper(t, f)
 	cfg.PreReceive = func(context.Context, gitcache.ReceiveEvent, *gitcache.ReceiveSource) error { return nil }
@@ -72,7 +70,6 @@ type waitingPushes struct {
 func heldPublication(t *testing.T) *waitingPushes {
 	t.Helper()
 	f := gittest.New(t)
-	f.RequirePreparingPhase(t)
 	c := receiveCache(t, f, func(context.Context, gitcache.ReceiveEvent, *gitcache.ReceiveSource) error { return nil })
 	// Only another receive or the end of the publication may end a wait here.
 	gitcache.SetPublicationWait(c, time.Hour)

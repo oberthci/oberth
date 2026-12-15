@@ -1,7 +1,8 @@
 # Install and maintain
 Use the [first-build commands](../README.md#first-green-build) on Kubernetes 1.30 or newer.
+The server runs on Linux with its bundled, patched Git.
 ## Obtain the CLI
-On macOS or Linux, with curl, OpenSSL and a SHA-256 tool available, run:
+On macOS or Linux, with Git 2.51 or newer, curl, OpenSSL and a SHA-256 tool, run:
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/oberthci/oberth/main/agent/skills/oberth/fetch-oberth
 sh fetch-oberth
