@@ -28,6 +28,18 @@ export async function noticeHold() {
    check(reason.text==='held; not picked up yet, 5 min left'&&reason.lines===1&&!reason.overflow&&!reason.clipped&&reason.rows.every(height=>height===36)&&reason.status.startsWith('held'),'offered hold reason must be whole on one line '+JSON.stringify({width,reason}));
    reasons.push({width,...reason});
   }
-  return {held:state,running,reasons};
+  await client.loaded('/runs/'+'e'.repeat(32),'.log-line');
+  const participation=[];
+  for(const width of [1024,320]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   const geometry=await client.evaluate(`(async()=>{
+    await screen.reading;const reasons=['held for a fix; no agent is waiting; ends 12:20','told lane@box 1 min ago','lane@box is on it, last action 1 min ago','lane@box session ended 12:01'];
+    const values=[];for(const reason of reasons){screen.logStep.hold_reason=reason;screen.logHeader.replaceChildren(...stepHeader(screen.logStep,screen));const node=document.querySelector('.hold-participation'),style=getComputedStyle(node),range=document.createRange();range.selectNodeContents(node);values.push({text:node.textContent,height:node.getBoundingClientRect().height,line:parseFloat(style.lineHeight),textLines:range.getClientRects().length,whiteSpace:style.whiteSpace,overflow:document.documentElement.scrollWidth>innerWidth});}
+    screen.logStep.hold_reason='';screen.logStep.status='passed';screen.holds=[];screen.run.held=false;screen.logHeader.replaceChildren(...stepHeader(screen.logStep,screen));return {values,ended:document.querySelectorAll('.hold-participation').length};
+   })()`);
+   check(geometry.ended===0&&geometry.values.every(v=>v.textLines===1&&v.whiteSpace==='nowrap'&&!v.overflow),'participation reason changed layout '+JSON.stringify({width,geometry}));
+   participation.push({width,geometry});
+  }
+  return {held:state,running,reasons,participation};
  } finally {await client.close();}
 }

@@ -15,12 +15,14 @@ import (
 )
 
 type observationState struct {
+	Watcher            apicontract.Caller
 	CommitSHA          string
 	CommitTrigger      model.RunTrigger
 	Scope              []string
 	Admin              bool
 	Until              string
 	Baseline           [32]byte
+	EndCursor          int64
 	Cursor             int64
 	Delivered          []string
 	Rearmed            []string `json:",omitempty"`
@@ -55,6 +57,7 @@ func (s *Service) CreateTask(ctx context.Context, c apicontract.Caller, name str
 	if err != nil {
 		return apicontract.Task{}, err
 	}
+	state.Watcher = c
 	v.Deadline = now.Add(timeout)
 	v.State, err = json.Marshal(state)
 	if err != nil {

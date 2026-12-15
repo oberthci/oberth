@@ -374,3 +374,17 @@ Manual issue creation accepts a repository; milestone creation has no repository
 
 ### Push ownership boundary
 For `:push`, issue reads recheck the live claim before delivery; append checks the same claim owner in the mutation transaction. Released, expired, foreign and unclaimed issues refuse with a parked-push remedy. Own-run hold tools retain native identity/generation, secret-route, current authority and audit fences; explicit and default offers use the same owner check. Existing passive run/log reads remain unchanged.
+
+### Hold participation
+
+Hold participation is computed when read from the assistance audit, current helper clock,
+transport session ends and live run/event observations. Browser reads neither watch nor pick up.
+The existing reason line carries `hold_reason` consistently in run get and hold list.
+`run_hold_claim` uses inspection authority and audit, counts as pickup, and records the session's
+label, host, optional one-line 80-character note and estimate. Estimates never control execution
+or extend a hold. Concurrent sessions may claim; an estimate beyond the end refuses.
+One generation-bound `run.hold_ended` fact records release category/reason, expiry or resume;
+event watchers and continued held waits return it before the run verdict. Statistics count claims
+and holds with a recorded end past an estimate. TestHoldClaimsAreConcurrentDisplayOnly,
+TestHoldEndActionsNotifyEventAndTaskWatchers and TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite
+pin the boundary and delivery, including failed writes and passive browser reads.

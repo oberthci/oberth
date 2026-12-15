@@ -9390,13 +9390,13 @@
     }
   },
   "spec_sha256": {
-    "docs/plans/c1-transport-and-tool-registry.md": "bad95389adfe924fe689bc9166314b22062252e95c40e5705a73e5c945d7f8ed",
+    "docs/plans/c1-transport-and-tool-registry.md": "23b94caae6b53e595ad132aedc883617c0d101622333d67fe8a8dc63943103cd",
     "docs/plans/c10-schedules.md": "2c67b8cc151d44ae9108e908e945af808c55cc6a0da5fe8dffc447f7ff2e7afb",
     "docs/plans/c11-cli-and-server-composition.md": "d7afb1859619bb9440aa187d593c8bbe75daf1dffeb261f8d4ef86df47ebbfc6",
     "docs/plans/c12-agent-client.md": "dfa3f2b2995964a272f5e6a245aba73ba2a53829bf9dd45d32cc4b041ca7f7c7",
     "docs/plans/c13-own-pipelines.md": "718fafeef1c44a8a340535aabda8b3fbc933e71680ecc9ec716815cededd121e",
     "docs/plans/c14-docs.md": "5d48000e18788166c77a86ede1369d81f2a748817e218f103e3786534905650d",
-    "docs/plans/c2-service-actions-and-history.md": "bd7d960d0c7fc3ba74e822327debe4ef615a0adb4ab51d7138bc5368379b4b48",
+    "docs/plans/c2-service-actions-and-history.md": "f0374e5d4137e11edbae27d8c75af89162a587c7df1d2c818c25e901cb2eb6d9",
     "docs/plans/c3-wiring-and-submission.md": "2004eb1e84c8cc075a065cd9af936a326518f4c8b99f1fe3dec135fc899e1a8b",
     "docs/plans/c4-admission-rules-and-plan.md": "c884b153aa94b41fe01a2f2761768e8ecfe695fca1d9b78ae5f93d006207548b",
     "docs/plans/c5-native-execution.md": "4fed49a445cdbeca01e07839d2f7bc2f6ec6d2fd687f936f1ece06911edc2392",

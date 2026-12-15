@@ -102,7 +102,7 @@ func (s *Server) writeJSON(w http.ResponseWriter, r *http.Request, reply jsonRep
 	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	w.WriteHeader(status)
-	_, _ = w.Write(data)
+	s.writeJSONBody(w, r, data, jsonReply{status, value, limit})
 }
 func encodeBounded(value any, limit int) ([]byte, error) {
 	data, err := json.Marshal(value)

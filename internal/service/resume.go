@@ -33,7 +33,9 @@ func (s *Service) PrepareRunResume(ctx context.Context, c apicontract.Caller, q 
 	if _, err := s.allow(ctx, c.Actor, "run_resume"); err != nil {
 		return nil, err
 	}
-	return bounded(func(ctx context.Context) (apicontract.ResumeResult, error) { return s.resume(ctx, c.Actor, q) }), nil
+	return bounded(func(ctx context.Context) (apicontract.ResumeResult, error) {
+		return s.resume(holdCallerContext(ctx, c), c.Actor, q)
+	}), nil
 }
 
 func (s *Service) resume(ctx context.Context, a actor.Actor, q apicontract.RunResumeArgs) (apicontract.ResumeResult, error) {

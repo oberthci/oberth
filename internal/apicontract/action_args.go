@@ -1,5 +1,7 @@
 package apicontract
 
+import "time"
+
 type PromoteArgs struct {
 	Branch string `json:"branch,omitempty" desc:"Optionally name the fresh default target branch; omission selects the repository default." sensitive:"false" position:"0"`
 	Repo   string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
@@ -54,6 +56,18 @@ type RunHoldAbandonArgs struct {
 	ID       string `json:"id,omitempty" desc:"ID or 8+ hex prefix" required:"true" sensitive:"false" position:"1"`
 	Step     string `json:"step,omitempty" desc:"Step name or native ID" sensitive:"false" position:"0"`
 	Reason   string `json:"reason,omitempty" desc:"Max 40 chars; other needs it" sensitive:"false" position:"0"`
+}
+
+type RunHoldClaimArgs struct {
+	ID             string `json:"id,omitempty" required:"true" desc:"Run ID or 8+ hex prefix." sensitive:"false" position:"1"`
+	Step           string `json:"step,omitempty" required:"true" desc:"Select the exact listed held step." sensitive:"false" position:"2"`
+	HoldGeneration int64  `json:"hold_generation,omitempty" required:"true" min:"1" desc:"Use the generation returned by run_hold_list." sensitive:"false" position:"0"`
+	ExpectS        *int64 `json:"expect_s,omitempty" min:"0" desc:"Expected working seconds; cannot exceed the hold end." sensitive:"false" position:"0"`
+	Note           string `json:"note,omitempty" desc:"One line, at most 80 characters; display only." sensitive:"false" position:"0"`
+}
+
+type RunHoldClaimResult struct {
+	End time.Time `json:"end"`
 }
 
 type RunHoldExecArgs struct {

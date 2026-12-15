@@ -19,6 +19,7 @@ func (s *Service) PrepareRunLogs(ctx context.Context, c apicontract.Caller, q ap
 	}
 	q.ID = r.ID
 	return bounded(func(ctx context.Context) (apicontract.LogResult, error) {
+		ctx = holdCallerContext(ctx, c)
 		if q.Pattern != nil && *q.Pattern != "" {
 			release, err := s.reserveScan(ctx, c.CredentialID)
 			if err != nil {

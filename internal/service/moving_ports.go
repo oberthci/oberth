@@ -40,6 +40,8 @@ type MovingGit interface {
 }
 
 type HoldStore interface {
+	HoldParticipants(context.Context, stateport.HoldAction) ([]model.HoldParticipant, error)
+	TellHold(context.Context, stateport.Action, stateport.HoldAction) error
 	HoldRelease(context.Context, stateport.HoldAction) (string, error)
 	HoldReleased(context.Context, string, *string, string) (bool, error)
 	AssistStats(context.Context, stateport.AssistStatsFilter) (model.AssistStats, error)

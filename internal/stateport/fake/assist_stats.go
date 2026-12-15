@@ -99,6 +99,20 @@ func (f *Runs) statsAudits(q stateport.AssistStatsFilter, facts []stateport.Assi
 			facts[i].Audits = append(facts[i].Audits, a)
 		}
 	}
+	for _, event := range f.data.events {
+		if event.Kind != string(model.EventRunHoldEnded) {
+			continue
+		}
+		index, ok := ids[event.RunID]
+		if !ok {
+			continue
+		}
+		var end model.HoldEnd
+		if err := json.Unmarshal(event.Data, &end); err != nil {
+			return err
+		}
+		facts[index].HoldEnds = append(facts[index].HoldEnds, end)
+	}
 	return nil
 }
 

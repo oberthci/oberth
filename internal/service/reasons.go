@@ -242,6 +242,9 @@ func (s *Service) viewHolds(ctx context.Context, a actor.Actor, r stateport.Run)
 	var live holdSnapshot
 	if !terminal(r.Status) {
 		live.holds, live.err = s.liveHolds(ctx, r)
+		if live.err == nil {
+			live.err = s.presentHoldParticipants(ctx, r, live.holds)
+		}
 	}
 	return live, nil
 }

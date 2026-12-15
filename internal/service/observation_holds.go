@@ -113,6 +113,7 @@ func (s *Service) inheritObservation(ctx context.Context, a actor.Actor, v state
 		return state, nil
 	}
 	if previous.Until == "held" {
+		state.EndCursor = previous.EndCursor
 		state.Cursor, state.Delivered = previous.Cursor, slices.Clone(previous.Delivered)
 		state.Rearmed = slices.Clone(previous.Rearmed)
 		rearmPendingHolds(&state, next.Pending)
@@ -171,18 +172,17 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 	state.Incomplete = state.Incomplete || page.Gap
 	live, pending, unknown := s.observedLiveHolds(ctx, e.Run, false)
 	state.Incomplete = state.Incomplete || unknown
-	if len(pending) > 0 {
-		rearmPendingHolds(state, pending)
-		previous := *state
-		state.Saved = live
-		mergeSavedHolds(state, previous)
-	}
+	mergePendingHolds(state, live, pending)
 	if terminal(e.Run.Status) {
 		state.Delivered = append(state.Delivered, state.Rearmed...)
 		state.Rearmed = nil
 	}
 	if !s.c.Now().Before(v.Deadline) {
 		pending = nil
+	}
+	e.Result.HoldEnds, state.EndCursor, err = s.readHoldEnds(ctx, e.Run, state.EndCursor)
+	if err != nil {
+		return nil, false, err
 	}
 	e.Result.HeldNotices = []model.HeldNotice{}
 	blocked := accountHoldPage(page, &e, pending)
@@ -251,7 +251,7 @@ func (s *Service) holdObservationReady(e *holdEvaluation, complete bool) bool {
 	timely := known && !r.FinishedAt.After(deadline)
 	out.HoldsDrained = final && timely && complete
 	out.SnapshotNeeded = e.State.Incomplete
-	if len(out.HeldNotices) > 0 {
+	if out.HasHoldNotice() {
 		e.State.IncompleteReported = out.SnapshotNeeded
 		return true
 	}
@@ -275,4 +275,14 @@ func (s *Service) holdObservationReady(e *holdEvaluation, complete bool) bool {
 		return true
 	}
 	return false
+}
+
+func mergePendingHolds(state *observationState, live []model.HeldNotice, pending map[string]bool) {
+	if len(pending) == 0 {
+		return
+	}
+	rearmPendingHolds(state, pending)
+	previous := *state
+	state.Saved = live
+	mergeSavedHolds(state, previous)
 }

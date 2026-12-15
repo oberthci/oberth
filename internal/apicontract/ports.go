@@ -8,6 +8,7 @@ import (
 // Caller binds a call to live credentials. CredentialID never appears on the wire.
 type Caller struct {
 	// PassiveRead suppresses hold pickup for web observations, never authority checks.
+	Agent, Host  string
 	PassiveRead  bool
 	LeaseSession string
 	AgentVendor  string

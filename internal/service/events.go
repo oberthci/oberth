@@ -116,6 +116,8 @@ func (s *Service) eventsWait(ctx context.Context, a actor.Actor, q eventQuery) (
 	}
 	wait, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	done := s.watchHolds(ctx, a, q, timeout)
+	defer done()
 	sub := s.c.Events.Subscribe(eventChangeScope(a, q))
 	defer sub.Close()
 	var err error

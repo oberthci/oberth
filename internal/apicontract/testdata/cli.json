@@ -140,6 +140,40 @@
     "SensitiveResult": null
   },
   {
+    "Name": "run_hold_claim",
+    "Summary": "Say who is working on a hold.",
+    "Command": "run hold claim",
+    "CommandFlow": false,
+    "Arguments": [
+      {
+        "Name": "id",
+        "Sensitive": false,
+        "Position": 1
+      },
+      {
+        "Name": "step",
+        "Sensitive": false,
+        "Position": 2
+      },
+      {
+        "Name": "hold_generation",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "expect_s",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
+        "Name": "note",
+        "Sensitive": false,
+        "Position": 0
+      }
+    ],
+    "SensitiveResult": null
+  },
+  {
     "Name": "run_hold_exec",
     "Summary": "Inspect a held step with a command.",
     "Command": "run hold exec",

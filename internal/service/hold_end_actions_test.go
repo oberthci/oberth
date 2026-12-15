@@ -1,0 +1,111 @@
+package service_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/service"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestHoldEndActionsNotifyEventAndTaskWatchers(t *testing.T) {
+	for _, outcome := range []string{"released", "resumed", "expired"} {
+		t.Run(outcome, func(t *testing.T) { checkHoldEndAction(t, outcome) })
+	}
+}
+
+func checkHoldEndAction(t *testing.T, outcome string) {
+	t.Helper()
+	f, db, h := observationHoldFixture(t)
+	h.RemainingMS = 1200000
+	f.holds.setLive(runID, []model.LiveHold{h})
+	c := holdWorker()
+	claim, err := f.s.PrepareRunHoldClaim(t.Context(), c, apicontract.RunHoldClaimArgs{ID: runID, Step: h.Step, HoldGeneration: h.Generation, ExpectS: new(int64(60))})
+	if _, err = execute(t.Context(), claim, err); err != nil {
+		t.Fatal(err)
+	}
+	first := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
+	requireObservationHold(t, readObservation(t, f, first.TaskID), h.HeldNotice)
+	next := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: first.TaskID})
+	standing := createObservation(t, f, "events_wait", apicontract.EventsWaitArgs{RunIDs: []string{runID}, Kinds: []string{string(model.EventRunHoldEnded)}})
+	f.offset.Store(int64(2 * time.Minute))
+	endHoldAction(t, f, h, outcome)
+	f.holds.setLive(runID, nil)
+	out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, next.TaskID))
+	if len(out.HoldEnds) != 1 || out.HoldEnds[0].Outcome != outcome || len(out.HoldEnds[0].Participants) == 0 {
+		t.Fatal(out)
+	}
+	assertHoldEndEvent(t, observationPayload[apicontract.EventResult](t, readObservation(t, f, standing.TaskID)), outcome)
+	stats, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.c.Now().Add(-24 * time.Hour), Until: f.c.Now().Add(time.Hour), Repositories: []string{repository}})
+	if err != nil || stats.Totals.HoldClaims != 1 || stats.Totals.HoldsEndedOverExpected != 1 {
+		t.Fatal(stats, err)
+	}
+}
+
+func endHoldAction(t *testing.T, f *fixture, h model.LiveHold, outcome string) {
+	t.Helper()
+	if outcome == "expired" {
+		h.State = "expired"
+		h.Actionable = false
+		if err := f.s.ObserveHold(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if outcome == "released" {
+		if err := repeatReleasedAction(t, f, "abandon"); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		if _, err := q.BeforeResume(ctx); err != nil {
+			return err
+		}
+		return q.BeforeDispatch(ctx)
+	}
+	call, err := f.s.PrepareRunResume(t.Context(), holdWorker(), apicontract.RunResumeArgs{ID: runID, Step: h.Step, PodUID: h.PodUID, HoldGeneration: h.Generation})
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestUnknownResumeDispatchDoesNotAnnounceHoldEnd(t *testing.T) {
+	f := heldFixture(t)
+	f.holds.ResumeFunc = func(ctx context.Context, _ stateport.Run, _ model.LiveHold, q service.HoldResumption) error {
+		if _, err := q.BeforeResume(ctx); err != nil {
+			return err
+		}
+		if err := q.BeforeDispatch(ctx); err != nil {
+			return err
+		}
+		return errors.New("dispatch reply lost")
+	}
+	if err := repeatReleasedAction(t, f, "resume"); err == nil {
+		t.Fatal("unknown dispatch reported success")
+	}
+	page, err := f.store.Events(t.Context(), stateport.EventFilter{RunIDs: []string{runID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Limit: 20, InitialHistory: true})
+	if err != nil || len(page.Events) != 0 {
+		t.Fatal("intent announced an unobserved hold end", page, err)
+	}
+}
+
+func assertHoldEndEvent(t *testing.T, page apicontract.EventResult, outcome string) {
+	t.Helper()
+
+	if len(page.Events) != 1 || page.Events[0].Kind != string(model.EventRunHoldEnded) {
+		t.Fatal(page)
+	}
+	var end model.HoldEnd
+	if err := json.Unmarshal(page.Events[0].Data, &end); err != nil || end.Outcome != outcome || end.Step != "build" {
+		t.Fatal(end, err)
+	}
+	if outcome == "released" && (end.Category != "other" || end.Reason != "source change") {
+		t.Fatal(end)
+	}
+}

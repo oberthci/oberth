@@ -1,0 +1,90 @@
+package service_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestHoldTaskWatcherSurvivesServiceRestart(t *testing.T) {
+	f, db, h := observationHoldFixture(t)
+	h.RemainingMS = 1200000
+	f.holds.setLive(runID, []model.LiveHold{h})
+	raw, _ := json.Marshal(apicontract.RunWaitArgs{ID: runID, Until: "held"})
+	task, err := f.s.CreateTask(t.Context(), holdWorker(), "run_wait", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.restart(t)
+	page := participationPage(t, t.Context(), f)
+	if page.Holds[0].HoldReason != "held for a fix; agent is waiting; ends 12:20" {
+		t.Fatal(page)
+	}
+	if _, err = f.s.ReadTask(t.Context(), holdWorker(), task.TaskID, true); err != nil {
+		t.Fatal(err)
+	}
+	page = participationPage(t, t.Context(), f)
+	if !strings.Contains(page.Holds[0].HoldReason, "no agent is waiting") {
+		t.Fatal(page)
+	}
+	rows, err := db.ActiveHoldObservations(t.Context(), f.c.Now())
+	if err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+}
+
+func TestHoldEndReceiptRetainsItsFirstTimestamp(t *testing.T) {
+	f, db, h := observationHoldFixture(t)
+	h.State = "expired"
+	h.Actionable = false
+	if err := f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	filter := stateport.EventFilter{RunIDs: []string{runID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Limit: 20, InitialHistory: true}
+	before, err := db.Events(t.Context(), filter)
+	if err != nil || len(before.Events) != 1 {
+		t.Fatal(before, err)
+	}
+	f.offset.Store(int64(2 * time.Minute))
+	if err = f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal("later observation changed immutable receipt", err)
+	}
+	after, err := db.Events(t.Context(), filter)
+	if err != nil || len(after.Events) != 1 || after.Events[0].ID != before.Events[0].ID || !bytes.Equal(after.Events[0].Data, before.Events[0].Data) {
+		t.Fatal(before, after, err)
+	}
+}
+
+func TestHoldEndTaskContinuationIsOneEntry(t *testing.T) {
+	f, _, h := observationHoldFixture(t)
+	first := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
+	requireObservationHold(t, readObservation(t, f, first.TaskID), h.HeldNotice)
+	second := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: first.TaskID})
+	if got := readObservation(t, f, second.TaskID); got.Status != "working" {
+		t.Fatal(got)
+	}
+	h.State = "expired"
+	h.Actionable = false
+	if err := f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	f.holds.setLive(runID, nil)
+	out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, second.TaskID))
+	if len(out.HoldEnds) != 1 || out.HoldEnds[0].Outcome != "expired" || out.HoldEnds[0].Step != "build" {
+		t.Fatal(out)
+	}
+	third := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: second.TaskID})
+	if got := readObservation(t, f, third.TaskID); got.Status != "working" {
+		t.Fatal("end entry repeated", got)
+	}
+	f.offset.Store(int64(24 * time.Hour))
+	if rows, err := f.c.Events.(stateport.ObservationStore).ActiveHoldObservations(t.Context(), f.c.Now()); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+}

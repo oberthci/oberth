@@ -1,0 +1,87 @@
+package api_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/api"
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+)
+
+type holdDeliverySpy struct {
+	apicontract.Observations
+	caller  apicontract.Caller
+	notices []model.HeldNotice
+}
+
+func (s *holdDeliverySpy) RecordHoldDelivery(_ context.Context, c apicontract.Caller, h []model.HeldNotice, _ time.Time) error {
+	s.caller = c
+	s.notices = append(s.notices, h...)
+	return nil
+}
+
+type refusedHoldWriter struct{ *httptest.ResponseRecorder }
+
+func (w refusedHoldWriter) Write(p []byte) (int, error) { return 0, io.ErrClosedPipe }
+
+func TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite(t *testing.T) {
+	for _, mode := range []string{"agent", "browser", "failed-write"} {
+		t.Run(mode, func(t *testing.T) {
+			checkHoldNoticeReceipt(t, mode)
+		})
+	}
+}
+
+var _ http.ResponseWriter = refusedHoldWriter{}
+
+func checkHoldNoticeReceipt(t *testing.T, mode string) {
+	t.Helper()
+	spy := &holdDeliverySpy{}
+	h := model.HeldNotice{RunID: "12345678", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}
+	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
+		c.Observations = spy
+		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{HeldNotices: []model.HeldNotice{h}}}
+	})
+	meta := apicontract.ClientMetadata()
+	meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"bridge-session-0001"`)
+	meta[apicontract.ClientAgentMeta] = json.RawMessage(`"lane"`)
+	meta[apicontract.ClientHostMeta] = json.RawMessage(`"box"`)
+	if mode == "browser" {
+		meta[apicontract.ClientInfoMeta] = json.RawMessage(`{"name":"oberth-web","version":"1"}`)
+	}
+	params, _ := json.Marshal(map[string]any{"name": "run_wait", "arguments": map[string]any{"id": "12345678", "until": "held"}, "_meta": meta})
+	wire, _ := json.Marshal(apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params})
+	r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(wire))
+	r.Header.Set("Authorization", "Bearer valid")
+	r.Header.Set("Content-Type", "application/json")
+	var parsed apicontract.MCPRequest
+	_ = json.Unmarshal(wire, &parsed)
+	for name, values := range parsed.Headers() {
+		r.Header[name] = values
+	}
+	w := httptest.NewRecorder()
+	if mode == "failed-write" {
+		f.server.Handler().ServeHTTP(refusedHoldWriter{w}, r)
+	} else {
+		f.server.Handler().ServeHTTP(w, r)
+		assertSuccess(t, w)
+	}
+
+	if mode != "agent" {
+		if len(spy.notices) != 0 {
+			t.Fatal("undelivered notice counted", spy.notices)
+		}
+		return
+	}
+	if len(spy.notices) != 1 || spy.notices[0] != h || spy.caller.Agent != "lane" || spy.caller.Host != "box" || spy.caller.LeaseSession == "" {
+		t.Fatal(spy)
+	}
+}

@@ -83,6 +83,7 @@ func (s *Server) streamCall(ctx context.Context, w http.ResponseWriter, r *http.
 	if err := s.frame(w, "event: message\ndata: "+string(data)+"\n\n"); err == nil {
 		countFrame(&diagnostic.Frames)
 		diagnostic.Outcome = Final
+		s.holdAnswerWritten(r, resp.Result)
 	}
 }
 

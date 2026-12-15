@@ -91,3 +91,15 @@ func (r *statsRead) rows(ctx context.Context, query string, args []any, add func
 	}
 	return databaseError(rows.Err())
 }
+
+func (r *statsRead) holdEnds(ctx context.Context, f *stateport.AssistStatsRun) error {
+	query := "SELECT " + statsPayload("json_extract(value,'$.data')") + " FROM events INDEXED BY event_run WHERE json_extract(value,'$.run_id')=? AND kind='run.hold_ended' ORDER BY id LIMIT ?"
+	return r.rows(ctx, query, []any{f.Run.ID, stateport.AssistStatsRowCap + 1}, func(raw string) error {
+		var end model.HoldEnd
+		if err := json.Unmarshal([]byte(raw), &end); err != nil {
+			return refuse(corrupt, err)
+		}
+		f.HoldEnds = append(f.HoldEnds, end)
+		return nil
+	})
+}

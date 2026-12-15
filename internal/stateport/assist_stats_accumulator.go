@@ -91,6 +91,8 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.SupersededWhileHeld += v.counts.SupersededWhileHeld
 	a.counts.FailedStepsWithoutRecordedHold += v.counts.FailedStepsWithoutRecordedHold
 	a.counts.HoldsNotOffered += v.counts.HoldsNotOffered
+	a.counts.HoldClaims += v.counts.HoldClaims
+	a.counts.HoldsEndedOverExpected += v.counts.HoldsEndedOverExpected
 	a.counts.ExecSessions += v.counts.ExecSessions
 	a.counts.Resumes += v.counts.Resumes
 	a.counts.ResumedPassedRuns += v.counts.ResumedPassedRuns

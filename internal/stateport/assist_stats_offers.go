@@ -122,7 +122,7 @@ func pickupOperation(c *AssistCycleChange) bool {
 		return false
 	}
 	switch c.Operation {
-	case "pickup", "exec", "resume":
+	case "claim", "pickup", "exec", "resume":
 		return true
 	case "checkpoint":
 		return c.Patch != nil && c.Patch.State == "sealed"

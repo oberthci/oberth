@@ -209,7 +209,11 @@ func renderSteps(out io.Writer, steps []any, detail bool) error {
 		if assisted {
 			row = append(row, publicText(step["assist_state"]))
 		}
-		rows = append(rows, append(row, displayReason(out, publicText(step["display_reason"]))))
+		reason := publicText(step["hold_reason"])
+		if reason == "" {
+			reason = publicText(step["display_reason"])
+		}
+		rows = append(rows, append(row, displayReason(out, reason)))
 	}
 	if err := renderTable(out, rows); err != nil {
 		return err

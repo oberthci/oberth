@@ -14,7 +14,12 @@ func (s *Service) acknowledgeHoldRelease(ctx context.Context, q holdRequest, lea
 	}
 	defer release()
 	intent := holdCycleIntent(lease.run, lease.hold, "abandon_ack")
-	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: q.actor.Identity}, intent)
+	intent.Participant = s.holdParticipant(ctx, q.actor.Identity)
+	event, err := s.holdEndEvent(ctx, lease.run, intent, model.HoldEnd{Outcome: "released", Category: q.category, Reason: q.reason})
+	if err != nil {
+		return err
+	}
+	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: q.actor.Identity, Events: []stateport.EventWrite{event}}, intent)
 }
 
 func (s *Service) selectedActionHold(ctx context.Context, r stateport.Run, q holdRequest) (model.LiveHold, error) {

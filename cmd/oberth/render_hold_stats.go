@@ -66,6 +66,7 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	s += statsReasonRows("  %s: %d\n", c.NotOfferedReasons)
 	s += fmt.Sprintf("Failed steps: %d\n", c.FailedSteps)
 	s += fmt.Sprintf("Holds picked up: %d\nHolds not picked up: %d\nCancelled while held: %d\nSuperseded while held: %d (of cancelled)\n", c.HoldsPickedUp, c.HoldsNotPickedUp, c.CancelledWhileHeld, c.SupersededWhileHeld)
+	s += fmt.Sprintf("Hold claims: %d\nHolds ended past estimate: %d\n", c.HoldClaims, c.HoldsEndedOverExpected)
 	s += statsReasonRows("  Not picked up, %s: %d\n", c.NotPickedUpReasons)
 	s += fmt.Sprintf("Failed steps without a recorded hold (offer unknown): %d\n", c.FailedStepsWithoutRecordedHold)
 	s += statsReasonRows("  %s: %d\n", c.UnrecordedHoldReasons)

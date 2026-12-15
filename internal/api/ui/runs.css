@@ -194,3 +194,5 @@
 
 .run-workspace .terminal .assist-banner { color: var(--tmuted); }
 .run-workspace .terminal .assist-log-mark { color: var(--tassist); }
+
+.step-reason .hold-participation { white-space: nowrap; overflow-x: auto; }

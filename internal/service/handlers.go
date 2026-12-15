@@ -94,7 +94,7 @@ func (s *Service) PrepareRunWait(ctx context.Context, c apicontract.Caller, q ap
 	timeout := toolTimeout(q.TimeoutS)
 
 	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, Until: q.Until, AfterHolds: q.AfterHolds, Action: "run_wait"}, timeout)
-	return call, err
+	return holdWatchCall(c, call), err
 }
 func (s *Service) PrepareWait(ctx context.Context, c apicontract.Caller, q apicontract.WaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
 	timeout := toolTimeout(q.TimeoutS)
@@ -113,7 +113,7 @@ func (s *Service) PrepareEventsWait(ctx context.Context, c apicontract.Caller, q
 	input.RunIDs = q.RunIDs
 	input.Timeout = timeout
 	call, err := s.prepareEventsWait(ctx, c.Actor, input)
-	return call, err
+	return holdWatchCall(c, call), err
 }
 func (s *Service) PrepareSyncStatus(ctx context.Context, c apicontract.Caller, q apicontract.SyncStatusArgs) (apicontract.Call[apicontract.SyncStatus], error) {
 	call, err := s.prepareSyncStatus(ctx, c.Actor)

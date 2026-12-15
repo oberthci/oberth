@@ -45,7 +45,7 @@ func (q AssistCycleChange) Valid() bool {
 		return false
 	}
 	switch q.Operation {
-	case "pickup", "reserve", "resume_refused", "exec", "resume", "observe", "abandon", "abandon_ack":
+	case "claim", "pickup", "reserve", "resume_refused", "exec", "resume", "observe", "abandon", "abandon_ack":
 		return q.emptyDetails()
 	case "checkpoint":
 		return q.Outcome == "" && (q.Patch != nil || q.Cause != "" || q.Exit != nil)
@@ -146,7 +146,7 @@ func validAssistCause(cause string) bool {
 // OpensCycle identifies the facts that can first record a held generation.
 func (q AssistCycleChange) OpensCycle() bool {
 	switch q.Operation {
-	case "pickup", "reserve", "exec", "resume":
+	case "claim", "pickup", "reserve", "exec", "resume":
 		return true
 	}
 	return false
@@ -163,7 +163,7 @@ func (q AssistCycleChange) HoldOutcome() string {
 
 // Operator attributes a cycle to its first pickup, exec or resume.
 func (q AssistCycleChange) Operator(current, actor string) string {
-	if current == "" && (q.Operation == "pickup" || q.Operation == "exec" || q.Operation == "resume") {
+	if current == "" && (q.Operation == "claim" || q.Operation == "pickup" || q.Operation == "exec" || q.Operation == "resume") {
 		return actor
 	}
 	return current

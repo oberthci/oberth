@@ -68,6 +68,8 @@ function holdStatsRows(stats) {
   ...reasonRows("Not offered reasons", c.not_offered_reasons, sub),
   row("Hold offer unknown", c.failed_steps_without_recorded_hold, false, sub),
   ...reasonRows("Offer unknown reasons", c.unrecorded_hold_reasons, sub),
+  row("Hold claims", c.hold_claims, false, sub),
+  row("Holds ended past estimate", c.holds_ended_over_expected, false, sub),
   row("Holds picked up", c.holds_picked_up, false, sub),
   row("Holds not picked up", c.holds_not_picked_up, false, sub),
   ...reasonRows("Not picked up reasons", c.not_picked_up_reasons, sub),

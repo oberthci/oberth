@@ -47,6 +47,7 @@ const (
 	EventIssueReleased     EventKind = "issue.released"
 	EventIssueUpdated      EventKind = "issue.updated"
 	EventRunFinished       EventKind = "run.finished"
+	EventRunHoldEnded      EventKind = "run.hold_ended"
 	EventRunHeld           EventKind = "run.held"
 	EventRunLockWait       EventKind = "run.lock_wait"
 	EventPromotionFinished EventKind = "promotion.finished"
@@ -57,7 +58,7 @@ const (
 
 func (v EventKind) Valid() bool {
 	switch v {
-	case EventIssueLeased, EventIssueReleased, EventIssueUpdated, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated:
+	case EventRunHoldEnded, EventIssueLeased, EventIssueReleased, EventIssueUpdated, EventRunFinished, EventRunHeld, EventRunLockWait, EventPromotionFinished, EventReleasePublished, EventPublicationFailed, EventRunUpdated:
 		return true
 	}
 	return false

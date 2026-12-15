@@ -24,6 +24,7 @@ type RunStep struct {
 	AssistCount             int64             `json:"assist_count,omitempty"`
 	AssistState             string            `json:"assist_state,omitempty"`
 	Status                  StepStatus        `json:"status"`
+	HoldReason              string            `json:"hold_reason,omitempty"`
 	DisplayReason           string            `json:"display_reason"`
 	FailureClass            FailureClass      `json:"failure_class,omitempty"`
 	Detail                  string            `json:"detail,omitempty"`

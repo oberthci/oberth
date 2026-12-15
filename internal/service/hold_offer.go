@@ -39,5 +39,11 @@ func (s *Service) recordHoldOffer(ctx context.Context, h model.LiveHold) error {
 			q.Cycle.Outcome = "expired"
 		}
 	}
-	return s.c.HoldStore.Assist(ctx, stateport.Action{}, q)
+	if err := s.c.HoldStore.Assist(ctx, stateport.Action{}, q); err != nil {
+		return err
+	}
+	if h.State == "expired" {
+		return s.expiredHoldEvent(ctx, r, h)
+	}
+	return nil
 }

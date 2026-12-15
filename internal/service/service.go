@@ -53,6 +53,7 @@ type Service struct {
 	eventReads     readGroup[model.EventPage]
 	runReads       readGroup[stateport.RunState]
 	promotionReads readGroup[promotionSnapshot]
+	holdWatches    map[string]holdWatch
 	gates          map[string]*gate
 	timers         map[string]Timer
 	closing        bool

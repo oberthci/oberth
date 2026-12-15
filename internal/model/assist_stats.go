@@ -53,10 +53,12 @@ type AssistStatsCounts struct {
 	// SkewNote is nonempty when one run exceeds 25% of execs, holds or resumes.
 	SkewNote string `json:"skew_note"`
 
-	AssistedFailedRuns int                 `json:"assisted_failed_runs"`
-	HoldsPickedUp      int                 `json:"holds_picked_up"`
-	HoldsNotPickedUp   int                 `json:"holds_not_picked_up"`
-	NotPickedUpReasons []AssistReasonCount `json:"not_picked_up_reasons"`
+	AssistedFailedRuns     int                 `json:"assisted_failed_runs"`
+	HoldClaims             int                 `json:"hold_claims"`
+	HoldsEndedOverExpected int                 `json:"holds_ended_over_expected"`
+	HoldsPickedUp          int                 `json:"holds_picked_up"`
+	HoldsNotPickedUp       int                 `json:"holds_not_picked_up"`
+	NotPickedUpReasons     []AssistReasonCount `json:"not_picked_up_reasons"`
 	// SupersededWhileHeld is the explicitly attributed subset of cancellations.
 	SupersededWhileHeld            int                 `json:"superseded_while_held"`
 	CancelledWhileHeld             int                 `json:"cancelled_while_held"`

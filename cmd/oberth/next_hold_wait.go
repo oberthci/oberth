@@ -58,7 +58,7 @@ type holdWait struct {
 }
 
 func (a application) filterWaitHolds(ctx context.Context, session *flowSession, wait holdWait, result *apicontract.WaitResult) (json.RawMessage, bool, error) {
-	if result.TimedOut || result.Run == nil || result.Run.Status != stepmodel.RunRunning {
+	if len(result.HoldEnds) > 0 || result.TimedOut || result.Run == nil || result.Run.Status != stepmodel.RunRunning {
 		data, err := json.Marshal(result)
 		return data, false, err
 	}

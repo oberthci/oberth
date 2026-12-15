@@ -40,6 +40,9 @@ func (h HeldNotice) ContinuationKey() string {
 // Actionable describes resume readiness; Remedy can offer inspection while waiting.
 type LiveHold struct {
 	HeldNotice
+	HoldReason   string            `json:"hold_reason,omitempty"`
+	Participants []HoldParticipant `json:"participants,omitempty"`
+	End          time.Time         `json:"end,omitzero"`
 	// RestartCycle and NativeUID bind a replacement to its accepted upstream retry.
 	RestartCycle        int64        `json:"-"`
 	NativeUID           string       `json:"-"`

@@ -1,0 +1,76 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport.HoldAction, end model.HoldEnd) (stateport.EventWrite, error) {
+	h := model.HeldNotice{RunID: r.ID, Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, Generation: q.Cycle.Generation}
+	e := s.event(r, model.EventRunHoldEnded, "hold "+end.Outcome, "hold-end:"+heldIdentity(h))
+	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Dedupe: e.Dedupe, Limit: 1, InitialHistory: true})
+	if err != nil {
+		return stateport.EventWrite{}, err
+	}
+	if len(page.Events) > 0 {
+		e.Event = page.Events[0]
+		return e, nil
+	}
+	people, err := s.c.HoldStore.HoldParticipants(ctx, q)
+	if err != nil {
+		return stateport.EventWrite{}, err
+	}
+	if q.Participant != nil {
+		people = stateport.MergeHoldParticipant(people, *q.Participant, q.Cycle.Operation)
+	}
+	for i := range people {
+		people[i].Session = ""
+	}
+	end.HeldNotice, end.At, end.Participants = h, s.c.Now().UTC(), people
+	body, err := json.Marshal(end)
+	if err != nil {
+		return stateport.EventWrite{}, err
+	}
+	e.Event.Data = body
+	return e, nil
+}
+
+func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model.LiveHold) error {
+	e, err := s.holdEndEvent(ctx, r, holdCycleIntent(r, h, "finish"), model.HoldEnd{Outcome: "expired"})
+	if err != nil {
+		return err
+	}
+	return s.c.Events.RecordEvents(ctx, []stateport.EventWrite{e})
+}
+
+func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64) ([]model.HoldEnd, int64, error) {
+	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, After: after, Limit: 32, InitialHistory: true})
+	if err != nil {
+		return nil, after, err
+	}
+	out := []model.HoldEnd{}
+	for _, event := range page.Events {
+		var end model.HoldEnd
+		if json.Unmarshal(event.Data, &end) == nil && end.RunID == r.ID {
+			end.Step = r.StepNames().StepSelector(end.Step)
+			out = append(out, end)
+		}
+	}
+	return out, page.NextAfterID, nil
+}
+
+func (s *Service) recordResumedEnd(ctx context.Context, r stateport.Run, q stateport.HoldAction) error {
+	release, err := s.acquire(ctx, "hold:"+r.ID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	event, err := s.holdEndEvent(ctx, r, q, model.HoldEnd{Outcome: "resumed"})
+	if err != nil {
+		return err
+	}
+	return s.c.Events.RecordEvents(ctx, []stateport.EventWrite{event})
+}

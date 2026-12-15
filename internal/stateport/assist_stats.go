@@ -20,10 +20,11 @@ type AssistStatsFilter struct {
 
 // AssistStatsRun contains durable cycles, offer receipts and native evidence.
 type AssistStatsRun struct {
-	Run    Run
-	Nodes  []Node
-	Cycles []model.AssistCycle
-	Audits []AssistStatsAudit
+	HoldEnds []model.HoldEnd
+	Run      Run
+	Nodes    []Node
+	Cycles   []model.AssistCycle
+	Audits   []AssistStatsAudit
 }
 
 type AssistStatsAudit struct {
@@ -126,6 +127,7 @@ func (a *assistAccumulator) abandonedHolds(ctx context.Context, cycles []model.A
 }
 
 func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds []model.AssistCycle) error {
+	a.holdClaims(f)
 	resumes, err := a.cycleAudits(ctx, f)
 	if err != nil {
 		return err

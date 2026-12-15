@@ -122,6 +122,7 @@ func projectHeldSteps(view *stepmodel.RunSummary, steps []stepmodel.RunStep, hol
 				view.Steps[i].Detail = hold.Remedy
 				continue
 			}
+			view.Steps[i].HoldReason = hold.HoldReason
 			view.Steps[i].Status = stepmodel.StepHeld
 			view.Steps[i].DisplayReason = stepmodel.ReasonHeld
 			if hold.Reason != "" {

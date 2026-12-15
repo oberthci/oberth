@@ -35,12 +35,16 @@ func (a *heldResumeAttempt) dispatch(ctx context.Context) error {
 		return err
 	}
 	a.intent.Cycle.Operation = "resume"
+	a.intent.Participant = a.service.holdParticipant(ctx, a.actor)
 	_, err := a.service.acceptHeldCycle(ctx, a.actor, a.intent)
 	a.dispatched = err == nil
 	return err
 }
 
 func (a *heldResumeAttempt) result(ctx context.Context, lease holdLease, err error) error {
+	if err == nil && a.sequence > 0 {
+		return a.service.recordResumedEnd(ctx, lease.run, a.intent)
+	}
 	if err == nil || a.sequence == 0 {
 		return err
 	}

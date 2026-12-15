@@ -36,6 +36,10 @@ func (s *Service) prepareWait(ctx context.Context, a actor.Actor, q runQuery, ti
 		return nil, err
 	}
 	return func(ctx context.Context) (apicontract.WaitResult, error) {
+		if q.Until == "held" {
+			done := s.watchHolds(ctx, a, eventQuery{RunIDs: []string{r.ID}}, timeout)
+			defer done()
+		}
 		sub := s.c.Events.Subscribe(stateport.ChangeScope{Runs: []string{r.ID}, Invalidations: []string{r.Repo}})
 		defer sub.Close()
 		return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, waitOptions{afterHolds: slices.Clone(q.AfterHolds), until: q.Until, timeout: timeout, changed: sub.C, run: r, actor: a, action: q.Action})
@@ -59,6 +63,7 @@ type waitOptions struct {
 	run        stateport.Run
 	actor      actor.Actor
 	action     string
+	endCursor int64
 }
 
 func (s *Service) wait(ctx context.Context, r stateport.RunState, o waitOptions) (apicontract.WaitResult, error) {
@@ -139,6 +144,7 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	out.holds, out.unusableHold, err = waitHolds(r, o, live)
 	if o.until == "held" {
 		out.result.HeldNotices = out.holds
+		out.result.HoldEnds, err = s.waitHoldEnds(ctx, o, out.holds)
 	}
 	return out, err
 }
@@ -183,7 +189,7 @@ func (s *Service) authorizeWaitDelivery(ctx context.Context, o *waitOptions) err
 }
 
 func waitReady(observed observedWait, until string, initial stateport.RunState, initialHolds []model.HeldNotice) bool {
-	return terminal(observed.state.Status) || until == "any" && !reflect.DeepEqual(observed.state, initial) || waitHoldsReady(until, observed.holds, initialHolds)
+	return len(observed.result.HoldEnds) > 0 || terminal(observed.state.Status) || until == "any" && !reflect.DeepEqual(observed.state, initial) || waitHoldsReady(until, observed.holds, initialHolds)
 }
 func waitHolds(r stateport.RunState, o *waitOptions, live holdSnapshot) ([]model.HeldNotice, bool, error) {
 	if o.until != "held" && o.until != "any" || !o.run.Origin.AssistRequested || terminal(r.Status) {
@@ -231,4 +237,14 @@ func waitHoldsReady(until string, current, initial []model.HeldNotice) bool {
 	default:
 		return false
 	}
+}
+
+func (s *Service) waitHoldEnds(ctx context.Context, o *waitOptions, offered []model.HeldNotice) ([]model.HoldEnd, error) {
+	ends, cursor, err := s.readHoldEnds(ctx, o.run, o.endCursor)
+	if err != nil && len(offered) > 0 {
+		s.c.OnError(err)
+		return nil, nil
+	}
+	o.endCursor = cursor
+	return ends, err
 }

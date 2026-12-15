@@ -77,6 +77,7 @@ type WaitResult struct {
 	HoldRefusals   []HoldRefusal         `json:"hold_refusals,omitempty"`
 	CommitSHA      string                `json:"commit_sha,omitempty"` // Selected commit when no run was recorded before timeout.
 	UnarmedSteps   []model.UnarmedStep   `json:"unarmed_steps,omitempty"`
+	HoldEnds       []model.HoldEnd       `json:"hold_ends,omitempty"`
 	HeldNotices    []model.HeldNotice    `json:"held_notices,omitempty"`
 	SnapshotNeeded bool                  `json:"snapshot_needed,omitempty"`
 	HoldsDrained   bool                  `json:"holds_drained,omitempty"`
@@ -370,3 +371,6 @@ type ResourceKind struct {
 	Kind       string   `json:"kind" required:"true"`
 	Actions    []string `json:"actions" required:"true"`
 }
+
+// HasHoldNotice includes both offered and ended hold facts.
+func (r WaitResult) HasHoldNotice() bool { return len(r.HeldNotices) > 0 || len(r.HoldEnds) > 0 }

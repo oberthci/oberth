@@ -213,10 +213,11 @@ func (s *Service) auditHoldAction(ctx context.Context, q holdRequest, lease hold
 		reason = reasonHoldAbandon
 	}
 	a := stateport.Action{Actor: q.actor.Identity, Reason: q.reason, Events: []stateport.EventWrite{s.event(r, model.EventRunUpdated, reason, "assist:"+q.kind+":"+strconv.FormatInt(r.Revision, 10))}}
-	intent := stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: q.kind, Revision: r.Revision, Argv: q.argv, TimeoutS: q.timeoutS}
+	intent := stateport.HoldAction{Participant: s.holdParticipant(ctx, q.actor.Identity), RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: q.kind, Revision: r.Revision, Argv: q.argv, TimeoutS: q.timeoutS}
 	if q.kind == "abandon" {
 		intent = holdCycleIntent(r, h, "abandon")
 		intent.Category = q.category
+		a.Events = nil
 	}
 	if q.kind == "exec" {
 		intent.Kind = "cycle"
@@ -321,6 +322,7 @@ func (s *Service) PrepareRunHoldAbandon(ctx context.Context, c apicontract.Calle
 	r.step, r.reason, r.kind = q.Step, q.Reason, "abandon"
 	r.category = q.Category
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
+		ctx = holdCallerContext(ctx, c)
 		lease, err := s.holdAction(ctx, r)
 		if err != nil {
 			return apicontract.Receipt{}, err
@@ -347,6 +349,7 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 	r.step, r.reason, r.kind = q.Step, q.Reason, "exec"
 	r.argv, r.timeoutS = q.Argv, q.TimeoutS
 	return func(ctx context.Context) (apicontract.ExecResult, error) {
+		ctx = holdCallerContext(ctx, c)
 		q, r := q, r
 		r.execID = rand.Text()
 		op, cancel := context.WithTimeout(ctx, time.Duration(q.TimeoutS)*time.Second)

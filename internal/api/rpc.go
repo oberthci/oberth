@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 const rpcResponseBytes = 3*apicontract.ResponseBytes + apicontract.RPCEnvelopeBytes
@@ -86,6 +87,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		c.AgentVendor = vendor
 		s.presence.call(c, presenceHost(req, r.RemoteAddr), vendor, s.config.Runtime.Now())
 	}
+	r = r.WithContext(context.WithValue(r.Context(), holdDeliveryKey{}, c))
 	s.dispatchRPC(w, r, c, rpcExchange{req, resp})
 }
 
@@ -170,6 +172,12 @@ func (s *Server) discoveryResult(enrollment bool) any {
 func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Caller) (apicontract.Caller, error) {
 	if vendor, agent := presenceVendor(req, c); agent {
 		c.AgentVendor = vendor
+	}
+	_, label := leaseSessionLabel(req, c.Actor.Identity)
+	c.Agent, c.Host = label.Agent, label.Host
+	if !(model.IssueSession{Agent: c.Agent, Host: c.Host}).Valid() {
+		c.Agent = ""
+		c.Host = ""
 	}
 	var err error
 	c.LeaseSession, err = s.presence.session(ctx, req, c, s.config.Runtime.Now())

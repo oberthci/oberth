@@ -1,0 +1,82 @@
+package service
+
+import (
+	"context"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func holdCallerContext(ctx context.Context, c apicontract.Caller) context.Context {
+	p := model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession}
+	if c.PassiveRead {
+		p.Actor = ""
+	}
+	return stateport.WithHoldParticipant(ctx, p)
+}
+
+func (s *Service) holdParticipant(ctx context.Context, identity string) *model.HoldParticipant {
+	p := stateport.HoldParticipant(ctx)
+	p.Actor, p.At = identity, s.c.Now().UTC()
+	return &p
+}
+
+// End is an observation of the helper's current clock, not a server deadline.
+func (s *Service) holdEnd(h model.LiveHold) time.Time {
+	if !h.OpenBy.IsZero() && h.ClockReason == "notice window" {
+		return h.OpenBy
+	}
+	return s.c.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
+}
+
+func (s *Service) presentHoldParticipants(ctx context.Context, r stateport.Run, holds []model.LiveHold) error {
+	for i := range holds {
+		h := &holds[i]
+		if !heldStepBinding(r.ID, *h) || h.Reason == model.HoldReleasedReason || h.Reason == model.HoldClosedReason {
+			continue
+		}
+		people, err := s.c.HoldStore.HoldParticipants(ctx, holdCycleIntent(r, *h, "pickup"))
+		if err != nil {
+			return err
+		}
+		stateport.ObserveHoldSessions(ctx, people)
+		for i := range people {
+			people[i].Session = ""
+		}
+		h.Participants, h.End = people, s.holdEnd(*h)
+		waiting, err := s.holdWatcher(ctx, r)
+		if err != nil {
+			return err
+		}
+		h.HoldReason = model.HoldReason(s.c.Now(), h.End, people, waiting)
+	}
+	return nil
+}
+
+// RecordHoldDelivery is called by the transport only after a complete answer
+// write. A returned value alone never proves that an agent was told.
+func (s *Service) RecordHoldDelivery(ctx context.Context, c apicontract.Caller, notices []model.HeldNotice, at time.Time) error {
+	if c.PassiveRead {
+		return nil
+	}
+	ctx = holdCallerContext(ctx, c)
+	for _, h := range notices {
+		a, err := s.allow(ctx, c.Actor, "run_wait")
+		if err != nil {
+			return err
+		}
+		r, err := s.resolveRun(ctx, a, runQuery{ID: h.RunID, View: true})
+		if err != nil {
+			return err
+		}
+		q := holdCycleIntent(r, model.LiveHold{HeldNotice: h}, "told")
+		q.Participant = s.holdParticipant(ctx, a.Identity)
+		q.Participant.At = at.UTC()
+		if err = s.c.HoldStore.TellHold(ctx, stateport.Action{Actor: a.Identity}, q); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -27,6 +28,7 @@ func ValidHoldRefusalReason(reason string) bool {
 // HoldAction carries a generation-bound action or metadata-only native offer.
 // Action intent does not prove a command started or a release finished.
 type HoldAction struct {
+	Participant                       *model.HoldParticipant
 	HeldSince                         time.Time
 	TTLSeconds                        int64
 	RunID, Step, Kind, NodeID, PodUID string
@@ -42,6 +44,9 @@ type HoldAction struct {
 }
 
 func (q HoldAction) Valid() bool {
+	if q.Participant != nil && !ValidHoldParticipant(*q.Participant) {
+		return false
+	}
 	if q.RunID == "" || q.NodeID == "" || q.PodUID == "" || !q.validResumeLog() || !q.validFromStep() || !q.validRefusal() {
 		return false
 	}
@@ -105,11 +110,12 @@ func validInspection(q HoldAction) bool {
 
 // HoldAudit identifies an inspection without retaining command arguments.
 type HoldAudit struct {
-	SupersededBy                       string    `json:",omitempty"`
-	HeldSince                          time.Time `json:",omitzero"`
-	TTLSeconds                         int64     `json:",omitempty"`
-	ID                                 int64     `json:"-"`
-	Actor                              string    `json:"-"`
+	Participant                        *model.HoldParticipant `json:",omitempty"`
+	SupersededBy                       string                 `json:",omitempty"`
+	HeldSince                          time.Time              `json:",omitzero"`
+	TTLSeconds                         int64                  `json:",omitempty"`
+	ID                                 int64                  `json:"-"`
+	Actor                              string                 `json:"-"`
 	Kind, Step, Reason, NodeID, PodUID string
 	FromStep                           string `json:",omitempty"`
 	RefusalReason                      string `json:",omitempty"`
@@ -123,5 +129,5 @@ type HoldAudit struct {
 
 func (q HoldAction) Audit(reason string) HoldAudit {
 	raw, _ := json.Marshal(q.Argv)
-	return HoldAudit{FromStep: q.FromStep, HeldSince: q.HeldSince, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
+	return HoldAudit{Participant: q.Participant, FromStep: q.FromStep, HeldSince: q.HeldSince, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
 }

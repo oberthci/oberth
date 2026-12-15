@@ -70,6 +70,9 @@ func (s *Service) noticeHolds(ctx context.Context, r stateport.Run) ([]model.Liv
 	if err != nil {
 		return nil, err
 	}
+	if err = s.presentHoldParticipants(ctx, r, holds); err != nil {
+		return nil, err
+	}
 	for i := range holds {
 		holds[i].HeldNotice = heldCommand(r, holds[i].HeldNotice)
 	}

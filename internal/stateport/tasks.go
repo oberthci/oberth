@@ -17,6 +17,7 @@ type ObservationRecord struct {
 }
 
 type ObservationStore interface {
+	ActiveHoldObservations(context.Context, time.Time) ([]ObservationRecord, error)
 	InsertObservation(context.Context, ObservationRecord) error
 	Observation(context.Context, string, string) (ObservationRecord, error)
 	PredecessorObservation(context.Context, string, string) (ObservationRecord, error)

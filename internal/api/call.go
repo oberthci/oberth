@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.Caller, x rpcExchange) {
@@ -17,7 +19,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		s.writeRPC(w, r, resp)
 		return
 	}
-	lookupCtx := withLookupTool(r.Context(), params.Name)
+	lookupCtx := stateport.WithHoldParticipant(withLookupTool(r.Context(), params.Name), model.HoldParticipant{Actor: c.Actor.Identity, Label: c.Agent, Host: c.Host, Session: c.LeaseSession})
 	if string(params.Arguments) == "null" {
 		params.Arguments = nil
 	}

@@ -15,6 +15,19 @@ func (s *Service) projectNativeEvents(ctx context.Context, a actor.Actor, page *
 	for i := range page.Events {
 		e := &page.Events[i]
 		switch model.EventKind(e.Kind) {
+		case model.EventRunHoldEnded:
+			var end model.HoldEnd
+			if json.Unmarshal(e.Data, &end) != nil || end.RunID != e.RunID {
+				e.Data = nil
+				continue
+			}
+			r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID, View: true})
+			if err != nil || r.Repo != e.Repo {
+				e.Data = nil
+				continue
+			}
+			end.Step = r.StepNames().StepSelector(end.Step)
+			e.Data, _ = json.Marshal(end)
 		case model.EventRunUpdated:
 			e.Summary = nativeEventReason(e.Summary)
 			if e.Summary == "" {
