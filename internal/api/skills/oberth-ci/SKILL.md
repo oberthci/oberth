@@ -10,7 +10,7 @@ Reuse that action's consent.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
-For :push throughout these references, use Git and existing reads, get or append your live claim,
+For :push, use Git and existing reads, get or append your live claim,
 or list, exec, resume or patch your own holds; otherwise ask an operator.
 Read:
 [display](references/display.md) once before reporting the first run fact.
@@ -35,7 +35,7 @@ If run_wait blocks: `run_wait {"id":"11111111","until":"held"}`.
 Handle holds, resume, then wait with until=held again until terminal.
 If you leave a hold, wait with until=finished.
 Background Tasks: keep exactly one standing watch per session:
-`events_wait {"own":true,"timeout_s":86400}`. Select kinds:
+`events_wait {"own":true,"timeout_s":86400}`. Kinds:
 run.held, run.hold_ended, run.finished, promotion.finished, publication.failed, release.published.
 Start the next watch only from returned next_after_id; keep filters.
 Never loop on a timeout; report it and read state.
