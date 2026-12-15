@@ -21,8 +21,16 @@ test('lists match all promised fields, literal punctuation, and case',()=>{
  for(const q of ['#123','123','CACHE','long text','TEAM/API','READY'])assert.ok(box.listMatches(issue,'issues',q),q);
  for(const q of ['ABCDEF','feedface','TEAM/WEB','TOPIC'])assert.ok(box.listMatches(run,'runs',q),q);
  assert.ok(box.listMatches({repo:'origin/team/web'},'repositories','WEB'));
+ assert.equal(box.listMatches(run,'runs','abcdef12 FEEDFACE'),false);
  assert.equal(box.listMatches(issue,'issues','missing'),false);
  assert.equal(box.listMatches(issue,'issues','%'),false);
+});
+test('issue phrases retain the server field order and empty separators',()=>{
+ const {box}=context(),issue={id:123,title:'Full invented task',short_title:'Compact name',body:'Description',repo:'origin/team/api',labels:['Ready','Later']};
+ for(const query of ['task Description','Description origin/team/api','Ready Later Compact','Compact name'])assert.equal(box.listMatches(issue,'issues',query),true,query);
+ assert.equal(box.listMatches(issue,'issues','task Compact'),false);
+ assert.equal(box.listMatches({...issue,body:''},'issues','task  origin/team/api'),true);
+ assert.equal(box.listMatches({...issue,short_title:''},'issues','task Description'),true);
 });
 test('ten inputs perform one trailing read, replace address, reset paging and invalidate old reads immediately',()=>{
  const c=context();for(let i=1;i<=10;i++){c.input.value='abcdefghij'.slice(0,i);c.input.oninput();}

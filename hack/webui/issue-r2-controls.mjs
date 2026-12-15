@@ -8,6 +8,6 @@ const controls=[
  {"only":"issue-views","name":"milestone-title-size","file":"issues.css","from":"background: var(--panel2); font-size: 12px; font-weight: 700;","to":"background: var(--panel2); font-size: 13px; font-weight: 700;","failure":"P3 emphasis"},
  {"only":"issue-views","name":"milestone-title-surface","file":"issues.css","from":"align-items: center; background: var(--panel2); font-size: 12px;","to":"align-items: center; background: var(--panel); font-size: 12px;","failure":"P3 emphasis"},
  {"only":"issue-views","name":"rounded-bar","file":"issues.css","from":".done-bar { border-radius: 2px;","to":".done-bar { border-radius: 0;","failure":"P3 emphasis"},
- {"only":"issue-views","name":"slash-keycap","file":"app.css","from":"height: 18px; padding: 0 6px; border: 1px solid var(--line);","to":"height: 18px; padding: 0 6px; border: 0;","failure":"P3 slash keycap"},
+ {"only":"issue-views","name":"slash-keycap","file":"issues.css","from":".list-filter kbd { position: absolute;","to":".list-filter kbd { display: none; position: absolute;","failure":"P3 slash keycap"},
 ];
 await runSelectedControls(controls);

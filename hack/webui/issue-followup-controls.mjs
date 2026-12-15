@@ -10,8 +10,7 @@ for(const c of [
  {name:'detail-aggregate-read',file:'issues.js',from:'  const issue = await readWorkspaceIssue(id, signal);',to:'  const issue = await readWorkspaceIssue(id, signal); await readIssuePage({limit: 1}, signal, true);',failure:'aggregate must not be read'},
  {name:'working-count',file:'issue-views.js',from:'return counts.views?.[view] || 0;',to:'return counts.open || 0;',failure:'400 !== 60'},
  {name:'working-selector',file:'issue-views.js',from:'readIssuePage({...choice, view, state: issueViewState(view), limit: 50}',to:'readIssuePage({...choice, view: "all", state: issueViewState(view), limit: 50}',failure:"'working'"},
- {name:'return-view',file:'issue-views.js',from:'else if (patch.view && !Object.hasOwn(patch, "query")) next.returnView = patch.view;',to:'',failure:"'working'"},
- {name:'orphan-return-view',file:'issue-views.js',from:'if (!next.query) next.returnView = null;',to:'if (!next.query) next.returnView = choice.returnView;',failure:'true !== false'},
+ {name:'return-view',file:'issue-views.js',from:'const next = {...choice, before: null, after: null, ...patch};',to:'const next = {...choice, before: null, after: null, ...patch}; if (next.query) next.view = "all";',failure:"'all' !== 'blocked'"},
  {name:'agent-singular',file:'milestones.js',from:'agents.online === 1 ? " agent" : " agents"',to:'" agents"',failure:'/1 agent online/'},
  {name:'dead-helper',file:'upstreams.js',from:'"use strict";',to:'"use strict"; function hasViewFilters() {}',failure:'doesNotMatch'},
 ]) {
@@ -23,6 +22,6 @@ for(const c of [
 }
 await runControls('issue-followup',[
  {name:'review-colour',file:'issues.css',from:'.segment-review { background: var(--review); }',to:'.segment-review { background: var(--running); }',failure:'review segment has its own token colour'},
- {name:'desktop-header',file:'app.css',from:'header { gap: 8px; padding-inline: 12px; }',to:'header { flex-wrap: wrap; padding-block: 8px; } nav { order: 3; flex-basis: 100%; }',failure:'header must be one row at 1100'},
- {name:'phone-header',file:'app.css',from:'header { display: grid; grid-template-columns:',to:'header { display: flex; flex-wrap: wrap; grid-template-columns:',failure:'phone header must stay within 100px'},
+ {name:'desktop-header',file:'app.css',from:'header { gap: 8px; padding-inline: 12px; }',to:'header { flex-wrap: wrap; padding-block: 8px; } header nav { order: 3; flex-basis: 100%; }',failure:'header must be one row at 1100'},
+ {name:'phone-header',file:'app.css',from:'header { display: grid; grid-template-columns:',to:'header { display: flex; flex-direction: column; grid-template-columns:',failure:'phone header must stay within 100px'},
 ].filter(control=>!process.argv[2]||process.argv[2]===control.name));

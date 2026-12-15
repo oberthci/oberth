@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 
 	apifake "github.com/oberthci/oberth/internal/api/fake"
@@ -83,6 +84,9 @@ func assertRunningReadAgrees(t *testing.T, handler http.Handler, held apicontrac
 	var running apicontract.RunPage
 	readRunJSON(t, handler, "/api/runs/counts?by_repo=true", &all)
 	readRunJSON(t, handler, "/api/runs?view=running", &running)
+	if all.Views == nil || held.Repositories == nil || !reflect.DeepEqual((*all.Views)["held"], *held.Repositories) {
+		t.Fatalf("bundled Held counts differ from the live view: %+v / %+v", all.Views, held.Repositories)
+	}
 	count := all.Queued + all.Running - held.Queued - held.Running
 	if count != want || len(running.Runs) != want {
 		t.Fatalf("Running count/list=%d/%d want=%d", count, len(running.Runs), want)

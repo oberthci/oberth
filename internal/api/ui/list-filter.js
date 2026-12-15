@@ -1,9 +1,9 @@
 "use strict";
 function listMatches(item, kind, text) {
  const query = (text || "").toLowerCase();
- const words = kind === "issues" ? ["#" + item.id, item.title, item.short_title, item.body, item.repo, ...(item.labels || [])]
+ const words = kind === "issues" ? ["#" + item.id, item.title, item.body || "", item.repo || "", (item.labels || []).join(" "), ...(item.short_title ? [item.short_title] : [])]
   : kind === "runs" ? [item.id, item.commit_sha, item.repo, item.ref] : [item.repo];
- return kind === "runs" ? words.filter(Boolean).some(word => word.toLowerCase().includes(query)) : words.filter(Boolean).join(" ").toLowerCase().includes(query);
+ return kind === "runs" ? words.filter(Boolean).some(word => word.toLowerCase().includes(query)) : words.join(" ").toLowerCase().includes(query);
 }
 function filterLoadedRows(view, kind, text) {
  const matches = new Set((view.listItems || []).filter(item => listMatches(item, kind, text)).map(item => String(item.id)));

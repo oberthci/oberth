@@ -17,8 +17,9 @@ async function measurements() {
  const nav={querySelectorAll:()=>[]};
  const header={children:[],querySelector:selector=>selector==='nav'?nav:null,querySelectorAll:()=>[],getBoundingClientRect:rect};
  const root={get clientWidth(){return width-gutter;},get scrollWidth(){return width-gutter;}};
- const document={documentElement:root,body:{getBoundingClientRect:rect},querySelector:selector=>selector==='#server .ver'?version:header,querySelectorAll:()=>[]};
- const box={document,screen:{reading:null},getComputedStyle:()=>({}),get innerWidth(){return width;},requestAnimationFrame:fn=>fn()};
+ const document={documentElement:root,body:{getBoundingClientRect:rect},querySelector:selector=>selector==='#server .ver'?version:header,querySelectorAll:()=>[],createRange:()=>({selectNodeContents(){},getBoundingClientRect:rect})};
+ header.querySelector=selector=>selector==='nav'?nav:header;
+ const box={document,screen:{reading:null},getComputedStyle:()=>({display:'grid',paddingRight:'0px'}),get innerWidth(){return width;},requestAnimationFrame:fn=>fn()};
  vm.createContext(box);
  const runner={Buffer,headerLabel,pageOverflow,performance,console:{log:()=>assert.fail('viewport diagnostics must use scoped progress')},step:()=>{},process:{argv:[],env:{}},writeFile:async()=>{},check:assert.ok,statusFacts:async()=>[{label:'Repositories',text:'1234, 12 upstreams'},{label:'Runs today',text:'5678, 1234 failed'}]};
  vm.createContext(runner);
@@ -92,12 +93,14 @@ test('header room edges retain every palette and both classic gutters',async t=>
 });
 
 
-test('header room measures fractional deficits, shrinkable Jump and auto-margin space',()=>{
- const jump={style:{minWidth:'100px',marginLeft:'12.5px'},getBoundingClientRect:()=>({width:140.25})};
- const last={checkVisibility:()=>true,getBoundingClientRect:()=>({right:974.390625})};
- const header={style:{paddingRight:'12px'},children:[last],querySelector:()=>jump};
- const box={header,getComputedStyle:node=>node.style};vm.createContext(box);
+test('header room measures fractional deficits, flex auto space and grid brand space',()=>{
+ const previous={getBoundingClientRect:()=>({right:500})},server={previousElementSibling:previous,getBoundingClientRect:()=>({left:560.75})};
+ const brand={getBoundingClientRect:()=>({width:140.25})},last={checkVisibility:()=>true,getBoundingClientRect:()=>({right:974.390625})};
+ const header={style:{display:'flex',paddingRight:'12px',columnGap:'8px'},children:[last],querySelector:selector=>selector==='#server'?server:brand};
+ const box={header,getComputedStyle:node=>node.style,document:{createRange:()=>({selectNodeContents(){},getBoundingClientRect:()=>({width:100})})}};vm.createContext(box);
  assert.equal(vm.runInContext('('+headerRoom.toString()+')(header,983)',box),49.359375);
- jump.getBoundingClientRect=()=>({width:100});jump.style.marginLeft='0px';
+ server.getBoundingClientRect=()=>({left:508});
  assert.equal(vm.runInContext('('+headerRoom.toString()+')(header,983)',box),-3.390625);
+ header.style.display='grid';
+ assert.equal(vm.runInContext('('+headerRoom.toString()+')(header,983)',box),36.859375);
 });

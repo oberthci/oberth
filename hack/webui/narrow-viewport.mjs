@@ -74,13 +74,10 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
      document.querySelector('#server .ver').textContent='v0.30.100-rc.12';
      const root=document.documentElement,h=document.querySelector('header'),m=document.querySelector('main'),nav=h.querySelector('nav'),links=[...nav.querySelectorAll('a')],controls=[...h.querySelectorAll('button,input')].filter(n=>n.checkVisibility());
      const listRows=[...document.querySelectorAll('.issues a.row,.runs a.row,.repos a.row')].map(row=>({height:row.getBoundingClientRect().height,oneLine:[...row.children].filter(n=>n.checkVisibility()).every(n=>{const range=document.createRange();range.selectNodeContents(n);const rects=[...range.getClientRects()].filter(r=>r.width&&r.height);return rects.every(r=>Math.abs(r.top-rects[0].top)<8);})}));
-     const headerLabels=innerWidth<1000?[...h.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth)):[];
+     const headerLabels=innerWidth<1000?[...h.querySelectorAll('nav a,button,.brand')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth)):[];
      const headerTextWhole=headerLabels.every(label=>label.whole&&!label.breaks.length);
      const whole=n=>{const r=n.getBoundingClientRect();return r.left>=0&&r.right<=root.clientWidth+.5;};
-     const jump=h.querySelector('.jump'),jumpRoom=jump?Math.max(0,jump.getBoundingClientRect().width-parseFloat(getComputedStyle(jump).minWidth)):0;
-     const lastRight=Math.max(0,...[...h.children].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().right));
-     const headerSpare=root.clientWidth-lastRight-parseFloat(getComputedStyle(h).paddingRight)+jumpRoom;
-     const headerFreeRoom=(${headerRoom.toString()})(h,root.clientWidth);
+     const headerFreeRoom=(${headerRoom.toString()})(h,root.clientWidth),headerSpare=headerFreeRoom;
      const navTracking=links.map(n=>parseFloat(getComputedStyle(n).letterSpacing)||0);
      return {brandSize:parseFloat(getComputedStyle(h.querySelector('.brand')).fontSize),controlCase:[...h.querySelectorAll('#theme,#signout,#upstream-toggle')].map(n=>getComputedStyle(n).textTransform),phoneOverflow:innerWidth<=360?(${pageOverflow.toString()})(document):[],headerSpare,headerFreeRoom,navTracking,headerLabels,headerTextWhole,version:document.querySelector('#server .ver').textContent,listRows,viewport:innerWidth,client:root.clientWidth,scroll:root.scrollWidth,body:document.body.getBoundingClientRect().width,headerWhole:whole(h),navWhole:links.every(whole),controlsWhole:controls.every(whole),topPadding:parseFloat(getComputedStyle(m).paddingTop),bottomPadding:parseFloat(getComputedStyle(m).paddingBottom),overflowX:getComputedStyle(root).overflowX,bodyOverflowX:getComputedStyle(document.body).overflowX,headerGap:getComputedStyle(h).columnGap,headerPadding:getComputedStyle(h).paddingInline};
     })()`);
@@ -139,10 +136,17 @@ export async function narrowViewport(client,{baseline=process.argv.includes('--b
 }
 
 export function headerRoom(header,clientWidth) {
- const jump=header.querySelector('.jump'),style=getComputedStyle(header);
- const last=Math.max(0,...[...header.children].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().right));
- const jumpStyle=jump?getComputedStyle(jump):null;
- return clientWidth-last-parseFloat(style.paddingRight)+(jump?Math.max(0,jump.getBoundingClientRect().width-parseFloat(jumpStyle.minWidth))+(parseFloat(jumpStyle.marginLeft)||0):0);
+ const style=getComputedStyle(header),children=[...header.children].filter(n=>n.checkVisibility());
+ const last=Math.max(0,...children.map(n=>n.getBoundingClientRect().right));
+ let room=clientWidth-last-parseFloat(style.paddingRight);
+ if(style.display==='flex') {
+  const server=header.querySelector('#server'),previous=server.previousElementSibling;
+  room+=server.getBoundingClientRect().left-previous.getBoundingClientRect().right-parseFloat(style.columnGap);
+ } else {
+  const brand=header.querySelector('.brand'),range=document.createRange();range.selectNodeContents(brand);
+  room+=brand.getBoundingClientRect().width-range.getBoundingClientRect().width;
+ }
+ return room;
 }
 
 // The full geometry matrix already covers the other requested edges. These
@@ -160,7 +164,7 @@ export async function headerRoomSweep(client) {
      return ${JSON.stringify(palettes)}.map(palette=>{
       document.querySelector('#server .ver').textContent='v0.30.100-rc.12';theme(palette);dispatchEvent(new Event('resize'));
       const root=document.documentElement,h=document.querySelector('header');
-      return {palette,padding:[...h.querySelectorAll('#theme,#signout,#upstream-toggle')].map(n=>parseFloat(getComputedStyle(n).paddingLeft)),room:(${headerRoom.toString()})(h,root.clientWidth),client:root.clientWidth,scroll:root.scrollWidth,labels:[...h.querySelectorAll('nav a,button,.brand,#header-jump input')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth))};
+      return {palette,padding:[...h.querySelectorAll('#theme,#signout,#upstream-toggle')].map(n=>parseFloat(getComputedStyle(n).paddingLeft)),room:(${headerRoom.toString()})(h,root.clientWidth),client:root.clientWidth,scroll:root.scrollWidth,labels:[...h.querySelectorAll('nav a,button,.brand')].filter(n=>n.checkVisibility()).map(n=>(${headerLabel.toString()})(n,h,root.clientWidth))};
      });
     })()`);
     for(const sample of samples){

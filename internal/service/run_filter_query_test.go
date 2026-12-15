@@ -77,7 +77,7 @@ func requireFilterHTTPCounts(t *testing.T, body []byte) {
 	}
 }
 
-// Diagnostic timings cover the complete list/count calls, including the view counts.
+// Recent runs exercise the complete list/count calls, including all view counts.
 func TestRunFilterCopySizeServiceMeasurement(t *testing.T) {
 	p := people(t)
 	seedListMeasurement(t, p)
@@ -90,14 +90,14 @@ func TestRunFilterCopySizeServiceMeasurement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = db.ExecContext(t.Context(), `UPDATE runs SET status='passed',summary=json_set(summary,'$.status','passed','$.created_at',?,'$.finished_at',?,'$.commit_sha','feedface')`, at().Add(-49*time.Hour).Format(time.RFC3339Nano), at().Add(-48*time.Hour).Format(time.RFC3339Nano))
+	_, err = db.ExecContext(t.Context(), `UPDATE runs SET status='passed',summary=json_set(summary,'$.status','passed','$.created_at',?,'$.finished_at',?,'$.commit_sha','feedface')`, at().Add(-time.Hour).Format(time.RFC3339Nano), at().Add(-30*time.Minute).Format(time.RFC3339Nano))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p.f.c.Runs = p.state
 	p.f.c.Catalog = p.state
 	p.f.restart(t)
-	for _, query := range []string{"team", "feedface", "no invented match"} {
+	for _, query := range []string{"", "team", "feedface", "no invented match"} {
 		start := time.Now() //nolint:forbidigo // Measure actual query cost without a wall-clock assertion.
 		for range 5 {
 			call, err := p.f.s.Views().Counts.Handler.Prepare(t.Context(), adminCaller(), apicontract.UpstreamViewArgs{Query: query, ByRepo: true})

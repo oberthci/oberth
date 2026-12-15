@@ -60,7 +60,7 @@ try {
      await browser.evaluate('emptyFact.replaceChildren(...emptyChildren)');await checkIssueFacts(browser,input);
      results.push({name:'D1 empty fact value',input,removed:emptyFailure,restored:'PASS'});
     } else {
-     await browser.evaluate(`window.removalSheet=new CSSStyleSheet();removalSheet.replaceSync('.repository-workspace .repos.needs-attention{grid-template-columns:minmax(0,1fr) max-content}.repository-workspace .repos.needs-attention .row > .repo-why{display:block}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,removalSheet]`);
+     await browser.evaluate(`window.removalSheet=new CSSStyleSheet();removalSheet.replaceSync('.repository-workspace .repos.needs-attention{grid-template-columns:minmax(0,1fr) repeat(5,max-content)}.repository-workspace .repos.needs-attention .row > *{display:block!important}');document.adoptedStyleSheets=[...document.adoptedStyleSheets,removalSheet]`);
      const removed=await measureRuleLayout(browser,input);
      check(removed.failures.some(f=>f.rule==='G2'&&f.selector.includes('repos'))&&removed.failures.some(f=>f.rule==='G1'&&f.sideways),'restoring the phone Reason column must reproduce G1/G2');
      const shot=await browser.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/repos-removed-320-dark.png',Buffer.from(shot.data,'base64'));
@@ -120,14 +120,6 @@ try {
  await client.evaluate(`for(const node of document.querySelectorAll('#upstream-toggle,#theme,#signout'))node.removeAttribute('style')`);
  check(!(await measureRuleLayout(client,headerInput)).failures.length,'restored header must pass');
  results.push({name:'upstream control stays one line',input:headerInput,removed:headerRemoved,restored:'PASS'});
- await client.cdp('Emulation.setDeviceMetricsOverride',{width:360,height:900,deviceScaleFactor:1,mobile:false});
- await client.loaded('/status','.setting-row');await client.evaluate('theme("dark");document.fonts.ready.then(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))');
- check(!(await measureRuleLayout(client)).failures.length,'painted Status header must fit');
- await client.evaluate(`document.querySelector('#header-jump input').placeholder='Jump to a repo'`);
- const placeholderRemoved=await measureRuleLayout(client);
- check(placeholderRemoved.failures.some(f=>f.rule==='G10'&&f.placeholder&&f.clipped),'oversized Status placeholder must fail after paint');
- await client.evaluate('fitHeaderJump()');check(!(await measureRuleLayout(client)).failures.length,'fitted Status placeholder must pass');
- results.push({name:'Status placeholder after layout',width:360,removed:placeholderRemoved,restored:'PASS'});
  await writeFile(client.artifacts+'/uifinal-controls.json',JSON.stringify(results,null,2)+'\n');
  console.log('UIFINAL removal controls: PASS ('+results.length+' controls)');
 } finally {await client.close();}

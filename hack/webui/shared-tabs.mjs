@@ -1,3 +1,4 @@
+import {classicScrollbar} from './narrow-viewport.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
@@ -12,7 +13,8 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
  window.fetch=async(path,options)=>{
   const response=await tabCountsFetch(path,options),url=new URL(path,location.href);
   if(url.pathname!=='/api/runs/counts'||url.searchParams.has('held'))return response;
-  const counts=await response.json();Object.assign(counts,{queued:0,running:1,failed:0,passed:1166,cancelled:0});
+  const counts=await response.json(),totals={queued:0,running:1,failed:0,passed:1166,cancelled:0};Object.assign(counts,totals);
+  if(url.searchParams.get('by_repo')==='true')counts.repositories=counts.repositories.map((group,index)=>({...group,counts:index===0?totals:{}}));
   return new Response(JSON.stringify(counts));
  };`;
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source}),results=[];
@@ -26,14 +28,14 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
      const pagePickerAbove=()=>{const picker=document.querySelector('.milestone-picker'),list=document.querySelector('.issues');return !picker||picker.checkVisibility()&&picker.getBoundingClientRect().bottom<=list.getBoundingClientRect().top;};
      const strip=document.querySelector('[aria-label=${JSON.stringify(label)}]'),panel=strip.closest('.list-panel'),allTabs=[...strip.querySelectorAll('.ltab')],tabs=allTabs.filter(n=>n.checkVisibility()),first=tabs[0],r=strip.getBoundingClientRect(),p=panel.getBoundingClientRect(),f=first.getBoundingClientRect(),s=getComputedStyle(first),side=document.querySelector('main aside.milestones'),list=document.querySelector('.runs,.repos,.issues'),sideBox=side?.getBoundingClientRect(),listBox=list.getBoundingClientRect();
      return {label:strip.getAttribute('aria-label'),left:r.left,top:r.top,height:r.height,firstLeft:f.left,panelLeft:p.left,first:first.className,firstText:first.firstChild.textContent,allCount:strip.querySelector('.ltab.all b').textContent,
-      panelWidth:strip.clientWidth,moreWidth:strip.querySelector('.tab-more')?.checkVisibility()?strip.querySelector('.tab-more').getBoundingClientRect().width:null,shownCountVisibility:tabs.map(n=>n.querySelector('b').checkVisibility()),countVisibility:allTabs.map(n=>n.querySelector('b').checkVisibility()),archive:strip.querySelector('.archive-choice')?.checkVisibility(),filter:{visible:Boolean(side?.checkVisibility()),right:sideBox?.left>=listBox.right-1,below:sideBox?.top>=panel.getBoundingClientRect().bottom+15,width:sideBox?.width,sourceOrder:!side||Boolean(list.closest(".filter-results").compareDocumentPosition(side)&Node.DOCUMENT_POSITION_FOLLOWING),pickerAbove:pagePickerAbove()},scroll:strip.scrollWidth>strip.clientWidth,overflow:document.documentElement.scrollWidth>innerWidth,wrap:getComputedStyle(strip).flexWrap,
+      panelWidth:strip.clientWidth,containerWidth:panel.clientWidth,moreWidth:strip.querySelector('.tab-more')?.checkVisibility()?strip.querySelector('.tab-more').getBoundingClientRect().width:null,shownCountVisibility:tabs.map(n=>n.querySelector('b').checkVisibility()),countVisibility:allTabs.map(n=>getComputedStyle(n.querySelector('b')).display!=='none'),archive:strip.querySelector('.archive-choice')?.checkVisibility(),filter:{visible:Boolean(side?.checkVisibility()),right:sideBox?.left>=listBox.right-1,below:sideBox?.top>=panel.getBoundingClientRect().bottom+15,width:sideBox?.width,sourceOrder:!side||Boolean(list.closest(".filter-results").compareDocumentPosition(side)&Node.DOCUMENT_POSITION_FOLLOWING),pickerAbove:pagePickerAbove()},scroll:strip.scrollWidth>strip.clientWidth,overflow:document.documentElement.scrollWidth>innerWidth,wrap:getComputedStyle(strip).flexWrap,
       style:{font:s.fontSize,padding:s.paddingInline,gap:s.gap,color:s.color,border:s.borderLeftWidth,active:s.boxShadow},
       fonts:tabs.map(n=>parseFloat(getComputedStyle(n).fontSize)),gaps:tabs.slice(1).map((n,i)=>n.getBoundingClientRect().left-tabs[i].getBoundingClientRect().right+parseFloat(getComputedStyle(n).paddingLeft)+parseFloat(getComputedStyle(tabs[i]).paddingRight)),padding:parseFloat(s.paddingLeft),stripGap:parseFloat(getComputedStyle(strip).columnGap),info:document.querySelectorAll('main .status-info').length,stripInfo:strip.querySelectorAll(':scope > .status-info').length,counts:allTabs.map(n=>n.querySelector('b')?.textContent),whole:tabs.every(n=>{const b=n.getBoundingClientRect();return b.left>=r.left-1&&b.right<=r.right+1&&n.scrollWidth<=n.clientWidth;}),
       rows:[...document.querySelectorAll('.runs a.row,.repos a.row,.issues a.row')].map(n=>({height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth}))};
     })()`);
     if(!baseline){
-     if(geometry.panelWidth>600)check(geometry.countVisibility.every(Boolean),'all tab counts must be visible at desktop widths '+JSON.stringify({page,width,palette,geometry}));
-     if(geometry.panelWidth>600)check(geometry.shownCountVisibility.every(Boolean),'visible tabs must retain counts above 600px');
+     if(geometry.containerWidth>600)check(geometry.countVisibility.every(Boolean),'all tab counts must be visible at desktop widths '+JSON.stringify({page,width,palette,geometry}));
+     if(geometry.containerWidth>600)check(geometry.shownCountVisibility.every(Boolean),'visible tabs must retain counts above 600px');
      if(width>=1100&&page!=='repos')check(geometry.filter.visible&&geometry.filter.right,'filter column must be on the right '+JSON.stringify({page,width,palette,geometry}));
      if(width>=1100&&page!=='repos')check(Math.abs(geometry.filter.width-(width<1340?264:404))<=1,'filter columns retain their widths');
      if(page!=='repos')check(geometry.filter.sourceOrder,'keyboard order must reach the list before its side panel');
@@ -43,7 +45,7 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
      check(geometry.fonts.every(n=>n>=12)&&geometry.gaps.every(n=>n>=8)&&geometry.padding>=4,'tab labels need 12px text and a visible gap '+JSON.stringify({page,width,palette,geometry}));
      check(geometry.info===1&&geometry.stripInfo===1,'one glossary button belongs on the strip');
      check(geometry.first.split(' ').includes('all')&&Math.abs(geometry.firstLeft-geometry.left)<=1&&Math.abs(geometry.left-geometry.panelLeft-1)<=1,'shared tabs must start with All at the left edge '+JSON.stringify({page,width,palette,geometry}));
-     check(geometry.height===44&&!geometry.scroll&&!geometry.overflow&&geometry.wrap==='nowrap'&&geometry.whole&&geometry.rows.every(r=>r.height===37&&!r.scroll),'shared tab strip or row overflow '+JSON.stringify({page,width,palette,geometry}));
+     check(geometry.height===(width<=760?44:43)&&!geometry.scroll&&!geometry.overflow&&geometry.wrap==='nowrap'&&geometry.whole&&geometry.rows.every(r=>r.height===37&&!r.scroll),'shared tab strip or row overflow '+JSON.stringify({page,width,palette,geometry}));
      check(geometry.counts.every(n=>/^\d+$/.test(n))&&(page!=='runs'||geometry.allCount==='1167'),'shared tab counts must be plain digits '+JSON.stringify(geometry));
     }
     if(!baseline&&width===320&&palette==='dark') {
@@ -62,7 +64,7 @@ export async function sharedTabs(client,{baseline=process.argv.includes('--basel
     pages.push({page,...geometry});results.push({page,width,palette,...geometry});
    }
    if(!baseline&&width>=1100)check(pages.filter(p=>p.page!=='repos').every(p=>Math.abs(p.filter.width-pages[0].filter.width)<=1),'filter columns must have the same width');
-   if(!baseline)check(pages.every(p=>Math.abs(p.left-pages[0].left)<=1&&Math.abs(p.top-pages[0].top)<=1&&p.height===pages[0].height&&JSON.stringify(p.style)===JSON.stringify({...pages[0].style,padding:p.panelWidth<=1000?'4px':'8px',gap:p.panelWidth<=1000?'4px':'6px'})),'primary tab strips must share position, height and style '+JSON.stringify({width,palette,pages}));
+   if(!baseline)check(pages.every(p=>Math.abs(p.left-pages[0].left)<=1&&Math.abs(p.top-pages[0].top)<=1&&p.height===pages[0].height&&JSON.stringify(p.style)===JSON.stringify({...pages[0].style,padding:p.containerWidth<=1000?'4px':'8px',gap:p.containerWidth<=1000?'4px':'6px'})),'primary tab strips must share position, height and style '+JSON.stringify({width,palette,pages}));
   }
   results.push({layout:await tabLayout(client,{baseline})});
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}

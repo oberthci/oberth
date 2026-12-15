@@ -67,12 +67,8 @@ export async function ruleChecks(client) {
       document.querySelector('#notice').replaceChildren();
       const closed=(${ruleGeometry.toString()})(${JSON.stringify(totalRows)??'undefined'},${headerLabel.toString()});
       showError({reason:'Request refused.',remedy:'Ask an administrator to inspect the repository connection.'});
-      const input=document.querySelector('#header-jump input');
-      if(input){input.value='42';input.dispatchEvent(new Event('input',{bubbles:true}));}
       const open=(${ruleGeometry.toString()})(${JSON.stringify(totalRows)??'undefined'},${headerLabel.toString()});
-      const menu=document.querySelector('.jump-list');
-      results.push({palette,themeControl:document.querySelector("#theme").textContent,font:sans,gutter,release:document.querySelector('#server .ver').textContent,closed,open,noticeMeasured:open.messages.some(message=>message.selector==='notice'),menu:!!menu&&menu.checkVisibility(),actualGutter:innerWidth-document.documentElement.clientWidth});
-      if(input){input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));input.value='';}
+      results.push({palette,themeControl:document.querySelector("#theme").textContent,font:sans,gutter,release:document.querySelector('#server .ver').textContent,closed,open,noticeMeasured:open.messages.some(message=>message.selector==='notice'),actualGutter:innerWidth-document.documentElement.clientWidth});
      }
      return results;
     })()`);

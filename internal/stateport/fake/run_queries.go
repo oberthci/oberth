@@ -260,7 +260,13 @@ func runTextMatches(r stateport.Run, query string) bool {
 	if r.CommitSHA != nil {
 		commit = *r.CommitSHA
 	}
-	return strings.Contains(strings.ToLower(r.ID+" "+commit+" "+r.Repo+" "+r.Ref), strings.ToLower(query))
+	query = strings.ToLower(query)
+	for _, text := range []string{r.ID, commit, r.Repo, r.Ref} {
+		if strings.Contains(strings.ToLower(text), query) {
+			return true
+		}
+	}
+	return false
 }
 
 // commitCandidate matches a visible run by object or commit prefix; a resumed

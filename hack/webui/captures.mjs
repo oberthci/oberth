@@ -37,7 +37,7 @@ const results=[];
      metrics.pieces=await evaluate(`({side:getComputedStyle(document.querySelector('.run-side')).display,views:document.querySelectorAll('[aria-label="Run views"] .ltab').length,repos:[...document.querySelectorAll('.run-side .ms-row')].map(row=>row.title),title:!!document.querySelector('main > h1'),selects:document.querySelectorAll('main select:not(.tab-more)').length,more:document.querySelectorAll('.lens-tabs .tab-more').length})`);
      check(metrics.pieces.views===5&&metrics.pieces.repos.length===4&&!metrics.pieces.title&&metrics.pieces.selects===0&&metrics.pieces.more===1,'run workspace pieces missing '+JSON.stringify(metrics.pieces));
     }
-    // The issue workspace: eight counted chips, search, a pager above and below, and the run list's rows: one
+    // The issue workspace: nine counted chips, search, a pager above and below, and the run list's rows: one
     // line of the run row's height at every width. Titles yield to the complete reason; otherwise only #65 is
     // cut, and it keeps its whole text as its title.
     if(page==='runs')runRowHeight=metrics.rowHeights[0].height;
@@ -92,7 +92,7 @@ const results=[];
  const rerun=await evaluate(`(async()=>{
   const original=window.fetch,calls=[];
   window.fetch=(path,options)=>{if(path==='/mcp'&&JSON.parse(options.body).params.name==='run_rerun')calls.push(JSON.parse(options.body).params);return original(path,options);};
-  const changed=new Promise(resolve=>{const observer=new MutationObserver(()=>{if(location.pathname==='/runs/55555555'&&screen.jumpData?.runs[0]?.id==='55555555'){observer.disconnect();resolve();}});observer.observe(document.querySelector('main'),{childList:true,subtree:true});});
+  const changed=new Promise(resolve=>{const observer=new MutationObserver(()=>{if(location.pathname==='/runs/55555555'&&screen.run?.id==='55555555'&&!!document.querySelector('.run-identity')){observer.disconnect();resolve();}});observer.observe(document.querySelector('main'),{childList:true,subtree:true});});
   try{Array.from(document.querySelectorAll('main button')).find(node=>node.textContent==='Rerun').click();await changed;return {path:location.pathname,calls};}finally{window.fetch=original;}
  })()`);
  check(rerun.path==='/runs/55555555'&&rerun.calls.length===1,'rerun did not navigate once '+JSON.stringify(rerun));

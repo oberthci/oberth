@@ -1,5 +1,5 @@
 import {writeFile} from 'node:fs/promises';
-import {check,deadline,step} from './cdp.mjs';
+import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
 async function releasedLink(client) {
@@ -35,25 +35,18 @@ export async function issueFollowup(client) {
  fixture.agents={count:1,by_vendor:{other:1}};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
-  await client.loaded('/issues?view=all&milestone=105&label=ready&query=authored&returnView=working&before=999&state=closed&work_status=review&stale=true','.lens-tabs');
-  await client.evaluate('screen.reading');
-  await client.evaluate(`(()=>{const n=document.querySelector('#header-jump input');n.focus();n.value='origin/team/api';n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  const jump=await client.evaluate(`({path:location.pathname,query:Object.fromEntries(new URLSearchParams(location.search))})`);
-  check(jump.path==='/issues'&&jump.query.repo==='origin/team/api'&&jump.query.view==='all'&&jump.query.milestone==='105'&&jump.query.label==='ready'&&jump.query.query==='authored'&&jump.query.returnView==='working'&&!['before','after','state','work_status','stale','repos'].some(k=>k in jump.query),'repository Jump lost issue filters '+JSON.stringify(jump));
   for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const path of ['/issues?view=all','/issues/12154','/runs','/repos','/status']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,path.startsWith('/issues/')?'.issue h1':path.startsWith('/issues')?'.ms-row':path==='/status'?'.server-facts':path==='/repos'?'.repos a.row':'.runs a.row');
    await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const geometry=await client.evaluate(`(()=>{
     const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};
-    const header=document.querySelector('header'),nav=document.querySelector('header nav'),jump=document.querySelector('#header-jump'),input=jump.querySelector('input');
+    const header=document.querySelector('header'),nav=document.querySelector('header nav'),filter=document.querySelector('.list-filter'),input=filter?.querySelector('input');
     const row=[...document.querySelectorAll('.ms-row')].find(n=>n.querySelector('.ms-name')?.textContent==='Upgrade without downtime');
     const name=row?.querySelector('.ms-name'),done=row?.querySelector('.ms-done'),figure=row?.querySelector('.ms-progress');
     const agents=document.querySelector('.ltab.agents');
     const review=document.querySelector('.segment-review');
-    return {header:rect(header),nav:rect(nav),jump:rect(jump),navLinks:[...nav.children].map(rect),placeholder:input.placeholder,label:input.getAttribute('aria-label'),
+    return {header:rect(header),nav:rect(nav),filter:filter&&rect(filter),navLinks:[...nav.children].map(rect),placeholder:input?.placeholder,label:input?.getAttribute('aria-label'),
      rowVisible:row?.checkVisibility(),nameFits:name&&name.scrollWidth<=name.clientWidth,nameOverflow:name&&getComputedStyle(name).textOverflow,closed:done&&rect(done),figureVisible:figure?.checkVisibility(),agents:agents&&rect(agents),agentsText:agents?.textContent,
      review:review&&getComputedStyle(review).backgroundColor,reviewToken:review&&getComputedStyle(document.documentElement).getPropertyValue('--review').trim(),
      overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};
@@ -69,13 +62,8 @@ export async function issueFollowup(client) {
     check(geometry.rows.every(h=>h===37),'issue and milestone rows stay one line');
     check(geometry.reviewToken&&geometry.review!==await client.evaluate(`(()=>{const n=document.createElement('span');n.style.background='var(--running)';document.body.append(n);const c=getComputedStyle(n).backgroundColor;n.remove();return c;})()`),'review segment has its own token colour');
    }
-   check(geometry.label===(path.startsWith('/issues')?'Jump to a view, milestone, repository, label or issue':path==='/runs'?'Jump to a repository, branch or run':'Jump to a repository'),'jump label matches available destinations');
-   // Real keyboard Enter must follow the repository result on every page, including detail.
-   // Detail pages read repository names after the first paint; type only once they are known.
-   await deadline('repository discovery on '+path,()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(jumpRepos!==null)resolve();else requestAnimationFrame(test);};test();})`));
-   await client.evaluate(`(()=>{const n=document.querySelector('#header-jump input');n.focus();n.value='origin/team/api';n.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await client.evaluate('screen.reading');
-   check(await client.evaluate(`location.pathname===${JSON.stringify(path.startsWith('/issues')?'/issues':'/runs')}&&new URLSearchParams(location.search).get(${JSON.stringify(path.startsWith('/issues')?'repo':'repos')})==='origin/team/api'`),'repository Enter preserves its page on '+path);
+   const kind=path==='/issues?view=all'?'issues':path==='/runs'?'runs':path==='/repos'?'repositories':null;
+   check(kind?geometry.label==='Filter '+kind&&geometry.filter.right>geometry.filter.x:!geometry.filter,'filter exists only for its list '+JSON.stringify({path,geometry}));
    results.push({width,palette,path,...geometry});
    if(path==='/issues?view=all'){
     await client.loaded(path,'.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);

@@ -210,3 +210,17 @@ func TestListFilterCopySizeMeasurement(t *testing.T) {
 		t.Logf("runs=5000 query=%q grouped-counts mean=%s", q, time.Since(start)/5) //nolint:forbidigo // Record measured query cost.
 	}
 }
+
+func TestRunListFilterDoesNotJoinFields(t *testing.T) {
+	s, repos := sizedListCostFixture(t, 3)
+	_, err := s.writer.ExecContext(t.Context(), `UPDATE runs SET summary=json_set(summary,'$.commit_sha','FEEDFACE') WHERE id LIKE 'list-cost-%'`)
+	requireOK(t, err)
+	f := stateport.RunFilter{Query: "FEEDFACE origin/", Repositories: repos, Limit: 50}
+	rows, err := s.Runs(t.Context(), f)
+	requireOK(t, err)
+	groups, err := s.RunCountGroups(t.Context(), f)
+	requireOK(t, err)
+	if len(rows) != 0 || len(groups) != 0 {
+		t.Fatalf("query joined fields: rows=%d counts=%+v", len(rows), groups)
+	}
+}

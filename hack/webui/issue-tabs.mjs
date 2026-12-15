@@ -46,11 +46,13 @@ export async function issueTabs(client) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width:1024,height:1000,deviceScaleFactor:1,mobile:false});
    const sweep=await client.evaluate(`(()=>{
     const panel=document.querySelector('.issue-list'),strip=panel.querySelector('[aria-label="Issue views"]');
+    const filter=panel.querySelector('.list-filter'),style=getComputedStyle(filter),filterWidth=filter.getBoundingClientRect().width+parseFloat(style.marginLeft)+parseFloat(style.marginRight);
     const previous=panel.style.cssText;let failure=null;
     try {
      panel.style.minWidth='0';panel.style.maxWidth='none';
      for(let width=286;width<=1440;width++) {
-      panel.style.width=width+'px';
+      // Preserve the original tab-space sweep alongside the new filter.
+      panel.style.width=(width+filterWidth)+'px';
       fitTabs(panel);
       const box=strip.getBoundingClientRect();
       if(strip.scrollWidth>strip.clientWidth||[...strip.querySelectorAll('.ltab')].filter(n=>n.checkVisibility()).some(n=>{const r=n.getBoundingClientRect();return r.left<box.left-1||r.right>box.right+1||n.scrollWidth>n.clientWidth;})) { failure={width,scroll:strip.scrollWidth,client:strip.clientWidth};break; }
