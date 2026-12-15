@@ -103,8 +103,16 @@ func checkCLIWaitReason(t *testing.T, f *heldStatusFixture, want string, remaini
 		t.Fatal("CLI JSON failed", code, diagnostic)
 	}
 	checkWaitRunReason(t, []byte(out), want, remaining)
+	var run apicontract.RunRecord
+	if err := json.Unmarshal([]byte(out), &run); err != nil {
+		t.Fatal(err)
+	}
+	shown := want
+	if run.Steps[0].HoldReason != "" {
+		shown = run.Steps[0].HoldReason
+	}
 	out, diagnostic, code = runAgreementCLI(t, f, []string{"run", "get", f.run.ID})
-	if code != 0 || !strings.Contains(out, want) || want == "" && strings.Contains(out, "not picked up") {
+	if code != 0 || !strings.Contains(out, shown) || want == "" && strings.Contains(out, "not picked up") {
 		t.Fatal("CLI reason differs", code, out, diagnostic)
 	}
 	for _, line := range strings.Split(out, "\n") {

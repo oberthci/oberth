@@ -13,7 +13,7 @@ import (
 )
 
 func TestHoldParticipationHTTPAndMCP(t *testing.T) {
-	for _, reason := range []string{"held for a fix; no agent is waiting; ends 12:20", "told lane@box 1 min ago", "lane@box is on it, last action 1 min ago", "lane@box session ended 12:01", ""} {
+	for _, reason := range []string{"held; no agent waiting; ends 12:20 UTC", "held; agent waiting; ends 12:20 UTC", "told lane@box 1 min ago", "lane@box is on it, last action 1 min ago", "lane@box session ended 12:01", ""} {
 		t.Run(reason, func(t *testing.T) {
 			f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 				b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "12345678", Steps: []stepmodel.RunStep{{Path: "build", HoldReason: reason}}}}}

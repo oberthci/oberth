@@ -77,7 +77,7 @@ func (e holdSessionEnd) Ended(string) *time.Time { return new(time.Time(e)) }
 
 func TestHoldParticipationStatesAndReadOnlyBrowser(t *testing.T) {
 	f := heldFixture(t)
-	assertParticipation(t, t.Context(), f, "held for a fix; no agent is waiting; ends 12:20")
+	assertParticipation(t, t.Context(), f, "held; no agent waiting; ends 12:20 UTC")
 	c := holdWorker()
 	before := len(f.store.native.Audits())
 	c.PassiveRead = true

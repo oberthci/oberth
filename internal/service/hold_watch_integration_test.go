@@ -129,7 +129,7 @@ func assertStandingNoticeReceipt(t *testing.T, f *fixture, mode string, response
 	}
 	want := "told lane@box"
 	if mode == "failed-write" {
-		want = "no agent is waiting"
+		want = "no agent waiting"
 	}
 	if !strings.Contains(page.Holds[0].HoldReason, want) {
 		t.Fatalf("reason=%q participants=%+v response=%s", page.Holds[0].HoldReason, page.Holds[0].Participants, response.Body.String())

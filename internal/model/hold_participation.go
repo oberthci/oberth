@@ -61,9 +61,9 @@ func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool
 		return strings.Join(told, "; ")
 	}
 	if waiting {
-		return "held for a fix; agent is waiting; ends " + end.UTC().Format("15:04")
+		return fmt.Sprintf(reasonHoldWaiting, end.UTC().Format("15:04"))
 	}
-	return "held for a fix; no agent is waiting; ends " + end.UTC().Format("15:04")
+	return fmt.Sprintf(reasonHoldUnwatched, end.UTC().Format("15:04"))
 }
 
 func holdAge(now, at time.Time) string {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -42,7 +43,7 @@ func literalMessage(expr ast.Expr, limit int) error {
 }
 func TestReasonCatalog(t *testing.T) {
 	t.Parallel()
-	for _, file := range []string{"reasons.go", "repository_reasons.go"} {
+	for _, file := range []string{"reasons.go", "repository_reasons.go", "../model/reasons.go"} {
 		src, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -52,6 +53,8 @@ func TestReasonCatalog(t *testing.T) {
 		}
 	}
 	steptest.AssertReasons(t, reasonQueued, reasonRunning, reasonPassed, reasonFailed, reasonCancelled, reasonUnknown, reasonParked, reasonDeleted, reasonPurged, reasonRelease, reasonHeld)
+	now := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+	steptest.AssertReasons(t, model.HoldReason(now, now, nil, false), model.HoldReason(now, now, nil, true))
 	for i, d := range diagnostics() {
 		if err := publicerr.CheckMessage(d.reason, 80); err != nil {
 			t.Fatal(err)
@@ -196,5 +199,21 @@ func TestNoCauseNoticeFitsOneLine(t *testing.T) {
 	}
 	if len([]rune(noticeNoLog)) > 40 || strings.ContainsAny(noticeNoLog, "\n\r") {
 		t.Fatal("missing-log notice exceeds one line", noticeNoLog)
+	}
+}
+
+func TestHoldReasonCatalogRejectsLongerForms(t *testing.T) {
+	src, err := os.ReadFile("../model/reasons.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"held; agent waiting; ends %s UTC", "held; no agent waiting; ends %s UTC"} {
+		changed := strings.Replace(string(src), strconv.Quote(text), strconv.Quote(strings.Repeat("x", 41)), 1)
+		if changed == string(src) {
+			t.Fatal("hold reason missing from catalogue", text)
+		}
+		if err := checkCatalogue([]byte(changed)); err == nil {
+			t.Fatal("overlong hold reason accepted", text)
+		}
 	}
 }

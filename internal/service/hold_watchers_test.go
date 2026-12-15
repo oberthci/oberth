@@ -23,14 +23,14 @@ func TestHoldTaskWatcherSurvivesServiceRestart(t *testing.T) {
 	}
 	f.restart(t)
 	page := participationPage(t, t.Context(), f)
-	if page.Holds[0].HoldReason != "held for a fix; agent is waiting; ends 12:20" {
+	if page.Holds[0].HoldReason != "held; agent waiting; ends 12:20 UTC" {
 		t.Fatal(page)
 	}
 	if _, err = f.s.ReadTask(t.Context(), holdWorker(), task.TaskID, true); err != nil {
 		t.Fatal(err)
 	}
 	page = participationPage(t, t.Context(), f)
-	if !strings.Contains(page.Holds[0].HoldReason, "no agent is waiting") {
+	if !strings.Contains(page.Holds[0].HoldReason, "no agent waiting") {
 		t.Fatal(page)
 	}
 	rows, err := db.ActiveHoldObservations(t.Context(), f.c.Now())

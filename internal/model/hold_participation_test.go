@@ -14,8 +14,8 @@ func TestHoldParticipationWords(t *testing.T) {
 		people     []HoldParticipant
 		waiting    bool
 	}{
-		{"nobody", "held for a fix; no agent is waiting; ends 10:20", nil, false},
-		{"waiting", "held for a fix; agent is waiting; ends 10:20", nil, true},
+		{"nobody", "held; no agent waiting; ends 10:20 UTC", nil, false},
+		{"waiting", "held; agent waiting; ends 10:20 UTC", nil, true},
 		{"told", "told lane@box 1 min ago", []HoldParticipant{{Label: p.Label, Host: p.Host, ToldAt: &p.At}}, false},
 		{"working", "lane@box is on it, last action 1 min ago", []HoldParticipant{p}, false},
 		{"ended", "lane@box session ended 09:59", []HoldParticipant{{Label: p.Label, Host: p.Host, Working: true, EndedAt: &p.At}}, false},
@@ -35,5 +35,15 @@ func TestHoldParticipationWords(t *testing.T) {
 	}
 	if got := HoldReason(now.Add(3*time.Minute), expected, []HoldParticipant{p}, false); got != "lane@box is on it, 2 min over" {
 		t.Fatal(got)
+	}
+}
+
+func TestHoldParticipationEndTimeIsUTC(t *testing.T) {
+	now := time.Date(2026, 1, 2, 11, 0, 0, 0, time.FixedZone("local", 3600))
+	for _, waiting := range []bool{false, true} {
+		got := HoldReason(now, now.Add(20*time.Minute), nil, waiting)
+		if !strings.HasSuffix(got, "ends 10:20 UTC") {
+			t.Fatal(got)
+		}
 	}
 }
