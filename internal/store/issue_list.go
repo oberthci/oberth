@@ -63,19 +63,20 @@ func upstreamIssueScope(scope stateport.IssueScope) issueScope {
 // issueList is one list read: the issue set (scope, repository, kind and
 // query) inside a read-only transaction, and the filter that pages it.
 type issueList struct {
-	parents  map[int64]bool
-	facts    []issueFact
-	views    map[int64]string
-	locks    map[int64]model.IssueLock
-	running  map[int64]bool
-	work     map[int64]model.IssueLock
-	delivery map[int64]string
-	tx       *sql.Tx
-	set      string
-	args     []any
-	filter   model.IssueFilter
-	in       func(*issueFact) bool
-	now      time.Time
+	parents       map[int64]bool
+	searchMatches map[int64]bool
+	facts         []issueFact
+	views         map[int64]string
+	locks         map[int64]model.IssueLock
+	running       map[int64]bool
+	work          map[int64]model.IssueLock
+	delivery      map[int64]string
+	tx            *sql.Tx
+	set           string
+	args          []any
+	filter        model.IssueFilter
+	in            func(*issueFact) bool
+	now           time.Time
 }
 
 // issuePage reads the page and its totals in one snapshot, so a page's

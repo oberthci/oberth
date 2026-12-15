@@ -49,6 +49,9 @@ func (l issueList) viewSet(set string, args []any) (string, []any) {
 func (l *issueList) observeWorkspace(ctx context.Context, s *Store, scope issueScope, facts []issueFact) error {
 	var err error
 	l.facts = facts
+	if err = l.readSearchMatches(ctx); err != nil {
+		return err
+	}
 	l.work, err = l.readWork(ctx, s, scope)
 	if err != nil {
 		return err

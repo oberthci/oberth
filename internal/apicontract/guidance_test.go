@@ -112,3 +112,10 @@ func TestHumanReasonKeepsAssistedQualification(t *testing.T) {
 		}
 	}
 }
+
+func TestIssueMilestoneSelectionGuidance(t *testing.T) {
+	field, ok := reflect.TypeFor[apicontract.IssueListArgs]().FieldByName("Milestones")
+	if !ok || field.Tag.Get("desc") != "Milestone IDs and their children together." {
+		t.Fatal("milestone selection describes a removed UI scope", field.Tag.Get("desc"))
+	}
+}

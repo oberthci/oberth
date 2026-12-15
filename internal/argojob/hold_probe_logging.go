@@ -20,10 +20,14 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 	cutoff := err != nil && ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
 	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
 		kind := holdProbeFailure(err)
+		ended, running := false, false
+		if kind == holdProbeMissingTask || kind == holdProbeDeadline {
+			ended, running = e.probeCandidateState(ctx, *candidate, key, kind)
+		}
 		switch {
-		case endedHoldContainer(err), (kind == holdProbeMissingTask || kind == holdProbeDeadline) && e.endedProbeCandidate(ctx, *candidate, key, kind):
+		case endedHoldContainer(err), ended:
 			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName)
-		case (previous.probed.IsZero() || previous.probeError == nil) && kind == holdProbeAmbiguousEnd:
+		case unconfirmedProbeEnd(previous, kind, running):
 			e.config.Logger.DebugContext(ctx, "hold probe end unconfirmed", "run_id", h.RunID, "pod", h.PodName, "cause", errors.Join(err, errors.Unwrap(err)))
 		default:
 			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
@@ -32,15 +36,22 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 	return err, cutoff
 }
 
-// Read fresh informer facts after exec; a replacement or restart is a different attempt.
-func (e *Executor) endedProbeCandidate(ctx context.Context, candidate holdObservation, key holdPodKey, kind holdProbeFailureKind) bool {
-	if e.config.Cache == nil {
+func unconfirmedProbeEnd(previous holdObservation, kind holdProbeFailureKind, running bool) bool {
+	if !previous.probed.IsZero() && previous.probeError != nil {
 		return false
+	}
+	return kind == holdProbeAmbiguousEnd || kind == holdProbeMissingTask && !running
+}
+
+// Read fresh informer facts after exec; a replacement or restart is a different attempt.
+func (e *Executor) probeCandidateState(ctx context.Context, candidate holdObservation, key holdPodKey, kind holdProbeFailureKind) (ended, running bool) {
+	if e.config.Cache == nil {
+		return false, false
 	}
 	if kind == holdProbeDeadline && ctx.Err() != context.Canceled {
 		w, ok := e.config.Cache.Workflow(candidate.workflow)
 		if !ok || w.Spec.Shutdown == "" {
-			return false
+			return false, false
 		}
 	}
 	for _, p := range e.config.Cache.Pods(candidate.workflow) {
@@ -52,12 +63,12 @@ func (e *Executor) endedProbeCandidate(ctx context.Context, candidate holdObserv
 			continue
 		}
 		for _, c := range p.Status.ContainerStatuses {
-			if c.Name == "main" && c.State.Terminated != nil {
-				return true
+			if c.Name == "main" {
+				return c.State.Terminated != nil, c.State.Running != nil
 			}
 		}
 	}
-	return false
+	return false, false
 }
 
 type holdProbeFailureKind int

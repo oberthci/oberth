@@ -43,13 +43,16 @@ func checkEndedProbeForm(t *testing.T, failure error, cancelling bool) {
 			if state != "no cache" {
 				f.e.config.Cache = endedProbeCache{pod: p, workflow: w}
 			}
-			want := "ERROR"
-			if state == "ended" {
-				want = "DEBUG"
+			want, first := "ERROR", "ERROR"
+			switch {
+			case state == "ended":
+				want, first = "DEBUG", "DEBUG"
+			case !cancelling && state != "running":
+				first = "DEBUG"
 			}
 			// Every completed failure keeps the same receipt and backoff,
 			// including repetitions after an unrelated failure.
-			f.probe(t, failure, want)
+			f.probe(t, failure, first)
 			f.probe(t, errors.New("stream reset by peer"), "ERROR")
 			f.probe(t, failure, want)
 			f.probe(t, failure, want)
@@ -57,6 +60,8 @@ func checkEndedProbeForm(t *testing.T, failure error, cancelling bool) {
 			if !memo.hold.AvailabilityUnknown || memo.hold.Actionable || memo.backoff != 8*time.Second || !memo.next.Equal(memo.probed.Add(memo.backoff)) {
 				t.Fatal("log level changed hold decisions or timing", memo)
 			}
+			f.probe(t, nil, "")
+			f.probe(t, failure, first)
 			if cancelling {
 				w.Spec.Shutdown = ""
 				f.probe(t, failure, "ERROR")

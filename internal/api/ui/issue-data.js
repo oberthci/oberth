@@ -39,7 +39,7 @@ function workspaceAgents(agents) {
 }
 async function readIssuePage(choice, signal, workspace = false) {
  const query = {...choice, workspace};
- if (choice.milestones) Object.assign(query, {milestones: selectedMilestones(choice).map(id => id === "none" ? "0" : id), milestone: null, unassigned: null});
+ if (choice.milestones) Object.assign(query, {milestones: selectedMilestones(choice), milestone: null, unassigned: null});
  delete query.hideIdle;
  return workspacePage(await upstreamIssues(query, signal));
 }

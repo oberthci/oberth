@@ -48,7 +48,7 @@ type IssueGetManyArgs struct {
 }
 
 type IssueListArgs struct {
-	Milestones         []int64  `json:"milestones,omitempty" desc:"Milestone IDs together; zero includes unassigned issues." maxItems:"4096" sensitive:"false" position:"0"`
+	Milestones         []int64  `json:"milestones,omitempty" desc:"Milestone IDs and their children together." maxItems:"4096" sensitive:"false" position:"0"`
 	View               string   `json:"view,omitempty" desc:"all working review blocked idle merged closed backlog" sensitive:"false" position:"0"`
 	Working            bool     `json:"working,omitempty" desc:"Only Working issues with live claims or runs." sensitive:"false" position:"0"`
 	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"Read progress for this milestone." min:"0" sensitive:"false" position:"0"`

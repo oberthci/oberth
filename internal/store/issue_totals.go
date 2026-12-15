@@ -21,7 +21,7 @@ type issueFact struct {
 	upstream, repo, state       string
 	workStatus, kind            string
 	branch, delivery, updatedAt string
-	releasedIn, search          string
+	releasedIn                  string
 	milestone                   any
 	updated, floor              sql.NullFloat64
 	malformed                   bool
@@ -52,7 +52,6 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, ok,
  CASE WHEN ok THEN max(julianday(json_extract(value,'$.created_at')),coalesce(julianday(json_extract(value,'$.reopened_at')),0)) END,
  CASE WHEN ok THEN json_extract(value,'$.released_in') END,
  CASE WHEN ok THEN json_extract(value,'$.milestone') END,
- CASE WHEN ok THEN ` + issueSearchText + ` END,
  CASE WHEN ok THEN coalesce(json_extract(value,'$.labels'),'[]') END
 FROM (SELECT id, revision, upstream, repo, state, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
@@ -76,8 +75,8 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 	for rows.Next() {
 		var f issueFact
 		var ok bool
-		var status, kind, branch, updated, releasedIn, search, labels any
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &f.milestone, &search, &labels); err != nil {
+		var status, kind, branch, updated, releasedIn, labels any
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &f.milestone, &labels); err != nil {
 			return nil, err
 		}
 		f.malformed = !ok
@@ -86,8 +85,6 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 		f.branch, _ = branch.(string)
 		f.updatedAt, _ = updated.(string)
 		f.releasedIn, _ = releasedIn.(string)
-		f.search, _ = search.(string)
-		f.search = strings.ToLower(f.search)
 		labelJSON, _ := labels.(string)
 		f.labelsKnown = json.Unmarshal([]byte(labelJSON), &f.labels) == nil
 		facts = append(facts, f)
@@ -252,7 +249,7 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 	if v.malformed {
 		return false, false
 	}
-	if !l.filter.IncludesKind(model.IssueKind(v.kind)) || !strings.Contains(v.search, strings.ToLower(l.filter.Query)) {
+	if !l.filter.IncludesKind(model.IssueKind(v.kind)) || l.filter.Query != "" && !l.searchMatches[v.id] {
 		return false, true
 	}
 	return l.metadataMatches(v)
