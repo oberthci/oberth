@@ -39,3 +39,26 @@ for (const selection of [null, ['mirror'], [], ['empty','mirror','origin']]) {
 
 }
 console.log('Upstream unit assertions passed.');
+
+// Paint only the disclosure state: keep its SVG and the menu untouched.
+const glyph={textContent:'glyph',setAttribute(name,value){this[name]=value;}};
+const count={textContent:'',hidden:true};
+const paint=vm.createContext({document:{querySelector:selector=>selector==='#upstream-count'?count:glyph}});
+vm.runInContext(source,paint);
+for(const [selection,label,badge,hidden] of [[null,'all','',true],[[],'none','0',false],[['origin'],'1','1',false]]) {
+ paint.selection=selection;vm.runInContext('upstreamSelection=selection;paintUpstreams()',paint);
+ assert.equal(glyph.textContent,'glyph');assert.equal(glyph['aria-label'],'Upstreams: '+label);assert.equal(glyph.title,glyph['aria-label']);
+ assert.equal(count.textContent,badge);assert.equal(count.hidden,hidden);
+}
+
+// Selecting every discovered name is still all: the disclosure has no count.
+const names=['empty','mirror','origin'];
+const inputs=names.map(key=>({dataset:{key},parentElement:{lastChild:{}}}));
+const menu={childNodes:[{}],querySelectorAll:()=>inputs};
+const allPaint=vm.createContext({document:{querySelector:selector=>selector==='#upstream-count'?count:selector==='#upstream-options'?menu:glyph},number:String,names});
+vm.runInContext(source,allPaint);
+vm.runInContext('upstreamNames=names;upstreamSelection=[...names];paintUpstreams()',allPaint);
+assert.equal(count.hidden,true);assert.equal(glyph.title,'Upstreams: all');
+vm.runInContext('upstreamSelection=["origin"];paintUpstreams()',allPaint);
+assert.equal(count.hidden,false);assert.equal(count.textContent,'1');assert.equal(glyph.title,'Upstreams: 1');
+assert.deepEqual(inputs.map(input=>input.checked),[false,false,true]);

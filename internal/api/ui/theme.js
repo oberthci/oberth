@@ -9,7 +9,7 @@ function paintTheme() {
  const value = themeChoice || "light";
  document.documentElement.dataset.theme = value;
  const button = document.querySelector("#theme");
- if (button) button.textContent = "Theme: " + value;
+ if (button) { button.setAttribute("aria-label", "Theme: " + value); button.setAttribute("title", "Theme: " + value); }
  document.dispatchEvent(new Event("themechange"));
 }
 function theme(value) {

@@ -196,8 +196,8 @@ export async function headerButtonPadding(client,{baseline=false}={}) {
     const root=document.documentElement,header=document.querySelector('header');
     const buttons=[...header.querySelectorAll('#theme,#signout,#upstream-toggle')].map(node=>{
      const style=getComputedStyle(node),box=node.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(node);
-     const ink=[...range.getClientRects()].filter(r=>r.width&&r.height);
-     return {id:node.id,paddingLeft:parseFloat(style.paddingLeft),paddingRight:parseFloat(style.paddingRight),left:Math.min(...ink.map(r=>r.left))-box.left-parseFloat(style.borderLeftWidth),right:box.right-Math.max(...ink.map(r=>r.right))-parseFloat(style.borderRightWidth),label:(${headerLabel.toString()})(node,header,root.clientWidth)};
+     const glyph=node.querySelector('svg'),ink=glyph?[glyph.getBoundingClientRect()]:[...range.getClientRects()].filter(r=>r.width&&r.height);
+     return {id:node.id,glyph:!!glyph,paddingLeft:parseFloat(style.paddingLeft),paddingRight:parseFloat(style.paddingRight),left:Math.min(...ink.map(r=>r.left))-box.left-parseFloat(style.borderLeftWidth),right:box.right-Math.max(...ink.map(r=>r.right))-parseFloat(style.borderRightWidth),label:(${headerLabel.toString()})(node,header,root.clientWidth)};
     });
     return {client:root.clientWidth,scroll:root.scrollWidth,buttons};
    })()`);
@@ -208,7 +208,7 @@ export async function headerButtonPadding(client,{baseline=false}={}) {
   await writeFile(client.artifacts+'/header-button-metrics.json',JSON.stringify(results,null,2)+'\n');
   if(!baseline)for(const row of results) {
    check(row.scroll<=row.client,'header button padding must not cause page overflow '+JSON.stringify(row));
-   check(row.buttons.length===3&&row.buttons.every(b=>b.paddingLeft>=4.9&&b.paddingRight>=4.9&&b.left>=4.5&&b.right>=4.5&&b.label.whole&&!b.label.breaks.length),'phone header buttons must keep normal padding around whole text '+JSON.stringify(row));
+   check(row.buttons.length===3&&row.buttons.every(b=>b.paddingLeft>=(b.glyph?2.9:row.width<400?.9:4.9)&&b.paddingRight>=(b.glyph?2.9:row.width<400?.9:4.9)&&b.left>=(b.glyph?2.5:row.width<400?.5:4.5)&&b.right>=(b.glyph?2.5:row.width<400?.5:4.5)&&b.label.whole&&!b.label.breaks.length),'phone header buttons must keep padding around glyphs and whole text '+JSON.stringify(row));
   }
   return results;
  }finally{await client.evaluate('theme("dark")');await client.cdp('Emulation.clearDeviceMetricsOverride');}

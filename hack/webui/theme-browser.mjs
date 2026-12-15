@@ -12,17 +12,17 @@ export async function themeBehavior(client){
    try{
     await client.loaded('/runs','.runs a.row');
     const expected=['light','dark'].includes(saved)?saved:'light';
-    const facts=await client.evaluate('({theme:document.documentElement.dataset.theme,label:document.querySelector("#theme").textContent,before:themeBeforeStyle,saved:localStorage.getItem("oberth.theme")})');
+    const facts=await client.evaluate('({theme:document.documentElement.dataset.theme,label:document.querySelector("#theme").getAttribute("aria-label"),before:themeBeforeStyle,saved:localStorage.getItem("oberth.theme")})');
     check(facts.theme===expected&&facts.label==='Theme: '+expected&&facts.before.length===4&&facts.before.every(value=>value===expected),'theme differs before style/first paint '+JSON.stringify({saved,system,facts}));
     check(facts.saved===saved,'initial render must not save a choice '+JSON.stringify(facts));
     const other=system==='dark'?'light':'dark';
     await client.cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:other}]});
     const changed=['light','dark'].includes(saved)?saved:'light';
     await client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.documentElement.dataset.theme===${JSON.stringify(changed)}){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(document.documentElement,{attributes:true});test();})`);
-    check(await client.evaluate(`document.querySelector('#theme').textContent==='Theme: '+${JSON.stringify(changed)}`),'system change left a stale theme label');
+    check(await client.evaluate(`document.querySelector('#theme').getAttribute("aria-label")==='Theme: '+${JSON.stringify(changed)}`),'system change left a stale theme label');
     await client.evaluate('document.querySelector("#theme").click()');
     const clicked=changed==='dark'?'light':'dark';
-    check(await client.evaluate(`document.documentElement.dataset.theme===${JSON.stringify(clicked)}&&localStorage.getItem('oberth.theme')===${JSON.stringify(clicked)}&&document.querySelector('#theme').textContent==='Theme: '+${JSON.stringify(clicked)}`),'click did not switch and save the actual theme');
+    check(await client.evaluate(`document.documentElement.dataset.theme===${JSON.stringify(clicked)}&&localStorage.getItem('oberth.theme')===${JSON.stringify(clicked)}&&document.querySelector('#theme').getAttribute("aria-label")==='Theme: '+${JSON.stringify(clicked)}`),'click did not switch and save the actual theme');
     results.push({saved,system,expected,changed,clicked,...facts});
    }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
    await client.loaded('/runs','.runs a.row');
@@ -45,7 +45,7 @@ export async function themeContrast(client) {
   const lum=c=>c.reduce((sum,v,i)=>{v/=255;return sum+(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)*[.2126,.7152,.0722][i];},0);
   const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
   const background=n=>{const parents=[];for(let p=n;p;p=p.parentElement)parents.unshift(p);return parents.reduce((b,p)=>over(rgba(getComputedStyle(p).backgroundColor),b),[255,255,255]);};
-  const pairs=new Map(),failures=[],bars=[];let exempt=0;
+  const pairs=new Map(),failures=[],bars=[],glyphs=[];let exempt=0;
   for(const n of document.querySelectorAll('body *')){
    if(!n.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
    const text=[...n.childNodes].filter(c=>c.nodeType===3).map(c=>c.textContent.trim()).join('');
@@ -67,7 +67,12 @@ export async function themeContrast(client) {
    const r=ratio(rgba(getComputedStyle(n).backgroundColor).slice(0,3),background(n.parentElement));bars.push({kind:n.className,ratio:r});
    if(r<3)failures.push({ratio:r,where:n.className});
   }
-  return {palette:document.documentElement.dataset.theme,pairs:[...pairs.values()],bars,exempt,failures};
+  for(const n of document.querySelectorAll('header #theme svg,header #upstream-toggle svg'))if(n.checkVisibility()){
+   const fg=rgba(getComputedStyle(n).stroke),surfaces=[background(n),background(n.closest('header'))];
+   const r=Math.min(...surfaces.map(bg=>ratio(over(fg,bg),bg))),where=n.parentElement.id;
+   glyphs.push({where,ratio:r});if(r<3)failures.push({ratio:r,where});
+  }
+  return {palette:document.documentElement.dataset.theme,pairs:[...pairs.values()],bars,glyphs,exempt,failures};
  })()`);
  check(!result.failures.length,'theme contrast below its minimum '+JSON.stringify(result));
  return result;

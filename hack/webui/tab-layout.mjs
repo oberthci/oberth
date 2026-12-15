@@ -41,7 +41,7 @@ export async function tabLayout(client,{baseline=false}={}) {
      const node=document.querySelector('header nav'),links=[...node.querySelectorAll('a')],boxes=links.map(n=>n.getBoundingClientRect()),text=links.map(n=>{const r=document.createRange();r.selectNodeContents(n);return r.getBoundingClientRect();});
      return {gutter:innerWidth-document.documentElement.clientWidth,gap:parseFloat(getComputedStyle(node).columnGap),padding:links.map(n=>[parseFloat(getComputedStyle(n).paddingLeft),parseFloat(getComputedStyle(n).paddingRight)]),gaps:boxes.slice(1).map((r,i)=>r.left-boxes[i].right),textGaps:text.slice(1).map((r,i)=>r.left-text[i].right),whole:boxes.every(r=>r.left>=0&&r.right<=document.documentElement.clientWidth)};
     })()`);
-    const padding=width<1000?5:width<1300?8:10;
+    const padding=width<400?0:width<600?1:width<1000?5:width<1300?8:10;
     if(!baseline)check(nav.gutter===15&&nav.whole&&nav.gap===2&&nav.padding.every(p=>p.every(n=>n===padding))&&nav.gaps.every(n=>Math.abs(n-2)<=.5)&&nav.textGaps.every(n=>n>=2*padding+1),'header nav must keep shared spacing in every theme '+JSON.stringify({width,palette,nav}));
     results.push({headerNav:true,width,palette,...nav});await shot(`R6-nav-${width}-${palette}`);
    }

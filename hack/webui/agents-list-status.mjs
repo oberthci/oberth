@@ -9,7 +9,7 @@ export async function agentsListStatus(client) {
   check(fact.href&&new URL(fact.href,'http://fixture').searchParams.get('upstreams')==='*','Status agents must link to all upstreams '+JSON.stringify({selected,fact}));
   check(fact.text===fact.count+' agents online'&&fact.title===fact.text,'Status must preserve shared agent count text '+JSON.stringify(fact));
   await client.evaluate(`([...document.querySelectorAll('.server-facts .page-fact')].find(n=>n.firstChild.textContent==='Agents').querySelector('a')).click()`);await client.evaluate('screen.reading');
-  const opened=await client.evaluate(`({rows:document.querySelectorAll('.online-agent').length,count:Number(document.querySelector('.ltab.agents b')?.textContent),scope:new URL(location.href).searchParams.get('upstreams'),picker:document.querySelector('#upstream-toggle').textContent})`);
+  const opened=await client.evaluate(`({rows:document.querySelectorAll('.online-agent').length,count:Number(document.querySelector('.ltab.agents b')?.textContent),scope:new URL(location.href).searchParams.get('upstreams'),picker:document.querySelector('#upstream-toggle').getAttribute("aria-label")})`);
   check(opened.rows===fact.count&&opened.count===fact.count&&opened.scope==='*'&&opened.picker==='Upstreams: all','Status count and all-scope roster must match '+JSON.stringify({selected,fact,opened}));
   results.push({selected,fact,opened});
  }

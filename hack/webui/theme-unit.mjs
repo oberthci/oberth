@@ -6,7 +6,7 @@ import {test} from 'node:test';
 const source=readFileSync(new URL('../../internal/api/ui/theme.js',import.meta.url),'utf8');
 const app=readFileSync(new URL('../../internal/api/ui/app.js',import.meta.url),'utf8');
 function viewer(saved,dark=false,denied=false) {
- const values=new Map(saved===undefined?[]:[['oberth.theme',saved]]),listeners={},clicks={},button={textContent:'',addEventListener:(name,fn)=>clicks[name]=fn};
+ const values=new Map(saved===undefined?[]:[['oberth.theme',saved]]),listeners={},clicks={},button={textContent:'glyph',setAttribute(name,value){this[name]=value;},addEventListener:(name,fn)=>clicks[name]=fn};
  const media={matches:dark,addEventListener:(name,fn)=>listeners[name]=fn};
  const document={documentElement:{dataset:{}},querySelector:()=>button,dispatchEvent(){}};
  const context=vm.createContext({document,matchMedia:()=>media,Event,localStorage:{getItem:key=>{if(denied)throw Error('denied');return values.get(key)??null;},setItem:(key,value)=>{if(denied)throw Error('denied');values.set(key,value);}}});
@@ -19,7 +19,7 @@ function viewer(saved,dark=false,denied=false) {
 test('first visit stays light regardless of the system without saving a choice',()=>{
  for(const dark of [false,true]){
   const v=viewer(undefined,dark);assert.equal(v.document.documentElement.dataset.theme,'light');
-  assert.equal(v.button.textContent,'Theme: light');assert.equal(v.values.size,0);
+  assert.equal(v.button['aria-label'],'Theme: light');assert.equal(v.values.size,0);
   v.system(!dark);assert.equal(v.document.documentElement.dataset.theme,'light');assert.equal(v.values.size,0);
  }
 });
@@ -27,10 +27,10 @@ test('click toggles the actual theme, remembers it on reload and ignores later s
  for(const dark of [false,true]){
   const v=viewer(undefined,dark),next='dark';
   v.click();
-  assert.equal(v.values.get('oberth.theme'),next);assert.equal(v.button.textContent,'Theme: '+next);
+  assert.equal(v.values.get('oberth.theme'),next);assert.equal(v.button['aria-label'],'Theme: '+next);
   v.system(dark);assert.equal(v.document.documentElement.dataset.theme,next);
   assert.equal(viewer(next,dark).document.documentElement.dataset.theme,next);
-  v.click();assert.equal(v.button.textContent,'Theme: light');
+  v.click();assert.equal(v.button['aria-label'],'Theme: light');
  }
 });
 test('removed or unknown stored values default to light without becoming a choice',()=>{
@@ -40,20 +40,25 @@ test('removed or unknown stored values default to light without becoming a choic
  }
 });
 test('storage denial still defaults to light and permits an in-page choice',()=>{
- const v=viewer(undefined,false,true);v.system(true);assert.equal(v.button.textContent,'Theme: light');
- v.choose('dark');v.system(false);assert.equal(v.button.textContent,'Theme: dark');
+ const v=viewer(undefined,false,true);v.system(true);assert.equal(v.button['aria-label'],'Theme: light');
+ v.choose('dark');v.system(false);assert.equal(v.button['aria-label'],'Theme: dark');
 });
 test('theme bootstrap runs before styles and deferred application scripts',()=>{
  const html=readFileSync(new URL('../../internal/api/ui/index.html',import.meta.url),'utf8');
  const bootstrap=html.indexOf('<script src="/assets/theme.js"></script>');
  assert.ok(bootstrap>=0&&bootstrap<html.indexOf('<link rel="stylesheet"'));
- assert.ok(html.includes('id="theme" type="button">Theme</button>'));
+ assert.match(html, /id="theme"[^>]*aria-label="Theme: light"[^>]*title="Theme: light"[^>]*><svg/);
 });
 
 test('a saved dark choice stays dark on either system',()=>{
- for(const dark of [false,true]){const v=viewer('dark',dark);assert.equal(v.button.textContent,'Theme: dark');v.system(!dark);assert.equal(v.button.textContent,'Theme: dark');}
+ for(const dark of [false,true]){const v=viewer('dark',dark);assert.equal(v.button['aria-label'],'Theme: dark');v.system(!dark);assert.equal(v.button['aria-label'],'Theme: dark');}
 });
 
 test('theme bootstrap no longer subscribes to system changes',()=>{
  assert.doesNotMatch(source,/matchMedia|themeMedia|prefers-color-scheme/);
+});
+
+test('painting theme preserves the palette glyph and names the current state',()=>{
+ const v=viewer();
+ for(const value of ['light','dark']){v.choose(value);assert.equal(v.button.textContent,'glyph');assert.equal(v.button.title,'Theme: '+value);assert.equal(v.button['aria-label'],v.button.title);}
 });

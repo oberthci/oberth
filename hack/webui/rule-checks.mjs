@@ -68,7 +68,7 @@ export async function ruleChecks(client) {
       const closed=(${ruleGeometry.toString()})(${JSON.stringify(totalRows)??'undefined'},${headerLabel.toString()});
       showError({reason:'Request refused.',remedy:'Ask an administrator to inspect the repository connection.'});
       const open=(${ruleGeometry.toString()})(${JSON.stringify(totalRows)??'undefined'},${headerLabel.toString()});
-      results.push({palette,themeControl:document.querySelector("#theme").textContent,font:sans,gutter,release:document.querySelector('#server .ver').textContent,closed,open,noticeMeasured:open.messages.some(message=>message.selector==='notice'),actualGutter:innerWidth-document.documentElement.clientWidth});
+      results.push({palette,themeControl:document.querySelector("#theme").getAttribute("aria-label"),font:sans,gutter,release:document.querySelector('#server .ver').textContent,closed,open,noticeMeasured:open.messages.some(message=>message.selector==='notice'),actualGutter:innerWidth-document.documentElement.clientWidth});
      }
      return results;
     })()`);
