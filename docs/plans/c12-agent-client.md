@@ -215,3 +215,5 @@ before release. Never print secrets, credential files or the environment during 
 Only current hold-exec authority permits patch reads; bytes may be unavailable after collection
 or restart. No observer, form or patch read starts work. The server skill owns these instructions;
 the setup skill names the flow and loads the complete versioned manifest before CI.
+
+Owned event watches send a stable client session reference, so separate CLI sessions share only the identity active/global caps. TestStandingWatchClientSession pins stable and separate references.

@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"reflect"
+	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/actor"
@@ -71,7 +71,7 @@ func (s *Service) evaluateAnyObservation(ctx context.Context, e holdEvaluation) 
 		return nil, false, err
 	}
 	live, _, unknown := s.observedLiveHolds(ctx, e.Run, true)
-	changed := current != state.Baseline || !reflect.DeepEqual(live, state.Saved)
+	changed := current != state.Baseline || !sameAnyHolds(live, state.Saved)
 	if changed && !unknown && !s.c.Now().After(v.Deadline) {
 		return e.Result, true, nil
 	}
@@ -182,4 +182,12 @@ func promotionDeadline(out apicontract.PromotionWaitResult, settled bool, page m
 
 func pendingPromotionSnapshot(out apicontract.PromotionWaitResult, proof, deadline time.Time) bool {
 	return out.Promotion != nil && out.Promotion.Status == model.PromotionPending && !proof.IsZero() && !proof.After(deadline)
+}
+
+// OpenBy is a live countdown boundary; only hold entry facts end an any wait.
+func sameAnyHolds(a, b []model.HeldNotice) bool {
+	return slices.EqualFunc(a, b, func(a, b model.HeldNotice) bool {
+		a.OpenBy, b.OpenBy = time.Time{}, time.Time{}
+		return a == b
+	})
 }

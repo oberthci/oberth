@@ -78,7 +78,7 @@ func (s *Service) watchFinished(ctx context.Context, a actor.Actor, e *model.Age
 		e.Summary = "Run " + e.RunID + " passed"
 		if r.Origin.HasAssistance() {
 			e.NextCommand = "commit the patch and push without assist"
-		} else if r.CommitSHA != nil {
+		} else if r.Origin.Trigger == model.TriggerBranch && r.CommitSHA != nil {
 			e.NextCommand = watchCommand("promote", map[string]string{"repo": r.Repo, "sha": *r.CommitSHA})
 		}
 	}

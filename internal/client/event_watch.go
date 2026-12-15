@@ -68,13 +68,16 @@ func (c *Client) ObserveEvents(ctx context.Context, args apicontract.EventsWaitA
 	if err != nil {
 		return apicontract.EventResult{}, err
 	}
-	req := eventTaskRequest("tools/call", nil)
+	req := c.eventTaskRequest("tools/call", nil)
+	c.eventSessionUsed.Store(true)
 	data, refused, err := c.call(ctx, d, input, rpcExchange{request: req, bridge: true})
 	if err != nil {
 		return apicontract.EventResult{}, err
 	}
 	if refused {
-		return apicontract.EventResult{}, resultError(data)
+		if problem, ok := resultRefusal(data); ok {
+			return apicontract.EventResult{}, problem
+		}
 	}
 	task, err := decodeEventTask(data)
 	if err != nil {
@@ -116,7 +119,7 @@ func (c *Client) readEventTask(ctx context.Context, id string) (apicontract.Task
 	if err != nil {
 		return apicontract.Task{}, err
 	}
-	req := eventTaskRequest("tasks/get", map[string]any{"taskId": id})
+	req := c.eventTaskRequest("tasks/get", map[string]any{"taskId": id})
 	task, restarting, err := c.eventTaskAttempt(ctx, req)
 	if !restarting {
 		return task, err
@@ -176,11 +179,12 @@ func eventTaskResult(task apicontract.Task) (apicontract.EventResult, error) {
 	return out, nil
 }
 
-func eventTaskRequest(method string, params map[string]any) rpcRequest {
+func (c *Client) eventTaskRequest(method string, params map[string]any) rpcRequest {
 	if params == nil {
 		params = map[string]any{}
 	}
 	meta := apicontract.ClientMetadata()
+	meta[apicontract.LeaseSessionMeta], _ = json.Marshal(c.eventSession)
 	meta[apicontract.ClientCapabilitiesMeta] = json.RawMessage(`{"extensions":{"io.modelcontextprotocol/tasks":{}}}`)
 	params["_meta"] = meta
 	raw, _ := json.Marshal(params)

@@ -36,7 +36,11 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request, c apicontrac
 	defer s.finishTrace(trace)
 	trace.Outcome = Complete
 	if !visible(c, t.meta) || s.config.Observations == nil {
-		x.resp.Error = &rpcError{-32602, refusal("task").Reason(), refusal("task")}
+		problem := refusal("task")
+		if !visible(c, t.meta) {
+			problem = refusal("forbidden")
+		}
+		x.resp.Error = &rpcError{-32602, problem.Reason(), problem}
 		s.writeRPC(w, r, x.resp)
 		return
 	}

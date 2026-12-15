@@ -367,3 +367,53 @@ func TestReviewLoweredRetentionReportsUsableSlot(t *testing.T) {
 		})
 	}
 }
+
+func TestObservationSessionRetentionBuckets(t *testing.T) {
+	options := testOptions()
+	options.RetainedObservationsPerIdentity = new(2)
+	options.Capacity = &runtimeconfig.Capacity{ConcurrentRuns: 64}
+	path := baselineDatabase.Path(t)
+	s, err := Open(t.Context(), path, options)
+	requireOK(t, err)
+	for i, session := range []string{"watch-a", "watch-a", "watch-b", ""} {
+		row := settledObservation(s, "owner", i, "completed")
+		row.Tool, row.Session = "events_wait", session
+		row.Expires = options.Clock().Add(time.Duration(7+i) * time.Minute)
+		if session != "watch-a" {
+			row.Expires = options.Clock().Add(time.Minute)
+		}
+		requireOK(t, s.InsertObservation(t.Context(), row))
+	}
+	requireOK(t, s.Close())
+	s, err = Open(t.Context(), path, options)
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, s.Close()) })
+	next := budgetObservation(s, "owner", 4)
+	next.Tool, next.Session = "events_wait", "watch-a"
+	err = s.InsertObservation(t.Context(), next)
+	requireObservationRefusal(t, err, "Observation retention limit reached.")
+	if got := publicerr.Classify(err).Remedy(); got != "2/2 used; next slot frees in ~7m." {
+		t.Fatal("session used another bucket's expiry", got)
+	}
+	next.Session = "watch-b"
+	requireOK(t, s.InsertObservation(t.Context(), next))
+	next.ID = "ordinary"
+	next.Tool, next.Session = "run_wait", ""
+	requireOK(t, s.InsertObservation(t.Context(), next))
+	next.ID = "ordinary-full"
+	requireObservationRefusal(t, s.InsertObservation(t.Context(), next), "Observation retention limit reached.")
+	next.ID, next.Session = "watch-b-full", "watch-b"
+	requireObservationRefusal(t, s.InsertObservation(t.Context(), next), "Observation retention limit reached.")
+}
+
+func TestObservationSessionActiveBudgetShared(t *testing.T) {
+	s := sizedObservationStore(t, 4)
+	for i := range 64 {
+		row := budgetObservation(s, "owner", i)
+		row.Tool, row.Session = "events_wait", fmt.Sprint("session-", i%8)
+		requireOK(t, s.InsertObservation(t.Context(), row))
+	}
+	next := budgetObservation(s, "owner", 64)
+	next.Tool, next.Session = "events_wait", "fresh-session"
+	requireObservationRefusal(t, s.InsertObservation(t.Context(), next), "Identity observation limit reached.")
+}

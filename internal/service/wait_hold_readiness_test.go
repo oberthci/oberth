@@ -172,3 +172,44 @@ func TestWaitRecheckedHoldReauthorizesBeforeDelivery(t *testing.T) {
 		}
 	})
 }
+
+func TestWaitAnyIgnoresMovingOpenBy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, db, h := observationHoldFixture(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		done := make(chan waitOutcome, 1)
+		go func() {
+			result, err := f.s.Wait(ctx, caller(), viewQuery{ID: runID, Until: "any"}, time.Minute)
+			done <- waitOutcome{result, err}
+		}()
+		synctest.Wait()
+		wake := func(key string) {
+			t.Helper()
+			err := db.RecordEvents(t.Context(), []stateport.EventWrite{{Event: model.AgentEvent{Kind: "run.updated", Repo: repository, RunID: runID, At: at()}, Dedupe: key}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+		}
+		h.OpenBy = h.OpenBy.Add(time.Second)
+		f.holds.setLive(runID, []model.LiveHold{h})
+		wake("moving-open-by")
+		select {
+		case out := <-done:
+			t.Fatal("moving open_by ended blocking wait", out)
+		default:
+		}
+		h.Generation++
+		f.holds.setLive(runID, []model.LiveHold{h})
+		wake("new-hold-entry")
+		select {
+		case out := <-done:
+			if out.err != nil || out.result.TimedOut || out.result.Run == nil {
+				t.Fatal("new entry was not delivered", out)
+			}
+		default:
+			t.Fatal("new hold entry was ignored")
+		}
+	})
+}

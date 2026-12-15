@@ -58,5 +58,6 @@ func (a application) renderEventLines(page apicontract.EventResult) error {
 			return err
 		}
 	}
-	return nil
+	_, err := fmt.Fprintf(a.out, "next_after_id: %d\n", page.NextAfterID)
+	return err
 }

@@ -24,3 +24,8 @@ type AgentEvent struct {
 	NextCommand string          `json:"next_command,omitempty"`
 	Data        json.RawMessage `json:"data,omitempty"`
 }
+
+// StandingWatchKinds selects durable CI facts for an owned session watch.
+func StandingWatchKinds() []string {
+	return []string{string(EventRunHeld), string(EventRunFinished), string(EventPromotionFinished), string(EventPublicationFailed), string(EventReleasePublished)}
+}

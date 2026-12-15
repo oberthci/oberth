@@ -12,7 +12,6 @@ Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
 For :push throughout these references, use Git and existing reads, get or append your live claim,
 or list, exec, resume or patch your own holds; otherwise ask an operator.
-
 Read:
 [display](references/display.md) once before reporting the first run fact.
 [fix](references/fix-resume.md) only before handling a held notice.
@@ -22,14 +21,13 @@ Read:
 arming/input refusals or missing receipts.
 [recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
 replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads.
-
 Reuse evidence; no reference needs rereading.
-
 With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 No oberth.run/oberth.resume: parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep it.
+-o oberth.agent=lane or OBERTH_AGENT
 Review/waiting/close/release/delete/merge ends it; reads never renew.
 After pushing, resolve the receipt to its exact run ID.
 If run_wait blocks: `run_wait {"id":"11111111","until":"held"}`.
@@ -42,7 +40,7 @@ Start the next watch only from returned next_after_id; keep filters.
 Never loop on a timeout; report it and read state.
 Hosts report task-wait progress within 4 minutes.
 Hosts retain handles, honor bridge pollIntervalMs, stop at terminal state and deliver results once.
-Focused finished observer: after_task uses the
+finished observer: after_task uses the
 server's 26-character task ID, not host background ID.
 Coverage includes all retained notices, even released holds; notices grant no inspection access.
 Decline, no answer, release and TTL never cancel finished observation.
@@ -60,7 +58,6 @@ commit/push consent and follow terminal retry. Otherwise show the reason, detail
 to the person and stop.
 wait (with after), retry_publication, or an unknown hint: show reason/hint; stop;
 do not take an automatic action.
-
 With exact-SHA/destination consent:
 `promote {"repo":"origin/team/widget","sha":"1111111111111111111111111111111111111111"}`.
 Uplinks need uplinks_may_promote: true in default-branch .oberth/promotion.yaml.

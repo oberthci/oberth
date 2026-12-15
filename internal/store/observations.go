@@ -38,7 +38,12 @@ func (s *Store) InsertObservation(ctx context.Context, v stateport.ObservationRe
 func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.ObservationRecord) error {
 	var active, retained int
 	now := s.options.Clock().UTC().Format(timestampFormat)
-	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working'),0) FROM observations WHERE owner=? AND expires>?`, v.Owner, now).Scan(&retained, &active); err != nil {
+	// The optional session partitions owned watches; live tasks still share the identity cap.
+	var session any
+	if v.Session != "" {
+		session = v.Session
+	}
+	if err := tx.QueryRowContext(ctx, `SELECT coalesce(sum(json_extract(value,'$.Session') IS ?),0),coalesce(sum(status='working'),0) FROM observations WHERE owner=? AND expires>?`, session, v.Owner, now).Scan(&retained, &active); err != nil {
 		return databaseError(err)
 	}
 	if v.Status == "working" && active >= runtimeconfig.ObservationsPerIdentity {
@@ -48,7 +53,7 @@ func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.Obs
 	if retained >= limit {
 		// Enough Tasks must expire to bring usage below the configured limit.
 		var next string
-		if err := tx.QueryRowContext(ctx, `SELECT expires FROM observations WHERE owner=? AND expires>? ORDER BY expires LIMIT 1 OFFSET ?`, v.Owner, now, retained-limit).Scan(&next); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT expires FROM observations WHERE owner=? AND expires>? AND json_extract(value,'$.Session') IS ? ORDER BY expires LIMIT 1 OFFSET ?`, v.Owner, now, session, retained-limit).Scan(&next); err != nil {
 			return databaseError(err)
 		}
 		expires, err := time.Parse(timestampFormat, next)

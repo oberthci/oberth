@@ -151,7 +151,11 @@ func issueSet(scope string, args []any, f model.IssueFilter) (string, []any) {
 	}
 
 	if len(f.Milestones) > 0 {
-		query += ` AND (coalesce(json_extract(value,'$.milestone'),0) IN (SELECT value FROM json_each(?)) OR json_extract(value,'$.milestone') IN (SELECT id FROM issues WHERE json_extract(value,'$.kind')='milestone' AND json_extract(value,'$.milestone') IN (SELECT value FROM json_each(?))))`
+		query += ` AND (`
+		if slices.Contains(f.Milestones, int64(0)) {
+			query += `json_extract(value,'$.milestone') IS NULL OR `
+		}
+		query += `json_extract(value,'$.milestone') IN (SELECT value FROM json_each(?) WHERE value>0) OR json_extract(value,'$.milestone') IN (SELECT id FROM issues WHERE json_extract(value,'$.kind')='milestone' AND json_extract(value,'$.milestone') IN (SELECT value FROM json_each(?) WHERE value>0)))`
 		scopes := encode(f.Milestones)
 		args = append(args, scopes, scopes)
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -220,7 +221,8 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 func TestStandingWatchSkillContract(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	for _, phrase := range []string{"keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "Never loop on a timeout", "within 4 minutes", "run.held", "run.hold_ended", "run.finished", "promotion.finished", "publication.failed", "release.published"} {
+	phrases := []string{"keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "Never loop on a timeout", "within 4 minutes", "-o oberth.agent=lane or OBERTH_AGENT", "run.hold_ended"}
+	for _, phrase := range append(phrases, model.StandingWatchKinds()...) {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("standing watch rule missing", phrase)
 		}

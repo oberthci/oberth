@@ -239,7 +239,7 @@ func waitHoldsReady(until string, current, initial []model.HeldNotice) bool {
 	case "held":
 		return len(current) > 0
 	case "any":
-		return !reflect.DeepEqual(current, initial)
+		return !sameAnyHolds(current, initial)
 	default:
 		return false
 	}

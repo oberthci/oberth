@@ -276,7 +276,7 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	if l.parents == nil || v.milestone != nil && !ok {
 		return false, false
 	}
-	return l.parents[id], true
+	return (v.milestone == nil || id > 0) && l.parents[id], true
 }
 
 // selects is the selection rule over a listed record.

@@ -326,3 +326,5 @@ latest measured native attempt. Missing samples never become zero. Accepted
 advisory findings also persist in the existing runs.findings column so scoped
 metadata reads need no workflow body. TestCPUHistoryUsesFiveFinishedRepositoryStepSamples
 and TestCPUAdvisoryPersistsWithoutLoadingAdmission guard those reads and writes.
+
+Owned events_wait Tasks retain the server's session reference and count the retained cap per session; other Tasks count per identity. The 64 active Tasks per identity and global retained cap remain shared. TestStandingWatchEightSessionsRetention and TestObservationSessionRetentionBuckets pin accounting and release times.

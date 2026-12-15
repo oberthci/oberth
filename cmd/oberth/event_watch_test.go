@@ -33,7 +33,7 @@ func checkEventsFollowRestart(t *testing.T, method string) {
 	app, out, diagnostic := fixture(t, b)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	app.out = &watchStopWriter{out: out, cancel: cancel, lines: 2}
+	app.out = &watchStopWriter{out: out, cancel: cancel, lines: 4}
 	clock := fake.NewClock()
 	observations := fake.NewObservations(b, clock.Now, clock.Nonce)
 	server := standingWatchAPI(t, b, observations)
@@ -55,7 +55,7 @@ func checkEventsFollowRestart(t *testing.T, method string) {
 	if code := app.run(ctx, []string{"events", "wait", "--follow"}); code != 130 {
 		t.Fatal(code, diagnostic.String())
 	}
-	if !restarted || *reads != 2 || strings.Count(out.String(), "Run invented-run finished; next: run_get") != 2 || len(strings.Split(strings.TrimSpace(out.String()), "\n")) != 2 {
+	if !restarted || *reads != 2 || strings.Count(out.String(), "Run invented-run finished; next: run_get") != 2 || len(strings.Split(strings.TrimSpace(out.String()), "\n")) != 4 {
 		t.Fatal("follow missed/repeated facts", *reads, restarted, out.String())
 	}
 }
@@ -103,7 +103,7 @@ func TestEventsFollowContinuesDeadlineUntilStopped(t *testing.T) {
 	app, out, diagnostic := fixture(t, b)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	app.out = &watchStopWriter{out: out, cancel: cancel, lines: 1}
+	app.out = &watchStopWriter{out: out, cancel: cancel, lines: 3}
 	if code := app.run(ctx, []string{"events", "wait", "--follow"}); code != 130 {
 		t.Fatal(code, diagnostic.String())
 	}
@@ -153,7 +153,7 @@ func TestStandingWatchEventRendering(t *testing.T) {
 	if err = app.render(body, false, commonOptions{resultName: "events_wait"}); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != page.Events[0].Summary+"; next: "+page.Events[0].NextCommand+"\n" {
+	if out.String() != page.Events[0].Summary+"; next: "+page.Events[0].NextCommand+"\nnext_after_id: 1\n" {
 		t.Fatal("regular event rendering differs from follow", out.String())
 	}
 }
@@ -203,5 +203,39 @@ func TestRVStandingWatchIncludesHoldEnd(t *testing.T) {
 		if !found {
 			t.Fatal("standing watch excludes hold-end facts", args.Kinds)
 		}
+	}
+}
+
+func TestEventsFollowEmptyPagePrintsCursor(t *testing.T) {
+	app, out, _ := fixture(t, fake.Bindings())
+	if err := app.renderEventLines(apicontract.EventResult{EventPage: model.EventPage{NextAfterID: 42}, TimedOut: true}); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "next_after_id: 42\n" {
+		t.Fatal("empty follow page lost resume cursor", out.String())
+	}
+}
+
+func TestEventsFollowPushOnlyRefusal(t *testing.T) {
+	b := fake.Bindings()
+	app, _, diagnostic := fixture(t, b)
+	registry, err := api.Builtin(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := apicontract.Caller{Actor: actor.Actor{Identity: "operator", Scope: []string{":push", "origin/team/widget"}}, CredentialID: "credential"}
+	clock := fake.NewClock()
+	server, err := api.New(api.Config{Registry: registry, Auth: fake.NewAuth(who), Observations: fake.NewObservations(b, clock.Now, clock.Nonce), Runtime: clock.Runtime(), Classify: publicerr.Classify, FailureLog: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(server.BeginDrain)
+	app.config.Transport = watchTransport(func(r *http.Request) (*http.Response, error) {
+		w := response{httptest.NewRecorder()}
+		server.Handler().ServeHTTP(w, r)
+		return w.Result(), nil
+	})
+	if code := app.run(t.Context(), []string{"events", "wait", "--follow"}); code == 0 || !strings.Contains(diagnostic.String(), "This operation requires more authority") || strings.Contains(diagnostic.String(), "Server reply is invalid") {
+		t.Fatal(code, diagnostic.String())
 	}
 }

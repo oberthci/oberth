@@ -58,6 +58,8 @@ func newProgressWatchClient(t *testing.T, now *time.Time, diagnostic io.Writer, 
 		case "tasks/get":
 			counts[1]++
 			*now = now.Add(9 * time.Second)
+		case apicontract.SessionEndMethod:
+			return protocolResponse(r, http.StatusAccepted, nil), nil
 		default:
 			t.Fatal(req.Method)
 		}
@@ -108,4 +110,55 @@ func TestStandingWatchCreateRefusal(t *testing.T) {
 	if _, err = c.ObserveEvents(t.Context(), apicontract.EventsWaitArgs{TimeoutS: 86401}); err == nil || !strings.Contains(err.Error(), "Invalid timeout.") {
 		t.Fatal("task refusal lost", err)
 	}
+}
+
+func TestStandingWatchClientSession(t *testing.T) {
+	refs := make([]string, 0, 3)
+	ends := 0
+	rt := roundTrip(func(r *http.Request) (*http.Response, error) {
+		req := readBridgeRequest(r)
+		if recordWatchSession(t, req, &refs, &ends) {
+			return protocolResponse(r, http.StatusAccepted, nil), nil
+		}
+		payload, _ := json.Marshal(apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{}, NextAfterID: 9}, TimedOut: true})
+		result, _ := json.Marshal(map[string]any{"resultType": "complete", "structuredContent": json.RawMessage(payload), "content": []map[string]string{{"type": "text", "text": string(payload)}}, "isError": false})
+		return protocolResponse(r, 200, map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": struct {
+			apicontract.Task
+			ResultType string `json:"resultType"`
+		}{apicontract.Task{TaskID: "watch", Status: "completed", Result: result}, "task"}}), nil
+	})
+	for _, calls := range []int{2, 1} {
+		c, err := New(Config{Options: Options{URL: "https://127.0.0.1"}, Transport: rt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range calls {
+			if _, err := c.ObserveEvents(t.Context(), apicontract.EventsWaitArgs{Own: true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.Close()
+		c.Close()
+	}
+	if len(refs) != 3 || refs[0] != refs[1] || refs[0] == refs[2] || ends != 2 {
+		t.Fatal("watch sessions were renewed or shared")
+	}
+}
+
+func recordWatchSession(t *testing.T, req rpcRequest, refs *[]string, ends *int) bool {
+	t.Helper()
+	var ref string
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.LeaseSessionMeta], &ref)
+	if len(ref) < 16 {
+		t.Error("watch omitted session reference")
+	}
+	if req.Method == apicontract.SessionEndMethod {
+		if len(req.ID) != 0 || len(*refs) == 0 || ref != (*refs)[len(*refs)-1] {
+			t.Error("watch close lost its session reference")
+		}
+		*ends++
+		return true
+	}
+	*refs = append(*refs, ref)
+	return false
 }
