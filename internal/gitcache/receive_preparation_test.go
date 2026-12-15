@@ -47,7 +47,7 @@ func checkReferencePreparation(t *testing.T, tc referencePreparationCase) {
 	t.Helper()
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)
-	cfg.Binary = packagedWrapper(t, f)
+	cfg.Binary = reviewWrapper(t, f)
 	actual, err := exec.CommandContext(t.Context(), cfg.Binary, "version").CombinedOutput()
 	want := f.Git(t, f.Root, "version")
 	if err != nil || strings.TrimSpace(string(actual)) != want {

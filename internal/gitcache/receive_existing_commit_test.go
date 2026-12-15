@@ -3,6 +3,7 @@ package gitcache_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -74,6 +75,8 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 		admitted++
 		return nil
 	})
+	var prepared atomic.Int32
+	gitcache.BeforeReceivePreparation(c, func() { prepared.Add(1) })
 	lock := filepath.Join(f.Store(), "refs/heads/topic.lock")
 	if err := os.WriteFile(lock, []byte("other writer"), 0600); err != nil {
 		t.Fatal(err)
@@ -87,10 +90,19 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 		return gitcache.ReceiveFeedback{}, nil
 	}
 	err := c.Receive(t.Context(), r)
-	if err != nil {
-		t.Fatal("native refusal changed the transport result", err)
+	want := "no refs changed; nothing ran.\n"
+	// Git 2.51 fails the lock before any transaction hook. Later Git can
+	// report preparation even when the native ref write is refused.
+	if prepared.Load() == 0 {
+		var refusal *gitcache.RefusalError
+		if !errors.As(err, &refusal) || refusal.Reason() != "push refused; refs were not prepared" {
+			t.Fatal("unprepared native refusal was not closed", err)
+		}
+		want = refusal.Reason() + ". " + refusal.Remedy() + "\n"
+	} else if err != nil {
+		t.Fatal("prepared native refusal changed the transport result", err)
 	}
-	if got := [2]int{admitted, delivered}; got != [2]int{1, 0} || feedback.String() != "no refs changed; nothing ran.\n" {
+	if got := [2]int{admitted, delivered}; got != [2]int{1, 0} || feedback.String() != want {
 		t.Fatal("native refusal changed admission, delivery or feedback", got, feedback.String())
 	}
 	assertNativeRefLockRefusal(t, f, wire.String())

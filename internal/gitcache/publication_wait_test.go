@@ -1,9 +1,7 @@
 package gitcache_test
 
 import (
-	"bytes"
 	"context"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -11,33 +9,14 @@ import (
 
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
-	"github.com/oberthci/oberth/internal/testwait"
 )
-
-// packagedWrapper pauses the fixture's selected Git, including floor builds.
-func packagedWrapper(t *testing.T, f *gittest.Fixture) string {
-	t.Helper()
-	script := reviewWrapper(t, f)
-	body, err := os.ReadFile(script)
-	if err != nil {
-		t.Fatal(err)
-	}
-	system := []byte("os.execv('/usr/bin/git'")
-	if bytes.Count(body, system) != 1 {
-		t.Fatal("Git wrapper changed")
-	}
-	if err = testwait.WriteExecutable(script, bytes.Replace(body, system, []byte("os.execv('"+f.Binary+"'"), 1), 0700); err != nil {
-		t.Fatal(err)
-	}
-	return script
-}
 
 // A second push right after the first meets the first one's background
 // delivery to the forge. It waits; the delivery still records its ref.
 func TestQuickSecondPushPassesAfterTheFirstIsPublished(t *testing.T) {
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)
-	cfg.Binary = packagedWrapper(t, f)
+	cfg.Binary = reviewWrapper(t, f)
 	cfg.PreReceive = func(context.Context, gitcache.ReceiveEvent, *gitcache.ReceiveSource) error { return nil }
 	c := thirdInit(t, cfg)
 	f.Git(t, f.Store(), "update-ref", "refs/heads/topic", f.Commit)

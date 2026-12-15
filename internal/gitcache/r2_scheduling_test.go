@@ -55,7 +55,7 @@ func TestGCContinuesAfterOneRepositoryFails(t *testing.T) {
 	body := "#!/usr/bin/python3\n" +
 		"import os,sys\n" +
 		"if 'gc' in sys.argv and os.getcwd().endswith('/a.git'):sys.exit(1)\n" +
-		"os.execv('/usr/bin/git',['git']+sys.argv[1:])\n" +
+		"os.execv(" + strconv.Quote(f.Binary) + ", [\"git\"]+sys.argv[1:])\n" +
 		""
 	if err := testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
