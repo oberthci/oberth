@@ -90,22 +90,11 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 		return gitcache.ReceiveFeedback{}, nil
 	}
 	err := c.Receive(t.Context(), r)
-	want := "no refs changed; nothing ran.\n"
-	// Git 2.51 fails the lock before any transaction hook. Later Git can
-	// report preparation even when the native ref write is refused.
-	if prepared.Load() == 0 {
-		var refusal *gitcache.RefusalError
-		if !errors.As(err, &refusal) || refusal.Reason() != "push refused; refs were not prepared" {
-			t.Fatal("unprepared native refusal was not closed", err)
-		}
-		want = refusal.Reason() + ". " + refusal.Remedy() + "\n"
-	} else if err != nil {
-		t.Fatal("prepared native refusal changed the transport result", err)
-	}
-	if got := [2]int{admitted, delivered}; got != [2]int{1, 0} {
+	want := nativeRefLockFeedback(t, prepared.Load() != 0, err)
+	if got := [2]int{admitted, delivered}; got != [2]int{1, 0} || feedback.String() != want {
 		t.Fatal("native refusal changed admission, delivery or feedback", got, feedback.String())
 	}
-	assertNativeRefLockRefusal(t, f, wire.String(), feedback.String(), want)
+	assertNativeRefLockRefusal(t, f, wire.String())
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
@@ -120,11 +109,25 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 	}
 }
 
-func assertNativeRefLockRefusal(t *testing.T, f *gittest.Fixture, output, feedback, want string) {
+// Git 2.51 fails the lock before any transaction hook. Later Git can
+// report preparation even when the native ref write is refused.
+func nativeRefLockFeedback(t *testing.T, prepared bool, err error) string {
 	t.Helper()
-	if feedback != want {
-		t.Fatal("native refusal changed feedback", feedback)
+	if prepared {
+		if err != nil {
+			t.Fatal("prepared native refusal changed the transport result", err)
+		}
+		return "no refs changed; nothing ran.\n"
 	}
+	var refusal *gitcache.RefusalError
+	if !errors.As(err, &refusal) || refusal.Reason() != "push refused; refs were not prepared" {
+		t.Fatal("unprepared native refusal was not closed", err)
+	}
+	return refusal.Reason() + ". " + refusal.Remedy() + "\n"
+}
+
+func assertNativeRefLockRefusal(t *testing.T, f *gittest.Fixture, output string) {
+	t.Helper()
 	if !strings.Contains(output, "ng refs/heads/topic") {
 		t.Fatal("native lock refusal was not preserved", output)
 	}
