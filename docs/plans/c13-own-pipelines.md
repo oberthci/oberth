@@ -143,7 +143,7 @@ Installation policy follows [C9 invariant 7](c9-install-and-upgrade.md#invariant
    become green through wrapper success. No vulnerability scanners run in the
    own pipelines. Test shards retain ordinary admission arming and holds;
    runs with an audited inspection exec or any armed attempt without a succeeded
-   native result lose evidence eligibility. Asking for assist alone does not. Tests on the gittest fixture run the packaged static Git, exported from the run's checked base and named in `OBERTH_TEST_GIT`, so they wait for the base pull: a failed pull leaves the push without a test result, and resource requests govern concurrent Go steps.
+   native result lose evidence eligibility. Asking for assist alone does not. CI prepares checksum-pinned dynamic Git fixtures before tests and names the selected fixture in `OBERTH_TEST_GIT`. The shipped static Git remains a separate qualified artifact. Test lanes still wait for the checked base; failed preparation leaves the push without a test result.
 4. Resource requests, limits, scratch, deadlines, parallelism and synchronization remain
    YAML-owned. Keep native workflow/publication locks where already authored. No server
    queue, CPU math, capacity gate or injected release lock. The build deadline is
@@ -284,7 +284,7 @@ partition arguments, resources, deadlines, source and leaf arming.
 `CIInventoryTests` rejects package inventory drift; `CIShards` checks unique
 ordinary-package ownership, heavyweight test unions, failures and exact-once coverage.
 `TestWorkflowGoStepsExecuteTheirWrittenScripts` executes the nested shard callers
-and checks shard selection, checked-base Git delivery and refusal before tests
+and checks shard selection, prepared native Git delivery and refusal before tests
 when the base check fails, while retaining the release-build script proof.
 The original timing assertions retain their budgets; in-process server-failure,
 audit, backup-bound and finalizer-rate tests use `synctest`; leases retain their

@@ -13,9 +13,13 @@ import (
 
 func workflowCheckFixture(t *testing.T, dir string) {
 	t.Helper()
-	for _, name := range []string{"check_go.py", "ci_artifacts.py", "rw_gate.py", "ci-inputs.sh", "ci-prepare.sh", "ci-shards.json", "ci-test-weights.json"} {
+	for _, name := range []string{"check_go.py", "ci_artifacts.py", "git_fixtures.py", "rw_gate.py", "ci-inputs.sh", "ci-prepare.sh", "ci-shards.json", "ci-test-weights.json"} {
 		copyFile(t, "../../hack/"+name, filepath.Join(dir, "hack/"+name))
 	}
+	// This fixture proves dispatch and artifact selection. PreparedGit's
+	// offline integration test runs the real floor lane and its native tests.
+	writeFixtureCommand(t, filepath.Join(dir, "hack/git-floor.sh"), `"$OBERTH_TEST_GIT_FIXTURES/2.51.0/bin/git" --version > "$SHARD_CALLS_FILE.floor"
+`)
 	writeFixtureCommand(t, filepath.Join(dir, "bin/test2json"), `exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" tool test2json "$@"
 `)
 
@@ -24,8 +28,17 @@ func workflowCheckFixture(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	body = []byte(strings.Replace(string(body), "exit 0", "case \"$*\" in *hack/check_go.py*|*hack/ci_artifacts.py*) exec '"+fixtureExecutable(t, "python3")+"' -I \"$@\";; esac\nexit 0", 1))
+	body = []byte(strings.Replace(string(body), "exit 0", `case "$*" in
+ *hack/git_fixtures.py*prepare*) for fixture_output do :; done; exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/copy-git-fixtures.py" "$fixture_output";;
+ *hack/check_go.py*|*hack/ci_artifacts.py*|*hack/git_fixtures.py*) exec '`+fixtureExecutable(t, "python3")+`' -I "$@";;
+esac
+exit 0`, 1))
 	if err := testwait.WriteExecutable(file, body, 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Script-dispatch tests copy the already qualified bundle; preparation's
+	// real download/build and offline native execution have their own tests.
+	if err := os.WriteFile(filepath.Join(dir, "hack/copy-git-fixtures.py"), []byte(workflowPreparedGit), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "hack/check-go-fixture.py"), []byte(workflowCheckGo), 0600); err != nil {
@@ -103,7 +116,13 @@ func executeCIShardStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask, prep
 	if err != nil {
 		t.Fatal("written shard script failed", err, string(output))
 	}
-	assertTestsUseBaseGit(t, values["SHARD_CALLS_FILE"], task.Name, private)
+	assertTestsUsePreparedGit(t, values["SHARD_CALLS_FILE"], task.Name, private)
+	if task.Name == "workflow-0" {
+		floor, err := os.ReadFile(values["SHARD_CALLS_FILE"] + ".floor")
+		if err != nil || strings.TrimSpace(string(floor)) != "git version 2.51.0" {
+			t.Fatal("workflow did not dispatch the prepared floor Git", err, string(floor))
+		}
+	}
 	if _, err := os.Stat(values["BUILD_LOG"]); !os.IsNotExist(err) {
 		t.Fatal("unchanged-source consumer rebuilt its product or base helper", err)
 	}
@@ -158,4 +177,14 @@ else:
     with Path(os.environ['SHARD_CALLS_FILE']).open('a') as log:
         log.write(json.dumps({'Shard':os.environ.get('CI_SHARD',''),'Git':os.environ.get('OBERTH_TEST_GIT',''),'Args':args})+'\n')
     print(json.dumps({'Action':'pass','Package':package,'Elapsed':0.01}))
+`
+
+const workflowPreparedGit = `import shutil, sys
+sys.dont_write_bytecode = True
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import git_fixtures
+source = git_fixtures.check(git_fixtures.location())
+shutil.copytree(source, sys.argv[1])
+git_fixtures.check(sys.argv[1])
 `

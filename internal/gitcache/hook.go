@@ -47,6 +47,11 @@ func receiveHookInvocation(ctx context.Context, input io.Reader) error {
 		return err
 	}
 	err = receiveHook(ctx, input, p, &record)
+	// Pre-receive runs before Git locks refs, including on Git 2.51.
+	// The prepared transaction still checks that publication has finished.
+	if err == nil {
+		err = callGateRequest(ctx, gateRequest{Phase: "preparing"})
+	}
 	if err != nil {
 		return errors.Join(err, markReceiveRejected(p, &record))
 	}

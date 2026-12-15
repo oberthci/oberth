@@ -181,9 +181,9 @@ func failedRollbackWrapper(t *testing.T, f *gittest.Fixture, cfg gitcache.Config
 	wrapper := filepath.Join(f.Root, "git")
 	script := "#!/bin/sh\nR=" + shellQuote(f.Root) + "\ncase \" $* \" in\n" +
 		"*' receive-pack '*) if [ -e \"$R/swap\" ]; then /bin/rm -- \"$R/swap\" " + shellQuote(cfg.HookBinary) +
-		"; /usr/bin/git \"$@\"; rc=$?; /bin/cp -p \"$R/hook.saved\" " + shellQuote(cfg.HookBinary) + "; exit $rc; fi;;\n" +
+		"; " + shellQuote(f.Binary) + " \"$@\"; rc=$?; /bin/cp -p \"$R/hook.saved\" " + shellQuote(cfg.HookBinary) + "; exit $rc; fi;;\n" +
 		"*' update-ref '*' --no-deref '*) if [ -e \"$R/arm\" ]; then kill -KILL $$; fi;;\n" +
-		"esac\nexec /usr/bin/git \"$@\"\n"
+		"esac\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
 	if err = testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}

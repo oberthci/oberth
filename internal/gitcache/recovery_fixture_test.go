@@ -44,6 +44,18 @@ func reviewNew(t *testing.T, cfg gitcache.Config) *gitcache.Cache {
 	t.Cleanup(func() { _ = c.Close() })
 	return c
 }
+
+func TestReviewWrapperUsesSelectedGit(t *testing.T) {
+	f := gittest.New(t)
+	wrapper := reviewWrapper(t, f)
+	want := f.Git(t, f.Root, "version")
+	selected := *f
+	selected.Binary = wrapper
+	if got := selected.Git(t, f.Root, "version"); got != want {
+		t.Fatalf("native recovery selected %s, ran %s", want, got)
+	}
+}
+
 func reviewWrapper(t *testing.T, f *gittest.Fixture) string {
 	t.Helper()
 	contracttest.NativeProcess(t)
@@ -73,8 +85,7 @@ if all(x in sys.argv[1:] for x in cfg.get('args', ['NEVER'])):
   os.environ.update(LD_PRELOAD='` + shim + `',
    REVIEW_NEEDLE=cfg['needle'],REVIEW_PHASE=cfg['phase'],
    REVIEW_MARKER=root+'/stopped')
-os.execv('/usr/bin/git',['git']+sys.argv[1:])
-`
+` + "os.execv(" + strconv.Quote(f.Binary) + ", [\"git\"]+sys.argv[1:])\n"
 	if e := testwait.WriteExecutable(script, []byte(body), 0700); e != nil {
 		t.Fatal(e)
 	}

@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -163,8 +162,8 @@ func executeGoStep(t *testing.T, wf *wfv1.Workflow, task wfv1.DAGTask) string {
 	return dir
 }
 
-// The pipeline's Git cache tests run the Git the release ships, not the build image's.
-func assertTestsUseBaseGit(t *testing.T, callsFile, shard, scratch string) {
+// Test shards consume the pinned native Git prepared before the test lane.
+func assertTestsUsePreparedGit(t *testing.T, callsFile, shard, scratch string) {
 	t.Helper()
 	exported := ""
 	calls, err := os.ReadFile(callsFile)
@@ -182,10 +181,10 @@ func assertTestsUseBaseGit(t *testing.T, callsFile, shard, scratch string) {
 		}
 		if exported == "" {
 			exported = call.Git
-			assertPrivateBaseGit(t, exported, scratch)
+			assertPrivatePreparedGit(t, exported, scratch)
 		}
 		if call.Shard != shard || call.Git != exported {
-			t.Fatal("tests lost selected shard or checked-base Git", call, shard, exported)
+			t.Fatal("tests lost selected shard or prepared Git", call, shard, exported)
 		}
 		ordering = ordering || slices.Equal(call.Args[:min(3, len(call.Args))], []string{"-C", "test/ordering", "test"})
 	}
@@ -193,11 +192,14 @@ func assertTestsUseBaseGit(t *testing.T, callsFile, shard, scratch string) {
 		t.Fatal("combined leaf omitted ordering")
 	}
 }
-func assertPrivateBaseGit(t *testing.T, exported, scratch string) {
+func assertPrivatePreparedGit(t *testing.T, exported, scratch string) {
 	t.Helper()
-	body, err := os.ReadFile(exported)
-	if !strings.HasPrefix(exported, filepath.Join(scratch, "ci-inputs.")) || filepath.Base(exported) != "git" || err != nil || !bytes.Equal(body, fixtureGit(runtime.GOARCH)) {
-		t.Fatal("test step did not privately copy the checked base Git", err)
+	if !strings.HasPrefix(exported, filepath.Join(scratch, "ci-inputs.")) || !strings.HasSuffix(exported, "/git-fixtures/2.56.0/bin/git") {
+		t.Fatal("test step did not privately copy the pinned Git", exported)
+	}
+	output, err := exec.CommandContext(t.Context(), exported, "--version").CombinedOutput()
+	if err != nil || strings.TrimSpace(string(output)) != "git version 2.56.0" {
+		t.Fatal("test step selected a different native Git", err, string(output))
 	}
 }
 

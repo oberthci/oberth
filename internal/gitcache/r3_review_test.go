@@ -71,9 +71,9 @@ func TestR2CrashDuringReconciliation(t *testing.T) {
 	}
 }
 
-func r2RefTransaction(t *testing.T, dir, body string) {
+func r2RefTransaction(t *testing.T, f *gittest.Fixture, dir, body string) {
 	t.Helper()
-	cmd := exec.Command("/usr/bin/git", "update-ref", "--stdin")
+	cmd := exec.Command(f.Binary, "update-ref", "--stdin")
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(body)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -88,13 +88,13 @@ func TestR2ReconciliationTurnoverBound(t *testing.T) {
 	for i := 0; i < 2049; i++ {
 		fmt.Fprintf(&seed, "update refs/heads/old%04d %s\n", i, f.Commit)
 	}
-	r2RefTransaction(t, f.Bare, seed.String())
+	r2RefTransaction(t, f, f.Bare, seed.String())
 	cfg := reviewConfig(t, f)
 	wrapper := filepath.Join(f.Root, "turnover-git")
 	// Only the final mirror publication stops; all inventory reads use native Git.
 	script := "#!/bin/sh\ncase \" $* \" in\n*' update-ref '*' --no-deref '*) echo $$ > " +
 		strconv.Quote(filepath.Join(f.Root, "stopped")) +
-		"; kill -STOP $$;;\nesac\nexec /usr/bin/git \"$@\"\n"
+		"; kill -STOP $$;;\nesac\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
 	if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestR2ReconciliationTurnoverBound(t *testing.T) {
 	for i := 0; i < 2049; i++ {
 		fmt.Fprintf(&replace, "delete refs/heads/old%04d\nupdate refs/heads/new%04d %s\n", i, i, f.Commit)
 	}
-	r2RefTransaction(t, f.Bare, replace.String())
+	r2RefTransaction(t, f, f.Bare, replace.String())
 	done := make(chan error, 1)
 	go func() { done <- c.ForceFetch(t.Context(), gittest.Repository) }()
 	// This fixture has 4,098 changed names, although each inventory has only 2,050 refs.
@@ -121,7 +121,7 @@ func TestR2ReconciliationTurnoverBound(t *testing.T) {
 	reviewKill(t, f)
 	t.Log("interrupted turnover:", <-done)
 	_ = c.Close()
-	cfg.Binary = "/usr/bin/git"
+	cfg.Binary = f.Binary
 	reopened, err := gitcache.New(t.Context(), cfg)
 	if reopened != nil {
 		defer reopened.Close()
@@ -202,7 +202,7 @@ func TestR2TransientMirrorCountAtLimit(t *testing.T) {
 	for i := 0; i < 4095; i++ {
 		fmt.Fprintf(&seed, "update refs/heads/old%04d %s\n", i, f.Commit)
 	}
-	r2RefTransaction(t, f.Bare, seed.String())
+	r2RefTransaction(t, f, f.Bare, seed.String())
 	cfg := reviewConfig(t, f)
 	_ = reviewWrapper(t, f) // Build the native rename stop fixture.
 	wrapper := filepath.Join(f.Root, "cap-git")
@@ -210,7 +210,7 @@ func TestR2TransientMirrorCountAtLimit(t *testing.T) {
 		strconv.Quote(filepath.Join(f.Root, "fault.so")) +
 		" REVIEW_NEEDLE=refs/oberth/upstream/heads/aaa REVIEW_PHASE=after REVIEW_MARKER=" +
 		strconv.Quote(filepath.Join(f.Root, "stopped")) +
-		";;\nesac\nexec /usr/bin/git \"$@\"\n"
+		";;\nesac\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
 	if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +219,7 @@ func TestR2TransientMirrorCountAtLimit(t *testing.T) {
 	if err := c.Init(t.Context(), gittest.Repository); err != nil {
 		t.Fatal(err)
 	}
-	r2RefTransaction(t, f.Bare, "delete refs/heads/old4094\nupdate refs/heads/aaa "+f.Commit+"\n")
+	r2RefTransaction(t, f, f.Bare, "delete refs/heads/old4094\nupdate refs/heads/aaa "+f.Commit+"\n")
 	done := make(chan error, 1)
 	go func() { done <- c.ForceFetch(t.Context(), gittest.Repository) }()
 	waitMirrorStop(t, f, done)
@@ -228,7 +228,7 @@ func TestR2TransientMirrorCountAtLimit(t *testing.T) {
 	mirrors := f.Git(t, f.Store(), "for-each-ref", "--format=%(refname)", "refs/oberth/upstream/")
 	t.Logf("interrupted tracking count=%d", len(strings.Fields(mirrors)))
 	_ = c.Close()
-	cfg.Binary = "/usr/bin/git"
+	cfg.Binary = f.Binary
 	reopened, err := gitcache.New(t.Context(), cfg)
 	if reopened != nil {
 		defer reopened.Close()

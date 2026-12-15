@@ -262,6 +262,8 @@ elif program == "linter":
         print(os.environ.get("PROBE_LINT_VERSION", "2.8.0"))
         raise SystemExit(0)
     stage = "lint"
+elif "hack/git_fixtures.py" in args: stage = "git-inputs"
+elif "git-floor" in args: stage = "git-floor"
 elif "hack/hold_isolation.py" in args: stage = "isolation"
 elif "parity.py" in " ".join(args): stage = "parity"
 elif "hack/plans" in args: stage = "plans"
@@ -272,6 +274,7 @@ elif "test_docs.py" in args: stage = "docs-symbols"
 elif "hack/check_go.py" in args: stage = "store" if args[-1] in ("ordering", "store-check") else "go"
 elif "ui" in args: stage = "ui"
 else: stage = "python"
+if stage == "git-inputs": print(root / "git-fixtures")
 if stage == "store": print("--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (0.01s)")
 record = dict(stage=stage, args=args, pid=os.getpid(), group=os.getpgrp(), **{key:os.environ.get(key) for key in
               ("GOTMPDIR", "TMPDIR", "GOLANGCI_LINT_CACHE", "GOFLAGS", "OBERTH_UI_ARTIFACTS", "OBERTH_CLI")})
@@ -384,9 +387,10 @@ class CheckFlow(unittest.TestCase):
         subprocess.run(["git", "init", "-q"], cwd=directory, check=True)
         (directory / "hack").mkdir()
         (directory / "bin").mkdir()
-        for name in ("check.sh", "steps.sh", "check-group.sh", "check_go.py", "ci_artifacts.py", "rw_gate.py", "gate-tools.sh"):
+        for name in ("check.sh", "steps.sh", "check-group.sh", "check_go.py", "ci_artifacts.py", "rw_gate.py", "gate-tools.sh", "ci-inputs.sh"):
             shutil.copyfile(ROOT / "hack" / name, directory / "hack" / name)
         (directory / "hack/gate-pins").write_text("GO_VERSION=1.26.10\nLINT_VERSION=v2.8.0\n")
+        (directory / "hack/git-floor.sh").write_text('#!/bin/bash\npython3 git-floor\n')
         (directory / "hack/ui-check.sh").write_text('#!/bin/bash\npython3 ui\n')
         (directory / "block.py").write_text(BLOCK)
         (directory / "runner.py").write_text(RUNNER)
@@ -540,9 +544,10 @@ class CheckFlow(unittest.TestCase):
                 ("plans", ["product", "plans", "check-tests"], "check-tests"),
                 ("python", ["product", "python", "python", "docs-symbols", "python", "python", "python"], "python"),
                 ("vet", ["product"] + ["vet"] * 4, "vet"),
-                ("workflow-0", ["product", "go"] + ["vet"] * 4 + ["store"], "go"),
+                ("workflow-0", ["product", "go"] + ["vet"] * 4 + ["store", "git-floor"], "go"),
                 ("ordering", ["product", "store"], "store")):
-            for broken in ("", failing):
+            failures = ("", failing, "git-floor") if shard == "workflow-0" else ("", failing)
+            for broken in failures:
                 with self.subTest(shard=shard, broken=broken):
                     directory, env = self.fixture(p="1")
                     for name in ("go", "python", "ui"):
@@ -598,8 +603,8 @@ class CheckFlow(unittest.TestCase):
         result, events = self.probe()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         stages = [event["stage"] for event in events]
-        self.assertEqual(["parity", "isolation", "plans", "check-tests", "vet", "vet", "vet", "vet", "lint", "guards", "examples"], stages[:11])
-        self.assertCountEqual(["product", "store", "go", "ui", "ui-units", "docs-symbols", *(["python"] * 5)], stages[11:])
+        self.assertEqual(["parity", "isolation", "plans", "check-tests", "git-inputs", "vet", "vet", "vet", "vet", "lint", "guards", "examples"], stages[:12])
+        self.assertCountEqual(["git-floor", "product", "store", "go", "ui", "ui-units", "docs-symbols", *(["python"] * 5)], stages[12:])
         self.assertIn(["-I", "-m", "unittest", "discover", "-s", "hack/train", "-p", "test_*.py"],
                       [event["args"] for event in events])
         self.assertIn("check-clock: total=", result.stdout)
@@ -614,12 +619,12 @@ class CheckFlow(unittest.TestCase):
         self.assertTrue(all("-p=3" in event["GOFLAGS"] for event in events))
 
     def test_any_gate_or_lane_failure_fails_check(self):
-        for stage in ("isolation", "parity", "plans", "check-tests", "vet", "lint", "guards", "ui-units", "docs-symbols", "examples", "product", "go", "python", "ui"):
+        for stage in ("git-inputs", "isolation", "parity", "plans", "check-tests", "vet", "lint", "guards", "ui-units", "docs-symbols", "examples", "git-floor", "product", "go", "python", "ui"):
             with self.subTest(stage=stage):
                 result, events = self.probe(stage)
                 self.assertEqual(19, result.returncode, result.stdout + result.stderr)
                 stages = [event["stage"] for event in events]
-                if stage in ("isolation", "parity", "plans", "check-tests", "vet", "lint", "guards", "examples", "product"):
+                if stage in ("git-inputs", "isolation", "parity", "plans", "check-tests", "vet", "lint", "guards", "examples", "git-floor", "product"):
                     self.assertNotIn("go", stages)
                     self.assertNotIn("python", stages)
                     self.assertNotIn("ui", stages)

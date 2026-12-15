@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import runpy
 
 
 def nested_environment():
@@ -38,6 +39,8 @@ class GateFixture:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(file, target)
                     target.chmod(file.stat().st_mode | 0o200)
+        native = runpy.run_path(str(root / 'hack/git_fixtures.py'))
+        self.native_fixtures = native['check'](native['location']())
         self.packaged_git_body = b"#!/bin/sh\nexit 0\n"
         record = self.fixture / "internal/staticgit/qualified-artifacts.json"
         data = json.loads(record.read_text())
@@ -63,7 +66,11 @@ shift 2
 case $1 in
 image) if [[ ${@: -1} == '{{.Architecture}}' ]]; then printf 'amd64\\n'; fi ;;
 create) printf '%s\\n' "$@" > "$GATE_COMMANDS"; printf 'gate-test-container\\n' ;;
-cp) case $2 in
+cp) case $3 in
+    *:/gate-git-trusted) printf '%s\\n' "$2" > "$GATE_NATIVE_TRUSTED" ;;
+    *:/gate-git-branch) printf '%s\\n' "$2" > "$GATE_NATIVE_BRANCH" ;;
+    esac
+    case $2 in
     */tooling.tar) cp "$2" "$GATE_ARCHIVE" ;;
     */source.bundle) cp "$2" "$GATE_BUNDLE" ;;
     */go.mod) cp "$2" "$GATE_MAIN_MOD" ;;
@@ -82,6 +89,9 @@ esac
             env={**nested_environment(), "PATH": f"{self.bin_path}:{os.environ['PATH']}",
                  "GOLANGCI_LINT": str(self.bin_path / "docker"),
                  "OBERTH_TEST_GIT": str(self.packaged_git),
+                 "OBERTH_TEST_GIT_FIXTURES": os.environ.get("OBERTH_TEST_GIT_FIXTURES", str(self.native_fixtures)),
+                 "GATE_NATIVE_TRUSTED": str(self.fixture / "trusted-native.path"),
+                 "GATE_NATIVE_BRANCH": str(self.fixture / "branch-native.path"),
                  "GOTMPDIR": str(self.fixture), "GATE_FAKE_START_STATUS": str(status),
                  "OBERTH_GUARDS_NAMES_FILE": os.environ.get("OBERTH_GUARDS_NAMES_FILE", str(self.names)),
                  "GATE_ARCHIVE": str(self.fixture / "trusted.tar"),
@@ -102,12 +112,16 @@ esac
         vm = Path(self.enterContext(tempfile.TemporaryDirectory(dir=self.fixture.parent)))
         for suffix in ("mod", "sum"):
             shutil.copyfile(self.fixture / ("trusted." + suffix), vm / ("trusted." + suffix))
+        for name in ('trusted', 'branch'):
+            source = Path((self.fixture / (name + '-native.path')).read_text().strip())
+            shutil.copytree(source, vm / ('native-' + name))
         command = (self.fixture / "commands").read_text()
         script = command.split("bash\n-ec\n", 1)[1].rsplit("\ngate\n", 1)[0]
         paths = {"/source.bundle": self.fixture / "source.bundle", "/tooling.tar": self.fixture / "trusted.tar",
                  "/repo.git": vm / "repo.git", "/src": vm / "src", "/branch": vm / "branch",
                  "/go/tmp": vm / "tmp", "/guard-names.txt": self.names,
-                 "/trusted.mod": vm / "trusted.mod", "/trusted.sum": vm / "trusted.sum"}
+                 "/trusted.mod": vm / "trusted.mod", "/trusted.sum": vm / "trusted.sum",
+                 "/gate-git-trusted": vm / "native-trusted", "/gate-git-branch": vm / "native-branch"}
         script = re.sub("|".join(map(re.escape, paths)), lambda match: shlex.quote(str(paths[match[0]])), script)
         result = subprocess.run(["bash", "-ec", script, "gate", self.git("rev-parse", "HEAD").decode().strip(),
                                  command.splitlines()[-4], self.fixture.name, self.fixture.name, command.splitlines()[-1]],

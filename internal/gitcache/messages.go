@@ -70,6 +70,8 @@ const (
 	remedyRefCount        = "Delete unused refs and try again."
 	reasonPushCommit      = "push commit does not match its object"
 	remedyPushCommit      = "Use the exact tested commit belonging to the pushed object."
+	reasonPlatform        = "Git server requires Linux"
+	remedyPlatform        = "Run the server on Linux; the CLI also supports macOS."
 	reasonInvalid         = "Git source input is invalid"
 	remedyInvalid         = "Use an exact repository, object, ref and clean relative path."
 	reasonRetained        = "repository source is still retained"

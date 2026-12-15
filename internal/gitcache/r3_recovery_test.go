@@ -62,7 +62,7 @@ func TestScaleRecoveryAcceptsTwoFullLongNameInventoriesRefusesOneMoreName(t *tes
 		fmt.Fprintf(&tx, "update refs/oberth/upstream/heads/%s %s\n", strings.TrimPrefix(name, "refs/heads/"), f.Commit)
 		fmt.Fprintln(&marker, name)
 	}
-	r2RefTransaction(t, f.Store(), tx.String())
+	r2RefTransaction(t, f, f.Store(), tx.String())
 	path := filepath.Join(f.Store(), "oberth-reconcile")
 	if err := os.WriteFile(path, []byte(marker.String()), 0600); err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestScalePartialGenerationAndAnotherSnapshotKeepRecoveryBounded(t *testing.
 	cfg := reviewConfig(t, f)
 	wrapper := filepath.Join(f.Root, "partial-git")
 	script := "#!/bin/sh\ncase \" $* \" in\n*' update-ref '*' --no-deref '*) echo $$ > " +
-		strconv.Quote(filepath.Join(f.Root, "stopped")) + "; kill -STOP $$;;\nesac\nexec /usr/bin/git \"$@\"\n"
+		strconv.Quote(filepath.Join(f.Root, "stopped")) + "; kill -STOP $$;;\nesac\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
 	if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -123,8 +123,8 @@ func TestScalePartialGenerationAndAnotherSnapshotKeepRecoveryBounded(t *testing.
 	for i := 0; i < 4095; i++ {
 		fmt.Fprintf(&after, "update refs/heads/new%04d %s\n", i, f.Commit)
 	}
-	r2RefTransaction(t, f.Store(), before.String())
-	r2RefTransaction(t, f.Bare, after.String())
+	r2RefTransaction(t, f, f.Store(), before.String())
+	r2RefTransaction(t, f, f.Bare, after.String())
 	done := make(chan error, 1)
 	go func() { done <- c.ForceFetch(t.Context(), gittest.Repository) }()
 	waitMirrorStop(t, f, done)
@@ -159,7 +159,7 @@ func TestFetchIncomingSnapshotAccepts4096Refuses4097(t *testing.T) {
 	for i := 0; i < sourcecontract.MaxRefs-1; i++ {
 		fmt.Fprintf(&seed, "update refs/heads/branch%04d %s\n", i, f.Commit)
 	}
-	r2RefTransaction(t, f.Bare, seed.String())
+	r2RefTransaction(t, f, f.Bare, seed.String())
 	c := f.Cache(t, nil)
 	if err := c.ForceFetch(t.Context(), gittest.Repository); err != nil {
 		t.Fatal("N", err)

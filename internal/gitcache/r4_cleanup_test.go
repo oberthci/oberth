@@ -42,11 +42,11 @@ func thirdCleanupReceive(t *testing.T) (*gittest.Fixture, *gitcache.Cache, <-cha
 	root := f.Root
 	wrapper := filepath.Join(root, "late-git")
 	script := "#!/bin/sh\nR=" + strconv.Quote(root) + "\ncase \" $* \" in\n" +
-		"*' receive-pack '*) /usr/bin/git \"$@\"; rc=$?; : > \"$R/receive-done\"; " +
+		"*' receive-pack '*) " + shellQuote(f.Binary) + " \"$@\"; rc=$?; : > \"$R/receive-done\"; " +
 		"while [ ! -e \"$R/continue\" ]; do sleep 0.02; done; exit $rc;;\n" +
 		"*' update-ref '*) if [ -e \"$R/arm\" ]; then export LD_PRELOAD=\"$R/fault.so\"" +
 		" REVIEW_NEEDLE=packed-refs REVIEW_PHASE=before REVIEW_MARKER=\"$R/stopped\"; fi;;\n" +
-		"esac\nexec /usr/bin/git \"$@\"\n"
+		"esac\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
 	if err := testwait.WriteExecutable(wrapper, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}

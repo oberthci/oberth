@@ -44,7 +44,7 @@ func fourthCrashFixture(t *testing.T) (*gittest.Fixture, *gitcache.Cache, gitcac
 		"*' update-ref '*' --no-deref '*) if [ -e \"$R/arm\" ]; then /bin/rm -- \"$R/arm\"; " +
 		"/bin/cp -p \"$R/hook.saved\" " + shellQuote(cfg.HookBinary) +
 		"; kill -KILL $$; fi;;\n" +
-		"esac\nexec /usr/bin/git \"$@\"\n"
+		"esac\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
 	if err = testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}

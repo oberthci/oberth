@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 import check_go
 import ci_artifacts
+import git_fixtures
 
 
 class CompiledChecks(unittest.TestCase):
@@ -31,6 +32,10 @@ class CompiledChecks(unittest.TestCase):
         for name in ('oberth', 'git'):
             (self.output / name).write_text('#!/bin/sh\nexit 0\n')
             (self.output / name).chmod(0o555)
+        for relative in git_fixtures.paths():
+            target = self.output / 'git-fixtures' / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b'opaque prepared fixture')
         for args in (['init', '-q'], ['add', '.'], ['-c', 'user.name=owner', '-c', 'user.email=owner@oberth.ci', 'commit', '-qm', 'Fixture source']):
             subprocess.run(['git', *args], cwd=self.root, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         scratch = temporary / 'tmp'

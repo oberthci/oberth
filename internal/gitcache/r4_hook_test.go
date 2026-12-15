@@ -45,7 +45,7 @@ func checkRemovedHookRace(t *testing.T, empty bool) {
 	cfg := reviewConfig(t, f)
 	wrapper := filepath.Join(f.Root, "remove-hook-git")
 	body := "#!/bin/sh\ncase \" $* \" in\n*' receive-pack '*) /bin/rm -- " + shellQuote(cfg.HookBinary) +
-		";;\nesac\nexec /usr/bin/git \"$@\"\n"
+		";;\nesac\nexec " + shellQuote(f.Binary) + " \"$@\"\n"
 	if err := testwait.WriteExecutable(wrapper, []byte(body), 0700); err != nil {
 		t.Fatal(err)
 	}

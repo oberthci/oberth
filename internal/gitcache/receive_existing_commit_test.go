@@ -3,6 +3,7 @@ package gitcache_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -74,6 +75,8 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 		admitted++
 		return nil
 	})
+	var prepared atomic.Int32
+	gitcache.BeforeReceivePreparation(c, func() { prepared.Add(1) })
 	lock := filepath.Join(f.Store(), "refs/heads/topic.lock")
 	if err := os.WriteFile(lock, []byte("other writer"), 0600); err != nil {
 		t.Fatal(err)
@@ -87,10 +90,8 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 		return gitcache.ReceiveFeedback{}, nil
 	}
 	err := c.Receive(t.Context(), r)
-	if err != nil {
-		t.Fatal("native refusal changed the transport result", err)
-	}
-	if got := [2]int{admitted, delivered}; got != [2]int{1, 0} || feedback.String() != "no refs changed; nothing ran.\n" {
+	want := nativeRefLockFeedback(t, prepared.Load() != 0, err)
+	if got := [2]int{admitted, delivered}; got != [2]int{1, 0} || feedback.String() != want {
 		t.Fatal("native refusal changed admission, delivery or feedback", got, feedback.String())
 	}
 	assertNativeRefLockRefusal(t, f, wire.String())
@@ -106,6 +107,23 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 	if got := [2]int{admitted, delivered}; got != [2]int{2, 1} || feedback.String() != "refs/heads/topic: run result is pending. oberth run list --repo 'origin/team/widget' --ref 'refs/heads/topic'\n" {
 		t.Fatal("same push after lock release changed counts", got, feedback.String())
 	}
+}
+
+// Git 2.51 fails the lock before any transaction hook. Later Git can
+// report preparation even when the native ref write is refused.
+func nativeRefLockFeedback(t *testing.T, prepared bool, err error) string {
+	t.Helper()
+	if prepared {
+		if err != nil {
+			t.Fatal("prepared native refusal changed the transport result", err)
+		}
+		return "no refs changed; nothing ran.\n"
+	}
+	var refusal *gitcache.RefusalError
+	if !errors.As(err, &refusal) || refusal.Reason() != "push refused; refs were not prepared" {
+		t.Fatal("unprepared native refusal was not closed", err)
+	}
+	return refusal.Reason() + ". " + refusal.Remedy() + "\n"
 }
 
 func assertNativeRefLockRefusal(t *testing.T, f *gittest.Fixture, output string) {

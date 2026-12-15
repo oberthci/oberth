@@ -14,6 +14,17 @@ source hack/gate-pins
 go install -p=2 -buildvcs=false github.com/golangci/golangci-lint/v2/cmd/golangci-lint@"$LINT_VERSION"
 ```
 
+Run `make prepare-git-tests` before local tests to prepare checksum-pinned,
+dynamic Git 2.51.0 and 2.56.0 fixtures in the external check cache. Preparation
+requires Linux, a C toolchain, make, tar and Python; zlib is built privately.
+`OBERTH_TEST_GIT_FIXTURES` selects an explicit preparation directory. CI prepares
+and binds these files with its existing compiled-artifact manifest, then copies
+them into each test lane. The shipped server keeps its qualified static Git.
+`make check` and `make git-floor` consume the prepared fixtures offline; missing,
+changed or skipped inputs/tests fail. `make git-floor` exercises the cache and
+CLI at 2.51.0. Native fault controls use the selected dynamic Git, so preload
+interruption tests qualify the requested version rather than the host Git.
+
 `make test` runs race-enabled unit tests; `make lint` checks `.golangci.yml`;
 `make guards` checks the declared package imports, retired words, spec references,
 requirement coverage and unused code. `make check` first runs parity, plan and
@@ -93,6 +104,7 @@ Run the merge gate with the pinned linter and the external names policy:
 ```sh
 GOLANGCI_LINT=/path/to/golangci-lint \
 OBERTH_TEST_GIT=/path/to/packaged/git \
+OBERTH_TEST_GIT_FIXTURES=/path/to/prepared/native-git \
 OBERTH_GUARDS_NAMES_FILE=/path/outside/the/repository/names.txt \
 bash hack/gate.sh main
 ```
@@ -134,9 +146,13 @@ belong in the VM image bootstrap, rather than an interactive container change.
 The names policy is checked on the branch snapshot before the VM starts and
 stays outside both checkouts. A temporary container copy supplies both VM check
 phases and is removed with the container.
-The test Git must match main's architecture-specific qualification hash. Its
-container copy supplies `OBERTH_TEST_GIT`; PATH keeps the image's Git and HTTPS
-helper for tests that need them.
+The packaged Git must match main's architecture-specific qualification hash.
+Prepare the native fixtures with `make prepare-git-tests` in the pinned Linux
+executor before the gate. Each check verifies its private bundle and selects
+its dynamic Git through `OBERTH_TEST_GIT`; the gate downloads no fixtures.
+When the candidate changes the fixture builder, supply its separately prepared
+bundle through `OBERTH_GATE_BRANCH_GIT_FIXTURES`. PATH keeps the image's Git and
+HTTPS helper for tests that need them.
 The root container drops `DAC_OVERRIDE` so filesystem permission tests observe
 mode bits; its cache and scratch files remain owned by that container user.
 Its private names-policy copy is owned by that user and retains its file mode.

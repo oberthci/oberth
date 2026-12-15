@@ -70,6 +70,7 @@ workflow_checks() {
     check_one workflow run python3 -I hack/check_go.py --ci-shard workflow-0
     check_one vet vet
     check_one ordering run python3 -I hack/check_go.py --ci-shard ordering
+    check_one git-floor run bash hack/git-floor.sh
     checks_finish
 }
 lint() {
@@ -236,11 +237,14 @@ case ${1:-check} in
         lane parity run python3 -I hack/plans/parity.py --check
         lane isolation run python3 -I hack/hold_isolation.py
         lane plans plan_tests
+        source hack/ci-inputs.sh
+        git_fixture_inputs
         command -v bao >/dev/null || failure 1 'store-check requires bao on PATH'
         command -v chromium >/dev/null || failure 1 'check requires chromium on PATH'
         lane vet vet
         lane lint lint
         lane guards guards
+        lane git-floor run bash hack/git-floor.sh
         tails 1 ui store
         ;;
     *) printf 'usage: %s test|isolation|store-check|lint|lint-selftest|guards|check\n' "$0" >&2; exit 2 ;;

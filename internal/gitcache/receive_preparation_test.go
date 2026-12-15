@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -47,6 +48,11 @@ func checkReferencePreparation(t *testing.T, tc referencePreparationCase) {
 	f := gittest.New(t)
 	cfg := reviewConfig(t, f)
 	cfg.Binary = reviewWrapper(t, f)
+	actual, err := exec.CommandContext(t.Context(), cfg.Binary, "version").CombinedOutput()
+	want := f.Git(t, f.Root, "version")
+	if err != nil || strings.TrimSpace(string(actual)) != want {
+		t.Fatalf("reference preparation selected %s, ran %s (%v)", want, actual, err)
+	}
 	admitted := 0
 	cfg.PreReceive = func(context.Context, gitcache.ReceiveEvent, *gitcache.ReceiveSource) error {
 		admitted++

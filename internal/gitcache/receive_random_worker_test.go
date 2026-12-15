@@ -407,7 +407,7 @@ const rsEvent = `ev() {
 `
 
 // rsGitWrapper counts every Git command before and after it runs. A native
-// stop preloads the package's rename fault into the dynamic system Git.
+// stop preloads the package's rename fault into the selected dynamic Git.
 func rsGitWrapper(control, binary string) string {
 	return "#!/bin/bash\nR=" + shellQuote(control) + "\n" +
 		"if [ ! -e \"$R/target\" ]; then exec " + shellQuote(binary) + " \"$@\"; fi\n" + rsEvent +
@@ -415,7 +415,7 @@ func rsGitWrapper(control, binary string) string {
 		"ev git \"before $what\"\n" +
 		"if [ -e \"$R/native\" ]; then\n" +
 		"\tread -r needle when < \"$R/native\"\n" +
-		"\tLD_PRELOAD=\"$R/fault.so\" REVIEW_NEEDLE=\"$needle\" REVIEW_PHASE=\"$when\" REVIEW_MARKER=\"$R/native-stop\" /usr/bin/git \"$@\"\n" +
+		"\tLD_PRELOAD=\"$R/fault.so\" REVIEW_NEEDLE=\"$needle\" REVIEW_PHASE=\"$when\" REVIEW_MARKER=\"$R/native-stop\" " + shellQuote(binary) + " \"$@\"\n" +
 		"else\n\t" + shellQuote(binary) + " \"$@\"\nfi\n" +
 		"s=$?\nev git \"after $s $what\"\nexit $s\n"
 }
