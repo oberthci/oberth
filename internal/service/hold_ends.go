@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -48,20 +47,7 @@ func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model
 }
 
 func (s *Service) readHoldEnds(ctx context.Context, r stateport.Run, after int64) ([]model.HoldEnd, int64, error) {
-	return s.readHoldEndsAfter(ctx, r, after, holdEndAck{})
-}
-
-func holdEndFilter(r stateport.Run, after int64, limit int) stateport.EventFilter {
-	return stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, After: after, Limit: limit, InitialHistory: true}
-}
-
-type holdEndAck struct {
-	before int64
-	known  []string
-}
-
-func (s *Service) readHoldEndsAfter(ctx context.Context, r stateport.Run, after int64, ack holdEndAck) ([]model.HoldEnd, int64, error) {
-	page, err := s.c.Events.Events(ctx, holdEndFilter(r, after, 32))
+	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, After: after, Limit: 32, InitialHistory: true})
 	if err != nil {
 		return nil, after, err
 	}
@@ -69,10 +55,6 @@ func (s *Service) readHoldEndsAfter(ctx context.Context, r stateport.Run, after 
 	for _, event := range page.Events {
 		var end model.HoldEnd
 		if json.Unmarshal(event.Data, &end) == nil && end.RunID == r.ID {
-			// Acknowledgement covers history; a later end is a new fact.
-			if event.ID <= ack.before && slices.Contains(ack.known, end.ContinuationKey()) {
-				continue
-			}
 			end.Step = r.StepNames().StepSelector(end.Step)
 			out = append(out, end)
 		}

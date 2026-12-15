@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -29,10 +28,10 @@ func TestDirectHeldEndCLIMCPContinuation(t *testing.T) {
 				call := directHeldWaitCaller(t, f, mode)
 				q := apicontract.RunWaitArgs{ID: f.run.ID, Until: "held", TimeoutS: 1}
 				first := call(q)
-				if first.TimedOut || len(first.HoldEnds) != 1 || !slices.Equal(first.AfterHolds, []string{h.ContinuationKey()}) {
+				if first.TimedOut || len(first.HoldEnds) != 1 || len(first.AfterHolds) != 0 || first.HoldEndCursor <= 0 {
 					t.Fatal(first)
 				}
-				q.AfterHolds = first.AfterHolds
+				q.AfterHolds, q.HoldEndCursor = first.AfterHolds, first.HoldEndCursor
 				requireQuietEndContinuation(t, call, q)
 				requireQuietEndContinuation(t, call, q)
 			})
@@ -55,13 +54,15 @@ func TestDirectHeldEndDuringCLIMCPWait(t *testing.T) {
 					t.Fatal("wait returned before hold ended")
 				}
 				h.State, h.Actionable = "expired", false
+				f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil
 				if err := f.svc.ObserveHold(t.Context(), h); err != nil {
 					t.Fatal(err)
 				}
 				result := <-done
-				if result.TimedOut || len(result.HoldEnds) != 1 || !slices.Equal(result.AfterHolds, q.AfterHolds) {
+				if result.TimedOut || len(result.HoldEnds) != 1 || len(result.AfterHolds) != 0 || result.HoldEndCursor <= 0 {
 					t.Fatal(result)
 				}
+				q.AfterHolds, q.HoldEndCursor = result.AfterHolds, result.HoldEndCursor
 				requireQuietEndContinuation(t, call, q)
 			})
 		})
@@ -106,17 +107,21 @@ func requireQuietEndContinuation(t *testing.T, call func(apicontract.RunWaitArgs
 func TestNextHoldCommandIncludesEnds(t *testing.T) {
 	for _, notices := range [][]model.HeldNotice{nil, {{NodeID: "live", PodUID: "pod", Generation: 2}}} {
 		app, out, diagnostic := fixture(t, fake.Bindings())
-		result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}, HeldNotices: notices, HoldEnds: []model.HoldEnd{{HeldNotice: model.HeldNotice{NodeID: "ended", PodUID: "pod", Generation: 1}}}}
+		result := apicontract.WaitResult{HoldEndCursor: 43, Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}, HeldNotices: notices, HoldEnds: []model.HoldEnd{{HeldNotice: model.HeldNotice{NodeID: "ended", PodUID: "pod", Generation: 1}}}}
 		raw, _ := json.Marshal(result)
 		if err := app.nextHoldCommand(raw, true, nil, []string{"known:pod:1"}); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(out.String(), "Next hold: oberth run wait deadbeef --until held --after-holds '") || !strings.Contains(out.String(), `"ended:pod:1"`) || !strings.Contains(out.String(), `"known:pod:1"`) {
+		if !strings.Contains(out.String(), "Next hold: oberth run wait deadbeef --until held --after-holds '") || strings.Contains(out.String(), `"ended:pod:1"`) || !strings.Contains(out.String(), "--hold-end-cursor 43") || !strings.Contains(out.String(), `"known:pod:1"`) {
 			t.Fatal(out.String(), diagnostic.String())
 		}
 		line := strings.Split(strings.Split(out.String(), "Next hold: oberth ")[1], "\n")[0]
 		words := strings.Fields(line)
-		words[len(words)-1] = strings.Trim(words[len(words)-1], "'")
+		for i, word := range words {
+			if word == "--after-holds" {
+				words[i+1] = strings.Trim(words[i+1], "'")
+			}
+		}
 		if code := app.run(t.Context(), words); code != 0 {
 			t.Fatal("printed continuation failed real parsers", code, diagnostic.String())
 		}

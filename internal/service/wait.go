@@ -38,28 +38,13 @@ func (s *Service) prepareWait(ctx context.Context, a actor.Actor, q runQuery, ti
 	return func(ctx context.Context) (apicontract.WaitResult, error) {
 		sub := s.c.Events.Subscribe(stateport.ChangeScope{Runs: []string{r.ID}, Invalidations: []string{r.Repo}})
 		defer sub.Close()
-		o := waitOptions{afterHolds: slices.Clone(q.AfterHolds), until: q.Until, timeout: timeout, changed: sub.C, run: r, actor: a, action: q.Action}
+		o := waitOptions{afterHolds: slices.Clone(q.AfterHolds), until: q.Until, timeout: timeout, changed: sub.C, run: r, actor: a, action: q.Action, endCursor: q.HoldEndCursor}
 		if q.Until == "held" {
-			done, err := s.startWaitHolds(ctx, &o)
-			if err != nil {
-				return apicontract.WaitResult{}, err
-			}
+			done := s.watchHolds(ctx, a, eventQuery{RunIDs: []string{r.ID}}, timeout)
 			defer done()
 		}
 		return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, o)
 	}, nil
-}
-
-func (s *Service) startWaitHolds(ctx context.Context, o *waitOptions) (func(), error) {
-	if len(o.afterHolds) > 0 {
-		if err := s.authorizeWait(ctx, o); err != nil {
-			return nil, err
-		}
-		// Capture history before watching or reading live holds can record an end.
-		page, err := s.c.Events.Events(ctx, holdEndFilter(o.run, 0, 1))
-		o.endStart, o.endStartErr = page.LatestID, err
-	}
-	return s.watchHolds(ctx, o.actor, eventQuery{RunIDs: []string{o.run.ID}}, o.timeout), nil
 }
 
 func validWaitUntil(until string) bool {
@@ -72,16 +57,14 @@ func validWaitUntil(until string) bool {
 }
 
 type waitOptions struct {
-	afterHolds  []string
-	until       string
-	timeout     time.Duration
-	changed     <-chan struct{}
-	run         stateport.Run
-	actor       actor.Actor
-	action      string
-	endCursor   int64
-	endStart    int64
-	endStartErr error
+	afterHolds []string
+	until      string
+	timeout    time.Duration
+	changed    <-chan struct{}
+	run        stateport.Run
+	actor      actor.Actor
+	action     string
+	endCursor  int64
 }
 
 func (s *Service) wait(ctx context.Context, r stateport.RunState, o waitOptions) (apicontract.WaitResult, error) {
@@ -186,6 +169,7 @@ func (s *Service) deliverWait(ctx context.Context, o *waitOptions, result apicon
 	if o.until == "held" {
 		result.AfterHolds = result.HoldContinuation(o.afterHolds)
 	}
+	result.HoldEndCursor = o.endCursor
 	return result, nil
 }
 
@@ -261,18 +245,11 @@ func waitHoldsReady(until string, current, initial []model.HeldNotice) bool {
 }
 
 func (s *Service) waitHoldEnds(ctx context.Context, o *waitOptions, offered []model.HeldNotice) ([]model.HoldEnd, error) {
-	for {
-		ends, cursor, err := s.readHoldEndsAfter(ctx, o.run, o.endCursor, holdEndAck{before: o.endStart, known: o.afterHolds})
-		if o.endStartErr != nil {
-			err = o.endStartErr
-		}
-		if err != nil && len(offered) > 0 {
-			s.c.OnError(err)
-			return nil, nil
-		}
-		o.endCursor = cursor
-		if err != nil || len(ends) > 0 || cursor >= o.endStart {
-			return ends, err
-		}
+	ends, cursor, err := s.readHoldEnds(ctx, o.run, o.endCursor)
+	if err != nil && len(offered) > 0 {
+		s.c.OnError(err)
+		return nil, nil
 	}
+	o.endCursor = cursor
+	return ends, err
 }

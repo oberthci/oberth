@@ -31,7 +31,7 @@ func TestDirectHeldWaitAcknowledgesPastEnd(t *testing.T) {
 				if out.TimedOut || len(out.HoldEnds) != 1 {
 					t.Fatal(out)
 				}
-				q.AfterHolds = []string{h.ContinuationKey()}
+				q.AfterHolds, q.HoldEndCursor = out.AfterHolds, out.HoldEndCursor
 			} else if !out.TimedOut || len(out.HoldEnds) != 0 {
 				t.Fatal("past end repeated", i, out)
 			}
@@ -63,6 +63,7 @@ func TestDirectHeldWaitDeliversKnownEndDuringWait(t *testing.T) {
 		if out.err != nil || out.result.TimedOut || len(out.result.HoldEnds) != 1 {
 			t.Fatal(out)
 		}
+		q.AfterHolds, q.HoldEndCursor = out.result.AfterHolds, out.result.HoldEndCursor
 		next, err := f.s.PrepareRunWait(t.Context(), workerCaller(), q)
 		result, err := execute(t.Context(), next, err)
 		if err != nil || !result.TimedOut || len(result.HoldEnds) != 0 {
@@ -93,27 +94,21 @@ func TestDirectHeldWaitAcknowledgesHistoryAcrossPages(t *testing.T) {
 		f := heldFixture(t)
 		h := fixtureHold(runID)
 		h.State, h.Actionable = "expired", false
-		q := apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1}
 		for i := range 34 {
 			h.Generation = int64(i + 1)
 			if err := f.s.ObserveHold(t.Context(), h); err != nil {
 				t.Fatal(err)
 			}
-			if i < 33 {
-				q.AfterHolds = append(q.AfterHolds, h.ContinuationKey())
-			}
 		}
 		f.holds.setLive(runID, nil)
-		call, err := f.s.PrepareRunWait(t.Context(), workerCaller(), q)
-		out, err := execute(t.Context(), call, err)
-		if err != nil || out.TimedOut || len(out.HoldEnds) != 1 || out.HoldEnds[0].Generation != 34 {
-			t.Fatal(out, err)
-		}
-		q.AfterHolds = out.AfterHolds
-		call, err = f.s.PrepareRunWait(t.Context(), workerCaller(), q)
-		out, err = execute(t.Context(), call, err)
-		if err != nil || !out.TimedOut || len(out.HoldEnds) != 0 {
-			t.Fatal(out, err)
+		q := apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1}
+		for _, count := range []int{32, 2, 0} {
+			call, err := f.s.PrepareRunWait(t.Context(), workerCaller(), q)
+			out, err := execute(t.Context(), call, err)
+			if err != nil || len(out.HoldEnds) != count || out.TimedOut != (count == 0) {
+				t.Fatal(out, err)
+			}
+			q.HoldEndCursor = out.HoldEndCursor
 		}
 	})
 }

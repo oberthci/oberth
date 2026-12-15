@@ -136,7 +136,7 @@ func (s *Service) waitCommitRun(ctx context.Context, a actor.Actor, q runQuery, 
 		if err == nil {
 			deadline, _ := wait.Deadline()
 			remaining := time.Until(deadline) //nolint:forbidigo // Context deadlines use Go’s monotonic clock, virtualized by synctest.
-			return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, waitOptions{timeout: remaining, changed: sub.C, run: r, actor: current, action: q.Action})
+			return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, waitOptions{timeout: remaining, changed: sub.C, run: r, actor: current, action: q.Action, endCursor: q.HoldEndCursor})
 		}
 		if !missingCommitRun(err) {
 			return apicontract.WaitResult{}, err
@@ -157,7 +157,7 @@ func (s *Service) commitWaitTimeout(ctx context.Context, a actor.Actor, q runQue
 	return authorizedRead(ctx, s, readAuthority{a, q.Action}, func(ctx context.Context, current actor.Actor) (apicontract.WaitResult, error) {
 		r, err := s.commitRun(ctx, current, q)
 		if missingCommitRun(err) {
-			return apicontract.WaitResult{CommitSHA: commitRevision(q), TimedOut: true}, nil
+			return apicontract.WaitResult{CommitSHA: commitRevision(q), TimedOut: true, HoldEndCursor: q.HoldEndCursor}, nil
 		}
 		if err != nil {
 			return apicontract.WaitResult{}, err
@@ -166,6 +166,6 @@ func (s *Service) commitWaitTimeout(ctx context.Context, a actor.Actor, q runQue
 		if err != nil {
 			return apicontract.WaitResult{}, err
 		}
-		return apicontract.WaitResult{Run: &view, UnarmedSteps: unarmedSteps(r), TimedOut: true}, nil
+		return apicontract.WaitResult{Run: &view, UnarmedSteps: unarmedSteps(r), TimedOut: true, HoldEndCursor: q.HoldEndCursor}, nil
 	})
 }

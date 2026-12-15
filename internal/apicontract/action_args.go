@@ -96,11 +96,12 @@ type RunRerunArgs struct {
 }
 
 type RunWaitArgs struct {
-	AfterHolds []string `json:"after_holds,omitempty" desc:"Blocking held wait: already delivered node:pod:generation keys; Tasks use after_task." maxItems:"256" sensitive:"false" position:"0"`
-	AfterTask  string   `json:"after_task,omitempty" desc:"MCP: continue notices for same run/owner; server taskId (26 A-Z/2-7), not host background ID." sensitive:"false" position:"0"`
-	ID         string   `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
-	TimeoutS   int      `json:"timeout_s,omitempty" desc:"Wait seconds; zero or omitted uses the advertised default." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
-	Until      string   `json:"until,omitempty" desc:"Choose finished, held or any observable change as the condition that ends this wait." sensitive:"false" position:"0"`
+	HoldEndCursor int64    `json:"hold_end_cursor,omitempty" desc:"Direct wait: resume after this hold-end journal position; Tasks keep their own cursor." min:"0" sensitive:"false" position:"0"`
+	AfterHolds    []string `json:"after_holds,omitempty" desc:"Direct held wait: delivered live node:pod:generation keys; Tasks use after_task." maxItems:"256" sensitive:"false" position:"0"`
+	AfterTask     string   `json:"after_task,omitempty" desc:"MCP: continue notices for same run/owner; server taskId (26 A-Z/2-7), not host background ID." sensitive:"false" position:"0"`
+	ID            string   `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	TimeoutS      int      `json:"timeout_s,omitempty" desc:"Wait seconds; zero or omitted uses the advertised default." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
+	Until         string   `json:"until,omitempty" desc:"Choose finished, held or any observable change as the condition that ends this wait." sensitive:"false" position:"0"`
 }
 
 type SyncArgs struct {

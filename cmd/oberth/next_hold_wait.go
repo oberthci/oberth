@@ -45,10 +45,15 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []
 			}
 		}
 	}
-	body, _ := json.Marshal(result.HoldContinuation(previous))
+	keys := result.HoldContinuation(previous)
+	body, _ := json.Marshal(keys)
 	// Quote the opaque keys as one shell argument; node and Pod identities remain whole.
 	quoted := commandWord(string(body))
-	_, err := fmt.Fprintf(a.out, "Next hold: oberth run wait %s --until held --after-holds %s\n", result.Run.ID, quoted)
+	cursor := ""
+	if result.HoldEndCursor > 0 {
+		cursor = fmt.Sprintf(" --hold-end-cursor %d", result.HoldEndCursor)
+	}
+	_, err := fmt.Fprintf(a.out, "Next hold: oberth run wait %s --until held --after-holds %s%s\n", result.Run.ID, quoted, cursor)
 	return err
 }
 

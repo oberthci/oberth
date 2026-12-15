@@ -74,6 +74,7 @@ type HoldRefusal struct {
 }
 
 type WaitResult struct {
+	HoldEndCursor  int64                 `json:"hold_end_cursor,omitempty"`
 	AfterHolds     []string              `json:"after_holds,omitempty"`
 	HoldRefusals   []HoldRefusal         `json:"hold_refusals,omitempty"`
 	CommitSHA      string                `json:"commit_sha,omitempty"` // Selected commit when no run was recorded before timeout.

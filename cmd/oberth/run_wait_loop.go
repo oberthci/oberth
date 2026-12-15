@@ -41,6 +41,7 @@ func (a application) waitRun(ctx context.Context, session *flowSession, call rem
 			}
 			args["after_holds"], _ = json.Marshal(call.afterHolds)
 		}
+		args["hold_end_cursor"], _ = json.Marshal(result.HoldEndCursor)
 		left := deadline.Sub(a.config.Time())
 		if waitRunComplete(result, left) {
 			return data, false, nil
@@ -62,7 +63,7 @@ func (a application) waitRunCall(ctx context.Context, session *flowSession, call
 }
 
 func waitRunComplete(result apicontract.WaitResult, remaining time.Duration) bool {
-	return !result.TimedOut || remaining <= 0
+	return result.HasHoldNotice() || !result.TimedOut || remaining <= 0
 }
 
 // Keep wire and command-line continuations on the same identity list.

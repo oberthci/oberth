@@ -566,6 +566,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "hold_end_cursor",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "after_holds",
         "Sensitive": false,
         "Position": 0
@@ -618,6 +623,11 @@
     "Command": "commit wait",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "hold_end_cursor",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "ref",
         "Sensitive": false,
