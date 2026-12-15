@@ -81,6 +81,7 @@ func (a application) filterWaitHolds(ctx context.Context, session *flowSession, 
 			}
 		}
 	}
+	result.AfterHolds = result.HoldContinuation(wait.previous)
 	data, err := json.Marshal(result)
 	return data, false, err
 }
