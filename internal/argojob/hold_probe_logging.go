@@ -97,7 +97,6 @@ func holdProbeFailure(err error) holdProbeFailureKind {
 func holdProbeFailureMessage(message string) holdProbeFailureKind {
 	const loadPrefix = "failed to load task: no running task found: "
 	const createPrefix = "failed to create exec "
-	const prefix, suffix = "task ", " not found"
 	message = strings.TrimPrefix(message, "failed to exec in container: ")
 	kind := holdProbeAmbiguousEnd
 	switch {
@@ -114,6 +113,9 @@ func holdProbeFailureMessage(message string) holdProbeFailureKind {
 		if !ok || exec == "" {
 			return holdProbeUnknown
 		}
+		if tail == "cannot exec in a deleted state" {
+			return holdProbeMissingTask
+		}
 		if tail == "ttrpc: closed" {
 			return holdProbeAmbiguousEnd
 		}
@@ -121,7 +123,7 @@ func holdProbeFailureMessage(message string) holdProbeFailureKind {
 	default:
 		return holdProbeUnknown
 	}
-	if strings.HasPrefix(message, prefix) && strings.HasSuffix(message, suffix) && len(message) > len(prefix)+len(suffix) {
+	if holdProbeTaskNotFound(message) {
 		return kind
 	}
 	return holdProbeUnknown
@@ -142,4 +144,9 @@ func endedHoldContainer(err error) bool {
 		}
 	}
 	return false
+}
+
+func holdProbeTaskNotFound(message string) bool {
+	const prefix, suffix = "task ", " not found"
+	return strings.HasPrefix(message, prefix) && strings.HasSuffix(message, suffix) && len(message) > len(prefix)+len(suffix)
 }

@@ -69,6 +69,7 @@ func TestHoldProbeEndFormsArriveDuringExec(t *testing.T) {
 	for _, cause := range []error{
 		apierrors.NewInternalError(errors.New("error executing command in container: failed to exec in container: failed to load task: no running task found: not found")),
 		apierrors.NewInternalError(errors.New(`error executing command in container: failed to exec in container: failed to create exec "exec-id": task task-id not found`)),
+		apierrors.NewInternalError(errors.New(`error executing command in container: failed to exec in container: failed to create exec "exec-id": cannot exec in a deleted state`)),
 		context.DeadlineExceeded,
 	} {
 		t.Run(cause.Error(), func(t *testing.T) {

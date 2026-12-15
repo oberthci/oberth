@@ -99,3 +99,9 @@ func endedProbePodState(p *core.Pod, state string) *core.Pod {
 	}
 	return p
 }
+
+const probeExecDeleted = `error executing command in container: failed to exec in container: failed to create exec "exec-id": cannot exec in a deleted state`
+
+func TestHoldProbeEndedDeletedState(t *testing.T) {
+	checkEndedProbeForm(t, apierrors.NewInternalError(errors.New(probeExecDeleted)), false)
+}

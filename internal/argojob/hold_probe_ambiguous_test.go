@@ -79,6 +79,9 @@ func TestHoldProbeOtherFailuresRemainImmediateErrors(t *testing.T) {
 		apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, "fixture"),
 		apierrors.NewBadRequest(probeTaskMissing),
 		apierrors.NewBadRequest(probeNoTaskID),
+		apierrors.NewBadRequest(probeExecDeleted),
+		apierrors.NewForbidden(schema.GroupResource{Resource: "pods/exec"}, "fixture", errors.New(probeExecDeleted)),
+		apierrors.NewInternalError(errors.New("cannot exec in a deleted state")),
 		apierrors.NewForbidden(schema.GroupResource{Resource: "pods/exec"}, "fixture", errors.New(probeNoTaskID)),
 		apierrors.NewInternalError(errors.New("unrelated native failure")),
 		apierrors.NewInternalError(errors.New("no running task found")),
@@ -101,7 +104,7 @@ func TestHoldProbeOtherFailuresRemainImmediateErrors(t *testing.T) {
 }
 
 func TestAmbiguousProbeEndOutsideProbeRemainsError(t *testing.T) {
-	for _, failure := range append(ambiguousProbeErrors(), apierrors.NewInternalError(errors.New(probeNoTaskID)), apierrors.NewInternalError(errors.New(probeExecTaskMissing)), context.DeadlineExceeded) {
+	for _, failure := range append(ambiguousProbeErrors(), apierrors.NewInternalError(errors.New(probeNoTaskID)), apierrors.NewInternalError(errors.New(probeExecTaskMissing)), apierrors.NewInternalError(errors.New(probeExecDeleted)), context.DeadlineExceeded) {
 		f := newAmbiguousProbe(t)
 		f.e.logError(t.Context(), "run", failure)
 		if !strings.Contains(f.logs.String(), `"level":"ERROR"`) {
