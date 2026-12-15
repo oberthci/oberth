@@ -88,9 +88,12 @@ func (s *Service) PrepareRunWait(ctx context.Context, c apicontract.Caller, q ap
 	if q.AfterTask != "" {
 		return nil, publicerr.New(publicerr.InvalidInput, "Invalid field: after_task.", "Leave out after_task for a blocking wait.", nil)
 	}
+	if len(q.AfterHolds) > heldIdentities || len(q.AfterHolds) > 0 && q.Until != "held" {
+		return nil, bad("after_holds")
+	}
 	timeout := toolTimeout(q.TimeoutS)
 
-	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, Until: q.Until, Action: "run_wait"}, timeout)
+	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, Until: q.Until, AfterHolds: q.AfterHolds, Action: "run_wait"}, timeout)
 	return call, err
 }
 func (s *Service) PrepareWait(ctx context.Context, c apicontract.Caller, q apicontract.WaitArgs) (apicontract.Call[apicontract.WaitResult], error) {

@@ -527,6 +527,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "after_holds",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "after_task",
         "Sensitive": false,
         "Position": 0

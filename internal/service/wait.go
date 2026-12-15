@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"reflect"
+	"slices"
 	"time"
 )
 
@@ -37,7 +38,7 @@ func (s *Service) prepareWait(ctx context.Context, a actor.Actor, q runQuery, ti
 	return func(ctx context.Context) (apicontract.WaitResult, error) {
 		sub := s.c.Events.Subscribe(stateport.ChangeScope{Runs: []string{r.ID}, Invalidations: []string{r.Repo}})
 		defer sub.Close()
-		return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, waitOptions{until: q.Until, timeout: timeout, changed: sub.C, run: r, actor: a, action: q.Action})
+		return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, waitOptions{afterHolds: slices.Clone(q.AfterHolds), until: q.Until, timeout: timeout, changed: sub.C, run: r, actor: a, action: q.Action})
 	}, nil
 }
 
@@ -51,12 +52,13 @@ func validWaitUntil(until string) bool {
 }
 
 type waitOptions struct {
-	until   string
-	timeout time.Duration
-	changed <-chan struct{}
-	run     stateport.Run
-	actor   actor.Actor
-	action  string
+	afterHolds []string
+	until      string
+	timeout    time.Duration
+	changed    <-chan struct{}
+	run        stateport.Run
+	actor      actor.Actor
+	action     string
 }
 
 func (s *Service) wait(ctx context.Context, r stateport.RunState, o waitOptions) (apicontract.WaitResult, error) {
@@ -191,6 +193,9 @@ func waitHolds(r stateport.RunState, o *waitOptions, live holdSnapshot) ([]model
 	unusable := false
 	for _, h := range live.holds {
 		if !heldStepBinding(r.ID, h) {
+			continue
+		}
+		if slices.Contains(o.afterHolds, h.ContinuationKey()) {
 			continue
 		}
 		if holdResumePending(o.run, h) {

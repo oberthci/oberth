@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"strconv"
 	"time"
 )
 
@@ -24,6 +25,11 @@ type HeldNotice struct {
 	PodUID     string    `json:"pod_uid"`
 	HeldSince  time.Time `json:"held_since,omitzero"`
 	TTLSeconds int64     `json:"ttl_seconds"`
+}
+
+// ContinuationKey identifies the exact helper entry across blocking wait requests.
+func (h HeldNotice) ContinuationKey() string {
+	return h.NodeID + ":" + h.PodUID + ":" + strconv.FormatInt(h.Generation, 10)
 }
 
 // LiveHold is an observed status reply from the helper.

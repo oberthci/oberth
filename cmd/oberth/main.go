@@ -191,6 +191,9 @@ func (a application) remoteResultExit(row command, data []byte, options commonOp
 	if row.definition.Name == "run_wait" && !options.json {
 		var args apicontract.RunWaitArgs
 		_ = json.Unmarshal(options.input, &args)
+		if options.afterHolds == nil {
+			options.afterHolds = args.AfterHolds
+		}
 		if err := a.nextHoldCommand(data, args.Until == "held", holds, options.afterHolds); err != nil {
 			return a.failedDetail(err, options.detail)
 		}

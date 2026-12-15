@@ -225,6 +225,11 @@ func renderSteps(out io.Writer, steps []any, detail bool) error {
 }
 
 func renderWait(out io.Writer, value map[string]any, detail bool) error {
+	if refusals, ok := value["hold_refusals"].([]any); ok && len(refusals) > 0 {
+		if err := renderFacts(out, "hold_refusals", refusals, detail); err != nil {
+			return err
+		}
+	}
 	if err := renderUnarmedSteps(out, value); err != nil {
 		return err
 	}

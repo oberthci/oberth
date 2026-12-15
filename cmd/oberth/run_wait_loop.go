@@ -12,8 +12,8 @@ import (
 func (a application) waitRun(ctx context.Context, session *flowSession, call remoteCall) (json.RawMessage, bool, error) {
 	name, seconds := apicontract.TimeoutSeconds(call.definition, call.input)
 	deadline := a.config.Time().Add(time.Duration(seconds) * time.Second)
-	var args map[string]json.RawMessage
-	if err := json.Unmarshal(call.input, &args); err != nil {
+	args, err := waitRunArgs(&call)
+	if err != nil {
 		return nil, false, err
 	}
 	held := string(args["until"]) == `"held"`
@@ -39,7 +39,7 @@ func (a application) waitRun(ctx context.Context, session *flowSession, call rem
 			if err != nil || refused {
 				return data, refused, err
 			}
-			args["until"], _ = json.Marshal(waitHoldUntil(result, session.waitHolds))
+			args["after_holds"], _ = json.Marshal(call.afterHolds)
 		}
 		left := deadline.Sub(a.config.Time())
 		if waitRunComplete(result, left) {
@@ -63,4 +63,18 @@ func (a application) waitRunCall(ctx context.Context, session *flowSession, call
 
 func waitRunComplete(result apicontract.WaitResult, remaining time.Duration) bool {
 	return !result.TimedOut || remaining <= 0
+}
+
+// Keep wire and command-line continuations on the same identity list.
+func waitRunArgs(call *remoteCall) (map[string]json.RawMessage, error) {
+	var args map[string]json.RawMessage
+	if err := json.Unmarshal(call.input, &args); err != nil {
+		return nil, err
+	}
+	if call.afterHolds == nil && args["after_holds"] != nil {
+		if err := json.Unmarshal(args["after_holds"], &call.afterHolds); err != nil {
+			return nil, err
+		}
+	}
+	return args, nil
 }

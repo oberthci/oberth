@@ -56,6 +56,7 @@ func frozenRefusalStatus(t *testing.T, seed *heldStatusFixture) *heldStatusFixtu
 type refusalWaitCalls struct {
 	waits, lists int
 	until        []string
+	known        [][]string
 }
 
 func countedRefusalBindings(t *testing.T, f *heldStatusFixture, calls *refusalWaitCalls) apicontract.Bindings {
@@ -67,6 +68,7 @@ func countedRefusalBindings(t *testing.T, f *heldStatusFixture, calls *refusalWa
 			t.Fatal("extra wait request", calls.waits)
 		}
 		calls.until = append(calls.until, q.Until)
+		calls.known = append(calls.known, q.AfterHolds)
 		return wait.Prepare(ctx, c, q)
 	})
 	bindings.RunHoldList.Handler = apicontract.HandlerFunc[apicontract.RunHoldListArgs, apicontract.HoldPage](func(ctx context.Context, c apicontract.Caller, q apicontract.RunHoldListArgs) (apicontract.Call[apicontract.HoldPage], error) {
@@ -151,10 +153,13 @@ func checkRefusalContinuation(t *testing.T, app application, h model.LiveHold, c
 		t.Fatal("known refusal repeated or missed deadline", code, next, refusalNow().Sub(start), app.diagnostic)
 	}
 	calls.require(t, 3, 2)
-	if !reflect.DeepEqual(calls.until, []string{"held", "held", "any"}) {
-		t.Fatal("known refusal did not wait for a change", calls.until)
+	if !reflect.DeepEqual(calls.until, []string{"held", "held", "held"}) {
+		t.Fatal("continuation changed the requested condition", calls.until)
 	}
-	t.Log("first refusal: 0s, 1 wait + 1 list; continuation: 3s, 2 waits + 1 list, 0 polling sleeps")
+	if !reflect.DeepEqual(calls.known, [][]string{nil, nil, {waitHoldKey(h.HeldNotice)}}) {
+		t.Fatal("continuation did not retain caller identities", calls.known)
+	}
+	t.Log("first refusal: 0s, 1 wait + 1 list; continuation: 3s, 2 held waits + 1 list, 0 polling sleeps")
 }
 
 func requireRefusalResult(t *testing.T, result apicontract.WaitResult, h model.LiveHold) {

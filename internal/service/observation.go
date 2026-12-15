@@ -120,6 +120,9 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 		if !validWaitUntil(q.Until) {
 			err = bad("until")
 		}
+		if len(q.AfterHolds) > 0 {
+			err = bad("after_holds")
+		}
 		if q.AfterTask != "" && q.Until != "held" {
 			err = bad("after_task")
 		}

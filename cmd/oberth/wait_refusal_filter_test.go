@@ -110,3 +110,32 @@ func TestWaitKnownRefusalWithNewHold(t *testing.T) {
 		t.Fatal("wrong resume advice", out.String())
 	}
 }
+
+func TestWaitRefusalsRetainEveryReportedReason(t *testing.T) {
+	first := waitFilterRows("refused")[0]
+	first.Detail = "Only 500 ms remain."
+	second := first
+	second.NodeID, second.Reason, second.Detail = "second", "pipeline changed", "live spec differs: spec.entrypoint"
+	usable := first
+	usable.NodeID, usable.Actionable, usable.Reason = "usable", true, ""
+	pending := first
+	pending.NodeID, pending.Reason = "pending", "starting"
+	unknown := first
+	unknown.NodeID, unknown.AvailabilityUnknown = "unknown", true
+	rows := []model.LiveHold{first, second, usable, pending, unknown}
+	for _, previous := range [][]string{nil, {waitHoldKey(first.HeldNotice)}} {
+		refs := waitHoldRefusals("run", rows, previous)
+		want := []model.LiveHold{first, second}
+		if previous != nil {
+			want = want[1:]
+		}
+		if len(refs) != len(want) {
+			t.Fatal("reported the wrong refusals", refs)
+		}
+		for i, h := range want {
+			if refs[i].HeldNotice != h.HeldNotice || refs[i].Reason != h.Reason || refs[i].Detail != h.Detail {
+				t.Fatal("discarded listed refusal facts", refs[i], h)
+			}
+		}
+	}
+}

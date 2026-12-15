@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -14,7 +13,7 @@ import (
 )
 
 func waitHoldKey(h model.HeldNotice) string {
-	return h.NodeID + ":" + h.PodUID + ":" + strconv.FormatInt(h.Generation, 10)
+	return h.ContinuationKey()
 }
 
 func (a application) currentWaitHolds(ctx context.Context, deadline time.Time, session *flowSession, id string) (json.RawMessage, bool, error) {
@@ -73,9 +72,10 @@ func (a application) filterWaitHolds(ctx context.Context, session *flowSession, 
 	}
 	session.waitHolds = page.Holds
 	result.HeldNotices = waitHoldNotices(result.Run.ID, page.Holds, wait.previous)
+	result.HoldRefusals = waitHoldRefusals(result.Run.ID, page.Holds, wait.previous)
 	if len(result.HeldNotices) == 0 {
 		result.TimedOut = true
-		if left := wait.deadline.Sub(a.config.Time()); left > 0 && waitHoldUntil(*result, page.Holds) != "any" {
+		if left := wait.deadline.Sub(a.config.Time()); left > 0 && !waitHoldQuiet(*result, page.Holds) {
 			if err := a.config.WaitFor(ctx, min(time.Second, left)); err != nil {
 				return nil, false, err
 			}
@@ -100,15 +100,25 @@ func waitHoldNotices(run string, holds []model.LiveHold, previous []string) []mo
 	return notices
 }
 
+func waitHoldRefusals(run string, holds []model.LiveHold, previous []string) []apicontract.HoldRefusal {
+	var refusals []apicontract.HoldRefusal
+	for _, h := range holds {
+		if !h.Actionable && waitHoldEligible(run, h) && !slices.Contains(previous, waitHoldKey(h.HeldNotice)) {
+			refusals = append(refusals, apicontract.HoldRefusal{HeldNotice: h.HeldNotice, Reason: h.Reason, Detail: h.Detail})
+		}
+	}
+	return refusals
+}
+
 func waitHoldActionable(holds []model.LiveHold, run, key string) bool {
 	return slices.ContainsFunc(holds, func(h model.LiveHold) bool {
 		return h.Actionable && h.BoundTo(run) && waitHoldKey(h.HeldNotice) == key
 	})
 }
 
-func waitHoldUntil(result apicontract.WaitResult, holds []model.LiveHold) string {
+func waitHoldQuiet(result apicontract.WaitResult, holds []model.LiveHold) bool {
 	if result.Run == nil {
-		return "held"
+		return false
 	}
 	refused := false
 	for _, h := range holds {
@@ -116,14 +126,11 @@ func waitHoldUntil(result apicontract.WaitResult, holds []model.LiveHold) string
 			continue
 		}
 		if h.Actionable {
-			return "held"
+			return false
 		}
 		refused = true
 	}
-	if refused {
-		return "any"
-	}
-	return "held"
+	return refused
 }
 
 func (o commonOptions) holdWaitProblems(row command, input []byte, problems []string) []string {

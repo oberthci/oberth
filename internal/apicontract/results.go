@@ -64,7 +64,16 @@ type RunCounts struct {
 	Failed       int                    `json:"failed"`
 	Cancelled    int                    `json:"cancelled"`
 }
+
+// HoldRefusal retains the current refusal for an individually reported hold.
+type HoldRefusal struct {
+	model.HeldNotice
+	Reason string `json:"reason"`
+	Detail string `json:"detail,omitempty"`
+}
+
 type WaitResult struct {
+	HoldRefusals   []HoldRefusal         `json:"hold_refusals,omitempty"`
 	CommitSHA      string                `json:"commit_sha,omitempty"` // Selected commit when no run was recorded before timeout.
 	UnarmedSteps   []model.UnarmedStep   `json:"unarmed_steps,omitempty"`
 	HeldNotices    []model.HeldNotice    `json:"held_notices,omitempty"`

@@ -16,6 +16,7 @@ import (
 )
 
 type runQuery struct {
+	AfterHolds                 []string
 	Repos                      []string
 	Since                      string
 	StepView                   string
