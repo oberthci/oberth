@@ -98,7 +98,7 @@ func requireQuietEndContinuation(t *testing.T, call func(apicontract.RunWaitArgs
 	t.Helper()
 	start := refusalNow()
 	result := call(q)
-	if !result.TimedOut || len(result.HoldEnds) != 0 || refusalNow().Sub(start) != time.Duration(q.TimeoutS)*time.Second {
+	if !result.TimedOut || len(result.HeldNotices) != 0 || len(result.HoldEnds) != 0 || refusalNow().Sub(start) != time.Duration(q.TimeoutS)*time.Second {
 		t.Fatal("end repeated", result)
 	}
 }
