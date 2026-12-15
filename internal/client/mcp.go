@@ -73,6 +73,7 @@ func New(cfg Config) (*Client, error) {
 }
 
 // Close ends a standalone watch session and releases idle connections.
+//nolint:contextcheck // Session cleanup outlives cancelled requests and has its own two-second bound.
 func (c *Client) Close() {
 	if c.eventSessionUsed.Swap(false) && c.leaseSession == "" {
 		req := c.eventTaskRequest(apicontract.SessionEndMethod, nil)
