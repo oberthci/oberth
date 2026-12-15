@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import platform
 import shutil
+import shlex
 import struct
 import subprocess
 import sys
@@ -16,6 +17,16 @@ VERSIONS = {
     '2.56.0': '826817fd3671b8565586d6d49f688298de8354ab11db829c02720e5c74b9b39f',
 }
 ZLIB = '9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23'
+ZLIB_VERSION = '1.3.1'
+ZLIB_FLAGS = ('--static',)
+GIT_FLAGS = ('prefix=/oberth-test-git', 'gitexecdir=bin', 'RUNTIME_PREFIX=YesPlease',
+             'CFLAGS=-O2', 'LDFLAGS=', *[name + '=YesPlease' for name in (
+                 'NO_OPENSSL', 'NO_PERL', 'NO_PYTHON', 'NO_TCLTK', 'NO_GETTEXT',
+                 'NO_CURL', 'NO_EXPAT', 'NO_LIBPCRE2', 'NO_RUST')])
+TOOLS = {'CC': 'cc', 'AR': 'ar', 'RANLIB': 'ranlib', 'LD': 'ld', 'AS': 'as', 'MAKE': 'make'}
+BUILD_ENV = (*TOOLS, 'CFLAGS', 'CPPFLAGS', 'LDFLAGS',
+             'MAKEFLAGS', 'MFLAGS', 'CROSS_COMPILE', 'CPATH', 'C_INCLUDE_PATH',
+             'LIBRARY_PATH', 'LD_LIBRARY_PATH', 'COMPILER_PATH', 'GCC_EXEC_PREFIX')
 ALIASES = ('git', 'git-upload-pack', 'git-receive-pack', 'git-upload-archive')
 TEMPLATES = ('description', 'info/exclude', *('hooks/' + name + '.sample' for name in (
     'applypatch-msg', 'commit-msg', 'fsmonitor-watchman', 'post-update', 'pre-applypatch',
@@ -33,7 +44,30 @@ def digest(path):
 
 def identity():
     return {'git': VERSIONS, 'zlib': ZLIB, 'builder': digest(__file__),
-            'system': platform.system(), 'machine': platform.machine()}
+            'system': platform.system(), 'machine': platform.machine(),
+            'zlib_version': ZLIB_VERSION, 'zlib_flags': list(ZLIB_FLAGS), 'git_flags': list(GIT_FLAGS)}
+
+
+def build_environment():
+    # Limit implicit Make/configure inputs to the flags recorded in the key.
+    env = {name: os.environ[name] for name in BUILD_ENV if name in os.environ}
+    env.update(PATH=os.environ['PATH'], LC_ALL='C')
+    for name, default in TOOLS.items():
+        env[name] = env.get(name) or default
+    return env
+
+
+def build_identity():
+    tools = {}
+    env = build_environment()
+    for name in TOOLS:
+        command = shlex.split(env[name])
+        tools[name] = {'command': command,
+                       'version': subprocess.check_output([*command, '--version'], text=True, env=env),
+                       'executables': {word: digest(path) for word in command
+                                       if (path := shutil.which(word))}}
+    return {'inputs': identity(), 'tools': tools, 'libc': list(platform.libc_ver()),
+            'environment': {name: os.environ.get(name) for name in BUILD_ENV}}
 
 
 def paths():
@@ -48,7 +82,7 @@ def location(value=None):
     cache = os.environ.get('CHECK_CACHE_DIR')
     if not cache:
         cache = str(Path(subprocess.check_output(['go', 'env', 'GOCACHE'], text=True).strip()) / 'oberth-check')
-    key = hashlib.sha256(json.dumps(identity(), sort_keys=True).encode()).hexdigest()[:20]
+    key = hashlib.sha256(json.dumps(build_identity(), sort_keys=True).encode()).hexdigest()[:20]
     return Path(cache).resolve() / 'git-fixtures' / key
 
 
@@ -63,13 +97,15 @@ def dynamic(path):
     return any(struct.unpack_from(endian + 'I', data, offset + index * size)[0] == 3 for index in range(count))
 
 
-def check(directory):
+def check(directory, expected_build=None):
     root = Path(directory).resolve()
     if not (root / 'manifest.json').is_file():
         raise ValueError('Prepared Git fixtures missing; run make prepare-git-tests before testing.')
     manifest = json.loads((root / 'manifest.json').read_text())
     expected = set(paths()) - {'manifest.json'}
-    if manifest['identity'] != identity() or set(manifest['files']) != expected:
+    if (not isinstance(manifest, dict) or manifest.get('identity') != identity()
+            or not isinstance(manifest.get('files'), dict) or set(manifest['files']) != expected
+            or (expected_build is not None and manifest.get('build') != expected_build)):
         raise ValueError('Prepared Git fixture inputs differ; run make prepare-git-tests with a fresh output.')
     for relative, wanted in manifest['files'].items():
         path = root / relative
@@ -96,38 +132,57 @@ def download(url, output, wanted):
 
 
 def run(args, cwd=None):
-    subprocess.run(args, cwd=cwd, check=True, stdout=sys.stderr)
+    subprocess.run(args, cwd=cwd, check=True, stdout=sys.stderr, env=build_environment())
 
 
-def prepare(directory):
+def prepare(directory, force=False):
     output = Path(directory).resolve()
     if output.exists():
-        return check(output)
+        if not force:
+            try:
+                check(output, build_identity())
+                for relative in paths():
+                    os.utime(output / relative, None)
+                print('Git fixtures: cache hit; checked manifest ' + digest(output / 'manifest.json'), file=sys.stderr)
+                return output
+            except (OSError, ValueError, KeyError, TypeError, struct.error, subprocess.CalledProcessError):
+                print('Git fixtures: invalid cache; rebuilding', file=sys.stderr)
+        shutil.rmtree(output)
+    print('Git fixtures: ' + ('cold build' if force else 'cache miss') + '; building', file=sys.stderr)
+    return build(output)
+
+
+def stage(directory, cold=False):
+    prepared = prepare(location(), force=cold)
+    output = Path(directory).resolve()
+    shutil.copytree(prepared, output)
+    return check(output)
+
+
+def build(output):
     if platform.system() != 'Linux':
         raise ValueError('Native Git fixtures require Linux.')
-    before = identity()
+    before = build_identity()
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.prepare-git-', dir=output.parent) as temporary:
         work = Path(temporary)
         bundle = work / 'bundle'
         bundle.mkdir()
         archive = work / 'zlib.tar.gz'
-        download('https://zlib.net/fossils/zlib-1.3.1.tar.gz', archive, ZLIB)
+        download('https://zlib.net/fossils/zlib-' + ZLIB_VERSION + '.tar.gz', archive, ZLIB)
         run(['tar', '-xzf', str(archive), '-C', str(work)])
         library = work / 'zlib'
-        run(['./configure', '--static', '--prefix=' + str(library)], work / 'zlib-1.3.1')
-        run(['make', '-s', '-j2', 'install'], work / 'zlib-1.3.1')
+        run(['./configure', *ZLIB_FLAGS, '--prefix=' + str(library)], work / ('zlib-' + ZLIB_VERSION))
+        make = shlex.split(build_environment()['MAKE'])
+        tool_flags = [name + '=' + build_environment()[name] for name in ('CC', 'AR', 'RANLIB', 'LD', 'AS')]
+        run([*make, '-s', '-j2', 'install'], work / ('zlib-' + ZLIB_VERSION))
         for version, wanted in VERSIONS.items():
             archive = work / ('git-' + version + '.tar.gz')
             download('https://www.kernel.org/pub/software/scm/git/' + archive.name, archive, wanted)
             run(['tar', '-xzf', str(archive), '-C', str(work)])
             source = work / ('git-' + version)
-            run(['make', '-s', '-j2', 'git', 'prefix=/oberth-test-git',
-                 'gitexecdir=bin', 'RUNTIME_PREFIX=YesPlease',
-                 'ZLIB_PATH=' + str(library), 'CFLAGS=-O2', 'LDFLAGS=',
-                 *[name + '=YesPlease' for name in ('NO_OPENSSL', 'NO_PERL', 'NO_PYTHON',
-                    'NO_TCLTK', 'NO_GETTEXT', 'NO_CURL', 'NO_EXPAT', 'NO_LIBPCRE2', 'NO_RUST')]], source)
-            run(['make', '-s', '-C', 'templates', 'NO_GETTEXT=YesPlease'], source)
+            run([*make, '-s', '-j2', 'git', *tool_flags, *GIT_FLAGS, 'ZLIB_PATH=' + str(library)], source)
+            run([*make, '-s', '-C', 'templates', 'NO_GETTEXT=YesPlease'], source)
             shutil.copytree(source / 'templates/blt', bundle / version / 'share/git-core/templates')
             binary = bundle / version / 'bin/git'
             binary.parent.mkdir(parents=True)
@@ -136,9 +191,9 @@ def prepare(directory):
             for name in ALIASES[1:]:
                 os.link(binary, binary.parent / name)
         files = {relative: digest(bundle / relative) for relative in paths() if relative != 'manifest.json'}
-        if before != identity():
+        if before != build_identity():
             raise ValueError('Git fixture builder changed during preparation; prepare again.')
-        (bundle / 'manifest.json').write_text(json.dumps({'identity': before, 'files': files}, indent=2) + '\n')
+        (bundle / 'manifest.json').write_text(json.dumps({'identity': before['inputs'], 'build': before, 'files': files}, indent=2) + '\n')
         check(bundle)
         bundle.rename(output)
     return check(output)
@@ -149,9 +204,11 @@ if __name__ == '__main__':
         directory = location(sys.argv[2] if len(sys.argv) > 2 else None)
         if sys.argv[1] == 'prepare':
             print(prepare(directory))
+        elif sys.argv[1] == 'stage':
+            print(stage(directory, cold='--cold' in sys.argv[3:]))
         elif sys.argv[1] == 'check':
             print(check(directory))
         else:
-            raise ValueError('Use prepare or check for Git fixtures.')
+            raise ValueError('Use prepare, stage or check for Git fixtures.')
     except (OSError, ValueError, KeyError, struct.error, subprocess.CalledProcessError) as error:
         sys.exit(str(error))

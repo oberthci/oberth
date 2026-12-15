@@ -125,7 +125,7 @@ func TestCacheSeedExpiresAfter48Hours(t *testing.T) {
 func TestBuildCacheWarmsOnceAndLintUsesRunGoCache(t *testing.T) {
 	w := cacheSeedWorkflow(t, "build")
 	warm := w.GetTemplateByName("cache-warm").Container
-	if strings.Count(strings.Join(warm.Args, " "), "hack/cache-seed.py") != 1 {
+	if strings.Count(strings.Join(warm.Args, " "), "hack/cache-seed.py /cache-seed/build /cache/build") != 1 {
 		t.Fatal("warm must copy the public build cache once", warm.Args)
 	}
 	for _, mount := range warm.VolumeMounts {

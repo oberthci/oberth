@@ -177,6 +177,7 @@ spec:
           - {name: GOTMPDIR, value: /tmp/go}
           - {name: CI_PREPARED, value: /work/shared/ci/go}
           - {name: CI_EXECUTOR, value: go}
+          - {name: CHECK_CACHE_DIR, value: /cache}
         command: [bash, hack/ci-prepare.sh]
         args: [go]
     - name: browser-prepare
@@ -299,7 +300,7 @@ spec:
         command: [bash, hack/prepare-base.sh]
         resources: {requests: {cpu: '1', memory: 2Gi}, limits: {cpu: '2', memory: 2Gi}}
     # Only these two unarmed Pods write the shared, nonsecret seed.
-    # For one cold Go build, commit .oberth/cold-cache; it skips build-seed import/export for that run.
+    # .oberth/cold-cache skips Go seed import/export and rebuilds then saves native Git fixtures.
     - name: cache-warm
       inputs:
         artifacts: *source-artifacts
@@ -309,7 +310,9 @@ spec:
         args:
           - |
             mkdir -p /cache/build /cache/tmp /cache-seed/modules /cache-seed/build
+            mkdir -p /cache/git-fixtures /cache-seed/git-fixtures
             if [ ! -f .oberth/cold-cache ]; then
+              python3 -I hack/cache-seed.py --verify /cache-seed/git-fixtures /cache/git-fixtures
               python3 -I hack/cache-seed.py /cache-seed/build /cache/build
             fi
             go mod download
@@ -335,6 +338,7 @@ spec:
             if [ ! -f .oberth/cold-cache ]; then
               python3 -I hack/cache-seed.py /cache/build /cache-seed/build
             fi
+            python3 -I hack/cache-seed.py --verify /cache/git-fixtures /cache-seed/git-fixtures
         volumeMounts:
           - {name: cache, mountPath: /cache, readOnly: true}
           - {name: seed, mountPath: /cache-seed}
