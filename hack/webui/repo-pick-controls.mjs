@@ -1,0 +1,9 @@
+import {runControls} from './removal-controls.mjs';
+await runControls('repo-pick',[
+ {name:'shared-selected-style',file:'app.css',from:'outline: 2px solid var(--accent); outline-offset: -2px; color: var(--fg); font-weight: 700;',to:'color: var(--fg);',failure:'Milestones selected row needs accent tint, 2px outline and bold text'},
+ {name:'replace-history',file:'run-views.js',from:'history.replaceState(null, "", upstreamURL(runViewURL(',to:'history.pushState(null, "", upstreamURL(runViewURL(',failure:'repository toggle must replace history and retain page nodes'},
+ {name:'mounted-workspace',file:'run-views.js',from:'  route(true);',to:'  route();',failure:'repository toggle must replace history and retain page nodes'},
+ {name:'repository-selection-style',file:'run-views.js',from:'"aria-current": selected.includes(repo.repo) ? "true" : null,',to:'"aria-current": null,',failure:'repository selected style differs from Milestones or lacks contrast'},
+ {name:'unselected-aria',file:'run-views.js',from:'"aria-pressed": String(selected.includes(repo.repo)),',to:'"aria-pressed": "true",',failure:'unselected repository rows must not be pressed'},
+ {name:'reset-in-place',file:'run-views.js',from:'onclick: () => chooseRepos([])',to:'onclick: () => navigate(runViewURL(query, {repos: null}))',failure:'Reset must clear selection in place'},
+].filter(control=>!process.argv[2]||process.argv.slice(2).includes(control.name)));

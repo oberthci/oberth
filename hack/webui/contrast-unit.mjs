@@ -120,7 +120,12 @@ test('palette is centralized and former light overrides are gone',()=>{
  assert.equal(declaration('.segment-backlog','background'),'var(--backlog)');
  assert.equal(declaration('.issue-label','background'),'var(--issue-label-fill)');
  assert.equal(declaration('.issue-label','border'),'1px solid var(--issue-label-border)');
- assert.match(css,/\.ms-row\[aria-current="true"\] \{ background: var\(--selected\); box-shadow: inset 3px 0 var\(--selected-mark\);/);
+ assert.match(css,/\.milestones \.ms-row\[aria-current="true"\], \.repo-side :is\(\.repo-filter, \.repo-group\)\[aria-current="true"\] \{ background: var\(--selected\); outline: 2px solid var\(--accent\); outline-offset: -2px; color: var\(--fg\); font-weight: 700;/);
+});
+test('selectable side-panel rows share one selection rule',()=>{
+ const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([,selector])=>/\.(ms-row|repo-filter|repo-group).*aria-current="true"/.test(selector));
+ assert.equal(rules.length,1);
+ for(const row of ['ms-row','repo-filter','repo-group'])assert.ok(rules[0][1].includes('.'+row));
 });
 test('light-dark only receives color values',()=>{
  for(const match of css.matchAll(/light-dark\(/g)){

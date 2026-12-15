@@ -114,8 +114,6 @@
 .done-bar { border-radius: 2px; overflow: hidden; display: inline-flex; width: 36px; height: 4px; background: var(--line); flex: none; }
 .ms-row { color: var(--fg); white-space: nowrap; }
 .ms-row.quiet, .ms-row.quiet .ms-count { color: var(--muted); }
-.ms-row[aria-current="true"] { background: var(--selected); box-shadow: inset 3px 0 var(--selected-mark); }
-.ms-row[aria-current="true"] .ms-name { font-weight: 700; }
 
 .ltab.none b { color: var(--dim); }
 

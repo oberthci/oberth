@@ -19,6 +19,10 @@ async function runsScreen(view) {
  const tabs = h("div"), rows = h("div", {class: "runs"}), pages = h("div", {class: "run-pages"}), scope = h("div", {class: "run-scope"});
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
  const seenRepos = new Set();
+ const chooseRepos = repos => {
+  history.replaceState(null, "", upstreamURL(runViewURL(new URLSearchParams(location.search), {repos: repos.join(",") || null})));
+  route(true);
+ };
  const bar = listFilterBar(view, tabs, "runs");
  main.append(scope, filterWorkspace(bar, [rows, pages], side, "runs-workspace"));
  // Discover repository names alongside the first reads, so route() starts the live wait without one more serial read.
@@ -41,7 +45,9 @@ async function runsScreen(view) {
   for (const chip of scope.querySelectorAll(".repo-chip")) chip.hidden = !selected.some(name => chip.title === name || chip.title.endsWith("/" + name));
   for (const row of side.querySelectorAll("[data-repo]")) {
    row.classList.toggle("repo-dimmed", selected.length > 0 && !selected.includes(row.dataset.repo));
-   row.setAttribute("aria-pressed", String(!selected.length || selected.includes(row.dataset.repo)));
+   const chosen = selected.includes(row.dataset.repo);
+   row.setAttribute("aria-pressed", String(chosen));
+   if (chosen) row.setAttribute("aria-current", "true"); else row.removeAttribute("aria-current");
   }
  };
  view.read = async () => {
@@ -94,7 +100,7 @@ async function runsScreen(view) {
   const toggleRepo = repo => {
    const liveQuery = new URLSearchParams(location.search), picked = selectedRunRepos(liveQuery).map(name => selected.find(repo => repo === name || repo.endsWith("/" + name)) || name);
    const next = picked.includes(repo) ? picked.filter(name => name !== repo) : [...picked, repo];
-   navigate(runViewURL(liveQuery, {repos: next.join(",")}));
+   chooseRepos(next);
   };
   replace(scope, [...selected.map(repo => h("button", {type: "button", class: "repo-chip", title: repo, onclick: () => toggleRepo(repo), "aria-label": "Remove " + repo}, repo.split("/").at(-1) + " ×")),
    ...["ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all")))]);
@@ -108,11 +114,11 @@ async function runsScreen(view) {
   const heldByRepo = new Map((held.repositories || []).map(group => [group.repo, group.counts]));
   const hits = new Map((groups || []).map(group => [group.repo, current === "held" ? countRuns(group.counts) : Math.max(0, runViewCount(group.counts, current) - (current === "running" ? runViewCount(heldByRepo.get(group.repo) || {}, "running") : 0))]));
   const members = repos.repositories.filter(repo => visibleRepo(repo.repo));
-  const repoRow = repo => h("div", {class: "row ms-row" + (selected.length && !selected.includes(repo.repo) ? " repo-dimmed" : "") + " repo-toggle", title: repo.repo, role: "button", tabindex: "0", "data-repo": repo.repo, "data-key": repo.repo, "aria-pressed": String(!selected.length || selected.includes(repo.repo)),
+  const repoRow = repo => h("div", {class: "row ms-row" + (selected.length && !selected.includes(repo.repo) ? " repo-dimmed" : "") + " repo-toggle", title: repo.repo, role: "button", tabindex: "0", "data-repo": repo.repo, "data-key": repo.repo, "aria-pressed": String(selected.includes(repo.repo)), "aria-current": selected.includes(repo.repo) ? "true" : null,
    onclick: event => { if (!event.target.closest("a")) { event.currentTarget.focus({preventScroll: true}); toggleRepo(repo.repo); } }, onkeydown: event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); toggleRepo(repo.repo); } }},
    h("span", {class: "ms-name"}, labels.get(repo.repo)),
    h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)));
-  replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(runViewURL(query, {repos: null}))}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
+  replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => chooseRepos([])}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
   const reason = repository && repoAttention(repository, Date.now());
   view.repoNotice?.remove();
   if (reason || repositoryError) {
