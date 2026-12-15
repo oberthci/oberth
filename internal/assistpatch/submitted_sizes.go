@@ -37,9 +37,6 @@ func submittedSizes(patch string) (map[string][]submissionSize, error) {
 			}
 			continue
 		}
-		if path == "" {
-			continue
-		}
 		consumed, err := file.read(lines[i:], path)
 		if err != nil {
 			return nil, err
@@ -89,6 +86,13 @@ func (f submissionFile) header(line, path string) (string, bool, error) {
 
 func (f *submissionFile) read(lines []string, path string) (int, error) {
 	line := lines[0]
+	if path == "" {
+		// After "--- /dev/null" Git still names a record from its diff --git line.
+		if line == "GIT binary patch" {
+			return 0, Refuse("invalid source patch")
+		}
+		return 0, nil
+	}
 	if line == "GIT binary patch" {
 		f.size.binary = true
 	} else if f.size.binary && (strings.HasPrefix(line, "literal ") || strings.HasPrefix(line, "delta ")) {
