@@ -85,7 +85,7 @@ func executeWorkflowTemplate(t *testing.T, wf *wfv1.Workflow, template *wfv1.Tem
 	for _, base := range []*wfv1.Template{wf.Spec.TemplateDefaults, template} {
 		for _, env := range base.Container.Env {
 			if env.Value != "" {
-				command.Env = append(command.Env, env.Name+"="+strings.NewReplacer("/cache/", dir+"/cache/", "/work/shared", dir+"/shared", "/tmp", dir+"/tmp").Replace(env.Value))
+				command.Env = append(command.Env, env.Name+"="+strings.NewReplacer("/cache", dir+"/cache", "/work/shared", dir+"/shared", "/tmp", dir+"/tmp").Replace(env.Value))
 			}
 		}
 	}

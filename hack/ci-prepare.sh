@@ -24,7 +24,9 @@ export OBERTH_CLI="$stage/oberth" OBERTH_TEST_GIT="$stage/git"
 timed source python3 -B -I hack/ci_artifacts.py --record "$stage"
 case $kind in
     go)
-        timed git-fixtures python3 -B -I hack/git_fixtures.py prepare "$stage/git-fixtures"
+        fixture_args=(stage "$stage/git-fixtures")
+        if [[ -f .oberth/cold-cache ]]; then fixture_args+=(--cold); fi
+        timed git-fixtures python3 -B -I hack/git_fixtures.py "${fixture_args[@]}"
         export OBERTH_TEST_GIT="$stage/git-fixtures/2.56.0/bin/git"
         timed base-image bash hack/base-image/check.sh --base "$RELEASE_BASE" --pin .oberth/pins/base-image.digest --git-out "$stage/base-git"
         mv "$stage/base-git/git" "$stage/git"

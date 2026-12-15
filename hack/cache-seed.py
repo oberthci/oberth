@@ -1,5 +1,6 @@
-"""Merge recent native Go cache entries, preserving metadata and complete files."""
+"""Merge recent cache entries, preserving metadata and complete files."""
 import fcntl
+import filecmp
 import os
 from pathlib import Path
 import shutil
@@ -13,7 +14,8 @@ def last_used(directory, directory_info, entry_info):
 
 
 started = time.monotonic()
-source, destination = map(Path, sys.argv[1:])
+verify = '--verify' in sys.argv[1:]
+source, destination = map(Path, (arg for arg in sys.argv[1:] if arg != '--verify'))
 # Shared readers and an exclusive writer keep pruning from racing other copies.
 source_lock = os.open(source, os.O_RDONLY)
 destination_lock = os.open(destination, os.O_RDONLY)
@@ -40,7 +42,8 @@ with tempfile.TemporaryDirectory(prefix=".cache-seed-", dir=destination.parent) 
                 existing = entry.stat()
             except FileNotFoundError:
                 existing = None
-            if existing is not None and existing.st_size == info.st_size:
+            if (existing is not None and existing.st_size == info.st_size
+                    and (not verify or filecmp.cmp(original, entry, shallow=False))):
                 if info.st_mtime_ns > existing.st_mtime_ns:
                     shutil.copystat(original, entry)
                 skipped += 1

@@ -15,7 +15,7 @@ class PrepareLifecycle(unittest.TestCase):
         (hack / 'base-image').mkdir(parents=True)
         (root / 'bin').mkdir()
         (hack / 'ci-prepare.sh').write_bytes((TOOLING / 'ci-prepare.sh').read_bytes())
-        (hack / 'git_fixtures.py').write_text('from pathlib import Path\nimport sys\n(Path(sys.argv[2]) / "ready").parent.mkdir(parents=True)\n(Path(sys.argv[2]) / "ready").touch()\n')
+        (hack / 'git_fixtures.py').write_text('from pathlib import Path\nimport sys\n(Path(sys.argv[2]) / "ready").parent.mkdir(parents=True)\n(Path(sys.argv[2]) / "ready").touch()\n(Path(sys.argv[2]) / "args").write_text(" ".join(sys.argv[1:]))\n')
         (hack / 'gate-tools.sh').write_text('gate_tools() { return 0; }\n')
         (hack / 'ci_artifacts.py').write_text('from pathlib import Path\nimport sys\n(Path(sys.argv[2])/"context.json").write_text("{}")\n')
         (hack / 'base-image/check.sh').write_text('mkdir -p "$6"\nprintf git > "$6/git"\n')
@@ -64,6 +64,19 @@ if os.environ.get('BROKEN_PREPARE'):
                 self.assertNotEqual(0, repeated.returncode)
                 self.assertIn('CI compilation output exists', repeated.stderr)
                 self.assertTrue((Path(env['CI_PREPARED']) / 'manifest.json').is_file())
+
+    def test_native_cache_stage_receives_cold_marker(self):
+        for cold in (False, True):
+            with self.subTest(cold=cold):
+                root, env = self.fixture()
+                if cold:
+                    (root / 'source/.oberth').mkdir()
+                    (root / 'source/.oberth/cold-cache').touch()
+                result = self.run_prepare(root, env, 'go')
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                args = (Path(env['CI_PREPARED']) / 'git-fixtures/args').read_text().split()
+                self.assertEqual('stage', args[0])
+                self.assertEqual(cold, '--cold' in args)
 
     def test_failed_attempts_remove_only_their_stage_then_retry_succeeds(self):
         for kind in ('go', 'browser'):

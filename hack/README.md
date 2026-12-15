@@ -17,9 +17,15 @@ go install -p=2 -buildvcs=false github.com/golangci/golangci-lint/v2/cmd/golangc
 Run `make prepare-git-tests` before local tests to prepare checksum-pinned,
 dynamic Git 2.51.0 and 2.56.0 fixtures in the external check cache. Preparation
 requires Linux, a C toolchain, make, tar and Python; zlib is built privately.
-`OBERTH_TEST_GIT_FIXTURES` selects an explicit preparation directory. CI prepares
-and binds these files with its existing compiled-artifact manifest, then copies
-them into each test lane. The shipped server keeps its qualified static Git.
+`OBERTH_TEST_GIT_FIXTURES` selects an explicit preparation directory. The cache
+key covers source versions/checksums, builder, toolchain and flags. Preparation
+checks every file digest before running cached Git; an invalid entry rebuilds.
+Only the recorded build environment is passed to make/configure. CI imports
+and exports fixtures through its existing cache seed, then copies verified
+fixtures into the compiled-artifact handoff for each test lane. A committed
+`.oberth/cold-cache` forces a fresh native build and refills its seed; the Go
+build seed still skips both import and export for that run. The shipped server
+keeps its qualified static Git.
 `make check` and `make git-floor` consume the prepared fixtures offline; missing,
 changed or skipped inputs/tests fail. `make git-floor` exercises the cache and
 CLI at 2.51.0. Native fault controls use the selected dynamic Git, so preload

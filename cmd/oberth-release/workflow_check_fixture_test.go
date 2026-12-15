@@ -30,7 +30,7 @@ func workflowCheckFixture(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	body = []byte(strings.Replace(string(body), "exit 0", `case "$*" in
- *hack/git_fixtures.py*prepare*) for fixture_output do :; done; exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/copy-git-fixtures.py" "$fixture_output";;
+ *hack/git_fixtures.py*stage*) while [ "$1" != stage ]; do shift; done; shift; fixture_output=$1; exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/copy-git-fixtures.py" "$fixture_output";;
  *hack/check_go.py*|*hack/ci_artifacts.py*|*hack/git_fixtures.py*) exec '`+fixtureExecutable(t, "python3")+`' -I "$@";;
 esac
 exit 0`, 1))

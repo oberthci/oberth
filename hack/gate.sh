@@ -61,6 +61,7 @@ tool_paths=(
     hack/git_fixtures.py
     hack/git-floor.sh
     hack/test_check_git_fixtures.py
+    hack/test_check_git_cache.py
     hack/checkfixture
     hack/test_check.py
     hack/lint-tool.sh
