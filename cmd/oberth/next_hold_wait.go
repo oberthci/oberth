@@ -29,14 +29,14 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []
 	if err := json.Unmarshal(data, &result); err != nil {
 		return err
 	}
-	if result.Run == nil || len(result.HeldNotices) == 0 {
+	if result.Run == nil || !result.HasHoldNotice() {
 		return nil
 	}
-	keys := slices.Clone(previous)
+	rendered := slices.Clone(previous)
 	for _, h := range result.HeldNotices {
 		key := waitHoldKey(h)
-		if !slices.Contains(keys, key) {
-			keys = append(keys, key)
+		if !slices.Contains(rendered, key) {
+			rendered = append(rendered, key)
 			if resume && !result.TimedOut && result.Run.Status == stepmodel.RunRunning && waitHoldActionable(holds, result.Run.ID, key) {
 				h.RunID = result.Run.ID
 				if err := renderHeldPickup(a.out, h); err != nil {
@@ -45,7 +45,7 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []
 			}
 		}
 	}
-	body, _ := json.Marshal(keys)
+	body, _ := json.Marshal(result.HoldContinuation(previous))
 	// Quote the opaque keys as one shell argument; node and Pod identities remain whole.
 	quoted := commandWord(string(body))
 	_, err := fmt.Fprintf(a.out, "Next hold: oberth run wait %s --until held --after-holds %s\n", result.Run.ID, quoted)

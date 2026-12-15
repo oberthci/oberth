@@ -74,6 +74,7 @@ type HoldRefusal struct {
 }
 
 type WaitResult struct {
+	AfterHolds     []string              `json:"after_holds,omitempty"`
 	HoldRefusals   []HoldRefusal         `json:"hold_refusals,omitempty"`
 	CommitSHA      string                `json:"commit_sha,omitempty"` // Selected commit when no run was recorded before timeout.
 	UnarmedSteps   []model.UnarmedStep   `json:"unarmed_steps,omitempty"`
