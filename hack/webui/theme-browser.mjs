@@ -65,7 +65,8 @@ export async function themeContrast(client) {
   }
   for(const n of document.querySelectorAll('.list-filter input,.list-filter kbd'))if(n.checkVisibility()){
    const style=getComputedStyle(n),bg=background(n),border=ratio(over(rgba(style.borderTopColor),bg),bg);
-   const outline=n.matches(':focus-visible')?ratio(rgba(style.outlineColor).slice(0,3),background(n.parentElement)):null;
+   const outside=background(n.parentElement);
+   const outline=n.matches(':focus-visible')?ratio(over(rgba(style.outlineColor),outside),outside):null;
    controls.push({where:n.tagName,border,outline});
    if(parseFloat(style.borderTopWidth)<1||style.borderTopStyle==='none'||outline!==null&&outline<3)failures.push({where:n.tagName,border,outline});
   }

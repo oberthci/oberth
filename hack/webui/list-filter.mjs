@@ -1,4 +1,5 @@
 import {writeFile} from 'node:fs/promises';
+import assert from 'node:assert/strict';
 import {check,deadline} from './cdp.mjs';
 import {themeContrast} from './theme-browser.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
@@ -105,10 +106,21 @@ export async function filterAppearance(client) {
   const focus=await appearance();
   check(focus.focus&&focus.outline==='solid'&&focus.outlineWidth==='2px'&&!focus.hint&&focus.background===rest.background,'filter focus must retain its background and ring '+JSON.stringify({page,width,palette,focus}));
   const focusedContrast=await themeContrast(client);
+  if(page==='runs'&&width===1280)await filterFocusContrastControl(client);
   const focusedShot=await client.cdp('Page.captureScreenshot',{format:'png'});
   await writeFile(`${client.artifacts}/filter-${page}-${width}-${palette}-focus.png`,Buffer.from(focusedShot.data,'base64'));
   results.push({page,width,palette,rest,focus,contrast,focusedContrast});
  }
  await writeFile(client.artifacts+'/filter-appearance.json',JSON.stringify(results,null,2));
  return results;
+}
+
+async function filterFocusContrastControl(client) {
+ await client.evaluate(`window.filterContrastSheet=new CSSStyleSheet();filterContrastSheet.replaceSync('.list-filter input:focus-visible { outline-color: color-mix(in srgb, var(--accent) 1%, transparent) !important; }');document.adoptedStyleSheets=[...document.adoptedStyleSheets,filterContrastSheet]`);
+ try {
+  await assert.rejects(()=>themeContrast(client),/theme contrast below its minimum/,'translucent filter focus ring must fail contrast');
+ } finally {
+  await client.evaluate('document.adoptedStyleSheets=document.adoptedStyleSheets.filter(sheet=>sheet!==filterContrastSheet);delete window.filterContrastSheet');
+ }
+ await themeContrast(client);
 }
