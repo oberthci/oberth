@@ -14,6 +14,9 @@ import git_fixtures
 class GitFixtureCache(unittest.TestCase):
     def setUp(self):
         self.prepared = git_fixtures.check(git_fixtures.location())
+        # Model the prepared bundle's producer, including when the runner differs.
+        producer = json.loads((self.prepared / 'manifest.json').read_text())['build']
+        self.enterContext(patch.object(git_fixtures, 'build_identity', return_value=producer))
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.enterContext(patch.dict(os.environ, CHECK_CACHE_DIR=str(self.root / 'cache'),
                                      OBERTH_TEST_GIT_FIXTURES=''))
