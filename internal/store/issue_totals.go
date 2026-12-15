@@ -254,7 +254,7 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 	if v.malformed {
 		return false, false
 	}
-	if !l.filter.IncludesKind(model.IssueKind(v.kind)) || l.filter.Query != "" && !l.searchMatches[v.id] {
+	if !l.filter.IncludesKind(model.IssueKind(v.kind)) || !l.filter.IncludesPriority(v.priority) || l.filter.Query != "" && !l.searchMatches[v.id] {
 		return false, true
 	}
 	return l.metadataMatches(v)
@@ -263,9 +263,6 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 // metadataMatches shares exact label and milestone scope with page selection and totals.
 func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	f := l.filter
-	if !f.IncludesPriority(v.priority) {
-		return false, true
-	}
 	if f.Label != "" {
 		if !v.labelsKnown {
 			return false, false
