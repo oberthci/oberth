@@ -71,9 +71,14 @@ func waitRunArgs(call *remoteCall) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal(call.input, &args); err != nil {
 		return nil, err
 	}
-	if call.afterHolds == nil && args["after_holds"] != nil {
-		if err := json.Unmarshal(args["after_holds"], &call.afterHolds); err != nil {
-			return nil, err
+	if args["after_holds"] != nil {
+		if call.afterHolds == nil {
+			if err := json.Unmarshal(args["after_holds"], &call.afterHolds); err != nil {
+				return nil, err
+			}
+		} else {
+			args["after_holds"], _ = json.Marshal(call.afterHolds)
+			call.input, _ = json.Marshal(args)
 		}
 	}
 	return args, nil
