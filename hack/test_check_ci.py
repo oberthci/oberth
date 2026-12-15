@@ -44,7 +44,7 @@ class CIShards(unittest.TestCase):
 
     def test_each_pod_runs_only_its_partition_and_requires_completion(self):
         names = [f'TestProbe{i}' for i in range(40)]
-        for broken in ('', 'list', 'run', 'missing-event'):
+        for broken in ('', 'controller', 'list', 'run', 'missing-event'):
             with self.subTest(broken=broken), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 calls = []
@@ -53,6 +53,10 @@ class CIShards(unittest.TestCase):
                     self.assertIsNot(threading.current_thread(), threading.main_thread())
                     if name == 'go-list':
                         return 0, [], '\n'.join(self.packages())
+                    if name == 'prepare-controller':
+                        self.assertIn('--controller', args)
+                        return (9 if broken == 'controller' else 0), [], json.dumps({'binary': str(root / 'controller.test')})
+                    self.assertEqual(str(root / 'controller.test'), env['OBERTH_CONTROLLER_TEST'])
                     if name == 'ci-list':
                         return (9 if broken == 'list' else 0), [], '\n'.join(json.dumps({'Package': check_go.INSTALLER, 'Output': n}) for n in names)
                     self.assertIn('-parallel=2', args)
@@ -69,7 +73,7 @@ class CIShards(unittest.TestCase):
                         patch.object(check_go, 'test_litter', return_value=False):  # the live checkout is not under test
                     status = check_go.main('installer-0')
                 self.assertEqual(0 if not broken else (1 if broken == 'missing-event' else 9), status)
-                self.assertEqual(2 if broken == 'list' else 3, len(calls))
+                self.assertEqual(2 if broken == 'controller' else 3 if broken == 'list' else 4, len(calls))
 
     def test_store_owner_requires_named_passing_migration_check(self):
         for broken in ("", "missing", "renamed", "skip", "child", "fail", "exit"):

@@ -364,11 +364,13 @@ func TestController(t *testing.T) {
 package main
 import ("encoding/json"; "os"; "os/exec"; "path/filepath")
 func main() {
-    binary := filepath.Join(os.Args[2], "controller.test")
-    command := exec.Command("go", "test", "-c", "-race", "-o", binary, "./oracle")
+    target, pkg := filepath.Join(os.Args[1], "fixture.test"), "."
+    if os.Args[1] == "--controller" { target, pkg = filepath.Join(os.Args[2], "controller.test"), "./oracle" }
+    binary := target
+    command := exec.Command("go", "test", "-c", "-race", "-o", binary, pkg)
     command.Stderr = os.Stderr
     if err := command.Run(); err != nil { panic(err) }
-    json.NewEncoder(os.Stdout).Encode(map[string]string{"binary": binary})
+    json.NewEncoder(os.Stdout).Encode(map[string]string{"binary": binary, "GOFLAGS": os.Getenv("GOFLAGS")})
 }
 ''')
         (self.root / 'hack/ci-shards.json').write_text(json.dumps({'support': {'packages': ['internal/example', 'internal/argojob', 'pkg/argoworkflow/controllertest', 'oracle'], 'test_shards': 1}}))
@@ -469,11 +471,58 @@ func main() {
         self.assertIsNone(ci_artifacts.load(self.output, self.root, self.base))
         (self.root / 'internal/argojob/value_test.go').write_text('''package argojob
 import ("os"; "testing")
-func TestFallback(t *testing.T) { if os.Getenv("OBERTH_CONTROLLER_TEST") != "" { t.Fatal("stale controller") } }
+func TestFallback(t *testing.T) { if os.Getenv("OBERTH_CONTROLLER_TEST") == "" || os.Getenv("OBERTH_CONTROLLER_TEST") == "/stale" { t.Fatal("fresh controller missing") } }
 ''')
         with contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(0, check_go.run_ci_shard(self.runner, dict(self.base, OBERTH_CONTROLLER_TEST='/stale'), 'support-0'), output.getvalue())
         self.assertIn('--- PASS: TestFallback', output.getvalue())
+
+    def test_repaired_controller_is_compiled_before_test_clock_starts(self):
+        self.controller_fixture()
+        oracle = self.root / 'oracle/oracle_test.go'
+        oracle.write_text(oracle.read_text().replace('func TestOracle(t *testing.T){}',
+            'func TestOracle(t *testing.T){ t.Log("REPAIRED_ORACLE") }'))
+        source = self.root / 'internal/argojob/value_test.go'
+        source.write_text(source.read_text().replace('"-test.run=^TestOracle$"', '"-test.run=^TestOracle$", "-test.v"')
+            .replace('import ("os";', 'import ("strings"; "os";')
+            .replace('err != nil { t.Fatalf("controller: %v %s", err, raw) }',
+                'err != nil || !strings.Contains(string(raw), "REPAIRED_ORACLE") { t.Fatalf("controller: %v %s", err, raw) }'))
+        env = dict(self.base, OBERTH_CONTROLLER_TEST='/caller/stale-controller')
+        with contextlib.redirect_stdout(io.StringIO()) as output, patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+            self.assertEqual(0, check_go.run_ci_shard(self.runner, env, 'support-0'), output.getvalue())
+        names = [call.args[0] for call in called.call_args_list]
+        self.assertEqual(1, names.count('prepare-controller'))
+        self.assertLess(names.index('prepare-controller'), names.index('ci-github.com_oberthci_oberth_internal_argojob'))
+        self.assertIn('--- PASS: TestController', output.getvalue())
+
+    def test_repaired_cli_receives_controller_before_shard_execution(self):
+        self.controller_fixture()
+        cli = self.root / 'cmd/oberth'
+        cli.mkdir(parents=True)
+        source = (self.root / 'internal/argojob/value_test.go').read_text().replace('package argojob', 'package main')
+        (cli / 'controller_test.go').write_text(source)
+        weights = json.loads((self.root / 'hack/ci-shards.json').read_text())
+        weights['cli'] = {'packages': ['cmd/oberth'], 'test_shards': 1}
+        (self.root / 'hack/ci-shards.json').write_text(json.dumps(weights))
+        with contextlib.redirect_stdout(io.StringIO()) as output, patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+            self.assertEqual(0, check_go.run_ci_shard(self.runner, self.base, 'cli-0'), output.getvalue())
+        names = [call.args[0] for call in called.call_args_list]
+        self.assertEqual(1, names.count('prepare-controller'))
+        self.assertLess(names.index('prepare-controller'), names.index('cli-shard-0'))
+        self.assertIn('--- PASS: TestController', output.getvalue())
+
+    def test_repaired_controller_compile_failure_stops_before_tests(self):
+        self.controller_fixture()
+        compiler = self.root / 'pkg/argoworkflow/controllertest/compiler.go'
+        compiler.write_text(compiler.read_text() + '// repair\n')
+        original = self.runner.run
+        def run(name, args, env, cwd=None, capture=False):
+            if name == 'prepare-controller':
+                return 17, [], ''
+            self.assertFalse(name.startswith('ci-'), 'test started before controller compilation succeeded')
+            return original(name, args, env, cwd, capture)
+        with patch.object(self.runner, 'run', side_effect=run), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(17, check_go.run_ci_shard(self.runner, self.base, 'support-0'))
 
     def test_changed_commit_invalidates_identical_source_bytes(self):
         prepared = self.prepare()
