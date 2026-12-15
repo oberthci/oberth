@@ -32,7 +32,7 @@ export async function classicScrollbar(client,gutter=15) {
  await client.cdp('DOM.enable');await client.cdp('CSS.enable');
  const {frameTree}=await client.cdp('Page.getFrameTree');
  const {styleSheetId}=await client.cdp('CSS.createStyleSheet',{frameId:frameTree.frame.id,force:true});
- await client.cdp('CSS.setStyleSheetText',{styleSheetId,text:`html { overflow-y: scroll !important; scrollbar-gutter: stable !important; } html::-webkit-scrollbar { width:${gutter}px; height:${gutter}px; }`});
+ await client.cdp('CSS.setStyleSheetText',{styleSheetId,text:`html { overflow-y: scroll !important; scrollbar-gutter: stable !important; scrollbar-color: auto !important; } html::-webkit-scrollbar { width:${gutter}px; height:${gutter}px; }`});
  await client.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
 }
 

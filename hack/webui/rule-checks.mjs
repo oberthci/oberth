@@ -57,7 +57,7 @@ export async function ruleChecks(client) {
      const results=[];
      for(const [sans,mono] of ${JSON.stringify(ruleFonts)})for(const gutter of ${JSON.stringify(ruleGutters)})for(const palette of ${JSON.stringify(ruleThemes)}){
       theme(palette);
-      ruleSheet.replaceSync(':root{--rule-sans:"'+sans+'";--rule-mono:"'+mono+'";--mono:"'+mono+'" !important;overflow-y:scroll !important;scrollbar-gutter:stable !important}html::-webkit-scrollbar{width:'+gutter+'px;height:'+gutter+'px}');
+      ruleSheet.replaceSync(':root{--rule-sans:"'+sans+'";--rule-mono:"'+mono+'";--mono:"'+mono+'" !important;overflow-y:scroll !important;scrollbar-gutter:stable !important;scrollbar-color:auto !important}html::-webkit-scrollbar{width:'+gutter+'px;height:'+gutter+'px}');
       await document.fonts.ready;
       // Status polls may have repainted the short example version since the
       // previous width. Reinstall the fixture after every asynchronous yield.
