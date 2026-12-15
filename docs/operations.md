@@ -61,9 +61,10 @@ apply and verify at base_commit C. Show the complete patch to the person for rev
 committing. Make ONE fix commit; RF: -o oberth.run=1. Assist opt-in with all steps passing and no
 interventions stays ordinary evidence. An assisted run is never promotion evidence. assist_count
 counts attempted interventions, including no-exec resume and unknown dispatch; refusals without
-rerun dispatch count zero. Revert the binary change before release. Never print secrets, credential
-files or the environment during assistance. Passed before patch is stale. Changed artifact inputs
-refuse resume. [Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Cancel:
+rerun dispatch count zero. Binary files use the same path and size checks. Never print secrets,
+credential files or the environment during assistance. Passed before patch is stale. Changed
+artifact inputs refuse resume.
+[Fix/resume](../internal/api/skills/oberth-ci/references/fix-resume.md). Cancel:
 `oberth run cancel <run>`; purge: `oberth run purge --id <run> --what logs --reason <reason>`. Saved
 patches use at most 2,200 MiB, with the old file during atomic replacement; saves keep 8 MiB and an
 inode free for state writes. Pressure removes only oldest ended patches with no unfinished

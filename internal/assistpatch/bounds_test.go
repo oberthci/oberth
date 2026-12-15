@@ -29,7 +29,7 @@ func TestPatchBoundsGuideAndMemoryBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("Overlay: %d text files; %d MiB/file, %d MiB total; diff %d MiB; helper %d MiB.", MaxFiles, MaxFile>>20, MaxBytes>>20, MaxPatchBytes>>20, MaxWire>>20)
+	want := fmt.Sprintf("Overlay: %d files; %d MiB/file, %d MiB total; diff %d MiB; helper %d MiB.", MaxFiles, MaxFile>>20, MaxBytes>>20, MaxPatchBytes>>20, MaxWire>>20)
 	if !strings.Contains(strings.Join(strings.Fields(string(raw)), " "), want) {
 		t.Fatal("guide differs from code:", want)
 	}
@@ -102,7 +102,7 @@ func (r *oversizedText) Read(p []byte) (int, error) {
 
 func TestHostileFileReadStopsAtBound(t *testing.T) {
 	r := new(oversizedText)
-	_, err := readBoundedText(r, "generated/endless.txt")
+	_, err := readBoundedFile(r, "generated/endless.txt")
 	if r.read != MaxFile+1 || err == nil || !strings.Contains(publicerr.Classify(err).Detail, "generated/endless.txt") {
 		t.Fatal("hostile stream was not stopped", r.read, err)
 	}

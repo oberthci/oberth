@@ -81,7 +81,7 @@ func (r Recovery) Valid() bool {
 	total := 0
 	for p, f := range r.Files {
 		stamp, exists := r.Manifest.Files[p]
-		if !exists || !validPath(p) || len(f.Data) > MaxFile || !text(f.Data) || f.Deleted && (len(f.Data) != 0 || f.Exec) || f.Stamp() != stamp {
+		if !exists || !validPath(p) || len(f.Data) > MaxFile || f.Deleted && (len(f.Data) != 0 || f.Exec) || f.Stamp() != stamp {
 			return false
 		}
 		total += len(f.Data)
@@ -129,9 +129,6 @@ func Refuse(reason string) error {
 		return e
 	}
 	remedy := "Push your reviewed patch for a fresh run."
-	if reason == "patch includes binary files" {
-		remedy = "Revert the binary change before release."
-	}
 	e := publicerr.New(publicerr.InvalidTransition, reason, remedy, nil)
 	e.ID = "assist_patch"
 	return e

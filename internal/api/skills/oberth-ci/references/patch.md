@@ -16,7 +16,8 @@ all parts; read the rest by step.
 Sealed patches stay in private, bounded checkpoints for 24 hours after finish, across collection,
 native loss and restart. Reads verify digests and authority. Missing or corrupt bytes refuse.
 Keep the local copy before resuming; stop if unavailable. Historical metadata promises no bytes.
-Revert the binary change before release. Unsupported files or bounds refuse whole patches.
+Binary files use the same path and size checks.
+Unsupported files or bounds refuse whole patches.
 Never truncate or bypass a refusal. Apply and verify at base_commit C in a clean checkout.
 Show the complete patch to the person for review before committing, including additions,
 deletions and executable-bit changes. Make ONE fix commit F; push with -o oberth.run=1 for

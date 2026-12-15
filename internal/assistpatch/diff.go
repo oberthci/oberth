@@ -15,7 +15,7 @@ const (
 	PatchFormatUnified
 )
 
-// Diff minimizes inserted/deleted lines within the comparison bounds, without Git.
+// Diff emits bounded text hunks and Git binary literals, without Git.
 func Diff(base, overlay map[string]File) ([]byte, error) {
 	return PatchFormatUnified.diff(base, overlay)
 }
@@ -46,9 +46,6 @@ func (format PatchFormat) diff(base, overlay map[string]File) ([]byte, error) {
 		if err := fileBounds(p, int64(max(len(a.Data), len(b.Data)))); err != nil {
 			return nil, err
 		}
-		if !text(a.Data) || !text(b.Data) {
-			return nil, Refuse("patch includes binary files")
-		}
 		format.diffFile(&out, p, a, b)
 		if out.size > MaxPatchBytes {
 			return nil, boundRefusal("patch exceeds byte bound", p, int64(out.size), MaxPatchBytes)
@@ -65,6 +62,10 @@ func (format PatchFormat) diffFile(out *patchBuffer, p string, a, b File) {
 		fmt.Fprintf(out, "deleted file mode %s\n", mode(a))
 	case a.Exec != b.Exec:
 		fmt.Fprintf(out, "old mode %s\nnew mode %s\n", mode(a), mode(b))
+	}
+	if !text(a.Data) || !text(b.Data) {
+		binaryDiff(out, a, b)
+		return
 	}
 	if !bytes.Equal(a.Data, b.Data) {
 		ap, bp := quote("a/"+p), quote("b/"+p)

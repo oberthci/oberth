@@ -151,15 +151,21 @@ func TestAssistHelperRehydratePrivateManifest(t *testing.T) {
 func TestAssistPatchBlockedCanBeCorrected(t *testing.T) {
 	f := newPatchFixture(t)
 	h, root := f.hold(t, "a", f.base, nil)
-	if err := os.WriteFile(filepath.Join(root, "a"), []byte{0}, 0644); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, ".oberth"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".oberth", "build.yaml"), []byte("refused edit"), 0644); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.fold(t, h); err == nil {
-		t.Fatal("binary released")
+		t.Fatal("configuration released")
 	}
 	r, err := f.runs.Run(t.Context(), h.RunID)
 	if err != nil || r.Assistance.Cycles[0].Patch.State != "blocked" || r.Assistance.Cycles[0].Cause != "patch_blocked" {
 		t.Fatal("blocked collection lacks fixed checkpoint", err, r.Assistance)
+	}
+	if err = os.Remove(filepath.Join(root, ".oberth", "build.yaml")); err != nil {
+		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(root, "a"), []byte("reviewable fix\n"), 0644); err != nil {
 		t.Fatal(err)

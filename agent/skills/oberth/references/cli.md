@@ -60,7 +60,7 @@ Resolve uncertain resume by generation and receipt.
 
 At the last hold before final resume, keep the complete combined patch inline:
 `oberth run patch <run> --json`.
-For several holds select `oberth run patch <run> --step <step> --json`. Continue with
+For several holds use `oberth run patch <run> --step <step> --json`. Continue with
 `oberth run patch <run> --sha256 <digest> --byte-offset <next> --json` using the same step.
 Sealed patches: 24h after finish across collection/native loss/restart. Compare
 sha256 against the final run_get patch_digest from `oberth run get <run> --json`;
@@ -71,7 +71,7 @@ An assisted run is never promotion evidence.
 Fix live in the held step; resume to learn whether the fix works; then
 commit the fix and push unassisted.
 assist_count counts attempted interventions, including no-exec resume and unknown dispatch.
-Refusals without rerun dispatch count zero. Revert the binary change before release.
+Refusals without rerun dispatch count zero. Binary files use the same path and size checks.
 Use a passed unassisted run for the exact commit.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence.
 Resumed runs never promote; zero assist_count alone is insufficient.

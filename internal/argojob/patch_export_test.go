@@ -1,6 +1,7 @@
 package argojob
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,6 +73,10 @@ func checkPreviewFileType(t *testing.T, kind string) {
 	case "executable":
 		if err != nil || !c.Changes["a"].File.Exec {
 			t.Fatal("executable bit lost", c, err)
+		}
+	case "binary":
+		if err != nil || !bytes.Equal(c.Changes["a"].File.Data, []byte{0}) {
+			t.Fatal("binary preview changed", err)
 		}
 	case "permissions":
 		if err != nil || len(c.Changes) != 0 {

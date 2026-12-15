@@ -346,7 +346,7 @@ func TestAssistPatchBlockIsNotUnknownDispatch(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return assistpatch.Refuse("patch includes binary files")
+		return assistpatch.Refuse("patch file type unsupported")
 	}
 	if _, err := resumeLive(t, f, fixtureHold(runID)); err == nil {
 		t.Fatal("blocked export accepted")

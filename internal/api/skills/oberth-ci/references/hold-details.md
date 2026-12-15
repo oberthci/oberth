@@ -32,6 +32,6 @@ it read-only (readOnly: true) or use a per-run claim. Other guards allow exec. P
 patch; omit to rerun. Max 1 MiB JSON-RPC request with escaping/metadata. Only submitted edits enter
 run_patch. Holds use run capacity. Held helpers need 64 MiB (measured 47–52 MiB), plus exec memory.
 Pod/sidecars/mounts/run claims stay allocated; CPU/memory/storage charges continue. No extra
-claim/cache copy. Overlay: 256 text files; 5 MiB/file, 7 MiB total; diff 4 MiB; helper 14 MiB.
+claim/cache copy. Overlay: 256 files; 5 MiB/file, 7 MiB total; diff 4 MiB; helper 14 MiB.
 Outputs upload on main exit. Patches cover /work/src except declared outputs; source input copies
 can be captured. Optional/overlapping/remountable/secret/unknown inputs refuse.

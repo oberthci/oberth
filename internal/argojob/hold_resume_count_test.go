@@ -122,7 +122,7 @@ func acceptedResumeRefusal(f *liveResumeFixture, point string, refused *bool) fu
 			return errors.New("status unavailable after acceptance")
 		case point == "patch" && q.Command[1] == "capture":
 			*refused = true
-			_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"refused","reason":"patch includes binary files"}`)
+			_, err := fmt.Fprintln(q.Err, `oberth-hold: {"t":"refused","reason":"patch file type unsupported"}`)
 			return err
 		}
 		return transport(ctx, q)

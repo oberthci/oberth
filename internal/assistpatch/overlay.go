@@ -183,9 +183,6 @@ func (s State) checkBounds() error {
 		if err := totalBounds(p, total); err != nil {
 			return err
 		}
-		if !text(f.Data) {
-			return Refuse("patch includes binary files")
-		}
 	}
 	for _, p := range Paths(s.Base) {
 		f := s.Base[p]

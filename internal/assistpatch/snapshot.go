@@ -211,7 +211,7 @@ func collectFile(ctx context.Context, p sourceFile, old, current Stamp) (File, e
 	if ctx.Err() != nil {
 		return f, ctx.Err()
 	}
-	data, err := readText(p)
+	data, err := readSourceFile(p)
 	if err != nil {
 		return f, err
 	}
@@ -221,12 +221,12 @@ func collectFile(ctx context.Context, p sourceFile, old, current Stamp) (File, e
 	}
 	return f, nil
 }
-func readText(p sourceFile) ([]byte, error) {
+func readSourceFile(p sourceFile) ([]byte, error) {
 	file, err := regularSourceFile(os.OpenFile(p.disk, sourceReadFlags, 0))
 	if err != nil {
 		return nil, Unavailable()
 	}
-	data, err := readBoundedText(file, p.name)
+	data, err := readBoundedFile(file, p.name)
 	closeErr := file.Close()
 	if err != nil {
 		return nil, err
@@ -289,7 +289,7 @@ func deliveredFile(p string, s Stamp) (File, error) {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > MaxFile {
 		return f, Unavailable()
 	}
-	f.Data, err = readText(sourceFile{disk: p, name: filepath.Base(p)})
+	f.Data, err = readSourceFile(sourceFile{disk: p, name: filepath.Base(p)})
 	if err != nil || f.Stamp() != s {
 		return File{}, Unavailable()
 	}

@@ -341,7 +341,7 @@ The agent fixes in the held step, explicitly reruns and repeats; it reads and pr
 complete combined patch at the last hold before final resume. Confirm the final patch_digest,
 then review with the person and make one commit for a fresh unassisted pushed run. No native
 hold transfers a pushed checkout or creates a successor. Attempt counts include no-exec
-resume and unknown dispatch, not successful fixes. Revert changed binary files before release.
+resume and unknown dispatch, not successful fixes. Binary files use the same path and size checks.
 Never print secrets or the environment during assistance. These instructions do not activate
 the gate or waive the existing Pod-replacement/retry-authority reviews and real native walks.
 

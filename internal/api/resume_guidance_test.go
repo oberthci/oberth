@@ -47,7 +47,7 @@ func checkPatchReviewGuidance(t *testing.T, text string) {
 		"make one fix commit", "-o oberth.run=1",
 		"commit the fix and push unassisted", "assist opt-in with all steps passing and no interventions stays ordinary evidence",
 		"attempted interventions, including no-exec resume and unknown dispatch",
-		"revert the binary change before release",
+		"binary files use the same path and size checks",
 		"never print secrets, credential files or the environment during assistance",
 	} {
 		if !strings.Contains(text, phrase) {

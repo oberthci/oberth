@@ -51,16 +51,13 @@ func countBounds(path string, size int) error {
 	return nil
 }
 
-func readBoundedText(r io.Reader, path string) ([]byte, error) {
+func readBoundedFile(r io.Reader, path string) ([]byte, error) {
 	b, err := io.ReadAll(io.LimitReader(r, MaxFile+1))
 	if err != nil {
 		return nil, Unavailable()
 	}
 	if err := fileBounds(path, int64(len(b))); err != nil {
 		return nil, err
-	}
-	if !text(b) {
-		return nil, Refuse("patch includes binary files")
 	}
 	return b, nil
 }

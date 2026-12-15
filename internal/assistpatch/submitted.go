@@ -136,7 +136,7 @@ func submittedFile(ctx context.Context, root *os.Root, p string) (File, error) {
 		return File{}, Unavailable()
 	}
 	defer file.Close()
-	b, err := readBoundedText(file, p)
+	b, err := readBoundedFile(file, p)
 	if err != nil {
 		return File{}, err
 	}
@@ -162,7 +162,7 @@ func validateSubmission(c Capture) error {
 		if err := totalBounds(p, total); err != nil {
 			return err
 		}
-		if !text(f.Data) || f.Deleted && (len(f.Data) != 0 || f.Exec) {
+		if f.Deleted && (len(f.Data) != 0 || f.Exec) {
 			return Refuse("patch file type unsupported")
 		}
 	}
@@ -183,9 +183,12 @@ func submissionParents(root *os.Root, p string) error {
 }
 
 func submissionEncoding(patch string) error {
+	if err := submittedBinaryBounds(patch); err != nil {
+		return err
+	}
 	for line := range strings.SplitSeq(patch, "\n") {
-		if strings.HasPrefix(line, "GIT binary patch") || strings.HasPrefix(line, "Binary files ") {
-			return Refuse("patch includes binary files")
+		if strings.HasPrefix(line, "Binary files ") {
+			return Refuse("invalid source patch")
 		}
 		for _, prefix := range []string{"old mode ", "new mode ", "new file mode ", "deleted file mode "} {
 			if strings.HasPrefix(line, prefix) && line != prefix+"100644" && line != prefix+"100755" {
@@ -210,8 +213,11 @@ func (s *Submission) readPaths(raw []byte) error {
 			return Refuse("invalid source patch")
 		}
 		for _, n := range fields[:2] {
+			if bytes.Equal(n, []byte("-")) {
+				continue
+			}
 			if _, err := strconv.ParseUint(string(n), 10, 32); err != nil {
-				return Refuse("patch includes binary files")
+				return Refuse("invalid source patch")
 			}
 		}
 		p := string(fields[2])
@@ -244,9 +250,6 @@ func (s Submission) seed(dir string, base, overlay map[string]File, c *Capture) 
 		}
 		if err := fileBounds(p, int64(len(f.Data))); err != nil {
 			return err
-		}
-		if !text(f.Data) {
-			return Refuse("patch includes binary files")
 		}
 		total += len(f.Data)
 		if err := totalBounds(p, total); err != nil {

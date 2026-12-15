@@ -94,7 +94,7 @@ func TestSubmittedPatchBoundsAndCancellation(t *testing.T) {
 		t.Fatal("canceled patch applied")
 	}
 	if _, err := s.Capture(t.Context(), map[string]File{"a": {Data: []byte("\x00")}}, nil); err == nil {
-		t.Fatal("binary base accepted")
+		t.Fatal("mismatched binary preimage accepted")
 	}
 }
 
