@@ -229,7 +229,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
         self.git("commit", "-qam", "Change branch qualification")
         result = self.run_gate()
         self.assertEqual(0, result.returncode, result.stdout)
-        self.assertIn("OBERTH_TEST_GIT=/usr/local/bin/oberth-test-git", (self.fixture / "commands").read_text())
+        self.assertIn('git_fixture_inputs "$1"', (self.fixture / "commands").read_text())
         self.assertIn(":/usr/local/bin/oberth-test-git", result.stdout)
         (self.fixture / "commands").unlink()
         self.packaged_git.write_bytes(unreviewed)
@@ -275,6 +275,58 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
                 self.assertEqual(7, failure.returncode, failure.stdout)
                 self.assertEqual((failed_vm / "checks").read_text().splitlines(),
                                  [f"{failed_vm}/src -f Makefile check"])
+
+    def test_merge_checks_consume_private_native_fixtures_offline(self):
+        path = self.fixture / 'Makefile'
+        path.write_text(path.read_text() + '\n# candidate check\n')
+        self.git('commit', '-qam', 'Change candidate check')
+        body = '''if [[ $* == "-f Makefile check" ]]; then
+    python3 -B -I hack/git_fixtures.py check "$OBERTH_TEST_GIT_FIXTURES" || exit "$?"
+    [[ $OBERTH_TEST_GIT == "$OBERTH_TEST_GIT_FIXTURES/2.56.0/bin/git" ]] || exit 17
+    printf '%s|%s\\n' "$PWD" "$OBERTH_TEST_GIT_FIXTURES" >> "$GATE_CHECKS.native"
+    "$OBERTH_TEST_GIT" --version >> "$GATE_CHECKS.versions"
+    "$OBERTH_TEST_GIT_FIXTURES/2.51.0/bin/git" --version >> "$GATE_CHECKS.versions"
+fi
+'''
+        candidate = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'candidate-bundle'
+        shutil.copytree(self.native_fixtures, candidate)
+        env = dict(OBERTH_TEST_GIT=str(self.packaged_git),
+                   OBERTH_GATE_BRANCH_GIT_FIXTURES=str(candidate),
+                   CHECK_CACHE_DIR=str(self.fixture.parent / 'cold-cache'),
+                   HTTPS_PROXY='http://127.0.0.1:1', HTTP_PROXY='http://127.0.0.1:1',
+                   ALL_PROXY='http://127.0.0.1:1', NO_PROXY='', GOPROXY='off', GOSUMDB='off')
+        with patch.dict(os.environ, env):
+            gate = self.run_gate()
+            self.assertEqual(0, gate.returncode, gate.stdout)
+            result, vm = self.run_vm_script(make_body=body)
+        self.assertEqual(0, result.returncode, result.stdout)
+        self.assertEqual([f"{vm}/src|{vm}/native-trusted", f"{vm}/branch|{vm}/native-branch"],
+                         (vm / 'checks.native').read_text().splitlines())
+        self.assertEqual(['git version 2.56.0', 'git version 2.51.0'] * 2,
+                         (vm / 'checks.versions').read_text().splitlines())
+        command = (self.fixture / 'commands').read_text()
+        self.assertNotIn('git_fixtures.py prepare', command)
+        self.assertNotIn('prepare-git-tests', command)
+
+    def test_merge_gate_refuses_missing_or_corrupt_native_inputs(self):
+        with patch.dict(os.environ, OBERTH_TEST_GIT_FIXTURES='',
+                        CHECK_CACHE_DIR=str(self.fixture.parent / 'cold-inputs')):
+            missing = self.run_gate()
+        self.assertNotEqual(0, missing.returncode)
+        self.assertIn('prepared native Git missing', missing.stdout)
+        self.assertFalse((self.fixture / 'commands').exists())
+        bundle = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'bundle'
+        shutil.copytree(self.native_fixtures, bundle)
+        binary = bundle / '2.51.0/bin/git'
+        binary.chmod(0o755)
+        binary.write_bytes(b'changed native input')
+        with patch.dict(os.environ, OBERTH_TEST_GIT_FIXTURES=str(bundle)):
+            gate = self.run_gate()
+            self.assertEqual(0, gate.returncode, gate.stdout)
+            result, vm = self.run_vm_script()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('Prepared Git fixture digest differs', result.stdout)
+        self.assertFalse((vm / 'checks').exists(), 'test command ran with corrupt inputs')
 
     def test_isolation_qualifies_candidate_with_trusted_tooling_overlay(self):
         root = Path(__file__).resolve().parents[1]
@@ -324,7 +376,7 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
                       " print('--- PASS: TestComposedStoreRefusesConditionedPathFromBranchPod (0.00s)')\n")
         for name, body in {
             "bao": "exit 0\n", "chromium": "exit 0\n",
-            "bash": 'case "$*" in *hack/ui-check.sh*) exit 0 ;; *hack/check.sh*check*) if [ "${ISOLATION_FAULT:-}" = product-before ]; then printf "committed product\\n" > product.txt; fi ;; esac\nexec /bin/bash "$@"\n',
+            "bash": 'case "$*" in *hack/ui-check.sh*|*hack/git-floor.sh*) exit 0 ;; *hack/check.sh*check*) if [ "${ISOLATION_FAULT:-}" = product-before ]; then printf "committed product\\n" > product.txt; fi ;; esac\nexec /bin/bash "$@"\n',
             "golangci-lint": 'printf "2.12.2\\n"\n',
         }.items():
             (self.bin_path / name).write_text("#!/bin/sh\n" + body)
@@ -378,7 +430,8 @@ class GateVerdicts(SignalGateTests, VendorGateTests, GoGateTests, GateFixture, u
     def test_changed_tooling_uses_main_and_requests_selftest(self):
         files = ("Makefile", ".golangci.yml", "hack/gate-pins", "hack/check.sh",
                  "hack/steps.sh", "hack/check-group.sh", "hack/history.py", "hack/test_lint.py", "hack/devloop/Dockerfile",
-                 "hack/guards/main.go", "hack/guards/run.py", "hack/check_go.py", "hack/ci_artifacts.py", "hack/rw_gate.py")
+                 "hack/guards/main.go", "hack/guards/run.py", "hack/check_go.py", "hack/ci_artifacts.py", "hack/rw_gate.py",
+                 "hack/ci-inputs.sh", "hack/git_fixtures.py", "hack/git-floor.sh", "hack/test_check_git_fixtures.py")
         self.check_trusted_tools(files, "hack/guards/branch_only.py")
         command = (self.fixture / "commands").read_text()
         self.assertEqual(command.splitlines()[-3:-1], [self.fixture.name, self.fixture.name])

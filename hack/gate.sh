@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Check an immutable branch snapshot with main's tooling in a capped VM.
+# Supply OBERTH_TEST_GIT_FIXTURES from make prepare-git-tests in the pinned
+# Linux executor. OBERTH_GATE_BRANCH_GIT_FIXTURES may supply a separate bundle
+# when the candidate changes its fixture builder. Neither check downloads Git.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 source hack/steps.sh
@@ -54,6 +57,10 @@ tool_paths=(
     hack/rw_gate.py
     hack/hold_isolation.py
     hack/ci_artifacts.py
+    hack/ci-inputs.sh
+    hack/git_fixtures.py
+    hack/git-floor.sh
+    hack/test_check_git_fixtures.py
     hack/checkfixture
     hack/test_check.py
     hack/lint-tool.sh
@@ -147,6 +154,15 @@ observed = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 if observed != record[sys.argv[2]]["git_sha256"]:
     raise SystemExit("FAIL: packaged Git differs from main\nSet OBERTH_TEST_GIT to the reviewed binary and rerun.")
 ' "$test_git" "$architecture" "$tooling"
+# Resolve prepared inputs without executing Linux binaries on the host.
+fixtures=${OBERTH_TEST_GIT_FIXTURES:-}
+if [[ -z $fixtures ]]; then
+    fixtures=$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0,sys.argv[1]); import git_fixtures; print(git_fixtures.location())' "$scratch/hack")
+fi
+branch_fixtures=${OBERTH_GATE_BRANCH_GIT_FIXTURES:-$fixtures}
+for input in "$fixtures" "$branch_fixtures"; do
+    [[ -f $input/manifest.json ]] || { printf 'FAIL: prepared native Git missing\nSet OBERTH_TEST_GIT_FIXTURES to a bundle prepared before the gate.\n' >&2; exit 1; }
+done
 run git bundle create "$scratch/source.bundle" "$head" refs/heads/main
 # Container limits and the measured source gate are recorded in hack/README.md.
 # The positional arguments are expanded by the shell inside the VM.
@@ -156,7 +172,7 @@ container=$("${docker[@]}" create --cpus 6 --memory 7681m --pids-limit 512 --cap
     --mount "type=volume,src=$cache_prefix-go-build,dst=/go/cache" \
     --mount "type=volume,src=$cache_prefix-go-mod,dst=/go/pkg/mod" \
     -e GOCACHE=/go/cache -e GOTMPDIR=/go/tmp -e GOMAXPROCS=6 -e OBERTH_GUARDS_NAMES_FILE=/guard-names.txt \
-    -e OBERTH_TEST_GIT=/usr/local/bin/oberth-test-git "$image" \
+    "$image" \
     bash -ec 'mkdir -p /go/tmp
         chown "$(id -u):$(id -g)" /guard-names.txt /trusted.mod /trusted.sum
         git -c init.defaultBranch=main clone -q --bare /source.bundle /repo.git
@@ -185,12 +201,19 @@ container=$("${docker[@]}" create --cpus 6 --memory 7681m --pids-limit 512 --cap
             printf "gate: phase=%s seconds=%s status=%s\n" "$phase" "$((SECONDS-started))" "$status"
             return "$status"
         }
+        native_git_inputs() {
+            source hack/ci-inputs.sh || return
+            unset OBERTH_TEST_GIT
+            git_fixture_inputs "$1"
+        }
+        timed native-inputs native_git_inputs /gate-git-trusted
         timed check env OBERTH_TOOLS_MODFILE=/trusted.mod make -f Makefile check
         if [[ -n $2 ]]; then timed lint-selftest env OBERTH_TOOLS_MODFILE=/trusted.mod make -f Makefile lint-selftest; fi
         timed parity env OBERTH_TOOLS_MODFILE=/trusted.mod bash hack/parity.sh
         if [[ -n $2 ]]; then
             git --git-dir=/repo.git worktree add -q --detach /branch "$1"
             cd /branch
+            timed branch-native-inputs native_git_inputs /gate-git-branch
             timed branch-check make -f Makefile check
             timed branch-parity bash hack/parity.sh
         fi
@@ -202,6 +225,8 @@ run "${docker[@]}" cp "$scratch/go.mod" "$container:/trusted.mod"
 run "${docker[@]}" cp "$scratch/go.sum" "$container:/trusted.sum"
 run "${docker[@]}" cp "$linter" "$container:/usr/local/bin/golangci-lint"
 run "${docker[@]}" cp "$test_git" "$container:/usr/local/bin/oberth-test-git"
+run "${docker[@]}" cp "$fixtures" "$container:/gate-git-trusted"
+run "${docker[@]}" cp "$branch_fixtures" "$container:/gate-git-branch"
 run "${docker[@]}" cp -L "$OBERTH_GUARDS_NAMES_FILE" "$container:/guard-names.txt"
 next_phase check-and-parity
 run timeout --signal=TERM --kill-after=15s 4800 "${docker[@]}" start --attach "$container"
