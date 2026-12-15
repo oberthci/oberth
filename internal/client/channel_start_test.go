@@ -12,6 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -133,5 +134,26 @@ func TestChannelInitialHoldMatchesLiveEntry(t *testing.T) {
 		if currentChannelHold(run, e) != "" {
 			t.Fatal("older hold on the same node matched current entry")
 		}
+	}
+}
+
+func TestChannelInitialHoldEmptyObservation(t *testing.T) {
+	for _, reason := range []string{model.HoldReleasedReason, model.AssistanceHoldUnknown} {
+		t.Run(reason, func(t *testing.T) {
+			b, _ := firstChannelBridge(t, true)
+			run := apicontract.RunRecord{Held: true, RunSummary: stepmodel.RunSummary{ID: "invented-run", DisplayReason: reason}}
+			facts, err := b.channelHeldEvents(run, 900)
+			if reason == model.AssistanceHoldUnknown {
+				var problem *publicerr.Error
+				if !errors.As(err, &problem) || problem.Code() != publicerr.Unavailable {
+					t.Fatal("unresolved observation did not return a transient refusal", err)
+				}
+			} else if err != nil {
+				t.Fatal("known released hold prevented bootstrap", err)
+			}
+			if len(facts) != 0 {
+				t.Fatal("empty observation replayed a historical hold", facts)
+			}
+		})
 	}
 }

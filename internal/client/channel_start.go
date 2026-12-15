@@ -7,6 +7,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func (b *bridge) startChannelAtEnd() error {
@@ -56,6 +57,9 @@ func (b *bridge) channelOpenHolds(end int64) ([]model.AgentEvent, error) {
 }
 
 func (b *bridge) channelHeldEvents(run apicontract.RunRecord, end int64) ([]model.AgentEvent, error) {
+	if run.Held && run.DisplayReason == model.AssistanceHoldUnknown {
+		return nil, publicerr.New(publicerr.Unavailable, model.AssistanceHoldUnknown, model.HoldRetryRemedy, nil)
+	}
 	facts := map[string]model.AgentEvent{}
 	args := apicontract.EventsWaitArgs{Own: true, Snapshot: true, AfterID: new(int64(0)), RunIDs: []string{run.ID}, Kinds: []string{"run.held"}, Limit: 200}
 	for *args.AfterID < end {
