@@ -22,3 +22,18 @@ for(const phase of ['offered','picked up','ended']){
  assert(calls.length===0,'rendering changed hold pickup');
 }`)
 }
+
+func TestUIOfferedHoldKeepsClockReason(t *testing.T) {
+	runUIActionContract(t, `
+for(const clockReason of ['notice window','sibling wait; 4h cap','4h hold cap','native deadline']){
+ const view=reset(),offered='held; not picked up yet, 3 min left';
+ const hold={step:'build',actionable:true,remaining_seconds:180,reason:offered,clock_reason:clockReason,ttl_paused:clockReason.startsWith('sibling')};
+ Object.assign(view,{run:{...run,held:true,display_reason:'held for a fix'},holds:[hold]});
+ const region=h('section',{},stepHeader({plan_path:'build',name:'build',status:'held',display_reason:offered},view));
+ const shown=text(region);
+ assert(shown.includes(clockReason),'offered hold lost its limiting clock: '+shown);
+ assert(shown.split(offered).length===2&&!shown.includes('180s left'),'offered countdown duplicated');
+ assert(calls.length===0,'rendering changed pickup');
+}
+`)
+}
