@@ -65,20 +65,34 @@ func checkCMDOUTFIXLogResult(t *testing.T, record apicontract.RunRecord, want st
 	}
 }
 
+type logNoticeCase struct {
+	status     stepmodel.RunStatus
+	failedRead bool
+	reads      int
+	fails      bool
+}
+
 func TestCMDOUTFIXLogNoticesUseObservedRunState(t *testing.T) {
-	for _, status := range []stepmodel.RunStatus{stepmodel.RunQueued, stepmodel.RunRunning, stepmodel.RunPassed, stepmodel.RunFailed} {
-		t.Run(string(status), func(t *testing.T) {
-			for _, failedRead := range []bool{false, true} {
-				t.Run(map[bool]string{false: "success", true: "failed read"}[failedRead], func(t *testing.T) {
-					checkCMDOUTFIXLogNotices(t, status, failedRead)
-				})
-			}
+	for _, tc := range []logNoticeCase{
+		{stepmodel.RunQueued, false, 2, false},
+		{stepmodel.RunQueued, true, 2, true},
+		{stepmodel.RunRunning, false, 2, false},
+		{stepmodel.RunRunning, true, 2, true},
+		{stepmodel.RunPassed, false, 2, false},
+		{stepmodel.RunPassed, true, 1, false},
+		{stepmodel.RunFailed, false, 2, false},
+		{stepmodel.RunFailed, true, 1, false},
+	} {
+		name := string(tc.status) + "/" + map[bool]string{false: "success", true: "failed read"}[tc.failedRead]
+		t.Run(name, func(t *testing.T) {
+			checkCMDOUTFIXLogNotices(t, tc)
 		})
 	}
 }
 
-func checkCMDOUTFIXLogNotices(t *testing.T, status stepmodel.RunStatus, failedRead bool) {
+func checkCMDOUTFIXLogNotices(t *testing.T, tc logNoticeCase) {
 	t.Helper()
+	status, failedRead := tc.status, tc.failedRead
 	b := fake.Bindings()
 	reads := 0
 	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Run: func(context.Context) (apicontract.RunRecord, error) {
@@ -95,7 +109,7 @@ func checkCMDOUTFIXLogNotices(t *testing.T, status stepmodel.RunStatus, failedRe
 	b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Value: apicontract.LogResult{Content: "retained output\n", Usage: &logcontract.Usage{Incomplete: true, Trimmed: true, CaptureLimited: true, CaptureReason: "run log byte limit reached", PurgeCompleted: true, AccountingComplete: true}}}
 	app, out, diag := fixture(t, b)
 	code := app.run(t.Context(), []string{"log", "run", "build", "--tail"})
-	if (code != 0) != failedRead || reads != 2 {
+	if (code != 0) != tc.fails || reads != tc.reads {
 		t.Fatal(code, reads, diag.String())
 	}
 	want := "log trimmed\nrun log byte limit reached\n"

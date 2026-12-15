@@ -64,8 +64,9 @@ func assertReclaimedPatchViews(t *testing.T, f *patchKeepFixture, svc *service.S
 	call, err := svc.PrepareRunGet(t.Context(), patchKeepCaller(), apicontract.RunGetArgs{ID: f.id})
 	serverReadOK(t, err)
 	got, err := call(t.Context())
-	if err != nil || !strings.Contains(got.Detail, stateport.AssistPatchUnavailable) || strings.Contains(got.Next, "run patch") {
-		t.Fatal("run view offers reclaimed patch", got, err)
+	// Advice follows the recorded seal; the explicit read explains reclamation.
+	if err != nil || !strings.Contains(got.Next, "oberth run patch "+f.id) {
+		t.Fatal("run view lost recorded patch advice", got, err)
 	}
 	read, err := svc.PrepareRunPatch(t.Context(), patchKeepCaller(), apicontract.RunPatchArgs{ID: f.id})
 	serverReadOK(t, err)
