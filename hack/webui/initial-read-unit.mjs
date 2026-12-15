@@ -79,7 +79,7 @@ test('issue detail refresh uses one issue request including milestone summary',a
  for(let refresh=0;refresh<2;refresh++){
   calls.length=0;await v.read();
   assert.deepEqual(calls,['/api/issues/42?activity=all']);
-  assert.match(box.main.textContent,/Release plan/);assert.match(box.main.textContent,/3\/5/);
+  assert.match(box.main.textContent,/Release plan/);assert.match(box.main.textContent,/2\/5/);
   assert.doesNotMatch(JSON.stringify(box.main),/issue-fields/);
  }
 });

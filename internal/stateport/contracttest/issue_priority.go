@@ -16,6 +16,7 @@ func IssuePriorities(t *testing.T, p MilestonePort) {
 	checkPriorityPages(t, p, rows)
 	checkPriorityEdits(t, p, a, rows)
 	checkPriorityScope(t, p, a)
+	checkPriorityFilterRefusals(t, p)
 }
 
 func priorityRows(t *testing.T, p MilestonePort, a stateport.Action) []model.Issue {
@@ -92,5 +93,15 @@ func checkPriorityScope(t *testing.T, p MilestonePort, a stateport.Action) {
 	mustRun(t, err)
 	if page.Total != 2 || page.Counts.High != 1 {
 		t.Fatal("priority escaped authorized scope", hidden.ID, page)
+	}
+}
+
+func checkPriorityFilterRefusals(t *testing.T, p MilestonePort) {
+	t.Helper()
+	for _, priority := range []string{"urgent", "HIGH", "high,urgent", "high,"} {
+		_, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Priority: priority, Limit: 10})
+		if err == nil {
+			t.Fatal("invalid priority filter accepted", priority)
+		}
 	}
 }

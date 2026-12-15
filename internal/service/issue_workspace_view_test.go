@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
@@ -100,7 +101,7 @@ func checkWorkspaceSelections(t *testing.T, p *peopleFixture, ids [3]int64) {
 	}
 }
 
-func TestIssueWorkspaceReadsOneMilestoneAndOmitsClosedProgress(t *testing.T) {
+func TestIssueWorkspaceReadsOneMilestoneAndRetainsClosedProgress(t *testing.T) {
 	for _, real := range []bool{false, true} {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
@@ -120,8 +121,12 @@ func TestIssueWorkspaceReadsOneMilestoneAndOmitsClosedProgress(t *testing.T) {
 				t.Fatal(err)
 			}
 			page = workspaceRead(t, p, q)
-			if len(page.Workspace.Milestones) != 1 || page.Workspace.Milestones[0].Counts != nil {
-				t.Fatal("closed milestone has progress", page)
+			if len(page.Workspace.Milestones) != 1 {
+				t.Fatal("closed milestone hidden", page)
+			}
+			milestone := page.Workspace.Milestones[0]
+			if milestone.State != model.IssueClosed || milestone.Counts == nil || milestone.Counts.Open != 1 || milestone.Counts.Closed != 1 || milestone.LastClosedAt == nil {
+				t.Fatal("closed milestone lost progress or completion evidence", page)
 			}
 		})
 	}

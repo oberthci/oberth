@@ -81,6 +81,9 @@ func (f *Runs) Issues(ctx context.Context, scope []string, q model.IssueFilter) 
 	if err := f.before(ctx, "Issues", false); err != nil {
 		return nil, err
 	}
+	if err := q.ValidatePriority(); err != nil {
+		return nil, err
+	}
 	set := []model.Issue{}
 	for _, v := range f.data.issues {
 		if issueVisible(v, scope) && f.data.issueInSet(v, q) {

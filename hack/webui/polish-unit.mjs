@@ -13,10 +13,10 @@ box.assistMark=()=>h('span');
 for(const name of ['issues.js','milestones.js','status-glossary.js','issue-views.js'])vm.runInContext(await source(name),box);
 test('all shared counts use plain digits, including fractions and tab badges',()=>{
  for(const n of [0,5,2056,12345,1234567,1000000000])assert.equal(vm.runInContext(`number(${n})`,box),String(n));
- assert.equal(box.milestoneCount({views:{closed:10,merged:2007,backlog:39}}),'2017/2056');
+ assert.equal(box.milestoneCount({views:{closed:10,merged:2007,backlog:39}}),'10/2056');
 });
-test('done and breakdown use disjoint workspace counts',()=>{
- assert.equal(box.milestoneCount({views:{merged:5,backlog:22}}),'5/27');
+test('closed fraction and breakdown use disjoint workspace counts',()=>{
+ assert.equal(box.milestoneCount({views:{merged:5,backlog:22}}),'0/27');
  assert.equal(box.milestoneBreakdown({views:{closed:1,merged:5}}),'1 Closed · 5 Merged');
  assert.equal(box.milestoneBreakdown({}), '');
  assert.equal(box.milestoneCount({open:27,released:null,merged:null}),'0/0');

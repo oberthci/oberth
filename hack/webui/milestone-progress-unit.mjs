@@ -9,7 +9,7 @@ test('milestone progress uses workspace views and tab titles, ignoring authored 
  const bar=box.milestoneBar(counts);
  assert.deepEqual(bar.children.map(n=>[n.attrs.class,n.style.width]),[['segment-closed','4%'],['segment-merged','20%'],['segment-review','20%'],['segment-working','16%'],['segment-blocked','24%'],['segment-idle','8%'],['segment-backlog','8%']]);
  assert.equal(bar.attrs['aria-label'],'1 Closed · 5 Merged · 5 Review · 4 Working · 6 Blocked · 2 Idle · 2 Backlog');
- assert.equal(box.milestoneCount(counts),'6/25');
+ assert.equal(box.milestoneCount(counts),'1/25');
  assert.equal(box.issueViewCount(counts,'merged'),5);
 });
 test('empty workspace has no invented progress',()=>{

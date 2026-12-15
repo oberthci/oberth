@@ -74,7 +74,7 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 }
 
 func validIssueListSelectors(q model.IssueFilter) bool {
-	return model.ValidIssueView(q.View) && q.ValidMilestones() && q.Limit >= 1 && q.Before >= 0 && q.After >= 0 && (q.Before == 0 || q.After == 0)
+	return q.ValidatePriority() == nil && model.ValidIssueView(q.View) && q.ValidMilestones() && q.Limit >= 1 && q.Before >= 0 && q.After >= 0 && (q.Before == 0 || q.After == 0)
 }
 
 // issuePage pages an issue set as the store does: newest first, one cursor,
@@ -167,6 +167,9 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 			row := &out.Milestones[i]
 			if row.Counts != nil && m.inMilestone(v, row.ID) {
 				countIssue(row.Counts, v)
+				if v.State == model.IssueClosed {
+					row.ObserveClosedAt(v.ClosedAt)
+				}
 			}
 		}
 	}
@@ -213,7 +216,7 @@ func (m *runMemory) workspaceMilestones(scope stateport.IssueScope, id int64) []
 			v.Body = ""
 			v.History = nil
 			row := model.MilestoneProgress{Issue: v}
-			if v.State == model.IssueOpen && (id == 0 || v.ID == id) {
+			if id == 0 || v.ID == id {
 				row.Counts = &model.IssueCounts{}
 			}
 			out.Milestones = append(out.Milestones, row)

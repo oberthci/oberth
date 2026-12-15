@@ -7,7 +7,7 @@ const find=(node,p)=>[node,...(node.children||[]).filter(n=>typeof n==='object')
 const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c)&&(c!=='ms-row'||!n.attrs.class.includes('priority-row'));
 const source=uiSource;
 async function screen(search='',{open=0,closed=2,state='open'}={}) {
- const milestones=[{id:7,title:'G11 <ready>',state,...(state==='open'?{counts:{open,closed,views:{backlog:open,closed}}}:{})},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
+ const milestones=[{id:7,title:'G11 <ready>',state,counts:{open,closed,views:{backlog:open,closed}}},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
  const box={URL,URLSearchParams,main:element('main'),document:{createElement:element},location:{search,href:'http://example.test/issues'},upstreamURL:p=>p,fullTime:v=>v,get:async()=>({}),replace:(n,c)=>n.replaceChildren(...c),empty:words=>{const el=element('div');el.append(...words);return el;},
   params:v=>new URLSearchParams(Object.entries(v).filter(([,v])=>v!=null&&v!=='')).toString(),history:{replaceState(_s,_t,url){box.location.search=new URL(url,'http://example.test').search;}}};
  box.statusGlossary={};box.statusInfo=()=>null;box.tabGlossary=()=>null;box.listFilterBar=(_view,tabs)=>tabs;vm.createContext(box);const app=await source('app.js');vm.runInContext(app.slice(app.indexOf('function h('),app.indexOf('\nfunction detail(')),box);
@@ -35,7 +35,7 @@ test('milestone keeps its sidebar bar and Reset without list headings',async()=>
  const {nodes}=await screen('?view=working&hideIdle=false',{open:2});
  assert.ok(!nodes(cls('milestones'))[0].textContent.includes('Hide idle'));
  assert.equal(nodes(n=>n.tag==='input').length,0);
- assert.equal(nodes(cls('ms-row')).length,0,'Working always hides milestones without working issues');
+ assert.equal(nodes(cls('ms-row')).length,3,'Working keeps every milestone visible');
 });
 test('one milestone table sorts counts then naturally and dims zeros',async()=>{
  const {nodes}=await screen('?view=all',{open:0,closed:0});
@@ -43,11 +43,11 @@ test('one milestone table sorts counts then naturally and dims zeros',async()=>{
  assert.equal(nodes(cls('ms-title'))[0].textContent,'Milestones');assert.equal(find(nodes(cls('milestones'))[0],cls('head'))[0].textContent,'MilestoneProgress');
  const zero=nodes(cls('ms-row'))[2];assert.ok(cls('quiet')(zero));assert.equal(zero.children.length,2);assert.equal(zero.children[1].textContent,'0/0');
 });
-test('milestone comparison counts ignore scope, selected row is marked, closed scope stays in picker only',async()=>{
+test('milestone comparison counts ignore scope, selected row is marked, closed scope remains in both panel and picker',async()=>{
  const a=await screen('?view=all'),b=await screen('?view=all&milestone=7');
  assert.deepEqual(a.nodes(cls('ms-row')).map(n=>n.children[1].textContent),b.nodes(cls('ms-row')).map(n=>n.children[1].textContent));
  assert.equal(b.nodes(n=>cls('ms-row')(n)&&n.attrs['aria-current']==='true').length,1);
- const {nodes}=await screen('?milestone=7&view=closed',{state:'closed'});assert.equal(nodes(n=>cls('ms-row')(n)&&n.children[0].textContent==='G11 <ready>').length,0);
+ const {nodes}=await screen('?milestone=7&view=closed',{state:'closed'});assert.equal(nodes(n=>cls('ms-row')(n)&&n.children[0].textContent==='G11 <ready>').length,1);
  assert.equal(nodes(n=>n.tag==='option'&&n.attrs.selected===''&&n.attrs.value)[0].textContent,'G11 <ready> 2/2');
 });
 test('all-open columns and filters retain their own scope',async()=>{
@@ -91,7 +91,7 @@ test('explicit and cursored working snapshots select leases across statuses and 
  assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and older rows, excludes ended claims');
  assert.equal(view.listData.page.total,2);assert.equal(reads.length,2,'explicit working starts rows and metadata together');
  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Working2');
- assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['0/2'],'Working keeps complete milestone progress');
+ assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['0/2','0/2'],'Working keeps complete milestone progress for every milestone');
  reads.length=0;box.location.search='?view=working&before=99999';await view.read();
  assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39]);assert.equal(view.listData.page.total,2);
  assert.equal(reads.length,2);assert.ok(reads.some(q=>q.view==='working'&&!q.work_status),'cursored path must retain the working reader');
@@ -115,7 +115,7 @@ test('narrow picker names each milestone with its workspace fraction',async()=>{
  const {box}=await screen('?view=all'),side=element('aside'),picker=element('select');
  box.paintMilestones(side,picker,{milestones:[{id:7,title:'Release',state:'open',counts:{open:37,views:{closed:30,merged:2,working:5}}}],unassigned:{}},{view:'all'});
  assert.equal(picker.children[0].textContent,'All milestones');
- assert.equal(picker.children[1].textContent,'Release 32/37');
+ assert.equal(picker.children[1].textContent,'Release 30/37');
 });
 
 test('Issue list owns exactly one online Agents link across metadata refreshes and milestone scopes',async()=>{
@@ -246,4 +246,18 @@ test('unfinished milestones sort by open issues before finished names regardless
  ].map(m=>({...m,state:'open'}));
  for(const view of ['all','closed','review','blocked'])
   assert.deepEqual(Array.from(box.viewMilestones({milestones},{view}),m=>m.id),[4,3,2,5,1]);
+});
+
+test('all milestones remain visible and all-closed rows sort by their latest child closure',async()=>{
+ const {box}=await screen();
+ const milestones=[
+  {id:1,title:'Old completed plan',state:'closed',counts:{open:0,closed:3},last_closed_at:'2026-11-10T12:00:00Z',updated_at:'2026-12-01T12:00:00Z'},
+  {id:2,title:'Z recent plan',state:'open',counts:{open:0,closed:2},last_closed_at:'2026-11-12T12:00:00Z'},
+  {id:3,title:'Plan 2',state:'closed',counts:{open:2,closed:1}},
+  {id:4,title:'Plan 11',state:'open',counts:{open:2,closed:0}},
+  {id:5,title:'Big plan',state:'open',counts:{open:7,closed:0}},
+  {id:6,title:'Empty closed plan',state:'closed',counts:{open:0,closed:0},closed_at:'2026-11-11T12:00:00Z'}
+ ];
+ for(const view of ['all','working','closed','review'])
+  assert.deepEqual(Array.from(box.viewMilestones({milestones},{view}),m=>m.id),[5,3,4,2,6,1]);
 });

@@ -2,7 +2,7 @@
 const milestoneViews = ["closed", "merged", "review", "working", "blocked", "idle", "backlog"];
 function milestoneCount(counts = {}) {
  const views = counts.views || {};
- return number((views.closed || 0) + (views.merged || 0)) + "/" + number(milestoneViews.reduce((sum, key) => sum + (views[key] || 0), 0));
+ return number(views.closed) + "/" + number(milestoneViews.reduce((sum, key) => sum + (views[key] || 0), 0));
 }
 function milestoneBreakdown(counts = {}) {
  return milestoneViews.filter(key => counts.views?.[key] > 0).map(key => number(counts.views[key]) + " " + issueViewTitle(key)).join(" · ");
@@ -20,8 +20,15 @@ function milestoneAgents(agents, all = false) {
  return agents ? h("a", {class: "workspace-stat", href: "/issues?agents=online" + (all ? "&upstreams=*" : ""), title: agentVendors(agents)}, h("span", {}, number(agents.online), h("span", {class: "agent-noun"}, agents.online === 1 ? " agent" : " agents"), " online")) : null;
 }
 function viewMilestones(page, choice) {
- return page.milestones.filter(item => item.state === "open" && (choice.view !== "working" || item.counts?.views?.working || selectedMilestones(choice).includes(String(item.id)))).sort((a, b) =>
-  (b.counts?.open || 0) - (a.counts?.open || 0) || issueListTitle(a).localeCompare(issueListTitle(b), "en", {numeric: true}));
+ return [...page.milestones].sort((a, b) => {
+  const open = (b.counts?.open || 0) - (a.counts?.open || 0);
+  if (open) return open;
+  if (!a.counts?.open) {
+   const finished = (Date.parse(b.last_closed_at || b.closed_at) || 0) - (Date.parse(a.last_closed_at || a.closed_at) || 0);
+   if (finished) return finished;
+  }
+  return issueListTitle(a).localeCompare(issueListTitle(b), "en", {numeric: true});
+ });
 }
 function selectedMilestones(choice) {
  return [...new Set((choice.milestones || choice.milestone || "").toString().split(",").filter(Boolean))];
@@ -53,9 +60,8 @@ function paintMilestones(sidebar, picker, page, choice) {
     h("span", {class: "ms-name", title: item.title}, issueListTitle(item)),
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
   })]);
- const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);
- picker.hidden = !entries.length && !selectedClosed;
- replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries, ...(selectedClosed ? [{...selectedClosed, counts: selectedClosed.counts || page.counts}] : [])].map(item => h("option", {value: url(item.id), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
+ picker.hidden = !entries.length;
+ replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries].map(item => h("option", {value: url(item.id), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
 }
 
 const issuePriorities = ["high", "medium", "low"];
