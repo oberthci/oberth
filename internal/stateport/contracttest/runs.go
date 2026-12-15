@@ -97,6 +97,7 @@ func RunSuite(t *testing.T, factory func(*testing.T) RunFixture) {
 		"wakeups":               checkCommitWakeups,
 		"holds_verdict":         checkHoldsAndVerdict,
 		"events":                checkRunEvents,
+		"held_event_filters":    checkHeldEventFilters,
 		"mixed_receive":         checkMixedReceive,
 		"received_heads":        checkReceivedHeads,
 		"received_chain":        checkReceivedChain,

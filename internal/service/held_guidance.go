@@ -23,27 +23,29 @@ func heldCommand(r stateport.Run, h model.HeldNotice) model.HeldNotice {
 func (s *Service) heldGuidance(ctx context.Context, r stateport.Run, h model.HeldNotice) (model.HeldNotice, *model.HeldNotice, error) {
 	h = heldCommand(r, h)
 	h.Guidance = ""
-	query := stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHeld}, Limit: 500, InitialHistory: true}
-	count := 0
-	for {
-		page, err := s.c.Events.Events(ctx, query)
-		if err != nil {
-			return h, nil, err
-		}
-		found, recorded := heldNoticePage(h, page)
-		if recorded != nil {
-			h.Guidance = recorded.Guidance
-			return h, recorded, nil
-		}
-		count += found
-		if count >= 2 {
-			h.Guidance = "Find the cause, or release and fix in a commit."
-		}
-		if !page.HasMore {
-			return h, nil, nil
-		}
-		query.After = page.NextAfterID
+	query := stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHeld}, Dedupe: "run.held:" + heldIdentity(h), Limit: 1, InitialHistory: true}
+	page, err := s.c.Events.Events(ctx, query)
+	if err != nil {
+		return h, nil, err
 	}
+	if _, recorded := heldNoticePage(h, page); recorded != nil {
+		h.Guidance = recorded.Guidance
+		return h, recorded, nil
+	}
+	if page.LatestID == 0 {
+		return h, nil, nil
+	}
+	// Two prior offers suffice. Fence this read to the identity lookup's snapshot.
+	query.Dedupe, query.Limit = "", 2
+	query.HeldStep, query.AtOrBefore, query.Through = &h.Step, h.HeldSince, page.LatestID
+	page, err = s.c.Events.Events(ctx, query)
+	if err != nil {
+		return h, nil, err
+	}
+	if count, _ := heldNoticePage(h, page); count >= 2 {
+		h.Guidance = "Find the cause, or release and fix in a commit."
+	}
+	return h, nil, nil
 }
 
 func heldNoticePage(h model.HeldNotice, page model.EventPage) (int, *model.HeldNotice) {

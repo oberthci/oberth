@@ -1,6 +1,7 @@
 package stateport
 
 import (
+	"encoding/json"
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/model"
 	"slices"
@@ -25,6 +26,11 @@ type EventFilter struct {
 	RunIDs         []string
 	Kinds          []model.EventKind
 	RefsGlob       []string
+	// Dedupe selects one immutable journal identity before decoding.
+	Dedupe string
+	// HeldStep and AtOrBefore bound repeat guidance to earlier same-step notices.
+	HeldStep   *string
+	AtOrBefore time.Time
 }
 
 func (f EventFilter) Valid() bool {
@@ -49,6 +55,9 @@ func (f EventFilter) Valid() bool {
 
 // Selects is shared by the durable and in-memory event query owners.
 func (f EventFilter) Selects(e model.AgentEvent) bool {
+	if !f.selectsNotice(e) {
+		return false
+	}
 	if len(f.RunIDs) > 0 && !slices.Contains(f.RunIDs, e.RunID) {
 		return false
 	}
@@ -64,6 +73,19 @@ func (f EventFilter) Selects(e model.AgentEvent) bool {
 		}
 	}
 	return false
+}
+
+func (f EventFilter) selectsNotice(e model.AgentEvent) bool {
+	if !f.AtOrBefore.IsZero() && e.At.After(f.AtOrBefore) {
+		return false
+	}
+	if f.HeldStep != nil {
+		var h struct{ Step *string }
+		if e.Kind != string(model.EventRunHeld) || json.Unmarshal(e.Data, &h) != nil || h.Step == nil || *h.Step != *f.HeldStep {
+			return false
+		}
+	}
+	return true
 }
 
 // Action binds attribution and observation events to one durable fact.

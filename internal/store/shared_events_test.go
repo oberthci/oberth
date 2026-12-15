@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -79,6 +80,9 @@ func TestEventQuerySharingIncludesEveryFilter(t *testing.T) {
 		{"upper cursor", func(f *stateport.EventFilter) { f.Through = 10 }},
 		{"limit", func(f *stateport.EventFilter) { f.Limit = 1 }},
 		{"initial history", func(f *stateport.EventFilter) { f.InitialHistory = true }},
+		{"dedupe", func(f *stateport.EventFilter) { f.Dedupe = "notice" }},
+		{"held step", func(f *stateport.EventFilter) { f.HeldStep = new("") }},
+		{"event time", func(f *stateport.EventFilter) { f.AtOrBefore = time.Unix(1, 0) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

@@ -21,6 +21,9 @@ func (s *Store) sharedEventPage(ctx context.Context, filter stateport.EventFilte
 	filter.RunIDs = slices.Clone(filter.RunIDs)
 	filter.Kinds = slices.Clone(filter.Kinds)
 	filter.RefsGlob = slices.Clone(filter.RefsGlob)
+	if filter.HeldStep != nil {
+		filter.HeldStep = new(*filter.HeldStep)
+	}
 	generation := s.eventGeneration.Load()
 	key := encode(struct {
 		Filter     stateport.EventFilter

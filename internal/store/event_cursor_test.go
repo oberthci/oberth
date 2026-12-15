@@ -33,6 +33,26 @@ func TestOwnEventCursorSeeksNewEvents(t *testing.T) {
 	}
 }
 
+func TestHeldIdentityQueryUsesDedupeIndex(t *testing.T) {
+	s := testStore(t)
+	query, args := eventQuery(stateport.EventFilter{RunIDs: []string{"run"}, Kinds: []model.EventKind{model.EventRunHeld}, Dedupe: "run.held:identity", Limit: 1}, 10000)
+	rows, err := s.readers.QueryContext(t.Context(), "EXPLAIN QUERY PLAN "+query, args...)
+	requireOK(t, err)
+	defer rows.Close()
+	var plan strings.Builder
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		requireOK(t, rows.Scan(&id, &parent, &unused, &detail))
+		plan.WriteString(detail + "\n")
+	}
+	requireOK(t, rows.Err())
+	if !strings.Contains(plan.String(), "(dedupe=?)") {
+		t.Fatal("identity lookup scans journal history", plan.String())
+	}
+	t.Log(plan.String())
+}
+
 func benchmarkStore(b *testing.B) *Store {
 	b.Helper()
 	s, err := Create(b.Context(), filepath.Join(b.TempDir(), "state.sqlite"), testOptions())

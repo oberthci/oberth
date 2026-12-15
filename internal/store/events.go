@@ -178,6 +178,18 @@ JOIN repositories p ON p.id=r.repo_id AND p.canonical=e.repo`
 		predicate += " AND " + selection
 		args = append(args, values...)
 	}
+	if f.Dedupe != "" {
+		predicate += " AND e.dedupe=?"
+		args = append(args, f.Dedupe)
+	}
+	if f.HeldStep != nil {
+		predicate += " AND e.kind='run.held' AND json_extract(e.value,'$.data.step')=?"
+		args = append(args, *f.HeldStep)
+	}
+	if !f.AtOrBefore.IsZero() {
+		predicate += " AND e.at<=?"
+		args = append(args, f.AtOrBefore.UTC().Format(timestampFormat))
+	}
 	query := `SELECT e.id,e.value FROM ` + from + ` WHERE ` + predicate + ` AND e.id>? AND e.id<=? ORDER BY e.id LIMIT ?`
 	return query, append(args, f.After, through, eventScanLimit(f))
 }

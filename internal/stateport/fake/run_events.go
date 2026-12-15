@@ -30,14 +30,15 @@ func (m *runMemory) appendEvents(events []stateport.EventWrite) error {
 		event := input.Event.Clone()
 		event.ID = 0
 		if old, ok := m.dedupe[input.Dedupe]; ok {
+			old.ID = 0
 			if jsonValue(old) != jsonValue(event) {
 				return runProblem(publicerr.Conflict)
 			}
 			continue
 		}
-		m.dedupe[input.Dedupe] = event.Clone()
 		m.eventID++
 		event.ID = m.eventID
+		m.dedupe[input.Dedupe] = event.Clone()
 		m.events = append(m.events, event)
 	}
 	return nil
@@ -87,6 +88,9 @@ func (m *runMemory) fillEventPage(p *model.EventPage, q stateport.EventFilter) {
 }
 
 func (m *runMemory) scannableEvent(e model.AgentEvent, q stateport.EventFilter, upper int64) bool {
+	if q.Dedupe != "" && m.dedupe[q.Dedupe].ID != e.ID {
+		return false
+	}
 	return eventRange(e, q, upper) && m.actorEvent(q.Actor, e) && q.Selects(e)
 }
 
