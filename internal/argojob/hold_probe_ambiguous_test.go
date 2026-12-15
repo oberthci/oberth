@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
+	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	kexec "k8s.io/client-go/util/exec"
 	clockfake "k8s.io/utils/clock/testing"
@@ -124,7 +126,7 @@ type ambiguousProbeFixture struct {
 func newAmbiguousProbe(t *testing.T) *ambiguousProbeFixture {
 	t.Helper()
 	f := &ambiguousProbeFixture{clock: clockfake.NewFakeClock(time.Unix(100, 0)), candidate: reviewProbe(0, true)}
-	pods := &reviewProbePods{exec: func(_ context.Context, q ExecRequest) error {
+	pods := &reviewProbePods{Pods: unavailableProbeFacts{}, exec: func(_ context.Context, q ExecRequest) error {
 		if f.failure != nil {
 			return f.failure
 		}
@@ -138,11 +140,16 @@ func newAmbiguousProbe(t *testing.T) *ambiguousProbeFixture {
 
 func (f *ambiguousProbeFixture) probe(t *testing.T, failure error, want string) {
 	t.Helper()
+	f.probeAfter(t, failure, want, holdDiscoveryInterval)
+}
+
+func (f *ambiguousProbeFixture) probeAfter(t *testing.T, failure error, want string, delay time.Duration) {
+	t.Helper()
 	f.failure = failure
 	f.logs.Reset()
 	// Advance a logical clock past every existing discovery/backoff interval;
 	// this tests receipt ordering, not a new polling or timing promise.
-	f.clock.Step(holdDiscoveryInterval)
+	f.clock.Step(delay)
 	f.e.discoverHold(t.Context(), t.Context(), f.candidate.observation, f.candidate.key)
 	memo := f.e.holdObservations[f.candidate.key]
 	if (memo.probeError == nil) != (failure == nil) || failure != nil && !errors.Is(memo.probeError, failure) {
@@ -161,4 +168,25 @@ func (f *ambiguousProbeFixture) probe(t *testing.T, failure error, want string) 
 	if want == "ERROR" && !strings.Contains(f.logs.String(), reasonObserve) {
 		t.Fatal("failure lost its existing observation message", f.logs.String())
 	}
+}
+
+func TestHoldProbeEndGraceIsBoundedAndDoesNotSlide(t *testing.T) {
+	for i, failure := range append(ambiguousProbeErrors(), errors.New(probeExecTaskMissing)) {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			f := newAmbiguousProbe(t)
+			f.probeAfter(t, errors.New("stream reset by peer"), "ERROR", 0)
+			for _, delay := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second} {
+				f.probeAfter(t, failure, "DEBUG", delay)
+			}
+			f.probeAfter(t, failure, "ERROR", 8*time.Second)
+			f.probe(t, nil, "")
+			f.probeAfter(t, failure, "DEBUG", time.Second)
+		})
+	}
+}
+
+type unavailableProbeFacts struct{ Pods }
+
+func (unavailableProbeFacts) Get(context.Context, string, meta.GetOptions) (*core.Pod, error) {
+	return nil, errors.New("native pod state unavailable")
 }

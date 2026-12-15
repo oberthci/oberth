@@ -27,16 +27,17 @@ type holdPodKey struct {
 }
 
 type holdObservation struct {
-	workflow   string
-	hold       model.LiveHold
-	published  model.LiveHold // Reader snapshot; held receipts require eligibility first.
-	probeError error          // Distinguishes transport failure from an unreadable successful reply.
-	next       time.Time
-	ready      bool
-	active     bool
-	backoff    time.Duration
-	probed     time.Time // Last completed probe; shared cutoffs do not move backoff.
-	attempted  time.Time // Includes interrupted attempts, for fair worker ordering.
+	workflow    string
+	hold        model.LiveHold
+	published   model.LiveHold // Reader snapshot; held receipts require eligibility first.
+	probeError  error          // Distinguishes transport failure from an unreadable successful reply.
+	next        time.Time
+	ready       bool
+	active      bool
+	backoff     time.Duration
+	failedSince time.Time // First completed failure; bounds tentative end logging.
+	probed      time.Time // Last completed probe; shared cutoffs do not move backoff.
+	attempted   time.Time // Includes interrupted attempts, for fair worker ordering.
 }
 
 type holdProbe struct {
@@ -210,6 +211,7 @@ func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObserv
 		interval = max(interval, candidate.backoff)
 	}
 	candidate.probed = e.config.Now()
+	candidate.failedSince = holdProbeFailureSince(memo, err, candidate.probed)
 	candidate.next = candidate.probed.Add(interval)
 	e.saveHoldProbe(key, candidate, memo)
 	e.queue.AddAfter(candidate.workflow, interval)

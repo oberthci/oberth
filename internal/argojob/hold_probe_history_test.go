@@ -20,7 +20,7 @@ func TestHoldProbeAmbiguousEndPreservesCompletedHistory(t *testing.T) {
 				before := f.e.holdObservations[f.candidate.key]
 				interruptAmbiguousProbe(t, f, history.cutoff)
 				after := f.e.holdObservations[f.candidate.key]
-				if !after.probed.Equal(before.probed) || history.failed && !errors.Is(after.probeError, before.probeError) {
+				if !after.probed.Equal(before.probed) || !after.failedSince.Equal(before.failedSince) || history.failed && !errors.Is(after.probeError, before.probeError) {
 					t.Fatal("interrupted probe changed completed history", before, after)
 				}
 				want := "DEBUG"

@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
+	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kexec "k8s.io/client-go/util/exec"
 )
 
@@ -21,13 +24,13 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
 		kind := holdProbeFailure(err)
 		ended, running := false, false
-		if kind == holdProbeMissingTask || kind == holdProbeDeadline {
-			ended, running = e.probeCandidateState(ctx, *candidate, key, kind)
+		if kind == holdProbeMissingTask || kind == holdProbeDeadline || kind == holdProbeAmbiguousEnd {
+			ended, running = e.probeCandidateState(probe, *candidate, key, kind)
 		}
 		switch {
 		case endedHoldContainer(err), ended:
 			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName)
-		case unconfirmedProbeEnd(previous, kind, running):
+		case unconfirmedProbeEnd(previous, kind, running, e.config.Now()):
 			e.config.Logger.DebugContext(ctx, "hold probe end unconfirmed", "run_id", h.RunID, "pod", h.PodName, "cause", errors.Join(err, errors.Unwrap(err)))
 		default:
 			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
@@ -36,11 +39,22 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 	return err, cutoff
 }
 
-func unconfirmedProbeEnd(previous holdObservation, kind holdProbeFailureKind, running bool) bool {
-	if !previous.probed.IsZero() && previous.probeError != nil {
+// Use one discovery interval, without extending it on repeated failures.
+func unconfirmedProbeEnd(previous holdObservation, kind holdProbeFailureKind, running bool, now time.Time) bool {
+	if running || kind != holdProbeAmbiguousEnd && kind != holdProbeMissingTask {
 		return false
 	}
-	return kind == holdProbeAmbiguousEnd || kind == holdProbeMissingTask && !running
+	return previous.failedSince.IsZero() || now.Before(previous.failedSince.Add(holdDiscoveryInterval))
+}
+
+func holdProbeFailureSince(previous holdObservation, err error, now time.Time) time.Time {
+	if err == nil {
+		return time.Time{}
+	}
+	if previous.failedSince.IsZero() {
+		return now
+	}
+	return previous.failedSince
 }
 
 // Read fresh informer facts after exec; a replacement or restart is a different attempt.
@@ -55,20 +69,50 @@ func (e *Executor) probeCandidateState(ctx context.Context, candidate holdObserv
 		}
 	}
 	for _, p := range e.config.Cache.Pods(candidate.workflow) {
-		if p == nil {
+		state, ok := probeMainState(p, key)
+		if !ok {
 			continue
 		}
-		observed, _ := holdPodIdentity(p)
-		if observed != key {
-			continue
+		if kind != holdProbeDeadline {
+			return e.freshProbeMainState(ctx, candidate, key, state)
 		}
-		for _, c := range p.Status.ContainerStatuses {
-			if c.Name == "main" {
-				return c.State.Terminated != nil, c.State.Running != nil
-			}
-		}
+		return state.Terminated != nil, state.Running != nil
 	}
 	return false, false
+}
+
+// A resume can finish before the informer receives the terminated main state.
+// A fresh running main remains actionable. This read shares the exec deadline.
+func (e *Executor) freshProbeMainState(ctx context.Context, candidate holdObservation, key holdPodKey, cached core.ContainerState) (ended, running bool) {
+	if cached.Running == nil {
+		return cached.Terminated != nil, cached.Running != nil
+	}
+	pod, err := e.config.Pods.Get(ctx, candidate.hold.PodName, meta.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return true, false
+	}
+	if err == nil {
+		if state, ok := probeMainState(pod, key); ok {
+			return state.Terminated != nil, state.Running != nil
+		}
+	}
+	return cached.Terminated != nil, cached.Running != nil
+}
+
+func probeMainState(p *core.Pod, key holdPodKey) (core.ContainerState, bool) {
+	if p == nil {
+		return core.ContainerState{}, false
+	}
+	observed, _ := holdPodIdentity(p)
+	if observed != key {
+		return core.ContainerState{}, false
+	}
+	for _, c := range p.Status.ContainerStatuses {
+		if c.Name == "main" {
+			return c.State, true
+		}
+	}
+	return core.ContainerState{}, false
 }
 
 type holdProbeFailureKind int
