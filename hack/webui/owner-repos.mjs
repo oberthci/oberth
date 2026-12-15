@@ -32,7 +32,7 @@ export async function ownerRepos(client) {
   if(width===400){await client.evaluate(`main.querySelector('.repo-chip').click()`);await client.evaluate('screen.reading');}else await select(initial.order[0]);let removed=await metrics();
   check(removed.pressed.join()===initial.order[1],'remove did not retain second repository');
   await client.evaluate(`main.querySelector('.repo-reset').click()`);await client.evaluate('screen.reading');let reset=await metrics();
-  check(!reset.reset&&reset.dim===0&&reset.pressed.length===initial.order.length&&!new URL(reset.url,client.origin).searchParams.has('repos'),'Reset did not clear selection');
+  check(!reset.reset&&reset.dim===0&&reset.pressed.length===0&&!new URL(reset.url,client.origin).searchParams.has('repos'),'Reset did not clear selection');
   const reads=await client.evaluate(`(async()=>{await screen.reading;const calls=[],original=fetch;window.fetch=(path,options)=>{calls.push(String(path));return original(path,options);};try{await screen.read();return calls.filter(path=>!path.includes('/events/wait'));}finally{window.fetch=original;}})()`);
   check(reads.length===2&&!reads.some(path=>path.includes('/api/repos')),'Runs refresh must use two reads without history '+JSON.stringify(reads));
   await client.loaded('/runs?view=all','.runs a.row');

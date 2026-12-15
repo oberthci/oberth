@@ -1,3 +1,4 @@
+import {repoPick} from './repo-pick.mjs';
 import {ruleChecks} from './rule-checks.mjs';
 import {vendorGlyphs} from './vendor-glyphs.mjs';
 import {agentsListStatus} from './agents-list-status.mjs';
@@ -182,6 +183,7 @@ try {
   'polish',
   'progress',
   'relative-times',
+  'repo-pick',
   'repositories',
   'rule-checks',
   'run-design-a',
@@ -203,6 +205,7 @@ try {
   'waiting-pace',
  ].includes(only),'unknown browser check '+only);
  const result={};
+ if(!only||only==='repo-pick')result.repoPick=await checked('repoPick',client=>repoPick(client));
  if(!only||only==='rule-checks')result.ruleChecks=await checked('ruleChecks',client=>ruleChecks(client));
  if(!only||only==='vendor-glyphs')result.vendorGlyphs=await checked('vendorGlyphs',client=>vendorGlyphs(client));
  if(!only||only==='agents-list-status')result.agentsListStatus=await checked('agentsListStatus',client=>agentsListStatus(client));

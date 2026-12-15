@@ -48,6 +48,7 @@ const selections={
  'polish':['polish'],
  'progress':['progress'],
  'relative-times':['relativeTimes'],
+ 'repo-pick':['repoPick'],
  'repositories':['repositories'],
  'rule-checks':['ruleChecks'],
  'run-design-a':['runDesignA'],
@@ -69,6 +70,7 @@ const selections={
  'waiting-pace':['waitingPace'],
 };
 const full=[
+ 'repoPick',
  'ruleChecks',
  'vendorGlyphs',
  'agentsListStatus',
@@ -208,7 +210,7 @@ test('quota shards wait for auxiliary lanes at the checkpoint and run busy alone
 test('a failed main lane gives the next lane a fresh client',async()=>{
  const seen=new Map(),result=await run(['--shard=1'],source,{workers:1,fail:'issueLease',beforeTask:async(name,browser)=>{seen.set(name,browser.artifacts);}});
  assert.equal(result.exitCode,1);closedOnce(result);
- assert.equal(seen.get('issueLease'),'/artifacts/main-0');assert.equal(seen.get('relativeTimes'),'/artifacts/main-1');assert.equal(seen.get('upstreams'),'/artifacts/main-1');
+ assert.equal(seen.get('issueLease'),'/artifacts/main-0');assert.equal(seen.get('issueAll'),'/artifacts/main-1');assert.equal(seen.get('upstreams'),'/artifacts/main-1');
 });
 test('a failed main launch is reported once and later lanes still run',async()=>{
  const result=await run(['--shard=1'],source,{workers:1,failLaunch:'main-0'});

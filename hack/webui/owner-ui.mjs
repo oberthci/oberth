@@ -33,11 +33,13 @@ export async function ownerUI(client) {
  })()`));
  check(result.immediate.sameView&&result.immediate.connected&&result.immediate.pressed==='true'&&result.immediate.repos.split(',').length===2&&result.immediate.focus===rapid.b&&result.immediate.scroll===result.before,'repository filter remounted or delayed the next click '+JSON.stringify(result));
  check(result.after.sameWorkspace&&result.after.focus===rapid.b&&result.after.scroll===result.before&&result.after.repos.every(repo=>[rapid.a,rapid.b].includes(repo))&&result.after.count===result.after.repos.length&&!result.after.stalePaint&&result.after.paints.every(paint=>paint.count===result.after.count&&paint.ids.length===result.after.repos.length),'repository filter lost focus/scroll or accepted a stale result '+JSON.stringify(result));
- // Native history events run the same in-place read, with the previous selection.
- const back=await client.evaluate(`(async()=>{const view=screen;history.back();await new Promise(resolve=>addEventListener('popstate',resolve,{once:true}));await screen.reading;return {same:screen===view,repos:new URLSearchParams(location.search).get('repos'),runs:screen.listItems.map(run=>run.repo)};})()`);
- check(back.same&&back.repos===rapid.a&&back.runs.every(repo=>repo===rapid.a),'repository filter back did not restore selection '+JSON.stringify(back));
- const forward=await client.evaluate(`(async()=>{const view=screen;history.forward();await new Promise(resolve=>addEventListener('popstate',resolve,{once:true}));await screen.reading;return {same:screen===view,repos:new URLSearchParams(location.search).get('repos')};})()`);
- check(forward.same&&forward.repos.split(',').length===2,'repository filter forward did not restore selection '+JSON.stringify(forward));
+ // Repository toggles replace the entry; view links create entries that Back and Forward restore.
+ const historyScope=await client.evaluate(`({repos:new URLSearchParams(location.search).get('repos')})`);
+ await client.evaluate(`main.querySelector('.ltab.failed').click()`);await client.evaluate('screen.reading');
+ const back=await client.evaluate(`(async()=>{const view=screen;await new Promise(resolve=>{addEventListener('popstate',resolve,{once:true});history.back();});await screen.reading;return {same:screen===view,repos:new URLSearchParams(location.search).get('repos'),runs:screen.listItems.map(run=>run.repo)};})()`);
+ check(back.repos===historyScope.repos&&back.runs.every(repo=>[rapid.a,rapid.b].includes(repo)),'repository filter back did not restore selection '+JSON.stringify(back));
+ const forward=await client.evaluate(`(async()=>{await new Promise(resolve=>{addEventListener('popstate',resolve,{once:true});history.forward();});await screen.reading;return {repos:new URLSearchParams(location.search).get('repos'),view:new URLSearchParams(location.search).get('view')};})()`);
+ check(forward.repos===historyScope.repos&&forward.view==='failed','repository filter forward did not restore selection '+JSON.stringify(forward));
  // A view tab clicked in the same event turn must use the pending repository choice.
  await client.loaded('/runs?view=all','.runs a.row');
  const tabScope=await client.evaluate(`(async()=>{

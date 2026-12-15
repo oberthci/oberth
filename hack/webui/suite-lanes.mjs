@@ -46,6 +46,7 @@ export const browserLanes = [
  {name:'runReasons', seconds:8.0, calls:1},
  {name:'runReview', seconds:13.15, calls:1},
  {name:'runRows', seconds:15.74, calls:1},
+ {name:'repoPick', seconds:1.64, calls:1},
  {name:'runViews', seconds:23.66, calls:1},
  {name:'selectedWorkflow', seconds:1, calls:1},
  {name:'sharedTabs', seconds:60.91, calls:1},
