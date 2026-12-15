@@ -2,7 +2,7 @@
 .runs-workspace .runs { border: 0; border-radius: 0; box-shadow: none; }
 .run-scope { display: flex; gap: 12px; color: var(--muted); font-size: 12px; }
 .run-scope:not(:empty) { padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.run-side { grid-template-columns: minmax(0, 1fr) max-content; }
+.run-side { grid-template-columns: minmax(0, 1fr) max-content; border-color: var(--inner-line); }
 .ltab.fail b { color: var(--failed); }
 @media (max-width: 899px) {
  /* The status and the 40-character reason keep their room whatever the font draws; the assist count stays in the title, the row name and the Run page. */
