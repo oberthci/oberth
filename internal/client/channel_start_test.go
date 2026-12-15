@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"testing"
 	"time"
 
@@ -57,6 +58,14 @@ func firstChannelBridge(t *testing.T, held bool) (*bridge, BridgeConfig) {
 	bindings := fake.Bindings()
 	bindings.RunList.Handler = firstChannelRunHandler(t, held)
 	bindings.EventsWait.Handler = firstChannelEventHandler(t, held)
+	if held {
+		bindings.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: firstChannelRun().Holds}}
+	}
+	return channelBootstrapBridge(t, bindings)
+}
+
+func channelBootstrapBridge(t *testing.T, bindings apicontract.Bindings) (*bridge, BridgeConfig) {
+	t.Helper()
 	cfg := bridgeProfile(t, streamingTransport(server(t, bindings)))
 	remote, err := bridgeClient(cfg)
 	if err != nil {
@@ -83,11 +92,14 @@ func firstChannelRunHandler(t *testing.T, held bool) *fake.Handler[apicontract.R
 		if !held || q.Before != "" {
 			return apicontract.RunPage{}, nil
 		}
-		run := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "invented-run"}, Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "invented-run", NodeID: "node", PodUID: "pod", Generation: 1}, PodName: "pod"}}}
-		return apicontract.RunPage{Runs: []apicontract.RunRecord{run}, NextCursor: "invented-run"}, nil
+		return apicontract.RunPage{Runs: []apicontract.RunRecord{firstChannelRun()}, NextCursor: "invented-run"}, nil
 	}
 
 	return holds
+}
+
+func firstChannelRun() apicontract.RunRecord {
+	return apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "invented-run"}, Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "invented-run", NodeID: "node", PodUID: "pod", Generation: 1}, PodName: "pod"}}}
 }
 
 func firstChannelEventHandler(t *testing.T, held bool) *fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult] {
@@ -140,8 +152,16 @@ func TestChannelInitialHoldMatchesLiveEntry(t *testing.T) {
 func TestChannelInitialHoldEmptyObservation(t *testing.T) {
 	for _, reason := range []string{model.HoldReleasedReason, model.AssistanceHoldUnknown} {
 		t.Run(reason, func(t *testing.T) {
-			b, _ := firstChannelBridge(t, true)
-			run := apicontract.RunRecord{Held: true, RunSummary: stepmodel.RunSummary{ID: "invented-run", DisplayReason: reason}}
+			bindings := fake.Bindings()
+			bindings.EventsWait.Handler = firstChannelEventHandler(t, true)
+			listed := apicontract.HoldPage{}
+			if reason == model.AssistanceHoldUnknown {
+				listed.Holds = []model.LiveHold{{AvailabilityUnknown: true}}
+			}
+			bindings.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: listed}
+			b, _ := channelBootstrapBridge(t, bindings)
+			run := firstChannelRun()
+			run.Held, run.DisplayReason = true, stepmodel.ReasonHeld
 			facts, err := b.channelHeldEvents(run, 900)
 			if reason == model.AssistanceHoldUnknown {
 				var problem *publicerr.Error
@@ -155,5 +175,35 @@ func TestChannelInitialHoldEmptyObservation(t *testing.T) {
 				t.Fatal("empty observation replayed a historical hold", facts)
 			}
 		})
+	}
+}
+
+func TestChannelInitialHoldUsesCompleteObservation(t *testing.T) {
+	b, _ := firstChannelBridge(t, true)
+	run := apicontract.RunRecord{Held: true, RunSummary: stepmodel.RunSummary{ID: "invented-run"}}
+	facts, err := b.channelHeldEvents(run, 900)
+	if err != nil || len(facts) != 1 || facts[0].ID != 800 {
+		t.Fatal("complete observation did not replace the earlier run projection", facts, err)
+	}
+}
+
+func TestChannelFirstStartHoldLookupFailure(t *testing.T) {
+	bindings := fake.Bindings()
+	bindings.RunList.Handler = firstChannelRunHandler(t, true)
+	bindings.EventsWait.Handler = firstChannelEventHandler(t, true)
+	want := publicerr.New(publicerr.Unavailable, "Native execution is unavailable", model.HoldRetryRemedy, nil)
+	lookup := &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{PrepareError: want}
+	bindings.RunHoldList.Handler = lookup
+	b, _ := channelBootstrapBridge(t, bindings)
+	var problem *publicerr.Error
+	if err := b.startChannelAtEnd(); !errors.As(err, &problem) || problem.Code() != want.Code() || problem.Reason() != want.Reason() {
+		t.Fatal("hold lookup failure was not propagated", err)
+	}
+	inputs, _, _ := lookup.Observed()
+	if len(inputs) != 1 || inputs[0].ID != "invented-run" {
+		t.Fatal("hold lookup lost the owned run binding", inputs)
+	}
+	if _, err := os.Stat(b.channelDisk.path); !os.IsNotExist(err) || b.channelDisk.saved || b.out.(*bytes.Buffer).Len() != 0 {
+		t.Fatal("failed hold lookup completed bootstrap or emitted a fact", err, b.channelDisk.saved)
 	}
 }

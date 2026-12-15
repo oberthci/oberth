@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,20 +28,9 @@ func TestChannelFirstStartColdHoldObservation(t *testing.T) {
 	}
 	a, diagnostic := boundMCPApplication(t, f.svc.Bindings())
 	a.config.Transport = channelArrivalTransport(t, f, a.config.Transport)
-	decoder, stop := channelCommandPeer(t, a)
-	var frame json.RawMessage
-	if err := decoder.Decode(&frame); err != io.EOF {
-		t.Fatal("unresolved first start did not stop before a push", string(frame), err)
-	}
-	stop()
-	if diagnostic.String() != model.AssistanceHoldUnknown+"\n" {
-		t.Fatal("missing transient hold refusal", diagnostic.String())
-	}
-	if _, err := os.Stat(filepath.Join(a.base, "pinned", "channel.json")); !os.IsNotExist(err) {
-		t.Fatal("unresolved first start persisted a completed cursor", err)
-	}
+	checkChannelUnresolvedStart(t, a, diagnostic)
 	end := recoverChannelStartHold(t, f)
-	decoder, stop = channelCommandPeer(t, a)
+	decoder, stop := channelCommandPeer(t, a)
 	checkChannelRealFact(t, decoder, f, "held")
 	var arrival struct {
 		Params struct{ Meta map[string]string }
@@ -55,6 +45,22 @@ func TestChannelFirstStartColdHoldObservation(t *testing.T) {
 	decoder, stop = channelCommandPeer(t, a)
 	checkChannelRealFact(t, decoder, f, "finished")
 	stop()
+}
+
+func checkChannelUnresolvedStart(t *testing.T, a application, diagnostic *bytes.Buffer) {
+	t.Helper()
+	decoder, stop := channelCommandPeer(t, a)
+	var frame json.RawMessage
+	if err := decoder.Decode(&frame); err != io.EOF {
+		t.Fatal("unresolved first start did not stop before a push", string(frame), err)
+	}
+	stop()
+	if diagnostic.String() != model.AssistanceHoldUnknown+"\n" {
+		t.Fatal("missing transient hold refusal", diagnostic.String())
+	}
+	if _, err := os.Stat(filepath.Join(a.base, "pinned", "channel.json")); !os.IsNotExist(err) {
+		t.Fatal("unresolved first start persisted a completed cursor", err)
+	}
 }
 
 func channelStartHeldRun(t *testing.T, f *heldStatusFixture) apicontract.RunRecord {

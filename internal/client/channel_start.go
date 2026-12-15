@@ -57,9 +57,15 @@ func (b *bridge) channelOpenHolds(end int64) ([]model.AgentEvent, error) {
 }
 
 func (b *bridge) channelHeldEvents(run apicontract.RunRecord, end int64) ([]model.AgentEvent, error) {
-	if run.Held && run.DisplayReason == model.AssistanceHoldUnknown {
+	// The hold list retains unknown entries omitted from the run projection.
+	var holds apicontract.HoldPage
+	if err := b.client.Invoke(b.backgroundCtx, "run_hold_list", apicontract.RunHoldListArgs{ID: run.ID}, &holds); err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(holds.Holds, func(h model.LiveHold) bool { return h.AvailabilityUnknown }) {
 		return nil, publicerr.New(publicerr.Unavailable, model.AssistanceHoldUnknown, model.HoldRetryRemedy, nil)
 	}
+	run.Holds = holds.Holds
 	facts := map[string]model.AgentEvent{}
 	args := apicontract.EventsWaitArgs{Own: true, Snapshot: true, AfterID: new(int64(0)), RunIDs: []string{run.ID}, Kinds: []string{"run.held"}, Limit: 200}
 	for *args.AfterID < end {
