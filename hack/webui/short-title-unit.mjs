@@ -24,11 +24,11 @@ test('linked run facts prefer short names and retain full hover',()=>{
  }
 });
 
-test('priority mark is one letter with its full accessible name inside the existing number cell',()=>{
- for(const [priority,letter] of [['high','H'],['medium','M'],['low','L']]){
+test('priority glyph has its full accessible name inside the existing number cell',()=>{
+ for(const priority of ['high','medium','low']){
   const cell=box.issueRow({id:1,title:'Priority example',priority,state:'open',status:'backlog'},'',0);
   const mark=find(cell,n=>n.attrs.class==='issue-priority '+priority);
-  assert.ok(mark);assert.equal(text(mark),letter);assert.equal(mark.attrs.title,'Priority: '+priority);
+  assert.ok(mark);assert.equal(text(mark),'');assert.equal(mark.attrs.title,'Priority: '+priority);
   assert.equal(mark.attrs.role,'img');assert.equal(mark.attrs['aria-label'],mark.attrs.title);
   assert.equal(cell.children[0].attrs.class,'issue-id');assert.equal(cell.children[0].children[0],'#1');assert.equal(find(cell.children[0],n=>n===mark),mark);
  }

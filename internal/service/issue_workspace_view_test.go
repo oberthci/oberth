@@ -121,14 +121,19 @@ func TestIssueWorkspaceReadsOneMilestoneAndRetainsClosedProgress(t *testing.T) {
 				t.Fatal(err)
 			}
 			page = workspaceRead(t, p, q)
-			if len(page.Workspace.Milestones) != 1 {
-				t.Fatal("closed milestone hidden", page)
-			}
-			milestone := page.Workspace.Milestones[0]
-			if milestone.State != model.IssueClosed || milestone.Counts == nil || milestone.Counts.Open != 1 || milestone.Counts.Closed != 1 || milestone.LastClosedAt == nil {
-				t.Fatal("closed milestone lost progress or completion evidence", page)
-			}
+			assertClosedMilestoneProgress(t, page)
 		})
+	}
+}
+
+func assertClosedMilestoneProgress(t *testing.T, page apicontract.IssuePage) {
+	t.Helper()
+	if len(page.Workspace.Milestones) != 1 {
+		t.Fatal("closed milestone hidden", page)
+	}
+	milestone := page.Workspace.Milestones[0]
+	if milestone.State != model.IssueClosed || milestone.Counts == nil || milestone.Counts.Open != 1 || milestone.Counts.Closed != 1 || milestone.LastClosedAt == nil {
+		t.Fatal("closed milestone lost progress or completion evidence", page)
 	}
 }
 

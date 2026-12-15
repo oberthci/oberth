@@ -22,29 +22,11 @@ func TestIssuePriorityMigration(t *testing.T) {
 			requireOK(t, db.QueryRowContext(t.Context(), `SELECT group_concat(value) FROM (SELECT value FROM issues ORDER BY id)`).Scan(&before))
 			target := currentSchema()
 			if rollback {
-				step := target.migrations[23]
-				apply := step.apply
-				step.apply = func(ctx context.Context, tx *sql.Tx) error {
-					if err := apply(ctx, tx); err != nil {
-						return err
-					}
-					return errors.New("injected priority migration failure")
-				}
-				target.migrations[23] = step
+				target = priorityMigrationFailureTarget()
 			}
 			err := migrate(t.Context(), db, testOptions().Protocol, target)
 			if rollback {
-				if err == nil {
-					t.Fatal("migration failure committed")
-				}
-				requireOK(t, checkLayout(t.Context(), db, baseline23))
-				var after string
-				var number int
-				requireOK(t, db.QueryRowContext(t.Context(), `SELECT group_concat(value) FROM (SELECT value FROM issues ORDER BY id)`).Scan(&after))
-				requireOK(t, db.QueryRowContext(t.Context(), `SELECT schema_number FROM protocol`).Scan(&number))
-				if before != after || number != 23 {
-					t.Fatal("rollback changed source")
-				}
+				assertPriorityMigrationRollback(t, db, before, err)
 				return
 			}
 			requireOK(t, err)
@@ -71,5 +53,34 @@ func TestIssuePriorityTotalsMatchScan(t *testing.T) {
 	contracttest.IssuePriorities(t, s)
 	for _, priority := range []string{"", "high", "medium", "low", "high,medium"} {
 		requireTotalsMatchScan(t, s, repositoryIssueScope(nil), model.IssueFilter{Priority: priority, Limit: 10})
+	}
+}
+
+func priorityMigrationFailureTarget() schemaDefinition {
+	target := currentSchema()
+	step := target.migrations[23]
+	apply := step.apply
+	step.apply = func(ctx context.Context, tx *sql.Tx) error {
+		if err := apply(ctx, tx); err != nil {
+			return err
+		}
+		return errors.New("injected priority migration failure")
+	}
+	target.migrations[23] = step
+	return target
+}
+
+func assertPriorityMigrationRollback(t *testing.T, db *sql.DB, before string, err error) {
+	t.Helper()
+	if err == nil {
+		t.Fatal("migration failure committed")
+	}
+	requireOK(t, checkLayout(t.Context(), db, baseline23))
+	var after string
+	var number int
+	requireOK(t, db.QueryRowContext(t.Context(), `SELECT group_concat(value) FROM (SELECT value FROM issues ORDER BY id)`).Scan(&after))
+	requireOK(t, db.QueryRowContext(t.Context(), `SELECT schema_number FROM protocol`).Scan(&number))
+	if before != after || number != 23 {
+		t.Fatal("rollback changed source")
 	}
 }

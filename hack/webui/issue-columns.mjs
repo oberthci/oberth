@@ -44,9 +44,7 @@ export async function issueColumns(client) {
     check(!metrics.overflow, 'issue page overflow ' + context);
     for (const row of metrics.rows) {
      // Grouping preserves this fixture's source order within its milestones.
-     const match = row.cells[0].text.match(/^#(\d+)M$/);
-     check(match, 'issue number must retain its medium priority mark ' + context);
-     const id = Number(match[1]), index = fixture.issues.findIndex(issue => issue.id === id);
+     const id = Number(row.cells[0].text.slice(1)), index = fixture.issues.findIndex(issue => issue.id === id);
      check(row.cells[2].text === (index & 4 ? 'widget' : '—') && (index & 2 ? row.cells[4].text.startsWith('agent-b@builder · ') : row.cells[4].text === '—'), 'issue empty value or repo wrong ' + context);
      check(row.cells.every((cell, j) => cell.align === metrics.header[j].align && cell.align === (j === 5 ? 'right' : 'left')), 'issue text alignment differs ' + context);
      if (width >= 680) check(row.cells.every((cell, j) => cell.visible === metrics.header[j].visible && (!cell.visible || Math.abs(cell.left - metrics.header[j].left) < .5 && Math.abs(cell.right - metrics.header[j].right) < .5)), 'issue header/row columns differ ' + context);

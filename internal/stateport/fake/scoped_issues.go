@@ -163,15 +163,7 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 		if v.Milestone == nil {
 			countIssue(&out.Unassigned, v)
 		}
-		for i := range out.Milestones {
-			row := &out.Milestones[i]
-			if row.Counts != nil && m.inMilestone(v, row.ID) {
-				countIssue(row.Counts, v)
-				if v.State == model.IssueClosed {
-					row.ObserveClosedAt(v.ClosedAt)
-				}
-			}
-		}
+		m.countMilestoneProgress(out, v)
 	}
 	slices.SortFunc(out.Milestones, func(a, b model.MilestoneProgress) int {
 		if a.ID > b.ID {
@@ -183,6 +175,18 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 		return 0
 	})
 	return out
+}
+
+func (m *runMemory) countMilestoneProgress(out *model.IssueWorkspace, v model.Issue) {
+	for i := range out.Milestones {
+		row := &out.Milestones[i]
+		if row.Counts != nil && m.inMilestone(v, row.ID) {
+			countIssue(row.Counts, v)
+			if v.State == model.IssueClosed {
+				row.ObserveClosedAt(v.ClosedAt)
+			}
+		}
+	}
 }
 
 func (m *runMemory) workspaceIssue(v model.Issue, scope stateport.IssueScope, q model.IssueFilter) bool {
