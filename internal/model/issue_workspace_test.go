@@ -50,7 +50,7 @@ func TestIssueWorkspaceValidation(t *testing.T) {
 }
 
 func TestIssueWorkspacePatchAndClone(t *testing.T) {
-	original := Issue{Kind: IssueMilestone, Milestone: new(int64(9)), Due: "2026-12-31", Labels: []string{"old"}}
+	original := Issue{Priority: IssueMedium, Kind: IssueMilestone, Milestone: new(int64(9)), Due: "2026-12-31", Labels: []string{"old"}}
 	patch := IssuePatch{Labels: []string{"B", "a", "a"}, Milestone: new(int64(0)), Due: new("")}
 	got, err := patch.ApplyWorkspace(original.Clone())
 	if err != nil || !reflect.DeepEqual(got.Labels, []string{"a", "b"}) || got.Milestone != nil || got.Due != "" {

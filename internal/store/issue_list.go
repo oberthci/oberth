@@ -130,8 +130,12 @@ const issueSearchText = `'#' || id || ' ' || json_extract(value,'$.title') || ' 
 // issueSet selects the scope's issues matching the filter's repository, kind
 // and query. Authored facts remain separate from the observed view.
 func issueSet(scope string, args []any, f model.IssueFilter) (string, []any) {
-	query := `SELECT id, value, state, json_extract(value,'$.work_status') AS work_status,0 working FROM issues WHERE ` + scope
+	query := `SELECT id, value, state, priority, json_extract(value,'$.work_status') AS work_status,0 working FROM issues WHERE ` + scope
 	args = append([]any{}, args...)
+	if f.Priority != "" {
+		query += ` AND priority IN (SELECT value FROM json_each(?))`
+		args = append(args, encode(strings.Split(f.Priority, ",")))
+	}
 	if f.Repo != "" {
 		query += ` AND repo=?`
 		args = append(args, f.Repo)
@@ -252,7 +256,7 @@ func (l issueList) rows(ctx context.Context) ([]model.Issue, error) {
 func (l issueList) totals(ctx context.Context, page *stateport.IssuePage) error {
 	where, args := l.selection()
 	set, setArgs := l.observedSet()
-	query := `WITH listed AS MATERIALIZED (SELECT id,state,work_status,working,issue_view FROM (` + set + `)) SELECT count(*) FILTER (WHERE ` + where + `),count(*) FILTER (WHERE ` + where + ` AND id>?)`
+	query := `WITH listed AS MATERIALIZED (SELECT id,state,work_status,working,issue_view,priority FROM (` + set + `)) SELECT count(*) FILTER (WHERE ` + where + `),count(*) FILTER (WHERE ` + where + ` AND id>?)`
 	dest := []any{&page.Total, &page.Offset}
 	views := []string{"working", "review", "blocked", "idle", "merged", "backlog", "closed"}
 	values := make([]int, len(views))
@@ -263,6 +267,13 @@ func (l issueList) totals(ctx context.Context, page *stateport.IssuePage) error 
 	var released int
 	query += `,count(*) FILTER (WHERE issue_view='merged' AND work_status='released')`
 	dest = append(dest, &released)
+	for _, value := range []struct {
+		priority string
+		dest     *int
+	}{{"high", &page.Counts.High}, {"medium", &page.Counts.Medium}, {"low", &page.Counts.Low}} {
+		query += `,count(*) FILTER (WHERE state='open' AND priority='` + value.priority + `')`
+		dest = append(dest, value.dest)
+	}
 	err := l.tx.QueryRowContext(ctx, query+` FROM listed`, slices.Concat(setArgs, args, args, []any{newerThan(page.Issues, l.filter)})...).Scan(dest...)
 	for i, view := range views {
 		page.Counts.CountIssue(view, "", values[i])
@@ -285,6 +296,9 @@ func newerThan(rows []model.Issue, f model.IssueFilter) int64 {
 }
 
 func validateIssueFilter(filter model.IssueFilter) error {
+	if err := filter.ValidatePriority(); err != nil {
+		return err
+	}
 	if !validIssueFilterStatuses(filter) {
 		return refuse(invalid, nil)
 	}
@@ -309,7 +323,7 @@ func validIssuePaging(f model.IssueFilter) bool {
 // The delivery projection feeds the shared counts and cursors.
 func withIssueDelivery(set string, args []any, delivery map[int64]string) (string, []any) {
 	query := `WITH delivery AS MATERIALIZED (SELECT cast(key AS INTEGER) id,value status FROM json_each(?))
- SELECT i.id,i.value,i.state,coalesce(nullif(d.status,'none'),i.work_status) work_status,0 working
+ SELECT i.id,i.value,i.state,i.priority,coalesce(nullif(d.status,'none'),i.work_status) work_status,0 working
  FROM (` + set + `) i LEFT JOIN delivery d ON d.id=i.id`
 	return query, append([]any{encode(delivery)}, args...)
 }

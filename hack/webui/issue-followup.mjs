@@ -37,19 +37,19 @@ export async function issueFollowup(client) {
  try {
   for(const width of [1440,1100,400])for(const palette of ['dark','light'])for(const path of ['/issues?view=all','/issues/12154','/runs','/repos','/status']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-   await client.loaded(path,path.startsWith('/issues/')?'.issue h1':path.startsWith('/issues')?'.ms-row':path==='/status'?'.server-facts':path==='/repos'?'.repos a.row':'.runs a.row');
+   await client.loaded(path,path.startsWith('/issues/')?'.issue h1':path.startsWith('/issues')?'.ms-row:not(.priority-row)':path==='/status'?'.server-facts':path==='/repos'?'.repos a.row':'.runs a.row');
    await client.evaluate('screen.reading');await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const geometry=await client.evaluate(`(()=>{
     const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};
     const header=document.querySelector('header'),nav=document.querySelector('header nav'),filter=document.querySelector('.list-filter'),input=filter?.querySelector('input');
-    const row=[...document.querySelectorAll('.ms-row')].find(n=>n.querySelector('.ms-name')?.textContent==='Upgrade without downtime');
+    const row=[...document.querySelectorAll('.ms-row:not(.priority-row)')].find(n=>n.querySelector('.ms-name')?.textContent==='Upgrade without downtime');
     const name=row?.querySelector('.ms-name'),done=row?.querySelector('.ms-done'),figure=row?.querySelector('.ms-progress');
     const agents=document.querySelector('.ltab.agents');
     const review=document.querySelector('.segment-review');
     return {header:rect(header),nav:rect(nav),filter:filter&&rect(filter),navLinks:[...nav.children].map(rect),placeholder:input?.placeholder,label:input?.getAttribute('aria-label'),
      rowVisible:row?.checkVisibility(),nameFits:name&&name.scrollWidth<=name.clientWidth,nameOverflow:name&&getComputedStyle(name).textOverflow,closed:done&&rect(done),figureVisible:figure?.checkVisibility(),agents:agents&&rect(agents),agentsText:agents?.textContent,
      review:review&&getComputedStyle(review).backgroundColor,reviewToken:review&&getComputedStyle(document.documentElement).getPropertyValue('--review').trim(),
-     overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};
+     overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row:not(.priority-row)')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};
    })()`);
    check(width!==1100||geometry.header.height<=49,'header must be one row at 1100 '+JSON.stringify({width,palette,path,...geometry}));
    check(width!==400||geometry.header.height<=101,'phone header must stay within 100px '+JSON.stringify({width,palette,path,...geometry}));
@@ -66,7 +66,7 @@ export async function issueFollowup(client) {
    check(kind?geometry.label==='Filter '+kind&&geometry.filter.right>geometry.filter.x:!geometry.filter,'filter exists only for its list '+JSON.stringify({path,geometry}));
    results.push({width,palette,path,...geometry});
    if(path==='/issues?view=all'){
-    await client.loaded(path,'.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    await client.loaded(path,'.ms-row:not(.priority-row)');await client.evaluate(`theme(${JSON.stringify(palette)})`);
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/followup-layout-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
    }
   }

@@ -225,13 +225,35 @@ func (f *migrationFixture) projectAssistStepCounts() error {
 }
 
 func migrationIssues(ctx context.Context, s *Store) ([]model.Issue, error) {
-	issues, err := s.Issues(ctx, nil, model.IssueFilter{Limit: 100})
-	for i := range issues {
-		issues[i].View = ""
-		issues[i].RunLive = false
-		issues[i].Delivery = ""
+	// The oracle also reads frozen source layouts before migration.
+	tx, err := s.readers.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
 	}
-	return issues, err
+	defer func() { _ = tx.Rollback() }()
+	rows, err := tx.QueryContext(ctx, `SELECT value FROM issues ORDER BY id DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	issues := []model.Issue{}
+	for rows.Next() {
+		var body string
+		var issue model.Issue
+		if err := rows.Scan(&body); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(body), &issue); err != nil {
+			return nil, err
+		}
+		if err := readIssueLease(ctx, tx, &issue); err != nil {
+			return nil, err
+		}
+		issue.View, issue.Delivery = "", ""
+		issue.RunLive = false
+		issues = append(issues, issue)
+	}
+	return issues, rows.Err()
 }
 
 func migrationIssueStates(number int, issues []model.Issue) []model.Issue {
@@ -241,6 +263,11 @@ func migrationIssueStates(number int, issues []model.Issue) []model.Issue {
 			if issues[i].WorkStatus == "todo" || issues[i].WorkStatus == "active" {
 				issues[i].WorkStatus = ""
 			}
+		}
+	}
+	if number >= 24 {
+		for i := range issues {
+			issues[i].Priority = model.IssueMedium
 		}
 	}
 	return issues

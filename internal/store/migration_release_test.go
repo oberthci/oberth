@@ -8,10 +8,10 @@ import (
 )
 
 func migrationCoverage(target schemaDefinition) error {
-	if target.number < 23 || len(target.migrations) != 1 {
+	if target.number < 23 || len(target.migrations) != target.number-22 {
 		return fmt.Errorf("schema %d requires every migration from schema 22", target.number)
 	}
-	for number := target.number - 1; number < target.number; number++ {
+	for number := 22; number < target.number; number++ {
 		step, ok := target.migrations[number]
 		if !ok || step.apply == nil || step.baseline == "" {
 			return fmt.Errorf("schema %d requires a %d to %d step", target.number, number, number+1)
@@ -26,7 +26,7 @@ func TestMigrationReleaseCoverage(t *testing.T) {
 	requireOK(t, migrationCoverage(target))
 	requireOK(t, verifyFixtureSources(t.Context(), "testdata/migrations"))
 	// Pin the retained step and the actual previous release independently.
-	for number := target.number - 1; number <= target.number; number++ {
+	for number := 22; number < target.number; number++ {
 		path, fixture := migrationFixturePath(t, number)
 		source := pool(path, "ro", testOptions(), 1)
 		var key string

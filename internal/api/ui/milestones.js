@@ -2,7 +2,7 @@
 const milestoneViews = ["closed", "merged", "review", "working", "blocked", "idle", "backlog"];
 function milestoneCount(counts = {}) {
  const views = counts.views || {};
- return number((views.closed || 0) + (views.merged || 0)) + "/" + number(milestoneViews.reduce((sum, key) => sum + (views[key] || 0), 0));
+ return number(views.closed) + "/" + number(milestoneViews.reduce((sum, key) => sum + (views[key] || 0), 0));
 }
 function milestoneBreakdown(counts = {}) {
  return milestoneViews.filter(key => counts.views?.[key] > 0).map(key => number(counts.views[key]) + " " + issueViewTitle(key)).join(" · ");
@@ -20,8 +20,15 @@ function milestoneAgents(agents, all = false) {
  return agents ? h("a", {class: "workspace-stat", href: "/issues?agents=online" + (all ? "&upstreams=*" : ""), title: agentVendors(agents)}, h("span", {}, number(agents.online), h("span", {class: "agent-noun"}, agents.online === 1 ? " agent" : " agents"), " online")) : null;
 }
 function viewMilestones(page, choice) {
- return page.milestones.filter(item => item.state === "open" && (choice.view !== "working" || item.counts?.views?.working || selectedMilestones(choice).includes(String(item.id)))).sort((a, b) =>
-  (issueViewCount(b.counts, choice.view, {milestone: b.id}) || 0) - (issueViewCount(a.counts, choice.view, {milestone: a.id}) || 0) || issueListTitle(a).localeCompare(issueListTitle(b), "en", {numeric: true}));
+ return [...page.milestones].sort((a, b) => {
+  const open = (b.counts?.open || 0) - (a.counts?.open || 0);
+  if (open) return open;
+  if (!a.counts?.open) {
+   const finished = (Date.parse(b.last_closed_at || b.closed_at) || 0) - (Date.parse(a.last_closed_at || a.closed_at) || 0);
+   if (finished) return finished;
+  }
+  return issueListTitle(a).localeCompare(issueListTitle(b), "en", {numeric: true});
+ });
 }
 function selectedMilestones(choice) {
  return [...new Set((choice.milestones || choice.milestone || "").toString().split(",").filter(Boolean))];
@@ -34,15 +41,18 @@ function milestoneSelection(choice, ids, milestones) {
  const selected = scopes.filter(id => !scopes.some(other => other !== id && milestones.find(m => String(m.id) === id)?.milestone === Number(other)));
  return issueViewURL(choice, {milestone: selected.length === 1 ? selected[0] : null, milestones: selected.length > 1 ? selected.join(",") : null});
 }
-function paintMilestones(sidebar, picker, page, choice) {
+function paintIssueFilters(sidebar, picker, priorityPicker, page, choice) {
+ const milestones = milestoneRows(sidebar, picker, page, choice);
+ replace(sidebar, [...milestones, ...priorityRows(priorityPicker, choice, milestones.length ? "priority-title" : "ms-title")]);
+}
+function milestoneRows(sidebar, picker, page, choice) {
  const selected = selectedMilestones(choice), current = selected.length === 1 ? selected[0] : "";
  const entries = viewMilestones(page, choice);
- sidebar.hidden = !entries.length;
  const url = id => milestoneURL(choice, id, page.milestones.find(item => String(item.id) === String(id)));
  sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + "ch");
- replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones",
+ const rows = entries.length ? [h("div", {class: "row ms-title"}, "Milestones",
   selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(milestoneSelection(choice, [], page.milestones))}, "Reset") : null),
-  h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-count"}, issueViewTitle(choice.view)), h("span", {class: "ms-done"}, "Done")),
+  h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-done"}, "Progress")),
   ...entries.map(item => {
    const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, choice.view, {milestone: item.id});
    const toggle = () => navigate(milestoneSelection(choice, chosen ? selected.filter(value => value !== id) : [...selected, id], page.milestones));
@@ -50,10 +60,30 @@ function paintMilestones(sidebar, picker, page, choice) {
     onclick: event => { if (!event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); toggle(); } },
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); toggle(); } },
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},
-    h("span", {class: "ms-name", title: item.title}, issueListTitle(item)), h("span", {class: "ms-count " + choice.view}, hits === null ? "?" : number(hits)),
+    h("span", {class: "ms-name", title: item.title}, issueListTitle(item)),
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
-  })]);
- const selectedClosed = page.milestones.find(item => item.state === "closed" && String(item.id) === current);
- picker.hidden = !entries.length && !selectedClosed;
- replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries, ...(selectedClosed ? [{...selectedClosed, counts: selectedClosed.counts || page.counts}] : [])].map(item => h("option", {value: url(item.id), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
+  })] : [];
+ picker.hidden = !entries.length;
+ replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries].map(item => h("option", {value: url(item.id), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
+ return rows;
+}
+
+const issuePriorities = ["high", "medium", "low"];
+function prioritySelection(choice, priorities) {
+ return issueViewURL(choice, {priority: priorities.length ? issuePriorities.filter(priority => priorities.includes(priority)).join(",") : issuePriorities.join(",")});
+}
+function priorityRows(picker, choice, titleClass) {
+ const selected = (choice.priority || "high,medium").split(",");
+ const title = priority => priority[0].toUpperCase() + priority.slice(1);
+ const rows = [h("div", {class: "row " + titleClass}, "Priority",
+  choice.priority && choice.priority !== "high,medium" ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(issueViewURL(choice, {priority: null}))}, "Reset") : null),
+  ...issuePriorities.map(priority => {
+   const chosen = selected.includes(priority);
+   const href = prioritySelection(choice, chosen ? selected.filter(value => value !== priority) : [...selected, priority]);
+   return h("a", {"data-key": "priority-" + priority, class: "row ms-row priority-row" + (chosen ? "" : " repo-dimmed"), href, role: "button", "aria-current": chosen ? "true" : null, "aria-pressed": String(chosen),
+    onkeydown: event => { if (event.key === " ") { event.preventDefault(); navigate(href); } }}, h("span", {class: "ms-name"}, title(priority)));
+  })];
+ replace(picker, [["high,medium", "High + medium"], ...issuePriorities.map(priority => [priority, title(priority)]), ["high,medium,low", "All priorities"]].map(([value, label]) =>
+  h("option", {value: issueViewURL(choice, {priority: value}), selected: value === selected.join(",") ? "" : null}, label)));
+ return rows;
 }

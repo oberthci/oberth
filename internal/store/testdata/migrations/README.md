@@ -1,7 +1,7 @@
 # Supported database recovery
 
-The supported schemas are 22 and 23. Server startup alone applies the retained
-22-to-23 step in one transaction. Schema 23 is also the schema of v0.30.58,
+The supported schemas are 22, 23 and 24. Server startup applies the retained
+22-to-23 and 23-to-24 steps in one transaction. Schema 23 is also the schema of v0.30.58,
 the pinned public base. Backup inspection and restore preserve the archived bytes;
 they never migrate a database. Restore verifies before publishing the database
 or host pins.
@@ -16,5 +16,5 @@ the original archive until recovery and the fresh backup have been verified.
 Each gzip database has a JSON preservation oracle and a frozen builder, with
 SHA-256 digests and its source tree. Release coverage resolves those trees from
 published ancestry and checks records, authority, observations, receive receipts,
-assistance history and the complete audit chain. The baseline layout is identical
-for both schemas; the migration removes retired derived issue fields only.
+assistance history and the complete audit chain. Schemas 22 and 23 share a layout; schema 24 adds one priority column.
+The 22-to-23 step removes retired derived issue fields; 23-to-24 sets every priority to medium.

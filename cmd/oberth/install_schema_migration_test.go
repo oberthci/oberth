@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -28,7 +29,7 @@ func TestUpgradePreviousReleaseThroughVerifiedBackupAndServerOpen(t *testing.T) 
 	for _, prior := range []struct {
 		version string
 		schema  int
-	}{{"v0.30.48", 22}, {"v0.30.58", store.Schema}} {
+	}{{"v0.30.48", 22}, {"v0.30.58", 23}} {
 		t.Run(prior.version, func(t *testing.T) { checkPreviousReleaseUpgrade(t, prior.version, prior.schema) })
 	}
 }
@@ -110,6 +111,7 @@ func assertUpgradedDatabase(t *testing.T, f restoreCluster, path string, before 
 			t.Fatal(err)
 		}
 	}
+	assertUpgradePriorities(t, path)
 	after := upgradeDatabaseRows(t.Context(), t, path)
 	if after[0] != fmt.Sprint(store.Schema) || !reflect.DeepEqual(before[1:], after[1:]) {
 		t.Fatal("upgrade changed records, binding or audit history")
@@ -194,7 +196,7 @@ func upgradeDatabaseRows(ctx context.Context, t *testing.T, path string) []strin
 		`SELECT identity,domain FROM protocol`,
 		`SELECT sequence,id,repo_id,ref,status,release,origin,summary,admission,findings,revision,
 evidence_complete,evidence_sequence,evidence_expected,evidence_received,step_count,steps_planned_exact,steps_pending,
-steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown FROM runs`, `SELECT * FROM issues`, `SELECT * FROM repositories`,
+steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown FROM runs`, `SELECT id,revision,upstream,repo,state,value FROM issues`, `SELECT * FROM repositories`,
 		`SELECT * FROM authority_grants`, `SELECT * FROM audit`, `SELECT * FROM audit_head`,
 	} {
 		rows, err := db.QueryContext(ctx, query)
@@ -228,7 +230,7 @@ steps_queued,steps_running,steps_passed,steps_failed,steps_skipped,steps_unknown
 
 func normalizeUpgradeIssueColumns(t *testing.T, query string, columns []string, values []any) {
 	t.Helper()
-	if query != "SELECT * FROM issues" {
+	if query != "SELECT id,revision,upstream,repo,state,value FROM issues" {
 		return
 	}
 	for i, col := range columns {
@@ -258,6 +260,7 @@ func upgradeIssueValue(t *testing.T, value any, historical bool) string {
 	if err := json.Unmarshal([]byte(value.(string)), &fields); err != nil {
 		t.Fatal(err)
 	}
+	fields["priority"] = json.RawMessage(cmp.Or(string(fields["priority"]), `"medium"`))
 	if historical {
 		var status, reason string
 		if err := json.Unmarshal(fields["work_status"], &status); err != nil {
@@ -279,4 +282,18 @@ func upgradeIssueValue(t *testing.T, value any, historical bool) string {
 		t.Fatal(err)
 	}
 	return string(body)
+}
+
+func assertUpgradePriorities(t *testing.T, path string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var wrong int
+	err = db.QueryRowContext(t.Context(), `SELECT count(*) FROM issues WHERE priority!='medium' OR json_extract(value,'$.priority') IS NOT 'medium'`).Scan(&wrong)
+	if err != nil || wrong != 0 {
+		t.Fatal("upgrade did not set every priority to medium", wrong, err)
+	}
 }

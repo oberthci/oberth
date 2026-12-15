@@ -107,7 +107,8 @@
 .holder-name { flex: none; }
 .holder-age { flex: none; white-space: pre; }
 .milestones { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px; }
-.milestones .ms-title { display: flex; block-size: var(--bar); align-items: center; background: var(--strip); border-bottom-color: var(--strip-line); font-size: 12px; font-weight: 700; }
+.milestones :is(.ms-title, .priority-title) { display: flex; align-items: center; gap: 8px; background: var(--strip); border-bottom-color: var(--strip-line); font-size: 12px; font-weight: 700; }
+.milestones .ms-title { block-size: var(--bar); }
 .milestones .head { letter-spacing: 0; font-size: 11px; }
 .ms-count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 .ms-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -155,11 +156,11 @@
 .legend-entry + .legend-entry { margin-top: 8px; }
 .legend-entry > b, .legend-entry > span { display: block; }
 
-.milestones:not(.run-side):not(.page-side) { grid-template-columns: minmax(0, 1fr) max-content 36px calc(var(--ms-fraction-width, 5ch) + 12px); font-family: var(--mono); }
+.milestones:not(.run-side):not(.page-side) { grid-template-columns: minmax(0, 1fr) max-content; font-family: var(--mono); }
 .milestones .row { column-gap: inherit; }
-.ms-done { display: contents; }
-.head .ms-done { display: block; grid-column: 3 / -1; text-align: right; }
-.ms-done > .ms-fraction { min-width: 0; }
+.ms-done { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.head .ms-done { display: block; text-align: right; }
+.ms-done > .ms-fraction { min-width: var(--ms-fraction-width, 4ch); }
 .ms-title { gap: 8px; }
 .ms-title .workspace-stat { font-size: 11px; }
 .issues .touched { color: var(--muted); font-weight: 400; }
@@ -277,3 +278,8 @@
  .list-filter-bar > :first-child { height: var(--bar); flex-basis: 100%; }
  .list-filter { flex: 1 1 100%; margin: 0 8px 8px; }
 }
+
+.issues a.row { position: relative; }
+.issue-priority { position: absolute; inset-inline-start: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 3px; border-radius: 50%; background: var(--muted); }
+.issue-priority.high { height: 6px; border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); background: var(--failed); }
+.issue-priority.low { height: 6px; border-radius: 0; clip-path: polygon(0 0, 100% 0, 50% 100%); background: var(--dim); }

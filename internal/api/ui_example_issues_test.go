@@ -29,7 +29,7 @@ func exampleIssues() []model.Issue {
 	now, out := browserNow(), []model.Issue{}
 	for id := int64(1); id <= 72; id++ {
 		place := places[id%5]
-		v := model.Issue{ID: id, Revision: 1, Kind: model.IssueManual, Title: titles[id%8], State: model.IssueOpen, WorkStatus: statuses[id%8], Upstream: place.upstream, Repo: place.repo, Occurrences: 1, UpdatedAt: now.Add(-time.Duration(73-id) * 20 * time.Minute)}
+		v := model.Issue{Priority: model.IssueMedium, ID: id, Revision: 1, Kind: model.IssueManual, Title: titles[id%8], State: model.IssueOpen, WorkStatus: statuses[id%8], Upstream: place.upstream, Repo: place.repo, Occurrences: 1, UpdatedAt: now.Add(-time.Duration(73-id) * 20 * time.Minute)}
 		if id%9 == 3 {
 			v.State, v.ClosedAt = model.IssueClosed, new(v.UpdatedAt)
 		}
@@ -81,6 +81,9 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 }
 
 func exampleIssueMatches(v model.Issue, q apicontract.IssueListArgs) bool {
+	if !(model.IssueFilter{Priority: q.Priority}).IncludesPriority(v.Priority) {
+		return false
+	}
 	if q.Milestone > 0 || len(q.Milestones) > 0 && !slices.Contains(q.Milestones, int64(0)) {
 		return false
 	}
@@ -126,6 +129,7 @@ func examplePage(page *apicontract.IssuePage, selected []model.Issue, q apicontr
 
 func exampleCount(c *model.IssueCounts, v model.Issue) {
 	c.CountIssue(v.WorkspaceView(browserNow()), v.Delivery, 1)
+	c.CountPriority(v.WorkspaceView(browserNow()), v.Priority, 1)
 	if v.Lock != nil && v.Lock.Live(browserNow()) {
 		c.AddAgent(v.Lock.Session().Key())
 	}

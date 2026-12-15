@@ -45,7 +45,7 @@ export async function issueRefresh(client) {
    check(result.requests===expected[result.view],'refresh fixed request count '+JSON.stringify(result));
    check(result.simulatedMs<=1000,'refresh simulated wall-time budget '+JSON.stringify(result));
   }
-  await load('/issues?view=working','.ms-row');
+  await load('/issues?view=working','.ms-row:not(.priority-row)');
   await client.evaluate('window.plainDone=false;window.plainStart=issueReads.length;window.plainRound=issueRound;refresh(screen).then(()=>window.plainDone=true);void 0');
   while(!await client.evaluate(`(()=>{if(issuePending.length&&issuePending.every(p=>p.deliver)){issueRound++;issuePending.splice(0).forEach(p=>p.deliver());}return plainDone;})()`)){}
   const plain=await client.evaluate(`({reads:issueReads.slice(plainStart),rounds:issueRound-plainRound})`);
@@ -59,14 +59,14 @@ export async function issueRefresh(client) {
   await writeFile(client.artifacts+'/issue-refresh-cursors.json',JSON.stringify(cursors,null,2)+'\n');
   for(const result of cursors)check(result.workspace===1&&result.requests===2&&result.rounds<=1,'cursor refresh round-trip budget '+JSON.stringify(result));
   // Metadata disappears from row-only replies. Counts, sidebar and jump must retain the first read.
-  await load('/issues?view=working','.ms-row');
-  check(await client.evaluate(`document.querySelector('.ms-row').firstChild.textContent==='Other work'&&document.querySelector('.ltab.all b').textContent==='425'&&document.querySelector('.ltab.working b').textContent==='344'`),'refresh lost initial workspace or counts');
+  await load('/issues?view=working','.ms-row:not(.priority-row)');
+  check(await client.evaluate(`document.querySelector('.ms-row:not(.priority-row)').firstChild.textContent==='Other work'&&document.querySelector('.ltab.all b').textContent==='425'&&document.querySelector('.ltab.working b').textContent==='344'`),'refresh lost initial workspace or counts');
   await client.loaded('/issues/1000','.issue h1');await client.evaluate('screen.reading');
   check(await client.evaluate(`issueReads.length===0&&issueDetailReads===1&&document.querySelector('.issue-detail-workspace aside').textContent.includes('G1')`),'issue detail must use one detail read without a workspace read');
   for(const width of [1440,1100,400])for(const palette of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-   await load('/issues?view=all&incomplete=true','.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-   const geometry=await client.evaluate(`(()=>{const workspace=document.querySelector('.workspace'),title=document.querySelector('[aria-label="Issue views"]'),agents=title.querySelector('.ltab.agents'),notice=[...document.querySelectorAll('.workspace-stat')].find(n=>n.textContent==='Delivery evidence unavailable');return {outside:[...document.querySelector('main').children].filter(n=>n!==workspace&&!n.matches('.issue-scope')).length,agents:agents?.textContent,vendors:agents?.title,right:agents&&(!agents.checkVisibility()||agents.getBoundingClientRect().right<=title.getBoundingClientRect().right),notice:!!notice?.closest('.issue-scope'),finished:document.querySelector('main').textContent.includes('finished, not closed'),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
+   await load('/issues?view=all&incomplete=true','.ms-row:not(.priority-row)');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+   const geometry=await client.evaluate(`(()=>{const workspace=document.querySelector('.workspace'),title=document.querySelector('[aria-label="Issue views"]'),agents=title.querySelector('.ltab.agents'),notice=[...document.querySelectorAll('.workspace-stat')].find(n=>n.textContent==='Delivery evidence unavailable');return {outside:[...document.querySelector('main').children].filter(n=>n!==workspace&&!n.matches('.issue-scope')).length,agents:agents?.textContent,vendors:agents?.title,right:agents&&(!agents.checkVisibility()||agents.getBoundingClientRect().right<=title.getBoundingClientRect().right),notice:!!notice?.closest('.issue-scope'),finished:document.querySelector('main').textContent.includes('finished, not closed'),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row:not(.priority-row)')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
    check(geometry.outside===0&&(geometry.agents==='Agents3'&&geometry.vendors.includes('Claude 1')&&geometry.right)&&!geometry.finished&&geometry.notice,'workspace stats placement '+JSON.stringify({width,palette,...geometry}));
    check(!geometry.overflow&&geometry.rows.every(h=>h===37),'refresh one-line row geometry '+JSON.stringify({width,palette,...geometry}));
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/refresh-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
@@ -79,10 +79,10 @@ export async function issueProgress(client) {
  const fixture=progressFixture(),injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  try {
   for(const width of [1440,1100,400])for(const palette of ['dark','light']) {
-   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.loaded('/issues?view=all&milestone=7','.ms-row');await client.evaluate(`theme(${JSON.stringify(palette)})`);
-   const state=await client.evaluate(`(()=>{const row=[...document.querySelectorAll('.ms-row')].find(r=>r.firstChild.textContent==='G1'),bar=row.querySelector('.done-bar'),figure=row.querySelector('.ms-progress');return {title:row.title,text:row.querySelector('.ms-done').textContent,segments:[...bar.children].map(n=>({name:n.className,width:n.getBoundingClientRect().width,percent:n.style.width,color:getComputedStyle(n).backgroundColor})),figure:figure?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.loaded('/issues?view=all&milestone=7','.ms-row:not(.priority-row)');await client.evaluate(`theme(${JSON.stringify(palette)})`);
+   const state=await client.evaluate(`(()=>{const row=[...document.querySelectorAll('.ms-row:not(.priority-row)')].find(r=>r.firstChild.textContent==='G1'),bar=row.querySelector('.done-bar'),figure=row.querySelector('.ms-progress');return {title:row.title,text:row.querySelector('.ms-done').textContent,segments:[...bar.children].map(n=>({name:n.className,width:n.getBoundingClientRect().width,percent:n.style.width,color:getComputedStyle(n).backgroundColor})),figure:figure?.checkVisibility(),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row:not(.priority-row)')].filter(n=>n.checkVisibility()).map(n=>n.getBoundingClientRect().height)};})()`);
    check(state.title.includes(breakdown),'milestone full progress breakdown '+JSON.stringify(state));
-   check(state.text==='3/25'&&state.title.includes('3 Merged')&&state.segments.some(s=>s.name==='segment-merged'&&(width<1100||s.width>0)),'milestone landed progress '+JSON.stringify(state));
+   check(state.text==='0/25'&&state.title.includes('3 Merged')&&state.segments.some(s=>s.name==='segment-merged'&&(width<1100||s.width>0)),'milestone landed progress '+JSON.stringify(state));
    check(JSON.stringify(state.segments.map(s=>[s.name,s.percent]))===JSON.stringify([['segment-merged','12%'],['segment-review','20%'],['segment-working','16%'],['segment-blocked','24%'],['segment-backlog','28%']]),'milestone segment proportions '+JSON.stringify(state));
    check(!state.figure,'milestone responsive progress figure');
    check(!state.overflow&&state.rows.every(h=>h===37),'milestone progress rows wrap '+JSON.stringify({width,palette,...state}));

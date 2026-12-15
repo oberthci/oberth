@@ -84,6 +84,7 @@ func checkIssueListCounts(t *testing.T, f AdministrationFixture) {
 		want := model.IssueCounts{}
 		for _, v := range all.Issues {
 			want.CountIssue(v.View, v.Delivery, 1)
+			want.CountPriority(v.View, v.Priority, 1)
 		}
 		if !reflect.DeepEqual(all.Counts, want) {
 			t.Fatalf("totals differ from list: %+v %+v", all.Counts, want)

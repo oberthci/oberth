@@ -22,7 +22,7 @@ export async function issueLease(client) {
    if(width>=1280)check(!metrics.clipped,'desktop lease fields clipped '+JSON.stringify(metrics));
    check(metrics.online.includes('agents=online'),'online link missing '+JSON.stringify(metrics));
    const filtered=await client.evaluate(`({rows:document.querySelectorAll('.issues a.row').length,sidebar:document.querySelector('.milestones').textContent,picker:document.querySelector('.milestone-picker').textContent,tab:document.querySelector('.ltab[aria-current="page"]')?.textContent,tabs:document.querySelectorAll('.ltab').length})`);
-   check(filtered.rows===1&&filtered.tab==='Working1'&&filtered.tabs===9&&filtered.sidebar.includes('Live work')&&filtered.sidebar.includes('Working')&&!filtered.sidebar.includes('1 · 1 agents')&&!filtered.sidebar.includes('Idle work')&&!filtered.picker.includes('Idle work'),'working view wrong '+JSON.stringify(filtered));
+   check(filtered.rows===1&&filtered.tab==='Working1'&&filtered.tabs===9&&filtered.sidebar.includes('Live work')&&filtered.sidebar.includes('Progress')&&filtered.sidebar.includes('Live work0/1')&&!filtered.sidebar.includes('1 · 1 agents')&&filtered.sidebar.includes('Idle work')&&filtered.picker.includes('Idle work'),'working view wrong '+JSON.stringify(filtered));
    if([1600,430].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/lease-'+width+'.png',Buffer.from(shot.data,'base64'));}
    await client.loaded('/issues/99','.issue h1');
    check(await client.evaluate(`document.querySelectorAll('.issue .holder').length===1&&document.querySelector('.issue .holder').textContent.includes('was lane-2, 2m')`),'detail lost prior worker');
@@ -47,8 +47,8 @@ async function leaseMilestoneWidth(client) {
  try {
   for(const width of [1440,1600]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/issues?view=working','.ms-row');await client.evaluate('screen.reading');
-   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ms-row')].map(row=>{const name=row.querySelector('.ms-name'),count=row.querySelector('.ms-count'),done=row.querySelector('.ms-done');return {name:name.textContent,available:name.clientWidth,needed:name.scrollWidth,height:row.getBoundingClientRect().height,space:getComputedStyle(count).whiteSpace,count:count.textContent,countFits:count.scrollWidth<=count.clientWidth,bar:!!row.querySelector('.done-bar .segment-working')&&!!row.querySelector('.done-bar .segment-closed'),tooltip:row.title,done:done.textContent};})})`);
+   await client.loaded('/issues?view=working','.ms-row:not(.priority-row)');await client.evaluate('screen.reading');
+   const geometry=await client.evaluate(`({overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.ms-row:not(.priority-row)')].map(row=>{const name=row.querySelector('.ms-name'),count=row.querySelector('.ms-fraction'),done=row.querySelector('.ms-done');return {name:name.textContent,available:name.clientWidth,needed:name.scrollWidth,height:row.getBoundingClientRect().height,space:getComputedStyle(count).whiteSpace,count:count.textContent,countFits:count.scrollWidth<=count.clientWidth,bar:!!row.querySelector('.done-bar .segment-working')&&!!row.querySelector('.done-bar .segment-closed'),tooltip:row.title,done:done.textContent};})})`);
    results.push({width,...geometry});
    await writeFile(client.artifacts+'/lease-milestone-width.json',JSON.stringify(results,null,2)+'\n');
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/lease-milestone-'+width+'.png',Buffer.from(shot.data,'base64'));
@@ -90,12 +90,12 @@ async function stuckRowsFit(client) {
        oneLine:[...row.children].filter(c=>c.checkVisibility()).every(c=>getComputedStyle(c).whiteSpace==='nowrap'&&c.getBoundingClientRect().height<=22),
        holder:holder?.checkVisibility()||false,quiet:quiet?.checkVisibility()||false,
        statusFits:!state||state.getBoundingClientRect().right<=box.right};
-     }),count:document.querySelector('.ms-count.working')?.textContent})`);
+     }),count:String(screen.listData.page.milestones.find(m=>m.id===7)?.counts?.views?.working||0),progress:document.querySelector('.ms-row:not(.priority-row) .ms-fraction')?.textContent})`);
      const context={width,view,palette,...metrics};results.push(context);
      pin(metrics.page&&metrics.rows.every(r=>r.height===37&&r.oneLine&&r.scroll<=r.client&&r.statusFits),'issue rows must fit one line',context);
      // Last activity also yields when a whole Agent needs its column.
      if(view==='idle')pin(metrics.rows.length===3&&metrics.rows.every(r=>r.quiet===(width>=1100&&!metrics.room)&&r.holder===!metrics.hidden),'Idle must show holders and preserve responsive activity ages',context);
-     if(view==='working')pin(metrics.count==='1','milestone must count working issues',context);
+     if(view==='working')pin(metrics.count==='1'&&metrics.progress==='0/5','milestone must count working issues and show complete progress',context);
      // Record all failures before stopping, so the baseline proves every regression.
      try {await cellOverlap(client,{width,view,palette},'.issues a.row');} catch(error) {failures.push(error.message);}
      if(view==='idle') {

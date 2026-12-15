@@ -265,3 +265,9 @@ webui:check:attention reason or SSH remedy is not visible in its home # #2493 re
 webui:header-room-controls.mjs:control:compact-label-padding-room # #2501 owner glyph request: text labels no longer consume header width; tablet-font-growth-room retains the measured 16 px reserve control.
 webui:header-room-controls.mjs:control:phone-button-column-fit # #2501 owner one-line header: the phone grid is removed; phone-button-width-fit retains the overflow control for the glyph buttons.
 webui:uifinal-controls.mjs:control:upstream control stays one line # #2501 owner glyph request: obsolete visible Upstreams text wrapping is replaced by headerGlyphs geometry/state checks and the one-phone-row removal control.
+
+# #2503 owner request changes visibility and the closed/total fraction; replacement assertions retain bounds.
+go:internal/service:TestIssueWorkspaceReadsOneMilestoneAndOmitsClosedProgress # #2503 requires every milestone visible with progress; TestIssueWorkspaceReadsOneMilestoneAndRetainsClosedProgress pins exact open/closed counts and closure evidence for closed records.
+webui:milestone-picker-controls.mjs:control:closed-count-fallback # #2503 supplies progress for every closed milestone, removing the fallback; closed-progress-count still forces the wrong fraction and must fail closed picker selection changed.
+webui:test:done and breakdown use disjoint workspace counts # #2503 requests closed/total rather than closed-plus-merged/total; closed fraction and breakdown use disjoint workspace counts retains exact numerator, denominator, breakdown and segment assertions.
+webui:test:milestone comparison counts ignore scope, selected row is marked, closed scope stays in picker only # #2503 requires none hidden; milestone comparison counts ignore scope, selected row is marked, closed scope remains in both panel and picker retains scope/selection/count checks and now requires closed visibility.

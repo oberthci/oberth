@@ -38,7 +38,7 @@ function workspaceAgents(agents) {
  return {online: agents.count, vendors};
 }
 async function readIssuePage(choice, signal, workspace = false) {
- const query = {...choice, workspace};
+ const query = {...choice, priority: choice.priority || "high,medium", workspace};
  if (choice.milestones) Object.assign(query, {milestones: selectedMilestones(choice), milestone: null, unassigned: null});
  delete query.hideIdle;
  return workspacePage(await upstreamIssues(query, signal));

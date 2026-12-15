@@ -20,7 +20,8 @@ Read:
 [hold details](references/hold-details.md) for stale passes, counts, deadlines,
 arming/input refusals or missing receipts.
 [recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
-replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads.
+replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads and priority.
+
 Reuse evidence; no reference needs rereading.
 With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.

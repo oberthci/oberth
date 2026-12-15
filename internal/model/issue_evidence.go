@@ -49,7 +49,15 @@ type IssueMilestoneSummary struct {
 
 type MilestoneProgress struct {
 	Issue
-	Counts *IssueCounts `json:"counts,omitempty"`
+	Counts       *IssueCounts `json:"counts,omitempty"`
+	LastClosedAt *time.Time   `json:"last_closed_at,omitempty"`
+}
+
+// ObserveClosedAt retains the latest child closure independently of later edits.
+func (m *MilestoneProgress) ObserveClosedAt(at *time.Time) {
+	if at != nil && (m.LastClosedAt == nil || at.After(*m.LastClosedAt)) {
+		m.LastClosedAt = new(*at)
+	}
 }
 
 type IssueWorkspace struct {
@@ -79,6 +87,9 @@ func (c *IssueCounts) Add(v IssueCounts) {
 		c.AddAgent(key)
 	}
 	c.Working += v.Working
+	c.High += v.High
+	c.Medium += v.Medium
+	c.Low += v.Low
 	c.Open += v.Open
 	c.Closed += v.Closed
 	c.Blocked += v.Blocked

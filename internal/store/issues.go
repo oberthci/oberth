@@ -79,10 +79,11 @@ func (s *Store) saveAuthoredIssue(ctx context.Context, tx *sql.Tx, issue *model.
 }
 
 func (s *Store) saveIssue(ctx context.Context, tx *sql.Tx, issue *model.Issue, insert bool) error {
-	query := `UPDATE issues SET revision=?,upstream=?,repo=?,state=?,value=? WHERE id=?`
-	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, encode(issue.Content()), issue.ID}
+	issue.Priority = issue.Priority.Default()
+	query := `UPDATE issues SET revision=?,upstream=?,repo=?,state=?,value=?,priority=? WHERE id=?`
+	args := []any{issue.Revision, issue.Upstream, issue.Repo, issue.State, encode(issue.Content()), issue.Priority, issue.ID}
 	if insert {
-		query = `INSERT INTO issues(revision,upstream,repo,state,value,id) VALUES(?,?,?,?,?,?)`
+		query = `INSERT INTO issues(revision,upstream,repo,state,value,priority,id) VALUES(?,?,?,?,?,?,?)`
 	}
 	if _, err := tx.ExecContext(ctx, query, args...); err != nil {
 		return databaseError(err)

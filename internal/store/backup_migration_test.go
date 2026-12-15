@@ -66,7 +66,16 @@ func expectedEssentialRows(t *testing.T, source *sql.DB, name string) []string {
 		for i, row := range rows {
 			row = strings.ReplaceAll(row, `\"work_status\":\"todo\"`, `\"work_status\":\"\"`)
 			row = strings.ReplaceAll(row, `\"work_status\":\"active\"`, `\"work_status\":\"\"`)
-			rows[i] = strings.ReplaceAll(row, `,\"stale\":false`, "")
+			row = strings.ReplaceAll(row, `,\"stale\":false`, "")
+			var values []any
+			requireOK(t, json.Unmarshal([]byte(row), &values))
+			var body string
+			requireOK(t, source.QueryRowContext(t.Context(), `SELECT json_set(?,'$.priority','medium')`, values[5]).Scan(&body))
+			values[5] = body
+			values = append(values, "medium")
+			raw, err := json.Marshal(values)
+			requireOK(t, err)
+			rows[i] = string(raw)
 		}
 	}
 	return rows

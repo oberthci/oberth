@@ -224,3 +224,11 @@ test('both shared workspaces keep tabs within the list before a sibling side box
   assert.equal(workspace.children[0].children[1].children[0],content);
  }
 });
+
+test('priority API default is high and medium and explicit filters survive paging',async()=>{
+ const calls=[],adapter={upstreamIssues:async q=>{calls.push(q);return {issues:[],counts:{}};}};
+ vm.createContext(adapter);vm.runInContext(await uiSource('issue-data.js'),adapter);
+ await adapter.readIssuePage({before:12});await adapter.readIssuePage({priority:'low',after:4});
+ assert.equal(calls[0].priority,'high,medium');assert.equal(calls[0].before,12);
+ assert.equal(calls[1].priority,'low');assert.equal(calls[1].after,4);
+});

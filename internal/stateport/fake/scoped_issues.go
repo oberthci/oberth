@@ -74,7 +74,7 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 }
 
 func validIssueListSelectors(q model.IssueFilter) bool {
-	return model.ValidIssueView(q.View) && q.ValidMilestones() && q.Limit >= 1 && q.Before >= 0 && q.After >= 0 && (q.Before == 0 || q.After == 0)
+	return q.ValidatePriority() == nil && model.ValidIssueView(q.View) && q.ValidMilestones() && q.Limit >= 1 && q.Before >= 0 && q.After >= 0 && (q.Before == 0 || q.After == 0)
 }
 
 // issuePage pages an issue set as the store does: newest first, one cursor,
@@ -137,6 +137,7 @@ func issueWorking(v model.Issue) bool {
 
 func countIssue(c *model.IssueCounts, v model.Issue) {
 	c.CountIssue(v.View, v.Delivery, 1)
+	c.CountPriority(v.View, v.Priority, 1)
 	if issueWorking(v) && v.Lock != nil {
 		c.AddAgent(v.Lock.Session().Key())
 	}
@@ -162,12 +163,7 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 		if v.Milestone == nil {
 			countIssue(&out.Unassigned, v)
 		}
-		for i := range out.Milestones {
-			row := &out.Milestones[i]
-			if row.Counts != nil && m.inMilestone(v, row.ID) {
-				countIssue(row.Counts, v)
-			}
-		}
+		m.countMilestoneProgress(out, v)
 	}
 	slices.SortFunc(out.Milestones, func(a, b model.MilestoneProgress) int {
 		if a.ID > b.ID {
@@ -179,6 +175,18 @@ func (m *runMemory) issueWorkspace(ctx context.Context, scope stateport.IssueSco
 		return 0
 	})
 	return out
+}
+
+func (m *runMemory) countMilestoneProgress(out *model.IssueWorkspace, v model.Issue) {
+	for i := range out.Milestones {
+		row := &out.Milestones[i]
+		if row.Counts != nil && m.inMilestone(v, row.ID) {
+			countIssue(row.Counts, v)
+			if v.State == model.IssueClosed {
+				row.ObserveClosedAt(v.ClosedAt)
+			}
+		}
+	}
 }
 
 func (m *runMemory) workspaceIssue(v model.Issue, scope stateport.IssueScope, q model.IssueFilter) bool {
@@ -212,7 +220,7 @@ func (m *runMemory) workspaceMilestones(scope stateport.IssueScope, id int64) []
 			v.Body = ""
 			v.History = nil
 			row := model.MilestoneProgress{Issue: v}
-			if v.State == model.IssueOpen && (id == 0 || v.ID == id) {
+			if id == 0 || v.ID == id {
 				row.Counts = &model.IssueCounts{}
 			}
 			out.Milestones = append(out.Milestones, row)

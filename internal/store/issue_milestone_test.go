@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"path/filepath"
 	"reflect"
+	"time"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -107,5 +108,22 @@ func TestMilestoneConcurrentCycleRefused(t *testing.T) {
 	first, second := <-results, <-results
 	if (first == nil) == (second == nil) {
 		t.Fatal("concurrent links did not serialize", first, second)
+	}
+}
+
+func TestMilestoneCompletion(t *testing.T) { contracttest.MilestoneCompletion(t, testStore(t)) }
+
+func TestMilestoneCompletionFactUsesClosure(t *testing.T) {
+	f := issueFact{state: "closed", closedAt: "2026-11-10T12:00:00Z", updatedAt: "2026-11-12T12:00:00Z"}
+	at, err := f.closingTime()
+	requireOK(t, err)
+	if at == nil || at.Format(time.RFC3339) != f.closedAt {
+		t.Fatal("later edits changed completion order", at)
+	}
+	f.state = "open"
+	at, err = f.closingTime()
+	requireOK(t, err)
+	if at != nil {
+		t.Fatal("reopened issue still counts as closed", at)
 	}
 }

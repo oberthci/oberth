@@ -29,17 +29,17 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
   expect(reason.rows.filter(row=>row.text).every(row=>width<600?!row.visible:row.visible&&row.width>0&&row.scroll<=row.width&&row.nowrap==='nowrap'),'repository reason must be whole',{width,theme,reason});
   results.push({width,theme,reason});await capture(`repositories-${width}-${theme}`);
 
-  await client.loaded('/runs?view=all&upstreams=*','.run-side .ms-row');
+  await client.loaded('/runs?view=all&upstreams=*','.run-side .ms-row:not(.priority-row)');
   // Reuse the production row nodes; vary only the catalog's size.
   const borders=[];
   for(const count of [1,3,20]){
    const border=await client.evaluate(`(()=>{
-   const side=document.querySelector('.run-side'),original=[...side.querySelectorAll('.ms-row')].map(row=>row.cloneNode(true));
+   const side=document.querySelector('.run-side'),original=[...side.querySelectorAll('.ms-row:not(.priority-row)')].map(row=>row.cloneNode(true));
    const count=${count};
-    side.querySelectorAll('.ms-row').forEach(row=>row.remove());
+    side.querySelectorAll('.ms-row:not(.priority-row)').forEach(row=>row.remove());
     side.append(...Array.from({length:count},(_,i)=>{const row=original[i%original.length].cloneNode(true);row.dataset.key='invented-'+i;return row}));
     const divider=side.previousElementSibling,box=side.getBoundingClientRect(),parent=side.parentElement.getBoundingClientRect(),last=side.lastElementChild,s=getComputedStyle(last),ds=getComputedStyle(divider),db=divider.getBoundingClientRect(),ss=getComputedStyle(side);
-    return {count,top:box.top,dividerTop:db.top,frame:ss.borderBottomWidth,frameColor:ss.borderBottomColor,radius:ss.borderBottomLeftRadius,height:box.height,parentHeight:parent.height,bottom:box.bottom,parentBottom:parent.bottom,dividerBottom:db.bottom,dividerRight:db.right,left:box.left,dividerEdge:ds.borderRightWidth,dividerColor:ds.borderRightColor,lastBottom:last.getBoundingClientRect().bottom,line:s.borderBottomColor,shadow:s.boxShadow,expected:(()=>{const probe=original[0].cloneNode(true);side.insertBefore(probe,last);const line=getComputedStyle(probe).borderBottomColor;probe.remove();return line})(),border:s.borderBottomWidth,rows:[...side.querySelectorAll('.ms-row')].map(row=>row.getBoundingClientRect().height),visible:side.checkVisibility()};
+    return {count,top:box.top,dividerTop:db.top,frame:ss.borderBottomWidth,frameColor:ss.borderBottomColor,radius:ss.borderBottomLeftRadius,height:box.height,parentHeight:parent.height,bottom:box.bottom,parentBottom:parent.bottom,dividerBottom:db.bottom,dividerRight:db.right,left:box.left,dividerEdge:ds.borderRightWidth,dividerColor:ds.borderRightColor,lastBottom:last.getBoundingClientRect().bottom,line:s.borderBottomColor,shadow:s.boxShadow,expected:(()=>{const probe=original[0].cloneNode(true);side.insertBefore(probe,last);const line=getComputedStyle(probe).borderBottomColor;probe.remove();return line})(),border:s.borderBottomWidth,rows:[...side.querySelectorAll('.ms-row:not(.priority-row)')].map(row=>row.getBoundingClientRect().height),visible:side.checkVisibility()};
   })()`);
    borders.push(border);await capture(`runs-${count}-${width}-${theme}`);
   }

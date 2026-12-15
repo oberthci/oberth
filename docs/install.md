@@ -142,7 +142,7 @@ For database-only archives, verify the digest, decrypt privately and pipe to the
 server/chart. Unlike restore below, archives exclude Secrets, store data and logs. All post-backup
 runs, evidence, timing receipts and audit entries are lost. Newer archives cannot recover older
 servers. Never lower schema numbers or drop tables to downgrade.
-Since v0.30.59, database recovery accepts schemas 22 and 23. Older archives receive
+Database recovery accepts schemas 22, 23 and 24. Older archives receive
 “Backup schema 18 is too old. Restore with its release, upgrade via v0.30.58 to this one.”
 Use the backup's source release on an empty volume, then upgrade the recovered installation
 via v0.30.58 to this release; verify a fresh backup before discarding the original.

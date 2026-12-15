@@ -27,8 +27,8 @@ export async function milestoneFocus(client) {
  try {
   for(const width of [1280,375])for(const activation of ['Enter','Space'])for(const [view,id] of [['all',102],['working',102],['all',107]]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/issues?view='+view+'&upstreams=*','.ms-row');await client.evaluate('screen.reading');
-   const selector=width===1280?'.ms-row[href*="milestone='+id+'"]':'.milestone-picker';
+   await client.loaded('/issues?view='+view+'&upstreams=*','.ms-row:not(.priority-row)');await client.evaluate('screen.reading');
+   const selector=width===1280?'.ms-row:not(.priority-row)[href*="milestone='+id+'"]':'.milestone-picker';
    await client.evaluate(`document.querySelector(${JSON.stringify(selector)}).focus();holdIssueReads=true;`);
    const before=await snapshot();
    await key(activation==='Space'?' ':activation,activation,activation==='Space'?32:13);
@@ -65,8 +65,8 @@ export async function milestoneFocus(client) {
  }
   for(const width of [1280,375])for(const action of ['mouse','Enter','Space'])for(const history of [false,true]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/issues?view=all&upstreams=*','.ms-row');await client.evaluate('screen.reading');
-   await client.evaluate(`document.querySelector(${JSON.stringify(width===1280?'.ms-row[href*="milestone=102"]':'.milestone-picker')}).focus();holdIssueReads=true;`);
+   await client.loaded('/issues?view=all&upstreams=*','.ms-row:not(.priority-row)');await client.evaluate('screen.reading');
+   await client.evaluate(`document.querySelector(${JSON.stringify(width===1280?'.ms-row:not(.priority-row)[href*="milestone=102"]':'.milestone-picker')}).focus();holdIssueReads=true;`);
    if(width===375)await client.evaluate(`(()=>{const picker=document.querySelector('.milestone-picker');picker.value=[...picker.options].find(n=>new URL(n.value,location.href).searchParams.get('milestone')==='102').value;picker.dispatchEvent(new Event('change'));})()`);
    else if(action==='mouse') {
     const point=await client.evaluate(`(()=>{const r=document.activeElement.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
@@ -85,9 +85,9 @@ export async function milestoneFocus(client) {
   }
   // A tab or issue link is not a request to return to a milestone control.
   for(const selector of ['.lens-tabs a.working','.issues a.row']) {
-   await client.loaded('/issues?view=all&upstreams=*','.ms-row');await client.evaluate('screen.reading');
+   await client.loaded('/issues?view=all&upstreams=*','.ms-row:not(.priority-row)');await client.evaluate('screen.reading');
    await client.evaluate(`document.querySelector(${JSON.stringify(selector)}).focus();document.activeElement.click();true`);await client.evaluate('screen.reading');
-   check(await client.evaluate(`!document.activeElement.matches('.ms-row,.milestone-picker')`),'unrelated navigation restored milestone focus');
+   check(await client.evaluate(`!document.activeElement.matches('.ms-row:not(.priority-row),.milestone-picker')`),'unrelated navigation restored milestone focus');
   }
  }finally{
   await writeFile(client.artifacts+'/milestone-focus.json',JSON.stringify(results,null,2)+'\n');

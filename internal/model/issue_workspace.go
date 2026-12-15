@@ -63,6 +63,9 @@ func issueDue(due string) error {
 func (v IssuePatch) validateWorkspace() error {
 	_, err := NormalizeIssueLabels(v.Labels)
 	errs := []error{err}
+	if v.Priority != nil {
+		errs = append(errs, v.Priority.Validate())
+	}
 	if v.ShortTitle != nil {
 		errs = append(errs, ValidateIssueShortTitle(*v.ShortTitle))
 	}
@@ -85,15 +88,7 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 	if err != nil {
 		return issue, err
 	}
-	if v.ShortTitle != nil {
-		issue.ShortTitle = *v.ShortTitle
-	}
-	if v.WaitingReason != nil {
-		issue.WaitingReason = *v.WaitingReason
-	}
-	if v.WaitingDetail != nil {
-		issue.WaitingDetail = *v.WaitingDetail
-	}
+	issue = v.applyFields(issue)
 	if v.Labels != nil {
 		issue.Labels = v.Labels
 	}
@@ -110,6 +105,22 @@ func (v IssuePatch) ApplyWorkspace(issue Issue) (Issue, error) {
 		issue.Due = *v.Due
 	}
 	return issue.NormalizeWorkspace()
+}
+
+func (v IssuePatch) applyFields(issue Issue) Issue {
+	if v.Priority != nil {
+		issue.Priority = *v.Priority
+	}
+	if v.ShortTitle != nil {
+		issue.ShortTitle = *v.ShortTitle
+	}
+	if v.WaitingReason != nil {
+		issue.WaitingReason = *v.WaitingReason
+	}
+	if v.WaitingDetail != nil {
+		issue.WaitingDetail = *v.WaitingDetail
+	}
+	return issue
 }
 
 // applyCode changes the repository and branch of a manual issue only, and
@@ -149,6 +160,8 @@ func (v Issue) outsideUpstream() bool {
 
 func (v Issue) NormalizeWorkspace() (Issue, error) {
 	v, errs := v.normalizeCode()
+	v.Priority = v.Priority.Default()
+	errs = append(errs, v.Priority.Validate())
 	var err error
 	v.Labels, err = NormalizeIssueLabels(v.Labels)
 	errs = append(errs, err, issueDue(v.Due), ValidateIssueShortTitle(v.ShortTitle))

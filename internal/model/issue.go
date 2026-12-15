@@ -48,8 +48,9 @@ func (v IssueWorkStatus) ValidFilter() bool {
 // Issue is the public issue record. View, Lock, Delivery and Activity are read observations;
 // observing them never changes revision, lock expiry or timestamps.
 type Issue struct {
-	RunLive bool   `json:"-"`
-	Next    string `json:"next,omitempty"`
+	Priority IssuePriority `json:"priority"`
+	RunLive  bool          `json:"-"`
+	Next     string        `json:"next,omitempty"`
 	// ReleasedIn records the release accepted by an explicit code link.
 	ReleasedIn    string          `json:"released_in,omitempty"`
 	View          string          `json:"view,omitempty"`
@@ -138,6 +139,9 @@ type IssueLock struct {
 // IssueCounts are a list's totals: open and closed issues and, among the
 // open ones, each derived view.
 type IssueCounts struct {
+	High               int            `json:"high,omitempty"`
+	Medium             int            `json:"medium,omitempty"`
+	Low                int            `json:"low,omitempty"`
 	Views              map[string]int `json:"views,omitempty"`
 	Agents             int            `json:"agents,omitempty"`
 	LeaseAgents        []string       `json:"-"`

@@ -22,7 +22,7 @@ func TestIssueWorkspaceDeliveryAcrossPages(t *testing.T) {
 	seedWorkspacePromotion(t, p, "merged", false)
 	seedWorkspacePromotion(t, p, "released", true)
 	page := workspaceRead(t, p, apicontract.IssueListArgs{Milestone: root.ID, Limit: 1})
-	want := model.IssueCounts{Open: 136, Closed: 69, Backlog: 68, Merged: 68, Views: map[string]int{"backlog": 68, "closed": 69, "merged": 68}}
+	want := model.IssueCounts{Medium: 136, Open: 136, Closed: 69, Backlog: 68, Merged: 68, Views: map[string]int{"backlog": 68, "closed": 69, "merged": 68}}
 	if !reflect.DeepEqual(page.Counts, want) || page.Total != 136 || page.Finished.Count != 68 || page.Finished.OldestAt == nil {
 		t.Fatal(page)
 	}

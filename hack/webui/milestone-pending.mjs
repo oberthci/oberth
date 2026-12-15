@@ -9,26 +9,26 @@ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source
 window.rapidHold=false;window.rapidPending=[];const rapidFetch=fetch;window.fetch=async(path,options)=>{const reply=await rapidFetch(path,options);if(rapidHold&&new URL(path,location.href).pathname==='/api/issues')await new Promise(resolve=>rapidPending.push(resolve));return reply;};`});
 try{
  for(const next of ['same-space','second-milestone','working-tab']){
-  await client.loaded('/issues?view=all&upstreams=*','.ms-row');await client.evaluate('screen.reading');
-  await client.evaluate(`rapidHold=true;document.querySelector('.ms-row[href*="milestone=102"]').focus();document.activeElement.click();true`);
+  await client.loaded('/issues?view=all&upstreams=*','.ms-row:not(.priority-row)');await client.evaluate('screen.reading');
+  await client.evaluate(`rapidHold=true;document.querySelector('.ms-row:not(.priority-row)[href*="milestone=102"]').focus();document.activeElement.click();true`);
   await deadline('first selection waiting',async()=>{while(!await client.evaluate('rapidPending.length>0')){}});
   const first=await client.evaluate('location.search');
-  const retained=await client.evaluate(`!!document.querySelector('.ms-row')`);
+  const retained=await client.evaluate(`!!document.querySelector('.ms-row:not(.priority-row)')`);
   if(retained){
    if(next==='same-space'){
     await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32,text:' '});
     await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
-   }else await client.evaluate(next==='second-milestone'?`document.querySelector('.ms-row[href*="milestone=105"]').click();true`:`document.querySelector('.lens-tabs a.working').click();true`);
+   }else await client.evaluate(next==='second-milestone'?`document.querySelector('.ms-row:not(.priority-row)[href*="milestone=105"]').click();true`:`document.querySelector('.lens-tabs a.working').click();true`);
   }
   const second=await client.evaluate('location.search');
   await client.evaluate('rapidHold=false;rapidPending.splice(0).forEach(resolve=>resolve());true');await client.evaluate('screen.reading');
-  const after=await client.evaluate('({search:location.search,selected:[...document.querySelectorAll(".ms-row[aria-current]")].map(n=>n.dataset.key)})');
+  const after=await client.evaluate('({search:location.search,selected:[...document.querySelectorAll(".ms-row:not(.priority-row)[aria-current]")].map(n=>n.dataset.key)})');
   results.push({next,retained,first,second,after});
   if(!retained) {
    if(next==='same-space') {
     await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:' ',code:'Space',windowsVirtualKeyCode:32,text:' '});
     await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
-   }else await client.evaluate(next==='second-milestone'?`document.querySelector('.ms-row[href*="milestone=105"]').click();true`:`document.querySelector('.lens-tabs a.working').click();true`);
+   }else await client.evaluate(next==='second-milestone'?`document.querySelector('.ms-row:not(.priority-row)[href*="milestone=105"]').click();true`:`document.querySelector('.lens-tabs a.working').click();true`);
    await client.evaluate('screen.reading');
    const query=new URLSearchParams(await client.evaluate('location.search'));
    check(next==='same-space'?!query.has('milestone'):next==='second-milestone'?query.get('milestones')==='102,105':query.get('milestone')==='102'&&query.get('view')==='working','completed selection must compose: '+next);
