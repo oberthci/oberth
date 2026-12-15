@@ -39,6 +39,7 @@ func commandCatalogue() map[string]commandSyntax {
 	}
 	rows["version"] = commandSyntax{Summary: "Print the build identity or database schema.", Flags: helpSyntax(map[string]int{versionFlags()[0]: 0})}
 	rows["mcp"] = commandSyntax{Summary: "Bridge agent tools over stdio with a pinned uplink profile.", Flags: helpSyntax(flagSyntax(mcpFlags()))}
+	rows["channel"] = commandSyntax{Summary: "Push owned CI facts over a one-way stdio channel.", Flags: helpSyntax(flagSyntax(stdioFlags("channel")))}
 	var destination string
 	restoreFlags := restoreDatabaseFlags(&destination, &stateport.Options{})
 	rows[restoreFlags.Name()] = commandSyntax{Summary: "Restore a verified database stream to an absent path.", Flags: helpSyntax(flagSyntax(restoreFlags))}

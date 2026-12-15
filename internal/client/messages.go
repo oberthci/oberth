@@ -49,6 +49,8 @@ func catalogue() map[string][2]string {
 		"connect":          {"Cannot reach the server.", "Check the server address and connection, then retry."},
 		"tls":              {"TLS connection failed.", "Check server TLS diagnostics and client trust, then retry."},
 		"local_dns":        {"Cannot resolve this .local server name.", "Use an IP address or a DNS name this client can resolve, then rerun the command."},
+		"channel_busy":     {"Another channel is using this uplink profile.", "Stop that channel before starting another."},
+		"channel_cursor":   {"The saved channel cursor is invalid.", "Restore the private channel.json file from a trusted copy."},
 		"reply":            {"Server reply is invalid.", "Check the server address and version, then read the operation again."},
 		"redirect":         {"Server redirect refused.", "Use the installation's original server address."},
 		"deadline":         {"Request timed out.", "Check the connection and read the operation's current state."},

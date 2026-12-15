@@ -10,6 +10,57 @@ import (
 	"github.com/oberthci/oberth/internal/restartretry"
 )
 
+// CIFactKinds is the standing watch's event selection for both CLI and channel.
+func CIFactKinds() []string {
+	return []string{"run.held", "run.hold_ended", "run.finished", "promotion.finished", "publication.failed", "release.published"}
+}
+
+// FollowEvents owns one cursor and one outstanding observation. The consumer
+// must reject a gap before accepting events; returning an error stops the watch.
+func (c *Client) FollowEvents(ctx context.Context, args apicontract.EventsWaitArgs, consume func(apicontract.EventResult) error) error {
+	return followEventPages(ctx, args, c.ObserveEvents, consume)
+}
+
+// WatchEvents keeps one blocking read open without creating retained MCP Tasks.
+func (c *Client) WatchEvents(ctx context.Context, args apicontract.EventsWaitArgs, consume func(apicontract.EventResult) error) error {
+	return followEventPages(ctx, args, c.ReadEvents, consume)
+}
+
+func followEventPages(ctx context.Context, args apicontract.EventsWaitArgs, read func(context.Context, apicontract.EventsWaitArgs) (apicontract.EventResult, error), consume func(apicontract.EventResult) error) error {
+	for {
+		page, err := read(ctx, args)
+		if err != nil {
+			return err
+		}
+		if err := consume(page); err != nil {
+			return err
+		}
+		args.AfterID = new(page.NextAfterID)
+		args.Snapshot = false
+	}
+}
+
+// ReadEvents uses the same event endpoint without requesting Task retention.
+func (c *Client) ReadEvents(ctx context.Context, args apicontract.EventsWaitArgs) (apicontract.EventResult, error) {
+	d, _ := toolDefinition("events_wait")
+	input, err := json.Marshal(args)
+	if err != nil {
+		return apicontract.EventResult{}, err
+	}
+	data, refused, err := c.Call(ctx, d, input)
+	if err != nil {
+		return apicontract.EventResult{}, err
+	}
+	if refused {
+		return apicontract.EventResult{}, resultError(data)
+	}
+	var out apicontract.EventResult
+	if json.Unmarshal(data, &out) != nil || out.Gap && out.PrunedThroughID <= 0 {
+		return out, failure("reply", nil)
+	}
+	return out, nil
+}
+
 // ObserveEvents retains the server task across reconnects; it never creates CI work.
 func (c *Client) ObserveEvents(ctx context.Context, args apicontract.EventsWaitArgs) (apicontract.EventResult, error) {
 	d, _ := toolDefinition("events_wait")

@@ -1,0 +1,45 @@
+# Receive CI facts
+
+Keep the `oberth mcp --profile <uplink-profile>` tools connection for inspection. Register a
+separate one-way channel with the same absolute verified executable and joined uplink profile
+printed by join:
+
+```sh
+claude mcp add oberth-channel -- /absolute/path/to/oberth channel --profile work
+claude --dangerously-load-development-channels server:oberth-channel
+```
+
+Restart Claude Code with that flag; an already running session needs a restart for pushes. Tools and
+the standing watch work without a restart. Accept the development-channel prompt. Organization
+policy must allow channels. During the preview this requires an interactive session, without `-p`. A
+plugin wrapping the same executable and profile uses this launch variant:
+```sh
+claude --dangerously-load-development-channels plugin:<name>@<marketplace>
+```
+The [channel reference](https://code.claude.com/docs/en/channels-reference) describes host setup and
+delivery limits.
+
+The channel starts one blocking watch after initialization, using the caller's own identity and the
+existing run, hold, promotion and publication event cursor. Do not start a second background
+`events_wait` watch in the tools connection. Push is a hint; the event list is the record. Do not
+use `/fork` or continue a previous channel session: hosts can silently drop notifications after
+either or while idle. Avoid this launch command:
+```sh
+claude --continue
+```
+Use `channel_catch_up {"event_id":8}` after a sequence gap or missed push. Each push contains fixed
+words and IDs, for example `Run invented-run held; event 8`. The step attribute carries the stable
+node ID; hold list resolves its display name. Step names, logs and suggested commands stay in
+explicit tool reads. Read the run or list its holds through the tools connection. A notice grants no
+action consent. Timeouts continue from the returned cursor. A history gap reports the lost cursor
+range once and keeps watching retained and new facts.
+Use its channel_catch_up command to read retained facts; pruned facts need current-state inspection.
+An access refusal stops the channel. Session exit cancels its watch. The selected uplink profile
+keeps the private cursor and sequence in `channel.json`; a restart resumes that cursor, including
+facts
+recorded while stopped. One channel may use a profile at a time. Catch-up reads authorize again and
+do not move the push cursor.
+The own filter selects an identity, not a session. Sessions sharing that identity each see its
+facts.
+Channel reads create no retained MCP Tasks and write no observation rows, including on unrelated
+wakes.
