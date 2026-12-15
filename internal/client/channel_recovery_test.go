@@ -87,6 +87,7 @@ func TestChannelRestartOfflineFactsAndCatchUp(t *testing.T) {
 	bindings.EventsWait.Handler = j
 	cfg := bridgeProfile(t, streamingTransport(server(t, bindings)))
 	cfg.Channel = true
+	seedChannelCursor(t, cfg)
 	first := startChannelPeer(t, cfg)
 	channelFrame(t, first, 1, 1)
 	channelFrame(t, first, 2, 2)

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -30,6 +31,7 @@ func testChannelHandshakeAndSingleStandingWatch(t *testing.T) {
 	b.EventsWait.Handler = h
 	cfg := bridgeProfile(t, streamingTransport(server(t, b)))
 	cfg.Channel = true
+	seedChannelCursor(t, cfg)
 	p := newBridgePeer(t, cfg)
 	p.send(1, "initialize", map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{}})
 	reply := p.frame()
@@ -262,6 +264,7 @@ func TestChannelEOFInterruptsBlockedPush(t *testing.T) {
 	b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Kind: "run.held", RunID: "invented-run"}}, NextAfterID: 1}}}
 	cfg := bridgeProfile(t, streamingTransport(server(t, b)))
 	cfg.Channel = true
+	seedChannelCursor(t, cfg)
 	entered := make(chan struct{})
 	p := wrappedBridgePeer(t, cfg, func(out io.WriteCloser) io.WriteCloser {
 		return &channelBlockedWriter{WriteCloser: out, entered: entered, closed: make(chan struct{})}
@@ -297,4 +300,11 @@ func (w *channelBlockedWriter) Write(data []byte) (int, error) {
 func (w *channelBlockedWriter) Close() error {
 	w.once.Do(func() { close(w.closed) })
 	return w.WriteCloser.Close()
+}
+
+func seedChannelCursor(t *testing.T, cfg BridgeConfig) {
+	t.Helper()
+	if err := WritePrivate(filepath.Join(cfg.Base, cfg.Profile, "channel.json"), []byte(`{"event_id":0,"sequence":0}`)); err != nil {
+		t.Fatal(err)
+	}
 }

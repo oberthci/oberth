@@ -73,6 +73,11 @@ func (b *bridge) watchChannel() error {
 	}
 	defer disk.close()
 	b.channelDisk = disk
+	if !disk.saved {
+		if err := b.startChannelAtEnd(); err != nil {
+			return err
+		}
+	}
 	args := apicontract.EventsWaitArgs{Own: true, Kinds: CIFactKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
 	return b.client.WatchEvents(b.backgroundCtx, args, b.pushEvents)
 }
@@ -85,20 +90,7 @@ func (b *bridge) pushEvents(page apicontract.EventResult) error {
 		if e.ID <= b.channelDisk.cursor.EventID {
 			continue
 		}
-		fact := channelFact(e)
-		if fact.Content == "" {
-			continue
-		}
-		next := b.channelDisk.cursor
-		next.EventID, next.Sequence = e.ID, next.Sequence+1
-		fact.Meta["sequence"] = strconv.FormatUint(next.Sequence, 10)
-		// Reserve the cursor before writing: an uncertain write is never replayed.
-		// The durable event list and catch-up tool recover a missed notification.
-		if err := b.channelDisk.save(next); err != nil {
-			return err
-		}
-		data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": fact})
-		if err := b.emit(b.backgroundCtx, data); err != nil {
+		if err := b.pushChannelFact(e); err != nil {
 			return err
 		}
 	}
@@ -108,6 +100,22 @@ func (b *bridge) pushEvents(page apicontract.EventResult) error {
 		return b.channelDisk.save(next)
 	}
 	return nil
+}
+
+func (b *bridge) pushChannelFact(e model.AgentEvent) error {
+	fact := channelFact(e)
+	if fact.Content == "" {
+		return nil
+	}
+	next := b.channelDisk.cursor
+	next.EventID, next.Sequence = max(next.EventID, e.ID), next.Sequence+1
+	fact.Meta["sequence"] = strconv.FormatUint(next.Sequence, 10)
+	// Reserve before writing; catch-up recovers uncertain delivery.
+	if err := b.channelDisk.save(next); err != nil {
+		return err
+	}
+	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": fact})
+	return b.emit(b.backgroundCtx, data)
 }
 
 type channelNotice struct {

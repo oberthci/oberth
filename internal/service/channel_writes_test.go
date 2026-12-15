@@ -159,7 +159,7 @@ func measuredChannelPeer(t *testing.T, rt http.RoundTripper, now func() time.Tim
 	if err := os.Mkdir(profile, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for name, value := range map[string]string{"installation.json": `{"server_url":"https://127.0.0.1/mcp","uplink":true}`, "token": "valid"} {
+	for name, value := range map[string]string{"installation.json": `{"server_url":"https://127.0.0.1/mcp","uplink":true}`, "token": "valid", "channel.json": `{"event_id":0,"sequence":0}`} {
 		if err := client.WritePrivate(filepath.Join(profile, name), []byte(value)); err != nil {
 			t.Fatal(err)
 		}
