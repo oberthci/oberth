@@ -132,7 +132,7 @@ printf() {
 // Neither counter implementation may recover malformed state by restarting
 // at ordinal one: that silently moves the seeded crash to a different event.
 func TestReceiveRandomStopInvalidCounter(t *testing.T) {
-	for _, body := range []string{"", "not-a-counter\n"} {
+	for _, body := range []string{"", "not-a-counter\n", "40\n41", "40\n42\n", "40\ninvalid\n41\n"} {
 		for _, writer := range []string{"go", "transport", "git", "hook"} {
 			t.Run(fmt.Sprintf("%s/%s", writer, strconv.Quote(body)), func(t *testing.T) {
 				rsInvalidCounter(t, writer, body)
@@ -210,7 +210,7 @@ func TestReceiveRandomStopOrdinals(t *testing.T) {
 }
 
 // rsFileOpened is set only by the isolated publication regression worker.
-// It stops the writer after opening its file and before writing bytes.
+// It stops the counter append after opening its file and before writing bytes.
 //
 //nolint:gochecknoglobals // Only the isolated child sets this checkpoint, before claiming its counter.
 var rsFileOpened func(string)
@@ -223,12 +223,29 @@ func rsWriteFile(path string, body []byte) error {
 		return err
 	}
 	defer func() { _ = os.Remove(f.Name()) }()
-	if rsFileOpened != nil {
-		rsFileOpened(path)
-	}
 	_, err = f.Write(body)
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
 	return os.Rename(f.Name(), path)
+}
+
+func rsCount(path string) (int, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	lines := strings.Split(string(data), "\n")
+	if len(lines) < 2 || lines[len(lines)-1] != "" {
+		return 0, errors.New("event sequence: incomplete counter")
+	}
+	var n int
+	for i, line := range lines[:len(lines)-1] {
+		value, err := strconv.Atoi(line)
+		if err != nil || value < 0 || i > 0 && value != n+1 {
+			return 0, errors.New("event sequence: invalid counter")
+		}
+		n = value
+	}
+	return n, nil
 }

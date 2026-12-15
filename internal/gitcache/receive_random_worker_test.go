@@ -220,7 +220,7 @@ func rsClaim(control, stream, what string) (int, error) {
 		return 0, err
 	}
 	n++
-	if err = rsWriteFile(seq, []byte(strconv.Itoa(n)+"\n")); err != nil {
+	if err = rsAppend(seq, strconv.Itoa(n)+"\n", false); err != nil {
 		return 0, err
 	}
 	return n, rsAppend(filepath.Join(control, "events"), fmt.Sprintf("%s%d go %d %s\n", stream, n, os.Getpid(), what), false)
@@ -327,19 +327,14 @@ func rsAppend(path, line string, sync bool) error {
 	if err != nil {
 		return err
 	}
+	if rsFileOpened != nil {
+		rsFileOpened(path)
+	}
 	_, err = f.WriteString(line)
 	if err == nil && sync {
 		err = f.Sync()
 	}
 	return errors.Join(err, f.Close())
-}
-
-func rsCount(path string) (int, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return 0, err
-	}
-	return strconv.Atoi(strings.TrimSpace(string(data)))
 }
 
 func rsWrite(t *testing.T, path, body string) {
@@ -383,17 +378,24 @@ func rsOpen(t *testing.T, cfg gitcache.Config) *gitcache.Cache {
 
 // rsEvent is the wrappers' copy of rsClaim plus the stop.
 const rsEvent = `ev() {
-	local n t tmp
+	local n t
 	exec 9>>"$R/seq.lock"
 	/usr/bin/flock 9 || exit 3
-	if ! IFS= read -r n < "$R/seq" || [[ ! "$n" =~ ^(0|[1-9][0-9]*)$ ]]; then
-		echo 'event sequence: invalid counter' >&2
+	n=
+	while IFS= read -r t; do
+		if [[ ! "$t" =~ ^(0|[1-9][0-9]*)$ ]] || { [ -n "$n" ] && [ "$t" != "$((n + 1))" ]; }; then
+			echo 'event sequence: invalid counter' >&2
+			exit 3
+		fi
+		n=$t
+	done < "$R/seq"
+	if [ -z "$n" ] || [ -n "$t" ]; then
+		echo 'event sequence: incomplete counter' >&2
 		exit 3
 	fi
 	n=$((n + 1))
-	# seq.lock makes one private temporary path sufficient for all writers.
-	tmp="$R/.seq-next"
-	printf '%s\n' "$n" > "$tmp" && /bin/mv -fT -- "$tmp" "$R/seq" || exit 3
+	# One small append keeps the preceding ordinal intact if stopped before the write.
+	printf '%s\n' "$n" >> "$R/seq" || exit 3
 	echo "$n $1 $$ $2" >> "$R/events"
 	exec 9>&-
 	read -r t < "$R/target"
