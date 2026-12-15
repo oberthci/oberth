@@ -60,10 +60,12 @@ func TestGitPreparationPhasesKeepThePublicationLockAtPrepared(t *testing.T) {
 	if err != nil || [2]int{held, transport} != [2]int{0, 1} {
 		t.Fatalf("preparing took a lock or kept transport active: %v %d %d", err, held, transport)
 	}
-	for _, phase := range []string{"prepared", "prepared", "committed", "aborted"} {
+	for index, phase := range []string{"prepared", "prepared", "committed", "aborted"} {
 		if err = cache.gateOperation(ctx, session, gateRequest{Phase: phase}, &held); err != nil {
 			t.Fatal(phase, err)
 		}
+		want := [][2]int{{1, 1}, {2, 1}, {1, 1}, {0, 0}}[index]
+		checkPhaseLock(t, phase, [2]int{held, len(cache.repositoryGate(session.store))}, want)
 	}
 	record, err = readReservation(session.store)
 	if err != nil || record.Prepared == nil || [2]int{held, transport} != [2]int{0, 1} {
@@ -73,4 +75,11 @@ func TestGitPreparationPhasesKeepThePublicationLockAtPrepared(t *testing.T) {
 		t.Fatal("transaction retained the publication lock", err)
 	}
 	cache.unlock(session.store)
+}
+
+func checkPhaseLock(t *testing.T, phase string, got, want [2]int) {
+	t.Helper()
+	if got != want {
+		t.Fatal("publication lock changed before the final transaction ended", phase, got, want)
+	}
 }

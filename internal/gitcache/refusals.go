@@ -35,6 +35,8 @@ func pushBusy(repository string) error {
 // Conditions that callers can remedy have their own literal guidance.
 func refusalText(field string) (string, string) {
 	switch field {
+	case "process platform":
+		return reasonPlatform, remedyPlatform
 	case "receive update count":
 		return reasonUpdateCount, remedyUpdateCount
 	case "receive transaction":
