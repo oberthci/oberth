@@ -91,6 +91,9 @@ func currentChannelHold(run apicontract.RunRecord, e model.AgentEvent) string {
 		return ""
 	}
 	for _, h := range run.Holds {
+		if h.Reason == model.HoldClosedReason || h.Reason == model.HoldReleasedReason {
+			continue
+		}
 		if h.BoundTo(run.ID) && h.NodeID == notice.NodeID && h.HeldSince.Equal(notice.HeldSince) {
 			return h.ContinuationKey()
 		}

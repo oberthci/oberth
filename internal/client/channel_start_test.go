@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -116,4 +117,21 @@ func firstChannelEventHandler(t *testing.T, held bool) *fake.Handler[apicontract
 	}
 
 	return events
+}
+
+func TestChannelInitialHoldMatchesLiveEntry(t *testing.T) {
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "invented-run", NodeID: "node", PodUID: "pod", Generation: 1, HeldSince: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}, PodName: "pod"}
+	data, _ := json.Marshal(h.HeldNotice)
+	e := model.AgentEvent{ID: 1, Kind: "run.held", RunID: h.RunID, Data: data}
+	for _, reason := range []string{"", model.HoldClosedReason, model.HoldReleasedReason} {
+		h.Reason = reason
+		run := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: h.RunID}, Holds: []model.LiveHold{h}}
+		if got := currentChannelHold(run, e); (got != "") != (reason == "") {
+			t.Fatal("closed hold delivered or open hold lost", reason, got)
+		}
+		run.Holds[0].HeldSince = h.HeldSince.Add(-time.Hour)
+		if currentChannelHold(run, e) != "" {
+			t.Fatal("older hold on the same node matched current entry")
+		}
+	}
 }
