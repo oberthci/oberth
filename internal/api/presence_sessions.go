@@ -71,9 +71,9 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 		var room bool
 		write.forgotten, room = p.sessionRemovals(c.CredentialID, now)
 		if !room {
-			// Presence is optional. Unknown references end claims without
-			// allocating a session or blocking ordinary tool work.
-			return sessionWrite{value: leaseConnection{Ref: rand.Text()}}
+			// An unknown reference ends claims without allocating a session.
+			// Keep it stable so a watch retains one accounting bucket.
+			return sessionWrite{value: leaseConnection{Ref: key}}
 		}
 		v = leaseConnection{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}
 		write.persist = true

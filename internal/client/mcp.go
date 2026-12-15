@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -26,6 +27,7 @@ type Config struct {
 }
 
 type Client struct {
+	eventSessionUsed    atomic.Bool
 	eventSession        string
 	leaseSession        string
 	issueAccount        string
@@ -70,15 +72,26 @@ func New(cfg Config) (*Client, error) {
 	return &Client{eventSession: rand.Text(), issueAccount: account, diagnostic: &diagnosticWriter{out: cfg.Diagnostic}, http: h, endpoint: endpoint, tokenFile: cfg.Options.TokenFile, now: cfg.Time, wait: cfg.WaitFor, certificate: certificate, keyFile: cfg.Options.ClientKey}, nil
 }
 
-// Close releases idle connections after a command.
-func (c *Client) Close() { c.http.CloseIdleConnections() }
+// Close ends a standalone watch session and releases idle connections.
+func (c *Client) Close() {
+	if c.eventSessionUsed.Swap(false) && c.leaseSession == "" {
+		req := c.eventTaskRequest(apicontract.SessionEndMethod, nil)
+		req.ID = nil
+		c.endSession(context.Background(), req)
+	}
+	c.http.CloseIdleConnections()
+}
 
 // endLease sends one close notice after the bridge has joined its requests.
 func (c *Client) endLease(ctx context.Context) {
+	params, _ := apicontract.WithClientMetadata(nil)
+	c.endSession(ctx, rpcRequest{JSONRPC: "2.0", Method: apicontract.SessionEndMethod, Params: params})
+}
+
+func (c *Client) endSession(ctx context.Context, req rpcRequest) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	params, _ := apicontract.WithClientMetadata(nil)
-	raw, _ := json.Marshal(rpcRequest{JSONRPC: "2.0", Method: apicontract.SessionEndMethod, Params: params})
+	raw, _ := json.Marshal(req)
 	if resp, err := c.send(ctx, http.MethodPost, raw, nil); err == nil {
 		_ = resp.Body.Close()
 	}
