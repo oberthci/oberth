@@ -18,7 +18,7 @@ func TestOfflineRestoreReviewAcceptsPriorSchemaInstallation(t *testing.T) {
 	for _, prior := range []struct {
 		version string
 		schema  int
-	}{{"v0.30.48", 22}, {"v0.30.58", store.Schema}} {
+	}{{"v0.30.48", 22}, {"v0.30.58", 23}} {
 		t.Run(prior.version, func(t *testing.T) {
 			checkPriorSchemaInstallation(t, prior.version, prior.schema)
 		})
