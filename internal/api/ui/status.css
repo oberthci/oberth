@@ -30,7 +30,7 @@
    so each column starts at the same place on every row and every tab. Branch
    names do not size their column: the "Default branch" header does, and the
    names ellipsize inside it. No column has a fixed minimum, so wider font metrics never push the list
-   sideways: names and the latest run shrink to what may never be cut (a key reason, the status chip and
+   sideways: names and the latest run shrink to what may never be cut (the status chip and
    time), the branch column and its heading give way only when nothing else can, and the recent-run bars,
    decoration with a title on each bar, give up their oldest bars first. */
 .repository-workspace .repos { display: grid; grid-template-columns: minmax(min-content, .45fr) minmax(0, max-content) minmax(min-content, max-content) max-content minmax(var(--run-bar-width), 1.55fr) fit-content(50%); column-gap: 12px; overflow-x: auto; border: 0; border-radius: 0; box-shadow: none; }

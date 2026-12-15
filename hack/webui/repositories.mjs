@@ -15,7 +15,7 @@ const why={'origin/team/api':'','origin/team/web':'','mirror/tools/cli':'no bran
 const colour={p:'passed',a:'other',f:'failed',r:'running',q:'running',c:'other'};
 
 export async function repositories(client){
- const results=[{longReasons:await repositoryLongReasons(client)},{history:await repoBars(client)}];
+ const results=[{history:await repoBars(client)},{longReasons:await repositoryLongReasons(client)}];
  await client.evaluate(`localStorage.setItem('oberth.token',${JSON.stringify(client.token)})`);
  // The first page must finish its own reads before the reads below are counted.
  await client.evaluate('screen.reading');
