@@ -1,0 +1,145 @@
+package argojob
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	kexec "k8s.io/client-go/util/exec"
+)
+
+func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservation, key holdPodKey, previous holdObservation) (error, bool) {
+	h := &candidate.hold
+	timeout := errors.New("hold probe timeout")
+	probe, cancel := context.WithTimeoutCause(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout), timeout)
+	defer cancel()
+	err := e.queryHoldStatus(probe, h)
+	// Apply every completed result. For errors, the first cancellation wins,
+	// even if exec returns after both its own and the parent's deadlines.
+	cutoff := err != nil && ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
+	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
+		kind := holdProbeFailure(err)
+		switch {
+		case endedHoldContainer(err), (kind == holdProbeMissingTask || kind == holdProbeDeadline) && e.endedProbeCandidate(ctx, *candidate, key, kind):
+			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName)
+		case (previous.probed.IsZero() || previous.probeError == nil) && kind == holdProbeAmbiguousEnd:
+			e.config.Logger.DebugContext(ctx, "hold probe end unconfirmed", "run_id", h.RunID, "pod", h.PodName, "cause", errors.Join(err, errors.Unwrap(err)))
+		default:
+			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
+		}
+	}
+	return err, cutoff
+}
+
+// Read fresh informer facts after exec; a replacement or restart is a different attempt.
+func (e *Executor) endedProbeCandidate(ctx context.Context, candidate holdObservation, key holdPodKey, kind holdProbeFailureKind) bool {
+	if e.config.Cache == nil {
+		return false
+	}
+	if kind == holdProbeDeadline && ctx.Err() != context.Canceled {
+		w, ok := e.config.Cache.Workflow(candidate.workflow)
+		if !ok || w.Spec.Shutdown == "" {
+			return false
+		}
+	}
+	for _, p := range e.config.Cache.Pods(candidate.workflow) {
+		if p == nil {
+			continue
+		}
+		observed, _ := holdPodIdentity(p)
+		if observed != key {
+			continue
+		}
+		for _, c := range p.Status.ContainerStatuses {
+			if c.Name == "main" && c.State.Terminated != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+type holdProbeFailureKind int
+
+const (
+	holdProbeUnknown holdProbeFailureKind = iota
+	holdProbeAmbiguousEnd
+	holdProbeMissingTask
+	holdProbeDeadline
+)
+
+func holdProbeFailure(err error) holdProbeFailureKind {
+	if holdRefusal(err) {
+		return holdProbeUnknown
+	}
+	var status apierrors.APIStatus
+	if errors.As(err, &status) && !apierrors.IsInternalError(err) {
+		return holdProbeUnknown
+	}
+	var exit kexec.ExitError
+	if errors.As(err, &exit) {
+		if exit.Exited() && (exit.ExitStatus() == 137 || exit.ExitStatus() == 143) {
+			return holdProbeAmbiguousEnd
+		}
+		return holdProbeUnknown
+	}
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		message := strings.TrimPrefix(cause.Error(), "Internal error occurred: ")
+		message = strings.TrimPrefix(message, "error executing command in container: ")
+		if kind := holdProbeFailureMessage(message); kind != holdProbeUnknown {
+			return kind
+		}
+	}
+	return holdProbeUnknown
+}
+
+func holdProbeFailureMessage(message string) holdProbeFailureKind {
+	const loadPrefix = "failed to load task: no running task found: "
+	const createPrefix = "failed to create exec "
+	const prefix, suffix = "task ", " not found"
+	message = strings.TrimPrefix(message, "failed to exec in container: ")
+	kind := holdProbeAmbiguousEnd
+	switch {
+	case message == "context deadline exceeded":
+		return holdProbeDeadline
+	case message == loadPrefix+"not found":
+		return holdProbeMissingTask
+	case message == "ttrpc: closed", message == "failed to load task: ttrpc: closed":
+		return holdProbeAmbiguousEnd
+	case strings.HasPrefix(message, loadPrefix):
+		message = strings.TrimPrefix(message, loadPrefix)
+	case strings.HasPrefix(message, createPrefix):
+		exec, tail, ok := strings.Cut(strings.TrimPrefix(message, createPrefix), ": ")
+		if !ok || exec == "" {
+			return holdProbeUnknown
+		}
+		if tail == "ttrpc: closed" {
+			return holdProbeAmbiguousEnd
+		}
+		message, kind = tail, holdProbeMissingTask
+	default:
+		return holdProbeUnknown
+	}
+	if strings.HasPrefix(message, prefix) && strings.HasSuffix(message, suffix) && len(message) > len(prefix)+len(suffix) {
+		return kind
+	}
+	return holdProbeUnknown
+}
+
+// A stale running Pod can outlive main. Keep other exec failures actionable.
+func endedHoldContainer(err error) bool {
+	var status apierrors.APIStatus
+	if errors.As(err, &status) && !apierrors.IsBadRequest(err) {
+		return false
+	}
+	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+		switch strings.TrimPrefix(cause.Error(), "unable to upgrade connection: ") {
+		case `container not found ("main")`,
+			"cannot exec into a container in a completed pod; current phase is Succeeded",
+			"cannot exec into a container in a completed pod; current phase is Failed":
+			return true
+		}
+	}
+	return false
+}

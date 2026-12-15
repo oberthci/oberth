@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/argojob/fake"
+	core "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
@@ -60,5 +62,49 @@ func TestHoldProbeEndedContainerLogging(t *testing.T) {
 				t.Fatal("log classification changed observation or execution", rows, err)
 			}
 		})
+	}
+}
+
+func TestHoldProbeEndFormsArriveDuringExec(t *testing.T) {
+	for _, cause := range []error{
+		apierrors.NewInternalError(errors.New("error executing command in container: failed to exec in container: failed to load task: no running task found: not found")),
+		apierrors.NewInternalError(errors.New(`error executing command in container: failed to exec in container: failed to create exec "exec-id": task task-id not found`)),
+		context.DeadlineExceeded,
+	} {
+		t.Run(cause.Error(), func(t *testing.T) {
+			f := liveResume(t)
+			var logs bytes.Buffer
+			f.config.Logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+			cache := f.config.Cache.(*fake.Cache)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error {
+				// The candidate was running when discovery started. Native
+				// termination arrives while its exec is in flight.
+				endProbeMainContainers(cache.PodObjects)
+				if errors.Is(cause, context.DeadlineExceeded) {
+					cancel()
+				}
+				return cause
+			}
+			_ = argojob.New(f.config).ObserveHoldsForTest(ctx, f.request.Binding)
+			if strings.Count(logs.String(), `"level":`) != 1 || !strings.Contains(logs.String(), `"level":"DEBUG"`) || strings.Contains(logs.String(), `\n`) {
+				t.Fatal("ended exec did not produce one readable debug line", logs.String())
+			}
+			if f.dispatches != 0 || f.writes != 0 || f.pods.Deletes != 0 {
+				t.Fatal("observation changed execution", f.dispatches, f.writes, f.pods.Deletes)
+			}
+		})
+	}
+}
+
+func endProbeMainContainers(pods []*core.Pod) {
+	for _, p := range pods {
+		for i := range p.Status.ContainerStatuses {
+			c := &p.Status.ContainerStatuses[i]
+			if c.Name == "main" {
+				c.State = core.ContainerState{Terminated: &core.ContainerStateTerminated{}}
+			}
+		}
 	}
 }

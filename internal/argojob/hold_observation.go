@@ -3,10 +3,8 @@ package argojob
 import (
 	"cmp"
 	"context"
-	"errors"
 	"maps"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -14,8 +12,6 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	core "k8s.io/api/core/v1"
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	kexec "k8s.io/client-go/util/exec"
 	"k8s.io/utils/clock"
 )
 
@@ -199,7 +195,7 @@ func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObserv
 		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, false)
 	}
 	candidate.attempted = now
-	err, cutoff := e.queryHoldProbe(ctx, &candidate.hold, memo)
+	err, cutoff := e.queryHoldProbe(ctx, &candidate, key, memo)
 	if cutoff {
 		// A shared cutoff is scheduling pressure, not evidence of a pod failure.
 		return e.deferHoldProbe(holdProbe{key: key, observation: candidate}, memo, true)
@@ -230,91 +226,6 @@ func (e *Executor) saveHoldProbe(key holdPodKey, candidate, memo holdObservation
 	e.holdMu.Lock()
 	e.holdObservations[key] = candidate
 	e.holdMu.Unlock()
-}
-
-func (e *Executor) queryHoldProbe(ctx context.Context, h *model.LiveHold, previous holdObservation) (error, bool) {
-	timeout := errors.New("hold probe timeout")
-	probe, cancel := context.WithTimeoutCause(ctx, min(holdDiscoveryTimeout, e.config.ObservationTimeout), timeout)
-	defer cancel()
-	err := e.queryHoldStatus(probe, h)
-	// Apply every completed result. For errors, the first cancellation wins,
-	// even if exec returns after both its own and the parent's deadlines.
-	cutoff := err != nil && ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
-	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
-		switch {
-		case endedHoldContainer(err):
-			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName, "cause", err)
-		case (previous.probed.IsZero() || previous.probeError == nil) && ambiguousHoldProbeEnd(err):
-			e.config.Logger.DebugContext(ctx, "hold probe end unconfirmed", "run_id", h.RunID, "pod", h.PodName, "cause", errors.Join(err, errors.Unwrap(err)))
-		default:
-			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
-		}
-	}
-	return err, cutoff
-}
-
-func ambiguousHoldProbeEnd(err error) bool {
-	if holdRefusal(err) {
-		return false
-	}
-	var status apierrors.APIStatus
-	if errors.As(err, &status) && !apierrors.IsInternalError(err) {
-		return false
-	}
-	var exit kexec.ExitError
-	if errors.As(err, &exit) {
-		return exit.Exited() && (exit.ExitStatus() == 137 || exit.ExitStatus() == 143)
-	}
-	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
-		message := strings.TrimPrefix(cause.Error(), "Internal error occurred: ")
-		message = strings.TrimPrefix(message, "error executing command in container: ")
-		if ambiguousHoldProbeMessage(message) {
-			return true
-		}
-	}
-	return false
-}
-
-func ambiguousHoldProbeMessage(message string) bool {
-	const loadPrefix = "failed to load task: no running task found: "
-	const createPrefix = "failed to create exec "
-	const prefix, suffix = "task ", " not found"
-	message = strings.TrimPrefix(message, "failed to exec in container: ")
-	switch {
-	case message == "ttrpc: closed", message == "failed to load task: ttrpc: closed":
-		return true
-	case strings.HasPrefix(message, loadPrefix):
-		message = strings.TrimPrefix(message, loadPrefix)
-	case strings.HasPrefix(message, createPrefix):
-		exec, tail, ok := strings.Cut(strings.TrimPrefix(message, createPrefix), ": ")
-		if !ok || exec == "" {
-			return false
-		}
-		if tail == "ttrpc: closed" {
-			return true
-		}
-		message = tail
-	default:
-		return false
-	}
-	return strings.HasPrefix(message, prefix) && strings.HasSuffix(message, suffix) && len(message) > len(prefix)+len(suffix)
-}
-
-// A stale running Pod can outlive main. Keep other exec failures actionable.
-func endedHoldContainer(err error) bool {
-	var status apierrors.APIStatus
-	if errors.As(err, &status) && !apierrors.IsBadRequest(err) {
-		return false
-	}
-	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
-		switch strings.TrimPrefix(cause.Error(), "unable to upgrade connection: ") {
-		case `container not found ("main")`,
-			"cannot exec into a container in a completed pod; current phase is Succeeded",
-			"cannot exec into a container in a completed pod; current phase is Failed":
-			return true
-		}
-	}
-	return false
 }
 
 // Current Ready/held/rerunning state takes precedence over stale due times.

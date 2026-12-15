@@ -28,7 +28,6 @@ func ambiguousProbeErrors() []error {
 		fmt.Errorf("remote probe: %w", kexec.CodeExitError{Err: errors.New("command terminated with exit code 137"), Code: 137}),
 		fmt.Errorf("remote probe: %w", kexec.CodeExitError{Err: errors.New("command terminated with exit code 143"), Code: 143}),
 		fmt.Errorf("remote probe: %w", apierrors.NewInternalError(errors.New(probeTaskMissing))),
-		fmt.Errorf("remote probe: %w", apierrors.NewInternalError(errors.New(probeExecTaskMissing))),
 		fmt.Errorf("remote probe: %w", apierrors.NewInternalError(errors.New(probeTTRPCClosed))),
 		apierrors.NewInternalError(errors.New("ttrpc: closed")),
 		apierrors.NewInternalError(errors.New("error executing command in container: failed to exec in container: failed to load task: ttrpc: closed")),
@@ -79,6 +78,8 @@ func TestHoldProbeOtherFailuresRemainImmediateErrors(t *testing.T) {
 		errors.New("stream reset by peer"),
 		apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, "fixture"),
 		apierrors.NewBadRequest(probeTaskMissing),
+		apierrors.NewBadRequest(probeNoTaskID),
+		apierrors.NewForbidden(schema.GroupResource{Resource: "pods/exec"}, "fixture", errors.New(probeNoTaskID)),
 		apierrors.NewInternalError(errors.New("unrelated native failure")),
 		apierrors.NewInternalError(errors.New("no running task found")),
 		apierrors.NewInternalError(errors.New("failed to exec in container: failed to create exec permission denied")),
@@ -100,7 +101,7 @@ func TestHoldProbeOtherFailuresRemainImmediateErrors(t *testing.T) {
 }
 
 func TestAmbiguousProbeEndOutsideProbeRemainsError(t *testing.T) {
-	for _, failure := range ambiguousProbeErrors() {
+	for _, failure := range append(ambiguousProbeErrors(), apierrors.NewInternalError(errors.New(probeNoTaskID)), apierrors.NewInternalError(errors.New(probeExecTaskMissing)), context.DeadlineExceeded) {
 		f := newAmbiguousProbe(t)
 		f.e.logError(t.Context(), "run", failure)
 		if !strings.Contains(f.logs.String(), `"level":"ERROR"`) {
