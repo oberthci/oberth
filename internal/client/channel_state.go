@@ -10,8 +10,9 @@ import (
 )
 
 type channelCursor struct {
-	EventID  int64  `json:"event_id"`
-	Sequence uint64 `json:"sequence"`
+	EventID    int64  `json:"event_id"`
+	Sequence   uint64 `json:"sequence"`
+	GapThrough int64  `json:"gap_through,omitempty"`
 }
 
 type channelDisk struct {
@@ -48,7 +49,7 @@ func openChannelDisk(config BridgeConfig) (*channelDisk, error) {
 		disk.close()
 		return nil, err
 	}
-	if json.Unmarshal(data, &disk.cursor) != nil || disk.cursor.EventID < 0 {
+	if json.Unmarshal(data, &disk.cursor) != nil || disk.cursor.EventID < 0 || disk.cursor.GapThrough < 0 {
 		disk.close()
 		return nil, failure("channel_cursor", nil)
 	}

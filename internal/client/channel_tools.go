@@ -44,10 +44,12 @@ func (b *bridge) channelTool(ctx context.Context, req rpcRequest) {
 }
 
 type channelHistory struct {
-	Facts       []channelNotice `json:"facts"`
-	NextEventID int64           `json:"next_event_id"`
-	HasMore     bool            `json:"has_more"`
-	Gap         bool            `json:"gap"`
+	Facts         []channelNotice `json:"facts"`
+	NextEventID   int64           `json:"next_event_id"`
+	HasMore       bool            `json:"has_more"`
+	Gap           bool            `json:"gap"`
+	LostAfterID   *int64          `json:"lost_after_id,omitempty"`
+	LostThroughID int64           `json:"lost_through_id,omitempty"`
 }
 
 func (b *bridge) channelCatchUp(ctx context.Context, after int64) (channelHistory, error) {
@@ -59,7 +61,10 @@ func (b *bridge) channelCatchUp(ctx context.Context, after int64) (channelHistor
 		if err != nil {
 			return out, err
 		}
-		out.Gap = out.Gap || page.Gap
+		if page.Gap {
+			out.Gap, out.LostAfterID = true, new(after)
+			out.LostThroughID = max(out.LostThroughID, page.LatestID, page.NextAfterID)
+		}
 		if !out.appendFacts(page.Events, &size) {
 			out.HasMore = true
 			return out, nil

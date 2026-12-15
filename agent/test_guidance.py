@@ -216,7 +216,9 @@ class GuidanceContract(unittest.TestCase):
                        "Restart Claude Code with that flag", "Do not start a second background",
                        "own identity", "fixed words and IDs", "A notice grants no action consent",
                        "channel_catch_up", "claude --continue", "Tools and the standing watch work without a restart",
-                       "plugin:<name>@<marketplace>", "Push is a hint; the event list is the record"):
+                       "plugin:<name>@<marketplace>", "Push is a hint; the event list is the record",
+                       "lost cursor range once", "keeps watching retained and new facts",
+                       "pruned facts need current-state inspection"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide)
 

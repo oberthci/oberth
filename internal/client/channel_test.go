@@ -139,15 +139,7 @@ func TestChannelProfileBoundary(t *testing.T) {
 	}
 }
 
-func TestChannelStopsOnGapOrRefusal(t *testing.T) {
-	for _, gap := range []bool{false, true} {
-		t.Run(map[bool]string{false: "refusal", true: "gap"}[gap], func(t *testing.T) {
-			checkChannelStopsOnGapOrRefusal(t, gap)
-		})
-	}
-}
-
-func checkChannelStopsOnGapOrRefusal(t *testing.T, gap bool) {
+func TestChannelStopsOnRefusal(t *testing.T) {
 	t.Helper()
 	var calls atomic.Int32
 	cfg := bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
@@ -160,10 +152,7 @@ func checkChannelStopsOnGapOrRefusal(t *testing.T, gap bool) {
 			t.Error("channel requested a retained Task")
 		}
 		payload := `{"code":"forbidden","reason":"Watch refused.","remedy":"Check access."}`
-		if gap {
-			payload = `{"gap":true,"events":[{"id":9,"kind":"run.held","run_id":"invented-run"}],"next_after_id":9}`
-		}
-		result := map[string]any{"resultType": "complete", "content": []map[string]string{{"type": "text", "text": payload}}, "isError": !gap}
+		result := map[string]any{"resultType": "complete", "content": []map[string]string{{"type": "text", "text": payload}}, "isError": true}
 		return protocolResponse(r, 200, map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result}), nil
 	}))
 	cfg.Channel = true
@@ -173,17 +162,14 @@ func checkChannelStopsOnGapOrRefusal(t *testing.T, gap bool) {
 	p.send(nil, "notifications/initialized", nil)
 	err := <-p.done
 	if err == nil || calls.Load() != 1 {
-		t.Fatal("gap/refusal retried or returned success", err, calls.Load())
+		t.Fatal("refusal retried or returned success", err, calls.Load())
 	}
-	if !gap && !strings.Contains(err.Error(), "Watch refused.") {
+	if !strings.Contains(err.Error(), "Watch refused.") {
 		t.Fatal("refusal was not delivered", err)
-	}
-	if gap && !strings.Contains(err.Error(), "Event history has a gap.") {
-		t.Fatal("gap lost its recovery guidance", err)
 	}
 	select {
 	case frame := <-p.frames:
-		t.Fatal("untrusted or gapped push", string(frame))
+		t.Fatal("push after refusal", string(frame))
 	default:
 	}
 }
@@ -226,15 +212,6 @@ func TestChannelBrokenOutput(t *testing.T) {
 	wire := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}` + "\n"
 	if err := Bridge(t.Context(), strings.NewReader(wire), shortBridgeOutput{}, cfg); !errors.Is(err, io.ErrShortWrite) {
 		t.Fatal("short push write was ignored", err)
-	}
-}
-
-func TestChannelGapDoesNotEmit(t *testing.T) {
-	var out bytes.Buffer
-	b := bridge{ctx: t.Context(), backgroundCtx: t.Context(), out: &out}
-	err := b.pushEvents(apicontract.EventResult{EventPage: model.EventPage{Gap: true, Events: []model.AgentEvent{{ID: 1, Kind: "run.held", RunID: "invented-run"}}}})
-	if err == nil || out.Len() != 0 {
-		t.Fatal("gapped page was delivered", err, out.String())
 	}
 }
 

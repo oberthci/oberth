@@ -78,8 +78,8 @@ func (b *bridge) watchChannel() error {
 }
 
 func (b *bridge) pushEvents(page apicontract.EventResult) error {
-	if page.Gap {
-		return failure("channel_gap", nil)
+	if err := b.recoverChannelGap(page); err != nil {
+		return err
 	}
 	for _, e := range page.Events {
 		if e.ID <= b.channelDisk.cursor.EventID {
@@ -89,7 +89,8 @@ func (b *bridge) pushEvents(page apicontract.EventResult) error {
 		if fact.Content == "" {
 			continue
 		}
-		next := channelCursor{EventID: e.ID, Sequence: b.channelDisk.cursor.Sequence + 1}
+		next := b.channelDisk.cursor
+		next.EventID, next.Sequence = e.ID, next.Sequence+1
 		fact.Meta["sequence"] = strconv.FormatUint(next.Sequence, 10)
 		// Reserve the cursor before writing: an uncertain write is never replayed.
 		// The durable event list and catch-up tool recover a missed notification.
@@ -135,8 +136,8 @@ func channelFact(e model.AgentEvent) channelNotice {
 		if channelID(data.NodeID) {
 			meta["step"] = data.NodeID
 		}
-		if !data.HeldSince.IsZero() && data.TTLSeconds > 0 && data.TTLSeconds <= 86400 {
-			meta["open_by"] = data.HeldSince.Add(time.Duration(data.TTLSeconds) * time.Second).UTC().Format(time.RFC3339)
+		if !data.OpenBy.IsZero() {
+			meta["open_by"] = data.OpenBy.UTC().Format(time.RFC3339)
 		}
 	case "promotion.finished":
 		command, id = "promote_status", e.PromotionID

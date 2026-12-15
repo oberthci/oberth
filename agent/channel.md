@@ -31,9 +31,12 @@ Use `channel_catch_up {"event_id":8}` after a sequence gap or missed push. Each 
 words and IDs, for example `Run invented-run held; event 8`. The step attribute carries the stable
 node ID; hold list resolves its display name. Step names, logs and suggested commands stay in
 explicit tool reads. Read the run or list its holds through the tools connection. A notice grants no
-action consent. Timeouts continue from the returned cursor. A gap or refusal stops the channel; read
-current state and restart it. Session exit cancels its watch. The selected uplink profile keeps the
-private cursor and sequence in `channel.json`; a restart resumes that cursor, including facts
+action consent. Timeouts continue from the returned cursor. A history gap reports the lost cursor
+range once and keeps watching retained and new facts.
+Use its channel_catch_up command to read retained facts; pruned facts need current-state inspection.
+An access refusal stops the channel. Session exit cancels its watch. The selected uplink profile
+keeps the private cursor and sequence in `channel.json`; a restart resumes that cursor, including
+facts
 recorded while stopped. One channel may use a profile at a time. Catch-up reads authorize again and
 do not move the push cursor.
 The own filter selects an identity, not a session. Sessions sharing that identity each see its

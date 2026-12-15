@@ -146,6 +146,7 @@ type channelMeterPeer struct {
 	decoder *json.Decoder
 	stop    func()
 	done    <-chan error
+	config  client.BridgeConfig
 }
 
 func measuredChannelPeer(t *testing.T, rt http.RoundTripper, now func() time.Time) channelMeterPeer {
@@ -163,11 +164,16 @@ func measuredChannelPeer(t *testing.T, rt http.RoundTripper, now func() time.Tim
 			t.Fatal(err)
 		}
 	}
+	return runMeasuredChannelPeer(t, client.BridgeConfig{Base: base, Profile: "measured", Channel: true, Config: client.Config{Transport: rt, Now: now, Wait: func(context.Context, time.Duration) error { return fmt.Errorf("unexpected read retry") }}})
+}
+
+func runMeasuredChannelPeer(t *testing.T, config client.BridgeConfig) channelMeterPeer {
+	t.Helper()
 	in, input := io.Pipe()
 	output, out := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := client.Bridge(t.Context(), in, out, client.BridgeConfig{Base: base, Profile: "measured", Channel: true, Config: client.Config{Transport: rt, Now: now, Wait: func(context.Context, time.Duration) error { return fmt.Errorf("unexpected read retry") }}})
+		err := client.Bridge(t.Context(), in, out, config)
 		done <- err
 		close(done)
 		_ = in.CloseWithError(err)
@@ -175,7 +181,7 @@ func measuredChannelPeer(t *testing.T, rt http.RoundTripper, now func() time.Tim
 	}()
 	stop := sync.OnceFunc(func() { _ = input.Close(); _ = output.Close(); <-done })
 	t.Cleanup(stop)
-	peer := channelMeterPeer{encoder: json.NewEncoder(input), decoder: json.NewDecoder(output), stop: stop, done: done}
+	peer := channelMeterPeer{encoder: json.NewEncoder(input), decoder: json.NewDecoder(output), stop: stop, done: done, config: config}
 	if err := peer.encoder.Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": map[string]any{"protocolVersion": "2025-11-25"}}); err != nil {
 		t.Fatal(err)
 	}

@@ -124,7 +124,7 @@ func checkStandingWatchTypedData(t *testing.T, e model.AgentEvent, h model.HeldN
 	t.Helper()
 	if e.Kind == "run.held" {
 		var notice model.HeldNotice
-		if json.Unmarshal(e.Data, &notice) != nil || notice.NodeID != h.NodeID || notice.Step != "" || notice.PodUID != "" || !notice.HeldSince.Equal(h.HeldSince) || notice.TTLSeconds != h.TTLSeconds {
+		if json.Unmarshal(e.Data, &notice) != nil || notice.NodeID != h.NodeID || notice.Step != "" || notice.PodUID != "" || !notice.HeldSince.Equal(h.HeldSince) || !notice.OpenBy.Equal(h.OpenBy) || notice.SecondsAfterOpen != h.SecondsAfterOpen {
 			t.Fatal("watch lost typed hold facts or exposed authored text", notice)
 		}
 	}
