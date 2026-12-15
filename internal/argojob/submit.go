@@ -194,7 +194,11 @@ func (e *Executor) cancelWorkflow(ctx context.Context, b nativebinding.RunBindin
 		return err
 	}
 	if terminalWorkflow(w) {
-		return nil
+		r, err := e.config.Runs.Run(ctx, b.RunID)
+		if err != nil || terminalChild(r) {
+			return err
+		}
+		return e.restore(ctx, r)
 	}
 	mode, err = cancellationMode(ctx, w, mode)
 	if err != nil {
