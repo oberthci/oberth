@@ -54,7 +54,6 @@ func TestDirectHeldEndDuringCLIMCPWait(t *testing.T) {
 					t.Fatal("wait returned before hold ended")
 				}
 				h.State, h.Actionable = "expired", false
-				f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil
 				if err := f.svc.ObserveHold(t.Context(), h); err != nil {
 					t.Fatal(err)
 				}

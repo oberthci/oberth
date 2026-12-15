@@ -180,19 +180,15 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 	if !s.c.Now().Before(v.Deadline) {
 		pending = nil
 	}
-	e.Result.HoldEnds, state.EndCursor, err = s.readHoldEnds(ctx, e.Run, state.EndCursor)
+	blocked, err := s.accountJournalHolds(ctx, &e, page, pending)
 	if err != nil {
 		return nil, false, err
 	}
-	e.Result.HeldNotices = []model.HeldNotice{}
-	blocked := accountHoldPage(page, &e, pending)
-	remaining := append(slices.Clone(state.Saved), live...)
-	sort.Slice(remaining, func(i, j int) bool { return heldIdentity(remaining[i]) < heldIdentity(remaining[j]) })
-	for _, h := range remaining {
-		if !accountHold(&e, h, pending) {
-			blocked = true
-		}
+	more, err := s.accountRemainingHolds(ctx, &e, live, pending)
+	if err != nil {
+		return nil, false, err
 	}
+	blocked = blocked || more
 	complete := !page.HasMore && !blocked && !state.Incomplete
 	ready := s.holdObservationReady(&e, complete)
 	for i := range e.Result.HeldNotices {
@@ -202,7 +198,33 @@ func (s *Service) evaluateHoldObservation(ctx context.Context, e holdEvaluation)
 	return e.Result, ready, nil
 }
 
-func accountHoldPage(page model.EventPage, e *holdEvaluation, pending map[string]bool) bool {
+func (s *Service) accountJournalHolds(ctx context.Context, e *holdEvaluation, page model.EventPage, pending map[string]bool) (bool, error) {
+	var err error
+	e.Result.HoldEnds, e.State.EndCursor, err = s.readHoldEnds(ctx, e.Run, e.State.EndCursor)
+	if err != nil {
+		return false, err
+	}
+	e.Result.HeldNotices = []model.HeldNotice{}
+	return s.accountHoldPage(ctx, page, e, pending)
+}
+
+func (s *Service) accountRemainingHolds(ctx context.Context, e *holdEvaluation, live []model.HeldNotice, pending map[string]bool) (bool, error) {
+	remaining := append(slices.Clone(e.State.Saved), live...)
+	sort.Slice(remaining, func(i, j int) bool { return heldIdentity(remaining[i]) < heldIdentity(remaining[j]) })
+	blocked := false
+	for _, h := range remaining {
+		accounted, err := s.accountUnendedHold(ctx, e, h, pending)
+		if err != nil {
+			return false, err
+		}
+		if !accounted {
+			blocked = true
+		}
+	}
+	return blocked, nil
+}
+
+func (s *Service) accountHoldPage(ctx context.Context, page model.EventPage, e *holdEvaluation, pending map[string]bool) (bool, error) {
 	blocked := false
 	for _, event := range page.Events {
 		var h model.HeldNotice
@@ -211,7 +233,11 @@ func accountHoldPage(page model.EventPage, e *holdEvaluation, pending map[string
 			blocked = true
 			continue
 		}
-		if !accountHold(e, h, pending) {
+		accounted, err := s.accountUnendedHold(ctx, e, h, pending)
+		if err != nil {
+			return false, err
+		}
+		if !accounted {
 			blocked = true
 		}
 		if !blocked {
@@ -221,7 +247,18 @@ func accountHoldPage(page model.EventPage, e *holdEvaluation, pending map[string
 	if !blocked {
 		e.State.Cursor = page.NextAfterID
 	}
-	return blocked
+	return blocked, nil
+}
+
+func (s *Service) accountUnendedHold(ctx context.Context, e *holdEvaluation, h model.HeldNotice, pending map[string]bool) (bool, error) {
+	if holdEndContains(e.Result.HoldEnds, h) {
+		return true, nil
+	}
+	_, ended, err := s.holdEndRecord(ctx, e.Run, h)
+	if err != nil || ended {
+		return ended, err
+	}
+	return accountHold(e, h, pending), nil
 }
 
 func accountHold(e *holdEvaluation, h model.HeldNotice, pending map[string]bool) bool {

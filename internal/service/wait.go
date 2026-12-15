@@ -144,8 +144,9 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	out.state, out.result.Run = r, &current
 	out.holds, out.unusableHold, err = waitHolds(r, o, live)
 	if err == nil && o.until == "held" {
-		out.result.HeldNotices = out.holds
 		out.result.HoldEnds, err = s.waitHoldEnds(ctx, o, out.holds)
+		out.holds = slices.DeleteFunc(out.holds, func(h model.HeldNotice) bool { return holdEndContains(out.result.HoldEnds, h) })
+		out.result.HeldNotices = out.holds
 	}
 	return out, err
 }

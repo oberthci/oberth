@@ -33,17 +33,40 @@ func TestNoticeJournalFailureKeepsLiveReads(t *testing.T) {
 			var logged error
 			f.c.OnError = func(err error) { logged = err }
 			f.restart(t)
-			notices := readLiveNotices(t, f, kind)
-			if len(notices) != 2 || notices[0] != hold.HeldNotice {
-				t.Fatal("journal failure lost live notice", notices)
+			if kind == "wait" {
+				call, err := f.s.PrepareRunWait(t.Context(), workerCaller(), apicontract.RunWaitArgs{ID: runID, Until: "held"})
+				out, err := execute(t.Context(), call, err)
+				if !errors.Is(err, failure) || len(out.HeldNotices) != 0 {
+					t.Fatal("unverified journal produced a live notice", out, err)
+				}
+				return
 			}
-			if notices[1].FirstCommand != hold.FirstCommand || !notices[1].PatchOnly {
-				t.Fatal("journal failure lost another hold's pickup or capability", notices[1])
-			}
+			checkUnknownNoticeRows(t, f, hold)
 			if !errors.Is(logged, failure) {
 				t.Fatal("journal failure was not reported", logged)
 			}
 		})
+	}
+}
+
+func checkUnknownNoticeRows(t *testing.T, f *fixture, hold model.LiveHold) {
+	t.Helper()
+	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
+	page, err := execute(t.Context(), call, err)
+	if err != nil || len(page.Holds) != 2 {
+		t.Fatal(page, err)
+	}
+	for _, row := range page.Holds {
+		if !row.AvailabilityUnknown || row.Actionable {
+			t.Fatal("unverified row looked live", row)
+		}
+	}
+	notices := readLiveNotices(t, f, "list")
+	if len(notices) != 2 || notices[0] != hold.HeldNotice {
+		t.Fatal("journal failure lost live notice", notices)
+	}
+	if notices[1].FirstCommand != hold.FirstCommand || !notices[1].PatchOnly {
+		t.Fatal("journal failure lost another hold's pickup or capability", notices[1])
 	}
 }
 
