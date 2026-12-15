@@ -25,7 +25,10 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 		kind := holdProbeFailure(err)
 		ended, running := false, false
 		if kind == holdProbeMissingTask || kind == holdProbeDeadline || kind == holdProbeAmbiguousEnd {
-			ended, running = e.probeCandidateState(ctx, probe, holdProbe{observation: *candidate, key: key}, kind)
+			attempt := *candidate
+			attempt.hold.Generation = previous.logGeneration
+			attempt.hold.RestartCount = key.restart
+			ended, running = e.probeCandidateState(ctx, probe, holdProbe{observation: attempt, key: key}, kind)
 		}
 		switch {
 		case endedHoldContainer(err), ended:
@@ -84,10 +87,11 @@ func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdP
 }
 
 // A resume can finish before the informer receives the terminated main state.
-// A fresh running main remains actionable. This read shares the exec deadline.
+// A fresh running main remains actionable without a recorded action.
+// This read shares the exec deadline.
 func (e *Executor) freshProbeMainState(ctx context.Context, candidate holdObservation, key holdPodKey, cached core.ContainerState) (ended, running bool) {
 	if cached.Running == nil {
-		return cached.Terminated != nil, cached.Running != nil
+		return cached.Terminated != nil || e.recordedProbeEnd(ctx, candidate), false
 	}
 	pod, err := e.config.Pods.Get(ctx, candidate.hold.PodName, meta.GetOptions{})
 	if apierrors.IsNotFound(err) {
@@ -95,6 +99,9 @@ func (e *Executor) freshProbeMainState(ctx context.Context, candidate holdObserv
 	}
 	if err == nil {
 		if state, ok := probeMainState(pod, key); ok {
+			if state.Terminated == nil && e.recordedProbeEnd(ctx, candidate) {
+				return true, false
+			}
 			return state.Terminated != nil, state.Running != nil
 		}
 	}

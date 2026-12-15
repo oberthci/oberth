@@ -27,17 +27,18 @@ type holdPodKey struct {
 }
 
 type holdObservation struct {
-	workflow    string
-	hold        model.LiveHold
-	published   model.LiveHold // Reader snapshot; held receipts require eligibility first.
-	probeError  error          // Distinguishes transport failure from an unreadable successful reply.
-	next        time.Time
-	ready       bool
-	active      bool
-	backoff     time.Duration
-	failedSince time.Time // First completed failure; bounds tentative end logging.
-	probed      time.Time // Last completed probe; shared cutoffs do not move backoff.
-	attempted   time.Time // Includes interrupted attempts, for fair worker ordering.
+	workflow      string
+	hold          model.LiveHold
+	published     model.LiveHold // Reader snapshot; held receipts require eligibility first.
+	probeError    error          // Distinguishes transport failure from an unreadable successful reply.
+	next          time.Time
+	ready         bool
+	active        bool
+	backoff       time.Duration
+	failedSince   time.Time // First completed failure; bounds tentative end logging.
+	logGeneration int64     // Last confirmed helper generation for this UID/restart only.
+	probed        time.Time // Last completed probe; shared cutoffs do not move backoff.
+	attempted     time.Time // Includes interrupted attempts, for fair worker ordering.
 }
 
 type holdProbe struct {
@@ -219,6 +220,10 @@ func (e *Executor) discoverHold(ctx, batch context.Context, candidate holdObserv
 }
 
 func (e *Executor) saveHoldProbe(key holdPodKey, candidate, memo holdObservation) {
+	candidate.logGeneration = memo.logGeneration
+	if candidate.hold.Generation > 0 && !candidate.hold.AvailabilityUnknown {
+		candidate.logGeneration = candidate.hold.Generation
+	}
 	// Sibling eligibility uses the raw receipt. Readers keep the last complete
 	// snapshot until observeLiveHold computes and publishes the new eligibility.
 	candidate.published = memo.published

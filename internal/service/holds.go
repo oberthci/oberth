@@ -221,7 +221,7 @@ func (s *Service) auditHoldAction(ctx context.Context, q holdRequest, lease hold
 	}
 	if q.kind == "exec" {
 		intent.Kind = "cycle"
-		intent.Cycle = &stateport.AssistCycleChange{Operation: "exec", NativeUID: r.Origin.NativeUID(), Generation: h.Generation, ExecID: q.execID}
+		intent.Cycle = &stateport.AssistCycleChange{Operation: "exec", NativeUID: r.Origin.NativeUID(), Generation: h.Generation, RestartCount: h.RestartCount, ExecID: q.execID}
 	}
 	return s.c.HoldStore.Assist(ctx, a, intent)
 }
