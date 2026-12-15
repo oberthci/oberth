@@ -99,7 +99,7 @@ func checkBinaryRecord(compressed []byte, path, kind string, size int64) (submis
 		if err != nil || n != size {
 			return submissionSize{}, Refuse("invalid source patch")
 		}
-		return submissionSize{after: int(n), binary: true}, nil
+		return submissionSize{after: int(n), decodedAfter: int(size), binary: true}, nil
 	}
 	// A delta's declared length counts instructions, not its resulting file.
 	limited := &io.LimitedReader{R: z, N: size}
@@ -118,7 +118,7 @@ func checkBinaryRecord(compressed []byte, path, kind string, size int64) (submis
 	if n, err := z.Read(tail[:]); n != 0 || !errors.Is(err, io.EOF) {
 		return submissionSize{}, Refuse("invalid source patch")
 	}
-	return submissionSize{before: int(source), after: int(target), binary: true}, nil
+	return submissionSize{before: int(source), after: int(target), decodedAfter: int(size), binary: true}, nil
 }
 
 func checkBinaryDelta(r *bufio.Reader, source, target uint64) error {

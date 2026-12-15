@@ -3,8 +3,9 @@ package assistpatch
 import "strings"
 
 type submissionSize struct {
-	before, after int
-	binary        bool
+	before, after               int
+	decodedBefore, decodedAfter int
+	binary                      bool
 }
 
 type submissionFile struct {
@@ -97,8 +98,11 @@ func (f *submissionFile) read(lines []string, path string) (int, error) {
 		}
 		if f.records == 1 {
 			record.before, record.after = record.after, record.before
+			record.decodedBefore, record.decodedAfter = record.decodedAfter, record.decodedBefore
 		}
 		f.size.before, f.size.after = max(f.size.before, record.before), max(f.size.after, record.after)
+		f.size.decodedBefore += record.decodedBefore
+		f.size.decodedAfter += record.decodedAfter
 		f.records++
 		if f.records > 2 {
 			return 0, Refuse("invalid source patch")
@@ -143,7 +147,17 @@ func checkSubmittedSizes(sizes map[string][]submissionSize) error {
 		if err := fileBounds(path, int64(max(pre, post))); err != nil {
 			return err
 		}
-		before, after = before+pre, after+post
+		// Git retains every decoded binary record, even for repeated paths.
+		// Text edits still use their sequential peak, not a sum of hunks.
+		binaryBefore, binaryAfter := 0, 0
+		for _, size := range sizes[path] {
+			if size.binary {
+				binaryBefore += max(size.before, size.decodedBefore)
+				binaryAfter += max(size.after, size.decodedAfter)
+			}
+		}
+		before += max(pre, binaryBefore)
+		after += max(post, binaryAfter)
 		if err := totalBounds(path, max(before, after)); err != nil {
 			return err
 		}

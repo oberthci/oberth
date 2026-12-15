@@ -182,3 +182,32 @@ func TestRepeatedSubmissionPaths(t *testing.T) {
 		t.Fatal("sequential patch changed", err)
 	}
 }
+
+func TestRepeatedBinarySubmissionAggregate(t *testing.T) {
+	const recordSize = 512 << 10
+	for _, direction := range []string{"replacement", "preimage"} {
+		t.Run(direction, func(t *testing.T) {
+			var records []submissionSize
+			for i := 0; i < MaxBytes/recordSize; i++ {
+				size := submissionSize{after: recordSize, decodedAfter: recordSize, binary: true}
+				if direction == "preimage" {
+					size.before, size.after = size.after, 0
+					size.decodedBefore, size.decodedAfter = size.decodedAfter, 0
+				}
+				records = append(records, size)
+			}
+			// These are decoded record sizes, without allocating their bodies.
+			sizes := map[string][]submissionSize{"fixture.gz": records}
+			if err := checkSubmittedSizes(sizes); err != nil {
+				t.Fatal("at-limit repeated records refused", err)
+			}
+			sizes["fixture.gz"] = append(records, records[0])
+			err := checkSubmittedSizes(sizes)
+			p := publicerr.Classify(err)
+			want := fmt.Sprintf("After %q: total %d bytes; limit %d bytes.", "fixture.gz", MaxBytes+recordSize, MaxBytes)
+			if err == nil || p.Reason() != TotalBoundsReason || p.Detail != want {
+				t.Fatal("repeated binary records omitted from aggregate", err)
+			}
+		})
+	}
+}
