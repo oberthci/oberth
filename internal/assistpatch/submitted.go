@@ -302,7 +302,7 @@ func submittedHeaderName(raw string) (string, error) {
 	if strings.HasPrefix(name, "\"") {
 		decoded, err := strconv.Unquote(name)
 		if err != nil {
-			return "", Refuse("patch path outside source")
+			return "", Refuse("invalid source patch")
 		}
 		name = decoded
 	}
