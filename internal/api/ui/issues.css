@@ -163,6 +163,7 @@
 .head .ms-done { display: block; text-align: right; }
 .ms-done > .ms-fraction { min-width: var(--ms-fraction-width, 4ch); }
 .ms-title { gap: 8px; }
+.issues-workspace .ms-title:not(:first-child) { block-size: 37px; }
 .ms-title .workspace-stat { font-size: 11px; }
 .issues .touched { color: var(--muted); font-weight: 400; }
 @media (min-width: 1100px) and (max-width: 1339px) {

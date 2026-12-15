@@ -59,6 +59,7 @@ export async function issueDetailWhole(client,only) {
   if(only&&only!==name)continue;
   for(const variant of name==='facts'?['plain','released','merged','ended','ended-long']:['events']) {
    const fixture=workspaceFixture(name==='facts'),issue=fixture.issues[0];
+   issue.priority=variant==='released'?'high':variant==='merged'?'low':'medium';
    issue.labels=['security review','verified in walk','whole chip'];
    if(variant!=='plain') {
     Object.assign(issue,{repo:'origin/oberthci/deployment-orchestrator',branch:'codex/rw-uidetail-2328-2329'});
@@ -86,9 +87,10 @@ export async function issueDetailWhole(client,only) {
       const context=JSON.stringify({name,variant,width,gutter,tab,palette,state});
       check(!state.overflow,'detail page fits '+context);
       if(name==='facts') {
-       const delivery=['released','merged'].includes(variant),keys=['Status','Agent','Milestone','Code',...(delivery?['Delivery']:[]),'Labels','Source','Created','Updated'];
+       const delivery=['released','merged'].includes(variant),keys=['Priority','Status','Agent','Milestone','Code',...(delivery?['Delivery']:[]),'Labels','Source','Created','Updated'];
        assertIssueFacts(state.facts,{name,variant,width,gutter,tab,palette});
        check(JSON.stringify(state.facts.map(f=>f.key))===JSON.stringify(keys),'detail fact keys '+context);
+       check(state.facts.find(f=>f.key==='Priority').text===issue.priority,'detail keeps the authored priority '+context);
        check(JSON.stringify(state.facts.find(f=>f.key==='Labels').chips.map(c=>c.text))===JSON.stringify(issue.labels),'detail keeps every label '+context);
        const agent=issue.lock||issue.last_worker;
        check(state.facts.find(f=>f.key==='Agent').text.includes((agent.agent||agent.owner)+'@'+agent.host),'detail keeps the full Agent '+context);
