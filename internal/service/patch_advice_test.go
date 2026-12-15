@@ -4,77 +4,65 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
-func TestSavedPatchAdviceRequiresSuccessfulCurrentRead(t *testing.T) {
-	for _, tc := range []struct {
-		mode, want string
-		reads      int
-	}{
-		{"readable", "oberth run patch " + runID + " #commit; push -o oberth.run=1", 3},
-		{"expired", "oberth log " + runID, 3},
-		{"gone source", "oberth log " + runID, 3},
-		{"missing checkpoint", "oberth log " + runID, 3},
-		{"secret", "oberth log " + runID, 3},
-		{"changed digest", "oberth log " + runID, 3},
-		{"not available", "oberth log " + runID, 3},
-		{"wrong owner", "oberth log " + runID, 0},
-	} {
-		t.Run(tc.mode, func(t *testing.T) { checkSavedPatchAdvice(t, tc.mode, tc.want, tc.reads) })
+func TestSavedPatchAdviceUsesRecordedState(t *testing.T) {
+	for _, mode := range []string{"sealed", "none", "blocked", "missing digest", "expired", "before expiry", "missing finish", "wrong owner"} {
+		t.Run(mode, func(t *testing.T) {
+			f := setup(t)
+			r := f.seed(stepmodel.RunPassed)
+			nextSnapshot(&r)
+			r.Origin.AssistRequested, r.Origin.Assisted = true, true
+			r.FinishedAt = new(f.c.Now())
+			r.Assistance = model.AssistHistory{Count: 1, Patch: model.AssistPatch{State: "sealed", Digest: head, Size: 9, Version: 1}}
+			want := "oberth log " + runID
+			switch mode {
+			case "sealed":
+				want = "oberth run patch " + runID + " #commit; push -o oberth.run=1"
+			case "none", "blocked":
+				r.Assistance.Patch.State = mode
+			case "missing digest":
+				r.Assistance.Patch.Digest = ""
+			case "expired", "before expiry":
+				r.FinishedAt = new(f.c.Now().Add(-stateport.AssistPatchRetention))
+				if mode == "before expiry" {
+					r.FinishedAt = new(r.FinishedAt.Add(time.Nanosecond))
+					want = "oberth run patch " + runID + " #commit; push -o oberth.run=1"
+				}
+			case "missing finish":
+				r.FinishedAt = nil
+			case "wrong owner":
+				r.Origin.AssistDefault, r.Origin.Actor = true, "other"
+			}
+			f.store.native.SeedRun(r)
+			f.holds.PatchFunc = func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
+				t.Fatal("advice read patch bytes")
+				return apicontract.RunPatch{}, nil
+			}
+			for _, v := range savedPatchViews(t, f, r, caller()) {
+				requireNextAdvice(t, v, want)
+			}
+		})
 	}
 }
 
-func checkSavedPatchAdvice(t *testing.T, mode, want string, reads int) {
+// Include both wait entry points as well as get, commit status and list scope.
+func savedPatchViews(t *testing.T, f *fixture, r stateport.Run, a actor.Actor) []stepmodel.RunSummary {
 	t.Helper()
-	f := setup(t)
-	r := f.seed(stepmodel.RunPassed)
-	nextSnapshot(&r)
-	r.Origin.AssistRequested, r.Origin.Assisted = true, true
-	r.FinishedAt = new(f.c.Now())
-	r.Assistance = model.AssistHistory{Count: 1, Patch: model.AssistPatch{State: "sealed", Digest: head, Size: 9, Version: 1}}
-	if mode == "wrong owner" {
-		r.Origin.AssistDefault = true
-		r.Origin.Actor = "other"
+	values := readNextViewsAs(t, f, r, a)
+	call, err := f.s.PrepareRunWait(t.Context(), apicontract.Caller{Actor: a}, apicontract.RunWaitArgs{ID: r.ID})
+	result, err := execute(t.Context(), call, err)
+	if err != nil || result.Run == nil {
+		t.Fatal("run_wait", err)
 	}
-	f.store.native.SeedRun(r)
-	calls := 0
-	f.holds.PatchFunc = func(_ context.Context, current stateport.Run, q apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
-		calls++
-		if current.ID != r.ID || q.MaxBytes != 1 {
-			t.Fatal("offer bypassed canonical patch selection", current.ID, q)
-		}
-		return savedPatchAdviceReply(mode)
-	}
-	for _, v := range readNextViews(t, f, r) {
-		requireNextAdvice(t, v, want)
-	}
-	if calls != reads {
-		t.Fatal("single views or list probed the wrong patch scope", calls, reads)
-	}
-}
-
-func savedPatchAdviceReply(mode string) (apicontract.RunPatch, error) {
-	switch mode {
-	case "expired", "gone source":
-		reason := stateport.AssistPatchExpired
-		if mode == "gone source" {
-			reason = stateport.AssistPatchSourceGone
-		}
-		return apicontract.RunPatch{}, publicerr.New(publicerr.InvalidTransition, reason, "Push your reviewed patch for a fresh run.", nil)
-	case "missing checkpoint", "secret":
-		return apicontract.RunPatch{}, publicerr.New(publicerr.InvalidTransition, "Patch read refused.", "Push your reviewed patch for a fresh run.", nil)
-	case "changed digest":
-		return apicontract.RunPatch{Available: true, SHA256: "changed", Version: 1}, nil
-	case "not available":
-		return apicontract.RunPatch{}, nil
-	}
-	return apicontract.RunPatch{Available: true, SHA256: head, Version: 1}, nil
+	return append(values, *result.Run)
 }
 
 func TestSavedPatchAdviceBoundsLongRunID(t *testing.T) {
@@ -83,11 +71,9 @@ func TestSavedPatchAdviceBoundsLongRunID(t *testing.T) {
 	nextSnapshot(&r)
 	r.ID = strings.Repeat("a", 120)
 	r.Origin.AssistRequested, r.Origin.Assisted = true, true
+	r.FinishedAt = new(f.c.Now())
 	r.Assistance = model.AssistHistory{Count: 1, Patch: model.AssistPatch{State: "sealed", Digest: head, Size: 9, Version: 1}}
 	f.store.native.SeedRun(r)
-	f.holds.PatchFunc = func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
-		return apicontract.RunPatch{Available: true, SHA256: head, Version: 1}, nil
-	}
 	got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: r.ID})
 	if err != nil {
 		t.Fatal(err)
@@ -95,8 +81,8 @@ func TestSavedPatchAdviceBoundsLongRunID(t *testing.T) {
 	requireNextAdvice(t, got.RunSummary, "oberth run list")
 }
 
-func TestSavedPatchPushAdviceRequiresOwnedReadablePatch(t *testing.T) {
-	for _, mode := range []string{"readable", "expired", "missing checkpoint", "foreign"} {
+func TestSavedPatchPushAdviceRequiresOwnedRecordedPatch(t *testing.T) {
+	for _, mode := range []string{"sealed", "expired", "none", "foreign"} {
 		t.Run(mode, func(t *testing.T) {
 			f := setup(t)
 			a := caller()
@@ -104,31 +90,28 @@ func TestSavedPatchPushAdviceRequiresOwnedReadablePatch(t *testing.T) {
 			f.store.Actors[a.Fingerprint] = a
 			r := f.seed(stepmodel.RunPassed)
 			nextSnapshot(&r)
-			r.Origin.AssistRequested, r.Origin.Assisted = true, true
-			r.Origin.Actor = a.Identity
+			r.Origin.AssistRequested, r.Origin.Assisted, r.Origin.Actor = true, true, a.Identity
 			r.FinishedAt = new(f.c.Now())
 			r.Assistance = model.AssistHistory{Count: 1, Patch: model.AssistPatch{State: "sealed", Digest: head, Size: 9, Version: 1}}
-			want, reads := "git push oberth HEAD -o oberth.run=1 # review patch and commit first", 3
+			want := "git push oberth HEAD -o oberth.run=1 # review patch and commit first"
 			switch mode {
 			case "expired":
+				r.FinishedAt = new(f.c.Now().Add(-stateport.AssistPatchRetention))
 				want = "oberth log " + runID
-			case "missing checkpoint":
+			case "none":
+				r.Assistance.Patch.State = "none"
 				want = "oberth log " + runID
 			case "foreign":
 				r.Origin.Actor = "other"
-				want, reads = "oberth log "+runID, 0
+				want = "oberth log " + runID
 			}
 			f.store.native.SeedRun(r)
-			calls := 0
 			f.holds.PatchFunc = func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
-				calls++
-				return savedPatchAdviceReply(mode)
+				t.Fatal("push-only advice read patch bytes")
+				return apicontract.RunPatch{}, nil
 			}
-			for _, v := range readNextViewsAs(t, f, r, a) {
+			for _, v := range savedPatchViews(t, f, r, a) {
 				requireNextAdvice(t, v, want)
-			}
-			if calls != reads {
-				t.Fatal("patch probe bypassed ownership or list scope", calls, reads)
 			}
 		})
 	}

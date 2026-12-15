@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/gitport"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -32,19 +31,19 @@ func checkSavedPatchReadBudget(t *testing.T, reader string, limit time.Duration)
 	r.FinishedAt = new(f.c.Now())
 	r.Assistance = model.AssistHistory{Count: 1, Patch: model.AssistPatch{State: "sealed", Digest: head, Size: 9, Version: 1}}
 	f.store.native.SeedRun(r)
-	f.holds.PatchFunc = func(ctx context.Context, _ stateport.Run, _ apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
-		<-ctx.Done()
-		return apicontract.RunPatch{}, ctx.Err()
+	f.holds.PatchFunc = func(context.Context, stateport.Run, apicontract.RunPatchArgs) (apicontract.RunPatch, error) {
+		t.Fatal("advice must not read patch bytes")
+		return apicontract.RunPatch{}, nil
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	defer cancel()
 	start := nextBudgetTime()
 	rows, err := nextBudgetRead(ctx, f, reader)
 	elapsed := nextBudgetTime().Sub(start)
-	if err != nil || elapsed != min(gitport.CachedHeadWait, limit/2) || ctx.Err() != nil || len(rows) != 1 {
+	if err != nil || elapsed != 0 || ctx.Err() != nil || len(rows) != 1 {
 		t.Fatalf("patch advice consumed %s: elapsed=%s err=%v request=%v", reader, elapsed, err, ctx.Err())
 	}
-	requireNextAdvice(t, rows[0], "oberth log "+runID)
+	requireNextAdvice(t, rows[0], "oberth run patch "+runID+" #commit; push -o oberth.run=1")
 }
 
 func TestSavedPatchList1240NoPatchReads(t *testing.T) {

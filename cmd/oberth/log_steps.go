@@ -12,6 +12,11 @@ import (
 )
 
 func (s *flowSession) logRunInfo(id string) (stepmodel.RunSummary, error) {
+	// A log command follows one run; terminal state stays fixed while pages drain.
+	if s.logFinalRun != nil {
+		s.last = s.logFinalRecord
+		return *s.logFinalRun, nil
+	}
 	var result stepmodel.RunSummary
 	request := apicontract.RunGetArgs{ID: id}
 	for {
@@ -24,6 +29,10 @@ func (s *flowSession) logRunInfo(id string) (stepmodel.RunSummary, error) {
 		page.Steps = steps
 		result = page
 		if page.NextStepOffset == nil {
+			if logRunFinished(result) {
+				s.logFinalRun = &result
+				s.logFinalRecord = s.last
+			}
 			return result, nil
 		}
 		if *page.NextStepOffset <= request.StepOffset {

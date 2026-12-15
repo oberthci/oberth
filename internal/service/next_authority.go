@@ -5,8 +5,6 @@ import (
 	"strings"
 
 	"github.com/oberthci/oberth/internal/actor"
-	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -45,7 +43,7 @@ func (s *Service) actionAdvice(ctx context.Context, a actor.Actor, r stateport.R
 		return p
 	}
 	if p.patch {
-		p.savedPatch, p.savedPatchReason = s.savedPatchAdvice(ctx, a, r, v.AssistPatch)
+		p.savedPatch, p.savedPatchReason = s.savedPatchAdvice(r, v.AssistPatch)
 	}
 	repo, err := s.resolveRepo(ctx, a, r.Repo)
 	if err != nil || repo.Archived {
@@ -88,25 +86,19 @@ func (s *Service) adviceRerun(ctx context.Context, a actor.Actor, r stateport.Ru
 	return err == nil && ref.ObjectSHA == r.ObjectSHA
 }
 
-// Probe the same local read as run_patch, including checkpoint and secret checks.
-// A list never calls this; a single-run view does not promise unreadable bytes.
-func (s *Service) savedPatchAdvice(ctx context.Context, a actor.Actor, r stateport.Run, expected *stepmodel.AssistPatch) (bool, string) {
-	if expected == nil || expected.State != "sealed" {
+// Advice uses the recorded seal and lifetime. Explicit run_patch reads still
+// validate checkpoint, source and secret availability before returning bytes.
+func (s *Service) savedPatchAdvice(r stateport.Run, expected *stepmodel.AssistPatch) (bool, string) {
+	if expected == nil || expected.State != "sealed" || expected.PatchDigest == "" {
 		return false, ""
 	}
-	ctx, cancel := context.WithDeadline(ctx, ctx.Value(nextReadKey{}).(*nextRead).deadline)
-	defer cancel()
-	read, err := s.PrepareRunPatch(ctx, apicontract.Caller{Actor: a}, apicontract.RunPatchArgs{ID: r.ID, MaxBytes: 1})
-	var patch apicontract.RunPatch
-	if err == nil {
-		patch, err = read(ctx)
+	if r.FinishedAt == nil {
+		return false, stateport.AssistPatchUnavailable
 	}
-	if err != nil {
-		reason := publicerr.Classify(err).Reason()
-		switch reason {
-		case stateport.AssistPatchUnavailable, stateport.AssistPatchExpired, stateport.AssistPatchSourceGone:
-			return false, reason
-		}
+	// Lookup snapshots omit history; the summary carries the recorded patch head.
+	r.Assistance.Patch.State = expected.State
+	if !r.RetainsAssistPatch(s.c.Now()) {
+		return false, stateport.AssistPatchExpired
 	}
-	return err == nil && patch.Available && patch.SHA256 == expected.PatchDigest && patch.Version == expected.Version, ""
+	return true, ""
 }

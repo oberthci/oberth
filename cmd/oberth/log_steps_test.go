@@ -48,6 +48,9 @@ func TestLogShowsEveryStepInPlanOrderAcrossPages(t *testing.T) {
 	if !strings.HasPrefix(out.String(), want) {
 		t.Fatal("plan order, headings or failure source lost", out.String())
 	}
+	if _, _, calls := get.Observed(); calls != 2 {
+		t.Fatal("terminal run state reread after its two step pages", calls)
+	}
 	inputs, _, calls := logs.Observed()
 	if calls != 2 || inputs[0].Step != "z-first" || inputs[1].Step != "a-second" {
 		t.Fatal("not every logical step was read once", inputs)

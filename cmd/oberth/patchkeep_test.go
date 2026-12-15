@@ -193,7 +193,7 @@ func TestPatchKeepUpgradeAlreadyGoneSource(t *testing.T) {
 	if err := f.o.cache.GC(t.Context()); err != nil {
 		t.Fatal("gone saved-patch source blocked collection", err)
 	}
-	f.offer(t, svc, "oberth log "+f.id)
+	f.offer(t, svc, "oberth run patch "+f.id)
 	read, err := svc.PrepareRunPatch(t.Context(), patchKeepCaller(), apicontract.RunPatchArgs{ID: f.id})
 	if err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func (f *patchKeepFixture) assertSourceReleased(t *testing.T) {
 	}
 }
 
-func TestPatchKeepUnavailableCheckpointOrSecretNotOffered(t *testing.T) {
+func TestPatchKeepExplicitReadValidatesRecordedAdvice(t *testing.T) {
 	for _, mode := range []string{"checkpoint", "secret", "secret check", "source check"} {
 		t.Run(mode, func(t *testing.T) { checkUnavailableSavedPatch(t, mode) })
 	}
@@ -247,7 +247,7 @@ func checkUnavailableSavedPatch(t *testing.T, mode string) {
 	if err := f.o.cache.GC(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	f.offer(t, svc, "oberth log "+f.id)
+	f.offer(t, svc, "oberth run patch "+f.id)
 	read, err := svc.PrepareRunPatch(t.Context(), patchKeepCaller(), apicontract.RunPatchArgs{ID: f.id})
 	if err != nil {
 		t.Fatal(err)
