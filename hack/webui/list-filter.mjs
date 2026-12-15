@@ -1,9 +1,11 @@
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
+import {themeContrast} from './theme-browser.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
 export async function listFilters(client) {
  const results=[];
+ await filterAppearance(client);
  const settled=()=>deadline('filter response',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.filterPending&&!screen.reading)resolve();else requestAnimationFrame(test);};test();})`));
  const type=text=>client.evaluate(`(()=>{const input=screen.filterInput;input.focus();input.value=${JSON.stringify(text)};const start=performance.now();input.dispatchEvent(new Event('input',{bubbles:true}));const elapsed=performance.now()-start;const visible=[...main.querySelectorAll('.issues a.row,.runs a.row,.repos a.row')].filter(n=>n.checkVisibility()).map(n=>n.dataset.key);const expected=screen.listItems?.filter(item=>listMatches(item,location.pathname.slice(1),input.value)).map(item=>String(item.id));return {elapsed,rendered_ms:performance.now()-start,visible,expected};})()`);
  for(const width of [1440,390])for(const [kind,path,selector,query] of [
@@ -76,5 +78,36 @@ export async function listFilters(client) {
  }
  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
  await writeFile(client.artifacts+'/list-filter.json' ,JSON.stringify({results,stale},null,2));
+ return results;
+}
+
+export async function filterAppearance(client) {
+ const results=[];
+ for(const width of [1280,320])for(const palette of ['light','dark'])for(const [page,path] of [
+  ['runs','/runs?view=all'],['repos','/repos?view=all'],['issues','/issues?view=all'],['milestones','/issues?kind=milestone&view=all']]) {
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  await client.loaded(path,'.list-filter input');await client.evaluate('screen.reading');
+  await client.evaluate(`theme(${JSON.stringify(palette)});document.activeElement?.blur();document.fonts.ready`);
+  const appearance=()=>client.evaluate(`(()=>{
+   const input=document.querySelector('.list-filter input'),bar=input.closest('.list-filter-bar'),tabs=bar.querySelector('.lens-tabs'),kbd=bar.querySelector('kbd'),style=getComputedStyle(input);
+   return {background:style.backgroundColor,bar:getComputedStyle(bar).backgroundColor,tabs:getComputedStyle(tabs).backgroundColor,
+    hint:kbd.checkVisibility(),focus:input.matches(':focus-visible'),outline:style.outlineStyle,outlineWidth:style.outlineWidth,
+    overflow:document.documentElement.scrollWidth>innerWidth,count:document.querySelectorAll('.list-filter input').length};
+  })()`);
+  const rest=await appearance();
+  check(rest.bar===rest.tabs&&(rest.background==='rgba(0, 0, 0, 0)'||rest.background===rest.bar),'filter background must match its bar '+JSON.stringify({page,width,palette,rest}));
+  check(rest.count===1&&rest.hint&&!rest.focus&&!rest.overflow,'filter at rest '+JSON.stringify({page,width,palette,rest}));
+  const contrast=await themeContrast(client);
+  const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+  await writeFile(`${client.artifacts}/filter-${page}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+  await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'/',text:'/'});
+  const focus=await appearance();
+  check(focus.focus&&focus.outline==='solid'&&focus.outlineWidth==='2px'&&!focus.hint&&focus.background===rest.background,'filter focus must retain its background and ring '+JSON.stringify({page,width,palette,focus}));
+  const focusedContrast=await themeContrast(client);
+  const focusedShot=await client.cdp('Page.captureScreenshot',{format:'png'});
+  await writeFile(`${client.artifacts}/filter-${page}-${width}-${palette}-focus.png`,Buffer.from(focusedShot.data,'base64'));
+  results.push({page,width,palette,rest,focus,contrast,focusedContrast});
+ }
+ await writeFile(client.artifacts+'/filter-appearance.json',JSON.stringify(results,null,2));
  return results;
 }
