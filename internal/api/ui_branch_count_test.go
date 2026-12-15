@@ -31,7 +31,7 @@ for(const count of [1,3,32,1,0,null]){
  if(cell.attrs.class!=='repo-why running'||cell.attrs.title!==reason||reason.length>40)throw Error('repository reason lacks its whole short title');
 }
 for(const [branch,missing] of [['','default branch unknown'],['refs/heads/main','no default branch run'],['refs/heads/'+'long'.repeat(20),'no default branch run']]){
- const row=box.repoRow({repo:'origin/team/widget',default_branch:branch});
+ const row=box.repoRow({repo:'origin/team/widget',default_branch:branch},'');
  if(row.children[2].textContent!==missing||row.children[3].attrs.title!==missing)throw Error('missing default run must distinguish unknown branch from no run');
 }`, encoded)
 	if out, err := exec.CommandContext(t.Context(), node, "-e", program).CombinedOutput(); err != nil {

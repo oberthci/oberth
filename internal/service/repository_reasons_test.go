@@ -19,10 +19,10 @@ import (
 // whole-word reason. Branch names never become an unbounded message.
 func TestRepositoryReasonsWholeRESTAndMCP(t *testing.T) {
 	for _, tc := range []struct {
-		name, branch, want string
-		status             stepmodel.RunStatus
-		age                time.Duration
-		empty, unknown     bool
+		name, branch, want         string
+		status                     stepmodel.RunStatus
+		age                        time.Duration
+		empty, unknown, unreadable bool
 	}{
 		{name: "no run", branch: "main", want: "no default branch run"},
 		{name: "long branch", branch: strings.Repeat("long-branch-", 20), want: "no default branch run"},
@@ -33,6 +33,7 @@ func TestRepositoryReasonsWholeRESTAndMCP(t *testing.T) {
 		{name: "idle", branch: "main", status: stepmodel.RunPassed, age: 7 * 24 * time.Hour, want: "default branch idle 7d"},
 		{name: "recent", branch: "main", status: stepmodel.RunPassed, age: 7*24*time.Hour - time.Second},
 		{name: "running", branch: "main", status: stepmodel.RunRunning},
+		{name: "unreadable mirror", branch: "main", status: stepmodel.RunPassed, unreadable: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setup(t)
@@ -45,6 +46,9 @@ func TestRepositoryReasonsWholeRESTAndMCP(t *testing.T) {
 			}
 			if !tc.empty {
 				f.git.Refs = []gitport.Ref{{Name: ref}}
+			}
+			if tc.unreadable {
+				f.git.RefError = fixtureProblem()
 			}
 			if tc.status != "" {
 				f.store.native.SeedRun(stateport.Run{RunSummary: stepmodel.RunSummary{ID: runID, Repo: repository, Ref: ref, Status: tc.status, CreatedAt: at().Add(-tc.age)}})

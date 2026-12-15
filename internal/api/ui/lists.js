@@ -89,13 +89,13 @@ function reposScreen(view) {
 // inside it are links of their own, and a link's name would otherwise take in
 // every bar's title.
 function repoRow(repo, why = "", label = repo.repo) {
+ const missingRun = repo.default_branch ? "no default branch run" : "default branch unknown";
  const cellID = index => "repo-" + encodeURIComponent(repo.repo) + "-" + index;
  const latestState = repo.latest_run ? state(repo.latest_run.status, repo.latest_run.display_reason) : null;
  if (latestState) { latestState.setAttribute("id", cellID("status")); latestState.setAttribute("aria-label", repo.latest_run.status); }
  const identity = repo.ssh_identity;
  const key = identity && (identity.display_reason ? identity.display_reason + " " + (identity.remedy || "") : "SSH key: " + identity.source);
  const name = h("span", {class: "repo-name", title: repo.repo}, label);
- const missingRun = repo.default_branch ? "no default branch run" : "default branch unknown";
  const cells = [h("span", {id: cellID(0), class: "repo-cell mono"}, name, key && why !== identity?.display_reason ? h("span", {class: "key-source muted" + (identity.display_reason ? " key-reason" : ""), title: key, "aria-label": key},
   identity.display_reason || h("span", {title: key}, identity.source === "upstream" ? "U" : "R")) : null),
   h("span", {id: cellID(1), class: "branch mono", title: repo.default_branch}, repo.default_branch && refName(repo.default_branch)),
