@@ -22,16 +22,12 @@ func TestPagesDesignDataAndTabs(t *testing.T) {
 	script := `const vm=require('node:vm'),assert=require('node:assert/strict');
  const h=(tag,attrs={},...children)=>({tag,attrs,children:children.flat().filter(x=>x!=null),get textContent(){return this.children.map(x=>typeof x==='object'?x.textContent:String(x)).join(' ')}});
  const box={h,tabGlossary:()=>null,window:{},refName:ref=>ref.replace('refs/heads/',''),number:String,Date,URLSearchParams,params:()=>'',console};vm.createContext(box);vm.runInContext(` + string(encoded) + `,box);
- const now=Date.parse('2026-12-09T12:00:00Z'),run=(status,age=0)=>({status,created_at:new Date(now-age).toISOString()});
- assert.equal(box.repoAttention({latest_run:run('failed')},now),'default branch failed');
- assert.equal(box.repoAttention({branch_count:0,latest_run:run('passed')},now),'no branches synced');
- assert.equal(box.repoAttention({default_branch:'refs/heads/main',latest_run:run('passed',8*86400000),recent_runs:[run('passed')]},now),'default branch idle 7d');
- for(const [repo,reason] of [[{default_branch:'refs/heads/main',recent_runs:[{...run('failed'),ref:'refs/heads/feature'}]},'no run on main'],[{default_branch:'',recent_runs:[{...run('passed'),ref:'refs/heads/main'}]},'default branch unknown'],[{default_branch:'refs/heads/main'},'no run on main'],[{default_branch:'refs/heads/'+ 'long'.repeat(20)},'no default branch run']]) {
-  assert.equal(box.repoAttention(repo,now),reason);assert.equal(box.repoMissingRun(repo),reason);assert.ok(reason.length<=40);
+ const now=Date.parse('2026-12-09T12:00:00Z');
+ // The server owns repository reasons; neither view may infer a different one.
+ for(const reason of ['', 'no branches synced', 'default branch failed', 'default branch unknown', 'no default branch run', 'default branch idle 7d', 'SSH identity refused.', 'Repository access needs an administrator']) {
+  assert.equal(box.repoAttention({display_reason:reason}),reason);assert.ok(reason.length<=40);
  }
- assert.equal(box.repoAttention({latest_run:run('running')},now),'');
- assert.equal(box.repoAttention({latest_run:run('passed'),ssh_identity:{display_reason:'SSH key unavailable'}},now),'SSH key unavailable');
- assert.equal(box.repoAttention({latest_run:run('passed'),branch_count:null},now),'');
+ assert.equal(box.repoAttention({branch_count:0,latest_run:{status:'failed'}}),'');
  const settings=[{name:'o',value:'3',source:''},{name:'d',value:'2',source:'default'},{name:'s',value:'1',source:'chosen'}];
  const ordered=box.configurationRows(settings);assert.deepEqual(Array.from(ordered,x=>x.from),['set','default','observed']);assert.deepEqual(settings.map(x=>x.name),['o','d','s']);
  const table=box.window.OberthStatus.settings(h,{settings});assert.match(table.textContent,/Configuration in use/);assert.match(table.textContent,/Setting Value From/);

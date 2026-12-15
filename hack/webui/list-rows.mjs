@@ -26,8 +26,8 @@ export async function listRows(client) {
     if(repo.latest_run){repo.latest_run.ref=longRef;if(index%2)repo.latest_run.status='cancelled';}
    });
    if(route==='/api/repos'&&(!url.searchParams.has('names_only')||selected)){
-    page.repositories.push({...page.repositories[0],repo:longRepo+'-refused',ssh_identity:{display_reason:'SSH identity refused.',remedy:'Ask an administrator to inspect the repository key.'}});
-    page.repositories.push({...page.repositories[0],repo:longRepo+'-long-refusal',ssh_identity:{display_reason:'R'.repeat(40),remedy:'Ask an administrator to inspect the repository key.'}});
+    page.repositories.push({...page.repositories[0],repo:longRepo+'-refused',display_reason:'SSH identity refused.',ssh_identity:{display_reason:'SSH identity refused.',remedy:'Ask an administrator to inspect the repository key.'}});
+    page.repositories.push({...page.repositories[0],repo:longRepo+'-long-refusal',display_reason:'R'.repeat(40),ssh_identity:{display_reason:'R'.repeat(40),remedy:'Ask an administrator to inspect the repository key.'}});
    }
    if(selected)page.repositories=page.repositories.filter(repo=>repo.repo===selected);
    // Ordinary maximum-length reasons; scopedRunRows and runReview separately stress held messages.
@@ -41,7 +41,7 @@ export async function listRows(client) {
   };`});
  const results=[...scoped];
  try {
-  for(const width of [1280,1440,1920,1279,1024,900,899,760,600,500,499,400,399,375,360,320])for(const theme of ['dark','light']) {
+  for(const width of [1280,1440,1920,768,1279,1024,900,899,760,600,500,499,400,399,375,360,320])for(const theme of ['dark','light']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);
    for(const [path,selector] of [['/repos','.repos a.row'],['/runs','.runs a.row'],['/issues','.issues a.row'],['/status','.setting-row']]) {
@@ -70,7 +70,7 @@ export async function listRows(client) {
        assist:row.querySelector('.message-assist')&&{text:row.querySelector('.message-assist').textContent,shown:visible(row.querySelector('.message-assist')),whole:whole(row.querySelector('.message-assist'))},
        attributes:[row,...row.querySelectorAll('[title],[aria-label]')].flatMap(node=>[node.title,node.getAttribute('aria-label')]).filter(Boolean),
        identity:row.querySelector('.key-source')&&{label:row.querySelector('.key-source').getAttribute('aria-label'),text:row.querySelector('.key-source').textContent,title:row.querySelector('.key-source').title,legend:row.querySelector('.key-source [title]')?.title},
-       facts:[...row.querySelectorAll('.state,.message-reason,.key-reason,.repo-why')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,title:cell.title,whole:whole(cell),repositoryReason:cell.matches('.repo-why'),phoneReason:innerWidth<500&&cell.matches('.repo-why')&&cell.checkVisibility()&&cell.clientWidth>0,overflow:getComputedStyle(cell).textOverflow}))};
+       facts:[...row.querySelectorAll('.state,.message-reason,.key-reason,.repo-why')].filter(node=>visible(node)&&getComputedStyle(node).fontSize!=='0px').map(cell=>({text:cell.textContent,title:cell.title,whole:whole(cell),repositoryReason:cell.matches('.repo-why'),overflow:getComputedStyle(cell).textOverflow}))};
      })};
     })()`);
     if(['light','dark'].includes(theme))await ruleLayout(client,{path,width,theme,rowProfile:'lists',fixture:'long lists'});
@@ -79,7 +79,7 @@ export async function listRows(client) {
     check(!metrics.tableOverflow,'list scrolls horizontally '+context);
     check(metrics.rows.every(row=>(path==='/status'?Math.abs(row.content-row.line)<1:row.height===37)&&row.cells.every(cell=>cell.height<=row.line+1&&cell.space==='nowrap')),'list row is not one line '+context);
     check(metrics.rows.every(row=>row.names.every(name=>name.title&&(!name.cut||name.overflow==='ellipsis'))),'list name cut without its full title '+context);
-    check(metrics.rows.every(row=>row.facts.every(fact=>fact.repositoryReason?fact.overflow==='ellipsis'&&fact.title.startsWith(fact.text):fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
+    check(metrics.rows.every(row=>row.facts.every(fact=>fact.whole&&fact.overflow!=='ellipsis')),'status or reason truncated '+context);
     if(path==='/runs'){
      if(width<600)check(metrics.rows.every(row=>row.cells.length===4&&row.names.length===2&&row.facts.length===0),'phone Runs rows keep status repository branch and age '+context);
      check((width<600||metrics.rows.some(row=>row.facts.some(fact=>fact.text===' · '+'R'.repeat(40))))&&metrics.rows.every(row=>row.facts.length===(width<600?0:2)),'40-character reason hidden '+context);
@@ -90,13 +90,12 @@ export async function listRows(client) {
     }
     let homes;
     if(path==='/repos'){
-     check(width>=500||metrics.rows.every(row=>row.facts.some(fact=>fact.phoneReason)),'phone reason must remain visible '+context);
      check(metrics.rows.every(row=>row.names.every(name=>!name.cut||name.width>=name.min)),'repository name has no readable room '+context);
-     if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<600?3:4)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
+     if(width<1000)check(metrics.rows.every(row=>row.cells.length===(width<600?2:4)&&row.names.every(name=>!name.title.startsWith('refs/heads/'))),'narrow repository keeps lower-priority columns '+context);
      check(metrics.rows.every(row=>![row.text,...row.attributes].some(text=>text.includes('SHA256:'))),'fingerprint still in repository row '+context);
      const reasons=['no branches synced','SSH identity refused.','R'.repeat(40)],remedy='Ask an administrator to inspect the repository key.';
-     if(width<500)homes=await repositoryReasonHomes(client,{width,theme},reasons,remedy);
-     check(reasons.every(reason=>width>=500?metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.repositoryReason&&fact.title.startsWith(reason)&&(reason===reasons[0]||fact.title.includes(remedy)))):homes.filter(home=>home.reason===reason).length===2&&homes.filter(home=>home.reason===reason).every(home=>home.whole&&(reason===reasons[0]||home.remedy===remedy))),'attention reason or SSH remedy is not visible in its home '+context);
+     if(width<600)homes=await repositoryReasonHomes(client,{width,theme},reasons,remedy);
+     check(reasons.every(reason=>width>=600?metrics.rows.some(row=>row.facts.some(fact=>fact.text===reason&&fact.repositoryReason&&fact.title.startsWith(reason)&&(reason===reasons[0]||fact.title.includes(remedy)))):homes.filter(home=>home.reason===reason).length===2&&homes.filter(home=>home.reason===reason).every(home=>home.whole&&(reason===reasons[0]||home.remedy===remedy))),'attention reason or SSH remedy is not visible in its home '+context);
      check(metrics.rows.filter(row=>['U','R'].includes(row.identity?.text)).every(row=>[row.identity.legend,row.identity.title,row.identity.label].every(value=>value==='SSH key: '+(row.identity.text==='U'?'upstream':'repository'))),'identity source mark lacks its legend '+context);
     }
     results.push({width,theme,path,heights:metrics.rows.map(row=>row.height),...(homes?{homes}:{})});
@@ -105,7 +104,7 @@ export async function listRows(client) {
   // Font metrics differ between browser builds: one drew the same 40-character reason 52px (over .1em a
   // letter) wider and the repository list scrolled sideways. Draw the lists with text .12em wider than this
   // browser does, at the narrowest width of every layout: from 600px up no list may scroll sideways and every
-  // reason stays available in full through its title.
+  // reason stays readable whole on the row.
   for(const width of [1440,1340,1280,1000,900,680,600])for(const theme of ['light','dark']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.evaluate(`localStorage.setItem('oberth.theme',${JSON.stringify(theme)})`);

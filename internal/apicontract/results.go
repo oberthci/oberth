@@ -224,6 +224,8 @@ type RepositoryIdentity struct {
 }
 
 type Repository struct {
+	// DisplayReason is a whole phrase of at most 40 characters.
+	DisplayReason string                `json:"display_reason,omitempty"`
 	SSHIdentity   *RepositoryIdentity   `json:"ssh_identity,omitempty"`
 	Repo          string                `json:"repo"`
 	DefaultBranch string                `json:"default_branch"`
