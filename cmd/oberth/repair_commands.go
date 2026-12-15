@@ -30,6 +30,26 @@ func renderHoldResume(out io.Writer, h model.HeldNotice) error {
 		commandWord(h.RunID), commandWord(h.Step), commandWord(h.PodUID), h.Generation))
 }
 
+// One line names the step, which of the three ends it was, and who took part.
+func renderHoldEnds(out io.Writer, ends []model.HoldEnd) error {
+	for _, end := range ends {
+		line := fmt.Sprintf("Hold ended %s: %s", end.Step, end.Outcome)
+		if end.Category != "" {
+			line += ", " + end.Category
+		}
+		if end.Reason != "" {
+			line += ": " + end.Reason
+		}
+		for _, p := range end.Participants {
+			line += "; " + p.Display()
+		}
+		if err := writeWrapped(out, line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func renderHeldPickup(out io.Writer, h model.HeldNotice) error {
 	mode := "exec possible"
 	if h.PatchOnly {

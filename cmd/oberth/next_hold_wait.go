@@ -32,17 +32,12 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []
 	if result.Run == nil || !result.HasHoldNotice() {
 		return nil
 	}
-	rendered := slices.Clone(previous)
-	for _, h := range result.HeldNotices {
-		key := waitHoldKey(h)
-		if !slices.Contains(rendered, key) {
-			rendered = append(rendered, key)
-			if resume && !result.TimedOut && result.Run.Status == stepmodel.RunRunning && waitHoldActionable(holds, result.Run.ID, key) {
-				h.RunID = result.Run.ID
-				if err := renderHeldPickup(a.out, h); err != nil {
-					return err
-				}
-			}
+	if err := renderHoldEnds(a.out, result.HoldEnds); err != nil {
+		return err
+	}
+	if resume && !result.TimedOut && result.Run.Status == stepmodel.RunRunning {
+		if err := a.renderHeldPickups(result, holds, previous); err != nil {
+			return err
 		}
 	}
 	keys := result.HoldContinuation(previous)
@@ -57,13 +52,31 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []
 	return err
 }
 
+func (a application) renderHeldPickups(result apicontract.WaitResult, holds []model.LiveHold, previous []string) error {
+	rendered := slices.Clone(previous)
+	for _, h := range result.HeldNotices {
+		key := waitHoldKey(h)
+		if slices.Contains(rendered, key) {
+			continue
+		}
+		rendered = append(rendered, key)
+		if waitHoldActionable(holds, result.Run.ID, key) {
+			h.RunID = result.Run.ID
+			if err := renderHeldPickup(a.out, h); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 type holdWait struct {
 	deadline time.Time
 	previous []string
 }
 
 func (a application) filterWaitHolds(ctx context.Context, session *flowSession, wait holdWait, result *apicontract.WaitResult) (json.RawMessage, bool, error) {
-	if len(result.HoldEnds) > 0 || result.TimedOut || result.Run == nil || result.Run.Status != stepmodel.RunRunning {
+	if waitReplyDelivered(*result) {
 		data, err := json.Marshal(result)
 		return data, false, err
 	}
@@ -78,7 +91,7 @@ func (a application) filterWaitHolds(ctx context.Context, session *flowSession, 
 	session.waitHolds = page.Holds
 	result.HeldNotices = waitHoldNotices(result.Run.ID, page.Holds, wait.previous)
 	result.HoldRefusals = waitHoldRefusals(result.Run.ID, page.Holds, wait.previous)
-	if len(result.HeldNotices) == 0 {
+	if !result.HasHoldNotice() {
 		result.TimedOut = true
 		if left := wait.deadline.Sub(a.config.Time()); left > 0 && !waitHoldQuiet(*result, page.Holds) {
 			if err := a.config.WaitFor(ctx, min(time.Second, left)); err != nil {
@@ -89,6 +102,11 @@ func (a application) filterWaitHolds(ctx context.Context, session *flowSession, 
 	result.AfterHolds = result.HoldContinuation(wait.previous)
 	data, err := json.Marshal(result)
 	return data, false, err
+}
+
+// A live notice needs the current listing before it is shown, even beside an end.
+func waitReplyDelivered(r apicontract.WaitResult) bool {
+	return r.TimedOut || r.Run == nil || r.Run.Status != stepmodel.RunRunning || len(r.HoldEnds) > 0 && len(r.HeldNotices) == 0
 }
 
 func waitHoldEligible(run string, h model.LiveHold) bool {
