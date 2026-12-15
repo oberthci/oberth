@@ -169,7 +169,7 @@ func checkSiblingCLIViews(t *testing.T, runCLI holdCLI, pusher apicontract.Calle
 	t.Helper()
 	raw := runCLI(pusher, 0, "run", "hold", "list", id, "--json")
 	var page apicontract.HoldPage
-	if err := json.Unmarshal([]byte(raw), &page); err != nil || len(page.Holds) != 1 || !page.Holds[0].Actionable || page.Holds[0].Reason != "" || page.Holds[0].Detail != "" || page.Holds[0].Remedy != "" {
+	if err := json.Unmarshal([]byte(raw), &page); err != nil || len(page.Holds) != 1 || !page.Holds[0].Actionable || page.Holds[0].Reason != "held; not picked up yet, 3 min left" || page.Holds[0].Detail != "" || page.Holds[0].Remedy != "" {
 		t.Fatal("CLI did not offer immediate live resume", raw, err)
 	}
 	h := page.Holds[0]

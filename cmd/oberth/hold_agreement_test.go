@@ -119,7 +119,7 @@ func checkAgreementRunView(t *testing.T, raw []byte, want string) {
 	}
 	stepReason := want
 	if want == "held for a fix" {
-		stepReason = "held; not picked up yet, 1 min left"
+		stepReason = "held; not picked up yet, 3 min left"
 	}
 	if run.DisplayReason != want || len(run.Steps) == 0 || run.Steps[0].DisplayReason != stepReason {
 		t.Fatal("run view disagrees with hold list", string(raw))
