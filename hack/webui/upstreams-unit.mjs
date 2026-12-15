@@ -38,7 +38,6 @@ for (const selection of [null, ['mirror'], [], ['empty','mirror','origin']]) {
  assert.equal(url.searchParams.get('limit'),'50');
 
 }
-console.log('Upstream unit assertions passed.');
 
 // Paint only the disclosure state: keep its SVG and the menu untouched.
 const glyph={textContent:'glyph',setAttribute(name,value){this[name]=value;}};
@@ -62,3 +61,4 @@ assert.equal(count.hidden,true);assert.equal(glyph.title,'Upstreams: all');
 vm.runInContext('upstreamSelection=["origin"];paintUpstreams()',allPaint);
 assert.equal(count.hidden,false);assert.equal(count.textContent,'1');assert.equal(glyph.title,'Upstreams: 1');
 assert.deepEqual(inputs.map(input=>input.checked),[false,false,true]);
+console.log('Upstream unit assertions passed.');

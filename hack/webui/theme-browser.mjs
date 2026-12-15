@@ -41,6 +41,7 @@ export async function themeContrast(client) {
  const result=await client.evaluate(`(()=>{
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});canvas.width=canvas.height=1;
   const rgba=value=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=value;ctx.fillRect(0,0,1,1);const c=[...ctx.getImageData(0,0,1,1).data];c[3]/=255;return c;};
+  const foreground=(node,value)=>{const color=rgba(value);for(let p=node;p;p=p.parentElement)color[3]*=Number(getComputedStyle(p).opacity);return color;};
   const over=(a,b)=>a.slice(0,3).map((v,i)=>v*a[3]+b[i]*(1-a[3]));
   const lum=c=>c.reduce((sum,v,i)=>{v/=255;return sum+(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)*[.2126,.7152,.0722][i];},0);
   const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
@@ -52,8 +53,7 @@ export async function themeContrast(client) {
    const placeholder=n.matches('input[placeholder]')&&!n.value;
    if(!text&&!n.matches('input,select')&&!placeholder)continue;
    if(n.closest('.agent.none')&&text==='—'&&document.documentElement.dataset.theme==='dark'){exempt++;continue;}
-   const style=getComputedStyle(n),bg=background(n),fg=rgba(placeholder?getComputedStyle(n,'::placeholder').color:style.color);
-   for(let p=n;p;p=p.parentElement)fg[3]*=Number(getComputedStyle(p).opacity);
+   const style=getComputedStyle(n),bg=background(n),fg=foreground(n,placeholder?getComputedStyle(n,'::placeholder').color:style.color);
    const r=ratio(over(fg,bg),bg),key=JSON.stringify([fg,bg]);
    if(!pairs.has(key))pairs.set(key,{ratio:r,foreground:fg,background:bg,where:n.tagName+'.'+n.className,sample:(text||n.placeholder||n.value).slice(0,60)});
    if(r<4.5)failures.push({ratio:r,where:n.tagName+'.'+n.className,sample:(text||n.placeholder||n.value).slice(0,60)});
@@ -68,7 +68,8 @@ export async function themeContrast(client) {
    if(r<3)failures.push({ratio:r,where:n.className});
   }
   for(const n of document.querySelectorAll('header #theme svg,header #upstream-toggle svg'))if(n.checkVisibility()){
-   const paint=getComputedStyle(n.querySelector('path')||n),fg=rgba(paint.fill==='none'?paint.stroke:paint.fill),surfaces=[background(n),background(n.closest('header'))];
+   const symbol=n.querySelector('path')||n,paint=getComputedStyle(symbol),stroke=paint.fill==='none',fg=foreground(symbol,stroke?paint.stroke:paint.fill),surfaces=[background(n),background(n.closest('header'))];
+   fg[3]*=Number(stroke?paint.strokeOpacity:paint.fillOpacity);
    const r=Math.min(...surfaces.map(bg=>ratio(over(fg,bg),bg))),where=n.parentElement.id;
    glyphs.push({where,ratio:r});if(r<3)failures.push({ratio:r,where});
   }

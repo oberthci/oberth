@@ -1,4 +1,5 @@
 import {headerGlyphs} from './header-glyphs.mjs';
+import {classicScrollbar} from './narrow-viewport.mjs';
 import {fixtureIssueCounts,fixtureIssueView} from './workspace-fixture.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline,step} from './cdp.mjs';
@@ -363,6 +364,18 @@ export async function upstreams(client) {
    if(width===360||width===1280){const capture=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/upstreams-${width}.png`,Buffer.from(capture.data,'base64'));}
   }
   await client.cdp('Emulation.clearDeviceMetricsOverride');
+ });
+ await test('long-names',async()=>{
+  await ready('/repos?view=all&upstreams=*','.repos');await evaluate('screen.reading');
+  await classicScrollbar(client,17);
+  await evaluate(`upstreamNames=['engineering-europe-internal-mirror'];upstreamCounts=new Map([[upstreamNames[0],3]]);paintUpstreams();upstreamToggle.click()`);
+  try {
+   for(const width of [320,360,760,1024,1280])for(const palette of ['light','dark']) {
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    const menu=await evaluate(`(()=>{theme(${JSON.stringify(palette)});const r=upstreamOptions.getBoundingClientRect();return {left:r.left,right:r.right,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth};})()`);
+    check(menu.left>=0&&menu.right<=menu.client&&menu.scroll<=menu.client,'long upstream names must keep the menu inside the usable viewport '+JSON.stringify({width,palette,menu}));
+   }
+  }finally{await client.cdp('Emulation.clearDeviceMetricsOverride');await ready('/runs?upstreams=*','.runs a.row');}
  });
  await evaluate(`localStorage.removeItem('oberth.upstreams')`);
  return results;

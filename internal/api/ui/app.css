@@ -358,6 +358,7 @@ header #upstream-toggle svg { fill: currentColor; stroke: none; }
  #server .reload { font-size: 0; }
  #signout { padding-inline: 5px; font-size: 11px; }
  header #theme, header #upstream-toggle { width: 30px; padding-inline: 5px; }
+ #upstream-options { width: 180px; }
 }
 @media (max-width: 599px) {
  header nav a, :root[data-theme] header nav a { padding-inline: 1px; font-family: system-ui, sans-serif; }
