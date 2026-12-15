@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = "github.com/oberthci/oberth/cmd/oberth"
 INSTALLER = "github.com/oberthci/oberth/internal/installer"
 STORE = CLI.removesuffix("cmd/oberth") + "internal/store"
+CONTROLLER = CLI.removesuffix("cmd/oberth") + "pkg/argoworkflow/controllertest"
+CONTROLLER_CONSUMERS = (CLI, INSTALLER, CLI.removesuffix("cmd/oberth") + "internal/argojob",
+                        CLI.removesuffix("cmd/oberth") + "pkg/argoworkflow")
 MIGRATION_TEST = "TestMigrationReleaseCoverage"
 TEST_LIMIT_SECONDS = 120
 TEST_LIMIT_EXCEPTIONS = {
@@ -291,6 +294,13 @@ def run_ci_shard(runner, base, name):
     else:
         listed = list(prepared["packages"])
     packages, count, index = ci_shard(name, listed)
+    if prepared is None and CONTROLLER in listed and any(package in CONTROLLER_CONSUMERS for package in packages):
+        # A held-step repair invalidates the shared oracle. Build current inputs
+        # privately before any test starts its own timeout or per-test clock.
+        status, controller = prepare_controller(runner, env, Path(env["GOTMPDIR"]) / "controller")
+        if status:
+            return status
+        base['OBERTH_CONTROLLER_TEST'] = env['OBERTH_CONTROLLER_TEST'] = str(controller)
     if packages == [CLI] and prepared is None:
         return run_shards(runner, dict(base, GOFLAGS=env["GOFLAGS"]), count, int(base["CHECK_PARALLEL"]), index)
     common = ["go", "test", "-race", "-count=1", "-timeout=" + LEAF_TIMEOUT, "-parallel=" + base["CHECK_PARALLEL"]]
@@ -317,9 +327,7 @@ def run_ci_shard(runner, base, name):
     (runner.artifacts / "ci-inventory.json").write_text(json.dumps({"all": sorted(expected), "selected": selected}, indent=2) + "\n")
     result, failed = 0, []
     controller_binary = None
-    controller_packages = (CLI, INSTALLER, CLI.removesuffix('cmd/oberth') + 'internal/argojob',
-                           CLI.removesuffix('cmd/oberth') + 'pkg/argoworkflow')
-    if prepared is not None and prepared.get("controller") and any(package in controller_packages for package in tests):
+    if prepared is not None and prepared.get("controller") and any(package in CONTROLLER_CONSUMERS for package in tests):
         relative = prepared["controller"]
         controller_binary = ci_artifacts.copy_file(
             base["CI_PREPARED"], prepared, relative, Path(env["GOTMPDIR"]) / relative)
@@ -342,7 +350,7 @@ def run_ci_shard(runner, base, name):
                 return status
             if Counter(test_names(listing)) != Counter(names):
                 raise ValueError("compiled CI test inventory differs: " + package)
-            if controller_binary is not None and package in controller_packages:
+            if controller_binary is not None and package in CONTROLLER_CONSUMERS:
                 test_env['OBERTH_CONTROLLER_TEST'] = str(controller_binary)
             if package == CLI:
                 for name in ('store', 'argojob'):
@@ -378,6 +386,13 @@ def test_events(package, binary, env):
 
 def test_names(raw):
     return sorted(line for line in raw.splitlines() if re.fullmatch(r"(?:Test|Fuzz|Example)\w*", line))
+
+
+def prepare_controller(runner, env, target):
+    target.mkdir()
+    status, _, raw = runner.run("prepare-controller", ["go", "run", "./hack/checkfixture/main.go", "--controller", str(target)],
+                                env, ROOT, capture=True)
+    return status, Path(json.loads(raw)["binary"]) if not status else None
 
 
 def prepare_ci(runner, base):
@@ -426,18 +441,11 @@ def prepare_ci(runner, base):
         status, rows[CLI] = compile_package(CLI)
         if status:
             return status
-    def compile_controller():
-        target = directory / "controller"
-        target.mkdir()
-        status, _, raw = runner.run("prepare-controller", ["go", "run", "./hack/checkfixture/main.go", "--controller", str(target)],
-                                    env, ROOT, capture=True)
-        return status, str(Path(json.loads(raw)["binary"]).relative_to(directory)) if not status else None
-
     result, controller = 0, None
     with ThreadPoolExecutor(max_workers=2) as pool:
         # Start the longest dependency graph alongside package links, within
         # the same two-command memory bound as the ordinary link workers.
-        oracle = pool.submit(compile_controller) if CLI.removesuffix('cmd/oberth') + 'pkg/argoworkflow/controllertest' in packages else None
+        oracle = pool.submit(prepare_controller, runner, env, directory / "controller") if CONTROLLER in packages else None
         pending = {package: pool.submit(compile_package, package) for package in sorted(packages) if package != CLI}
         for package, future in pending.items():
             status, row = future.result()
@@ -446,6 +454,7 @@ def prepare_ci(runner, base):
         if oracle is not None:
             status, controller = oracle.result()
             result = result or status
+            controller = str(controller.relative_to(directory)) if controller is not None else None
     if result:
         return result
     ci_artifacts.publish(directory, ROOT, base, before, rows, controller)

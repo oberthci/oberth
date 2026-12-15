@@ -14,15 +14,18 @@ func TestBuildBrowserOfferedBeforeRaceBacklog(t *testing.T) {
 	}
 	dag := w.GetTemplateByName("go-tests").DAG
 	targets := strings.Fields(dag.Target)
-	if strings.Join(targets[:min(3, len(targets))], " ") != "compile-go compile-browser browser-ui-0" {
+	if strings.Join(targets[:min(5, len(targets))], " ") != "compile-go compile-browser browser-ui-0 browser-go plans" {
 		t.Fatal("browser UI is offered behind the race backlog", targets)
 	}
-	if dag.Tasks[2].Name != "browser-ui-0" || dag.Tasks[2].Depends != "compile-browser.Succeeded" {
-		t.Fatal("browser UI no longer starts directly from its inputs", dag.Tasks[2])
-	}
-	for _, task := range dag.Tasks[3:] {
-		if task.Depends != "compile-browser.Succeeded" {
-			t.Fatal("native backlog can fill the node before browser inputs exist", task.Name, task.Depends)
+	for _, task := range dag.Tasks {
+		want := "compile-go.Succeeded"
+		if task.Name == "compile-go" {
+			want = ""
+		} else if strings.HasPrefix(task.Name, "browser-") {
+			want = "compile-browser.Succeeded"
+		}
+		if task.Depends != want {
+			t.Fatal("test must start directly from its compiler", task.Name, task.Depends)
 		}
 	}
 	browser := w.GetTemplateByName("browser").Container.Resources

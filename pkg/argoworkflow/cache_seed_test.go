@@ -26,6 +26,35 @@ func TestOwnCacheSeedsSeparateReadersAndWriters(t *testing.T) {
 	}
 }
 
+func TestOwnColdCacheLeavesSharedBuildSeedUntouched(t *testing.T) {
+	w := cacheSeedWorkflow(t, "build")
+	dir := cacheSeedFixture(t)
+	if err := os.WriteFile(filepath.Join(dir, "cold-cache"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	seed := filepath.Join(dir, "seed/build/existing")
+	before, err := os.ReadFile(seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runCacheSeedCommand(t, w, "cache-warm", dir)
+	if _, err := os.Stat(filepath.Join(dir, "cache/build/existing")); !os.IsNotExist(err) {
+		t.Fatal("cold run imported the shared build cache", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cache/build/new"), []byte("cold compile"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runCacheSeedCommand(t, w, "cache-save", dir)
+	after, err := os.ReadFile(seed)
+	if err != nil || string(after) != string(before) {
+		t.Fatal("cold run changed the shared build cache", string(after), err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "seed/build/new")); !os.IsNotExist(err) {
+		t.Fatal("cold run published build cache entries", err)
+	}
+	assertSeedDownloads(t, "build", dir)
+}
+
 func TestOwnCacheSaveMemoryHeadroom(t *testing.T) {
 	for _, file := range []string{"build", "walk-vm"} {
 		t.Run(file, func(t *testing.T) {
@@ -392,7 +421,7 @@ func runCacheSeedCommand(t *testing.T, w *wf.Workflow, name, dir string) {
 	if step == nil {
 		t.Fatal("missing seed lifecycle", name)
 	}
-	replace := strings.NewReplacer("/cache-seed/", filepath.Join(dir, "seed")+"/", "/lint-cache/", filepath.Join(dir, "lint")+"/", "/cache/", filepath.Join(dir, "cache")+"/", "{{workflow.name}}", "test-run")
+	replace := strings.NewReplacer("/cache-seed/", filepath.Join(dir, "seed")+"/", "/lint-cache/", filepath.Join(dir, "lint")+"/", "/cache/", filepath.Join(dir, "cache")+"/", "{{workflow.name}}", "test-run", ".oberth/cold-cache", filepath.Join(dir, "cold-cache"))
 	args := append([]string{}, step.Container.Command[1:]...)
 	for _, arg := range step.Container.Args {
 		args = append(args, replace.Replace(arg))
