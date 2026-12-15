@@ -219,6 +219,8 @@ const results=[];
  await loaded('/runs','#signin:not([hidden])');
  const auth = await evaluate(`({reason:document.querySelector('#notice').textContent,password:document.querySelector('#signin input').type,hidden:document.querySelector('main').hidden})`);
  check(auth.reason.includes('Caller credentials are invalid.')&&auth.reason.includes('Reconnect with a current bearer')&&auth.hidden&&auth.password==='password','401 form or refusal lost '+JSON.stringify(auth));
+ // The shared client outlives this lane: restore the valid bearer for the next lane.
+ await evaluate(`localStorage.setItem('oberth.token',${JSON.stringify(client.token)})`);
  const {errors,origins}=assertBrowserEvents(events,origin);
  await writeFile(`${shots}/browser-checks.json`,JSON.stringify({results,scriptErrors:errors.length,externalRequests:origins,interaction,streamBounds,auth,liveCheck,logEdges,intermediate,rerun,promotion,formats},null,2));
  return {results,formats,themeChecks,contrastChecks};

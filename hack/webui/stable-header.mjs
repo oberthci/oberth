@@ -20,5 +20,7 @@ export async function stableHeader(client) {
   check(result.detail.includes('<script>plain diagnostic text</script>')&&!result.executed,'step diagnostic was hidden or interpreted as markup '+JSON.stringify(result));
   results.push({width,theme,...result});
  }
+ // The shared client outlives this lane: leave the default viewport for the next lane.
+ await client.cdp('Emulation.clearDeviceMetricsOverride');
  return results;
 }

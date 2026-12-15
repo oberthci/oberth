@@ -352,7 +352,7 @@ header #upstream-toggle svg { fill: currentColor; stroke: none; }
  header .brand .logo { display: none; }
  header nav { order: 0; min-width: 0; }
  header nav a, :root[data-theme] header nav a { flex: none; height: 48px; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: nowrap; }
- #server { position: relative; justify-content: center; }
+ #server { position: relative; justify-content: center; min-width: 24px; }
  #server .server-name, #server .ver { display: none; }
  #server .slot { position: absolute; inset: -12px 0; }
  #server .reload { font-size: 0; }
@@ -361,19 +361,21 @@ header #upstream-toggle svg { fill: currentColor; stroke: none; }
  #upstream-options { width: 180px; }
 }
 @media (max-width: 599px) {
- header nav a, :root[data-theme] header nav a { padding-inline: 1px; font-family: system-ui, sans-serif; }
- #signout { font-family: system-ui, sans-serif; }
+ header nav a, :root[data-theme] header nav a { padding-inline: 1px; }
+ header nav a, :root[data-theme] header nav a, header .brand, #signout { letter-spacing: -1px; }
  header #theme, header #upstream-toggle { width: 26px; padding-inline: 3px; }
 }
 @media (max-width: 399px) {
  header nav a, :root[data-theme] header nav a { padding-inline: 0; font-weight: 400; }
  #signout { padding-inline: 1px; font-weight: 400; }
+ header nav a, :root[data-theme] header nav a, header .brand, #signout { letter-spacing: -1.5px; }
 }
 @media (max-width: 359px) {
  header { column-gap: 1px; padding-inline: 4px; }
- header .brand { font-family: system-ui, sans-serif; }
+ header nav a, :root[data-theme] header nav a, #signout { letter-spacing: -1.6px; }
+ header .brand { letter-spacing: -2px; }
  #signout { padding-inline: 0; }
- header #theme, header #upstream-toggle { width: 22px; padding-inline: 1px; }
+ header #theme, header #upstream-toggle { width: 20px; padding-inline: 1px; }
 }
 @media (max-width: 759px) {
  .server .reload { font-size: 0; }
