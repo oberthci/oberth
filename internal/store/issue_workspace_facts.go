@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"github.com/oberthci/oberth/internal/model"
+	"maps"
 )
 
 func factMilestone(f issueFact) (int64, error) {
@@ -17,7 +18,15 @@ func (l issueList) workspaceParents(scope issueScope, id int64) (map[int64]bool,
 	if id == 0 {
 		return nil, nil
 	}
-	parents := map[int64]bool{id: true}
+	return l.scopeMilestoneParents(scope, []int64{id})
+}
+
+func (l issueList) scopeMilestoneParents(scope issueScope, ids []int64) (map[int64]bool, error) {
+	selected := map[int64]bool{}
+	for _, id := range ids {
+		selected[id] = true
+	}
+	parents := maps.Clone(selected)
 	for _, f := range l.facts {
 		if f.kind != "milestone" {
 			continue
@@ -29,7 +38,7 @@ func (l issueList) workspaceParents(scope issueScope, id int64) (map[int64]bool,
 			}
 			return nil, err
 		}
-		if parent == id {
+		if parent > 0 && selected[parent] {
 			parents[f.id] = true
 		}
 	}

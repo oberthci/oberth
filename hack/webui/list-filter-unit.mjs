@@ -57,3 +57,12 @@ test('loaded rows and their headings toggle synchronously' ,()=>{
  c.box.filterLoadedRows(c.view,'issues','absent');assert.equal(heading.hidden,true);
  c.box.filterLoadedRows(c.view,'issues','');assert.deepEqual(rows.map(r=>r.hidden),[false,false]);assert.equal(heading.hidden,false);
 });
+
+test('multiple selected milestone scopes use one server page and retain the cursor',async()=>{
+ const calls=[],box={URLSearchParams,selectedMilestones:choice=>choice.milestones.split(','),upstreamIssues:async query=>{calls.push(query);return {issues:[],counts:{},total:0};}};
+ vm.createContext(box);vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),box);
+ await box.readIssuePage({milestones:'7,8',query:'needle',before:'50'},undefined,true);
+ assert.equal(calls.length,1);
+ assert.deepEqual(Array.from(calls[0].milestones),['7','8']);
+ assert.equal(calls[0].query,'needle');assert.equal(calls[0].before,'50');assert.equal(calls[0].workspace,true);
+});

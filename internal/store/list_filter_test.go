@@ -120,7 +120,7 @@ func requireRunTextMatches(t *testing.T, rows []stateport.Run, q string) {
 func TestIssueFilterScopedSnapshotMatchesSQL(t *testing.T) {
 	s := filterIssueFixture(t, 12)
 	for _, f := range []model.IssueFilter{
-		{Query: "cache", Label: "ready"}, {Query: "cache", Milestone: 3000}, {Query: "cache", Milestone: 3001, Label: "ready"}, {Query: "cache", Unassigned: true},
+		{Query: "cache", Label: "ready"}, {Query: "cache", Milestone: 3000}, {Query: "cache", Milestone: 3001, Label: "ready"}, {Query: "cache", Unassigned: true}, {Query: "cache", Milestones: []int64{3000, 3001}}, {Query: "cache", Milestones: []int64{0, 3001}},
 	} {
 		f.Limit = 3
 		f.State = "all"
@@ -173,7 +173,7 @@ func TestListFilterCopySizeMeasurement(t *testing.T) {
 		}
 		t.Logf("issues=2000 body_bytes=8510 query=%q list+counts+workspace mean=%s", q, time.Since(start)/5) //nolint:forbidigo // Record measured query cost.
 	}
-	for _, f := range []model.IssueFilter{{Query: "needletext", Label: "ready"}, {Query: "needletext", Milestone: 3000}, {Query: "needletext", Milestone: 3001, Label: "ready"}} {
+	for _, f := range []model.IssueFilter{{Query: "needletext", Label: "ready"}, {Query: "needletext", Milestone: 3000}, {Query: "needletext", Milestone: 3001, Label: "ready"}, {Query: "needletext", Milestones: []int64{3000, 3001}, Label: "ready"}} {
 		f.State = "open"
 		f.View = "all"
 		f.Limit = 50
@@ -183,7 +183,7 @@ func TestListFilterCopySizeMeasurement(t *testing.T) {
 			_, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, f)
 			requireOK(t, err)
 		}
-		t.Logf("issues=2000 query=%q label=%q milestone=%d composed list+counts+workspace mean=%s", f.Query, f.Label, f.Milestone, time.Since(start)/5) //nolint:forbidigo // Record measured query cost.
+		t.Logf("issues=2000 query=%q label=%q milestone=%d milestones=%v composed list+counts+workspace mean=%s", f.Query, f.Label, f.Milestone, f.Milestones, time.Since(start)/5) //nolint:forbidigo // Record measured query cost.
 	}
 	runs, repos := sizedListCostFixture(t, 5000)
 	_, err = runs.writer.ExecContext(t.Context(), `UPDATE runs SET admission=(SELECT admission FROM runs ORDER BY sequence LIMIT 1)`)

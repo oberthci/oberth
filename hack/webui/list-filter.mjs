@@ -1,5 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {check,deadline} from './cdp.mjs';
+import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
 export async function listFilters(client) {
  const results=[];
@@ -64,6 +65,16 @@ export async function listFilters(client) {
  await client.loaded('/issues?view=all&query=flaky','.issues a.row');await settled();
  check(await client.evaluate(`screen.filterInput.value==='flaky'&&screen.listItems.every(i=>/flaky/i.test(i.title))`),'reload lost filter');
  for(const [path,selector] of [['/status','.server-facts'],['/issues/42','.issue h1'],['/runs/22222222','.run-identity']]){await client.loaded(path,selector);check(await client.evaluate(`!document.querySelector('.list-filter,header input[type="search"]')`),'detail/status has search '+path);}
- await writeFile(client.artifacts+'/list-filter.json',JSON.stringify({results,stale},null,2));
+ // Existing multiple milestone selections are one server scope, including a non-All view.
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(workspaceFixture())});
+ for(const view of ['all','working']) {
+  await client.loaded('/issues?view='+view+'&milestones=102,103','.issues a.row');await settled();
+  await client.evaluate('window.scopeReads=[];const previousScopeFetch=fetch;window.fetch=(path,options)=>{if(new URL(path,location.href).pathname==="/api/issues")scopeReads.push(String(path));return previousScopeFetch(path,options);};');
+  await type('hybrid');await settled();
+  const scoped=await client.evaluate('({reads:scopeReads,ids:screen.listItems.map(i=>i.id),view:new URLSearchParams(location.search).get("view"),scopes:new URLSearchParams(location.search).get("milestones")})');
+  check(scoped.reads.length>0&&scoped.reads.length<=2&&scoped.ids.length>0&&scoped.view===view&&scoped.scopes==='102,103'&&scoped.reads.every(path=>new URL(path,'http://fixture.invalid').searchParams.get('milestones')==='102,103'),'combined milestone query budget '+JSON.stringify(scoped));
+ }
+ await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+ await writeFile(client.artifacts+'/list-filter.json' ,JSON.stringify({results,stale},null,2));
  return results;
 }

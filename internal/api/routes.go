@@ -132,12 +132,24 @@ func queryValue(value string, schema apicontract.Schema) (any, error) {
 	case "integer":
 		return strconv.ParseInt(value, 10, 64)
 	case "array":
-		if value == "" {
-			return []string{}, nil
-		}
-		return strings.Split(value, ","), nil
+		return queryArray(value, schema)
 	}
 	return value, nil
+}
+func queryArray(value string, schema apicontract.Schema) ([]any, error) {
+	values := []any{}
+	if value == "" {
+		return values, nil
+	}
+	items, _ := schema["items"].(apicontract.Schema)
+	for _, part := range strings.Split(value, ",") {
+		item, err := queryValue(part, items)
+		if err != nil {
+			return nil, err
+		}
+		values = append(values, item)
+	}
+	return values, nil
 }
 func (s *Server) action(name string) endpoint {
 	return func(w http.ResponseWriter, r *http.Request, c apicontract.Caller) {

@@ -109,18 +109,17 @@ function issuesScreen(view, id) {
  view.read = async () => {
   const readSignal = view.readController?.signal || signal;
   const revision = view.revision, query = new URLSearchParams(location.search), choice = issueChoice(query);
-  if (choice.milestones) {
-   const metadata = await readIssuePage({...choice, milestones: null, milestone: null, limit: 1}, readSignal, true);
-   const canonical = new URL(milestoneSelection(choice, selectedMilestones(choice), metadata.milestones), location.href);
-   Object.assign(choice, issueChoice(canonical.searchParams), {before: choice.before, after: choice.after});
-   for (const key of ["milestones", "milestone"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
-  }
   if (signal.aborted || view.revision !== revision) return;
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : null, initialState = issueViewState(requested || "all", choice);
   const initialRead = readIssuePage({...choice, view: "all", state: initialState, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, readSignal, true);
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, readSignal) : null;
   const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
   if (signal.aborted || view.revision !== revision) return;
+  if (choice.milestones) {
+   const canonical = new URL(milestoneSelection(choice, selectedMilestones(choice), initial.milestones), location.href);
+   Object.assign(choice, issueChoice(canonical.searchParams), {before: choice.before, after: choice.after});
+   for (const key of ["milestones", "milestone", "unassigned"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
+  }
   choice.view = requested || milestoneDefaultView(initial.milestones?.find(item => String(item.id) === choice.milestone));
   query.delete("unassigned");
   query.set("view", choice.view);

@@ -53,7 +53,7 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 	if err := f.before(ctx, "ScopedIssues", false); err != nil {
 		return stateport.IssuePage{}, err
 	}
-	if !model.ValidIssueView(q.View) {
+	if !model.ValidIssueView(q.View) || !q.ValidMilestones() {
 		return stateport.IssuePage{}, runProblem(publicerr.InvalidInput)
 	}
 	if q.Limit < 1 || q.Before < 0 || q.After < 0 || q.Before > 0 && q.After > 0 {

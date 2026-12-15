@@ -15,7 +15,7 @@ const controls=[
  ['plain-copy','status-glossary.js','The last worker left. Someone needs to take over.','A stale lease has no work status.','status descriptions are short'],
  ['digits','issues.js','useGrouping: false','useGrouping: true','all shared counts use plain digits'],
  ['multi-select','milestones.js','selected.length > 1 ? selected.join(",") : null','null','milestone selections toggle independently'],
- ['paging','issue-data.js','all.slice(-limit)','all.slice(0, limit)','multiple disjoint milestone pages'],
+ ['paging','issue-data.js','delete query.hideIdle;','delete query.before; delete query.after; delete query.hideIdle;','multiple disjoint milestone pages'],
 ];
 const results=[];
 for(const [name,file,from,to,failure] of controls){

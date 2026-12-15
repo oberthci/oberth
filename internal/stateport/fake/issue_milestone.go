@@ -120,7 +120,19 @@ func (m *runMemory) finishIssueEdit(v model.Issue, p model.IssuePatch, a statepo
 }
 
 func (m *runMemory) inWorkspace(v model.Issue, q model.IssueFilter) bool {
-	return (!q.Unassigned || v.Milestone == nil) && (q.Milestone == 0 || m.inMilestone(v, q.Milestone))
+	if q.Unassigned && v.Milestone != nil {
+		return false
+	}
+	ids := q.MilestoneIDs()
+	if len(ids) == 0 {
+		return true
+	}
+	for _, id := range ids {
+		if id == 0 && v.Milestone == nil || id > 0 && m.inMilestone(v, id) {
+			return true
+		}
+	}
+	return false
 }
 
 func checkIssueWorkEdit(v model.Issue, p model.IssuePatch, a stateport.Action, now time.Time) error {

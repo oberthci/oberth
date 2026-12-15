@@ -148,6 +148,12 @@ func issueSet(scope string, args []any, f model.IssueFilter) (string, []any) {
 		query += ` AND ` + milestoneChildren
 		args = append(args, f.Milestone, f.Milestone)
 	}
+
+	if len(f.Milestones) > 0 {
+		query += ` AND (coalesce(json_extract(value,'$.milestone'),0) IN (SELECT value FROM json_each(?)) OR json_extract(value,'$.milestone') IN (SELECT id FROM issues WHERE json_extract(value,'$.kind')='milestone' AND json_extract(value,'$.milestone') IN (SELECT value FROM json_each(?))))`
+		scopes := encode(f.Milestones)
+		args = append(args, scopes, scopes)
+	}
 	if f.Label != "" {
 		query += ` AND EXISTS (SELECT 1 FROM json_each(issues.value,'$.labels') WHERE value=?)`
 		args = append(args, f.Label)
@@ -292,7 +298,7 @@ func validateIssueFilter(filter model.IssueFilter) error {
 
 // validIssuePaging allows one cursor at a time and no negative cursor.
 func validIssuePaging(f model.IssueFilter) bool {
-	return f.Milestone >= 0 && f.Before >= 0 && f.After >= 0 && (f.Before == 0 || f.After == 0)
+	return f.ValidMilestones() && f.Before >= 0 && f.After >= 0 && (f.Before == 0 || f.After == 0)
 }
 
 // The delivery projection feeds the shared counts and cursors.

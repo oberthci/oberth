@@ -252,6 +252,11 @@
     "CommandFlow": false,
     "Arguments": [
       {
+        "Name": "query",
+        "Sensitive": false,
+        "Position": 0
+      },
+      {
         "Name": "after",
         "Sensitive": false,
         "Position": 0
@@ -835,6 +840,11 @@
     "Command": "issue list",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "milestones",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "view",
         "Sensitive": false,

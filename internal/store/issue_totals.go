@@ -272,7 +272,7 @@ func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	if f.Unassigned && v.milestone != nil {
 		return false, true
 	}
-	if f.Milestone == 0 {
+	if len(f.MilestoneIDs()) == 0 {
 		return true, true
 	}
 	id, ok := v.milestone.(int64)

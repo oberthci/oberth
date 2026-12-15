@@ -54,6 +54,7 @@ export function workspaceInjection(fixture) {
   if(url.pathname.startsWith('/api/issues/')){const issue=data.issues.find(issue=>String(issue.id)===url.pathname.split('/').at(-1)),m=issue&&data.milestones.find(m=>m.id===issue.milestone),summary=issue?.milestone_summary||m;return new Response(JSON.stringify(issue?{...issue,milestone_summary:issue.milestone_summary_reason?null:summary,view:classify(issue)}:issue));}
   for(const issue of data.issues)issue.view=classify(issue);
   let rows=q.get('kind')==='milestone'?data.milestones:data.issues;
+  if(q.has('milestones'))rows=rows.filter(issue=>q.get('milestones').split(',').some(id=>id==='0'?!issue.milestone:inMilestone(issue,Number(id))));
   if(q.has('milestone'))rows=rows.filter(issue=>inMilestone(issue,Number(q.get('milestone'))));
   if(q.get('unassigned')==='true')rows=rows.filter(issue=>!issue.milestone);
   if(q.get('repo'))rows=rows.filter(issue=>issue.repo===q.get('repo'));

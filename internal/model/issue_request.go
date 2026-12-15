@@ -71,6 +71,7 @@ func (v IssuePatch) Validate() error {
 // or all. Before pages to older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
+	Milestones         []int64         `json:"milestones,omitempty"`
 	View               string          `json:"view,omitempty"`
 	Working            bool            `json:"working,omitempty"`
 	Workspace          bool            `json:"-"`
@@ -86,4 +87,28 @@ type IssueFilter struct {
 	Before             int64           `json:"before,omitempty"`
 	After              int64           `json:"after,omitempty"`
 	Limit              int             `json:"limit,omitempty"`
+}
+
+// MilestoneIDs selects existing scopes; an empty selection means every scope.
+func (f IssueFilter) MilestoneIDs() []int64 {
+	if len(f.Milestones) > 0 {
+		return f.Milestones
+	}
+	if f.Milestone > 0 {
+		return []int64{f.Milestone}
+	}
+	return nil
+}
+
+// ValidMilestones keeps a scope set separate from the single-scope selectors.
+func (f IssueFilter) ValidMilestones() bool {
+	if f.Milestone < 0 || len(f.Milestones) > 0 && (f.Milestone != 0 || f.Unassigned) {
+		return false
+	}
+	for _, id := range f.Milestones {
+		if id < 0 {
+			return false
+		}
+	}
+	return true
 }
