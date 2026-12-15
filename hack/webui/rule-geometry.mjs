@@ -19,7 +19,7 @@ export function ruleGeometry(totalRows,headerLabel,{rowProfile}={}) {
   const container=node.closest('.runs,.repos,.settings-scroll,.page-side,.issue-runs');
   const sideways=!!container&&['auto','scroll'].includes(getComputedStyle(container).overflowX)&&container.scrollWidth>container.clientWidth+1;
   let singleRow=true;
-  if(rowProfile==='workspace')singleRow=box.height===(node.matches('.issues-workspace .ms-title:not(:first-child)')?37:node.classList.contains('ms-title')?44:node.classList.contains('head')?38:37)&&[...node.children].filter(visible).every(cell=>cell.getBoundingClientRect().height<=22&&getComputedStyle(cell).whiteSpace==='nowrap');
+  if(rowProfile==='workspace')singleRow=box.height===(node.classList.contains('ms-title')?44:node.classList.contains('head')?38:37)&&[...node.children].filter(visible).every(cell=>cell.getBoundingClientRect().height<=22&&getComputedStyle(cell).whiteSpace==='nowrap');
   if(rowProfile==='lists'&&node.matches('.runs a.row,.repos a.row,.issues a.row,.setting-row')){
    const inset=cell=>{const style=getComputedStyle(cell);return parseFloat(style.paddingTop)+parseFloat(style.paddingBottom)+parseFloat(style.borderTopWidth)+parseFloat(style.borderBottomWidth);};
    const line=parseFloat(getComputedStyle(node).lineHeight),content=box.height-inset(node)-(node.matches('.setting-row')?inset(node.firstElementChild):0);

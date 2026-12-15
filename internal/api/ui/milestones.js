@@ -69,11 +69,11 @@ function prioritySelection(choice, priorities) {
  return issueViewURL(choice, {priority: priorities.length ? issuePriorities.filter(priority => priorities.includes(priority)).join(",") : issuePriorities.join(",")});
 }
 function paintPriorities(sidebar, picker, choice) {
- const selected = (choice.priority || "high,medium").split(",");
+ const selected = (choice.priority || "high,medium").split(","), titleClass = sidebar.hidden ? "ms-title" : "priority-title";
  const title = priority => priority[0].toUpperCase() + priority.slice(1);
  if (sidebar.hidden) sidebar.replaceChildren();
  sidebar.hidden = false;
- sidebar.append(h("div", {class: "row ms-title"}, "Priority",
+ sidebar.append(h("div", {class: "row " + titleClass}, "Priority",
   choice.priority && choice.priority !== "high,medium" ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(issueViewURL(choice, {priority: null}))}, "Reset") : null),
   ...issuePriorities.map(priority => {
    const chosen = selected.includes(priority);
