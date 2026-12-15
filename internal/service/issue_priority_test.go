@@ -3,12 +3,12 @@ package service_test
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/oberthci/oberth/internal/api"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/api"
 	apifake "github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"

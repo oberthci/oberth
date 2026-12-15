@@ -44,7 +44,9 @@ export async function issueColumns(client) {
     check(!metrics.overflow, 'issue page overflow ' + context);
     for (const row of metrics.rows) {
      // Grouping preserves this fixture's source order within its milestones.
-     const id = Number(row.cells[0].text.slice(1)), index = fixture.issues.findIndex(issue => issue.id === id);
+     const match = row.cells[0].text.match(/^#(\d+)M$/);
+     check(match, 'issue number must retain its medium priority mark ' + context);
+     const id = Number(match[1]), index = fixture.issues.findIndex(issue => issue.id === id);
      check(row.cells[2].text === (index & 4 ? 'widget' : '—') && (index & 2 ? row.cells[4].text.startsWith('agent-b@builder · ') : row.cells[4].text === '—'), 'issue empty value or repo wrong ' + context);
      check(row.cells.every((cell, j) => cell.align === metrics.header[j].align && cell.align === (j === 5 ? 'right' : 'left')), 'issue text alignment differs ' + context);
      if (width >= 680) check(row.cells.every((cell, j) => cell.visible === metrics.header[j].visible && (!cell.visible || Math.abs(cell.left - metrics.header[j].left) < .5 && Math.abs(cell.right - metrics.header[j].right) < .5)), 'issue header/row columns differ ' + context);
@@ -126,7 +128,7 @@ export async function issueTitleRoom(client) {
   await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
   for(const width of [1920,1440,1100,375,320])for(const palette of ['dark','light']){
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   const rows=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelectorAll('.issues a.row')].map(row=>{const cell=row.querySelector('.issue-title'),title=cell.querySelector('.title'),priority=cell.querySelector('.issue-priority'),style=getComputedStyle(priority),priorityWidth=style.position==='absolute'?0:priority.getBoundingClientRect().width+(parseFloat(style.marginLeft)||0)+(parseFloat(style.marginRight)||0);return {gap:cell.getBoundingClientRect().left-row.querySelector('.issue-id').getBoundingClientRect().right,available:cell.clientWidth-priorityWidth,title:title.getBoundingClientRect().width,height:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};});})()`);
+   const rows=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelectorAll('.issues a.row')].map(row=>{const cell=row.querySelector('.issue-title'),title=cell.querySelector('.title');return {gap:cell.getBoundingClientRect().left-row.querySelector('.issue-id').getBoundingClientRect().right,available:cell.clientWidth,title:title.getBoundingClientRect().width,height:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};});})()`);
    check(rows.every(row=>!row.overflow&&row.height===37&&row.title>=row.available-1),'issue title must use its available column '+JSON.stringify({width,palette,rows}));
    if(width>=360)check(rows.every(row=>row.gap>=3),'issue number must stay apart from its title '+JSON.stringify({width,palette,rows}));
    results.push({width,palette,rows});

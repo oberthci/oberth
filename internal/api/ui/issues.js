@@ -84,7 +84,7 @@ function issueRow(issue, back, now, view = "all") {
  const repo = issue.repo ? shortIssueRepo(issue.repo) : "—";
  const agent = holder(issue, now);
  return h("a", {class: "row", href: "/issues/" + issue.id + back, "data-key": String(issue.id), title: [issue.title, agent.title].filter(Boolean).join(" · ")},
-  h("span", {class: "issue-id"}, "#" + issue.id),
+  h("span", {class: "issue-id"}, "#" + issue.id, h("span", {class: "issue-priority " + issue.priority, title: "Priority: " + issue.priority, role: "img", "aria-label": "Priority: " + issue.priority}, {high: "H", medium: "M", low: "L"}[issue.priority])),
   issueTitleCell(issue),
   h("span", {class: "place", title: issue.repo || "—"}, repo), view === "all" ? workChip(issue.state === "closed" ? "closed" : issue.status) : null,
   agent, touched(issue, now));
