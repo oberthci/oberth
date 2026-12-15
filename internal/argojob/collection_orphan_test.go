@@ -35,10 +35,8 @@ func (p collectedPodClient) Delete(ctx context.Context, name string, opts meta.D
 }
 
 func TestFinishedWorkflowCollectsPendingPodsBeforeWorkflowTTL(t *testing.T) {
-	t.Parallel()
 	for _, phase := range []wf.WorkflowPhase{wf.WorkflowSucceeded, wf.WorkflowFailed, wf.WorkflowError} {
 		t.Run(string(phase), func(t *testing.T) {
-			t.Parallel()
 			collectPendingPods(t, phase)
 		})
 	}

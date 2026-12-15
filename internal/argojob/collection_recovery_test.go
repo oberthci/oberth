@@ -20,7 +20,6 @@ func TestCollectionResumesAfterFinishAndBackfillsMissingTTL(t *testing.T) {
 	t.Parallel()
 	for _, historical := range []bool{false, true} {
 		t.Run(map[bool]string{false: "current", true: "historical"}[historical], func(t *testing.T) {
-			t.Parallel()
 			checkCollectionRecovery(t, historical)
 		})
 	}

@@ -12,7 +12,6 @@ import (
 )
 
 func TestParallelSiblingWaitClockPolicy(t *testing.T) {
-	t.Parallel()
 	for _, state := range []string{"pending", "pending without Pod", "terminating", "terminating held", "terminating finished"} {
 		for _, defaultOffer := range []bool{true, false} {
 			name := state + "/explicit"
@@ -20,7 +19,6 @@ func TestParallelSiblingWaitClockPolicy(t *testing.T) {
 				name = state + "/default"
 			}
 			t.Run(name, func(t *testing.T) {
-				t.Parallel()
 				checkParallelSiblingClock(t, state, defaultOffer)
 			})
 		}

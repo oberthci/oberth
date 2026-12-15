@@ -114,10 +114,8 @@ func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
 }
 
 func TestDefaultHoldPauseTracksChangedEligibility(t *testing.T) {
-	t.Parallel()
 	for _, change := range []string{"sibling finished", "native deadline", "changed spec", "missing receipt", "pending sibling"} {
 		t.Run(change, func(t *testing.T) {
-			t.Parallel()
 			checkChangedHoldEligibility(t, change)
 		})
 	}

@@ -17,10 +17,8 @@ import (
 )
 
 func TestCancelledTTLCollectionKeepsHistoryAfterNativeDeletion(t *testing.T) {
-	t.Parallel()
 	for _, queued := range []bool{false, true} {
 		t.Run(map[bool]string{false: "during-step", true: "queued"}[queued], func(t *testing.T) {
-			t.Parallel()
 			checkCancelledCollectionHistory(t, queued)
 		})
 	}

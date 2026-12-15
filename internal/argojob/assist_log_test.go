@@ -106,7 +106,6 @@ func TestAssistLogFailurePreventsDispatch(t *testing.T) {
 }
 
 func TestAssistFinalExitSurvivesCollection(t *testing.T) {
-	t.Parallel()
 	db, f, b, pod := collectionFixture(t)
 	logs, err := runlog.Open(t.Context(), t.TempDir(), 64<<10)
 	compositionOK(t, err)

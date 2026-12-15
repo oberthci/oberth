@@ -24,7 +24,6 @@ import (
 // Release-gate measurement: pod execs caused by one armed step whose command is
 // still running (helper answers closed, readiness probe not passing).
 func TestGateRunningArmedStepExecLoad(t *testing.T) {
-	t.Parallel()
 	f := liveResume(t)
 	f.pods.Object.Status.ContainerStatuses[0].Ready = false
 	var calls atomic.Int64

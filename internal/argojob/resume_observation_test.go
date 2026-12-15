@@ -23,7 +23,6 @@ func TestResumeInformerLag(t *testing.T) {
 				name = snapshot + "/restart"
 			}
 			t.Run(name, func(t *testing.T) {
-				t.Parallel()
 				checkResumeInformerLag(t, restart, snapshot)
 			})
 		}
