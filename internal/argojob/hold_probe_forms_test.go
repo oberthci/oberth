@@ -47,7 +47,7 @@ func checkEndedProbeForm(t *testing.T, failure error, cancelling bool) {
 			switch {
 			case state == "ended":
 				want, first = "DEBUG", "DEBUG"
-			case !cancelling && state != "running":
+			case !cancelling:
 				first = "DEBUG"
 			}
 			// Every completed failure keeps the same receipt and backoff,
