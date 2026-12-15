@@ -171,6 +171,14 @@ func (b *bridge) direct(ctx context.Context, req rpcRequest) ([]byte, error) {
 }
 
 func (c *Client) direct(ctx context.Context, req rpcRequest) ([]byte, error) {
+	data, status, err := c.directResponse(ctx, req)
+	if err != nil || status == http.StatusAccepted && len(req.ID) == 0 {
+		return nil, err
+	}
+	return directReply(status, data, req.ID)
+}
+
+func (c *Client) directResponse(ctx context.Context, req rpcRequest) ([]byte, int, error) {
 	// tasks/get owns its transport allowance in reconnect so a late lost
 	// answer can start one outage window under the original host context.
 	if req.Method != "tasks/get" {
@@ -180,21 +188,21 @@ func (c *Client) direct(ctx context.Context, req rpcRequest) ([]byte, error) {
 	}
 	body, err := json.Marshal(req)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	resp, err := c.send(ctx, http.MethodPost, body, nil)
 	if err != nil {
-		return nil, requestFailure(apicontract.Definition{}, err)
+		return nil, 0, requestFailure(apicontract.Definition{}, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusAccepted && len(req.ID) == 0 {
-		return nil, nil
+		return nil, resp.StatusCode, nil
 	}
 	data, err := apicontract.ReadReply(resp, apicontract.RPCReplyBytes(apicontract.ResponseBytes))
 	if err != nil {
-		return nil, failure("reply", err)
+		return nil, 0, failure("reply", err)
 	}
-	return directReply(resp.StatusCode, data, req.ID)
+	return data, resp.StatusCode, nil
 }
 
 func directReply(status int, data []byte, id json.RawMessage) ([]byte, error) {

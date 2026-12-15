@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/restartretry"
 )
 
 // ObserveEvents retains the server task across reconnects; it never creates CI work.
@@ -41,11 +42,8 @@ func (c *Client) waitEventTask(ctx context.Context, task apicontract.Task) (apic
 		if err := c.wait(ctx, max(apicontract.TaskPollInterval, time.Duration(task.PollIntervalMS)*time.Millisecond)); err != nil {
 			return apicontract.Task{}, err
 		}
-		data, err := c.direct(ctx, eventTaskRequest("tasks/get", map[string]any{"taskId": task.TaskID}))
-		if err != nil {
-			return apicontract.Task{}, err
-		}
-		task, err = decodeEventTask(data)
+		var err error
+		task, err = c.readEventTask(ctx, task.TaskID)
 		if err != nil {
 			return apicontract.Task{}, err
 		}
@@ -60,6 +58,55 @@ func (c *Client) waitEventTask(ctx context.Context, task apicontract.Task) (apic
 		return apicontract.Task{}, failure("reply", nil)
 	}
 	return task, nil
+}
+
+func (c *Client) readEventTask(ctx context.Context, id string) (apicontract.Task, error) {
+	identity, err := c.taskIdentity()
+	if err != nil {
+		return apicontract.Task{}, err
+	}
+	req := eventTaskRequest("tasks/get", map[string]any{"taskId": id})
+	task, restarting, err := c.eventTaskAttempt(ctx, req)
+	if !restarting {
+		return task, err
+	}
+	// An explicit drain reply leaves the same durable task available after restart.
+	ctx, cancel := context.WithTimeout(ctx, reconnectWindow)
+	defer cancel()
+	budget := restartretry.New(c.now(), c.now().Add(reconnectWindow))
+	for restarting {
+		delay, ok := budget.Next(c.now())
+		if !ok {
+			return task, err
+		}
+		if err := c.wait(ctx, delay); err != nil {
+			return apicontract.Task{}, err
+		}
+		current, identityErr := c.taskIdentity()
+		if identityErr != nil {
+			return apicontract.Task{}, identityErr
+		}
+		if current != identity {
+			return apicontract.Task{}, failure("profile", nil)
+		}
+		task, restarting, err = c.eventTaskAttempt(ctx, req)
+	}
+	return task, err
+}
+
+func (c *Client) eventTaskAttempt(ctx context.Context, req rpcRequest) (apicontract.Task, bool, error) {
+	data, status, err := c.directResponse(ctx, req)
+	if err != nil {
+		return apicontract.Task{}, false, err
+	}
+	reply, err := directReply(status, data, req.ID)
+	restarting := restartretry.RetryableStatus(status) && mismatchCode(data, req.ID) == 0
+	if err != nil {
+		return apicontract.Task{}, restarting, err
+	}
+	_, _, drain, _ := apicontract.ToolPayload(reply)
+	task, err := decodeEventTask(reply)
+	return task, restarting || drain, err
 }
 
 func eventTaskResult(task apicontract.Task) (apicontract.EventResult, error) {

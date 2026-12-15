@@ -20,6 +20,13 @@ import (
 )
 
 func TestEventsFollowCursorAndRestart(t *testing.T) {
+	for _, method := range []string{"tools/call", "tasks/get"} {
+		t.Run(method, func(t *testing.T) { checkEventsFollowRestart(t, method) })
+	}
+}
+
+func checkEventsFollowRestart(t *testing.T, method string) {
+	t.Helper()
 	b := fake.Bindings()
 	h, reads := standingWatchFollowHandler(t)
 	b.EventsWait.Handler = h
@@ -32,12 +39,14 @@ func TestEventsFollowCursorAndRestart(t *testing.T) {
 	server := standingWatchAPI(t, b, observations)
 	restarted := false
 	app.config.Transport = watchTransport(func(r *http.Request) (*http.Response, error) {
-		if *reads == 1 && r.Header.Get("Mcp-Method") == "tools/call" && !restarted {
+		if *reads == 1 && r.Header.Get("Mcp-Method") == method && !restarted {
 			restarted = true
-			server.BeginDrain()
+			old := server
+			old.BeginDrain()
 			server = standingWatchAPI(t, b, observations)
-			// A restarted listener briefly refuses reads; the next request resumes its cursor.
-			return &http.Response{StatusCode: 503, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"Restarting","data":{"code":"unavailable","reason":"Restarting.","remedy":"Read again."}}}`))}, nil
+			w := response{httptest.NewRecorder()}
+			old.Handler().ServeHTTP(w, r)
+			return w.Result(), nil
 		}
 		w := response{httptest.NewRecorder()}
 		server.Handler().ServeHTTP(w, r)
