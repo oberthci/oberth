@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,6 +43,7 @@ func (r *countedHoldRuns) Run(ctx context.Context, id string) (stateport.Run, er
 }
 
 type heldStatusFixture struct {
+	now      func() time.Time
 	owner    *serverOwners
 	svc      *service.Service
 	run      stateport.Run
@@ -72,11 +74,15 @@ func heldStatusForStore(t *testing.T, f *heldStatusFixture, id string, holds ser
 	f.config.Runs = f.runs
 	o.native = argojob.New(f.config)
 	db := o.c.store
+	now := o.c.clock.Now
+	if f.now != nil {
+		now = f.now
+	}
 	var err error
 	f.svc, err = service.New(t.Context(), service.Config{Publications: db, Promotions: db, MovingGit: o.cache,
 		HoldStore: holds, Holds: heldRuns{heldStatusNative{holdNative: o.native, fixture: f}}, Runs: db, Authority: heldStatusAuthority{}, Catalog: db, Events: db,
 		Git: o, Source: serviceSource{o.wiring, "refs/heads/main"}, Exec: o, Starter: o.wiring, Logs: serverLogs{o},
-		Now: o.c.clock.Now, NewID: func() string { return "abcdef1234567890abcdef1234567891" }, AfterFunc: func(d time.Duration, fn func()) service.Timer { return time.AfterFunc(d, fn) }, OnError: func(err error) { fmt.Fprintln(&f.errors, err) }})
+		Now: now, NewID: rand.Text, AfterFunc: func(d time.Duration, fn func()) service.Timer { return time.AfterFunc(d, fn) }, OnError: func(err error) { fmt.Fprintln(&f.errors, err) }})
 	if err != nil {
 		t.Fatal("create held status service", err)
 	}

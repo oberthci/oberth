@@ -16,6 +16,7 @@ func (a application) waitRun(ctx context.Context, session *flowSession, call rem
 	if err := json.Unmarshal(call.input, &args); err != nil {
 		return nil, false, err
 	}
+	held := string(args["until"]) == `"held"`
 	data := json.RawMessage(`{"timed_out":true}`)
 	for {
 		if err := ctx.Err(); err != nil {
@@ -33,16 +34,18 @@ func (a application) waitRun(ctx context.Context, session *flowSession, call rem
 		if err := json.Unmarshal(data, &result); err != nil {
 			return nil, false, err
 		}
-		if string(args["until"]) == `"held"` {
+		if held {
 			data, refused, err = a.filterWaitHolds(ctx, session, holdWait{deadline: deadline, previous: call.afterHolds}, &result)
 			if err != nil || refused {
 				return data, refused, err
 			}
+			args["until"], _ = json.Marshal(waitHoldUntil(result, session.waitHolds))
 		}
 		left := deadline.Sub(a.config.Time())
 		if waitRunComplete(result, left) {
 			return data, false, nil
 		}
+
 		// Round up because the wire timeout has whole-second precision.
 		args[name], _ = json.Marshal(int((left + time.Second - 1) / time.Second))
 		call.input, _ = json.Marshal(args)

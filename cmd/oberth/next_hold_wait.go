@@ -25,7 +25,7 @@ func (a application) currentWaitHolds(ctx context.Context, deadline time.Time, s
 	return session.callRead(ctx, remoteCall{definition: row.definition, input: input})
 }
 
-func (a application) nextHoldCommand(data json.RawMessage, resume bool) error {
+func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []model.LiveHold, previous []string) error {
 	var result apicontract.WaitResult
 	if err := json.Unmarshal(data, &result); err != nil {
 		return err
@@ -33,12 +33,12 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool) error {
 	if result.Run == nil || len(result.HeldNotices) == 0 {
 		return nil
 	}
-	var keys []string
+	keys := slices.Clone(previous)
 	for _, h := range result.HeldNotices {
 		key := waitHoldKey(h)
 		if !slices.Contains(keys, key) {
 			keys = append(keys, key)
-			if resume && !result.TimedOut && result.Run.Status == stepmodel.RunRunning {
+			if resume && !result.TimedOut && result.Run.Status == stepmodel.RunRunning && waitHoldActionable(holds, result.Run.ID, key) {
 				h.RunID = result.Run.ID
 				if err := renderHoldResume(a.out, h); err != nil {
 					return err
@@ -71,11 +71,11 @@ func (a application) filterWaitHolds(ctx context.Context, session *flowSession, 
 	if err := json.Unmarshal(notices, &page); err != nil {
 		return nil, false, err
 	}
-	var fresh bool
-	result.HeldNotices, fresh = waitHoldNotices(page.Holds, wait.previous)
-	if !fresh {
+	session.waitHolds = page.Holds
+	result.HeldNotices = waitHoldNotices(result.Run.ID, page.Holds, wait.previous)
+	if len(result.HeldNotices) == 0 {
 		result.TimedOut = true
-		if left := wait.deadline.Sub(a.config.Time()); left > 0 {
+		if left := wait.deadline.Sub(a.config.Time()); left > 0 && waitHoldUntil(*result, page.Holds) != "any" {
 			if err := a.config.WaitFor(ctx, min(time.Second, left)); err != nil {
 				return nil, false, err
 			}
@@ -85,17 +85,45 @@ func (a application) filterWaitHolds(ctx context.Context, session *flowSession, 
 	return data, false, err
 }
 
-func waitHoldNotices(holds []model.LiveHold, previous []string) ([]model.HeldNotice, bool) {
+func waitHoldEligible(run string, h model.LiveHold) bool {
+	return h.BoundTo(run) && !h.ResumePending()
+}
+
+func waitHoldNotices(run string, holds []model.LiveHold, previous []string) []model.HeldNotice {
 	var notices []model.HeldNotice
-	fresh := false
 	for _, h := range holds {
-		if !h.Actionable {
+		if !waitHoldEligible(run, h) || slices.Contains(previous, waitHoldKey(h.HeldNotice)) {
 			continue
 		}
 		notices = append(notices, h.HeldNotice)
-		fresh = fresh || !slices.Contains(previous, waitHoldKey(h.HeldNotice))
 	}
-	return notices, fresh
+	return notices
+}
+
+func waitHoldActionable(holds []model.LiveHold, run, key string) bool {
+	return slices.ContainsFunc(holds, func(h model.LiveHold) bool {
+		return h.Actionable && h.BoundTo(run) && waitHoldKey(h.HeldNotice) == key
+	})
+}
+
+func waitHoldUntil(result apicontract.WaitResult, holds []model.LiveHold) string {
+	if result.Run == nil {
+		return "held"
+	}
+	refused := false
+	for _, h := range holds {
+		if !waitHoldEligible(result.Run.ID, h) {
+			continue
+		}
+		if h.Actionable {
+			return "held"
+		}
+		refused = true
+	}
+	if refused {
+		return "any"
+	}
+	return "held"
 }
 
 func (o commonOptions) holdWaitProblems(row command, input []byte, problems []string) []string {

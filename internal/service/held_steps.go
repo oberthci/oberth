@@ -138,7 +138,7 @@ func heldCurrentAttempt(run string, step stepmodel.RunStep, hold model.LiveHold)
 }
 
 func heldStepBinding(run string, hold model.LiveHold) bool {
-	return hold.RunID == run && hold.State == "held" && !hold.AvailabilityUnknown && hold.Generation > 0 && hold.PodUID != "" && hold.NodeID != "" && hold.PodName != ""
+	return hold.State == "held" && hold.BoundTo(run)
 }
 
 func holdSummaryBinding(run string, steps []stepmodel.RunStep, hold model.LiveHold) bool {

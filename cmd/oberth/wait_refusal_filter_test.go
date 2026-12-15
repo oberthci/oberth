@@ -1,0 +1,112 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/oberthci/oberth/internal/api/fake"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+func TestWaitHoldNoticesFilterWireRows(t *testing.T) {
+	for _, mode := range []string{"usable", "refused", "starting", "finishing", "unknown", "unarmed", "failed", "disappeared", "other run", "no generation", "no pod", "no node"} {
+		t.Run(mode, func(t *testing.T) {
+			rows := waitFilterRows(mode)
+			wire, _ := json.Marshal(apicontract.HoldPage{Holds: rows})
+			var page apicontract.HoldPage
+			if err := json.Unmarshal(wire, &page); err != nil {
+				t.Fatal(err)
+			}
+			notices := waitHoldNotices("run", page.Holds, nil)
+			eligible := mode == "usable" || mode == "refused"
+			if (len(notices) == 1) != eligible {
+				t.Fatal("wrong wire notice eligibility", mode, notices)
+			}
+			notices = waitHoldNotices("run", page.Holds, []string{"node:uid:1"})
+			if len(notices) != 0 {
+				t.Fatal("known notice repeated", mode, notices)
+			}
+		})
+	}
+}
+
+func waitFilterRows(mode string) []model.LiveHold {
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", NodeID: "node", PodUID: "uid", Generation: 1}, PodName: "pod", Actionable: true}
+	switch mode {
+	case "refused":
+		h.Actionable, h.Reason = false, "native deadline too soon"
+	case "starting":
+		h.Actionable, h.Reason = false, "starting"
+	case "finishing":
+		h.Actionable, h.Reason = false, "run is still finishing"
+	case "unknown":
+		h.AvailabilityUnknown = true
+	case "unarmed", "failed":
+		h = model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", Step: "build"}, Reason: "held step cannot resume"}
+	case "other run":
+		h.RunID = "other"
+	case "no generation":
+		h.Generation = 0
+	case "no pod":
+		h.PodName = ""
+	case "no node":
+		h.NodeID = ""
+	}
+	rows := []model.LiveHold{h}
+	if mode == "disappeared" {
+		rows = nil
+	}
+
+	return rows
+}
+
+func TestWaitResumeAdviceUsesListedReadiness(t *testing.T) {
+	a, out, _ := fixture(t, fake.Bindings())
+	usable := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", Step: "build", NodeID: "node", PodUID: "uid", Generation: 1}, PodName: "pod", Actionable: true}
+	refused := usable
+	refused.Step, refused.NodeID, refused.Actionable, refused.Reason = "test", "other", false, "native deadline too soon"
+	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning}, HeldNotices: []model.HeldNotice{usable.HeldNotice, refused.HeldNotice}}
+	wire, _ := json.Marshal(result)
+	if err := a.nextHoldCommand(wire, true, []model.LiveHold{usable, refused}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out.String(), "next: oberth run resume ") != 1 || !strings.Contains(out.String(), "--step build") || strings.Contains(out.String(), "--step test") || !strings.Contains(out.String(), waitHoldKey(refused.HeldNotice)) {
+		t.Fatal("resume advice disagrees with current listed hold", out.String())
+	}
+	// A formerly usable hold may be refused by the current list read.
+	out.Reset()
+	usable.Actionable, usable.Reason = false, "pipeline changed"
+	if err := a.nextHoldCommand(wire, true, []model.LiveHold{usable, refused}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "run resume") {
+		t.Fatal("stale run snapshot offered resume", out.String())
+	}
+}
+
+func TestWaitKnownRefusalWithNewHold(t *testing.T) {
+	a, out, _ := fixture(t, fake.Bindings())
+	previous := []string{"old:uid:1"}
+	old := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", NodeID: "old", PodUID: "uid", Generation: 1}, PodName: "pod", Reason: "native deadline too soon"}
+	next := old
+	next.NodeID, next.Actionable, next.Reason = "next", true, ""
+	holds := []model.LiveHold{old, next}
+	notices := waitHoldNotices("run", holds, previous)
+	if len(notices) != 1 || notices[0].NodeID != "next" {
+		t.Fatal("known refusal repeated alongside new hold", notices)
+	}
+	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning}, HeldNotices: notices}
+	wire, _ := json.Marshal(result)
+	if err := a.nextHoldCommand(wire, true, holds, previous); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `--after-holds '["old:uid:1","next:uid:1"]'`) {
+		t.Fatal("continuation forgot previous identity", out.String())
+	}
+	if strings.Count(out.String(), "next: oberth run resume ") != 1 {
+		t.Fatal("wrong resume advice", out.String())
+	}
+}

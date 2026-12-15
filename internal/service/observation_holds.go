@@ -75,7 +75,7 @@ func (s *Service) observedLiveHolds(ctx context.Context, r stateport.Run, omitPe
 }
 
 func holdResumePending(r stateport.Run, h model.LiveHold) bool {
-	return !terminal(r.Status) && !h.Actionable && (h.Reason == "run is still finishing" || h.Reason == "starting")
+	return !terminal(r.Status) && h.ResumePending()
 }
 
 type holdContinuation struct {

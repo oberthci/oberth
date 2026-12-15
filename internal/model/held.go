@@ -53,6 +53,16 @@ type LiveHold struct {
 	RerunFrom map[string]bool `json:"-"` // Passed steps the dispatch planner accepts for this hold.
 }
 
+// BoundTo identifies a verified helper reply for this run, independent of resume readiness.
+func (h LiveHold) BoundTo(run string) bool {
+	return h.RunID == run && !h.AvailabilityUnknown && h.Generation > 0 && h.PodUID != "" && h.NodeID != "" && h.PodName != ""
+}
+
+// ResumePending identifies passing refusals that can recover without a new hold.
+func (h LiveHold) ResumePending() bool {
+	return !h.Actionable && (h.Reason == "run is still finishing" || h.Reason == "starting")
+}
+
 // MarshalJSON keeps the configured window and live countdown distinct.
 func (h LiveHold) MarshalJSON() ([]byte, error) {
 	type liveHold LiveHold

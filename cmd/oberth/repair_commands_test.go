@@ -118,7 +118,7 @@ func TestRepairWaitResumeOnlyForCurrentHeldResult(t *testing.T) {
 	for _, scenario := range []string{"held", "any", "finished", "timed-out", "terminal", "json", "no-notices"} {
 		t.Run(scenario, func(t *testing.T) {
 			a, out, _ := fixture(t, fake.Bindings())
-			result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}, HeldNotices: []model.HeldNotice{{Step: "build", PodUID: "pod", Generation: 1}}}
+			result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}, HeldNotices: []model.HeldNotice{{Step: "build", PodUID: "pod", NodeID: "node", Generation: 1}}}
 			options := commonOptions{input: []byte(`{"until":"held"}`)}
 			switch scenario {
 			case "any", "finished":
@@ -136,7 +136,7 @@ func TestRepairWaitResumeOnlyForCurrentHeldResult(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a.remoteResultExit(row, data, options)
+			a.remoteResultExit(row, data, options, []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "build", PodUID: "pod", NodeID: "node", Generation: 1}, PodName: "held-pod", Actionable: true}})
 			if got := strings.Count(out.String(), "next: oberth run resume "); got != boolCount(scenario == "held") {
 				t.Fatal("wait suggested an unusable hold", out.String())
 			}

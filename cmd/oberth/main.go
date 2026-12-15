@@ -18,6 +18,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/installer"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 type application struct {
@@ -178,10 +179,10 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	if refused {
 		return 1
 	}
-	return a.remoteResultExit(row, data, options)
+	return a.remoteResultExit(row, data, options, session.waitHolds)
 }
 
-func (a application) remoteResultExit(row command, data []byte, options commonOptions) int {
+func (a application) remoteResultExit(row command, data []byte, options commonOptions, holds []model.LiveHold) int {
 	if row.definition.Name == "run_hold_list" && !options.json {
 		if err := a.holdListCommands(data); err != nil {
 			return a.failedDetail(err, options.detail)
@@ -190,7 +191,7 @@ func (a application) remoteResultExit(row command, data []byte, options commonOp
 	if row.definition.Name == "run_wait" && !options.json {
 		var args apicontract.RunWaitArgs
 		_ = json.Unmarshal(options.input, &args)
-		if err := a.nextHoldCommand(data, args.Until == "held"); err != nil {
+		if err := a.nextHoldCommand(data, args.Until == "held", holds, options.afterHolds); err != nil {
 			return a.failedDetail(err, options.detail)
 		}
 	}

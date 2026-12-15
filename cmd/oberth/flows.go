@@ -11,10 +11,12 @@ import (
 
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/logcontract"
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 type flowSession struct {
+	waitHolds        []model.LiveHold
 	app              application
 	ctx              context.Context
 	options          commonOptions

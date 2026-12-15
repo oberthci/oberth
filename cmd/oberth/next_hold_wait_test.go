@@ -18,7 +18,7 @@ func TestRunWaitSkipsGivenHoldsAndPrintsNextCommand(t *testing.T) {
 	lists, waits := 0, 0
 	b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Run: func(context.Context) (apicontract.HoldPage, error) {
 		lists++
-		h := model.LiveHold{HeldNotice: model.HeldNotice{NodeID: "node", PodUID: "pod", Generation: 1, Step: "test"}, Actionable: true}
+		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "deadbeef", NodeID: "node", PodUID: "pod", Generation: 1, Step: "test"}, PodName: "held-pod", Actionable: true}
 		if lists > 1 {
 			h.Generation = int64(lists)
 		}
@@ -29,7 +29,7 @@ func TestRunWaitSkipsGivenHoldsAndPrintsNextCommand(t *testing.T) {
 	app.config.Now = func() time.Time { return now }
 	app.config.Wait = func(_ context.Context, d time.Duration) error { waits++; now = now.Add(d); return nil }
 	code := app.run(t.Context(), []string{"run", "wait", "deadbeef", "--until", "held", "--after-holds", `["node:pod:1"]`, "--timeout-s", "10"})
-	want := `oberth run wait deadbeef --until held --after-holds '["node:pod:2"]'`
+	want := `oberth run wait deadbeef --until held --after-holds '["node:pod:1","node:pod:2"]'`
 	if code != 0 || lists != 2 || waits != 1 || !strings.Contains(out.String(), want) {
 		t.Fatal("next hold was lost or returned old hold", code, lists, waits, out.String(), diagnostic.String())
 	}
@@ -45,7 +45,7 @@ func TestRunWaitSkipsGivenHoldsAndPrintsNextCommand(t *testing.T) {
 func TestRunWaitKnownHoldHonorsDeadline(t *testing.T) {
 	b := fake.Bindings()
 	b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}}}
-	b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{NodeID: "node", PodUID: "pod", Generation: 1}, Actionable: true}}}}
+	b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", NodeID: "node", PodUID: "pod", Generation: 1}, PodName: "held-pod", Actionable: true}}}}
 	app, out, diagnostic := fixture(t, b)
 	start := app.config.Time()
 	now := start
