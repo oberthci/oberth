@@ -202,6 +202,9 @@ func runPredicateFor(f stateport.RunFilter, table string) (string, []any) {
 		predicate += ` AND ` + table + `.ref GLOB ?`
 		args = append(args, f.RefGlob)
 	}
+	if f.HoldCandidatesOnly {
+		predicate += " AND " + holdOriginPredicate(table)
+	}
 	if f.Query != "" {
 		predicate += ` AND oberth_contains_fold(?,` + table + `.id,repositories.canonical,` + table + `.ref,coalesce(json_extract(` + table + `.summary,'$.commit_sha'),''))`
 		args = append(args, f.Query)

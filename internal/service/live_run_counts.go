@@ -7,6 +7,7 @@ import (
 
 // Count the same live membership as held lists, across every scoped page.
 func (s *Service) liveHeldCountGroups(ctx context.Context, f stateport.RunFilter) ([]stateport.RunCountGroup, error) {
+	f.HoldCandidatesOnly = true
 	counts := map[stateport.RunCountGroup]int{}
 	err := s.walkLiveRuns(ctx, f, func(r stateport.Run, live holdSnapshot) (bool, error) {
 		if live.present() {

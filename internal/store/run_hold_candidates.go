@@ -22,3 +22,10 @@ UNION ALL SELECT sequence FROM runs INDEXED BY run_hold_candidates WHERE ` + hol
 CROSS JOIN runs ON runs.sequence=hold_candidates.sequence JOIN repositories ON repositories.id=runs.repo_id`
 	return query, []any{strings.TrimSuffix(f.HoldFinishedSince.UTC().Format(time.RFC3339Nano), "Z")}
 }
+
+// Match Run.HoldCandidate before materializing admissions and summary payloads.
+func holdOriginPredicate(table string) string {
+	origin := table + ".origin"
+	native := `CASE WHEN coalesce(json_extract(` + origin + `,'$.resumed_from'),'')<>'' THEN json_extract(` + origin + `,'$.resume_uid') ELSE json_extract(` + origin + `,'$.workflow_uid') END`
+	return `json_extract(` + origin + `,'$.assist_requested')=1 AND coalesce((` + native + `),'')<>''`
+}

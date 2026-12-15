@@ -45,6 +45,8 @@ type RunFilter struct {
 	// CurrentRefs selects the latest run of each branch or tag not recorded deleted.
 	CurrentRefs bool
 	Since       time.Time
+	// HoldCandidatesOnly excludes origins that cannot have native live holds.
+	HoldCandidatesOnly bool
 	// HoldFinishedSince omits terminal runs finished before the live-hold lookback.
 	HoldFinishedSince                             *time.Time
 	Until                                         *time.Time
@@ -198,4 +200,10 @@ func (r Run) DefaultBranch() string {
 		}
 	}
 	return ""
+}
+
+// HoldCandidate reports the stored intent and native binding needed for live holds.
+// Live membership still comes from the native owner, including terminal runs.
+func (r Run) HoldCandidate() bool {
+	return r.Origin.AssistRequested && r.Origin.NativeUID() != ""
 }

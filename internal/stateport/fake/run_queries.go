@@ -313,6 +313,9 @@ func fakeRunFilter(q stateport.RunFilter) error {
 }
 
 func runMetadata(r stateport.Run, q stateport.RunFilter) bool {
+	if q.HoldCandidatesOnly && !r.HoldCandidate() {
+		return false
+	}
 	if q.HoldFinishedSince != nil && !r.WithinHoldWindow(*q.HoldFinishedSince) {
 		return false
 	}

@@ -37,7 +37,7 @@ type missingHoldError struct{ error }
 func (e *missingHoldError) Unwrap() error { return e.error }
 
 func (s *Service) liveHolds(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {
-	if !r.Origin.AssistRequested || r.Origin.NativeUID() == "" {
+	if !r.HoldCandidate() {
 		return []model.LiveHold{}, nil
 	}
 	holds, err := s.c.Holds.List(ctx, r)
