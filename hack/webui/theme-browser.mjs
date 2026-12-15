@@ -68,7 +68,7 @@ export async function themeContrast(client) {
    if(r<3)failures.push({ratio:r,where:n.className});
   }
   for(const n of document.querySelectorAll('header #theme svg,header #upstream-toggle svg'))if(n.checkVisibility()){
-   const fg=rgba(getComputedStyle(n).stroke),surfaces=[background(n),background(n.closest('header'))];
+   const paint=getComputedStyle(n.querySelector('path')||n),fg=rgba(paint.fill==='none'?paint.stroke:paint.fill),surfaces=[background(n),background(n.closest('header'))];
    const r=Math.min(...surfaces.map(bg=>ratio(over(fg,bg),bg))),where=n.parentElement.id;
    glyphs.push({where,ratio:r});if(r<3)failures.push({ratio:r,where});
   }

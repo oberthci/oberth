@@ -17,18 +17,21 @@ export async function headerGlyphs(client) {
       theme(${JSON.stringify(palette)});
       const header=document.querySelector('header'),box=header.getBoundingClientRect();
       const controls=['#theme','#upstream-toggle'].map(selector=>{
-       const node=header.querySelector(selector),svg=node.querySelector('svg'),r=node.getBoundingClientRect();
+       const node=header.querySelector(selector),svg=node.querySelector('svg'),r=node.getBoundingClientRect(),symbol=svg?.querySelector('path'),paint=symbol?getComputedStyle(symbol):null,size=svg?.getBoundingClientRect();
+       const cutouts=selector==='#upstream-toggle'&&symbol?[[5,29,true],[29,5,true],[40.5,18,false],[18,41,false],[40.5,41,false]].every(([x,y,ink])=>symbol.isPointInFill(new DOMPoint(x,y))===ink):false;
        return {selector,label:node.getAttribute('aria-label'),title:node.title,svg:svg?.namespaceURI==='http://www.w3.org/2000/svg'&&svg.getAttribute('aria-hidden')==='true',text:node.textContent,
-        height:r.height};
+        height:r.height,glyphWidth:size?.width,glyphHeight:size?.height,fill:paint?.fill,stroke:paint?.stroke,cutouts,transform:symbol?.getAttribute('transform')};
       });
       const pieces=[...header.querySelectorAll('.brand,nav,#server,#upstream-picker,#theme,#signout')].filter(n=>n.checkVisibility()).map(n=>{const r=n.getBoundingClientRect();return {id:n.id||n.className||n.tagName,left:r.left,right:r.right,center:r.top+r.height/2};});
       const badge=header.querySelector('#upstream-count');
       const labels=[...header.querySelectorAll('nav a,.brand,#signout')].map(n=>(${headerLabel.toString()})(n,header,document.documentElement.clientWidth));
-      return {labels,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,height:box.height,controls,pieces,count:badge.checkVisibility()?badge.textContent:null,signout:header.querySelector('#signout').getBoundingClientRect().height};
+      return {textColor:getComputedStyle(header).color,labels,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,height:box.height,controls,pieces,count:badge.checkVisibility()?badge.textContent:null,signout:header.querySelector('#signout').getBoundingClientRect().height};
      })()`);
      const contrast=await themeContrast(client);
      const row={width,palette,selection,contrast:contrast.glyphs,...facts};results.geometry.push(row);
      check(facts.controls.every(c=>c.svg&&c.height===facts.signout)&&contrast.glyphs.length===2&&contrast.glyphs.every(g=>g.ratio>=3),'header glyphs must be inline SVG with matching height and contrast >= 3 '+JSON.stringify(row));
+     const git=facts.controls[1],paletteGlyph=facts.controls[0];
+     check(git.fill===facts.textColor&&git.stroke==='none'&&git.cutouts&&git.transform==='translate(10 10) rotate(-45 29 29)'&&git.glyphWidth===paletteGlyph.glyphWidth&&git.glyphHeight===paletteGlyph.glyphHeight,'Git glyph must be the filled cutout mark in header currentColor at palette size '+JSON.stringify(row));
      check(facts.controls[0].label==='Theme: '+palette&&facts.controls[1].label==='Upstreams: '+label&&facts.controls.every(c=>c.title===c.label),'glyph labels and titles must name the current state '+JSON.stringify(row));
      check(facts.count===count&&facts.controls[0].text===''&&facts.controls[1].text===(count??''),'upstream glyph count must appear only for a subset '+JSON.stringify(row));
      check(facts.labels.every(label=>label.whole&&!label.breaks.length)&&facts.scroll<=facts.client&&facts.pieces.every((p,i)=>p.left>=0&&p.right<=facts.client+.5&&Math.abs(p.center-facts.pieces[0].center)<1&&(!i||p.left>=facts.pieces[i-1].right-.5)),'header must stay on one line without overlap at 320px and wider '+JSON.stringify(row));

@@ -343,6 +343,8 @@ header nav a:hover { background: var(--panel2); }
 }
 header #theme, header #upstream-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; padding: 0 8px; color: var(--accent); }
 header #theme svg, header #upstream-toggle svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+header #upstream-toggle { color: inherit; }
+header #upstream-toggle svg { fill: currentColor; stroke: none; }
 #upstream-count { position: absolute; top: 0; right: 1px; min-width: 10px; padding-inline: 1px; background: var(--panel); color: var(--fg); font-size: 11px; line-height: 11px; border-radius: 3px; }
 @media (max-width: 999px) {
  header { flex-wrap: nowrap; gap: 3px; padding: 0 8px; }
