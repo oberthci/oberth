@@ -26,6 +26,19 @@ func TestAtomicCliInstallationContract(t *testing.T) {
 	runAgentContracts(t, "test_fetch_install")
 }
 
+// Cases in test_fetch, test_fetch_support and test_portability:
+//   - C13 inventory/base64 install without execution; unrelated signed entries.
+//   - Bad signature/checksum/truncation preserve current; redirect host allowlist,
+//     asset redirects, redirected tampering and long redirect chains.
+//   - Missing/duplicate/invalid artifact digests; downloader/checksum variants,
+//     old curl and one-line missing prerequisites; all installed tools/no skips,
+//     named absent-tool skips, no installed variants and duplicate tool paths.
+//   - Unsafe versions; root-only versus nested versions; signed version/checksum
+//     binding; oversized streams and exact N/N+1 advertised size limits.
+//   - Placeholder/missing HOME; supported shells; embedded and damaged keys.
+//   - Latest downgrade refusal and equal/newer versions; explicit downgrades,
+//     signed suffix releases and release version grammar.
+//   - Independent HOME and checkout paths.
 func TestAgentClientContract(t *testing.T) {
 	t.Parallel()
 	runAgentContracts(t, "test_fetch", "test_fetch_support", "test_portability")
