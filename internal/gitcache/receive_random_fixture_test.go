@@ -106,3 +106,15 @@ func TestReceiveRandomStopFixtureCopies(t *testing.T) {
 		}
 	}
 }
+
+func TestReceiveRandomStopBatchReleasesFixture(t *testing.T) {
+	parent := filepath.Dir(t.TempDir())
+	rsBatch(t, &rsStats{}, false, []uint64{2})
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("batch retained %d fixture directories until the whole soak ends", len(entries)-1)
+	}
+}

@@ -108,9 +108,9 @@ func rsSeeds(t *testing.T, race bool, seeds []uint64) {
 
 func rsBatch(t *testing.T, stats *rsStats, race bool, seeds []uint64) {
 	// Each scenario starts a server and its Git/hook process tree.
-	fixture := rsNewFixture(t)
 	slots := make(chan struct{}, 2)
 	t.Run(fmt.Sprintf("from-%d", seeds[0]), func(t *testing.T) {
+		fixture := rsNewFixture(t)
 		for _, seed := range seeds {
 			t.Run(fmt.Sprintf("seed=%d", seed), func(t *testing.T) {
 				t.Parallel()
