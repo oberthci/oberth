@@ -31,10 +31,10 @@ GOMAXPROCS=4, CHECK_P=1 and CHECK_PARALLEL=8 bound Go test concurrency.
 A 1Gi memory-backed emptyDir at `/dev/shm` supports snapshot and secret tests;
 its allocations count against the same 8Gi memory limit. Disk `/tmp` is capped at 6Gi.
 
-Every leaf is a native DAG target. Build/lint are offered before the race backlog; requests
-control admission, Kubernetes may reorder fitting Pods. No Oberth scheduler or retry is involved.
-The tests in `hack/test_check.py` and `hack/test_check_ci.py` pin runner coverage;
-`pkg/argoworkflow` pins resources, source/grant admission and hold arming.
+Every leaf is a native DAG target. Test leaves wait for both compile phases; UI-0
+is offered first when those inputs exist. Requests control native admission; no Oberth
+scheduler or retry is involved. Tests in `hack/test_check.py` and `hack/test_check_ci.py`
+pin runner coverage; `pkg/argoworkflow` pins resources, source/grant admission and holds.
 Exact-once checks reject missing/duplicated events. Retain their removal controls.
 
 1. Host-tool tests belong to their executor: the Go build tag excludes Node/Chrome tests

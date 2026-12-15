@@ -42,21 +42,21 @@ func TestOwnCIShardsFitProductionAndStayArmed(t *testing.T) {
 }
 
 func ciCompilationDependency(name string) string {
-	switch {
-	case name == "compile-go":
+	switch name {
+	case "compile-go":
 		return ""
-	case strings.HasPrefix(name, "browser-"):
-		return "compile-browser.Succeeded"
-	default:
+	case "compile-browser":
 		return "compile-go.Succeeded"
+	default:
+		return "compile-browser.Succeeded"
 	}
 }
 
 func assertCIShardTargets(t *testing.T, group *wf.Template, want map[string]bool) {
 	t.Helper()
 	targets := strings.Fields(group.DAG.Target)
-	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "compile-go compile-browser browser-go support-0 argojob-0" {
-		t.Fatal("all targets must be offered longest first", targets)
+	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "compile-go compile-browser browser-ui-0 browser-go support-0" {
+		t.Fatal("browser UI must be offered before the race backlog", targets)
 	}
 	seen := map[string]bool{}
 	for _, name := range targets {
@@ -264,7 +264,7 @@ func assertCIBrowser(t *testing.T, w *wf.Workflow, task wf.DAGTask) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assertCIShardBudgets(t, leaf, "950m")
+	assertCIShardBudgets(t, leaf, "500m")
 	assertCIShardSharedMemory(t, leaf)
 	assertCICompiledInputs(t, leaf, "browser", true)
 	cache, part := ciBrowserEnvironment(leaf)

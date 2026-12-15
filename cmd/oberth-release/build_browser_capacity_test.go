@@ -20,6 +20,11 @@ func TestBuildBrowserOfferedBeforeRaceBacklog(t *testing.T) {
 	if dag.Tasks[2].Name != "browser-ui-0" || dag.Tasks[2].Depends != "compile-browser.Succeeded" {
 		t.Fatal("browser UI no longer starts directly from its inputs", dag.Tasks[2])
 	}
+	for _, task := range dag.Tasks[3:] {
+		if task.Depends != "compile-browser.Succeeded" {
+			t.Fatal("native backlog can fill the node before browser inputs exist", task.Name, task.Depends)
+		}
+	}
 	browser := w.GetTemplateByName("browser").Container.Resources
 	native := w.GetTemplateByName("go-shard").Container.Resources
 	// Six 950m native leaves with 50m executors plus one 500m browser
