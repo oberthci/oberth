@@ -29,7 +29,11 @@ function discoverUpstreams(page) {
  paintUpstreams();
 }
 function paintUpstreams() {
- upstreamToggle.textContent = "Upstreams: " + (upstreamSelection === null ? "all" : upstreamSelection.length ? upstreamSelection.length : "none");
+ const all = upstreamSelection === null || upstreamNames?.length > 0 && upstreamNames.every(name => upstreamSelection.includes(name));
+ const label = "Upstreams: " + (all ? "all" : upstreamSelection.length ? upstreamSelection.length : "none");
+ upstreamToggle.setAttribute("aria-label", label); upstreamToggle.setAttribute("title", label);
+ const count = document.querySelector("#upstream-count");
+ count.hidden = all; count.textContent = all ? "" : String(upstreamSelection.length);
  if (upstreamNames === null) return;
  const inputs = [...upstreamOptions.querySelectorAll("input")];
  if (upstreamOptions.childNodes.length && JSON.stringify(inputs.map(input => input.dataset.key)) === JSON.stringify(upstreamNames)) {

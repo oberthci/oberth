@@ -321,7 +321,7 @@ a.repo-group .chevron { visibility: hidden; }
 
 .assist-banner { color: var(--muted); }
 .assist-log-mark { margin-right: .4em; }
-/* Shared header controls fit one desktop row and two phone rows. */
+/* Shared header controls fit one row. */
 header { gap: 18px; }
 header .brand { margin-right: 0; }
 header > button, #upstream-toggle { padding-inline: 9px; }
@@ -341,24 +341,40 @@ header nav a:hover { background: var(--panel2); }
  :root:has(.repository-workspace) header > button, :root:has(.repository-workspace) #upstream-toggle { padding-inline: 8px; }
  .server-name { display: none; }
 }
+header #theme, header #upstream-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 36px; padding: 0 8px; color: var(--accent); }
+header #theme svg, header #upstream-toggle svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+header #upstream-toggle { color: inherit; }
+header #upstream-toggle svg { fill: currentColor; stroke: none; }
+#upstream-count { position: absolute; top: 0; right: 1px; min-width: 10px; padding-inline: 1px; background: var(--panel); color: var(--fg); font-size: 11px; line-height: 11px; border-radius: 3px; }
 @media (max-width: 999px) {
- header { display: grid; grid-template-columns: minmax(min-content, 1fr) 24px repeat(3, minmax(min-content, max-content)); gap: 4px 3px; padding: 4px 8px 8px; }
- header .brand { grid-column: 1; grid-row: 1; font-size: 13px; margin-right: 0; min-width: 0; white-space: normal; }
+ header { flex-wrap: nowrap; gap: 3px; padding: 0 8px; }
+ header .brand { flex: none; font-size: 13px; margin-right: 0; min-width: 0; white-space: nowrap; }
  header .brand .logo { display: none; }
- header nav { grid-column: 2 / -1; grid-row: 1; order: 0; min-width: 0; }
- header nav a, :root[data-theme] header nav a { flex: 1 1 auto; min-height: 40px; height: auto; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: normal; }
- #server { margin-left: 0; grid-column: 2; grid-row: 2; position: relative; justify-content: center; }
+ header nav { order: 0; min-width: 0; }
+ header nav a, :root[data-theme] header nav a { flex: none; height: 48px; padding-inline: 5px; font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+ #server { position: relative; justify-content: center; }
  #server .server-name, #server .ver { display: none; }
  #server .slot { position: absolute; inset: -12px 0; }
  #server .reload { font-size: 0; }
- #upstream-picker { grid-column: 3; grid-row: 2; min-width: 0; }
- #theme { grid-column: 4; grid-row: 2; }
- #signout { grid-column: 5; grid-row: 2; }
- #theme, #signout, #upstream-toggle { min-width: 0; min-height: 32px; height: auto; padding: 6px 5px; font-size: 11px; line-height: 1.2; letter-spacing: 0; white-space: normal; }
- #upstream-toggle { white-space: nowrap; }
- #upstream-options { left: 0; right: auto; width: 180px; }
+ #signout { padding-inline: 5px; font-size: 11px; }
+ header #theme, header #upstream-toggle { width: 30px; padding-inline: 5px; }
+ #upstream-options { width: 180px; }
 }
-@media (max-width: 359px) { header { column-gap: 1px; padding-inline: 4px; } #theme, #signout, #upstream-toggle { padding-inline: 0; letter-spacing: -.6px; } }
+@media (max-width: 599px) {
+ header nav a, :root[data-theme] header nav a { padding-inline: 1px; font-family: system-ui, sans-serif; }
+ #signout { font-family: system-ui, sans-serif; }
+ header #theme, header #upstream-toggle { width: 26px; padding-inline: 3px; }
+}
+@media (max-width: 399px) {
+ header nav a, :root[data-theme] header nav a { padding-inline: 0; font-weight: 400; }
+ #signout { padding-inline: 1px; font-weight: 400; }
+}
+@media (max-width: 359px) {
+ header { column-gap: 1px; padding-inline: 4px; }
+ header .brand { font-family: system-ui, sans-serif; }
+ #signout { padding-inline: 0; }
+ header #theme, header #upstream-toggle { width: 22px; padding-inline: 1px; }
+}
 @media (max-width: 759px) {
  .server .reload { font-size: 0; }
 }

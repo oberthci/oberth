@@ -1,3 +1,5 @@
+import {headerGlyphs} from './header-glyphs.mjs';
+import {classicScrollbar} from './narrow-viewport.mjs';
 import {fixtureIssueCounts,fixtureIssueView} from './workspace-fixture.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check,deadline,step} from './cdp.mjs';
@@ -13,6 +15,7 @@ export async function upstreams(client) {
  const ready=async(path,selector)=>{path=runURL(path);await evaluate(`localStorage.removeItem('oberth.upstreams')`);await client.loaded(path,selector);};
  const settled=expression=>deadline('upstream view',()=>evaluate(`new Promise(resolve=>{const test=()=>{if(!(${expression}))return;observer.disconnect();resolve();};const observer=new MutationObserver(test);observer.observe(document.body,{subtree:true,childList:true,attributes:true});test();})`));
  const test=async(name,task)=>{if(only&&only!==name)return;step('upstream '+name);await task();results.push(name);};
+ await test('header-glyphs',async()=>{results.push(await headerGlyphs(client));});
  await test('discovery',async()=>{
   await ready('/runs','.runs a.row');
   const names=await evaluate(`Array.from(document.querySelectorAll('#upstream-options label')).map(label=>label.textContent)`);
@@ -233,7 +236,7 @@ export async function upstreams(client) {
   for(const path of [copied.page,...copied.links.filter(path=>/^\/(runs|repos|issues|status)\?/.test(path)),copied.run]) {
    await evaluate(`localStorage.setItem('oberth.upstreams','mirror')`);
    await client.loaded(path,path.startsWith('/runs/')?'.run-head .run-identity':path.startsWith('/runs?')?'.runs a.row':path.startsWith('/repos?')?'.repos a.row':path.startsWith('/issues')?'.issues a.row':'.server-facts');
-   await settled(`document.querySelector('#upstream-toggle').textContent==='Upstreams: all'`);
+   await settled(`document.querySelector('#upstream-toggle').getAttribute("aria-label")==='Upstreams: all'`);
    check(await evaluate(`new URLSearchParams(location.search).get('upstreams')==='*'&&localStorage.getItem('oberth.upstreams')==='*'&&Array.from(document.querySelectorAll('#upstream-options input')).every(input=>input.checked)`),'copied All link replayed a later saved subset '+path);
   }
   await ready('/runs?upstreams=origin,mirror,origin','.runs a.row');
@@ -305,7 +308,7 @@ export async function upstreams(client) {
   const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`Storage.prototype.getItem=()=>{throw new Error('storage disabled')};Storage.prototype.setItem=()=>{throw new Error('storage disabled')};const authenticatedFetch=window.fetch;window.fetch=(path,options={})=>authenticatedFetch(path,{...options,headers:{...options.headers,Authorization:'Bearer '+${JSON.stringify(client.token)}}});`});
   try {
    await client.loaded('/runs?upstreams=mirror','.runs a.row');
-   check(await evaluate(`document.querySelectorAll('.runs a.row').length===1&&document.querySelector('#upstream-toggle').textContent==='Upstreams: 1'`),'selection failed without local storage');
+   check(await evaluate(`document.querySelectorAll('.runs a.row').length===1&&document.querySelector('#upstream-toggle').getAttribute("aria-label")==='Upstreams: 1'`),'selection failed without local storage');
    await evaluate(`chooseUpstreams([])`);await settled(`!!document.querySelector('.runs .empty')`);
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 
@@ -352,7 +355,7 @@ export async function upstreams(client) {
   await client.cdp('Accessibility.enable');
   await evaluate(`document.querySelector('#upstream-toggle').click()`);
   const tree=await client.cdp('Accessibility.getFullAXTree');
-  check(tree.nodes.some(node=>node.role?.value==='button'&&node.name?.value==='Select upstreams')&&['empty 0','mirror 1','origin 2'].every(name=>tree.nodes.some(node=>node.role?.value==='checkbox'&&node.name?.value===name)),'selector missing accessible button or checkbox labels '+JSON.stringify(tree.nodes.filter(node=>['button','checkbox'].includes(node.role?.value)).map(node=>({role:node.role.value,name:node.name?.value}))));
+  check(tree.nodes.some(node=>node.role?.value==='button'&&node.name?.value==='Upstreams: 2')&&['empty 0','mirror 1','origin 2'].every(name=>tree.nodes.some(node=>node.role?.value==='checkbox'&&node.name?.value===name)),'selector missing accessible button or checkbox labels '+JSON.stringify(tree.nodes.filter(node=>['button','checkbox'].includes(node.role?.value)).map(node=>({role:node.role.value,name:node.name?.value}))));
   for(const width of [320,360,760,1024,1280]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    check(await evaluate(`document.documentElement.scrollWidth<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().right<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().left>=0`),'upstream menu overflowed at '+width);
@@ -361,6 +364,18 @@ export async function upstreams(client) {
    if(width===360||width===1280){const capture=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/upstreams-${width}.png`,Buffer.from(capture.data,'base64'));}
   }
   await client.cdp('Emulation.clearDeviceMetricsOverride');
+ });
+ await test('long-names',async()=>{
+  await ready('/repos?view=all&upstreams=*','.repos');await evaluate('screen.reading');
+  await classicScrollbar(client,17);
+  await evaluate(`upstreamNames=['engineering-europe-internal-mirror'];upstreamCounts=new Map([[upstreamNames[0],3]]);paintUpstreams();upstreamToggle.click()`);
+  try {
+   for(const width of [320,360,760,1024,1280])for(const palette of ['light','dark']) {
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    const menu=await evaluate(`(()=>{theme(${JSON.stringify(palette)});const r=upstreamOptions.getBoundingClientRect();return {left:r.left,right:r.right,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth};})()`);
+    check(menu.left>=0&&menu.right<=menu.client&&menu.scroll<=menu.client,'long upstream names must keep the menu inside the usable viewport '+JSON.stringify({width,palette,menu}));
+   }
+  }finally{await client.cdp('Emulation.clearDeviceMetricsOverride');await ready('/runs?upstreams=*','.runs a.row');}
  });
  await evaluate(`localStorage.removeItem('oberth.upstreams')`);
  return results;
