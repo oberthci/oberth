@@ -271,7 +271,7 @@
 .list-filter-bar .lens-tabs { block-size: 100%; border-bottom: 0; }
 .list-filter { position: relative; flex: 0 0 180px; margin: 0 8px; }
 .list-filter input { width: 100%; height: 28px; font-size: 11px; padding-right: 24px; }
-.list-filter kbd { position: absolute; right: 8px; top: 5px; color: var(--muted); font: 11px/18px var(--mono); pointer-events: none; }
+.list-filter kbd { position: absolute; right: 8px; top: 5px; height: 18px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font: 11px/16px var(--mono); pointer-events: none; }
 .list-filter:focus-within kbd, .list-filter input:not(:placeholder-shown) + kbd { display: none; }
 .issues .row[hidden], .runs .row[hidden], .issues .issue-group[hidden] { display: none; }
 @media (max-width: 760px) {

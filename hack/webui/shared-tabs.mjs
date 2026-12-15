@@ -4,7 +4,6 @@ import {check} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 import {tabLayout} from './tab-layout.mjs';
 import {twoBoxes} from './two-boxes.mjs';
-import {classicScrollbar} from './narrow-viewport.mjs';
 
 export async function sharedTabs(client,{baseline=process.argv.includes('--baseline')}={}) {
  if(!baseline)await twoBoxes(client);

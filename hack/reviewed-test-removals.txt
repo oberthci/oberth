@@ -254,3 +254,5 @@ webui:issue-followup-controls.mjs:control:orphan-return-view # #2480 removes ret
 webui:test:header room measures fractional deficits, shrinkable Jump and auto-margin space # #2480 replaces retired Jump space with current flex auto space and grid brand space; renamed unit retains fractional deficit checks and adds the phone grid case.
 
 webui:check:selected search highlight missing from contrast fixture # #2480 integration: Jump suggestions removed; retained day-theme contrast now audits the focused list filter in both palettes.
+webui:theme-controls.mjs:control:selected-jump-contrast # #2480 integration: The light selected Jump surface is removed; contrast-unit retains all surviving surfaces and captures audits the focused list filter in both palettes.
+webui:theme-controls.mjs:control:dark-selected-jump # #2480 integration: The dark selected Jump surface is removed; contrast-unit retains all surviving surfaces and captures audits the focused list filter in both palettes.
