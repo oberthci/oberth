@@ -648,7 +648,7 @@ class HoldNamespaceGate(unittest.TestCase):
                 "python3": 'case "$*" in *"hack/check_go.py --ci-shard store-check")\n'
                            '  exec go test -run TestComposedStoreRefusesConditionedPathFromBranchPod ;;\n'
                            '  *hack/check_go.py*) exec go test -v -race -count=1 -timeout=30m ./... ;; esac\nexit 0\n',
-                "bash": 'case "$*" in *hack/ui-check.sh*) exit 0 ;; esac\nexec /bin/bash "$@"\n',
+                "bash": 'case "$*" in *hack/ui-check.sh*|*hack/git-floor.sh*) exit 0 ;; esac\nexec /bin/bash "$@"\n',
                 "bao": "exit 0\n",
                 "chromium": "exit 0\n",
                 "lint": 'printf "%s\\n" "' + (root / "hack/gate-pins").read_text().split("LINT_VERSION=", 1)[1].splitlines()[0].strip().removeprefix("v") + '"\n',

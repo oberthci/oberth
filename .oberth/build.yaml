@@ -52,8 +52,8 @@ spec:
       dag:
         target: policy-names-pass lint-and-guards-pass store-check go-tests-pass-with-race cache-save
         tasks:
-          # Tests take the shipped Git from the prepared base: if the base pull fails, the push
-          # gets no test result. Resource requests govern concurrent Go steps.
+          # Test lanes wait for the checked base and prepared native Git fixtures.
+          # Resource requests govern concurrent Go steps.
           - {name: go-tests-pass-with-race, template: go-tests, depends: prepare-base.Succeeded}
           - {name: store-check, template: store-check, depends: prepare-base.Succeeded}
           - {name: cache-warm, template: cache-warm}
