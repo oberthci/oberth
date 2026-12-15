@@ -16,7 +16,7 @@ presence	AgentsOnline	count by_vendor rows	issue_list	-	issue list	-	distinct au
 online agent	OnlineAgent	agent host vendor issues last_seen run_id run_state step	issue_list	-	issue list	-	web workspace reads only; derived from scoped live claims and authorized run steps; labels confer no authority
 workspace	IssuePage	workspace counts issues total offset next_before next_after finished agents delivery_incomplete	issue_list	-	issue list	-	workspace=true includes milestone progress; unknown counts are null
 milestone	IssueWorkspace	milestones counts unassigned	issue_list	-	issue list	-	workspace=true; workspace_milestone selects one milestone; unassigned filters rows
-milestone	MilestoneProgress	counts	issue_list	-	issue list	-	inherited Issue fields above; close/reopen and parent via issue calls
+milestone	MilestoneProgress	counts last_closed_at	issue_list	-	issue list	-	inherited Issue fields above; grouped progress and latest child closure are read-time observations; close/reopen and parent via issue calls
 counts	IssueCounts	high medium low merged released open closed blocked idle backlog review working agents views	issue_list	-	issue list	-	derived counts; merged/released null when delivery_incomplete
 finished	IssueFinished	count oldest_at	issue_list	-	issue list	-	delivered open work; null when incomplete
 delivery	Issue	delivery	issue_get	-	issue get	-	observed none/merged/released; unknown when incomplete; promote/publication receipts own evidence
