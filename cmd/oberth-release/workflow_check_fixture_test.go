@@ -129,6 +129,11 @@ elif args[:2] == ['run', '-race']:
     binary.write_text("#!/bin/sh\nprintf '%s\\n' " + ' '.join(names) + "\n")
     binary.chmod(0o700)
     print(json.dumps({'binary':str(binary),'GOFLAGS':os.environ.get('GOFLAGS','')}))
+elif args[:3] == ['run', './hack/checkfixture/main.go', '--controller']:
+    binary = Path(args[-1])/'controller.test'
+    binary.write_text("#!/bin/sh\nexit 0\n")
+    binary.chmod(0o700)
+    print(json.dumps({'binary':str(binary)}))
 elif args[:1] == ['test'] and '-c' in args:
     assert '-race' in args, args
     binary = Path(args[args.index('-o')+1])

@@ -59,7 +59,7 @@ exit 1
   'env GOROOT') printf '%s\n' "$FIXTURE_ROOT"; exit;;
   'tool -n test2json') printf '%s\n' "$FIXTURE_ROOT/bin/test2json"; exit;;
   'mod edit -json') printf '{}'; exit;;
-  'list -race -json=ImportPath,TestGoFiles,XTestGoFiles ./...'|'list ./...'|'run -race ../../hack/checkfixture/main.go '*|'tool test2json '*|'test -race '*|'test -json '*|'-C test/ordering test '*) exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" "$@";;
+  'list -race -json=ImportPath,TestGoFiles,XTestGoFiles ./...'|'list ./...'|'run -race ../../hack/checkfixture/main.go '*|'run ./hack/checkfixture/main.go --controller '*|'tool test2json '*|'test -race '*|'test -json '*|'-C test/ordering test '*) exec '`+fixtureExecutable(t, "python3")+`' -I "$FIXTURE_ROOT/hack/check-go-fixture.py" "$@";;
   *'version --short') . hack/gate-pins; printf '%s\n' "${LINT_VERSION#v}"; exit;;
   'env GOARCH') echo amd64; exit;;
   'test '*) printf '%s' "${OBERTH_TEST_GIT:-}" > "$FIXTURE_ROOT/test-git"; exit;;
