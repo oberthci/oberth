@@ -45,6 +45,19 @@ REVIEW_PREFIXES = (
 
 
 class EvidenceGuardContract(unittest.TestCase):
+    def test_unchanged_text_is_reused_without_skipping_rules_or_mutations(self):
+        guidance.check_evidence_contradictions.cache_clear()
+        self.addCleanup(guidance.check_evidence_contradictions.cache_clear)
+        text = "A fixture keeps verified evidence."
+        with patch.object(guidance, "evidence_plain_text", wraps=guidance.evidence_plain_text) as plain:
+            guidance.check_evidence_copy(text, [])
+            guidance.check_evidence_copy(text, [text])
+            with self.assertRaisesRegex(ValueError, "differs from canonical"):
+                guidance.check_evidence_copy(text, ["A different required rule."])
+            with self.assertRaisesRegex(ValueError, "contradictory evidence guidance"):
+                guidance.check_evidence_copy(text + "\nKeep the assisted run clean.", [])
+        self.assertEqual(plain.call_count, 2)
+
     def test_review_forms_share_reader_visible_normalization(self):
         for prefix, plain_prefix in REVIEW_PREFIXES:
             for source, plain in REVIEW_FORMS:

@@ -188,6 +188,11 @@ def check_evidence_copy(text, rules):
     canonical = " ".join(text.split())
     if any(rule not in canonical for rule in rules):
         raise ValueError("evidence wording differs from canonical rules")
+    check_evidence_contradictions(text)
+
+
+@functools.lru_cache(maxsize=2048)
+def check_evidence_contradictions(text):
     text = evidence_plain_text(text)
     text = re.sub(r"\boberth run hold exec\b", "run_hold_exec", text, flags=re.I)
     contradictions = (
