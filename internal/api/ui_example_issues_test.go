@@ -62,10 +62,7 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 				if q.View != "" {
 					v.View = v.WorkspaceView(browserNow())
 				}
-				if q.Repo != "" && q.Repo != v.Repo || q.Label != "" && !slices.Contains(v.Labels, q.Label) || q.Milestone > 0 || len(q.Milestones) > 0 && !slices.Contains(q.Milestones, int64(0)) {
-					continue
-				}
-				if !strings.Contains(strings.ToLower("#"+strconv.FormatInt(v.ID, 10)+" "+v.Title+" "+v.Body+" "+v.Repo+" "+strings.Join(v.Labels, " ")), strings.ToLower(q.Query)) {
+				if !exampleIssueMatches(v, q) {
 					continue
 				}
 				exampleCount(&page.Counts, v)
@@ -81,6 +78,16 @@ func exampleIssueList(issues []model.Issue) apicontract.HandlerFunc[apicontract.
 			return page, nil
 		}, nil
 	}
+}
+
+func exampleIssueMatches(v model.Issue, q apicontract.IssueListArgs) bool {
+	if q.Milestone > 0 || len(q.Milestones) > 0 && !slices.Contains(q.Milestones, int64(0)) {
+		return false
+	}
+	if q.Repo != "" && q.Repo != v.Repo || q.Label != "" && !slices.Contains(v.Labels, q.Label) {
+		return false
+	}
+	return strings.Contains(strings.ToLower("#"+strconv.FormatInt(v.ID, 10)+" "+v.Title+" "+v.Body+" "+v.Repo+" "+strings.Join(v.Labels, " ")), strings.ToLower(q.Query))
 }
 
 func exampleIssueSelected(v model.Issue, q apicontract.IssueListArgs) bool {

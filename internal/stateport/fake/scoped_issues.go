@@ -53,10 +53,7 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 	if err := f.before(ctx, "ScopedIssues", false); err != nil {
 		return stateport.IssuePage{}, err
 	}
-	if !model.ValidIssueView(q.View) || !q.ValidMilestones() {
-		return stateport.IssuePage{}, runProblem(publicerr.InvalidInput)
-	}
-	if q.Limit < 1 || q.Before < 0 || q.After < 0 || q.Before > 0 && q.After > 0 {
+	if !validIssueListSelectors(q) {
 		return stateport.IssuePage{}, runProblem(publicerr.InvalidInput)
 	}
 	set := []model.Issue{}
@@ -74,6 +71,10 @@ func (f *Runs) ScopedIssues(ctx context.Context, scope stateport.IssueScope, q m
 		page.Workspace = f.data.issueWorkspace(ctx, scope, q, f.clock())
 	}
 	return page, nil
+}
+
+func validIssueListSelectors(q model.IssueFilter) bool {
+	return model.ValidIssueView(q.View) && q.ValidMilestones() && q.Limit >= 1 && q.Before >= 0 && q.After >= 0 && (q.Before == 0 || q.After == 0)
 }
 
 // issuePage pages an issue set as the store does: newest first, one cursor,

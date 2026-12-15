@@ -25,23 +25,28 @@ func TestIssueFilterMilestoneUnionPaging(t *testing.T) {
 			if second.Total != 2 || second.Offset != 1 || len(second.Issues) != 1 || second.Issues[0].ID != ids[1] {
 				t.Fatalf("union second page: %+v", second)
 			}
-			q.Before = 0
-			q.Milestones = []int64{ids[0] + 1, 0}
-			narrow := workspaceRead(t, p, q)
-			if narrow.Total != 2 || narrow.Counts.Closed != 0 {
-				t.Fatalf("child and unassigned widened to parent: %+v", narrow)
-			}
-			q.Milestones = []int64{ids[0], ids[0] + 1}
-			assigned := workspaceRead(t, p, q)
-			if assigned.Total != 1 || assigned.Counts.Closed != 1 || assigned.Issues[0].ID != ids[1] {
-				t.Fatalf("overlapping parents widened to unassigned: %+v", assigned)
-			}
-			q.Query = "MEMBER"
-			match := workspaceRead(t, p, q)
-			if match.Total != 1 || len(match.Issues) != 1 || match.Issues[0].ID != ids[1] {
-				t.Fatalf("union text query: %+v", match)
-			}
+			checkIssueScopeUnion(t, p, ids, q)
 		})
+	}
+}
+
+func checkIssueScopeUnion(t *testing.T, p *peopleFixture, ids [3]int64, q apicontract.IssueListArgs) {
+	t.Helper()
+	q.Before = 0
+	q.Milestones = []int64{ids[0] + 1, 0}
+	narrow := workspaceRead(t, p, q)
+	if narrow.Total != 2 || narrow.Counts.Closed != 0 {
+		t.Fatalf("child and unassigned widened to parent: %+v", narrow)
+	}
+	q.Milestones = []int64{ids[0], ids[0] + 1}
+	assigned := workspaceRead(t, p, q)
+	if assigned.Total != 1 || assigned.Counts.Closed != 1 || assigned.Issues[0].ID != ids[1] {
+		t.Fatalf("overlapping parents widened to unassigned: %+v", assigned)
+	}
+	q.Query = "MEMBER"
+	match := workspaceRead(t, p, q)
+	if match.Total != 1 || len(match.Issues) != 1 || match.Issues[0].ID != ids[1] {
+		t.Fatalf("union text query: %+v", match)
 	}
 }
 
