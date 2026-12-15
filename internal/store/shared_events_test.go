@@ -182,8 +182,8 @@ func TestCommittedChangesAdvanceRawReadGeneration(t *testing.T) {
 func TestCanceledEventReaderOwnsItsFilter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := &Store{}
-		filter := stateport.EventFilter{Repositories: []string{"repo"}, Upstreams: []string{"origin"}, RunIDs: []string{"run"}, Kinds: []model.EventKind{model.EventRunUpdated}, RefsGlob: []string{"ref"}, Limit: 200}
-		expected := stateport.EventFilter{Repositories: []string{"repo"}, Upstreams: []string{"origin"}, RunIDs: []string{"run"}, Kinds: []model.EventKind{model.EventRunUpdated}, RefsGlob: []string{"ref"}, Limit: 200}
+		filter := stateport.EventFilter{Repositories: []string{"repo"}, Upstreams: []string{"origin"}, RunIDs: []string{"run"}, Kinds: []model.EventKind{model.EventRunUpdated}, RefsGlob: []string{"ref"}, HeldStep: new("build"), Limit: 200}
+		expected := stateport.EventFilter{Repositories: []string{"repo"}, Upstreams: []string{"origin"}, RunIDs: []string{"run"}, Kinds: []model.EventKind{model.EventRunUpdated}, RefsGlob: []string{"ref"}, HeldStep: new("build"), Limit: 200}
 		release := make(chan struct{})
 		seen := make(chan stateport.EventFilter, 1)
 		ctx, cancel := context.WithCancel(t.Context())
@@ -204,6 +204,7 @@ func TestCanceledEventReaderOwnsItsFilter(t *testing.T) {
 		}
 		filter.Repositories[0], filter.Upstreams[0], filter.RunIDs[0], filter.RefsGlob[0] = "changed", "changed", "changed", "changed"
 		filter.Kinds[0] = model.EventRunFinished
+		*filter.HeldStep = "other"
 		close(release)
 		if got := <-seen; !reflect.DeepEqual(got, expected) {
 			t.Fatal("canceled reader's filter remained caller-owned", got)
