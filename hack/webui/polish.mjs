@@ -1,3 +1,4 @@
+import {themeContrast} from './theme-browser.mjs';
 import {writeFile} from 'node:fs/promises';
 import {check} from './cdp.mjs';
 import {repoFilters} from './shared-tabs.mjs';
@@ -28,6 +29,7 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
    await client.loaded(view==='runs'?'/runs?view=all':'/issues?view='+view,view==='runs'?'.runs a.row':'.issues a.row');await client.evaluate('screen.reading');
    for(const width of [320,400,768,1100,1440])for(const palette of ['dark','light']) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await client.evaluate(`theme(${JSON.stringify(palette)})`);
+    const contrast=await themeContrast(client);
     const geometry=await client.evaluate(`(()=>{
      const rows=[...document.querySelectorAll('.issues a.row,.milestones .row,.runs a.row')].filter(n=>n.checkVisibility());
      const bars=selector=>[...document.querySelectorAll(selector)].filter(n=>n.checkVisibility()).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,width:r.width};});
@@ -48,7 +50,7 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
      const clip=await client.evaluate(`(()=>{const n=document.querySelector(innerWidth>=1100?'.milestones':'.milestone-picker'),r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,scale:1};})()`);
      const side=await client.cdp('Page.captureScreenshot',{format:'png',clip});await writeFile(`${client.artifacts}/milestones-${width}-${palette}.png`,Buffer.from(side.data,'base64'));
     }
-    results.push({view,width,palette,...geometry});
+    results.push({view,width,palette,contrast,...geometry});
    }
    if(!baseline) {
     // Resize within each media-query interval, with the viewport set to that interval.
@@ -79,6 +81,7 @@ async function selectionControls(client) {
  check(await client.evaluate(`new URLSearchParams(location.search).get('milestones')==='102,103'&&document.querySelectorAll('.ms-row[aria-current=true]').length===2&&document.querySelectorAll('.repo-dimmed').length>0&&document.querySelectorAll('.issues a.row').length===3`),'milestone multi-select did not combine scopes');
  for(const palette of ['dark','light']) {
   await client.evaluate(`theme(${JSON.stringify(palette)})`);
+  await themeContrast(client);
   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/selected-milestones-1440-${palette}.png`,Buffer.from(shot.data,'base64'));
  }
  await client.evaluate(`document.querySelector('.milestones .repo-reset').click();void 0`);await client.evaluate('screen.reading');

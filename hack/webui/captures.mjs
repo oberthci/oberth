@@ -1,6 +1,6 @@
 import {writeFile} from 'node:fs/promises';
 import {check,assertBrowserEvents} from './cdp.mjs';
-import {themeBehavior} from './theme-browser.mjs';
+import {themeBehavior,themeContrast} from './theme-browser.mjs';
 
 export async function captures(client){
  const {cdp,evaluate,loaded,events,origin}=client,shots=client.artifacts;
@@ -200,12 +200,20 @@ const results=[];
  })()`);
  check(logEdges.unicode.bytes<=1048576&&!logEdges.unicode.replacement&&logEdges.reads===2&&logEdges.content==='fresh'&&logEdges.copyReads===3&&logEdges.copyContent==='copied','live log edge check failed '+JSON.stringify(logEdges));
  
+ const contrastChecks=[];
+ for(const width of [360,1440])for(const palette of ['light','dark']){
+  await cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+  for(const [path,selector] of [['/issues?view=all','.issues a.row'],['/runs?view=all','.runs a.row'],['/runs/22222222','.terminal pre'],['/repos?view=all','.repos a.row'],['/status','.server-facts']]){
+   await loaded(path,selector);await evaluate(`theme(${JSON.stringify(palette)})`);
+   contrastChecks.push({width,path,...await themeContrast(client)});
+  }
+ }
  await evaluate(`localStorage.setItem('oberth.token','invalid')`);
  await loaded('/runs','#signin:not([hidden])');
  const auth = await evaluate(`({reason:document.querySelector('#notice').textContent,password:document.querySelector('#signin input').type,hidden:document.querySelector('main').hidden})`);
  check(auth.reason.includes('Caller credentials are invalid.')&&auth.reason.includes('Reconnect with a current bearer')&&auth.hidden&&auth.password==='password','401 form or refusal lost '+JSON.stringify(auth));
  const {errors,origins}=assertBrowserEvents(events,origin);
  await writeFile(`${shots}/browser-checks.json`,JSON.stringify({results,scriptErrors:errors.length,externalRequests:origins,interaction,streamBounds,auth,liveCheck,logEdges,intermediate,rerun,promotion,formats},null,2));
- return {results,formats,themeChecks};
+ return {results,formats,themeChecks,contrastChecks};
 
 }

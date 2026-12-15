@@ -13,7 +13,7 @@
  .run-identity { gap: 8px; font-size: 12px; }
  .run-identity .run-branch { flex: 1; }
 }
-.run-identity .state { border: 1px solid light-dark(color-mix(in srgb, currentColor 40%, transparent), currentColor); padding-inline: 8px; background: light-dark(var(--state-fill), color-mix(in srgb, currentColor var(--state-tint), transparent)); }
+.run-identity .state { padding-inline: 8px; }
 @media (max-width: 599px) {
  .runs-workspace .runs { grid-template-columns: 11px fit-content(40%) minmax(3ch, 1fr) max-content; column-gap: 6px; }
  .runs-workspace .runs .row { column-gap: 6px; }
@@ -27,7 +27,7 @@
  .runs-workspace .runs .row > .state { position: relative; }
 }
 
-.repo-dimmed { opacity: .45; }
+.repo-dimmed { color: var(--muted); }
 .repo-toggle { cursor: pointer; }
 .repo-toggle:hover { background: var(--panel2); }
 .repo-toggle:focus-visible { outline-offset: -2px; }
@@ -66,8 +66,8 @@
 .run-facts .duration { font: inherit; color: var(--fg); }
 .run-facts > a { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .run-workspace { display: grid; grid-template-columns: minmax(max-content, 240px) minmax(0, 1fr); align-items: start; gap: 16px; }
-.run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); position: sticky; top: 60px; overflow: hidden; }
-.run-workspace .steps-head { display: flex; align-items: center; height: 42px; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/16px var(--mono); text-transform: none; letter-spacing: normal; }
+.run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--window-edge); box-shadow: 0 8px 24px var(--shadow); border-radius: 8px; background: var(--panel); position: sticky; top: 60px; overflow: hidden; }
+.run-workspace .steps-head { background: light-dark(var(--panel2), transparent); display: flex; align-items: center; height: 42px; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/16px var(--mono); text-transform: none; letter-spacing: normal; }
 .run-workspace .steps .row { text-transform: none; letter-spacing: normal; display: grid; grid-template-columns: 16px max-content minmax(0, 1fr); align-items: center; justify-content: start; gap: 8px; height: 36px; block-size: 36px; min-height: 36px; padding: 0 12px 0 15px; position: relative; border: 0; border-top: 1px solid var(--inner-line); border-radius: 0; font: 13px/22px var(--mono); color: var(--fg); white-space: nowrap; }
 .run-workspace .steps-head + .row, .run-workspace .steps-head + .parallel-steps > .row:first-of-type { border-top: 0; }
 .run-workspace .steps > .row:last-child, .run-workspace .steps > .parallel-steps:last-child > .row:last-child { border-radius: 0 0 7px 7px; }
@@ -77,8 +77,8 @@
 .step-icon:is(.pending,.queued,.skipped,.unknown) { color: var(--muted); border-style: dotted; }
 .run-workspace .step-name { overflow: visible; text-overflow: clip; flex: none; }
 .run-workspace .steps .duration { font: 12px/22px var(--mono); justify-self: end; }
-.run-workspace > .log { display: block; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
-.loghead { padding: 0 10px 0 14px; }
+.run-workspace > .log { display: block; min-width: 0; margin: 0; padding: 0; border: 1px solid var(--window-edge); box-shadow: 0 8px 24px var(--shadow); border-radius: 8px; background: var(--panel); overflow: hidden; }
+.loghead { background: light-dark(var(--panel2), transparent); padding: 0 10px 0 14px; }
 .log-line { display: flex; align-items: baseline; height: 42px; gap: 14px; padding-block: 9px; white-space: nowrap; min-width: 0; border-bottom: 1px solid var(--line); font: 12px/24px var(--mono); }
 .log-who { display: inline-flex; align-items: baseline; gap: 8px; min-width: calc(22px + 4.5ch); }
 .log-who .step-icon { flex: none; align-self: center; }
@@ -101,7 +101,7 @@
 .run-workspace .terminal > pre { margin: 0; font: inherit; min-width: 0; overflow-x: auto; padding: 0 16px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
 .run-workspace .terminal .gutter { min-width: 44px; margin: 0; padding: 0 14px 0 8px; color: var(--tmuted); font: inherit; align-self: start; text-align: right; white-space: pre; user-select: none; }
 ::highlight(log-command) { color: var(--taccent); }
-::highlight(log-error) { background-color: color-mix(in srgb, var(--tfailed) var(--state-tint), transparent); color: var(--tfailed); }
+::highlight(log-error) { background-color: color-mix(in srgb, var(--tfailed) var(--log-error-tint), transparent); color: var(--tfailed); }
 .log-status:empty, .log-controls:empty { display: none; }
 .log-status:not(:empty), .log-controls:not(:empty) { padding: 8px 14px; }
 .raw-log { max-width: min(1000px, calc(100vw - 24px)); max-height: 85vh; background: var(--panel); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; }
@@ -194,5 +194,3 @@
 
 .run-workspace .terminal .assist-banner { color: var(--tmuted); }
 .run-workspace .terminal .assist-log-mark { color: var(--tassist); }
-
-[data-theme="light"] .repo-dimmed { opacity: 1; color: var(--muted); }

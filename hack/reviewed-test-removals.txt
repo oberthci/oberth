@@ -174,3 +174,30 @@ webui:test:one milestone table sorts counts then naturally, dims zeros and puts 
 webui:test:light tokens match the published Primer 11.10.1 light theme # #2479 review (REL78): renamed to 'light tokens retain Primer neutrals and calm accessible status colors' with the calm values.
 webui:test:light hovered history retains every status colour # #2472 review (REL78): replaced by 'soft history fills retain 3:1 and hover or row focus restores full colour'.
 webui:tab-layout-controls.mjs:control:sticky-scroll-container # #2471 review (REL78) P3: dropped while .list-panel overflow: clip remains; re-added with its new failure text in v0.30.60 (#2480).
+webui:test:Dracula color tokens remain unchanged # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:calm light badges retain text and mark contrast on every semantic fill # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:calm light surfaces separate bars, boxes and decorative inner lines # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:every stylesheet text/status token is covered by the contrast matrix # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:first visit follows light/dark system and updates while open without saving a choice # Default is now light independent of the system; replacement tests pin saved dark, toggling and no flash (#2481).
+webui:test:light assist banner and status mark contrast on the log surface # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:light backlog segment has status contrast on its panel # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:light disabled labels retain the requested text contrast # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:light selectable dimmed rows retain text and status contrast # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:light tokens retain Primer neutrals and calm accessible status colors # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:neutral light badges use half fills and softer borders without changing colored badges # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:removed or unknown stored values follow the system without becoming a choice # Default is now light independent of the system; replacement tests pin saved dark, toggling and no flash (#2481).
+webui:test:soft history fills retain 3:1 and hover or row focus restores full colour # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:test:storage denial still permits system changes and an in-page choice # Default is now light independent of the system; replacement tests pin saved dark, toggling and no flash (#2481).
+webui:theme-controls.mjs:control:badge-border # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:calm-surface # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:dark-palette # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:inner-divider # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:light-chip-tint # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:light-header-surface # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:light-selected-surface # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:log-link-contrast # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:neutral-border # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:neutral-fill # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:published-primer-value # Replaced by 1c/day and night palette, actual rendered contrast and semantic-fill checks (#2481).
+webui:theme-controls.mjs:control:system-first-visit # Default is now light independent of the system; replacement tests pin saved dark, toggling and no flash (#2481).
+webui:theme-controls.mjs:control:system-live-change # Default is now light independent of the system; replacement tests pin saved dark, toggling and no flash (#2481).

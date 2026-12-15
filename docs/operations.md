@@ -70,6 +70,7 @@ inode free for state writes. Pressure removes only oldest ended patches with no 
 operation. Before rollback to v0.30.51, export needed patches and copy the state volume: its startup
 drops patch files above 16 MiB and it refuses new repairs above 64 MiB stored.
 ## Browser access
+The browser defaults to the light Dracula by day theme. The Theme button saves a light or dark choice.
 Keep `public.url` reachable directly with end-to-end mTLS for CLI, MCP and uplinks. For a browser
 proxy, set additional `public.web_urls` through [install or upgrade](install.md#review-and-install)
 using `--web-url` for bearer sessions only. Extra origins cannot authorize certificate sessions or

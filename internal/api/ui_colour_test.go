@@ -28,40 +28,32 @@ func contrast(first, second float64) float64 {
 }
 
 // palettes reads the two published stylesheet palette values.
-func palettes(t *testing.T, css string) (map[string][]string, int) {
+func palettes(t *testing.T, css string) map[string][]string {
 	t.Helper()
 	colours := map[string][]string{}
-	for _, pair := range regexp.MustCompile(`--([a-z]+): light-dark\(#([0-9a-f]{6}), #([0-9a-f]{6})\)`).FindAllStringSubmatch(css, -1) {
+	for _, pair := range regexp.MustCompile(`--([a-z0-9-]+): light-dark\(#([0-9a-f]{6}), #([0-9a-f]{6})\)`).FindAllStringSubmatch(css, -1) {
 		colours[pair[1]] = []string{pair[2], pair[3]}
 	}
-	return colours, 2
+	return colours
 }
 func TestUIColourTokens(t *testing.T) {
 	_, _, css := uiSources(t)
-	colours, found := palettes(t, css)
-	const themes = 2 // light, dark
-	// Surfaces that only the light theme has, with the text colours drawn on them.
-	light := map[string][]string{"eff2f5": {"fg", "muted"}, "dafbe1": {"passed"}, "ffebe9": {"failed"}, "fff8c5": {"running"}, "ddf4ff": {"accent"}}
-	if len(colours) != 10 || found != themes || len(regexp.MustCompile(`#[0-9a-f]{6}`).FindAllString(css, -1)) != 10*themes+7+len(light) {
-		t.Fatal("colour outside paired tokens")
-	}
-	for surface, names := range light {
-		if !strings.Contains(css, "#"+surface) {
-			t.Errorf("light surface #%s is not in the stylesheet", surface)
-		}
-		for _, name := range names {
-			if got := contrast(luminance(colours[name][0]), luminance(surface)); got < 4.5 {
-				t.Errorf("%s on light surface #%s: %.2f", name, surface, got)
-			}
-		}
-	}
-	for _, name := range []string{"fg", "muted", "accent", "passed", "failed", "running", "assist"} {
-		for _, background := range []string{"bg", "panel"} {
-			for theme := range themes {
+	// Only the root token block: header controls have their own dark surface.
+	root := css[:strings.Index(css, "\n}")]
+	colours := palettes(t, root)
+	for _, name := range []string{"fg", "muted", "accent", "passed", "failed", "running", "assist", "merged", "review"} {
+		for _, background := range []string{"bg", "panel", "panel2", "strip"} {
+			for theme := range 2 {
+				if len(colours[name]) != 2 || len(colours[background]) != 2 {
+					t.Fatalf("missing paired token %s or %s", name, background)
+				}
 				if got := contrast(luminance(colours[name][theme]), luminance(colours[background][theme])); got < 4.5 {
 					t.Errorf("%s on %s theme %d: %.2f", name, background, theme, got)
 				}
 			}
 		}
+	}
+	if colours["bg"][0] != "d0d2d7" || colours["panel"][0] != "fdfdfe" || colours["panel2"][1] != "282838" {
+		t.Fatal("selected 1c/day and night surfaces changed")
 	}
 }

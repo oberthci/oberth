@@ -5,29 +5,25 @@ import {spawnSync} from 'node:child_process';
 
 const root=resolve(process.env.OBERTH_UI_ARTIFACTS||'.cache/webui','theme-controls');
 const controls=[
- {name:'system-first-visit',file:'theme.js',from:'themeChoice || (themeMedia.matches ? "dark" : "light")',to:'"dark"',test:'theme',failure:'first visit follows light/dark system'},
- {name:'system-live-change',file:'theme.js',from:'if (!themeChoice) paintTheme();',to:'',test:'theme',failure:'first visit follows light/dark system'},
+ {name:'light-first-visit',file:'theme.js',from:'themeChoice || "light"',to:'themeChoice || "dark"',test:'theme',failure:'first visit stays light'},
  {name:'actual-theme-click',file:'app.js',from:'dataset.theme === "dark" ? "light" : "dark"',to:'dataset.theme === "dark" ? "dark" : "light"',test:'theme',failure:'click toggles the actual theme'},
  {name:'remember-choice',file:'theme.js',from:'localStorage.setItem("oberth.theme", value);',to:'',test:'theme',failure:'click toggles the actual theme'},
- {name:'unknown-is-no-choice',file:'theme.js',from:'if (themes.includes(saved))',to:'if (saved)',test:'theme',failure:'removed or unknown stored values follow the system'},
+ {name:'saved-dark-choice',file:'theme.js',from:'if (themes.includes(saved)) themeChoice = saved;',to:'',test:'theme',failure:'a saved dark choice stays dark'},
+ {name:'unknown-is-no-choice',file:'theme.js',from:'if (themes.includes(saved))',to:'if (saved)',test:'theme',failure:'removed or unknown stored values default to light'},
  {name:'bootstrap-before-styles',file:'index.html',from:'<script src="/assets/theme.js"></script>',to:'<script src="/assets/theme.js" defer></script>',test:'theme',failure:'theme bootstrap runs before styles'},
- {name:'published-primer-value',file:'app.css',from:'--accent: light-dark(#0861c9,',to:'--accent: light-dark(#6842b7,',test:'contrast',failure:'light tokens retain Primer neutrals'},
- {name:'light-chip-tint',file:'app.css',from:'--state-tint: 1%;',to:'--state-tint: 12%;',test:'contrast',failure:'light: contrast audit'},
- {name:'light-header-surface',file:'app.css',from:'light-dark(#eff2f5, color-mix(in srgb, var(--line) 35%, var(--panel)))',to:'color-mix(in srgb, var(--line) 35%, var(--panel))',test:'contrast',failure:'light: contrast audit'},
- {name:'light-selected-surface',file:'app.css',from:'--jump-tint: 1%;',to:'--jump-tint: 18%;',test:'contrast',failure:'light: contrast audit'},
- {name:'dark-palette',file:'app.css',from:'#282a36',to:'#282a37',test:'contrast',failure:'Dracula color tokens remain unchanged'},
- {name:'log-link-contrast',file:'app.css',from:'--taccent: #bd93f9;',to:'--taccent: #0969da;',test:'contrast',failure:'light: contrast audit'},
+ {name:'selected-light-palette',file:'app.css',from:'--bg: light-dark(#d0d2d7,',to:'--bg: light-dark(#e6eaef,',test:'contrast',failure:'1c light grey palette'},
+ {name:'dark-window-header',file:'app.css',from:'--panel2: light-dark(#f0f0f5, #282838);',to:'--panel2: light-dark(#f0f0f5, #44475a);',test:'contrast',failure:'dark: text, semantic badges'},
+ {name:'badge-fill',file:'app.css',from:'--fill-passed: light-dark(#cff7de,',to:'--fill-passed: light-dark(#0b6142,',test:'contrast',failure:'light: text, semantic badges'},
+ {name:'dark-badge-fill',file:'app.css',from:'--fill-failed: light-dark(#ffdad3, #3d1c26);',to:'--fill-failed: light-dark(#ffdad3, #ff5555);',test:'contrast',failure:'dark: text, semantic badges'},
+ {name:'dark-history-fill',file:'app.css',from:'var(--passed) 43%',to:'var(--passed) 20%',test:'contrast',failure:'history bars meet 3:1'},
+ {name:'light-history-fill',file:'app.css',from:'--history-passed: light-dark(#2fa573,',to:'--history-passed: light-dark(#aaffaa,',test:'contrast',failure:'history bars meet 3:1'},
+ {name:'shared-badge-fill',file:'app.css',from:'background: var(--state-fill);',to:'background: transparent;',test:'contrast',failure:'semantic badge rules share fills'},
+ {name:'dark-disabled-text',file:'app.css',from:'button:disabled { cursor: wait; }',to:'button:disabled { cursor: wait; opacity: .48; }',test:'contrast',failure:'all stylesheet text tokens'},
+ {name:'dark-muted-row-text',file:'issues.css',from:'.ms-row.quiet, .ms-row.quiet .ms-count { color: var(--muted); }',to:'.ms-row.quiet, .ms-row.quiet .ms-count { color: var(--dim); }',test:'contrast',failure:'all stylesheet text tokens'},
+ {name:'dark-log-highlight',file:'app.css',from:'--log-error-tint: 9%;',to:'--log-error-tint: 12%;',test:'contrast',failure:'dark: text, semantic badges'},
+ {name:'tinted-tabs',file:'issues.css',from:'background: var(--strip); --dim:',to:'background: var(--panel); --dim:',test:'contrast',failure:'palette is centralized'},
+ {name:'selected-row',file:'issues.css',from:'background: var(--selected);',to:'background: var(--panel);',test:'contrast',failure:'palette is centralized'},
 ];
-controls.push(
- {name:'calm-surface',file:'app.css',from:'--panel: light-dark(#f6f8fa,',to:'--panel: light-dark(#ffffff,',test:'contrast',failure:'light tokens retain Primer neutrals'},
- {name:'badge-fill',file:'app.css',from:'--state-fill: #dafbe1;',to:'--state-fill: #187431;',test:'contrast',failure:'passed badge text'},
- {name:'badge-border',file:'app.css',from:'border: 1px solid light-dark(color-mix(in srgb, currentColor 40%, transparent), currentColor);',to:'border: 1px solid currentColor;',test:'contrast',failure:'badge border is a soft decoration'},
- {name:'inner-divider',file:'app.css',from:'--inner-line: light-dark(color-mix(in srgb, var(--line) 70%, transparent), var(--line));',to:'--inner-line: var(--line);',test:'contrast',failure:'inner lines use Primer muted border alpha'},
-);
-controls.push(
- {name:'neutral-fill',file:'app.css',from:'--state-fill: color-mix(in srgb, var(--muted) 6%, var(--panel));',to:'--state-fill: color-mix(in srgb, var(--muted) 12%, var(--panel));',test:'contrast',failure:'neutral light badges use half fills'},
- {name:'neutral-border',file:'app.css',from:'.state:not(.passed, .closed, .online, .failed, .running, .held, .working, .merged, .released) { border-color: color-mix(in srgb, currentColor 20%, transparent); }',to:'.state:not(.passed, .closed, .online, .failed, .running, .held, .working, .merged, .released) { border-color: color-mix(in srgb, currentColor 40%, transparent); }',test:'contrast',failure:'neutral light badges use half fills'},
-);
 const sources=new Map();
 for(const control of controls)sources.set(control.file,await readFile(new URL('../../internal/api/ui/'+control.file,import.meta.url),'utf8'));
 const results=[];

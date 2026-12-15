@@ -1,5 +1,4 @@
 /* The workspace uses the product palette; cyan means delivered, still open. */
-:root { --merged: light-dark(#06697b, #8be9fd); --dim: light-dark(#59636e, #6272a4); --review: light-dark(#ab2868, #ff92d0); }
 :root main:has(.workspace, .issue) { max-width: 1600px; }
 .workspace-stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .ms-title .workspace-stat { margin-left: auto; color: var(--muted); font-weight: 400; }
@@ -40,10 +39,10 @@
 .release-version { display: flex; flex: none; min-width: 0; max-width: 70%; }
 .issue-fit.labels { justify-content: flex-end; }
 .issues.title-room .labels { flex: none; margin-left: auto; }
-.issue-label { display: inline-flex; align-items: center; height: 18px; margin: 2px 0 2px 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 11px; line-height: 1; }
+.issue-label { display: inline-flex; align-items: center; height: 18px; margin: 2px 0 2px 6px; padding: 0 6px; border: 1px solid var(--issue-label-border); background: var(--issue-label-fill); border-radius: 4px; color: var(--muted); font-size: 11px; line-height: 1; }
 .issue-label.system { border-color: var(--edge); color: var(--fg); }
 .milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.milestones { display: grid; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 10px 30px var(--shadow); }
+.milestones { display: grid; border: 1px solid var(--window-edge); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px var(--shadow); }
 .milestones { position: sticky; top: 60px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
 .milestones .row { padding-block: 0; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
@@ -89,10 +88,10 @@
  .issues .row { gap: 3px; }
 }
 /* Issue views share one order and one palette across the list and milestone table. */
-.list-panel { overflow: clip; box-shadow: 0 10px 30px var(--shadow); border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; }
+.list-panel { overflow: clip; box-shadow: 0 8px 24px var(--shadow); border: 1px solid var(--window-edge); border-radius: 8px; background: var(--panel); min-width: 0; }
 .list-panel .issues { border: 0; border-radius: 0; box-shadow: none; }
 .list-panel .issues .row.head { border-radius: 0; }
-.lens-tabs { display: flex; block-size: var(--bar); align-items: stretch; gap: 4px; overflow-x: hidden; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.lens-tabs { display: flex; block-size: var(--bar); align-items: stretch; gap: 4px; overflow-x: hidden; border-bottom: 1px solid var(--strip-line); background: var(--strip); --dim: var(--strip-dim); white-space: nowrap; }
 .ltab { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 0 8px; font-size: 12px; color: var(--muted); }
 .ltab b { color: var(--fg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .ltab[aria-current="page"] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
@@ -108,14 +107,14 @@
 .holder-name { flex: none; }
 .holder-age { flex: none; white-space: pre; }
 .milestones { grid-template-columns: minmax(0, 1fr) max-content max-content; column-gap: 12px; }
-.milestones .ms-title { display: flex; block-size: var(--bar); align-items: center; background: var(--panel2); font-size: 12px; font-weight: 700; }
+.milestones .ms-title { display: flex; block-size: var(--bar); align-items: center; background: var(--strip); border-bottom-color: var(--strip-line); font-size: 12px; font-weight: 700; }
 .milestones .head { letter-spacing: 0; font-size: 11px; }
 .ms-count { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
 .ms-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .done-bar { border-radius: 2px; overflow: hidden; display: inline-flex; width: 36px; height: 4px; background: var(--line); flex: none; }
 .ms-row { color: var(--fg); white-space: nowrap; }
-.ms-row.quiet, .ms-row.quiet .ms-count { color: var(--dim); }
-.ms-row[aria-current="true"] { background: color-mix(in srgb, var(--accent) var(--selection-tint), var(--panel)); box-shadow: inset 3px 0 var(--accent); }
+.ms-row.quiet, .ms-row.quiet .ms-count { color: var(--muted); }
+.ms-row[aria-current="true"] { background: var(--selected); box-shadow: inset 3px 0 var(--selected-mark); }
 .ms-row[aria-current="true"] .ms-name { font-weight: 700; }
 
 .ltab.none b { color: var(--dim); }
@@ -134,7 +133,6 @@
  .blocked-reason { flex: none; font-size: 11px; }
 }
 
-.work.idle { color: var(--muted); }
 
 /* Every page uses the shared strip and the same responsive tab styling. */
 .list-panel:has(.lens-tabs) { container-type: inline-size; }
@@ -189,7 +187,7 @@
 .agent-issues a, .agent-doing a { padding-inline: 0; }
 .segment-blocked { background: var(--failed); }
 .segment-idle { background: var(--running); }
-.segment-backlog { background: light-dark(var(--muted), var(--line)); }
+.segment-backlog { background: var(--backlog); }
 
 .issue-reason { flex: none; margin-left: 8px; color: var(--muted); }
 

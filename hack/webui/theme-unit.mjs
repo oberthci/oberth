@@ -14,38 +14,46 @@ function viewer(saved,dark=false,denied=false) {
  const binding=app.split('\n').find(line=>line.startsWith('themeButton.addEventListener("click"'));
  assert.ok(binding,'missing application theme click binding');
  vm.runInContext('const themeButton=document.querySelector("#theme");'+binding,context);
- return {values,button,document,click:()=>clicks.click(),choose:value=>vm.runInContext(`theme(${JSON.stringify(value)})`,context),system:dark=>{media.matches=dark;listeners.change();}};
+ return {values,button,document,click:()=>clicks.click(),choose:value=>vm.runInContext(`theme(${JSON.stringify(value)})`,context),system:dark=>{media.matches=dark;listeners.change?.();}};
 }
-test('first visit follows light/dark system and updates while open without saving a choice',()=>{
+test('first visit stays light regardless of the system without saving a choice',()=>{
  for(const dark of [false,true]){
-  const v=viewer(undefined,dark);assert.equal(v.document.documentElement.dataset.theme,dark?'dark':'light');
-  assert.equal(v.button.textContent,'Theme: '+(dark?'dark':'light'));assert.equal(v.values.size,0);
-  v.system(!dark);assert.equal(v.document.documentElement.dataset.theme,dark?'light':'dark');assert.equal(v.values.size,0);
+  const v=viewer(undefined,dark);assert.equal(v.document.documentElement.dataset.theme,'light');
+  assert.equal(v.button.textContent,'Theme: light');assert.equal(v.values.size,0);
+  v.system(!dark);assert.equal(v.document.documentElement.dataset.theme,'light');assert.equal(v.values.size,0);
  }
 });
 test('click toggles the actual theme, remembers it on reload and ignores later system changes',()=>{
  for(const dark of [false,true]){
-  const v=viewer(undefined,dark),next=dark?'light':'dark';
+  const v=viewer(undefined,dark),next='dark';
   v.click();
   assert.equal(v.values.get('oberth.theme'),next);assert.equal(v.button.textContent,'Theme: '+next);
   v.system(dark);assert.equal(v.document.documentElement.dataset.theme,next);
   assert.equal(viewer(next,dark).document.documentElement.dataset.theme,next);
-  v.click();assert.equal(v.button.textContent,'Theme: '+(dark?'dark':'light'));
+  v.click();assert.equal(v.button.textContent,'Theme: light');
  }
 });
-test('removed or unknown stored values follow the system without becoming a choice',()=>{
+test('removed or unknown stored values default to light without becoming a choice',()=>{
  for(const saved of ['auto','mono','color','unknown',''])for(const dark of [false,true]){
-  const v=viewer(saved,dark);assert.equal(v.document.documentElement.dataset.theme,dark?'dark':'light');
-  v.system(!dark);assert.equal(v.document.documentElement.dataset.theme,dark?'light':'dark');
+  const v=viewer(saved,dark);assert.equal(v.document.documentElement.dataset.theme,'light');
+  v.system(!dark);assert.equal(v.document.documentElement.dataset.theme,'light');
  }
 });
-test('storage denial still permits system changes and an in-page choice',()=>{
- const v=viewer(undefined,false,true);v.system(true);assert.equal(v.button.textContent,'Theme: dark');
- v.choose('light');v.system(true);assert.equal(v.button.textContent,'Theme: light');
+test('storage denial still defaults to light and permits an in-page choice',()=>{
+ const v=viewer(undefined,false,true);v.system(true);assert.equal(v.button.textContent,'Theme: light');
+ v.choose('dark');v.system(false);assert.equal(v.button.textContent,'Theme: dark');
 });
 test('theme bootstrap runs before styles and deferred application scripts',()=>{
  const html=readFileSync(new URL('../../internal/api/ui/index.html',import.meta.url),'utf8');
  const bootstrap=html.indexOf('<script src="/assets/theme.js"></script>');
  assert.ok(bootstrap>=0&&bootstrap<html.indexOf('<link rel="stylesheet"'));
  assert.ok(html.includes('id="theme" type="button">Theme</button>'));
+});
+
+test('a saved dark choice stays dark on either system',()=>{
+ for(const dark of [false,true]){const v=viewer('dark',dark);assert.equal(v.button.textContent,'Theme: dark');v.system(!dark);assert.equal(v.button.textContent,'Theme: dark');}
+});
+
+test('theme bootstrap no longer subscribes to system changes',()=>{
+ assert.doesNotMatch(source,/matchMedia|themeMedia|prefers-color-scheme/);
 });
