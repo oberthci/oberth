@@ -237,6 +237,8 @@ case ${1:-check} in
         lane parity run python3 -I hack/plans/parity.py --check
         lane isolation run python3 -I hack/hold_isolation.py
         lane plans plan_tests
+        source hack/ci-inputs.sh
+        git_fixture_inputs
         command -v bao >/dev/null || failure 1 'store-check requires bao on PATH'
         command -v chromium >/dev/null || failure 1 'check requires chromium on PATH'
         lane vet vet

@@ -15,6 +15,7 @@ class PrepareLifecycle(unittest.TestCase):
         (hack / 'base-image').mkdir(parents=True)
         (root / 'bin').mkdir()
         (hack / 'ci-prepare.sh').write_bytes((TOOLING / 'ci-prepare.sh').read_bytes())
+        (hack / 'git_fixtures.py').write_text('from pathlib import Path\nimport sys\n(Path(sys.argv[2]) / "ready").parent.mkdir(parents=True)\n(Path(sys.argv[2]) / "ready").touch()\n')
         (hack / 'gate-tools.sh').write_text('gate_tools() { return 0; }\n')
         (hack / 'ci_artifacts.py').write_text('from pathlib import Path\nimport sys\n(Path(sys.argv[2])/"context.json").write_text("{}")\n')
         (hack / 'base-image/check.sh').write_text('mkdir -p "$6"\nprintf git > "$6/git"\n')
@@ -29,6 +30,9 @@ spec.loader.exec_module(module)
 module.lane_environment(dict(os.environ), 'browser-prepare' if sys.argv[-1]=='prepare-browser' else 'prepare')
 assert os.environ['TMPDIR'] == os.environ['GOTMPDIR']
 out = Path(os.environ['CI_PREPARED'])
+if sys.argv[-1] == 'prepare':
+    assert (out/'git-fixtures/ready').is_file(), 'fixture preparation did not run first'
+    assert os.environ['OBERTH_TEST_GIT'] == str(out/'git-fixtures/2.56.0/bin/git')
 if os.environ.get('BROKEN_PREPARE'):
     partial = out/'partial.test'
     partial.write_bytes(b'x'*1048576)

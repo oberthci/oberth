@@ -10,6 +10,9 @@ import stat
 import subprocess
 import sys
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
 HANDOFF_ENV = ('CI_PREPARED', 'CI_PRODUCT', 'CI_INPUT_ROOT', 'CI_NATIVE_INVENTORY', 'CI_EXECUTOR')
 
 
@@ -123,6 +126,14 @@ def copy_file(directory, value, relative, destination):
 def copy_tools(directory, value, destination):
     for name in ('oberth', 'git'):
         copy_file(directory, value, name, Path(destination) / name)
+    copy_git_fixtures(directory, value, destination)
+
+
+def copy_git_fixtures(directory, value, destination):
+    import git_fixtures
+    for relative in git_fixtures.paths():
+        name = 'git-fixtures/' + relative
+        copy_file(directory, value, name, Path(destination) / name)
 
 
 if __name__ == '__main__':
@@ -132,6 +143,10 @@ if __name__ == '__main__':
         sys.exit(0)
     prepared = load(sys.argv[1], root, dict(os.environ))
     if prepared is None:
+        # Native fixture pins are independent of live Go/source edits. Their
+        # own builder identity is checked before tests; never fetch replacements.
+        value = json.loads((Path(sys.argv[1]) / 'manifest.json').read_text())
+        copy_git_fixtures(sys.argv[1], value, sys.argv[2])
         print('CI source or build inputs changed; compile this invocation privately.')
         sys.exit(3)
     copy_tools(sys.argv[1], prepared, sys.argv[2])

@@ -34,7 +34,10 @@ static:
 ui-check:
 	@bash hack/ui-check.sh
 
-.PHONY: rw-gate report-check git-floor
+.PHONY: rw-gate report-check git-floor prepare-git-tests
+prepare-git-tests:
+	@python3 -I hack/git_fixtures.py prepare
+
 git-floor:
 	@bash hack/git-floor.sh
 
