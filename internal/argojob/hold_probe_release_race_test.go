@@ -41,18 +41,13 @@ func checkHoldProbeActionRace(t *testing.T, action string, failure error) {
 	recordProbeRaceAction(t, f, e, action)
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return failure }
 	// Both the API and informer keep Running during the simulated kill.
-	// These logical gaps test the existing grace bound, not native kill latency.
-	for _, gap := range []time.Duration{time.Second, time.Second, 2 * time.Second, 4 * time.Second} {
+	// Recorded action, not an observation timer, explains the ending attempt.
+	for _, gap := range []time.Duration{time.Second, time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second} {
 		now = now.Add(gap)
 		logs.Reset()
 		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 		checkProbeRaceLog(t, logs.String(), "DEBUG")
 	}
-	// A container that continues to fail while Running remains actionable.
-	now = now.Add(8 * time.Second)
-	logs.Reset()
-	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-	checkProbeRaceLog(t, logs.String(), "ERROR")
 	if f.pods.Deletes != 0 || f.dispatches != boolInt(action == "resume") {
 		t.Fatal("probe logging changed execution", f.pods.Deletes, f.dispatches)
 	}

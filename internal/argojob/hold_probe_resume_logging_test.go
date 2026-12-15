@@ -54,14 +54,13 @@ func checkProbeAfterResume(t *testing.T, failure error, state string) {
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return errors.New("stream reset by peer") }
 	now = now.Add(2 * time.Second)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-	graceEnds := now.Add(15 * time.Second)
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return failure }
 	for _, after := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second} {
 		now = now.Add(after)
 		logs.Reset()
 		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 		want := `"level":"ERROR"`
-		if state == "ended" || state == "gone" || now.Before(graceEnds) {
+		if state == "ended" || state == "gone" || state == "running" {
 			want = `"level":"DEBUG"`
 		}
 		if strings.Count(logs.String(), `"level":`) != 1 || !strings.Contains(logs.String(), want) {

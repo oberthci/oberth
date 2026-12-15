@@ -320,3 +320,7 @@ func (b bindingRefusal) OpenAssistCycle(ctx context.Context, id, node string) (m
 func (b bindingRefusal) HoldRelease(ctx context.Context, q stateport.HoldAction) (string, error) {
 	return b.owner.HoldRelease(ctx, q)
 }
+
+func (b bindingRefusal) HoldResumed(ctx context.Context, q stateport.HoldAction) (bool, error) {
+	return b.owner.HoldResumed(ctx, q)
+}

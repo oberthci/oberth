@@ -17,6 +17,7 @@ import (
 // Runs is the durable owner's binding and recovery surface.
 type Runs interface {
 	HoldRelease(context.Context, stateport.HoldAction) (string, error)
+	HoldResumed(context.Context, stateport.HoldAction) (bool, error)
 	AssistBanner(context.Context, stateport.HoldAction) (model.AssistCycle, string, error)
 	OpenAssistCycle(context.Context, string, string) (model.AssistCycle, error)
 	AssistPatchHead(context.Context, string) (model.AssistCycle, error)
