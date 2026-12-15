@@ -24,14 +24,12 @@ import (
 )
 
 func TestLR1957FinishedMainLogsSurviveRunningSidecar(t *testing.T) {
-	t.Parallel()
 	for _, running := range []bool{false, true} {
 		name := "all-terminated"
 		if running {
 			name = "running-sidecar"
 		}
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
 			lr1957FinishedLogs(t, running)
 		})
 	}
@@ -95,10 +93,8 @@ func (p snapshotCollectedPods) Logs(_ context.Context, _ string, opts core.PodLo
 }
 
 func TestCollectionCapturesEveryAvailableContainerBeforeDelete(t *testing.T) {
-	t.Parallel()
 	for _, capturedMain := range []bool{false, true} {
 		t.Run(fmt.Sprint("main-receipt-", capturedMain), func(t *testing.T) {
-			t.Parallel()
 			db, f, b, pod := collectionFixture(t)
 			f.Object.DeletionTimestamp = nil
 			pod.Spec.InitContainers = []core.Container{{Name: "init"}}
@@ -190,10 +186,8 @@ func TestCollectionPreservesHeldAndAssistingPods(t *testing.T) {
 }
 
 func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testing.T) {
-	t.Parallel()
 	for _, capturedMain := range []bool{false, true} {
 		t.Run(fmt.Sprint("main-receipt-", capturedMain), func(t *testing.T) {
-			t.Parallel()
 			db, f, b, pod := collectionFixture(t)
 			f.Object.DeletionTimestamp = nil
 			n := f.Object.Status.Nodes["one"]
@@ -254,10 +248,8 @@ func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testin
 }
 
 func TestLR1957RestartingInitSidecarLogsSurviveCleanup(t *testing.T) {
-	t.Parallel()
 	for _, capturedMain := range []bool{false, true} {
 		t.Run(fmt.Sprint("main-receipt-", capturedMain), func(t *testing.T) {
-			t.Parallel()
 			db, f, b, pod := collectionFixture(t)
 			f.Object.DeletionTimestamp = nil
 			pod.Spec.InitContainers = []core.Container{{Name: "init", RestartPolicy: new(core.ContainerRestartPolicyAlways)}}

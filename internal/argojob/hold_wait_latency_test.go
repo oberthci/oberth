@@ -76,7 +76,6 @@ func TestReviewRunningSiblingBeforeDispatch(t *testing.T) {
 }
 
 func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
-	t.Parallel()
 	f, _ := waitObservationFixture(t, "default")
 	nativeHeldSibling(t, f, "ahead")
 	cache := f.config.Cache.(*fake.Cache)

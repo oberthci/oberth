@@ -43,7 +43,6 @@ func TestVerifiedInstallationTlsContract(t *testing.T) {
 		{"invalid body", func(*installer.Profile) {}, `invalid`, 200, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
 			verifyTLSCase(t, serverConfig, r.Profile, tc)
 		})
 	}

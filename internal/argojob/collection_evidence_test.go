@@ -32,7 +32,6 @@ func TestCollectionRecordsTerminalEvidenceBeforeReleaseAcrossRestart(t *testing.
 	t.Parallel()
 	for _, status := range []stepmodel.RunStatus{stepmodel.RunPassed, stepmodel.RunFailed, stepmodel.RunCancelled} {
 		t.Run(string(status), func(t *testing.T) {
-			t.Parallel()
 			db, f, b, pod := collectionFixture(t)
 			want := stepmodel.StepPassed
 			if status != stepmodel.RunPassed {
