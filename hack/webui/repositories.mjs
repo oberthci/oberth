@@ -15,7 +15,7 @@ const why={'origin/team/api':'','origin/team/web':'','mirror/tools/cli':'no bran
 const colour={p:'passed',a:'other',f:'failed',r:'running',q:'running',c:'other'};
 
 export async function repositories(client){
- const results=[{history:await repoBars(client)}];
+ const results=[{longReasons:await repositoryLongReasons(client)},{history:await repoBars(client)}];
  await client.evaluate(`localStorage.setItem('oberth.token',${JSON.stringify(client.token)})`);
  // The first page must finish its own reads before the reads below are counted.
  await client.evaluate('screen.reading');
@@ -186,4 +186,47 @@ async function repositoryDefaultReasons(client) {
  }
  await client.loaded('/repos?view=all&upstreams=*','.repos .bar');
  return results;
+}
+
+// Exercise the real renderer and resize fitting with a maximum-length refusal.
+async function repositoryLongReasons(client) {
+ const reason='Repository identity refused; ask an administrator to restore repository access.';
+ const remedy='Check the repository identity.';
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+  const reasonFetch=fetch;
+  window.fetch=async(path,options)=>{
+   const response=await reasonFetch(path,options);
+   if(new URL(path,location.href).pathname!=='/api/repos'||!response.ok)return response;
+   const page=await response.json();
+   page.repositories[0].ssh_identity={display_reason:${JSON.stringify(reason)},remedy:${JSON.stringify(remedy)}};
+   return new Response(JSON.stringify(page));
+  };`});
+ const results=[];
+ try {
+  for(const palette of ['dark','light'])for(const view of ['all','attention']) {
+   await client.loaded('/repos?view='+view+'&upstreams=*','.repos a.row');
+   await client.evaluate(`theme(${JSON.stringify(palette)})`);
+   for(let width=320;width<=1000;width++) {
+    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    const value=await client.evaluate(`(()=>{
+     fitTabs(main);
+     const list=document.querySelector('.repos'),row=list.querySelector('a.row'),cell=row.querySelector('.repo-why'),style=getComputedStyle(cell);
+     return {pageWidth:document.documentElement.scrollWidth,listWidth:list.clientWidth,listScroll:list.scrollWidth,height:row.getBoundingClientRect().height,
+      text:cell.textContent,title:cell.title,ellipsis:style.textOverflow,nowrap:style.whiteSpace,clipped:cell.scrollWidth>cell.clientWidth};
+    })()`);
+    check(value.pageWidth<=width&&value.listScroll<=value.listWidth&&value.height===37&&value.text===reason&&value.title===reason+' '+remedy&&value.ellipsis==='ellipsis'&&value.nowrap==='nowrap',
+     'long repository reason overflowed or lost its title '+JSON.stringify({palette,view,width,...value}));
+    if([320,760,999,1000].includes(width)) {
+     check(value.clipped,'long repository reason did not truncate '+JSON.stringify({palette,view,width,...value}));
+     results.push({palette,view,width,...value});
+     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});
+     await writeFile(`${client.artifacts}/repositories-reason-${view}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+    }
+   }
+  }
+ } finally {
+  await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
+  await client.evaluate(`theme('dark')`);
+ }
+ return {widths:681,palettes:2,views:2,captures:results};
 }

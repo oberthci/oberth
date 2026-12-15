@@ -1,6 +1,8 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
+import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
 import {check} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 
@@ -77,9 +79,16 @@ export async function vendorGlyphs(client) {
 // Generate competing MCP/lease sources through the production service. Do not
 // prefill the expected aggregate: the browser must catch a bad server merge.
 async function vendorPresenceFixture(client) {
- const path=client.artifacts+'/vendor-presence.json';
- await promisify(execFile)('go',['test','-count=1','-timeout=5m','./internal/service','-run','^TestVendorPresenceBrowserFixture$'],
-  {env:{...process.env,OBERTH_VENDOR_PRESENCE_FIXTURE:path}});
+ const path=resolve(client.artifacts,'vendor-presence.json');
+ const env={...process.env,OBERTH_VENDOR_PRESENCE_FIXTURE:path};
+ // The browser preparation already built this producer. Keep its real service
+ // responses without invoking a second Go build inside the browser executor.
+ if(process.env.OBERTH_UI_SERVICE_BINARY) {
+  await promisify(execFile)(resolve(process.env.OBERTH_UI_SERVICE_BINARY),['-test.count=1','-test.timeout=5m','-test.run=^TestVendorPresenceBrowserFixture$'],
+   {cwd:fileURLToPath(new URL('../../internal/service/',import.meta.url)),env});
+ } else {
+  await promisify(execFile)('go',['test','-count=1','-timeout=5m','./internal/service','-run','^TestVendorPresenceBrowserFixture$'],{env});
+ }
  const pages=JSON.parse(await readFile(path,'utf8')),results=[];
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:950,deviceScaleFactor:1,mobile:false});
  for(const page of pages) {

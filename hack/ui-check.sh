@@ -22,6 +22,7 @@ export GOMAXPROCS=2
 export OBERTH_UI_ARTIFACTS="${OBERTH_UI_ARTIFACTS:-$PWD/.cache/webui}"
 mkdir -p "$GOTMPDIR" "$OBERTH_UI_ARTIFACTS"
 export OBERTH_UI_BINARY="$OBERTH_UI_ARTIFACTS/api.test"
+unset OBERTH_UI_SERVICE_BINARY
 export CHROMIUM_BIN
 CHROMIUM_BIN=$(command -v chromium)
 printf 'ui-browser: RUN (chromium is available)\n'
@@ -39,9 +40,11 @@ if prepared is None:
     raise SystemExit(3)
 row = prepared["packages"]["github.com/oberthci/oberth/internal/api"]
 ci_artifacts.copy_file(os.environ["CI_PREPARED"], prepared, row["binary"], sys.argv[1])
+row = prepared["packages"]["github.com/oberthci/oberth/internal/service"]
+ci_artifacts.copy_file(os.environ["CI_PREPARED"], prepared, row["binary"], Path(sys.argv[1]).with_name("service.test"))
 PYTHON
     case $result in
-        0) ;;
+        0) export OBERTH_UI_SERVICE_BINARY="$OBERTH_UI_ARTIFACTS/service.test" ;;
         3) unset CI_PREPARED ;;
         *) exit "$result" ;;
     esac
