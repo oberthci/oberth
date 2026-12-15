@@ -19,7 +19,6 @@ import (
 )
 
 type pagedGapFixture struct {
-	f             *fixture
 	db            *store.Store
 	handler       http.Handler
 	first, pruned int64
@@ -69,7 +68,7 @@ func newPagedGapFixture(t *testing.T) *pagedGapFixture {
 	}
 	who := workerCaller()
 	who.CredentialID = "paged-gap-proof"
-	p := &pagedGapFixture{f: f, db: db, first: heldEvent(t, db).ID, between: make(chan struct{})}
+	p := &pagedGapFixture{db: db, first: heldEvent(t, db).ID, between: make(chan struct{})}
 	p.handler = serviceHTTPServer(t, f, apifake.NewAuth(who)).Handler()
 	p.peer = measuredChannelPeer(t, reviewAddressTransport(p.serve), f.c.Now)
 	return p
