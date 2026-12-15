@@ -66,6 +66,9 @@ func (a application) commandHelp(row command) int {
 	case "promote", "run_hold_exec", "run_resume":
 		lines = append(lines, cliWords(row.definition.Description))
 	}
+	if row.supportsEventFollow() {
+		lines = append(lines, "--follow: watch owned CI facts until stopped; resume the returned cursor.")
+	}
 	if row.definition.Name == "run_wait" {
 		lines = append(lines, "With --until held, output prints the next wait command.")
 		lines = append(lines, "Exit codes: 0 observed (including timeout); 1 failed/cancelled run or refusal; 2 usage; 130 interrupted.")

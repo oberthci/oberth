@@ -73,7 +73,7 @@ func (s *Service) eventsSince(ctx context.Context, a actor.Actor, q eventQuery) 
 	if err != nil {
 		return page, err
 	}
-	s.projectNativeEvents(ctx, a, &page)
+	s.projectEvents(ctx, a, &page, q.Own)
 	return page, nil
 }
 

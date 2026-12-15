@@ -21,5 +21,6 @@ type AgentEvent struct {
 	ObjectSHA   string          `json:"object_sha,omitempty"`
 	CommitSHA   *string         `json:"commit_sha"`
 	Summary     string          `json:"summary"`
+	NextCommand string          `json:"next_command,omitempty"`
 	Data        json.RawMessage `json:"data,omitempty"`
 }

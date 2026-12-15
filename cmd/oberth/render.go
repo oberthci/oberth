@@ -187,6 +187,15 @@ func (a application) writeRefusal(refusal refusalMessage, detail bool) error {
 
 func (a application) renderReceipt(data json.RawMessage, value any, o commonOptions) (bool, error) {
 	switch o.resultName {
+	case "events_wait":
+		var page apicontract.EventResult
+		if err := json.Unmarshal(data, &page); err != nil {
+			return true, err
+		}
+		if len(page.Events) > 0 && page.Events[0].NextCommand != "" {
+			return true, a.renderEventLines(page)
+		}
+		return false, nil
 	case "issue_create", "issue_close":
 		var receipt apicontract.IssueResult
 		if err := json.Unmarshal(data, &receipt); err != nil {

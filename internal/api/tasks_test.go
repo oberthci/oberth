@@ -9,17 +9,22 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/api"
+	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-type observationSpy struct{ creates, reads, cancels int }
+type observationSpy struct {
+	creates, reads, cancels int
+	arguments               json.RawMessage
+}
 
 func (s *observationSpy) WaitTask(ctx context.Context, c apicontract.Caller, id string) (apicontract.Task, error) {
 	return s.ReadTask(ctx, c, id, false)
 }
 
-func (s *observationSpy) CreateTask(context.Context, apicontract.Caller, string, json.RawMessage) (apicontract.Task, error) {
+func (s *observationSpy) CreateTask(_ context.Context, _ apicontract.Caller, _ string, raw json.RawMessage) (apicontract.Task, error) {
 	s.creates++
+	s.arguments = raw
 	return apicontract.Task{TaskID: "observation-1", Status: "working", CreatedAt: time.Unix(0, 0), LastUpdatedAt: time.Unix(0, 0), TTLMS: 90000000, PollIntervalMS: 2000}, nil
 }
 func (s *observationSpy) ReadTask(_ context.Context, _ apicontract.Caller, _ string, cancel bool) (apicontract.Task, error) {
@@ -118,5 +123,33 @@ func TestPollingAndMutationsNeverCreateTasks(t *testing.T) {
 		if json.Unmarshal(w.Body.Bytes(), &wire) != nil || w.Code != 200 || wire.Error != nil || wire.Result.IsError || wire.Result.ResultType != "complete" || wire.Result.TaskID != "" || spy.creates != 0 {
 			t.Fatal("poll or mutation created a Task", name, w.Body.String())
 		}
+	}
+}
+
+func TestStandingWatchTaskAndBlockingLimits(t *testing.T) {
+	spy := &observationSpy{}
+	events := &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{}
+	f := setup(t, func(c *api.Config, b *apicontract.Bindings) { c.Observations = spy; b.EventsWait.Handler = events })
+	for _, seconds := range []int{0, 601, 86400} {
+		w := taskRequest(f, "tools/call", map[string]any{"name": "events_wait", "arguments": map[string]any{"timeout_s": seconds}}, true)
+		var q apicontract.EventsWaitArgs
+		expected := seconds
+		if expected == 0 {
+			expected = 86400
+		}
+		if json.Unmarshal(spy.arguments, &q) != nil || q.TimeoutS != expected || !bytes.Contains(w.Body.Bytes(), []byte(`"resultType":"task"`)) {
+			t.Fatal(w.Body.String(), q)
+		}
+	}
+	wBlocking := taskRequest(f, "tools/call", map[string]any{"name": "events_wait", "arguments": map[string]any{"timeout_s": 86400}}, false)
+	inputs, _, _ := events.Observed()
+	if len(inputs) != 1 || inputs[0].TimeoutS != 600 || !bytes.Contains(wBlocking.Body.Bytes(), []byte(`"resultType":"complete"`)) {
+		t.Fatal("blocking cap changed", wBlocking.Body.String(), inputs)
+	}
+
+	before := spy.creates
+	w := taskRequest(f, "tools/call", map[string]any{"name": "events_wait", "arguments": map[string]any{"timeout_s": 86401}}, true)
+	if spy.creates != before || !bytes.Contains(w.Body.Bytes(), []byte(`"isError":true`)) {
+		t.Fatal("task limit bypass", w.Body.String())
 	}
 }

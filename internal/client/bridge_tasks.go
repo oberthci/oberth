@@ -73,6 +73,13 @@ func (b *bridge) pollTask(ctx context.Context, req rpcRequest) {
 	var reply struct{ Result apicontract.Task }
 	if json.Unmarshal(data, &reply) == nil && reply.Result.TaskID == id {
 		b.polls.advance(entry, reply.Result, b.client.now())
+		if reply.Result.Status == "working" {
+			if progress := b.progress(ctx, req.Metadata().Meta["progressToken"]); progress != nil {
+				if progress() != nil {
+					return
+				}
+			}
+		}
 	}
 	_ = b.emit(ctx, b.displayTask(req, data))
 }

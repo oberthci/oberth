@@ -10,7 +10,6 @@ Reuse that action's consent.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
-CI: Argo; Tasks only observe.
 For :push throughout these references, use Git and existing reads, get or append your live claim,
 or list, exec, resume or patch your own holds; otherwise ask an operator.
 
@@ -23,6 +22,7 @@ Read:
 arming/input refusals or missing receipts.
 [recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
 replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads.
+
 Reuse evidence; no reference needs rereading.
 
 With consent:
@@ -30,22 +30,22 @@ With consent:
 No oberth.run/oberth.resume: parked and creates no run.
 Held-step assistance is enabled for eligible branch runs by default; oberth.assist=0 opts out.
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep it.
--o oberth.agent=lane or OBERTH_AGENT
 Review/waiting/close/release/delete/merge ends it; reads never renew.
 After pushing, resolve the receipt to its exact run ID.
 If run_wait blocks: `run_wait {"id":"11111111","until":"held"}`.
 Handle holds, resume, then wait with until=held again until terminal.
 If you leave a hold, wait with until=finished.
-Background Tasks: before notices attach one finished observer (sole verdict):
-`run_wait {"id":"11111111","until":"finished"}`.
-Assist: attach holds to the finished observer;
-server's 26-character task ID, not host background ID:
-`run_wait {"id":"11111111","until":"held","after_task":"<server-task-id>"}`.
-Reattach unfinished holds with the previous after_task. Initial coverage includes
-all retained notices, even released holds; notices grant no inspection access.
+Background Tasks: keep exactly one standing watch per session:
+`events_wait {"own":true,"timeout_s":86400}`. Select kinds:
+run.held, run.finished, promotion.finished, publication.failed, release.published.
+Start the next watch only from returned next_after_id; keep filters.
+Never loop on a timeout; report it and read state.
+Hosts report task-wait progress within 4 minutes.
 Hosts retain handles, honor bridge pollIntervalMs, stop at terminal state and deliver results once.
+Focused finished observer: after_task uses the
+server's 26-character task ID, not host background ID.
+Coverage includes all retained notices, even released holds; notices grant no inspection access.
 Decline, no answer, release and TTL never cancel finished observation.
-No global event-ID sets or cursor loops for CI.
 At terminal read `run_get {"id":"11111111"}` once; reuse it.
 If cancelled, show who cancelled and stop without fixing code or rerunning.
 No commit_status/run_get after each wait/hold notice.
@@ -64,7 +64,7 @@ do not take an automatic action.
 With exact-SHA/destination consent:
 `promote {"repo":"origin/team/widget","sha":"1111111111111111111111111111111111111111"}`.
 Uplinks need uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
-Refused: ask an administrator to promote this SHA (printed command) or enable policy.
+Refused: ask an administrator to promote this SHA or enable policy.
 Never bypass it through a direct default-branch push.
 Use a passed unassisted run for the exact commit. Observe:
 `promote_status {"id":"11111111"}` through successor/publication outcome;

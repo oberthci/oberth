@@ -52,7 +52,7 @@ func (s *Service) registerEventObservation(ctx context.Context, a actor.Actor, r
 		}
 		state.EventSnapshot = &apicontract.EventResult{EventPage: page}
 	}
-	timeout, err := observationTimeout(state.Events.TimeoutS, 600)
+	timeout, err := observationTimeout(state.Events.TimeoutS, 86400)
 	return state, timeout, err
 }
 

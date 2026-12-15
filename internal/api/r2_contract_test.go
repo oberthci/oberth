@@ -36,8 +36,8 @@ func TestServerSkillTeachesPushWaitLogsFixPromoteRelease(t *testing.T) {
 		"a passed test alone is not delivery.",
 		"Never bypass it through a direct default-branch push.",
 		"Observe R2's exact receipt.", "Carried caches/effects are not fresh evidence.",
-		"parked and creates no run", "-o oberth.run=1", "attach one finished observer",
-		"attach holds to the finished observer", "all retained notices",
+		"parked and creates no run", "-o oberth.run=1", "keep exactly one standing watch per session",
+		"Start the next watch only from returned next_after_id", "all retained notices",
 		"Partial pages are never drained", "Hosts retain handles", "read `run_get",
 		"run_rerun once per code change", "then stop and tell the person", "none: read run_logs",
 		"retry_hint.detail", "if the logs show a code fault", "show the reason, detail and log lines to the person and stop",
@@ -172,8 +172,8 @@ func TestEntrySkillTeachesBlockingHoldLoop(t *testing.T) {
 		"Handle holds, resume, then wait with until=held again until terminal.",
 		"At terminal read `run_get {\"id\":\"11111111\"}` once; reuse it.",
 		"Background Tasks:",
-		"attach one finished observer",
-		`"after_task":"<server-task-id>"`,
+		"keep exactly one standing watch per session",
+		`"timeout_s":86400`,
 	} {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("blocking/background observation guidance missing", phrase)
@@ -192,7 +192,7 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 		"With exact-SHA/destination consent:",
 		"Otherwise read failure.retry_hint.action:",
 		"server's 26-character task ID, not host background ID",
-		"Reattach unfinished holds with the previous after_task. Initial coverage includes all retained notices, even released holds; notices grant no inspection access.",
+		"Coverage includes all retained notices, even released holds; notices grant no inspection access.",
 		"Decline, no answer, release and TTL never cancel finished observation.",
 	} {
 		if !strings.Contains(text, phrase) {
@@ -214,5 +214,18 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 		if !strings.Contains(recovery, phrase) {
 			t.Fatal("blocking recovery guidance missing", phrase)
 		}
+	}
+}
+
+func TestStandingWatchSkillContract(t *testing.T) {
+	f := setup(t, nil)
+	text := servedSkillText(t, f)
+	for _, phrase := range []string{"keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "Never loop on a timeout", "within 4 minutes", "run.held", "run.finished", "promotion.finished", "publication.failed", "release.published"} {
+		if !strings.Contains(text, phrase) {
+			t.Fatal("standing watch rule missing", phrase)
+		}
+	}
+	if strings.Contains(text, "No global event-ID sets or cursor loops for CI") {
+		t.Fatal("old per-run observation restriction remains")
 	}
 }

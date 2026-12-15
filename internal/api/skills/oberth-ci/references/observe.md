@@ -19,7 +19,7 @@ show the update remedy once. Only on "Observation Tasks are required.", use
 the verified joined CLI's references/cli.md.
 Blocking: repeat the same wait on deadline.
 
-Use events_wait only for explicit event/issue browsing: select issue.updated and
+For explicit event/issue browsing, select issue.updated with events_wait and
 refresh issue_list or issue_get. Continue next_after_id with unchanged filters; changed filters
 start new history. Its deadline ends waiting, never ID-page eligibility. Gaps need current-state
 reads and incomplete-history reporting.

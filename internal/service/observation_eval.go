@@ -123,10 +123,10 @@ func (s *Service) evaluateEventObservation(ctx context.Context, a actor.Actor, v
 	if err != nil {
 		return nil, false, err
 	}
-	s.projectNativeEvents(ctx, a, &page)
+	s.projectEvents(ctx, a, &page, q.Own)
 	out := apicontract.EventResult{EventPage: page}
 	// Time ends waiting, never ID-page eligibility. A gap is never consumed by timeout.
-	if state.Events.Snapshot || len(page.Events) > 0 || page.Gap || page.HasMore {
+	if state.Events.Snapshot || len(page.Events) > 0 || page.Gap {
 		return out, true, nil
 	}
 	state.Cursor = page.NextAfterID

@@ -167,6 +167,10 @@ func lostReply(err error) bool {
 }
 
 func (b *bridge) direct(ctx context.Context, req rpcRequest) ([]byte, error) {
+	return b.client.direct(ctx, req)
+}
+
+func (c *Client) direct(ctx context.Context, req rpcRequest) ([]byte, error) {
 	// tasks/get owns its transport allowance in reconnect so a late lost
 	// answer can start one outage window under the original host context.
 	if req.Method != "tasks/get" {
@@ -178,7 +182,7 @@ func (b *bridge) direct(ctx context.Context, req rpcRequest) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := b.client.send(ctx, http.MethodPost, body, nil)
+	resp, err := c.send(ctx, http.MethodPost, body, nil)
 	if err != nil {
 		return nil, requestFailure(apicontract.Definition{}, err)
 	}

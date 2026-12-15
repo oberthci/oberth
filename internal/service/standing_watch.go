@@ -1,0 +1,81 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
+
+func (s *Service) projectEvents(ctx context.Context, a actor.Actor, page *model.EventPage, own bool) {
+	if !own {
+		s.projectNativeEvents(ctx, a, page)
+		return
+	}
+	for i := range page.Events {
+		if s.projectWatchEvent(ctx, a, &page.Events[i]) {
+			continue
+		}
+		entry := model.EventPage{Events: page.Events[i : i+1]}
+		s.projectNativeEvents(ctx, a, &entry)
+	}
+}
+
+// Watch lines use journal IDs and structured facts, never names, logs or diagnostics.
+func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model.AgentEvent) bool {
+	switch model.EventKind(e.Kind) {
+	case model.EventRunHeld:
+		var h model.HeldNotice
+		_ = json.Unmarshal(e.Data, &h)
+		e.Summary = "Run " + e.RunID + " held"
+		if !h.HeldSince.IsZero() && h.TTLSeconds > 0 {
+			e.Summary += "; open by " + h.HeldSince.Add(time.Duration(h.TTLSeconds)*time.Second).UTC().Format(time.RFC3339)
+		}
+		e.NextCommand = watchCommand("run_hold_list", map[string]string{"id": e.RunID})
+	case model.EventRunFinished:
+		e.Summary = "Run " + e.RunID + " finished"
+		e.NextCommand = watchCommand("run_get", map[string]string{"id": e.RunID})
+		s.watchFinished(ctx, a, e)
+	case model.EventPromotionFinished:
+		e.Summary = "Promotion " + e.PromotionID + " finished"
+		e.NextCommand = watchCommand("promote_status", map[string]string{"id": e.PromotionID})
+	case model.EventPublicationFailed:
+		e.Summary = "Publication for run " + e.RunID + " failed"
+		e.NextCommand = watchCommand("publication_list", map[string]string{"repo": e.Repo})
+	case model.EventReleasePublished:
+		e.Summary = "Release for run " + e.RunID + " published"
+		e.NextCommand = watchCommand("publication_list", map[string]string{"repo": e.Repo})
+	default:
+		return false
+	}
+	e.Data = nil
+	return true
+}
+
+func (s *Service) watchFinished(ctx context.Context, a actor.Actor, e *model.AgentEvent) {
+	r, err := s.resolveRun(ctx, a, runQuery{ID: e.RunID})
+	if err != nil || r.Repo != e.Repo {
+		return
+	}
+	switch r.Status {
+	case stepmodel.RunFailed:
+		e.Summary = "Run " + e.RunID + " failed"
+	case stepmodel.RunCancelled:
+		e.Summary = "Run " + e.RunID + " cancelled"
+	case stepmodel.RunPassed:
+		e.Summary = "Run " + e.RunID + " passed"
+		if r.Origin.HasAssistance() {
+			e.NextCommand = "commit the patch and push without assist"
+		} else if r.CommitSHA != nil {
+			e.NextCommand = watchCommand("promote", map[string]string{"repo": r.Repo, "sha": *r.CommitSHA})
+		}
+	}
+}
+
+func watchCommand(name string, args map[string]string) string {
+	body, _ := json.Marshal(args)
+	return name + " " + string(body)
+}

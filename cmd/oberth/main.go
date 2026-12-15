@@ -6,12 +6,12 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 
@@ -122,6 +122,10 @@ func (a application) runCommand(ctx context.Context, args []string) int {
 	}
 	var input []byte
 	if ok {
+		if row.supportsEventFollow() {
+			options.eventFollow = slices.Contains(tail, "--follow")
+			tail = slices.DeleteFunc(tail, func(word string) bool { return word == "--follow" })
+		}
 		input, problems = row.toolArgs(ctx, tail, a.in, problems)
 		problems = options.holdWaitProblems(row, input, problems)
 	}
@@ -153,6 +157,9 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 		return a.failedDetail(err, options.detail)
 	}
 	defer client.CleanupCredentials(paths)
+	if options.eventFollow {
+		return session.failed(session.followEvents(input))
+	}
 	if row.definition.LongPoll {
 		if err = writeWrapped(a.diagnostic, waitingFor(row.definition, input)); err != nil {
 			return a.failedDetail(err, options.detail)
@@ -160,11 +167,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	}
 	data, refused, err := a.callExplicit(ctx, session, remoteCall{definition: row.definition, input: input, bearerFile: options.bearerFile, afterHolds: options.afterHolds})
 	if err != nil {
-		var problems usageProblems
-		if errors.As(err, &problems) {
-			return a.usage(problems)
-		}
-		return a.failedDetail(err, options.detail)
+		return session.failed(err)
 	}
 	if !refused {
 		data, err = client.SaveCredentials(data, paths)
