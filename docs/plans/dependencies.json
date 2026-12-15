@@ -1809,6 +1809,7 @@
       "internal/api",
       "internal/api/fake",
       "internal/apicontract",
+      "internal/stateport",
       "internal/strictjson",
       "internal/testwait"
     ],
