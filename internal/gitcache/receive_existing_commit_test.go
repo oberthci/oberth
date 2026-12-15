@@ -102,10 +102,10 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 	} else if err != nil {
 		t.Fatal("prepared native refusal changed the transport result", err)
 	}
-	if got := [2]int{admitted, delivered}; got != [2]int{1, 0} || feedback.String() != want {
+	if got := [2]int{admitted, delivered}; got != [2]int{1, 0} {
 		t.Fatal("native refusal changed admission, delivery or feedback", got, feedback.String())
 	}
-	assertNativeRefLockRefusal(t, f, wire.String())
+	assertNativeRefLockRefusal(t, f, wire.String(), feedback.String(), want)
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
@@ -120,8 +120,11 @@ func TestReceiveExistingCommitRefLock(t *testing.T) {
 	}
 }
 
-func assertNativeRefLockRefusal(t *testing.T, f *gittest.Fixture, output string) {
+func assertNativeRefLockRefusal(t *testing.T, f *gittest.Fixture, output, feedback, want string) {
 	t.Helper()
+	if feedback != want {
+		t.Fatal("native refusal changed feedback", feedback)
+	}
 	if !strings.Contains(output, "ng refs/heads/topic") {
 		t.Fatal("native lock refusal was not preserved", output)
 	}
