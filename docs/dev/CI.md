@@ -20,12 +20,12 @@ separate leaves. The workflow/API leaf also runs vet and ordering, reporting
 every failure. Plans/runner and other Python have separate tasks. Every partition
 compares listed test names with actual starts and completions, including seeds.
 
-Post-prepare compute Pods request 950m CPU so a larger request cannot wait
-behind the race backlog. This is an admission floor, not typical CPU usage:
+Native compute Pods request 950m CPU; browsers request 500m and UI-0 is
+offered before the race backlog. These are admission floors, not typical usage:
 static checks averaged 1.534 cores locally; the unchanged 6-CPU limit allows bursts.
 Test/browser memory requests remain 6Gi, build/store/lint requests 8Gi, limits 8Gi.
 Seven Go Pods reserve 7 CPU / 42.875Gi including native executor overhead;
-six plus one 8Gi peer reserve 7 CPU / 44.875Gi, within 7.1 CPU / 45Gi free.
+six plus one browser reserve 6.55 CPU / 42.875Gi, within the recorded 7.1 CPU / 45Gi free.
 Actual CPU contention and cgroup memory still require node qualification.
 GOMAXPROCS=4, CHECK_P=1 and CHECK_PARALLEL=8 bound Go test concurrency.
 A 1Gi memory-backed emptyDir at `/dev/shm` supports snapshot and secret tests;

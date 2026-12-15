@@ -426,26 +426,28 @@ def prepare_ci(runner, base):
         status, rows[CLI] = compile_package(CLI)
         if status:
             return status
-    result = 0
+    def compile_controller():
+        target = directory / "controller"
+        target.mkdir()
+        status, _, raw = runner.run("prepare-controller", ["go", "run", "./hack/checkfixture/main.go", "--controller", str(target)],
+                                    env, ROOT, capture=True)
+        return status, str(Path(json.loads(raw)["binary"]).relative_to(directory)) if not status else None
+
+    result, controller = 0, None
     with ThreadPoolExecutor(max_workers=2) as pool:
+        # Start the longest dependency graph alongside package links, within
+        # the same two-command memory bound as the ordinary link workers.
+        oracle = pool.submit(compile_controller) if CLI.removesuffix('cmd/oberth') + 'pkg/argoworkflow/controllertest' in packages else None
         pending = {package: pool.submit(compile_package, package) for package in sorted(packages) if package != CLI}
         for package, future in pending.items():
             status, row = future.result()
             result = result or status
             rows[package] = row
+        if oracle is not None:
+            status, controller = oracle.result()
+            result = result or status
     if result:
         return result
-    controller = None
-    if CLI.removesuffix('cmd/oberth') + 'pkg/argoworkflow/controllertest' in packages:
-        target = directory / "controller"
-        target.mkdir()
-        # The controller dependency graph is large; keep it outside the two
-        # link workers until concurrent peak memory is qualified below 8 GiB.
-        status, _, raw = runner.run("prepare-controller", ["go", "run", "./hack/checkfixture/main.go", "--controller", str(target)],
-                                    env, ROOT, capture=True)
-        if status:
-            return status
-        controller = str(Path(json.loads(raw)["binary"]).relative_to(directory))
     ci_artifacts.publish(directory, ROOT, base, before, rows, controller)
     return 0
 

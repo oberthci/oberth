@@ -108,6 +108,7 @@ func rsSeeds(t *testing.T, race bool, seeds []uint64) {
 
 func rsBatch(t *testing.T, stats *rsStats, race bool, seeds []uint64) {
 	// Each scenario starts a server and its Git/hook process tree.
+	fixture := rsNewFixture(t)
 	slots := make(chan struct{}, 2)
 	t.Run(fmt.Sprintf("from-%d", seeds[0]), func(t *testing.T) {
 		for _, seed := range seeds {
@@ -115,7 +116,7 @@ func rsBatch(t *testing.T, stats *rsStats, race bool, seeds []uint64) {
 				t.Parallel()
 				slots <- struct{}{}
 				t.Cleanup(func() { <-slots })
-				stats.add(rsRunScenario(t, rsScenarioFor(seed, race)))
+				stats.add(rsRunScenario(t, fixture, rsScenarioFor(seed, race)))
 			})
 		}
 	})
@@ -268,8 +269,8 @@ type rsPhase struct {
 	Tail            string
 }
 
-func rsRunScenario(t *testing.T, sc rsScenario) rsResult {
-	run := rsSetup(t, gittest.New(t), sc)
+func rsRunScenario(t *testing.T, fixture rsFixture, sc rsScenario) rsResult {
+	run := rsSetup(t, fixture, sc)
 	run.phases = append(run.phases, run.phase(t, "receive", sc.Stops[0]))
 	if sc.Stops[1] != (rsStop{}) {
 		run.phases = append(run.phases, run.phase(t, "recover", sc.Stops[1]))
@@ -289,8 +290,9 @@ func rsRunScenario(t *testing.T, sc rsScenario) rsResult {
 	return rsResult{verdict: verdict, phases: run.phases, duplicates: duplicates, leaked: leaked}
 }
 
-func rsSetup(t *testing.T, f *gittest.Fixture, sc rsScenario) *rsRun {
+func rsSetup(t *testing.T, fixture rsFixture, sc rsScenario) *rsRun {
 	t.Helper()
+	f := fixture.copy(t)
 	control := rsControl(t, f, sc.Stops[0].Needle != "" || sc.Stops[1].Needle != "")
 	run := &rsRun{f: f, sc: sc, control: control, cfg: rsConfig(f, control)}
 	run.cfg.Log = func(reason, detail string) { t.Logf("%s: %s", reason, detail) }
@@ -305,13 +307,8 @@ func rsSetup(t *testing.T, f *gittest.Fixture, sc rsScenario) *rsRun {
 		f.Git(t, f.Store(), "pack-refs", "--all")
 	}
 	run.before = rsRefs(t, f)
-	commits := make([]string, 3)
-	for i, name := range []string{"next", "racing", "follow"} {
-		f.Write(t, name+".txt", []byte(name+"\n"))
-		commits[i] = f.CommitFile(t, name)
-	}
-	run.follow = commits[2]
-	run.pushes = rsPushes(sc, f.Commit, commits[0], commits[1])
+	run.follow = fixture.commits[2]
+	run.pushes = rsPushes(sc, f.Commit, fixture.commits[0], fixture.commits[1])
 	for i, push := range run.pushes {
 		data, err := io.ReadAll(receiveBatchInput(t, f, push, nil))
 		if err != nil {

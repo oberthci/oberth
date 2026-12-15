@@ -66,18 +66,18 @@ spec:
     # Native target order offers the longest packages to the scheduler first.
     - name: go-tests
       dag:
-        target: compile-go compile-browser browser-go support-0 argojob-0 argojob-1 core-0 python browser-ui-0 cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 store-0 store-1 store-2 store-3 store-4 store-5 installer-0 installer-1 installer-2 installer-3 gitcache-0 workflow-0 service-0 service-1 service-2 browser-ui-1 plans release-0
+        target: compile-go compile-browser browser-ui-0 browser-go support-0 argojob-0 argojob-1 core-0 python cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 store-0 store-1 store-2 store-3 store-4 store-5 installer-0 installer-1 installer-2 installer-3 gitcache-0 workflow-0 service-0 service-1 service-2 browser-ui-1 plans release-0
         failFast: false
         tasks:
           - {name: compile-go, template: go-prepare}
           - {name: compile-browser, template: browser-prepare, depends: compile-go.Succeeded}
+          - {name: browser-ui-0, template: browser, depends: compile-browser.Succeeded, arguments: {parameters: [{name: part, value: ui-0}]}}
           - {name: browser-go, template: browser, depends: compile-browser.Succeeded, arguments: {parameters: [{name: part, value: go}]}}
           - {name: support-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: support-0}]}}
           - {name: argojob-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: argojob-0}]}}
           - {name: argojob-1, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: argojob-1}]}}
           - {name: core-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: core-0}]}}
           - {name: python, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: python}]}}
-          - {name: browser-ui-0, template: browser, depends: compile-browser.Succeeded, arguments: {parameters: [{name: part, value: ui-0}]}}
           - {name: cli-0, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-0}]}}
           - {name: cli-1, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-1}]}}
           - {name: cli-2, template: go-shard, depends: compile-go.Succeeded, arguments: {parameters: [{name: shard, value: cli-2}]}}
@@ -152,7 +152,7 @@ spec:
       container:
         image: docker.io/cimg/go@sha256:9c783ce5656c30bbc054eed3bdab405d5103b07ca74acd2a56a2d1f8d6e8bea3
         volumeMounts: *test-mounts
-        resources: {requests: {cpu: 950m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
+        resources: {requests: {cpu: 500m, memory: 6Gi, ephemeral-storage: 8Gi}, limits: {cpu: '6', memory: 8Gi, ephemeral-storage: 8Gi}}
         env:
           - {name: BROWSER_PART, value: '{{inputs.parameters.part}}'}
           - {name: CI_PREPARED, value: /work/shared/ci/browser}

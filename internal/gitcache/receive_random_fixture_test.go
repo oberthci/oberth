@@ -30,6 +30,33 @@ func TestReceiveRandomStopFixtureInit(t *testing.T) {
 	}
 }
 
+// rsFixture builds the identical commit graph once per batch. Every scenario
+// copies it into its own root before changing refs, hooks or repository files.
+type rsFixture struct {
+	base    *gittest.Fixture
+	commits [3]string
+}
+
+func rsNewFixture(t *testing.T) rsFixture {
+	t.Helper()
+	fixture := rsFixture{base: gittest.New(t)}
+	for i, name := range []string{"next", "racing", "follow"} {
+		fixture.base.Write(t, name+".txt", []byte(name+"\n"))
+		fixture.commits[i] = fixture.base.CommitFile(t, name)
+	}
+	return fixture
+}
+
+func (f rsFixture) copy(t *testing.T) *gittest.Fixture {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(f.base.Root)); err != nil {
+		t.Fatal(err)
+	}
+	return &gittest.Fixture{Root: root, Work: filepath.Join(root, "author"), Bare: filepath.Join(root, "upstream.git"),
+		Binary: f.base.Binary, Commit: f.base.Commit}
+}
+
 // rsControl writes the run's wrappers, killer and (for native stops) the
 // package's rename fault library.
 func rsControl(t *testing.T, f *gittest.Fixture, native bool) string {
@@ -56,4 +83,26 @@ func rsControl(t *testing.T, f *gittest.Fixture, native bool) string {
 		}
 	}
 	return control
+}
+
+func TestReceiveRandomStopFixtureCopies(t *testing.T) {
+	fixture := rsNewFixture(t)
+	first, second := fixture.copy(t), fixture.copy(t)
+	if first.Root == second.Root || first.Root == fixture.base.Root || second.Root == fixture.base.Root {
+		t.Fatal("scenarios share a writable repository")
+	}
+	first.Git(t, first.Bare, "update-ref", "-d", "refs/heads/main")
+	first.Write(t, "next.txt", []byte("scenario-only\n"))
+	for _, other := range []*gittest.Fixture{second, fixture.base} {
+		if got := other.Git(t, other.Bare, "rev-parse", "refs/heads/main"); got != other.Commit {
+			t.Fatal("a scenario changed another fixture's refs", got)
+		}
+		body, err := os.ReadFile(filepath.Join(other.Work, "next.txt"))
+		if err != nil || string(body) != "next\n" {
+			t.Fatalf("a scenario changed another fixture's worktree: %q, %v", body, err)
+		}
+		if got := other.Git(t, other.Work, "rev-parse", "HEAD"); got != fixture.commits[2] {
+			t.Fatal("copied commit graph changed", got)
+		}
+	}
 }

@@ -391,7 +391,8 @@ const rsEvent = `ev() {
 		exit 3
 	fi
 	n=$((n + 1))
-	tmp=$(/usr/bin/mktemp "$R/.seq-XXXXXXXXXX") || exit 3
+	# seq.lock makes one private temporary path sufficient for all writers.
+	tmp="$R/.seq-next"
 	printf '%s\n' "$n" > "$tmp" && /bin/mv -fT -- "$tmp" "$R/seq" || exit 3
 	echo "$n $1 $$ $2" >> "$R/events"
 	exec 9>&-

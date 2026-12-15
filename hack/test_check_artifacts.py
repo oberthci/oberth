@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -334,7 +335,7 @@ func TestSharedPrograms(t *testing.T) {
             self.assertEqual(0, check_go.run_ci_shard(self.runner, env, 'cli-0'), output.getvalue())
         self.assertIn('--- PASS: TestSharedPrograms', output.getvalue())
 
-    def controller_fixture(self):
+    def controller_fixture(self, prepare=True):
         directory = self.root / 'internal/argojob'
         directory.mkdir()
         package = directory / 'value_test.go'
@@ -366,10 +367,54 @@ func main() {
 }
 ''')
         (self.root / 'hack/ci-shards.json').write_text(json.dumps({'support': {'packages': ['internal/example', 'internal/argojob', 'pkg/argoworkflow/controllertest', 'oracle'], 'test_shards': 1}}))
-        with patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+        if prepare:
+            with patch.object(self.runner, 'run', wraps=self.runner.run) as called:
+                prepared = self.prepare()
+            self.assertEqual(1, sum(call.args[0] == 'prepare-controller' for call in called.call_args_list))
+            return prepared
+
+    def test_controller_overlaps_links_with_two_compilers_and_publishes_last(self):
+        self.controller_fixture(prepare=False)
+        controller_started, link_started = threading.Event(), threading.Event()
+        lock = threading.Lock()
+        active, peak = 0, 0
+        original = self.runner.run
+        def run(name, args, env, cwd=None, capture=False):
+            nonlocal active, peak
+            compiling = name == 'prepare-controller' or name.endswith('-compile')
+            if not compiling:
+                return original(name, args, env, cwd, capture)
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            try:
+                self.assertFalse((self.output / 'manifest.json').exists())
+                if name == 'prepare-controller':
+                    controller_started.set()
+                    self.assertTrue(link_started.wait(30), 'controller started after every link')
+                else:
+                    link_started.set()
+                    self.assertTrue(controller_started.wait(30), 'links started before controller submission')
+                return original(name, args, env, cwd, capture)
+            finally:
+                with lock:
+                    active -= 1
+        with patch.object(self.runner, 'run', side_effect=run):
             prepared = self.prepare()
-        self.assertEqual(1, sum(call.args[0] == 'prepare-controller' for call in called.call_args_list))
-        return prepared
+        self.assertEqual(2, peak)
+        self.assertIsNotNone(prepared['controller'])
+
+    def test_controller_compile_failure_does_not_publish_manifest(self):
+        self.controller_fixture(prepare=False)
+        original = self.runner.run
+        def run(name, args, env, cwd=None, capture=False):
+            if name == 'prepare-controller':
+                return 17, [], ''
+            return original(name, args, env, cwd, capture)
+        (self.output / 'context.json').write_text(json.dumps(ci_artifacts.context(self.root, self.base)))
+        with patch.object(self.runner, 'run', side_effect=run), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(17, check_go.prepare_ci(self.runner, self.base))
+        self.assertFalse((self.output / 'manifest.json').exists())
 
     def test_controller_is_prepared_once_and_handed_off_privately(self):
         prepared = self.controller_fixture()
