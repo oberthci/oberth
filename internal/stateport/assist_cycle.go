@@ -27,6 +27,7 @@ func NeedsAssistPickup(c model.AssistCycle) bool {
 type AssistCycleChange struct {
 	Operation, NativeUID, Outcome string
 	Generation                    int64
+	RestartCount                  int32 `json:",omitempty"`
 	Exit                          *int
 	Cause                         string
 	ExecSHA256                    string

@@ -150,7 +150,7 @@ func (f *liveResumeFixture) acceptCycle(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	q := stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "reserve", NativeUID: b.Workflow.UID, Generation: h.Generation}}
+	q := stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "reserve", NativeUID: b.Workflow.UID, Generation: h.Generation, RestartCount: h.RestartCount}}
 	if h.OriginalExit > 0 && h.OriginalExit <= 255 {
 		q.FailedExit = new(h.OriginalExit)
 	}
@@ -174,7 +174,7 @@ func (f *liveResumeFixture) dispatchCycle(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return f.config.Runs.Assist(ctx, stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: b.Workflow.UID, Generation: h.Generation}})
+	return f.config.Runs.Assist(ctx, stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: b.RunID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "resume", NativeUID: b.Workflow.UID, Generation: h.Generation, RestartCount: h.RestartCount}})
 }
 func (f *liveResumeFixture) transport(_ context.Context, q argojob.ExecRequest) error {
 	generation, id := frameIdentity(q.Command)

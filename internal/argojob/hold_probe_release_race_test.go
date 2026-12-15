@@ -63,7 +63,7 @@ func recordProbeRaceAction(t *testing.T, f *liveResumeFixture, e *argojob.Execut
 		compositionOK(t, e.HoldResume(t.Context(), f.request))
 	case "release":
 		h := f.request.Hold
-		q := stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: r.Revision, Category: "other", Cycle: &stateport.AssistCycleChange{Operation: "abandon", NativeUID: f.request.Binding.Workflow.UID, Generation: h.Generation}}
+		q := stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "cycle", Revision: r.Revision, Category: "other", Cycle: &stateport.AssistCycleChange{Operation: "abandon", NativeUID: f.request.Binding.Workflow.UID, Generation: h.Generation, RestartCount: h.RestartCount}}
 		compositionOK(t, owner.Assist(t.Context(), stateport.Action{Actor: "operator"}, q))
 		state, err := owner.HoldRelease(t.Context(), q)
 		if err != nil || state != "pending" {

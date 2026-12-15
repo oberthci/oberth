@@ -136,7 +136,8 @@ func holdCandidates(w *wf.Workflow, pods []*core.Pod, run string) []model.LiveHo
 		if p == nil || !heldPod(p) || !holdArmed(w, n) {
 			continue
 		}
-		out = append(out, model.LiveHold{HeldNotice: model.HeldNotice{RunID: run, Step: paths[n.ID].name, NodeID: n.ID, PodUID: string(p.UID)}, PodName: p.Name})
+		key, _ := holdPodIdentity(p)
+		out = append(out, model.LiveHold{HeldNotice: model.HeldNotice{RunID: run, Step: paths[n.ID].name, NodeID: n.ID, PodUID: string(p.UID)}, PodName: p.Name, RestartCount: key.restart})
 	}
 	slices.SortFunc(out, func(a, b model.LiveHold) int {
 		if a.Step < b.Step {

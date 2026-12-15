@@ -10,7 +10,7 @@ import (
 // Only an action on this workflow and helper attempt explains a still-Running main.
 // All reads share the probe's deadline; unreadable records do not imply an action.
 func (e *Executor) recordedProbeEnd(ctx context.Context, candidate holdObservation) bool {
-	if e.config.Runs == nil {
+	if e.config.Runs == nil || candidate.hold.Generation < 1 {
 		return false
 	}
 	w, ok := e.config.Cache.Workflow(candidate.workflow)
@@ -29,12 +29,9 @@ func (e *Executor) recordedProbeEnd(ctx context.Context, candidate holdObservati
 	if err != nil || stopping {
 		return stopping
 	}
-	q := stateport.HoldAction{RunID: r.ID, NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: string(w.UID), Generation: h.Generation}}
-	release, err := e.config.Runs.HoldRelease(ctx, q)
-	if err == nil && (release == "pending" || release == "released") {
-		return true
-	}
-	return e.recordedProbeCycleEnd(ctx, q)
+	q := stateport.HoldAction{RunID: r.ID, NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{NativeUID: string(w.UID), Generation: h.Generation, RestartCount: h.RestartCount}}
+	recorded, err := e.config.Runs.HoldEndRecorded(ctx, q)
+	return err == nil && recorded
 }
 
 func (e *Executor) probeStopRequested(ctx context.Context, id string) (bool, error) {
@@ -48,21 +45,4 @@ func (e *Executor) probeStopRequested(ctx context.Context, id string) (bool, err
 		}
 	}
 	return false, nil
-}
-
-func (e *Executor) recordedProbeCycleEnd(ctx context.Context, q stateport.HoldAction) bool {
-	// Unreadable replies carry no generation; the existing open cycle identifies it.
-	if q.Cycle.Generation < 1 {
-		cycle, err := e.config.Runs.OpenAssistCycle(ctx, q.RunID, q.NodeID)
-		if err != nil || cycle.PodUID != q.PodUID || cycle.NativeUID != q.Cycle.NativeUID || cycle.Generation < 1 {
-			return false
-		}
-		q.Cycle.Generation = cycle.Generation
-	}
-	cycle, err := e.config.Runs.AssistCycle(ctx, q)
-	if err == nil && cycle.NativeUID == q.Cycle.NativeUID && cycle.Outcome == "canceled" {
-		return true
-	}
-	resumed, err := e.config.Runs.HoldResumed(ctx, q)
-	return err == nil && resumed
 }

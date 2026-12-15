@@ -26,7 +26,8 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 		ended, running := false, false
 		if kind == holdProbeMissingTask || kind == holdProbeDeadline || kind == holdProbeAmbiguousEnd {
 			attempt := *candidate
-			attempt.hold.Generation = previous.hold.Generation
+			attempt.hold.Generation = previous.logGeneration
+			attempt.hold.RestartCount = key.restart
 			ended, running = e.probeCandidateState(ctx, probe, holdProbe{observation: attempt, key: key}, kind)
 		}
 		switch {
