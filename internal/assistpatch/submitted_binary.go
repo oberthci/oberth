@@ -11,47 +11,17 @@ import (
 	"strings"
 )
 
-// Check expanded binary sizes before Git allocates or applies their contents.
-// Git still validates object IDs, checksums and the complete patch syntax.
-func submittedBinaryBounds(patch string) error {
-	if !strings.Contains(patch, "\nGIT binary patch\n") {
-		return nil
-	}
-	lines := strings.Split(patch, "\n")
-	header, path := "", ""
-	for i := 0; i < len(lines); i++ {
-		line := lines[i]
-		if strings.HasPrefix(line, "diff --git ") {
-			header, path = line, ""
-		}
-		if line == "GIT binary patch" {
-			var err error
-			path, err = binaryPath(header)
-			if err != nil {
-				return err
-			}
-		}
-		if path == "" || !strings.HasPrefix(line, "literal ") && !strings.HasPrefix(line, "delta ") {
-			continue
-		}
-		consumed, err := submittedBinaryRecord(lines[i:], path)
-		if err != nil {
-			return err
-		}
-		i += consumed
-	}
-	return nil
-}
-
-func submittedBinaryRecord(lines []string, path string) (int, error) {
+// Read expanded sizes without retaining decoded bodies. Git validates the full
+// patch only after the separate preimage and replacement budgets are checked.
+func submittedBinaryRecord(lines []string, path string) (int, submissionSize, error) {
 	kind, size, _ := strings.Cut(lines[0], " ")
 	n, err := strconv.ParseInt(size, 10, 64)
 	if err != nil || n < 0 {
-		return 0, Refuse("invalid source patch")
+		return 0, submissionSize{}, Refuse("invalid source patch")
 	}
 	if kind == "literal" {
 		if err := fileBounds(path, n); err != nil {
-			return 0, err
+			return 0, submissionSize{}, err
 		}
 	}
 	var compressed bytes.Buffer
@@ -59,11 +29,12 @@ func submittedBinaryRecord(lines []string, path string) (int, error) {
 	for ; i < len(lines) && lines[i] != ""; i++ {
 		b, err := decodeBinaryLine(lines[i])
 		if err != nil {
-			return 0, err
+			return 0, submissionSize{}, err
 		}
 		_, _ = compressed.Write(b)
 	}
-	return i, checkBinaryRecord(compressed.Bytes(), path, kind, n)
+	sizes, err := checkBinaryRecord(compressed.Bytes(), path, kind, n)
+	return i, sizes, err
 }
 
 func binaryPath(header string) (string, error) {
@@ -117,41 +88,40 @@ func decodeBinaryLine(line string) ([]byte, error) {
 	return out[:n], nil
 }
 
-func checkBinaryRecord(compressed []byte, path, kind string, size int64) error {
+func checkBinaryRecord(compressed []byte, path, kind string, size int64) (submissionSize, error) {
 	z, err := zlib.NewReader(bytes.NewReader(compressed))
 	if err != nil {
-		return Refuse("invalid source patch")
+		return submissionSize{}, Refuse("invalid source patch")
 	}
 	defer z.Close()
 	if kind == "literal" {
 		n, err := io.Copy(io.Discard, io.LimitReader(z, MaxFile+1))
 		if err != nil || n != size {
-			return Refuse("invalid source patch")
+			return submissionSize{}, Refuse("invalid source patch")
 		}
-		return nil
+		return submissionSize{after: int(n), binary: true}, nil
 	}
 	// A delta's declared length counts instructions, not its resulting file.
-	// Read those instructions without retaining or expanding either file body.
 	limited := &io.LimitedReader{R: z, N: size}
 	r := bufio.NewReader(limited)
-	if err := checkBinaryDelta(r, path); err != nil {
-		return err
+	source, target, err := binaryDeltaSizes(r, path)
+	if err != nil {
+		return submissionSize{}, err
+	}
+	if err := checkBinaryDelta(r, source, target); err != nil {
+		return submissionSize{}, err
 	}
 	if limited.N != 0 {
-		return Refuse("invalid source patch")
+		return submissionSize{}, Refuse("invalid source patch")
 	}
 	var tail [1]byte
 	if n, err := z.Read(tail[:]); n != 0 || !errors.Is(err, io.EOF) {
-		return Refuse("invalid source patch")
+		return submissionSize{}, Refuse("invalid source patch")
 	}
-	return nil
+	return submissionSize{before: int(source), after: int(target), binary: true}, nil
 }
 
-func checkBinaryDelta(r *bufio.Reader, path string) error {
-	source, target, err := binaryDeltaSizes(r, path)
-	if err != nil {
-		return err
-	}
+func checkBinaryDelta(r *bufio.Reader, source, target uint64) error {
 	var produced uint64
 	for {
 		op, err := r.ReadByte()

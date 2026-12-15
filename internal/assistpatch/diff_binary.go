@@ -9,6 +9,10 @@ import (
 
 const gitBase85 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~"
 
+func binaryChange(a, b File) bool {
+	return (!text(a.Data) || !text(b.Data)) && !bytes.Equal(a.Data, b.Data)
+}
+
 func binaryDiff(out *patchBuffer, a, b File) {
 	fmt.Fprintf(out, "index %s..%s\nGIT binary patch\n", blobID(a), blobID(b))
 	binaryLiteral(out, b.Data)

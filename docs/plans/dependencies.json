@@ -1720,6 +1720,9 @@
       "internal/testwait",
       "pkg/argoworkflow/argoworkflowtest"
     ],
+    "internal/assistpatch": [
+      "internal/testwait"
+    ],
     "internal/argowatch": [
       "internal/testwait"
     ],

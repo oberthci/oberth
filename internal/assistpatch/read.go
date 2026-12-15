@@ -57,7 +57,7 @@ type PageResult struct {
 
 func checkRead(s State, q ReadRequest, secrets [][]byte) error {
 	for _, value := range secrets {
-		if len(value) > 0 && bytes.Contains(s.Patch, value) {
+		if len(value) > 0 && (bytes.Contains(s.Patch, value) || binaryContains(s, value)) {
 			return publicerr.New(publicerr.InvalidTransition, SecretReason, SecretRemedy, nil)
 		}
 	}
@@ -74,4 +74,15 @@ func checkReadWindow(s State, q ReadRequest) error {
 		return Refuse("patch digest changed")
 	}
 	return nil
+}
+
+// Binary records disclose both complete bodies, including text on either side.
+func binaryContains(s State, value []byte) bool {
+	for path, after := range s.Overlay {
+		before := s.Base[path]
+		if binaryChange(before, after) && (bytes.Contains(before.Data, value) || bytes.Contains(after.Data, value)) {
+			return true
+		}
+	}
+	return false
 }

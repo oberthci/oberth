@@ -63,7 +63,7 @@ func (format PatchFormat) diffFile(out *patchBuffer, p string, a, b File) {
 	case a.Exec != b.Exec:
 		fmt.Fprintf(out, "old mode %s\nnew mode %s\n", mode(a), mode(b))
 	}
-	if (!text(a.Data) || !text(b.Data)) && !bytes.Equal(a.Data, b.Data) {
+	if binaryChange(a, b) {
 		binaryDiff(out, a, b)
 		return
 	}

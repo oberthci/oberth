@@ -224,6 +224,7 @@ func (e *Executor) patchPartState(ctx context.Context, r stateport.Run, s assist
 	if err != nil {
 		return assistpatch.State{}, err
 	}
+	s.Base, s.Overlay = base.Files, part.Files
 	s.Patch = patch
 	s.Metadata = model.AssistPatch{State: "sealed", Version: s.Metadata.Version, Digest: sourcecontract.Digest(patch), Size: int64(len(patch)), Files: assistpatch.Paths(part.Files)}
 	return s, nil

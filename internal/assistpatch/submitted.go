@@ -15,6 +15,7 @@ import (
 type Submission struct {
 	patch string
 	Paths []string
+	sizes map[string][]submissionSize
 }
 
 func ParseSubmission(ctx context.Context, patch string) (Submission, error) {
@@ -28,6 +29,11 @@ func ParseSubmission(ctx context.Context, patch string) (Submission, error) {
 	if err := submissionEncoding(patch); err != nil {
 		return s, err
 	}
+	sizes, err := submittedSizes(patch)
+	if err != nil {
+		return s, err
+	}
+	s.sizes = sizes
 	dir, err := os.MkdirTemp("", "oberth-submission-")
 	if err != nil {
 		return s, Unavailable()
@@ -85,6 +91,9 @@ func (s Submission) Capture(ctx context.Context, base, overlay map[string]File) 
 	c := Capture{Changes: map[string]Change{}, Delivered: map[string]Stamp{}}
 	if s.patch == "" {
 		return c, nil
+	}
+	if err := s.checkCaptureBounds(base, overlay); err != nil {
+		return c, err
 	}
 	dir, err := os.MkdirTemp("", "oberth-submission-")
 	if err != nil {
@@ -183,9 +192,6 @@ func submissionParents(root *os.Root, p string) error {
 }
 
 func submissionEncoding(patch string) error {
-	if err := submittedBinaryBounds(patch); err != nil {
-		return err
-	}
 	for line := range strings.SplitSeq(patch, "\n") {
 		if strings.HasPrefix(line, "Binary files ") {
 			return Refuse("invalid source patch")
@@ -239,7 +245,6 @@ func (s *Submission) readPaths(raw []byte) error {
 }
 
 func (s Submission) seed(dir string, base, overlay map[string]File, c *Capture) error {
-	total := 0
 	for _, p := range s.Paths {
 		f, ok := overlay[p]
 		if !ok {
@@ -247,13 +252,6 @@ func (s Submission) seed(dir string, base, overlay map[string]File, c *Capture) 
 		}
 		if !ok {
 			f.Deleted = true
-		}
-		if err := fileBounds(p, int64(len(f.Data))); err != nil {
-			return err
-		}
-		total += len(f.Data)
-		if err := totalBounds(p, total); err != nil {
-			return err
 		}
 		c.Changes[p] = Change{Before: f.Stamp()}
 		c.Delivered[p] = f.Stamp()
@@ -288,19 +286,27 @@ func checkSubmissionHeader(line string, headers, names map[string]bool) error {
 		return Refuse("patch path outside source")
 	}
 	if strings.HasPrefix(line, "--- ") || strings.HasPrefix(line, "+++ ") {
-		name, _, _ := strings.Cut(line[4:], "\t")
-		if strings.HasPrefix(name, "\"") {
-			decoded, err := strconv.Unquote(name)
-			if err != nil {
-				return Refuse("invalid source patch")
-			}
-			name = decoded
+		name, err := submittedHeaderName(line[4:])
+		if err != nil {
+			return err
 		}
 		if !names[name] {
 			return Refuse("patch path outside source")
 		}
 	}
 	return nil
+}
+
+func submittedHeaderName(raw string) (string, error) {
+	name, _, _ := strings.Cut(raw, "\t")
+	if strings.HasPrefix(name, "\"") {
+		decoded, err := strconv.Unquote(name)
+		if err != nil {
+			return "", Refuse("patch path outside source")
+		}
+		name = decoded
+	}
+	return name, nil
 }
 
 func submittedHunkWeight(line string) int {
