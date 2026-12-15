@@ -9,7 +9,7 @@ Background: `oberth run wait <run>`.
 Reattach unfinished waits on timeout.
 Exit 1: failed/cancelled run.
 
-For live repair:
+Live repair:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1 -o oberth.assist=1`.
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep claims.
 OBERTH_AGENT sets oberth.agent; review/waiting/close, release, deletion or merge ends claims.
