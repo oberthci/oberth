@@ -44,6 +44,7 @@ type siblingStatusPods struct {
 	other         *core.Pod
 	since         time.Time
 	execs, reruns int
+	generation    int64
 }
 
 func (p siblingStatusPods) List(ctx context.Context, _ meta.ListOptions) (*core.PodList, error) {
@@ -60,7 +61,7 @@ func (p *siblingStatusPods) Exec(_ context.Context, q argojob.ExecRequest) error
 			id = q.Command[i+1]
 		}
 	}
-	reply := map[string]any{"t": "held", "generation": 1, "operation_id": id, "original_exit": 7, "heldSince": p.since, "ttl": 180, "remaining_ms": 180000}
+	reply := map[string]any{"t": "held", "generation": p.generation, "operation_id": id, "original_exit": 7, "heldSince": p.since, "ttl": 180, "remaining_ms": 180000}
 	switch q.Command[1] {
 	case "exec":
 		p.execs++
@@ -100,7 +101,7 @@ func siblingStatusFixture(t *testing.T, document string) (*heldStatusFixture, *s
 	sibling.Name, sibling.UID = "other-pod", "other-pod-uid"
 	sibling.Annotations["workflows.argoproj.io/node-id"], sibling.Annotations["workflows.argoproj.io/node-name"] = other.ID, other.Name
 	sibling.Status.ContainerStatuses[0].Ready = false
-	config.Pods = &siblingStatusPods{Pods: pods, other: sibling, since: delivery.o.c.clock.Now()}
+	config.Pods = &siblingStatusPods{Pods: pods, other: sibling, since: delivery.o.c.clock.Now(), generation: 1}
 	config.Cache.(*argofake.Cache).PodObjects = []*core.Pod{pods.Object, sibling}
 	f := heldStatusFor(t, delivery.o, config, "abcdef1234567890abcdef1234567890")
 	if !f.run.Origin.AssistDefault || f.run.Origin.Actor != "operator" || f.run.Origin.Trigger != "branch" {
@@ -156,8 +157,12 @@ func checkCLISiblingResumeWindow(t *testing.T, state string) {
 	completeSiblingStatus(t, f, pods, w)
 	pods.other.DeletionTimestamp = nil
 	f.observe(t)
+	checkEndedSiblingCLI(t, runCLI, pusher, f.run.ID)
+	// A rerun that fails opens a new hold generation; its earlier generation stays ended.
+	pods.generation++
+	f.observe(t)
 	ready := checkReadySiblingCLI(t, runCLI, pusher, f.run.ID)
-	if ready.PodUID != h.PodUID || ready.Generation != h.Generation || ready.Step != h.Step {
+	if ready.PodUID != h.PodUID || ready.Generation != h.Generation+1 || ready.Step != h.Step {
 		t.Fatal("DAG sibling completion changed held identity", h, ready)
 	}
 	checkSiblingResume(t, f, pods)
@@ -217,4 +222,13 @@ func checkReadySiblingCLI(t *testing.T, runCLI holdCLI, caller apicontract.Calle
 		t.Fatal("DAG sibling completion did not reopen resume", raw, err)
 	}
 	return page.Holds[0]
+}
+
+func checkEndedSiblingCLI(t *testing.T, runCLI holdCLI, caller apicontract.Caller, id string) {
+	t.Helper()
+	raw := runCLI(caller, 0, "run", "hold", "list", id, "--json")
+	var page apicontract.HoldPage
+	if err := json.Unmarshal([]byte(raw), &page); err != nil || len(page.Holds) != 0 {
+		t.Fatal("ended generation reappeared after sibling completion", raw, err)
+	}
 }

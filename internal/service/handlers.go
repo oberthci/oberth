@@ -85,6 +85,9 @@ func (s *Service) PrepareRunCheck(ctx context.Context, c apicontract.Caller, q a
 	return call, err
 }
 func (s *Service) PrepareRunWait(ctx context.Context, c apicontract.Caller, q apicontract.RunWaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
+	if q.HoldEndCursor < 0 {
+		return nil, bad("hold_end_cursor")
+	}
 	if q.AfterTask != "" {
 		return nil, publicerr.New(publicerr.InvalidInput, "Invalid field: after_task.", "Leave out after_task for a blocking wait.", nil)
 	}
@@ -93,13 +96,16 @@ func (s *Service) PrepareRunWait(ctx context.Context, c apicontract.Caller, q ap
 	}
 	timeout := toolTimeout(q.TimeoutS)
 
-	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, Until: q.Until, AfterHolds: q.AfterHolds, Action: "run_wait"}, timeout)
+	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, Until: q.Until, AfterHolds: q.AfterHolds, HoldEndCursor: q.HoldEndCursor, Action: "run_wait"}, timeout)
 	return holdWatchCall(c, call), err
 }
 func (s *Service) PrepareWait(ctx context.Context, c apicontract.Caller, q apicontract.WaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
+	if q.HoldEndCursor < 0 {
+		return nil, bad("hold_end_cursor")
+	}
 	timeout := toolTimeout(q.TimeoutS)
 
-	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, SHA: q.SHA, Ref: q.Ref, Repo: q.Repo, Trigger: model.RunTrigger(q.Trigger), Action: "commit_wait"}, timeout)
+	call, err := s.prepareWait(ctx, c.Actor, runQuery{ID: q.ID, SHA: q.SHA, Ref: q.Ref, Repo: q.Repo, Trigger: model.RunTrigger(q.Trigger), HoldEndCursor: q.HoldEndCursor, Action: "commit_wait"}, timeout)
 	return call, err
 }
 func (s *Service) PrepareEventsWait(ctx context.Context, c apicontract.Caller, q apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {

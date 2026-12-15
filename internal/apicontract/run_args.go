@@ -63,10 +63,11 @@ type StatusArgs struct {
 }
 
 type WaitArgs struct {
-	Ref      string `json:"ref,omitempty" desc:"Select the authorized source reference to observe without submitting work." sensitive:"false" position:"0"`
-	ID       string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." sensitive:"false" position:"0"`
-	Repo     string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
-	SHA      string `json:"sha,omitempty" desc:"Exact source object or unambiguous visible hex prefix." sensitive:"false" position:"0"`
-	TimeoutS int    `json:"timeout_s,omitempty" desc:"Wait seconds; zero or omitted uses the advertised default." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
-	Trigger  string `json:"trigger,omitempty" desc:"Filter runs by trigger: branch, promotion, schedule or tag; omission includes all triggers." sensitive:"false" position:"0"`
+	HoldEndCursor int64  `json:"hold_end_cursor,omitempty" desc:"Direct wait: resume after this hold-end journal position; Tasks keep their own cursor." min:"0" sensitive:"false" position:"0"`
+	Ref           string `json:"ref,omitempty" desc:"Select the authorized source reference to observe without submitting work." sensitive:"false" position:"0"`
+	ID            string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." sensitive:"false" position:"0"`
+	Repo          string `json:"repo,omitempty" desc:"Visible repository: bare name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	SHA           string `json:"sha,omitempty" desc:"Exact source object or unambiguous visible hex prefix." sensitive:"false" position:"0"`
+	TimeoutS      int    `json:"timeout_s,omitempty" desc:"Wait seconds; zero or omitted uses the advertised default." min:"0" max:"86400" default:"86400" timeout:"true" sensitive:"false" position:"0"`
+	Trigger       string `json:"trigger,omitempty" desc:"Filter runs by trigger: branch, promotion, schedule or tag; omission includes all triggers." sensitive:"false" position:"0"`
 }

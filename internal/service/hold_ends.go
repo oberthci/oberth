@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -10,15 +11,14 @@ import (
 
 func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport.HoldAction, end model.HoldEnd) (stateport.EventWrite, error) {
 	h := model.HeldNotice{RunID: r.ID, Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, Generation: q.Cycle.Generation}
-	e := s.event(r, model.EventRunHoldEnded, "hold "+end.Outcome, "hold-end:"+heldIdentity(h))
-	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Dedupe: e.Dedupe, Limit: 1, InitialHistory: true})
+	e, ended, err := s.holdEndRecord(ctx, r, h)
 	if err != nil {
 		return stateport.EventWrite{}, err
 	}
-	if len(page.Events) > 0 {
-		e.Event = page.Events[0]
+	if ended {
 		return e, nil
 	}
+	e.Event.Summary = "hold " + end.Outcome
 	people, err := s.c.HoldStore.HoldParticipants(ctx, q)
 	if err != nil {
 		return stateport.EventWrite{}, err
@@ -36,6 +36,20 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 	}
 	e.Event.Data = body
 	return e, nil
+}
+
+// holdEndRecord uses the writer's exact generation identity, independently of wait acknowledgments.
+func (s *Service) holdEndRecord(ctx context.Context, r stateport.Run, h model.HeldNotice) (stateport.EventWrite, bool, error) {
+	e := s.event(r, model.EventRunHoldEnded, "", "hold-end:"+heldIdentity(h))
+	page, err := s.c.Events.Events(ctx, stateport.EventFilter{Repositories: []string{r.Repo}, RunIDs: []string{r.ID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, Dedupe: e.Dedupe, Limit: 1, InitialHistory: true})
+	if err != nil {
+		return e, false, err
+	}
+	if len(page.Events) == 0 {
+		return e, false, nil
+	}
+	e.Event = page.Events[0]
+	return e, true, nil
 }
 
 func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model.LiveHold) error {
@@ -73,4 +87,10 @@ func (s *Service) recordResumedEnd(ctx context.Context, r stateport.Run, q state
 		return err
 	}
 	return s.c.Events.RecordEvents(ctx, []stateport.EventWrite{event})
+}
+
+func holdEndContains(ends []model.HoldEnd, h model.HeldNotice) bool {
+	return slices.ContainsFunc(ends, func(end model.HoldEnd) bool {
+		return end.RunID == h.RunID && end.ContinuationKey() == h.ContinuationKey()
+	})
 }

@@ -16,6 +16,7 @@ import (
 )
 
 type runQuery struct {
+	HoldEndCursor                 int64
 	AfterHolds                    []string
 	Repos                         []string
 	Since                         string

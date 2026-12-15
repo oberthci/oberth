@@ -123,6 +123,9 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 		if !validWaitUntil(q.Until) {
 			err = bad("until")
 		}
+		if q.HoldEndCursor != 0 {
+			err = bad("hold_end_cursor")
+		}
 		if len(q.AfterHolds) > 0 {
 			err = bad("after_holds")
 		}
@@ -136,6 +139,9 @@ func observationRunQuery(name string, raw json.RawMessage) (runQuery, string, st
 	}
 	var q apicontract.WaitArgs
 	err := json.Unmarshal(raw, &q)
+	if q.HoldEndCursor != 0 {
+		err = bad("hold_end_cursor")
+	}
 	return runQuery{ID: q.ID, Repo: q.Repo, SHA: q.SHA, Ref: q.Ref, Trigger: model.RunTrigger(q.Trigger)}, "finished", "", q.TimeoutS, err
 }
 

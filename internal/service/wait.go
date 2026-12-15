@@ -36,13 +36,14 @@ func (s *Service) prepareWait(ctx context.Context, a actor.Actor, q runQuery, ti
 		return nil, err
 	}
 	return func(ctx context.Context) (apicontract.WaitResult, error) {
+		sub := s.c.Events.Subscribe(stateport.ChangeScope{Runs: []string{r.ID}, Invalidations: []string{r.Repo}})
+		defer sub.Close()
+		o := waitOptions{afterHolds: slices.Clone(q.AfterHolds), until: q.Until, timeout: timeout, changed: sub.C, run: r, actor: a, action: q.Action, endCursor: q.HoldEndCursor}
 		if q.Until == "held" {
 			done := s.watchHolds(ctx, a, eventQuery{RunIDs: []string{r.ID}}, timeout)
 			defer done()
 		}
-		sub := s.c.Events.Subscribe(stateport.ChangeScope{Runs: []string{r.ID}, Invalidations: []string{r.Repo}})
-		defer sub.Close()
-		return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, waitOptions{afterHolds: slices.Clone(q.AfterHolds), until: q.Until, timeout: timeout, changed: sub.C, run: r, actor: a, action: q.Action})
+		return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, o)
 	}, nil
 }
 
@@ -143,8 +144,9 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	out.state, out.result.Run = r, &current
 	out.holds, out.unusableHold, err = waitHolds(r, o, live)
 	if err == nil && o.until == "held" {
-		out.result.HeldNotices = out.holds
 		out.result.HoldEnds, err = s.waitHoldEnds(ctx, o, out.holds)
+		out.holds = slices.DeleteFunc(out.holds, func(h model.HeldNotice) bool { return holdEndContains(out.result.HoldEnds, h) })
+		out.result.HeldNotices = out.holds
 	}
 	return out, err
 }
@@ -165,6 +167,10 @@ func (s *Service) deliverWait(ctx context.Context, o *waitOptions, result apicon
 	if err := s.authorizeWaitDelivery(ctx, o); err != nil {
 		return apicontract.WaitResult{}, err
 	}
+	if o.until == "held" {
+		result.AfterHolds = result.HoldContinuation(o.afterHolds)
+	}
+	result.HoldEndCursor = o.endCursor
 	return result, nil
 }
 
