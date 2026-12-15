@@ -291,7 +291,7 @@ async function route(inPlace = false) {
   return refresh(screen);
  }
  const active = inPlace ? document.activeElement.closest(".ms-row, .milestone-picker") : null;
- const focus = active?.matches(".ms-row") ? `.ms-row[data-key="${active.dataset.key}"]` : active ? ".milestone-picker" : null;
+ const focus = active ? `${active.matches(".ms-row") ? ".ms-row" : ".milestone-picker"}[data-key="${active.dataset.key}"]` : null;
  screen?.controller.abort(); screen?.logs?.abort();
  const view = {controller: new AbortController(), filter: {}, pathname: location.pathname}; screen = view;
  main.replaceChildren(); notice.replaceChildren();

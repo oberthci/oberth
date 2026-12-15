@@ -99,8 +99,8 @@ function issuesScreen(view, id) {
  if (new URLSearchParams(location.search).get("agents") === "online") return agentsScreen(view);
  const signal = view.controller.signal, tabs = h("div"), scope = h("div", {class: "issue-scope"}), bottom = h("div"), region = h("div", {class: "issues"});
  const sidebar = h("aside", {class: "milestones", "aria-label": "Issue filters"});
- const picker = h("select", {class: "milestone-picker", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
- const priorityPicker = h("select", {class: "milestone-picker priority-picker", "aria-label": "Priority", onchange: () => navigate(priorityPicker.value)});
+ const picker = h("select", {class: "milestone-picker", "data-key": "milestone", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
+ const priorityPicker = h("select", {class: "milestone-picker priority-picker", "data-key": "priority", "aria-label": "Priority", onchange: () => navigate(priorityPicker.value)});
  const bar = listFilterBar(view, tabs, "issues");
  main.append(scope, filterWorkspace(bar, [picker, priorityPicker, region, bottom], sidebar, "issues-workspace"));
  view.requery = () => {
@@ -136,8 +136,7 @@ function issuesScreen(view, id) {
    ...["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))].filter(Boolean));
   replace(tabs, [issueViewTabs(page, choice)]);
   replace(bottom, [issuePager(page, choice, "Pages")]);
-  paintMilestones(sidebar, picker, page, choice);
-  paintPriorities(sidebar, priorityPicker, choice);
+  paintIssueFilters(sidebar, picker, priorityPicker, page, choice);
   region.className = "issues lens-" + choice.view;
   replace(region, [h("div", {class: "row head", "aria-hidden": "true"}, issueViewColumns(choice.view).map(([text, name]) => h("span", {class: "column-heading " + name}, text))),
    ...page.issues.map(issue => issueRow(issue, location.search, now, choice.view)),

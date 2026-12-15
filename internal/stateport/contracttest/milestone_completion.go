@@ -41,16 +41,30 @@ type milestoneCompletion struct {
 }
 
 func assertMilestoneCompletion(t *testing.T, p MilestonePort, want milestoneCompletion) {
+	t.Helper()
+	for _, selected := range []int64{0, want.root, want.child} {
+		assertMilestoneCompletionPage(t, p, want, selected)
+	}
+}
+
+func assertMilestoneCompletionPage(t *testing.T, p MilestonePort, want milestoneCompletion, selected int64) {
 	root, child, open, closed, at := want.root, want.child, want.open, want.closed, want.at
 	t.Helper()
-	page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Workspace: true, State: "all", Limit: 10})
+	page, err := p.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Workspace: true, WorkspaceMilestone: selected, State: "all", Limit: 10})
 	mustRun(t, err)
-	if page.Workspace == nil || len(page.Workspace.Milestones) != 2 {
+	wantRows := 2
+	if selected == root {
+		wantRows = 1
+	}
+	if page.Workspace == nil || len(page.Workspace.Milestones) != wantRows {
 		t.Fatal("milestone hidden", page.Workspace)
 	}
 	for _, m := range page.Workspace.Milestones {
 		if m.ID != root && m.ID != child {
 			t.Fatal("unexpected milestone", m)
+		}
+		if selected > 0 && m.ID != selected {
+			continue
 		}
 		if m.Counts == nil || m.Counts.Open != open || m.Counts.Closed != closed {
 			t.Fatal("closed milestone lost progress", m)

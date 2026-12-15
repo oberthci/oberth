@@ -45,15 +45,17 @@ func (l issueList) fillMilestoneCounts(out *model.IssueWorkspace, groups map[int
 		}
 		m.ObserveClosedAt(group.LastClosedAt)
 		for _, child := range out.Milestones {
-			if child.Milestone != nil && *child.Milestone == m.ID {
-				if group := groups[child.ID]; group.Counts != nil {
-					c.Add(*group.Counts)
-					m.ObserveClosedAt(group.LastClosedAt)
-				}
+			group := groups[child.ID]
+			if child.Milestone != nil && *child.Milestone == m.ID && group.Counts != nil {
+				c.Add(*group.Counts)
+				m.ObserveClosedAt(group.LastClosedAt)
 			}
 		}
 		if l.filter.WorkspaceMilestone > 0 {
 			c = out.Counts
+			for _, group := range groups {
+				m.ObserveClosedAt(group.LastClosedAt)
+			}
 		}
 		m.Counts = &c
 	}

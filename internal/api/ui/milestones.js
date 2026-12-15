@@ -41,13 +41,16 @@ function milestoneSelection(choice, ids, milestones) {
  const selected = scopes.filter(id => !scopes.some(other => other !== id && milestones.find(m => String(m.id) === id)?.milestone === Number(other)));
  return issueViewURL(choice, {milestone: selected.length === 1 ? selected[0] : null, milestones: selected.length > 1 ? selected.join(",") : null});
 }
-function paintMilestones(sidebar, picker, page, choice) {
+function paintIssueFilters(sidebar, picker, priorityPicker, page, choice) {
+ const milestones = milestoneRows(sidebar, picker, page, choice);
+ replace(sidebar, [...milestones, ...priorityRows(priorityPicker, choice, milestones.length ? "priority-title" : "ms-title")]);
+}
+function milestoneRows(sidebar, picker, page, choice) {
  const selected = selectedMilestones(choice), current = selected.length === 1 ? selected[0] : "";
  const entries = viewMilestones(page, choice);
- sidebar.hidden = !entries.length;
  const url = id => milestoneURL(choice, id, page.milestones.find(item => String(item.id) === String(id)));
  sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + "ch");
- replace(sidebar, [h("div", {class: "row ms-title"}, "Milestones",
+ const rows = entries.length ? [h("div", {class: "row ms-title"}, "Milestones",
   selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(milestoneSelection(choice, [], page.milestones))}, "Reset") : null),
   h("div", {class: "row head"}, h("span", {}, "Milestone"), h("span", {class: "ms-done"}, "Progress")),
   ...entries.map(item => {
@@ -59,28 +62,28 @@ function paintMilestones(sidebar, picker, page, choice) {
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},
     h("span", {class: "ms-name", title: item.title}, issueListTitle(item)),
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
-  })]);
+  })] : [];
  picker.hidden = !entries.length;
  replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries].map(item => h("option", {value: url(item.id), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
+ return rows;
 }
 
 const issuePriorities = ["high", "medium", "low"];
 function prioritySelection(choice, priorities) {
  return issueViewURL(choice, {priority: priorities.length ? issuePriorities.filter(priority => priorities.includes(priority)).join(",") : issuePriorities.join(",")});
 }
-function paintPriorities(sidebar, picker, choice) {
- const selected = (choice.priority || "high,medium").split(","), titleClass = sidebar.hidden ? "ms-title" : "priority-title";
+function priorityRows(picker, choice, titleClass) {
+ const selected = (choice.priority || "high,medium").split(",");
  const title = priority => priority[0].toUpperCase() + priority.slice(1);
- if (sidebar.hidden) sidebar.replaceChildren();
- sidebar.hidden = false;
- sidebar.append(h("div", {class: "row " + titleClass}, "Priority",
+ const rows = [h("div", {class: "row " + titleClass}, "Priority",
   choice.priority && choice.priority !== "high,medium" ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(issueViewURL(choice, {priority: null}))}, "Reset") : null),
   ...issuePriorities.map(priority => {
    const chosen = selected.includes(priority);
    const href = prioritySelection(choice, chosen ? selected.filter(value => value !== priority) : [...selected, priority]);
-   return h("a", {class: "row ms-row priority-row" + (chosen ? "" : " repo-dimmed"), href, role: "button", "aria-current": chosen ? "true" : null, "aria-pressed": String(chosen),
+   return h("a", {"data-key": "priority-" + priority, class: "row ms-row priority-row" + (chosen ? "" : " repo-dimmed"), href, role: "button", "aria-current": chosen ? "true" : null, "aria-pressed": String(chosen),
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); navigate(href); } }}, h("span", {class: "ms-name"}, title(priority)));
-  }));
+  })];
  replace(picker, [["high,medium", "High + medium"], ...issuePriorities.map(priority => [priority, title(priority)]), ["high,medium,low", "All priorities"]].map(([value, label]) =>
   h("option", {value: issueViewURL(choice, {priority: value}), selected: value === selected.join(",") ? "" : null}, label)));
+ return rows;
 }

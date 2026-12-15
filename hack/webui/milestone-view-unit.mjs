@@ -21,7 +21,7 @@ test('finished milestone defaults to Closed; explicit view wins and unrelated sc
  for(const state of ['open','closed']){
   const {box,nodes}=await screen('?milestone=7&query=Delivered&label=ready&repo=origin/team/api&upstreams=origin',{state});
   const q=new URLSearchParams(box.location.search);assert.equal(q.get('view'),'closed');assert.equal(q.get('milestone'),'7');assert.equal(q.get('query'),'Delivered');assert.equal(q.get('upstreams'),'origin');
-  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Closed2');assert.equal(nodes(n=>n.attrs?.['data-key']&&!cls('ms-row')(n)).length,2);
+  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Closed2');assert.equal(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)&&!cls('priority-row')(n)).length,2);
  }
  assert.equal(new URLSearchParams((await screen('?milestone=7&view=all')).box.location.search).get('view'),'all');
 });
@@ -113,7 +113,7 @@ test('multi-milestone screen keeps paging cursors while canonicalizing selected 
 
 test('narrow picker names each milestone with its workspace fraction',async()=>{
  const {box}=await screen('?view=all'),side=element('aside'),picker=element('select');
- box.paintMilestones(side,picker,{milestones:[{id:7,title:'Release',state:'open',counts:{open:37,views:{closed:30,merged:2,working:5}}}],unassigned:{}},{view:'all'});
+ box.paintIssueFilters(side,picker,element('select'),{milestones:[{id:7,title:'Release',state:'open',counts:{open:37,views:{closed:30,merged:2,working:5}}}],unassigned:{}},{view:'all'});
  assert.equal(picker.children[0].textContent,'All milestones');
  assert.equal(picker.children[1].textContent,'Release 30/37');
 });
@@ -165,7 +165,7 @@ test('milestone filters offer only milestones and Reset preserves every view',as
  const page={milestones,counts:{},unassigned:{open:12,views:{working:12}}};
  for(const name of ['all','working','review','closed','merged','blocked','idle','backlog'])for(const scope of [{milestone:'7'},{milestones:'7,8'}]){
   const side=element('aside'),picker=element('select'),choice={view:name,before:'42',repo:'origin/team/api',...scope};
-  box.paintMilestones(side,picker,page,choice);
+  box.paintIssueFilters(side,picker,element('select'),page,choice);
   assert.deepEqual(find(side,cls('ms-row')).map(n=>n.attrs['data-key']).sort(),['7','8'],'only milestone scopes are offered');
   assert.ok(picker.children.every(n=>n.attrs.title!=='No milestone'));
   let destination;box.navigate=url=>{destination=url;};
@@ -185,10 +185,10 @@ test('removed unassigned address opens the default list without an API filter',a
 });
 test('empty milestone filters hide their frame and picker and can reappear',async()=>{
  const {box}=await screen('?view=all'),side=element('aside'),picker=element('select');
- box.paintMilestones(side,picker,{milestones:[],counts:{}},{view:'all'});
- assert.equal(side.hidden,true,'empty milestone box has no frame');assert.equal(picker.hidden,true,'empty picker has no keyboard stop');
- box.paintMilestones(side,picker,{milestones:[{id:7,title:'Plan',state:'open'}],counts:{}},{view:'all'});
- assert.equal(side.hidden,false);assert.equal(picker.hidden,false);
+ box.paintIssueFilters(side,picker,element('select'),{milestones:[],counts:{}},{view:'all'});
+ assert.equal(find(side,cls('head')).length,0,'empty milestone box has no frame');assert.equal(find(side,cls('priority-row')).length,3,'priority controls remain available');assert.equal(picker.hidden,true,'empty picker has no keyboard stop');
+ box.paintIssueFilters(side,picker,element('select'),{milestones:[{id:7,title:'Plan',state:'open'}],counts:{}},{view:'all'});
+ assert.equal(find(side,cls('head')).length,1);assert.equal(picker.hidden,false);
 });
 
 test('priority defaults, URL scope and Reset use the existing filter panel',async()=>{

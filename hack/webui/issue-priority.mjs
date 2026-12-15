@@ -1,6 +1,7 @@
 import {writeFile} from 'node:fs/promises';
 import {check,step} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
+import {priorityFocus} from './priority-focus.mjs';
 
 export async function issuePriority(client) {
  step('Issue priority defaults, filtering, counts and compact rows');
@@ -41,5 +42,6 @@ export async function issuePriority(client) {
   await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
  }
+ await writeFile(client.artifacts+'/priority-focus.json',JSON.stringify(await priorityFocus(client),null,2)+'\n');
  return results;
 }
