@@ -126,11 +126,11 @@ test('one selected repository owns its current attention reason and remedy in th
   [{ssh_identity:{display_reason:'SSH identity refused.',remedy:'Inspect the repository key.'}},'SSH identity refused.','Inspect the repository key.'],
   [{ssh_identity:{display_reason:'R'.repeat(40),remedy:'Ask an administrator to inspect the repository key.'}},'R'.repeat(40),'Ask an administrator to inspect the repository key.'],
   [{latest_run:{status:'failed'}},'default branch failed'],
-  [{latest_run:null},'no run on main'],
+  [{latest_run:null},'no default branch run'],
   [{latest_run:null,default_branch:''},'default branch unknown'],
   [{latest_run:{status:'passed',created_at:new Date(at-8*86400000).toISOString()}},'default branch idle 7d'],
  ]) {
-  const box=await context(),v=view(),reads=[];let repository={...healthy,...patch},refuse=false;
+  const box=await context(),v=view(),reads=[];let repository={...healthy,...patch,display_reason:reason},refuse=false;
   box.Date=class extends Date {static now(){return at;}};
   box.location.search='?repos='+encodeURIComponent(name);box.refName=ref=>ref.replace(/^refs\/heads\//,'');
   box.notice=node('notice');
@@ -138,7 +138,7 @@ test('one selected repository owns its current attention reason and remedy in th
   box.notice.replaceChildren=function(...items){this.children=[];this.append(...items);};
   const app=await source('app.js'),lists=await source('lists.js');
   vm.runInContext(app.slice(app.indexOf('function detail('),app.indexOf('async function exchange(')),box);
-  vm.runInContext(lists.slice(lists.indexOf('function repoMissingRun('),lists.indexOf('function reposScreen(')),box);
+  vm.runInContext(lists.slice(lists.indexOf('function repoAttention('),lists.indexOf('function reposScreen(')),box);
   box.upstreamParams=box.params;
   box.get=async path=>{
    const url=new URL(path,'http://fixture');reads.push(url);

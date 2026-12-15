@@ -26,8 +26,7 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
   })()`);
   expect(reason.page<=reason.client&&reason.list<=reason.room,'repositories must not scroll sideways',{width,theme,reason});
   expect(reason.rows.every(row=>row.height===37),'repository rows must remain one line',{width,theme,reason});
-  expect(reason.rows.filter(row=>row.text).every(row=>row.visible&&row.width>0&&row.title===row.text&&(width>=500||row.ellipsis==='ellipsis'&&row.nowrap==='nowrap')),'phone reason must remain visible',{width,theme,reason});
-  if(width<500)expect(reason.rows.some(row=>row.scroll>row.width),'phone reason must exercise ellipsis',{width,theme,reason});
+  expect(reason.rows.filter(row=>row.text).every(row=>width<600?!row.visible:row.visible&&row.width>0&&row.scroll<=row.width&&row.nowrap==='nowrap'),'repository reason must be whole',{width,theme,reason});
   results.push({width,theme,reason});await capture(`repositories-${width}-${theme}`);
 
   await client.loaded('/runs?view=all&upstreams=*','.run-side .ms-row');

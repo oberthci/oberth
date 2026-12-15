@@ -40,13 +40,13 @@ export async function currentFailures(client) {
     const response=await original(path,options),url=new URL(path,location.href);
     if(url.pathname!=='/api/repos')return response;
     const data=await response.json(),repo=data.repositories.find(repo=>repo.recent_runs?.length);
-    data.repositories=[{...repo,branch_count:1,latest_run:null,recent_runs:Array.from({length:20},(_,i)=>({...repo.recent_runs[0],id:'deleted-'+i}))}];
+    data.repositories=[{...repo,branch_count:1,display_reason:'no default branch run',latest_run:null,recent_runs:Array.from({length:20},(_,i)=>({...repo.recent_runs[0],id:'deleted-'+i}))}];
     return new Response(JSON.stringify(data));
    };
    try {theme(${JSON.stringify(palette)});await screen.read();const row=main.querySelector('.repos a.row');return {latest:row.querySelector('.latest').textContent,why:row.querySelector('.repo-why').textContent,bars:row.querySelectorAll('.bar').length,height:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>innerWidth};}
    finally {window.fetch=original;}
   })()`);
-  check(value.latest==='no run on main'&&value.why===value.latest&&value.bars===20&&value.height===37&&!value.overflow,'deleted history row disagrees or wraps '+JSON.stringify({width,palette,value}));
+  check(value.latest==='no default branch run'&&value.why===value.latest&&value.bars===20&&value.height===37&&!value.overflow,'deleted history row disagrees or wraps '+JSON.stringify({width,palette,value}));
   results.push(value);
  }
  return results;

@@ -165,8 +165,8 @@ func exampleRepositories(runs []apicontract.RunRecord, at time.Time) []apicontra
 	return []apicontract.Repository{
 		{Repo: runs[0].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(3), LatestRun: &api, RecentRuns: apiMarks},
 		{Repo: runs[2].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(1), LatestRun: &web, RecentRuns: webMarks},
-		{Repo: runs[3].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(0)},
-		{Repo: "origin/team/archived", Archived: true, DefaultBranch: "refs/heads/main", BranchCount: new(1)},
+		{Repo: runs[3].Repo, DefaultBranch: "refs/heads/main", BranchCount: new(0), DisplayReason: "no branches synced"},
+		{Repo: "origin/team/archived", DisplayReason: "no default branch run", Archived: true, DefaultBranch: "refs/heads/main", BranchCount: new(1)},
 	}
 }
 
