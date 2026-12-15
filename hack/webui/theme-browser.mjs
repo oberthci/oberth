@@ -46,7 +46,7 @@ export async function themeContrast(client) {
   const lum=c=>c.reduce((sum,v,i)=>{v/=255;return sum+(v<=.04045?v/12.92:((v+.055)/1.055)**2.4)*[.2126,.7152,.0722][i];},0);
   const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
   const background=n=>{const parents=[];for(let p=n;p;p=p.parentElement)parents.unshift(p);return parents.reduce((b,p)=>over(rgba(getComputedStyle(p).backgroundColor),b),[255,255,255]);};
-  const pairs=new Map(),failures=[],bars=[],glyphs=[];let exempt=0;
+  const pairs=new Map(),failures=[],bars=[],glyphs=[],controls=[];let exempt=0;
   for(const n of document.querySelectorAll('body *')){
    if(!n.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
    const text=[...n.childNodes].filter(c=>c.nodeType===3).map(c=>c.textContent.trim()).join('');
@@ -63,6 +63,13 @@ export async function themeContrast(client) {
    pairs.set('log-error',{ratio:r,where:'::highlight(log-error)',sample:'log error'});
    if(r<4.5)failures.push({ratio:r,where:'::highlight(log-error)'});
   }
+  for(const n of document.querySelectorAll('.list-filter input,.list-filter kbd'))if(n.checkVisibility()){
+   const style=getComputedStyle(n),bg=background(n),border=ratio(over(rgba(style.borderTopColor),bg),bg);
+   const outside=background(n.parentElement);
+   const outline=n.matches(':focus-visible')?ratio(over(rgba(style.outlineColor),outside),outside):null;
+   controls.push({where:n.tagName,border,outline});
+   if(parseFloat(style.borderTopWidth)<1||style.borderTopStyle==='none'||outline!==null&&outline<3)failures.push({where:n.tagName,border,outline});
+  }
   for(const n of document.querySelectorAll('.bar'))if(n.checkVisibility()){
    const r=ratio(rgba(getComputedStyle(n).backgroundColor).slice(0,3),background(n.parentElement));bars.push({kind:n.className,ratio:r});
    if(r<3)failures.push({ratio:r,where:n.className});
@@ -73,7 +80,7 @@ export async function themeContrast(client) {
    const r=Math.min(...surfaces.map(bg=>ratio(over(fg,bg),bg))),where=n.parentElement.id;
    glyphs.push({where,ratio:r});if(r<3)failures.push({ratio:r,where});
   }
-  return {palette:document.documentElement.dataset.theme,pairs:[...pairs.values()],bars,glyphs,exempt,failures};
+  return {palette:document.documentElement.dataset.theme,pairs:[...pairs.values()],bars,glyphs,controls,exempt,failures};
  })()`);
  check(!result.failures.length,'theme contrast below its minimum '+JSON.stringify(result));
  return result;
