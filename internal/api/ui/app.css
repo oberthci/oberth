@@ -66,6 +66,7 @@
  --header-fg: #f8f8f2; --header-muted: #b9c0d8; --header-border: #4d5066;
  --header-edge: #7a7f9c; --header-accent: #bd93f9;
  --header-passed: #50fa7b; --header-failed: #ff8f8f; --header-running: #f0c040;
+ --log-error-tint: 1%; --reason-tint: 1%;
 }
 [data-theme="dark"] {
  color-scheme: dark;

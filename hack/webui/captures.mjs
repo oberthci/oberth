@@ -211,8 +211,9 @@ const results=[];
  for(const palette of ['light','dark']){
   await loaded('/runs?view=all','.runs a.row');await evaluate('screen.reading');
   await evaluate(`theme(${JSON.stringify(palette)});{const input=document.querySelector('.list-filter input');input.focus();input.value='api';input.dispatchEvent(new Event('input',{bubbles:true}));}`);
-  check(await evaluate(`document.querySelector('.jump-option[aria-selected="true"] mark')?.checkVisibility()`),'selected search highlight missing from contrast fixture');
-  contrastChecks.push({width:1440,path:'selected search suggestion',...await themeContrast(client)});
+  await evaluate(`new Promise(resolve=>{const test=()=>{if(!screen.filterPending&&!screen.reading)resolve();else requestAnimationFrame(test);};test();})`);
+  check(await evaluate(`document.activeElement===screen.filterInput&&screen.filterInput.value==='api'&&screen.listItems.length>0`),'focused list filter missing from contrast fixture');
+  contrastChecks.push({width:1440,path:'focused list filter',...await themeContrast(client)});
  }
  await evaluate(`localStorage.setItem('oberth.token','invalid')`);
  await loaded('/runs','#signin:not([hidden])');

@@ -252,3 +252,5 @@ webui:header-room-controls.mjs:control:paint-placeholder-fit # #2480 retires the
 webui:uifinal-controls.mjs:control:Status placeholder after layout # #2480 removes search from Status; listFilters asserts its absence and keeps list placeholder/placement checks.
 webui:issue-followup-controls.mjs:control:orphan-return-view # #2480 removes returnView state entirely; return-view now breaks the required chosen-view preservation and the unchanged named unit detects it.
 webui:test:header room measures fractional deficits, shrinkable Jump and auto-margin space # #2480 replaces retired Jump space with current flex auto space and grid brand space; renamed unit retains fractional deficit checks and adds the phone grid case.
+
+webui:check:selected search highlight missing from contrast fixture # #2480 integration: Jump suggestions removed; retained day-theme contrast now audits the focused list filter in both palettes.
