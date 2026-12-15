@@ -98,7 +98,7 @@ func maintenanceYield(ctx context.Context) error {
 	return waitForWriter(ctx)
 }
 
-func eventGapQuery(filter stateport.EventFilter) (string, []any) {
+func eventPrunedQuery(filter stateport.EventFilter) (string, []any) {
 	// Zero starts a retained-history read; only a resume cursor can lose continuity.
 	if filter.After == 0 && !filter.InitialHistory {
 		return "0", nil
@@ -113,5 +113,5 @@ func eventGapQuery(filter stateport.EventFilter) (string, []any) {
 		predicate += " AND " + selected
 		args = append(args, values...)
 	}
-	return `EXISTS(SELECT 1 FROM event_pruned WHERE ` + predicate + ` AND through>?)`, append(args, filter.After)
+	return `(SELECT coalesce(max(through),0) FROM event_pruned WHERE ` + predicate + ` AND through>?)`, append(args, filter.After)
 }

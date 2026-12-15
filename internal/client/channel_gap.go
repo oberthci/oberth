@@ -21,7 +21,7 @@ func (b *bridge) recoverChannelGap(page apicontract.EventResult) error {
 	if len(page.Events) > 0 {
 		next.EventID = max(after, page.Events[0].ID-1)
 	}
-	through := max(page.LatestID, page.NextAfterID)
+	through := page.PrunedThroughID
 	announce := through > next.GapThrough
 	if announce {
 		next.GapThrough, next.Sequence = through, next.Sequence+1

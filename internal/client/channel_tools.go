@@ -63,7 +63,7 @@ func (b *bridge) channelCatchUp(ctx context.Context, after int64) (channelHistor
 		}
 		if page.Gap {
 			out.Gap, out.LostAfterID = true, new(after)
-			out.LostThroughID = max(out.LostThroughID, page.LatestID, page.NextAfterID)
+			out.LostThroughID = max(out.LostThroughID, page.PrunedThroughID)
 		}
 		if !out.appendFacts(page.Events, &size) {
 			out.HasMore = true

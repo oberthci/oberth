@@ -108,7 +108,7 @@ func checkGapTestCatchUp(t *testing.T, p channelMeterPeer, after, retained int64
 		LostThroughID int64 `json:"lost_through_id"`
 		Facts         []struct{ Meta map[string]string }
 	}
-	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &history); err != nil || !history.Gap || history.LostAfterID != after || history.LostThroughID < retained || len(history.Facts) != 1 || history.Facts[0].Meta["event_id"] != fmt.Sprint(retained) {
+	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &history); err != nil || !history.Gap || history.LostAfterID != after || history.LostThroughID != retained-1 || len(history.Facts) != 1 || history.Facts[0].Meta["event_id"] != fmt.Sprint(retained) {
 		t.Fatal("retained facts or loss range unavailable", history, err)
 	}
 }

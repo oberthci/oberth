@@ -56,6 +56,9 @@ func (f *Runs) Events(ctx context.Context, q stateport.EventFilter) (model.Event
 	}
 	f.data.eventEndpoints(q.ScopeKeys(), &p)
 	p.Gap = f.data.eventGap(q)
+	if p.Gap {
+		p.PrunedThroughID = f.data.prunedThrough(q.ScopeKeys())
+	}
 	f.data.fillEventPage(&p, q)
 	return p, nil
 }

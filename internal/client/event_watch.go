@@ -55,7 +55,7 @@ func (c *Client) ReadEvents(ctx context.Context, args apicontract.EventsWaitArgs
 		return apicontract.EventResult{}, resultError(data)
 	}
 	var out apicontract.EventResult
-	if json.Unmarshal(data, &out) != nil {
+	if json.Unmarshal(data, &out) != nil || out.Gap && out.PrunedThroughID <= 0 {
 		return out, failure("reply", nil)
 	}
 	return out, nil

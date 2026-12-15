@@ -24,6 +24,8 @@ type EventPage struct {
 	OldestID    int64        `json:"oldest_id"`
 	HasMore     bool         `json:"has_more"`
 	Gap         bool         `json:"gap,omitempty"`
+	// PrunedThroughID bounds the scoped lost history, independently of live arrivals.
+	PrunedThroughID int64 `json:"pruned_through_id,omitempty"`
 }
 
 func (v EventPage) Clone() EventPage {

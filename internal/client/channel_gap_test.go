@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 )
@@ -23,7 +24,7 @@ func TestChannelGapContinuesAndPersistsRecovery(t *testing.T) {
 	}
 	var out bytes.Buffer
 	b := bridge{ctx: t.Context(), backgroundCtx: t.Context(), out: &out, channelDisk: disk}
-	page := apicontract.EventResult{EventPage: model.EventPage{Gap: true, LatestID: 5, NextAfterID: 5, Events: []model.AgentEvent{{ID: 4, Kind: "run.finished", RunID: "invented-run"}, {ID: 5, Kind: "run.finished", RunID: "invented-run"}}}}
+	page := apicontract.EventResult{EventPage: model.EventPage{Gap: true, PrunedThroughID: 3, LatestID: 5, NextAfterID: 5, Events: []model.AgentEvent{{ID: 4, Kind: "run.finished", RunID: "invented-run"}, {ID: 5, Kind: "run.finished", RunID: "invented-run"}}}}
 	if err := b.pushEvents(page); err != nil {
 		t.Fatal("gap disabled channel", err)
 	}
@@ -39,7 +40,7 @@ func TestChannelGapContinuesAndPersistsRecovery(t *testing.T) {
 	if err := b.pushEvents(page); err != nil || out.Len() != 0 {
 		t.Fatal("restart repeated the gap or retained facts", err, out.String())
 	}
-	empty := apicontract.EventResult{EventPage: model.EventPage{Gap: true, LatestID: 8, NextAfterID: 8}}
+	empty := apicontract.EventResult{EventPage: model.EventPage{Gap: true, PrunedThroughID: 8, LatestID: 8, NextAfterID: 8}}
 	if err := b.pushEvents(empty); err != nil || disk.cursor.EventID != 8 {
 		t.Fatal("empty pruned history did not advance", disk.cursor, err)
 	}
@@ -59,7 +60,7 @@ func TestChannelGapUncertainNoticePreservesRetainedFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := bridge{ctx: t.Context(), backgroundCtx: t.Context(), out: shortBridgeOutput{}, channelDisk: disk, cancel: func() {}}
-	page := apicontract.EventResult{EventPage: model.EventPage{Gap: true, LatestID: 4, NextAfterID: 4, Events: []model.AgentEvent{{ID: 4, Kind: "run.finished", RunID: "invented-run"}}}}
+	page := apicontract.EventResult{EventPage: model.EventPage{Gap: true, PrunedThroughID: 3, LatestID: 4, NextAfterID: 4, Events: []model.AgentEvent{{ID: 4, Kind: "run.finished", RunID: "invented-run"}}}}
 	if err := b.pushEvents(page); !errors.Is(err, io.ErrShortWrite) {
 		t.Fatal("gap notice write failure lost", err)
 	}
@@ -99,7 +100,7 @@ func checkGapRecoveryFrames(t *testing.T, out *bytes.Buffer) {
 		if err := decoder.Decode(&frame); err != nil || frame.Params.Meta["kind"] != kind {
 			t.Fatal("lost recovery notice or retained fact", i, frame, err)
 		}
-		if i == 0 && (frame.Params.Content != `Facts lost between cursor 2 and 5; read channel_catch_up {"event_id":2}` || frame.Params.Meta["sequence"] != "2") {
+		if i == 0 && (frame.Params.Content != `Facts lost between cursor 2 and 3; read channel_catch_up {"event_id":2}` || frame.Params.Meta["sequence"] != "2") {
 			t.Fatal("gap lacks precise recovery", frame)
 		}
 	}
@@ -110,5 +111,20 @@ func checkGapRetainedFrame(t *testing.T, out *bytes.Buffer) {
 	var frame struct{ Params channelNotice }
 	if err := json.NewDecoder(out).Decode(&frame); err != nil || frame.Params.Meta["kind"] != "run.finished" || frame.Params.Meta["sequence"] != "3" {
 		t.Fatal("uncertain gap repeated notice or lost retained fact", frame, err)
+	}
+}
+
+func TestChannelRejectsGapWithoutPruningBoundary(t *testing.T) {
+	bindings := fake.Bindings()
+	bindings.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Gap: true, NextAfterID: 9, LatestID: 9}}}
+	cfg := bridgeProfile(t, streamingTransport(server(t, bindings)))
+	remote, err := bridgeClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remote.Close()
+	b := bridge{client: remote}
+	if _, err := b.channelCatchUp(t.Context(), 2); err == nil {
+		t.Fatal("gap without its stable boundary was silently acknowledged")
 	}
 }
