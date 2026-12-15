@@ -103,7 +103,7 @@ async function plainIssueList(client) {
   check(JSON.stringify(await ids())===JSON.stringify(fixture.issues.slice(0,50).map(i=>i.id)),'old unassigned address shows the default list');
   check(await client.evaluate(`!new URLSearchParams(location.search).has('unassigned')`),'removed unassigned filter disappears from the address');
   await client.evaluate(`workspaceData.milestones=[];refresh(screen)`);
-  check(await client.evaluate(`!document.querySelector('.milestones').checkVisibility()&&!document.querySelector('.milestone-picker').checkVisibility()&&document.querySelector('.milestones').getBoundingClientRect().height===0`),'empty milestone filters leave no frame or keyboard stop');
+  check(await client.evaluate(`!document.querySelector('.milestone-picker').checkVisibility()&&!document.querySelector('.milestones .head')&&!document.querySelector('.ms-row:not(.priority-row)')&&document.querySelectorAll('.priority-row').length===3`),'empty milestone filters leave no heading or keyboard stop beside priority');
  }finally{await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
  return results;
 }

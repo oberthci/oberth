@@ -18,14 +18,14 @@ func TestReviewCLIUnknownMergedCount(t *testing.T) {
 		header     string
 		mergedJSON string
 	}{
-		{"unknown with issue", model.IssueCounts{Open: 1, Backlog: 1, DeliveryIncomplete: true}, false,
-			"1 open (0 working, 0 review, 0 blocked, 0 idle, merged unknown, 1 backlog), 0 closed", "null"},
+		{"unknown with issue", model.IssueCounts{Medium: 1, Open: 1, Backlog: 1, DeliveryIncomplete: true}, false,
+			"1 open (0 working, 0 review, 0 blocked, 0 idle, merged unknown, 1 backlog), 0 closed; 0 high; 1 medium; 0 low", "null"},
 		{"unknown empty", model.IssueCounts{DeliveryIncomplete: true}, true,
-			"0 open (0 working, 0 review, 0 blocked, 0 idle, merged unknown, 0 backlog), 0 closed", "null"},
-		{"omitted zero", model.IssueCounts{Open: 1, Backlog: 1}, false,
-			"1 open (0 working, 0 review, 0 blocked, 0 idle, 0 merged, 1 backlog), 0 closed", ""},
-		{"known count", model.IssueCounts{Open: 1, Merged: 1}, false,
-			"1 open (0 working, 0 review, 0 blocked, 0 idle, 1 merged, 0 backlog), 0 closed", "1"},
+			"0 open (0 working, 0 review, 0 blocked, 0 idle, merged unknown, 0 backlog), 0 closed; 0 high; 0 medium; 0 low", "null"},
+		{"omitted zero", model.IssueCounts{Medium: 1, Open: 1, Backlog: 1}, false,
+			"1 open (0 working, 0 review, 0 blocked, 0 idle, 0 merged, 1 backlog), 0 closed; 0 high; 1 medium; 0 low", ""},
+		{"known count", model.IssueCounts{Medium: 1, Open: 1, Merged: 1}, false,
+			"1 open (0 working, 0 review, 0 blocked, 0 idle, 1 merged, 0 backlog), 0 closed; 0 high; 1 medium; 0 low", "1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			page := apicontract.IssuePage{Counts: tc.counts, DeliveryIncomplete: tc.counts.DeliveryIncomplete, Issues: []model.Issue{}}
@@ -38,7 +38,7 @@ func TestReviewCLIUnknownMergedCount(t *testing.T) {
 					delivery = "unknown"
 				}
 				page.Total = 1
-				page.Issues = append(page.Issues, model.Issue{ID: 1, State: model.IssueOpen, View: view, Delivery: delivery, Title: "count fixture"})
+				page.Issues = append(page.Issues, model.Issue{Priority: model.IssueMedium, ID: 1, State: model.IssueOpen, View: view, Delivery: delivery, Title: "count fixture"})
 			}
 			b := fake.Bindings()
 			b.IssueList.Handler = &fake.Handler[apicontract.IssueListArgs, apicontract.IssuePage]{Value: page}

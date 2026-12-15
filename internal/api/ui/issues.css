@@ -283,4 +283,3 @@
 .issue-priority { flex: none; width: 1ch; margin-left: 4px; font-size: 11px; color: var(--muted); }
 .issue-priority.high { color: var(--failed); }
 .issue-priority.low { color: var(--dim); }
-.milestones .priority-row { grid-template-columns: subgrid; }

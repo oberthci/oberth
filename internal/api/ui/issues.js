@@ -98,7 +98,7 @@ function issuesScreen(view, id) {
  if (id) return issueScreen(view, id);
  if (new URLSearchParams(location.search).get("agents") === "online") return agentsScreen(view);
  const signal = view.controller.signal, tabs = h("div"), scope = h("div", {class: "issue-scope"}), bottom = h("div"), region = h("div", {class: "issues"});
- const sidebar = h("aside", {class: "milestones", "aria-label": "Milestones"});
+ const sidebar = h("aside", {class: "milestones", "aria-label": "Issue filters"});
  const picker = h("select", {class: "milestone-picker", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
  const priorityPicker = h("select", {class: "milestone-picker priority-picker", "aria-label": "Priority", onchange: () => navigate(priorityPicker.value)});
  const bar = listFilterBar(view, tabs, "issues");

@@ -65,6 +65,7 @@ function prioritySelection(choice, priorities) {
 function paintPriorities(sidebar, picker, choice) {
  const selected = (choice.priority || "high,medium").split(",");
  const title = priority => priority[0].toUpperCase() + priority.slice(1);
+ if (sidebar.hidden) sidebar.replaceChildren();
  sidebar.hidden = false;
  sidebar.append(h("div", {class: "row ms-title"}, "Priority",
   choice.priority && choice.priority !== "high,medium" ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(issueViewURL(choice, {priority: null}))}, "Reset") : null),

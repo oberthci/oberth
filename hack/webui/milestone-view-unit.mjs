@@ -214,6 +214,7 @@ test('priority page counts keep high and medium separate from low',async()=>{
  box.readIssuePage=async()=>({issues:[],milestones:[],counts:{open:6,high:1,medium:2,low:3},total:0,offset:0});
  await view.read();
  assert.equal(nodes(cls('priority-counts'))[0].textContent,'1 high · 2 medium · 3 low open');
+ assert.deepEqual(nodes(cls('ms-title')).map(n=>n.textContent),['Priority'],'no empty milestone headings beside priority');
  const options=nodes(cls('priority-picker'))[0].children;
  assert.deepEqual(options.map(n=>n.textContent),['High + medium','High','Medium','Low','All priorities']);
  assert.equal(new URL(options[0].attrs.value,'http://example.test').searchParams.get('priority'),'high,medium');

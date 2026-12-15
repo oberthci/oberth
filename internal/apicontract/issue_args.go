@@ -88,7 +88,7 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
-	Priority      *string `json:"priority,omitempty" desc:"high, medium or low; default medium." sensitive:"false" position:"0"`
+	Priority      *string `json:"priority,omitempty" desc:"high, medium or low; omitted preserves." sensitive:"false" position:"0"`
 	Vendor        string  `json:"vendor,omitempty" desc:"claude chatgpt gemini or other" sensitive:"false" position:"0"`
 	WaitingReason *string `json:"waiting_reason,omitempty" desc:"Waiting: one line, 1-40 chars." sensitive:"false" position:"0"`
 	WaitingDetail *string `json:"waiting_detail,omitempty" desc:"More on why we wait." sensitive:"false" position:"0"`
