@@ -83,7 +83,10 @@ func requireMixedRefusalJSON(t *testing.T, data []byte, refusal model.LiveHold) 
 		t.Fatal("mixed response lost notice/refusal scope", result)
 	}
 	r := result.HoldRefusals[0]
-	if r.HeldNotice != refusal.HeldNotice || r.Reason != refusal.Reason || r.Detail != refusal.Detail {
+	// The hold list adds the first command (#2488); the native row has none.
+	want := refusal.HeldNotice
+	want.FirstCommand = "oberth log " + refusal.RunID + " " + refusal.Step
+	if r.HeldNotice != want || r.Reason != refusal.Reason || r.Detail != refusal.Detail {
 		t.Fatal("mixed response did not reuse native identity/reason/detail", r, refusal)
 	}
 }
