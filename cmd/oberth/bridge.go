@@ -13,10 +13,10 @@ import (
 )
 
 func (a application) mcpEntry(ctx context.Context, args []string) (int, bool) {
-	if len(args) == 0 || args[0] != "mcp" {
+	if len(args) == 0 || (args[0] != "mcp" && args[0] != "channel") {
 		return 0, false
 	}
-	profile, account, err := a.mcpProfile(ctx, args[1:])
+	profile, account, err := a.stdioProfile(ctx, args[1:], args[0])
 	if err != nil {
 		var problems usageProblems
 		if errors.As(err, &problems) {
@@ -25,6 +25,9 @@ func (a application) mcpEntry(ctx context.Context, args []string) (int, bool) {
 		return a.failed(err), true
 	}
 	a.config.IssueAccount = account
+	if args[0] == "channel" {
+		return a.runBridge(ctx, profile, true), true
+	}
 	return a.runMCP(ctx, profile), true
 }
 

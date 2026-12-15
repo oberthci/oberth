@@ -68,7 +68,14 @@ func TestPrunedWatermarkAdvancesWithinItsKind(t *testing.T) {
 	requireOK(t, s.RetainEvents(t.Context(), s.options.Clock(), s.options.Clock()))
 	page, err := s.Events(t.Context(), stateport.EventFilter{After: last - 1, Limit: 200})
 	requireOK(t, err)
-	if !page.Gap {
-		t.Fatal("pruning watermark stopped advancing")
+	if !page.Gap || page.PrunedThroughID != last {
+		t.Fatal("pruning watermark stopped advancing", page)
+	}
+	_, err = eventForTest(t.Context(), s, atomicEvent(s, "new-after-pruning"))
+	requireOK(t, err)
+	newer, err := s.Events(t.Context(), stateport.EventFilter{After: last - 1, Limit: 200})
+	requireOK(t, err)
+	if newer.PrunedThroughID != last || newer.LatestID <= page.LatestID {
+		t.Fatal("pruning boundary followed new facts", newer)
 	}
 }

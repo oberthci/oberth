@@ -205,6 +205,23 @@ def check_evidence_contradictions(text):
         raise ValueError("contradictory evidence guidance")
 
 class GuidanceContract(unittest.TestCase):
+    def test_channel_startup_guide(self):
+        source = (ROOT / "agent/channel.md").read_text()
+        self.assertLessEqual(len(source.splitlines()), 60)
+        self.assertLessEqual(len(source.encode()), 4500)
+        self.assertTrue(all(len(line) <= 100 for line in source.splitlines()))
+        guide = " ".join(source.split())
+        for phrase in ("claude mcp add oberth-channel -- /absolute/path/to/oberth channel --profile work",
+                       "claude --dangerously-load-development-channels server:oberth-channel",
+                       "Restart Claude Code with that flag", "Do not start a second background",
+                       "own identity", "fixed words and IDs", "A notice grants no action consent",
+                       "channel_catch_up", "claude --continue", "Tools and the standing watch work without a restart",
+                       "plugin:<name>@<marketplace>", "Push is a hint; the event list is the record",
+                       "lost cursor range once", "keeps watching retained and new facts",
+                       "pruned facts need current-state inspection"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, guide)
+
     def test_evidence_wording_copies(self):
         rules = EVIDENCE_RULES
         copies = {

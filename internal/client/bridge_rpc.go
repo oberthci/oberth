@@ -13,6 +13,10 @@ import (
 )
 
 func (b *bridge) handle(ctx context.Context, req rpcRequest) {
+	if b.config.Channel {
+		b.channelTool(ctx, req)
+		return
+	}
 	if b.refuseTask(ctx, req) {
 		return
 	}

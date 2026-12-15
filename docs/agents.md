@@ -50,6 +50,7 @@ then start a new session and rediscover/attach. Keep the same server name, trans
 args, env, headers and timeout for same-session recovery. Otherwise read durable state and attach
 afresh. Recovery never restarts CI. Unsupported hosts must upgrade or use the standalone CLI.
 The optional [agent plugins](install.md#agent-plugins) add setup guidance and a run display.
+For pushed CI facts, follow the [channel session guide](../agent/channel.md).
 ## Run many agents
 Give each agent its own scoped uplink identity and private key/profile; never share credentials.
 Use `oberth invite --repo <upstream/organization/name>` and join once per agent, or provision with

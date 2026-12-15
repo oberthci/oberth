@@ -140,13 +140,15 @@ func validateEvent(input stateport.EventWrite) error {
 // but execute the endpoints, pruning watermark and gap in one SQL statement.
 func eventSnapshotBounds(ctx context.Context, tx *sql.Tx, filter stateport.EventFilter, result *model.EventPage) error {
 	predicate, args := scopePredicate("repo", filter.ScopeKeys())
-	gap, gapArgs := eventGapQuery(filter)
+	gap, gapArgs := eventPrunedQuery(filter)
 	query := `SELECT
  coalesce((SELECT id FROM events WHERE ` + predicate + ` ORDER BY id ASC LIMIT 1),0),
  max(coalesce((SELECT id FROM events WHERE ` + predicate + ` ORDER BY id DESC LIMIT 1),0),
  (SELECT coalesce(max(through),0) FROM event_pruned WHERE ` + predicate + `)),` + gap
 	values := append(append(append([]any{}, args...), args...), args...)
-	return databaseError(tx.QueryRowContext(ctx, query, append(values, gapArgs...)...).Scan(&result.OldestID, &result.LatestID, &result.Gap))
+	err := tx.QueryRowContext(ctx, query, append(values, gapArgs...)...).Scan(&result.OldestID, &result.LatestID, &result.PrunedThroughID)
+	result.Gap = result.PrunedThroughID > 0
+	return databaseError(err)
 }
 
 func eventQuery(f stateport.EventFilter, through int64) (string, []any) {

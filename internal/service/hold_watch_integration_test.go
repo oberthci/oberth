@@ -134,8 +134,8 @@ func assertStandingNoticeReceipt(t *testing.T, f *fixture, mode string, response
 	if !strings.Contains(page.Holds[0].HoldReason, want) {
 		t.Fatalf("reason=%q participants=%+v response=%s", page.Holds[0].HoldReason, page.Holds[0].Participants, response.Body.String())
 	}
-	if mode != "ordinary" && strings.Contains(response.Body.String(), `"data"`) {
-		t.Fatal("private hold data leaked", response.Body.String())
+	if mode != "ordinary" && mode != "failed-write" {
+		assertStandingHoldData(t, response.Body.Bytes())
 	}
 }
 
@@ -263,5 +263,41 @@ func TestUnmatchedResumeReceiptDoesNotAnnounceHoldEnd(t *testing.T) {
 	page, err := db.Events(t.Context(), stateport.EventFilter{RunIDs: []string{runID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, InitialHistory: true, Limit: 20})
 	if err != nil || len(page.Events) != 0 {
 		t.Fatal("unmatched receipt announced an end", page, err)
+	}
+}
+
+// Standing reads carry only the channel's approved node/time fields. In
+// particular, the absent RunID keeps receipt recovery on the private journal path.
+func assertStandingHoldData(t *testing.T, body []byte) {
+	t.Helper()
+	var envelope struct{ Result json.RawMessage }
+	if err := json.Unmarshal(body, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	var tool struct {
+		Result            json.RawMessage
+		StructuredContent apicontract.EventResult
+	}
+	if err := json.Unmarshal(envelope.Result, &tool); err != nil {
+		t.Fatal(err)
+	}
+	if len(tool.Result) > 0 {
+		if err := json.Unmarshal(tool.Result, &tool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(tool.StructuredContent.Events) != 1 {
+		t.Fatal(tool.StructuredContent)
+	}
+	var h model.HeldNotice
+	if err := json.Unmarshal(tool.StructuredContent.Events[0].Data, &h); err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.Marshal(model.HeldNotice{NodeID: h.NodeID, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tool.StructuredContent.Events) != 1 || !bytes.Equal(tool.StructuredContent.Events[0].Data, want) {
+		t.Fatal("standing read leaked fields outside the safe node/time projection", tool.StructuredContent)
 	}
 }
