@@ -35,6 +35,9 @@ func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model
 			e.Summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
 		}
 		e.NextCommand = watchCommand("run_hold_list", map[string]string{"id": e.RunID})
+	case model.EventRunHoldEnded:
+		e.Summary = s.watchHoldEnd(ctx, a, *e)
+		e.NextCommand = watchCommand("run_get", map[string]string{"id": e.RunID})
 	case model.EventRunFinished:
 		e.Summary = "Run " + e.RunID + " finished"
 		e.NextCommand = watchCommand("run_get", map[string]string{"id": e.RunID})

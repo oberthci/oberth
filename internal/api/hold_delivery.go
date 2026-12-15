@@ -36,8 +36,8 @@ func (s *Server) holdAnswerWritten(r *http.Request, result any) {
 	if !ok {
 		return
 	}
-	notices := deliveredHolds(result)
-	if len(notices) == 0 {
+	notices, events := deliveredHoldFacts(result)
+	if len(notices) == 0 && len(events) == 0 {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
@@ -45,14 +45,22 @@ func (s *Server) holdAnswerWritten(r *http.Request, result any) {
 	if err := recorder.RecordHoldDelivery(ctx, c, notices, at); err != nil {
 		s.config.FailureLog.Warn("Hold delivery receipt unavailable", "cause", err)
 	}
+	if eventsRecorder, ok := s.config.Observations.(interface {
+		RecordHoldEventDelivery(context.Context, apicontract.Caller, []model.AgentEvent, time.Time) error
+	}); ok && len(events) > 0 {
+		if err := eventsRecorder.RecordHoldEventDelivery(ctx, c, events, at); err != nil {
+			s.config.FailureLog.Warn("Hold event delivery receipt unavailable", "cause", err)
+		}
+	}
 }
 
-func deliveredHolds(result any) []model.HeldNotice {
+func deliveredHoldFacts(result any) ([]model.HeldNotice, []model.AgentEvent) {
 	raw, err := json.Marshal(result)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var notices []model.HeldNotice
+	var events []model.AgentEvent
 	// A tool response and a Task result use at most two nested result envelopes.
 	for range 3 {
 		var wire struct {
@@ -63,12 +71,14 @@ func deliveredHolds(result any) []model.HeldNotice {
 			} `json:"structuredContent"`
 		}
 		if json.Unmarshal(raw, &wire) != nil {
-			return nil
+			return nil, nil
 		}
 		notices = append(notices, wire.Structured.Held...)
 		for _, e := range wire.Structured.Events {
 			if h, ok := deliveredHeldEvent(e); ok {
 				notices = append(notices, h)
+			} else if e.Kind == string(model.EventRunHeld) && e.ID > 0 {
+				events = append(events, e)
 			}
 		}
 		if len(wire.Result) == 0 {
@@ -76,7 +86,7 @@ func deliveredHolds(result any) []model.HeldNotice {
 		}
 		raw = wire.Result
 	}
-	return notices
+	return notices, events
 }
 
 func deliveredHeldEvent(e model.AgentEvent) (model.HeldNotice, bool) {

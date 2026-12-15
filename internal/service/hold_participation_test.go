@@ -122,6 +122,18 @@ func TestHoldParticipationStatesAndReadOnlyBrowser(t *testing.T) {
 
 func TestHoldClaimsAreConcurrentDisplayOnly(t *testing.T) {
 	f := heldFixture(t)
+	f.holds.Stop = func(context.Context, stateport.Run, model.LiveHold) error {
+		t.Fatal("claim released the hold")
+		return nil
+	}
+	f.holds.ResumeFunc = func(context.Context, stateport.Run, model.LiveHold, service.HoldResumption) error {
+		t.Fatal("claim resumed the hold")
+		return nil
+	}
+	f.starter.Start = func(context.Context, service.StartRequest) (apicontract.Receipt, error) {
+		t.Fatal("claim started another run")
+		return apicontract.Receipt{}, nil
+	}
 	seconds := int64(120)
 	first, err := claimHold(t, f, holdWorker(), &seconds)
 	if err != nil || !first.End.Equal(at().Add(20*time.Minute)) {

@@ -68,7 +68,7 @@ func standingWatchFollowHandler(t *testing.T) (*fake.Handler[apicontract.EventsW
 		reads++
 		inputs, _, _ := h.Observed()
 		q := inputs[len(inputs)-1]
-		if !q.Own || q.TimeoutS != 86400 || len(q.Kinds) != 5 {
+		if !q.Own || q.TimeoutS != 86400 || len(q.Kinds) != 6 {
 			t.Error("unexpected watch filters or timeout", q)
 		}
 		if reads > 1 && (q.AfterID == nil || *q.AfterID != int64(reads-1)) {
@@ -186,6 +186,22 @@ func TestEventsFollowRejectsOtherOwnershipOrKinds(t *testing.T) {
 		app, _, diagnostic := fixture(t, b)
 		if code := app.run(t.Context(), append([]string{"events", "wait", "--follow"}, args...)); code != 2 {
 			t.Fatal(code, diagnostic.String())
+		}
+	}
+}
+
+func TestRVStandingWatchIncludesHoldEnd(t *testing.T) {
+	for _, input := range []string{`{}`, `{"kinds":["run.hold_ended"]}`} {
+		args, err := standingWatchArgs([]byte(input))
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, kind := range args.Kinds {
+			found = found || kind == "run.hold_ended"
+		}
+		if !found {
+			t.Fatal("standing watch excludes hold-end facts", args.Kinds)
 		}
 	}
 }

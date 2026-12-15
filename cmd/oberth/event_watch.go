@@ -44,7 +44,7 @@ func standingWatchArgs(input []byte) (apicontract.EventsWaitArgs, error) {
 		return args, usageProblems{"--follow observes owned CI facts; omit --own=false."}
 	}
 	args.Own = true
-	kinds := []string{"run.held", "run.finished", "promotion.finished", "publication.failed", "release.published"}
+	kinds := []string{"run.held", "run.hold_ended", "run.finished", "promotion.finished", "publication.failed", "release.published"}
 	if len(args.Kinds) == 0 {
 		args.Kinds = kinds
 	}

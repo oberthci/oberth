@@ -118,7 +118,17 @@ func (s *Service) finishHoldCycle(ctx context.Context, r stateport.Run, cycle mo
 	if result.Outcome == "passed" || result.Outcome == "failed" {
 		q.Cycle.Exit = new(result.ExitCode)
 	}
-	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: "native"}, q)
+	action := stateport.Action{Actor: "native"}
+	// Only a generation-bound native rerun receipt proves the uncertain dispatch.
+	// Commit its end with cycle closure so a restart cannot strand the fact.
+	if result.Generation == cycle.Generation && result.OperationID == fmt.Sprintf("cycle-%d", cycle.Sequence) && (result.Outcome == "passed" || result.Outcome == "failed") {
+		event, err := s.holdEndEvent(ctx, current, q, model.HoldEnd{Outcome: "resumed"})
+		if err != nil {
+			return err
+		}
+		action.Events = []stateport.EventWrite{event}
+	}
+	return s.c.HoldStore.Assist(ctx, action, q)
 }
 
 func heldCycleResult(h model.LiveHold, cycle model.AssistCycle) (model.HoldResult, bool) {

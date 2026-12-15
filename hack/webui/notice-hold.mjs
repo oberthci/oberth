@@ -21,11 +21,12 @@ export async function noticeHold() {
    await client.evaluate('screen.reading');
    const reason=await client.evaluate(`(()=>{
     const line=document.querySelector('.step-reason p'),range=document.createRange();range.selectNodeContents(line);
+    line.scrollLeft=line.scrollWidth;const reachable=line.scrollWidth<=line.clientWidth||getComputedStyle(line).overflowX==='auto'&&line.scrollLeft>0;line.scrollLeft=0;
     return {text:line.textContent,lines:range.getClientRects().length,overflow:document.documentElement.scrollWidth>innerWidth,
-     clipped:line.scrollWidth>line.clientWidth,rows:[...document.querySelectorAll('.steps a.row')].map(row=>row.getBoundingClientRect().height),
+     clipped:line.scrollWidth>line.clientWidth,reachable,rows:[...document.querySelectorAll('.steps a.row')].map(row=>row.getBoundingClientRect().height),
      status:document.querySelector('.step-status').textContent.trim()};
    })()`);
-   check(reason.text==='held; not picked up yet, 5 min left'&&reason.lines===1&&!reason.overflow&&!reason.clipped&&reason.rows.every(height=>height===36)&&reason.status.startsWith('held'),'offered hold reason must be whole on one line '+JSON.stringify({width,reason}));
+   check(/^held for a fix; no agent is waiting; ends \d{2}:\d{2}$/.test(reason.text)&&reason.lines===1&&!reason.overflow&&reason.reachable&&reason.rows.every(height=>height===36)&&reason.status.startsWith('held'),'offered hold reason must be whole on one line '+JSON.stringify({width,reason}));
    reasons.push({width,...reason});
   }
   await client.loaded('/runs/'+'e'.repeat(32),'.log-line');

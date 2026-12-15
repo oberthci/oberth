@@ -63,7 +63,7 @@ type waitOptions struct {
 	run        stateport.Run
 	actor      actor.Actor
 	action     string
-	endCursor int64
+	endCursor  int64
 }
 
 func (s *Service) wait(ctx context.Context, r stateport.RunState, o waitOptions) (apicontract.WaitResult, error) {
@@ -142,7 +142,7 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	out.result.UnarmedSteps = unarmedSteps(o.run)
 	out.state, out.result.Run = r, &current
 	out.holds, out.unusableHold, err = waitHolds(r, o, live)
-	if o.until == "held" {
+	if err == nil && o.until == "held" {
 		out.result.HeldNotices = out.holds
 		out.result.HoldEnds, err = s.waitHoldEnds(ctx, o, out.holds)
 	}

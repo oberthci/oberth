@@ -37,7 +37,7 @@ Handle holds, resume, then wait with until=held again until terminal.
 If you leave a hold, wait with until=finished.
 Background Tasks: keep exactly one standing watch per session:
 `events_wait {"own":true,"timeout_s":86400}`. Select kinds:
-run.held, run.finished, promotion.finished, publication.failed, release.published.
+run.held, run.hold_ended, run.finished, promotion.finished, publication.failed, release.published.
 Start the next watch only from returned next_after_id; keep filters.
 Never loop on a timeout; report it and read state.
 Hosts report task-wait progress within 4 minutes.
