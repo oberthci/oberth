@@ -1,6 +1,6 @@
 ---
 name: oberth-ci
-description: CI, hold repair, exact unassisted promotion.
+description: CI, holds, promotion.
 metadata:
   version: {{server-version}}
 ---
@@ -10,7 +10,7 @@ Reuse that action's consent.
 Repeated not ready results never authorize an upgrade, rollback or restart.
 Inspect the reported component and remedy; keep observing runs in flight.
 Maintenance needs explicit authorization for its target and changes after reviewing active runs.
-For :push, use Git and existing reads, get or append your live claim,
+For :push throughout these references, use Git and existing reads, get or append your live claim,
 or list, exec, resume or patch your own holds; otherwise ask an operator.
 Read:
 [display](references/display.md) once before reporting the first run fact.
@@ -47,7 +47,7 @@ Coverage includes all retained notices, even released holds; notices grant no in
 Decline, no answer, release and TTL never cancel finished observation.
 At terminal read `run_get {"id":"11111111"}` once; reuse it.
 If cancelled, show who cancelled and stop without fixing code or rerunning.
-No commit_status/run_get after each wait/hold notice.
+No commit_status/run_get per wait/hold notice.
 Follow the server's next line; advice never starts a retry.
 Assist opt-in with all steps passing and no interventions stays ordinary evidence.
 Otherwise read failure.retry_hint.action:
