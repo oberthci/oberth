@@ -12,6 +12,7 @@ import (
 // Upstream pointing to empty or global requests an installation-wide issue;
 // the service checks authority for that move before changing durable state.
 type IssuePatch struct {
+	Priority           *IssuePriority   `json:"priority,omitempty"`
 	WaitingReason      *string          `json:"waiting_reason,omitempty"`
 	WaitingDetail      *string          `json:"waiting_detail,omitempty"`
 	Repo               *string          `json:"repo,omitempty"`
@@ -43,6 +44,7 @@ func (v IssuePatch) Clone() IssuePatch {
 	v.Labels = slices.Clone(v.Labels)
 	v.Milestone = copyPointer(v.Milestone)
 	v.Due = copyPointer(v.Due)
+	v.Priority = copyPointer(v.Priority)
 	return v
 }
 
@@ -71,6 +73,7 @@ func (v IssuePatch) Validate() error {
 // or all. Before pages to older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
+	Priority           string          `json:"priority,omitempty"`
 	Milestones         []int64         `json:"milestones,omitempty"`
 	View               string          `json:"view,omitempty"`
 	Working            bool            `json:"working,omitempty"`

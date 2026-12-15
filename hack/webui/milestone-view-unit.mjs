@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 function element(tag,attrs={}) {return {tag,attrs,style:{setProperty(k,v){this[k]=v;}},children:[],setAttribute(k,v){this.attrs[k]=v;},listeners:{},addEventListener(name,fn){this.listeners[name]=fn;},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},get firstChild(){return this.children[0];},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}};}
 const find=(node,p)=>[node,...(node.children||[]).filter(n=>typeof n==='object').flatMap(n=>find(n,p))].filter(p);
-const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c);
+const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c)&&(c!=='ms-row'||!n.attrs.class.includes('priority-row'));
 const source=uiSource;
 async function screen(search='',{open=0,closed=2,state='open'}={}) {
  const milestones=[{id:7,title:'G11 <ready>',state,...(state==='open'?{counts:{open,closed,views:{backlog:open,closed}}}:{})},{id:8,title:'G2',state:'open',counts:{open:1,closed:0}},{id:9,title:'G1',state:'open',counts:{open:1,closed:0}}];
@@ -149,11 +149,11 @@ test('plain issue rows preserve server order through every view, scope, page and
   for(const cursor of ['','&before=69','&after=61']){
    ids=cursor?[61,55,43,37]:[91,83,77,69];seen=[];
    box.location.search='?view='+name+scope+cursor;await view.read();
-   assert.deepEqual(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)).map(n=>Number(n.attrs['data-key'])),ids,'plain rows keep server order');
+   assert.deepEqual(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)&&!cls('priority-row')(n)).map(n=>Number(n.attrs['data-key'])),ids,'plain rows keep server order');
    assert.equal(nodes(cls('issue-group')).length,0,'no milestone headings between issues');
    if(cursor)assert.ok(seen.some(q=>q[cursor.includes('before')?'before':'after']));
    ids=[ids[2],ids[0],ids[3],ids[1]];await view.read();
-   assert.deepEqual(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)).map(n=>Number(n.attrs['data-key'])),ids,'refresh keeps the new server order');
+   assert.deepEqual(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)&&!cls('priority-row')(n)).map(n=>Number(n.attrs['data-key'])),ids,'refresh keeps the new server order');
   }
  }
 });
@@ -189,4 +189,33 @@ test('empty milestone filters hide their frame and picker and can reappear',asyn
  assert.equal(side.hidden,true,'empty milestone box has no frame');assert.equal(picker.hidden,true,'empty picker has no keyboard stop');
  box.paintMilestones(side,picker,{milestones:[{id:7,title:'Plan',state:'open'}],counts:{}},{view:'all'});
  assert.equal(side.hidden,false);assert.equal(picker.hidden,false);
+});
+
+test('priority defaults, URL scope and Reset use the existing filter panel',async()=>{
+ const {box,nodes,reads}=await screen('?view=all&repo=origin/team/api&label=ready&before=30',{open:2});
+ const priorities=nodes(cls('priority-row'));
+ assert.deepEqual(priorities.map(n=>[n.textContent,n.attrs['aria-pressed']]),[['High','true'],['Medium','true'],['Low','false']]);
+ for(const row of priorities){
+  const q=new URL(row.attrs.href,'http://example.test').searchParams;
+  assert.equal(q.get('repo'),'origin/team/api');assert.equal(q.get('label'),'ready');assert.equal(q.has('before'),false);
+ }
+ assert.equal(nodes(cls('priority-picker')).length,1);
+ const low=await screen('?priority=low&view=all',{open:2});
+ assert.deepEqual(low.nodes(cls('priority-row')).map(n=>n.attrs['aria-pressed']),['false','false','true']);
+ const resets=low.nodes(n=>n.tag==='button'&&n.textContent==='Reset');assert.equal(resets.length,1);
+ let destination;low.box.navigate=url=>{destination=url;};resets[0].listeners.click();
+ const reset=new URL(destination,'http://example.test').searchParams;
+ assert.equal(reset.has('priority'),false);assert.equal(reset.has('before'),false);
+ const summary=nodes(cls('priority-counts'))[0];assert.match(summary.textContent,/high.*medium.*low open/);
+});
+
+test('priority page counts keep high and medium separate from low',async()=>{
+ const {box,view,nodes}=await screen('?view=all');
+ box.readIssuePage=async()=>({issues:[],milestones:[],counts:{open:6,high:1,medium:2,low:3},total:0,offset:0});
+ await view.read();
+ assert.equal(nodes(cls('priority-counts'))[0].textContent,'1 high · 2 medium · 3 low open');
+ const options=nodes(cls('priority-picker'))[0].children;
+ assert.deepEqual(options.map(n=>n.textContent),['High + medium','High','Medium','Low','All priorities']);
+ assert.equal(new URL(options[0].attrs.value,'http://example.test').searchParams.get('priority'),'high,medium');
+ assert.equal(options[0].attrs.selected,'');
 });

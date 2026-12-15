@@ -24,6 +24,7 @@ type schemaDefinition struct {
 func currentSchema() schemaDefinition {
 	return schemaDefinition{number: Schema, baseline: baseline, migrations: map[int]schemaMigration{
 		22: {baseline: baseline22, apply: migrateIssueState},
+		23: {baseline: baseline23, apply: migrateIssuePriority},
 	}}
 }
 

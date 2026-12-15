@@ -37,13 +37,14 @@ func legacyLeaseRecord(t *testing.T, full bool) (string, model.Issue, string) {
 }
 func TestIssueLeaseMaximumLegacyContentRemainsOperable(t *testing.T) {
 	path, before, raw := legacyLeaseRecord(t, true)
+	raw = strings.Replace(raw, `"priority":""`, `"priority":"medium"`, 1)
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()
 	var unchanged string
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT value FROM issues WHERE id=90`).Scan(&unchanged))
 	if unchanged != raw {
-		t.Error("migration grew or rewrote the maximum accepted issue")
+		t.Error("migration changed content beyond priority")
 	}
 	a := stateport.Action{Actor: "holder", IssueSession: model.IssueSession{Agent: "holder", Host: "node"}}
 	q := stateport.IssueLockRequest{ID: before.ID, Owner: a.Actor, Display: model.IssueLockDisplay{Host: "node"}}

@@ -112,7 +112,7 @@ func (s *Store) insertStagedIssues(ctx context.Context, tx *sql.Tx, stage string
 	if _, err := tx.ExecContext(ctx, `SAVEPOINT import_publish`); err != nil {
 		return databaseError(err)
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO issues(id,revision,upstream,repo,state,value) SELECT id,revision,upstream,repo,state,value FROM `+stage+` ORDER BY position`)
+	_, err := tx.ExecContext(ctx, `INSERT INTO issues(id,revision,upstream,repo,state,value,priority) SELECT id,revision,upstream,repo,state,value,json_extract(value,'$.priority') FROM `+stage+` ORDER BY position`)
 	if err != nil {
 		// Reproduce a failed statement record by record only to retain its original
 		// line/ID diagnostic. The enclosing transaction always rolls these writes back.

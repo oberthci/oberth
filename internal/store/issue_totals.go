@@ -20,6 +20,7 @@ type issueFact struct {
 	id, revision                int64
 	upstream, repo, state       string
 	workStatus, kind            string
+	priority                    model.IssuePriority
 	branch, delivery, updatedAt string
 	releasedIn                  string
 	milestone                   any
@@ -43,7 +44,7 @@ type issueFacts struct {
 	generation uint64
 }
 
-const issueFactColumns = `SELECT id, revision, upstream, repo, state, ok,
+const issueFactColumns = `SELECT id, revision, upstream, repo, state, priority, ok,
  CASE WHEN ok THEN json_extract(value,'$.work_status') END,
  CASE WHEN ok THEN json_extract(value,'$.kind') END,
  CASE WHEN ok THEN julianday(json_extract(value,'$.updated_at')) END,
@@ -53,7 +54,7 @@ const issueFactColumns = `SELECT id, revision, upstream, repo, state, ok,
  CASE WHEN ok THEN json_extract(value,'$.released_in') END,
  CASE WHEN ok THEN json_extract(value,'$.milestone') END,
  CASE WHEN ok THEN coalesce(json_extract(value,'$.labels'),'[]') END
-FROM (SELECT id, revision, upstream, repo, state, value,
+FROM (SELECT id, revision, upstream, repo, state, priority, value,
  typeof(upstream)='text' AND typeof(repo)='text' AND typeof(state)='text' AND json_valid(value) AS ok FROM issues`
 
 // readIssueFacts reads the facts of the given issues (nil: all), ordered by
@@ -76,7 +77,7 @@ func readIssueFacts(ctx context.Context, tx *sql.Tx, ids []int64) ([]issueFact, 
 		var f issueFact
 		var ok bool
 		var status, kind, branch, updated, releasedIn, labels any
-		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &f.milestone, &labels); err != nil {
+		if err := rows.Scan(&f.id, &f.revision, &f.upstream, &f.repo, &f.state, &f.priority, &ok, &status, &kind, &f.updated, &branch, &updated, &f.floor, &releasedIn, &f.milestone, &labels); err != nil {
 			return nil, err
 		}
 		f.malformed = !ok
@@ -219,6 +220,7 @@ func (l issueList) cachedTotals(page *stateport.IssuePage, facts []issueFact) bo
 			continue
 		}
 		c.CountIssue(l.views[v.id], v.observedStatus(), 1)
+		c.CountPriority(l.views[v.id], v.priority, 1)
 		if v.finished() && (oldest == "" || v.updated.Float64 < oldestDay) {
 			oldest, oldestDay = v.updatedAt, v.updated.Float64
 		}
@@ -258,6 +260,9 @@ func (l issueList) lists(v *issueFact, in func(*issueFact) bool) (listed, known 
 // metadataMatches shares exact label and milestone scope with page selection and totals.
 func (l issueList) metadataMatches(v *issueFact) (bool, bool) {
 	f := l.filter
+	if !f.IncludesPriority(v.priority) {
+		return false, true
+	}
 	if f.Label != "" {
 		if !v.labelsKnown {
 			return false, false

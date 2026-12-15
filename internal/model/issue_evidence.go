@@ -79,6 +79,9 @@ func (c *IssueCounts) Add(v IssueCounts) {
 		c.AddAgent(key)
 	}
 	c.Working += v.Working
+	c.High += v.High
+	c.Medium += v.Medium
+	c.Low += v.Low
 	c.Open += v.Open
 	c.Closed += v.Closed
 	c.Blocked += v.Blocked

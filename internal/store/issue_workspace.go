@@ -69,6 +69,7 @@ func (l issueList) workspaceGroups(ctx context.Context, scope issueScope, now ti
 		view := l.views[f.id]
 		count := groups[parent]
 		count.CountIssue(view, f.observedStatus(), 1)
+		count.CountPriority(view, f.priority, 1)
 		if lock, ok := l.work[f.id]; ok && view == "working" && lock.Live(now) {
 			count.AddAgent(lock.Session().Key())
 		}

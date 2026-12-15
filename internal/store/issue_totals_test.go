@@ -120,7 +120,7 @@ func TestIssueTotalsTable(t *testing.T) {
 	}
 	page, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Upstreams: []string{"origin"}}, model.IssueFilter{Limit: 2, Before: 7})
 	requireOK(t, err)
-	if want := (model.IssueCounts{Open: 6, Closed: 1, Backlog: 6, Views: map[string]int{"backlog": 6, "closed": 1}}); !reflect.DeepEqual(page.Counts, want) {
+	if want := (model.IssueCounts{Medium: 6, Open: 6, Closed: 1, Backlog: 6, Views: map[string]int{"backlog": 6, "closed": 1}}); !reflect.DeepEqual(page.Counts, want) {
 		t.Fatal("stale boundary or JSON types counted wrong", page.Counts)
 	}
 }

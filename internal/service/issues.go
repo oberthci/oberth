@@ -125,7 +125,7 @@ func (s *Service) PrepareIssueList(ctx context.Context, c apicontract.Caller, q 
 		}
 		q.Repo = r.Canonical
 	}
-	f := model.IssueFilter{View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
+	f := model.IssueFilter{Priority: q.Priority, View: q.View, Milestones: slices.Clone(q.Milestones), Milestone: q.Milestone, Label: q.Label, Repo: q.Repo, Kind: model.IssueKind(q.Kind), State: q.State, WorkStatus: model.IssueWorkStatus(q.WorkStatus), Query: q.Query, Before: q.Before, After: q.After, Limit: q.Limit}
 	f.Working = q.Working
 	f.Unassigned = q.Unassigned
 	f.Workspace, f.WorkspaceMilestone = q.Workspace, q.WorkspaceMilestone
@@ -261,7 +261,7 @@ func (s *Service) PrepareIssueUpdate(ctx context.Context, c apicontract.Caller, 
 	if e != nil {
 		return nil, e
 	}
-	p := model.IssuePatch{WaitingReason: q.WaitingReason, WaitingDetail: q.WaitingDetail, Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestone: q.Milestone, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream}
+	p := model.IssuePatch{Priority: issuePriority(q.Priority), WaitingReason: q.WaitingReason, WaitingDetail: q.WaitingDetail, Repo: q.Repo, Branch: q.Branch, Labels: q.Labels, Milestone: q.Milestone, Due: q.Due, ID: q.ID, ExpectedRevision: q.ExpectedRevision, Title: q.Title, ShortTitle: q.ShortTitle, Body: q.Body, Upstream: q.Upstream}
 	if q.WorkStatus != nil {
 		v := model.IssueWorkStatus(*q.WorkStatus)
 		p.WorkStatus = &v
@@ -422,7 +422,7 @@ func (s *Service) PrepareIssueLock(ctx context.Context, c apicontract.Caller, q 
 
 func issueSelectors(f model.IssueFilter) error {
 	var errs []error
-	errs = append(errs, issuePagingSelectors(f), issueViewSelector(f))
+	errs = append(errs, issuePagingSelectors(f), issueViewSelector(f), f.ValidatePriority())
 	if f.WorkspaceMilestone < 0 || f.WorkspaceMilestone > 0 && !f.Workspace {
 		errs = append(errs, bad("workspace_milestone"))
 	}

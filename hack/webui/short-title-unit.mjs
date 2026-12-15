@@ -23,3 +23,13 @@ test('linked run facts prefer short names and retain full hover',()=>{
   assert.equal(text(link),'#1 '+(short_title||issue.title));assert.equal(link.attrs.title,issue.title);
  }
 });
+
+test('priority mark is one letter with its full accessible name inside the existing title cell',()=>{
+ for(const [priority,letter] of [['high','H'],['medium','M'],['low','L']]){
+  const cell=box.issueTitleCell({title:'Priority example',priority});
+  const mark=find(cell,n=>n.attrs.class==='issue-priority '+priority);
+  assert.ok(mark);assert.equal(text(mark),letter);assert.equal(mark.attrs.title,'Priority: '+priority);
+  assert.equal(mark.attrs.role,'img');assert.equal(mark.attrs['aria-label'],mark.attrs.title);
+  assert.equal(cell.attrs.class,'issue-title');
+ }
+});

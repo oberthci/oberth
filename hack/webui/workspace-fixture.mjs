@@ -14,6 +14,7 @@ export function fixtureIssueCounts(rows, classify = fixtureIssueView) {
   const view=classify(issue);counts.views[view]=(counts.views[view]||0)+1;
   if(view==='closed'){counts.closed++;continue;}
   counts.open++;counts[view]++;
+  counts[issue.priority]=(counts[issue.priority]||0)+1;
   if(view==='merged'&&issue.delivery==='released')counts.released++;
   const lock=issue.lock||issue.last_worker;
   if(lock&&classify({lock})==='working')agents.add(JSON.stringify([lock.agent||lock.owner,lock.host,lock.account]));
@@ -33,7 +34,7 @@ export function workspaceFixture(long = false) {
  const agents=[{vendor:'chatgpt',host:'builder',account:'dev*@ex*.com',owner:'worker-2'},{vendor:'claude',host:'runner',account:'al*@ex*.com',owner:'worker-2'},{vendor:'gemini',host:'tester',account:'te*@ex*.com',owner:'worker-3'},{vendor:'other',host:'local',account:'op*@ex*.com'}];
  const milestones=[{id:101,title:'Post-quantum encryption'},{id:102,title:'PQ key exchange',milestone:101},{id:103,title:'PQ rollout and packaging',milestone:101},{id:104,title:'GKE walk 2',milestone:101},{id:105,title:'Upgrade without downtime'},{id:106,title:'Previous release',state:'closed'}].map(item=>({kind:'milestone',state:'open',upstream:'origin',due:'2026-12-19',work_status:'',created_at:at,updated_at:at,...item}));
  const names=['Beacon accepts ML-KEM key shares','Wrapper offers the hybrid key exchange','Hybrid connection passes e2e tests','Operator rolls out the PQ default','Chart exposes the PQ rollout switch','Walk: install a new cluster','Walk: rollback keeps live sessions','CLI warns when versions are skewed','Helm hook waits for the new leader','Operator drains before it restarts','Main: e2e upgrade job fails','Flaky DNS lookup in the wrapper tests'];
- const issues=names.map((title,i)=>({id:12154-i,title:long?'W'.repeat(40):title,kind:i===10?'ci':'manual',state:i===2?'closed':'open',work_status:'',upstream:'origin',repo:'origin/team/'+['api','web','cli'][i%3],milestone:[102,102,102,103,103,104,104,105,105,105,null,null][i],labels:i%2?['verified in walk']:['security review'],updated_at:i===11?'2026-11-10T20:20:00Z':at,created_at:'2026-11-15T11:00:00Z',body:'Accept a hybrid key share alongside the classical exchange.\n\nDone when both connection modes pass the end-to-end checks.',occurrences:1,
+ const issues=names.map((title,i)=>({priority:'medium',id:12154-i,title:long?'W'.repeat(40):title,kind:i===10?'ci':'manual',state:i===2?'closed':'open',work_status:'',upstream:'origin',repo:'origin/team/'+['api','web','cli'][i%3],milestone:[102,102,102,103,103,104,104,105,105,105,null,null][i],labels:i%2?['verified in walk']:['security review'],updated_at:i===11?'2026-11-10T20:20:00Z':at,created_at:'2026-11-15T11:00:00Z',body:'Accept a hybrid key share alongside the classical exchange.\n\nDone when both connection modes pass the end-to-end checks.',occurrences:1,
   ...(i!==11?{lock:{...agents[i%4],owner:'worker-'+i,acquired_at:at,expires_at:'2026-11-16T20:25:00Z'},branch:'feat/hybrid-exchange'}:{}),
   delivery:i===1?'released':[4,9].includes(i)?'merged':'none'}));
  issues[11].last_worker={agent:'previous-worker',owner:'previous-worker',ended_at:'2026-11-10T20:20:00Z',expires_at:'2026-11-10T20:20:00Z'};
@@ -60,6 +61,7 @@ export function workspaceInjection(fixture) {
   if(q.get('repo'))rows=rows.filter(issue=>issue.repo===q.get('repo'));
   if(q.get('label'))rows=rows.filter(issue=>(issue.labels||[]).includes(q.get('label')));
   if(q.get('query'))rows=rows.filter(issue=>(issue.title+' '+issue.body).toLowerCase().includes(q.get('query').toLowerCase()));
+  if(q.get('priority'))rows=rows.filter(issue=>q.get('priority').split(',').includes(issue.priority));
   const counts=fixtureIssueCounts(rows);
   rows=rows.filter(issue=>(!q.get('view')||q.get('view')==='all'||classify(issue)===q.get('view'))&&(q.get('state')==='all'||issue.state===(q.get('state')||'open'))&&(!q.get('work_status')||(['merged','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('working')!=='true'||classify(issue)==='working'));
   const total=rows.length,selected=rows;

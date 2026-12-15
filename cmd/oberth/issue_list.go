@@ -177,6 +177,13 @@ func issueCountSummary(counts map[string]any) string {
 		summary += pageNumber(n) + " " + key
 	}
 	summary += "), " + count("closed")
+	for _, key := range []string{"high", "medium", "low"} {
+		n := pageNumber(counts[key])
+		if n == "" {
+			n = "0"
+		}
+		summary += "; " + n + " " + key
+	}
 	return summary
 }
 

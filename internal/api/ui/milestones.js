@@ -57,3 +57,23 @@ function paintMilestones(sidebar, picker, page, choice) {
  picker.hidden = !entries.length && !selectedClosed;
  replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries, ...(selectedClosed ? [{...selectedClosed, counts: selectedClosed.counts || page.counts}] : [])].map(item => h("option", {value: url(item.id), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
 }
+
+const issuePriorities = ["high", "medium", "low"];
+function prioritySelection(choice, priorities) {
+ return issueViewURL(choice, {priority: priorities.length ? issuePriorities.filter(priority => priorities.includes(priority)).join(",") : issuePriorities.join(",")});
+}
+function paintPriorities(sidebar, picker, choice) {
+ const selected = (choice.priority || "high,medium").split(",");
+ const title = priority => priority[0].toUpperCase() + priority.slice(1);
+ sidebar.hidden = false;
+ sidebar.append(h("div", {class: "row ms-title"}, "Priority",
+  choice.priority && choice.priority !== "high,medium" ? h("button", {type: "button", class: "repo-reset", onclick: () => navigate(issueViewURL(choice, {priority: null}))}, "Reset") : null),
+  ...issuePriorities.map(priority => {
+   const chosen = selected.includes(priority);
+   const href = prioritySelection(choice, chosen ? selected.filter(value => value !== priority) : [...selected, priority]);
+   return h("a", {class: "row ms-row priority-row" + (chosen ? "" : " repo-dimmed"), href, role: "button", "aria-current": chosen ? "true" : null, "aria-pressed": String(chosen),
+    onkeydown: event => { if (event.key === " ") { event.preventDefault(); navigate(href); } }}, h("span", {class: "ms-name"}, title(priority)));
+  }));
+ replace(picker, [["high,medium", "High + medium"], ...issuePriorities.map(priority => [priority, title(priority)]), ["high,medium,low", "All priorities"]].map(([value, label]) =>
+  h("option", {value: issueViewURL(choice, {priority: value}), selected: value === selected.join(",") ? "" : null}, label)));
+}

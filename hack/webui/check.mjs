@@ -7,6 +7,7 @@ import {sharedTabs} from './shared-tabs.mjs';
 import {polish} from './polish.mjs';
 import {issueTabs} from './issue-tabs.mjs';
 import {noticeHold} from './notice-hold.mjs';
+import {issuePriority} from './issue-priority.mjs';
 import {issueAll} from './issue-all.mjs';
 import {issueFollowup} from './issue-followup.mjs';
 import {pagesDesign} from './pages.mjs';
@@ -160,6 +161,7 @@ try {
   'issue-followup',
   'issue-holder',
   'issue-lease',
+  'issue-priority',
   'issue-progress',
   'issue-refresh',
   'issue-tabs',
@@ -218,6 +220,7 @@ try {
  if(!only||only==='issue-tabs')result.issueTabs=await checked('issueTabs',client=>issueTabs(client));
  if(!only||only==='issue-lease')result.issueLease=await checked("issueLease", client=>issueLease(client));
  if(!only||only==='relative-times')result.relativeTimes=await checked("relativeTimes", client=>relativeTimes(client));
+ if(!only||only==='issue-priority')result.issuePriority=await checked('issuePriority',client=>issuePriority(client));
  if(!only||only==='issue-all')result.issueAll=await checked("issueAll", client=>issueAll(client));
  if(!only||only==='issue-followup')result.issueFollowup=await checked("issueFollowup", client=>issueFollowup(client));
  if(!only||only==='pages')result.pages=await checked("pagesDesign", client=>pagesDesign(client));

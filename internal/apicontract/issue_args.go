@@ -17,6 +17,7 @@ type IssueCloseArgs struct {
 }
 
 type IssueCreateArgs struct {
+	Priority  *string  `json:"priority,omitempty" desc:"high, medium or low; default medium." sensitive:"false" position:"0"`
 	Labels    []string `json:"labels,omitempty" desc:"Replace labels; six, 20 chars each." maxItems:"6" sensitive:"false" position:"0"`
 	Milestone *int64   `json:"milestone,omitempty" desc:"Milestone ID or parent; zero clears." min:"0" sensitive:"false" position:"0"`
 	Due       *string  `json:"due,omitempty" desc:"Milestone due YYYY-MM-DD; empty clears." sensitive:"false" position:"0"`
@@ -48,6 +49,7 @@ type IssueGetManyArgs struct {
 }
 
 type IssueListArgs struct {
+	Priority           string   `json:"priority,omitempty" desc:"Filter high, medium or low; comma separates a set." sensitive:"false" position:"0"`
 	Milestones         []int64  `json:"milestones,omitempty" desc:"Milestone IDs and their children together." maxItems:"4096" sensitive:"false" position:"0"`
 	View               string   `json:"view,omitempty" desc:"all working review blocked idle merged closed backlog" sensitive:"false" position:"0"`
 	Working            bool     `json:"working,omitempty" desc:"Only Working issues with live claims or runs." sensitive:"false" position:"0"`
@@ -86,6 +88,7 @@ type IssueReopenArgs struct {
 }
 
 type IssueUpdateArgs struct {
+	Priority      *string `json:"priority,omitempty" desc:"high, medium or low; default medium." sensitive:"false" position:"0"`
 	Vendor        string  `json:"vendor,omitempty" desc:"claude chatgpt gemini or other" sensitive:"false" position:"0"`
 	WaitingReason *string `json:"waiting_reason,omitempty" desc:"Waiting: one line, 1-40 chars." sensitive:"false" position:"0"`
 	WaitingDetail *string `json:"waiting_detail,omitempty" desc:"More on why we wait." sensitive:"false" position:"0"`

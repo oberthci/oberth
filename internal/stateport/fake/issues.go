@@ -271,7 +271,7 @@ func (m *runMemory) ciIssue(r stateport.Run) model.Issue {
 // issueInSet matches the filter's repository, kind and query, the selectors
 // that also bound the list's counts.
 func (m *runMemory) issueInSet(v model.Issue, q model.IssueFilter) bool {
-	if !m.inWorkspace(v, q) {
+	if !q.IncludesPriority(v.Priority) || !m.inWorkspace(v, q) {
 		return false
 	}
 	if q.Label != "" {

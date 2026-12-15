@@ -51,7 +51,7 @@ func TestCurrentSchemaOpenWhileWriterIsBusy(t *testing.T) {
 }
 
 func testMigrationTarget() schemaDefinition {
-	return schemaDefinition{number: 24, baseline: baseline22 + migrationTable + migrationColumn, migrations: map[int]schemaMigration{
+	return schemaDefinition{number: 24, baseline: baseline22 + migrationTable + migrationColumn + "ALTER TABLE issues ADD COLUMN " + issuePriorityColumn + ";", migrations: map[int]schemaMigration{
 		22: {baseline: baseline22, apply: func(ctx context.Context, tx *sql.Tx) error {
 			if err := migrateIssueState(ctx, tx); err != nil {
 				return err
@@ -60,6 +60,9 @@ func testMigrationTarget() schemaDefinition {
 			return err
 		}},
 		23: {baseline: baseline22 + migrationTable, apply: func(ctx context.Context, tx *sql.Tx) error {
+			if err := migrateIssuePriority(ctx, tx); err != nil {
+				return err
+			}
 			_, err := tx.ExecContext(ctx, migrationColumn)
 			return err
 		}},

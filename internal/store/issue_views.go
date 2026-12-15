@@ -42,7 +42,7 @@ func (l issueList) viewSet(set string, args []any) (string, []any) {
 		}
 		observations[id] = map[string]string{"view": view, "agent": agent}
 	}
-	query := `WITH views AS MATERIALIZED (SELECT cast(key AS INTEGER) id,json_extract(value,'$.view') view,json_extract(value,'$.agent') agent FROM json_each(?)) SELECT i.id,i.value,i.state,i.work_status,v.view='working' working,v.view issue_view,v.agent lease_agent FROM (` + set + `) i JOIN views v ON v.id=i.id`
+	query := `WITH views AS MATERIALIZED (SELECT cast(key AS INTEGER) id,json_extract(value,'$.view') view,json_extract(value,'$.agent') agent FROM json_each(?)) SELECT i.id,i.value,i.state,i.priority,i.work_status,v.view='working' working,v.view issue_view,v.agent lease_agent FROM (` + set + `) i JOIN views v ON v.id=i.id`
 	return query, append([]any{encode(observations)}, args...)
 }
 

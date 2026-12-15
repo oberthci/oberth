@@ -204,6 +204,16 @@ def check_evidence_contradictions(text):
     if any(re.search(pattern, text, re.I) for pattern in contradictions):
         raise ValueError("contradictory evidence guidance")
 
+class IssuePriorityGuidance(unittest.TestCase):
+    def test_priority_policy(self):
+        for name in ("internal/api/skills/oberth-ci/references/observe.md", "docs/agents.md"):
+            text = " ".join((ROOT / name).read_text().split())
+            for phrase in ("high = P1 (broken, insecure, data at risk)",
+                           "medium = P2 and what the owner asks now", "low = minor findings",
+                           "File low findings; never drop them"):
+                self.assertIn(phrase, text, name)
+
+
 class GuidanceContract(unittest.TestCase):
     def test_evidence_wording_copies(self):
         rules = EVIDENCE_RULES
