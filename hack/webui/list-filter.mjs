@@ -62,7 +62,7 @@ export async function listFilters(client) {
  // replaceState means a reload keeps text and Back returns to the preceding page.
  await client.loaded('/repos','.repos a.row');await client.evaluate(`navigate('/issues?view=all')`);await settled();await type('flaky');await settled();
  await client.evaluate(`history.back()`);await deadline('filter back',()=>client.evaluate(`new Promise(resolve=>{const test=()=>location.pathname==='/repos'&&document.querySelector('.repos')?resolve():requestAnimationFrame(test);test();})`));
- await client.loaded('/issues?view=all&query=flaky','.issues a.row');await settled();
+ await client.loaded('/issues?view=all&query=flaky&milestones=','.issues a.row');await settled();
  check(await client.evaluate(`screen.filterInput.value==='flaky'&&screen.listItems.every(i=>/flaky/i.test(i.title))`),'reload lost filter');
  for(const [path,selector] of [['/status','.server-facts'],['/issues/42','.issue h1'],['/runs/22222222','.run-identity']]){await client.loaded(path,selector);check(await client.evaluate(`!document.querySelector('.list-filter,header input[type="search"]')`),'detail/status has search '+path);}
  // Existing multiple milestone selections are one server scope, including a non-All view.

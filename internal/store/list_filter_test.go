@@ -163,6 +163,8 @@ func TestListFilterUnicodeCase(t *testing.T) {
 // Diagnostic timings are evidence, not wall-clock assertions on a shared host.
 func TestListFilterCopySizeMeasurement(t *testing.T) {
 	s := filterIssueFixture(t, 2000)
+	var bodyBytes int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT length(CAST(json_extract(value,'$.body') AS BLOB)) FROM issues WHERE id=1`).Scan(&bodyBytes))
 	_, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{State: "open", View: "all", Limit: 50})
 	requireOK(t, err)
 	for _, q := range []string{"needletext", "widget", "no invented match"} {
@@ -171,7 +173,7 @@ func TestListFilterCopySizeMeasurement(t *testing.T) {
 			_, err := s.ScopedIssues(t.Context(), stateport.IssueScope{Global: true}, model.IssueFilter{Query: q, State: "open", View: "all", Workspace: true, Limit: 50})
 			requireOK(t, err)
 		}
-		t.Logf("issues=2000 body_bytes=8510 query=%q list+counts+workspace mean=%s", q, time.Since(start)/5) //nolint:forbidigo // Record measured query cost.
+		t.Logf("issues=2000 body_bytes=%d query=%q list+counts+workspace mean=%s", bodyBytes, q, time.Since(start)/5) //nolint:forbidigo // Record measured query cost.
 	}
 	for _, f := range []model.IssueFilter{{Query: "needletext", Label: "ready"}, {Query: "needletext", Milestone: 3000}, {Query: "needletext", Milestone: 3001, Label: "ready"}, {Query: "needletext", Milestones: []int64{3000, 3001}, Label: "ready"}} {
 		f.State = "open"

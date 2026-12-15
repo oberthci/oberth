@@ -89,7 +89,7 @@ function upstreamParams(values = {}) {
  return query;
 }
 async function upstreamIssues(choice, signal) {
- const query = upstreamParams({limit: 50, ...choice, milestones: choice.milestones?.join(",")});
+ const query = upstreamParams({limit: 50, ...choice, milestones: choice.milestones?.length ? choice.milestones.join(",") : null});
  if (upstreamSelection === null) query.delete("upstreams");
  return get("/api/issues?" + query, signal);
 }

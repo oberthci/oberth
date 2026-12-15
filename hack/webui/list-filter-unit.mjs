@@ -66,3 +66,17 @@ test('multiple selected milestone scopes use one server page and retain the curs
  assert.deepEqual(Array.from(calls[0].milestones),['7','8']);
  assert.equal(calls[0].query,'needle');assert.equal(calls[0].before,'50');assert.equal(calls[0].workspace,true);
 });
+
+
+test('empty milestone addresses retain their single scope, text and cursor',async()=>{
+ const calls=[],box={URLSearchParams,document:{querySelector:()=>({})},selectedMilestones:choice=>choice.milestones.split(',').filter(Boolean),params:values=>new URLSearchParams(Object.entries(values).filter(([,value])=>value!=null&&value!=='')).toString(),get:async path=>{calls.push(new URL(path,'http://fixture.invalid'));return {issues:[],counts:{},total:0};}};
+ vm.createContext(box);
+ for(const name of ['upstreams.js','issue-data.js'])vm.runInContext(await readFile(new URL('../../internal/api/ui/'+name,import.meta.url),'utf8'),box);
+ for(const milestones of [undefined,null,'','7,8']) {
+  await box.readIssuePage({milestones,milestone:'7',query:'needle',before:'50'},undefined,true);
+  const query=calls.at(-1).searchParams;
+  assert.equal(query.get('query'),'needle');assert.equal(query.get('before'),'50');
+  assert.equal(query.get('milestones'),milestones==='7,8'?'7,8':null);
+  assert.equal(query.get('milestone'),milestones==='7,8'?null:'7');
+ }
+});
