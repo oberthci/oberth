@@ -25,7 +25,7 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 		kind := holdProbeFailure(err)
 		ended, running := false, false
 		if kind == holdProbeMissingTask || kind == holdProbeDeadline || kind == holdProbeAmbiguousEnd {
-			ended, running = e.probeCandidateState(ctx, probe, *candidate, key, kind)
+			ended, running = e.probeCandidateState(ctx, probe, holdProbe{observation: *candidate, key: key}, kind)
 		}
 		switch {
 		case endedHoldContainer(err), ended:
@@ -59,7 +59,8 @@ func holdProbeFailureSince(previous holdObservation, err error, now time.Time) t
 
 // Read fresh informer facts after exec; a replacement or restart is a different attempt.
 // Pod reads share the exec deadline; ctx retains the parent's cancellation state.
-func (e *Executor) probeCandidateState(ctx, probe context.Context, candidate holdObservation, key holdPodKey, kind holdProbeFailureKind) (ended, running bool) {
+func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdProbe, kind holdProbeFailureKind) (ended, running bool) {
+	candidate, key := attempt.observation, attempt.key
 	if e.config.Cache == nil {
 		return false, false
 	}

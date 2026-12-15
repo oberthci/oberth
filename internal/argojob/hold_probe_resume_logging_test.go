@@ -50,22 +50,7 @@ func checkProbeAfterResume(t *testing.T, failure error, state string) {
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	compositionOK(t, e.HoldResume(t.Context(), f.request))
 	// The reported live failure was 3s after resume; keep the informer stale.
-	switch state {
-	case "ended", "replacement", "restart":
-		f.pods.Object.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{}}
-		switch state {
-		case "replacement":
-			f.pods.Object.UID = "replacement"
-		case "restart":
-			f.pods.Object.Status.ContainerStatuses[0].RestartCount++
-		}
-	case "gone":
-		f.pods.GetFunc = func() (*core.Pod, error) {
-			return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, "fixture")
-		}
-	case "unavailable":
-		f.pods.GetFunc = func() (*core.Pod, error) { return nil, errors.New("native pod state unavailable") }
-	}
+	setResumeProbePodState(f.pods, state)
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return errors.New("stream reset by peer") }
 	now = now.Add(2 * time.Second)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
@@ -84,5 +69,24 @@ func checkProbeAfterResume(t *testing.T, failure error, state string) {
 	}
 	if f.dispatches != 1 || f.writes != 1 || f.pods.Deletes != 0 {
 		t.Fatal("probe logging changed resume", f.dispatches, f.writes, f.pods.Deletes)
+	}
+}
+
+func setResumeProbePodState(pods *fake.Pods, state string) {
+	switch state {
+	case "ended", "replacement", "restart":
+		pods.Object.Status.ContainerStatuses[0].State = core.ContainerState{Terminated: &core.ContainerStateTerminated{}}
+		switch state {
+		case "replacement":
+			pods.Object.UID = "replacement"
+		case "restart":
+			pods.Object.Status.ContainerStatuses[0].RestartCount++
+		}
+	case "gone":
+		pods.GetFunc = func() (*core.Pod, error) {
+			return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, "fixture")
+		}
+	case "unavailable":
+		pods.GetFunc = func() (*core.Pod, error) { return nil, errors.New("native pod state unavailable") }
 	}
 }
