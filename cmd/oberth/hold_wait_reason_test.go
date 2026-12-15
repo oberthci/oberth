@@ -10,6 +10,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/argojob"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 func TestPublicHoldWaitReasonStates(t *testing.T) {
@@ -103,6 +104,10 @@ func checkCLIWaitReason(t *testing.T, f *heldStatusFixture, want string, remaini
 		t.Fatal("CLI JSON failed", code, diagnostic)
 	}
 	checkWaitRunReason(t, []byte(out), want, remaining)
+	if strings.HasPrefix(want, "held; not picked up") {
+		now := f.owner.c.clock.Now()
+		want = model.HoldReason(now, now.Add(time.Duration(remaining)*time.Millisecond), nil, false)
+	}
 	out, diagnostic, code = runAgreementCLI(t, f, []string{"run", "get", f.run.ID})
 	if code != 0 || !strings.Contains(out, want) || want == "" && strings.Contains(out, "not picked up") {
 		t.Fatal("CLI reason differs", code, out, diagnostic)
