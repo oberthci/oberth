@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/oberthci/oberth/internal/testwait"
 	"github.com/oberthci/oberth/pkg/argoworkflow/defaults"
 )
 
@@ -54,7 +55,7 @@ func writeGitFixtureSeed(t *testing.T, path, body string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(body), 0755); err != nil {
+	if err := testwait.WriteExecutable(path, []byte(body), 0755); err != nil {
 		t.Fatal(err)
 	}
 }
