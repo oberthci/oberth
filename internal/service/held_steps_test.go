@@ -16,7 +16,7 @@ func TestRunGetShowsVerifiedHeldStepBeforeAnyExec(t *testing.T) {
 	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: h.Step, Name: "vet", Status: stepmodel.StepRunning, Diagnostic: &stepmodel.NativeDiagnostic{Source: "node", WorkflowUID: "workflow-uid"}, Attempts: []stepmodel.StepAttempt{{NodeID: h.NodeID, PodName: h.PodName, Status: stepmodel.StepRunning}}}})
 	call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
 	out, err := execute(t.Context(), call, err)
-	if err != nil || len(out.Steps) != 1 || out.Steps[0].Status != stepmodel.StepHeld || out.Steps[0].Attempts[0].Status != stepmodel.StepHeld || out.Steps[0].DisplayReason != "held for a fix" || out.AssistCount != 0 || out.Status != stepmodel.RunRunning {
+	if err != nil || len(out.Steps) != 1 || out.Steps[0].Status != stepmodel.StepHeld || out.Steps[0].Attempts[0].Status != stepmodel.StepHeld || out.Steps[0].DisplayReason != "held; not picked up yet, 20 min left" || out.AssistCount != 0 || out.Status != stepmodel.RunRunning {
 		t.Fatal("hold before inspection is invisible", out, err)
 	}
 	stored, err := f.store.native.Steps(t.Context(), runID)

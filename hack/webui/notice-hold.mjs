@@ -14,6 +14,20 @@ export async function noticeHold() {
   await client.evaluate('screen.reading');
   const running=await client.evaluate(`({tab:document.querySelector('[aria-label="Run views"] .running').textContent,rows:document.querySelectorAll('.runs a.row').length})`);
   check(running.tab==='Running0'&&running.rows===0,'unpicked hold overlaps Running '+JSON.stringify(running));
-  return {held:state,running};
+  const reasons=[];
+  for(const width of [1024,375,320]) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await client.loaded('/runs/'+'e'.repeat(32),'.log-line');
+   await client.evaluate('screen.reading');
+   const reason=await client.evaluate(`(()=>{
+    const line=document.querySelector('.step-reason p'),range=document.createRange();range.selectNodeContents(line);
+    return {text:line.textContent,lines:range.getClientRects().length,overflow:document.documentElement.scrollWidth>innerWidth,
+     clipped:line.scrollWidth>line.clientWidth,rows:[...document.querySelectorAll('.steps a.row')].map(row=>row.getBoundingClientRect().height),
+     status:document.querySelector('.step-status').textContent.trim()};
+   })()`);
+   check(reason.text==='held; not picked up yet, 5 min left'&&reason.lines===1&&!reason.overflow&&!reason.clipped&&reason.rows.every(height=>height===36)&&reason.status.startsWith('held'),'offered hold reason must be whole on one line '+JSON.stringify({width,reason}));
+   reasons.push({width,...reason});
+  }
+  return {held:state,running,reasons};
  } finally {await client.close();}
 }

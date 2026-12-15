@@ -70,6 +70,9 @@ func checkHeldFirstSummary(t *testing.T, got stepmodel.RunSummary, phase string)
 func checkHeldFirstStep(t *testing.T, step stepmodel.RunStep, phase, reason string) {
 	t.Helper()
 	want := stepmodel.StepHeld
+	if phase == "verified" {
+		reason = "held; not picked up yet, 20 min left"
+	}
 	if phase == "unverified" {
 		if step.Status != stepmodel.StepQueued || step.DisplayReason != "starting containers" || step.Attempts[len(step.Attempts)-1].Status != stepmodel.StepQueued {
 			t.Fatal("unverified hold changed released queued step", step)
