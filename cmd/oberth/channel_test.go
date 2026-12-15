@@ -46,6 +46,7 @@ func TestChannelEntryAndHelp(t *testing.T) {
 
 func TestChannelRealRunAndHoldFacts(t *testing.T) {
 	f := newHeldStatusFixture(t)
+	f.observe(t)
 	a, _ := boundMCPApplication(t, f.svc.Bindings())
 	a.config.Transport = channelProducerTransport(t, f, a.config.Transport)
 	decoder, stop := channelCommandPeer(t, a)

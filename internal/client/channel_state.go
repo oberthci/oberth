@@ -19,6 +19,7 @@ type channelDisk struct {
 	path   string
 	lock   *os.File
 	cursor channelCursor
+	saved  bool
 }
 
 func openChannelDisk(config BridgeConfig) (*channelDisk, error) {
@@ -53,6 +54,7 @@ func openChannelDisk(config BridgeConfig) (*channelDisk, error) {
 		disk.close()
 		return nil, failure("channel_cursor", nil)
 	}
+	disk.saved = true
 	return disk, nil
 }
 
@@ -68,7 +70,7 @@ func (d *channelDisk) save(next channelCursor) error {
 	if err := WritePrivate(d.path, data); err != nil {
 		return err
 	}
-	d.cursor = next
+	d.cursor, d.saved = next, true
 	return nil
 }
 
