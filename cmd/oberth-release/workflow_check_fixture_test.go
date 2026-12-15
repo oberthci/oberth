@@ -77,9 +77,9 @@ func prepareCIShardGroup(t *testing.T, wf *wfv1.Workflow, broken bool) map[strin
 	// Resolve the host's qualified inputs before PATH and caches become the
 	// workflow sandbox's. The compile fixture copies them instead of rebuilding.
 	command := exec.CommandContext(t.Context(), fixtureExecutable(t, "python3"), "-B", "-I", "../../hack/git_fixtures.py", "check")
-	preparedGit, err := command.Output()
+	preparedGit, err := command.CombinedOutput()
 	if err != nil {
-		t.Fatal("host prepared Git fixtures unavailable", err)
+		t.Fatal("host prepared Git fixtures unavailable", err, string(preparedGit))
 	}
 	values["WORKFLOW_GIT_FIXTURES"] = strings.TrimSpace(string(preparedGit))
 	private := t.TempDir()
