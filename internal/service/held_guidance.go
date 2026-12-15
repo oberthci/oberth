@@ -69,13 +69,17 @@ func (s *Service) noticeHolds(ctx context.Context, r stateport.Run) ([]model.Liv
 		return nil, err
 	}
 	for i := range holds {
+		holds[i].HeldNotice = heldCommand(r, holds[i].HeldNotice)
+	}
+	for i := range holds {
 		if holds[i].Generation < 1 || holds[i].AvailabilityUnknown {
 			continue
 		}
 		var err error
 		holds[i].HeldNotice, _, err = s.heldGuidance(ctx, r, holds[i].HeldNotice)
 		if err != nil {
-			return nil, err
+			s.c.OnError(fmt.Errorf("read hold guidance for run %s: %w", r.ID, err))
+			return holds, nil
 		}
 	}
 	return holds, nil

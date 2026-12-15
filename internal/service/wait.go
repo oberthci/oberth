@@ -137,6 +137,9 @@ func (s *Service) waitSnapshot(ctx, wait context.Context, o *waitOptions) (obser
 	out.result.UnarmedSteps = unarmedSteps(o.run)
 	out.state, out.result.Run = r, &current
 	out.holds, out.unusableHold, err = waitHolds(r, o, live)
+	if o.until == "held" {
+		out.result.HeldNotices = out.holds
+	}
 	return out, err
 }
 
