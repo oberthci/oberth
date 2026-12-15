@@ -106,7 +106,7 @@ func checkStandingWatchLines(t *testing.T, page apicontract.EventResult, h model
 		want := "run_get"
 		if i == 0 {
 			want = "run_hold_list"
-			if !strings.Contains(e.Summary, h.HeldSince.Add(time.Duration(h.TTLSeconds)*time.Second).Format(time.RFC3339)) {
+			if !strings.Contains(e.Summary, h.OpenBy.UTC().Format(time.RFC3339)) {
 				t.Fatal("missing open-by time", e)
 			}
 		}

@@ -62,7 +62,7 @@ func checkWaitRunReason(t *testing.T, raw []byte, want string, remaining int64) 
 	if err := json.Unmarshal(raw, &run); err != nil || len(run.Steps) != 1 || run.Steps[0].DisplayReason != want {
 		t.Fatalf("run reason differs: %s (%v); want %q", raw, err, want)
 	}
-	if len(run.Holds) == 1 && (run.Holds[0].TTLSeconds != 1800 || run.Holds[0].RemainingMS != remaining) {
+	if len(run.Holds) == 1 && (run.Holds[0].SecondsAfterOpen != 1800 || run.Holds[0].RemainingMS != remaining) {
 		t.Fatal("run countdown replaced the live end with configured TTL", run.Holds[0], remaining)
 	}
 	if len(want) > 40 || strings.ContainsAny(want, "\r\n") {

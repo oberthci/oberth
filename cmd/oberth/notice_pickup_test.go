@@ -67,7 +67,10 @@ func TestNoticeCLIPatchOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = a.nextHoldCommand(data, true); err != nil {
+	notice := result.HeldNotices[0]
+	notice.RunID = result.Run.ID
+	holds := []model.LiveHold{{HeldNotice: notice, PodName: "pod", Actionable: true}}
+	if err = a.nextHoldCommand(data, true, holds, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "patch only; no exec") || !strings.Contains(out.String(), result.HeldNotices[0].Guidance) {
