@@ -54,7 +54,7 @@ func (s *Store) TellHold(ctx context.Context, a stateport.Action, q stateport.Ho
 	}
 	return s.observe(ctx, func(tx *sql.Tx) error {
 		var found int
-		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT id FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Cycle.Operation')='told' AND actor=? AND json_extract(details,'$.Participant.session')=? LIMIT 1)`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, a.Actor, q.Participant.Session).Scan(&found)
+		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT id FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Cycle.Operation')='told' AND actor=? AND coalesce(json_extract(details,'$.Participant.session'),'')=? LIMIT 1)`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, a.Actor, q.Participant.Session).Scan(&found)
 		if err != nil {
 			return databaseError(err)
 		}

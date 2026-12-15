@@ -73,3 +73,27 @@ func TestHoldDeliveryIsAuditOnlyAndIdempotent(t *testing.T) {
 		t.Fatal(people)
 	}
 }
+
+// A caller without a lease session stores no session key; its receipt is still one row.
+func TestHoldDeliveryWithoutSessionIsIdempotent(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	q.Argv, q.TimeoutS = nil, 0
+	q.Cycle.Operation = "told"
+	q.Participant = &model.HoldParticipant{Actor: "reader", At: s.options.Clock().UTC()}
+	for range 3 {
+		requireOK(t, s.TellHold(t.Context(), stateport.Action{Actor: "reader"}, q))
+	}
+	var n int
+	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM audit WHERE resource_id=? AND action='run.assist'`, r.ID).Scan(&n))
+	if n != 1 {
+		t.Fatal("delivery without a session duplicated", n)
+	}
+	q.Participant.Session = "one"
+	requireOK(t, s.TellHold(t.Context(), stateport.Action{Actor: "reader"}, q))
+	people, err := s.HoldParticipants(t.Context(), q)
+	requireOK(t, err)
+	if len(people) != 2 || people[0].ToldAt == nil || people[1].ToldAt == nil {
+		t.Fatal("a session and a session-less caller are two receipts", people)
+	}
+}
