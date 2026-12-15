@@ -180,7 +180,7 @@ SYMBOL = r"(?<![\w/.$<>-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w/-]|\.[a-zA-Z0-9_])
 
 
 def corpus_files():
-    return sorted({ROOT / "README.md", ROOT / "AGENTS.md", *(ROOT / "docs").glob("*.md"),
+    return sorted({ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "agent/channel.md", *(ROOT / "docs").glob("*.md"),
                    *(ROOT / "docs/dev").rglob("*.md"),
                    *(p for p in (ROOT / "docs/examples").rglob("*") if p.is_file()),
                    *(ROOT / "internal/api/skills").rglob("*.md"),
@@ -381,10 +381,10 @@ def embedded_references():
     return embedded
 
 
-@functools.lru_cache(maxsize=1)
-def api_catalogues():
-    output = run(["go", "test", "-count=1", "-v", "-timeout=120s", "./internal/api",
-                  "-run", "^TestDocumentationCatalogue$"], timeout=600,
+@functools.lru_cache(maxsize=2)
+def api_catalogues(package="./internal/api", test="TestDocumentationCatalogue"):
+    output = run(["go", "test", "-count=1", "-v", "-timeout=120s", package,
+                  "-run", "^" + test + "$"], timeout=600,
                  env={**os.environ, "OBERTH_DOCS_CATALOGUE": "1"})
     wire = json.loads(next(line for line in output.splitlines() if line.startswith('{"tools":')))
     return {tool["name"]: tool for tool in wire["tools"]}
@@ -469,6 +469,7 @@ class DocumentationCommands(unittest.TestCase):
         names = run([str(binary), "tool", "list"], timeout=15)
         if set(names.splitlines()) != set(cls.tools):
             raise ValueError("CLI and MCP tool catalogues differ")
+        cls.channel_tools = api_catalogues("./internal/client", "TestChannelDocumentationCatalogue")
         cls.events, cls.enums = enum_catalogues()
 
     def test_documented_commands_and_messages_exist_in_binary(self):
@@ -477,7 +478,8 @@ class DocumentationCommands(unittest.TestCase):
             text = path.read_text()
             errors, command_count, message_count = (document_checks(text, self.catalogue, self.binary)
                                                      if path.suffix == ".md" else ([], 0, 0))
-            errors += corpus_checks(text, self.catalogue, self.tools, self.events, self.enums,
+            tools = self.tools | self.channel_tools if path == ROOT / "agent/channel.md" else self.tools
+            errors += corpus_checks(text, self.catalogue, tools, self.events, self.enums,
                                     markdown=path.suffix == ".md")
             commands += command_count
             messages += message_count
@@ -485,6 +487,16 @@ class DocumentationCommands(unittest.TestCase):
                 self.assertEqual(errors, [])
         self.assertGreater(commands, 50, "command extraction lost the guide examples")
         self.assertGreater(messages, 5, "message extraction lost the guide quotations")
+
+    def test_channel_catalogue_stays_separate_from_server_tools(self):
+        self.assertEqual(set(self.channel_tools), {"channel_catch_up"})
+        self.assertFalse(set(self.channel_tools) & set(self.tools))
+        example = '`channel_catch_up {"event_id":8}`'
+        combined = self.tools | self.channel_tools
+        self.assertEqual(corpus_checks(example, self.catalogue, combined, self.events, self.enums), [])
+        for bad in (example.replace("event_id", "invented"), example.replace("8", '"wrong-type"')):
+            self.assertTrue(corpus_checks(bad, self.catalogue, combined, self.events, self.enums))
+        self.assertTrue(corpus_checks(example, self.catalogue, self.tools, self.events, self.enums))
 
     def test_corpus_guard_rejects_each_symbol_category(self):
         drifts = {

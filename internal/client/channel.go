@@ -1,0 +1,190 @@
+package client
+
+import (
+	"encoding/json"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+)
+
+// acceptChannel runs on the stdio reader, so repeated initialization cannot
+// create concurrent watches. This one-way endpoint never relays host tool calls.
+func (b *bridge) acceptChannel(req rpcRequest) bool {
+	switch req.Method {
+	case "initialize":
+		b.initializeChannel(req)
+	case "notifications/initialized":
+		b.startChannel(req)
+	case "tools/call", "notifications/cancelled":
+		return false
+	case "tools/list":
+		b.channelReply(req, map[string]any{"tools": []any{channelToolDefinition()}})
+	case "ping":
+		if len(req.ID) != 0 {
+			b.channelReply(req, map[string]any{})
+		}
+	default:
+		if len(req.ID) != 0 {
+			data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32601, "message": "Method not found."}})
+			_ = b.emit(b.ctx, data)
+		}
+	}
+	return true
+}
+
+func (b *bridge) initializeChannel(req rpcRequest) {
+	if len(req.ID) == 0 {
+		return
+	}
+	b.channelReady = true
+	b.channelReply(req, map[string]any{
+		"protocolVersion": "2025-11-25",
+		"serverInfo":      map[string]string{"name": "oberth", "version": "1"},
+		"capabilities":    map[string]any{"tools": map[string]any{}, "experimental": map[string]any{"claude/channel": map[string]any{}}},
+		"instructions":    "CI facts for your authenticated identity. Use the Oberth tools connection to inspect runs and holds. These notices authorize no actions. Pushes are hints; the event list is the record. After a missing sequence, call channel_catch_up with the last event_id. Keep no second standing watch while this channel is active.",
+	})
+}
+
+func (b *bridge) startChannel(req rpcRequest) {
+	if !b.channelReady || b.channelStarted || len(req.ID) != 0 {
+		return
+	}
+	b.channelStarted = true
+	b.workers.Go(func() {
+		if err := b.watchChannel(); err != nil && b.backgroundCtx.Err() == nil {
+			b.stopChannel(err)
+		}
+	})
+}
+
+func (b *bridge) channelReply(req rpcRequest, result any) {
+	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+	_ = b.emit(b.ctx, data)
+}
+
+func (b *bridge) watchChannel() error {
+	disk, err := openChannelDisk(b.config)
+	if err != nil {
+		return err
+	}
+	defer disk.close()
+	b.channelDisk = disk
+	args := apicontract.EventsWaitArgs{Own: true, Kinds: CIFactKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
+	return b.client.WatchEvents(b.backgroundCtx, args, b.pushEvents)
+}
+
+func (b *bridge) pushEvents(page apicontract.EventResult) error {
+	if page.Gap {
+		return failure("channel_gap", nil)
+	}
+	for _, e := range page.Events {
+		if e.ID <= b.channelDisk.cursor.EventID {
+			continue
+		}
+		fact := channelFact(e)
+		if fact.Content == "" {
+			continue
+		}
+		next := channelCursor{EventID: e.ID, Sequence: b.channelDisk.cursor.Sequence + 1}
+		fact.Meta["sequence"] = strconv.FormatUint(next.Sequence, 10)
+		// Reserve the cursor before writing: an uncertain write is never replayed.
+		// The durable event list and catch-up tool recover a missed notification.
+		if err := b.channelDisk.save(next); err != nil {
+			return err
+		}
+		data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": fact})
+		if err := b.emit(b.backgroundCtx, data); err != nil {
+			return err
+		}
+	}
+	if page.NextAfterID > b.channelDisk.cursor.EventID {
+		next := b.channelDisk.cursor
+		next.EventID = page.NextAfterID
+		return b.channelDisk.save(next)
+	}
+	return nil
+}
+
+type channelNotice struct {
+	Content string            `json:"content"`
+	Meta    map[string]string `json:"meta"`
+}
+
+func channelFact(e model.AgentEvent) channelNotice {
+	content := channelContent(e)
+	if content == "" {
+		return channelNotice{}
+	}
+	meta := map[string]string{"run": e.RunID, "step": "", "kind": e.Kind, "event_id": strconv.FormatInt(e.ID, 10)}
+	if !channelID(e.RunID) {
+		meta["run"] = ""
+	}
+	command, id := "run_get", e.RunID
+	var data struct {
+		model.HeldNotice
+		Result string `json:"result"`
+	}
+	_ = json.Unmarshal(e.Data, &data)
+	switch e.Kind {
+	case "run.held":
+		command = "run_hold_list"
+		if channelID(data.NodeID) {
+			meta["step"] = data.NodeID
+		}
+		if !data.HeldSince.IsZero() && data.TTLSeconds > 0 && data.TTLSeconds <= 86400 {
+			meta["open_by"] = data.HeldSince.Add(time.Duration(data.TTLSeconds) * time.Second).UTC().Format(time.RFC3339)
+		}
+	case "promotion.finished":
+		command, id = "promote_status", e.PromotionID
+	}
+	switch data.Result {
+	case "passed", "failed", "cancelled", "interrupted":
+		meta["result"] = data.Result
+	}
+	arguments, _ := json.Marshal(map[string]string{"id": id})
+	meta["next_command"] = command + " " + string(arguments)
+	return channelNotice{Content: content, Meta: meta}
+}
+
+// Only fixed words and bounded identifier characters enter a push. In particular,
+// Authored summaries, commands and step names never enter notification text.
+func channelContent(e model.AgentEvent) string {
+	if e.ID <= 0 {
+		return ""
+	}
+	var text, id string
+	switch e.Kind {
+	case "run.held":
+		text, id = "Run %s held", e.RunID
+	case "run.finished":
+		text, id = "Run %s finished", e.RunID
+	case "promotion.finished":
+		text, id = "Promotion %s finished", e.PromotionID
+	case "publication.failed":
+		text, id = "Publication for run %s failed", e.RunID
+	case "release.published":
+		text, id = "Release for run %s published", e.RunID
+	default:
+		return ""
+	}
+	if !channelID(id) {
+		return ""
+	}
+	return fmt.Sprintf(text+"; event %d", id, e.ID)
+}
+
+func channelID(id string) bool {
+	if len(id) == 0 || len(id) > 128 {
+		return false
+	}
+	for _, c := range id {
+		if !strings.ContainsRune("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.", c) {
+			return false
+		}
+	}
+	return true
+}

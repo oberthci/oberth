@@ -335,9 +335,29 @@ def oberth_error(words, catalogue, complete, example):
     return ""
 
 
+def channel_call_errors(row, text):
+    if row["file"] != "agent/channel.md":
+        return None
+    name, _, arguments = text.partition(" ")
+    tools = docs.api_catalogues("./internal/client", "TestChannelDocumentationCatalogue")
+    if name not in tools:
+        return None
+    try:
+        value = json.loads(arguments)
+    except ValueError:
+        return ["invalid tool arguments " + name]
+    return docs.tool_call_errors(name, value, tools, set())
+
+
 def inspect(row, catalogue, fields=()):
     errors, count = [], 0
     for text, complete in snippets(row):
+        local_errors = channel_call_errors(row, text)
+        if local_errors is not None:
+            count += 1
+            errors.extend(dict(file=row["file"], line=row["line"], text=text, error=error,
+                               help=row.get("help", "")) for error in local_errors)
+            continue
         try:
             for words, _ in commands_in(text, complete):
                 if row.get("help", "").startswith("help:") and words and words[0].startswith("-"):
@@ -391,6 +411,11 @@ def parser_controls(catalogue):
     for text in ["Check with oberth audit list.", "Run oberth audit --missing-flag.", "Run oberth run get first second."]:
         assert inspect(dict(file="control", line=1, text=text), catalogue)[0], text
     assert inspect(dict(file="control", line=1, text="oberth join", shell=True), catalogue)[0]
+    channel = dict(file="agent/channel.md", line=1, text='channel_catch_up {"event_id":8}', shell=False)
+    assert inspect(channel, catalogue) == ([], 1)
+    for wrong in ('channel_catch_up {"invented":8}', 'channel_catch_up {"event_id":"wrong-type"}'):
+        assert inspect(dict(channel, text=wrong), catalogue)[0]
+    assert inspect(dict(channel, text="oberth tool channel_catch_up '{}'", shell=True), catalogue)[0]
     known = [dict(file="fixture", text="oberth missing-command", error="unknown")]
     approved = {failure_key(known[0])}
     moved = dict(known[0], line=999, error="different parser wording")

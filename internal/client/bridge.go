@@ -20,23 +20,28 @@ type BridgeConfig struct {
 	Base, Profile string
 	Display       func(string, json.RawMessage) (string, bool)
 	Diagnostic    io.Writer
+	Channel       bool
 }
 
 type bridge struct {
-	ctx           context.Context
-	cancel        context.CancelFunc
-	client        *Client
-	config        BridgeConfig
-	out           io.Writer
-	output        sync.Mutex
-	outputErr     error
-	mu            sync.Mutex
-	active        map[string]context.CancelFunc
-	workers       sync.WaitGroup
-	backgroundCtx context.Context
-	footer        footer
-	protocol      bridgeProtocol
-	polls         taskPolls
+	ctx            context.Context
+	cancel         context.CancelFunc
+	client         *Client
+	config         BridgeConfig
+	out            io.Writer
+	output         sync.Mutex
+	outputErr      error
+	mu             sync.Mutex
+	active         map[string]context.CancelFunc
+	workers        sync.WaitGroup
+	backgroundCtx  context.Context
+	footer         footer
+	protocol       bridgeProtocol
+	polls          taskPolls
+	channelReady   bool
+	channelStarted bool
+	channelDisk    *channelDisk
+	channelErr     error
 }
 
 // Bridge speaks newline JSON-RPC until EOF or cancellation, then joins requests.
@@ -66,12 +71,15 @@ func Bridge(ctx context.Context, in io.Reader, out io.Writer, config BridgeConfi
 	})
 	err = b.read(life, in)
 	stopBackground()
-	if err != nil {
+	if err != nil || config.Channel {
 		cancel()
 	}
 	b.workers.Wait()
 	cancel()
 	stop()
+	if b.channelErr != nil {
+		return b.channelErr
+	}
 	if b.outputErr != nil {
 		return b.outputErr
 	}
@@ -176,6 +184,9 @@ func (b *bridge) emit(ctx context.Context, data []byte) error {
 }
 
 func (b *bridge) accept(parent context.Context, req rpcRequest) {
+	if b.config.Channel && b.acceptChannel(req) {
+		return
+	}
 	if req.Method == "notifications/cancelled" {
 		var params struct {
 			RequestID json.RawMessage `json:"requestId"`

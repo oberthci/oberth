@@ -38,10 +38,19 @@ func (a application) bespokeHelp(words []string) (int, bool) {
 		f.Bool(strings.TrimPrefix(versionFlags()[0], "--"), false, "Print the storage schema version.")
 		return a.nativeHelp(nativeHelpRequest{name, commandCatalogue()["version"].Summary, f, false}), true
 	}
-	if helpPrefix(words, "mcp") {
-		return a.nativeHelp(nativeHelpRequest{"mcp [flags]", commandCatalogue()["mcp"].Summary, mcpFlags(), false}), true
+	if request, ok := stdioHelp(words); ok {
+		return a.nativeHelp(request), true
 	}
 	return 0, false
+}
+
+func stdioHelp(words []string) (nativeHelpRequest, bool) {
+	for _, name := range []string{"mcp", "channel"} {
+		if helpPrefix(words, name) {
+			return nativeHelpRequest{name + " [flags]", commandCatalogue()[name].Summary, stdioFlags(name), false}, true
+		}
+	}
+	return nativeHelpRequest{}, false
 }
 
 type nativeHelpRequest struct {

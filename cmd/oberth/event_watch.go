@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/client"
 )
 
 func (row command) supportsEventFollow() bool {
@@ -17,20 +18,12 @@ func (s *flowSession) followEvents(input []byte) error {
 	if err != nil {
 		return err
 	}
-	for {
-		page, err := s.remote.ObserveEvents(s.ctx, args)
-		if err != nil {
-			return err
-		}
+	return s.remote.FollowEvents(s.ctx, args, func(page apicontract.EventResult) error {
 		if page.Gap {
 			return flowError("contract", nil)
 		}
-		if err := s.app.renderEventLines(page); err != nil {
-			return err
-		}
-		args.AfterID = new(page.NextAfterID)
-		args.Snapshot = false
-	}
+		return s.app.renderEventLines(page)
+	})
 }
 
 func standingWatchArgs(input []byte) (apicontract.EventsWaitArgs, error) {
@@ -44,7 +37,7 @@ func standingWatchArgs(input []byte) (apicontract.EventsWaitArgs, error) {
 		return args, usageProblems{"--follow observes owned CI facts; omit --own=false."}
 	}
 	args.Own = true
-	kinds := []string{"run.held", "run.finished", "promotion.finished", "publication.failed", "release.published"}
+	kinds := client.CIFactKinds()
 	if len(args.Kinds) == 0 {
 		args.Kinds = kinds
 	}
