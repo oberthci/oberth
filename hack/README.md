@@ -104,6 +104,7 @@ Run the merge gate with the pinned linter and the external names policy:
 ```sh
 GOLANGCI_LINT=/path/to/golangci-lint \
 OBERTH_TEST_GIT=/path/to/packaged/git \
+OBERTH_TEST_GIT_FIXTURES=/path/to/prepared/native-git \
 OBERTH_GUARDS_NAMES_FILE=/path/outside/the/repository/names.txt \
 bash hack/gate.sh main
 ```
@@ -145,9 +146,13 @@ belong in the VM image bootstrap, rather than an interactive container change.
 The names policy is checked on the branch snapshot before the VM starts and
 stays outside both checkouts. A temporary container copy supplies both VM check
 phases and is removed with the container.
-The test Git must match main's architecture-specific qualification hash. Its
-container copy supplies `OBERTH_TEST_GIT`; PATH keeps the image's Git and HTTPS
-helper for tests that need them.
+The packaged Git must match main's architecture-specific qualification hash.
+Prepare the native fixtures with `make prepare-git-tests` in the pinned Linux
+executor before the gate. Each check verifies its private bundle and selects
+its dynamic Git through `OBERTH_TEST_GIT`; the gate downloads no fixtures.
+When the candidate changes the fixture builder, supply its separately prepared
+bundle through `OBERTH_GATE_BRANCH_GIT_FIXTURES`. PATH keeps the image's Git and
+HTTPS helper for tests that need them.
 The root container drops `DAC_OVERRIDE` so filesystem permission tests observe
 mode bits; its cache and scratch files remain owned by that container user.
 Its private names-policy copy is owned by that user and retains its file mode.
