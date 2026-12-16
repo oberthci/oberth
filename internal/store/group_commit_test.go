@@ -130,22 +130,20 @@ func groupFixture(t *testing.T) (*Store, *groupProbe) {
 	probe := &groupProbe{}
 	db := sql.OpenDB(groupConnector{base: original.Driver(), dsn: "file:" + s.path + "?mode=rw&_txlock=immediate&_pragma=foreign_keys(1)", probe: probe})
 	db.SetMaxOpenConns(1)
-	s.writer = db
 	var synchronous int
 	requireOK(t, db.QueryRowContext(t.Context(), `PRAGMA synchronous`).Scan(&synchronous))
 	if synchronous != 2 {
 		t.Fatal("group fixture requires synchronous=FULL", synchronous)
 	}
-	previousProgress, previousTiming := s.progress, s.timing
+	previousTiming := s.timing
+	restore := bindTestWriter(t, s, db)
 	var err error
-	s.progress, err = prepareProgressStatements(t.Context(), db)
-	requireOK(t, err)
 	s.timing, err = prepareTimingStatements(t.Context(), db, s.readers)
 	requireOK(t, err)
 	t.Cleanup(func() {
-		requireOK(t, s.progress.close())
 		requireOK(t, s.timing.close())
-		s.progress, s.timing, s.writer = previousProgress, previousTiming, original
+		s.timing = previousTiming
+		restore()
 		requireOK(t, db.Close())
 	})
 	return s, probe

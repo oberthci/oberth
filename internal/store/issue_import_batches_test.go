@@ -103,8 +103,8 @@ func probeImportBatches(t *testing.T, s *Store, probe *importBatchProbe) {
 	original := s.writer
 	db := sql.OpenDB(importBatchConnector{driver: original.Driver(), dsn: "file:" + s.path + "?mode=rw&_txlock=immediate&_pragma=foreign_keys(1)", probe: probe})
 	db.SetMaxOpenConns(1)
-	s.writer = db
-	t.Cleanup(func() { s.writer = original; requireOK(t, db.Close()) })
+	restore := bindTestWriter(t, s, db)
+	t.Cleanup(func() { restore(); requireOK(t, db.Close()) })
 }
 
 func TestIssueImportWriterBetweenBatches(t *testing.T) {

@@ -46,14 +46,23 @@ func probeProgressWriter(t *testing.T, s *Store) *queryProbe {
 	original := s.writer
 	db := sql.OpenDB(probeConnector{driver: original.Driver(), dsn: "file:" + s.path + "?mode=rw&_txlock=immediate&_pragma=foreign_keys(1)", probe: probe})
 	db.SetMaxOpenConns(1)
-	originalQueries := s.progress
-	queries, err := prepareProgressStatements(t.Context(), db)
-	requireOK(t, err)
-	s.writer, s.progress = db, queries
+	restore := bindTestWriter(t, s, db)
 	t.Cleanup(func() {
-		s.writer, s.progress = original, originalQueries
-		requireOK(t, queries.close())
+		restore()
 		requireOK(t, db.Close())
 	})
 	return probe
+}
+
+// Replacing a writer also rebinds its prepared SQL to that database handle.
+func bindTestWriter(t *testing.T, s *Store, db *sql.DB) func() {
+	t.Helper()
+	previous, statements := s.writer, s.progress
+	queries, err := prepareProgressStatements(t.Context(), db)
+	requireOK(t, err)
+	s.writer, s.progress = db, queries
+	return func() {
+		s.writer, s.progress = previous, statements
+		requireOK(t, queries.close())
+	}
 }

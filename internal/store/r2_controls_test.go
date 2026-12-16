@@ -43,8 +43,8 @@ func TestBusyStatementReportsWriterLock(t *testing.T) {
 	deferred, err := sql.Open("sqlite", "file:"+s.path+"?_pragma=busy_timeout(0)")
 	requireOK(t, err)
 	deferred.SetMaxOpenConns(1)
-	s.writer = deferred
-	defer func() { s.writer = original; requireOK(t, deferred.Close()) }()
+	restore := bindTestWriter(t, s, deferred)
+	defer func() { restore(); requireOK(t, deferred.Close()) }()
 	held, err := original.BeginTx(t.Context(), nil)
 	requireOK(t, err)
 	defer func() { requireOK(t, held.Rollback()) }()
