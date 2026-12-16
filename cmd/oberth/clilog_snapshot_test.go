@@ -99,7 +99,7 @@ func queuedSnapshotFixture(t *testing.T, first, history bool) *heldStatusFixture
 		document = strings.Replace(document, "- {name: other, template: build}", "- {name: other, template: retrying}", 1)
 		document += "    - name: retrying\n      retryStrategy: {limit: 2}\n      container:\n        image: oberth.ci/test:1\n        command: [sh, -c, 'exit 7']\n"
 	}
-	f, siblings, w := siblingStatusFixture(t, document)
+	f, siblings, w := siblingStatusFixture(t, holdWorkflowFixture{document: document, defaultHold: true})
 	other := w.Status.Nodes["other"]
 	other.Phase = wf.NodePending
 	if history {
