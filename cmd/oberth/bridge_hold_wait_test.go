@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -35,8 +36,8 @@ func TestBridgeWaitPickupUsesCurrentList(t *testing.T) {
 				t.Fatal("bridge changed the server facts", reply)
 			}
 			out := reply.Result.Content[len(reply.Result.Content)-1].Text
-			wantPickup := scenario == "omitted" || scenario == "held"
-			wantList := wantPickup || scenario == "ended" || scenario == "refused" || scenario == "other-run" || scenario == "read-refused"
+			wantPickup := slices.Contains([]string{"omitted", "held"}, scenario)
+			wantList := slices.Contains([]string{"omitted", "held", "ended", "refused", "other-run", "read-refused"}, scenario)
 			if strings.Contains(out, "Held ") != wantPickup || lists != boolCount(wantList) {
 				t.Fatal("bridge skipped the live check or offered stale pickup", lists, out)
 			}
