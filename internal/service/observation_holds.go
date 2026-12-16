@@ -138,7 +138,6 @@ func sameObservationRun(old, current stateport.ObservationRecord) bool {
 
 func mergeSavedHolds(state *observationState, previous observationState) {
 	state.Incomplete = state.Incomplete || previous.Incomplete
-	state.IncompleteReported = previous.IncompleteReported
 	seen := map[string]bool{}
 	saved := []model.HeldNotice{}
 	for _, h := range append(state.Saved, previous.Saved...) {
@@ -301,7 +300,6 @@ func (s *Service) holdObservationReady(e *holdEvaluation, complete bool) bool {
 	out.HoldsDrained = final && timely && complete
 	out.SnapshotNeeded = e.State.Incomplete
 	if out.HasHoldNotice() {
-		e.State.IncompleteReported = out.SnapshotNeeded
 		return true
 	}
 	if final {
@@ -317,10 +315,6 @@ func (s *Service) holdObservationReady(e *holdEvaluation, complete bool) bool {
 	}
 	if !s.c.Now().Before(deadline) {
 		out.TimedOut = !out.SnapshotNeeded
-		return true
-	}
-	if e.State.Incomplete && !e.State.IncompleteReported {
-		e.State.IncompleteReported = true
 		return true
 	}
 	return false

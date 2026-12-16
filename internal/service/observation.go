@@ -15,23 +15,22 @@ import (
 )
 
 type observationState struct {
-	Watcher            apicontract.Caller
-	CommitSHA          string
-	CommitTrigger      model.RunTrigger
-	Scope              []string
-	Admin              bool
-	Until              string
-	Baseline           [32]byte
-	EndCursor          int64
-	Cursor             int64
-	Delivered          []string
-	Rearmed            []string `json:",omitempty"`
-	Saved              []model.HeldNotice
-	Incomplete         bool
-	IncompleteReported bool
-	Events             apicontract.EventsWaitArgs
-	EventSnapshot      *apicontract.EventResult
-	RunResult          *apicontract.WaitResult
+	Watcher       apicontract.Caller
+	CommitSHA     string
+	CommitTrigger model.RunTrigger
+	Scope         []string
+	Admin         bool
+	Until         string
+	Baseline      [32]byte
+	EndCursor     int64
+	Cursor        int64
+	Delivered     []string
+	Rearmed       []string `json:",omitempty"`
+	Saved         []model.HeldNotice
+	Incomplete    bool
+	Events        apicontract.EventsWaitArgs
+	EventSnapshot *apicontract.EventResult
+	RunResult     *apicontract.WaitResult
 }
 
 func (s *Service) observationStore() (stateport.ObservationStore, error) {

@@ -293,7 +293,11 @@ func TestTaskIncompleteHistoryDoesNotSpin(t *testing.T) {
 	if err := db.RetainEvents(t.Context(), at().Add(time.Second), at().Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	first := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
+	first := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 10})
+	if got := readObservation(t, f, first.TaskID); got.Status != "working" {
+		t.Fatal("pruned history ended a healthy wait", got.Status)
+	}
+	f.offset.Store(int64(10 * time.Second))
 	out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, first.TaskID))
 	if !out.SnapshotNeeded {
 		t.Fatal("pruned history was hidden", out)
