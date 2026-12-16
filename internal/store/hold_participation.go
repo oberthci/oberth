@@ -14,9 +14,9 @@ import (
 // this display projection. Refuse an incomplete suffix instead of inventing it.
 func (s *Store) HoldParticipants(ctx context.Context, q stateport.HoldAction) ([]model.HoldParticipant, error) {
 	rows, err := s.readers.QueryContext(ctx, `SELECT details,participant_group FROM (SELECT id,details,
- dense_rank() OVER (ORDER BY actor,json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation')) AS participant_group,
- row_number() OVER (PARTITION BY actor,json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation') ORDER BY id) AS first,
- row_number() OVER (PARTITION BY actor,json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation') ORDER BY id DESC) AS last
+ dense_rank() OVER (ORDER BY actor,json_extract(details,'$.Participant.label'),json_extract(details,'$.Participant.host'),json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation')) AS participant_group,
+ row_number() OVER (PARTITION BY actor,json_extract(details,'$.Participant.label'),json_extract(details,'$.Participant.host'),json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation') ORDER BY id) AS first,
+ row_number() OVER (PARTITION BY actor,json_extract(details,'$.Participant.label'),json_extract(details,'$.Participant.host'),json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation') ORDER BY id DESC) AS last
  FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Participant') IS NOT NULL ) WHERE first=1 OR last=1 ORDER BY id DESC LIMIT 2049`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID)
 	if err != nil {
 		return nil, databaseError(err)
@@ -62,7 +62,7 @@ func (s *Store) TellHold(ctx context.Context, a stateport.Action, q stateport.Ho
 	}
 	return s.observe(ctx, func(tx *sql.Tx) error {
 		var found int
-		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT id FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Cycle.Operation')=? AND actor=? AND coalesce(json_extract(details,'$.Participant.session'),'')=? LIMIT 1)`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, q.Cycle.Operation, a.Actor, q.Participant.Session).Scan(&found)
+		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT id FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Cycle.Operation')=? AND actor=? AND coalesce(json_extract(details,'$.Participant.session'),'')=? AND coalesce(json_extract(details,'$.Participant.label'),'')=? AND coalesce(json_extract(details,'$.Participant.host'),'')=? LIMIT 1)`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, q.Cycle.Operation, a.Actor, q.Participant.Session, q.Participant.Label, q.Participant.Host).Scan(&found)
 		if err != nil {
 			return databaseError(err)
 		}

@@ -329,7 +329,7 @@ resolved path or native attempt, so default focus and display names cannot mark 
 Lists and waits carry summary metadata; only run get carries cycle pages.
 Pickup statistics count a hold once when pickup, exec, patch capture or resume is recorded.
 A cycle's attributed actor also proves pickup. Reservations and refused requests do not.
-Reruns avoided retain the released observed-continuation count, regardless of pass or
+Steps continued after a resume retain the released observed-continuation count, regardless of pass or
 failure; terminal resumes require a resumed-step container start. Successful continuations
 are a separate passing subset: passed live continuations and passed terminal resumes whose
 steps ran. Neither count replaces the final unassisted run.
@@ -388,3 +388,10 @@ event watchers and continued held waits return it before the run verdict. Statis
 and holds with a recorded end past an estimate. TestHoldClaimsAreConcurrentDisplayOnly,
 TestHoldEndActionsNotifyEventAndTaskWatchers and TestHoldNoticeReceiptRequiresSuccessfulAnswerWrite
 pin the boundary and delivery, including failed writes and passive browser reads.
+
+Hold observations marked with `_meta["io.oberth/observer"]=true` leave participants unchanged. CLI hold actions and waits send the unverified agent and host label. Refusals retain the native hold binding and actor; stats separate offers, openings, repair attempts, resumes and passes. Minutes not repeated sum run start to hold for resumed-and-passed steps with measured times; participant coverage is explicit.
+
+Generation facts stream all indexed audits with bounded memory. `refusal_count` is the
+complete total; `refusals` contains the latest 128 entries, or the latest suffix fitting
+an existing hold-end event. Receipt deduplication retains actor, label, host and session;
+participant display merges sessions while preserving first-action times.

@@ -94,8 +94,8 @@ func checkHoldStatsResume(t *testing.T, gap bool) {
 
 func assertKnownHoldSavings(t *testing.T, got model.AssistStatsCounts) {
 	t.Helper()
-	if got.ExecSessions != 1 || got.PatchesCaptured != 1 || got.Resumes != 1 || got.RerunsAvoided != 1 || got.ResumedPassedRuns != 1 {
+	if got.ExecSessions != 1 || got.PatchesCaptured != 1 || got.Resumes != 1 || got.StepsContinued != 1 || got.ResumedPassedRuns != 1 {
 		t.Fatalf("hold/exec/patch/resume/pass lost recorded continuation: %+v", got)
 	}
-	t.Logf("recorded continuations=%d; fixed runs=%d", got.RerunsAvoided, got.ResumedPassedRuns)
+	t.Logf("recorded continuations=%d; fixed runs=%d", got.StepsContinued, got.ResumedPassedRuns)
 }

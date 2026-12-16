@@ -14,6 +14,7 @@ const (
 	ProtocolVersion        = "2026-07-28"
 	ProtocolVersionMeta    = "io.modelcontextprotocol/protocolVersion"
 	LeaseSessionMeta       = "io.oberth/leaseSession"
+	ObserverMeta           = "io.oberth/observer"
 	ClientAgentMeta        = "io.oberth/agent"
 	SessionEndMethod       = "io.oberth/session/end"
 	ClientHostMeta         = "io.oberth/clientHost"

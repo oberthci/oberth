@@ -159,6 +159,7 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 		record.AssistanceExclusion = r.Origin.AssistanceExclusion
 	}
 	nameRecordHolds(named, &record, unknown, hideSteps)
+	nameRootRecord(r, &record)
 	return record, nil
 }
 

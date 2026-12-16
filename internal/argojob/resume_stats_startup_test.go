@@ -51,8 +51,8 @@ func checkTerminalResumeContainer(t *testing.T, phase wf.NodePhase, start *time.
 	}
 	stats, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Repositories: []string{r.Repo}, Since: r.CreatedAt.Add(-3 * time.Hour), Until: r.CreatedAt.Add(24 * time.Hour)})
 	compositionOK(t, err)
-	t.Logf("resumes=%d reruns avoided=%d", stats.Totals.Resumes, stats.Totals.RerunsAvoided)
-	if stats.Totals.Resumes != 1 || stats.Totals.RerunsAvoided != want || len(stats.Repositories) != 1 || stats.Repositories[0].RerunsAvoided != want {
+	t.Logf("resumes=%d steps continued after a resume=%d", stats.Totals.Resumes, stats.Totals.StepsContinued)
+	if stats.Totals.Resumes != 1 || stats.Totals.StepsContinued != want || len(stats.Repositories) != 1 || stats.Repositories[0].StepsContinued != want {
 		t.Fatalf("want %d observed container starts: %+v", want, stats)
 	}
 }

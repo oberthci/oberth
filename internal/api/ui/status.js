@@ -35,7 +35,7 @@ function statusScreen(view) {
    get("/api/status", signal), get("/api/repos?names_only=true", signal), get("/api/issues?limit=1", signal), runsToday(signal), view.stats]);
   if (signal.aborted) return;
   const totals = stats.totals, parts = status.parts || [], bad = parts.filter(part => !part.ready);
-  const velocity = number(totals.resumed_passed_runs) + " fixed, " + countText(totals.reruns_avoided, "rerun") + " avoided";
+  const velocity = number(totals.resumed_passed_runs) + " fixed, " + countText(totals.steps_continued, "step") + " continued";
   const agents = milestoneAgents(workspaceAgents(presence.agents), true);
   const general = [["Version", status.version],
    ["Repositories", [h("a", {href: "/repos?upstreams=*"}, number(repositories.repositories.length)), ", " + countText((repositories.upstreams || []).length, "upstream")]],
@@ -70,7 +70,13 @@ function holdStatsRows(stats) {
   ...reasonRows("Offer unknown reasons", c.unrecorded_hold_reasons, sub),
   row("Hold claims", c.hold_claims, false, sub),
   row("Holds ended past estimate", c.holds_ended_over_expected, false, sub),
-  row("Holds picked up", c.holds_picked_up, false, sub),
+  row("Holds opened", c.holds_picked_up, false, sub),
+  row("Repair attempted", c.holds_with_repair_attempt, false, sub),
+  row("Holds resumed", c.holds_resumed, false, sub),
+  row("Holds passed", c.holds_passed, false, sub),
+  row("Minutes not repeated", c.minutes_not_repeated == null ? "unknown" : c.minutes_not_repeated.toFixed(1), false, sub),
+  row("Measured passed steps", number(c.minutes_not_repeated_samples), false, sub),
+  row("Passing steps, time unknown", number(c.minutes_not_repeated_unknown), false, sub),
   row("Holds not picked up", c.holds_not_picked_up, false, sub),
   ...reasonRows("Not picked up reasons", c.not_picked_up_reasons, sub),
   row("Expired holds", c.expired_holds, false, sub),
@@ -79,7 +85,7 @@ function holdStatsRows(stats) {
   row("Fixed runs", c.resumed_passed_runs, false, sub),
   row("Failed after resume", c.resumed_failed_runs, false, sub),
   row("Resume outcome unknown", c.resumed_unknown_runs, false, sub),
-  row("Reruns avoided", c.reruns_avoided, false, sub),
+  row("Steps continued", c.steps_continued, false, sub),
   row("Successful continuations", c.successful_continuations, false, sub),
   row("Median unassisted run", seconds(c.median_run_minutes == null ? null : c.median_run_minutes * 60), false, sub),
   row("Released holds", c.released_holds, false, sub),
@@ -100,9 +106,10 @@ function holdStatsRows(stats) {
  }
  return [h("p", {}, time(stats.since), " to ", time(stats.until)), table(rows),
   ...(c.skew_note ? [h("p", {}, c.skew_note)] : []),
-  h("p", {}, "Totals and repository counts cover loaded assisted runs. Run duration medians use completed unassisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
-  h("p", {}, "Reruns avoided count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed. A final unassisted run is still required; saved minutes are not inferred."),
+  h("p", {}, (stats.repositories || []).length + " repositories in totals. Totals and repository counts cover loaded assisted runs. Run duration medians use completed unassisted runs. Activity medians include every loaded assisted run, including zeros. Skew means one run exceeds 25% of execs, holds or resumes."),
+  h("p", {}, "Steps continued after a resume count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed. A final unassisted run is still required; minutes not repeated sum run start to hold for resumed-and-passed steps with measured times."),
   h("p", {}, "Covered through ", time(stats.covered_through) || "unknown", "; sequence " + stats.covered_sequence),
   ...(stats.partial ? [h("p", {}, "partial: " + stats.partial_reason)] : []),
+  h("p", {}, "participants recorded since ", time(stats.participants_since) || "unknown", stats.participants_partial ? "; participant figures partial." : "."),
   h("p", {}, "Refusal reasons recorded since ", time(stats.refusals_since) || "unknown", ". Earlier input refusal history: unknown.")];
 }

@@ -14,10 +14,33 @@ import (
 )
 
 // HoldRefusal is an audit-only observation, without a run mutation.
-type HoldRefusal struct{ RunID, Step, Reason string }
+type HoldRefusal struct {
+	RunID, Step, Reason, NodeID, PodUID, NativeUID string
+	Generation                                     int64
+	Listing                                        bool
+	Participant                                    *model.HoldParticipant
+}
+
+func (q HoldRefusal) Audit() HoldAudit {
+	a := HoldAudit{Kind: "refusal", Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, RefusalReason: q.Reason, Reason: q.Reason, Participant: q.Participant, Listing: q.Listing}
+	if q.Generation > 0 {
+		a.Cycle = &AssistCycleChange{Operation: "refusal", NativeUID: q.NativeUID, Generation: q.Generation}
+	}
+	return a
+}
 
 func (q HoldRefusal) Valid() bool {
-	return q.RunID != "" && ValidHoldRefusalReason(q.Reason) && utf8.ValidString(q.Step) && utf8.RuneCountInString(q.Step) <= 200 && strings.IndexFunc(q.Step, unicode.IsControl) < 0
+	return q.validBinding() && q.RunID != "" && ValidHoldRefusalReason(q.Reason) && utf8.ValidString(q.Step) && utf8.RuneCountInString(q.Step) <= 200 && strings.IndexFunc(q.Step, unicode.IsControl) < 0
+}
+
+func (q HoldRefusal) validBinding() bool {
+	if q.Participant != nil && !ValidHoldParticipant(*q.Participant) {
+		return false
+	}
+	if q.Generation == 0 && q.NodeID == "" && q.PodUID == "" && q.NativeUID == "" {
+		return !q.Listing
+	}
+	return q.Generation > 0 && q.NodeID != "" && q.PodUID != "" && q.NativeUID != ""
 }
 
 // ValidHoldRefusalReason bounds the public reason retained in durable audits.
@@ -30,6 +53,7 @@ func ValidHoldRefusalReason(reason string) bool {
 type HoldAction struct {
 	Participant                       *model.HoldParticipant
 	HeldSince                         time.Time
+	OpenBy                            time.Time
 	TTLSeconds                        int64
 	RunID, Step, Kind, NodeID, PodUID string
 	FromStep                          string
@@ -115,6 +139,8 @@ func validInspection(q HoldAction) bool {
 type HoldAudit struct {
 	Participant                        *model.HoldParticipant `json:",omitempty"`
 	SupersededBy                       string                 `json:",omitempty"`
+	OpenBy                             time.Time              `json:",omitzero"`
+	Listing                            bool                   `json:",omitempty"`
 	HeldSince                          time.Time              `json:",omitzero"`
 	TTLSeconds                         int64                  `json:",omitempty"`
 	ID                                 int64                  `json:"-"`
@@ -132,5 +158,13 @@ type HoldAudit struct {
 
 func (q HoldAction) Audit(reason string) HoldAudit {
 	raw, _ := json.Marshal(q.Argv)
-	return HoldAudit{Participant: q.Participant, FromStep: q.FromStep, HeldSince: q.HeldSince, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
+	return HoldAudit{Participant: q.Participant, FromStep: q.FromStep, HeldSince: q.HeldSince, OpenBy: q.OpenBy, TTLSeconds: q.TTLSeconds, Kind: q.Kind, Step: q.Step, Reason: reason, RefusalReason: q.RefusalReason, Note: q.Note, Category: q.Category, FailedExit: q.FailedExit, NodeID: q.NodeID, PodUID: q.PodUID, Argc: len(q.Argv), ArgvSHA256: fmt.Sprintf("%x", sha256.Sum256(raw)), Cycle: q.Cycle}
+}
+
+func (q HoldAction) Refusal() HoldRefusal {
+	r := HoldRefusal{RunID: q.RunID, Step: q.Step, Reason: q.RefusalReason, NodeID: q.NodeID, PodUID: q.PodUID}
+	if q.Cycle != nil {
+		r.Generation, r.NativeUID = q.Cycle.Generation, q.Cycle.NativeUID
+	}
+	return r
 }

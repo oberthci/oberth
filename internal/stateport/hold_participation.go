@@ -29,12 +29,16 @@ func HoldParticipant(ctx context.Context) model.HoldParticipant {
 // MergeHoldParticipant keeps the latest action and the latest explicit estimate
 // separately, so a later inspection does not erase the agent's estimate.
 func MergeHoldParticipant(people []model.HoldParticipant, p model.HoldParticipant, op string) []model.HoldParticipant {
-	index := slices.IndexFunc(people, func(old model.HoldParticipant) bool { return old.Actor == p.Actor && old.Session == p.Session })
+	if op != "told" && holdParticipantAction(op) == "" {
+		return people
+	}
+	index := holdParticipantIndex(people, p)
 	if index < 0 {
 		people = append(people, model.HoldParticipant{Actor: p.Actor, Label: p.Label, Host: p.Host, Session: p.Session})
 		index = len(people) - 1
 	}
 	old := &people[index]
+	mergeHoldAttribution(old, p)
 	if op == "told" {
 		if old.ToldAt == nil || p.At.Before(*old.ToldAt) {
 			old.ToldAt = new(p.At)
@@ -47,7 +51,7 @@ func MergeHoldParticipant(people []model.HoldParticipant, p model.HoldParticipan
 	}
 	recordHoldAction(old, action, p.At)
 	if old.At.IsZero() || !p.At.Before(old.At) {
-		old.At, old.Label, old.Host = p.At, p.Label, p.Host
+		old.At, old.Session = p.At, p.Session
 	}
 	switch action {
 	case "claimed", "exec", "patched", "resumed":
@@ -101,4 +105,30 @@ func ValidHoldObservation(q HoldAction, identity string) bool {
 		return false
 	}
 	return q.Cycle.Operation == "told" || q.Cycle.Operation == "looked"
+}
+
+func holdParticipantIndex(people []model.HoldParticipant, p model.HoldParticipant) int {
+	index := slices.IndexFunc(people, func(old model.HoldParticipant) bool {
+		return old.Actor == p.Actor && old.Host == p.Host && old.Label == p.Label
+	})
+	if index < 0 {
+		index = slices.IndexFunc(people, func(old model.HoldParticipant) bool {
+			return old.Actor == p.Actor && old.Host == p.Host && (old.Label == "" || p.Label == "")
+		})
+	}
+	return index
+}
+
+func mergeHoldAttribution(old *model.HoldParticipant, p model.HoldParticipant) {
+	if old.Label == "" {
+		old.Label = p.Label
+	}
+	if old.Session == "" {
+		old.Session = p.Session
+	}
+}
+
+// SameHoldParticipantReceipt retains attribution and session lifecycle separately.
+func SameHoldParticipantReceipt(a, b model.HoldParticipant) bool {
+	return a.Actor == b.Actor && a.Label == b.Label && a.Host == b.Host && a.Session == b.Session
 }

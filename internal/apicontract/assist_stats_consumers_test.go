@@ -22,7 +22,7 @@ func TestAssistStatsRemovedFieldsHaveNoConsumers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	forbidden := []string{"unknown " + "savings"}
+	forbidden := []string{"unknown " + "savings", "reruns_" + "avoided", "Reruns" + "Avoided", "Reruns " + "avoided", "reruns " + "avoided"}
 	for _, suffix := range []string{"seconds", "resumes", "unknown", "methods", "unknown_reasons"} {
 		forbidden = append(forbidden, "time_"+"saved_"+suffix)
 	}

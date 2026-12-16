@@ -239,7 +239,7 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 	}
 	return bounded(func(ctx context.Context) (apicontract.HoldPage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "run_hold_list"}, func(ctx context.Context, current actor.Actor) (apicontract.HoldPage, error) {
-			return s.readRunHoldList(ctx, current, r)
+			return s.readRunHoldList(holdCallerContext(ctx, c), current, r)
 		})
 	}), nil
 }
@@ -366,7 +366,7 @@ func (s *Service) PrepareRunHoldExec(ctx context.Context, c apicontract.Caller, 
 			return err
 		}})
 		if !committed && err != nil {
-			err = s.recordHoldRefusal(ctx, stateport.Action{Actor: r.actor.Identity}, stateport.HoldRefusal{RunID: r.run.ID, Step: lease.hold.Step}, err)
+			err = s.recordHoldRefusal(ctx, stateport.Action{Actor: r.actor.Identity}, holdRefusal(lease.run, lease.hold), err)
 		}
 		if committed {
 			cause := ""

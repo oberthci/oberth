@@ -161,7 +161,7 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 		return session.failed(session.followEvents(input))
 	}
 	if row.definition.LongPoll {
-		if err = writeWrapped(a.diagnostic, waitingFor(row.definition, input)); err != nil {
+		if err = writeWaitDiagnostic(a.diagnostic, waitingFor(row.definition, input)); err != nil {
 			return a.failedDetail(err, options.detail)
 		}
 	}

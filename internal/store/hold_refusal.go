@@ -14,7 +14,7 @@ func (s *Store) RefuseHold(ctx context.Context, a stateport.Action, q stateport.
 	if !q.Valid() {
 		return refuse(invalid, nil)
 	}
-	v := stateport.HoldAudit{Kind: "refusal", Step: q.Step, RefusalReason: q.Reason, Reason: q.Reason}
+	v := q.Audit()
 	return s.change(ctx, mutation{a.Actor, "run.assist", "run", q.RunID, v}, func(tx *sql.Tx) error {
 		var id string
 		if err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE id=?`, q.RunID).Scan(&id); err != nil {
@@ -33,8 +33,14 @@ func (s *Store) recentHoldRefusal(ctx context.Context, tx *sql.Tx, actor string,
 	var raw string
 	err := tx.QueryRowContext(ctx, `SELECT created_at FROM audit INDEXED BY assist_refusal_time
  WHERE resource_type='run' AND action='run.assist' AND json_extract(details,'$.RefusalReason') IS NOT NULL
- AND resource_id=? AND created_at>=? AND actor=? AND json_extract(details,'$.RefusalReason')=? AND json_extract(details,'$.Step')=?
- ORDER BY id DESC LIMIT 1`, q.RunID, now.Add(-61*time.Second).Format(timestampFormat), actor, q.Reason, q.Step).Scan(&raw)
+ AND resource_id=? AND (? OR created_at>=?) AND (? OR actor=?)
+ AND json_extract(details,'$.RefusalReason')=? AND json_extract(details,'$.Step')=?
+ AND coalesce(json_extract(details,'$.NodeID'),'')=? AND coalesce(json_extract(details,'$.PodUID'),'')=?
+ AND coalesce(json_extract(details,'$.Cycle.Generation'),0)=?
+ AND coalesce(json_extract(details,'$.Cycle.NativeUID'),'')=?
+ AND coalesce(json_extract(details,'$.Listing'),0)=?
+ ORDER BY id DESC LIMIT 1`, q.RunID, q.Listing, now.Add(-61*time.Second).Format(timestampFormat), q.Listing, actor,
+		q.Reason, q.Step, q.NodeID, q.PodUID, q.Generation, q.NativeUID, q.Listing).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -45,7 +51,7 @@ func (s *Store) recentHoldRefusal(ctx context.Context, tx *sql.Tx, actor string,
 	if err != nil {
 		return refuse(corrupt, err)
 	}
-	if age := now.Sub(at); age >= 0 && age < time.Minute {
+	if age := now.Sub(at); q.Listing || age >= 0 && age < time.Minute {
 		return unchanged{}
 	}
 	return nil

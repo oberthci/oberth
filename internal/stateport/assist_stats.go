@@ -75,6 +75,7 @@ func (a *assistAccumulator) cycleAudits(ctx context.Context, f AssistStatsRun) (
 		}
 	}
 	a.counts.Resumes += len(resumes)
+	a.counts.HoldsResumed += len(resumes)
 	return resumes, nil
 }
 
@@ -140,7 +141,7 @@ func (a *assistAccumulator) cycles(ctx context.Context, f AssistStatsRun, holds 
 	if f.Run.Origin.Resumed() {
 		a.counts.Resumes++
 		if terminalResumeRan(f.Run) {
-			a.counts.RerunsAvoided++
+			a.counts.StepsContinued++
 			if f.Run.Status == stepmodel.RunPassed {
 				a.counts.SuccessfulContinuations++
 			}
@@ -172,8 +173,12 @@ func (a *assistAccumulator) resumedCycles(ctx context.Context, f AssistStatsRun,
 		}
 		delete(resumes, statsKey(c))
 		failedAgain = failedAgain || c.Outcome == "failed"
+		if c.Outcome == "passed" {
+			a.counts.HoldsPassed++
+			a.savedMinutes(f, c)
+		}
 		if observedContinuation(f.Run.Status, c) {
-			a.counts.RerunsAvoided++
+			a.counts.StepsContinued++
 			if c.Outcome != "failed" {
 				a.counts.SuccessfulContinuations++
 			}

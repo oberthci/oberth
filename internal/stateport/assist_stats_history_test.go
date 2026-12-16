@@ -16,7 +16,7 @@ func TestFromStepVelocityUsesHeldHistory(t *testing.T) {
 	f.Nodes[0].StartedAt = new(f.Cycles[0].StartedAt.Add(time.Minute))
 	f.Audits[0].FromStep = "gen"
 	got, _ := aggregateStats(t, []AssistStatsRun{f})
-	if got.Resumes != 1 || got.ResumedPassedRuns != 1 || got.RerunsAvoided != 1 || got.HoldToResumeSamples != 1 || got.HoldToResumeSeconds == nil || *got.HoldToResumeSeconds != 600 || got.ResumesByFromStep["gen"] != 1 {
+	if got.Resumes != 1 || got.ResumedPassedRuns != 1 || got.StepsContinued != 1 || got.HoldToResumeSamples != 1 || got.HoldToResumeSeconds == nil || *got.HoldToResumeSeconds != 600 || got.ResumesByFromStep["gen"] != 1 {
 		t.Fatal("upstream retry lost held-cycle velocity", got)
 	}
 }

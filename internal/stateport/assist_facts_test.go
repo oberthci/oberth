@@ -48,7 +48,7 @@ func TestStatsResumeAvoidedAndSuccessfulAreSeparate(t *testing.T) {
 			}
 			for _, counts := range []model.AssistStatsCounts{got, repos[0].AssistStatsCounts} {
 				values := velocityJSON(t, counts)
-				if counts.Resumes != 1 || counts.RerunsAvoided != avoided || values["successful_continuations"] != float64(successful) {
+				if counts.Resumes != 1 || counts.StepsContinued != avoided || values["successful_continuations"] != float64(successful) {
 					t.Fatal("avoided and successful continuations were conflated", outcome, values)
 				}
 			}
@@ -83,7 +83,7 @@ func checkTerminalStatsSubset(t *testing.T, status stepmodel.RunStatus, started 
 	got, repos := aggregateStats(t, []AssistStatsRun{f})
 	for _, counts := range []model.AssistStatsCounts{got, repos[0].AssistStatsCounts} {
 		values := velocityJSON(t, counts)
-		if counts.Resumes != 1 || counts.RerunsAvoided != avoided || values["successful_continuations"] != float64(successful) {
+		if counts.Resumes != 1 || counts.StepsContinued != avoided || values["successful_continuations"] != float64(successful) {
 			t.Fatal("start and success facts were conflated", status, started, values)
 		}
 	}

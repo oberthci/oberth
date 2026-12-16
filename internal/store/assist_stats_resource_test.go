@@ -131,7 +131,7 @@ func TestAssistStatsRunCompletionWithoutHelperOutcome(t *testing.T) {
 	defer reopened.Close()
 	got, err := reopened.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: r.CreatedAt.Add(-time.Hour), Until: testOptions().Clock()})
 	requireOK(t, err)
-	if got.Totals.RerunsAvoided != 1 || got.Totals.ResumedPassedRuns != 1 {
+	if got.Totals.StepsContinued != 1 || got.Totals.ResumedPassedRuns != 1 {
 		t.Fatal("completion fallback lost provenance", got)
 	}
 }

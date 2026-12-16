@@ -162,7 +162,7 @@ func (s *Service) recordLogLooks(ctx context.Context, a actor.Actor, r stateport
 		}
 		recorded := false
 		for _, p := range people {
-			if p.Actor == q.Participant.Actor && p.Session == q.Participant.Session {
+			if stateport.SameHoldParticipantReceipt(p, *q.Participant) {
 				_, recorded = p.Actions["looked"]
 			}
 		}

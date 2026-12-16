@@ -29,9 +29,11 @@ type RunRecord struct {
 	Findings            []Finding                 `json:"findings,omitempty"`
 	UnarmedSteps        []model.UnarmedStep       `json:"unarmed_steps,omitempty"`
 	AssistanceExclusion model.AssistanceExclusion `json:"assistance_exclusion,omitzero"`
-	AssistCycles        []AssistCycle             `json:"assist_cycles,omitzero"`
-	NextAssistAfter     *int64                    `json:"next_assist_after,omitempty"`
-	LogUsage            *logcontract.Usage        `json:"log_usage,omitempty"`
+	// HoldCounts is absent when complete counts exceed the evidence budget.
+	HoldCounts      *model.HoldCounts  `json:"hold_counts,omitempty"`
+	AssistCycles    []AssistCycle      `json:"assist_cycles,omitzero"`
+	NextAssistAfter *int64             `json:"next_assist_after,omitempty"`
+	LogUsage        *logcontract.Usage `json:"log_usage,omitempty"`
 	stepmodel.RunSummary
 	model.RunCause
 	// SelectedFile is the explicit workflow choice, including refused admissions.

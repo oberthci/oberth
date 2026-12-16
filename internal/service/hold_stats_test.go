@@ -90,7 +90,7 @@ func assertHoldRefusalAudit(t *testing.T, rows []model.AuditAction, reason strin
 	if err := json.Unmarshal([]byte(rows[0].Details), &record); err != nil {
 		t.Fatal(err)
 	}
-	if rows[0].Action != "run.assist" || record.Kind != "refusal" || record.Cycle != nil || record.RefusalReason != reason {
+	if rows[0].Action != "run.assist" || record.Kind != "refusal" || record.RefusalReason != reason {
 		t.Fatal("refusal was not audit-only", record)
 	}
 }

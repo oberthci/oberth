@@ -252,8 +252,15 @@ func checkHoldClaimRefusal(t *testing.T, mode string) {
 	if mode == "too-long" && publicerr.Classify(err).Remedy() != "release the hold and fix in a commit" {
 		t.Fatal(err)
 	}
-	if len(f.store.native.Audits()) != before {
-		t.Fatal("refusal accepted a claim")
+	rows := f.store.native.Audits()[before:]
+	if mode == "too-long" || mode == "stale-generation" {
+		assertHoldRefusalAudit(t, rows, publicerr.Classify(err).Reason())
+	} else if len(rows) != 0 {
+		t.Fatal("unauthorized or invalid claim wrote audit", rows)
+	}
+	run, readErr := f.store.Run(t.Context(), runID)
+	if readErr != nil || run.Assistance.Count != 0 {
+		t.Fatal("refusal accepted a claim", run, readErr)
 	}
 }
 

@@ -27,7 +27,7 @@ type HeldNotice struct {
 	OpenBy           time.Time `json:"open_by,omitzero"`
 	SecondsAfterOpen int64     `json:"seconds_after_open"`
 	PatchOnly        bool      `json:"patch_only"`
-	FirstCommand     string    `json:"first_command"`
+	FirstCommand     string    `json:"first_command,omitempty"`
 	Guidance         string    `json:"guidance,omitempty"`
 }
 
@@ -40,6 +40,9 @@ func (h HeldNotice) ContinuationKey() string {
 // Actionable describes resume readiness; Remedy can offer inspection while waiting.
 type LiveHold struct {
 	HeldNotice
+	// RefusalCount includes history older than the latest 128 Refusals.
+	RefusalCount int               `json:"refusal_count,omitempty"`
+	Refusals     []HoldRefusal     `json:"refusals,omitempty"`
 	HoldReason   string            `json:"hold_reason,omitempty"`
 	Participants []HoldParticipant `json:"participants,omitempty"`
 	End          time.Time         `json:"end,omitzero"`

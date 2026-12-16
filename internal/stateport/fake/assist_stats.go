@@ -31,6 +31,8 @@ func (f *Runs) AssistStats(ctx context.Context, q stateport.AssistStatsFilter) (
 		}
 	}
 	out.CoveredThrough, out.RefusalsSince = stateport.AssistStatsCoverage(assisted)
+	out.ParticipantsSince = stateport.ParticipantsCoverage(assisted)
+	out.ParticipantsPartial = out.ParticipantsSince == nil || out.Since.Before(*out.ParticipantsSince)
 	if len(assisted) > 0 {
 		out.CoveredSequence = assisted[len(assisted)-1].Run.Sequence
 	}

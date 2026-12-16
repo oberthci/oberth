@@ -16,6 +16,11 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 	if !r.Origin.AssistRequested && !r.Origin.Assisted {
 		return nil
 	}
+	counts, err := s.c.HoldStore.HoldCounts(ctx, r.ID)
+	if err != nil {
+		return err
+	}
+	out.HoldCounts = counts
 	limit := pageLimit(q.AssistLimit, 50)
 	h, err := s.c.HoldStore.AssistHistory(ctx, r.ID, q.AssistAfter, limit)
 	if err != nil {
@@ -27,9 +32,11 @@ func (s *Service) cyclePage(ctx context.Context, r stateport.Run, q runQuery, ou
 	}
 	stepAssistance(r, h, out.Steps)
 	out.AssistPatch = &stepmodel.AssistPatch{PatchDigest: h.Patch.Digest, Bytes: h.Patch.Size, State: h.Patch.State, Version: h.Patch.Version}
-	for _, c := range h.Cycles {
-		out.AssistCycles = append(out.AssistCycles, apicontract.AssistCycle{Sequence: c.Sequence, Step: r.StepNames().StepSelector(c.Step), Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
+	out.AssistCycles, err = s.cycleRecords(ctx, r, h.Cycles)
+	if err != nil {
+		return err
 	}
+
 	if len(h.Cycles) > 0 && h.Cycles[len(h.Cycles)-1].Sequence < h.LastSequence {
 		next := h.Cycles[len(h.Cycles)-1].Sequence
 		out.NextAssistAfter = &next
@@ -86,4 +93,22 @@ func stepAssistance(r stateport.Run, h model.AssistHistory, steps []stepmodel.Ru
 		step.AssistCount = h.StepCounts[step.Path]
 		step.AssistState = stepAssistState(*step, h.StepOutcomes[step.Path], active)
 	}
+}
+
+func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []model.AssistCycle) ([]apicontract.AssistCycle, error) {
+	var cycles []apicontract.AssistCycle
+	for _, c := range records {
+		q := holdCycleIntent(r, model.LiveHold{HeldNotice: model.HeldNotice{Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Generation: c.Generation}}, "")
+		q.Cycle.NativeUID = c.NativeUID
+		record, err := s.c.HoldStore.HoldRecord(ctx, q)
+		if err != nil {
+			return nil, err
+		}
+		if c.Cause == "" && len(record.Refusals) > 0 {
+			c.Cause = record.Refusals[len(record.Refusals)-1].Reason
+		}
+
+		cycles = append(cycles, apicontract.AssistCycle{ResumedBy: record.ResumedBy, ResumedAt: record.ResumedAt, ExecCount: record.ExecCount, Refusals: record.Refusals, RefusalCount: record.RefusalCount, Sequence: c.Sequence, Step: r.StepNames().StepSelector(c.Step), Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
+	}
+	return cycles, nil
 }

@@ -61,7 +61,7 @@ func assertRepairStatsSurface(t *testing.T, raw []byte, successful int) {
 		t.Fatal(err)
 	}
 	c := got.Totals
-	values := []int{c.HoldsOffered, c.HoldsPickedUp, c.HoldsNotPickedUp, c.Resumes, c.RerunsAvoided, c.SuccessfulContinuations}
+	values := []int{c.HoldsOffered, c.HoldsPickedUp, c.HoldsNotPickedUp, c.Resumes, c.StepsContinued, c.SuccessfulContinuations}
 	if !slices.Equal(values, []int{1, 1, 0, 1, 1, successful}) || !bytes.Contains(raw, []byte(`"successful_continuations"`)) {
 		t.Fatal("surface changed continuation facts", c)
 	}
