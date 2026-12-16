@@ -16,7 +16,7 @@ export async function runReview(client) {
    if(url.pathname==='/api/runs'){const page=await response.json();page.runs=[{...page.runs[0],held:true,display_reason:'test failed: exit 2',selected_file:'',assist_count:0}];return new Response(JSON.stringify(page));}
    if(url.pathname!=='/api/runs/22222222')return response;
    if(reviewScene==='long')(window.reviewPlanReads||=[]).push({view:url.searchParams.get('view'),limit:url.searchParams.get('step_limit')});
-   const run=await response.json();run.failed=0;run.held=false;run.display_reason='';run.assistance_header=null;run.next='';run.advisory='';run.findings=[];run.detail='';
+   const run=await response.json();run.failed=0;run.held=false;run.display_reason='';run.assistance_header=null;run.next=null;run.advisory='';run.findings=[];run.detail='';
    if(reviewScene==='empty'){run.steps=[];run.status='failed';run.failure=null;run.display_reason='workflow input refused';run.detail='DETAIL-ONLY: obsolete paragraph';}
    else if(reviewScene==='long'){
     const failed={plan_path:'p201',name:'failed after first page',status:'failed',display_reason:'exit 2',attempts:[{node_id:'n201'}]};

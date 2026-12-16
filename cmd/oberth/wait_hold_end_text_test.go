@@ -15,7 +15,7 @@ func TestHeldWaitTextNamesEndAndOffersHoldBesideIt(t *testing.T) {
 	who := []model.HoldParticipant{{Label: "lane", Host: "box"}}
 	ended := model.HeldNotice{RunID: "deadbeef", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}
 	live := ended
-	live.Generation, live.SecondsAfterOpen, live.FirstCommand = 2, 600, "oberth log deadbeef build"
+	live.Generation, live.SecondsAfterOpen, live.FirstCommand = 2, 600, nextFixture("oberth log deadbeef build")
 	live.OpenBy = time.Date(2030, 1, 1, 0, 10, 0, 0, time.UTC)
 	for _, c := range []struct {
 		end     model.HoldEnd

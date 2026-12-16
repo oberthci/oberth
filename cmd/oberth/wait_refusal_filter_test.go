@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -133,7 +134,7 @@ func TestWaitRefusalsRetainEveryReportedReason(t *testing.T) {
 			t.Fatal("reported the wrong refusals", refs)
 		}
 		for i, h := range want {
-			if refs[i].HeldNotice != h.HeldNotice || refs[i].Reason != h.Reason || refs[i].Detail != h.Detail {
+			if !reflect.DeepEqual(refs[i].HeldNotice, h.HeldNotice) || refs[i].Reason != h.Reason || refs[i].Detail != h.Detail {
 				t.Fatal("discarded listed refusal facts", refs[i], h)
 			}
 		}

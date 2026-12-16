@@ -25,7 +25,7 @@ function runHeader(run, actions) {
   h("a", {class: "run-branch muted", title: run.ref, href: "/runs?" + params({repos: run.repo, ref: run.ref})}, refName(run.ref)), (runHeld(run) ? h("span", {class: "state held", title: "held for a fix"}, "held for a fix") : state(run.status, run.display_reason)), actions),
   runFacts(run),
   runNotice(run),
-  summaryLine(run.next?.startsWith("oberth run patch ") || run.next?.startsWith("Saved patch ") ? run.next : "", "run-next")].filter(Boolean);
+  summaryLine(run.next?.name === "run_patch" ? "oberth run patch " + run.next.arguments.id + (run.next.message ? " #commit; push -o oberth.run=1" : "") : run.next?.message?.startsWith("Saved patch ") ? run.next.message : "", "run-next")].filter(Boolean);
 }
 function runNotice(run) {
  if (run.status === "passed" && runAssistanceExcluded(run)) return summaryLine("Cannot promote: needs an unassisted pass", "run-notice");
@@ -184,6 +184,6 @@ function runActions(view, run, repositories) {
  if (["queued", "running"].includes(run.status)) region.append(action("Cancel", () => call("run_cancel", args, signal), view, {question: copy.cancel[0]}));
  if (["passed", "failed", "cancelled"].includes(run.status)) region.append(action("Rerun", () => call("run_rerun", args, signal), view, {rerun: true}));
  const repository = repositories.find(repo => repo.repo === run.repo);
- if (run.status === "passed" && !runAssistanceExcluded(run) && run.commit_sha && run.next?.startsWith("oberth promote ") && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
+ if (run.status === "passed" && !runAssistanceExcluded(run) && run.commit_sha && run.next?.name === "promote" && repository?.default_branch && refName(run.ref) !== refName(repository.default_branch)) region.append(action("Promote", () => call("promote", {repo: run.repo, sha: run.commit_sha, reason: "web UI"}, signal), view));
  return region;
 }

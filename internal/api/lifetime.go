@@ -110,6 +110,7 @@ func (b *deliveryBudget) expiredResponse(ctx context.Context, m apicontract.Meta
 	} else {
 		resp.Result = s.toolFailure(ctx, deadlineError(m))
 	}
+	resp.Error = s.nextError(ctx, resp.Error)
 	return resp
 }
 func deadlineError(m apicontract.Metadata) error {

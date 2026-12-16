@@ -19,7 +19,7 @@ func TestElicitationDecisionTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := call(t.Context())
-	if err != nil || got.RunID != r.ID || got.FixSHA != *r.CommitSHA || got.Decision != "" || got.NextCommand != "" {
+	if err != nil || got.RunID != r.ID || got.FixSHA != *r.CommitSHA || got.Decision != "" || eventTestText(got.NextCommand) != "" {
 		t.Fatal(got, err)
 	}
 	r.Status = stepmodel.RunFailed

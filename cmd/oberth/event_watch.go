@@ -54,7 +54,7 @@ func standingWatchArgs(input []byte) (apicontract.EventsWaitArgs, error) {
 
 func (a application) renderEventLines(page apicontract.EventResult) error {
 	for _, e := range page.Events {
-		if _, err := fmt.Fprintf(a.out, "%s; next: %s\n", e.Summary, e.NextCommand); err != nil {
+		if _, err := fmt.Fprintf(a.out, "%s; next: %s\n", e.Summary, eventNextText(e.NextCommand)); err != nil {
 			return err
 		}
 	}

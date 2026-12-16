@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // Populate optional fields from the actual types, including future additions.
@@ -80,9 +81,19 @@ func checkWorkspaceWireKeys(t *testing.T, typ reflect.Type) {
 	}
 }
 
+func workspacePrimitive(typ reflect.Type) (reflect.Value, bool) {
+	switch typ {
+	case reflect.TypeFor[stepmodel.NextStep]():
+		return reflect.ValueOf(stepmodel.NextStep{Name: "run_list", Arguments: map[string]any{}, Before: "sample", Message: "sample"}), true
+	case reflect.TypeFor[time.Time]():
+		return reflect.ValueOf(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)), true
+	}
+	return reflect.Value{}, false
+}
+
 func workspaceValue(typ reflect.Type) reflect.Value {
-	if typ == reflect.TypeFor[time.Time]() {
-		return reflect.ValueOf(time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC))
+	if value, ok := workspacePrimitive(typ); ok {
+		return value
 	}
 	v := reflect.New(typ).Elem()
 	switch typ.Kind() {

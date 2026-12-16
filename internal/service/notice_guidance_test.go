@@ -58,7 +58,7 @@ func checkNoticeEvent(t *testing.T, e model.AgentEvent, i int) {
 	if err := json.Unmarshal(e.Data, &h); err != nil {
 		t.Fatal(err)
 	}
-	if !h.OpenBy.Equal(h.HeldSince.Add(300*time.Second)) || h.SecondsAfterOpen != 1800 || h.FirstCommand != "oberth log "+runID+" "+h.Step {
+	if !h.OpenBy.Equal(h.HeldSince.Add(300*time.Second)) || h.SecondsAfterOpen != 1800 || nextTestText(h.FirstCommand) != "oberth log "+runID+" "+h.Step {
 		t.Fatal("notice lost times or first command", h)
 	}
 	want := ""

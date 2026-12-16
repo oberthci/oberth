@@ -2,6 +2,7 @@ package client
 
 import (
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"slices"
 	"testing"
 
@@ -28,13 +29,14 @@ func TestBridgeRefusalKeepsRequiredContext(t *testing.T) {
 		}
 	}
 	var shown struct {
-		Reason, Remedy string
-		Context        []string
+		Reason  string
+		Remedy  stepmodel.NextStep
+		Context []string
 	}
 	if json.Unmarshal(frame, &reply) != nil || !reply.Result.IsError || len(reply.Result.Content) != 1 || json.Unmarshal([]byte(reply.Result.Content[0].Text), &shown) != nil {
 		t.Fatalf("bridge did not relay the refusal: %s", frame)
 	}
-	if shown.Reason != refusal.Reason() || shown.Remedy != refusal.Remedy() || !slices.Equal(shown.Context, refusal.Context) {
+	if shown.Reason != refusal.Reason() || shown.Remedy.Message != refusal.Remedy() || !slices.Equal(shown.Context, refusal.Context) {
 		t.Fatalf("bridge dropped the refusal context: %s", frame)
 	}
 }

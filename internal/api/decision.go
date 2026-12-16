@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 type decisionEntry struct {
@@ -165,7 +166,7 @@ func answeredDecision(target apicontract.RunDecision, responses map[string]json.
 	switch answer.Action {
 	case "accept":
 		target.Decision = "fresh_run"
-		target.NextCommand = "oberth run rerun " + target.RunID
+		target.NextCommand = stepmodel.NextCall("run_rerun", map[string]any{"id": target.RunID})
 	case "decline":
 		target.Decision = "declined"
 	case "cancel":

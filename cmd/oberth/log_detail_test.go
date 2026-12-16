@@ -103,7 +103,7 @@ func logDetailBindings() apicontract.Bindings {
 		steps = append(steps, stepmodel.RunStep{Path: name, Name: name, Status: stepmodel.StepFailed, DisplayReason: "exited with code 7", Detail: step["detail"].(string)})
 	}
 	usage := &logcontract.Usage{PhysicalRunID: "physical", Body: logcontract.StorageBytes{Logical: 918, Allocated: 4096}, Index: logcontract.StorageBytes{Logical: 13840, Allocated: 16384}, ProtectionReason: "archive eligibility unknown", Trimmed: true, CaptureLimited: true, CaptureReason: "run log byte limit reached", Incomplete: true}
-	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunFailed, Steps: steps, Next: "oberth run get run"}, LogUsage: usage}}
+	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run", Status: stepmodel.RunFailed, Steps: steps, Next: nextFixture("oberth run get run")}, LogUsage: usage}}
 	b.RunLogs.Handler = &fake.Handler[apicontract.RunLogsArgs, apicontract.LogResult]{Value: apicontract.LogResult{Content: "step output\n", Usage: usage}}
 	return b
 }

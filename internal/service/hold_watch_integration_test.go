@@ -50,10 +50,10 @@ func checkHoldEndStandingLine(t *testing.T, outcome string) {
 	e := page.Events[0]
 	for _, word := range []string{runID, "build", "lane@box", "helper@box", outcome} {
 		if !strings.Contains(e.Summary, word) {
-			t.Fatalf("missing %q: summary=%q next=%q", word, e.Summary, e.NextCommand)
+			t.Fatalf("missing %q: summary=%q next=%q", word, e.Summary, eventTestText(e.NextCommand))
 		}
 	}
-	if len(e.Data) != 0 || !strings.Contains(e.NextCommand, "run_get") || strings.Contains(e.Summary, "source change") {
+	if len(e.Data) != 0 || !strings.Contains(eventTestText(e.NextCommand), "run_get") || strings.Contains(e.Summary, "source change") {
 		t.Fatal("unsafe or incomplete watch projection", e)
 	}
 }

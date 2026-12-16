@@ -6,8 +6,8 @@ import (
 	"fmt"
 
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func heldCommand(r stateport.Run, h model.HeldNotice) model.HeldNotice {
@@ -15,7 +15,7 @@ func heldCommand(r stateport.Run, h model.HeldNotice) model.HeldNotice {
 		return h
 	}
 	step := r.StepNames().StepSelector(h.Step)
-	h.FirstCommand = fmt.Sprintf("oberth log %s %s", publicerr.ShellWord(r.ID), publicerr.ShellWord(step))
+	h.FirstCommand = stepmodel.NextCall("run_logs", map[string]any{"id": r.ID, "step": step})
 	return h
 }
 

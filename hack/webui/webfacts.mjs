@@ -56,7 +56,7 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
    window.fetch=(path,options)=>new URL(path,location.href).pathname.endsWith('/logs')?Promise.resolve(new Response(JSON.stringify({content:window.webFactsContent||'',meta:{},usage:{body:{logical:987654}}}))):original(path,options);
    const buttons=[];
    try {
-    for(const next of ['Ask an operator to promote.','oberth log '+run.id,'oberth promote '+run.commit_sha]){
+    for(const next of [{name:'run_logs',arguments:{id:run.id},before:'ask_operator',message:'Ask an operator to promote.'},{name:'run_logs',arguments:{id:run.id}},{name:'promote',arguments:{repo:run.repo,sha:run.commit_sha}}]){
      const offered={...run,status:'passed',assist_count:0,assistance_exclusion:null,ref:'refs/heads/topic',next};
      const actions=runActions(screen,offered,[{repo:run.repo,default_branch:'main'}]);
      document.querySelector('.run-actions').replaceWith(actions);
@@ -72,7 +72,7 @@ export async function webFacts(client,{assertions=true,phase='after'}={}) {
    } finally {window.fetch=original;}
   })()`);
   expect(detail.selected===detail.after&&detail.name==='format'&&!detail.size,'step selection stays and whole-run size leaves its header',{width,theme,detail});
-  expect(detail.buttons.every(item=>item.labels.includes('Promote')===item.next.startsWith('oberth promote ')),'promotion must follow the caller offer',{width,theme,buttons:detail.buttons});
+  expect(detail.buttons.every(item=>item.labels.includes('Promote')===(item.next?.name==='promote')),'promotion must follow the caller offer',{width,theme,buttons:detail.buttons});
   expect(detail.logs.every(log=>log.shown===(!!log.content||['running','held'].includes(log.status))),'empty finished logs hide; live and nonempty logs keep their terminal',{width,theme,logs:detail.logs});
   results.push({width,theme,detail});await capture(`finished-empty-log-${width}-${theme}`);
  }

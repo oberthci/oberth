@@ -94,7 +94,7 @@ func renderRunHeading(out io.Writer, run map[string]any) error {
 	if err := writeWrapped(out, "Run "+publicText(run["id"])+"  "+publicText(run["status"])); err != nil {
 		return err
 	}
-	return renderNext(out, publicText(run["next"]))
+	return renderNext(out, nextStepText(run["next"]))
 }
 
 func renderNext(out io.Writer, next string) error {

@@ -22,7 +22,7 @@ func TestRunRowsNextUsesCurrentSibling(t *testing.T) {
 	serverReadOK(t, err)
 	before, err := call(t.Context())
 	serverReadOK(t, err)
-	if len(before.Runs) != 1 || before.Runs[0].ID != id || before.Runs[0].Next != "oberth log "+id {
+	if len(before.Runs) != 1 || before.Runs[0].ID != id || nextStepText(before.Runs[0].Next) != "oberth log "+id {
 		t.Fatal(before)
 	}
 	newer := strings.Repeat("f", 32)
@@ -30,7 +30,7 @@ func TestRunRowsNextUsesCurrentSibling(t *testing.T) {
  SELECT ?,repo_id,ref,'passed',release,origin,json_set(summary,'$.id',?,'$.status','passed'),admission,1,1,0 FROM runs WHERE id=?`, newer, newer, id)
 	after, err := call(t.Context())
 	serverReadOK(t, err)
-	if len(after.Runs) != 1 || after.Runs[0].ID != id || after.Runs[0].Next != "oberth run get "+newer+" # newer run" {
+	if len(after.Runs) != 1 || after.Runs[0].ID != id || nextStepText(after.Runs[0].Next) != "oberth run get "+newer+" # newer run" {
 		t.Fatal("next advice retained a sibling selection", after)
 	}
 	// The same prepared call must still resolve current authority after warming

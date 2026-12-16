@@ -140,7 +140,7 @@ func (f *patchKeepFixture) offer(t *testing.T, svc *service.Service, want string
 		t.Fatal(err)
 	}
 	record, err := read(t.Context())
-	if err != nil || !strings.HasPrefix(record.Next, want) {
+	if err != nil || !strings.HasPrefix(nextStepText(record.Next), want) {
 		t.Fatalf("patch offer %q, want %q (%v)", record.Next, want, err)
 	}
 }

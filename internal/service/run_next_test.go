@@ -115,8 +115,8 @@ func readNextViewsAs(t *testing.T, f *fixture, r stateport.Run, a actor.Actor) [
 
 func requireNextAdvice(t *testing.T, v stepmodel.RunSummary, want string) {
 	t.Helper()
-	if v.Next != want || len([]rune(v.Next)) > 80 || strings.ContainsAny(v.Next, "\r\n") {
-		t.Fatalf("next=%q, want %q", v.Next, want)
+	if nextTestText(v.Next) != want || len([]rune(nextTestText(v.Next))) > 80 || strings.ContainsAny(nextTestText(v.Next), "\r\n") {
+		t.Fatalf("next=%q, want %q", nextTestText(v.Next), want)
 	}
 }
 
@@ -134,8 +134,8 @@ func TestRunNextHeldUsesBoundSnapshotAndCompleteStepSet(t *testing.T) {
 			f.store.native.SeedSteps(runID, steps)
 			f.holds.setLive(runID, []model.LiveHold{h})
 			got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: runID, Offset: 1, Limit: 1})
-			if err != nil || got.Next != want {
-				t.Fatalf("next=%q want %q: %v", got.Next, want, err)
+			if err != nil || nextTestText(got.Next) != want {
+				t.Fatalf("next=%q want %q: %v", nextTestText(got.Next), want, err)
 			}
 		})
 	}
@@ -168,8 +168,8 @@ func TestRunNextBoundsNativeChildAndLongHexIDs(t *testing.T) {
 				r.Failure = &stepmodel.FailureRecord{Class: stepmodel.FailureInfrastructure}
 				f.store.native.SeedRun(r)
 				got, err := f.s.RunGet(t.Context(), caller(), viewQuery{ID: id})
-				if err != nil || got.Next == "" || len([]rune(got.Next)) > 80 {
-					t.Fatalf("next=%q: %v", got.Next, err)
+				if err != nil || nextTestText(got.Next) == "" || len([]rune(nextTestText(got.Next))) > 80 {
+					t.Fatalf("next=%q: %v", nextTestText(got.Next), err)
 				}
 			})
 		}
@@ -240,8 +240,8 @@ func TestRunNextResumeUsesFlagIndependentManualRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(got.Next, "git push oberth HEAD # run_resume "+r.ID) || strings.Contains(got.Next, "oberth.resume") {
-		t.Fatalf("unsupported push-option dependency: %q", got.Next)
+	if !strings.HasPrefix(nextTestText(got.Next), "git push oberth HEAD # run_resume "+r.ID) || strings.Contains(nextTestText(got.Next), "oberth.resume") {
+		t.Fatalf("unsupported push-option dependency: %q", nextTestText(got.Next))
 	}
 	if spy.calls != 0 {
 		t.Fatal("advice started a retry")
@@ -259,7 +259,7 @@ func requireNextListAdvice(t *testing.T, r stateport.Run, listed, single stepmod
 	t.Helper()
 	wantList := "oberth log " + r.ID
 	if r.Status == stepmodel.RunRunning || r.Status == stepmodel.RunQueued {
-		wantList = single.Next
+		wantList = nextTestText(single.Next)
 	} else if !r.HasAdmission && r.Origin.NativeUID() == "" {
 		wantList = "oberth run get " + r.ID + " --detail"
 	}

@@ -75,7 +75,7 @@ func publicHoldWait(t *testing.T, f *heldStatusFixture, transport, until string)
 	if transport == "MCP" {
 		raw := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_wait", apicontract.RunWaitArgs{ID: f.run.ID, Until: until, TimeoutS: 30})
 		var result apicontract.WaitResult
-		if err := json.Unmarshal(raw, &result); err != nil || result.TimedOut || result.Run == nil || result.Run.Next == "" {
+		if err := json.Unmarshal(raw, &result); err != nil || result.TimedOut || result.Run == nil || result.Run.Next == nil {
 			t.Error("MCP wait lost ready hold or next command", string(raw), err)
 		}
 		return string(raw)

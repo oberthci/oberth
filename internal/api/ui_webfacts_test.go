@@ -11,16 +11,16 @@ import (
 func TestUIWebFactsPromotionOffer(t *testing.T) {
 	runUIActionContract(t, `
 const sha='a'.repeat(40), passed={...run,status:'passed',commit_sha:sha}, repos=[{repo:run.repo,default_branch:'main'}];
-for(const next of [undefined,'','Ask an operator to promote.','oberth log '+run.id,'oberth promote '+sha]){
+for(const next of [undefined,null,{name:'run_get',arguments:{id:run.id},message:'Ask an operator to promote.'},{name:'run_logs',arguments:{id:run.id}},{name:'promote',arguments:{repo:run.repo,sha}}]){
  const view=reset(),buttons=runActions(view,{...passed,next},repos).children.map(node=>node.label);
- assert(buttons.join(',')===(next?.startsWith('oberth promote ')?'Rerun,Promote':'Rerun'),'promotion must follow this caller\'s run.next offer: '+next);
+ assert(buttons.join(',')===(next?.name==='promote'?'Rerun,Promote':'Rerun'),'promotion must follow this caller\'s run.next offer: '+next);
  if(buttons.includes('Promote')){
   await view.actionButtons.find(node=>node.label==='Promote').click();
   assert(calls.length===1&&calls[0].name==='promote'&&calls[0].args.repo===run.repo&&calls[0].args.sha===sha,'offered promotion request changed');
  }
 }
 for(const extra of [{status:'failed'},{assist_count:1},{assistance_exclusion:{reason:'resumed'}},{commit_sha:''},{ref:'refs/heads/main'}]){
- const buttons=runActions(reset(),{...passed,next:'oberth promote '+sha,...extra},repos).children.map(node=>node.label);
+ const buttons=runActions(reset(),{...passed,next:{name:'promote',arguments:{repo:run.repo,sha}},...extra},repos).children.map(node=>node.label);
  assert(!buttons.includes('Promote'),'promotion eligibility changed');
 }
 `)

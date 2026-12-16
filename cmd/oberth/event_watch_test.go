@@ -74,7 +74,7 @@ func standingWatchFollowHandler(t *testing.T) (*fake.Handler[apicontract.EventsW
 		if reads > 1 && (q.AfterID == nil || *q.AfterID != int64(reads-1)) {
 			t.Error("cursor lost after restart", q)
 		}
-		e := model.AgentEvent{ID: int64(reads), Summary: "Run invented-run finished", NextCommand: `run_get {"id":"invented-run"}`}
+		e := model.AgentEvent{ID: int64(reads), Summary: "Run invented-run finished", NextCommand: nextFixture(`run_get {"id":"invented-run"}`)}
 		return apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{e}, NextAfterID: int64(reads)}, TimedOut: reads == 2}, nil
 	}
 	return h, &reads
@@ -97,7 +97,7 @@ func TestEventsFollowContinuesDeadlineUntilStopped(t *testing.T) {
 		if inputs[len(inputs)-1].AfterID == nil || *inputs[len(inputs)-1].AfterID != 9 {
 			t.Error("deadline lost cursor", inputs)
 		}
-		return apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 10, Summary: "Run invented-run held", NextCommand: `run_hold_list {"id":"invented-run"}`}}, NextAfterID: 10}}, nil
+		return apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 10, Summary: "Run invented-run held", NextCommand: nextFixture(`run_hold_list {"id":"invented-run"}`)}}, NextAfterID: 10}}, nil
 	}
 	b.EventsWait.Handler = h
 	app, out, diagnostic := fixture(t, b)
@@ -145,7 +145,7 @@ func standingWatchAPI(t *testing.T, b apicontract.Bindings, observations apicont
 
 func TestStandingWatchEventRendering(t *testing.T) {
 	app, out, _ := fixture(t, fake.Bindings())
-	page := apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Summary: "Run invented-run held; open by 2026-01-01T01:00:00Z", NextCommand: `run_hold_list {"id":"invented-run"}`}}, NextAfterID: 1}}
+	page := apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Summary: "Run invented-run held; open by 2026-01-01T01:00:00Z", NextCommand: nextFixture(`run_hold_list {"id":"invented-run"}`)}}, NextAfterID: 1}}
 	body, err := json.Marshal(page)
 	if err != nil {
 		t.Fatal(err)
@@ -153,14 +153,14 @@ func TestStandingWatchEventRendering(t *testing.T) {
 	if err = app.render(body, false, commonOptions{resultName: "events_wait"}); err != nil {
 		t.Fatal(err)
 	}
-	if out.String() != page.Events[0].Summary+"; next: "+page.Events[0].NextCommand+"\nnext_after_id: 1\n" {
+	if out.String() != page.Events[0].Summary+"; next: "+eventNextText(page.Events[0].NextCommand)+"\nnext_after_id: 1\n" {
 		t.Fatal("regular event rendering differs from follow", out.String())
 	}
 }
 
 func TestEventsFollowKeepsExplicitFilters(t *testing.T) {
 	b := fake.Bindings()
-	h := &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 5, Summary: "Run invented-run held", NextCommand: `run_hold_list {"id":"invented-run"}`}}, NextAfterID: 5}}}
+	h := &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 5, Summary: "Run invented-run held", NextCommand: nextFixture(`run_hold_list {"id":"invented-run"}`)}}, NextAfterID: 5}}}
 	b.EventsWait.Handler = h
 	app, out, diagnostic := fixture(t, b)
 	ctx, cancel := context.WithCancel(t.Context())
@@ -218,7 +218,7 @@ func TestEventsFollowEmptyPagePrintsCursor(t *testing.T) {
 
 func TestEventsFollowPushOnlyFacts(t *testing.T) {
 	b := fake.Bindings()
-	b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Kind: "run.held", RunID: "invented-run", Summary: "Run invented-run held", NextCommand: `run_hold_list {"id":"invented-run"}`}}, NextAfterID: 1}}}
+	b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Kind: "run.held", RunID: "invented-run", Summary: "Run invented-run held", NextCommand: nextFixture(`run_hold_list {"id":"invented-run"}`)}}, NextAfterID: 1}}}
 	app, out, diagnostic := fixture(t, b)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()

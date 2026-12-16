@@ -27,7 +27,7 @@ func realNoticeFixture(t *testing.T) (*fixture, *store.Store, string, model.Held
 		t.Fatal(err)
 	}
 	useNoticeStore(t, f, state)
-	return f, state, path, model.HeldNotice{Generation: 1, RunID: runID, Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", HeldSince: at().Add(-5 * time.Minute), SecondsAfterOpen: 1200, OpenBy: at(), FirstCommand: "oberth log " + runID + " build"}
+	return f, state, path, model.HeldNotice{Generation: 1, RunID: runID, Step: "build", NodeID: "native-node", PodUID: "native-pod-uid", HeldSince: at().Add(-5 * time.Minute), SecondsAfterOpen: 1200, OpenBy: at(), FirstCommand: stepmodel.NextCall("run_logs", map[string]any{"id": runID, "step": "build"})}
 }
 func useNoticeStore(t *testing.T, f *fixture, state *store.Store) {
 	t.Helper()

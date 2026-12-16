@@ -46,7 +46,7 @@ func TestClaimNextOnHolderIssueAnswers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next := model.ClaimNext(model.Issue{ID: v.ID, State: model.IssueOpen, WorkStatus: model.IssueReview, LastWorker: &model.IssueLock{Owner: caller().Identity, EndedAt: new(p.f.c.Now())}}, caller().Identity, p.f.c.Now()); strings.Contains(next, "push") {
+	if next := model.ClaimNext(model.Issue{ID: v.ID, State: model.IssueOpen, WorkStatus: model.IssueReview, LastWorker: &model.IssueLock{Owner: caller().Identity, EndedAt: new(p.f.c.Now())}}, caller().Identity, p.f.c.Now()); strings.Contains(next.Message, "push") {
 		t.Fatal("handoff advertised reclaim", next)
 	}
 }
@@ -58,12 +58,12 @@ func checkHolderClaimAnswers(t *testing.T, p *peopleFixture, id int64, want stri
 		t.Fatal(err)
 	}
 
-	if issue.Next != want {
-		t.Fatalf("next=%q want %q", issue.Next, want)
+	if nextTestText(issue.Next) != want {
+		t.Fatalf("next=%q want %q", nextTestText(issue.Next), want)
 	}
 	other, err := p.f.s.PrepareIssueGet(t.Context(), adminCaller(), apicontract.IssueGetArgs{ID: id})
 	foreign, err := execute(t.Context(), other, err)
-	if err != nil || foreign.Next != "" {
-		t.Fatal("non-holder got claim advice", foreign.Next, err)
+	if err != nil || nextTestText(foreign.Next) != "" {
+		t.Fatal("non-holder got claim advice", nextTestText(foreign.Next), err)
 	}
 }

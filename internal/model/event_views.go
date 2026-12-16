@@ -10,6 +10,7 @@ const (
 )
 
 func (v AgentEvent) Clone() AgentEvent {
+	v.NextCommand = v.NextCommand.Clone()
 	v.CommitSHA = copyPointer(v.CommitSHA)
 	v.Data = slices.Clone(v.Data)
 	return v

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 const IssueLeaseDuration = time.Hour
@@ -157,7 +158,17 @@ func FixBranchIssues(ref string) (ids []int64, claimable bool) {
 }
 
 // ClaimNext is pull-only advice for the owner; a live run prevents expiry.
-func ClaimNext(v Issue, owner string, now time.Time) string {
+func ClaimNext(v Issue, owner string, now time.Time) *stepmodel.NextStep {
+	message := claimNotice(v, owner, now)
+	if message == "" {
+		return nil
+	}
+	next := stepmodel.NextCall("issue_get", map[string]any{"id": v.ID})
+	next.Message = message
+	return next
+}
+
+func claimNotice(v Issue, owner string, now time.Time) string {
 	lock := v.Lock
 	if lock == nil {
 		lock = v.LastWorker

@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -84,8 +86,8 @@ func TestAfterTaskWrongFormMCPTasksRefusal(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &reply); err != nil || response.Code != 200 || !reply.Result.IsError || reply.Result.TaskID != "" || len(reply.Result.Content) != 1 {
 		t.Fatal("malformed after_task was not refused", response.Body.String(), err)
 	}
-	var problem struct{ Remedy string }
-	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &problem); err != nil || problem.Remedy != afterTaskRemedy {
+	var problem struct{ Remedy stepmodel.NextStep }
+	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &problem); err != nil || problem.Remedy.Message != afterTaskRemedy {
 		t.Fatal("MCP refusal lost the task ID remedy", response.Body.String(), err)
 	}
 }
@@ -107,7 +109,7 @@ func TestAfterTaskExpiredKeepsSnapshotNeeded(t *testing.T) {
 	}
 	next := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: row.ID})
 	out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, next.TaskID))
-	if !out.SnapshotNeeded || out.HoldsDrained || len(out.HeldNotices) != 1 || out.HeldNotices[0] != h {
+	if !out.SnapshotNeeded || out.HoldsDrained || len(out.HeldNotices) != 1 || !reflect.DeepEqual(out.HeldNotices[0], h) {
 		t.Fatal("expired predecessor changed the released fallback", out)
 	}
 }

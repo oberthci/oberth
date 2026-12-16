@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -91,9 +92,9 @@ func requireMixedRefusalJSON(t *testing.T, data []byte, refusal model.LiveHold) 
 	r := result.HoldRefusals[0]
 	// The hold list adds the first command (#2488); the native row has none.
 	want := refusal.HeldNotice
-	want.FirstCommand = "oberth log " + refusal.RunID + " " + refusal.Step
+	want.FirstCommand = nextFixture("oberth log " + refusal.RunID + " " + refusal.Step)
 	want.Reason = "" // The refusal's own reason field carries it on the wire.
-	if r.HeldNotice != want || r.Reason != refusal.Reason || r.Detail != refusal.Detail {
+	if !reflect.DeepEqual(r.HeldNotice, want) || r.Reason != refusal.Reason || r.Detail != refusal.Detail {
 		t.Fatal("mixed response did not reuse native identity/reason/detail", r, refusal)
 	}
 }

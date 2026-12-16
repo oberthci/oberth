@@ -71,8 +71,8 @@ func TestDefaultBranchNextNeverSuggestsResume(t *testing.T) {
 		}
 		f.store.native.SeedRun(r)
 		for _, v := range readNextViewsAs(t, f, r, admin()) {
-			if strings.Contains(v.Next, "run_resume") {
-				t.Fatal(v.Next)
+			if strings.Contains(nextTestText(v.Next), "run_resume") {
+				t.Fatal(nextTestText(v.Next))
 			}
 		}
 		call, err := f.s.PrepareRunResume(t.Context(), adminCaller(), apicontract.RunResumeArgs{ID: r.ID, Commit: head})
@@ -122,7 +122,7 @@ func checkSupersededWires(t *testing.T, f *fixture, r stateport.Run, newer strin
 		rest := scopedHTTPRequest(server, "GET", tc.path, "")
 		mcp := scopedMCPRequest(server, tc.tool, tc.args)
 		for _, wire := range []string{rest.Body.String(), mcp.Body.String()} {
-			if !strings.Contains(wire, "oberth run get "+newer+" # newer run") || strings.Contains(wire, "# run_resume "+r.ID) {
+			if !strings.Contains(wire, `"name":"run_get"`) || !strings.Contains(wire, `"id":"`+newer+`"`) || !strings.Contains(wire, `"message":"newer run"`) || strings.Contains(wire, "# run_resume "+r.ID) {
 				t.Fatal(tc.tool, wire)
 			}
 		}

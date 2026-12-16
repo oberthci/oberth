@@ -27,7 +27,7 @@ func checkReviewClaimRunAction(t *testing.T, mode string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return v.Next
+		return nextTestText(v.Next)
 	}
 	original := read()
 	if original == "" {
@@ -37,8 +37,8 @@ func checkReviewClaimRunAction(t *testing.T, mode string) {
 		p.f.offset.Store(int64(elapsed))
 		got := read()
 		for _, view := range readNextViews(t, p.f, r) {
-			if view.Next != original {
-				t.Errorf("%s: reader action %q replaced by %q", elapsed, original, view.Next)
+			if nextTestText(view.Next) != original {
+				t.Errorf("%s: reader action %q replaced by %q", elapsed, original, nextTestText(view.Next))
 			}
 		}
 		if !strings.Contains(got, original) {

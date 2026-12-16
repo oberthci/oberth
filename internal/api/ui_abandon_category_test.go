@@ -46,7 +46,7 @@ for(const allow of [false,true]){
 }
 for(const label of ['Rerun','Promote']){
  const view=reset(),sha='a'.repeat(40);
- const region=runActions(view,{...run,status:'passed',commit_sha:sha,next:'oberth promote '+sha},[{repo:run.repo,default_branch:'refs/heads/main'}],[]);
+ const region=runActions(view,{...run,status:'passed',commit_sha:sha,next:{name:'promote',arguments:{repo:run.repo,sha}}},[{repo:run.repo,default_branch:'refs/heads/main'}],[]);
  await region.children.find(node=>node.label===label).click();
  assert(prompts.length===0&&confirms.length===0&&calls.length===1,'ordinary action acquired a prompt or duplicate request');
  if(label==='Rerun'){

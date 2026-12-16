@@ -105,7 +105,7 @@ func (s *flowSession) logSummary(run stepmodel.RunSummary) error {
 	if err := s.fact("run: %s\nresult: %s", run.ID, result); err != nil {
 		return err
 	}
-	return s.showNext(run.Next)
+	return s.showNext(nextStepText(run.Next))
 }
 
 func followWholeRun(request apicontract.RunLogsArgs, run stepmodel.RunSummary) bool {

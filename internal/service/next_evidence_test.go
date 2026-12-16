@@ -40,8 +40,8 @@ func TestNextResumedPassStartsEvidenceOnUnchangedGitRef(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "oberth run rerun " + r.ID
-	if got.Next != want {
-		t.Fatalf("unchanged Git ref needs explicit evidence request: next=%q want=%q", got.Next, want)
+	if nextTestText(got.Next) != want {
+		t.Fatalf("unchanged Git ref needs explicit evidence request: next=%q want=%q", nextTestText(got.Next), want)
 	}
 	call, err := f.s.PrepareRunRerun(t.Context(), workerCaller(), apicontract.RunRerunArgs{ID: r.ID})
 	out, err := execute(t.Context(), call, err)

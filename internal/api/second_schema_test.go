@@ -48,7 +48,7 @@ func TestSecondPopulateSchemas(t *testing.T) {
 			data, _ = json.Marshal(decisionTarget())
 		}
 		ptr := reflect.New(out.Type())
-		if err := json.Unmarshal(data, ptr.Interface()); err != nil {
+		if err := json.Unmarshal(remedyFixture(t, data), ptr.Interface()); err != nil {
 			t.Errorf("%s generated result decode: %v", m.Name, err)
 			continue
 		}

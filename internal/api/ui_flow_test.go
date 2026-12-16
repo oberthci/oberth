@@ -68,7 +68,7 @@ func TestUIRefusalAndAuthenticationFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got struct{ Reason, Remedy, Detail string }
-	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &got); err != nil {
+	if err := json.Unmarshal(remedyFixture(t, []byte(reply.Result.Content[0].Text)), &got); err != nil {
 		t.Fatal(err)
 	}
 	if !reply.Result.IsError || got.Reason != refused.Reason() || got.Remedy != refused.Remedy() || got.Detail != refused.Detail {

@@ -26,7 +26,7 @@ func TestRepositoryResultCarriesCountAndLatestRun(t *testing.T) {
 	})
 	for _, w := range []*httptest.ResponseRecorder{rpc(f, "repo_list", map[string]any{}), request(f, "GET", "/api/repos", nil)} {
 		assertSuccess(t, w)
-		if !strings.Contains(w.Body.String(), `"branch_count":2`) || !strings.Contains(w.Body.String(), `"latest_run":{"id":"12345678"`) {
+		if !strings.Contains(w.Body.String(), `"branch_count":2`) || !strings.Contains(w.Body.String(), `"latest_run":{`) || !strings.Contains(w.Body.String(), `"id":"12345678"`) {
 			t.Fatal("repository facts were lost", w.Body.String())
 		}
 	}

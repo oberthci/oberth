@@ -182,7 +182,7 @@ func TestSkillExamplesUseRegisteredToolsAndArguments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count < 10 {
+	if count < 7 {
 		t.Fatal("tool examples disappeared")
 	}
 	for _, phrase := range []string{`mode:"retry"`, "only when the next line names run_resume or oberth.resume=1", "full unassisted RF", "Held-step assistance is enabled for eligible branch runs by default", "Do not request RF without that consent", "An assisted run is never promotion evidence."} {

@@ -46,7 +46,7 @@ func TestTerminalRetryNextReachesSkillAndDisplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(view.Next, "# run_resume "+r.ID) {
+	if !strings.Contains(nextStepText(view.Next), "# run_resume "+r.ID) {
 		t.Fatalf("real failed run lost terminal retry offer: %q", view.Next)
 	}
 	data, err := json.Marshal(view)
@@ -54,7 +54,7 @@ func TestTerminalRetryNextReachesSkillAndDisplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	display, ok := Display("run_get", data)
-	if !ok || strings.Count(display, "next: "+view.Next) != 1 {
+	if !ok || strings.Count(display, "next: "+nextStepText(view.Next)) != 1 {
 		t.Fatal(display)
 	}
 	if !strings.Contains(string(skill), "only when the next line names run_resume") {

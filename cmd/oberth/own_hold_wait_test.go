@@ -40,7 +40,7 @@ func TestOwnAssistedNextWaitCLIMCP(t *testing.T) {
 	}
 	raw := heldStatusTool(t, liveLogAPI(t, f.svc.Bindings()), "run_get", apicontract.RunGetArgs{ID: f.run.ID})
 	var run stepmodel.RunSummary
-	if err := json.Unmarshal(raw, &run); err != nil || run.Next != want {
+	if err := json.Unmarshal(raw, &run); err != nil || nextStepText(run.Next) != want {
 		t.Fatal("MCP next missed holds", run.Next, err)
 	}
 	display, ok := Display("run_get", raw)

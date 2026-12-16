@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"strconv"
 	"time"
 )
@@ -18,18 +19,18 @@ const (
 
 // HeldNotice describes one observed hold entry. It carries no outcome or live countdown.
 type HeldNotice struct {
-	Generation       int64     `json:"hold_generation"`
-	RunID            string    `json:"run_id"`
-	Step             string    `json:"step"`
-	NodeID           string    `json:"node_id"`
-	PodUID           string    `json:"pod_uid"`
-	HeldSince        time.Time `json:"held_since,omitzero"`
-	OpenBy           time.Time `json:"open_by,omitzero"`
-	SecondsAfterOpen int64     `json:"seconds_after_open"`
-	PatchOnly        bool      `json:"patch_only"`
-	FirstCommand     string    `json:"first_command,omitempty"`
-	Guidance         string    `json:"guidance,omitempty"`
-	HoldDeadline     time.Time `json:"hold_deadline,omitzero"`
+	Generation       int64               `json:"hold_generation"`
+	RunID            string              `json:"run_id"`
+	Step             string              `json:"step"`
+	NodeID           string              `json:"node_id"`
+	PodUID           string              `json:"pod_uid"`
+	HeldSince        time.Time           `json:"held_since,omitzero"`
+	OpenBy           time.Time           `json:"open_by,omitzero"`
+	SecondsAfterOpen int64               `json:"seconds_after_open"`
+	PatchOnly        bool                `json:"patch_only"`
+	FirstCommand     *stepmodel.NextStep `json:"first_command,omitempty"`
+	Guidance         string              `json:"guidance,omitempty"`
+	HoldDeadline     time.Time           `json:"hold_deadline,omitzero"`
 	// Actionable and Reason are the hold's availability. In an offered notice
 	// (LiveHold.Notice) Reason is set only when the server refuses to repair the
 	// hold in place, and names why in server words, never authored text.

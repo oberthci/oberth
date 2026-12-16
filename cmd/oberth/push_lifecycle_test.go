@@ -197,8 +197,8 @@ func pinPushNotices(t *testing.T, server *api.Server, f *heldStatusFixture, hold
 		reason = model.HoldSecretStepReason
 	}
 	want := []model.HeldNotice{
-		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " build", Actionable: !secret, Reason: reason},
-		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " other", Actionable: !secret, Reason: reason},
+		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " build"), Actionable: !secret, Reason: reason},
+		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: nextFixture("oberth log " + f.run.ID + " other"), Actionable: !secret, Reason: reason},
 	}
 	for i := range want {
 		want[i].Actionable = !secret

@@ -461,3 +461,12 @@ func modernRequest(r *http.Request) *http.Request {
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	return r
 }
+
+func remedyFixture(t *testing.T, data json.RawMessage) json.RawMessage {
+	t.Helper()
+	value, err := apicontract.RemedyMessages(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return value
+}

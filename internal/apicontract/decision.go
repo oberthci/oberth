@@ -1,6 +1,9 @@
 package apicontract
 
-import "encoding/hex"
+import (
+	"encoding/hex"
+	"github.com/oberthci/oberth/internal/stepmodel"
+)
 
 // RunNextArgs collects an unresolved decision, never execution authority.
 type RunNextArgs struct {
@@ -8,12 +11,12 @@ type RunNextArgs struct {
 }
 
 type RunDecision struct {
-	RunID       string `json:"run_id"`
-	FixSHA      string `json:"fix_sha"`
-	ResumedFrom string `json:"resumed_from"`
-	Revision    int64  `json:"revision"`
-	Decision    string `json:"decision,omitempty"`
-	NextCommand string `json:"next_command,omitempty"`
+	RunID       string              `json:"run_id"`
+	FixSHA      string              `json:"fix_sha"`
+	ResumedFrom string              `json:"resumed_from"`
+	Revision    int64               `json:"revision"`
+	Decision    string              `json:"decision,omitempty"`
+	NextCommand *stepmodel.NextStep `json:"next_command,omitempty"`
 }
 
 // ValidTarget bounds inert display data; it grants no domain authority.

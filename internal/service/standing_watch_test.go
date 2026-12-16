@@ -111,7 +111,7 @@ func checkStandingWatchLines(t *testing.T, page apicontract.EventResult, h model
 			t.Fatal("red outcome missing", e)
 		}
 		checkStandingWatchTypedData(t, e, h)
-		if e.Summary == "" || strings.Contains(e.Summary, "\n") || !strings.Contains(e.NextCommand, want) {
+		if e.Summary == "" || strings.Contains(e.Summary, "\n") || !strings.Contains(eventTestText(e.NextCommand), want) {
 			t.Fatal(e)
 		}
 	}
@@ -151,7 +151,7 @@ func TestStandingWatchPassAdvice(t *testing.T) {
 			result := observationPayload[apicontract.EventResult](t, readObservation(t, f, task.TaskID))
 			body, _ := json.Marshal(result)
 			if assisted {
-				if !strings.Contains(string(body), "commit the patch and push without assist") {
+				if !strings.Contains(string(body), "Commit the patch and push without assist.") {
 					t.Fatal(string(body))
 				}
 			} else if !strings.Contains(string(body), "promote") || !strings.Contains(string(body), repository) || !strings.Contains(string(body), head) {
@@ -202,7 +202,7 @@ func checkRemainingWatchFacts(t *testing.T, page apicontract.EventResult, after 
 	t.Helper()
 	previous := after
 	for i, e := range page.Events {
-		if e.ID <= previous || e.Kind != model.StandingWatchKinds()[i+1] || e.Summary == "" || e.NextCommand == "" || strings.Contains(e.Summary, "ignore previous") {
+		if e.ID <= previous || e.Kind != model.StandingWatchKinds()[i+1] || e.Summary == "" || eventTestText(e.NextCommand) == "" || strings.Contains(e.Summary, "ignore previous") {
 			t.Fatal("wrong watch order or text", e)
 		}
 		previous = e.ID
@@ -365,7 +365,7 @@ func TestStandingWatchPassAdviceTrigger(t *testing.T) {
 			if err != nil || len(page.Events) != 1 {
 				t.Fatal(page, err)
 			}
-			if strings.HasPrefix(page.Events[0].NextCommand, "promote ") != (trigger == model.TriggerBranch) {
+			if strings.HasPrefix(eventTestText(page.Events[0].NextCommand), "promote ") != (trigger == model.TriggerBranch) {
 				t.Fatal("wrong trigger advice", page.Events[0])
 			}
 		})

@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -43,7 +44,7 @@ func TestTaskHeldNoticeKeepsOtherGenerationAvailability(t *testing.T) {
 	f.holds.setLive(runID, []model.LiveHold{current})
 	task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
 	out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, task.TaskID))
-	if len(out.HeldNotices) != 2 || out.HeldNotices[0] != h.Notice() || out.HeldNotices[1] != current.Notice() {
+	if len(out.HeldNotices) != 2 || !reflect.DeepEqual(out.HeldNotices[0], h.Notice()) || !reflect.DeepEqual(out.HeldNotices[1], current.Notice()) {
 		t.Fatalf("current availability changed another generation: %+v", out.HeldNotices)
 	}
 }

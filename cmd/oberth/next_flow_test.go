@@ -19,7 +19,7 @@ func TestNextLogFooterUsesServerAdvice(t *testing.T) {
 			if kind == "empty" {
 				next = ""
 			}
-			run := stepmodel.RunSummary{ID: "deadbeef", Repo: "origin/team/widget", Ref: "refs/heads/topic", Status: stepmodel.RunFailed, Next: next, Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed}}}
+			run := stepmodel.RunSummary{ID: "deadbeef", Repo: "origin/team/widget", Ref: "refs/heads/topic", Status: stepmodel.RunFailed, Next: nextFixture(next), Steps: []stepmodel.RunStep{{Path: "build", Name: "build", Status: stepmodel.StepFailed}}}
 			args := []string{"log", run.ID, "build"}
 			if kind == "held tail" {
 				run.Status = stepmodel.RunRunning
@@ -66,7 +66,7 @@ func TestNextPromotionFlowUsesServerAdvice(t *testing.T) {
 			b := fake.Bindings()
 			b.Promote.Handler = &fake.Handler[apicontract.PromoteArgs, apicontract.PromoteResult]{Value: apicontract.PromoteResult{ID: "promotion", TestedRunID: "tested"}}
 			b.PromoteStatus.Handler = &fake.Handler[apicontract.PromoteStatusArgs, apicontract.PromotionWaitResult]{Value: apicontract.PromotionWaitResult{Promotion: &model.Promotion{ID: "promotion", Status: model.PromotionPassed, ResultSHA: sha}, Publication: &model.Publication{ID: "published", Status: model.PublicationDelivered}}}
-			b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "evidence-run", Status: status, Next: next}}}
+			b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "evidence-run", Status: status, Next: nextFixture(next)}}}
 			app, out, diagnostic := fixture(t, b)
 			app.git = func(context.Context, []string) (string, error) { return sha, nil }
 			code := app.run(t.Context(), []string{"promote", sha, "--repo", "project"})
@@ -87,7 +87,7 @@ func TestNextReleaseFlowAndGreenValidation(t *testing.T) {
 		t.Run(next, func(t *testing.T) {
 			dir, sha := detachedAtMain(t)
 			b := passingRelease("main", sha)
-			b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed, CommitSHA: &sha, Next: next}}}
+			b.CommitWait.Handler = &fake.Handler[apicontract.WaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "release-run", Status: stepmodel.RunPassed, CommitSHA: &sha, Next: nextFixture(next)}}}
 			app, out, diagnostic := fixture(t, b)
 			app.directory = dir
 			app.git = func(ctx context.Context, args []string) (string, error) {
@@ -110,7 +110,7 @@ func TestNextRejectedAdmissionWithoutSteps(t *testing.T) {
 	for _, next := range []string{"git push oberth HEAD -o oberth.run=1 # fix and commit first", "oberth run get deadbeef --detail"} {
 		t.Run(next, func(t *testing.T) {
 			b := fake.Bindings()
-			b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunFailed, Next: next, Detail: "Pipeline admission refused; fix the pipeline."}}}
+			b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunFailed, Next: nextFixture(next), Detail: "Pipeline admission refused; fix the pipeline."}}}
 			app, out, diagnostic := fixture(t, b)
 			if code := app.run(t.Context(), []string{"log", "deadbeef"}); code != 0 {
 				t.Fatal(code, diagnostic.String())

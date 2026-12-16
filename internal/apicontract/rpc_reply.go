@@ -64,7 +64,8 @@ func ToolPayloadForID(data, id json.RawMessage) (json.RawMessage, bool, bool, er
 		if len(wire.Error.Data) == 0 {
 			return nil, false, false, ErrReply
 		}
-		return wire.Error.Data, true, wire.Error.Code == -32001, nil
+		value, err := RemedyMessages(wire.Error.Data)
+		return value, true, wire.Error.Code == -32001, err
 	}
 	result := wire.Result.Structured
 	if len(result) == 0 && len(wire.Result.Content) > 0 {
@@ -73,5 +74,6 @@ func ToolPayloadForID(data, id json.RawMessage) (json.RawMessage, bool, bool, er
 	if !json.Valid(result) {
 		return nil, false, false, ErrReply
 	}
-	return result, wire.Result.IsError, false, nil
+	result, err := RemedyMessages(result)
+	return result, wire.Result.IsError, false, err
 }

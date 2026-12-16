@@ -72,7 +72,7 @@ func (s *flowSession) promotionCI(repo string, status apicontract.PromotionWaitR
 	if err = s.fact("CI run: %s\nresult: %s", run.ID, run.Status); err != nil {
 		return err
 	}
-	if err = s.showNext(run.Next); err != nil {
+	if err = s.showNext(nextStepText(run.Next)); err != nil {
 		return err
 	}
 	if run.Status != stepmodel.RunPassed {
@@ -134,7 +134,7 @@ func (s *flowSession) releaseResult(tag, sha string, run *stepmodel.RunSummary) 
 	if err := s.fact("tagged %s at %s\nrelease run: %s\nresult: %s", tag, sha, run.ID, run.Status); err != nil {
 		return err
 	}
-	if err := s.showNext(run.Next); err != nil {
+	if err := s.showNext(nextStepText(run.Next)); err != nil {
 		return err
 	}
 	if run.Status != stepmodel.RunPassed {

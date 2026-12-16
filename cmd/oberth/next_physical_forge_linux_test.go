@@ -97,7 +97,7 @@ func singleReadPhysicalForgeBound(t *testing.T, lookup, mode string) {
 	if mode == "cold" {
 		want = "oberth log " + id
 	}
-	if got.Next != want {
+	if nextStepText(got.Next) != want {
 		t.Fatalf("advice=%q, want %q", got.Next, want)
 	}
 }

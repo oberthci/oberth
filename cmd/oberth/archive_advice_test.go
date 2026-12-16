@@ -71,7 +71,7 @@ func checkSavedPatchAdviceReads(t *testing.T, svc *service.Service, id string) {
 			t.Fatal(err)
 		}
 		record, err := call(t.Context())
-		if err != nil || !strings.Contains(record.Next, "oberth run patch "+id) {
+		if err != nil || !strings.Contains(nextStepText(record.Next), "oberth run patch "+id) {
 			t.Errorf("saved patch next step lost: %q, %v", record.Next, err)
 		}
 	}

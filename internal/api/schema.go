@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stepmodel"
 	"reflect"
 	"strconv"
 	"strings"
@@ -61,11 +62,18 @@ func structSchema(t reflect.Type) apicontract.Schema {
 		}
 		property := fieldSchema(f)
 		properties[key] = property
-		if f.Tag.Get("required") == "true" || !strings.Contains(f.Tag.Get("json"), ",omitempty") && !strings.Contains(f.Tag.Get("json"), ",omitzero") {
+		if requiredSchemaField(f) {
 			required = append(required, key)
 		}
 	}
 	return apicontract.Schema{"type": "object", "properties": properties, "required": required, "additionalProperties": false}
+}
+
+func requiredSchemaField(f reflect.StructField) bool {
+	if strings.Split(f.Tag.Get("json"), ",")[0] == "remedy" {
+		return false
+	}
+	return f.Tag.Get("required") == "true" || !strings.Contains(f.Tag.Get("json"), ",omitempty") && !strings.Contains(f.Tag.Get("json"), ",omitzero")
 }
 
 func schemaForType[T any]() apicontract.Schema { return schemaFor(reflect.TypeFor[T]()) }
@@ -75,16 +83,13 @@ func publicErrorSchema() apicontract.Schema {
 	for _, name := range []string{"id", "code", "reason", "remedy", "detail"} {
 		properties[name] = apicontract.Schema{"type": "string"}
 	}
+	properties["remedy"] = schemaForType[stepmodel.NextStep]()
 	properties["context"] = apicontract.Schema{"type": "array", "items": apicontract.Schema{"type": "string"}}
-	return apicontract.Schema{"type": "object", "properties": properties, "required": []string{"code", "reason", "remedy"}, "additionalProperties": false}
+	return apicontract.Schema{"type": "object", "properties": properties, "required": []string{"code", "reason"}, "additionalProperties": false}
 }
 
 func fieldSchema(f reflect.StructField) apicontract.Schema {
-	typ := f.Type
-	if f.Tag.Get("required") == "true" && typ.Kind() == reflect.Pointer {
-		typ = typ.Elem()
-	}
-	property := schemaFor(typ)
+	property := schemaFor(schemaFieldType(f))
 	if f.Tag.Get("nullable") == "true" {
 		property = apicontract.Schema{"anyOf": []apicontract.Schema{property, {"type": "null"}}}
 	}
@@ -108,6 +113,17 @@ func fieldSchema(f reflect.StructField) apicontract.Schema {
 	}
 	return property
 }
+func schemaFieldType(f reflect.StructField) reflect.Type {
+	if strings.Split(f.Tag.Get("json"), ",")[0] == "remedy" && f.Type.Kind() == reflect.String {
+		return reflect.TypeFor[stepmodel.NextStep]()
+	}
+	typ := f.Type
+	if f.Tag.Get("required") == "true" && typ.Kind() == reflect.Pointer {
+		typ = typ.Elem()
+	}
+	return typ
+}
+
 func schemaTag(tag string) string {
 	switch tag {
 	case "min":
