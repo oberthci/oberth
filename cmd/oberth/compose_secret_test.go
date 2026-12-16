@@ -269,7 +269,7 @@ func (f *composedFixture) composedSecretEnvironment(t *testing.T, r stateport.Ru
 	if template.Container == nil || template.ServiceAccountName == "" {
 		t.Fatal("secret step has no native identity")
 	}
-	env := map[string]string{}
+	env := map[string]string{"OBERTH_CLI": f.binary}
 	for _, value := range template.Container.Env {
 		env[value.Name] = value.Value
 	}

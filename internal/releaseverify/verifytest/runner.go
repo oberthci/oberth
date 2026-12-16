@@ -20,7 +20,8 @@ import (
 // WithKey builds only the consumer test binary with a fixture embed overlay.
 // The canonical file and the product verifier have no runtime key override.
 // Rebuilds require direct go test so caller build overlays remain recoverable.
-func WithKey(m *testing.M) int {
+// The runner may prepare shared fixtures before calling testing.M.Run.
+func WithKey(m interface{ Run() int }) int {
 	if !testing.Testing() {
 		return 1
 	}
