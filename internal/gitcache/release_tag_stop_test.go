@@ -43,7 +43,13 @@ func TestServerStopEndsWaitingForAStuckDeliveringCallback(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- c.Receive(t.Context(), r) }()
-	<-delivered
+	select {
+	case <-delivered:
+	case err := <-done:
+		t.Fatal("the receive ended before its callback delivered the tag", err)
+	case <-time.After(time.Minute):
+		t.Fatal("the callback never delivered the tag")
+	}
 	stop()
 	select {
 	case <-done:
