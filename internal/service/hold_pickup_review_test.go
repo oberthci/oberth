@@ -131,6 +131,10 @@ func checkPickupRepeatRead(t *testing.T, kind, first string) {
 	} else {
 		pickUpLog(t, f)
 	}
+	// The first log inspection after an exec records a distinct looked action.
+	if first == "exec" && kind == "log" {
+		pickUpLog(t, f)
+	}
 	before := f.store.Calls()["Assist"]
 	f.store.WriteError = errors.New("writer unavailable")
 	for range 3 {

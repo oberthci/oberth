@@ -48,6 +48,9 @@ func (s *Service) pickUpLogHolds(ctx context.Context, a actor.Actor, r stateport
 	if len(selected) == 0 {
 		return nil
 	}
+	if err := s.recordLogLooks(ctx, a, r, selected); err != nil {
+		return err
+	}
 	if err := s.recordHoldPickups(ctx, a, r, selected); err != nil {
 		return err
 	}
@@ -143,4 +146,31 @@ func (s *Service) pickupError(err error) {
 
 func pickupHoldBinding(r stateport.Run, h model.LiveHold) bool {
 	return h.State == "held" && !h.AvailabilityUnknown && selectedHoldBinding(r, h)
+}
+
+func (s *Service) recordLogLooks(ctx context.Context, a actor.Actor, r stateport.Run, holds []model.LiveHold) error {
+	request, err := s.prepareHold(ctx, apicontract.Caller{Actor: a}, r.ID, "run_hold_exec")
+	if err != nil {
+		return err
+	}
+	for _, h := range holds {
+		q := holdCycleIntent(request.run, h, "looked")
+		q.Participant = s.holdParticipant(ctx, request.actor.Identity)
+		people, err := s.c.HoldStore.HoldParticipants(ctx, q)
+		if err != nil {
+			return err
+		}
+		recorded := false
+		for _, p := range people {
+			if p.Actor == q.Participant.Actor && p.Session == q.Participant.Session {
+				_, recorded = p.Actions["looked"]
+			}
+		}
+		if !recorded {
+			if err := s.c.HoldStore.TellHold(ctx, stateport.Action{Actor: request.actor.Identity}, q); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

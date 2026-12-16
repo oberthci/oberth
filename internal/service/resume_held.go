@@ -93,6 +93,9 @@ func (s *Service) ReconcileHold(ctx context.Context, h model.LiveHold) error {
 		return nil
 	}
 	if result, ok := heldCycleResult(h, cycle); ok {
+		if result.Outcome == "expired" && stepmodel.HoldExpiryReason(h.ClockReason) {
+			cycle.Cause = h.ClockReason
+		}
 		return s.finishHoldCycle(ctx, r, cycle, result)
 	}
 	switch h.State {
@@ -115,6 +118,9 @@ func (s *Service) finishHoldCycle(ctx context.Context, r stateport.Run, cycle mo
 	h := model.LiveHold{HeldNotice: model.HeldNotice{Step: cycle.Step, NodeID: cycle.NodeID, PodUID: cycle.PodUID, Generation: cycle.Generation}}
 	q := holdCycleIntent(current, h, "finish")
 	q.Cycle.Outcome = result.Outcome
+	if result.Outcome == "expired" && stepmodel.HoldExpiryReason(cycle.Cause) {
+		q.Cycle.Cause = cycle.Cause
+	}
 	if result.Outcome == "passed" || result.Outcome == "failed" {
 		q.Cycle.Exit = new(result.ExitCode)
 	}

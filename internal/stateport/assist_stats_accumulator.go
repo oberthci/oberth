@@ -86,6 +86,8 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.AssistedFailedRuns += v.counts.AssistedFailedRuns
 	a.counts.HoldsOffered += v.counts.HoldsOffered
 	a.counts.HoldsPickedUp += v.counts.HoldsPickedUp
+	a.counts.HoldsWithRepairAttempt += v.counts.HoldsWithRepairAttempt
+	a.counts.HoldsOnlyOpened += v.counts.HoldsOnlyOpened
 	a.counts.HoldsNotPickedUp += v.counts.HoldsNotPickedUp
 	a.counts.CancelledWhileHeld += v.counts.CancelledWhileHeld
 	a.counts.SupersededWhileHeld += v.counts.SupersededWhileHeld
@@ -105,7 +107,7 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.FailedSteps += v.counts.FailedSteps
 	a.counts.RerunsAvoided += v.counts.RerunsAvoided
 	a.counts.SuccessfulContinuations += v.counts.SuccessfulContinuations
-	for _, pair := range [][2]map[string]int{{a.notPickedUp, v.notPickedUp}, {a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.abandonReasons, v.abandonReasons}, {a.fromSteps, v.fromSteps}} {
+	for _, pair := range [][2]map[string]int{{a.expiredReasons, v.expiredReasons}, {a.notPickedUp, v.notPickedUp}, {a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.abandonReasons, v.abandonReasons}, {a.fromSteps, v.fromSteps}} {
 		for reason, count := range pair[1] {
 			pair[0][reason] += count
 		}

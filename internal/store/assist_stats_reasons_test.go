@@ -58,7 +58,7 @@ func assertUnrecordedStats(t *testing.T, s *Store, r stateport.Run, reason strin
 		UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: reason, Count: 1}},
 		NotPickedUpReasons:    []model.AssistReasonCount{},
 		NotOfferedReasons:     []model.AssistReasonCount{}, Refusals: []model.AssistReasonCount{},
-		AbandonReasons: []model.AssistReasonCount{},
+		AbandonReasons: []model.AssistReasonCount{}, ExpiredHoldReasons: []model.AssistReasonCount{},
 	}
 	if r.Origin.Resumed() {
 		want.RerunsAvoided = 1

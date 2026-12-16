@@ -58,9 +58,9 @@ func (o *holdOwner) statusFrame(id string) holdFrame {
 	if !o.pausedAt.IsZero() {
 		idleNow = o.pausedAt
 	}
-	if o.remainingAtLocked(wall) < o.deadline.Sub(idleNow) {
+	if o.holdLimitAtLocked(wall) <= o.deadline.Sub(idleNow) {
 		f.ClockReason = "4h hold cap"
-		if !o.nativeDeadline.IsZero() && o.nativeDeadline.Before(o.since.Add(admissioncontract.MaxHoldTTL)) {
+		if !o.nativeDeadline.IsZero() && !o.nativeDeadline.After(o.since.Add(admissioncontract.MaxHoldTTL)) {
 			f.ClockReason = "native deadline"
 		}
 	}
@@ -158,7 +158,7 @@ func (o *holdOwner) finishAuthored(ctx context.Context, result holdCommandResult
 	o.config.patchOnly = o.config.patchOnly || result.timedOut
 	expired := result.code != 0 && !o.closed && o.remainingLocked() <= 0
 	if expired {
-		o.endReason, o.outcome = "hold expired", "expired"
+		o.endReason, o.outcome = o.statusFrame("").ClockReason, "expired"
 	}
 	if result.cleanupErr != nil {
 		o.endReason = "timeout cleanup failed"
@@ -181,6 +181,9 @@ func (o *holdOwner) end(signal os.Signal, reason string) int {
 	o.mu.Lock()
 	if o.endReason == "" {
 		o.endReason = reason
+		if o.rerun == nil && o.remainingLocked() <= 0 {
+			o.endReason, o.outcome = o.statusFrame("").ClockReason, "expired"
+		}
 	}
 	o.closeLocked()
 	active, code := o.active, o.originalExit

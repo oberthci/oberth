@@ -53,7 +53,7 @@ func (s *Service) holdEndRecord(ctx context.Context, r stateport.Run, h model.He
 }
 
 func (s *Service) expiredHoldEvent(ctx context.Context, r stateport.Run, h model.LiveHold) error {
-	e, err := s.holdEndEvent(ctx, r, holdCycleIntent(r, h, "finish"), model.HoldEnd{Outcome: "expired"})
+	e, err := s.holdEndEvent(ctx, r, holdCycleIntent(r, h, "finish"), model.HoldEnd{Outcome: "expired", Reason: h.ClockReason})
 	if err != nil {
 		return err
 	}

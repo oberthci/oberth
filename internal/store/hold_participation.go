@@ -13,7 +13,11 @@ import (
 // Reuse the generation index; no unbounded run history or command bytes enter
 // this display projection. Refuse an incomplete suffix instead of inventing it.
 func (s *Store) HoldParticipants(ctx context.Context, q stateport.HoldAction) ([]model.HoldParticipant, error) {
-	rows, err := s.readers.QueryContext(ctx, `SELECT details FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Participant') IS NOT NULL GROUP BY actor,json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation') HAVING id=max(id) ORDER BY id DESC LIMIT 1025`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID)
+	rows, err := s.readers.QueryContext(ctx, `SELECT details,participant_group FROM (SELECT id,details,
+ dense_rank() OVER (ORDER BY actor,json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation')) AS participant_group,
+ row_number() OVER (PARTITION BY actor,json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation') ORDER BY id) AS first,
+ row_number() OVER (PARTITION BY actor,json_extract(details,'$.Participant.session'),json_extract(details,'$.Cycle.Operation') ORDER BY id DESC) AS last
+ FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Participant') IS NOT NULL ) WHERE first=1 OR last=1 ORDER BY id DESC LIMIT 2049`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -21,9 +25,13 @@ func (s *Store) HoldParticipants(ctx context.Context, q stateport.HoldAction) ([
 	var audits []stateport.HoldAudit
 	for rows.Next() {
 		var raw string
+		var group int
 		var a stateport.HoldAudit
-		if err = rows.Scan(&raw); err != nil {
+		if err = rows.Scan(&raw, &group); err != nil {
 			return nil, databaseError(err)
+		}
+		if group > 1024 {
+			return nil, refuse(invalid, nil)
 		}
 		if err = json.Unmarshal([]byte(raw), &a); err != nil {
 			return nil, databaseError(err)
@@ -33,7 +41,7 @@ func (s *Store) HoldParticipants(ctx context.Context, q stateport.HoldAction) ([
 	if err = rows.Err(); err != nil {
 		return nil, databaseError(err)
 	}
-	if len(audits) > 1024 {
+	if len(audits) > 2048 {
 		return nil, refuse(invalid, nil)
 	}
 	slices.Reverse(audits)
@@ -46,15 +54,15 @@ func (s *Store) HoldParticipants(ctx context.Context, q stateport.HoldAction) ([
 	return people, nil
 }
 
-// TellHold records only a successful answer delivery, without pickup, run edits
-// or an observation event. Re-reading the same receipt is idempotent.
+// TellHold records delivery or inspection without a cycle or run edit.
+// Re-reading the same observation is idempotent.
 func (s *Store) TellHold(ctx context.Context, a stateport.Action, q stateport.HoldAction) error {
-	if q.Participant == nil || !stateport.ValidHoldParticipant(*q.Participant) || q.Cycle == nil || q.Cycle.Operation != "told" || q.Participant.Actor != a.Actor {
+	if !stateport.ValidHoldObservation(q, a.Actor) {
 		return refuse(invalid, nil)
 	}
 	return s.observe(ctx, func(tx *sql.Tx) error {
 		var found int
-		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT id FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Cycle.Operation')='told' AND actor=? AND coalesce(json_extract(details,'$.Participant.session'),'')=? LIMIT 1)`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, a.Actor, q.Participant.Session).Scan(&found)
+		err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT id FROM audit INDEXED BY assist_audit_cycle WHERE resource_type='run' AND action='run.assist' AND resource_id=? AND json_extract(details,'$.NodeID')=? AND json_extract(details,'$.PodUID')=? AND json_extract(details,'$.Cycle.Generation')=? AND json_extract(details,'$.Cycle.NativeUID')=? AND json_extract(details,'$.Cycle.Operation')=? AND actor=? AND coalesce(json_extract(details,'$.Participant.session'),'')=? LIMIT 1)`, q.RunID, q.NodeID, q.PodUID, q.Cycle.Generation, q.Cycle.NativeUID, q.Cycle.Operation, a.Actor, q.Participant.Session).Scan(&found)
 		if err != nil {
 			return databaseError(err)
 		}

@@ -7,6 +7,7 @@ import (
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/sourcecontract"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 // CheckAssistCycleOpen shares action readiness with live hold readers.
@@ -137,6 +138,9 @@ func validAssistFiles(files []string) bool {
 }
 
 func validAssistCause(cause string) bool {
+	if stepmodel.HoldExpiryReason(cause) {
+		return true
+	}
 	switch cause {
 	case "", "exec_failed", "exec_timeout", "dispatch_unknown", "generation_advanced", "patch_blocked", "source_unavailable":
 		return true

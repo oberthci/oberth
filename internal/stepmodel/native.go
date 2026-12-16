@@ -46,8 +46,11 @@ func (f FailureFact) IsHoldEnding() bool {
 	if f.Kind != "Hold" {
 		return false
 	}
+	if HoldExpiryReason(f.Reason) {
+		return true
+	}
 	switch f.Reason {
-	case "workflow deadline", "native deadline", "cancelled", "hold expired", "hold released", "interrupted":
+	case "workflow deadline", "cancelled", "hold expired", "hold released", "interrupted":
 		return true
 	}
 	return false
@@ -82,4 +85,13 @@ func NativeWait(reason string) bool {
 func (s RunStep) HasAuthoredExit() bool {
 	return s.FailureClass == FailureAuthor &&
 		(s.DisplayReason == "out of memory" || strings.HasPrefix(s.DisplayReason, "exited with code "))
+}
+
+// HoldExpiryReason is the fixed vocabulary shared by receipts and readers.
+func HoldExpiryReason(reason string) bool {
+	switch reason {
+	case "notice window", "assist window", "native deadline", "4h hold cap":
+		return true
+	}
+	return false
 }

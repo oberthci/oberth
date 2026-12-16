@@ -70,7 +70,10 @@ func (q HoldAction) validOffer() bool {
 	}
 	c := *q.Cycle
 	switch c.Outcome {
-	case "", "expired", "unknown":
+	case "expired":
+		c.Operation = "finish"
+		return c.Valid()
+	case "", "unknown":
 		c.Operation, c.Outcome = "pickup", ""
 		return c.Valid()
 	}

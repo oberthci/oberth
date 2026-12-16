@@ -41,10 +41,11 @@ type assistAccumulator struct {
 	waits, runMinutes                []float64
 	abandonReasons                   map[string]int
 	notPickedUp, fromSteps           map[string]int
+	expiredReasons                   map[string]int
 }
 
 func newAssistAccumulator() *assistAccumulator {
-	return &assistAccumulator{fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, abandonReasons: map[string]int{}}
+	return &assistAccumulator{expiredReasons: map[string]int{}, fromSteps: map[string]int{}, notPickedUp: map[string]int{}, notOffered: map[string]int{}, unrecorded: map[string]int{}, refusals: map[string]int{}, abandonReasons: map[string]int{}}
 }
 
 type statsCycleKey struct {
@@ -243,6 +244,7 @@ func (a *assistAccumulator) result() model.AssistStatsCounts {
 	c.UnrecordedHoldReasons = reasonCounts(a.unrecorded)
 	c.AbandonReasons = reasonCounts(a.abandonReasons)
 	c.NotPickedUpReasons = reasonCounts(a.notPickedUp)
+	c.ExpiredHoldReasons = reasonCounts(a.expiredReasons)
 	if len(a.fromSteps) > 0 {
 		c.ResumesByFromStep = maps.Clone(a.fromSteps)
 	}
