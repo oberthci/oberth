@@ -25,8 +25,9 @@ func (b *bridge) startChannelAtEnd() error {
 	end := page.NextAfterID
 	after := b.channelDisk.cursor.EventID
 	older := 0
+	var lostThrough int64
 	if b.channelDisk.saved {
-		older, err = b.channelOlderFacts(after, end)
+		older, lostThrough, err = b.channelOlderFacts(after, end)
 		if err != nil {
 			return err
 		}
@@ -35,11 +36,7 @@ func (b *bridge) startChannelAtEnd() error {
 	if err != nil {
 		return err
 	}
-	// Save the boundary before any output, so an interrupted bootstrap cannot
-	// resume inside the skipped history. Initial holds retain their journal IDs.
-	next := b.channelDisk.cursor
-	next.EventID = max(next.EventID, end)
-	if err := b.channelDisk.save(next); err != nil {
+	if err := b.saveChannelStart(end, older, lostThrough); err != nil {
 		return err
 	}
 	sort.Slice(facts, func(i, j int) bool { return facts[i].ID < facts[j].ID })
@@ -50,7 +47,7 @@ func (b *bridge) startChannelAtEnd() error {
 	}
 	if older > 0 {
 		command := fmt.Sprintf(`channel_catch_up {"event_id":%d}`, after)
-		next = b.channelDisk.cursor
+		next := b.channelDisk.cursor
 		next.Sequence++
 		if err := b.channelDisk.save(next); err != nil {
 			return err
@@ -62,8 +59,19 @@ func (b *bridge) startChannelAtEnd() error {
 	return nil
 }
 
-func (b *bridge) channelOlderFacts(after, end int64) (int, error) {
+func (b *bridge) saveChannelStart(end int64, older int, lostThrough int64) error {
+	if older == 0 && lostThrough > 0 {
+		return b.recoverChannelGap(apicontract.EventResult{EventPage: model.EventPage{Gap: true, PrunedThroughID: lostThrough, NextAfterID: end}})
+	}
+	// Reserve the boundary before output; initial holds retain their journal IDs.
+	next := b.channelDisk.cursor
+	next.EventID = max(next.EventID, end)
+	return b.channelDisk.save(next)
+}
+
+func (b *bridge) channelOlderFacts(after, end int64) (int, int64, error) {
 	count := 0
+	var lostThrough int64
 	for after < end {
 		var page apicontract.EventResult
 		err := b.channelRead(func() error {
@@ -72,22 +80,23 @@ func (b *bridge) channelOlderFacts(after, end int64) (int, error) {
 			return err
 		})
 		if err != nil {
-			return 0, err
+			return 0, 0, err
 		}
+		lostThrough = max(lostThrough, page.PrunedThroughID)
 		for _, e := range page.Events {
 			if e.ID <= end && channelContent(e) != "" {
 				count++
 			}
 		}
 		if !page.HasMore || page.NextAfterID >= end {
-			return count, nil
+			return count, lostThrough, nil
 		}
 		if page.NextAfterID <= after {
-			return 0, failure("reply", nil)
+			return 0, 0, failure("reply", nil)
 		}
 		after = page.NextAfterID
 	}
-	return count, nil
+	return count, lostThrough, nil
 }
 
 func (b *bridge) channelOpenHolds(end int64) ([]model.AgentEvent, error) {
