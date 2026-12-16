@@ -22,10 +22,10 @@ func (b *bridge) acceptChannel(req rpcRequest) bool {
 	case "tools/call", "notifications/cancelled":
 		return false
 	case "tools/list":
-		b.channelReply(req, map[string]any{"tools": []any{channelToolDefinition()}})
+		b.rpcResult(req, map[string]any{"tools": []any{channelToolDefinition()}})
 	case "ping":
 		if len(req.ID) != 0 {
-			b.channelReply(req, map[string]any{})
+			b.rpcResult(req, map[string]any{})
 		}
 	default:
 		if len(req.ID) != 0 {
@@ -41,7 +41,7 @@ func (b *bridge) initializeChannel(req rpcRequest) {
 		return
 	}
 	b.channelReady = true
-	b.channelReply(req, map[string]any{
+	b.rpcResult(req, map[string]any{
 		"protocolVersion": "2025-11-25",
 		"serverInfo":      map[string]string{"name": "oberth", "version": "1"},
 		"capabilities":    map[string]any{"tools": map[string]any{}, "experimental": map[string]any{"claude/channel": map[string]any{}}},
@@ -61,7 +61,7 @@ func (b *bridge) startChannel(req rpcRequest) {
 	})
 }
 
-func (b *bridge) channelReply(req rpcRequest, result any) {
+func (b *bridge) rpcResult(req rpcRequest, result any) {
 	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
 	_ = b.emit(b.ctx, data)
 }

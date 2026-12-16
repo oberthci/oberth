@@ -43,6 +43,7 @@ type bridge struct {
 	channelDisk    *channelDisk
 	channelErr     error
 	channelHolds   map[channelHoldIdentity]bool
+	hostInfo       json.RawMessage
 }
 
 // Bridge speaks newline JSON-RPC until EOF or cancellation, then joins requests.
@@ -188,6 +189,11 @@ func (b *bridge) accept(parent context.Context, req rpcRequest) {
 	if b.config.Channel && b.acceptChannel(req) {
 		return
 	}
+	if !b.config.Channel {
+		if b.acceptHost(req) {
+			return
+		}
+	}
 	if req.Method == "notifications/cancelled" {
 		var params struct {
 			RequestID json.RawMessage `json:"requestId"`
@@ -217,9 +223,10 @@ func (b *bridge) accept(parent context.Context, req rpcRequest) {
 	}
 	b.active[string(req.ID)] = cancel
 	b.mu.Unlock()
+	hostInfo := b.hostInfo
 	b.workers.Go(func() {
 		defer cancel()
 		defer func() { b.mu.Lock(); delete(b.active, string(req.ID)); b.mu.Unlock() }()
-		b.handle(ctx, req)
+		b.handle(ctx, req, hostInfo)
 	})
 }

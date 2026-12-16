@@ -40,7 +40,7 @@ func (b *bridge) channelTool(ctx context.Context, req rpcRequest) {
 		return
 	}
 	text, _ := json.Marshal(result)
-	b.channelReply(req, map[string]any{"content": []map[string]string{{"type": "text", "text": string(text)}}, "isError": false})
+	b.rpcResult(req, map[string]any{"content": []map[string]string{{"type": "text", "text": string(text)}}, "isError": false})
 }
 
 type channelHistory struct {
