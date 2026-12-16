@@ -41,3 +41,16 @@ func certificateTime(leaf *x509.Certificate, now time.Time) error {
 	}
 	return nil
 }
+
+// expiryWindow is how long before expiry a bridge starts its daily renewal reminder.
+const expiryWindow = 7 * 24 * time.Hour
+
+// expiryNotice returns one reminder a day while the bridge certificate is close to expiry.
+// The caller holds identityMu.
+func (c *Client) expiryNotice(end, now time.Time) string {
+	if c.renewProfile == "" || end.Sub(now) >= expiryWindow || now.Sub(c.expiryNoted) < 24*time.Hour {
+		return ""
+	}
+	c.expiryNoted = now
+	return "Client certificate expires at " + end.UTC().Format(time.RFC3339) + ". Run OBERTH_PROFILE=" + publicerr.ShellWord(c.renewProfile) + " oberth renew."
+}

@@ -170,6 +170,10 @@ func (s *Service) issueCertificate(ctx context.Context, c apicontract.Caller, q 
 	if e != nil {
 		return nil, e
 	}
+	// Self-renewal extends only a live key; an administrator's uplink_cert may revive an expired one.
+	if action == "client_renew" && !key.ExpiresAt.IsZero() && !key.ExpiresAt.After(s.c.Now()) {
+		return nil, refuse(forbidden)
+	}
 	return bounded(func(ctx context.Context) (apicontract.Identity, error) {
 		v, out, err := s.credential(key, q.CSR, q.TTL, "")
 		if err != nil {

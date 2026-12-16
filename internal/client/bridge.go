@@ -113,7 +113,11 @@ func bridgeClient(config BridgeConfig) (*Client, error) {
 	}
 	config.Config.Options = inheritProfile(Options{}, p, dir)
 	config.Config.Diagnostic = config.Diagnostic
-	return New(config.Config)
+	c, err := New(config.Config)
+	if c != nil {
+		c.renewProfile = config.Profile
+	}
+	return c, err
 }
 
 func (b *bridge) read(ctx context.Context, in io.Reader) error {

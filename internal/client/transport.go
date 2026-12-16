@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -131,15 +132,21 @@ func (c *Client) refreshIdentity() error {
 	if err != nil {
 		return fileFailure(c.certificate, "pair", err)
 	}
-	if err := certificateTime(leaf, c.now()); err != nil {
+	now := c.now()
+	if err := certificateTime(leaf, now); err != nil {
 		return err
 	}
 	digest := sha256.Sum256(data)
 	c.identityMu.Lock()
-	defer c.identityMu.Unlock()
 	if digest != c.identityDigest {
 		c.http.CloseIdleConnections()
 		c.identityDigest = digest
+	}
+	notice := c.expiryNotice(leaf.NotAfter, now)
+	c.identityMu.Unlock()
+	if notice != "" {
+		// A failed diagnostic write never fails the request.
+		_, _ = fmt.Fprintln(c.diagnostic, notice)
 	}
 	return nil
 }

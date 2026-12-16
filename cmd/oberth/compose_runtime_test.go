@@ -61,12 +61,17 @@ func (f *composedFixture) administratorClient(t *testing.T) *client.Client {
 
 func (f *composedFixture) invitation(t *testing.T, identity string) model.InvitationFile {
 	t.Helper()
+	return f.scopedInvitation(t, identity, []string{"origin"})
+}
+
+func (f *composedFixture) scopedInvitation(t *testing.T, identity string, scope []string) model.InvitationFile {
+	t.Helper()
 	base := t.TempDir()
 	if err := os.Chmod(base, 0700); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(base, "invitation.json")
-	_, err := f.administratorClient(t).Invite(t.Context(), apicontract.UplinkInviteArgs{Identity: identity, Scope: []string{"origin"}, ServerURL: f.config.Public.URL}, path, f.hostPins(t))
+	_, err := f.administratorClient(t).Invite(t.Context(), apicontract.UplinkInviteArgs{Identity: identity, Scope: scope, ServerURL: f.config.Public.URL}, path, f.hostPins(t))
 	if err != nil {
 		t.Fatal("composed invite", err)
 	}
@@ -86,7 +91,12 @@ func (f *composedFixture) invitation(t *testing.T, identity string) model.Invita
 
 func (f *composedFixture) enrollJoined(t *testing.T) {
 	t.Helper()
-	invitation := f.invitation(t, "joined-agent")
+	f.enrollScoped(t, []string{"origin"})
+}
+
+func (f *composedFixture) enrollScoped(t *testing.T, scope []string) {
+	t.Helper()
+	invitation := f.scopedInvitation(t, "joined-agent", scope)
 	base := t.TempDir()
 	if err := os.Chmod(base, 0700); err != nil {
 		t.Fatal(err)

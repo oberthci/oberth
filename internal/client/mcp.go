@@ -40,6 +40,9 @@ type Client struct {
 	keyFile             string
 	identityMu          sync.Mutex
 	identityDigest      [32]byte
+	// renewProfile names the bridge profile whose expiring certificate is announced daily.
+	renewProfile string
+	expiryNoted  time.Time
 }
 
 func New(cfg Config) (*Client, error) {
