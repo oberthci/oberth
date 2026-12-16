@@ -14,7 +14,7 @@ const countRuns = counts => ["queued", "running", "failed", "passed", "cancelled
 const runViewCount = (counts, key) => key === "running" ? (counts.queued || 0) + (counts.running || 0) : key === "held" ? counts.held || 0 : key === "all" ? countRuns(counts) : counts[key] || 0;
 function runViewURL(query, patch = {}) { return "/runs?" + params({...Object.fromEntries(query), before: null, after: null, ...patch}); }
 async function runsScreen(view) {
- let painted = false;
+ let painted = false, repoOffset = 0, repoSelection;
  const signal = view.controller.signal;
  const tabs = h("div"), rows = h("div", {class: "runs"}), pages = h("div", {class: "run-pages"}), scope = h("div", {class: "run-scope"});
  const side = h("aside", {class: "milestones run-side", "aria-label": "Repositories"});
@@ -118,7 +118,21 @@ async function runsScreen(view) {
    onclick: event => { if (!event.target.closest("a")) { event.currentTarget.focus({preventScroll: true}); toggleRepo(repo.repo); } }, onkeydown: event => { if (event.target === event.currentTarget && ["Enter", " "].includes(event.key)) { event.preventDefault(); toggleRepo(repo.repo); } }},
    h("span", {class: "ms-name"}, labels.get(repo.repo)),
    h("span", {class: "ms-count"}, number(hits.get(repo.repo) || 0)));
-  replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => chooseRepos([])}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...members.map(repoRow)]);
+  const selection = selected.join(","), selectedIndex = members.findIndex(repo => selected.includes(repo.repo));
+  if (repoSelection !== selection && selectedIndex >= 0 && !members.slice(repoOffset, repoOffset + 10).some(repo => selected.includes(repo.repo))) repoOffset = Math.floor(selectedIndex / 10) * 10;
+  repoSelection = selection;
+  const paintRepos = () => {
+   repoOffset = Math.min(repoOffset, Math.max(0, Math.floor((members.length - 1) / 10) * 10));
+   const visible = members.slice(repoOffset, repoOffset + 10);
+   const pages = members.length > 10 ? pager(pagePosition({offset: repoOffset, total: members.length}, visible.length), repoOffset ? "#" + (repoOffset - 10) : null, repoOffset + 10 < members.length ? "#" + (repoOffset + 10) : null, "Repository pages") : null;
+   pages?.addEventListener("click", event => {
+    const link = event.target.closest("a");
+    if (!link) return;
+    event.preventDefault(); repoOffset = Number(link.hash.slice(1)); paintRepos();
+   });
+   replace(side, [h("div", {class: "row ms-title"}, h("span", {}, "Repositories"), selected.length ? h("button", {type: "button", class: "repo-reset", onclick: () => chooseRepos([])}, "Reset") : null), h("div", {class: "row head"}, ["Repository", "Runs"].map(word => h("span", {}, word))), ...visible.map(repoRow), ...(pages ? [pages] : [])]);
+  };
+  paintRepos();
   const reason = repository && repoAttention(repository);
   view.repoNotice?.remove();
   if (reason || repositoryError) {

@@ -3,6 +3,9 @@
 .run-scope { display: flex; gap: 12px; color: var(--muted); font-size: 12px; }
 .run-scope:not(:empty) { padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .run-side { grid-template-columns: minmax(0, 1fr) max-content; border-color: var(--inner-line); }
+.run-side .ms-title { border-radius: 7px 7px 0 0; }
+.run-side .pages { grid-column: 1 / -1; margin: 0; padding: 8px 12px; gap: 4px; font-size: 11px; }
+.run-side .pages > :not(.position) { padding-inline: 4px; }
 .ltab.fail b { color: var(--failed); }
 @media (max-width: 899px) {
  /* The status and the 40-character reason keep their room whatever the font draws; the assist count stays in the title, the row name and the Run page. */

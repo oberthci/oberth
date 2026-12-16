@@ -103,7 +103,8 @@
  .workspace.filter-body { grid-template-columns: minmax(0, 1fr) calc(280px - var(--workspace-gap)); }
 }
 .filter-body > * { min-width: 0; }
-.filter-body .milestones { top: 48px; overflow: clip; }
+.filter-body .milestones { top: 48px; }
+.filter-body .milestones:not(.run-side) { overflow: clip; }
 .filter-body .row.head { border-radius: 0; }
 @media (max-width: 1099px) {
  .workspace.filter-body { grid-template-columns: minmax(0, 1fr); }

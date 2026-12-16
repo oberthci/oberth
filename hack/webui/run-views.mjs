@@ -1,3 +1,4 @@
+import {repoPages} from './repo-pages.mjs';
 import {webFacts} from './webfacts.mjs';
 import {ownerUI} from './owner-ui.mjs';
 import {currentFailures} from './current-failures.mjs';
@@ -17,6 +18,7 @@ export async function runViews(client) {
  await currentFailures(client);
  await catalogLive(client);
  await ownerRepos(client);
+ await repoPages(client);
  const results=[];
  for(const width of [1440,1100,400])for(const theme of ['dark','light']) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
