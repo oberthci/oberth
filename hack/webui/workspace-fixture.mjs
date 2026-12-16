@@ -64,8 +64,10 @@ export function workspaceInjection(fixture) {
   if(q.get('repo'))rows=rows.filter(issue=>issue.repo===q.get('repo'));
   if(q.get('label'))rows=rows.filter(issue=>(issue.labels||[]).includes(q.get('label')));
   if(q.get('query'))rows=rows.filter(issue=>(issue.title+' '+issue.body).toLowerCase().includes(q.get('query').toLowerCase()));
+  const priorities=q.get('workspace')==='true'?fixtureIssueCounts(rows):null;
   if(q.get('priority'))rows=rows.filter(issue=>q.get('priority').split(',').includes(issue.priority));
   const counts=fixtureIssueCounts(rows);
+  if(priorities)for(const key of ['high','medium','low'])counts[key]=priorities[key]||0;
   rows=rows.filter(issue=>(!q.get('view')||q.get('view')==='all'||classify(issue)===q.get('view'))&&(q.get('state')==='all'||issue.state===(q.get('state')||'open'))&&(!q.get('work_status')||(['merged','released'].includes(issue.delivery)?issue.delivery:issue.work_status)===q.get('work_status'))&&(q.get('working')!=='true'||classify(issue)==='working'));
   const total=rows.length,selected=rows;
   if(q.has('before'))rows=rows.filter(issue=>issue.id<Number(q.get('before')));

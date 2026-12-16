@@ -12,7 +12,7 @@ import (
 // Views supplies the HTTP reads through the same authority and log owners as tools.
 func (s *Service) Views() apicontract.Views {
 	return apicontract.Views{
-		Counts: bindTool(s.prepareCounts), Issues: bindTool(s.PrepareIssueList), Containers: bindTool(s.prepareContainers), ContainerLog: bindTool(s.prepareContainerLog),
+		Counts: bindTool(s.prepareCounts), Issues: bindTool(s.prepareIssueView), Containers: bindTool(s.prepareContainers), ContainerLog: bindTool(s.prepareContainerLog),
 	}
 }
 func (s *Service) prepareCounts(ctx context.Context, c apicontract.Caller, q apicontract.UpstreamViewArgs) (apicontract.Call[apicontract.RunCounts], error) {
