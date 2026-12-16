@@ -16,7 +16,7 @@ func TestToolDescriptionsNameOnlyAvailableTools(t *testing.T) {
 		names[d.Name] = true
 	}
 	// Continuation and declared argument fields are not operation references.
-	fields := map[string]bool{"after_id": true, "next_after_id": true, "next_byte_offset": true, "next_step_offset": true}
+	fields := map[string]bool{"after_id": true, "next_after_id": true, "next_byte_offset": true, "next_step_offset": true, "timed_out": true}
 	for _, d := range definitions {
 		for _, arg := range apicontract.Arguments(d.InputType) {
 			fields[arg.Name] = true

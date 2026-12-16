@@ -78,7 +78,7 @@ func (b *bridge) watchChannel() error {
 			return err
 		}
 	}
-	args := apicontract.EventsWaitArgs{Own: true, Kinds: CIFactKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
+	args := apicontract.EventsWaitArgs{Own: true, Kinds: model.CIFactKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
 	return b.client.WatchEvents(b.backgroundCtx, args, b.pushEvents)
 }
 

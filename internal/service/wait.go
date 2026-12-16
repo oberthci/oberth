@@ -35,6 +35,10 @@ func (s *Service) prepareWait(ctx context.Context, a actor.Actor, q runQuery, ti
 	if err != nil {
 		return nil, err
 	}
+	q.Until = runWaitUntil(a, r, q.Action, q.Until)
+	if err := validateHeldContinuation(q.Until, "after_holds", len(q.AfterHolds) > 0); err != nil {
+		return nil, err
+	}
 	return func(ctx context.Context) (apicontract.WaitResult, error) {
 		sub := s.c.Events.Subscribe(stateport.ChangeScope{Runs: []string{r.ID}, Invalidations: []string{r.Repo}})
 		defer sub.Close()
@@ -45,6 +49,24 @@ func (s *Service) prepareWait(ctx context.Context, a actor.Actor, q runQuery, ti
 		}
 		return s.wait(ctx, stateport.RunState{RunSummary: r.RunSummary, Revision: r.Revision}, o)
 	}, nil
+}
+
+func ownAssistedRun(a actor.Actor, r stateport.Run) bool {
+	return r.Origin.AssistRequested && a.Identity != "" && a.Identity == r.Origin.Actor
+}
+
+func runWaitUntil(a actor.Actor, r stateport.Run, tool, until string) string {
+	if tool == "run_wait" && until == "" && ownAssistedRun(a, r) {
+		return "held"
+	}
+	return until
+}
+
+func validateHeldContinuation(until, field string, present bool) error {
+	if present && until != "held" {
+		return bad(field)
+	}
+	return nil
 }
 
 func validWaitUntil(until string) bool {

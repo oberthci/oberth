@@ -192,14 +192,14 @@ func changeNextHold(h *model.LiveHold, steps []stepmodel.RunStep, change string)
 	switch change {
 	case "unknown":
 		h.AvailabilityUnknown = true
-		want = "oberth run wait " + runID
+		want = "oberth run wait " + runID + " --until held"
 	case "released":
 		h.State = "released"
 		h.Actionable = false
-		want = "oberth run wait " + runID
+		want = "oberth run wait " + runID + " --until held"
 	case "old node":
 		h.NodeID = "stale"
-		want = "oberth run wait " + runID
+		want = "oberth run wait " + runID + " --until held"
 	case "long step":
 		h.Step = strings.Repeat("x", 90)
 		steps[0].Path = h.Step

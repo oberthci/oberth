@@ -64,6 +64,13 @@ func (s *channelWriteStore) beginRead(req apicontract.MCPRequest) func() {
 }
 
 func TestChannelWritesNoTaskRowsPerFact(t *testing.T) {
+	for _, pushOnly := range []bool{false, true} {
+		t.Run(fmt.Sprint(pushOnly), func(t *testing.T) { checkChannelWritesNoTaskRowsPerFact(t, pushOnly) })
+	}
+}
+
+func checkChannelWritesNoTaskRowsPerFact(t *testing.T, pushOnly bool) {
+	t.Helper()
 	f, db, _, notice := realNoticeFixture(t)
 	fillChannelTaskQuota(t, db)
 	meter := &channelWriteStore{Store: db, subscribed: make(chan struct{}, 16), queried: make(chan int64, 64)}
@@ -71,6 +78,10 @@ func TestChannelWritesNoTaskRowsPerFact(t *testing.T) {
 	f.restart(t)
 	who := workerCaller()
 	who.CredentialID = "channel-proof"
+	if pushOnly {
+		who.Actor.Scope = []string{":push", repository}
+		f.store.Actors[who.Actor.Fingerprint] = who.Actor
+	}
 	server := serviceHTTPServer(t, f, apifake.NewAuth(who))
 	rt := reviewAddressTransport(func(r *http.Request) (*http.Response, error) {
 		raw, _ := io.ReadAll(r.Body)

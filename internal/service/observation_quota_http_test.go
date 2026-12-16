@@ -130,8 +130,8 @@ func TestPushOnlyStandingWatchRefusal(t *testing.T) {
 	who := workerCaller()
 	who.Actor = a
 	remote := quotaHTTPClient(t, f, who)
-	_, err := remote.ObserveEvents(t.Context(), apicontract.EventsWaitArgs{Own: true})
-	if err == nil || !strings.Contains(err.Error(), "This operation requires more authority") {
+	_, err := remote.ObserveEvents(t.Context(), apicontract.EventsWaitArgs{Own: false})
+	if err == nil || !strings.Contains(err.Error(), "Use events_wait with own:true and CI fact kinds") {
 		t.Fatal("watch lost public authority refusal", err)
 	}
 }

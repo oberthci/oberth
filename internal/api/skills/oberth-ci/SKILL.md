@@ -38,7 +38,7 @@ Background Tasks: keep exactly one standing watch per session:
 `events_wait {"own":true,"timeout_s":86400}`. Kinds:
 run.held, run.hold_ended, run.finished, promotion.finished, publication.failed, release.published.
 Start the next watch only from returned next_after_id; keep filters.
-Never loop on a timeout; report it and read state.
+Tasks: never loop on a timeout; report it and read state.
 Hosts report task-wait progress within 4 minutes.
 Hosts retain handles, honor bridge pollIntervalMs, stop at terminal state and deliver results once.
 finished observer: after_task uses the

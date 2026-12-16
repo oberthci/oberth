@@ -216,9 +216,13 @@ func TestEventsFollowEmptyPagePrintsCursor(t *testing.T) {
 	}
 }
 
-func TestEventsFollowPushOnlyRefusal(t *testing.T) {
+func TestEventsFollowPushOnlyFacts(t *testing.T) {
 	b := fake.Bindings()
-	app, _, diagnostic := fixture(t, b)
+	b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Kind: "run.held", RunID: "invented-run", Summary: "Run invented-run held", NextCommand: `run_hold_list {"id":"invented-run"}`}}, NextAfterID: 1}}}
+	app, out, diagnostic := fixture(t, b)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	app.out = &watchStopWriter{out: out, cancel: cancel, lines: 2}
 	registry, err := api.Builtin(b)
 	if err != nil {
 		t.Fatal(err)
@@ -235,7 +239,7 @@ func TestEventsFollowPushOnlyRefusal(t *testing.T) {
 		server.Handler().ServeHTTP(w, r)
 		return w.Result(), nil
 	})
-	if code := app.run(t.Context(), []string{"events", "wait", "--follow"}); code == 0 || !strings.Contains(diagnostic.String(), "This operation requires more authority") || strings.Contains(diagnostic.String(), "Server reply is invalid") {
-		t.Fatal(code, diagnostic.String())
+	if code := app.run(ctx, []string{"events", "wait", "--follow"}); code != 130 || !strings.Contains(out.String(), "Run invented-run held") || !strings.Contains(diagnostic.String(), "Request interrupted.") {
+		t.Fatal(code, out.String(), diagnostic.String())
 	}
 }

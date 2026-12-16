@@ -50,7 +50,7 @@ then start a new session and rediscover/attach. Keep the same server name, trans
 args, env, headers and timeout for same-session recovery. Otherwise read durable state and attach
 afresh. Recovery never restarts CI. Unsupported hosts must upgrade or use the standalone CLI.
 The optional [agent plugins](install.md#agent-plugins) add setup guidance and a run display.
-For pushed CI facts, follow the [channel session guide](../agent/channel.md).
+For facts, see [channels](../agent/channel.md); setting `mcp_servers.oberth.tool_timeout_sec` = 900.
 Choose issue priority: high = P1 (broken, insecure, data at risk); medium = P2 and what the owner
 asks now; low = minor findings. File low findings; never drop them. Default: medium.
 Use `--priority` on issue create, update and list; list accepts a comma-separated set.

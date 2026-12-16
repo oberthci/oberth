@@ -11,7 +11,7 @@ import (
 )
 
 func (b *bridge) startChannelAtEnd() error {
-	page, err := b.client.ReadEvents(b.backgroundCtx, apicontract.EventsWaitArgs{Own: true, Snapshot: true, Kinds: CIFactKinds()})
+	page, err := b.client.ReadEvents(b.backgroundCtx, apicontract.EventsWaitArgs{Own: true, Snapshot: true, Kinds: model.CIFactKinds()})
 	if err != nil {
 		return err
 	}
