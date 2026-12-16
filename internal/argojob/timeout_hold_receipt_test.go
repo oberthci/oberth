@@ -77,7 +77,7 @@ func checkTimeoutHoldDefaultArming(t *testing.T, kind string) {
 
 // HoldResume overwrites the supplied mode from the freshly queried helper.
 // A forged patch-only flag cannot disable normal source capture checks.
-func TestTimeoutHoldForgedReceiptUsesHelperMode(t *testing.T) {
+func TestTimeoutHoldForgedReceiptRefused(t *testing.T) {
 	f, e := patchNative(t)
 	raw, _ := json.Marshal(f.request.Hold)
 	raw = bytes.Replace(raw, []byte(`{`), []byte(`{"patch_only":true,`), 1)
