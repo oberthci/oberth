@@ -81,6 +81,9 @@ func (c *Client) send(ctx context.Context, method string, body []byte, headers h
 			body, _ = json.Marshal(wire)
 		}
 	}
+	if len(body) > apicontract.RequestBytes {
+		return nil, failure("request_size", nil)
+	}
 	req, err := http.NewRequestWithContext(ctx, method, c.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, failure("url", err)

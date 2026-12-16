@@ -73,6 +73,7 @@ func New(cfg Config) (*Client, error) {
 }
 
 // Close ends a standalone watch session and releases idle connections.
+//
 //nolint:contextcheck,nolintlint // Cleanup has its own two-second context; contextcheck consumes this marker.
 func (c *Client) Close() {
 	if c.eventSessionUsed.Swap(false) && c.leaseSession == "" {
@@ -199,9 +200,6 @@ func (c *Client) attempt(ctx context.Context, d apicontract.Definition, input js
 	body, err := wire.toolRequest(d.Name, input)
 	if err != nil {
 		return nil, false, false, failure("reply", err)
-	}
-	if len(body) > apicontract.RequestBytes {
-		return nil, false, false, failure("request_size", nil)
 	}
 	resp, err := c.send(ctx, http.MethodPost, body, nil)
 	if err != nil {
