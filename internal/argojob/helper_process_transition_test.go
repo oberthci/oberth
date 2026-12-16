@@ -40,7 +40,7 @@ func checkHoldCompletionClockBoundary(t *testing.T) {
 			closed := o.finishAuthored(t.Context(), completion)
 			if closed {
 				// Read the actual saved JSON before a later expiry can repair it.
-				assertHoldTransitionReceipt(t, o, "failed after budget", "hold expired")
+				assertHoldTransitionReceipt(t, o, "failed after budget", "notice window")
 			}
 			if closed != (offset == 0) {
 				t.Fatal("completion used inconsistent expiry decisions", closed, offset)
@@ -48,7 +48,7 @@ func checkHoldCompletionClockBoundary(t *testing.T) {
 			if !closed && !o.expire() {
 				t.Fatal("hold did not expire after the completion boundary")
 			}
-			assertHoldTransitionReceipt(t, o, "failed after budget", "hold expired")
+			assertHoldTransitionReceipt(t, o, "failed after budget", "notice window")
 		})
 	}
 }
@@ -57,7 +57,7 @@ func checkHoldClosingTransition(t *testing.T, cause string) {
 	t.Helper()
 	o, _, clock := testHoldOwner(t)
 	request := fixRequest(1, "active")
-	reason := "hold expired"
+	reason := "notice window"
 	if cause == "idle expiry" {
 		clock.advance(21 * time.Minute)
 		if !o.expire() {

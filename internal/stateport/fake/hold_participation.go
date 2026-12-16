@@ -20,13 +20,13 @@ func (f *Runs) HoldParticipants(_ context.Context, q stateport.HoldAction) ([]mo
 }
 
 func (f *Runs) TellHold(ctx context.Context, a stateport.Action, q stateport.HoldAction) error {
-	if q.Participant == nil || !stateport.ValidHoldParticipant(*q.Participant) || q.Cycle == nil || q.Cycle.Operation != "told" || q.Participant.Actor != a.Actor {
+	if !stateport.ValidHoldObservation(q, a.Actor) {
 		return runProblem(publicerr.InvalidInput)
 	}
 	return f.movingChange(ctx, "TellHold", nil, func(m *runMemory) error {
 		for _, row := range m.audits {
 			old, ok := bannerAudit(row, q)
-			if ok && old.Cycle.Operation == "told" && old.Participant != nil && old.Participant.Actor == a.Actor && old.Participant.Session == q.Participant.Session {
+			if ok && old.Cycle.Operation == q.Cycle.Operation && old.Participant != nil && old.Participant.Actor == a.Actor && old.Participant.Session == q.Participant.Session {
 				return nil
 			}
 		}

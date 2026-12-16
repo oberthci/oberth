@@ -151,13 +151,16 @@ func endedHoldInput(t *testing.T, ending string) argojob.Projection {
 func checkHeldCommandFailure(t *testing.T, out argojob.Observation, ending string) {
 	t.Helper()
 	got := out.Steps[0]
+	if ending == "workflow deadline" {
+		ending = "native deadline"
+	}
 	if got.DisplayReason != "exited with code 2" || got.FailureClass != stepmodel.FailureAuthor || !strings.Contains(got.Detail, "hold ended: "+ending) {
 		t.Errorf("hold erased failure: %+v / %+v", got, out.Nodes)
 	}
 	if ending != "cancelled" && (out.Reason != "exited with code 2" || out.Failure == nil || out.Failure.Class != stepmodel.FailureAuthor) {
 		t.Errorf("run lost failure: %+v", out)
 	}
-	if ending != "workflow deadline" && (out.Nodes[0].Exit == nil || *out.Nodes[0].Exit != 137) {
+	if ending != "native deadline" && (out.Nodes[0].Exit == nil || *out.Nodes[0].Exit != 137) {
 		t.Error("hold receipt replaced native exit", out.Nodes)
 	}
 	checkHoldEndingEvidence(t, out, ending)

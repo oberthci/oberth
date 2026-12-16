@@ -40,6 +40,7 @@ func checkHoldEndAction(t *testing.T, outcome string) {
 	if len(out.HoldEnds) != 1 || out.HoldEnds[0].Outcome != outcome || len(out.HoldEnds[0].Participants) == 0 {
 		t.Fatal(out)
 	}
+	assertHoldActionTimes(t, out.HoldEnds[0], f.c.Now())
 	assertHoldEndEvent(t, observationPayload[apicontract.EventResult](t, readObservation(t, f, standing.TaskID)), outcome)
 	stats, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.c.Now().Add(-24 * time.Hour), Until: f.c.Now().Add(time.Hour), Repositories: []string{repository}})
 	if err != nil || stats.Totals.HoldClaims != 1 || stats.Totals.HoldsEndedOverExpected != 1 {
@@ -107,5 +108,23 @@ func assertHoldEndEvent(t *testing.T, page apicontract.EventResult, outcome stri
 	}
 	if outcome == "released" && (end.Category != "other" || end.Reason != "source change") {
 		t.Fatal(end)
+	}
+}
+
+func assertHoldActionTimes(t *testing.T, end model.HoldEnd, now time.Time) {
+	t.Helper()
+	for _, p := range end.Participants {
+		if p.Label == "lane" && !p.Actions["claimed"].Equal(at()) {
+			t.Fatal("claim first time lost", p)
+		}
+	}
+	if end.Outcome == "released" || end.Outcome == "resumed" {
+		found := false
+		for _, p := range end.Participants {
+			found = found || p.Actions[end.Outcome].Equal(now)
+		}
+		if !found {
+			t.Fatal("ending action lost", end)
+		}
 	}
 }

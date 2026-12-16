@@ -151,7 +151,7 @@ func savedHoldDeadline(t *testing.T, f *heldStatusFixture, in argojob.Projection
 
 func checkTerminalHoldStep(t *testing.T, step stepmodel.RunStep) {
 	t.Helper()
-	if step.DisplayReason != "exited with code 2" || step.FailureClass != stepmodel.FailureAuthor || !strings.Contains(step.Detail, "hold ended: workflow deadline") {
+	if step.DisplayReason != "exited with code 2" || step.FailureClass != stepmodel.FailureAuthor || !strings.Contains(step.Detail, "hold ended: native deadline") {
 		t.Errorf("hold ending lost: %+v", step)
 	}
 }

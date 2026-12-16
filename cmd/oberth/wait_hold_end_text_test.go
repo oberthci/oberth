@@ -54,3 +54,17 @@ func TestHeldWaitTextNamesEndAndOffersHoldBesideIt(t *testing.T) {
 		}
 	}
 }
+
+func TestHoldRecordEndTextHasFirstActionTimes(t *testing.T) {
+	at := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	var out strings.Builder
+	end := model.HoldEnd{HeldNotice: model.HeldNotice{Step: "build"}, Outcome: "expired", Reason: "native deadline", Participants: []model.HoldParticipant{{Label: "lane", Actions: map[string]time.Time{"looked": at, "exec": at.Add(time.Minute)}}}}
+	if err := renderHoldEnds(&out, []model.HoldEnd{end}); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{"expired: native deadline", "lane looked 2030-01-01T00:00:00Z", "exec 2030-01-01T00:01:00Z"} {
+		if !strings.Contains(out.String(), text) {
+			t.Fatal(out.String())
+		}
+	}
+}

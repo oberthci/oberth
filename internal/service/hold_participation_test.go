@@ -107,9 +107,9 @@ func TestHoldParticipationStatesAndReadOnlyBrowser(t *testing.T) {
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
-	assertParticipation(t, t.Context(), f, "lane@box is on it, last action 0s ago")
+	assertParticipation(t, t.Context(), f, "lane@box looked 0s ago")
 	ctx := stateport.WithSessionEnds(t.Context(), holdSessionEnd(at().Add(time.Minute)))
-	assertParticipation(t, ctx, f, "lane@box session ended 12:01")
+	assertParticipation(t, ctx, f, "lane@box looked; session ended 12:01")
 	h := fixtureHold(runID)
 	h.State = "expired"
 	h.Actionable = false

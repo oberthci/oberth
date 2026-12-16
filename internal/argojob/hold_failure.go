@@ -83,17 +83,25 @@ func holdFailurePod(in projectionInput, n wf.NodeStatus, pod *core.Pod) (string,
 }
 
 func holdEnding(in projectionInput, n wf.NodeStatus, pod *core.Pod, reason string) string {
+	if stepmodel.HoldExpiryReason(reason) {
+		return reason
+	}
+	if workflowHoldDeadline(in.w, n) {
+		return "native deadline"
+	}
 	if pod != nil && pod.Status.Reason == "DeadlineExceeded" || n.Message == "Step exceeded its deadline" || n.Message == "timeout" {
-		if in.w.Spec.ActiveDeadlineSeconds != nil && !in.w.Status.StartedAt.IsZero() {
-			deadline := in.w.Status.StartedAt.Add(time.Duration(*in.w.Spec.ActiveDeadlineSeconds) * time.Second)
-			if !n.FinishedAt.Time.Before(deadline) {
-				return "workflow deadline"
-			}
-		}
 		return "native deadline"
 	}
 	if stoppedNode(in, n) || reason == "context canceled" {
 		return "cancelled"
 	}
 	return reason
+}
+
+func workflowHoldDeadline(w *wf.Workflow, n wf.NodeStatus) bool {
+	if w.Spec.ActiveDeadlineSeconds == nil || w.Status.StartedAt.IsZero() || n.FinishedAt.IsZero() {
+		return false
+	}
+	deadline := w.Status.StartedAt.Add(time.Duration(*w.Spec.ActiveDeadlineSeconds) * time.Second)
+	return !n.FinishedAt.Time.Before(deadline) && strings.Contains(w.Status.Message, "deadline")
 }

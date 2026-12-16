@@ -363,7 +363,14 @@ func (e *Executor) savePatch(ctx context.Context, q HoldResumeRequest, c model.A
 	if c.Actor == "" {
 		c.Actor = "native"
 	}
-	return e.config.Runs.Assist(ctx, stateport.Action{Actor: c.Actor}, stateport.HoldAction{RunID: current.ID, Step: q.Hold.Step, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Binding.Workflow.UID, Generation: q.Hold.Generation, Cause: cause, Patch: &p.patch, BeforeDigest: p.before, AfterDigest: p.after, PassedBeforePatch: p.passed, PrePatchInFlight: p.inFlight}})
+	participant := stateport.HoldParticipant(ctx)
+	participant.At = e.config.Now().UTC()
+	var attribution *model.HoldParticipant
+	if p.patch.State == "sealed" && participant.Actor != "" {
+		attribution = &participant
+		c.Actor = participant.Actor
+	}
+	return e.config.Runs.Assist(ctx, stateport.Action{Actor: c.Actor}, stateport.HoldAction{Participant: attribution, RunID: current.ID, Step: q.Hold.Step, NodeID: q.Hold.NodeID, PodUID: q.Hold.PodUID, Kind: "cycle", Revision: current.Revision, Cycle: &stateport.AssistCycleChange{Operation: "checkpoint", NativeUID: q.Binding.Workflow.UID, Generation: q.Hold.Generation, Cause: cause, Patch: &p.patch, BeforeDigest: p.before, AfterDigest: p.after, PassedBeforePatch: p.passed, PrePatchInFlight: p.inFlight}})
 }
 
 func heldHasMain(r stateport.Run, w *wf.Workflow, h model.LiveHold) bool {

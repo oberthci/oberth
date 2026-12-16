@@ -1,7 +1,7 @@
 # Supported database recovery
 
-The supported schemas are 22, 23 and 24. Server startup applies the retained
-22-to-23 and 23-to-24 steps in one transaction. Schema 23 is also the schema of v0.30.58,
+The supported schemas are 22, 23, 24 and 25. Server startup applies the retained
+22-to-23, 23-to-24 and 24-to-25 steps in one transaction. Schema 23 is also the schema of v0.30.58,
 the pinned public base. Backup inspection and restore preserve the archived bytes;
 they never migrate a database. Restore verifies before publishing the database
 or host pins.
@@ -18,3 +18,7 @@ SHA-256 digests and its source tree. Release coverage resolves those trees from
 published ancestry and checks records, authority, observations, receive receipts,
 assistance history and the complete audit chain. Schemas 22 and 23 share a layout; schema 24 adds one priority column.
 The 22-to-23 step removes retired derived issue fields; 23-to-24 sets every priority to medium.
+
+`schema24` pins the pre-change batch tree and its frozen builder. The 24-to-25
+step widens cycle causes for the four hold expiry clocks, preserving all cycle
+rows, constraints and audit evidence; fresh creation uses the same step.

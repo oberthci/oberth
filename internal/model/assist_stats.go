@@ -56,6 +56,9 @@ type AssistStatsCounts struct {
 	AssistedFailedRuns     int                 `json:"assisted_failed_runs"`
 	HoldClaims             int                 `json:"hold_claims"`
 	HoldsEndedOverExpected int                 `json:"holds_ended_over_expected"`
+	HoldsWithRepairAttempt int                 `json:"holds_with_repair_attempt"`
+	HoldsOnlyOpened        int                 `json:"holds_only_opened"`
+	ExpiredHoldReasons     []AssistReasonCount `json:"expired_hold_reasons"`
 	HoldsPickedUp          int                 `json:"holds_picked_up"`
 	HoldsNotPickedUp       int                 `json:"holds_not_picked_up"`
 	NotPickedUpReasons     []AssistReasonCount `json:"not_picked_up_reasons"`

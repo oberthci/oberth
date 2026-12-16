@@ -42,6 +42,11 @@ func renderHoldEnds(out io.Writer, ends []model.HoldEnd) error {
 		}
 		for _, p := range end.Participants {
 			line += "; " + p.Display()
+			for _, action := range []string{"looked", "claimed", "exec", "patched", "resumed", "released"} {
+				if at, ok := p.Actions[action]; ok {
+					line += " " + action + " " + at.UTC().Format(time.RFC3339Nano)
+				}
+			}
 		}
 		if err := writeWrapped(out, line); err != nil {
 			return err

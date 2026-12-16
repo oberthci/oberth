@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -40,14 +41,41 @@ func MergeHoldParticipant(people []model.HoldParticipant, p model.HoldParticipan
 		}
 		return people
 	}
+	action := holdParticipantAction(op)
+	if action == "" {
+		return people
+	}
+	recordHoldAction(old, action, p.At)
 	if old.At.IsZero() || !p.At.Before(old.At) {
 		old.At, old.Label, old.Host = p.At, p.Label, p.Host
 	}
-	old.Working = true
+	switch action {
+	case "claimed", "exec", "patched", "resumed":
+		old.Working = true
+	}
 	if op == "claim" {
 		old.ExpectS, old.ExpectedAt, old.Note = p.ExpectS, p.ExpectedAt, p.Note
 	}
 	return people
+}
+
+// holdParticipantAction names the observation, without inferring a repair.
+func holdParticipantAction(op string) string {
+	switch op {
+	case "pickup", "looked":
+		return "looked"
+	case "claim":
+		return "claimed"
+	case "exec":
+		return "exec"
+	case "checkpoint":
+		return "patched"
+	case "resume":
+		return "resumed"
+	case "abandon", "abandon_ack":
+		return "released"
+	}
+	return ""
 }
 
 func ObserveHoldSessions(ctx context.Context, people []model.HoldParticipant) {
@@ -56,4 +84,21 @@ func ObserveHoldSessions(ctx context.Context, people []model.HoldParticipant) {
 		ObserveIssueSession(ctx, &lock)
 		people[i].EndedAt = lock.EndedAt
 	}
+}
+
+func recordHoldAction(p *model.HoldParticipant, action string, at time.Time) {
+	if p.Actions == nil {
+		p.Actions = map[string]time.Time{}
+	}
+	if first, ok := p.Actions[action]; !ok || at.Before(first) {
+		p.Actions[action] = at
+	}
+}
+
+// ValidHoldObservation admits only participant delivery or inspection receipts.
+func ValidHoldObservation(q HoldAction, identity string) bool {
+	if q.Participant == nil || !ValidHoldParticipant(*q.Participant) || q.Cycle == nil || q.Participant.Actor != identity {
+		return false
+	}
+	return q.Cycle.Operation == "told" || q.Cycle.Operation == "looked"
 }

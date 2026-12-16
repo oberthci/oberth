@@ -8,17 +8,18 @@ import (
 
 // HoldParticipant is display attribution, never control authority or a lease.
 type HoldParticipant struct {
-	Actor      string     `json:"actor"`
-	Label      string     `json:"label"`
-	Host       string     `json:"host,omitempty"`
-	Session    string     `json:"session,omitempty" schema:"-"`
-	At         time.Time  `json:"at"`
-	ToldAt     *time.Time `json:"told_at,omitempty"`
-	EndedAt    *time.Time `json:"ended_at,omitempty"`
-	ExpectS    *int64     `json:"expect_s,omitempty"`
-	ExpectedAt *time.Time `json:"expected_at,omitempty"`
-	Note       string     `json:"note,omitempty"`
-	Working    bool       `json:"working"`
+	Actor      string               `json:"actor"`
+	Label      string               `json:"label"`
+	Host       string               `json:"host,omitempty"`
+	Session    string               `json:"session,omitempty" schema:"-"`
+	At         time.Time            `json:"at"`
+	ToldAt     *time.Time           `json:"told_at,omitempty"`
+	EndedAt    *time.Time           `json:"ended_at,omitempty"`
+	ExpectS    *int64               `json:"expect_s,omitempty"`
+	ExpectedAt *time.Time           `json:"expected_at,omitempty"`
+	Note       string               `json:"note,omitempty"`
+	Working    bool                 `json:"working"`
+	Actions    map[string]time.Time `json:"actions,omitempty"`
 }
 
 func (p HoldParticipant) Display() string {
@@ -38,18 +39,13 @@ func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool
 	for _, p := range participants {
 		label := p.Display()
 		if p.Working {
-			switch {
-			case p.EndedAt != nil:
-				working = append(working, label+" session ended "+p.EndedAt.UTC().Format("15:04"))
-			case p.ExpectedAt != nil:
-				if now.After(*p.ExpectedAt) {
-					working = append(working, fmt.Sprintf("%s is on it, %d min over", label, int(now.Sub(*p.ExpectedAt).Minutes())))
-				} else {
-					working = append(working, fmt.Sprintf("%s is on it, expects %d min", label, (*p.ExpectS+59)/60))
-				}
-			default:
-				working = append(working, label+" is on it, last action "+holdAge(now, p.At)+" ago")
+			working = append(working, p.workingReason(now))
+		} else if _, looked := p.Actions["looked"]; looked {
+			text := label + " looked " + holdAge(now, p.At) + " ago"
+			if p.EndedAt != nil {
+				text = label + " looked; session ended " + p.EndedAt.UTC().Format("15:04")
 			}
+			working = append(working, text)
 		} else if p.ToldAt != nil {
 			told = append(told, "told "+label+" "+holdAge(now, *p.ToldAt)+" ago")
 		}
@@ -64,6 +60,21 @@ func HoldReason(now, end time.Time, participants []HoldParticipant, waiting bool
 		return fmt.Sprintf(reasonHoldWaiting, end.UTC().Format("15:04"))
 	}
 	return fmt.Sprintf(reasonHoldUnwatched, end.UTC().Format("15:04"))
+}
+
+func (p HoldParticipant) workingReason(now time.Time) string {
+	label := p.Display()
+	switch {
+	case p.EndedAt != nil:
+		return label + " session ended " + p.EndedAt.UTC().Format("15:04")
+	case p.ExpectedAt != nil:
+		if now.After(*p.ExpectedAt) {
+			return fmt.Sprintf("%s is on it, %d min over", label, int(now.Sub(*p.ExpectedAt).Minutes()))
+		}
+		return fmt.Sprintf("%s is on it, expects %d min", label, (*p.ExpectS+59)/60)
+	default:
+		return label + " is on it, last action " + holdAge(now, p.At) + " ago"
+	}
 }
 
 func holdAge(now, at time.Time) string {

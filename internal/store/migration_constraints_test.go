@@ -1,13 +1,21 @@
 package store
 
 import (
+	"strconv"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
 func TestMigratedAssistanceConstraints(t *testing.T) {
-	path, fixture := migrationFixturePath(t, 22)
+	for _, number := range []int{22, 23, 24} {
+		t.Run(strconv.Itoa(number), func(t *testing.T) { checkMigratedAssistanceConstraints(t, number) })
+	}
+}
+
+func checkMigratedAssistanceConstraints(t *testing.T, number int) {
+	t.Helper()
+	path, fixture := migrationFixturePath(t, number)
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()

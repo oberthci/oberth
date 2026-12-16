@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -95,5 +96,57 @@ func TestHoldDeliveryWithoutSessionIsIdempotent(t *testing.T) {
 	requireOK(t, err)
 	if len(people) != 2 || people[0].ToldAt == nil || people[1].ToldAt == nil {
 		t.Fatal("a session and a session-less caller are two receipts", people)
+	}
+}
+
+func TestHoldRecordFirstActionTimesSurviveRestart(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	q.Argv, q.TimeoutS, q.Cycle.Operation = nil, 0, "claim"
+	at := s.options.Clock().UTC()
+	p := model.HoldParticipant{Actor: "worker", Label: "lane", Host: "box", Session: "one", At: at}
+	q.Participant = &p
+	for i := range 3 {
+		p.At = at.Add(time.Duration(i) * time.Minute)
+		p.ExpectS = new(int64(60 + i))
+		p.ExpectedAt = new(p.At.Add(time.Minute))
+		cycleWriteForTest(t, s, "worker", q)
+	}
+	path, options := s.path, s.options
+	requireOK(t, s.Close())
+	reopened, err := Open(t.Context(), path, options)
+	requireOK(t, err)
+	defer reopened.Close()
+	people, err := reopened.HoldParticipants(t.Context(), q)
+	requireOK(t, err)
+	if len(people) != 1 || !people[0].Actions["claimed"].Equal(at) || !people[0].At.Equal(p.At) || *people[0].ExpectS != 62 {
+		t.Fatal(people)
+	}
+	q.Cycle.Generation = 2
+	people, err = reopened.HoldParticipants(t.Context(), q)
+	requireOK(t, err)
+	if len(people) != 0 {
+		t.Fatal("actions leaked into another generation", people)
+	}
+}
+
+func TestHoldRecordParticipantGroupBound(t *testing.T) {
+	s, r := assistFixture(t)
+	q := cycleIntent(r, "build", 1)
+	q.Argv, q.TimeoutS, q.Cycle.Operation = nil, 0, "looked"
+	q.Participant = &model.HoldParticipant{Actor: "reader", At: s.options.Clock().UTC()}
+	for i := range 1024 {
+		q.Participant.Session = fmt.Sprint("session-", i)
+		requireOK(t, s.TellHold(t.Context(), stateport.Action{Actor: "reader"}, q))
+	}
+	people, err := s.HoldParticipants(t.Context(), q)
+	requireOK(t, err)
+	if len(people) != 1024 {
+		t.Fatal(len(people))
+	}
+	q.Participant.Session = "one-too-many"
+	requireOK(t, s.TellHold(t.Context(), stateport.Action{Actor: "reader"}, q))
+	if _, err = s.HoldParticipants(t.Context(), q); err == nil {
+		t.Fatal("over-capacity history returned partial participants")
 	}
 }

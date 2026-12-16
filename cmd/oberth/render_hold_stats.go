@@ -66,12 +66,14 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	s += statsReasonRows("  %s: %d\n", c.NotOfferedReasons)
 	s += fmt.Sprintf("Failed steps: %d\n", c.FailedSteps)
 	s += fmt.Sprintf("Holds picked up: %d\nHolds not picked up: %d\nCancelled while held: %d\nSuperseded while held: %d (of cancelled)\n", c.HoldsPickedUp, c.HoldsNotPickedUp, c.CancelledWhileHeld, c.SupersededWhileHeld)
+	s += fmt.Sprintf("Holds with a repair attempt: %d\nHolds only opened: %d\n", c.HoldsWithRepairAttempt, c.HoldsOnlyOpened)
 	s += fmt.Sprintf("Hold claims: %d\nHolds ended past estimate: %d\n", c.HoldClaims, c.HoldsEndedOverExpected)
 	s += statsReasonRows("  Not picked up, %s: %d\n", c.NotPickedUpReasons)
 	s += fmt.Sprintf("Failed steps without a recorded hold (offer unknown): %d\n", c.FailedStepsWithoutRecordedHold)
 	s += statsReasonRows("  %s: %d\n", c.UnrecordedHoldReasons)
 	s += fmt.Sprintf("Exec sessions: %d; %s median/run\nResumes: %d; %s median/run\nFixed runs: %d\nResumed runs that failed again: %d\nResumed runs with unknown outcome: %d\n", c.ExecSessions, statsNumber(c.MedianExecSessionsPerRun), c.Resumes, statsNumber(c.MedianResumesPerRun), c.ResumedPassedRuns, c.ResumedFailedRuns, c.ResumedUnknownRuns)
 	s += fmt.Sprintf("Patches captured: %d\nReleased or abandoned holds: %d\nExpired holds: %d\n", c.PatchesCaptured, c.ReleasedHolds, c.ExpiredHolds)
+	s += statsReasonRows("  Expired, %s: %d\n", c.ExpiredHoldReasons)
 	refusals := 0
 	for _, r := range c.Refusals {
 		refusals += r.Count

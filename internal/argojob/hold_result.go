@@ -91,6 +91,10 @@ func readHoldResult(w *wf.Workflow, n wf.NodeStatus, p *core.Pod, h *model.LiveH
 		return
 	}
 	h.Generation = result.Generation
+	h.ClockReason = holdEnding(projectionInput{w: w}, n, p, result.Reason)
+	if stepmodel.HoldExpiryReason(h.ClockReason) {
+		h.State = "expired"
+	}
 	if result.Outcome == "expired" {
 		h.State = "expired"
 	}

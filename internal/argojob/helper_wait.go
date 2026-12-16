@@ -127,7 +127,7 @@ func (o *holdOwner) expire() bool {
 	if o.closed || o.rerun != nil || o.remainingLocked() > 0 {
 		return false
 	}
-	o.endReason, o.outcome = "hold expired", "expired"
+	o.endReason, o.outcome = o.statusFrame("").ClockReason, "expired"
 	o.closeLocked()
 	return true
 }

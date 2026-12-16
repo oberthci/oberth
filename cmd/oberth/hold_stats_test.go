@@ -179,3 +179,12 @@ func checkHoldStatsHumanFooter(t *testing.T, text string, detail bool) {
 		t.Fatal("human duration note must name the displayed duration", text)
 	}
 }
+
+func TestHoldRecordStatsTextSplitsAttemptsAndClocks(t *testing.T) {
+	text := holdStatsRows(model.AssistStatsCounts{HoldsPickedUp: 17, HoldsWithRepairAttempt: 14, HoldsOnlyOpened: 3, ExpiredHolds: 6, ExpiredHoldReasons: []model.AssistReasonCount{{Reason: "native deadline", Count: 5}, {Reason: "notice window", Count: 1}}}, false)
+	for _, want := range []string{"Holds picked up: 17", "Holds with a repair attempt: 14", "Holds only opened: 3", "Expired, native deadline: 5", "Expired, notice window: 1"} {
+		if !strings.Contains(text, want) {
+			t.Fatal(text)
+		}
+	}
+}
