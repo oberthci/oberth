@@ -14,7 +14,7 @@ import (
 func TestUnarmedReasonsRenderOnEverySurface(t *testing.T) {
 	unarmed := model.UnarmedStep{Step: "tfplan-test", Name: "tfplan-test", Reason: "not armed: retries on failure"}
 	run := apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "12345678", Repo: "forge/org/repo", Ref: "topic", Status: stepmodel.RunFailed}, RunCause: model.RunCause{AssistRequested: true}, UnarmedSteps: []model.UnarmedStep{unarmed}}
-	for _, value := range []any{run, apicontract.WaitResult{Run: &run.RunSummary, HoldsDrained: true, UnarmedSteps: run.UnarmedSteps}, apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: run.ID, Step: unarmed.Step}, Reason: unarmed.Reason}}}} {
+	for _, value := range []any{run, apicontract.WaitResult{Run: &run.RunSummary, HoldsDrained: true, UnarmedSteps: run.UnarmedSteps}, apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: run.ID, Step: unarmed.Step, Reason: unarmed.Reason}}}}} {
 		raw, err := json.Marshal(value)
 		if err != nil {
 			t.Fatal(err)

@@ -19,7 +19,7 @@ Pending/running siblings allow resume once native receipts settle. Sibling activ
 capped at four hours from first failure. Native deadlines keep counting and allow arming. Resume
 needs one second plus command duration before the earliest deadline or refuses with "native deadline
 too soon". Accepted reruns keep native deadlines; later failures end assist. Notice:
-assist.notice_ttl_seconds (300s, max TTL). Exec/held logs/run_patch/resume grants
+assist.notice_ttl_seconds (300s, max TTL). Claim/exec/run_patch/resume/the pusher's log read grants
 assist.default_ttl_seconds (shipped as 1800 seconds) to default offers; -o oberth.assist=1 uses
 assist.ttl_seconds (default 1800 seconds). No renewal. run_hold_list: remaining_seconds is
 remaining time. open_by: unopened end; seconds_after_open: pickup budget. Read expiry/clock

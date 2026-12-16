@@ -375,7 +375,7 @@ func unsafeHoldReason(change string) string {
 	return map[string]string{
 		"missing receipt":  "run is still finishing",
 		"changed spec":     "pipeline changed",
-		"secret step":      "secret step after rerun",
+		"secret step":      model.HoldSecretStepReason,
 		"result consumed":  "result consumed",
 		"terminal run":     "run cannot resume",
 		"expired hold":     "hold expired",

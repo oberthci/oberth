@@ -12,8 +12,11 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
+// A held log read opens the hold only for the agent that pushed the run, ":push"
+// identities included. Any other identity's read is a look: it opens a hold only
+// by an explicit claim, exec, patch or resume.
 func (s *Service) agentHoldReader(ctx context.Context, a actor.Actor, r stateport.Run) (bool, error) {
-	if a.PushOnly() || !r.Origin.AssistRequested || terminal(r.Status) {
+	if r.Origin.Actor == "" || a.Identity != r.Origin.Actor || !r.Origin.AssistRequested || terminal(r.Status) {
 		return false, nil
 	}
 	request, err := s.prepareHold(ctx, apicontract.Caller{Actor: a}, r.ID, "run_hold_exec")
@@ -25,7 +28,7 @@ func (s *Service) agentHoldReader(ctx context.Context, a actor.Actor, r statepor
 	if err != nil {
 		return false, err
 	}
-	if strings.HasPrefix(request.actor.Fingerprint, "bearer:") {
+	if request.actor.Identity != request.run.Origin.Actor || strings.HasPrefix(request.actor.Fingerprint, "bearer:") {
 		return false, nil
 	}
 	policy, err := s.c.Authority.KeyPolicy(ctx, request.actor)

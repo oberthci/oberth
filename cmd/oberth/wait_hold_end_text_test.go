@@ -35,7 +35,9 @@ func TestHeldWaitTextNamesEndAndOffersHoldBesideIt(t *testing.T) {
 		b := fake.Bindings()
 		result := apicontract.WaitResult{HoldEndCursor: 43, Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}, HeldNotices: c.notices, HoldEnds: []model.HoldEnd{c.end}}
 		b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: result}
-		list := &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: live, Actionable: true, State: "held", PodName: "pod-name"}}}}
+		listed := live
+		listed.Actionable = true
+		list := &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: listed, State: "held", PodName: "pod-name"}}}}
 		b.RunHoldList.Handler = list
 		app, out, diagnostic := fixture(t, b)
 		if code := app.run(t.Context(), []string{"run", "wait", "deadbeef", "--until", "held", "--after-holds", `["node:pod:1"]`, "--hold-end-cursor", "40"}); code != 0 {

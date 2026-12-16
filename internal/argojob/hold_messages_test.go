@@ -115,3 +115,28 @@ func TestHoldRecoverySurvivesRewordingAndWrapping(t *testing.T) {
 		}
 	}
 }
+
+// Both blocks name the action for this hold and read whole in any display.
+func TestBlockedHoldRefusalsReadWhole(t *testing.T) {
+	t.Parallel()
+	const deadlineFix = " remain before the native deadline; push the fix in a commit, with a longer activeDeadlineSeconds if needed."
+	for _, test := range []struct {
+		err            error
+		reason, detail string
+	}{
+		{inPodSecretRefusal(), "secret step follows", "A secret step runs after this one; push the fix in a commit for a full run."},
+		{resumeRefusal(model.HoldDeadlineReason, deadlineDetail(1900)), "native deadline too soon", "Only 2 s" + deadlineFix},
+		{resumeRefusal(model.HoldDeadlineReason, deadlineDetail(119000)), "native deadline too soon", "Only 119 s" + deadlineFix},
+		{resumeRefusal(model.HoldDeadlineReason, deadlineDetail(150000)), "native deadline too soon", "Only 2 min" + deadlineFix},
+	} {
+		p := publicerr.Classify(holdActionError(test.err))
+		if p.Reason() != test.reason || p.Remedy() != "Abandon the hold; this run cannot resume in place." || p.Detail != test.detail || holdListingReason(test.err) != test.reason {
+			t.Fatalf("refusal changed: %q / %q / %q", p.Reason(), p.Remedy(), p.Detail)
+		}
+		for _, check := range []error{publicerr.CheckMessage(p.Reason(), 40), publicerr.CheckMessage(p.Remedy(), 120), publicerr.CheckMessage(p.Detail, 120)} {
+			if check != nil {
+				t.Fatal("refusal does not read whole", p.Detail, check)
+			}
+		}
+	}
+}

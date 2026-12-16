@@ -32,11 +32,13 @@ func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model
 		var h model.HeldNotice
 		_ = json.Unmarshal(e.Data, &h)
 		e.Summary = "Run " + e.RunID + " held"
-		if !h.OpenBy.IsZero() {
+		if h.Blocked() {
+			e.Summary += "; not actionable: " + h.Reason
+		} else if !h.OpenBy.IsZero() {
 			e.Summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
 		}
 		e.NextCommand = watchCommand("run_hold_list", map[string]string{"id": e.RunID})
-		data, _ = json.Marshal(model.HeldNotice{NodeID: h.NodeID, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen})
+		data, _ = json.Marshal(model.HeldNotice{NodeID: h.NodeID, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, Actionable: h.Actionable, Reason: h.Reason})
 	case model.EventRunHoldEnded:
 		e.Summary = s.watchHoldEnd(ctx, a, *e)
 		e.NextCommand = watchCommand("run_get", map[string]string{"id": e.RunID})

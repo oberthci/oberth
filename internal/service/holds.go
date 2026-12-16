@@ -268,7 +268,7 @@ func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r st
 	}
 	rows = slices.DeleteFunc(rows, omittedReleasedHold)
 	for _, step := range unarmed {
-		rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: r.StepNames().StepPath(step.Step)}, Reason: step.Reason})
+		rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: r.StepNames().StepPath(step.Step), Reason: step.Reason}})
 	}
 	rows, err = s.failedHoldRows(ctx, r, rows)
 	rows = namedHolds(r, rows)

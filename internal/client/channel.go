@@ -150,6 +150,12 @@ func channelFact(e model.AgentEvent) channelNotice {
 		if !data.OpenBy.IsZero() {
 			meta["open_by"] = data.OpenBy.UTC().Format(time.RFC3339)
 		}
+		if data.Blocked() {
+			meta["actionable"] = "false"
+			if data.Reason == model.HoldSecretStepReason || data.Reason == model.HoldDeadlineReason {
+				meta["reason"] = data.Reason
+			}
+		}
 	case "promotion.finished":
 		command, id = "promote_status", e.PromotionID
 	}

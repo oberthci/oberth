@@ -62,7 +62,9 @@ func checkUnknownNoticeRows(t *testing.T, f *fixture, hold model.LiveHold) {
 		}
 	}
 	notices := readLiveNotices(t, f, "list")
-	if len(notices) != 2 || notices[0] != hold.HeldNotice {
+	// Availability is a listing fact; the entry facts must survive the journal failure.
+	entry := func(n model.HeldNotice) model.HeldNotice { n.Actionable, n.Reason = false, ""; return n }
+	if len(notices) != 2 || entry(notices[0]) != entry(hold.HeldNotice) {
 		t.Fatal("journal failure lost live notice", notices)
 	}
 	if notices[1].FirstCommand != hold.FirstCommand || !notices[1].PatchOnly {

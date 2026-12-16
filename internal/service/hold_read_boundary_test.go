@@ -15,7 +15,7 @@ import (
 
 func TestHoldReadPickupBoundary(t *testing.T) {
 	for _, kind := range []string{"get", "list", "log", "logs"} {
-		for _, role := range []string{"viewer", "admin viewer", "agent", "SSH-bound bearer", "default owner", "default other", "push-only"} {
+		for _, role := range []string{"viewer", "admin viewer", "agent", "SSH-bound bearer", "default owner", "default other", "push-only", "other agent", "other admin"} {
 			t.Run(kind+"/"+role, func(t *testing.T) {
 				checkHoldReadBoundary(t, kind, role)
 			})
@@ -31,7 +31,7 @@ func checkHoldReadBoundary(t *testing.T, kind, role string) {
 	pickups := 0
 	holds := f.c.Holds.(ports.HoldExecFuncs)
 	holds.PickupFunc = func(_ context.Context, got stateport.Run, selected model.LiveHold) error {
-		if got.ID != r.ID || selected.HeldNotice != h.HeldNotice {
+		if got.ID != r.ID || selected.ContinuationKey() != h.ContinuationKey() {
 			t.Fatal("pickup changed hold binding", got.ID, selected)
 		}
 		pickups++
@@ -41,20 +41,29 @@ func checkHoldReadBoundary(t *testing.T, kind, role string) {
 	f.restart(t)
 
 	readHeldRun(t, f, c, kind)
-	want := 0
-	if (kind == "log" || kind == "logs") && (role == "agent" || role == "SSH-bound bearer" || role == "default owner") {
-		want = 1
-	}
+	want := boundaryPickups(kind, role)
 	after := mustFixtureRun(t, f)
 	if pickups != want || len(after.Assistance.Cycles) != want || after.Origin.Assisted != (want == 1) {
 		t.Fatalf("pickups=%d cycles=%+v assisted=%v, want %d", pickups, after.Assistance.Cycles, after.Origin.Assisted, want)
 	}
 }
 
+// Only the run's pusher opens a hold by reading its log; others only look.
+func boundaryPickups(kind, role string) int {
+	if kind != "log" && kind != "logs" {
+		return 0
+	}
+	switch role {
+	case "agent", "SSH-bound bearer", "default owner", "push-only":
+		return 1
+	}
+	return 0
+}
+
 func configurePickupReader(t *testing.T, f *fixture, role string) apicontract.Caller {
 	t.Helper()
 	a := caller()
-	a.Admin = role == "admin viewer"
+	a.Admin = role == "admin viewer" || role == "other admin"
 	a.Scope = nil // Internal authority represents all repositories with nil scope.
 	if role == "push-only" {
 		a.Scope = []string{":push", repository}
@@ -68,11 +77,15 @@ func configurePickupReader(t *testing.T, f *fixture, role string) apicontract.Ca
 	f.store.Actors[a.Fingerprint] = a
 	f.store.Policies[a.Fingerprint] = service.KeyPolicy{Agent: true}
 	r := mustFixtureRun(t, f)
-	if role == "default owner" || role == "default other" {
+	switch role {
+	case "default owner", "default other":
 		r.Origin.AssistDefault = true
 		if role == "default other" {
 			r.Origin.Actor = "another-pusher"
 		}
+		f.store.native.SeedRun(r)
+	case "other agent", "other admin":
+		r.Origin.Actor = "another-pusher"
 		f.store.native.SeedRun(r)
 	}
 	return apicontract.Caller{Actor: a}

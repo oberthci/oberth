@@ -25,8 +25,8 @@ func TestHoldAvailabilityLogsReasonChangesWithoutCountdownSpam(t *testing.T) {
 		lines          int
 	}{
 		{0, 10000, "", "", 1},
-		{8100 * time.Millisecond, 1900, "native deadline too soon", "Only 1900 ms remain for a fix and rerun.", 2},
-		{time.Second, 900, "native deadline too soon", "Only 900 ms remain for a fix and rerun.", 2},
+		{8100 * time.Millisecond, 1900, "native deadline too soon", "Only 2 s remain before the native deadline;", 2},
+		{time.Second, 900, "native deadline too soon", "Only 1 s remain before the native deadline;", 2},
 		{time.Second, 0, "hold expired", "native or hold deadline elapsed", 3},
 	} {
 		clock.Step(want.advance)

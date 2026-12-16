@@ -29,7 +29,8 @@ func observationHoldFixture(t *testing.T) (*fixture, *store.Store, model.LiveHol
 	if err := db.BindWorkflow(t.Context(), stateport.Action{Actor: caller().Identity}, binding); err != nil {
 		t.Fatal(err)
 	}
-	h := model.LiveHold{HeldNotice: notice, PodName: "held-pod", State: "held", Actionable: true}
+	notice.Actionable = true
+	h := model.LiveHold{HeldNotice: notice, PodName: "held-pod", State: "held"}
 	f.holds.setLive(runID, []model.LiveHold{h})
 	return f, db, h
 }
@@ -91,7 +92,7 @@ func checkTaskHoldReadinessSource(t *testing.T, source, reason string) {
 	f.restart(t)
 	h.Actionable, h.Reason = true, ""
 	f.holds.setLive(runID, []model.LiveHold{h})
-	requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+	requireObservationHold(t, readObservation(t, f, task.TaskID), h.Notice())
 	requireObservationDeliveries(t, db, task.TaskID, 1)
 	next := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: task.TaskID})
 	if got := readObservation(t, f, next.TaskID); got.Status != "working" {
@@ -214,7 +215,7 @@ func TestTaskHoldReadinessDeadline(t *testing.T) {
 				}
 				requireObservationDeliveries(t, db, task.TaskID, 0)
 				f.offset.Store(int64(time.Second))
-				requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+				requireObservationHold(t, readObservation(t, f, task.TaskID), h.Notice())
 				requireObservationDeliveries(t, db, task.TaskID, 1)
 			})
 		}
@@ -242,7 +243,7 @@ func TestTaskHoldReadinessRetainsPendingHistory(t *testing.T) {
 			if err := f.s.Finished(t.Context(), service.FinishedRun{RunID: runID, Status: stepmodel.RunFailed}); err != nil {
 				t.Fatal(err)
 			}
-			requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+			requireObservationHold(t, readObservation(t, f, task.TaskID), h.Notice())
 			requireObservationDeliveries(t, db, task.TaskID, 1)
 		})
 	}
@@ -257,7 +258,7 @@ func TestTaskHoldReadinessPreservesRefusalsAndCompletion(t *testing.T) {
 			h.Actionable, h.Reason = false, reason
 			f.holds.setLive(runID, []model.LiveHold{h})
 			task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
-			requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+			requireObservationHold(t, readObservation(t, f, task.TaskID), h.Notice())
 			next := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: task.TaskID})
 			if got := readObservation(t, f, next.TaskID); got.Status != "working" {
 				t.Fatal("lasting refusal was delivered again", got.Status)
@@ -302,7 +303,7 @@ func checkTaskHoldReadinessRecoveries(t *testing.T, registration bool) {
 	t.Helper()
 	f, db, h := observationHoldFixture(t)
 	task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
-	requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+	requireObservationHold(t, readObservation(t, f, task.TaskID), h.Notice())
 	blocked := h
 	blocked.Actionable, blocked.Reason = false, "starting"
 	for cycle := 0; cycle < 4; cycle++ {
@@ -318,7 +319,7 @@ func checkTaskHoldReadinessRecoveries(t *testing.T, registration bool) {
 		}
 		requireObservationDeliveries(t, db, task.TaskID, 0)
 		f.holds.setLive(runID, []model.LiveHold{h})
-		requireObservationHold(t, readObservation(t, f, task.TaskID), h.HeldNotice)
+		requireObservationHold(t, readObservation(t, f, task.TaskID), h.Notice())
 		requireObservationDeliveries(t, db, task.TaskID, 1)
 	}
 	task = createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", AfterTask: task.TaskID})

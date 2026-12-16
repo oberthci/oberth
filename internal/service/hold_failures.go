@@ -29,7 +29,7 @@ func (s *Service) failedHoldRows(ctx context.Context, r stateport.Run, rows []mo
 		if reason == "" || slices.ContainsFunc(rows, func(h model.LiveHold) bool { return h.Step == step.Path }) {
 			continue
 		}
-		rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: step.Path}, Reason: reason})
+		rows = append(rows, model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: step.Path, Reason: reason}})
 	}
 	return rows, nil
 }

@@ -383,9 +383,18 @@ func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold
 		return resumeRefusal("hold expired", "native or hold deadline elapsed")
 	}
 	if tooShort {
-		return resumeRefusal("native deadline too soon", fmt.Sprintf("Only %d ms remain for a fix and rerun. Increase Workflow spec.activeDeadlineSeconds or the held template's activeDeadlineSeconds/timeout before starting a new run; assist TTL does not extend native deadlines.", left))
+		return resumeRefusal(model.HoldDeadlineReason, deadlineDetail(left))
 	}
 	return nil
+}
+
+// deadlineDetail is one sentence about this hold, whole in any display.
+func deadlineDetail(leftMS int64) string {
+	left := fmt.Sprintf("%d s", (max(0, leftMS)+999)/1000)
+	if leftMS >= 2*60*1000 {
+		left = fmt.Sprintf("%d min", leftMS/(60*1000))
+	}
+	return "Only " + left + " remain before the native deadline; push the fix in a commit, with a longer activeDeadlineSeconds if needed."
 }
 
 func (e *Executor) holdReleaseReadiness(ctx context.Context, b nativebinding.RunBinding, h model.LiveHold) error {

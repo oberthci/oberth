@@ -85,10 +85,10 @@ func TestRepairHoldJSONMatchesMCP(t *testing.T) {
 
 func TestRepairListOneResumePerUsableHold(t *testing.T) {
 	holds := []model.LiveHold{
-		{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "build's [0]", PodUID: "pod-one", Generation: 3}, Actionable: true},
-		{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "test", PodUID: "pod-two", Generation: 4}, Actionable: true},
-		{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "blocked", PodUID: "pod-three", Generation: 5}, Reason: "hold release pending"},
-		{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "unknown"}, AvailabilityUnknown: true, Reason: "hold status unavailable"},
+		{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "build's [0]", PodUID: "pod-one", Generation: 3, Actionable: true}},
+		{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "test", PodUID: "pod-two", Generation: 4, Actionable: true}},
+		{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "blocked", PodUID: "pod-three", Generation: 5, Reason: "hold release pending"}},
+		{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "unknown", Reason: "hold status unavailable"}, AvailabilityUnknown: true},
 	}
 	b := fake.Bindings()
 	b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: holds}}
@@ -136,7 +136,7 @@ func TestRepairWaitResumeOnlyForCurrentHeldResult(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a.remoteResultExit(row, data, options, []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "build", PodUID: "pod", NodeID: "node", Generation: 1}, PodName: "held-pod", Actionable: true}})
+			a.remoteResultExit(row, data, options, []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "build", PodUID: "pod", NodeID: "node", Generation: 1, Actionable: true}, PodName: "held-pod"}})
 			if got := strings.Count(out.String(), "next: oberth run resume "); got != boolCount(scenario == "held") {
 				t.Fatal("wait suggested an unusable hold", out.String())
 			}

@@ -119,7 +119,7 @@ func waitHoldNotices(run string, holds []model.LiveHold, previous []string) []mo
 		if !waitHoldEligible(run, h) || slices.Contains(previous, waitHoldKey(h.HeldNotice)) {
 			continue
 		}
-		notices = append(notices, h.HeldNotice)
+		notices = append(notices, h.Notice())
 	}
 	return notices
 }

@@ -89,7 +89,7 @@ func checkRunWaitLoop(t *testing.T, tc runWaitLoopCase, format string) {
 	server := &runWaitLoopServer{tc: tc, start: start, now: start}
 	b := fake.Bindings()
 	if tc.until == "held" {
-		b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}, PodName: "held-pod", Actionable: true}}}}
+		b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1, Actionable: true}, PodName: "held-pod"}}}}
 	}
 	b.RunWait.Handler = apicontract.HandlerFunc[apicontract.RunWaitArgs, apicontract.WaitResult](func(_ context.Context, _ apicontract.Caller, q apicontract.RunWaitArgs) (apicontract.Call[apicontract.WaitResult], error) {
 		return server.prepare(t, q)

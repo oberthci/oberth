@@ -34,7 +34,7 @@ func TestUpgradeCountsLiveHoldsAcrossRunPages(t *testing.T) {
 		return apicontract.HoldPage{Holds: []model.LiveHold{
 			{HeldNotice: model.HeldNotice{PodUID: "held", Generation: 1}},
 			{HeldNotice: model.HeldNotice{PodUID: "unknown"}, AvailabilityUnknown: true},
-			{Reason: "unarmed step"},
+			{HeldNotice: model.HeldNotice{Reason: "unarmed step"}},
 		}}, nil
 	}}
 	_, remote, _ := installationTestRemote(t, bindings)
@@ -74,7 +74,7 @@ func upgradeHoldBindings() apicontract.Bindings {
 		Runs: []apicontract.RunRecord{{RunSummary: stepmodel.RunSummary{ID: "held"}}},
 	}}
 	bindings.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{
-		Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{PodUID: "held", Generation: 1}}, {Reason: "unarmed"}},
+		Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{PodUID: "held", Generation: 1}}, {HeldNotice: model.HeldNotice{Reason: "unarmed"}}},
 	}}
 	return bindings
 }

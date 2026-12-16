@@ -55,7 +55,9 @@ func inPodRemainingEntry(e admissioncontract.PlanEntry, held model.LiveHold) err
 }
 
 func inPodSecretRefusal() error {
-	return publicerr.New(publicerr.InvalidTransition, "secret step after rerun", "Abandon the hold and push for a full unassisted run.", nil)
+	e := publicerr.New(publicerr.InvalidTransition, model.HoldSecretStepReason, model.HoldAbandonRemedy, nil)
+	e.Detail = "A secret step runs after this one; push the fix in a commit for a full run."
+	return e
 }
 
 func inPodWindow(w *wf.Workflow, pods []*core.Pod, h model.LiveHold) error {

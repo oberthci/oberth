@@ -95,7 +95,7 @@ func checkUnavailableReadEffects(t *testing.T, p *holdNativeProbe, db *statefake
 
 func checkUnavailableReason(t *testing.T, id string, page apicontract.HoldPage, err error) {
 	t.Helper()
-	want := model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: "verify-immutability"}, Reason: "not armed: retries on failure"}
+	want := model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: "verify-immutability", Reason: "not armed: retries on failure"}}
 	if err != nil || len(page.Holds) != 1 || !reflect.DeepEqual(page.Holds[0], want) {
 		t.Fatal("collected workflow hid durable non-actionable reason", page, err)
 	}

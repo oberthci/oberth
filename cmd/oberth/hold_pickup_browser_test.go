@@ -16,22 +16,36 @@ import (
 func TestBrowserUplinkHeldLog(t *testing.T) {
 	for _, admin := range []bool{false, true} {
 		t.Run(fmt.Sprint("admin=", admin), func(t *testing.T) {
-			checkUplinkHeldLog(t, "bearer:"+strings.Repeat("b", 64), admin, 0)
+			checkUplinkHeldLog(t, uplinkReader{fingerprint: "bearer:" + strings.Repeat("b", 64), admin: admin, pusher: true}, 0)
 		})
 	}
 }
 
 func TestSSHBoundAgentHeldLogWithBearer(t *testing.T) {
-	checkUplinkHeldLog(t, "SHA256:"+strings.Repeat("a", 43), false, 1)
+	checkUplinkHeldLog(t, uplinkReader{fingerprint: "SHA256:" + strings.Repeat("a", 43), pusher: true}, 1)
 }
 
-func checkUplinkHeldLog(t *testing.T, fingerprint string, admin bool, want int) {
+// Another identity's held log read is a look; it never opens the hold.
+func TestSSHBoundOtherAgentHeldLogOnlyLooks(t *testing.T) {
+	checkUplinkHeldLog(t, uplinkReader{fingerprint: "SHA256:" + strings.Repeat("c", 43)}, 0)
+}
+
+type uplinkReader struct {
+	fingerprint   string
+	admin, pusher bool
+}
+
+func checkUplinkHeldLog(t *testing.T, reader uplinkReader, want int) {
 	t.Helper()
 	f, pods, _ := heldLogReader(t)
 	if f.run.Origin.AssistDefault {
 		t.Fatal("fixture must use explicit assistance")
 	}
-	key := stateport.Key{Identity: "browser-reader", Fingerprint: fingerprint, Kind: "agent", ParkOnPush: true, Admin: admin, ExpiresAt: f.owner.c.clock.Now().Add(time.Hour)}
+	identity := "other-agent"
+	if reader.pusher {
+		identity = f.run.Origin.Actor
+	}
+	key := stateport.Key{Identity: identity, Fingerprint: reader.fingerprint, Kind: "agent", ParkOnPush: true, Admin: reader.admin, ExpiresAt: f.owner.c.clock.Now().Add(time.Hour)}
 	svc, who := uplinkHoldReader(t, f, key)
 	pickups := trackLogPickups(pods)
 	read, err := svc.PrepareRunLogs(t.Context(), apicontract.Caller{Actor: who}, apicontract.RunLogsArgs{ID: f.run.ID, Step: "build", Tail: new(true)})

@@ -54,9 +54,10 @@ func checkDefaultHoldPickup(t *testing.T, read, role string) {
 			t.Fatal("visible log read refused", err)
 		}
 	}
-	want := "picked-up"
-	if role == "other agent" || read == "list" {
-		want = ""
+	// A log read opens the hold only for the run's pusher; admins and other agents only look.
+	want := ""
+	if role == "pusher" && read == "log" {
+		want = "picked-up"
 	}
 	assistState(t, f, want)
 }
