@@ -55,7 +55,7 @@ func walkPushRepair(t *testing.T, secret bool) {
 		completePushRepair(t, server, f)
 	}
 
-	pinPushPendingCalls(t, server, f.run.ID, page.Holds[0].Step)
+	pinPushFinalCalls(t, server, f, page.Holds[0].Step)
 }
 
 func pushRepairFixture(t *testing.T, secret bool) (*heldStatusFixture, *holdListReleasePods) {
@@ -130,27 +130,43 @@ func walkPushHoldActions(t *testing.T, server *api.Server, holds []model.LiveHol
 			if refused != secret {
 				t.Fatal("repair did not honor secret boundary", call.name, h, string(raw))
 			}
-			if secret && !strings.Contains(string(raw), "secret step after rerun") {
-				t.Fatal("unexpected secret refusal", call.name, string(raw))
+			if secret {
+				var problem struct{ Code, Reason string }
+				if json.Unmarshal(raw, &problem) != nil || problem.Code != "invalid_transition" || problem.Reason != "secret step follows" {
+					t.Fatal("unexpected secret refusal", call.name, string(raw))
+				}
 			}
 		}
 	}
 }
 
-func pinPushPendingCalls(t *testing.T, server *api.Server, id, step string) {
+func pinPushFinalCalls(t *testing.T, server *api.Server, f *heldStatusFixture, step string) {
 	t.Helper()
-	// These pending fixes are deliberately not implemented by a documentation test.
+	id := f.run.ID
+	secret := len(f.run.Admission.Plan.Entries) == 3
+	// The owner can release/cancel an active run; repaired runs have closed cycles.
 	for _, call := range []struct {
-		name string
-		args any
+		name         string
+		args         any
+		code, reason string
+		state        string
 	}{
-		{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: id, Step: step, Category: "other", Reason: "source change"}},
-		{"run_cancel", apicontract.RunCancelArgs{ID: id, Reason: "source change"}},
-		{"events_wait", apicontract.EventsWaitArgs{Snapshot: true, RunIDs: []string{id}}},
-		{"client_renew", apicontract.ClientRenewArgs{CSR: "public-request"}},
+		{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: id, Step: step, Category: "other", Reason: "source change"}, "invalid_transition", "hold cycle closed", "hold release requested"},
+		{"run_cancel", apicontract.RunCancelArgs{ID: id, Reason: "source change"}, "conflict", "run is already terminal", "running"},
+		{"events_wait", apicontract.EventsWaitArgs{Snapshot: true, RunIDs: []string{id}}, "forbidden", "Event watch requires owned CI facts.", ""},
+		{"client_renew", apicontract.ClientRenewArgs{CSR: "public-request"}, "forbidden", "This operation requires more authority.", ""},
 	} {
-		if raw, refused := heldStatusToolReply(t, server, call.name, call.args); !refused || !strings.Contains(string(raw), "This operation requires more authority.") {
-			t.Fatal("pending authority gap unexpectedly changed", call.name, string(raw))
+		raw, refused := heldStatusToolReply(t, server, call.name, call.args)
+		if secret && call.state != "" {
+			var receipt apicontract.Receipt
+			if refused || json.Unmarshal(raw, &receipt) != nil || receipt.ID != id || receipt.State != call.state {
+				t.Fatal("unexpected push receipt", call.name, string(raw))
+			}
+			continue
+		}
+		var problem struct{ Code, Reason string }
+		if !refused || json.Unmarshal(raw, &problem) != nil || problem.Code != call.code || problem.Reason != call.reason {
+			t.Fatal("unexpected push refusal", call.name, string(raw))
 		}
 	}
 }
@@ -165,6 +181,12 @@ func pinPushNotices(t *testing.T, server *api.Server, f *heldStatusFixture, hold
 	want := []model.HeldNotice{
 		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " build"},
 		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " other"},
+	}
+	for i := range want {
+		want[i].Actionable = !secret
+		if secret {
+			want[i].Reason = "secret step follows"
+		}
 	}
 	if !reflect.DeepEqual(wait.HeldNotices, want) {
 		t.Fatalf("notices differ: %+v; want %+v", wait.HeldNotices, want)

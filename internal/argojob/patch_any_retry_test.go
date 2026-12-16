@@ -71,7 +71,7 @@ func checkExecPatchSealedRetry(t *testing.T, independent bool, failure, retry st
 		writeRetrySource(t, root, "b", "changed after sealing\n")
 	}
 	// Recreate the executor so only the checkpoint and helper retain state.
-	err := New(f.e.config).HoldResume(t.Context(), q)
+	err := newTestExecutor(t, f.e.config).HoldResume(t.Context(), q)
 	if retry == "changed" || retry == "changed source" {
 		checkExecPatchRetryRefusal(t, f, before, err)
 		return
