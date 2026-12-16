@@ -30,7 +30,9 @@ func (q HoldRefusal) Audit() HoldAudit {
 }
 
 func (q HoldRefusal) Valid() bool {
-	return q.validBinding() && q.RunID != "" && ValidHoldRefusalReason(q.Reason) && utf8.ValidString(q.Step) && utf8.RuneCountInString(q.Step) <= 200 && strings.IndexFunc(q.Step, unicode.IsControl) < 0
+	// Native reports retain admitted paths, including nested paths longer than
+	// the step length limit for request refusals.
+	return q.validBinding() && q.RunID != "" && ValidHoldRefusalReason(q.Reason) && utf8.ValidString(q.Step) && (q.Reported || utf8.RuneCountInString(q.Step) <= 200) && strings.IndexFunc(q.Step, unicode.IsControl) < 0
 }
 
 func (q HoldRefusal) validBinding() bool {

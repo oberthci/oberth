@@ -30,3 +30,18 @@ func TestHoldRefusalTextBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestReportedHoldRefusalKeepsNativePath(t *testing.T) {
+	q := HoldRefusal{RunID: "run", Step: strings.Repeat("stage.", 40) + "build", Reason: "secret step follows", NodeID: "node", PodUID: "pod", NativeUID: "workflow", Generation: 1}
+	if q.Valid() {
+		t.Fatal("request step limit changed")
+	}
+	q.Reported = true
+	if !q.Valid() || q.Audit().Step != q.Step {
+		t.Fatal("native report lost its admitted path")
+	}
+	q.Step += "\x00"
+	if q.Valid() {
+		t.Fatal("native report accepted a control character")
+	}
+}
