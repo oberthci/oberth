@@ -46,7 +46,7 @@ func checkLatestPatchCycle(t *testing.T, mode string) {
 	r.Assistance = patchCycleHistory(mode, cycle, r.Assistance)
 	f.store.native.SeedRun(r)
 	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "contracts", Status: stepmodel.StepPassed}})
-	call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID})
+	call, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, View: "full"})
 	got, err := execute(t.Context(), call, err)
 	stale := mode != "final" && mode != "beyond first page"
 	if err != nil || len(got.Steps) != 1 || strings.Contains(got.Steps[0].Detail, "Passed before patch.") != stale || (len(got.PassedBeforePatch) > 0) != stale {
@@ -104,7 +104,7 @@ func checkLatestPatchCycleList(t *testing.T, f *fixture, stale bool) {
 	t.Helper()
 	list, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{})
 	rows, err := execute(t.Context(), list, err)
-	if err != nil || len(rows.Runs) != 1 || (len(rows.Runs[0].PassedBeforePatch) > 0) != stale {
+	if err != nil || len(rows.Runs) != 1 || len(rows.Runs[0].PassedBeforePatch) != 0 || strings.Contains(rows.Runs[0].Detail, "Steps passed before patch: 1.") != stale {
 		t.Fatal("list disagrees", rows, err)
 	}
 }

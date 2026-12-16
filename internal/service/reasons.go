@@ -255,10 +255,11 @@ func (s *Service) viewWithHolds(ctx context.Context, a actor.Actor, r stateport.
 	}
 	r = r.Clone()
 	bindNativeReferences(&r)
-	return s.boundViewWithHolds(ctx, a, r, live)
+	return s.boundViewWithHolds(ctx, a, r, runRecordOptions{holds: &live})
 }
 
-func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r stateport.Run, live holdSnapshot) (stepmodel.RunSummary, error) {
+func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r stateport.Run, options runRecordOptions) (stepmodel.RunSummary, error) {
+	live := *options.holds
 	v := summary(r.RunSummary, a.Admin, r.Origin.NativeUID())
 	s.projectResourceWait(&v, s.c.Now())
 	if r.Status == stepmodel.RunRunning && stepmodel.NativeWait(v.DisplayReason) {
@@ -291,7 +292,7 @@ func (s *Service) boundViewWithHolds(ctx context.Context, a actor.Actor, r state
 	if err != nil {
 		return stepmodel.RunSummary{}, err
 	}
-	qualifyPatchPasses(&v, origin)
+	qualifyPatchPasses(&v, origin, options.full)
 	permissions := s.nextAuthority(ctx, a, r, v)
 	v.Next = runNext(r, v, live, permissions)
 	v.Detail = patchAvailabilityDetail(v.Detail, permissions.savedPatchReason)

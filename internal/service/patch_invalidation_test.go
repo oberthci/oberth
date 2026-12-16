@@ -12,7 +12,7 @@ import (
 
 func TestPassedBeforePatchAppearsOnEveryRunSurface(t *testing.T) {
 	f := finishedPatchRun(t)
-	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepLimit: 1})
+	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, View: "full", StepLimit: 1})
 	out, err := execute(t.Context(), get, err)
 	if err != nil {
 		t.Fatal(err)
@@ -21,7 +21,7 @@ func TestPassedBeforePatchAppearsOnEveryRunSurface(t *testing.T) {
 		t.Fatal("step lost stale qualification", out.Steps)
 	}
 	assertPatchPrediction(t, out.RunSummary)
-	get, err = f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepOffset: 1, StepLimit: 1})
+	get, err = f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, View: "full", StepOffset: 1, StepLimit: 1})
 	out, err = execute(t.Context(), get, err)
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func finishedPatchRun(t *testing.T) *fixture {
 
 func assertPatchPrediction(t *testing.T, r stepmodel.RunSummary) {
 	t.Helper()
-	if r.Status != stepmodel.RunPassed || r.DisplayReason != "passed before patch; not predictive" || !strings.Contains(r.Detail, "contracts") || !strings.Contains(r.Detail, "unassisted") || len(r.PassedBeforePatch) != 1 || r.PassedBeforePatch[0] != "contracts" {
+	if r.Status != stepmodel.RunPassed || r.DisplayReason != "passed before patch; not predictive" || !strings.Contains(r.Detail, "Steps passed before patch: 1.") || strings.Contains(r.Detail, "contracts") || !strings.Contains(r.Detail, "unassisted") {
 		t.Fatal("native pass presented as predictive", r)
 	}
 }
@@ -82,6 +82,9 @@ func TestPatchHistorySummaryCallers(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertPatchPrediction(t, summary)
+	if len(summary.PassedBeforePatch) != 0 {
+		t.Fatal("status carries patch name list")
+	}
 	repoDefaultTopic(f)
 	list, err := f.s.PrepareRepoList(t.Context(), workerCaller(), apicontract.RepoListArgs{Repo: repository, RecentRuns: true})
 	page, err := execute(t.Context(), list, err)
@@ -89,6 +92,9 @@ func TestPatchHistorySummaryCallers(t *testing.T) {
 		t.Fatal(page, err)
 	}
 	assertPatchPrediction(t, *page.Repositories[0].LatestRun)
+	if len(page.Repositories[0].LatestRun.PassedBeforePatch) != 0 {
+		t.Fatal("repository summary carries patch name list")
+	}
 }
 
 func TestPassedBeforePatchDoesNotMaskNativeFailure(t *testing.T) {
@@ -192,14 +198,14 @@ func TestFinishedPatchReasonRequiresPassedStep(t *testing.T) {
 
 func assertInFlightPatchPages(t *testing.T, f *fixture, want bool) {
 	t.Helper()
-	next, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepOffset: 1, StepLimit: 1})
+	next, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, View: "full", StepOffset: 1, StepLimit: 1})
 	page, err := execute(t.Context(), next, err)
 	if err != nil || len(page.Steps) != 1 || strings.Contains(page.Steps[0].Detail, "Passed before patch.") || (len(page.PassedBeforePatch) == 1) != want {
 		t.Fatal("paging lost invalidation or marked a later checkout", page, err)
 	}
 	list, err := f.s.Service.PrepareRunList(t.Context(), workerCaller(), apicontract.RunListArgs{})
 	rows, err := execute(t.Context(), list, err)
-	if err != nil || len(rows.Runs) != 1 || (len(rows.Runs[0].PassedBeforePatch) == 1) != want {
+	if err != nil || len(rows.Runs) != 1 || len(rows.Runs[0].PassedBeforePatch) != 0 || strings.Contains(rows.Runs[0].Detail, "Steps passed before patch: 1.") != want {
 		t.Fatal("run list lost in-flight qualification", rows, err)
 	}
 }
@@ -222,7 +228,7 @@ func checkInFlightPatchPass(t *testing.T, status stepmodel.StepStatus) {
 	}
 	f.store.native.SeedRun(r)
 	f.store.native.SeedSteps(runID, []stepmodel.RunStep{{Path: "contracts", Status: status, DisplayReason: "exited with code 0"}, {Path: "build", Status: stepmodel.StepPassed}})
-	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, StepLimit: 1})
+	get, err := f.s.PrepareRunGet(t.Context(), workerCaller(), apicontract.RunGetArgs{ID: runID, View: "full", StepLimit: 1})
 	out, err := execute(t.Context(), get, err)
 	if err != nil {
 		t.Fatal(err)
