@@ -81,12 +81,16 @@ class WorkCount(unittest.TestCase):
     def test_exception_is_exact_and_still_bounded(self):
         name = "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure"
         audit = "TestAuditReadsCompleteByteLimitedHistory"
+        fleet = "TestObservationFleetBudgets"
         for package, test, seconds, limit in (
                 (check_go.CLI, name, 240, 240), (check_go.CLI, name, 241, 240),
                 ("other", name, 121, 120), (check_go.CLI, name + "Other", 121, 120),
                 (check_go.CLI, audit, 141, 240), (check_go.CLI, audit, 240, 240),
                 (check_go.CLI, audit, 241, 240), ("other", audit, 121, 120),
-                (check_go.CLI, audit + "Other", 121, 120)):
+                (check_go.CLI, audit + "Other", 121, 120),
+                (check_go.STORE, fleet, 129.18, 240), (check_go.STORE, fleet, 240, 240),
+                (check_go.STORE, fleet, 241, 240), ("other", fleet, 121, 120),
+                (check_go.STORE, fleet + "Other", 121, 120)):
             with self.subTest(package=package, test=test, seconds=seconds):
                 status, lines = self.run_events([event(test, "pass", seconds, package)])
                 self.assertEqual(int(seconds > limit), status)

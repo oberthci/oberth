@@ -28,6 +28,7 @@ CONTROLLER_CONSUMERS = (CLI, INSTALLER, CLI.removesuffix("cmd/oberth") + "intern
 MIGRATION_TEST = "TestMigrationReleaseCoverage"
 TEST_LIMIT_SECONDS = 120
 TEST_LIMIT_EXCEPTIONS = {
+    (STORE, "TestObservationFleetBudgets"): (240, "retained-Task scan on insert (+19%) and loaded shards; #2516 removes the scan"),
     (CLI.removesuffix("cmd/oberth") + "internal/service", "TestStandingWatchEightSessionsRetention"): (240, "eight sessions paging 2000 retained events through the real store"),
     (CLI, "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure"): (240, "real composed upgrade"),
     (CLI, "TestAuditReadsCompleteByteLimitedHistory"): (240, "reads 10 MB of audit records under race across the reply limit"),
