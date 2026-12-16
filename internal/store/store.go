@@ -39,6 +39,7 @@ type Options struct {
 
 // Store owns independent writer, observation and reserved live reader pools.
 type Store struct {
+	writeState                                                  writeState
 	readVersion                                                 readVersion
 	eventPages                                                  generationReads[model.EventPage]
 	runPages                                                    generationReads[[]stateport.Run]
@@ -235,11 +236,13 @@ func pool(path, mode string, o Options, size int) *sql.DB {
 
 // Close drains connections without holding a mutex needed by callers.
 func (s *Store) Close() error {
+	s.closeWriteAdmission()
 	if s.stopUses != nil {
 		s.stopUses()
 		<-s.usesDone
 		s.issueEvidence.stop()
 	}
+	s.writeState.users.Wait()
 	var errs []error
 	for _, db := range []*sql.DB{s.readers, s.auditReaders, s.authReaders, s.readiness, s.idle} {
 		if db != nil {

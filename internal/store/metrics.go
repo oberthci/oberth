@@ -45,6 +45,8 @@ func (h *latency) render(out *strings.Builder, name string) {
 type storeMetrics struct{ slot, lock, transaction, events, fanout latency }
 
 // Metrics is a read-only process baseline for the existing operator endpoint.
+// Transaction measures each acquired physical scope through ordered finalization
+// and cleanup, including rollback/no-op scopes; group members are not duplicates.
 // Fanout measures committed-change channel publication, not client notice time.
 func (s *Store) Metrics() string {
 	var out strings.Builder

@@ -23,32 +23,29 @@ func (s *Store) change(ctx context.Context, m mutation, apply func(*sql.Tx) erro
 	if err := validateEvents(events); err != nil {
 		return err
 	}
-	tx, done, err := s.beginWrite(ctx)
-	if err != nil {
-		return databaseError(err)
-	}
-	defer done()
-	if err := s.mutationChange(ctx, tx, m); err != nil {
-		return err
-	}
-	if err := apply(tx); err != nil {
-		var same unchanged
-		if errors.As(err, &same) {
-			return nil
+	var completed time.Time
+	return s.groupWrite(ctx, func(tx *sql.Tx) error {
+		if err := s.mutationChange(ctx, tx, m); err != nil {
+			return err
 		}
+		if err := apply(tx); err != nil {
+			return err
+		}
+		var err error
+		completed, err = s.prepareMutation(ctx, tx, m, events)
 		return err
-	}
-	completed, err := s.commitMutation(ctx, tx, m, events)
-	if err != nil {
-		return err
-	}
-	if m.action == "backup.completed" {
-		s.backupMu.Lock()
-		s.lastBackup = completed
-		s.backupMu.Unlock()
-	}
-	s.publishChanges()
-	return nil
+	}, func() error {
+		if err := s.purgeMutationStep(m, "after-commit"); err != nil {
+			return commitFailure{err}
+		}
+		if m.action == "backup.completed" {
+			s.backupMu.Lock()
+			s.lastBackup = completed
+			s.backupMu.Unlock()
+		}
+		s.publishChanges()
+		return nil
+	})
 }
 
 func genesis() string { return stateport.AuditGenesis() }
@@ -241,7 +238,7 @@ func (s *Store) purgeMutationStep(m mutation, point string) error {
 	return nil
 }
 
-func (s *Store) commitMutation(ctx context.Context, tx *sql.Tx, m mutation, events []stateport.EventWrite) (time.Time, error) {
+func (s *Store) prepareMutation(ctx context.Context, tx *sql.Tx, m mutation, events []stateport.EventWrite) (time.Time, error) {
 	if err := s.purgeMutationStep(m, "before-audit"); err != nil {
 		return time.Time{}, err
 	}
@@ -263,12 +260,6 @@ func (s *Store) commitMutation(ctx context.Context, tx *sql.Tx, m mutation, even
 	}
 	if err := s.purgeMutationStep(m, "before-commit"); err != nil {
 		return time.Time{}, err
-	}
-	if err := s.commitWrite(ctx, tx); err != nil {
-		return time.Time{}, commitFailure{databaseError(err)}
-	}
-	if err := s.purgeMutationStep(m, "after-commit"); err != nil {
-		return time.Time{}, commitFailure{err}
 	}
 	return completed, nil
 }

@@ -13,44 +13,31 @@ import (
 // SQLite's busy handler does not observe context cancellation. Immediate lock
 // attempts plus a cancellable wait keep both the configured timeout and deadline.
 func (s *Store) beginWrite(ctx context.Context) (*sql.Tx, func(), error) {
-	started := s.options.Clock()
-	wait, cancel := context.WithTimeout(ctx, s.options.BusyTimeout)
-	defer cancel()
-	select {
-	case s.writes <- struct{}{}:
-	case <-wait.Done():
-		s.metrics.slot.record(s.options.Clock().Sub(started))
-		return nil, nil, refuse(locked, wait.Err())
+	r, err := s.acquireExclusive(ctx, false)
+	if err != nil {
+		return nil, nil, err
 	}
-	s.metrics.slot.record(s.options.Clock().Sub(started))
-	started = s.options.Clock()
-	defer func() { s.metrics.lock.record(s.options.Clock().Sub(started)) }()
-	release := func() { <-s.writes }
-	s.issueWrites, s.auditSpan = nil, [2]int64{}
-	s.pendingChanges = nil
-	for {
-		tx, err := s.writer.BeginTx(ctx, nil)
-		if err == nil {
-			acquired := s.options.Clock()
-			return tx, func() {
-				_ = tx.Rollback()
-				s.metrics.transaction.record(s.options.Clock().Sub(acquired))
-				release()
-			}, nil
+	complete := false
+	defer func() {
+		r.cancel()
+		if !complete {
+			r.releaseToken()
+			r.finish()
 		}
-		if cause := ctx.Err(); cause != nil {
-			release()
-			return nil, nil, refuse(locked, errors.Join(cause, err))
-		}
-		if !busy(err) {
-			release()
-			return nil, nil, databaseError(err)
-		}
-		if err := waitForWriter(wait); err != nil {
-			release()
-			return nil, nil, refuse(locked, err)
-		}
+	}()
+	tx, err := s.beginTransaction(r, ctx)
+	if err != nil {
+		return nil, nil, err
 	}
+	s.issueWrites, s.auditSpan, s.pendingChanges = nil, [2]int64{}, nil
+	acquired := s.options.Clock()
+	complete = true
+	return tx, func() {
+		_ = tx.Rollback()
+		s.metrics.transaction.record(s.options.Clock().Sub(acquired))
+		r.releaseToken()
+		r.finish()
+	}, nil
 }
 
 func busy(err error) bool {
@@ -78,24 +65,15 @@ func (s *Store) observe(ctx context.Context, apply func(*sql.Tx) error, events .
 	if err := validateEvents(events); err != nil {
 		return err
 	}
-	tx, done, err := s.beginWrite(ctx)
-	if err != nil {
-		return err
-	}
-	defer done()
-	if err := apply(tx); err != nil {
-		var same unchanged
-		if errors.As(err, &same) {
-			return nil
+	err := s.groupWrite(ctx, func(tx *sql.Tx) error {
+		if err := apply(tx); err != nil {
+			return err
 		}
-		return err
+		return s.writeEvents(ctx, tx, events)
+	}, func() error { s.publishChanges(); return nil })
+	var uncertain commitFailure
+	if errors.As(err, &uncertain) {
+		return uncertain.error
 	}
-	if err := s.writeEvents(ctx, tx, events); err != nil {
-		return err
-	}
-	if err := s.commitWrite(ctx, tx); err != nil {
-		return databaseError(err)
-	}
-	s.publishChanges()
-	return nil
+	return err
 }
