@@ -78,8 +78,8 @@ held-step assistance by default under the secret-route guards.
 Authenticated authority classes only: yes still requires live credentials, repository scope,
 ownership and service policy; no refuses the class. Scoped columns use repository scope; :push stays
 restricted even with admin set. Metrics-only and unauthenticated callers cannot use any tool.
-Issue-marked cells describe the named open fix; today those :push calls refuse. Hidden installation
-tools are included; SSH keys, bearer and certificates do not widen these classes.
+Hidden installation tools are included. SSH keys, bearer and certificates do not widen these
+classes; the repair table names open fixes for currently refused :push actions.
 
 | Tool | Uplink | Scoped uplink | Admin | Scoped admin | :push | Metrics |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -94,10 +94,10 @@ tools are included; SSH keys, bearer and certificates do not widen these classes
 | admin_readiness | no | no | yes | no | no | no |
 | admin_version | no | no | yes | no | no | no |
 | audit_list | no | no | yes | yes | no | no |
-| client_renew | yes | yes | yes | yes | yes (#2534) | no |
+| client_renew | yes | yes | yes | yes | no | no |
 | commit_status | yes | yes | yes | yes | yes | no |
 | commit_wait | yes | yes | yes | yes | yes | no |
-| events_wait | yes | yes | yes | yes | yes (#2530) | no |
+| events_wait | yes | yes | yes | yes | no | no |
 | issue_append | yes | yes | yes | yes | yes | no |
 | issue_close | yes | yes | yes | yes | no | no |
 | issue_create | yes | yes | yes | yes | no | no |
@@ -126,10 +126,10 @@ tools are included; SSH keys, bearer and certificates do not widen these classes
 | repo_remove | no | no | yes | no | no | no |
 | repo_unarchive | no | no | yes | no | no | no |
 | repo_verify | no | no | yes | no | no | no |
-| run_cancel | yes | yes | yes | yes | yes (#2524) | no |
+| run_cancel | yes | yes | yes | yes | no | no |
 | run_check | yes | yes | yes | yes | no | no |
 | run_get | yes | yes | yes | yes | yes | no |
-| run_hold_abandon | yes | yes | yes | yes | yes (#2524) | no |
+| run_hold_abandon | yes | yes | yes | yes | no | no |
 | run_hold_claim | yes | yes | yes | yes | yes | no |
 | run_hold_exec | yes | yes | yes | yes | yes | no |
 | run_hold_list | yes | yes | yes | yes | yes | no |
@@ -174,10 +174,10 @@ For :push, each repair action has the following answer under the service's curre
 | Claim | yes | Opens own hold; attribution grants nothing. |
 | Exec | yes | Own eligible hold; no secret step may follow. |
 | Resume | yes | Own eligible hold; no secret step may follow. |
-| Release | yes (#2524) | Own run; closes the hold without rerun. |
-| Cancel own run | yes (#2524) | Ownership checked; cannot cancel others. |
-| Own events | yes (#2530) | Owned facts only; notices grant nothing. |
-| Renew | yes (#2534) | Same identity and scope within renewal period. |
+| Release | no | Requires uplink authority; see #2524. |
+| Cancel own run | no | Requires uplink authority; see #2524. |
+| Own events | no | Requires uplink authority; see #2530. |
+| Renew | no | Requires uplink authority; see #2534. |
 | Read issue of branch | no | Requires own live claim; branch name is insufficient. |
 
 A coordinator-owned claim still refuses the lane's issue read. `TestPushIdentityRepairLifecycle`

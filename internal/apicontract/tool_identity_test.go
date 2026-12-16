@@ -9,8 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
-// This is an assertion, never an authorization input. Pending cells describe
-// the named fixes; current refusals remain pinned until those fixes land.
+// This asserts current authority; it is never an authorization input.
 const toolIdentityTable = `| Tool | Uplink | Scoped uplink | Admin | Scoped admin | :push | Metrics |
 | --- | --- | --- | --- | --- | --- | --- |
 | access_allow | yes | yes | yes | yes | no | no |
@@ -24,10 +23,10 @@ const toolIdentityTable = `| Tool | Uplink | Scoped uplink | Admin | Scoped admi
 | admin_readiness | no | no | yes | no | no | no |
 | admin_version | no | no | yes | no | no | no |
 | audit_list | no | no | yes | yes | no | no |
-| client_renew | yes | yes | yes | yes | yes (#2534) | no |
+| client_renew | yes | yes | yes | yes | no | no |
 | commit_status | yes | yes | yes | yes | yes | no |
 | commit_wait | yes | yes | yes | yes | yes | no |
-| events_wait | yes | yes | yes | yes | yes (#2530) | no |
+| events_wait | yes | yes | yes | yes | no | no |
 | issue_append | yes | yes | yes | yes | yes | no |
 | issue_close | yes | yes | yes | yes | no | no |
 | issue_create | yes | yes | yes | yes | no | no |
@@ -56,10 +55,10 @@ const toolIdentityTable = `| Tool | Uplink | Scoped uplink | Admin | Scoped admi
 | repo_remove | no | no | yes | no | no | no |
 | repo_unarchive | no | no | yes | no | no | no |
 | repo_verify | no | no | yes | no | no | no |
-| run_cancel | yes | yes | yes | yes | yes (#2524) | no |
+| run_cancel | yes | yes | yes | yes | no | no |
 | run_check | yes | yes | yes | yes | no | no |
 | run_get | yes | yes | yes | yes | yes | no |
-| run_hold_abandon | yes | yes | yes | yes | yes (#2524) | no |
+| run_hold_abandon | yes | yes | yes | yes | no | no |
 | run_hold_claim | yes | yes | yes | yes | yes | no |
 | run_hold_exec | yes | yes | yes | yes | yes | no |
 | run_hold_list | yes | yes | yes | yes | yes | no |
@@ -146,19 +145,14 @@ func checkToolIdentityRow(t *testing.T, name string, cells []string, kinds []act
 	if !ok {
 		t.Fatalf("unknown tool row: %s", name)
 	}
-	pending := map[string]string{"run_cancel": "2524", "run_hold_abandon": "2524", "events_wait": "2530", "client_renew": "2534"}
 	for i, kind := range kinds {
 		cell := strings.TrimSuffix(cells[i], " |")
 		want := cell == "yes"
-		if issue := pending[name]; i == 4 && issue != "" {
-			if cell != "yes (#"+issue+")" {
-				t.Fatalf("pending fix must be named: %s %s", name, cell)
-			}
-		} else if cell != "yes" && cell != "no" {
+		if cell != "yes" && cell != "no" {
 			t.Fatalf("missing yes/no: %s %s", name, cell)
 		}
 		if got := access.Allows(kind); got != want {
-			t.Errorf("%s identity %d: allowed %t, table %s (update pending cells when their fix lands)", name, i, got, cell)
+			t.Errorf("%s identity %d: allowed %t, table %s", name, i, got, cell)
 		}
 		// Restricted scopes dominate an administrative flag too.
 		if i >= 4 {
@@ -179,9 +173,9 @@ const pushRepairTable = `For :push, each repair action has the following answer 
 | Claim | yes | Opens own hold; attribution grants nothing. |
 | Exec | yes | Own eligible hold; no secret step may follow. |
 | Resume | yes | Own eligible hold; no secret step may follow. |
-| Release | yes (#2524) | Own run; closes the hold without rerun. |
-| Cancel own run | yes (#2524) | Ownership checked; cannot cancel others. |
-| Own events | yes (#2530) | Owned facts only; notices grant nothing. |
-| Renew | yes (#2534) | Same identity and scope within renewal period. |
+| Release | no | Requires uplink authority; see #2524. |
+| Cancel own run | no | Requires uplink authority; see #2524. |
+| Own events | no | Requires uplink authority; see #2530. |
+| Renew | no | Requires uplink authority; see #2534. |
 | Read issue of branch | no | Requires own live claim; branch name is insufficient. |
 `
