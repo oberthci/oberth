@@ -47,6 +47,10 @@ func (n *egressNetwork) excludeNode(node corev1.Node) error {
 			return err
 		}
 	}
+	return n.excludeNodeAddresses(node)
+}
+
+func (n *egressNetwork) excludeNodeAddresses(node corev1.Node) error {
 	for _, address := range node.Status.Addresses {
 		if address.Type == corev1.NodeInternalIP || address.Type == corev1.NodeExternalIP {
 			if err := n.excludeHost(address.Address); err != nil {

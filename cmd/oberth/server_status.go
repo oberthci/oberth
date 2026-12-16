@@ -35,9 +35,11 @@ func (a serverAdministration) statusParts(ctx context.Context) []apicontract.Par
 	c.health.mu.RLock()
 	fresh := !c.health.success.IsZero() && c.clock.Now().Sub(c.health.success) < 90*time.Second
 	c.health.mu.RUnlock()
+	var inspections sync.WaitGroup
 	for i := range rows {
-		a.inspectPartStatus(ctx, &rows[i], fresh)
+		inspections.Go(func() { a.inspectPartStatus(ctx, &rows[i], fresh) })
 	}
+	inspections.Wait()
 	return rows
 }
 
@@ -50,6 +52,9 @@ func (a serverAdministration) inspectPartStatus(ctx context.Context, p *apicontr
 	case "cluster":
 		if p.Ready && (c.health.watch == nil || !c.health.watch()) {
 			p.Ready, p.DisplayReason = false, "watch disconnected"
+		}
+		if p.Ready {
+			a.egressStatus(ctx, p)
 		}
 	case "secret store":
 		if p.Ready {
