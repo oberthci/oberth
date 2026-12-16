@@ -157,10 +157,7 @@ func pinPushFinalCalls(t *testing.T, server *api.Server, f *heldStatusFixture, s
 		{"client_renew", apicontract.ClientRenewArgs{CSR: "public-request"}, "forbidden", "This operation requires more authority.", ""},
 	} {
 		raw, refused := heldStatusToolReply(t, server, call.name, call.args)
-		denied := strings.Contains(string(raw), "This operation requires more authority.")
-		if denied != (call.name == "client_renew") || denied && !refused {
-			t.Fatal("push action authority changed", call.name, string(raw))
-		}
+		pinPushActionAuthority(t, call.name, raw, refused)
 		if secret && call.state != "" {
 			var receipt apicontract.Receipt
 			if refused || json.Unmarshal(raw, &receipt) != nil || receipt.ID != id || receipt.State != call.state {
@@ -172,6 +169,14 @@ func pinPushFinalCalls(t *testing.T, server *api.Server, f *heldStatusFixture, s
 		if !refused || json.Unmarshal(raw, &problem) != nil || problem.Code != call.code || problem.Reason != call.reason {
 			t.Fatal("unexpected push refusal", call.name, string(raw))
 		}
+	}
+}
+
+func pinPushActionAuthority(t *testing.T, name string, raw []byte, refused bool) {
+	t.Helper()
+	denied := strings.Contains(string(raw), "This operation requires more authority.")
+	if denied != (name == "client_renew") || denied && !refused {
+		t.Fatal("push action authority changed", name, string(raw))
 	}
 }
 
@@ -199,13 +204,18 @@ func pinPushNotices(t *testing.T, server *api.Server, f *heldStatusFixture, hold
 	if !reflect.DeepEqual(wait.HeldNotices, want) {
 		t.Fatalf("notices differ: %+v; want %+v", wait.HeldNotices, want)
 	}
+	pinPushHoldAvailability(t, holds, secret)
+
+	t.Logf("push notices: %+v", wait.HeldNotices)
+}
+
+func pinPushHoldAvailability(t *testing.T, holds []model.LiveHold, secret bool) {
+	t.Helper()
 	for _, h := range holds {
 		if secret && (h.Actionable || h.Reason != "secret step follows") || !secret && !h.Actionable {
 			t.Fatal("secret availability lost", h)
 		}
 	}
-
-	t.Logf("push notices: %+v", wait.HeldNotices)
 }
 
 func pushLifecycleServer(t *testing.T, bindings apicontract.Bindings, caller apicontract.Caller) *api.Server {
