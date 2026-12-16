@@ -85,12 +85,14 @@ class GitFixtureCache(unittest.TestCase):
                 if self.cache.exists():
                     shutil.rmtree(self.cache)
                 self.fill(self.cache)
+                (self.cache / 'manifest.json').chmod(0o644)
                 (self.cache / 'manifest.json').write_text(manifest)
                 with patch.object(git_fixtures, 'build', side_effect=self.fill) as build:
                     git_fixtures.prepare(self.cache)
                     build.assert_called_once_with(self.cache)
         value = json.loads((self.cache / 'manifest.json').read_text())
         value['build']['tools']['CC'] = {'version': 'changed'}
+        (self.cache / 'manifest.json').chmod(0o644)
         (self.cache / 'manifest.json').write_text(json.dumps(value))
         with patch.object(git_fixtures, 'build', side_effect=self.fill) as build:
             git_fixtures.prepare(self.cache)
