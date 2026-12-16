@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -88,23 +89,66 @@ func TestPublishDifferentRefsDoesNotShareNetworkPermit(t *testing.T) {
 		f.Git(t, f.Store(), "update-ref", ref, f.Commit)
 	}
 	reviewFault(t, f, map[string]any{"args": []string{"push"}, "stop": true})
+	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		_, err := c.Publish(t.Context(), publicationFor(f, "refs/heads/first", f.Commit, ""))
+		defer close(done)
+		_, err := c.Publish(ctx, publicationFor(f, "refs/heads/first", f.Commit, ""))
 		done <- err
 	}()
-	pid, _ := strconv.Atoi(strings.TrimSpace(string(reviewWait(t, filepath.Join(f.Root, "stopped")))))
+	defer func() {
+		cancel()
+		<-done
+	}()
+	pid := waitStoppedPublication(t, f, done)
 	reviewDisarm(t, f)
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	if _, err := c.Publish(ctx, publicationFor(f, "refs/heads/second", f.Commit, "")); err != nil {
+	// The first push stays stopped while the second ref acquires its permit.
+	// Probe the same acquisition as Publish without timing native Git work.
+	end := gitcache.HoldReceivePublication(c, gittest.Repository, "refs/heads/second")
+	if end == nil {
+		t.Fatal("unrelated ref held network permit")
+	}
+	end()
+	if _, err := c.Publish(t.Context(), publicationFor(f, "refs/heads/second", f.Commit, "")); err != nil {
 		t.Fatal("unrelated ref held network permit", err)
 	}
-	if err := resumeStopped(t, pid); err != nil {
+	if err := syscall.Kill(pid, syscall.SIGCONT); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func waitStoppedPublication(t *testing.T, f *gittest.Fixture, done <-chan error) int {
+	t.Helper()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		marker, err := os.ReadFile(filepath.Join(f.Root, "stopped"))
+		if err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if len(marker) > 0 {
+			pid, err := strconv.Atoi(strings.TrimSpace(string(marker)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			status, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/status")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(status), "State:\tT") {
+				return pid
+			}
+		}
+		select {
+		case err := <-done:
+			t.Fatal("first publication ended before its push stopped", err)
+		case <-t.Context().Done():
+			t.Fatal("first push did not stop", t.Context().Err())
+		case <-tick.C:
+		}
 	}
 }
 
