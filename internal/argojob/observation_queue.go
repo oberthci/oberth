@@ -14,6 +14,12 @@ func (e *Executor) process(ctx context.Context, name string) {
 		e.stopCurrent(ctx, name)
 		return
 	}
+	if id, cancelled := strings.CutPrefix(name, cancelQueuePrefix); cancelled {
+		if err := e.recoverCancellation(ctx, id); err != nil {
+			e.logError(ctx, id, err)
+		}
+		return
+	}
 	if e.processTiming(ctx, name) {
 		return
 	}

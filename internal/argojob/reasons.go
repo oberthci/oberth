@@ -52,6 +52,7 @@ const (
 	reasonPassed               = "passed"
 	reasonRunning              = "running"
 	reasonExit                 = "exited with code %d"
+	reasonWaitFailed           = "wait container failed to report result"
 
 	// detailLockStatus closes the detail of a step waiting for a lock.
 	detailLockStatus = "Run oberth lock status to see who holds it."
@@ -164,8 +165,15 @@ func diagnosePod(d *diagnosis, p *core.Pod, template *wf.Template) bool {
 	}
 	for _, c := range stepContainerStatuses(template, p) {
 		if diagnoseContainer(d, c) {
-			if c.Name == "wait" && d.class != stepmodel.FailureInfrastructure {
-				d.class = stepmodel.FailureUnknown
+			if c.Name == "wait" {
+				if d.class != stepmodel.FailureInfrastructure {
+					d.class = stepmodel.FailureUnknown
+				}
+				// The wait failure diagnoses reporting; the authored exit remains
+				// command evidence, including when it was already saved as zero.
+				if exit := authoredExit(template, p); exit != nil {
+					d.exit = exit
+				}
 			}
 			return true
 		}
@@ -341,9 +349,23 @@ func stepContainerStatuses(template *wf.Template, p *core.Pod) []core.ContainerS
 	return own
 }
 
+func authoredExit(template *wf.Template, p *core.Pod) *int {
+	for _, c := range authoredContainerStatuses(template, p) {
+		if c.State.Terminated != nil {
+			return new(int(c.State.Terminated.ExitCode))
+		}
+	}
+	return nil
+}
+
 func nativeDiagnosis(d diagnosis, n wf.NodeStatus) diagnosis {
 	d.detail = cmp.Or(d.detail, n.Message)
-	if d.exit != nil && d.container != "main" {
+	if d.container == "wait" {
+		d.detail = strings.TrimSpace(fmt.Sprintf("Wait container %s; could not report result.\n%s", d.reason, d.detail))
+		if d.class != stepmodel.FailureInfrastructure {
+			d.reason = reasonWaitFailed
+		}
+	} else if d.exit != nil && d.container != "main" {
 		d.detail = strings.TrimSpace(fmt.Sprintf("%s\nExit code: %d", d.detail, *d.exit))
 	}
 	if (n.Phase == wf.NodeFailed || n.Phase == wf.NodeError) && (d.reason == reasonPassed || d.reason == reasonUnknown) {
