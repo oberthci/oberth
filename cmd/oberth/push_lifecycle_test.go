@@ -154,7 +154,7 @@ func pinPushFinalCalls(t *testing.T, server *api.Server, f *heldStatusFixture, s
 		{"run_hold_release", apicontract.RunHoldReleaseArgs{ID: id, Step: step, Category: "other", Reason: "source change"}, "invalid_transition", "hold cycle closed", "hold release requested"},
 		{"run_cancel", apicontract.RunCancelArgs{ID: id, Reason: "source change"}, "conflict", "run is already terminal", "running"},
 		{"events_wait", apicontract.EventsWaitArgs{Snapshot: true, RunIDs: []string{id}}, "forbidden", "Event watch requires owned CI facts.", ""},
-		{"client_renew", apicontract.ClientRenewArgs{CSR: "public-request"}, "forbidden", "This operation requires more authority.", ""},
+		{"client_renew", apicontract.ClientRenewArgs{CSR: "public-request"}, "unavailable", "A required service is unavailable.", ""},
 	} {
 		raw, refused := heldStatusToolReply(t, server, call.name, call.args)
 		pinPushActionAuthority(t, call.name, raw, refused)
@@ -174,9 +174,14 @@ func pinPushFinalCalls(t *testing.T, server *api.Server, f *heldStatusFixture, s
 
 func pinPushActionAuthority(t *testing.T, name string, raw []byte, refused bool) {
 	t.Helper()
-	denied := strings.Contains(string(raw), "This operation requires more authority.")
-	if denied != (name == "client_renew") || denied && !refused {
+	if strings.Contains(string(raw), "This operation requires more authority.") {
 		t.Fatal("push action authority changed", name, string(raw))
+	}
+	if name == "client_renew" {
+		var problem struct{ Code, Remedy string }
+		if !refused || json.Unmarshal(raw, &problem) != nil || problem.Code == "forbidden" || problem.Remedy != "Ask the operator to restore the required service before repeating this operation." {
+			t.Fatal("unexpected push renewal refusal", string(raw))
+		}
 	}
 }
 
