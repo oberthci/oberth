@@ -60,9 +60,9 @@ func (a application) renderHeldPickups(result apicontract.WaitResult, holds []mo
 			continue
 		}
 		rendered = append(rendered, key)
-		if waitHoldActionable(holds, result.Run.ID, key) {
-			h.RunID = result.Run.ID
-			if err := renderHeldPickup(a.out, h); err != nil {
+		if current, ok := waitHoldPickup(holds, result.Run.ID, key); ok {
+			current.RunID = result.Run.ID
+			if err := renderHeldPickup(a.out, current); err != nil {
 				return err
 			}
 		}
@@ -134,10 +134,13 @@ func waitHoldRefusals(run string, holds []model.LiveHold, previous []string) []a
 	return refusals
 }
 
-func waitHoldActionable(holds []model.LiveHold, run, key string) bool {
-	return slices.ContainsFunc(holds, func(h model.LiveHold) bool {
-		return h.Actionable && h.BoundTo(run) && waitHoldKey(h.HeldNotice) == key
-	})
+func waitHoldPickup(holds []model.LiveHold, run, key string) (model.HeldNotice, bool) {
+	for _, h := range holds {
+		if h.Actionable && h.BoundTo(run) && waitHoldKey(h.HeldNotice) == key {
+			return h.HeldNotice, true
+		}
+	}
+	return model.HeldNotice{}, false
 }
 
 func waitHoldQuiet(result apicontract.WaitResult, holds []model.LiveHold) bool {
@@ -166,4 +169,8 @@ func (o commonOptions) holdWaitProblems(row command, input []byte, problems []st
 		return append(problems, "--after-holds requires run wait --until held")
 	}
 	return problems
+}
+
+func waitShowsHolds(until string, notice bool) bool {
+	return until == "held" || until == "" && notice
 }

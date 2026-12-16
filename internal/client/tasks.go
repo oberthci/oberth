@@ -1,13 +1,14 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
 // Hosts receive canonical rendering inside the final task result as on foreground calls.
-func (b *bridge) displayTask(req rpcRequest, data []byte) []byte {
+func (b *bridge) displayTask(ctx context.Context, req rpcRequest, data []byte) []byte {
 	var envelope, result map[string]json.RawMessage
 	if json.Unmarshal(data, &envelope) != nil || json.Unmarshal(envelope["result"], &result) != nil || len(result["result"]) == 0 {
 		return data
@@ -27,7 +28,7 @@ func (b *bridge) displayTask(req rpcRequest, data []byte) []byte {
 	} else if fields["promotion"] != nil {
 		name = "promote_status"
 	}
-	formatted := b.display(req, name, nested)
+	formatted := b.display(ctx, req, name, nested)
 	var final map[string]json.RawMessage
 	if json.Unmarshal(formatted, &final) != nil {
 		return data

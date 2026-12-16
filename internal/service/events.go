@@ -8,6 +8,7 @@ import (
 	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
@@ -33,6 +34,10 @@ func (s *Service) prepareEvents(ctx context.Context, a actor.Actor, q eventQuery
 		return a, q, err
 	}
 	if err := validateEventKinds(q); err != nil {
+		return a, q, err
+	}
+	q, err = pushEventQuery(a, q)
+	if err != nil {
 		return a, q, err
 	}
 	q.Repos = slices.Clone(q.Repos)
@@ -63,6 +68,31 @@ func (s *Service) prepareEvents(ctx context.Context, a actor.Actor, q eventQuery
 	}
 	return a, q, err
 }
+func pushEventQuery(a actor.Actor, q eventQuery) (eventQuery, error) {
+	if !a.PushOnly() {
+		return q, nil
+	}
+	if !q.Own {
+		return q, pushEventRefusal()
+	}
+	allowed := model.CIFactKinds()
+	for _, kind := range q.Kinds {
+		if !slices.Contains(allowed, string(kind)) {
+			return q, pushEventRefusal()
+		}
+	}
+	if len(q.Kinds) == 0 {
+		for _, kind := range allowed {
+			q.Kinds = append(q.Kinds, model.EventKind(kind))
+		}
+	}
+	return q, nil
+}
+
+func pushEventRefusal() error {
+	return publicerr.New(publicerr.Forbidden, "Event watch requires owned CI facts.", "Use events_wait with own:true and CI fact kinds, or run_wait for your run.", nil)
+}
+
 func (s *Service) eventsSince(ctx context.Context, a actor.Actor, q eventQuery) (model.EventPage, error) {
 	scope := q.repositories
 	f := stateport.EventFilter{Repositories: scope, Upstreams: issueEventUpstreams(a, q), After: q.After, Limit: pageLimit(q.Limit, model.MaxEventPage), RunIDs: q.RunIDs, Kinds: q.Kinds, RefsGlob: q.RefsGlob}

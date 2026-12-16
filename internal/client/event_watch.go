@@ -4,18 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/restartretry"
 )
-
-// CIFactKinds is the standing watch's event selection for both CLI and channel.
-func CIFactKinds() []string {
-	return slices.Insert(model.StandingWatchKinds(), 1, string(model.EventRunHoldEnded))
-}
 
 // FollowEvents owns one cursor and one outstanding observation. The consumer
 // must reject a gap before accepting events; returning an error stops the watch.

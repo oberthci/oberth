@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"slices"
 	"time"
 )
 
@@ -28,4 +29,9 @@ type AgentEvent struct {
 // StandingWatchKinds selects durable CI facts for an owned session watch.
 func StandingWatchKinds() []string {
 	return []string{string(EventRunHeld), string(EventRunFinished), string(EventPromotionFinished), string(EventPublicationFailed), string(EventReleasePublished)}
+}
+
+// CIFactKinds selects the owned CI facts used by CLI, channel and event policy.
+func CIFactKinds() []string {
+	return slices.Insert(StandingWatchKinds(), 1, string(EventRunHoldEnded))
 }

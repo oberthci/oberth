@@ -171,7 +171,7 @@ func checkTaskLoadRate(t *testing.T, waits int) {
 	defer cancel()
 	observers := make([]rvLoadObserver, waits)
 	for i := range observers {
-		observers[i].task = createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID})
+		observers[i].task = createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "finished"})
 	}
 	reads.Store(0)
 	var wg sync.WaitGroup

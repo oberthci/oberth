@@ -197,7 +197,7 @@ func (a application) remoteResultExit(row command, data []byte, options commonOp
 		if options.afterHolds == nil {
 			options.afterHolds = args.AfterHolds
 		}
-		if err := a.nextHoldCommand(data, args.Until == "held", holds, options.afterHolds); err != nil {
+		if err := a.nextHoldCommand(data, waitShowsHolds(args.Until, len(holds) > 0), holds, options.afterHolds); err != nil {
 			return a.failedDetail(err, options.detail)
 		}
 	}

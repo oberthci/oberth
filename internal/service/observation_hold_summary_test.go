@@ -19,7 +19,7 @@ func TestTaskHoldSummaryKeepsLiveObservation(t *testing.T) {
 		timedOut bool
 	}{
 		{"run_wait held", "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"}, false},
-		{"run_wait finished", "run_wait", apicontract.RunWaitArgs{ID: runID, TimeoutS: 1}, true},
+		{"run_wait finished", "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "finished", TimeoutS: 1}, true},
 		{"commit_wait", "commit_wait", apicontract.WaitArgs{ID: runID, TimeoutS: 1}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -16,7 +16,8 @@ func (a application) waitRun(ctx context.Context, session *flowSession, call rem
 	if err != nil {
 		return nil, false, err
 	}
-	held := string(args["until"]) == `"held"`
+	var until string
+	_ = json.Unmarshal(args["until"], &until)
 	data := json.RawMessage(`{"timed_out":true}`)
 	for {
 		if err := ctx.Err(); err != nil {
@@ -34,7 +35,7 @@ func (a application) waitRun(ctx context.Context, session *flowSession, call rem
 		if err := json.Unmarshal(data, &result); err != nil {
 			return nil, false, err
 		}
-		if held {
+		if waitShowsHolds(until, result.HasHoldNotice()) {
 			data, refused, err = a.filterWaitHolds(ctx, session, holdWait{deadline: deadline, previous: call.afterHolds}, &result)
 			if err != nil || refused {
 				return data, refused, err

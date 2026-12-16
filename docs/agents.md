@@ -50,7 +50,8 @@ Clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and CLAUDE_CODE_DISABLE_MCP_TASK_BACK
 then start a new session and rediscover/attach. Keep the same server name, transport, command/URL,
 args, env, headers and timeout for same-session recovery. Otherwise read durable state and attach
 afresh. Recovery never restarts CI. Unsupported hosts must upgrade or use the standalone CLI.
-[Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md).
+[Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md);
+setting `mcp_servers.oberth.tool_timeout_sec` = 900.
 Choose issue priority: high = P1 (broken, insecure, data at risk); medium = P2 and what the owner
 asks now; low = minor findings. File low findings; never drop them. Default: medium.
 Use `--priority` on issue create, update and list; list accepts a comma-separated set.

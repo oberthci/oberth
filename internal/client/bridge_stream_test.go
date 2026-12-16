@@ -35,8 +35,8 @@ func TestBridgeAppendsDisplayAfterUnchangedJSON(t *testing.T) {
 		resp.Body = io.NopCloser(bytes.NewReader(data))
 		return resp, nil
 	}))
-	cfg.Display = func(tool string, raw json.RawMessage) (string, bool) {
-		return "renderer block", tool == "run_get" && bytes.Contains(raw, []byte("run1"))
+	cfg.Display = func(_ context.Context, _ *Client, view ToolDisplay) (string, bool) {
+		return "renderer block", view.Name == "run_get" && bytes.Contains(view.Result, []byte("run1"))
 	}
 	p := newBridgePeer(t, cfg)
 	p.discover()
@@ -74,7 +74,9 @@ func TestBridgeListsToolsWithoutOutputSchemas(t *testing.T) {
 		resp.Body = io.NopCloser(bytes.NewReader(data))
 		return resp, err
 	}))
-	cfg.Display = func(string, json.RawMessage) (string, bool) { return "", false }
+	cfg.Display = func(context.Context, *Client, ToolDisplay) (string, bool) {
+		return "", false
+	}
 	p := newBridgePeer(t, cfg)
 	p.discover()
 	p.send("list", "tools/list", nil)
@@ -119,5 +121,35 @@ func TestBridgeUsesDeclaredWaitBudget(t *testing.T) {
 	p.frame()
 	if (<-deadline).Before(minimum) {
 		t.Fatal("long wait replaced by a short bridge timeout")
+	}
+}
+
+func TestBridgeTaskDisplayCanReadLiveHolds(t *testing.T) {
+	cfg := bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+		req := readBridgeRequest(r)
+		var result any = apicontract.Task{TaskID: "observer", Status: "completed", Result: json.RawMessage(`{"structuredContent":{"run":{"id":"12345678"},"timed_out":false},"content":[{"type":"text","text":"{\"run\":{\"id\":\"12345678\"},\"timed_out\":false}"}],"isError":false}`)}
+		if req.Method == "tools/call" {
+			result = map[string]any{"resultType": "complete", "structuredContent": map[string]any{"holds": []any{}}, "content": []any{map[string]any{"type": "text", "text": `{"holds":[]}`}}}
+		}
+		data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(data))}, nil
+	}))
+	cfg.Display = func(ctx context.Context, remote *Client, view ToolDisplay) (string, bool) {
+		if view.Name != "run_wait" || !bytes.Contains(view.Params, []byte("observer")) || !bytes.Contains(view.Result, []byte("12345678")) {
+			t.Error("Task lost its display context", view.Name, string(view.Params), string(view.Result))
+			return "", false
+		}
+		data, refused, err := remote.Call(ctx, definition(t, "run_hold_list"), json.RawMessage(`{"id":"12345678"}`))
+		if err != nil || refused || !bytes.Contains(data, []byte("holds")) {
+			t.Error("Task display cannot check live holds", string(data), err)
+			return "", false
+		}
+		return "live pickup", true
+	}
+	p := newBridgePeer(t, cfg)
+	p.send("result", "tasks/get", map[string]any{"taskId": "observer"})
+	data := p.frame()
+	if !bytes.Contains(data, []byte("live pickup")) || !bytes.Contains(data, []byte("12345678")) {
+		t.Fatal("Task lost raw result or display", string(data))
 	}
 }

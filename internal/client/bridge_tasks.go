@@ -81,7 +81,7 @@ func (b *bridge) pollTask(ctx context.Context, req rpcRequest) {
 			}
 		}
 	}
-	_ = b.emit(ctx, b.displayTask(req, data))
+	_ = b.emit(ctx, b.displayTask(ctx, req, data))
 }
 
 func (p *taskPolls) advance(entry *taskPoll, task apicontract.Task, now time.Time) {

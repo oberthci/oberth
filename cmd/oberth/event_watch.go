@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/client"
+	"github.com/oberthci/oberth/internal/model"
 )
 
 func (row command) supportsEventFollow() bool {
@@ -37,7 +37,7 @@ func standingWatchArgs(input []byte) (apicontract.EventsWaitArgs, error) {
 		return args, usageProblems{"--follow observes owned CI facts; omit --own=false."}
 	}
 	args.Own = true
-	kinds := client.CIFactKinds()
+	kinds := model.CIFactKinds()
 	if len(args.Kinds) == 0 {
 		args.Kinds = kinds
 	}

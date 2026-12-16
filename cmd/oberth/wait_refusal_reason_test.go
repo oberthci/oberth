@@ -13,6 +13,16 @@ import (
 )
 
 func TestRunWaitMixedRefusalReason(t *testing.T) {
+	seed, refusal := mixedRefusalStatus(t)
+	for _, format := range []string{"text", "text-detail", "json"} {
+		t.Run(format, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { checkMixedRefusalCLI(t, frozenRefusalStatus(t, seed), refusal, format) })
+		})
+	}
+}
+
+func mixedRefusalStatus(t *testing.T) (*heldStatusFixture, model.LiveHold) {
+	t.Helper()
 	seed, pods, _ := newSiblingStatusFixture(t)
 	pods.Object.Spec.ActiveDeadlineSeconds = new(int64(1))
 	pods.Object.Status.StartTime = new(meta.NewTime(seed.owner.c.clock.Now().Add(-500 * time.Millisecond)))
@@ -37,11 +47,7 @@ func TestRunWaitMixedRefusalReason(t *testing.T) {
 	if refused != 1 || usable != 1 {
 		t.Fatal("native fixture must have one refusal and one usable hold", rows)
 	}
-	for _, format := range []string{"text", "text-detail", "json"} {
-		t.Run(format, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) { checkMixedRefusalCLI(t, frozenRefusalStatus(t, seed), refusal, format) })
-		})
-	}
+	return seed, refusal
 }
 
 func checkMixedRefusalCLI(t *testing.T, f *heldStatusFixture, refusal model.LiveHold, format string) {

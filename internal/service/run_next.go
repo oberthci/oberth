@@ -26,7 +26,7 @@ func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, permiss
 			command = boundedNext(command+" #commit; push -o oberth.run=1", command)
 		}
 	case !terminal(r.Status):
-		command = nextLive(r, live)
+		command = nextLive(r, live, permissions.holdWait)
 	case r.Status == stepmodel.RunFailed:
 		command = nextFailure(r, v, permissions)
 	case r.Status == stepmodel.RunPassed:
@@ -37,7 +37,7 @@ func runNext(r stateport.Run, v stepmodel.RunSummary, live holdSnapshot, permiss
 	return boundedNext(command, boundedNext(nextReadCommand(r), "oberth run list"))
 }
 
-func nextLive(r stateport.Run, live holdSnapshot) string {
+func nextLive(r stateport.Run, live holdSnapshot, holdWait bool) string {
 	log := "oberth log " + publicerr.ShellWord(r.ID)
 	for _, h := range live.holds {
 		if live.err != nil || !h.Actionable || h.AvailabilityUnknown || !holdSummaryBinding(r.ID, r.Steps, h) {
@@ -56,7 +56,11 @@ func nextLive(r stateport.Run, live holdSnapshot) string {
 		}
 		return boundedNext(command, log)
 	}
-	return "oberth run wait " + publicerr.ShellWord(r.ID)
+	command := "oberth run wait " + publicerr.ShellWord(r.ID)
+	if holdWait {
+		command += " --until held"
+	}
+	return command
 }
 
 func nextFailure(r stateport.Run, v stepmodel.RunSummary, p nextPermissions) string {

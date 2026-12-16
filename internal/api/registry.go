@@ -198,6 +198,9 @@ func (r *Registry) listWire(c apicontract.Caller) json.RawMessage {
 }
 
 func inputMetadata(ctx context.Context, m apicontract.Metadata, input reflect.Value) apicontract.Metadata {
+	if m.LongPoll {
+		blockingWaitDefault(input)
+	}
 	apicontract.ApplyDefaults(input)
 	if m.Tail {
 		logDefaults(input)
@@ -214,4 +217,19 @@ func inputMetadata(ctx context.Context, m apicontract.Metadata, input reflect.Va
 		}
 	}
 	return local
+}
+
+func blockingWaitDefault(input reflect.Value) {
+	var seconds *int
+	switch q := input.Addr().Interface().(type) {
+	case *apicontract.RunWaitArgs:
+		seconds = &q.TimeoutS
+	case *apicontract.WaitArgs:
+		seconds = &q.TimeoutS
+	case *apicontract.PromoteStatusArgs:
+		seconds = &q.TimeoutS
+	}
+	if seconds != nil && *seconds == 0 {
+		*seconds = 240
+	}
 }

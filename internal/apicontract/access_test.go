@@ -64,7 +64,7 @@ func TestRequiredReusesDeclarationMetadata(t *testing.T) {
 	apicontract.Required("events_wait")
 	allocations := testing.AllocsPerRun(100, func() {
 		access, ok := apicontract.Required("events_wait")
-		if !ok || access != apicontract.Read {
+		if !ok || access != apicontract.Push {
 			t.Fatal("event authority changed")
 		}
 	})

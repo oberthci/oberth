@@ -91,7 +91,7 @@ func (s *Service) PrepareRunWait(ctx context.Context, c apicontract.Caller, q ap
 	if q.AfterTask != "" {
 		return nil, publicerr.New(publicerr.InvalidInput, "Invalid field: after_task.", "Leave out after_task for a blocking wait.", nil)
 	}
-	if len(q.AfterHolds) > heldIdentities || len(q.AfterHolds) > 0 && q.Until != "held" {
+	if len(q.AfterHolds) > heldIdentities {
 		return nil, bad("after_holds")
 	}
 	timeout := toolTimeout(q.TimeoutS)

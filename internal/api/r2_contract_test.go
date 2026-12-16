@@ -210,7 +210,7 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 	recovery := readSkillText(t, f, strings.TrimSuffix(uri, "SKILL.md")+"references/observe.md")
 	for _, phrase := range []string{
 		`Only on "Observation Tasks are required.", use`,
-		"Blocking: repeat the same wait on deadline.",
+		"Blocking waits: default 240 s, max 600 s; timed_out: call again.",
 	} {
 		if !strings.Contains(recovery, phrase) {
 			t.Fatal("blocking recovery guidance missing", phrase)
@@ -221,7 +221,7 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 func TestStandingWatchSkillContract(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	phrases := []string{"keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "Never loop on a timeout", "within 4 minutes", "-o oberth.agent=lane or OBERTH_AGENT", "run.hold_ended"}
+	phrases := []string{"keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "Tasks: never loop on a timeout", "within 4 minutes", "-o oberth.agent=lane or OBERTH_AGENT", "run.hold_ended"}
 	for _, phrase := range append(phrases, model.StandingWatchKinds()...) {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("standing watch rule missing", phrase)
