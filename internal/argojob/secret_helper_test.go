@@ -303,7 +303,7 @@ func TestSecretHelperUsesBoundedDiskForProgram(t *testing.T) {
 	if program.Medium != "" || program.SizeLimit == nil {
 		t.Fatal("program is not on bounded disk", program)
 	}
-	if program.SizeLimit.Value() != argojob.SecretHelperVolumeBytes || argojob.SecretHelperVolumeBytes != 256<<20 {
+	if program.SizeLimit.Value() != argojob.SecretHelperVolumeBytes || argojob.SecretHelperVolumeBytes != 320<<20 {
 		t.Fatal("program disk limit differs", program.SizeLimit)
 	}
 	scratch := volumes["oberth-secret-scratch"].EmptyDir
