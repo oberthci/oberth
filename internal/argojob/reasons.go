@@ -86,7 +86,7 @@ func diagnose(n wf.NodeStatus, p *core.Pod, stop bool, template *wf.Template) (d
 		return d
 	}
 	if p != nil && diagnosePod(&d, p, template) {
-		d = nativeDiagnosis(d, n)
+		d = nativeDiagnosis(commandExitOnly(d, n, p, template), n)
 		if !stop {
 			d = beforeStartDiagnosis(d, n, p, template)
 		}
@@ -356,6 +356,15 @@ func authoredExit(template *wf.Template, p *core.Pod) *int {
 		}
 	}
 	return nil
+}
+
+// While the node runs, a failed wait container's code is not the command's
+// exit: that one follows, and saved exits never change.
+func commandExitOnly(d diagnosis, n wf.NodeStatus, p *core.Pod, template *wf.Template) diagnosis {
+	if d.container == "wait" && !terminalNode(n) && authoredExit(template, p) == nil {
+		d.exit = nil
+	}
+	return d
 }
 
 func nativeDiagnosis(d diagnosis, n wf.NodeStatus) diagnosis {
