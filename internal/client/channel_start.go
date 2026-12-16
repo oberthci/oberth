@@ -1,9 +1,9 @@
 package client
 
 import (
-	"cmp"
 	"encoding/json"
 	"slices"
+	"sort"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -25,7 +25,7 @@ func (b *bridge) startChannelAtEnd() error {
 	if err := b.channelDisk.save(channelCursor{EventID: end}); err != nil {
 		return err
 	}
-	slices.SortFunc(facts, func(a, b model.AgentEvent) int { return cmp.Compare(a.ID, b.ID) })
+	sort.Slice(facts, func(i, j int) bool { return facts[i].ID < facts[j].ID })
 	for _, e := range facts {
 		if err := b.pushChannelFact(e); err != nil {
 			return err

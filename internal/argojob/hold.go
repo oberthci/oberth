@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -139,15 +140,7 @@ func holdCandidates(w *wf.Workflow, pods []*core.Pod, run string) []model.LiveHo
 		key, _ := holdPodIdentity(p)
 		out = append(out, model.LiveHold{HeldNotice: model.HeldNotice{RunID: run, Step: paths[n.ID].name, NodeID: n.ID, PodUID: string(p.UID)}, PodName: p.Name, RestartCount: key.restart})
 	}
-	slices.SortFunc(out, func(a, b model.LiveHold) int {
-		if a.Step < b.Step {
-			return -1
-		}
-		if a.Step > b.Step {
-			return 1
-		}
-		return 0
-	})
+	sort.Slice(out, func(i, j int) bool { return out[i].Step < out[j].Step })
 	return out
 }
 
