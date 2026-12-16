@@ -79,11 +79,7 @@ func checkCancelEndedWorkflow(t *testing.T, phase wf.WorkflowPhase, force bool) 
 		compositionOK(t, err)
 		_, err = s.Cancel(ctx, stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: run.ID, Revision: run.Revision, Terminate: force})
 		compositionOK(t, err)
-		if force {
-			err = e.Terminate(ctx, b)
-		} else {
-			err = e.Stop(ctx, b)
-		}
+		err = e.Cancel(ctx, b, force)
 		compositionOK(t, err)
 		if err := <-done; !errors.Is(err, context.Canceled) {
 			t.Fatal("cancel did not restore terminal observation", err)

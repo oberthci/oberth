@@ -110,10 +110,7 @@ func (o *serverOwners) Cancel(ctx context.Context, r stateport.Run, force bool) 
 	if b.Workflow.UID == "" {
 		return nil
 	}
-	if force {
-		return o.native.Terminate(ctx, b)
-	}
-	return o.native.Stop(ctx, b)
+	return o.native.Cancel(ctx, b, force)
 }
 func (o *serverOwners) Locks(ctx context.Context) ([]service.Lock, error) {
 	repos, err := o.repositories(ctx, nil)
