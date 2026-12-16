@@ -68,7 +68,7 @@ export async function themeContrast(client) {
    const outside=background(n.parentElement);
    const outline=n.matches(':focus-visible')?ratio(over(rgba(style.outlineColor),outside),outside):null;
    controls.push({where:n.tagName,border,outline});
-   if(parseFloat(style.borderTopWidth)<1||style.borderTopStyle==='none'||outline!==null&&outline<3)failures.push({where:n.tagName,border,outline});
+   if(parseFloat(style.borderTopWidth)<1||style.borderTopStyle==='none'||n.matches('input')&&border<3||outline!==null&&outline<3)failures.push({where:n.tagName,border,outline});
   }
   for(const n of document.querySelectorAll('.bar'))if(n.checkVisibility()){
    const r=ratio(rgba(getComputedStyle(n).backgroundColor).slice(0,3),background(n.parentElement));bars.push({kind:n.className,ratio:r});
