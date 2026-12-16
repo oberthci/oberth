@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/restartretry"
 )
 
@@ -66,6 +68,28 @@ func (c *Client) pinChannelIdentity(config BridgeConfig) error {
 	return nil
 }
 
+// channelRestart preserves an explicit handover decision after a read budget
+// expires, while keeping the original public refusal available to diagnostics.
+type channelRestart struct{ cause error }
+
+func (e *channelRestart) Error() string { return e.cause.Error() }
+func (e *channelRestart) Unwrap() error { return e.cause }
+
+func channelRestartFailure(data []byte, refused bool) error {
+	if !refused {
+		data, _, _, _ = apicontract.ToolPayload(data)
+	}
+	problem, valid := resultRefusal(data)
+	if !valid {
+		return failure("reply", nil)
+	}
+	if problem.Code() != publicerr.Unavailable {
+		return problem
+	}
+	return &channelRestart{cause: problem}
+}
+
 func channelOutage(err error) bool {
-	return restartretry.Transient(err) || errors.Is(err, context.DeadlineExceeded)
+	var restarting *channelRestart
+	return errors.As(err, &restarting) || restartretry.Transient(err) || errors.Is(err, context.DeadlineExceeded)
 }

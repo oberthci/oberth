@@ -23,7 +23,7 @@ func TestRV1RunNextPreservesInitialRefusal(t *testing.T) {
 	params, _ := json.Marshal(map[string]any{"_meta": formMetadata()})
 	wire.request.Params = params
 	for range 64 {
-		data, refused, err := remote.call(t.Context(), definition(t, "run_next"), input, wire)
+		data, refused, _, err := remote.call(t.Context(), definition(t, "run_next"), input, wire)
 		if err != nil || refused {
 			t.Fatal(string(data), refused, err)
 		}

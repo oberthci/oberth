@@ -100,6 +100,17 @@ func checkChannelRestartHistory(t *testing.T, decoder *json.Decoder, before int6
 }
 
 func TestChannelRealJournalSurvivesFiveMinuteOutage(t *testing.T) {
+	for _, status := range []int{0, http.StatusOK, http.StatusServiceUnavailable} {
+		name := http.StatusText(status)
+		if status == 0 {
+			name = "connection-refused"
+		}
+		t.Run(name, func(t *testing.T) { testChannelRealJournalOutage(t, status) })
+	}
+}
+
+func testChannelRealJournalOutage(t *testing.T, status int) {
+	t.Helper()
 	f := newHeldStatusFixture(t)
 	f.observe(t)
 	before, err := f.owner.c.store.Events(t.Context(), stateport.EventFilter{Limit: 1})
@@ -112,7 +123,7 @@ func TestChannelRealJournalSurvivesFiveMinuteOutage(t *testing.T) {
 	if err := client.WritePrivate(path, cursor); err != nil {
 		t.Fatal(err)
 	}
-	outage := &channelServerOutage{fixture: f, now: f.owner.c.clock.Now(), started: f.owner.c.clock.Now()}
+	outage := &channelServerOutage{status: status, fixture: f, now: f.owner.c.clock.Now(), started: f.owner.c.clock.Now()}
 	a.config.Now = func() time.Time { return outage.now }
 	a.config.Wait = outage.wait
 	a.config.Transport = outage.transport(a.config.Transport)
@@ -131,6 +142,7 @@ func TestChannelRealJournalSurvivesFiveMinuteOutage(t *testing.T) {
 }
 
 type channelServerOutage struct {
+	status       int
 	fixture      *heldStatusFixture
 	now, started time.Time
 	recorded     bool
@@ -165,8 +177,21 @@ func (o *channelServerOutage) transport(next http.RoundTripper) http.RoundTrippe
 		}
 		_ = json.Unmarshal(req.Params, &params)
 		if params.Name == "events_wait" && !params.Arguments.Snapshot && o.now.Sub(o.started) < 5*time.Minute {
-			return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+			if o.status == 0 {
+				return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+			}
+			return o.restartResponse(r, req), nil
 		}
 		return next.RoundTrip(r)
 	})
+}
+
+func (o *channelServerOutage) restartResponse(r *http.Request, req apicontract.MCPRequest) *http.Response {
+	problem := map[string]string{"code": "unavailable", "reason": "Server is restarting.", "remedy": "Read state after reconnecting."}
+	var reply any = problem
+	if o.status == http.StatusOK {
+		reply = map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32001, "message": "Server is restarting.", "data": problem}}
+	}
+	data, _ := json.Marshal(reply)
+	return &http.Response{StatusCode: o.status, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(data)), Request: r}
 }

@@ -67,7 +67,7 @@ func (c *Client) ObserveEvents(ctx context.Context, args apicontract.EventsWaitA
 	}
 	req := c.eventTaskRequest("tools/call", nil)
 	c.eventSessionUsed.Store(true)
-	data, refused, err := c.call(ctx, d, input, rpcExchange{request: req, bridge: true})
+	data, refused, _, err := c.call(ctx, d, input, rpcExchange{request: req, bridge: true})
 	if err != nil {
 		return apicontract.EventResult{}, err
 	}
