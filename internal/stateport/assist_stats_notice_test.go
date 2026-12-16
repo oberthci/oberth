@@ -15,20 +15,8 @@ func TestUnopenedHoldNoticeReceiptsUseExactBinding(t *testing.T) {
 			f.Audits = nil
 			c := f.Cycles[0]
 			a := AssistStatsAudit{HoldAudit: HoldAudit{NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &AssistCycleChange{Operation: "told", NativeUID: c.NativeUID, Generation: c.Generation}}}
-			switch variant {
-			case "node":
-				a.NodeID += "-other"
-			case "pod":
-				a.PodUID += "-other"
-			case "native":
-				a.Cycle.NativeUID += "-other"
-			case "generation":
-				a.Cycle.Generation++
-			case "looked":
-				a.Cycle.Operation = "looked"
-			case "refused":
-				a.RefusalReason = "hold changed"
-			case "picked":
+			varyNoticeBinding(&a, variant)
+			if variant == "picked" {
 				f.Cycles[0].Actor = "worker"
 			}
 			if variant != "none" {
@@ -64,5 +52,24 @@ func assertNoticeSplit(t *testing.T, counts []model.AssistStatsCounts, told, unt
 		if wire["holds_not_picked_up_told"] != float64(told) || wire["holds_not_picked_up_untold"] != float64(untold) || value.HoldsNotPickedUp != told+untold {
 			t.Fatalf("notice split lost or crossed hold binding: %s", raw)
 		}
+	}
+}
+
+func varyNoticeBinding(a *AssistStatsAudit, variant string) {
+	switch variant {
+	case "node":
+		a.NodeID += "-other"
+	case "pod":
+		a.PodUID += "-other"
+	case "native":
+		a.Cycle.NativeUID += "-other"
+	case "generation":
+		a.Cycle.Generation++
+	case "looked":
+		a.Cycle.Operation = "looked"
+	case "refused":
+		a.RefusalReason = "hold changed"
+	case "picked":
+		// Pickup is set on the cycle by the calling test.
 	}
 }

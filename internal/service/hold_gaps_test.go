@@ -9,6 +9,7 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/stateport"
+	"github.com/oberthci/oberth/internal/store"
 )
 
 func TestHoldGapsReportedRefusalPersistsOnceAndEndsWithTimes(t *testing.T) {
@@ -17,15 +18,7 @@ func TestHoldGapsReportedRefusalPersistsOnceAndEndsWithTimes(t *testing.T) {
 	h.HeldSince, h.OpenBy = f.c.Now().Add(-time.Minute), f.c.Now().Add(4*time.Minute)
 	f.holds.setLive(runID, []model.LiveHold{h})
 	c := holdWorker()
-	for range 2 {
-		if err := f.s.ObserveHold(t.Context(), h); err != nil {
-			t.Fatal(err)
-		}
-	}
-	statsBefore, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.c.Now().Add(-time.Hour), Until: f.c.Now().Add(time.Hour)})
-	if err != nil || len(statsBefore.Totals.Refusals) != 1 || statsBefore.Totals.Refusals[0].Count != 1 {
-		t.Fatal("blocked hold unrecorded before listing", statsBefore, err)
-	}
+	assertReportedBlockBeforeList(t, f, db, h)
 	for range 2 {
 		call, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
 		page, err := execute(t.Context(), call, err)
@@ -101,5 +94,18 @@ func TestHoldListBlockedNeverWrites(t *testing.T) {
 	}
 	if len(f.store.native.Audits()) != before || f.store.Calls()["RefuseHold"] != 0 {
 		t.Fatal("hold list wrote blocked refusal", f.store.Calls())
+	}
+}
+
+func assertReportedBlockBeforeList(t *testing.T, f *fixture, db *store.Store, h model.LiveHold) {
+	t.Helper()
+	for range 2 {
+		if err := f.s.ObserveHold(t.Context(), h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	statsBefore, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.c.Now().Add(-time.Hour), Until: f.c.Now().Add(time.Hour)})
+	if err != nil || len(statsBefore.Totals.Refusals) != 1 || statsBefore.Totals.Refusals[0].Count != 1 {
+		t.Fatal("blocked hold unrecorded before listing", statsBefore, err)
 	}
 }
