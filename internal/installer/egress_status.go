@@ -40,7 +40,7 @@ func RunEgressDrift(ctx context.Context, client kubernetes.Interface, namespace 
 	}
 	api, exceptions, internet := egressPolicyAddresses(policy, live.APIServers)
 	for _, destination := range live.APIServers {
-		if !slices.Contains(api, destination) {
+		if !hasAPIDestination(api, destination) {
 			return egressAddressRemedy("API", apiAddresses(api), apiAddresses(live.APIServers)), nil
 		}
 		if needsEgressException(internet, destination.CIDR) && !slices.Contains(exceptions, destination.CIDR) {
@@ -53,10 +53,10 @@ func RunEgressDrift(ctx context.Context, client kubernetes.Interface, namespace 
 	return nodeEgressDrift(ctx, client, exceptions, internet)
 }
 
-func egressPolicyAddresses(policy *networkingv1.NetworkPolicy, live []networkDestination) ([]networkDestination, []string, []netip.Prefix) {
+func egressPolicyAddresses(policy *networkingv1.NetworkPolicy, live []networkDestination) ([]networkDestination, []string, []string) {
 	var api []networkDestination
 	var exceptions []string
-	var internet []netip.Prefix
+	var internet []string
 	for _, rule := range policy.Spec.Egress {
 		for _, peer := range rule.To {
 			if peer.IPBlock == nil {
@@ -67,7 +67,7 @@ func egressPolicyAddresses(policy *networkingv1.NetworkPolicy, live []networkDes
 				continue
 			}
 			if prefix.Bits() == 0 {
-				internet = append(internet, prefix)
+				internet = append(internet, egressInternetRange(peer.IPBlock.CIDR))
 				exceptions = append(exceptions, peer.IPBlock.Except...)
 			}
 			if prefix.Bits() != prefix.Addr().BitLen() {
@@ -96,7 +96,7 @@ func policyAPIPorts(ports []networkingv1.NetworkPolicyPort, live []networkDestin
 	return matches
 }
 
-func nodeEgressDrift(ctx context.Context, client kubernetes.Interface, exceptions []string, internet []netip.Prefix) (string, error) {
+func nodeEgressDrift(ctx context.Context, client kubernetes.Interface, exceptions []string, internet []string) (string, error) {
 	nodes, err := client.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
 	if err != nil {
 		return "", err
@@ -116,14 +116,15 @@ func nodeEgressDrift(ctx context.Context, client kubernetes.Interface, exception
 	return "", nil
 }
 
-func needsEgressException(internet []netip.Prefix, host string) bool {
-	address := netip.MustParsePrefix(host).Addr()
-	for _, prefix := range internet {
-		if prefix.Contains(address) {
-			return true
-		}
+func needsEgressException(internet []string, host string) bool {
+	return slices.Contains(internet, egressInternetRange(host))
+}
+
+func egressInternetRange(host string) string {
+	if strings.Contains(host, ":") {
+		return "::/0"
 	}
-	return false
+	return "0.0.0.0/0"
 }
 
 func apiAddresses(destinations []networkDestination) []string {
@@ -149,4 +150,13 @@ func egressAddressRemedy(kind string, policy, live []string) string {
 	slices.Sort(policy)
 	slices.Sort(live)
 	return fmt.Sprintf("%s policy [%s]; live [%s]; run oberth upgrade.", kind, strings.Join(slices.Compact(policy), ", "), strings.Join(slices.Compact(live), ", "))
+}
+
+func hasAPIDestination(api []networkDestination, target networkDestination) bool {
+	for _, address := range api {
+		if address == target {
+			return true
+		}
+	}
+	return false
 }

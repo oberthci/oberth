@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"reflect"
 	"slices"
+	"sort"
 
 	"github.com/oberthci/oberth/internal/publicerr"
 )
@@ -67,16 +68,21 @@ func (n *egressNetwork) normalize() {
 	n.IPv4Except = slices.Compact(n.IPv4Except)
 	slices.Sort(n.IPv6Except)
 	n.IPv6Except = slices.Compact(n.IPv6Except)
-	slices.SortFunc(n.APIServers, func(a, b networkDestination) int {
-		if a.CIDR < b.CIDR {
-			return -1
+	sort.Slice(n.APIServers, func(i, j int) bool {
+		a, b := n.APIServers[i], n.APIServers[j]
+		if a.CIDR != b.CIDR {
+			return a.CIDR < b.CIDR
 		}
-		if a.CIDR > b.CIDR {
-			return 1
-		}
-		return int(a.Port - b.Port)
+		return a.Port < b.Port
 	})
-	n.APIServers = slices.Compact(n.APIServers)
+	unique := n.APIServers[:0]
+	for _, address := range n.APIServers {
+		if len(unique) == 0 || unique[len(unique)-1] != address {
+			unique = append(unique, address)
+		}
+	}
+	clear(n.APIServers[len(unique):])
+	n.APIServers = unique
 }
 
 func (e *Engine) recheckNetwork(ctx context.Context, p *Plan) error {
