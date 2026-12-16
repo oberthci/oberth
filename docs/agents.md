@@ -33,24 +33,24 @@ Select that uplink profile for the agent connection and pushes; never use admin 
 Only owner-private `installation.json` is read; older fields may be blank, with no live checks.
 `oberth commit status <ref>` shows CI; `oberth renew` renews within its permitted renewal period.
 ## Connect the tools
-MCP (Model Context Protocol) connects agent tools over standard input/output with `oberth mcp`.
-Join prints its absolute executable path with the uplink profile explicitly selected:
-`<absolute-oberth-path> mcp --profile <uplink-profile>`. Register it verbatim; admin is refused.
-The host launches it without private-CA edits or key paths. Never substitute a bare name or checkout
-file. Use CLI commands until tools connect.
-The bridge uses the selected profile and pinned HTTPS trust; missing selection gives setup guidance.
-Only MCP 2026-07-28 is supported, including enrollment and standalone CLI calls.
-The complete host floor is Claude Code 2.1.331+ in the interactive terminal main conversation,
+MCP connects agent tools over stdio. Register the absolute command printed by join:
+`<absolute-oberth-path> mcp --profile <uplink-profile>`. Use that uplink profile verbatim.
+Never substitute a bare name or checkout file; admin profiles are refused.
+The profile pins HTTPS trust; no private-CA edits or key paths are needed.
+Use CLI commands until tools connect; missing profile selection gives setup guidance.
+The server, enrollment and standalone CLI use MCP 2026-07-28; the bridge also accepts 2025-06-18.
+Codex CLI 0.177.x needs no Tasks support; waits block for at most 600 seconds.
+For assistance, use `run_wait until=held`; after `timed_out:true`, read state before another wait.
+Native Tasks and forms need Claude Code 2.1.331+ in the interactive terminal main conversation,
 v2 runtime, direct Anthropic connection, feature flags and MCP skills enabled; Fable, Opus 4.8,
 Sonnet 5, Haiku 5.5 or later. Pro/Max/Ultra qualify; Team/Enterprise need organization enablement.
 One-shot, SDK and cloud sessions are outside this floor. Other hosts need equivalent skill loading,
-Tasks and form interaction. Tasks support alone (2.1.304) is insufficient.
+Tasks and form interaction for that path. Tasks support alone (2.1.304) is insufficient.
 Clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1,
 then start a new session and rediscover/attach. Keep the same server name, transport, command/URL,
 args, env, headers and timeout for same-session recovery. Otherwise read durable state and attach
 afresh. Recovery never restarts CI. Unsupported hosts must upgrade or use the standalone CLI.
-The optional [agent plugins](install.md#agent-plugins) add setup guidance and a run display.
-For pushed CI facts, follow the [channel session guide](../agent/channel.md).
+[Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md).
 Choose issue priority: high = P1 (broken, insecure, data at risk); medium = P2 and what the owner
 asks now; low = minor findings. File low findings; never drop them. Default: medium.
 Use `--priority` on issue create, update and list; list accepts a comma-separated set.

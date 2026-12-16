@@ -12,7 +12,7 @@ import (
 	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func (b *bridge) handle(ctx context.Context, req rpcRequest) {
+func (b *bridge) handle(ctx context.Context, req rpcRequest, hostInfo json.RawMessage) {
 	if b.config.Channel {
 		b.channelTool(ctx, req)
 		return
@@ -20,17 +20,7 @@ func (b *bridge) handle(ctx context.Context, req rpcRequest) {
 	if b.refuseTask(ctx, req) {
 		return
 	}
-	var params map[string]json.RawMessage
-	if json.Unmarshal(req.Params, &params) == nil && params != nil {
-		meta := req.Metadata().Meta
-		if meta == nil {
-			meta = map[string]json.RawMessage{}
-		}
-		host, _ := os.Hostname()
-		meta[apicontract.ClientHostMeta], _ = json.Marshal(shortIssueHost(host))
-		params["_meta"], _ = json.Marshal(meta)
-		req.Params, _ = json.Marshal(params)
-	}
+	req = bridgeRequest(req, hostInfo)
 	if req.Method == "tools/call" && len(req.ID) > 0 {
 		b.tool(ctx, req)
 		return
@@ -40,6 +30,30 @@ func (b *bridge) handle(ctx context.Context, req rpcRequest) {
 		return
 	}
 	b.relay(ctx, req)
+}
+
+func bridgeRequest(req rpcRequest, hostInfo json.RawMessage) rpcRequest {
+	if len(req.Params) == 0 && hostInfo != nil {
+		req.Params = json.RawMessage(`{}`)
+	}
+	var params map[string]json.RawMessage
+	if json.Unmarshal(req.Params, &params) == nil && params != nil {
+		meta := req.Metadata().Meta
+		if meta == nil {
+			meta = map[string]json.RawMessage{}
+		}
+		if hostInfo != nil {
+			for key, value := range apicontract.ClientMetadata() {
+				meta[key] = value
+			}
+			meta[apicontract.ClientInfoMeta] = hostInfo
+		}
+		host, _ := os.Hostname()
+		meta[apicontract.ClientHostMeta], _ = json.Marshal(shortIssueHost(host))
+		params["_meta"], _ = json.Marshal(meta)
+		req.Params, _ = json.Marshal(params)
+	}
+	return req
 }
 
 func (b *bridge) relay(ctx context.Context, req rpcRequest) {
