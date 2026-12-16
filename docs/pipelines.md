@@ -4,7 +4,6 @@ See the [admission boundary](security.md#the-six-things-oberth-protects) and
 [source delivery](#source-is-explicit-and-private-to-each-step).
 ## Start with a complete file
 Prepare a starter before connecting:
-
 ```sh
 oberth init
 oberth validate .oberth/build.yaml
@@ -79,17 +78,14 @@ Memory limits are bounds; check OOM/eviction. `oberth lock status`: holders, wai
 The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.md#node-tuning).
 [Native priority classes](../hack/README.md#native-ordering) are advisory: any repository may choose
 one; they never preempt. `podPriorityClassName: oberth-run-<tier>` resolves per installation.
-A held step keeps its Pod and CPU until the notice window expires without pickup, or the assist
-window expires after pickup. Sibling waits pause the idle clock, bounded by four hours from the
-first failure. The earliest native deadline can end the hold sooner: the run's `activeDeadlineSeconds`
-keeps counting, as do the step's effective native deadline and `timeout`. A step's authored
-`activeDeadlineSeconds` bounds its command; the hold wrapper adds notice and assist time to that
-Pod deadline, but never extends the run deadline. Give the run at least the longest step deadline
-plus notice and assist windows, with extra time for steps that start later. Offline `validate`
-advises using the shipped five-minute notice and thirty-minute assist windows; live `check` uses
-the server's configured windows when assist is on. The advisory refuses nothing.
-## Cache and outputs
 
+A hold ends when its notice window expires without pickup, or its assist window expires after
+pickup. Sibling waits pause idle time, bounded by four hours from the first failure. The earliest
+native run or step deadline can end it sooner; these clocks keep counting. An armed step adds notice
+and assist time to its Pod deadline, never the run deadline. Its held Pod keeps its CPU. Allow the
+longest step deadline plus both windows and room for late starts. Offline `validate` uses shipped
+5m/30m windows; live `check` uses the server's windows with assist on. This advice refuses nothing.
+## Cache and outputs
 Even existing claims such as `build-cache` need an administrator grant. Copy the refusal's command:
 
 ```sh
@@ -102,7 +98,6 @@ finish first. Patch-only holds retain writable shared-cache claims until their P
 ReadWriteOnce storage, other runs' Pods on different nodes can wait throughout the hold. Release the
 hold or use per-run claims to avoid that wait.
 ## Secrets and identity
-
 Declarations request authority; only an administrator grants it for an exact repo/file/step. Branch
 builds cannot select release accounts through YAML, account names or release parameters. A step
 lists the store paths it reads in its own template annotation `oberth.ci/secret-paths` (the release
@@ -145,7 +140,6 @@ A lost reply leaves the outcome unknown; inspect the grant and stored state befo
 store rules let the server write values; each step reads only its own prefix. Inspect and revoke
 through [grant operations](operations.md#grants-and-secrets).
 ## Kubernetes resources and virtual machines
-
 Ordinary containers need no capability grant, but a resource beyond `cpu`, `memory`,
 `ephemeral-storage` and `hugepages-*`, such as `devices.kubevirt.io/kvm`, is a host device: it needs
 the exact `--kind device` grant that admission prints for its named step. A resource template needs
@@ -169,12 +163,10 @@ namespaces; use exit handlers there. A capability over a Pod-creating kind (Pod,
 machine) runs any Pod in that namespace, bounded only by its Pod Security and the account's RBAC;
 Oberth's own namespaces are never a target. Never bypass refusals with branch infrastructure keys.
 ## Build tags and release tags
-
 Ordinary tags select `.oberth/build.yaml`; semantic versions such as `v0.1.0` select
 `.oberth/release.yaml` from default history. Ambiguity refuses. Follow the
 [project release steps](releasing.md#release-your-project) for eligibility and publication.
 ## Plans and budgets
-
 The admitted plan is immutable, in run order. Pending entries exist before Pods start; retries stay
 attempts of one logical step. Dynamic placeholders represent unresolved expansion, so `step_count`
 is a lower bound while `steps_planned_exact` is false. Observations expand the display, not the
@@ -184,7 +176,6 @@ placeholders. These plan budgets do not limit native fan-out or refuse admission
 server reserves at least 1,856 MiB of source-delivery scratch, separate from step storage. Pushes
 allow 256 refs and a 1 GiB pack by default (`server.runtime.receive_max_input_bytes`).
 ## CI issues
-
 Failing default-branch pushes and schedules open or update CI issues; a newer pass closes them.
 Other branches and tags open none. A passing promotion run, or a delivered fast-forward's tested
 run, counts as the default branch; a failed one changes nothing. Assisted, cancelled, restart-cut or
