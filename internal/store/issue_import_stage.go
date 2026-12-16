@@ -42,9 +42,12 @@ func (s *Store) dropImportStage(ctx context.Context, stage string) error {
 	// Retain ownership until the current writer releases the connection, even
 	// after the import's deadline or BusyTimeout. TEMP-only autocommit cleanup
 	// needs no main-database write lock and must preserve other imports' stages.
-	s.writes <- struct{}{}
-	defer func() { <-s.writes }()
-	_, err := s.writer.ExecContext(context.WithoutCancel(ctx), `DROP TABLE IF EXISTS `+stage)
+	release, err := s.exclusiveSlot(context.WithoutCancel(ctx), true)
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = s.writer.ExecContext(context.WithoutCancel(ctx), `DROP TABLE IF EXISTS `+stage)
 	return databaseError(err)
 }
 

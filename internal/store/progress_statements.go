@@ -6,11 +6,15 @@ import (
 	"errors"
 )
 
+// progressStatements also retains fixed member-control SQL on the writer.
 type progressStatements struct{ queries map[string]*sql.Stmt }
 
 func prepareProgressStatements(ctx context.Context, writer *sql.DB) (*progressStatements, error) {
 	result := &progressStatements{queries: map[string]*sql.Stmt{}}
 	for _, query := range []string{
+		`SAVEPOINT oberth_write_member`,
+		`ROLLBACK TO oberth_write_member`,
+		`RELEASE oberth_write_member`,
 		runReadPrefix + progressAdmission + runReadSuffix,
 		`SELECT value FROM native_steps WHERE run_id=?`,
 		`INSERT INTO native_steps VALUES(?,?) ON CONFLICT(run_id) DO UPDATE SET value=excluded.value`,
