@@ -161,3 +161,26 @@ test('holdRelease waits for the selected log beyond five seconds under the suite
  logReady();await pending;assert.equal(finished,true);assert.equal(failure,undefined);
  assert.deepEqual(calls,['Emulation.setDeviceMetricsOverride','Page.navigate']);
 });
+
+test('holdRelease waits for the completed refresh under the suite deadline',async t=>{
+ const {readFile}=await import('node:fs/promises'),{default:vm}=await import('node:vm');
+ const {deadline}=await import('./cdp.mjs');
+ const source=await readFile(new URL('./hold-release.mjs',import.meta.url),'utf8');
+ const start=source.indexOf("   await deadline('UI Release refresh'"),end=source.indexOf('   const after=',start);
+ assert.ok(start>=0&&end>start,'holdRelease refresh check found');
+ t.mock.timers.enable({apis:['setTimeout']});
+ let frame,finished=false,failure;
+ const releaseCalls=[],screen={actionPending:true,reading:true,logStep:{status:'held'}};
+ const client={evaluate:expression=>vm.runInNewContext(expression,{
+  releaseCalls,screen,requestAnimationFrame:callback=>{frame=callback;},
+ })};
+ const pending=vm.runInNewContext('(async()=>{'+source.slice(start,end)+'})()',{client,deadline})
+  .then(()=>{finished=true;},error=>{failure=error;});
+ await new Promise(setImmediate);t.mock.timers.tick(10000);await new Promise(setImmediate);
+ assert.equal(failure,undefined,'refresh must use the suite deadline');assert.equal(finished,false);
+ releaseCalls.push({});frame();await new Promise(setImmediate);assert.equal(finished,false);
+ screen.actionPending=false;frame();await new Promise(setImmediate);assert.equal(finished,false);
+ screen.reading=false;frame();await new Promise(setImmediate);assert.equal(finished,false);
+ screen.logStep.status='failed';frame();await pending;
+ assert.equal(finished,true);assert.equal(failure,undefined);
+});
