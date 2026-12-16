@@ -191,7 +191,7 @@ time { font-variant-numeric: tabular-nums; }
 .repos .row { grid-template-columns: minmax(min-content, 1.7fr) minmax(0, .8fr) minmax(min-content, 2.4fr) 138px 76px; }
 .repos .row > * { min-width: 0; white-space: nowrap; }
 .repos .repo-cell, .repos .latest { display: grid; align-items: center; gap: 6px; }
-.repos .repo-cell { grid-template-columns: minmax(0, 1fr) max-content; }
+.repos .repo-cell { grid-template-columns: minmax(0, max-content) max-content; justify-content: start; }
 .repos .latest { grid-template-columns: max-content minmax(0, 1fr); }
 .repos .repo-name, .repos .branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .repos .key-source { flex: none; }

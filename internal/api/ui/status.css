@@ -26,6 +26,7 @@
 .hold-stats-table { display: grid; width: 100%; grid-template-columns: fit-content(calc(100% - 14ch)) minmax(0, 1fr); font-size: var(--text-sm); }
 .hold-stats-table .stats-repo { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hold-stats-table .stats-sub > span:first-child { padding-left: 1.5rem; }
+.hold-stats-table .setting-row > span:last-child { text-align: right; }
 /* Repositories: the header and every row share one grid (rows are subgrids),
    so each column starts at the same place on every row and every tab. Branch
    names do not size their column: the "Default branch" header does, and the
@@ -70,6 +71,7 @@
 .page-side .fact-value { display: flex; align-items: center; justify-content: flex-end; height: 22px; }
 .page-side .fact-value > .agent { min-width: 0; max-width: 100%; height: 22px; }
 .repository-workspace .repos .row > :nth-child(5) { display: flex; }
+.repository-workspace .repos .repo-history { justify-content: flex-end; }
 
 .server-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
 .server-facts .page-fact { grid-column: 1 / -1; grid-template-columns: subgrid; block-size: var(--row); white-space: nowrap; font-size: var(--text-sm); }
@@ -114,7 +116,6 @@
 @media (max-width: 399px) { .hold-stats-table { font-size: var(--text-xs); } }
 @media (max-width: 599px) {
  .hold-stats-table .stats-reason { grid-template-columns: minmax(0, 1fr) max-content; }
- .hold-stats-table .setting-row > span:last-child { text-align: right; }
  .hold-stats-table .setting-row > span { padding-inline: 4px; }
  .hold-stats-table .stats-sub > span:first-child { padding-left: 6px; }
  .hold-stats-table { grid-template-columns: minmax(0, 1fr) max-content; }

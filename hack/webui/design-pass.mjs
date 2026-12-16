@@ -1,9 +1,11 @@
 import {check} from './cdp.mjs';
 import {classicScrollbar} from './narrow-viewport.mjs';
 import {writeFile} from 'node:fs/promises';
+import {tableAlignment} from './table-alignment.mjs';
 
 export async function designPass(client) {
  const results=[];
+ results.push({tableAlignment:await tableAlignment(client)});
  await repositoryChipFeedback(client);
  for(const width of [1280,390]) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});

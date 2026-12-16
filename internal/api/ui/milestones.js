@@ -43,7 +43,7 @@ function milestoneSelection(choice, ids, milestones) {
 }
 function paintIssueFilters(sidebar, picker, priorityPicker, page, choice) {
  const milestones = milestoneRows(sidebar, picker, page, choice);
- replace(sidebar, [...milestones, ...priorityRows(priorityPicker, choice, milestones.length ? "priority-title" : "ms-title")]);
+ replace(sidebar, [...milestones, ...priorityRows(priorityPicker, choice, milestones.length ? "priority-title" : "ms-title", page.counts)]);
 }
 function milestoneRows(sidebar, picker, page, choice) {
  const selected = selectedMilestones(choice), current = selected.length === 1 ? selected[0] : "";
@@ -72,7 +72,7 @@ const issuePriorities = ["high", "medium", "low"];
 function prioritySelection(choice, priorities) {
  return issueViewURL(choice, {priority: priorities.length ? issuePriorities.filter(priority => priorities.includes(priority)).join(",") : issuePriorities.join(",")});
 }
-function priorityRows(picker, choice, titleClass) {
+function priorityRows(picker, choice, titleClass, counts = {}) {
  const selected = (choice.priority || "high,medium").split(",");
  const title = priority => priority[0].toUpperCase() + priority.slice(1);
  const rows = [h("div", {class: "row " + titleClass}, "Priority",
@@ -81,15 +81,15 @@ function priorityRows(picker, choice, titleClass) {
    const chosen = selected.includes(priority);
    const href = prioritySelection(choice, chosen ? selected.filter(value => value !== priority) : [...selected, priority]);
    return h("a", {"data-key": "priority-" + priority, class: "row ms-row priority-row" + (chosen ? "" : " repo-dimmed"), href, role: "button", "aria-current": chosen ? "true" : null, "aria-pressed": String(chosen),
-    onkeydown: event => { if (event.key === " ") { event.preventDefault(); navigate(href); } }}, h("span", {class: "ms-name"}, title(priority)));
+    onkeydown: event => { if (event.key === " ") { event.preventDefault(); navigate(href); } }}, h("span", {class: "ms-name"}, title(priority)), h("span", {class: "ms-count"}, number(counts[priority] || 0)));
   })];
- paintPriorityPicker(picker, choice);
+ paintPriorityPicker(picker, choice, counts);
  return rows;
 }
 
-function paintPriorityPicker(picker, choice) {
+function paintPriorityPicker(picker, choice, counts) {
  const selected = (choice.priority || "high,medium").split(",");
  const title = priority => priority[0].toUpperCase() + priority.slice(1);
  replace(picker, [["high,medium", "High + medium"], ...issuePriorities.map(priority => [priority, title(priority)]), ["high,medium,low", "All priorities"]].map(([value, label]) =>
-  h("option", {value: issueViewURL(choice, {priority: value}), selected: value === selected.join(",") ? "" : null}, label)));
+  h("option", {value: issueViewURL(choice, {priority: value}), selected: value === selected.join(",") ? "" : null}, label + (counts ? " (" + number(value.split(",").reduce((sum, priority) => sum + (counts[priority] || 0), 0)) + ")" : ""))));
 }

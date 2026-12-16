@@ -82,7 +82,7 @@ export async function holdStats(client) {
    check(result.times.length===5&&result.times.every(time=>/ago$/.test(time.text)&&/GMT\+0100/.test(time.title))&&result.times[1].text==='1m ago'&&result.extraReads===0,'stats timestamps missed shared local refresh '+context);
    check(result.headings.every(count=>count===1),'stats heading repeated on contribution rows '+context);
    check(result.pageClient===result.width-result.gutter&&result.pageWidth<=result.pageClient&&result.regionWidth<=result.pageClient&&result.regionScroll<=result.regionWidth&&!['auto','scroll'].includes(result.regionOverflow),'stats region must fit without sideways scrolling '+context);
-   const edges=result.rows.map(row=>row.cells[1]).filter(cell=>cell.text.trim()).map(cell=>width<600?cell.end:cell.start);
+   const edges=result.rows.map(row=>row.cells[1]).filter(cell=>cell.text.trim()).map(cell=>cell.end);
    check(edges.every(edge=>Math.abs(edge-edges[0])<.75),'stats values must share one value column '+context);
    check(result.rows.filter(row=>row.cells[0].identifier).every(row=>row.cells[0].width===result.rows[0].cells[0].width&&(width<700||row.cells[0].text!=='github/oberthci/oberth-ui-repository'||row.cells[0].whole)),'stats repository identifiers or row borders clipped '+context);
    check(result.rows.every(row=>row.nowrap&&row.height<36&&row.scroll<=row.client&&row.cells.every(cell=>cell.oneLine&&(cell.identifier?cell.title===cell.text:cell.whole&&!cell.ellipsis))),'stats rows overlap, wrap or clip '+context);

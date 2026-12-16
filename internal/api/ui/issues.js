@@ -133,7 +133,7 @@ function issuesScreen(view, id) {
   const now = Date.now();
   view.listItems = page.issues;
   view.listData = {page, choice};
-  replace(scope, [h("span", {class: "workspace-stat priority-counts"}, number(page.counts.high) + " high · " + number(page.counts.medium) + " medium · " + number(page.counts.low) + " low open"), page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
+  replace(scope, [page.delivery_incomplete ? h("span", {class: "workspace-stat"}, "Delivery evidence unavailable") : null,
    ...["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))].filter(Boolean));
   replace(tabs, [issueViewTabs(page, choice)]);
   replace(bottom, [issuePager(page, choice, "Pages")]);

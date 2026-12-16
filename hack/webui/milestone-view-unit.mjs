@@ -194,7 +194,7 @@ test('empty milestone filters hide their frame and picker and can reappear',asyn
 test('priority defaults, URL scope and Reset use the existing filter panel',async()=>{
  const {box,nodes,reads}=await screen('?view=all&repo=origin/team/api&label=ready&before=30',{open:2});
  const priorities=nodes(cls('priority-row'));
- assert.deepEqual(priorities.map(n=>[n.textContent,n.attrs['aria-pressed']]),[['High','true'],['Medium','true'],['Low','false']]);
+ assert.deepEqual(priorities.map(n=>[n.textContent,n.attrs['aria-pressed']]),[['High0','true'],['Medium0','true'],['Low0','false']]);
  for(const row of priorities){
   const q=new URL(row.attrs.href,'http://example.test').searchParams;
   assert.equal(q.get('repo'),'origin/team/api');assert.equal(q.get('label'),'ready');assert.equal(q.has('before'),false);
@@ -206,17 +206,18 @@ test('priority defaults, URL scope and Reset use the existing filter panel',asyn
  let destination;low.box.navigate=url=>{destination=url;};resets[0].listeners.click();
  const reset=new URL(destination,'http://example.test').searchParams;
  assert.equal(reset.has('priority'),false);assert.equal(reset.has('before'),false);
- const summary=nodes(cls('priority-counts'))[0];assert.match(summary.textContent,/high.*medium.*low open/);
+ assert.equal(nodes(cls('priority-counts')).length,0,'no separate priority-count line');
 });
 
 test('priority page counts keep high and medium separate from low',async()=>{
  const {box,view,nodes}=await screen('?view=all');
  box.readIssuePage=async()=>({issues:[],milestones:[],counts:{open:6,high:1,medium:2,low:3},total:0,offset:0});
  await view.read();
- assert.equal(nodes(cls('priority-counts'))[0].textContent,'1 high · 2 medium · 3 low open');
+ assert.equal(nodes(cls('priority-counts')).length,0,'no separate priority-count line');
+ assert.deepEqual(nodes(cls('priority-row')).map(n=>n.textContent),['High1','Medium2','Low3']);
  assert.deepEqual(nodes(cls('ms-title')).map(n=>n.textContent),['Priority'],'no empty milestone headings beside priority');
  const options=nodes(cls('priority-picker'))[0].children;
- assert.deepEqual(options.map(n=>n.textContent),['High + medium','High','Medium','Low','All priorities']);
+ assert.deepEqual(options.map(n=>n.textContent),['High + medium (3)','High (1)','Medium (2)','Low (3)','All priorities (6)']);
  assert.equal(new URL(options[0].attrs.value,'http://example.test').searchParams.get('priority'),'high,medium');
  assert.equal(options[0].attrs.selected,'');
 });

@@ -24,7 +24,7 @@ export async function priorityFocus(client) {
      await client.evaluate(`new Promise(resolve=>{addEventListener('popstate',resolve,{once:true});history.${phase}();})`);
      await client.evaluate('screen.reading');
     }
-    const focused=await client.evaluate(`({matches:document.activeElement.matches(${JSON.stringify(selector)}),text:document.activeElement.textContent.slice(0,100),tag:document.activeElement.tagName})`);
+    const focused=await client.evaluate(`({matches:document.activeElement.matches(${JSON.stringify(selector)}),text:(document.activeElement.querySelector('.ms-name')||document.activeElement).textContent.slice(0,100),tag:document.activeElement.tagName})`);
     check(focused.matches&&(width===320||focused.text==='High'),'priority focus lost '+JSON.stringify({width,activation,phase,focused}));
     results.push({width,activation,phase,focused});
    }

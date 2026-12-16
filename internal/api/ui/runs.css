@@ -1,5 +1,6 @@
 /* Runs reuse the Issues tab, panel, side-column and one-line row patterns. */
 .runs-workspace .runs { border: 0; border-radius: 0; box-shadow: none; }
+.runs-workspace .runs .when { text-align: right; }
 .run-scope { display: flex; gap: var(--space-3); color: var(--muted); font-size: var(--text-sm); }
 .run-scope:not(:empty) { padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .run-side { grid-template-columns: minmax(0, 1fr) max-content; border-color: var(--inner-line); }
