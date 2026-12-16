@@ -41,8 +41,5 @@ func (w rpcExchange) toolRequest(name string, input json.RawMessage) ([]byte, er
 	if err != nil {
 		return nil, err
 	}
-	if !w.bridge && holdAttribution(name) {
-		w.request.Params = attributedParams(w.request.Params, "")
-	}
 	return json.Marshal(w.request)
 }

@@ -68,7 +68,8 @@ func resumePatchCLIInput(t *testing.T, escaped bool, extra int) apicontract.RunR
 	t.Helper()
 	q := apicontract.RunResumeArgs{ID: "12345678", Step: "build", PodUID: "held-pod-uid", HoldGeneration: 1}
 	envelope := func() []byte {
-		raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"_meta": resumePatchCLIMetadata(t), "name": "run_resume", "arguments": q}})		if err != nil {
+		raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"_meta": resumePatchCLIMetadata(t), "name": "run_resume", "arguments": q}})
+		if err != nil {
 			t.Fatal(err)
 		}
 		return raw
