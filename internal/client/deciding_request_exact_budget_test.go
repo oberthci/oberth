@@ -12,7 +12,15 @@ import (
 )
 
 func TestCompleteRequestAllowsExactByteBudget(t *testing.T) {
-	envelope := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"_meta": apicontract.ClientMetadata(), "name": "issue_import", "arguments": apicontract.IssueImportArgs{JSONL: ""}}}
+	for _, agent := range []string{"", "lane"} {
+		t.Run("agent="+agent, func(t *testing.T) { checkCompleteRequestBudget(t, agent) })
+	}
+}
+
+func checkCompleteRequestBudget(t *testing.T, agent string) {
+	t.Helper()
+	t.Setenv("OBERTH_AGENT", agent)
+	envelope := map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"_meta": completeBudgetMetadata(t, agent), "name": "issue_import", "arguments": apicontract.IssueImportArgs{JSONL: ""}}}
 	empty, err := json.Marshal(envelope)
 	if err != nil {
 		t.Fatal(err)
@@ -37,4 +45,19 @@ func TestCompleteRequestAllowsExactByteBudget(t *testing.T) {
 			t.Fatal("oversized request reached transport or became uncertain", calls, err)
 		}
 	}
+}
+
+func completeBudgetMetadata(t *testing.T, agent string) map[string]json.RawMessage {
+	t.Helper()
+	meta := apicontract.ClientMetadata()
+	if agent == "" {
+		return meta
+	}
+	session, err := LocalIssueSession(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta[apicontract.ClientAgentMeta], _ = json.Marshal(session.Agent)
+	meta[apicontract.ClientHostMeta], _ = json.Marshal(session.Host)
+	return meta
 }
