@@ -30,7 +30,8 @@ export async function deadline(label, task, milliseconds=5000) {
  const previous=stepScopes.getStore()?.step||currentStep;
  step(label);
  let timer;
- try{return await Promise.race([task(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out')),milliseconds);})]);}
+ // Explicit null leaves the wait to ui-check.sh's hard limit for the full step.
+ try{return milliseconds===null?await task():await Promise.race([task(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' timed out')),milliseconds);})]);}
  finally{clearTimeout(timer);step(previous);}
 }
 
@@ -119,12 +120,12 @@ export async function launch(options = {}) {
   for(const domain of ['Page','Runtime','Network'])await cdp(domain+'.enable');
   await cdp('Emulation.setTimezoneOverride',{timezoneId:'Europe/Amsterdam'});
   const injection=await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`if(!sessionStorage.getItem('ui-example-initialized')){localStorage.setItem('oberth.token',${JSON.stringify(token)});localStorage.removeItem('oberth.upstreams');sessionStorage.setItem('ui-example-initialized','1');}Date.now=()=>Date.parse('2026-11-16T20:22:00Z');window.uiFetches=[];const nativeFetch=window.fetch;window.fetch=(path,options={})=>{window.uiFetches.push({path:new URL(path,location.href).pathname,credentials:options.credentials,redirect:options.redirect,authorization:Boolean(options.headers?.Authorization)});return nativeFetch(path,options);};`});
-  async function loaded(path,selector){
+  async function loaded(path,selector,milliseconds=5000){
    try { await deadline('load '+path,async()=>{
     const ready=nextEvent('Page.loadEventFired');await cdp('Page.navigate',{url:origin+path});await ready;
     await evaluate(`new Promise(resolve=>{const test=()=>{if(!document.querySelector(${JSON.stringify(selector)}))return;observer.disconnect();resolve();};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`);
     if(fontSet)await applyFontSet({cdp,evaluate},fontSet);
-   }); } catch(error) {
+   },milliseconds); } catch(error) {
     const page=await evaluate(`({notice:document.querySelector('#notice')?.textContent,main:document.querySelector('main')?.textContent,signin:document.querySelector('#signin')?.checkVisibility()})`);
     throw new Error(error.message+' '+JSON.stringify(page));
    }

@@ -2,6 +2,36 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {closeBrowser} from './cdp.mjs';
 
+test('only an explicit null deadline uses the outer browser step limit',async t=>{
+ const {deadline}=await import('./cdp.mjs');
+ t.mock.timers.enable({apis:['setTimeout']});
+ let release,done=false;
+ const pending=deadline('step-bounded read',()=>new Promise(resolve=>{release=resolve;}),null).then(()=>{done=true;});
+ const ordinary=deadline('ordinary read',()=>new Promise(()=>{})).catch(error=>error);
+ const custom=deadline('custom read',()=>new Promise(()=>{}),30000).catch(error=>error);
+ t.mock.timers.tick(5000);await new Promise(setImmediate);
+ assert.match((await ordinary).message,/ordinary read timed out/);assert.equal(done,false);
+ t.mock.timers.tick(20000);await new Promise(setImmediate);assert.equal(done,false);
+ release();await pending;assert.equal(done,true);
+ t.mock.timers.tick(5000);assert.match((await custom).message,/custom read timed out/);
+});
+
+test('page loading preserves the default bound and forwards explicit step ownership',async()=>{
+ const {readFile}=await import('node:fs/promises'),{default:vm}=await import('node:vm');
+ const source=await readFile(new URL('./cdp.mjs',import.meta.url),'utf8');
+ const body=source.slice(source.indexOf('  async function loaded('),source.indexOf('  async function close(){'));
+ assert.ok(body.startsWith('  async function loaded('));
+ const bounds=[],calls=[];
+ const loaded=vm.runInNewContext(body+'\nloaded',{
+  deadline:async(label,task,milliseconds=5000)=>{bounds.push(milliseconds);return task();},
+  nextEvent:async method=>calls.push(method),cdp:async method=>calls.push(method),
+  evaluate:async()=>{},origin:'http://fixture.example',fontSet:null,
+ });
+ await loaded('/runs/fixture','.log h2');await loaded('/runs/fixture','.log h2',null);
+ assert.deepEqual(bounds,[5000,null]);
+ assert.deepEqual(calls,['Page.loadEventFired','Page.navigate','Page.loadEventFired','Page.navigate']);
+});
+
 const browser=kill=>({exitCode:null,signalCode:null,kill:kill||(()=>true)});
 
 test('owned browser shutdown needs no DevTools acknowledgment',async t=>{
