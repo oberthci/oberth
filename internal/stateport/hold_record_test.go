@@ -58,7 +58,7 @@ func TestHoldRecordSixteenDecemberCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got struct {
-		Attempts int                       `json:"holds_with_repair_attempt"`
+		Attempts int                       `json:"holds_with_exec_patch_or_resume"`
 		OpenOnly int                       `json:"holds_only_opened"`
 		Reasons  []model.AssistReasonCount `json:"expired_hold_reasons"`
 	}

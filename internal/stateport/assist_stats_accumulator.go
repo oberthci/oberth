@@ -86,8 +86,10 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.AssistedFailedRuns += v.counts.AssistedFailedRuns
 	a.counts.HoldsOffered += v.counts.HoldsOffered
 	a.counts.HoldsPickedUp += v.counts.HoldsPickedUp
-	a.counts.HoldsWithRepairAttempt += v.counts.HoldsWithRepairAttempt
+	a.counts.HoldsWithExecPatchOrResume += v.counts.HoldsWithExecPatchOrResume
 	a.counts.HoldsOnlyOpened += v.counts.HoldsOnlyOpened
+	a.counts.HoldsNotPickedUpTold += v.counts.HoldsNotPickedUpTold
+	a.counts.HoldsNotPickedUpUntold += v.counts.HoldsNotPickedUpUntold
 	a.counts.HoldsNotPickedUp += v.counts.HoldsNotPickedUp
 	a.counts.CancelledWhileHeld += v.counts.CancelledWhileHeld
 	a.counts.SupersededWhileHeld += v.counts.SupersededWhileHeld

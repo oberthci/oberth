@@ -37,9 +37,6 @@ func (s *Service) presentHoldParticipants(ctx context.Context, r stateport.Run, 
 		if !heldStepBinding(r.ID, *h) || h.Reason == model.HoldReleasedReason || h.Reason == model.HoldClosedReason {
 			continue
 		}
-		if err := s.recordListedRefusal(ctx, r, *h); err != nil {
-			return err
-		}
 		q := holdCycleIntent(r, *h, "pickup")
 		record, err := s.c.HoldStore.HoldRecord(ctx, q)
 		if err != nil {

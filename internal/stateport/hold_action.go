@@ -17,12 +17,12 @@ import (
 type HoldRefusal struct {
 	RunID, Step, Reason, NodeID, PodUID, NativeUID string
 	Generation                                     int64
-	Listing                                        bool
+	Reported                                       bool
 	Participant                                    *model.HoldParticipant
 }
 
 func (q HoldRefusal) Audit() HoldAudit {
-	a := HoldAudit{Kind: "refusal", Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, RefusalReason: q.Reason, Reason: q.Reason, Participant: q.Participant, Listing: q.Listing}
+	a := HoldAudit{Kind: "refusal", Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, RefusalReason: q.Reason, Reason: q.Reason, Participant: q.Participant, Reported: q.Reported}
 	if q.Generation > 0 {
 		a.Cycle = &AssistCycleChange{Operation: "refusal", NativeUID: q.NativeUID, Generation: q.Generation}
 	}
@@ -38,7 +38,7 @@ func (q HoldRefusal) validBinding() bool {
 		return false
 	}
 	if q.Generation == 0 && q.NodeID == "" && q.PodUID == "" && q.NativeUID == "" {
-		return !q.Listing
+		return !q.Reported
 	}
 	return q.Generation > 0 && q.NodeID != "" && q.PodUID != "" && q.NativeUID != ""
 }
@@ -140,7 +140,7 @@ type HoldAudit struct {
 	Participant                        *model.HoldParticipant `json:",omitempty"`
 	SupersededBy                       string                 `json:",omitempty"`
 	OpenBy                             time.Time              `json:",omitzero"`
-	Listing                            bool                   `json:",omitempty"`
+	Reported                           bool                   `json:",omitempty"`
 	HeldSince                          time.Time              `json:",omitzero"`
 	TTLSeconds                         int64                  `json:",omitempty"`
 	ID                                 int64                  `json:"-"`

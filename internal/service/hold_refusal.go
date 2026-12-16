@@ -38,9 +38,8 @@ func holdRefusal(r stateport.Run, h model.LiveHold) stateport.HoldRefusal {
 	return stateport.HoldRefusal{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Generation: h.Generation, NativeUID: r.Origin.NativeUID()}
 }
 
-func (s *Service) recordListedRefusal(ctx context.Context, r stateport.Run, h model.LiveHold) error {
-	p := stateport.HoldParticipant(ctx)
-	if p.Actor == "" || !heldStepBinding(r.ID, h) || h.Actionable || h.Reason == "" || h.ResumePending() || !stateport.ValidHoldRefusalReason(h.Reason) {
+func (s *Service) recordReportedRefusal(ctx context.Context, r stateport.Run, h model.LiveHold) error {
+	if !heldStepBinding(r.ID, h) || h.Actionable || h.Reason == "" || h.ResumePending() || !stateport.ValidHoldRefusalReason(h.Reason) {
 		return nil
 	}
 	switch h.Reason {
@@ -48,6 +47,6 @@ func (s *Service) recordListedRefusal(ctx context.Context, r stateport.Run, h mo
 		return nil
 	}
 	q := holdRefusal(r, h)
-	q.Reason, q.Listing, q.Participant = h.Reason, true, s.holdParticipant(ctx, p.Actor)
-	return s.c.HoldStore.RefuseHold(ctx, stateport.Action{Actor: p.Actor}, q)
+	q.Reason, q.Reported = h.Reason, true
+	return s.c.HoldStore.RefuseHold(ctx, stateport.Action{Actor: "native"}, q)
 }

@@ -85,7 +85,7 @@ func assertHoldRecordExpiryStats(t *testing.T, f *fixture, db *store.Store, reas
 
 func assertHoldRecordExpiryCounts(t *testing.T, c model.AssistStatsCounts, reason string) {
 	t.Helper()
-	if c.ExpiredHolds != 1 || c.HoldsPickedUp != 1 || c.HoldsWithRepairAttempt != 0 || c.HoldsOnlyOpened != 1 {
+	if c.ExpiredHolds != 1 || c.HoldsPickedUp != 1 || c.HoldsWithExecPatchOrResume != 0 || c.HoldsOnlyOpened != 1 {
 		t.Fatalf("wrong durable statistics: %+v", c)
 	}
 	if !reflect.DeepEqual(c.ExpiredHoldReasons, []model.AssistReasonCount{{Reason: reason, Count: 1}}) {
