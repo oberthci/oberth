@@ -17,7 +17,7 @@ import (
 )
 
 func TestPushOnlyIdentityRefusesEveryOtherAction(t *testing.T) {
-	allowed := map[string]bool{"push": true, "repo_list": true, "run_get": true, "run_list": true, "run_logs": true, "run_wait": true, "commit_status": true, "commit_wait": true, "issue_get": true, "issue_append": true, "run_hold_list": true, "run_hold_claim": true, "run_hold_exec": true, "run_resume": true, "run_patch": true}
+	allowed := map[string]bool{"push": true, "repo_list": true, "run_get": true, "run_list": true, "run_logs": true, "run_wait": true, "commit_status": true, "commit_wait": true, "issue_get": true, "issue_append": true, "run_hold_list": true, "run_hold_claim": true, "run_hold_exec": true, "run_resume": true, "run_patch": true, "run_cancel": true, "run_hold_abandon": true}
 	for _, admin := range []bool{false, true} {
 		f := setup(t)
 		a := caller()
@@ -127,7 +127,7 @@ func assertPushOnlyTransport(t *testing.T, p *peopleFixture, who actor.Actor, hi
 	if body := scopeMCPBody(t, scopedMCPRequest(server, "run_get", `{"id":"`+runID+`"}`)); strings.Contains(body, `"code":`) || !strings.Contains(body, runID) {
 		t.Fatal("push-only MCP read refused", body)
 	}
-	for _, tool := range []string{"run_hold_abandon", "issue_update", "promote", "access_allow", "uplink_add", "run_cancel"} {
+	for _, tool := range []string{"issue_update", "promote", "access_allow", "uplink_add"} {
 		if body := scopeMCPBody(t, scopedMCPRequest(server, tool, `{}`)); !strings.Contains(body, `"code":"forbidden"`) {
 			t.Fatal("push-only MCP action accepted", tool, body)
 		}

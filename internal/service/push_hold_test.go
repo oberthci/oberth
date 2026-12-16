@@ -52,6 +52,12 @@ func pushHeldCall(t *testing.T, f *fixture, c apicontract.Caller, kind string) (
 	case "exec":
 		call, err := f.s.PrepareRunHoldExec(t.Context(), c, apicontract.RunHoldExecArgs{ID: runID, Step: "build", Argv: []string{"diagnose", "build"}, Reason: "diagnose build"})
 		return func(ctx context.Context) error { _, err := call(ctx); return err }, err
+	case "abandon":
+		call, err := f.s.PrepareRunHoldAbandon(t.Context(), c, apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "infra"})
+		return func(ctx context.Context) error { _, err := call(ctx); return err }, err
+	case "cancel":
+		call, err := f.s.PrepareRunCancel(t.Context(), c, apicontract.RunCancelArgs{ID: runID, Reason: "superseded"})
+		return func(ctx context.Context) error { _, err := call(ctx); return err }, err
 	case "resume":
 		call, err := f.s.PrepareRunResume(t.Context(), c, apicontract.RunResumeArgs{ID: runID, Step: "build", PodUID: "pod-uid", HoldGeneration: 1})
 		return func(ctx context.Context) error { _, err := call(ctx); return err }, err
@@ -64,7 +70,7 @@ func pushHeldCall(t *testing.T, f *fixture, c apicontract.Caller, kind string) (
 func TestPushOwnedHoldTools(t *testing.T) {
 	for _, defaults := range []bool{false, true} {
 		for _, own := range []bool{false, true} {
-			for _, kind := range []string{"list", "exec", "resume", "patch"} {
+			for _, kind := range []string{"list", "exec", "resume", "patch", "abandon", "cancel"} {
 				t.Run(fmt.Sprintf("%v/%v/%s", defaults, own, kind), func(t *testing.T) {
 					checkPushHeldTool(t, defaults, own, kind)
 				})
@@ -90,7 +96,7 @@ func checkPushHeldTool(t *testing.T, defaults, own bool, kind string) {
 }
 
 func TestPushHoldRevokedAfterPreparation(t *testing.T) {
-	for _, kind := range []string{"list", "exec", "resume", "patch"} {
+	for _, kind := range []string{"list", "exec", "resume", "patch", "abandon", "cancel"} {
 		t.Run(kind, func(t *testing.T) {
 			f, c := pushHeldFixture(t, false, true)
 			call, err := pushHeldCall(t, f, c, kind)
@@ -107,10 +113,8 @@ func TestPushHoldRevokedAfterPreparation(t *testing.T) {
 	}
 }
 
-func TestPushTerminalResumeAndAbandonStayDenied(t *testing.T) {
+func TestPushTerminalResumeStaysDenied(t *testing.T) {
 	f, c := pushHeldFixture(t, false, true)
-	_, err := f.s.PrepareRunHoldAbandon(t.Context(), c, apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "outside-container"})
-	requireCode(t, err, publicerr.Forbidden)
 	r := mustFixtureRun(t, f)
 	r.Status = stepmodel.RunFailed
 	r.CommitSHA, r.ObjectSHA = new(strings.Repeat("b", 40)), strings.Repeat("b", 40)
@@ -246,7 +250,7 @@ func TestPushPatchRevokedDuringPage(t *testing.T) {
 	}
 }
 func TestPushHoldForeignRepository(t *testing.T) {
-	for _, kind := range []string{"list", "exec", "resume", "patch"} {
+	for _, kind := range []string{"list", "exec", "resume", "patch", "abandon", "cancel"} {
 		t.Run(kind, func(t *testing.T) {
 			f, c := pushHeldFixture(t, false, true)
 			c.Actor.Scope = []string{":push", neighboringRepository}

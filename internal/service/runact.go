@@ -35,12 +35,20 @@ func actionPolicy(a actor.Actor, r stateport.Run) error {
 	}
 	return nil
 }
-func (s *Service) prepareCancel(ctx context.Context, a actor.Actor, q runAction) (func(context.Context) (apicontract.Receipt, error), error) {
-	a, r, err := s.prepareAction(ctx, a, q, "run_cancel")
-	if err != nil {
-		return nil, err
+func (s *Service) prepareCancelRun(ctx context.Context, a actor.Actor, id string) (actor.Actor, stateport.Run, error) {
+	a, r, err := s.prepareAction(ctx, a, runAction{ID: id}, "run_cancel")
+	if err == nil {
+		err = pushRunActionPolicy(a, r)
 	}
-	if err := actionPolicy(a, r); err != nil {
+	if err == nil {
+		err = actionPolicy(a, r)
+	}
+	return a, r, err
+}
+
+func (s *Service) prepareCancel(ctx context.Context, a actor.Actor, q runAction) (func(context.Context) (apicontract.Receipt, error), error) {
+	a, r, err := s.prepareCancelRun(ctx, a, q.ID)
+	if err != nil {
 		return nil, err
 	}
 	if releaseLike(r) && !q.Force {
@@ -55,7 +63,11 @@ func (s *Service) prepareCancel(ctx context.Context, a actor.Actor, q runAction)
 		input.SupersededBy = next.ID
 	}
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
-		o, err := s.c.Runs.Cancel(ctx, stateport.Action{Actor: a.Identity, Reason: q.Reason}, input)
+		current, _, err := s.prepareCancelRun(ctx, a, r.ID)
+		if err != nil {
+			return apicontract.Receipt{}, err
+		}
+		o, err := s.c.Runs.Cancel(ctx, stateport.Action{Actor: current.Identity, Reason: q.Reason}, input)
 		if err != nil {
 			return apicontract.Receipt{}, err
 		}

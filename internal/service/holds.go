@@ -301,6 +301,9 @@ func (s *Service) prepareHold(ctx context.Context, c apicontract.Caller, id, act
 		return holdRequest{}, err
 	}
 	r, err := s.resolveRun(ctx, a, runQuery{ID: id})
+	if err == nil && action == "run_hold_abandon" {
+		err = pushRunActionPolicy(a, r)
+	}
 	if err == nil {
 		err = holdToolPolicy(a, r)
 	}
@@ -398,6 +401,13 @@ func defaultHoldPolicy(a actor.Actor, r stateport.Run) error {
 }
 
 func omittedReleasedHold(h model.LiveHold) bool { return h.Reason == model.HoldReleasedReason }
+
+func pushRunActionPolicy(a actor.Actor, r stateport.Run) error {
+	if err := pushHoldPolicy(a, r); err != nil {
+		return publicerr.New(publicerr.Forbidden, "This operation requires more authority.", "Use an identity authorized for this operation.", nil)
+	}
+	return nil
+}
 
 func pushHoldPolicy(a actor.Actor, r stateport.Run) error {
 	if a.PushOnly() && a.Identity != r.Origin.Actor {
