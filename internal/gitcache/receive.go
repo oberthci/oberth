@@ -61,6 +61,8 @@ type Reservation struct {
 // ReceiveRequest carries authenticated server metadata, never client options.
 // Begin/End bracket client transport for the SSH stream inactivity bound.
 type ReceiveRequest struct {
+	// Observed receives accepted live push labels, never recovery replay.
+	Observed                       func(agent, host string)
 	Repository, Actor, Fingerprint string
 	Admission                      ReleaseAdmission
 	// AllowDefault is supplied only by authenticated operator admission.
@@ -253,6 +255,9 @@ func (c *Cache) receiveTransport(ctx context.Context, p string, r ReceiveRequest
 // Completion delivers accepted refs before releasing the receive gate, including
 // while an original transport panic is unwinding.
 func (c *Cache) finishTransport(ctx context.Context, p string, r ReceiveRequest, result receiveCompletion) error {
+	if result.accepted && r.Observed != nil {
+		r.Observed(result.event.Options.Agent, result.event.Options.Host)
+	}
 	passed, err := c.receiveFeedback(result, r)
 	if !result.accepted && err != nil {
 		if result.event.Actor == "" {

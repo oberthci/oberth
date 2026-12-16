@@ -174,14 +174,10 @@
 .agents-list .agent-identity { display: flex; align-items: center; gap: 6px; }
 .agent-identity > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .agent-issues { display: flex; gap: 8px; }
-.agent-seen { text-align: right; }
-@media (max-width: 1000px) {
- .agents-list .row { grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1.5fr); }
- .agents-list .row > :nth-child(4) { display: none; }
-}
+.agent-state { text-align: right; }
 @media (max-width: 760px) {
- .agents-list .row { grid-template-columns: minmax(0, 1fr) max-content; }
- .agents-list .row > :nth-child(3) { display: none; }
+ .agents-list .row { grid-template-columns: minmax(0, .9fr) max-content minmax(0, 1.6fr) max-content; gap: 5px; padding-inline: 4px; font-size: 11px; }
+ .agent-issues { gap: 3px; }
 }
 .agent-issues a, .agent-doing a { padding-inline: 0; }
 .segment-blocked { background: var(--failed); }

@@ -15,7 +15,10 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-type leaseConnection = stateport.IssueSessionRecord
+type leaseConnection struct {
+	stateport.IssueSessionRecord
+	action *model.AgentAction
+}
 
 type sessionWrite struct {
 	key       string
@@ -34,7 +37,7 @@ func (p *agentPresence) session(ctx context.Context, req rpcRequest, c apicontra
 	}
 	// Store transactions observe leases through Ended; never hold p.mu over I/O.
 	if p.storage != nil && write.persist {
-		if err := p.storage.SaveIssueSession(ctx, write.key, write.value, write.forgotten); err != nil {
+		if err := p.storage.SaveIssueSession(ctx, write.key, write.value.IssueSessionRecord, write.forgotten); err != nil {
 			return "", err
 		}
 	}
@@ -73,9 +76,9 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 		if !room {
 			// An unknown reference ends claims without allocating a session.
 			// Keep it stable so a watch retains one accounting bucket.
-			return sessionWrite{value: leaseConnection{Ref: key}}
+			return sessionWrite{value: leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: key}}}
 		}
-		v = leaseConnection{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}
+		v = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}}
 		write.persist = true
 	} else {
 		// Traffic refreshes only memory; durable writes mark generation boundaries.
@@ -115,6 +118,9 @@ func (p *agentPresence) commitSession(write sessionWrite) {
 	}
 	if old.Ref == write.value.Ref && old.Ended != nil && write.value.Ended == nil {
 		write.value.Ended = old.Ended
+	}
+	if old.Ref == write.value.Ref && old.action != nil && (write.value.action == nil || old.action.At.After(write.value.action.At)) {
+		write.value.action = old.action
 	}
 	p.sessions[write.key] = write.value
 }

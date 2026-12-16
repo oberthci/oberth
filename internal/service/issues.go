@@ -176,6 +176,9 @@ func (s *Service) issuePage(ctx context.Context, scope stateport.IssueScope, f m
 		return out, err
 	}
 	now := s.c.Now()
+	if presence := apicontract.Presence(ctx); presence != nil && f.Workspace && c.PassiveRead {
+		presence.ObserveAgents(c.Actor, now, page.LeaseAgents)
+	}
 	online := model.OnlineAgents(page.LeaseAgents, f.Workspace && c.PassiveRead)
 	out.Agents = &online
 	for _, v := range page.Issues {

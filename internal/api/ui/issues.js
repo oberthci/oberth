@@ -205,12 +205,12 @@ function importedSource(issue) {
 function onlineAgentRow(agent, now) {
  const label = agent.agent + (agent.host ? "@" + agent.host : ""), ids = agent.issues || [];
  const links = ids.length > 3 ? [number(ids.length) + " issues"] : ids.map(id => h("a", {href: "/issues/" + id}, "#" + id));
- const doing = agent.run_id ? h("a", {href: "/runs/" + encodeURIComponent(agent.run_id)}, agent.run_id.slice(0, 8) + " · " + agent.run_state + (agent.step ? " · " + agent.step : "")) : "idle for " + span(now - Date.parse(agent.last_seen));
+ const doing = agent.last_action ? agent.last_action.operation + " " + span(now - Date.parse(agent.last_action.at)) : "";
  return h("div", {class: "row online-agent"},
-  h("span", {class: "agent-identity", title: label + " · Last seen " + fullTime(agent.last_seen)}, vendorGlyph(agent.vendor), h("span", {}, label)),
+  h("span", {class: "agent-identity", title: label}, vendorGlyph(agent.vendor), h("span", {}, label)),
   h("span", {class: "agent-issues", title: ids.map(id => "#" + id).join(", ")}, links),
-  h("span", {class: "agent-doing", title: agent.run_id ? [agent.run_id, agent.run_state, agent.step].filter(Boolean).join(" · ") : doing}, doing),
-  h("span", {class: "agent-seen"}, agent.run_id ? time(agent.last_seen, {"data-compact": "true"}, now) : null));
+  h("span", {class: "agent-doing", title: doing}, doing),
+  h("span", {class: "agent-state"}, agent.state));
 }
 function agentsScreen(view) {
  const signal = view.controller.signal, tabs = h("div"), list = h("div", {class: "agents-list"});
@@ -219,7 +219,7 @@ function agentsScreen(view) {
   const page = await readIssuePage({limit: 1}, signal, true);
   if (signal.aborted) return;
   tabs.replaceChildren(issueViewTabs(page, {view: "agents"}));
-  list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Current activity", "Last seen"].map(word => h("span", {}, word))),
+  list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Last action", "State"].map(word => h("span", {}, word))),
    ...(page.agents?.rows || []).map(agent => onlineAgentRow(agent, Date.now())));
  };
 }

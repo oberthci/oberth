@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/stateport"
 	"testing"
 	"time"
 )
@@ -50,13 +51,13 @@ func TestIssueLeaseChurnPreservesLiveCapsAndEnds(t *testing.T) {
 			if global {
 				credential = fmt.Sprint(i)
 			}
-			p.sessions[fmt.Sprint(i)] = leaseConnection{Credential: credential, Last: now}
+			p.sessions[fmt.Sprint(i)] = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Credential: credential, Last: now}}
 		}
 		if p.sessionRoom("holder", now) {
 			t.Fatal("live cap lost", global)
 		}
 		end := now.Add(time.Minute)
-		p.sessions["0"] = leaseConnection{Credential: "holder", Ended: &end}
+		p.sessions["0"] = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Credential: "holder", Ended: &end}}
 		if !p.sessionRoom("holder", end) {
 			t.Fatal("closed slot not reclaimed", global)
 		}

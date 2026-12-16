@@ -1,0 +1,88 @@
+package api
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"slices"
+	"time"
+
+	"github.com/oberthci/oberth/internal/actor"
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+// ObservePush records only the operation after the receive path authenticates it.
+func (s *Server) ObservePush(a actor.Actor, agent, host string) {
+	if agent == "" || !(model.IssueSession{Agent: agent, Host: host}).Valid() {
+		return
+	}
+	s.presence.action(apicontract.Caller{Actor: a, Agent: agent, Host: host}, "git push", s.config.Runtime.Now())
+}
+
+func (p *agentPresence) action(c apicontract.Caller, operation string, now time.Time) {
+	if c.Agent == "" || operation == "" {
+		return
+	}
+	label := (model.IssueSession{Agent: c.Agent, Host: c.Host}).ForActor(c.Actor.Identity)
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.expireSessions(now)
+	found := false
+	for key, v := range p.sessions {
+		if v.Label != label || !slices.Equal(v.Actor.Scope, c.Actor.Scope) {
+			continue
+		}
+		if v.action != nil && v.action.At.After(now) {
+			found = true
+			continue
+		}
+		v.action = &model.AgentAction{Operation: operation, At: now}
+		if v.Ref == "" {
+			v.Last, v.Ended = now, &now
+			v.Actor = c.Actor.Clone()
+		}
+		p.sessions[key] = v
+		found = true
+	}
+	if found {
+		return
+	}
+	// CLI and pushes have activity but do not open MCP connections or durable leases.
+	if !p.sessionRoom(c.CredentialID, now) {
+		return
+	}
+	if p.sessions == nil {
+		p.sessions = map[string]leaseConnection{}
+	}
+	digest := sha256.Sum256([]byte(c.CredentialID + "\x00" + label.Key() + "\x00activity"))
+	p.sessions[hex.EncodeToString(digest[:])] = leaseConnection{
+		IssueSessionRecord: stateport.IssueSessionRecord{Actor: c.Actor.Clone(), Credential: c.CredentialID, Label: label, Last: now, Ended: &now},
+		action:             &model.AgentAction{Operation: operation, At: now},
+	}
+}
+
+// ObserveAgents adds memory observations only to the caller's scoped claim roster.
+func (p *agentPresence) ObserveAgents(a actor.Actor, now time.Time, rows map[string]model.OnlineAgent) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.expireSessions(now)
+	for key, row := range rows {
+		row.State = "gone"
+		rows[key] = row
+	}
+	for _, v := range p.sessions {
+		key := v.Label.Key()
+		row, ok := rows[key]
+		if !ok || !presenceOverlap(a, v.Actor) {
+			continue
+		}
+		if v.Ended == nil {
+			row.State = "connected"
+		}
+		if v.action != nil && (row.LastAction == nil || row.LastAction.At.Before(v.action.At)) {
+			row.LastAction = v.action
+		}
+		rows[key] = row
+	}
+}

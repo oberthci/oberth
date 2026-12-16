@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -75,7 +76,7 @@ func (c *Client) send(ctx context.Context, method string, body []byte, headers h
 			return nil, err
 		}
 		name, _ := wire.RoutingName()
-		if c.leaseSession != "" || holdAttribution(name) || len(wire.Metadata().Meta[apicontract.LeaseSessionMeta]) > 0 {
+		if c.leaseSession != "" || os.Getenv("OBERTH_AGENT") != "" || holdAttribution(name) || len(wire.Metadata().Meta[apicontract.LeaseSessionMeta]) > 0 {
 			wire.Params = attributedParams(wire.Params, c.leaseSession)
 			body, _ = json.Marshal(wire)
 		}
