@@ -47,9 +47,10 @@ func checkPatchOnlyResumeSubmission(t *testing.T, reason admissioncontract.HoldR
 }
 
 type submittedPatchTransport struct {
-	f       *liveResumeFixture
-	capture assistpatch.Capture
-	applied bool
+	f           *liveResumeFixture
+	capture     assistpatch.Capture
+	applied     bool
+	independent bool
 }
 
 func (p *submittedPatchTransport) exec(ctx context.Context, q argojob.ExecRequest) error {
@@ -60,6 +61,9 @@ func (p *submittedPatchTransport) exec(ctx context.Context, q argojob.ExecReques
 			return err
 		}
 		p.applied = true
+		if p.independent {
+			p.capture.Changes["independent.txt"] = assistpatch.Change{File: assistpatch.File{Data: []byte("local edit\n")}}
+		}
 	case "preview", "capture":
 		if err := json.NewEncoder(q.Out).Encode(p.capture); err != nil {
 			return err

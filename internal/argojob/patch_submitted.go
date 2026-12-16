@@ -108,17 +108,32 @@ func (e *Executor) submittedCaptureCycle(ctx context.Context, q HoldResumeReques
 		if q.Patch == "" {
 			return cycle, nil
 		}
-		before, err := e.beforeSealedCapture(ctx, q, r, cycle)
-		if err != nil {
-			return cycle, err
-		}
-		capture, err := e.captureSubmission(ctx, q, r, before)
-		if err != nil {
-			return cycle, err
-		}
-		return cycle, e.matchSealedCapture(ctx, q, r, sealedCapture{cycle: cycle, capture: capture})
+		return cycle, e.matchSubmittedCapture(ctx, q, r, sealedCapture{cycle: cycle, head: s})
 	}
 	return cycle, e.submitHeldPatch(ctx, q, r, s)
+}
+
+func (e *Executor) matchSubmittedCapture(ctx context.Context, q HoldResumeRequest, r stateport.Run, in sealedCapture) error {
+	before, err := e.beforeSealedCapture(ctx, q, r, in.cycle)
+	if err != nil {
+		return err
+	}
+	submitted, err := e.captureSubmission(ctx, q, r, before)
+	if err != nil {
+		return err
+	}
+	if err := e.patchRPC(ctx, q.Hold, "preview", &in.capture); err != nil {
+		return err
+	}
+	// The submission is only its own contribution. Independent edits must
+	// still participate in the complete sealed chain/digest/size check below.
+	for p, change := range submitted.Changes {
+		captured, ok := in.capture.Changes[p]
+		if !ok || captured.Before != change.Before || captured.File.Stamp() != change.File.Stamp() {
+			return assistpatch.Refuse("sealed source changed")
+		}
+	}
+	return e.matchSealedCapture(ctx, q, r, in)
 }
 
 func submittedMatchesFold(c assistpatch.Capture, next assistpatch.State, base map[string]assistpatch.File) bool {
