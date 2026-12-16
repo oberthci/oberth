@@ -66,7 +66,7 @@ func (s *Service) runView(ctx context.Context, a actor.Actor, r stateport.Run, q
 	runStepDetails(steps, q.Helpers)
 	// The complete projection determines live hold status and run facts once.
 	r.Steps = steps
-	record, err := s.record(ctx, a, r, runRecordOptions{detail: true})
+	record, err := s.record(ctx, a, r, runRecordOptions{detail: true, full: q.Helpers})
 	if err != nil {
 		return record, err
 	}
@@ -119,6 +119,7 @@ func runStepDetails(steps []stepmodel.RunStep, helpers bool) {
 type runRecordOptions struct {
 	holds  *holdSnapshot // Reuse a held list's already observed candidates.
 	detail bool          // Frozen evidence belongs to run_get only.
+	full   bool          // Step-name lists belong to run_get view full.
 }
 
 // record shows a resolved run with a header selected from the bound hold snapshot.
@@ -135,7 +136,8 @@ func (s *Service) record(ctx context.Context, a actor.Actor, r stateport.Run, op
 	}
 	r = r.Clone()
 	bindNativeReferences(&r)
-	v, err := s.boundViewWithHolds(ctx, a, r, live)
+	options.holds = &live
+	v, err := s.boundViewWithHolds(ctx, a, r, options)
 	if err != nil {
 		return apicontract.RunRecord{}, err
 	}
