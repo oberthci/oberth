@@ -117,8 +117,8 @@ func (s *Server) toolResponse(ctx context.Context, reply toolReply, traces ...*D
 		return s.toolFailure(ctx, err, traces...)
 	}
 	blocks := []content{{"text", string(data)}}
-	if wait, ok := reply.value.(apicontract.WaitResult); ok && wait.TimedOut {
-		blocks = append(blocks, content{"text", "server wait limit reached; call again"})
+	if timedOut(reply.value) {
+		blocks = append(blocks, content{"text", apicontract.WaitTimeoutGuidance})
 	}
 	return toolResult{Content: blocks, StructuredContent: json.RawMessage(data)}
 }
@@ -137,4 +137,16 @@ func (s *Server) reserveCall(c apicontract.Caller, m apicontract.Metadata) (func
 		return func() {}, nil
 	}
 	return s.reserveStream("wait", c.Actor.Identity)
+}
+
+func timedOut(value any) bool {
+	switch wait := value.(type) {
+	case apicontract.WaitResult:
+		return wait.TimedOut
+	case apicontract.PromotionWaitResult:
+		return wait.TimedOut
+	case apicontract.EventResult:
+		return wait.TimedOut
+	}
+	return false
 }

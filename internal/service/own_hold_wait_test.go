@@ -127,7 +127,7 @@ func TestOwnBlockingDefaultTimeoutComposed(t *testing.T) {
 		start := time.Now() //nolint:forbidigo // synctest owns this clock.
 		w := scopedMCPRequest(server, "run_wait", `{"id":"`+runID+`"}`)
 		elapsed := time.Since(start) //nolint:forbidigo // synctest owns this clock.
-		if elapsed != 240*time.Second || w.Code != 200 || !strings.Contains(w.Body.String(), `"timed_out":true`) || !strings.Contains(w.Body.String(), "server wait limit reached; call again") {
+		if elapsed != 240*time.Second || w.Code != 200 || !strings.Contains(w.Body.String(), `"timed_out":true`) || !strings.Contains(w.Body.String(), apicontract.WaitTimeoutGuidance) {
 			t.Fatal("blocking wait missed its limit", elapsed, w.Code, w.Body.String())
 		}
 	})

@@ -33,13 +33,13 @@ func TestServerSkillTeachesPushWaitLogsFixPromoteRelease(t *testing.T) {
 		"Repeated not ready results never authorize an upgrade, rollback or restart.",
 		"Inspect the reported component and remedy; keep observing runs in flight.",
 		"Maintenance needs explicit authorization for its target and changes after reviewing active runs.",
-		"Hosts retain handles, honor bridge pollIntervalMs, stop at terminal state and deliver results once.",
+		"Open in time with run_hold_claim; diagnose, patch, test there, then resume.",
 		"a passed test alone is not delivery.",
 		"Never bypass it through a direct default-branch push.",
 		"Observe R2's exact receipt.", "Carried caches/effects are not fresh evidence.",
 		"parked and creates no run", "-o oberth.run=1", "keep exactly one standing watch per session",
 		"Start the next watch only from returned next_after_id", "all retained notices",
-		"Partial pages are never drained", "Hosts retain handles", "read `run_get",
+		"Partial pages are never drained", "read `run_get",
 		"run_rerun once per code change", "then stop and tell the person", "none: read run_logs",
 		"retry_hint.detail", "if the logs show a code fault", "show the reason, detail and log lines to the person and stop",
 		"If cancelled, show who cancelled and stop without fixing code or rerunning",
@@ -210,7 +210,7 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 	recovery := readSkillText(t, f, strings.TrimSuffix(uri, "SKILL.md")+"references/observe.md")
 	for _, phrase := range []string{
 		`Only on "Observation Tasks are required.", use`,
-		"Blocking waits: default 240 s, max 600 s; timed_out: call again.",
+		"Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.",
 	} {
 		if !strings.Contains(recovery, phrase) {
 			t.Fatal("blocking recovery guidance missing", phrase)
@@ -221,7 +221,7 @@ func TestBlockingHoldLoopKeepsUnresumedObservation(t *testing.T) {
 func TestStandingWatchSkillContract(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	phrases := []string{"Channel: no events_wait; cursor survives outages.", "Otherwise Background Tasks:", "keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "Tasks: never loop on a timeout", "within 4 minutes", "-o oberth.agent=lane or OBERTH_AGENT", "run.hold_ended"}
+	phrases := []string{"Channel: no events_wait; cursor survives outages.", "Otherwise Background Tasks:", "keep exactly one standing watch per session", "Start the next watch only from returned next_after_id", "run.hold_ended"}
 	for _, phrase := range append(phrases, model.StandingWatchKinds()...) {
 		if !strings.Contains(text, phrase) {
 			t.Fatal("standing watch rule missing", phrase)

@@ -2,11 +2,8 @@ package client
 
 import (
 	"encoding/json"
-)
 
-const (
-	hostProtocol     = "2025-06-18"
-	hostInstructions = "Read resources/list and approve the versioned oberth-ci skill before CI. Use run_wait until=held for assistance. Waits block for at most 600 seconds; after timed_out, read state before waiting again."
+	"github.com/oberthci/oberth/internal/apicontract"
 )
 
 // Negotiation runs on the stdio reader before accepting this host's tool calls.
@@ -19,18 +16,34 @@ func (b *bridge) acceptHost(req rpcRequest) bool {
 		ProtocolVersion string
 		ClientInfo      json.RawMessage
 	}
-	if json.Unmarshal(req.Params, &init) != nil || init.ProtocolVersion != hostProtocol {
-		return false
-	}
-	if len(init.ClientInfo) == 0 {
+	if json.Unmarshal(req.Params, &init) != nil || init.ProtocolVersion == "" || len(init.ClientInfo) == 0 {
 		return false
 	}
 	b.hostInfo = init.ClientInfo
-	b.rpcResult(req, json.RawMessage(`{
-		"protocolVersion":"`+hostProtocol+`",
-		"serverInfo":{"name":"Oberth","version":"1"},
-		"capabilities":{"tools":{},"resources":{}},
-		"instructions":"`+hostInstructions+`"
-	}`))
+	discovery := bridgeRequest(rpcRequest{JSONRPC: "2.0", ID: req.ID, Method: "server/discover"}, b.hostInfo)
+	data, err := b.direct(b.ctx, discovery)
+	data, err = b.checkProtocol(discovery, data, err)
+	if err != nil {
+		b.rpcError(req.ID, -32000, err)
+		return true
+	}
+	var reply struct {
+		Result *struct {
+			Instructions string
+			Meta         map[string]json.RawMessage `json:"_meta"`
+		}
+	}
+	if json.Unmarshal(data, &reply) != nil {
+		b.rpcError(req.ID, -32000, failure("reply", nil))
+	} else if reply.Result == nil {
+		_ = b.emit(b.ctx, data)
+	} else {
+		b.rpcResult(req, map[string]any{
+			"protocolVersion": apicontract.ProtocolVersion,
+			"serverInfo":      reply.Result.Meta["io.modelcontextprotocol/serverInfo"],
+			"capabilities":    map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
+			"instructions":    reply.Result.Instructions,
+		})
+	}
 	return true
 }

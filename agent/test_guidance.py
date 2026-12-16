@@ -205,13 +205,13 @@ def check_evidence_contradictions(text):
         raise ValueError("contradictory evidence guidance")
 
 class IssuePriorityGuidance(unittest.TestCase):
-    def test_priority_policy(self):
+    def test_product_guidance_omits_owner_process(self):
         for name in ("internal/api/skills/oberth-ci/references/observe.md", "docs/agents.md"):
             text = " ".join((ROOT / name).read_text().split())
             for phrase in ("high = P1 (broken, insecure, data at risk)",
                            "medium = P2 and what the owner asks now", "low = minor findings",
                            "File low findings; never drop them"):
-                self.assertIn(phrase, text, name)
+                self.assertNotIn(phrase, text, name)
 
 
 class GuidanceContract(unittest.TestCase):
@@ -223,7 +223,7 @@ class GuidanceContract(unittest.TestCase):
         for host in ("Claude Code", "Codex", "Other MCP hosts"):
             self.assertIn(host, table)
         self.assertIn("resource read", table.lower())
-        self.assertIn("Codex qualification is the coordinator's post-deploy walk.", text)
+        self.assertNotIn("coordinator's post-deploy walk", text)
         self.assertNotIn("Unsupported hosts must upgrade or use the standalone CLI", text)
 
     def test_resource_fallback_is_consistent(self):

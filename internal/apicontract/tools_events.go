@@ -2,7 +2,7 @@ package apicontract
 
 // EventsTools declares the events service operations.
 type EventsTools struct {
-	EventsWait      Binding[EventsWaitArgs, EventResult]    `tool:"events_wait" access:"push" summary:"Wait for matching durable events or recover after a gap." desc:"Watch owned CI facts. :push requires own:true and CI kinds. Keep filters with next_after_id; after a gap use after_id and read state." wait:"true"`
+	EventsWait      Binding[EventsWaitArgs, EventResult]    `tool:"events_wait" access:"push" summary:"Wait for matching durable events or recover after a gap." desc:":push requires own:true and CI kinds. Keep next_after_id and filters; after a gap use after_id and read state." wait:"true"`
 	ScheduleList    Binding[ScheduleListArgs, SchedulePage] `tool:"schedule_list" summary:"Read authored schedules and their visible admission state." desc:"Read authored schedules and their visible admission state. Select the exact entry before pausing, resuming or triggering it." get:"/api/schedules"`
 	SchedulePause   Binding[SchedulePauseArgs, Receipt]     `tool:"schedule_pause" summary:"Pause future admission for an authored schedule entry." desc:"Pause future admission for an authored schedule entry. Read schedule_list to verify the persisted pause state." access:"repository_admin" mutation:"true" check:"schedule_list"`
 	ScheduleResume  Binding[ScheduleResumeArgs, Receipt]    `tool:"schedule_resume" summary:"Resume future admission for a paused schedule entry." desc:"Resume future admission for a paused schedule entry. Read schedule_list to inspect its next occurrence." access:"repository_admin" mutation:"true" check:"schedule_list"`

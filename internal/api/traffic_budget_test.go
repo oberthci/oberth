@@ -48,11 +48,11 @@ func TestAgentSkillFileByteBudgets(t *testing.T) {
 		"../../agent/skills/oberth/SKILL.md":            788,
 		"../../agent/skills/oberth/references/cli.md":   5033,
 		"../../agent/skills/oberth/references/setup.md": 4412,
-		"skills/oberth-ci/SKILL.md":                     4236,
+		"skills/oberth-ci/SKILL.md":                     4235,
 		"skills/oberth-ci/references/display.md":        835,
 		"skills/oberth-ci/references/fix-resume.md":     3228,
 		"skills/oberth-ci/references/hold-details.md":   3074,
-		"skills/oberth-ci/references/observe.md":        2158,
+		"skills/oberth-ci/references/observe.md":        2155,
 		"skills/oberth-ci/references/patch.md":          1928,
 		"skills/oberth-ci/references/retry.md":          932,
 	}

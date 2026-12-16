@@ -35,9 +35,6 @@ Otherwise Background Tasks: keep exactly one standing watch per session:
 `events_wait {"own":true,"timeout_s":86400}`. Kinds:
 run.held, run.hold_ended, run.finished, promotion.finished, publication.failed, release.published.
 Start the next watch only from returned next_after_id; keep filters.
-Tasks: never loop on a timeout; report it and read state.
-Hosts: task-wait progress within 4 minutes.
-Hosts retain handles, honor bridge pollIntervalMs, stop at terminal state and deliver results once.
 finished observer: after_task uses the server's 26-character task ID, not host background ID.
 Coverage includes all retained notices, even released holds; notices grant no inspection access.
 Decline, no answer, release and TTL never cancel finished observation.
@@ -65,7 +62,7 @@ keep run observers independent. Check publication_list delivery;
 a passed test alone is not delivery. object_sha accepted; commit_sha tested.
 
 ## Fix-resume
-Open in time; diagnose, patch, test there, then resume.
+Open in time with run_hold_claim; diagnose, patch, test there, then resume.
 Files from earlier steps can be fixed here.
 Unrelated flake: resume once unpatched; report its issue.
 Release superseded holds; they retain Pods and CPU.

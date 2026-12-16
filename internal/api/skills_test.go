@@ -284,7 +284,7 @@ func TestServedFixResumeLessons(t *testing.T) {
 		t.Fatal("fix-resume exceeds 15 lines")
 	}
 	for _, sentence := range []string{
-		"Open in time; diagnose, patch, test there, then resume.",
+		"Open in time with run_hold_claim; diagnose, patch, test there, then resume.",
 		"Files from earlier steps can be fixed here.",
 		"Unrelated flake: resume once unpatched; report its issue.",
 		"Release superseded holds; they retain Pods and CPU.",

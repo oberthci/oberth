@@ -3,6 +3,9 @@ package apicontract
 // NewBranchRunCommand submits reviewed work without moving the default branch.
 const NewBranchRunCommand = "git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1"
 
+// WaitTimeoutGuidance is shared by wait tool descriptions and timeout answers.
+const WaitTimeoutGuidance = "timed_out:true: call again with returned cursors."
+
 // PatchUncheckedReason is the existing wire qualification for an unchecked patch.
 const PatchUncheckedReason = "passed before patch; not predictive"
 
