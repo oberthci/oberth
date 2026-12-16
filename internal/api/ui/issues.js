@@ -220,13 +220,16 @@ function agentsScreen(view) {
   const page = await readIssuePage({limit: 1}, signal, true);
   if (signal.aborted) return;
   tabs.replaceChildren(issueViewTabs(page, {view: "agents"}));
-  const agents = page.agents?.rows || [], rows = [], now = Date.now();
+  const agents = page.agents?.rows || [], batches = [], now = Date.now();
   for (let offset = 0; offset < agents.length; offset += 50) {
    if (signal.aborted) return;
-   rows.push(...agents.slice(offset, offset + 50).map(agent => onlineAgentRow(agent, now)));
+   const rows = agents.slice(offset, offset + 50).map(agent => onlineAgentRow(agent, now));
+   const batch = h("div", {class: "agents-batch"}, rows);
+   batch.style.containIntrinsicBlockSize = "auto calc(var(--row) * " + rows.length + ")";
+   batches.push(batch);
    if (offset + 50 < agents.length) await new Promise(requestAnimationFrame);
    if (signal.aborted) return;
   }
-  list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Last action", "State"].map(word => h("span", {}, word))), ...rows);
+  list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Last action", "State"].map(word => h("span", {}, word))), ...batches);
  };
 }

@@ -80,7 +80,9 @@ async function clippedHistory(client) {
  })()`);
  check(facts.count===20&&facts.first<0&&Math.abs(facts.last)<.1&&facts.widths.every(w=>w===7)&&facts.visible===7,'oldest bars clipped first without stretching '+JSON.stringify(facts));
  const positions=()=>[...document.querySelectorAll('.repos .row,.repos .row > *,.repos .bar')].map(n=>{const {x,y,width,height}=n.getBoundingClientRect();return {x,y,width,height};});
- for(const palette of ['dark','light']) {
+ for(const coarse of [false,true])for(const palette of ['dark','light']) {
+  await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:coarse,maxTouchPoints:1});
+  check(await client.evaluate(coarse?`matchMedia('(hover:none) and (pointer:coarse)').matches`:`matchMedia('(hover:hover) and (pointer:fine)').matches`),'history fixture must exercise the requested pointer capability');
   await client.evaluate(`theme(${JSON.stringify(palette)})`);
   const baseline=await client.evaluate(`(${positions})()`);
   const pointer=await client.evaluate(`(()=>{const r=document.querySelector('.repos .bar:last-child').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
@@ -90,9 +92,10 @@ async function clippedHistory(client) {
   await client.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   const focus=await client.evaluate(`(()=>{const row=document.querySelector('.repos a.row'),bar=row.querySelector('.bar:last-child');row.focus();const direct=()=>getComputedStyle(bar).backgroundColor===getComputedStyle(bar).color;const rowFocus=direct();bar.focus();const barFocus=direct();bar.blur();fitTabs(main);return {rowFocus,barFocus,geometry:(${positions})()};})()`);
-  check(hover&&focus.rowFocus&&focus.barFocus,'history hover and keyboard focus restore colour '+JSON.stringify({palette,hover,focus}));
+  check(hover===!coarse&&focus.rowFocus&&focus.barFocus,'history hover follows capability and keyboard focus restores colour '+JSON.stringify({coarse,palette,hover,focus}));
   check(JSON.stringify(baseline)===JSON.stringify(focus.geometry),'history interactions and refit cause no layout shift');
  }
+ await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
  return facts;
 }
 

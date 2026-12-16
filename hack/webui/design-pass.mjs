@@ -47,6 +47,7 @@ export async function designPass(client) {
    const after=await client.evaluate(`document.querySelector('.run-workspace').getBoundingClientRect().top`);
    check(before.height===58&&before.top===after,'run heading reserves its final geometry '+JSON.stringify({width,before,after}));
   } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:runGate.identifier});}
+  await classicScrollbar(client,17);
   await client.evaluate(`document.querySelector('.steps .secret')?.closest('.row').click()`);
   const steps=await client.evaluate(`(()=>{fitStepRail();return [...document.querySelectorAll('.steps .row')].map(r=>({height:r.getBoundingClientRect().height,right:r.getBoundingClientRect().right-parseFloat(getComputedStyle(r).paddingRight),label:r.querySelector('.step-label').getBoundingClientRect().right,badge:r.querySelector('.secret')?.getBoundingClientRect().right,font:parseFloat(getComputedStyle(r.querySelector('.step-name')).fontSize)}))})()`);
   check(steps.every(r=>r.height===36&&r.label<=r.right&&(!r.badge||r.badge<=r.right)&&r.font>=11),'whole rail names and badges fit at required widths '+JSON.stringify({width,steps}));

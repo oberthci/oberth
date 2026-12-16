@@ -1,4 +1,5 @@
 import {check,launch} from './cdp.mjs';
+import {classicScrollbar} from './narrow-viewport.mjs';
 
 export async function noticeHold() {
  const client=await launch({env:{OBERTH_UI_HOLD_RELEASE:'1',OBERTH_UI_HOLD_PHASE:'notice'},artifacts:process.env.OBERTH_UI_ARTIFACTS+'/notice-hold'});
@@ -19,6 +20,7 @@ export async function noticeHold() {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs/'+'e'.repeat(32),'.log-line');
    await client.evaluate('screen.reading');
+   await classicScrollbar(client,17);
    await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const reason=await client.evaluate(`(async()=>{
     await document.fonts.ready;
@@ -36,6 +38,7 @@ export async function noticeHold() {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/runs/'+'e'.repeat(32),'.log-line');
    await client.evaluate('screen.reading');
+   await classicScrollbar(client,17);
    await client.evaluate(`theme(${JSON.stringify(palette)})`);
    const geometry=await client.evaluate(`(async()=>{
     await screen.reading;await document.fonts.ready;const reasons=['held; no agent waiting; ends 12:20 UTC','held; agent waiting; ends 12:20 UTC','told lane@box 1 min ago','lane@box is on it, last action 1 min ago','lane@box session ended 12:01','told '+ 'agent'.repeat(12)+'@box 1 min ago'];

@@ -169,7 +169,7 @@
 }
 
 .agents-panel { min-width: 0; }
-.online-agent { content-visibility: auto; contain-intrinsic-block-size: var(--row); }
+.agents-batch { content-visibility: auto; }
 .agents-list .row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1.8fr) max-content; align-items: center; gap: 12px; }
 .agents-list .row > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agents-list .agent-identity { display: flex; align-items: center; gap: 6px; }
@@ -253,7 +253,7 @@
 
 @media (min-width: 1100px) { .issues .blocked-reason { letter-spacing: -.25px; } }
 /* Before Repo joins at 1200px, preserve release title room beside readable facts. */
-@media (min-width: 1100px) and (max-width: 1199px) { .issues .row { padding-inline: 5px; } }
+@media (min-width: 1100px) and (max-width: 1199px) { .issues .row { padding-inline: 0; } }
 
 /* Authored desktop names keep the labels that fit; Last activity yields before Repo and Status. */
 .issues.name-room { grid-template-columns: max-content minmax(0, 1fr) repeat(2, max-content); }

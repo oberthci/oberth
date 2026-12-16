@@ -4,12 +4,14 @@ import {workspaceFixture, workspaceInjection} from './workspace-fixture.mjs';
 import {issueTitleFixture} from './issue-title-fixture.mjs';
 import {applyFontSet} from './font-sets.mjs';
 import {shortTitle} from './short-title.mjs';
+import {classicScrollbar} from './narrow-viewport.mjs';
 
 const titleRelease=JSON.parse(await readFile(new URL('./issue-title-release.json',import.meta.url),'utf8'));
 
 export async function issueColumns(client) {
  await shortTitle(client);
  await issueTitleRoom(client);
+ for(const gutter of [15,17])await issueProductionTitleFloor(client,{gutter,keys:['blocked dark 1100']});
  await issueProductionTitleFloor(client);
  await issuePhoneFacts(client);
  await issueLabelRoom(client);
@@ -157,15 +159,16 @@ async function issuePhoneFacts(client) {
  } finally {await client.cdp('Page.removeScriptToEvaluateOnNewDocument',{identifier:injection.identifier});}
 }
 
-export async function issueProductionTitleFloor(client) {
+export async function issueProductionTitleFloor(client,{gutter,keys}={}) {
  const fixture=issueTitleFixture(workspaceFixture);for(const issue of fixture.issues)delete issue.waiting_reason;
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)}),results=[];
  try {
   for(const [font,cases] of Object.entries(titleRelease.fonts))for(const view of ['all','blocked','review']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width:1920,height:1000,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view='+view,'.issues a.row');await client.evaluate('screen.reading');await applyFontSet(client,font);
+   if(gutter)await classicScrollbar(client,gutter);
    for(const [key,floor] of Object.entries(cases)) {
-    const [scope,palette,rawWidth]=key.split(' ');if(scope!==view)continue;const width=Number(rawWidth);
+    const [scope,palette,rawWidth]=key.split(' ');if(scope!==view||keys&&!keys.includes(key))continue;const width=Number(rawWidth);
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});
     const facts=await client.evaluate(`(async()=>{
      theme(${JSON.stringify(palette)});await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
