@@ -20,8 +20,8 @@ test('large agent reads yield while keeping the previous list, then commit every
  await pending;assert.equal(yields,3);assert.equal(v.commits.length,1);
  const batches=v.commits[0].slice(1);
  assert.deepEqual(batches.map(b=>b.children.flat()).flat(),v.fixture);
- assert.deepEqual(batches.map(b=>b.attrs.class),Array(4).fill('agents-batch'));
- assert.deepEqual(batches.map(b=>b.children.flat().length),[50,50,50,1]);
+ assert.deepEqual(batches.map(b=>b.attrs.class),Array(16).fill('agents-batch'));
+ assert.deepEqual(batches.map(b=>b.children.flat().length),[...Array(15).fill(10),1]);
  assert.equal(batches.at(-1).style.containIntrinsicBlockSize,'auto calc(var(--row) * 1)');
 });
 test('leaving the agent route during a batch prevents a stale commit',async()=>{
