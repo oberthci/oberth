@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"testing"
 
@@ -15,10 +16,15 @@ import (
 )
 
 func TestResumePatchCLIEncodedRequestBoundary(t *testing.T) {
-	for _, escaped := range []bool{false, true} {
-		for _, extra := range []int{0, 1} {
-			checkResumePatchCLIEncodedRequestBoundary(t, escaped, extra)
-		}
+	for _, agent := range []string{"", "lane"} {
+		t.Run("agent="+agent, func(t *testing.T) {
+			t.Setenv("OBERTH_AGENT", agent)
+			for _, escaped := range []bool{false, true} {
+				for _, extra := range []int{0, 1} {
+					checkResumePatchCLIEncodedRequestBoundary(t, escaped, extra)
+				}
+			}
+		})
 	}
 }
 
@@ -61,16 +67,8 @@ func checkResumePatchCLIEncodedRequestBoundary(t *testing.T, escaped bool, extra
 func resumePatchCLIInput(t *testing.T, escaped bool, extra int) apicontract.RunResumeArgs {
 	t.Helper()
 	q := apicontract.RunResumeArgs{ID: "12345678", Step: "build", PodUID: "held-pod-uid", HoldGeneration: 1}
-	session, err := client.LocalIssueSession("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	meta := apicontract.ClientMetadata()
-	meta[apicontract.ClientAgentMeta], _ = json.Marshal(session.Agent)
-	meta[apicontract.ClientHostMeta], _ = json.Marshal(session.Host)
 	envelope := func() []byte {
-		raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"_meta": meta, "name": "run_resume", "arguments": q}})
-		if err != nil {
+		raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"_meta": resumePatchCLIMetadata(t), "name": "run_resume", "arguments": q}})		if err != nil {
 			t.Fatal(err)
 		}
 		return raw
@@ -104,4 +102,17 @@ func checkResumePatchCLIInput(t *testing.T, h *fake.Handler[apicontract.RunResum
 	if len(inputs) != 1 || inputs[0].Patch != patch {
 		t.Fatal("CLI changed submitted diff")
 	}
+}
+
+func resumePatchCLIMetadata(t *testing.T) map[string]json.RawMessage {
+	t.Helper()
+	meta := apicontract.ClientMetadata()
+	agent := os.Getenv("OBERTH_AGENT")
+	session, err := client.LocalIssueSession(agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta[apicontract.ClientAgentMeta], _ = json.Marshal(session.Agent)
+	meta[apicontract.ClientHostMeta], _ = json.Marshal(session.Host)
+	return meta
 }
