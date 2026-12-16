@@ -1,6 +1,6 @@
 package store
 
-const Schema = 24
+const Schema = 25
 
 // Schemas 22 and 23 share this layout; their issue records differ.
 const baseline22 = `
@@ -361,4 +361,6 @@ const baseline23 = baseline22
 
 const issuePriorityColumn = "priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('high','medium','low'))"
 
-const baseline = baseline23 + "\nALTER TABLE issues ADD COLUMN " + issuePriorityColumn + ";\n"
+const baseline24 = baseline23 + "\nALTER TABLE issues ADD COLUMN " + issuePriorityColumn + ";\n"
+
+const baseline = baseline24 + holdExpiryCauseMigration

@@ -328,3 +328,14 @@ metadata reads need no workflow body. TestCPUHistoryUsesFiveFinishedRepositorySt
 and TestCPUAdvisoryPersistsWithoutLoadingAdmission guard those reads and writes.
 
 Owned events_wait Tasks retain the server's session reference and count the retained cap per session; other Tasks count per identity. The 64 active Tasks per identity and global retained cap remain shared. TestStandingWatchEightSessionsRetention and TestObservationSessionRetentionBuckets pin accounting and release times.
+
+### Schema 25 hold expiry causes
+
+Schema 25 adds `native deadline`, `notice window`, `assist window` and `4h hold cap`
+to the persisted assistance-cycle causes. The single 24-to-25 step rebuilds only
+`assist_cycles` in the migration transaction, retaining every column and row,
+its run foreign key, unique generation/open-node indexes and terminal-row trigger.
+Fresh databases apply the same definition; schemas 22, 23 and 24 retain their frozen
+layouts. `TestHoldExpiryCauseMigration`, `TestHoldExpiryCauseMigrationRollback`,
+`TestMigratedAssistanceConstraints` and `TestHoldRecordExpiryReasonsRealStore` pin
+upgrade/reopen durability, rollback, constraints, end events and reason statistics.

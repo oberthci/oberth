@@ -55,9 +55,12 @@ func TestBackupPortContract(t *testing.T) {
 			options.Protocol.AuditDomain += "-other"
 		}
 		var s *Store
-		if index == 0 || index == 2 {
+		switch index {
+		case 2:
+			s = foreignSchemaFixture(t)
+		case 0:
 			s = testStore(t)
-		} else {
+		default:
 			var err error
 			s, err = Create(t.Context(), filepath.Join(t.TempDir(), "state.sqlite"), options)
 			if err != nil {
@@ -74,7 +77,9 @@ func TestBackupPortContract(t *testing.T) {
 			t.Fatal(err)
 		}
 		expected := backupOptions(s)
-		foreignSchemaFixture(t, s, index, &expected)
+		if index == 2 {
+			expected.Schema = 23
+		}
 		head := stateport.AuditHead{SHA256: genesis()}
 		return contracttest.Fixture{Port: backupForTest(t, s), Options: expected, WantContent: "origin/team", WantHead: head, Read: readDestination}
 	})
@@ -109,15 +114,22 @@ func execute(t *testing.T, db *sql.DB, statement string) {
 	}
 }
 
-func foreignSchemaFixture(t *testing.T, s *Store, index int, expected *stateport.Options) {
+func foreignSchemaFixture(t *testing.T) *Store {
 	t.Helper()
-	if index == 2 {
-		var trigger string
-		requireOK(t, s.writer.QueryRowContext(t.Context(), `SELECT sql FROM sqlite_master WHERE name='protocol_immutable'`).Scan(&trigger))
-		execute(t, s.writer, `DROP TRIGGER protocol_immutable; UPDATE protocol SET schema_number=23; ALTER TABLE issues DROP COLUMN priority;`+trigger)
-		expected.Schema = 23
-		requireOK(t, checkLayout(t.Context(), s.readers, baseline22))
-	}
+	path := filepath.Join(t.TempDir(), "state.sqlite")
+	requireOK(t, os.WriteFile(path, nil, 0600))
+	options := testOptions()
+	db := pool(path, "rw", options, 1)
+	execute(t, db, baseline23)
+	_, err := db.ExecContext(t.Context(), `INSERT INTO protocol VALUES(1,23,?,?)`, options.Protocol.SchemaIdentity, options.Protocol.AuditDomain)
+	requireOK(t, err)
+	_, err = db.ExecContext(t.Context(), `INSERT INTO audit_head VALUES(1,0,?)`, genesis())
+	requireOK(t, err)
+	requireOK(t, db.Close())
+	s, err := open(t.Context(), path, options, schemaDefinition{number: 23, baseline: baseline23})
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, s.Close()) })
+	return s
 }
 
 func TestNativeSchemaVersionIsPersisted(t *testing.T) {
