@@ -8,8 +8,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"k8s.io/utils/clock"
 )
 
 func TestReviewSocketLifetime(t *testing.T) {
@@ -36,8 +34,7 @@ func TestReviewFrameWriteDeadline(t *testing.T) {
 	left, right := net.Pipe()
 	defer left.Close()
 	defer right.Close()
-	now := clock.RealClock{}.Now
-	s := holdStream{conn: left, now: now}
+	s := holdStream{conn: left}
 	done := make(chan error, 1)
 	go func() { done <- s.send(holdFrame{Type: "out", Data: []byte("blocked")}) }()
 	select {

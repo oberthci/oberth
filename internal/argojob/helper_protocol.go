@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/model"
+	"k8s.io/utils/clock"
 )
 
 const holdBinary = "/oberth-hold/bin/oberth-hold"
@@ -91,11 +92,15 @@ func writeHoldFrame(w io.Writer, v any) error {
 type holdStream struct {
 	mu          sync.Mutex
 	conn        net.Conn
-	now         func() time.Time
 	sent        int
 	generation  int64
 	operationID string
 	final       bool
+}
+
+// Socket deadlines use real time independently of logical hold budgets.
+func holdSocketDeadline() time.Time {
+	return (clock.RealClock{}).Now().Add(time.Second)
 }
 
 func (s *holdStream) send(f holdFrame) error {
@@ -113,7 +118,7 @@ func (s *holdStream) send(f holdFrame) error {
 	if f.Type != "out" && f.Type != "err" {
 		s.final = true
 	}
-	_ = s.conn.SetWriteDeadline(s.now().Add(time.Second))
+	_ = s.conn.SetWriteDeadline(holdSocketDeadline())
 	return writeHoldFrame(s.conn, f)
 }
 func (s *holdStream) output(kind string, p []byte) error {
