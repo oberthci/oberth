@@ -16,7 +16,7 @@ function filterLoadedRows(view, kind, text) {
 }
 function listFilterBar(view, tabs, kind) {
  let timer;
- const input = view.filterInput = h("input", {type: "search", placeholder: "Filter " + kind, "aria-label": "Filter " + kind,
+ const input = view.filterInput = h("input", {type: "search", enterkeyhint: "search", placeholder: "Filter " + kind, "aria-label": "Filter " + kind,
   value: new URLSearchParams(location.search).get("query") || "",
   oninput: () => {
    const url = new URL(location.href);

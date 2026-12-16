@@ -183,6 +183,7 @@ function runScreen(view, id) {
   const stepURL = offset => "/runs/" + encodeURIComponent(id) + "?" + params({step_offset: offset});
   if (view.offset || run.next_step_offset !== undefined) steps.append(pager("Steps " + pagePosition({offset: view.offset, total: run.step_count}, visible.length, run.steps_planned_exact), view.offset ? stepURL(Math.max(0, view.offset - 100)) : null, run.next_step_offset !== undefined ? stepURL(run.next_step_offset) : null, "Step pages", ["Earlier", "Later"]));
   fitStepRail();
+  document.fonts.ready.then(() => { if (!signal.aborted) fitStepClocks(); });
   view.runStatus = run.status;
   if (selected) {
    if (view.selected !== selected.plan_path || !pane.childNodes.length) chooseStep(view, selected, path, pane, false);

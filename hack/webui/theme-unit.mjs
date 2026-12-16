@@ -5,8 +5,8 @@ import {test} from 'node:test';
 
 const source=readFileSync(new URL('../../internal/api/ui/theme.js',import.meta.url),'utf8');
 const app=readFileSync(new URL('../../internal/api/ui/app.js',import.meta.url),'utf8');
-function viewer(saved,dark=false,denied=false) {
- const values=new Map(saved===undefined?[]:[['oberth.theme',saved]]),listeners={},clicks={},button={textContent:'glyph',setAttribute(name,value){this[name]=value;},addEventListener:(name,fn)=>clicks[name]=fn};
+function viewer(saved,dark=false,denied=false,token=false) {
+ const values=new Map([...(saved===undefined?[]:[['oberth.theme',saved]]),...(token? [['oberth.token','invented-fixture']]:[])]),listeners={},clicks={},button={textContent:'glyph',setAttribute(name,value){this[name]=value;},addEventListener:(name,fn)=>clicks[name]=fn};
  const media={matches:dark,addEventListener:(name,fn)=>listeners[name]=fn};
  const document={documentElement:{dataset:{}},querySelector:()=>button,dispatchEvent(){}};
  const context=vm.createContext({document,matchMedia:()=>media,Event,localStorage:{getItem:key=>{if(denied)throw Error('denied');return values.get(key)??null;},setItem:(key,value)=>{if(denied)throw Error('denied');values.set(key,value);}}});
@@ -62,3 +62,12 @@ test('painting theme preserves the palette glyph and names the current state',()
  const v=viewer();
  for(const value of ['light','dark']){v.choose(value);assert.equal(v.button.textContent,'glyph');assert.equal(v.button.title,'Theme: '+value);assert.equal(v.button['aria-label'],v.button.title);}
 });
+
+ test('bootstrap reserves only a stored-token header and chrome follows explicit theme choices',()=>{
+  for(const token of [false,true]){
+   const v=viewer(undefined,false,false,token);
+   assert.equal(Object.hasOwn(v.document.documentElement.dataset,'uiAuthPending'),token);
+   assert.equal(v.button.content,'#282a36');v.choose('dark');assert.equal(v.button.content,'#191a21');
+  }
+  assert.equal(Object.hasOwn(viewer(undefined,false,true,true).document.documentElement.dataset,'uiAuthPending'),false);
+ });

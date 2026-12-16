@@ -83,7 +83,13 @@ function priorityRows(picker, choice, titleClass) {
    return h("a", {"data-key": "priority-" + priority, class: "row ms-row priority-row" + (chosen ? "" : " repo-dimmed"), href, role: "button", "aria-current": chosen ? "true" : null, "aria-pressed": String(chosen),
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); navigate(href); } }}, h("span", {class: "ms-name"}, title(priority)));
   })];
+ paintPriorityPicker(picker, choice);
+ return rows;
+}
+
+function paintPriorityPicker(picker, choice) {
+ const selected = (choice.priority || "high,medium").split(",");
+ const title = priority => priority[0].toUpperCase() + priority.slice(1);
  replace(picker, [["high,medium", "High + medium"], ...issuePriorities.map(priority => [priority, title(priority)]), ["high,medium,low", "All priorities"]].map(([value, label]) =>
   h("option", {value: issueViewURL(choice, {priority: value}), selected: value === selected.join(",") ? "" : null}, label)));
- return rows;
 }

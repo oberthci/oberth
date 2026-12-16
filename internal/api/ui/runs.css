@@ -32,7 +32,7 @@
 
 .repo-dimmed { color: var(--muted); }
 .repo-toggle { cursor: pointer; }
-.repo-toggle:hover { background: var(--panel2); }
+@media (hover: hover) and (pointer: fine) { .repo-toggle:hover { background: var(--panel2); } }
 .repo-toggle:focus-visible { outline-offset: -2px; }
 .repo-reset { margin-left: auto; }
 .repo-chip { min-width: 0; max-width: 100%; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
@@ -54,8 +54,8 @@
 .run-workspace .steps .pages > :not(.position) { padding-inline: 4px; font: inherit; letter-spacing: normal; text-transform: none; }
 
 /* Owner design A: one plan rail and one log, with one home for each fact. */
-:root main:has(> .run-workspace) { max-width: 1240px; padding: 18px; }
-.run-head { padding: 0; margin: 0 0 18px; border: 0; background: none; }
+:root main:has(> .run-workspace) { max-width: 1240px; padding: 18px max(18px, env(safe-area-inset-right, 0px)) max(18px, env(safe-area-inset-bottom, 0px)) max(18px, env(safe-area-inset-left, 0px)); }
+.run-head { min-block-size: 58px; padding: 0; margin: 0 0 18px; border: 0; background: none; }
 .run-identity { display: flex; align-items: center; gap: 12px; min-width: 0; white-space: nowrap; }
 .run-identity h1 { margin: 0; min-width: 0; font-size: 15px; line-height: 30px; }
 .run-identity .run-repo { display: block; color: var(--fg); overflow: hidden; text-overflow: ellipsis; }
@@ -69,7 +69,7 @@
 .run-facts .duration { font: inherit; color: var(--fg); }
 .run-facts > a { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .run-workspace { display: grid; grid-template-columns: minmax(max-content, 240px) minmax(0, 1fr); align-items: start; gap: 16px; }
-.run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--window-edge); box-shadow: 0 8px 24px var(--shadow); border-radius: 8px; background: var(--panel); position: sticky; top: 60px; overflow: hidden; }
+.run-workspace .steps { order: 0; flex-basis: auto; display: block; min-width: 0; padding: 0; border: 1px solid var(--window-edge); box-shadow: 0 8px 24px var(--shadow); border-radius: 8px; background: var(--panel); position: sticky; top: calc(60px + env(safe-area-inset-top, 0px)); overflow: hidden; }
 .run-workspace .steps-head { background: light-dark(var(--panel2), transparent); display: flex; align-items: center; height: 42px; margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--muted); font: 12px/16px var(--mono); text-transform: none; letter-spacing: normal; }
 .run-workspace .steps .row { text-transform: none; letter-spacing: normal; display: grid; grid-template-columns: 16px max-content minmax(0, 1fr); align-items: center; justify-content: start; gap: 8px; height: 36px; block-size: 36px; min-height: 36px; padding: 0 12px 0 15px; position: relative; border: 0; border-top: 1px solid var(--inner-line); border-radius: 0; font: 13px/22px var(--mono); color: var(--fg); white-space: nowrap; }
 .run-workspace .steps-head + .row, .run-workspace .steps-head + .parallel-steps > .row:first-of-type { border-top: 0; }
@@ -93,7 +93,7 @@
 .log-tools { display: flex; align-items: baseline; margin-left: auto; flex: none; gap: 4px; }
 .log-line .log-tools button { height: 24px; min-height: 24px; padding: 0 8px; border: 1px solid transparent; background: transparent; color: var(--muted); font: 500 12px/22px var(--mono); letter-spacing: normal; text-transform: none; }
 .log-tools .primary { border-color: var(--line); color: var(--fg); }
-.log-line .log-tools button:hover { border-color: var(--line); }
+@media (hover: hover) and (pointer: fine) { .log-line .log-tools button:hover { border-color: var(--line); } }
 .log-line .log-tools button:disabled, .step-more button:disabled { cursor: not-allowed; opacity: 1; }
 .step-reason { margin: 0 0 10px; padding: 7px 10px; border-left: 3px solid var(--failed); background: color-mix(in srgb, var(--failed) var(--reason-tint), transparent); overflow-wrap: anywhere; font: 12.5px/1.65 var(--mono); white-space: pre-wrap; }
 .step-reason.held { border-left-color: var(--running); background: color-mix(in srgb, var(--running) var(--reason-tint), transparent); }
@@ -125,7 +125,7 @@
  .log-line > .step-status { font-size: 11px; }
 }
 @media (max-width: 699px) {
- :root main:has(> .run-workspace) { padding: 12px; }
+ :root main:has(> .run-workspace) { padding: 12px max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
  .run-workspace { grid-template-columns: minmax(0, 1fr); }
  .run-workspace .steps { position: static; }
  .run-facts { gap: 14px; }
@@ -155,6 +155,8 @@
 .step-icon.held::after { left: 6px; }
 .step-icon.other { color: var(--muted); }
 
+.run-workspace .steps .row.name-floor { column-gap: 6px; padding-inline-end: 6px; }
+.run-workspace .steps .row.name-floor .step-name { font-size: 11px; }
 .step-label { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .step-label .step-name { min-width: 0; }
 .step-label .assist-mark, .step-label .secret { flex: none; }
@@ -172,7 +174,7 @@
 .step-action-status { margin: 0 0 10px; padding: 7px 10px; overflow-wrap: anywhere; font: 12px/1.65 var(--mono); white-space: normal; }
 
 @media (max-width: 399px) {
- :root main:has(> .run-workspace) { padding-inline: 6px; }
+ :root main:has(> .run-workspace) { padding-inline: max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-right, 0px)); }
  .loghead { padding-inline: 4px; }
 }
 

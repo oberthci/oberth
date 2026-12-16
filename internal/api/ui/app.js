@@ -55,10 +55,12 @@ async function exchange(path, options = {}) {
  if (!response.ok) {
   if (response.status === 401) {
    value.signin = !stored("oberth.token");
+   delete document.documentElement.dataset.uiAuthPending;
    topbar.hidden = true; signin.hidden = false; main.hidden = true; showError(value); screen?.controller.abort(); screen?.logs?.abort();
   }
   throw Object.assign(new Error(), value, {refused: true, status: response.status, retry: retryAfter(response.headers.get("Retry-After"))});
  }
+ delete document.documentElement.dataset.uiAuthPending;
  topbar.hidden = false; signin.hidden = true; main.hidden = false;
  return response;
 }
@@ -96,7 +98,7 @@ function pagePosition(page, length, exact = true) { return (length ? number((pag
 
 function placePopover(popup, trigger) {
  const box = trigger.getBoundingClientRect(), size = popup.getBoundingClientRect();
- popup.style.left = Math.max(8, Math.min(box.left, innerWidth - size.width - 8)) + "px";
+ popup.style.left = Math.max(8, Math.min(box.left, document.documentElement.clientWidth - size.width - 8)) + "px";
  popup.style.top = Math.max(8, Math.min(box.bottom + 4, innerHeight - size.height - 8)) + "px";
 }
 function params(values) { return new URLSearchParams(Object.entries(values).filter(([,v]) => v !== undefined && v !== null && v !== "")).toString(); }
@@ -281,6 +283,7 @@ function listScope(search) {
 }
 function repositoryChoice(search) { const query = new URLSearchParams(search); return (query.get("repo") || "") + "&" + (query.get("repos") || ""); }
 async function route(inPlace = false) {
+ releasePointer();
  if (inPlace && screen?.requery && screen.pathname === location.pathname && listScope(screen.search) === listScope(location.search)) {
   // Another page of the same choice starts at its top; a repository choice keeps the scroll position.
   if (repositoryChoice(screen.search) === repositoryChoice(location.search)) scrollTo(0, 0);
@@ -358,6 +361,7 @@ function chooseStep(view, step, path, pane, scroll) {
  view.logReload = regions.reload;
  view.logReload();
  document.querySelectorAll(".steps [data-key]").forEach(node => { if (node.dataset.key === step.plan_path) node.setAttribute("aria-current", "step"); else node.removeAttribute("aria-current"); });
+ fitStepClocks();
  if (scroll && matchMedia("(max-width: 699px)").matches) pane.scrollIntoView({behavior: "instant"});
 }
 function releaseActions(view) {
@@ -402,6 +406,21 @@ function escapeTarget() {
  query.delete("repos"); query.delete("before");
  return "/runs" + (query.size ? "?" + query : "");
 }
+// Pointer feedback belongs to occasional actions; navigation and data stay instant.
+let pressedButton;
+function releasePointer() {
+ pressedButton?.removeAttribute("data-pointer-pressed"); pressedButton = null;
+}
+document.addEventListener("pointerdown", event => {
+ releasePointer();
+ const target = event.target.closest("button");
+ if (event.button !== 0 || !event.isPrimary || !target || target.disabled || target.closest(".row, nav, [role=tablist], .pages, .list-filter-bar, .repo-side, .milestones, .upstream-actions") || target.matches(".status-info, #theme, #upstream-toggle")) return;
+ pressedButton = target; target.setAttribute("data-pointer-pressed", "");
+});
+document.addEventListener("pointerup", releasePointer);
+document.addEventListener("pointercancel", releasePointer);
+document.addEventListener("keydown", releasePointer);
+window.addEventListener("blur", releasePointer);
 document.addEventListener("keydown", event => {
  const raw = document.querySelector("dialog.raw-log[open]");
  if (raw) { if (event.key === "Escape") { event.preventDefault(); raw.close(); } return; }

@@ -358,9 +358,10 @@ export async function upstreams(client) {
   check(tree.nodes.some(node=>node.role?.value==='button'&&node.name?.value==='Upstreams: 2')&&['empty 0','mirror 1','origin 2'].every(name=>tree.nodes.some(node=>node.role?.value==='checkbox'&&node.name?.value===name)),'selector missing accessible button or checkbox labels '+JSON.stringify(tree.nodes.filter(node=>['button','checkbox'].includes(node.role?.value)).map(node=>({role:node.role.value,name:node.name?.value}))));
   for(const width of [320,360,760,1024,1280]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+   await evaluate('new Promise(requestAnimationFrame)');
    check(await evaluate(`document.documentElement.scrollWidth<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().right<=${width}&&document.querySelector('#upstream-options').getBoundingClientRect().left>=0`),'upstream menu overflowed at '+width);
-   check(await evaluate(`getComputedStyle(document.querySelector('#upstream-options')).position==='absolute'&&Array.from(document.querySelectorAll('#upstream-options label')).every(label=>label.getBoundingClientRect().height===document.querySelector('#upstream-options label').getBoundingClientRect().height)`),'dropdown lost its button-relative position or uniform rows at '+width);
-   check(await evaluate(`Math.abs(document.querySelector('#upstream-options').getBoundingClientRect().top-document.querySelector('#upstream-toggle').getBoundingClientRect().bottom-6)<1`),'upstream menu detached from button at '+width);
+   check(await evaluate(`getComputedStyle(document.querySelector('#upstream-options')).position==='fixed'&&Array.from(document.querySelectorAll('#upstream-options label')).every(label=>label.getBoundingClientRect().height===document.querySelector('#upstream-options label').getBoundingClientRect().height)`),'dropdown lost its button-relative position or uniform rows at '+width);
+   check(await evaluate(`Math.abs(document.querySelector('#upstream-options').getBoundingClientRect().top-document.querySelector('#upstream-toggle').getBoundingClientRect().bottom-4)<1`),'upstream menu detached from button at '+width);
    if(width===360||width===1280){const capture=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/upstreams-${width}.png`,Buffer.from(capture.data,'base64'));}
   }
   await client.cdp('Emulation.clearDeviceMetricsOverride');
@@ -372,6 +373,7 @@ export async function upstreams(client) {
   try {
    for(const width of [320,360,760,1024,1280])for(const palette of ['light','dark']) {
     await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    await evaluate('new Promise(requestAnimationFrame)');
     const menu=await evaluate(`(()=>{theme(${JSON.stringify(palette)});const r=upstreamOptions.getBoundingClientRect();return {left:r.left,right:r.right,client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth};})()`);
     check(menu.left>=0&&menu.right<=menu.client&&menu.scroll<=menu.client,'long upstream names must keep the menu inside the usable viewport '+JSON.stringify({width,palette,menu}));
    }

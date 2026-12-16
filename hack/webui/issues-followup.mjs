@@ -32,7 +32,7 @@ export async function issuesFollowup(client,only) {
     if(path!=='/status')await client.evaluate(`document.querySelector('#upstream-toggle').click()`);
     const m=await client.evaluate(`(()=>{const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,height:r.height};};return {pickerVisible:document.querySelector('#upstream-picker').checkVisibility(),nav:[...document.querySelectorAll('header nav a')].map(rect),toggle:rect(document.querySelector('#upstream-toggle')),menu:rect(document.querySelector('#upstream-options')),overflow:document.documentElement.scrollWidth>innerWidth,rows:[...document.querySelectorAll('.issues a.row,.ms-row:not(.priority-row)')].filter(n=>n.checkVisibility()&&!n.closest('.server-facts')).map(n=>n.getBoundingClientRect().height)};})()`);
     check(m.nav.every(r=>r.height>=30),'phone navigation touch height '+JSON.stringify({width,path,...m}));
-    check(path==='/status'?!m.pickerVisible:m.pickerVisible&&Math.abs(m.menu.y-m.toggle.bottom-6)<1&&m.menu.x>=0&&m.menu.right<=width,'upstream menu must follow button '+JSON.stringify({width,path,...m}));
+    check(path==='/status'?!m.pickerVisible:m.pickerVisible&&Math.abs(m.menu.y-m.toggle.bottom-4)<1&&m.menu.x>=0&&m.menu.right<=width,'upstream menu must follow button '+JSON.stringify({width,path,...m}));
     check(!m.overflow&&m.rows.every(h=>h===37),'rows/header overflow '+JSON.stringify({width,path,...m}));
     if(path==='/status')await statusFacts(client,{width,path});
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/followup-${path.split('?')[0].slice(1)}-${width}.png`,Buffer.from(shot.data,'base64'));

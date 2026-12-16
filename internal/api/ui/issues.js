@@ -99,8 +99,9 @@ function issuesScreen(view, id) {
  if (new URLSearchParams(location.search).get("agents") === "online") return agentsScreen(view);
  const signal = view.controller.signal, tabs = h("div"), scope = h("div", {class: "issue-scope"}), bottom = h("div"), region = h("div", {class: "issues"});
  const sidebar = h("aside", {class: "milestones", "aria-label": "Issue filters"});
- const picker = h("select", {class: "milestone-picker", "data-key": "milestone", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
+ const picker = h("select", {class: "milestone-picker", hidden: "", "data-key": "milestone", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
  const priorityPicker = h("select", {class: "milestone-picker priority-picker", "data-key": "priority", "aria-label": "Priority", onchange: () => navigate(priorityPicker.value)});
+ paintPriorityPicker(priorityPicker, issueChoice(new URLSearchParams(location.search)));
  const bar = listFilterBar(view, tabs, "issues");
  main.append(scope, filterWorkspace(bar, [picker, priorityPicker, region, bottom], sidebar, "issues-workspace"));
  view.requery = () => {
@@ -219,7 +220,13 @@ function agentsScreen(view) {
   const page = await readIssuePage({limit: 1}, signal, true);
   if (signal.aborted) return;
   tabs.replaceChildren(issueViewTabs(page, {view: "agents"}));
-  list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Last action", "State"].map(word => h("span", {}, word))),
-   ...(page.agents?.rows || []).map(agent => onlineAgentRow(agent, Date.now())));
+  const agents = page.agents?.rows || [], rows = [], now = Date.now();
+  for (let offset = 0; offset < agents.length; offset += 50) {
+   if (signal.aborted) return;
+   rows.push(...agents.slice(offset, offset + 50).map(agent => onlineAgentRow(agent, now)));
+   if (offset + 50 < agents.length) await new Promise(requestAnimationFrame);
+   if (signal.aborted) return;
+  }
+  list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Last action", "State"].map(word => h("span", {}, word))), ...rows);
  };
 }

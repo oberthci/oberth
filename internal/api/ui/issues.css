@@ -43,7 +43,7 @@
 .issue-label.system { border-color: var(--edge); color: var(--fg); }
 .milestone-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .milestones { display: grid; border: 1px solid var(--window-edge); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px var(--shadow); }
-.milestones { position: sticky; top: 60px; grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
+.milestones { position: sticky; top: calc(60px + env(safe-area-inset-top, 0px)); grid-template-columns: minmax(0, 1fr) max-content 60px; column-gap: 10px; font-size: 12px; }
 .milestones .row { padding-block: 0; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .milestone-bar { display: inline-flex; gap: 1px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--line); }
 .milestone-bar i, .done-bar i { display: block; min-width: 2px; height: 100%; flex: 0 1 auto; }
@@ -123,7 +123,7 @@
  .issues .host { max-width: 5ch; }
 }
 
-.issue-scope { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11px; color: var(--muted); }
+.issue-scope { min-block-size: calc(1lh + 16px); display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11px; color: var(--muted); }
 .issue-scope:not(:empty) { padding-block: 8px; }
 .issue-filter { display: inline-flex; gap: 4px; white-space: nowrap; }
 
@@ -169,6 +169,7 @@
 }
 
 .agents-panel { min-width: 0; }
+.online-agent { content-visibility: auto; contain-intrinsic-block-size: var(--row); }
 .agents-list .row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1.8fr) max-content; align-items: center; gap: 12px; }
 .agents-list .row > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agents-list .agent-identity { display: flex; align-items: center; gap: 6px; }
@@ -240,7 +241,7 @@
 
 
 @media (max-width: 399px) {
- :root main:has(.filter-workspace, .repository-workspace) { padding-inline: 4px; }
+ :root main:has(.filter-workspace, .repository-workspace) { padding-inline: max(4px, env(safe-area-inset-left, 0px)) max(4px, env(safe-area-inset-right, 0px)); }
 }
 @media (max-width: 519px) {
  .issues .row { padding-inline: 0; gap: 1px; font-size: 11px; }

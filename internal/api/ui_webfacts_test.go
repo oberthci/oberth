@@ -42,7 +42,7 @@ func TestUIWebFactsEmptyFinishedLog(t *testing.T) {
 	source := app[strings.Index(app, "function chooseStep("):strings.Index(app, "function releaseActions(")]
 	script := `const assert=require('node:assert/strict');
 function h(tag,attrs={},...children){return {tag,attrs,children:children.flat(),hidden:false,textContent:'',append(...nodes){this.children.push(...nodes)},replaceChildren(...nodes){this.children=nodes}}}
-const stepHeader=()=>[],replace=()=>{},logMessage=()=>'',decorateLog=()=>{},resetLog=(regions,text)=>{regions.output.textContent=text};
+const fitStepClocks=()=>{},stepHeader=()=>[],replace=()=>{},logMessage=()=>'',decorateLog=()=>{},resetLog=(regions,text)=>{regions.output.textContent=text};
 const document={querySelectorAll:()=>[]},ResizeObserver=class{observe(){}disconnect(){}};
 let content='',result={usage:{body:{logical:400}},meta:{}};
 const loadLog=(view,path,args,regions)=>{regions.output.textContent=content;regions.update(result)};

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 
 // Execution-node seconds; unmeasured lanes retain weight 1 per invocation.
 export const browserLanes = [
+ {name:'designPass', seconds:1, calls:1},
  {name:'agentsList', seconds:1, calls:1},
  {name:'agentsListStatus', seconds:1, calls:1},
  {name:'assistedSteps', seconds:20.46, calls:1},
