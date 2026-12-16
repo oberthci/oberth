@@ -249,3 +249,5 @@ func TestIssueActivityFailureAndOmissionKeepBody(t *testing.T) {
 		t.Fatal("activity was not opt-in", port.calls)
 	}
 }
+
+func (issuePresenceFixture) ObserveAgents(actor.Actor, time.Time, map[string]model.OnlineAgent) {}

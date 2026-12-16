@@ -3,20 +3,29 @@ package model
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"time"
 )
+
+// AgentAction retains only the operation name and its observation time.
+type AgentAction struct {
+	Operation string    `json:"operation"`
+	At        time.Time `json:"at"`
+}
 
 // OnlineAgent is one scoped live claimant, with all its visible issue IDs.
 // Transport session references and account metadata are never included.
 type OnlineAgent struct {
-	Agent    string    `json:"agent"`
-	Host     string    `json:"host"`
-	Vendor   string    `json:"vendor"`
-	Issues   []int64   `json:"issues"`
-	LastSeen time.Time `json:"last_seen"`
-	RunID    string    `json:"run_id,omitempty"`
-	RunState string    `json:"run_state,omitempty"`
-	Step     string    `json:"step,omitempty"`
+	LastAction *AgentAction `json:"last_action,omitempty"`
+	State      string       `json:"state"`
+	Agent      string       `json:"agent"`
+	Host       string       `json:"host"`
+	Vendor     string       `json:"vendor"`
+	Issues     []int64      `json:"issues"`
+	LastSeen   time.Time    `json:"last_seen"`
+	RunID      string       `json:"run_id,omitempty"`
+	RunState   string       `json:"run_state,omitempty"`
+	Step       string       `json:"step,omitempty"`
 }
 
 // IssueAgents groups the same observed claims used by the Working view.
@@ -37,7 +46,7 @@ func IssueAgents(work map[int64]IssueLock, now time.Time) map[string]OnlineAgent
 		key := lock.Session().Key()
 		row, ok := out[key]
 		if !ok {
-			row = OnlineAgent{Agent: lock.Agent, Host: lock.Host, Vendor: vendors[key]}
+			row = OnlineAgent{State: "gone", Agent: lock.Agent, Host: lock.Host, Vendor: vendors[key]}
 			if row.Agent == "" {
 				row.Agent = lock.Owner
 			}
@@ -64,17 +73,18 @@ func OnlineAgents(agents map[string]OnlineAgent, includeRows bool) AgentsOnline 
 		}
 		out.ByVendor[row.Vendor]++
 	}
-	slices.SortFunc(out.Rows, func(a, b OnlineAgent) int {
+	sort.Slice(out.Rows, func(i, j int) bool {
+		a, b := out.Rows[i], out.Rows[j]
 		if n := b.LastSeen.Compare(a.LastSeen); n != 0 {
-			return n
+			return n < 0
 		}
 		if n := cmp.Compare(a.Agent, b.Agent); n != 0 {
-			return n
+			return n < 0
 		}
 		if n := cmp.Compare(a.Host, b.Host); n != 0 {
-			return n
+			return n < 0
 		}
-		return cmp.Compare(b.Issues[0], a.Issues[0])
+		return b.Issues[0] < a.Issues[0]
 	})
 	return out
 }

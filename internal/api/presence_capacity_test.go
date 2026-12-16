@@ -57,7 +57,7 @@ func (p *agentPresence) fillSessionCapacity(t *testing.T, global bool, first rpc
 	now := p.now()
 	if global {
 		for i := range presenceLimit - 1 {
-			p.sessions[fmt.Sprint(i)] = leaseConnection{Ref: fmt.Sprint(i), Credential: "other", Last: now}
+			p.sessions[fmt.Sprint(i)] = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: fmt.Sprint(i), Credential: "other", Last: now}}
 		}
 	} else {
 		for i := range presenceCredentialLimit - 1 {

@@ -274,3 +274,4 @@ webui:test:milestone comparison counts ignore scope, selected row is marked, clo
 
 go:internal/store:TestObservationSessionRetentionBuckets # #2512 replaces session buckets with TestObservationSessionRetentionSharedByIdentity; retains expiry/reopen and ordinary-tool checks, adds identity isolation and global bound.
 go:internal/service:TestStandingWatchEightSessionsRetention # #2512 replaces independent session quotas with TestStandingWatchSessionsShareIdentityRetention; real-store completed watches now share the identity ceiling and leave another identity room.
+webui:agents-list-controls.mjs:control:idle-duplicate # #2510 removes Last seen and idle-for; last-action and connection-state controls pin the replacement row.

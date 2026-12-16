@@ -15,7 +15,10 @@ import (
 	"github.com/oberthci/oberth/internal/stateport"
 )
 
-type leaseConnection = stateport.IssueSessionRecord
+type leaseConnection struct {
+	stateport.IssueSessionRecord
+	action *model.AgentAction
+}
 
 type sessionWrite struct {
 	key       string
@@ -34,7 +37,7 @@ func (p *agentPresence) session(ctx context.Context, req rpcRequest, c apicontra
 	}
 	// Store transactions observe leases through Ended; never hold p.mu over I/O.
 	if p.storage != nil && write.persist {
-		if err := p.storage.SaveIssueSession(ctx, write.key, write.value, write.forgotten); err != nil {
+		if err := p.storage.SaveIssueSession(ctx, write.key, write.value.IssueSessionRecord, write.forgotten); err != nil {
 			return "", err
 		}
 	}
@@ -69,13 +72,13 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 	write := sessionWrite{key: key}
 	if !ok || v.Ended != nil {
 		var room bool
-		write.forgotten, room = p.sessionRemovals(c.CredentialID, now)
+		write.forgotten, room = p.sessionRemovals(c.CredentialID, now, false)
 		if !room {
 			// An unknown reference ends claims without allocating a session.
 			// Keep it stable so a watch retains one accounting bucket.
-			return sessionWrite{value: leaseConnection{Ref: key}}
+			return sessionWrite{value: leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: key}}}
 		}
-		v = leaseConnection{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}
+		v = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Ref: rand.Text(), Credential: c.CredentialID, Actor: c.Actor.Clone(), Label: label, Vendor: c.AgentVendor}}
 		write.persist = true
 	} else {
 		// Traffic refreshes only memory; durable writes mark generation boundaries.
@@ -87,9 +90,9 @@ func (p *agentPresence) prepareSession(req rpcRequest, c apicontract.Caller, now
 	return write
 }
 
-func (p *agentPresence) sessionRemovals(credential string, now time.Time) ([]string, bool) {
+func (p *agentPresence) sessionRemovals(credential string, now time.Time, activityOnly bool) ([]string, bool) {
 	next := agentPresence{sessions: maps.Clone(p.sessions)}
-	if !next.sessionRoom(credential, now) {
+	if !next.sessionRoom(credential, now, activityOnly) {
 		return nil, false
 	}
 	var forgotten []string
@@ -116,13 +119,16 @@ func (p *agentPresence) commitSession(write sessionWrite) {
 	if old.Ref == write.value.Ref && old.Ended != nil && write.value.Ended == nil {
 		write.value.Ended = old.Ended
 	}
+	if old.Ref == write.value.Ref && old.action != nil && (write.value.action == nil || old.action.At.After(write.value.action.At)) {
+		write.value.action = old.action
+	}
 	p.sessions[write.key] = write.value
 }
 
 // Durable leases retain retired ends in storage. This bounded observation cache
 // also keeps in-flight readers from falling back to startup during replacement.
 func (p *agentPresence) rememberSessionEnd(v leaseConnection) {
-	if v.Ended == nil {
+	if v.Ref == "" || v.Ended == nil {
 		return
 	}
 	if p.retired == nil {
@@ -185,25 +191,14 @@ func (p *agentPresence) expireSessions(now time.Time) {
 	}
 }
 
-func (p *agentPresence) sessionRoom(credential string, now time.Time) bool {
+func (p *agentPresence) sessionRoom(credential string, now time.Time, activityOnly bool) bool {
 	p.expireSessions(now)
 	for k, old := range p.sessions {
-		if old.Ended != nil && !now.Before(old.Ended.Add(presenceRetention)) {
+		if old.Ended != nil && old.removable(activityOnly) && !now.Before(old.Ended.Add(presenceRetention)) {
 			delete(p.sessions, k)
 		}
 	}
-	n := 0
-	oldestKey := ""
-	var oldest time.Time
-	for key, old := range p.sessions {
-		if old.Ended == nil {
-			if old.Credential == credential {
-				n++
-			}
-		} else if oldestKey == "" || old.Ended.Before(oldest) {
-			oldestKey, oldest = key, *old.Ended
-		}
-	}
+	n, oldestKey := p.sessionUsage(credential, activityOnly)
 	if n >= presenceCredentialLimit {
 		return false
 	}
@@ -216,6 +211,26 @@ func (p *agentPresence) sessionRoom(credential string, now time.Time) bool {
 
 	return n < presenceCredentialLimit
 }
+func (v leaseConnection) removable(activityOnly bool) bool {
+	return !activityOnly || v.Ref == ""
+}
+
+func (p *agentPresence) sessionUsage(credential string, activityOnly bool) (int, string) {
+	n := 0
+	oldestKey := ""
+	var oldest time.Time
+	for key, old := range p.sessions {
+		if old.Ended == nil {
+			if old.Credential == credential {
+				n++
+			}
+		} else if old.removable(activityOnly) && (oldestKey == "" || old.Ended.Before(oldest)) {
+			oldestKey, oldest = key, *old.Ended
+		}
+	}
+	return n, oldestKey
+}
+
 func leaseSessionLabel(req rpcRequest, identity string) (string, model.IssueSession) {
 	var id, agent, host string
 	_ = json.Unmarshal(req.Metadata().Meta[apicontract.LeaseSessionMeta], &id)

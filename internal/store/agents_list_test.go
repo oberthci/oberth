@@ -37,7 +37,7 @@ func TestAgentsOnlineRunStepAndScope(t *testing.T) {
 	if online.Count != 1 || len(online.Rows) != 1 {
 		t.Fatal(online)
 	}
-	want := model.OnlineAgent{Agent: "lane", Host: "node", Vendor: "chatgpt", Issues: []int64{two.ID, one.ID}, LastSeen: at, RunID: r.ID, RunState: "held", Step: "verify"}
+	want := model.OnlineAgent{State: "gone", Agent: "lane", Host: "node", Vendor: "chatgpt", Issues: []int64{two.ID, one.ID}, LastSeen: at, RunID: r.ID, RunState: "held", Step: "verify"}
 	if !reflect.DeepEqual(online.Rows, []model.OnlineAgent{want}) {
 		t.Fatal(online)
 	}

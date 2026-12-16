@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/gitcache"
 	"github.com/oberthci/oberth/internal/gitport"
@@ -109,7 +110,9 @@ func (o *serverOwners) gitSession(ctx context.Context, s sshserver.Session) (res
 		return err
 	}
 	cacheOwnsRefusal = true
-	return o.cache.Receive(ctx, gitcache.ReceiveRequest{Repository: s.Command.Repository, Actor: who.Identity, Fingerprint: who.Fingerprint, AllowDefault: !policy.Agent, AlwaysRun: !policy.Agent, Admission: gitcache.ReleaseAdmission{DefaultBranch: head.Name, SHA: head.CommitSHA}, Input: s.Input, Output: s.Output, Diagnostics: s.Diagnostics, Begin: s.Begin, End: s.End, Deliver: o.deliver})
+	return o.cache.Receive(ctx, gitcache.ReceiveRequest{Repository: s.Command.Repository, Actor: who.Identity, Fingerprint: who.Fingerprint, AllowDefault: !policy.Agent, AlwaysRun: !policy.Agent, Admission: gitcache.ReleaseAdmission{DefaultBranch: head.Name, SHA: head.CommitSHA}, Input: s.Input, Output: s.Output, Diagnostics: s.Diagnostics, Begin: s.Begin, End: s.End, Deliver: o.deliver, Observed: func(agent, host string) {
+		o.observePush(who, agent, host)
+	}})
 }
 
 func (o *serverOwners) receiveHead(ctx context.Context, repository string) (gitport.Ref, error) {
@@ -138,4 +141,10 @@ func (o *serverOwners) assistSource(ctx context.Context, r sourcedelivery.Run, b
 	stage.AssistManifest = overlay.Manifest
 	stage.Bytes += overlay.ByteDelta
 	return stage, nil
+}
+
+func (o *serverOwners) observePush(who actor.Actor, agent, host string) {
+	if o.c.api != nil {
+		o.c.api.ObservePush(who, agent, host)
+	}
 }

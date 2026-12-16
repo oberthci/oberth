@@ -7,9 +7,9 @@ import {classicScrollbar} from './narrow-viewport.mjs';
 export async function agentsList(client) {
  const fixture=workspaceFixture(),results=[];
  fixture.agents={count:3,by_vendor:{chatgpt:1,claude:1,gemini:1},rows:[
-  {agent:'runner',host:'build-host',vendor:'chatgpt',issues:[12154,12153],last_seen:'2026-11-16T20:21:00Z',run_id:'22222222abcdef',run_state:'held',step:'verify'},
-  {agent:'lane-2',host:'test-host',vendor:'claude',issues:[12152,12151,12150,12149,12148],last_seen:'2026-11-16T20:10:00Z'},
-  {agent:'lane-3',host:'local',vendor:'gemini',issues:[12147],last_seen:'2026-11-16T20:00:00Z'},
+  {agent:'runner',host:'build-host',vendor:'chatgpt',issues:[12154,12153],state:'connected',last_action:{operation:'run_wait',at:'2026-11-16T20:20:00Z'},run_id:'22222222abcdef',run_state:'held',step:'verify'},
+  {agent:'lane-2',host:'test-host',vendor:'claude',issues:[12152,12151,12150,12149,12148],state:'gone',last_action:{operation:'git push',at:'2026-11-16T20:08:00Z'}},
+  {agent:'lane-3',host:'local',vendor:'gemini',issues:[12147],state:'gone'},
  ]};
  const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
  try {
@@ -33,17 +33,22 @@ export async function agentsList(client) {
       columns:[...rows[0].children].filter(n=>n.checkVisibility()).length,whole:[...rows[0].children].filter(n=>n.checkVisibility()).every(n=>n.scrollWidth<=n.clientWidth),
       issues:[...rows[0].querySelectorAll('.agent-issues a')].map(n=>new URL(n.href).pathname),
       many:rows[1].querySelector('.agent-issues').textContent,manyTitle:rows[1].querySelector('.agent-issues').title,
-      doing:rows[0].querySelector('.agent-doing').textContent,idle:rows[1].querySelector('.agent-doing').textContent,
-      issueCells:rows.every(r=>r.querySelector('.agent-issues').checkVisibility()),lastInTitle:rows.every(r=>r.querySelector('.agent-identity').title.includes('Last seen')),idleSeen:rows[1].querySelector('.agent-seen').textContent,seen:rows[0].querySelector('.agent-seen').checkVisibility(),last:rows[0].querySelector('time')?.dateTime};
+      doing:rows[0].querySelector('.agent-doing').textContent,push:rows[1].querySelector('.agent-doing').textContent,
+      states:rows.map(r=>r.querySelector('.agent-state').textContent),empty:rows[2].querySelector('.agent-doing').textContent,
+      issueCells:rows.every(r=>r.querySelector('.agent-issues').checkVisibility()),lastSeen:rows.some(r=>r.textContent.includes('idle for')||r.title.includes('Last seen')||r.querySelector('.agent-seen'))};
     })()`);
-    check(geometry.count===expected&&geometry.rows===expected&&!geometry.overflow&&geometry.oneLine&&geometry.whole&&geometry.headers.every(n=>n.whole&&!n.breaks.length)&&geometry.columns===(width<=760?2:width<=1000?3:4)&&geometry.issueCells&&geometry.lastInTitle&&geometry.idleSeen===''&&geometry.seen===(width>1000),'agent rows must fit every width '+JSON.stringify({width,palette,...geometry}));
+    check(geometry.count===expected&&geometry.rows===expected&&!geometry.overflow&&geometry.oneLine&&geometry.whole&&geometry.headers.every(n=>n.whole&&!n.breaks.length)&&geometry.columns===4&&geometry.issueCells&&!geometry.lastSeen,'agent rows must fit every width '+JSON.stringify({width,palette,...geometry}));
+    check(geometry.headers.map(n=>n.text).join(',')==='Agent,Issues,Last action,State','agent column headings '+JSON.stringify(geometry.headers));
     check(geometry.glyphs&&geometry.names.join(',')==='runner@build-host,lane-2@test-host,lane-3@local','agent identities and activity order');
     check(geometry.issues.join(',')==='/issues/12154,/issues/12153'&&geometry.many==='5 issues'&&geometry.manyTitle.includes('#12152')&&geometry.manyTitle.includes('#12148'),'agent issue links and count title '+JSON.stringify(geometry));
-    check(geometry.doing.includes('22222222')&&geometry.doing.includes('held')&&geometry.doing.includes('verify')&&geometry.idle==='idle for 12m'&&geometry.last==='2026-11-16T20:21:00Z','agent current activity and last seen '+JSON.stringify(geometry));
+    check(geometry.doing==='run_wait 2m'&&geometry.push==='git push 14m'&&geometry.empty===''&&geometry.states.join(',')==='connected,gone,gone','agent last action and session state '+JSON.stringify(geometry));
     results.push({width,palette,...geometry});
     if([400,1440].includes(width)){const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/agents-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));}
    }
   }
+  await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:800,deviceScaleFactor:1,mobile:false});
+  await client.evaluate(`workspaceData.agents.rows[0].last_action.operation='upstream_repository_archive';screen.read()`);
+  check(await client.evaluate(`(()=>{const row=document.querySelector('.online-agent'),action=row.querySelector('.agent-doing');return row.getBoundingClientRect().height===37&&row.scrollWidth<=row.clientWidth&&document.documentElement.scrollWidth<=document.documentElement.clientWidth&&action.checkVisibility()&&action.title==='upstream_repository_archive 2m'&&row.querySelector('.agent-state').textContent==='connected';})()`),'long agent operations stay on one phone line');
   await client.loaded('/issues?view=working','.issues .head');await client.evaluate('screen.reading');
   check(await client.evaluate(`!document.querySelector('.issue-group')`),'working issues have no milestone headings');
   await client.evaluate(`workspaceData.agents={count:0,by_vendor:{},rows:[]};document.querySelector('a.ltab.agents').click()`);await client.evaluate('screen.reading');

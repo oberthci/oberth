@@ -207,9 +207,6 @@ func (c *Client) attempt(ctx context.Context, d apicontract.Definition, input js
 	if err != nil {
 		return nil, false, false, failure("reply", err)
 	}
-	if len(body) > apicontract.RequestBytes {
-		return nil, false, false, failure("request_size", nil)
-	}
 	resp, err := c.send(ctx, http.MethodPost, body, nil)
 	if err != nil {
 		retry, classified := exchangeFailure(d, resp, err)

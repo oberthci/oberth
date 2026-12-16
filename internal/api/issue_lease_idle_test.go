@@ -36,7 +36,7 @@ func TestIssueLeaseIdleSessionExpiresAndReclaimsCapacity(t *testing.T) {
 	if lock.Live(end) {
 		t.Fatal("idle session's run kept lease live")
 	}
-	if !p.sessionRoom(c.CredentialID, end) {
+	if !p.sessionRoom(c.CredentialID, end, false) {
 		t.Fatal("idle sessions exhausted credential cap")
 	}
 }

@@ -25,6 +25,8 @@ class GitFixtureCache(unittest.TestCase):
 
     def fill(self, output):
         shutil.copytree(self.prepared, output)
+        manifest = output / 'manifest.json'
+        manifest.chmod(manifest.stat().st_mode | 0o200)
         return output
 
     def test_key_covers_versions_sources_builder_toolchain_and_flags(self):

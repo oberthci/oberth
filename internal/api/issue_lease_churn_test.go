@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/stateport"
 	"testing"
 	"time"
 )
@@ -50,20 +51,20 @@ func TestIssueLeaseChurnPreservesLiveCapsAndEnds(t *testing.T) {
 			if global {
 				credential = fmt.Sprint(i)
 			}
-			p.sessions[fmt.Sprint(i)] = leaseConnection{Credential: credential, Last: now}
+			p.sessions[fmt.Sprint(i)] = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Credential: credential, Last: now}}
 		}
-		if p.sessionRoom("holder", now) {
+		if p.sessionRoom("holder", now, false) {
 			t.Fatal("live cap lost", global)
 		}
 		end := now.Add(time.Minute)
-		p.sessions["0"] = leaseConnection{Credential: "holder", Ended: &end}
-		if !p.sessionRoom("holder", end) {
+		p.sessions["0"] = leaseConnection{IssueSessionRecord: stateport.IssueSessionRecord{Credential: "holder", Ended: &end}}
+		if !p.sessionRoom("holder", end, false) {
 			t.Fatal("closed slot not reclaimed", global)
 		}
 		if p.Ended("0") == nil {
 			t.Fatal("evicted old lease revived")
 		}
-		p.sessionRoom("other", end.Add(presenceRetention))
+		p.sessionRoom("other", end.Add(presenceRetention), false)
 		if _, ok := p.sessions["0"]; ok {
 			t.Fatal("expired tombstone retained")
 		}
@@ -79,7 +80,7 @@ func TestIssueLeaseReclaimedSessionCannotReviveOldReference(t *testing.T) {
 	req.Method = apicontract.SessionEndMethod
 	req.ID = nil
 	p.testSession(t, req, c, now)
-	p.sessionRoom("other", now.Add(presenceRetention))
+	p.sessionRoom("other", now.Add(presenceRetention), false)
 	req.Method = "tools/call"
 	req.ID = json.RawMessage(`1`)
 	fresh := p.testSession(t, req, c, now.Add(presenceRetention))
