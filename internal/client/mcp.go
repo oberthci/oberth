@@ -27,6 +27,7 @@ type Config struct {
 }
 
 type Client struct {
+	channelIdentity     func() error
 	eventSessionUsed    atomic.Bool
 	eventSession        string
 	leaseSession        string
@@ -73,6 +74,7 @@ func New(cfg Config) (*Client, error) {
 }
 
 // Close ends a standalone watch session and releases idle connections.
+//
 //nolint:contextcheck,nolintlint // Cleanup has its own two-second context; contextcheck consumes this marker.
 func (c *Client) Close() {
 	if c.eventSessionUsed.Swap(false) && c.leaseSession == "" {
@@ -101,7 +103,11 @@ func (c *Client) endSession(ctx context.Context, req rpcRequest) {
 // Call returns the original tool payload and whether the server refused it.
 // A safe read can reconnect only within this call's original deadline and outage window.
 func (c *Client) Call(ctx context.Context, d apicontract.Definition, input json.RawMessage) (json.RawMessage, bool, error) {
-	data, refused, err := c.call(ctx, d, input, rpcExchange{request: rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "tools/call"}})
+	data, refused, restarting, err := c.call(ctx, d, input, rpcExchange{request: rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "tools/call"}})
+	// Only the channel owns observation beyond this call's retry allowance.
+	if restarting && c.channelIdentity != nil {
+		return nil, false, channelRestartFailure(data, refused)
+	}
 	if refused {
 		var wire struct{ Error *struct{ Code int } }
 		if json.Unmarshal(data, &wire) == nil && wire.Error != nil && wire.Error.Code >= -32022 && wire.Error.Code <= -32020 {
@@ -119,7 +125,8 @@ func (c *Client) Call(ctx context.Context, d apicontract.Definition, input json.
 	return value, refused, err
 }
 
-func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.RawMessage, wire rpcExchange) (json.RawMessage, bool, error) {
+// call also reports an explicit handover reply that exhausted its retry budget.
+func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.RawMessage, wire rpcExchange) (json.RawMessage, bool, bool, error) {
 	parent := ctx
 	timeout := reconnectTimeout(ctx, d, input)
 	// The transport allowance belongs to this call, not an earlier parent deadline.
@@ -130,7 +137,7 @@ func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.
 	var feedback readFeedback
 	for {
 		if err := ctx.Err(); err != nil {
-			return nil, false, feedback.beforeSendFailure(d, err)
+			return nil, false, false, feedback.beforeSendFailure(d, err)
 		}
 		input = remainingInput(d, input, pollDeadline.Sub(c.now()))
 		data, refused, retry, err := c.attempt(ctx, d, input, wire)
@@ -138,7 +145,7 @@ func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.
 			retry = retryRequest(err)
 		}
 		if !retry || d.Mutation {
-			return data, refused, feedback.failure(d, err)
+			return data, refused, false, feedback.failure(d, err)
 		}
 		feedback.lost = feedback.lost || (err != nil && retryRequest(err))
 		if budget == nil {
@@ -154,10 +161,10 @@ func (c *Client) call(ctx context.Context, d apicontract.Definition, input json.
 		}
 		delay, ok := budget.Next(c.now())
 		if !ok {
-			return data, refused, feedback.failure(d, err)
+			return data, refused, err == nil, feedback.failure(d, err)
 		}
 		if err = c.retryWait(ctx, delay, &feedback); err != nil {
-			return nil, false, feedback.failure(d, err)
+			return nil, false, false, feedback.failure(d, err)
 		}
 	}
 }

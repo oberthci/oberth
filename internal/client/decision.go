@@ -40,7 +40,7 @@ func (c *Client) CallDecision(ctx context.Context, d apicontract.Definition, inp
 	}
 	params, _ := json.Marshal(map[string]any{"_meta": formMetadata()})
 	wire := rpcExchange{request: rpcRequest{JSONRPC: "2.0", ID: json.RawMessage("1"), Method: "tools/call", Params: params}}
-	data, refused, err := c.call(ctx, d, input, wire)
+	data, refused, _, err := c.call(ctx, d, input, wire)
 	if err != nil || refused {
 		return data, refused, err
 	}
@@ -96,7 +96,7 @@ func (c *Client) completeDecision(ctx context.Context, next decisionContinuation
 		replyCtx, cancel = context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 	}
-	data, refused, err := c.call(replyCtx, next.Definition, next.Input, next.Wire)
+	data, refused, _, err := c.call(replyCtx, next.Definition, next.Input, next.Wire)
 	if next.AnswerError != nil {
 		return nil, false, next.AnswerError
 	}

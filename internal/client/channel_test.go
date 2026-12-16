@@ -29,6 +29,7 @@ func testChannelHandshakeAndSingleStandingWatch(t *testing.T) {
 	b := fake.Bindings()
 	h, reads, entered := channelHandshakeHandler(t)
 	b.EventsWait.Handler = h
+	b.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{}
 	cfg := bridgeProfile(t, streamingTransport(server(t, b)))
 	cfg.Channel = true
 	seedChannelCursor(t, cfg)
@@ -72,6 +73,9 @@ func channelHandshakeHandler(t *testing.T) (*fake.Handler[apicontract.EventsWait
 	h.Run = func(ctx context.Context) (apicontract.EventResult, error) {
 		inputs, _, _ := h.Observed()
 		q := inputs[len(inputs)-1]
+		if q.Snapshot {
+			return apicontract.EventResult{}, nil
+		}
 		checkChannelWatchArgs(t, q)
 		switch reads.Add(1) {
 		case 1:
@@ -163,6 +167,10 @@ func TestChannelStopsOnRefusal(t *testing.T) {
 	p.send(1, "initialize", map[string]any{"protocolVersion": "2025-11-25"})
 	p.frame()
 	p.send(nil, "notifications/initialized", nil)
+	var frame struct{ Params channelNotice }
+	if err := json.Unmarshal(p.frame(), &frame); err != nil || frame.Params.Content != "Channel stopped; read run state" {
+		t.Fatal("missing stop notice", frame, err)
+	}
 	err := <-p.done
 	if err == nil || calls.Load() != 1 {
 		t.Fatal("refusal retried or returned success", err, calls.Load())
@@ -171,8 +179,8 @@ func TestChannelStopsOnRefusal(t *testing.T) {
 		t.Fatal("refusal was not delivered", err)
 	}
 	select {
-	case frame := <-p.frames:
-		t.Fatal("push after refusal", string(frame))
+	case extra := <-p.frames:
+		t.Fatal("duplicate stop notice", string(extra))
 	default:
 	}
 }
@@ -261,7 +269,16 @@ func TestChannelCatchUpValidatesArgumentsBeforeReading(t *testing.T) {
 
 func TestChannelEOFInterruptsBlockedPush(t *testing.T) {
 	b := fake.Bindings()
-	b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Kind: "run.held", RunID: "invented-run"}}, NextAfterID: 1}}}
+	h := &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{}
+	h.Run = func(context.Context) (apicontract.EventResult, error) {
+		inputs, _, _ := h.Observed()
+		if inputs[len(inputs)-1].Snapshot {
+			return apicontract.EventResult{}, nil
+		}
+		return apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, Kind: "run.held", RunID: "invented-run"}}, NextAfterID: 1}}, nil
+	}
+	b.EventsWait.Handler = h
+	b.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{}
 	cfg := bridgeProfile(t, streamingTransport(server(t, b)))
 	cfg.Channel = true
 	seedChannelCursor(t, cfg)

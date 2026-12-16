@@ -305,6 +305,11 @@ func reconnectRead(req *http.Request) bool {
 
 // Trace acquisition and the first HTTP response byte separately from TLS reads.
 func (c *Client) connectionAttempt(req *http.Request, state *connectionState, left time.Duration, notice *restartretry.Notice) (*http.Response, error) {
+	if c.channelIdentity != nil {
+		if err := c.channelIdentity(); err != nil {
+			return nil, err
+		}
+	}
 	ctx, cancel := context.WithCancel(req.Context())
 	ctx = context.WithValue(ctx, connectBudgetKey{}, left)
 	ctx = context.WithValue(ctx, connectionStateKey{}, state)
