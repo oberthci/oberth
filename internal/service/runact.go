@@ -46,6 +46,14 @@ func (s *Service) prepareCancelRun(ctx context.Context, a actor.Actor, id string
 	return a, r, err
 }
 
+func (s *Service) recheckCancelAuthority(ctx context.Context, a actor.Actor) (actor.Actor, error) {
+	current, err := s.allow(ctx, a, "run_cancel")
+	if err == nil && !sameReadAuthority(a, current) {
+		err = refuse(forbidden)
+	}
+	return current, err
+}
+
 func (s *Service) prepareCancel(ctx context.Context, a actor.Actor, q runAction) (func(context.Context) (apicontract.Receipt, error), error) {
 	a, r, err := s.prepareCancelRun(ctx, a, q.ID)
 	if err != nil {
@@ -63,7 +71,7 @@ func (s *Service) prepareCancel(ctx context.Context, a actor.Actor, q runAction)
 		input.SupersededBy = next.ID
 	}
 	return bounded(func(ctx context.Context) (apicontract.Receipt, error) {
-		current, _, err := s.prepareCancelRun(ctx, a, r.ID)
+		current, err := s.recheckCancelAuthority(ctx, a)
 		if err != nil {
 			return apicontract.Receipt{}, err
 		}
