@@ -27,7 +27,7 @@ func checkPushOnlyCredentials(t *testing.T, credential, origin string) {
 	who := admin()
 	who.Actor.Admin, who.Actor.Scope = false, []string{":push", "origin/team/widget"}
 	f.auth.Set(who, nil)
-	for _, tool := range []string{"run_get", "issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_cancel", "run_hold_abandon"} {
+	for _, tool := range []string{"run_get", "issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_cancel", "run_hold_release"} {
 		w := pushOnlyCredentialRequest(f, credential, origin, tool)
 		if credential != "bearer" && origin == "https://web.example" {
 			if w.Code != 403 {
@@ -55,7 +55,7 @@ func pushOnlyCredentialRequest(f *fixture, credential, origin, tool string) *htt
 	case "issue_append":
 		args["id"] = 1
 		args["text"] = "progress"
-	case "run_hold_abandon":
+	case "run_hold_release":
 		args["category"] = "infra"
 	case "run_hold_exec":
 		args["step"] = "build"
@@ -105,7 +105,7 @@ func TestPushOwnershipToolsListedFromSharedPolicy(t *testing.T) {
 	for _, m := range listTools(t, r, c) {
 		listed[m.Name] = true
 	}
-	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_get", "repo_list", "run_logs", "run_wait", "run_cancel", "run_hold_abandon"} {
+	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_get", "repo_list", "run_logs", "run_wait", "run_cancel", "run_hold_release"} {
 		if !listed[name] {
 			t.Error("push tool missing", name)
 		}
@@ -123,7 +123,7 @@ func TestPushTasksKeepSameOwnershipToolClass(t *testing.T) {
 	c.Actor.Admin = false
 	c.Actor.Scope = []string{":push", "origin/team/widget"}
 	f.auth.Set(c, nil)
-	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_patch", "run_resume", "run_hold_abandon", "run_cancel", "issue_update"} {
+	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_patch", "run_resume", "run_hold_release", "run_cancel", "issue_update"} {
 		args := map[string]any{"id": "12345678"}
 		if name == "issue_get" || name == "issue_append" || name == "issue_update" {
 			args["id"] = 1
@@ -131,7 +131,7 @@ func TestPushTasksKeepSameOwnershipToolClass(t *testing.T) {
 		if name == "issue_append" {
 			args["text"] = "progress"
 		}
-		if name == "run_hold_abandon" {
+		if name == "run_hold_release" {
 			args["category"] = "infra"
 		}
 		if name == "run_resume" {

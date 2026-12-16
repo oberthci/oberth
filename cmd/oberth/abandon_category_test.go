@@ -19,8 +19,8 @@ func TestHoldReleaseCLIRequiresCategory(t *testing.T) {
 		t.Fatal("missing category accepted")
 	}
 	b := fake.Bindings()
-	h := &fake.Handler[apicontract.RunHoldAbandonArgs, apicontract.Receipt]{}
-	b.RunHoldAbandon.Handler = h
+	h := &fake.Handler[apicontract.RunHoldReleaseArgs, apicontract.Receipt]{}
+	b.RunHoldRelease.Handler = h
 	app, out, diagnostic := fixture(t, b)
 	if code := app.run(t.Context(), []string{"run", "hold", "release", "11111111", "--category", "outside-container", "--reason", "change runner image"}); code != 0 {
 		t.Fatal(code, out.String(), diagnostic.String())

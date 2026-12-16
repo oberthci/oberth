@@ -38,14 +38,14 @@ func checkHoldReleaseRetry(t *testing.T, pickup bool) {
 		f.holds.setLive(runID, nil)
 		return nil
 	}
-	q := apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "infra", Reason: "helper unavailable"}
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), q)
+	q := apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "infra", Reason: "helper unavailable"}
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), q)
 	if _, err = execute(t.Context(), call, err); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 	f.restart(t)
 	// An administrator may finish the same generation's release.
-	call, err = f.s.PrepareRunHoldAbandon(t.Context(), apicontract.Caller{Actor: admin()}, q)
+	call, err = f.s.PrepareRunHoldRelease(t.Context(), apicontract.Caller{Actor: admin()}, q)
 	if _, err = execute(t.Context(), call, err); err != nil || calls != 2 {
 		t.Fatal("release retry failed", calls, err)
 	}
@@ -65,13 +65,13 @@ func TestHoldReleaseDuplicateAfterSuccess(t *testing.T) {
 			}
 			calls := 0
 			f.holds.Stop = func(context.Context, stateport.Run, model.LiveHold) error { calls++; return nil }
-			q := apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "infra"}
-			call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), q)
+			q := apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "infra"}
+			call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), q)
 			if _, err = execute(t.Context(), call, err); err != nil {
 				t.Fatal(err)
 			}
 			f.restart(t)
-			call, err = f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), q)
+			call, err = f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), q)
 			_, err = execute(t.Context(), call, err)
 			if calls != 1 || publicerr.Classify(err).Reason() != "hold already released" {
 				t.Fatal("duplicate lost release refusal", calls, err)

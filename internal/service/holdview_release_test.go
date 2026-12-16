@@ -41,7 +41,7 @@ func checkHoldViewReleaseRetry(t *testing.T, pickup bool) {
 		t.Fatal("pending/completed release dispatched resume")
 		return nil
 	}
-	checkHoldReleaseGuidance(t, f, "hold release pending", "Retry run_hold_abandon for this step to finish releasing the hold.")
+	checkHoldReleaseGuidance(t, f, "hold release pending", "Retry run_hold_release for this step to finish releasing the hold.")
 	checkReleaseActionRefusals(t, f, "pending", []string{"exec", "resume"})
 	if calls != 1 {
 		t.Fatal("a read or action retried release", calls)
@@ -83,6 +83,7 @@ func TestReleasedStepHistoryDoesNotMaskLiveGeneration(t *testing.T) {
 	h := fixtureHold(runID)
 	h.Generation++
 	f.holds.setLive(runID, []model.LiveHold{h})
+	checkLiveAndEndedGenerations(t, f, h.Generation)
 	dispatched := false
 	f.holds.Execute = func(_ context.Context, _ stateport.Run, got model.LiveHold, _ apicontract.RunHoldExecArgs) (apicontract.ExecResult, error) {
 		dispatched = got.Generation == h.Generation && got.PodUID == h.PodUID
@@ -112,5 +113,20 @@ func checkReleaseListGuidance(t *testing.T, page apicontract.HoldPage, reason, r
 		}
 	} else if len(page.Holds) != 1 || page.Holds[0].Actionable || page.Holds[0].Reason != reason || page.Holds[0].Remedy != remedy {
 		t.Fatal("release readiness lost guidance", page)
+	}
+}
+
+func checkLiveAndEndedGenerations(t *testing.T, f *fixture, generation int64) {
+	t.Helper()
+	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
+	page, err := execute(t.Context(), call, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Holds) != 1 || page.Holds[0].Generation != generation {
+		t.Fatal("live generation lost", page)
+	}
+	if len(page.HoldEnds) != 1 || page.HoldEnds[0].Generation != generation-1 {
+		t.Fatal("ended generation lost", page)
 	}
 }

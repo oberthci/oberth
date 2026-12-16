@@ -205,7 +205,11 @@ func (s *Service) holdAction(ctx context.Context, q holdRequest) (holdLease, err
 }
 func (s *Service) auditHoldAction(ctx context.Context, q holdRequest, lease holdLease) error {
 	r, h := lease.run, lease.hold
-	if _, err := s.prepareHold(ctx, apicontract.Caller{Actor: q.actor}, r.ID, "run_hold_"+q.kind); err != nil {
+	action := "run_hold_" + q.kind
+	if q.kind == "abandon" {
+		action = "run_hold_release"
+	}
+	if _, err := s.prepareHold(ctx, apicontract.Caller{Actor: q.actor}, r.ID, action); err != nil {
 		return err
 	}
 	reason := reasonAssisted
@@ -239,11 +243,11 @@ func (s *Service) PrepareRunHoldList(ctx context.Context, c apicontract.Caller, 
 	}
 	return bounded(func(ctx context.Context) (apicontract.HoldPage, error) {
 		return authorizedRead(ctx, s, readAuthority{a, "run_hold_list"}, func(ctx context.Context, current actor.Actor) (apicontract.HoldPage, error) {
-			return s.readRunHoldList(holdCallerContext(ctx, c), current, r)
+			return s.readRunHoldList(holdCallerContext(ctx, c), current, r, q.HoldEndCursor)
 		})
 	}), nil
 }
-func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r stateport.Run) (apicontract.HoldPage, error) {
+func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r stateport.Run, after int64) (apicontract.HoldPage, error) {
 	if _, err := s.resolveRepo(ctx, current, r.Repo); err != nil {
 		return apicontract.HoldPage{}, err
 	}
@@ -272,7 +276,14 @@ func (s *Service) readRunHoldList(ctx context.Context, current actor.Actor, r st
 	}
 	rows, err = s.failedHoldRows(ctx, r, rows)
 	rows = namedHolds(r, rows)
-	return apicontract.HoldPage{Holds: rows}, err
+	if err != nil {
+		return apicontract.HoldPage{}, err
+	}
+	ends, cursor, historyErr := s.readHoldEnds(ctx, r, after)
+	if historyErr != nil {
+		s.c.OnError(historyErr)
+	}
+	return apicontract.HoldPage{Holds: rows, HoldEnds: ends, HoldEndCursor: cursor, HoldEndsUnavailable: historyErr != nil}, nil
 }
 
 func (s *Service) recordHolds(ctx context.Context, a actor.Actor, r stateport.Run, saved *holdSnapshot) (holdSnapshot, error) {
@@ -301,7 +312,7 @@ func (s *Service) prepareHold(ctx context.Context, c apicontract.Caller, id, act
 		return holdRequest{}, err
 	}
 	r, err := s.resolveRun(ctx, a, runQuery{ID: id})
-	if err == nil && action == "run_hold_abandon" {
+	if err == nil && action == "run_hold_release" {
 		err = pushRunActionPolicy(a, r)
 	}
 	if err == nil {
@@ -309,8 +320,8 @@ func (s *Service) prepareHold(ctx context.Context, c apicontract.Caller, id, act
 	}
 	return holdRequest{actor: a, run: r}, err
 }
-func (s *Service) PrepareRunHoldAbandon(ctx context.Context, c apicontract.Caller, q apicontract.RunHoldAbandonArgs) (apicontract.Call[apicontract.Receipt], error) {
-	r, err := s.prepareHold(ctx, c, q.ID, "run_hold_abandon")
+func (s *Service) PrepareRunHoldRelease(ctx context.Context, c apicontract.Caller, q apicontract.RunHoldReleaseArgs) (apicontract.Call[apicontract.Receipt], error) {
+	r, err := s.prepareHold(ctx, c, q.ID, "run_hold_release")
 	if err != nil {
 		return nil, err
 	}

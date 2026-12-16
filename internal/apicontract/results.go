@@ -126,7 +126,10 @@ type Receipt struct {
 	Warning         string `json:"warning,omitempty"`
 }
 type HoldPage struct {
-	Holds []model.LiveHold `json:"holds"`
+	Holds               []model.LiveHold `json:"holds"`
+	HoldEnds            []model.HoldEnd  `json:"hold_ends,omitempty"`
+	HoldEndCursor       int64            `json:"hold_end_cursor"`
+	HoldEndsUnavailable bool             `json:"hold_ends_unavailable,omitempty"`
 }
 type ExecResult struct {
 	Stdout    string `json:"stdout"`

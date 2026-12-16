@@ -29,6 +29,7 @@ type HeldNotice struct {
 	PatchOnly        bool      `json:"patch_only"`
 	FirstCommand     string    `json:"first_command,omitempty"`
 	Guidance         string    `json:"guidance,omitempty"`
+	HoldDeadline     time.Time `json:"hold_deadline,omitzero"`
 	// Actionable and Reason are the hold's availability. In an offered notice
 	// (LiveHold.Notice) Reason is set only when the server refuses to repair the
 	// hold in place, and names why in server words, never authored text.
@@ -44,6 +45,17 @@ const (
 
 // Blocked reports an offered hold the server refuses to repair; Reason names why.
 func (h HeldNotice) Blocked() bool { return !h.Actionable && h.Reason != "" }
+
+// FixedBlockReason is the server-owned refusal vocabulary allowed in notifications.
+func (h HeldNotice) FixedBlockReason() string {
+	if h.Blocked() {
+		switch h.Reason {
+		case HoldSecretStepReason, HoldDeadlineReason:
+			return h.Reason
+		}
+	}
+	return ""
+}
 
 // ContinuationKey identifies the exact helper entry across blocking wait requests.
 func (h HeldNotice) ContinuationKey() string {

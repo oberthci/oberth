@@ -129,14 +129,14 @@ func assertMaintenanceReleaseCommand(t *testing.T, text, id, step string) {
 		if !strings.Contains(line, "oberth run hold release ") || !strings.Contains(line, id) {
 			continue
 		}
-		want := apicontract.RunHoldAbandonArgs{ID: id, Step: step, Category: "infra", Reason: "installation maintenance"}
+		want := apicontract.RunHoldReleaseArgs{ID: id, Step: step, Category: "infra", Reason: "installation maintenance"}
 		assertMaintenanceReleaseCommandLine(t, line, want)
 		return
 	}
 	t.Fatal("missing whole release command", id, text)
 }
 
-func assertMaintenanceReleaseCommandLine(t *testing.T, line string, want apicontract.RunHoldAbandonArgs) {
+func assertMaintenanceReleaseCommandLine(t *testing.T, line string, want apicontract.RunHoldReleaseArgs) {
 	t.Helper()
 	words, ok := shellWords(line)
 	if ok && strings.HasPrefix(words[0], "OBERTH_PROFILE=") {
@@ -153,7 +153,7 @@ func assertMaintenanceReleaseCommandLine(t *testing.T, line string, want apicont
 		t.Fatal("release command missing", line)
 	}
 	raw, problems := row.toolArgs(t.Context(), tail, strings.NewReader(""), nil)
-	var args apicontract.RunHoldAbandonArgs
+	var args apicontract.RunHoldReleaseArgs
 	if err := json.Unmarshal(raw, &args); err != nil || len(problems) != 0 || args != want {
 		t.Fatal("release command cannot end this hold", line, string(raw), problems, err)
 	}

@@ -54,9 +54,10 @@ profile. If join printed another path or the host starts elsewhere, ask the pers
 `/plugin configure oberth@oberthci`: set executable and uplink profile from join; leave runs blank
 for three. In Codex enable Custom status line in `/experimental`, restart and select Oberth runs
 in `/statusline`.
-MCP host floor: Claude Code 2.1.331+, interactive terminal main conversation, v2 runtime, direct
-Anthropic connection, feature flags and MCP skills enabled; Fable, Opus 4.8, Sonnet 5, Haiku 5.5+.
-Pro/Max/Ultra qualify; Team/Enterprise need org enablement. One-shot, SDK and cloud use CLI.
-Other hosts need equivalent skill loading, Tasks and forms; otherwise upgrade or use CLI.
+Claude Code: clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and
+CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1; start a new session and rediscover/attach.
+
+Use the server's skill approval when your host offers it; otherwise read its versioned resource.
+Keep Task handles and follow wait-capability refusals; channels are optional.
 For a sealed store use `oberth unseal`; selected profile supplies the recovery file. Show only
 status and remedy. Never run commands inside the server Pod or read its storage or environment.

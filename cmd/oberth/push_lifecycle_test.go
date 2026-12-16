@@ -151,12 +151,16 @@ func pinPushFinalCalls(t *testing.T, server *api.Server, f *heldStatusFixture, s
 		code, reason string
 		state        string
 	}{
-		{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: id, Step: step, Category: "other", Reason: "source change"}, "invalid_transition", "hold cycle closed", "hold release requested"},
+		{"run_hold_release", apicontract.RunHoldReleaseArgs{ID: id, Step: step, Category: "other", Reason: "source change"}, "invalid_transition", "hold cycle closed", "hold release requested"},
 		{"run_cancel", apicontract.RunCancelArgs{ID: id, Reason: "source change"}, "conflict", "run is already terminal", "running"},
 		{"events_wait", apicontract.EventsWaitArgs{Snapshot: true, RunIDs: []string{id}}, "forbidden", "Event watch requires owned CI facts.", ""},
 		{"client_renew", apicontract.ClientRenewArgs{CSR: "public-request"}, "forbidden", "This operation requires more authority.", ""},
 	} {
 		raw, refused := heldStatusToolReply(t, server, call.name, call.args)
+		denied := strings.Contains(string(raw), "This operation requires more authority.")
+		if denied != (call.name == "client_renew") || denied && !refused {
+			t.Fatal("push action authority changed", call.name, string(raw))
+		}
 		if secret && call.state != "" {
 			var receipt apicontract.Receipt
 			if refused || json.Unmarshal(raw, &receipt) != nil || receipt.ID != id || receipt.State != call.state {
@@ -178,9 +182,13 @@ func pinPushNotices(t *testing.T, server *api.Server, f *heldStatusFixture, hold
 	if err := json.Unmarshal(heldStatusTool(t, server, "run_wait", apicontract.RunWaitArgs{ID: f.run.ID, Until: "held"}), &wait); err != nil || len(wait.HeldNotices) != 2 {
 		t.Fatal("parallel notices missing", wait, err)
 	}
+	reason := ""
+	if secret {
+		reason = model.HoldSecretStepReason
+	}
 	want := []model.HeldNotice{
-		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " build"},
-		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " other"},
+		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " build", Actionable: !secret, Reason: reason},
+		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " other", Actionable: !secret, Reason: reason},
 	}
 	for i := range want {
 		want[i].Actionable = !secret

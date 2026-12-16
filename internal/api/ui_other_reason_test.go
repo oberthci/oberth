@@ -16,7 +16,7 @@ for(const reason of [null,'needs a source change']) {
  if(reason===null) {
   assert(calls.length===0&&refreshed===0&&!view.actionPending&&!view.actionAccepted&&view.actionButtons.length===before.length&&view.actionButtons.every((node,index)=>node.disabled===before[index]),'cancelled reason dispatched or locked actions');
  }else {
-  assert(calls.length===1&&calls[0].name==='run_hold_abandon'&&calls[0].args.category==='other'&&calls[0].args.reason===reason,'typed reason was not sent once');
+  assert(calls.length===1&&calls[0].name==='run_hold_release'&&calls[0].args.category==='other'&&calls[0].args.reason===reason,'typed reason was not sent once');
   assert(calls[0].signal===view.controller.signal&&refreshed===1&&view.actionAccepted,'accepted release lost observation');
  }
 }`)

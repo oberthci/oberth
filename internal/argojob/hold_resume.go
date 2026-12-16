@@ -383,7 +383,7 @@ func heldResumeEligibility(ctx context.Context, in ResumeInput, h model.LiveHold
 		return resumeRefusal("hold expired", "native or hold deadline elapsed")
 	}
 	if tooShort {
-		return resumeRefusal(model.HoldDeadlineReason, deadlineDetail(left))
+		return nativeDeadlineRefusal(left)
 	}
 	return nil
 }
@@ -406,4 +406,10 @@ func (e *Executor) holdReleaseReadiness(ctx context.Context, b nativebinding.Run
 		return &holdRecoveryError{err, holdRelease}
 	}
 	return nil
+}
+
+func nativeDeadlineRefusal(left int64) error {
+	e := publicerr.New(publicerr.InvalidTransition, model.HoldDeadlineReason, "Release hold; increase run or step deadline before a new push; assist TTL cannot extend it.", nil)
+	e.Detail = deadlineDetail(left)
+	return &holdRecoveryError{e, holdRelease}
 }

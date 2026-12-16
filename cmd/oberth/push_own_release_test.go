@@ -16,7 +16,7 @@ import (
 
 func TestPushOwnReleaseAndCancelCLIAndMCP(t *testing.T) {
 	for _, transport := range []string{"CLI", "MCP"} {
-		for _, tool := range []string{"run_cancel", "run_hold_abandon"} {
+		for _, tool := range []string{"run_cancel", "run_hold_release"} {
 			for _, identity := range []string{"owner", "other", "operator"} {
 				t.Run(transport+"/"+tool+"/"+identity, func(t *testing.T) {
 					checkPushOwnRelease(t, transport, tool, identity)
@@ -44,7 +44,7 @@ func checkPushOwnRelease(t *testing.T, transport, tool, identity string) {
 	app, _, _ := fixtureCaller(t, f.svc.Bindings(), who)
 	args := map[string]any{"id": f.run.ID, "reason": "superseded"}
 	words := []string{"run", "cancel", f.run.ID, "--reason", "superseded"}
-	if tool == "run_hold_abandon" {
+	if tool == "run_hold_release" {
 		args["step"], args["category"] = "build", "infra"
 		words = []string{"run", "hold", "release", f.run.ID, "--step", "build", "--category", "infra", "--reason", "superseded"}
 	}
@@ -68,7 +68,7 @@ func checkPushOwnRelease(t *testing.T, transport, tool, identity string) {
 func checkPushOwnAudit(t *testing.T, f *heldStatusFixture, who apicontract.Caller, tool string) {
 	t.Helper()
 	action, detail := "run.cancel", "superseded"
-	if tool == "run_hold_abandon" {
+	if tool == "run_hold_release" {
 		action, detail = "run.assist", `"Operation":"abandon"`
 	}
 	allowed := !who.Actor.PushOnly() || who.Actor.Identity == f.run.Origin.Actor

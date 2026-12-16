@@ -90,19 +90,19 @@ func TestMessageCatalogue(t *testing.T) {
 
 func TestCLIRemedyPresentationKeepsEvidenceAndJSON(t *testing.T) {
 	t.Parallel()
-	data := []byte(`{"reason":"run_hold_abandon unavailable","remedy":"Retry run_hold_abandon for this step to finish releasing the hold.","context":["Evidence: run_hold_abandon"],"detail":"Stored run_hold_abandon evidence."}`)
+	data := []byte(`{"reason":"run_hold_release unavailable","remedy":"Retry run_hold_release for this step to finish releasing the hold.","context":["Evidence: run_hold_release"],"detail":"Stored run_hold_release evidence."}`)
 	for _, refused := range []bool{false, true} {
 		app, out, diagnostic := fixture(t, fake.Bindings())
 		if err := app.render(data, refused, commonOptions{detail: true}); err != nil {
 			t.Fatal(err)
 		}
 		text := out.String() + diagnostic.String()
-		for _, want := range []string{"run_hold_abandon unavailable", "Evidence: run_hold_abandon", "Stored run_hold_abandon evidence.", "Retry oberth run hold release <id> --step=<step> --category=<category>."} {
+		for _, want := range []string{"run_hold_release unavailable", "Evidence: run_hold_release", "Stored run_hold_release evidence.", "Retry oberth run hold release <id> --step=<step> --category=<category>."} {
 			if !strings.Contains(text, want) {
 				t.Errorf("refused=%t missing %q in %s", refused, want, text)
 			}
 		}
-		if strings.Contains(text, "Retry run_hold_abandon") {
+		if strings.Contains(text, "Retry run_hold_release") {
 			t.Error("CLI remedy retained tool spelling", text)
 		}
 		out.Reset()
@@ -111,7 +111,7 @@ func TestCLIRemedyPresentationKeepsEvidenceAndJSON(t *testing.T) {
 			t.Fatal("CLI JSON changed", refused, out, diagnostic, err)
 		}
 	}
-	problem := publicerr.New(publicerr.Conflict, "hold release pending", "Retry run_hold_abandon for this step to finish releasing the hold.", nil)
+	problem := publicerr.New(publicerr.Conflict, "hold release pending", "Retry run_hold_release for this step to finish releasing the hold.", nil)
 	app, _, diagnostic := fixture(t, fake.Bindings())
 	if code := app.failed(problem); code != 1 || diagnostic.String() != "hold release pending\nRetry oberth run hold release <id> --step=<step> --category=<category>.\n" {
 		t.Fatal("local refusal lost CLI remedy", code, diagnostic)

@@ -16,7 +16,7 @@ for(const category of [null,'','outside-container','logs','refused','deadline','
  assert(prompts.length===(category==='other'?2:1)&&confirms.length===0,'release must ask for a category in its existing confirmation step');
  assert(['outside-container','logs','refused','deadline','guidance','infra','other'].every(value=>prompts[0].includes(value)),'category choices missing');
  if(!category){assert(calls.length===0&&!view.actionPending&&!release.disabled,'cancelled category dispatched or locked actions');continue}
- assert(calls.length===1&&calls[0].name==='run_hold_abandon','release must make one request');
+ assert(calls.length===1&&calls[0].name==='run_hold_release','release must make one request');
  assert(JSON.stringify(calls[0].args)===JSON.stringify({id:run.id,reason:category==='other'?'source change':'web UI',step:'build',category}),'release category or identity lost');
  assert(calls[0].signal===view.controller.signal&&refreshed===1&&view.actionAccepted,'accepted release lost observation');
  assert(errors.length===0,'release raised an error');

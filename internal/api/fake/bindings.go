@@ -38,7 +38,7 @@ func bindAction(b *apicontract.Bindings) {
 	b.PublishRetry.Handler = &Handler[apicontract.PublishRetryArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}
 	b.ReceiveOutbox.Handler = &Handler[apicontract.ReceiveOutboxArgs, apicontract.OutboxResult]{Value: apicontract.OutboxResult{Records: []apicontract.OutboxRecord{}}}
 	b.RunCancel.Handler = &Handler[apicontract.RunCancelArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}
-	b.RunHoldAbandon.Handler = &Handler[apicontract.RunHoldAbandonArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}
+	b.RunHoldRelease.Handler = &Handler[apicontract.RunHoldReleaseArgs, apicontract.Receipt]{Value: apicontract.Receipt{}}
 	b.RunHoldClaim.Handler = &Handler[apicontract.RunHoldClaimArgs, apicontract.RunHoldClaimResult]{Value: apicontract.RunHoldClaimResult{}}
 	b.RunHoldExec.Handler = &Handler[apicontract.RunHoldExecArgs, apicontract.ExecResult]{Value: apicontract.ExecResult{}}
 	b.RunHoldStats.Handler = &Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: model.AssistStats{Totals: model.AssistStatsCounts{TopExecRuns: []model.AssistRunContribution{}, TopHoldRuns: []model.AssistRunContribution{}, NotPickedUpReasons: []model.AssistReasonCount{}, ExpiredHoldReasons: []model.AssistReasonCount{}, NotOfferedReasons: []model.AssistReasonCount{}, UnrecordedHoldReasons: []model.AssistReasonCount{}, AbandonReasons: []model.AssistReasonCount{}, Refusals: []model.AssistReasonCount{}}, Repositories: []model.AssistRepoStats{}}}}

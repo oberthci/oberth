@@ -136,7 +136,7 @@ func archiveInterventionOutcome(t *testing.T, f *fixture, h model.LiveHold, mode
 	case "exec-resume-passed", "capture-failed":
 		return resumeArchiveIntervention(t, f, h, mode)
 	case "abandoned":
-		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: h.Step, Category: "outside-container"})
+		call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: h.Step, Category: "outside-container"})
 		if _, err = execute(t.Context(), call, err); err != nil {
 			t.Fatal(err)
 		}

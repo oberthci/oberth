@@ -111,7 +111,7 @@
     "SensitiveResult": null
   },
   {
-    "Name": "run_hold_abandon",
+    "Name": "run_hold_release",
     "Summary": "Release a held failed step.",
     "Command": "run hold release",
     "CommandFlow": false,
@@ -175,7 +175,7 @@
   },
   {
     "Name": "run_hold_exec",
-    "Summary": "Inspect a held step with a command.",
+    "Summary": "Inspect a held step.",
     "Command": "run hold exec",
     "CommandFlow": false,
     "Arguments": [
@@ -233,10 +233,15 @@
   },
   {
     "Name": "run_hold_list",
-    "Summary": "List current held steps and their availability.",
+    "Summary": "List holds and their ended history.",
     "Command": "run hold list",
     "CommandFlow": false,
     "Arguments": [
+      {
+        "Name": "hold_end_cursor",
+        "Sensitive": false,
+        "Position": 0
+      },
       {
         "Name": "id",
         "Sensitive": false,

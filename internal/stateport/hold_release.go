@@ -9,7 +9,7 @@ import (
 func CheckHoldRelease(state string) error {
 	switch state {
 	case "pending":
-		return publicerr.New(publicerr.Conflict, model.HoldReleasePendingReason, "Retry run_hold_abandon for this step to finish releasing the hold.", nil)
+		return publicerr.New(publicerr.Conflict, model.HoldReleasePendingReason, "Retry run_hold_release for this step to finish releasing the hold.", nil)
 	case "released":
 		return publicerr.New(publicerr.Conflict, model.HoldReleasedReason, "List holds again before choosing another action.", nil)
 	}

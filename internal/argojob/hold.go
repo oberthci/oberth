@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/argoproj/argo-workflows/v4/workflow/packer"
@@ -312,6 +313,7 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 			continue
 		}
 		h = e.observeLiveHold(ctx, t, h)
+		h.HoldDeadline = e.config.Now().UTC().Add(time.Duration(max(0, h.RemainingMS)) * time.Millisecond)
 		if err := e.config.Reporter.HoldResult(ctx, h); err != nil {
 			result = errors.Join(result, err)
 			continue

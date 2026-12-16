@@ -105,11 +105,11 @@ func pendingReleaseRetry(t *testing.T, text, runID, step string) []string {
 	// The user must also supply a reason when choosing other.
 	words = append(words, "--reason", "source change")
 	row, tail, ok := findCommand(commands(), words)
-	if !ok || row.definition.Name != "run_hold_abandon" {
+	if !ok || row.definition.Name != "run_hold_release" {
 		t.Fatal("retry remedy lost command metadata", words)
 	}
 	raw, problems := row.toolArgs(t.Context(), tail, strings.NewReader(""), nil)
-	var args apicontract.RunHoldAbandonArgs
+	var args apicontract.RunHoldReleaseArgs
 	if err := json.Unmarshal(raw, &args); err != nil || len(problems) != 0 || args.ID != runID || args.Step != step || args.Category != "other" || args.Reason != "source change" {
 		t.Fatal("retry remedy selects the wrong action", string(raw), problems, err)
 	}
@@ -168,8 +168,8 @@ func TestPendingReleaseRefusalUsesSubmittedArguments(t *testing.T) {
 func TestCLIRemediesKeepOtherToolLiterals(t *testing.T) {
 	t.Parallel()
 	for _, remedy := range []string{
-		"Inspect run_hold_abandon on run_get, then retry.",
-		"Retry run_hold_abandon for this step to finish releasing the hold. Stored evidence.",
+		"Inspect run_hold_release on run_get, then retry.",
+		"Retry run_hold_release for this step to finish releasing the hold. Stored evidence.",
 	} {
 		for _, refused := range []bool{false, true} {
 			raw, err := json.Marshal(map[string]string{"reason": "Literal command data", "remedy": remedy})

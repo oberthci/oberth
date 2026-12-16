@@ -151,8 +151,8 @@ type rpcExchange struct {
 	resp rpcResponse
 }
 
-const agentInstructions = `Load and approve server skill %s before CI; a resource read alone does not activate it.
-Host floor: Claude Code 2.1.331+; see the agent guide. Unsupported hosts use the CLI.
+const agentInstructions = `Before CI, load server skill %s with host approval when available.
+If your host has no skill approval, read the resource and follow its instructions.
 Use a passed unassisted run for the exact commit. Resolve uncertain mutations from durable state.
 Push fix/<id>-slug claims; writes/pushes renew 1h; live runs keep it. Review/waiting/close/release/delete/merge ends it.
 Forms grant no authority. Keep canonical display blocks whole.`

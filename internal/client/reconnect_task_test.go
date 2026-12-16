@@ -369,13 +369,8 @@ func writeTaskFailure(w http.ResponseWriter, mode string) {
 
 func TestLostTaskReplyEOFDrainsAcceptedQuestion(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var calls atomic.Int32
-		c, _ := lostTaskClient(t, io.EOF, func(w http.ResponseWriter, _ *http.Request) {
-			if calls.Add(1) == 1 {
-				panic(http.ErrAbortHandler)
-			}
-			taskReply(w)
-		}, nil)
+		var calls, ends atomic.Int32
+		c, _ := lostTaskClient(t, io.EOF, acceptedQuestionHandler(t, &calls, &ends), nil)
 		waiting, release := make(chan struct{}), make(chan struct{})
 		cfg := bridgeProfile(t, c.http.Transport)
 		cfg.Config.Now = (Config{}).Time
@@ -400,11 +395,11 @@ func TestLostTaskReplyEOFDrainsAcceptedQuestion(t *testing.T) {
 		}
 		close(release)
 		reply := <-p.frames
-		if bytesContainRPCError(reply) || !bytes.Contains(reply, []byte(`"id":1`)) || calls.Load() != 2 {
-			t.Fatalf("accepted question lost: calls=%d reply=%s", calls.Load(), reply)
-		}
 		if err := <-p.done; err != nil {
 			t.Fatal(err)
+		}
+		if bytesContainRPCError(reply) || !bytes.Contains(reply, []byte(`"id":1`)) || calls.Load() != 2 || ends.Load() != 1 {
+			t.Fatalf("accepted question lost: reads=%d ends=%d reply=%s", calls.Load(), ends.Load(), reply)
 		}
 		synctest.Wait()
 		select {
@@ -413,4 +408,28 @@ func TestLostTaskReplyEOFDrainsAcceptedQuestion(t *testing.T) {
 		default:
 		}
 	})
+}
+
+func acceptedQuestionHandler(t *testing.T, reads, ends *atomic.Int32) http.HandlerFunc {
+	t.Helper()
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req rpcRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		if req.Method == apicontract.SessionEndMethod {
+			ends.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if req.Method != "tasks/get" {
+			t.Errorf("unexpected method %s", req.Method)
+			return
+		}
+		if reads.Add(1) == 1 {
+			panic(http.ErrAbortHandler)
+		}
+		taskReply(w)
+	}
 }

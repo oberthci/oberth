@@ -72,7 +72,7 @@ func TestHoldReleasePendingReadActionAgreement(t *testing.T) {
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 			rows, err := e.LiveHolds(t.Context(), r)
 			compositionOK(t, err)
-			remedy := "Retry run_hold_abandon for this step to finish releasing the hold."
+			remedy := "Retry run_hold_release for this step to finish releasing the hold."
 			if len(rows) != 1 || rows[0].Actionable || rows[0].Reason != "hold release pending" || rows[0].Remedy != remedy {
 				t.Fatal("pending release hidden", rows)
 			}

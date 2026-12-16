@@ -121,22 +121,42 @@ func TestBlockedHoldRefusalsReadWhole(t *testing.T) {
 	t.Parallel()
 	const deadlineFix = " remain before the native deadline; push the fix in a commit, with a longer activeDeadlineSeconds if needed."
 	for _, test := range []struct {
-		err            error
-		reason, detail string
+		err                    error
+		reason, remedy, detail string
 	}{
-		{inPodSecretRefusal(), "secret step follows", "A secret step runs after this one; push the fix in a commit for a full run."},
-		{resumeRefusal(model.HoldDeadlineReason, deadlineDetail(1900)), "native deadline too soon", "Only 2 s" + deadlineFix},
-		{resumeRefusal(model.HoldDeadlineReason, deadlineDetail(119000)), "native deadline too soon", "Only 119 s" + deadlineFix},
-		{resumeRefusal(model.HoldDeadlineReason, deadlineDetail(150000)), "native deadline too soon", "Only 2 min" + deadlineFix},
+		{inPodSecretRefusal(), "secret step follows", model.HoldAbandonRemedy, "A secret step runs after this one; push the fix in a commit for a full run."},
+		{nativeDeadlineRefusal(1900), "native deadline too soon", "Release hold; increase run or step deadline before a new push; assist TTL cannot extend it.", "Only 2 s" + deadlineFix},
+		{nativeDeadlineRefusal(119000), "native deadline too soon", "Release hold; increase run or step deadline before a new push; assist TTL cannot extend it.", "Only 119 s" + deadlineFix},
+		{nativeDeadlineRefusal(150000), "native deadline too soon", "Release hold; increase run or step deadline before a new push; assist TTL cannot extend it.", "Only 2 min" + deadlineFix},
 	} {
 		p := publicerr.Classify(holdActionError(test.err))
-		if p.Reason() != test.reason || p.Remedy() != "Abandon the hold; this run cannot resume in place." || p.Detail != test.detail || holdListingReason(test.err) != test.reason {
+		if p.Reason() != test.reason || p.Remedy() != test.remedy || p.Detail != test.detail || holdListingReason(test.err) != test.reason {
 			t.Fatalf("refusal changed: %q / %q / %q", p.Reason(), p.Remedy(), p.Detail)
 		}
 		for _, check := range []error{publicerr.CheckMessage(p.Reason(), 40), publicerr.CheckMessage(p.Remedy(), 120), publicerr.CheckMessage(p.Detail, 120)} {
 			if check != nil {
 				t.Fatal("refusal does not read whole", p.Detail, check)
 			}
+		}
+	}
+}
+
+func TestFixResumeRefusalsNameNextAction(t *testing.T) {
+	for _, tc := range []struct {
+		err            error
+		reason, remedy string
+	}{
+		{inPodSecretRefusal(), "secret step follows", model.HoldAbandonRemedy},
+		{nativeDeadlineRefusal(133000), "native deadline too soon", "Release hold; increase run or step deadline before a new push; assist TTL cannot extend it."},
+	} {
+		var h model.LiveHold
+		holdAvailability(&h, tc.err)
+		p := publicerr.Classify(holdActionError(tc.err))
+		if h.Actionable || h.Reason != tc.reason || h.Remedy != tc.remedy || p.Remedy() != tc.remedy {
+			t.Fatalf("lost next action: %+v / %v", h, p)
+		}
+		if publicerr.CheckMessage(p.Reason(), 80) != nil || publicerr.CheckMessage(p.Remedy(), 120) != nil {
+			t.Fatal("refusal exceeds whole-message budget", p)
 		}
 	}
 }

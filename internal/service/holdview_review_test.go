@@ -15,7 +15,7 @@ import (
 func TestNewGenerationExclusionOutsideStepPage(t *testing.T) {
 	f := heldFixture(t)
 	pickUpLog(t, f)
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +46,8 @@ func checkReleasedSiblingRefusal(t *testing.T, action string) {
 	t.Helper()
 	f := heldFixture(t)
 	pickUpLog(t, f)
-	q := apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"}
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), q)
+	q := apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"}
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), q)
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func repeatReleasedAction(t *testing.T, f *fixture, action string) error {
 		_, err = execute(t.Context(), call, err)
 		return err
 	default:
-		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
+		call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 		_, err = execute(t.Context(), call, err)
 		return err
 	}

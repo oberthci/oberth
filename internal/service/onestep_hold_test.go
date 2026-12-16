@@ -30,7 +30,7 @@ func TestNamedRootReleaseDoesNotReadSiblingCompletion(t *testing.T) {
 	sibling := root
 	sibling.Step, sibling.NodeID, sibling.PodUID = "test", "sibling", "sibling-uid"
 	f.holds.setLive(runID, []model.LiveHold{sibling})
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "test", Category: "infra"})
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "test", Category: "infra"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestNamedRootReleaseDoesNotReadSiblingCompletion(t *testing.T) {
 		t.Fatal("missing root accepted an inspection")
 	}
 	f.holds.setLive(runID, []model.LiveHold{root})
-	release, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "entry", Category: "infra"})
+	release, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "entry", Category: "infra"})
 	if _, err = execute(t.Context(), release, err); err != nil {
 		t.Fatal("named root did not use its empty plan path", err)
 	}

@@ -20,9 +20,9 @@ or shasum. The curl, `openssl` (LibreSSL) and shasum supplied by macOS meet thes
 fetcher verifies the signed release before installing it into the user bin
 directory; fetching does not execute the downloaded client.
 
-The bootstrap skill owns installation and joining. After discovery, approve and load the server-owned
-oberth-ci skill and references. Resource reads alone do not activate it. An upgrade requires
-reconnection and explicit reload, or a fresh conversation; old prose can persist in host context.
+The bootstrap skill owns installation and joining. After discovery, use host approval to load the server-owned
+oberth-ci skill when available; otherwise read its resources and follow them. After upgrades,
+reconnect and reload or read fresh resources; old prose can persist in host context.
 Both plugin manifests are versioned together. Neither registers an MCP server: only join knows the
 verified absolute executable and scoped uplink profile. Use the registration commands in the installed
 skill, then load the server's complete versioned manifest. The installed skill also carries CLI

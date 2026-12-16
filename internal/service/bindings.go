@@ -24,7 +24,7 @@ func (s *Service) bindRunsTools() apicontract.RunsTools {
 		RunCancel:      bindTool(s.PrepareRunCancel),
 		RunCheck:       bindTool(s.PrepareRunCheck),
 		RunGet:         bindTool(s.PrepareRunGet),
-		RunHoldAbandon: bindTool(s.PrepareRunHoldAbandon),
+		RunHoldRelease: bindTool(s.PrepareRunHoldRelease),
 		RunHoldClaim:   bindTool(s.PrepareRunHoldClaim),
 		RunHoldExec:    bindTool(s.PrepareRunHoldExec),
 		RunHoldStats:   bindTool(s.PrepareRunHoldStats),

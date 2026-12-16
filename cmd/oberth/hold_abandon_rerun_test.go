@@ -40,7 +40,7 @@ func TestPublicAbandonRerunReleasesNative(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	call, err := f.svc.PrepareRunHoldAbandon(t.Context(), f.caller(), apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: h.Step, Category: "other", Reason: "source change"})
+	call, err := f.svc.PrepareRunHoldRelease(t.Context(), f.caller(), apicontract.RunHoldReleaseArgs{ID: f.run.ID, Step: h.Step, Category: "other", Reason: "source change"})
 	if err != nil {
 		t.Fatal(err)
 	}

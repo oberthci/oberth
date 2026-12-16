@@ -51,7 +51,7 @@ type RunCancelArgs struct {
 	Reason       string `json:"reason,omitempty" desc:"Audit reason for this cancel." sensitive:"false" position:"0"`
 }
 
-type RunHoldAbandonArgs struct {
+type RunHoldReleaseArgs struct {
 	Category string `json:"category,omitempty" desc:"outside-container logs refused deadline guidance infra other" required:"true" sensitive:"false" position:"0"`
 	ID       string `json:"id,omitempty" desc:"ID or 8+ hex prefix" required:"true" sensitive:"false" position:"1"`
 	Step     string `json:"step,omitempty" desc:"Step name or native ID" sensitive:"false" position:"0"`
@@ -80,7 +80,8 @@ type RunHoldExecArgs struct {
 }
 
 type RunHoldListArgs struct {
-	ID string `json:"id,omitempty" desc:"Returned record ID; run prefixes need at least eight hex characters." required:"true" sensitive:"false" position:"1"`
+	HoldEndCursor int64  `json:"hold_end_cursor,omitempty" min:"0" desc:"Hold ends after this cursor." sensitive:"false" position:"0"`
+	ID            string `json:"id,omitempty" desc:"Returned run ID or prefix (at least 8 hex chars)." required:"true" sensitive:"false" position:"1"`
 }
 
 type RunPurgeArgs struct {
