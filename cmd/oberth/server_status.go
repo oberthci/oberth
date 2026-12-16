@@ -12,36 +12,45 @@ import (
 
 const statusProbeTimeout = 5 * time.Second
 
-func (a serverAdministration) statusSnapshot(ctx context.Context, action string) ([]apicontract.PartStatus, *[]apicontract.EffectiveSetting) {
+func (a serverAdministration) statusSnapshot(ctx context.Context, action string) ([]apicontract.PartStatus, *[]apicontract.EffectiveSetting, string) {
 	if action != "system_status" {
-		return a.statusParts(ctx), nil
+		parts, detail := a.statusParts(ctx)
+		return parts, nil, detail
 	}
 	var cap, backup settingsRows
 	var probes sync.WaitGroup
 	probes.Go(func() { cap.runCap(ctx, a.owner) })
 	probes.Go(func() { backup.backupJob(ctx, a.owner) })
-	parts := a.statusParts(ctx)
+	parts, detail := a.statusParts(ctx)
 	probes.Wait()
 	settings := a.effectiveSettings(ctx, parts, append(cap.values, backup.values...))
-	return parts, &settings
+	return parts, &settings, detail
 }
 
-func (a serverAdministration) statusParts(ctx context.Context) []apicontract.PartStatus {
+func (a serverAdministration) statusParts(ctx context.Context) ([]apicontract.PartStatus, string) {
 	c := a.owner.c
 	if c.lifecycle == nil {
-		return []apicontract.PartStatus{}
+		return []apicontract.PartStatus{}, ""
 	}
 	rows := c.lifecycle.status()
 	c.health.mu.RLock()
 	fresh := !c.health.success.IsZero() && c.clock.Now().Sub(c.health.success) < 90*time.Second
 	c.health.mu.RUnlock()
+	var inspections sync.WaitGroup
+	details := make([]string, len(rows))
 	for i := range rows {
-		a.inspectPartStatus(ctx, &rows[i], fresh)
+		inspections.Go(func() { details[i] = a.inspectPartStatus(ctx, &rows[i], fresh) })
 	}
-	return rows
+	inspections.Wait()
+	for _, detail := range details {
+		if detail != "" {
+			return rows, detail
+		}
+	}
+	return rows, ""
 }
 
-func (a serverAdministration) inspectPartStatus(ctx context.Context, p *apicontract.PartStatus, fresh bool) {
+func (a serverAdministration) inspectPartStatus(ctx context.Context, p *apicontract.PartStatus, fresh bool) string {
 	c := a.owner.c
 
 	switch p.Name {
@@ -50,6 +59,9 @@ func (a serverAdministration) inspectPartStatus(ctx context.Context, p *apicontr
 	case "cluster":
 		if p.Ready && (c.health.watch == nil || !c.health.watch()) {
 			p.Ready, p.DisplayReason = false, "watch disconnected"
+		}
+		if p.Ready {
+			return a.egressStatus(ctx, p)
 		}
 	case "secret store":
 		if p.Ready {
@@ -60,6 +72,7 @@ func (a serverAdministration) inspectPartStatus(ctx context.Context, p *apicontr
 			p.Ready, p.DisplayReason = false, "database unavailable"
 		}
 	}
+	return ""
 }
 
 func (l *lifecycle) status() []apicontract.PartStatus {
