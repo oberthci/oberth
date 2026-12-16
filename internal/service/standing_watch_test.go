@@ -11,6 +11,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/service"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -371,43 +372,42 @@ func TestStandingWatchPassAdviceTrigger(t *testing.T) {
 	}
 }
 
-func TestStandingWatchEightSessionsRetention(t *testing.T) {
+func TestStandingWatchSessionsShareIdentityRetention(t *testing.T) {
 	f, db, _, _ := realNoticeFixture(t)
-	writes := make([]stateport.EventWrite, 2000)
-	for i := range writes {
-		writes[i] = stateport.EventWrite{Event: model.AgentEvent{Kind: "run.finished", Repo: repository, RunID: runID, At: at()}, Dedupe: fmt.Sprint("session-fact-", i)}
-	}
-	if err := db.RecordEvents(t.Context(), writes); err != nil {
+	write := stateport.EventWrite{Event: model.AgentEvent{Kind: "run.finished", Repo: repository, RunID: runID, At: at()}, Dedupe: "retained-watch-fact"}
+	if err := db.RecordEvents(t.Context(), []stateport.EventWrite{write}); err != nil {
 		t.Fatal(err)
 	}
-	for session := range 8 {
+	raw, _ := json.Marshal(apicontract.EventsWaitArgs{Own: true, Kinds: model.StandingWatchKinds(), AfterID: new(int64(0)), Limit: 10})
+	for session := range 1024 {
 		who := workerCaller()
 		who.LeaseSession = fmt.Sprint("watch-session-", session)
-		q := apicontract.EventsWaitArgs{Own: true, Kinds: model.StandingWatchKinds(), AfterID: new(int64(0)), Limit: 10}
-		seen := 0
-		for seen < 2000 {
-			raw, _ := json.Marshal(q)
-			task, err := f.s.CreateTask(t.Context(), who, "events_wait", raw)
-			if err != nil {
-				t.Fatalf("session %d after %d facts: %v", session, seen, err)
-			}
-			task, err = f.s.ReadTask(t.Context(), who, task.TaskID, false)
-			if err != nil {
-				t.Fatal(err)
-			}
-			page := observationPayload[apicontract.EventResult](t, task)
-			if len(page.Events) == 0 {
-				t.Fatal("fact lost", seen, page)
-			}
-			seen += len(page.Events)
-			q.AfterID = new(page.NextAfterID)
+		task, err := f.s.CreateTask(t.Context(), who, "events_wait", raw)
+		if err != nil {
+			t.Fatalf("session %d: %v", session, err)
 		}
-		raw, _ := json.Marshal(q)
-		if _, err := f.s.CreateTask(t.Context(), who, "events_wait", raw); err != nil {
-			t.Fatal("successor watch refused", err)
+		task, err = f.s.ReadTask(t.Context(), who, task.TaskID, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := observationPayload[apicontract.EventResult](t, task)
+		if len(page.Events) != 1 || task.Status != "completed" {
+			t.Fatal("watch did not retain its completed fact", task, page)
 		}
 	}
-	if task := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID}); task.Status != "working" {
-		t.Fatal("watch consumed ordinary task quota", task)
+	who := workerCaller()
+	who.LeaseSession = "fresh-session"
+	_, err := f.s.CreateTask(t.Context(), who, "events_wait", raw)
+	requireCode(t, err, publicerr.Unavailable)
+	if got := publicerr.Classify(err).Remedy(); !strings.HasPrefix(got, "1024/1024 used;") {
+		t.Fatal("watch refusal lost identity ceiling", got)
+	}
+	runRaw, _ := json.Marshal(apicontract.RunWaitArgs{ID: runID})
+	_, err = f.s.CreateTask(t.Context(), who, "run_wait", runRaw)
+	requireCode(t, err, publicerr.Unavailable)
+	other := adminCaller()
+	other.LeaseSession = "other-session"
+	if _, err := f.s.CreateTask(t.Context(), other, "events_wait", raw); err != nil {
+		t.Fatal("busy identity consumed another identity's share", err)
 	}
 }
