@@ -7,6 +7,7 @@ import (
 	core "k8s.io/api/core/v1"
 	"reflect"
 	"testing"
+	"time"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 )
@@ -17,6 +18,8 @@ func TestHookSignatures(t *testing.T) {
 		name      string
 		signature reflect.Type
 	}{
+		{"HoldTTL", reflect.TypeFor[time.Duration]()},
+		{"HoldNoticeTTL", reflect.TypeFor[time.Duration]()},
 		{"CheckReference", reflect.TypeFor[func(context.Context, ClusterReference) error]()},
 		{"TypicalCPU", reflect.TypeFor[func(context.Context, []string) map[string]float64]()},
 		{"NodeAllocatable", reflect.TypeFor[func() core.ResourceList]()},

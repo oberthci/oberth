@@ -564,6 +564,8 @@
       "symbols": {
         "*": [
           "AccountEvidence",
+          "DefaultHoldNoticeTTL",
+          "DefaultHoldTTL",
           "EvidenceState",
           "Finding",
           "GrantEvidence",

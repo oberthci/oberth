@@ -21,9 +21,6 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 )
 
-const defaultHoldTTL = 30 * time.Minute
-const defaultHoldNoticeTTL = 5 * time.Minute
-
 func armHold(ctx context.Context, leaf nativeLeaf, p nativebinding.Preparation, entry admissioncontract.PlanEntry) error {
 	t, w := leaf.template, leaf.workflow
 	if !p.Assist || !entry.HoldEligible {
@@ -153,10 +150,10 @@ func configureHoldDeadline(t *wf.Template, main *core.Container, p nativebinding
 }
 func holdDefaults(p nativebinding.Preparation) nativebinding.Preparation {
 	if p.HoldTTL == 0 {
-		p.HoldTTL = defaultHoldTTL
+		p.HoldTTL = admissioncontract.DefaultHoldTTL
 	}
 	if p.HoldNoticeTTL == 0 {
-		p.HoldNoticeTTL = defaultHoldNoticeTTL
+		p.HoldNoticeTTL = admissioncontract.DefaultHoldNoticeTTL
 	}
 	return p
 }
