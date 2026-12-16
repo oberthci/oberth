@@ -19,31 +19,36 @@ import (
 )
 
 type pagedGapFixture struct {
-	db            *store.Store
-	handler       http.Handler
-	first, pruned int64
-	peer          channelMeterPeer
-	recovering    atomic.Bool
-	reads         atomic.Int32
-	between       chan struct{}
+	db                                         *store.Store
+	handler                                    http.Handler
+	first, pruned                              int64
+	peer                                       channelMeterPeer
+	reads                                      atomic.Int32
+	between, ready, paused, resume, resumeLive chan struct{}
 }
 
 func TestChannelOneLossAcrossPagesWithConcurrentArrival(t *testing.T) {
 	p := newPagedGapFixture(t)
 	readGapTestNotice(t, p.peer, "run.held", [2]int64{p.first, 1})
-	p.peer.stop()
+	<-p.paused
 	ids := p.backlog(t)
-	p.recovering.Store(true)
-	resumed := runMeasuredChannelPeer(t, p.peer.config)
+	close(p.resume)
+	resumed := p.peer
 	gap := readGapTestNotice(t, resumed, "history_gap", [2]int64{p.first, 2})
 	assertPagedGapRange(t, gap.Content, [2]int64{p.first, p.pruned})
 	readPagedGapFacts(t, resumed, ids[:100], 3)
 	<-p.between
 	ids = append(ids, p.tip(t))
+	close(p.resumeLive)
+	readPagedGapFacts(t, resumed, ids[100:], 103)
 	resumed.stop()
-	p.recovering.Store(false)
+	if err := p.db.RecordEvents(t.Context(), []stateport.EventWrite{pagedGapEvent("offline-arrival", at())}); err != nil {
+		t.Fatal(err)
+	}
+	offline := p.tip(t)
 	restarted := runMeasuredChannelPeer(t, p.peer.config)
-	readPagedGapFacts(t, restarted, ids[100:], 103)
+	summary := readGapTestNotice(t, restarted, "history_summary", [2]int64{offline, int64(len(ids) + 3)})
+	checkGapSummary(t, summary.Content, 1, ids[len(ids)-1])
 	checkPagedGapCatchUp(t, restarted, p)
 	restarted.stop()
 	previous := p.tip(t)
@@ -53,24 +58,25 @@ func TestChannelOneLossAcrossPagesWithConcurrentArrival(t *testing.T) {
 	p.prune(t)
 	latest := p.tip(t)
 	final := runMeasuredChannelPeer(t, p.peer.config)
-	gap = readGapTestNotice(t, final, "history_gap", [2]int64{latest - 1, int64(len(ids) + 3)})
-	assertPagedGapRange(t, gap.Content, [2]int64{previous, latest - 1})
-	readGapTestNotice(t, final, "run.held", [2]int64{latest, int64(len(ids) + 4)})
+	summary = readGapTestNotice(t, final, "history_summary", [2]int64{latest, int64(len(ids) + 4)})
+	checkGapSummary(t, summary.Content, 1, previous)
 	final.stop()
-	t.Logf("saved=%d first pruned=%d; restart after 100 facts; concurrent tip=%d; %d retained facts delivered; distinct later pruned=%d", p.first, p.pruned, previous, len(ids), latest-1)
+	t.Logf("saved=%d first pruned=%d; one gap across live pages; concurrent tip=%d; %d retained facts delivered; later prune summarized=%d", p.first, p.pruned, previous, len(ids), latest-1)
 }
 
 func newPagedGapFixture(t *testing.T) *pagedGapFixture {
 	t.Helper()
 	f, db, _, notice := realNoticeFixture(t)
+	who := workerCaller()
+	who.CredentialID = "paged-gap-proof"
+	p := &pagedGapFixture{db: db, between: make(chan struct{}), ready: make(chan struct{}), paused: make(chan struct{}), resume: make(chan struct{}), resumeLive: make(chan struct{})}
+	p.handler = serviceHTTPServer(t, f, apifake.NewAuth(who)).Handler()
+	p.peer = measuredChannelPeer(t, reviewAddressTransport(p.serve), f.c.Now)
+	<-p.ready
 	if err := f.s.Held(t.Context(), notice); err != nil {
 		t.Fatal(err)
 	}
-	who := workerCaller()
-	who.CredentialID = "paged-gap-proof"
-	p := &pagedGapFixture{db: db, first: heldEvent(t, db).ID, between: make(chan struct{})}
-	p.handler = serviceHTTPServer(t, f, apifake.NewAuth(who)).Handler()
-	p.peer = measuredChannelPeer(t, reviewAddressTransport(p.serve), f.c.Now)
+	p.first = heldEvent(t, db).ID
 	return p
 }
 
@@ -84,28 +90,43 @@ func (p *pagedGapFixture) serve(r *http.Request) (*http.Response, error) {
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return nil, err
 	}
-	if p.pauseWatch(req) {
+	phase := p.watchPhase(req)
+	if phase == 1 {
+		close(p.ready)
+	}
+	if phase == 2 {
+		close(p.paused)
+		select {
+		case <-p.resume:
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
+	}
+	if phase == 3 {
 		if err := p.db.RecordEvents(r.Context(), []stateport.EventWrite{pagedGapEvent("arriving-during-recovery", at())}); err != nil {
 			return nil, err
 		}
 		close(p.between)
-		<-r.Context().Done()
-		return nil, r.Context().Err()
+		select {
+		case <-p.resumeLive:
+		case <-r.Context().Done():
+			return nil, r.Context().Err()
+		}
 	}
 	w := channelWriteRecorder{httptest.NewRecorder()}
 	p.handler.ServeHTTP(w, r)
 	return w.Result(), nil
 }
 
-func (p *pagedGapFixture) pauseWatch(req apicontract.MCPRequest) bool {
+func (p *pagedGapFixture) watchPhase(req apicontract.MCPRequest) int32 {
 	var params struct {
 		Name      string
 		Arguments apicontract.EventsWaitArgs
 	}
-	if json.Unmarshal(req.Params, &params) != nil {
-		return false
+	if json.Unmarshal(req.Params, &params) != nil || req.Method != "tools/call" || params.Name != "events_wait" || params.Arguments.Snapshot {
+		return 0
 	}
-	return p.recovering.Load() && req.Method == "tools/call" && params.Name == "events_wait" && !params.Arguments.Snapshot && p.reads.Add(1) == 2
+	return p.reads.Add(1)
 }
 
 func (p *pagedGapFixture) backlog(t *testing.T) []int64 {
@@ -179,7 +200,7 @@ func checkPagedGapCatchUp(t *testing.T, peer channelMeterPeer, p *pagedGapFixtur
 		LostThroughID int64 `json:"lost_through_id"`
 		Facts         []json.RawMessage
 	}
-	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &history); err != nil || !history.Gap || history.LostThroughID != p.pruned || len(history.Facts) != model.MaxEventPage+3 {
+	if err := json.Unmarshal([]byte(reply.Result.Content[0].Text), &history); err != nil || !history.Gap || history.LostThroughID != p.pruned || len(history.Facts) != model.MaxEventPage+4 {
 		t.Fatal("catch-up loss boundary or retained facts changed", history, err)
 	}
 }

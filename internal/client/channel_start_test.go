@@ -77,7 +77,7 @@ func channelBootstrapBridge(t *testing.T, bindings apicontract.Bindings) (*bridg
 		t.Fatal(err)
 	}
 	t.Cleanup(disk.close)
-	return &bridge{client: remote, ctx: t.Context(), backgroundCtx: t.Context(), cancel: func() {}, out: &bytes.Buffer{}, channelDisk: disk}, cfg
+	return &bridge{config: cfg, client: remote, ctx: t.Context(), backgroundCtx: t.Context(), cancel: func() {}, out: &bytes.Buffer{}, channelDisk: disk}, cfg
 }
 
 func firstChannelRunHandler(t *testing.T, held bool) *fake.Handler[apicontract.RunListArgs, apicontract.RunPage] {
@@ -163,8 +163,13 @@ func TestChannelInitialHoldEmptyObservation(t *testing.T) {
 			run := firstChannelRun()
 			run.Held, run.DisplayReason = true, stepmodel.ReasonHeld
 			facts, err := b.channelHeldEvents(run, 900)
-			if err != nil {
-				t.Fatal("empty or unknown observation prevented bootstrap", err)
+			if reason == model.AssistanceHoldUnknown {
+				var problem *publicerr.Error
+				if !errors.As(err, &problem) || problem.Reason() != model.AssistanceHoldUnknown {
+					t.Fatal("unknown observation did not refuse bootstrap", err)
+				}
+			} else if err != nil {
+				t.Fatal("known empty observation prevented bootstrap", err)
 			}
 			if len(facts) != 0 {
 				t.Fatal("empty observation replayed a historical hold", facts)

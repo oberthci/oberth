@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -28,38 +30,41 @@ func TestChannelFirstStartColdHoldObservation(t *testing.T) {
 	a.config.Transport = channelArrivalTransport(t, f, a.config.Transport)
 	checkChannelUnresolvedStart(t, a, diagnostic)
 	end := recoverChannelStartHold(t, f)
-	recordChannelRestartArrival(t, f)
 	decoder, stop := channelCommandPeer(t, a)
+	checkChannelRealFact(t, decoder, f, "held")
 	var arrival struct {
 		Params struct{ Meta map[string]string }
 	}
 	if err := decoder.Decode(&arrival); err != nil || arrival.Params.Meta["kind"] != "publication.failed" || arrival.Params.Meta["event_id"] != fmt.Sprint(end+1) || arrival.Params.Meta["sequence"] != "2" {
-		t.Fatal("saved restart replayed the skipped hold or lost the arrival", arrival, err)
+		t.Fatal("recovered first start replayed history or repeated the hold", arrival, err)
 	}
 	stop()
 	if err := f.svc.Finished(t.Context(), service.FinishedRun{RunID: f.run.ID, Status: stepmodel.RunFailed, Reason: "step failed"}); err != nil {
 		t.Fatal(err)
 	}
 	decoder, stop = channelCommandPeer(t, a)
-	checkChannelRealFact(t, decoder, f, "finished")
+	checkChannelRealFact(t, decoder, f, "held")
+	checkChannelRestartSummary(t, decoder, 1, channelStartEvent{id: end + 1, sequence: 4})
 	stop()
 }
 
 func checkChannelUnresolvedStart(t *testing.T, a application, diagnostic *bytes.Buffer) {
 	t.Helper()
 	decoder, stop := channelCommandPeer(t, a)
-	var frame struct {
-		Params struct{ Meta map[string]string }
+	var notice struct{ Params struct{ Content string } }
+	if err := decoder.Decode(&notice); err != nil || notice.Params.Content != "Channel stopped; read run state" {
+		t.Fatal("missing stop notice", notice, err)
 	}
-	if err := decoder.Decode(&frame); err != nil || frame.Params.Meta["kind"] != "publication.failed" || frame.Params.Meta["sequence"] != "1" {
-		t.Fatal("unreadable run stopped the watch or emitted a hold", frame, err)
+	var frame json.RawMessage
+	if err := decoder.Decode(&frame); err != io.EOF {
+		t.Fatal("unresolved first start did not stop before a push", string(frame), err)
 	}
 	stop()
-	if diagnostic.String() == "" || bytes.Count(diagnostic.Bytes(), []byte("\n")) != 1 || !bytes.Contains(diagnostic.Bytes(), []byte("hold observation unavailable; skipped")) {
-		t.Fatal("missing single skipped-run diagnostic", diagnostic.String())
+	if diagnostic.String() != model.AssistanceHoldUnknown+"\n" {
+		t.Fatal("missing transient hold refusal", diagnostic.String())
 	}
-	if _, err := os.Stat(filepath.Join(a.base, "pinned", "channel.json")); err != nil {
-		t.Fatal("unreadable first start did not persist the current cursor", err)
+	if _, err := os.Stat(filepath.Join(a.base, "pinned", "channel.json")); !os.IsNotExist(err) {
+		t.Fatal("unresolved first start persisted a completed cursor", err)
 	}
 }
 

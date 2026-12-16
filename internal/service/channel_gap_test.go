@@ -29,7 +29,7 @@ func TestChannelRealRetentionGapRecoveryAndRestart(t *testing.T) {
 		return w.Result(), nil
 	})
 	peer := measuredChannelPeer(t, rt, f.c.Now)
-	readGapTestNotice(t, peer, "run.held", [2]int64{first.ID, 1})
+	readGapTestNotice(t, peer, "history_summary", [2]int64{first.ID, 1})
 	peer.stop()
 	notice.PodUID, notice.Generation = "offline-pod", notice.Generation+1
 	if err := f.s.Held(t.Context(), notice); err != nil {
@@ -42,23 +42,20 @@ func TestChannelRealRetentionGapRecoveryAndRestart(t *testing.T) {
 	recordGapTestHold(t, f, &notice, "retained-node")
 	retained := heldEvent(t, db)
 	resumed := runMeasuredChannelPeer(t, peer.config)
-	gap := readGapTestNotice(t, resumed, "history_gap", [2]int64{retained.ID - 1, 2})
-	command := fmt.Sprintf(`channel_catch_up {"event_id":%d}`, first.ID)
-	if gap.Meta["next_command"] != command {
-		t.Fatal("gap recovery lacks saved cursor", gap)
-	}
-	readGapTestNotice(t, resumed, "run.held", [2]int64{retained.ID, 3})
+	summary := readGapTestNotice(t, resumed, "history_summary", [2]int64{retained.ID, 2})
+	checkGapSummary(t, summary.Content, 1, first.ID)
 	checkGapTestCatchUp(t, resumed, first.ID, retained.ID)
 	recordGapTestHold(t, f, &notice, "live-node")
 	live := latestGapTestHold(t, db)
-	readGapTestNotice(t, resumed, "run.held", [2]int64{live.ID, 4})
+	readGapTestNotice(t, resumed, "run.held", [2]int64{live.ID, 3})
 	resumed.stop()
 	recordGapTestHold(t, f, &notice, "restart-node")
 	newest := latestGapTestHold(t, db)
 	restarted := runMeasuredChannelPeer(t, peer.config)
-	readGapTestNotice(t, restarted, "run.held", [2]int64{newest.ID, 5})
+	summary = readGapTestNotice(t, restarted, "history_summary", [2]int64{newest.ID, 4})
+	checkGapSummary(t, summary.Content, 1, live.ID)
 	restarted.stop()
-	t.Logf("real retention: saved=%d retained=%d live=%d restart=%d; one gap notice, catch-up available, no duplicate pushes", first.ID, retained.ID, live.ID, newest.ID)
+	t.Logf("real retention: saved=%d retained=%d live=%d restart=%d; restart summaries, catch-up loss range available, live facts unchanged", first.ID, retained.ID, live.ID, newest.ID)
 }
 
 func recordGapTestHold(t *testing.T, f *fixture, h *model.HeldNotice, node string) {
@@ -129,4 +126,11 @@ func latestGapTestHold(t *testing.T, db *store.Store) model.AgentEvent {
 		t.Fatal("hold absent from real event list")
 	}
 	return last
+}
+
+func checkGapSummary(t *testing.T, content string, count int, after int64) {
+	t.Helper()
+	if content != fmt.Sprintf(`%d older facts; channel_catch_up {"event_id":%d}`, count, after) {
+		t.Fatal("restart lost its catch-up boundary", content)
+	}
 }

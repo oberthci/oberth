@@ -41,13 +41,6 @@ func TestChannelFirstStartPartialHoldObservation(t *testing.T) {
 			a.config.Transport = channelArrivalTransport(t, f, a.config.Transport)
 			if partial {
 				checkChannelUnresolvedStart(t, a, diagnostic)
-				pods.failed = ""
-				recoverChannelSiblingHolds(t, f, end+1)
-				recordChannelRestartArrival(t, f)
-				decoder, stop := channelCommandPeer(t, a)
-				checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", end + 2, 2})
-				stop()
-				return
 			}
 			pods.failed = ""
 			recoverChannelSiblingHolds(t, f, end)
@@ -56,9 +49,14 @@ func TestChannelFirstStartPartialHoldObservation(t *testing.T) {
 			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end, 2})
 			checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", end + 1, 3})
 			stop()
-			recordChannelRestartArrival(t, f)
+			next := stateport.EventWrite{Event: model.AgentEvent{Kind: "publication.failed", Repo: f.run.Repo, RunID: f.run.ID, At: f.owner.c.clock.Now()}, Dedupe: "invented-mixed-restart-arrival"}
+			if err := f.owner.c.store.RecordEvents(t.Context(), []stateport.EventWrite{next}); err != nil {
+				t.Fatal(err)
+			}
 			decoder, stop = channelCommandPeer(t, a)
-			checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", end + 2, 4})
+			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end - 1, 4})
+			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end, 5})
+			checkChannelRestartSummary(t, decoder, 1, channelStartEvent{id: end + 1, sequence: 6})
 			stop()
 		})
 	}
@@ -103,7 +101,7 @@ func observePartialChannelHolds(t *testing.T, f *heldStatusFixture) {
 	c.Runs = heldObservationRuns{heldObservationRunStore: c.Runs, id: f.run.ID}
 	// Stop after the verified hold's completed report, rather than its sibling's error.
 	c.Reporter = heldStatusReporter{stop: cancel}
-	e := newTestExecutor(t, c)
+	e := argojob.New(c)
 	if err := e.Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal("partial native observer", err)
 	}
@@ -173,10 +171,15 @@ func checkChannelStartEvent(t *testing.T, decoder *json.Decoder, want channelSta
 	}
 }
 
-func recordChannelRestartArrival(t *testing.T, f *heldStatusFixture) {
+func checkChannelRestartSummary(t *testing.T, decoder *json.Decoder, count int, cursor channelStartEvent) {
 	t.Helper()
-	next := stateport.EventWrite{Event: model.AgentEvent{Kind: "publication.failed", Repo: f.run.Repo, RunID: f.run.ID, At: f.owner.c.clock.Now()}, Dedupe: "invented-mixed-restart-arrival"}
-	if err := f.owner.c.store.RecordEvents(t.Context(), []stateport.EventWrite{next}); err != nil {
-		t.Fatal(err)
+	var frame struct {
+		Params struct {
+			Content string
+			Meta    map[string]string
+		}
+	}
+	if err := decoder.Decode(&frame); err != nil || frame.Params.Content != fmt.Sprintf(`%d older facts; channel_catch_up {"event_id":%d}`, count, cursor.id) || frame.Params.Meta["sequence"] != fmt.Sprint(cursor.sequence) {
+		t.Fatal("missing restart summary", frame, err)
 	}
 }

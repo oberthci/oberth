@@ -16,11 +16,6 @@ func (c *Client) FollowEvents(ctx context.Context, args apicontract.EventsWaitAr
 	return followEventPages(ctx, args, c.ObserveEvents, consume)
 }
 
-// WatchEvents keeps one blocking read open without creating retained MCP Tasks.
-func (c *Client) WatchEvents(ctx context.Context, args apicontract.EventsWaitArgs, consume func(apicontract.EventResult) error) error {
-	return followEventPages(ctx, args, c.ReadEvents, consume)
-}
-
 func followEventPages(ctx context.Context, args apicontract.EventsWaitArgs, read func(context.Context, apicontract.EventsWaitArgs) (apicontract.EventResult, error), consume func(apicontract.EventResult) error) error {
 	for {
 		page, err := read(ctx, args)
@@ -65,7 +60,7 @@ func (c *Client) ObserveEvents(ctx context.Context, args apicontract.EventsWaitA
 	}
 	req := c.eventTaskRequest("tools/call", nil)
 	c.eventSessionUsed.Store(true)
-	data, refused, err := c.call(ctx, d, input, rpcExchange{request: req, bridge: true})
+	data, refused, _, err := c.call(ctx, d, input, rpcExchange{request: req, bridge: true})
 	if err != nil {
 		return apicontract.EventResult{}, err
 	}

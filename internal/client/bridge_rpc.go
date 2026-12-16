@@ -118,7 +118,7 @@ func (b *bridge) forwardTool(ctx context.Context, req rpcRequest, tool bridgeToo
 	}
 	defer CleanupCredentials(paths)
 	wire := rpcExchange{request: req, progress: b.progress(ctx, tool.token), bridge: true}
-	data, refused, err := b.client.call(ctx, tool.definition, tool.arguments, wire)
+	data, refused, _, err := b.client.call(ctx, tool.definition, tool.arguments, wire)
 	data, err = b.checkProtocol(req, data, err)
 	if ctx.Err() != nil {
 		if tool.definition.Mutation {

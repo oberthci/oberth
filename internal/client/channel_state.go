@@ -78,9 +78,14 @@ func (d *channelDisk) save(next channelCursor) error {
 // revocation. The join in Bridge makes the final error safe to read at exit.
 func (b *bridge) stopChannel(err error) {
 	b.mu.Lock()
-	if b.channelErr == nil {
-		b.channelErr = err
+	if b.channelErr != nil {
+		b.mu.Unlock()
+		return
 	}
+	b.channelErr = err
 	b.mu.Unlock()
+	notice := channelNotice{Content: "Channel stopped; read run state", Meta: map[string]string{"kind": "channel_stopped"}}
+	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": notice})
+	_ = b.emit(b.backgroundCtx, data)
 	b.cancel()
 }

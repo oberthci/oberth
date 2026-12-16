@@ -4,54 +4,77 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/publicerr"
 )
 
-func TestChannelFirstStartSkipsOnlyUnknownRun(t *testing.T) {
+func TestChannelFirstStartUnknownHoldStopsBeforeSaving(t *testing.T) {
+	for _, unknownFirst := range []bool{false, true} {
+		t.Run(fmt.Sprint("unknownFirst=", unknownFirst), func(t *testing.T) {
+			bindings := fake.Bindings()
+			unknown := firstChannelRun()
+			unknown.ID = "invented-unreadable"
+			runs := []apicontract.RunRecord{firstChannelRun(), unknown}
+			if unknownFirst {
+				slices.Reverse(runs)
+			}
+			bindings.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: apicontract.RunPage{Runs: runs}}
+			bindings.EventsWait.Handler = firstChannelEventHandler(t, true)
+			lookup := &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{}
+			lookup.Run = func(context.Context) (apicontract.HoldPage, error) {
+				inputs, _, _ := lookup.Observed()
+				if inputs[len(inputs)-1].ID == "invented-unreadable" {
+					return apicontract.HoldPage{Holds: []model.LiveHold{{AvailabilityUnknown: true}, firstChannelRun().Holds[0]}}, nil
+				}
+				return apicontract.HoldPage{Holds: firstChannelRun().Holds}, nil
+			}
+			bindings.RunHoldList.Handler = lookup
+			b, _ := channelBootstrapBridge(t, bindings)
+			err := b.startChannelAtEnd()
+			var problem *publicerr.Error
+			if !errors.As(err, &problem) || problem.Reason() != model.AssistanceHoldUnknown {
+				t.Fatal("unknown hold did not refuse startup", err)
+			}
+			if _, err := os.Stat(b.channelDisk.path); !os.IsNotExist(err) || b.channelDisk.saved || b.out.(*bytes.Buffer).Len() != 0 {
+				t.Fatal("unknown hold saved a cursor or emitted a partial snapshot", err, b.channelDisk.saved)
+			}
+		})
+	}
+}
+
+func TestChannelUnknownRestartPreservesSavedCursor(t *testing.T) {
 	bindings := fake.Bindings()
-	unknown := firstChannelRun()
-	unknown.ID = "invented-unreadable"
-	bindings.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: apicontract.RunPage{Runs: []apicontract.RunRecord{unknown, firstChannelRun()}}}
-	bindings.EventsWait.Handler = firstChannelEventHandler(t, true)
-	lookup := &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{}
-	lookup.Run = func(context.Context) (apicontract.HoldPage, error) {
-		inputs, _, _ := lookup.Observed()
-		if inputs[len(inputs)-1].ID == "invented-unreadable" {
-			return apicontract.HoldPage{Holds: []model.LiveHold{{AvailabilityUnknown: true}, firstChannelRun().Holds[0]}}, nil
-		}
-		return apicontract.HoldPage{Holds: firstChannelRun().Holds}, nil
+	bindings.RunList.Handler = firstChannelRunHandler(t, true)
+	bindings.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{AvailabilityUnknown: true}}}}
+	bindings.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{NextAfterID: 900, Gap: true, PrunedThroughID: 800}}}
+	b, cfg := channelBootstrapBridge(t, bindings)
+	want := channelCursor{EventID: 600, Sequence: 7}
+	if err := b.channelDisk.save(want); err != nil {
+		t.Fatal(err)
 	}
-	bindings.RunHoldList.Handler = lookup
-	b, _ := channelBootstrapBridge(t, bindings)
-	var diagnostic bytes.Buffer
-	b.config.Diagnostic = &diagnostic
-	if err := b.startChannelAtEnd(); err != nil {
-		t.Fatal("one unreadable run stopped the channel", err)
+	var problem *publicerr.Error
+	if err := b.startChannelAtEnd(); !errors.As(err, &problem) || problem.Reason() != model.AssistanceHoldUnknown {
+		t.Fatal("unknown restart did not refuse startup", err)
 	}
-	if diagnostic.String() != "Run \"invented-unreadable\": hold observation unavailable; skipped\n" {
-		t.Fatal("missing single readable run diagnostic", diagnostic.String())
+	if b.out.(*bytes.Buffer).Len() != 0 {
+		t.Fatal("unknown restart emitted a partial snapshot or gap", b.out)
 	}
-	if b.channelDisk.cursor != (channelCursor{EventID: 900, Sequence: 1}) || !b.channelDisk.saved {
-		t.Fatal("bootstrap did not reserve the current cursor", b.channelDisk.cursor)
+	b.channelDisk.close()
+	disk, err := openChannelDisk(cfg)
+	if err != nil {
+		t.Fatal(err)
 	}
-	var frame struct{ Params channelNotice }
-	if err := json.Unmarshal(bytes.TrimSpace(b.out.(*bytes.Buffer).Bytes()), &frame); err != nil || frame.Params.Meta["run"] != "invented-run" || frame.Params.Meta["event_id"] != "800" {
-		t.Fatal("readable hold was not the sole first push", frame, err)
-	}
-	inputs, _, _ := lookup.Observed()
-	if len(inputs) != 2 {
-		t.Fatal("bootstrap retried an unreadable run", inputs)
-	}
-	b.out.(*bytes.Buffer).Reset()
-	if err := b.pushEvents(apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 901, Kind: "run.finished", RunID: "invented-run"}}, NextAfterID: 901}}); err != nil {
-		t.Fatal("channel could not continue after bootstrap", err)
-	}
-	if b.channelDisk.cursor != (channelCursor{EventID: 901, Sequence: 2}) {
-		t.Fatal("standing events did not continue from the boundary", b.channelDisk.cursor)
+	defer disk.close()
+	if disk.cursor != want {
+		t.Fatal("unknown restart advanced the saved cursor", disk.cursor)
 	}
 }
 

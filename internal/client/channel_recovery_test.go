@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -29,25 +30,11 @@ func (j *channelJournal) appendEvent(id int64) {
 }
 
 func (j *channelJournal) Prepare(_ context.Context, c apicontract.Caller, q apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {
-	if !q.Own || c.Actor.Identity != "operator" || q.AfterID == nil {
+	if !q.Own || c.Actor.Identity != "operator" || q.AfterID == nil && !q.Snapshot {
 		j.t.Error("channel lost its authenticated scope or cursor", q, c.Actor.Identity)
 	}
 	return func(ctx context.Context) (apicontract.EventResult, error) {
-		j.mu.Lock()
-		page := model.EventPage{Events: []model.AgentEvent{}, NextAfterID: *q.AfterID}
-		for _, e := range j.events {
-			page.LatestID = e.ID
-			if e.ID <= *q.AfterID {
-				continue
-			}
-			if q.Limit > 0 && len(page.Events) == q.Limit {
-				page.HasMore = true
-				break
-			}
-			page.Events = append(page.Events, e)
-			page.NextAfterID = e.ID
-		}
-		j.mu.Unlock()
+		page := j.page(q)
 		if len(page.Events) == 0 && !q.Snapshot {
 			<-ctx.Done()
 			return apicontract.EventResult{}, ctx.Err()
@@ -65,40 +52,24 @@ func startChannelPeer(t *testing.T, cfg BridgeConfig) *bridgePeer {
 	return p
 }
 
-func channelFrame(t *testing.T, p *bridgePeer, event, seq int64) {
-	t.Helper()
-	var wire struct {
-		Method string
-		Params channelNotice
-	}
-	if err := json.Unmarshal(p.frame(), &wire); err != nil || wire.Method != "notifications/claude/channel" || wire.Params.Meta["event_id"] != strconv.FormatInt(event, 10) || wire.Params.Meta["sequence"] != strconv.FormatInt(seq, 10) || wire.Params.Meta["run"] != "invented-run" || wire.Params.Meta["kind"] != "run.finished" {
-		t.Fatal("wrong push or duplicate delivery", wire, err)
-	}
-	if _, ok := wire.Params.Meta["step"]; !ok {
-		t.Fatal("step metadata absent")
-	}
-}
-
 func TestChannelRestartOfflineFactsAndCatchUp(t *testing.T) {
 	j := &channelJournal{t: t}
 	j.appendEvent(1)
 	j.appendEvent(2)
 	bindings := fake.Bindings()
 	bindings.EventsWait.Handler = j
+	bindings.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{}
 	cfg := bridgeProfile(t, streamingTransport(server(t, bindings)))
 	cfg.Channel = true
 	seedChannelCursor(t, cfg)
 	first := startChannelPeer(t, cfg)
-	channelFrame(t, first, 1, 1)
-	channelFrame(t, first, 2, 2)
+	channelSummaryFrame(t, first, 2, channelCursor{Sequence: 1})
 	stopChannelPeer(t, first)
 	// Facts arrive while the channel process is stopped.
 	j.appendEvent(3)
 	j.appendEvent(4)
 	second := startChannelPeer(t, cfg)
-	// Pretend the host dropped sequence 3; sequence 4 reveals the gap.
-	channelFrame(t, second, 3, 3)
-	channelFrame(t, second, 4, 4)
+	channelSummaryFrame(t, second, 2, channelCursor{EventID: 2, Sequence: 2})
 	assertChannelToolListing(t, second)
 	recovered := recoverChannelFacts(t, second, 2, []string{"3", "4"})
 	if recovered.NextEventID != 4 {
@@ -107,12 +78,12 @@ func TestChannelRestartOfflineFactsAndCatchUp(t *testing.T) {
 	stopChannelPeer(t, second)
 	data, err := ReadPrivate(filepath.Join(cfg.Base, cfg.Profile, "channel.json"))
 	var cursor channelCursor
-	if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.EventID != 4 || cursor.Sequence != 4 {
+	if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.EventID != 4 || cursor.Sequence != 2 {
 		t.Fatal("catch-up moved the push cursor or disk state was lost", cursor, err)
 	}
 	j.appendEvent(5)
 	third := startChannelPeer(t, cfg)
-	channelFrame(t, third, 5, 5)
+	channelSummaryFrame(t, third, 1, channelCursor{EventID: 4, Sequence: 3})
 }
 
 func TestChannelCatchUpDrainsPages(t *testing.T) {
@@ -241,4 +212,41 @@ func recoverChannelFacts(t *testing.T, p *bridgePeer, after int64, ids []string)
 		}
 	}
 	return recovered
+}
+
+func channelSummaryFrame(t *testing.T, p *bridgePeer, count int, cursor channelCursor) {
+	t.Helper()
+	var wire struct {
+		Method string
+		Params channelNotice
+	}
+	if err := json.Unmarshal(p.frame(), &wire); err != nil || wire.Method != "notifications/claude/channel" || wire.Params.Content != fmt.Sprintf(`%d older facts; channel_catch_up {"event_id":%d}`, count, cursor.EventID) || wire.Params.Meta["sequence"] != strconv.FormatUint(cursor.Sequence, 10) {
+		t.Fatal("missing summary", wire, err)
+	}
+}
+
+func (j *channelJournal) page(q apicontract.EventsWaitArgs) model.EventPage {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if q.AfterID == nil {
+		end := int64(0)
+		if len(j.events) > 0 {
+			end = j.events[len(j.events)-1].ID
+		}
+		return model.EventPage{NextAfterID: end, LatestID: end}
+	}
+	page := model.EventPage{Events: []model.AgentEvent{}, NextAfterID: *q.AfterID}
+	for _, e := range j.events {
+		page.LatestID = e.ID
+		if e.ID <= *q.AfterID {
+			continue
+		}
+		if q.Limit > 0 && len(page.Events) == q.Limit {
+			page.HasMore = true
+			break
+		}
+		page.Events = append(page.Events, e)
+		page.NextAfterID = e.ID
+	}
+	return page
 }

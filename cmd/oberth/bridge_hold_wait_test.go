@@ -52,10 +52,9 @@ func TestBridgeWaitPickupUsesCurrentList(t *testing.T) {
 }
 
 func bridgeWaitScenario(scenario string) (apicontract.WaitResult, model.LiveHold, string) {
-	notice := model.HeldNotice{RunID: "deadbeef", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}
+	notice := model.HeldNotice{RunID: "deadbeef", Step: "build", NodeID: "node", PodUID: "pod", Generation: 1, Actionable: true}
 	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: notice.RunID, Status: stepmodel.RunRunning}, HeldNotices: []model.HeldNotice{notice}}
 	hold := model.LiveHold{HeldNotice: notice, PodName: "held-pod"}
-	hold.Actionable = true
 	until := ""
 	switch scenario {
 	case "held", "any", "finished":

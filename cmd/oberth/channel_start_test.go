@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -25,7 +27,7 @@ func TestChannelFirstStartSkipsHistoryAndKeepsOpenHold(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			a, _ := boundMCPApplication(t, f.svc.Bindings())
+			a, diagnostic := boundMCPApplication(t, f.svc.Bindings())
 			a.config.Transport = channelArrivalTransport(t, f, a.config.Transport)
 			decoder, stop := channelCommandPeer(t, a)
 			if open {
@@ -41,6 +43,7 @@ func TestChannelFirstStartSkipsHistoryAndKeepsOpenHold(t *testing.T) {
 				t.Fatal("first start replayed history, repeated a hold or lost the arrival", frame, err)
 			}
 			stop()
+			checkChannelSkipNote(t, a, diagnostic, end.LatestID)
 		})
 	}
 }
@@ -125,7 +128,19 @@ func TestChannelFirstStartPrunedHoldObservation(t *testing.T) {
 	checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", before.LatestID, 1})
 	checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", before.LatestID + 1, 2})
 	stop()
-	if diagnostic.Len() != 0 {
-		t.Fatal("readable pruned hold was skipped", diagnostic.String())
+	checkChannelSkipNote(t, a, diagnostic, before.LatestID)
+}
+
+func checkChannelSkipNote(t *testing.T, a application, diagnostic *bytes.Buffer, end int64) {
+	t.Helper()
+	if got, want := diagnostic.String(), fmt.Sprintf("Channel history through event %d skipped\n", end); got != want {
+		t.Fatal("missing single skipped-history note", got, want)
+	}
+	data, err := os.ReadFile(filepath.Join(a.base, "pinned", "channel.json"))
+	var cursor struct {
+		EventID int64 `json:"event_id"`
+	}
+	if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.EventID <= end {
+		t.Fatal("known startup did not persist its watched arrival", cursor, err)
 	}
 }
