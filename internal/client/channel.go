@@ -90,6 +90,9 @@ func (b *bridge) pushEvents(page apicontract.EventResult) error {
 		if e.ID <= b.channelDisk.cursor.EventID {
 			continue
 		}
+		if b.channelSnapshotHoldSeen(e) {
+			continue
+		}
 		if err := b.pushChannelFact(e); err != nil {
 			return err
 		}

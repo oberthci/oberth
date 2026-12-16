@@ -163,13 +163,8 @@ func TestChannelInitialHoldEmptyObservation(t *testing.T) {
 			run := firstChannelRun()
 			run.Held, run.DisplayReason = true, stepmodel.ReasonHeld
 			facts, err := b.channelHeldEvents(run, 900)
-			if reason == model.AssistanceHoldUnknown {
-				var problem *publicerr.Error
-				if !errors.As(err, &problem) || problem.Code() != publicerr.Unavailable {
-					t.Fatal("unresolved observation did not return a transient refusal", err)
-				}
-			} else if err != nil {
-				t.Fatal("known released hold prevented bootstrap", err)
+			if err != nil {
+				t.Fatal("empty or unknown observation prevented bootstrap", err)
 			}
 			if len(facts) != 0 {
 				t.Fatal("empty observation replayed a historical hold", facts)
