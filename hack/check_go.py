@@ -28,6 +28,7 @@ CONTROLLER_CONSUMERS = (CLI, INSTALLER, CLI.removesuffix("cmd/oberth") + "intern
 MIGRATION_TEST = "TestMigrationReleaseCoverage"
 TEST_LIMIT_SECONDS = 120
 TEST_LIMIT_EXCEPTIONS = {
+    (CLI.removesuffix("cmd/oberth") + "internal/service", "TestBusyIdentityPollsAndPromotesWithoutRetainedTasks"): (240, "fills 1024 retained observations before HTTP polling and promotion through the real store"),
     (CLI.removesuffix("cmd/oberth") + "internal/service", "TestStandingWatchEightSessionsRetention"): (240, "eight sessions paging 2000 retained events through the real store"),
     (CLI, "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure"): (240, "real composed upgrade"),
     (CLI, "TestAuditReadsCompleteByteLimitedHistory"): (240, "reads 10 MB of audit records under race across the reply limit"),
