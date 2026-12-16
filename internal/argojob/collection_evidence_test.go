@@ -58,7 +58,7 @@ func TestCollectionRecordsTerminalEvidenceBeforeReleaseAcrossRestart(t *testing.
 			// write. The Workflow is already pending TTL deletion throughout.
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			config.Progress = collectionEvidenceRefusal{db, cancel}
-			e := argojob.New(config)
+			e := newTestExecutor(t, config)
 			cache.Changed(b.Workflow.Name)
 			_ = e.Run(ctx)
 			cancel()
@@ -81,7 +81,7 @@ func TestCollectionRecordsTerminalEvidenceBeforeReleaseAcrossRestart(t *testing.
 				}
 				cancel()
 			}}
-			e = argojob.New(config)
+			e = newTestExecutor(t, config)
 			cache.Changed(b.Workflow.Name)
 			_ = e.Run(ctx)
 			if !collected {

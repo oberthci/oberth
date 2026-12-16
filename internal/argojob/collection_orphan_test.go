@@ -97,7 +97,7 @@ func collectPendingPods(t *testing.T, phase wf.WorkflowPhase) {
 	compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: status}))
 	cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{completed, pending, orphan, foreign}}
 	client := collectedPodClient{Pods: &fake.Pods{}, native: pods}
-	e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
+	e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
 	cache.Changed(b.Workflow.Name)
 	_ = e.Run(ctx)
 	remaining, err := pods.List(t.Context(), meta.ListOptions{})
@@ -145,7 +145,7 @@ func TestCollectionPodDeleteFailureRetainsFinalizerAndReplays(t *testing.T) {
 			t.Parallel()
 			db, native, binding, pod := collectionFixture(t)
 			client := &failedCollectedPods{Pods: &fake.Pods{Object: pod}, failure: failure}
-			e := argojob.New(argojob.Config{Runs: db, Workflows: native, Pods: client})
+			e := newTestExecutor(t, argojob.Config{Runs: db, Workflows: native, Pods: client})
 			if err := argojob.ReleaseCollected(e, t.Context(), binding, native.Object.DeepCopy()); err == nil {
 				t.Fatal("failed or stale Pod deletion released the Workflow")
 			}

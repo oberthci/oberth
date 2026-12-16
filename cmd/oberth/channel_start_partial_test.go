@@ -103,7 +103,7 @@ func observePartialChannelHolds(t *testing.T, f *heldStatusFixture) {
 	c.Runs = heldObservationRuns{heldObservationRunStore: c.Runs, id: f.run.ID}
 	// Stop after the verified hold's completed report, rather than its sibling's error.
 	c.Reporter = heldStatusReporter{stop: cancel}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	if err := e.Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal("partial native observer", err)
 	}

@@ -41,7 +41,7 @@ func TestReviewR1PublishedTerminalNotReportedAgainOnEvidenceFailure(t *testing.T
 		}
 		return nil
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if len(reports) != 1 {
 		t.Fatalf("successful native terminal reported %d times after %d evidence attempts: first=%s last=%s/%s", len(reports), attempts, reports[0].Status, reports[len(reports)-1].Status, reports[len(reports)-1].Reason)
 	}
@@ -109,7 +109,7 @@ func TestReviewR1ZeroNodeObservationReachesEvidenceGuard(t *testing.T) {
 		starts++
 		return 0, nil
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if reports != 1 || starts != 0 {
 		t.Fatalf("terminal reports=%d zero-node evidence starts=%d", reports, starts)
 	}

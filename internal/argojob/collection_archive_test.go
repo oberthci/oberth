@@ -65,7 +65,7 @@ func TestCollectionKeepsSourcesPastEvidenceDeadlineUntilArchivesCommit(t *testin
 	cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
 	config := argojob.Config{Runs: db, Progress: db, Logs: archives, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: cache, Reporter: collectionReporter(t, db, f, &reports), Now: func() time.Time { return compositionClock().Add(time.Duration(offset.Load()) * time.Second) }}
 	done := make(chan struct{})
-	go func() { defer close(done); _ = argojob.New(config).Run(ctx) }()
+	go func() { defer close(done); _ = newTestExecutor(t, config).Run(ctx) }()
 	select {
 	case <-checked:
 	case <-ctx.Done():
@@ -102,7 +102,7 @@ func TestFinishedStepArchivesWhileWorkflowStillRuns(t *testing.T) {
 	defer cancel()
 	config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: f, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Now: compositionClock}
 	done := make(chan struct{})
-	go func() { defer close(done); _ = argojob.New(config).Run(ctx) }()
+	go func() { defer close(done); _ = newTestExecutor(t, config).Run(ctx) }()
 	ticker := time.NewTicker(time.Millisecond)
 	defer ticker.Stop()
 	for {

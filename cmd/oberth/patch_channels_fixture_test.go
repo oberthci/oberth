@@ -86,7 +86,7 @@ func newPatchChannelFixture(t *testing.T, diagnostics io.Writer, secretError err
 	if secretError != nil {
 		config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) { return nil, secretError }
 	}
-	native := argojob.New(config)
+	native := newTestExecutor(t, config)
 	o := f.o
 	svc, err := service.New(t.Context(), service.Config{Publications: db, Promotions: db, MovingGit: o.cache,
 		HoldStore: db, Holds: heldRuns{native}, Runs: db, Authority: patchChannelAuthority{}, Catalog: db, Events: db,
@@ -133,7 +133,7 @@ func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer,
 	policy := argoworkflow.Policy{}
 	helperImage := configureHoldFixtureSecrets(t, &config, input.grants, &policy)
 
-	preparer := argojob.New(config)
+	preparer := newTestExecutor(t, config)
 	ttl := time.Minute
 	if input.defaultHold {
 		ttl = 180 * time.Second

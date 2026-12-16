@@ -38,7 +38,11 @@ func (o *serverOwners) nativePart(ctx context.Context) (Part, error) {
 		return o.wiring.PrepareScheduledChild(ctx, v, id)
 	}
 	o.native = argojob.New(argojob.Config{CheckReference: o.admissionObject, Events: o.cluster.Kube.CoreV1().Events(ns), NodeConditions: o.cluster.Kube.CoreV1().Nodes(), PatchStore: assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(o.c.config.DatabaseFile), "assist-patches")), AssistSource: o.assistPatchSource, InstanceID: o.c.config.Namespace, TaskResults: o.cluster.Argo.ArgoprojV1alpha1().WorkflowTaskResults(ns), SecretStore: o.c.stepDelivery(), Infrastructure: o.c.logs, Children: scheduleChildren{o.c}, ChildRuns: o.c.store, PrepareChild: prepareChild, Keeper: o.cache, Metrics: metrics, Workflows: argojob.WorkflowClient{NativeWorkflows: workflows}, Accounts: o.cluster.Kube.CoreV1().ServiceAccounts(ns), Pods: nativePods{PodInterface: pods, owner: o}, Collection: o.collectionClients(ns), Runs: o.c.store, Progress: o.c.store, Timing: o.c.store, Reporter: nativeReporter{o}, Logs: o.c.logs, Cache: hub, Now: o.c.clock.Now, Logger: slog.New(slog.NewTextHandler(o.c.diagnostic, nil))})
-	return Part{Name: "native execution", Run: o.native.Run, Close: func(context.Context) error { o.sources.closeRun(""); return nil }}, nil
+	return Part{Name: "native execution", Run: o.native.Run, Close: func(context.Context) error {
+		o.native.Shutdown()
+		o.sources.closeRun("")
+		return nil
+	}}, nil
 }
 
 // assistPatchSource reads only the recorded local commit, without a forge fetch.

@@ -35,7 +35,7 @@ func evictionDurable(t *testing.T, tc evictionCase) {
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode("final", "", wf.NodeFailed, 1)
@@ -49,7 +49,7 @@ func evictionDurable(t *testing.T, tc evictionCase) {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 		c.Reporter = &reportSpy{FinishedFunc: func(_ context.Context, _ string, _ argojob.Observation) error { cancel(); return nil }}
-		err = argojob.New(c).Run(ctx)
+		err = newTestExecutor(t, c).Run(ctx)
 		if !errors.Is(err, context.Canceled) {
 			t.Fatal("observer did not stop at its durable report", err)
 		}

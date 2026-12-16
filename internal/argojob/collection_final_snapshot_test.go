@@ -106,7 +106,7 @@ func TestExpiredHandoffFinalCaptureAndRelease(t *testing.T) {
 			if mode == "missing-logs" {
 				config.Logs, config.Archives = nil, logs
 			}
-			e := argojob.New(config)
+			e := newTestExecutor(t, config)
 			_, _, _ = argojob.ReviewExpiredArchivePasses(e, t.Context(), b)
 			if slices.Contains(native.Object.Finalizers, nativebinding.RecordFinalizer) || !slices.Contains(native.Object.Finalizers, "another.ci/owner") {
 				t.Fatal("final attempt did not release only the record finalizer", native.Object.Finalizers)

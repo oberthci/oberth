@@ -58,7 +58,7 @@ func liveResumeKind(t *testing.T, kind string) *liveResumeFixture {
 func TestAssistResumeNativeDispatchOnce(t *testing.T) {
 	f := liveResume(t)
 	f.unknown = true
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	if err := e.HoldResume(t.Context(), f.request); err != nil {
 		t.Fatal("lost reply did not reconcile receipt", err)
 	}
@@ -76,7 +76,7 @@ func TestAssistResumeNativeDispatchOnce(t *testing.T) {
 func TestAssistResumeNativeAuditFence(t *testing.T) {
 	f := liveResume(t)
 	f.before = func(context.Context) error { return errors.New("audit failed") }
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil || f.dispatches != 0 {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil || f.dispatches != 0 {
 		t.Fatal("resume escaped acceptance fence", err, f.dispatches)
 	}
 }
@@ -91,7 +91,7 @@ func TestAssistResumeNativeAbandonFence(t *testing.T) {
 		h := f.request.Hold
 		return owner.Assist(ctx, stateport.Action{Actor: "operator"}, stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Kind: "abandon", Revision: r.Revision})
 	}
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil || f.dispatches != 0 {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil || f.dispatches != 0 {
 		t.Fatal("abandoned cycle dispatched", err, f.dispatches)
 	}
 }
@@ -104,7 +104,7 @@ func TestInspectedStateNeverReachesSecretFix(t *testing.T) {
 		r.Admission.Plan.Entries[0].SecretRoute = true
 		r.Admission.Plan.Entries[0].Dynamic = dynamic
 		owner.SeedRun(r)
-		if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil || f.writes != 0 || f.dispatches != 0 {
+		if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil || f.writes != 0 || f.dispatches != 0 {
 			t.Fatal("secret or unresolved remaining entry reached dispatch", err, f.writes, f.dispatches)
 		}
 	}
@@ -114,7 +114,7 @@ func TestAssistRestartUnknownNativeDispatch(t *testing.T) {
 	f := liveResume(t)
 	f.unknown = true
 	transport := f.pods.ExecFunc
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
@@ -133,7 +133,7 @@ func TestAssistRestartUnknownNativeDispatch(t *testing.T) {
 			t.Fatal("unknown receipt was reported as acknowledged")
 		}
 		before := f.config.Workflows.(*fake.Workflows).Posts
-		if err := argojob.New(f.config).Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
+		if err := newTestExecutor(t, f.config).Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
 		if !observed || f.dispatches != 1 || f.config.Workflows.(*fake.Workflows).Posts != before {
@@ -225,7 +225,7 @@ func TestAssistGenerationNoticesNative(t *testing.T) {
 		}
 		return nil
 	}
-	err := argojob.New(f.config).Run(ctx)
+	err := newTestExecutor(t, f.config).Run(ctx)
 	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
@@ -253,7 +253,7 @@ func TestAssistNativePodLossClosesObservation(t *testing.T) {
 		}
 		return nil
 	}
-	err := argojob.New(f.config).Run(ctx)
+	err := newTestExecutor(t, f.config).Run(ctx)
 	if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestAssistRunningPodGapClosesOnlyAfterVerdict(t *testing.T) {
 	compositionOK(t, err)
 	native := &fake.Workflows{}
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode(w.Name, "", wf.NodeRunning, 1)
@@ -294,7 +294,7 @@ func TestAssistRunningPodGapClosesOnlyAfterVerdict(t *testing.T) {
 		verdicts++
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	r, err = s.Run(t.Context(), h.RunID)
@@ -345,7 +345,7 @@ func TestAssistReleaseReplyBindsIdentity(t *testing.T) {
 				_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"closed\",\"generation\":%d,\"operation_id\":%q}\n", generation, id)
 				return err
 			}
-			if err := argojob.New(f.config).Abandon(t.Context(), f.request.Binding, f.request.Hold); err == nil {
+			if err := newTestExecutor(t, f.config).Abandon(t.Context(), f.request.Binding, f.request.Hold); err == nil {
 				t.Fatal("release accepted a different generation/operation")
 			}
 			if releases != 1 {

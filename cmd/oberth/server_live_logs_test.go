@@ -85,7 +85,7 @@ func liveServerLogReader(t *testing.T) (serverLogs, stateport.Run, *liveLogPods,
 	}
 	pods.Object.Spec.Containers = []core.Container{{Name: "main"}}
 	config.Pods = pods
-	f.o.native = argojob.New(config)
+	f.o.native = newTestExecutor(t, config)
 	reader := serverLogs{f.o}
 	t.Cleanup(func() { f.o.sources.closeRun("") })
 	run, err := reader.owner.c.store.Run(t.Context(), "abcdef1234567890abcdef1234567890")

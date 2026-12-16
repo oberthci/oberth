@@ -51,7 +51,7 @@ func TestNativeCollectionWaitsForDurableFinishAndKeepsRunAndLogs(t *testing.T) {
 	reports := 0
 	config := argojob.Config{Runs: s, Progress: s, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Now: compositionClock}
 	config.Reporter = collectionReporter(t, s, f, &reports)
-	_ = argojob.New(config).Run(ctx)
+	_ = newTestExecutor(t, config).Run(ctx)
 	if reports < 2 || patches != 1 || f.Object != nil {
 		t.Fatalf("collection did not follow durable finish: reports=%d patches=%d context=%v", reports, patches, ctx.Err())
 	}
@@ -67,7 +67,7 @@ func collectionFixture(t *testing.T) (*store.Store, *fake.Workflows, nativebindi
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: r.ReceiveID, Repository: r.Repo, Actor: r.Actor, Runs: []stateport.Acceptance{{Request: r, Prepared: p}}})
 	compositionOK(t, err)
 	f := &fake.Workflows{}
-	b, err := argojob.New(argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
+	b, err := newTestExecutor(t, argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
 	compositionOK(t, err)
 	if f.Object.Spec.TTLStrategy == nil || *f.Object.Spec.TTLStrategy.SecondsAfterCompletion != 86400 || !slices.Contains(f.Object.Finalizers, nativebinding.RecordFinalizer) {
 		t.Fatal("native TTL is missing or deletion is not protected", f.Object)

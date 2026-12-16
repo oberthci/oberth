@@ -25,7 +25,7 @@ func TestReviewHoldListKeepsPrivateNativeCauseFromScopedReader(t *testing.T) {
 	f := liveResume(t)
 	cause := apierrors.NewForbidden(schema.GroupResource{Resource: "pods/exec"}, "held", errors.New("private-policy-diagnostic-SENTINEL"))
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return cause }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	owner := f.config.Runs.(*statefake.Runs)
 	r, err := owner.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)

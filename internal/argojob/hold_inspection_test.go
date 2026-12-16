@@ -32,7 +32,7 @@ func checkHoldDefaultInspection(t *testing.T, mode admissioncontract.Mode, locat
 	compositionOK(t, err)
 	r := armingRequest(t, raw)
 	r.Mode, r.RunID = mode, locator
-	e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid"}}, Pods: &fake.Pods{}})
+	e := newTestExecutor(t, argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid"}}, Pods: &fake.Pods{}})
 	hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, AssistOptional: true, HelperImage: secretHelperTestImage})
 	hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {
 		return sourcecontract.Binding{Descriptor: d, RepositoryID: 1, Revision: r.SourceReceipt.Revision}, nil

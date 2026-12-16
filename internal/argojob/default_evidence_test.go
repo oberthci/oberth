@@ -64,7 +64,7 @@ func checkDefaultEvidenceFinish(t *testing.T, mode string) {
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
 	config := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	_, err = argojob.New(config).Create(t.Context(), p)
+	_, err = newTestExecutor(t, config).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode(w.Name, "", wf.NodeSucceeded, 1)
@@ -100,7 +100,7 @@ func checkDefaultEvidenceFinish(t *testing.T, mode string) {
 		defer cancel()
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	err = argojob.New(config).Run(ctx)
+	err = newTestExecutor(t, config).Run(ctx)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func defaultEvidenceAdmission(t *testing.T) *admissioncontract.PreparedAdmission
 	q := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: r.Repo, RunID: "default-fast-pass", Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, ObjectSHA: r.ObjectSHA, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: pipeline}}
-	e := argojob.New(argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}, Pods: &nativefake.Pods{}, SecretStore: runtimeconfig.SecretDelivery{BrokerAddress: "https://source.example", BrokerServerName: "source", BrokerCAPEM: "public-ca"}})
+	e := newTestExecutor(t, argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}, Pods: &nativefake.Pods{}, SecretStore: runtimeconfig.SecretDelivery{BrokerAddress: "https://source.example", BrokerServerName: "source", BrokerCAPEM: "public-ca"}})
 	p, err := argoworkflow.Prepare(t.Context(), q, argoworkflow.Policy{}, e.Hooks(nativebinding.Preparation{Repository: r.Repo, File: q.SelectedFile, Assist: true, AssistOptional: true, HelperImage: "oberth.ci/helper:1"}))
 	compositionOK(t, err)
 	if len(p.View().Workflow.Spec.Templates[0].Inputs.Artifacts) != 0 {

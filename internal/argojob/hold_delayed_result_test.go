@@ -25,7 +25,7 @@ func TestReviewHoldReceiptArrivesAfterFailedPhase(t *testing.T) {
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode(w.Name, "", wf.NodeFailed, 1)
@@ -61,7 +61,7 @@ func TestReviewHoldReceiptArrivesAfterFailedPhase(t *testing.T) {
 			defer cancel()
 			return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 		}}
-		if err = argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) {
+		if err = newTestExecutor(t, c).Run(ctx); !errors.Is(err, context.Canceled) {
 			t.Fatal(err)
 		}
 		cancel()

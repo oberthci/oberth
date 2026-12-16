@@ -67,7 +67,7 @@ func lr1957FinishedLogs(t *testing.T, running bool) {
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
 	cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
 	client := collectedPodClient{Pods: &fake.Pods{}, native: kube.CoreV1().Pods(b.Workflow.Namespace)}
-	e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
+	e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
 	cache.Changed(b.Workflow.Name)
 	_ = e.Run(ctx)
 	if !collected {
@@ -129,7 +129,7 @@ func TestCollectionCapturesEveryAvailableContainerBeforeDelete(t *testing.T) {
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
 			cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
 			client := snapshotCollectedPods{collectedPodClient{Pods: &fake.Pods{}, native: kube.CoreV1().Pods(pod.Namespace)}, t}
-			e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
+			e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
 			cache.Changed(b.Workflow.Name)
 			_ = e.Run(ctx)
 			if !collected || deletes != 1 {
@@ -167,7 +167,7 @@ func TestCollectionPreservesHeldAndAssistingPods(t *testing.T) {
 			native := f.config.Workflows.(*fake.Workflows)
 			stale := native.Object.DeepCopy()
 			stale.Status.Phase = wf.WorkflowFailed
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			if assist {
 				compositionOK(t, e.HoldResume(t.Context(), f.request))
 			}
@@ -229,7 +229,7 @@ func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testin
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
 			cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: nil}
 			client := snapshotCollectedPods{collectedPodClient{Pods: &fake.Pods{}, native: kube.CoreV1().Pods(pod.Namespace)}, t}
-			e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
+			e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
 			assertAvailableContainerSources(t, e, b, pod)
 
 			cache.Changed(b.Workflow.Name)
@@ -289,7 +289,7 @@ func TestLR1957RestartingInitSidecarLogsSurviveCleanup(t *testing.T) {
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
 			cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
 			client := snapshotCollectedPods{collectedPodClient{Pods: &fake.Pods{}, native: kube.CoreV1().Pods(pod.Namespace)}, t}
-			e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
+			e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
 			assertAvailableContainerSources(t, e, b, pod)
 
 			cache.Changed(b.Workflow.Name)

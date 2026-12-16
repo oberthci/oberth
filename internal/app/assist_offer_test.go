@@ -28,7 +28,7 @@ func useNativeAssist(t *testing.T, f *fixture, exec bool) {
 	if exec {
 		c.Pods = &nativefake.Pods{}
 	}
-	f.native.HookFunc = argojob.New(c).Hooks
+	f.native.HookFunc = newTestExecutor(t, c).Hooks
 	f.d.Preparation.HelperImage = "oberth.ci/helper:1"
 }
 

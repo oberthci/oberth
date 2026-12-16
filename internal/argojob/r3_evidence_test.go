@@ -41,7 +41,7 @@ func TestEvidenceHandoffPreservesPreviouslyCompleteFacts(t *testing.T) {
 			calls++
 			return 0, errors.New("evidence refused")
 		}, advance: func(ctx context.Context, id string) error { err := owner.AdvanceNative(ctx, id); cancel(); return err }}
-		_ = argojob.New(c).Run(ctx)
+		_ = newTestExecutor(t, c).Run(ctx)
 		row, err := owner.Run(t.Context(), b.RunID)
 		compositionOK(t, err)
 		if calls != 5 || !row.EvidenceComplete || c.Metrics.IncompleteEvidence.Load() != 0 {
@@ -114,7 +114,7 @@ func TestAcknowledgedTerminalAPIErrorsDoNotConsumeEvidenceRefusals(t *testing.T)
 			}
 			return seq, err
 		}, advance: func(context.Context, string) error { invalidated++; cancel(); return nil }}
-		_ = argojob.New(c).Run(ctx)
+		_ = newTestExecutor(t, c).Run(ctx)
 		if calls != 2 || native.reads < 6 || invalidated != 0 {
 			t.Fatal("API outage consumed evidence refusals", calls, native.reads, invalidated)
 		}

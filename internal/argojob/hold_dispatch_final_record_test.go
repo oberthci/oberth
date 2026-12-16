@@ -9,7 +9,6 @@ import (
 	"time"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"k8s.io/utils/clock"
 )
@@ -42,7 +41,7 @@ func checkDurableResultDuringRecovery(t *testing.T, code int, nativeResult strin
 			w.Object.Status.Nodes[n.ID] = n
 		}
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()

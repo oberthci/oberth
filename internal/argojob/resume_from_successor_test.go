@@ -17,7 +17,7 @@ func terminalSuccessorPlan(t *testing.T) (argojob.ResumeInput, argojob.ResumePla
 	t.Helper()
 	f := upstreamResumeFixture(t)
 	original := f.config.Workflows.(*nativefake.Workflows).Object.DeepCopy()
-	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
+	compositionOK(t, newTestExecutor(t, f.config).HoldResume(t.Context(), f.request))
 	w := f.config.Workflows.(*nativefake.Workflows).Object.DeepCopy()
 	// The upstream rerun completes its producers but later ends in failure.
 	for id, n := range original.Status.Nodes {

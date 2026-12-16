@@ -32,7 +32,7 @@ func TestGateRunningArmedStepExecLoad(t *testing.T) {
 		calls.Add(1)
 		return kexec.CodeExitError{Err: errors.New("hold closed before failure"), Code: 122}
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func checkArmedDiscoveryBudget(t *testing.T, f *liveResumeFixture, heldSibling b
 		}
 		return absentHoldSocket()
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() { done <- e.Run(ctx) }()
@@ -167,7 +167,7 @@ func TestLiveHoldReadsNeverExecOrGetPods(t *testing.T) {
 				}
 				return transport(ctx, q)
 			}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			if state != "cold" {
 				compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 			}
@@ -215,7 +215,7 @@ func TestHoldDiscoveryMemoFencesAttemptsAndReadiness(t *testing.T) {
 	p.Status.ContainerStatuses[0].Ready = false
 	calls := 0
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { calls++; return absentHoldSocket() }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	observe := func(want int) {
 		t.Helper()
 		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
@@ -250,7 +250,7 @@ func TestHoldDiscoveryDoesNotDependOnReadinessChange(t *testing.T) {
 	f.pods.Object.Status.ContainerStatuses[0].Ready = false
 	transport := f.pods.ExecFunc
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return absentHoldSocket() }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	f.pods.ExecFunc = transport
 	now = now.Add(15 * time.Second)
@@ -273,7 +273,7 @@ func TestSiblingTransportFailureIsIsolatedInObservedHolds(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
@@ -307,7 +307,7 @@ func TestSiblingTransportFailureDoesNotBlockPatchRead(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
@@ -324,7 +324,7 @@ func TestSiblingTransportFailureDoesNotBlockPatchRead(t *testing.T) {
 
 func TestLiveHoldReadRejectsMemoAfterRestart(t *testing.T) {
 	f := liveResume(t)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
@@ -356,7 +356,7 @@ func TestHoldDiscoveryBoundsSlowStatusExec(t *testing.T) {
 			}
 			return ctx.Err()
 		}
-		e := argojob.New(f.config)
+		e := newTestExecutor(t, f.config)
 		ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 		defer cancel()
 		if err := e.Run(ctx); !errors.Is(err, context.DeadlineExceeded) {

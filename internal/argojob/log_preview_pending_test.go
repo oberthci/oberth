@@ -20,7 +20,7 @@ func TestLogPreviewPendingReadiness(t *testing.T) {
 			} else {
 				f.pods.Object.Status.ContainerStatuses[0].Ready = false
 			}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			source, err := e.OpenLogPreview(t.Context(), f.request.Binding, entry, true)
 			if source != nil {
 				compositionOK(t, source.Close())

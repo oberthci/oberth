@@ -58,7 +58,7 @@ func TestRecoverySkipsUnboundReadsQueuedAndAllPages(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	c.Reporter = &reportSpy{FinishedFunc: func(context.Context, string, argojob.Observation) error { cancel(); return nil }}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if pages.reads != 200 || len(pages.filters) != 3 || pages.filters[0].Status != stepmodel.RunQueued || pages.filters[1].Cursor != row.ID || pages.filters[2].Status != stepmodel.RunRunning {
 		t.Fatal("incomplete recovery", pages.reads, pages.filters)
 	}

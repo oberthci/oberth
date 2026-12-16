@@ -31,7 +31,7 @@ func checkHoldExecUpgrade(t *testing.T, support bool, input string) {
 	c := &holdExecUpgrade{support: support, input: input}
 	f.pods.ExecFunc = c.transport(t, f)
 	recorded := false
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	_, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Stdin: input, Command: []string{"cat"}, BeforeExec: func(context.Context) error { recorded = true; return nil }})
 	if input != "" && !support {
 		if err == nil || !strings.Contains(publicerr.Classify(err).Remedy(), "older helper") || recorded || c.execs != 0 {

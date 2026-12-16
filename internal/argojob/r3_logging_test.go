@@ -13,7 +13,7 @@ import (
 func TestObservationErrorsLogOncePerChangeAndRecovery(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	e := New(Config{Logger: slog.New(slog.NewJSONHandler(&buf, nil))})
+	e := newTestExecutor(t, Config{Logger: slog.New(slog.NewJSONHandler(&buf, nil))})
 	defer e.queue.ShutDown()
 	tr := &tracking{binding: nativebinding.RunBinding{RunID: "id"}}
 	for _, err := range []error{errors.New("first cause"), errors.New("first cause"), errors.New("second cause"), errors.New("second cause"), nil, nil, errors.New("first cause")} {

@@ -82,12 +82,12 @@ func TestCreateExistingForeignWorkflowIsPermanentWithoutOwnedBinding(t *testing.
 	t.Parallel()
 	p, _, f := fixture(t)
 	s := memoryAdmission(t, p)
-	_, err := argojob.New(argojob.Config{Runs: bindingRefusal{s}, Workflows: f}).Create(t.Context(), p)
+	_, err := newTestExecutor(t, argojob.Config{Runs: bindingRefusal{s}, Workflows: f}).Create(t.Context(), p)
 	if err == nil {
 		t.Fatal("fixture unexpectedly bound")
 	}
 	f.Object.Labels[nativebinding.RunLabel] = "foreign"
-	b, err := argojob.New(argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
+	b, err := newTestExecutor(t, argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
 	var foreign *nativebinding.Refusal
 	if !publicerr.Permanent(err) || !errors.As(err, &foreign) || b.Workflow.UID != "" || f.Posts != 2 || f.Gets != 1 {
 		t.Fatal("foreign object presented as created", b, err, f.Posts, f.Gets)
@@ -102,11 +102,11 @@ func TestCreateOwnedWorkflowRetainsUIDOnBindingRefusal(t *testing.T) {
 	t.Parallel()
 	p, _, f := fixture(t)
 	s := memoryAdmission(t, p)
-	b, err := argojob.New(argojob.Config{Runs: permanentBindingRefusal{s}, Workflows: f}).Create(t.Context(), p)
+	b, err := newTestExecutor(t, argojob.Config{Runs: permanentBindingRefusal{s}, Workflows: f}).Create(t.Context(), p)
 	if !publicerr.Permanent(err) || b.Workflow.UID == "" || f.Posts != 1 || f.Gets != 0 {
 		t.Fatal("created Workflow lost its recovery proof", b, err)
 	}
-	b, err = argojob.New(argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
+	b, err = newTestExecutor(t, argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
 	compositionOK(t, err)
 	if b.Workflow.UID == "" || f.Posts != 2 || f.Gets != 1 {
 		t.Fatal("owned AlreadyExists was refused", b, f.Posts, f.Gets)

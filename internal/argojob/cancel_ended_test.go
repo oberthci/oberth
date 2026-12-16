@@ -38,7 +38,7 @@ func checkCancelEndedWorkflow(t *testing.T, phase wf.WorkflowPhase, force bool) 
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: r.ReceiveID, Repository: r.Repo, Actor: r.Actor, Runs: []stateport.Acceptance{{Request: r, Prepared: p}}})
 	compositionOK(t, err)
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	b, err := argojob.New(c).Create(t.Context(), p)
+	b, err := newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode("one", "", wf.NodeRunning, 1)
@@ -55,7 +55,7 @@ func checkCancelEndedWorkflow(t *testing.T, phase wf.WorkflowPhase, force bool) 
 		c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 			return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 		}}
-		e := argojob.New(c)
+		e := newTestExecutor(t, c)
 		done := make(chan error, 1)
 		go func() { done <- e.Run(ctx) }()
 		select {

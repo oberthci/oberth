@@ -39,7 +39,7 @@ func TestLogSelectorMergeDeduplicatesPhysicalSelection(t *testing.T) {
 }
 func TestUntrackedCaptureOffersAreIgnored(t *testing.T) {
 	t.Parallel()
-	e := New(Config{})
+	e := newTestExecutor(t, Config{})
 	defer e.queue.ShutDown()
 	tr := &tracking{binding: nativebinding.RunBinding{Workflow: nativebinding.Object{Name: "run"}}, captures: map[string]bool{}}
 	e.offerCapture(tr, captureJob{entries: []runlog.ContainerLog{{Step: "step", PodUID: "pod", Container: "main"}}})

@@ -122,7 +122,7 @@ func TestLateCaptureUsesOnlyRemainingEvidenceWindow(t *testing.T) {
 	t.Parallel()
 	now := time.Unix(100, 0)
 	store := &boundedCapture{}
-	e := New(Config{Logs: store, Now: func() time.Time { return now }})
+	e := newTestExecutor(t, Config{Logs: store, Now: func() time.Time { return now }})
 	defer e.queue.ShutDown()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()

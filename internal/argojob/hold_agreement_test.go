@@ -25,7 +25,7 @@ func TestHoldReadActionAgreement(t *testing.T) {
 func checkHoldReadActionAgreement(t *testing.T, state, action string) {
 	t.Helper()
 	f := holdAgreementFixture(t, state)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
@@ -137,7 +137,7 @@ func TestHoldActionRefreshesUnknownStatus(t *testing.T) {
 			f := liveResume(t)
 			f.pods.ExecFunc = actionableTransport(f, 1)
 			f.request.Hold.AvailabilityUnknown = true
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			switch action {
 			case "exec":
 				execActionableHold(t, f, e)
@@ -166,7 +166,7 @@ func checkHoldChangedState(t *testing.T, change, action string) {
 	t.Helper()
 	f := liveResume(t)
 	f.pods.ExecFunc = actionableTransport(f, 1)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	h := checkListedHold(t, rows, "")
@@ -234,7 +234,7 @@ func TestHoldAbandonKeepsReleaseScope(t *testing.T) {
 				}
 				return transport(ctx, q)
 			}
-			compositionOK(t, argojob.New(f.config).Abandon(t.Context(), f.request.Binding, f.request.Hold))
+			compositionOK(t, newTestExecutor(t, f.config).Abandon(t.Context(), f.request.Binding, f.request.Hold))
 			if releases != 1 || f.writes != 0 || f.dispatches != 0 {
 				t.Fatal("release acquired resume restrictions", releases, f.writes, f.dispatches)
 			}

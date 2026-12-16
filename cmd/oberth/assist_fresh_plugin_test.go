@@ -102,7 +102,7 @@ func prepareFreshAssistPressure(t *testing.T, earlier bool) *freshAssistFixture 
 		return f.source(ctx, b)
 	}
 	dispatches := checkpointTransport(t, &config)
-	f.o.native = argojob.New(config)
+	f.o.native = newTestExecutor(t, config)
 	if earlier {
 		sealEarlierAssist(t, f, dispatches)
 	}

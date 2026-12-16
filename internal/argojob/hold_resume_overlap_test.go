@@ -32,7 +32,7 @@ func checkOverlappingNativeResume(t *testing.T, point string) {
 	first := f.request.Hold
 	accepted := trackSiblingHelpers(f)
 	transport := f.pods.ExecFunc
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	trigger, op := second.PodName, "status"
 	switch point {
 	case "during-later-sibling-read":
@@ -101,7 +101,7 @@ func TestHoldResumeFinalCheckReleasesReservation(t *testing.T) {
 				}
 				return transport(ctx, q)
 			}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			if err := e.HoldResume(ctx, f.request); err == nil || !failed || f.dispatches != 0 {
 				t.Fatal("final check did not refuse before dispatch", err, failed, f.dispatches)
 			}

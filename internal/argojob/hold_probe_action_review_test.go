@@ -29,7 +29,7 @@ func TestReviewRunningProbeWithoutActionLogsError(t *testing.T) {
 			f.config.Now = func() time.Time { return now }
 			var logs bytes.Buffer
 			f.config.Logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 			transport := f.pods.ExecFunc
 			f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return failure }
@@ -58,7 +58,7 @@ func TestReviewActionRaceAfterOlderFailure(t *testing.T) {
 				f.config.Now = func() time.Time { return now }
 				var logs bytes.Buffer
 				f.config.Logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-				e := argojob.New(f.config)
+				e := newTestExecutor(t, f.config)
 				compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 				transport := f.pods.ExecFunc
 				// An older observation failed; a successful action does not refresh its receipt.

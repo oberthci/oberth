@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stateport"
@@ -25,7 +24,7 @@ func TestHoldCycleChangesDuringResume(t *testing.T) {
 			defer logs.Close()
 			f.config.Logs = logs
 			f.config.Pods = assistLogPods{Pods: f.pods, body: "original command output\n"}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			f.request.Hold = checkListedHold(t, rows, "")
@@ -79,7 +78,7 @@ func TestHoldResumeRequiresReservedCycle(t *testing.T) {
 		return "missing-cycle", nil
 	}
 	f.request.BeforeDispatch = func(context.Context) error { t.Fatal("missing reservation accepted"); return nil }
-	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+	err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 	if !reserved || err == nil || publicerr.Classify(err).Code() != publicerr.NotFound || f.dispatches != 0 {
 		t.Fatal("dispatch fence did not require the exact reserved cycle", reserved, f.dispatches, err)
 	}

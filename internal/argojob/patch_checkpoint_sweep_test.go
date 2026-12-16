@@ -46,7 +46,7 @@ func TestAssistCheckpointStartupReclaimsCapacity(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, ".checkpoint-crashed"), []byte("unpublished"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	if err := f.e.sweepCheckpoints(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func checkpointStartupRetention(t *testing.T, mode string) {
 	}
 	f.e.config.Workflows = checkpointStartupNative(mode)
 	f.e.config.Now = func() time.Time { return time.Unix(100, 0) }
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	if err := f.e.recover(t.Context()); err != nil {
 		t.Fatal("checkpoint failures blocked recovery", err)
 	}

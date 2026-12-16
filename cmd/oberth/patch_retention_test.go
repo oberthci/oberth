@@ -38,7 +38,7 @@ func checkEndedPatchService(t *testing.T, status stepmodel.RunStatus) {
 	config.PatchStore, config.Pods = assistpatch.NewCheckpoints(dir), nil
 	native := config.Workflows.(*patchWorkflows)
 	native.Object = nil
-	svc := endedPatchService(t, f, argojob.New(config))
+	svc := endedPatchService(t, f, newTestExecutor(t, config))
 	if err := svc.Finished(t.Context(), service.FinishedRun{RunID: id, Status: status}); err != nil {
 		t.Fatal("finish run", err)
 	}
@@ -129,5 +129,5 @@ func restartEndedPatchService(t *testing.T, f deliveryFixture, config argojob.Co
 	f.o.c.store = db
 	config.Runs, config.Progress = db, db
 	config.PatchStore = assistpatch.NewCheckpoints(dir)
-	return endedPatchService(t, f, argojob.New(config))
+	return endedPatchService(t, f, newTestExecutor(t, config))
 }

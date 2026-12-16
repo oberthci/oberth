@@ -55,7 +55,7 @@ func prepareSecretWorkflow(t *testing.T, repository string, assisted ...bool) (*
 	repo := "forge/org/repo"
 	file := ".oberth/build.yaml"
 	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: repo, RunID: "run-0000000000000001", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: file, FileBlob: blob, Document: document, SourceReceipt: sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: repo, Commit: sha}, ObjectSHA: sha, File: file, Blob: blob, DocumentDigest: sourcecontract.Digest(document)}, IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: account(t, identityname.PipelineCI, "")}, Grants: []admissioncontract.GrantEvidence{{Repository: repository, File: file, Step: "private", Kind: "secret", Path: "public/key", Revision: "1", State: admissioncontract.StateVerified}}}
-	e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", account(t, identityname.StepCI, "private"): "step-uid"}}})
+	e := newTestExecutor(t, argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", account(t, identityname.StepCI, "private"): "step-uid"}}})
 	return argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{SecretPresent: storedSecretFixture}, e.Hooks(preparation))
 }
 
@@ -110,7 +110,7 @@ func TestBareSecretExecRefusesAnotherRepositoryGrant(t *testing.T) {
 func TestStepWithoutSelectionGetsNoStoreInputs(t *testing.T) {
 	t.Parallel()
 	w := secretWorkflow()
-	err := argojob.New(argojob.Config{SecretStore: secretDelivery()}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, admissioncontract.TransformInput{})
+	err := newTestExecutor(t, argojob.Config{SecretStore: secretDelivery()}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, admissioncontract.TransformInput{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestGrantedStepRefusesMissingStoreConfiguration(t *testing.T) {
 	t.Parallel()
 	w := secretWorkflow()
 	in := admissioncontract.TransformInput{SecretGrants: map[string][]admissioncontract.GrantEvidence{"private": {{Repository: "forge/org/repo", File: ".oberth/build.yaml", Step: "private", Kind: "secret", Path: "public/key"}}}}
-	err := argojob.New(argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo", File: ".oberth/build.yaml", HelperImage: secretHelperTestImage}).TransformNative(t.Context(), w, in)
+	err := newTestExecutor(t, argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo", File: ".oberth/build.yaml", HelperImage: secretHelperTestImage}).TransformNative(t.Context(), w, in)
 	if err == nil {
 		t.Fatal("granted step silently lost store configuration")
 	}
@@ -148,7 +148,7 @@ func TestSelectedSecretInputsAcrossContainerForms(t *testing.T) {
 			for _, entry := range []struct{ step, path string }{{"private", "own/key"}, {"private", "own/key"}} {
 				grants = append(grants, admissioncontract.GrantEvidence{Repository: "forge/org/repo", File: ".oberth/build.yaml", Step: entry.step, Kind: "secret", Path: entry.path})
 			}
-			e := argojob.New(argojob.Config{SecretStore: secretDelivery()})
+			e := newTestExecutor(t, argojob.Config{SecretStore: secretDelivery()})
 			err := e.Hooks(nativebinding.Preparation{Repository: "forge/org/repo", File: ".oberth/build.yaml", HelperImage: secretHelperTestImage}).TransformNative(t.Context(), w, admissioncontract.TransformInput{SecretGrants: map[string][]admissioncontract.GrantEvidence{"private": grants}})
 			if err != nil {
 				t.Fatal(err)

@@ -104,7 +104,7 @@ func heldReadmePatch(t *testing.T, before []byte, capture assistpatch.Capture) s
 		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
 		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "exit", "generation": 1, "operation_id": id})
 	}
-	page, err := argojob.New(f.config).RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
+	page, err := newTestExecutor(t, f.config).RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
 	compositionOK(t, err)
 	if page.Next != nil || len(page.Metadata.Files) != 1 || page.Metadata.Files[0] != "README.md" || f.writes != 0 || f.dispatches != 0 {
 		t.Fatal("patch preview changed the hold or lost metadata", page.Metadata)

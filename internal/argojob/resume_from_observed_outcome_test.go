@@ -55,7 +55,7 @@ func reviewFromStepObservedOutcome(t *testing.T, preHold, passed bool) {
 			return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 		}},
 	}
-	observer := argojob.New(config)
+	observer := newTestExecutor(t, config)
 	compositionOK(t, observer.RecoverChildrenForTest(t.Context()))
 	if preHold {
 		observer.ProcessForTest(t.Context(), w.Name)
@@ -96,7 +96,7 @@ func TestReviewFromStepFailsBeforeOriginalNode(t *testing.T) {
 			return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 		}},
 	}
-	observer := argojob.New(c)
+	observer := newTestExecutor(t, c)
 	compositionOK(t, observer.RecoverChildrenForTest(t.Context()))
 	observer.ProcessForTest(t.Context(), w.Name)
 	r, err := s.Run(t.Context(), id)
@@ -191,7 +191,7 @@ func checkUpstreamHeldFailure(t *testing.T, step string) {
 	svc := conditionalService(t, s, s)
 	var logs bytes.Buffer
 	c := argojob.Config{Logger: slog.New(slog.NewTextHandler(&logs, nil)), Runs: s, Progress: s, Workflows: native, Now: compositionClock, Cache: &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{p}}, Pods: outcomePods(p, heldOutcomeReply), Reporter: &reportSpy{HoldResultFunc: svc.ObserveHold}}
-	observer := argojob.New(c)
+	observer := newTestExecutor(t, c)
 	compositionOK(t, observer.RecoverChildrenForTest(t.Context()))
 	observer.ProcessForTest(t.Context(), w.Name)
 	r, err := s.Run(t.Context(), id)
@@ -207,7 +207,7 @@ func TestReviewFromStepPassedProducerKeepsCycleOpen(t *testing.T) {
 	w := native.Object
 	freshUpstreamNative(w, wf.NodeSucceeded)
 	svc := conditionalService(t, s, s)
-	observer := argojob.New(argojob.Config{Runs: s, Progress: s, Workflows: native, Pods: &nativefake.Pods{}, Cache: &nativefake.Cache{WorkflowObject: w}, Now: compositionClock, Reporter: &reportSpy{HoldResultFunc: svc.ObserveHold}})
+	observer := newTestExecutor(t, argojob.Config{Runs: s, Progress: s, Workflows: native, Pods: &nativefake.Pods{}, Cache: &nativefake.Cache{WorkflowObject: w}, Now: compositionClock, Reporter: &reportSpy{HoldResultFunc: svc.ObserveHold}})
 	compositionOK(t, observer.RecoverChildrenForTest(t.Context()))
 	observer.ProcessForTest(t.Context(), w.Name)
 	r, err := s.Run(t.Context(), id)
@@ -261,7 +261,7 @@ func TestReviewFromStepBackoffKeepsReplacementAssociation(t *testing.T) {
 		}
 		return nil
 	}}}
-	observer := argojob.New(c)
+	observer := newTestExecutor(t, c)
 	compositionOK(t, observer.RecoverChildrenForTest(t.Context()))
 	observer.ProcessForTest(t.Context(), w.Name)
 	// A Ready transition makes discovery due while result writes still cool down.

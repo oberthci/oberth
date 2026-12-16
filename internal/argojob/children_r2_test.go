@@ -95,7 +95,7 @@ func TestRestoredChildCurrentAdmissionRetriesUntilVisible(t *testing.T) {
 	c := f.executorConfig()
 	var log bytes.Buffer
 	c.Logger = slog.New(slog.NewTextHandler(&log, nil))
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	e.ProcessForTest(t.Context(), f.child.Name)
 	if e.ChildRetriesForTest(f.child.Name) != 1 || !strings.Contains(log.String(), "scheduled admission not found") {
 		t.Fatal("restored live admission was permanently refused", log.String())
@@ -125,7 +125,7 @@ func TestChildChangeReadsCacheOnlyForNotices(t *testing.T) {
 	c := f.executorConfig()
 	cache := &readingChildCache{Cache: c.Cache.(*nativefake.Cache)}
 	c.Cache = cache
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	cache.Changed(f.child.Name)
 	if cache.reads != 0 {
 		t.Fatal("ordinary event copied the Workflow", cache.reads)
@@ -169,13 +169,13 @@ func (s *finishedChildRecovery) Steps(ctx context.Context, id string) ([]stepmod
 func TestTerminalChildFinishesBetweenRecoveryListAndRead(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	row, err := f.s.Run(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	s := &finishedChildRecovery{Store: f.s, row: row}
 	c := f.executorConfig()
 	c.Runs = s
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	if s.steps != 0 {
 		t.Fatal("finished child restored from stale recovery listing", s.steps)
@@ -192,7 +192,7 @@ func TestLostAcceptanceReplyThenFinishedChildIsNotRestored(t *testing.T) {
 	f := newChildFixture(t)
 	lost := f.executorConfig()
 	lost.ChildRuns = interruptedChildStore{f.s, true}
-	if err := argojob.New(lost).RecordChildForTest(t.Context(), f.child); err == nil {
+	if err := newTestExecutor(t, lost).RecordChildForTest(t.Context(), f.child); err == nil {
 		t.Fatal("lost acceptance reply was ignored")
 	}
 	row, err := f.s.Run(t.Context(), f.child.Name)
@@ -201,7 +201,7 @@ func TestLostAcceptanceReplyThenFinishedChildIsNotRestored(t *testing.T) {
 	s := &finishedChildRecovery{Store: f.s}
 	c := f.executorConfig()
 	c.Runs, c.ChildRuns = s, hiddenChildProof{f.s}
-	compositionOK(t, argojob.New(c).RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, newTestExecutor(t, c).RecordChildForTest(t.Context(), f.child))
 	if s.steps != 0 {
 		t.Fatal("terminal acceptance replay restored observation", s.steps)
 	}

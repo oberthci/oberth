@@ -57,7 +57,7 @@ func checkRecordedHoldReads(t *testing.T, status stepmodel.RunStatus, projection
 	f.config.Runs = store
 	native := f.config.Workflows.(*fake.Workflows)
 	before := native.Gets
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	for range 3 {
 		rows, err := e.LiveHolds(t.Context(), r)
@@ -77,7 +77,7 @@ func TestLiveHoldReadStillVerifiesNativeOwnership(t *testing.T) {
 	f := liveResume(t)
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	w := f.config.Workflows.(*fake.Workflows)
 	w.Object.UID = "replacement"
@@ -98,7 +98,7 @@ func TestLiveHoldReadCacheMissDistinguishesAbsenceAndOutage(t *testing.T) {
 			native := f.config.Workflows.(*fake.Workflows)
 			store := &holdReadRuns{holdReadPort: f.config.Runs}
 			f.config.Runs = store
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			switch mode {
 			case "present":
 				compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
@@ -141,7 +141,7 @@ func TestTerminalHoldReadDoesNotRestartObservation(t *testing.T) {
 			reports++
 			return nil
 		}}
-		e := argojob.New(f.config)
+		e := newTestExecutor(t, f.config)
 		_, err = e.LiveHolds(t.Context(), r)
 		compositionOK(t, err)
 		ctx, cancel := context.WithCancel(t.Context())
@@ -168,7 +168,7 @@ func TestLiveHoldReadWithoutCandidatesSkipsNativeAndStore(t *testing.T) {
 	native.GetError = errors.New("native API must not be used")
 	before := native.Gets
 	f.config.Runs = nil
-	rows, err := argojob.New(f.config).LiveHolds(t.Context(), r)
+	rows, err := newTestExecutor(t, f.config).LiveHolds(t.Context(), r)
 	if err != nil || len(rows) != 0 || native.Gets != before {
 		t.Fatal("candidate-free read reached a dependency", rows, err, native.Gets-before)
 	}

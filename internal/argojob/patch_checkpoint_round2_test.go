@@ -57,7 +57,7 @@ func TestCheckpointPeriodicSweepRetriesTimesOutAndJoinsShutdown(t *testing.T) {
 		runs := periodicCheckpointRuns{read: func(ctx context.Context, id string) (stateport.Run, error) {
 			return periodicCheckpointRead(t, &calls, ctx)
 		}}
-		e := New(Config{Runs: runs, PatchStore: c, Now: timer.Now, ObservationTimeout: 2 * time.Minute})
+		e := newTestExecutor(t, Config{Runs: runs, PatchStore: c, Now: timer.Now, ObservationTimeout: 2 * time.Minute})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		done := make(chan error, 1)

@@ -27,7 +27,7 @@ func TestHeldLinearPatchResumeGreen(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
+	compositionOK(t, newTestExecutor(t, f.config).HoldResume(t.Context(), f.request))
 	if f.writes != 1 || f.dispatches != 1 || f.pods.Deletes != 0 {
 		t.Fatal("linear fix did not dispatch exactly one in-Pod rerun", f.writes, f.dispatches, f.pods.Deletes)
 	}

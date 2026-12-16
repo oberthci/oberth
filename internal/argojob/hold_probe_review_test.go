@@ -33,7 +33,7 @@ func reviewProbe(index int, ready bool) holdProbe {
 
 func reviewProbeExecutor(t *testing.T, pods *reviewProbePods, now func() time.Time) *Executor {
 	t.Helper()
-	e := newExecutor(Config{Pods: pods, Now: now})
+	e := newTestQueueExecutor(t, Config{Pods: pods, Now: now})
 	t.Cleanup(e.queue.ShutDown)
 	return e
 }

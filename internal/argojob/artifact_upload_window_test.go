@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
@@ -28,7 +27,7 @@ func TestArtifactUploadStartedRefusesFix(t *testing.T) {
 		r.Admission = view
 		owner.SeedRun(r)
 		f.config.Workflows.(*fake.Workflows).Object.Spec = view.Workflow.Spec
-		e := argojob.New(f.config)
+		e := newTestExecutor(t, f.config)
 		rows, err := e.Holds(t.Context(), f.request.Binding)
 		compositionOK(t, err)
 		f.request.Hold = checkListedHold(t, rows, "")

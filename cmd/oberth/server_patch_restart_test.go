@@ -27,7 +27,7 @@ func TestSealedPatchDeliveryAfterServerRestart(t *testing.T) {
 	configurePatchChannels(t, &config, workflow, f.o.c.clock.Now)
 	config.PatchStore = assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(f.o.c.config.DatabaseFile), "assist-patches"))
 	dispatches := checkpointTransport(t, &config)
-	native := argojob.New(config)
+	native := newTestExecutor(t, config)
 	r, err := f.o.c.store.Run(t.Context(), "abcdef1234567890abcdef1234567890")
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestSealedPatchDeliveryAfterServerRestart(t *testing.T) {
 	defer reopened.Close()
 	config.Runs, config.Cache, config.Pods, config.Workflows = reopened, nil, nil, nil
 	config.PatchStore = assistpatch.NewCheckpoints(filepath.Join(filepath.Dir(f.o.c.config.DatabaseFile), "assist-patches"))
-	native = argojob.New(config)
+	native = newTestExecutor(t, config)
 	r, err = reopened.Run(t.Context(), r.ID)
 	if err != nil {
 		t.Fatal(err)

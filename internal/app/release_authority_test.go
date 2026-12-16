@@ -138,7 +138,7 @@ func prepareReleaseAccounts(t *testing.T, p *store.Store, scope nativebinding.Pr
 	q.ObjectSHA, q.CommitSHA, q.FileBlob = strings.Repeat("a", 40), strings.Repeat("a", 40), strings.Repeat("b", 40)
 	q.Document = []byte(document)
 	q.SourceReceipt = sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: q.Repository, Commit: q.CommitSHA}, ObjectSHA: q.ObjectSHA, File: q.SelectedFile, Blob: q.FileBlob, DocumentDigest: sourcecontract.Digest(q.Document)}
-	executor := argojob.New(argojob.Config{Accounts: argofake.Accounts{Names: accounts}})
+	executor := newTestExecutor(t, argojob.Config{Accounts: argofake.Accounts{Names: accounts}})
 	return argoworkflow.Prepare(t.Context(), q, policy, executor.Hooks(scope))
 }
 

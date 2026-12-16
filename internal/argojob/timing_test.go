@@ -60,7 +60,7 @@ func (*receiptMemory) NativeTiming(context.Context, string, []string) (map[strin
 func timingFixture(t *testing.T) (*Executor, *tracking, *receiptMemory, *wf.Workflow) {
 	t.Helper()
 	m := &receiptMemory{}
-	e := New(Config{Now: func() time.Time { return time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC) }, Timing: m})
+	e := newTestExecutor(t, Config{Now: func() time.Time { return time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC) }, Timing: m})
 	t.Cleanup(func() { e.queue.ShutDown(); e.collector.queue.ShutDown() })
 	b := nativebinding.RunBinding{RunID: "run", Workflow: nativebinding.Object{Name: "workflow", Namespace: "ci", UID: "own"}}
 	plan := admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", Name: "build"}}}

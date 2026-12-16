@@ -12,7 +12,6 @@ import (
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/runlog"
 	core "k8s.io/api/core/v1"
 )
@@ -68,7 +67,7 @@ func TestSourceWireEOFIdlePollReopensAtCursor(t *testing.T) {
 	pods.text = prefix
 	transport := &eofLogPods{heldReadPods: pods}
 	f.config.Pods = transport
-	f.owner.native = argojob.New(f.config)
+	f.owner.native = newTestExecutor(t, f.config)
 	gets := 0
 	pods.GetFunc = func() (*core.Pod, error) { gets++; return pods.Object.DeepCopy(), nil }
 	synctest.Test(t, func(t *testing.T) {

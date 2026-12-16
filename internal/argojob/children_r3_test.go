@@ -46,7 +46,7 @@ func TestRestoreRetryUsesAdmissionExpiryKind(t *testing.T) {
 			refusal := fmt.Errorf("lookup: %w", publicerr.New(tc.code, "admission lookup refused", "Check schedule access.", cause))
 			c := f.executorConfig()
 			c.ChildRuns = refusedScheduleLookup{f.s, refusal}
-			err := argojob.New(c).RecordChildForTest(t.Context(), f.child)
+			err := newTestExecutor(t, c).RecordChildForTest(t.Context(), f.child)
 			if err == nil || publicerr.Classify(err).Code() != tc.want {
 				t.Fatal("wrong lookup classification", err)
 			}

@@ -83,7 +83,7 @@ func warmRetryAfterEndedHold(t *testing.T) (*Executor, *tracking, *wf.Workflow, 
 	runs.SeedRun(r)
 	runs.SeedNodes(r.ID, before.Nodes)
 	runs.SeedSteps(r.ID, before.Steps)
-	observer := New(Config{Runs: runs, Progress: runs})
+	observer := newTestExecutor(t, Config{Runs: runs, Progress: runs})
 	if err = observer.openUpstreamAttempts(t.Context(), r.ID, retry, upstreamRetry{Operation: "cycle-1"}); err != nil {
 		t.Fatal(err)
 	}

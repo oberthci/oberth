@@ -33,7 +33,7 @@ func TestNonParentHooksDoNotStampChildIdentity(t *testing.T) {
 			}
 			q := admissioncontract.PrepareRequest{Mode: tc.mode, Repository: v.Repository, RunID: tc.runID, Ref: v.Ref, ObjectSHA: v.ObjectSHA, CommitSHA: v.CommitSHA, Trigger: tc.trigger, ScheduleEntry: entry, SelectedFile: v.SelectedFile, FileBlob: v.FileBlob, Document: []byte(scheduleWorkflow), SourceReceipt: v.SourceReceipt,
 				IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: v.Identity.Pipeline.Name}}
-			e := argojob.New(argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{v.Identity.Pipeline.Name: v.Identity.Pipeline.UID}}})
+			e := newTestExecutor(t, argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{v.Identity.Pipeline.Name: v.Identity.Pipeline.UID}}})
 			preparation := nativebinding.Preparation{Repository: v.Repository, RepositoryID: f.configRepositoryID(t), File: v.SelectedFile, Trigger: string(tc.trigger), Ref: sourcecontract.Ref{Name: v.Ref, ObjectSHA: v.ObjectSHA, CommitSHA: v.CommitSHA}}
 			p, err := argoworkflow.Prepare(t.Context(), q, argoworkflow.Policy{}, e.Hooks(preparation))
 			compositionOK(t, err)

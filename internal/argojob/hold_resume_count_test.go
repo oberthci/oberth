@@ -18,7 +18,7 @@ func TestBusyResumeRefusalDoesNotCountIntervention(t *testing.T) {
 	second := nativeHeldSiblings(t, f)
 	first := f.request.Hold
 	accepted := trackSiblingHelpers(f)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	transport := f.pods.ExecFunc
 	refused := false
 	f.pods.ExecFunc = func(ctx context.Context, q argojob.ExecRequest) error {
@@ -46,7 +46,7 @@ func TestAcceptedResumeRefusalDoesNotCountIntervention(t *testing.T) {
 			f := acceptedResumeFixture(t, point)
 			refused := point == "log"
 			f.pods.ExecFunc = acceptedResumeRefusal(f, point, &refused)
-			if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+			if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil {
 				t.Fatal("post-acceptance failure was acknowledged")
 			}
 			r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
@@ -65,7 +65,7 @@ func TestResumeDeadlinePassesInsideBeforeResume(t *testing.T) {
 	f.pods.Object.Status.StartTime = new(meta.NewTime(now))
 	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(3))
 	f.before = func(context.Context) error { now = now.Add(3 * time.Second); return nil }
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil {
 		t.Fatal("expired native deadline was accepted")
 	}
 	r, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
@@ -83,7 +83,7 @@ func TestResumeRefusalPreservesEarlierExecIntervention(t *testing.T) {
 	compositionOK(t, f.config.Runs.Assist(t.Context(), stateport.Action{Actor: "fixer"}, stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Revision: r.Revision, Kind: "cycle", Argv: []string{"repair"}, TimeoutS: 10, Cycle: &stateport.AssistCycleChange{Operation: "exec", NativeUID: r.Origin.NativeUID(), Generation: h.Generation}}))
 	refused := false
 	f.pods.ExecFunc = acceptedResumeRefusal(f, "operation receipt", &refused)
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil {
 		t.Fatal("status refusal acknowledged")
 	}
 	r, err = f.config.Runs.Run(t.Context(), h.RunID)

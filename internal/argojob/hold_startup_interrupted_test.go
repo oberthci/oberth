@@ -12,7 +12,7 @@ func TestInterruptedStartupProbesKeepRealHoldVisible(t *testing.T) {
 	f := liveResume(t)
 	now := compositionClock()
 	f.config.Now = func() time.Time { return now }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	main := &f.pods.Object.Status.ContainerStatuses[0]
 	main.Ready = false
 	main.State.Running.StartedAt.Time = now.Add(time.Second)

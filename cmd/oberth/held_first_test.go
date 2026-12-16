@@ -7,7 +7,6 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
@@ -19,7 +18,7 @@ func TestHeldFirstNativePendingUnknownVerified(t *testing.T) {
 	w.Status.Nodes[n.ID] = n
 	for _, phase := range []string{"pending", "unverified", "verified"} {
 		if phase == "unverified" {
-			f.publish(argojob.New(f.config))
+			f.publish(newTestExecutor(t, f.config))
 		} else {
 			if phase == "verified" {
 				n.Phase = wf.NodeRunning

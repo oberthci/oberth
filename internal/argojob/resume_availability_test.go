@@ -37,7 +37,7 @@ func TestResumeAvailabilityDiscoveryAfterNativePatch(t *testing.T) {
 	compositionOK(t, db.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
 	progress := &resumeFactProgress{ProgressStore: db, fail: true}
 	config := argojob.Config{Runs: db, Progress: progress, Workflows: native, Pods: &fake.Pods{}, Now: compositionClock}
-	err = argojob.ReleaseCollected(argojob.New(config), t.Context(), b, w.DeepCopy())
+	err = argojob.ReleaseCollected(newTestExecutor(t, config), t.Context(), b, w.DeepCopy())
 	if err == nil || slices.Contains(native.Object.Finalizers, nativebinding.RecordFinalizer) {
 		t.Fatal("fixture did not lose observation after native release", err)
 	}
@@ -49,7 +49,7 @@ func TestResumeAvailabilityDiscoveryAfterNativePatch(t *testing.T) {
 	// Drop the first executor and replay the current native object, as startup
 	// watch discovery does. No direct release/settlement call on the new owner.
 	config.Cache = &fake.Cache{WorkflowObject: native.Object.DeepCopy()}
-	restarted := argojob.New(config)
+	restarted := newTestExecutor(t, config)
 	discovered, err := argojob.RecoverCollectedAvailability(restarted, t.Context(), w.Name)
 	compositionOK(t, err)
 	if !discovered {
@@ -115,7 +115,7 @@ func TestCollectedResumeAvailabilitySurvivesRecovery(t *testing.T) {
 			compositionOK(t, err)
 			progress := &resumeFactProgress{ProgressStore: db, fail: scenario == "store recovery"}
 			config := argojob.Config{Runs: db, Progress: progress, Workflows: native, Pods: &fake.Pods{}, Now: func() time.Time { return now }}
-			executor := argojob.New(config)
+			executor := newTestExecutor(t, config)
 			err = argojob.ReleaseCollected(executor, t.Context(), b, native.Object.DeepCopy())
 			if progress.fail {
 				if err == nil {
@@ -123,7 +123,7 @@ func TestCollectedResumeAvailabilitySurvivesRecovery(t *testing.T) {
 				}
 				progress.fail = false
 				// Recreate the observer after the native patch succeeded but storage failed.
-				executor = argojob.New(config)
+				executor = newTestExecutor(t, config)
 				err = argojob.ReleaseCollected(executor, t.Context(), b, native.Object.DeepCopy())
 			}
 			compositionOK(t, err)

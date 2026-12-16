@@ -66,7 +66,7 @@ func checkNativeDispatchRecord(t *testing.T, change string, phase wf.NodePhase) 
 		mutateNativeDispatch(t, f, change, phase)
 		return errors.New("lost exec reply")
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		err := e.HoldResume(t.Context(), f.request)
 		if err == nil || publicerr.Classify(err).Reason() != "fix dispatch unknown" {
@@ -107,7 +107,7 @@ func checkRealInstantResume(t *testing.T, code int, phase wf.NodePhase) {
 		t.Logf("real rerun exit=%d, native phase=%s, receipt=%s, durable cycle=%s", code, phase, receipt(), cycle.Outcome)
 		return err
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		if err := e.HoldResume(t.Context(), f.request); err != nil {
 			t.Fatal("native final receipt was not accepted before cycle observation", err)

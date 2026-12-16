@@ -36,7 +36,7 @@ func checkNativeOpenedHold(t *testing.T, outcome string) {
 	native := &nativefake.Workflows{}
 	now := compositionClock()
 	c := argojob.Config{Workflows: native, Runs: db, Progress: db, Now: func() time.Time { return now }}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode(w.Name, "", wf.NodeRunning, now.Add(-time.Minute).Unix())
@@ -54,7 +54,7 @@ func checkNativeOpenedHold(t *testing.T, outcome string) {
 	c.Reporter = &reportSpy{HoldResultFunc: svc.ObserveHold, HeldFunc: svc.Held, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	// No hold-list/get, pickup or agent exec is performed, even after reopening.

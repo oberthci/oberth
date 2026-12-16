@@ -33,7 +33,7 @@ func checkFromStepOutcomeScope(t *testing.T, scenario string) {
 	r.Assistance.Cycles = []model.AssistCycle{c}
 	runs.SeedRun(r)
 	reporter := &timingHoldReporter{}
-	e := New(Config{Runs: runs, Reporter: reporter})
+	e := newTestExecutor(t, Config{Runs: runs, Reporter: reporter})
 	t.Cleanup(e.queue.ShutDown)
 	t.Cleanup(e.collector.queue.ShutDown)
 	tr := &tracking{binding: nativebinding.RunBinding{RunID: "run", Workflow: nativebinding.Object{UID: "native"}}}

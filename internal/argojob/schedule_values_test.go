@@ -49,7 +49,7 @@ func TestScheduledChildCorrelatedFrozenChangesRefusedByAdmission(t *testing.T) {
 				f.child.Labels[nativebinding.CommitLabel] = strings.Repeat("f", 40)
 				setScheduleParameter(f.child, key, strings.Repeat("f", 40))
 			}
-			if err := f.executor().RecordChildForTest(t.Context(), f.child); err == nil {
+			if err := f.executor(t).RecordChildForTest(t.Context(), f.child); err == nil {
 				t.Fatal("correlated frozen change recorded")
 			}
 		})
@@ -65,12 +65,12 @@ func TestScheduledChildIgnoresUnrelatedOuterMetadata(t *testing.T) {
 	f.child.Annotations["oberth.ci/extra"] = "before"
 	f.child.Annotations[nativebinding.IdentityAnnotation] = "unrelated"
 	f.child.Annotations[nativebinding.RunIDAnnotation] = "unrelated"
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	f.child.Labels["oberth.ci/extra"] = "after"
 	f.child.Annotations["oberth.ci/extra"] = "after"
 	delete(f.child.Annotations, nativebinding.IdentityAnnotation)
 	f.child.Annotations[nativebinding.RunIDAnnotation] = "also-unrelated"
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	assertScheduleRecord(t, f, retained)
 }
 

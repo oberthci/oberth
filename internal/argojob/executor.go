@@ -190,3 +190,10 @@ func newExecutor(c Config) *Executor {
 	e.collectionReads = newCollectionReads()
 	return e
 }
+
+// Shutdown releases the executor's queues, even when Run was never called.
+// The owner must cancel and join Run before releasing the executor.
+func (e *Executor) Shutdown() {
+	e.queue.ShutDown()
+	e.collector.queue.ShutDown()
+}

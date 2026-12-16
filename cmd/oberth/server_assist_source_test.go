@@ -46,7 +46,7 @@ func TestAssistOverlayUsesCurrentSourceOwner(t *testing.T) {
 	if err := gz.Close(); err != nil {
 		t.Fatal(err)
 	}
-	owner := &serverOwners{native: argojob.New(argojob.Config{Runs: runs, AssistSource: func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
+	owner := &serverOwners{native: newTestExecutor(t, argojob.Config{Runs: runs, AssistSource: func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		return io.NopCloser(bytes.NewReader(archive.Bytes())), map[string]int64{}, nil
 	}})}
 	r := sourcedelivery.Run{ID: "current", Locator: "predecessor", Admission: admissioncontract.PreparedView{RunID: "current"}, AssistRequested: true, UID: "native", PodUID: "pod"}

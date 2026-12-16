@@ -119,7 +119,7 @@ func TestNativeWorkflowClientCancellation(t *testing.T) {
 	f.Object.Status.Nodes = wf.Nodes{"active": {ID: "active", Type: wf.NodeTypePod, Phase: wf.NodeRunning}}
 	native := argofake.NewSimpleClientset(f.Object.DeepCopy())
 	client := argojob.WorkflowClient{NativeWorkflows: native.ArgoprojV1alpha1().Workflows(b.Workflow.Namespace)}
-	e := argojob.New(argojob.Config{Workflows: client})
+	e := newTestExecutor(t, argojob.Config{Workflows: client})
 	if err := e.Stop(t.Context(), b); err != nil {
 		t.Fatal(err)
 	}

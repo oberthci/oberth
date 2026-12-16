@@ -43,7 +43,7 @@ func checkPatchOnlySealedRetry(t *testing.T, failure, retry string) {
 	} else {
 		f.config.Runs = &lostSubmittedCheckpointReply{submittedCheckpointRuns: runs}
 	}
-	native := argojob.New(f.config)
+	native := newTestExecutor(t, f.config)
 	firstErr := native.HoldResume(t.Context(), f.request)
 	if firstErr == nil || f.dispatches != 0 {
 		t.Fatal("fixture did not stop before dispatch", firstErr, f.dispatches)
@@ -61,7 +61,7 @@ func checkPatchOnlySealedRetry(t *testing.T, failure, retry string) {
 		f.request.Patch = ""
 	}
 	// Recover through a fresh executor, including the durable checkpoint preimage.
-	err = argojob.New(f.config).HoldResume(t.Context(), f.request)
+	err = newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 	if retry == "changed" {
 		checkPatchOnlyChangedRetry(t, f, before, err)
 		return

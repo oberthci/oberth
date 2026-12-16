@@ -55,7 +55,7 @@ func (f *heldStatusFixture) observe(t *testing.T) {
 		logger = slog.Default()
 	}
 	c.Logger = slog.New(heldObservationHandler{Handler: logger.Handler(), stop: cancel})
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	if err := e.Run(ctx); !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("observe native hold fixture", err)
 	}

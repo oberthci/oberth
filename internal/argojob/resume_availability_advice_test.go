@@ -49,7 +49,7 @@ func TestResumeAvailabilityReachesAdvice(t *testing.T) {
 			_, err := db.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 			compositionOK(t, err)
 			native := &fake.Workflows{}
-			executor := argojob.New(argojob.Config{Runs: db, Progress: db, Workflows: native, Pods: &fake.Pods{}, Now: resumeNow})
+			executor := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Workflows: native, Pods: &fake.Pods{}, Now: resumeNow})
 			binding, err := executor.Create(t.Context(), p)
 			compositionOK(t, err)
 			w := native.Object

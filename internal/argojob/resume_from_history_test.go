@@ -12,7 +12,7 @@ func TestFromStepRetainsFailedHeldAttempt(t *testing.T) {
 	f := upstreamResumeFixture(t)
 	before, err := f.config.Progress.Nodes(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err != nil {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err != nil {
 		t.Fatal(err)
 	}
 	nodes, err := f.config.Progress.Nodes(t.Context(), f.request.Binding.RunID)
@@ -61,7 +61,7 @@ func TestFromStepWorkflowConflictKeepsHeldEvidence(t *testing.T) {
 	f := upstreamResumeFixture(t)
 	native := f.config.Workflows.(*fake.Workflows)
 	native.BeforePatch = func() { native.Object.ResourceVersion = "changed" }
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil {
 		t.Fatal("stale workflow dispatched")
 	}
 	nodes, err := f.config.Progress.Nodes(t.Context(), f.request.Binding.RunID)
@@ -74,7 +74,7 @@ func TestFromStepWorkflowConflictKeepsHeldEvidence(t *testing.T) {
 	// The same held command must remain available for an ordinary live resume.
 	native.BeforePatch = nil
 	f.request.FromStep = ""
-	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
+	compositionOK(t, newTestExecutor(t, f.config).HoldResume(t.Context(), f.request))
 	if f.dispatches != 1 || f.pods.Deletes != 0 {
 		t.Fatal("refusal changed ordinary resume", f.dispatches, f.pods.Deletes)
 	}

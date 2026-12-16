@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 )
@@ -42,7 +41,7 @@ func TestSourceRotationDrainsAvailableOldTransport(t *testing.T) {
 	pods.text = text
 	transport := &eofLogPods{heldReadPods: pods}
 	f.config.Pods = transport
-	f.owner.native = argojob.New(f.config)
+	f.owner.native = newTestExecutor(t, f.config)
 	reader := serverLogs{f.owner}
 	q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceOffset: new(int64(0)), Limit: new(1)}
 	first, err := reader.Read(liveLogContext(t), f.run, q)
@@ -109,7 +108,7 @@ func TestSourceEOFWithoutCheckpointContinues(t *testing.T) {
 	pods.text = "first\nsecond\n"
 	transport := &eofLogPods{heldReadPods: pods}
 	f.config.Pods = transport
-	f.owner.native = argojob.New(f.config)
+	f.owner.native = newTestExecutor(t, f.config)
 	reader := serverLogs{f.owner}
 	q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceOffset: new(int64(0)), Limit: new(1)}
 	for _, want := range []string{"first\n", "second\n"} {
@@ -138,7 +137,7 @@ func TestSourceFirstEOFWithoutProgressWaitsForRecordedStop(t *testing.T) {
 			pods.text = test.body
 			transport := &eofLogPods{heldReadPods: pods}
 			f.config.Pods = transport
-			f.owner.native = argojob.New(f.config)
+			f.owner.native = newTestExecutor(t, f.config)
 			q := apicontract.RunLogsArgs{ID: f.run.ID, NodeID: "node", Container: "main", SourceOffset: new(int64(0))}
 			page, err := (serverLogs{f.owner}).Read(liveLogContext(t), f.run, q)
 			if err != nil || page.Content != "" || !page.Meta.Follow || page.Meta.SourceOffset != 0 || len(f.owner.sources.entries) != 1 {

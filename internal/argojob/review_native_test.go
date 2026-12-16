@@ -55,7 +55,7 @@ func TestReviewExecEndingsPreserveOutput(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"timeout", "start_failed"} {
 		c, _, pods, b := inspectFixture(t)
-		e := argojob.New(c)
+		e := newTestExecutor(t, c)
 		rows, err := e.Holds(t.Context(), b)
 		compositionOK(t, err)
 		prior := pods.ExecFunc
@@ -82,7 +82,7 @@ func TestReviewExecEndingsPreserveOutput(t *testing.T) {
 func TestReviewSameUIDForeignPodRefused(t *testing.T) {
 	t.Parallel()
 	c, _, pods, b := inspectFixture(t)
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	rows, err := e.Holds(t.Context(), b)
 	compositionOK(t, err)
 	pods.Object.OwnerReferences[0].UID = "foreign"

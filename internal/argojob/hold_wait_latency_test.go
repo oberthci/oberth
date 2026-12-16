@@ -53,7 +53,7 @@ func checkSlowHoldObservation(t *testing.T, delay time.Duration) {
 		}
 		return nil
 	}
-	err := argojob.New(f.config).Run(ctx)
+	err := newTestExecutor(t, f.config).Run(ctx)
 	if !errors.Is(err, context.Canceled) || observations != 2 || f.dispatches != 0 {
 		t.Fatal("fixture did not complete two observations", err, observations, f.dispatches)
 	}
@@ -69,7 +69,7 @@ func TestReviewRunningSiblingBeforeDispatch(t *testing.T) {
 		sibling.Status.ContainerStatuses = nil
 		return nil
 	}
-	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+	err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 	if err != nil || f.dispatches != 1 || f.writes != 1 {
 		t.Fatal("running sibling blocked explicit dispatch", err, f.dispatches, f.writes)
 	}
@@ -106,7 +106,7 @@ func TestDefaultHoldSerialObservationKeepsTTL(t *testing.T) {
 		}
 		return nil
 	}
-	err := argojob.New(f.config).Run(ctx)
+	err := newTestExecutor(t, f.config).Run(ctx)
 	if !errors.Is(err, context.Canceled) || observations != 9 || competingReads != 8 || pauses != 1 || f.dispatches != 0 {
 		t.Fatal("serial observation or transition-only clock update failed", err, observations, competingReads, pauses, f.dispatches)
 	}
@@ -152,7 +152,7 @@ func checkChangedHoldEligibility(t *testing.T, change string) {
 		}
 		return nil
 	}
-	err := argojob.New(f.config).Run(ctx)
+	err := newTestExecutor(t, f.config).Run(ctx)
 	if !errors.Is(err, context.Canceled) || observations != 2 || f.dispatches != 0 {
 		t.Fatal("changed eligibility fixture did not finish", err, observations, f.dispatches)
 	}

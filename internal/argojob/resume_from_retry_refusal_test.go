@@ -25,7 +25,7 @@ func TestResumeFromStepRetryScopePreflight(t *testing.T) {
 			before := w.DeepCopy()
 			nodes, err := owner.Nodes(t.Context(), f.request.Binding.RunID)
 			compositionOK(t, err)
-			err = argojob.New(f.config).HoldResume(t.Context(), f.request)
+			err = newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 			if placement == "plain-library-without-native-cache" {
 				if err != nil || f.writes != 1 || f.pods.Deletes != 1 {
 					t.Fatal("retry-free sealed library changed", err, f.writes, f.pods.Deletes)
@@ -156,7 +156,7 @@ func TestResumeFromStepPausedContinuationRefusesPatch(t *testing.T) {
 	f := upstreamResumeFixture(t)
 	p := &interruptedUpstreamPods{Pods: f.pods, fail: true}
 	f.config.Pods = p
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil {
 		t.Fatal("expected interrupted cleanup")
 	}
 	w := f.config.Workflows.(*fake.Workflows).Object
@@ -166,7 +166,7 @@ func TestResumeFromStepPausedContinuationRefusesPatch(t *testing.T) {
 	// The patch-only branch supplies this field after stacking; keep the boundary pin here.
 	compositionOK(t, json.Unmarshal([]byte(`{"Patch":"changed revision"}`), &f.request))
 	p.fail = false
-	_, found, err := argojob.New(f.config).ContinueHoldResume(t.Context(), f.request)
+	_, found, err := newTestExecutor(t, f.config).ContinueHoldResume(t.Context(), f.request)
 	if !found || err == nil || publicerr.Classify(err).Reason() != "paused rerun cannot change patch" {
 		t.Fatal("changed patch continued sealed operation", found, err)
 	}

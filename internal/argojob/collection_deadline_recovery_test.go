@@ -121,7 +121,7 @@ func collectionWithoutFinishRestart(t *testing.T, failure, finish string) {
 	if finish == "late" {
 		finishCollectionLater(t, f)
 	}
-	restarted := New(f.executor.config)
+	restarted := newTestExecutor(t, f.executor.config)
 	t.Cleanup(restarted.queue.ShutDown)
 	t.Cleanup(restarted.collector.queue.ShutDown)
 	if !restarted.collector.resumeCollection(t.Context(), f.name) {
@@ -179,7 +179,7 @@ func TestCollectionDeadlineHistoricalReplayDoesNotReopenWindow(t *testing.T) {
 		t.Fatal("not retired")
 	}
 	f.clock.Step(time.Second)
-	restarted := New(f.executor.config)
+	restarted := newTestExecutor(t, f.executor.config)
 	t.Cleanup(restarted.queue.ShutDown)
 	t.Cleanup(restarted.collector.queue.ShutDown)
 	f.executor = restarted.collector

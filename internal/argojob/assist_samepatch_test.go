@@ -120,7 +120,7 @@ func samePatchPage(t *testing.T, f *patchFixture) assistpatch.PageResult {
 func checkSamePatchRecovery(t *testing.T, f *patchFixture, h model.LiveHold, page assistpatch.PageResult) {
 	t.Helper()
 	// Rebuild the combined patch from its checkpoint without the in-memory overlay.
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	recovered := samePatchPage(t, f)
 	if recovered.Patch != page.Patch || !reflect.DeepEqual(recovered.Metadata, page.Metadata) {
 		t.Fatal("restart lost exact combined patch", page, recovered)

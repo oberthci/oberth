@@ -37,7 +37,7 @@ func TestCommittedHandoffSurvivesExpiredRestart(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	reports := 1
 	config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: stopBeforeArchiveRelease{native, cancel}, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock, Reporter: collectionReporter(t, db, native, &reports)}
-	_ = argojob.New(config).Run(ctx)
+	_ = newTestExecutor(t, config).Run(ctx)
 	cancel()
 	assertCollectedHistory(t, db, logs, binding.RunID)
 	if !slices.Contains(native.Object.Finalizers, nativebinding.RecordFinalizer) {
@@ -49,7 +49,7 @@ func TestCommittedHandoffSurvivesExpiredRestart(t *testing.T) {
 	released := false
 	config.Now = func() time.Time { return compositionClock().Add(25 * time.Hour) }
 	config.Workflows = collectionNative{Workflows: native, collected: func(*wf.Workflow) { released = true; cancel() }}
-	executor := argojob.New(config)
+	executor := newTestExecutor(t, config)
 	cache.Changed(binding.Workflow.Name)
 	_ = executor.Run(ctx)
 	if !released {

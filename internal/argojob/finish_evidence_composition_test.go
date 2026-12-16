@@ -36,7 +36,7 @@ func checkArmedTerminalEvidence(t *testing.T, stale bool) {
 	defer cancel()
 	reporter := &reportSpy{}
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock, Reporter: reporter}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	_, err = e.Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
@@ -54,7 +54,7 @@ func checkArmedTerminalEvidence(t *testing.T, stale bool) {
 		finishArmedNative(ctx, t, s, stateport.RunUpdate{ID: id, Status: o.Status, NativePhase: &o.Phase, ProjectCI: false})
 		return nil
 	}
-	e = argojob.New(c)
+	e = newTestExecutor(t, c)
 	if err = e.Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}

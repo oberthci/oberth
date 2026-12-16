@@ -5,7 +5,6 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	argoutil "github.com/argoproj/argo-workflows/v4/workflow/util"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -47,7 +46,7 @@ func TestParallelSiblingWaitKeepsInspectionAndResumeWindow(t *testing.T) {
 			f := liveResume(t)
 			parallelSiblingState(t, f, state)
 			f.pods.ExecFunc = actionableTransport(f, 1)
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			f.request.Hold = checkListedHold(t, rows, "")
@@ -72,7 +71,7 @@ func TestParallelSiblingWaitKeepsSafetyRefusals(t *testing.T) {
 				f.pods.ExecFunc = actionableTransport(f, 1)
 				changeQueuedNativeHold(t, f, change)
 				changeHoldEligibility(t.Context(), t, f, change)
-				err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+				err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 				if err == nil || publicerr.Classify(err).Reason() != unsafeHoldReason(change) || f.writes != 0 || f.dispatches != 0 {
 					t.Fatal("sibling wait masked a safety refusal", err, f.writes, f.dispatches)
 				}
@@ -84,5 +83,5 @@ func TestParallelSiblingWaitKeepsSafetyRefusals(t *testing.T) {
 func TestDeletingHeldPodStillRefusesInspection(t *testing.T) {
 	f := liveResume(t)
 	f.pods.Object.DeletionTimestamp = new(meta.NewTime(compositionClock()))
-	assertHoldActionsRefuse(t, f, argojob.New(f.config), model.HoldRetryRemedy)
+	assertHoldActionsRefuse(t, f, newTestExecutor(t, f.config), model.HoldRetryRemedy)
 }

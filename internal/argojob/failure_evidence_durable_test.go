@@ -54,7 +54,7 @@ func failureEvidenceDurable(t *testing.T, oom bool) {
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
 	config := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	_, err = argojob.New(config).Create(t.Context(), p)
+	_, err = newTestExecutor(t, config).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode("failed", "", wf.NodeError, 1)
@@ -94,7 +94,7 @@ func failureEvidenceDurable(t *testing.T, oom bool) {
 		}
 		return err
 	}}
-	err = argojob.New(config).Run(ctx)
+	err = newTestExecutor(t, config).Run(ctx)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}

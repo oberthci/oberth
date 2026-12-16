@@ -47,7 +47,7 @@ func patchNative(t *testing.T) (*liveResumeFixture, *argojob.Executor) {
 		_, _ = fmt.Fprint(q.Err, "oberth-hold: ")
 		return json.NewEncoder(q.Err).Encode(map[string]any{"t": "exit", "generation": 1, "operation_id": id})
 	}
-	return f, argojob.New(f.config)
+	return f, newTestExecutor(t, f.config)
 }
 func TestAssistPatchRequiresHoldExecAuthority(t *testing.T) {
 	for _, mode := range []string{"eligible", "secret-route", "wrong-native", "wrong-run", "wrong-namespace", "wrong-source", "wrong-pod", "ineligible", "not-armed", "dynamic", "consumed", "rerunning", "unavailable"} {
@@ -77,7 +77,7 @@ func TestAssistPatchExactRunSecret(t *testing.T) {
 		seen = true
 		return values, nil
 	}
-	got, err := argojob.New(f.config).RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Limit: 1})
+	got, err := newTestExecutor(t, f.config).RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Limit: 1})
 	if err == nil || !seen || got.Patch != "" || len(got.Metadata.Files) > 0 || !strings.Contains(err.Error(), assistpatch.SecretReason) {
 		t.Fatal("exact run secret escaped before byte 1", got, err)
 	}
@@ -134,7 +134,7 @@ func TestAssistPatchResolutionFailure(t *testing.T) {
 	f.config.PatchSecrets = func(context.Context, stateport.Run) ([][]byte, error) {
 		return values, fmt.Errorf("private-resolution-cause")
 	}
-	got, err := argojob.New(f.config).RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
+	got, err := newTestExecutor(t, f.config).RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{})
 	if err == nil || got.Patch != "" || strings.Contains(err.Error(), "private-resolution-cause") {
 		t.Fatal("resolution failure escaped", got, err)
 	}

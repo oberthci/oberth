@@ -62,7 +62,7 @@ func configureProductionPatch(t *testing.T, f deliveryFixture, cfg *argojob.Conf
 	pod.Annotations["workflows.argoproj.io/node-name"] = node.Name
 	recordProductionSecretStep(t, f, r.ID)
 	configureProductionExec(cfg)
-	native := argojob.New(*cfg)
+	native := newTestExecutor(t, *cfg)
 	binding := recordedRunBinding(r)
 	holds, err := native.Holds(t.Context(), binding)
 	if err != nil || len(holds) != 1 {

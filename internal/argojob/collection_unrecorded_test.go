@@ -51,7 +51,7 @@ func TestCollectionArchivesUnrecordedPodBeforeDelete(t *testing.T) {
 	// The native list must find this source even when the informer missed it.
 	cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
 	client := snapshotCollectedPods{collectedPodClient{Pods: &fake.Pods{}, native: kube.CoreV1().Pods(pod.Namespace)}, t}
-	e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
+	e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: client, Cache: cache, Now: compositionClock})
 	if stream, err := e.OpenLog(t.Context(), b, runlog.ContainerLog{NodeID: "unrecorded", PodUID: string(orphan.UID), PodName: orphan.Name, Namespace: orphan.Namespace, Container: "main"}, false); err == nil {
 		_ = stream.Close()
 		t.Fatal("public live log read accepted a missing Workflow node")
@@ -72,7 +72,7 @@ func TestCollectionKeepsUnarchivedUnrecordedPod(t *testing.T) {
 				delete(pod.Annotations, "workflows.argoproj.io/node-name")
 			}
 			client := &fake.Pods{Object: pod}
-			e := argojob.New(argojob.Config{Runs: db, Workflows: native, Pods: client, Logs: fake.Logs{ArchiveFunc: func(context.Context, string, []runlog.ContainerLog) (bool, error) { return false, nil }}})
+			e := newTestExecutor(t, argojob.Config{Runs: db, Workflows: native, Pods: client, Logs: fake.Logs{ArchiveFunc: func(context.Context, string, []runlog.ContainerLog) (bool, error) { return false, nil }}})
 			if err := argojob.ReleaseCollected(e, t.Context(), binding, native.Object.DeepCopy()); err == nil {
 				t.Fatal("unrecorded Pod without archive proof authorized cleanup")
 			}

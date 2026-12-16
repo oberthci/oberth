@@ -19,7 +19,7 @@ func TestTerminalEvidenceWindowBoundary(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	now := start
-	e := New(Config{Now: func() time.Time { return now }})
+	e := newTestExecutor(t, Config{Now: func() time.Time { return now }})
 	defer e.queue.ShutDown()
 	tracked := &tracking{completed: true, evidenceUntil: start.Add(terminalEvidenceGrace)}
 	o := Observation{Nodes: []stateport.Node{{NodeID: "native"}}}
@@ -51,7 +51,7 @@ func TestPublicRefusalCatalogue(t *testing.T) {
 }
 func TestObservationBackoffGivesTransientRefusalsTime(t *testing.T) {
 	t.Parallel()
-	e := New(Config{})
+	e := newTestExecutor(t, Config{})
 	defer e.queue.ShutDown()
 	for _, want := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second, 8 * time.Second} {
 		if got := e.config.RateLimiter.When("run"); got != want {

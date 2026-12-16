@@ -24,12 +24,12 @@ import (
 func TestReviewProvenChildSurvivesOrphanPropagation(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	compositionOK(t, f.native.Delete(t.Context(), f.parent.Name, metaDeleteOptions()))
 	f.child.OwnerReferences = nil // what the garbage collector does under DeletePropagationOrphan
-	if _, err := f.executor().Adopt(t.Context(), proof.Run); err != nil {
+	if _, err := f.executor(t).Adopt(t.Context(), proof.Run); err != nil {
 		t.Fatal("proven child refused after orphan propagation:", err)
 	}
 }
@@ -57,7 +57,7 @@ func TestReviewFinishedChildNotReportedTwice(t *testing.T) {
 		}
 		return err
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 	for range 6 { // first pass observes and settles; later passes are resync events
 		e.ProcessForTest(t.Context(), f.child.Name)
@@ -73,7 +73,7 @@ func TestReviewStoppedChildStillRecorded(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
 	f.child.Spec.Shutdown = wf.ShutdownStrategyTerminate
-	if err := f.executor().RecordChildForTest(t.Context(), f.child); err != nil {
+	if err := f.executor(t).RecordChildForTest(t.Context(), f.child); err != nil {
 		t.Fatal("stopped child never becomes a run:", err)
 	}
 }
@@ -88,7 +88,7 @@ func TestReviewConcurrentObserversOneRun(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			errs <- f.executor().RecordChildForTest(t.Context(), f.child.DeepCopy())
+			errs <- f.executor(t).RecordChildForTest(t.Context(), f.child.DeepCopy())
 		}()
 	}
 	wg.Wait()
@@ -107,9 +107,9 @@ func TestReviewConcurrentObserversOneRun(t *testing.T) {
 func TestReviewSameNameNewUIDRefused(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	f.child.UID = types.UID("other-uid")
-	if err := f.executor().RecordChildForTest(t.Context(), f.child); err == nil {
+	if err := f.executor(t).RecordChildForTest(t.Context(), f.child); err == nil {
 		t.Fatal("replacement UID accepted")
 	}
 	runs, err := f.s.Runs(t.Context(), stateport.RunFilter{Limit: 200})
@@ -138,7 +138,7 @@ func TestReviewOldDigestReplayAfterParentMoved(t *testing.T) {
 	forged := old.DeepCopy()
 	forged.Name, forged.UID = f.parent.Name+"-999", "forged-uid"
 	f.child = forged
-	err = f.executor().RecordChildForTest(t.Context(), forged)
+	err = f.executor(t).RecordChildForTest(t.Context(), forged)
 	t.Logf("old-digest replay with live parent UID: err=%v", err)
 	if err != nil {
 		t.Fatal("expected the previous admission to remain available")
@@ -153,7 +153,7 @@ func TestReviewUnknownAdmissionIsReported(t *testing.T) {
 	var log bytes.Buffer
 	c := f.executorConfig()
 	c.Logger = slog.New(slog.NewTextHandler(&log, nil))
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	for range 3 {
 		e.ProcessForTest(t.Context(), f.child.Name)
 	}

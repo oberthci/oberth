@@ -47,7 +47,7 @@ func TestSourceTrustCountsOnlyTheExactAuthoredEntry(t *testing.T) {
 			authored := slices.Clone(tc.env)
 			w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{Env: slices.Clone(tc.env)}}}}}
 			in := admissioncontract.TransformInput{SourceBindings: []sourcecontract.Binding{{Template: "build", Descriptor: sourcecontract.Descriptor{Kind: sourcecontract.Main}}}}
-			compositionOK(t, argojob.New(argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, in))
+			compositionOK(t, newTestExecutor(t, argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, in))
 			env := w.Spec.Templates[0].Container.Env
 			if tc.trusts {
 				if !slices.Equal(env, authored) {

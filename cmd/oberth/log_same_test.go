@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stepmodel"
@@ -211,7 +210,7 @@ func TestLogSameRestartCountRejectsIdenticalPrefix(t *testing.T) {
 	held, transport, _ := heldLogReader(t)
 	transport.Object.Status.ContainerStatuses[0].Ready = false
 	transport.text, transport.endFollow = "first\npartial", true
-	held.owner.native = argojob.New(held.config)
+	held.owner.native = newTestExecutor(t, held.config)
 	reader := serverLogs{held.owner}
 	synctest.Test(t, func(t *testing.T) {
 		defer held.owner.sources.closeRun("")
@@ -362,7 +361,7 @@ func newShortLogFixture(t *testing.T, unexpected bool, failures int) (*runningTa
 	transport.text, transport.endFollow = "first live line\n", true
 	pods := &shortLogPods{liveLogPods: transport.liveLogPods, unexpected: unexpected, failures: failures}
 	held.config.Pods = pods
-	held.owner.native = argojob.New(held.config)
+	held.owner.native = newTestExecutor(t, held.config)
 	entries, err := held.owner.c.logs.Containers(t.Context(), held.run.ID)
 	if err != nil || len(entries) != 1 {
 		t.Fatal(entries, err)

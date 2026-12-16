@@ -33,7 +33,7 @@ func TestLargeGeneratedPatchThroughHelperAndRestart(t *testing.T) {
 	if err := f.fold(t, h); err != nil {
 		t.Fatal("large generated repair refused", err)
 	}
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	archive, manifest := f.deliver(t, "b")
 	_, delivered := f.hold(t, "b", archive, manifest)
 	for name, body := range files {
@@ -83,7 +83,7 @@ func (p boundsReplyPods) Exec(_ context.Context, q ExecRequest) error {
 
 func boundsRPC(t *testing.T, reason, detail string) error {
 	t.Helper()
-	e := New(Config{Pods: boundsReplyPods{frame: holdFrame{Type: "refused", Reason: reason, Detail: detail}}})
+	e := newTestExecutor(t, Config{Pods: boundsReplyPods{frame: holdFrame{Type: "refused", Reason: reason, Detail: detail}}})
 	h := model.LiveHold{HeldNotice: model.HeldNotice{Generation: 1, PodUID: "pod"}, PodName: "held"}
 	return e.patchRPC(t.Context(), h, "capture", nil)
 }

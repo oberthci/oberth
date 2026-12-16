@@ -38,7 +38,7 @@ func checkEndedChildRetainsSourceRefusal(t *testing.T, userCancel bool) {
 		got = append(got, o)
 		return stopObserverAfterCommit(svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure}), stop)
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 	if userCancel {
 		run, err := f.s.Run(t.Context(), f.child.Name)
@@ -52,7 +52,7 @@ func checkEndedChildRetainsSourceRefusal(t *testing.T, userCancel bool) {
 			defer cancel()
 			stop = cancel
 			// A fresh observer has no queued child notice to rescue cancellation.
-			e = argojob.New(c)
+			e = newTestExecutor(t, c)
 			compositionOK(t, e.Cancel(ctx, proof.Run, false))
 			if err := e.Run(ctx); !errors.Is(err, context.Canceled) {
 				t.Fatal("cancelled child did not finish", err)

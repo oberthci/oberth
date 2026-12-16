@@ -12,7 +12,7 @@ import (
 func TestVerifyIdentitiesRequiresLiveResourceAccount(t *testing.T) {
 	t.Parallel()
 	names := map[string]string{"pipeline": "pipeline-uid", "resources": "resource-uid"}
-	executor := argojob.New(argojob.Config{Accounts: fake.Accounts{Names: names}})
+	executor := newTestExecutor(t, argojob.Config{Accounts: fake.Accounts{Names: names}})
 	request := admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: "pipeline", ResourceAccount: "resources"}
 	evidence, err := executor.Hooks(nativebinding.Preparation{}).VerifyIdentities(t.Context(), request)
 	if err != nil || evidence.Pipeline.UID != "pipeline-uid" || evidence.Resource == nil || *evidence.Resource != (admissioncontract.AccountEvidence{Name: "resources", UID: "resource-uid"}) {

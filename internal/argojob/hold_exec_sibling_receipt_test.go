@@ -30,7 +30,7 @@ func TestHoldExecDoesNotWaitForSiblingFinalReceipt(t *testing.T) {
 				changeHoldEligibility(t.Context(), t, f, "missing receipt")
 			}
 			f.pods.ExecFunc = actionableTransport(f, 1)
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			execActionableHold(t, f, e)
 			checkHoldActionRefusal(t, e.HoldResume(t.Context(), f.request), model.HoldRetryRemedy)
 			if f.dispatches != 0 || f.writes != 0 {
@@ -44,7 +44,7 @@ func TestHoldExecReadinessReadIsBounded(t *testing.T) {
 	f := liveResume(t)
 	f.config.ObservationTimeout = 3 * time.Second
 	f.pods.ExecFunc = func(ctx context.Context, _ argojob.ExecRequest) error { <-ctx.Done(); return ctx.Err() }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now() //nolint:forbidigo // synctest owns time and the status-call deadline.
 		dispatched := false

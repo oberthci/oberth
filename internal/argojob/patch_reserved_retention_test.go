@@ -24,7 +24,7 @@ func TestReservedSealedCheckpointUsesFinishedRetention(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertCheckpointFiles(t, dir, 1, "reserved sealed checkpoint removed before expiry")
-			f.e = New(f.e.config)
+			f.e = newTestExecutor(t, f.e.config)
 			assertEndedPatchReadable(t, f)
 			timer.Step(24 * time.Hour)
 			got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})

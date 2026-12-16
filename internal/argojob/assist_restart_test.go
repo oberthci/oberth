@@ -97,7 +97,7 @@ func restartPatchFiles(t *testing.T, before, fixed map[string]string) *restartPa
 		_, err := fmt.Fprintf(q.Err, "oberth-hold: {\"t\":\"exit\",\"code\":0,\"generation\":%d,\"operation_id\":%q}\n", generation, id)
 		return err
 	}
-	p.executor = argojob.New(f.config)
+	p.executor = newTestExecutor(t, f.config)
 	compositionOK(t, p.executor.HoldResume(t.Context(), f.request))
 	return p
 }
@@ -114,7 +114,7 @@ func (p *restartPatchFixture) stage(t *testing.T, e *argojob.Executor) (argojob.
 }
 func TestAssistOverlayRestartInTransit(t *testing.T) {
 	p := restartPatch(t)
-	stage, err := p.stage(t, argojob.New(p.live.config))
+	stage, err := p.stage(t, newTestExecutor(t, p.live.config))
 	if stage.Body != nil {
 		defer stage.Body.Close()
 	}
@@ -135,7 +135,7 @@ func TestAssistOverlayRehydrateHeldPod(t *testing.T) {
 	p.manifest, err = assistpatch.DecodeManifest(stage.Manifest)
 	compositionOK(t, err)
 	p.live.accepted = false // A live held consumer received this exact overlay.
-	recovered, err := p.stage(t, argojob.New(p.live.config))
+	recovered, err := p.stage(t, newTestExecutor(t, p.live.config))
 	compositionOK(t, err)
 	defer recovered.Body.Close()
 	gz, err := gzip.NewReader(recovered.Body)
@@ -154,7 +154,7 @@ func TestAssistOverlayRehydrateHeldPod(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			original := p.manifest
 			change(&p.manifest)
-			bad, err := p.stage(t, argojob.New(p.live.config))
+			bad, err := p.stage(t, newTestExecutor(t, p.live.config))
 			_ = bad.Body.Close()
 			p.manifest = original
 			if err == nil {

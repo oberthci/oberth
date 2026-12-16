@@ -22,7 +22,7 @@ func TestResumeHelperReceiptBeforeSlowController(t *testing.T) {
 	for _, code := range []int{0, 7} {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
 			f, native := taskResultDispatch(t, code, "")
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			synctest.Test(t, func(t *testing.T) {
 				start := (clock.RealClock{}).Now()
 				err := e.HoldResume(t.Context(), f.request)
@@ -94,7 +94,7 @@ func TestResumeHelperReceiptIdentity(t *testing.T) {
 				}
 				return err
 			}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 				defer cancel()
@@ -117,7 +117,7 @@ func TestResumeHeldReplyDoesNotWaitForController(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		start := (clock.RealClock{}).Now()
 		err := e.HoldResume(t.Context(), f.request)
@@ -148,7 +148,7 @@ func TestResumeHelperReceiptArrivesDuringNativeFallback(t *testing.T) {
 	f, _ := taskResultDispatch(t, 0, "")
 	results := &timedTaskResults{TaskResults: f.config.TaskResults}
 	f.config.TaskResults = results
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		start := (clock.RealClock{}).Now()
 		results.ready = start.Add(4 * time.Second)
@@ -165,7 +165,7 @@ func TestResumeHelperReceiptArrivesDuringNativeFallback(t *testing.T) {
 func TestResumeTaskResultUnavailableKeepsNativeFallback(t *testing.T) {
 	f, native := laggedDispatch(t, 0, 3)
 	f.config.TaskResults = &timedTaskResults{unavailable: true}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		if err := e.HoldResume(t.Context(), f.request); err != nil || native.reads != 3 {
 			t.Fatal("native fallback lost", native.reads, err)
@@ -182,7 +182,7 @@ func TestResumeTaskReceiptPollRate(t *testing.T) {
 		fixtures[i], natives[i] = laggedDispatch(t, 0, 0)
 		readers[i] = &timedTaskResults{unavailable: true}
 		fixtures[i].config.TaskResults = readers[i]
-		executors[i] = argojob.New(fixtures[i].config)
+		executors[i] = newTestExecutor(t, fixtures[i].config)
 	}
 	synctest.Test(t, func(t *testing.T) {
 		start := (clock.RealClock{}).Now()

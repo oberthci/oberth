@@ -63,7 +63,7 @@ func checkBinarySecretSeal(t *testing.T, mode string) {
 		t.Error("retained read resolved expired credentials")
 		return nil, context.Canceled
 	}
-	f.e = New(cfg)
+	f.e = newTestExecutor(t, cfg)
 	checkBinarySecretReads(t, f, mode)
 }
 

@@ -113,7 +113,7 @@ func checkNativeTimeoutResume(t *testing.T, pod *core.Pod) {
 		}
 		return writeErr
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	raw, err := json.Marshal(rows)

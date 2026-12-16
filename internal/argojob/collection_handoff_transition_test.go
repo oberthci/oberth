@@ -45,7 +45,7 @@ func TestM8UnrecordedPodBecomesReadableAcrossHandoff(t *testing.T) {
 	logs.BindArchiveOwner(db)
 	defer func() { compositionOK(t, logs.Close()) }()
 	pods := &m8StartingUnrecordedPods{Pods: &fake.Pods{Object: pod}}
-	e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: &fake.Cache{WorkflowObject: native.Object}, Now: compositionClock})
+	e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: &fake.Cache{WorkflowObject: native.Object}, Now: compositionClock})
 	ready, pending, err := argojob.ReviewArchivePasses(e, t.Context(), b)
 	if pods.lists < 2 {
 		t.Fatal("probe did not cross source inventory and cleanup", pods.lists, err)
@@ -84,7 +84,7 @@ func TestM8UnrecordedPodBecomesReadableAcrossExpiredHandoff(t *testing.T) {
 	logs.BindArchiveOwner(db)
 	defer func() { compositionOK(t, logs.Close()) }()
 	pods := &m8StartingUnrecordedPods{Pods: &fake.Pods{Object: pod}}
-	e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: &fake.Cache{WorkflowObject: native.Object}, Now: compositionClock})
+	e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: &fake.Cache{WorkflowObject: native.Object}, Now: compositionClock})
 	ready, pending, err := argojob.ReviewExpiredArchivePasses(e, t.Context(), b)
 	if pods.lists < 2 {
 		t.Fatal("probe did not cross source inventory and cleanup", pods.lists, err)

@@ -46,11 +46,11 @@ func TestScheduleRecordsControllerInitializedChild(t *testing.T) {
 			retained, err := f.s.ScheduleAdmission(t.Context(), f.configRepositoryID(t), "nightly", f.prepared.View().Digest)
 			compositionOK(t, err)
 			if replay {
-				compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+				compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 			}
 			f.child = initializeScheduleChild(t, f.child)
 			for range 2 {
-				compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+				compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 			}
 			assertScheduleRecord(t, f, retained)
 			run, err := f.s.Run(t.Context(), f.child.Name)
@@ -60,7 +60,7 @@ func TestScheduleRecordsControllerInitializedChild(t *testing.T) {
 			}
 			proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 			compositionOK(t, err)
-			_, err = f.executor().Adopt(t.Context(), proof.Run)
+			_, err = f.executor(t).Adopt(t.Context(), proof.Run)
 			compositionOK(t, err)
 		})
 	}

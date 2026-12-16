@@ -47,7 +47,7 @@ func TestRecoveryObservationBudgetDefaultAndOverride(t *testing.T) {
 					}
 					cancel()
 				}}
-				err := argojob.New(argojob.Config{Runs: rows, ObservationTimeout: test.configured}).Run(ctx)
+				err := newTestExecutor(t, argojob.Config{Runs: rows, ObservationTimeout: test.configured}).Run(ctx)
 				if !errors.Is(err, context.Canceled) || calls == 0 {
 					t.Fatal("recovery did not read and stop", err, calls)
 				}

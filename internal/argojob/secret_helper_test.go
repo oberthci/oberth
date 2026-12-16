@@ -27,7 +27,7 @@ func TestSecretHelperPreparedPayload(t *testing.T) {
 	}
 	native := &fake.Workflows{}
 	runs := memoryAdmission(t, p)
-	e := argojob.New(argojob.Config{InstanceID: "frontdoor", Workflows: native, Runs: runs, Progress: runs})
+	e := newTestExecutor(t, argojob.Config{InstanceID: "frontdoor", Workflows: native, Runs: runs, Progress: runs})
 	if _, err = e.Create(t.Context(), p); err != nil {
 		t.Fatal(err)
 	}

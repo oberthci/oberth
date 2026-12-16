@@ -20,7 +20,7 @@ func TestQueuedHoldNativeResumeContinuity(t *testing.T) {
 			compositionOK(t, err)
 			r.Status = stepmodel.RunQueued
 			owner.SeedRun(r)
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			holds, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			if len(holds) != 1 || holds[0].State != "held" {

@@ -43,7 +43,7 @@ func TestHoldProbeEndedContainerLogging(t *testing.T) {
 			// The snapshot still has a running main when the probe reaches an
 			// already-ended container. Its transport reply is the deciding fact.
 			f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return tc.cause }
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 			want := `"level":"ERROR"`
 			if tc.ended {
@@ -88,7 +88,7 @@ func TestHoldProbeEndFormsArriveDuringExec(t *testing.T) {
 				}
 				return cause
 			}
-			_ = argojob.New(f.config).ObserveHoldsForTest(ctx, f.request.Binding)
+			_ = newTestExecutor(t, f.config).ObserveHoldsForTest(ctx, f.request.Binding)
 			if strings.Count(logs.String(), `"level":`) != 1 || !strings.Contains(logs.String(), `"level":"DEBUG"`) || strings.Contains(logs.String(), `\n`) {
 				t.Fatal("ended exec did not produce one readable debug line", logs.String())
 			}

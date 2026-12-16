@@ -112,7 +112,7 @@ func newPatchFixture(t *testing.T) *patchFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = logs.Close() })
-	f.e = New(Config{Now: func() time.Time { return time.Unix(100, 0) }, Runs: f.runs, Pods: f.pods, Infrastructure: logs, AssistSource: func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
+	f.e = newTestExecutor(t, Config{Now: func() time.Time { return time.Unix(100, 0) }, Runs: f.runs, Pods: f.pods, Infrastructure: logs, AssistSource: func(context.Context, sourcecontract.Binding) (io.ReadCloser, map[string]int64, error) {
 		tree := map[string]int64{}
 		gz, err := gzip.NewReader(bytes.NewReader(f.base))
 		if err != nil {

@@ -45,7 +45,7 @@ func fixtureKind(t *testing.T, kind string, options ...nativebinding.Preparation
 		r.IdentityRequest.ResourceAccount = policy.Capability.ServiceAccount
 	}
 	f := &fake.Workflows{}
-	e := argojob.New(argojob.Config{Workflows: f, Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", "resources": "resource-uid"}}})
+	e := newTestExecutor(t, argojob.Config{Workflows: f, Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid", "resources": "resource-uid"}}})
 	preparation := nativebinding.Preparation{}
 	if len(options) > 0 {
 		preparation = options[0]
@@ -62,7 +62,7 @@ func fixtureKind(t *testing.T, kind string, options ...nativebinding.Preparation
 		t.Fatal(err)
 	}
 	runs := memoryAdmission(t, p)
-	e = argojob.New(argojob.Config{InstanceID: "frontdoor", Workflows: f, Runs: runs, Progress: runs})
+	e = newTestExecutor(t, argojob.Config{InstanceID: "frontdoor", Workflows: f, Runs: runs, Progress: runs})
 	return p, e, f
 }
 func fixtureWorkflow(kind string) *wf.Workflow {
@@ -154,7 +154,7 @@ func checkAccountSelection(t *testing.T, release bool, step string) {
 	t.Helper()
 	kind := selectionKind(release, step != "")
 	want := account(t, kind, step)
-	e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{want: "uid"}}})
+	e := newTestExecutor(t, argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{want: "uid"}}})
 	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{}}}}}
 	in := admissioncontract.TransformInput{Mode: admissioncontract.ModeSubmit, Identity: admissioncontract.IdentityEvidence{Pipeline: admissioncontract.AccountEvidence{Name: "pipeline"}}}
 	if step != "" {
@@ -165,7 +165,7 @@ func checkAccountSelection(t *testing.T, release bool, step string) {
 	if err := e.Hooks(p).TransformNative(t.Context(), w, in); err != nil || w.Spec.Templates[0].ServiceAccountName != want {
 		t.Fatalf("account %s: %v", w.Spec.Templates[0].ServiceAccountName, err)
 	}
-	e = argojob.New(argojob.Config{Accounts: fake.Accounts{Names: map[string]string{}}})
+	e = newTestExecutor(t, argojob.Config{Accounts: fake.Accounts{Names: map[string]string{}}})
 	if err := e.Hooks(p).TransformNative(t.Context(), w, in); err == nil {
 		t.Fatal("missing account accepted")
 	}
@@ -191,7 +191,7 @@ func boolInt(b bool) int {
 }
 func TestSafeDirectoryOnce(t *testing.T) {
 	t.Parallel()
-	e := argojob.New(argojob.Config{})
+	e := newTestExecutor(t, argojob.Config{})
 	for _, kind := range []sourcecontract.Kind{sourcecontract.Main, sourcecontract.Pinned} {
 		w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{Env: []core.EnvVar{{Name: "GIT_CONFIG_COUNT", Value: "1"}, {Name: "GIT_CONFIG_KEY_0", Value: "author.name"}, {Name: "GIT_CONFIG_VALUE_0", Value: "author"}}}}}}}
 		in := admissioncontract.TransformInput{SourceBindings: []sourcecontract.Binding{{Template: "build", Descriptor: sourcecontract.Descriptor{Kind: kind}}}}

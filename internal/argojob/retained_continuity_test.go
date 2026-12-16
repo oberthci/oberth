@@ -71,7 +71,7 @@ func newRetainedProofFixture(t *testing.T, unarmed bool) *retainedProofFixture {
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	pods := tc.nativeFixture(t, s, &c, native.Object)
 	return &retainedProofFixture{config: c, workflow: native.Object, pods: pods, store: s, id: p.View().RunID}
@@ -135,7 +135,7 @@ func (f *retainedProofFixture) finish(t *testing.T, unarmed bool, mode string) {
 		calls++
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	err := argojob.New(f.config).Run(ctx)
+	err := newTestExecutor(t, f.config).Run(ctx)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestReviewFrozenFinishDoesNotReuseProof(t *testing.T) {
 		defer cancel()
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	err := argojob.New(f.config).Run(ctx)
+	err := newTestExecutor(t, f.config).Run(ctx)
 	if !errors.Is(err, context.Canceled) || calls != 2 {
 		t.Fatal("frozen finish retry differs", err, calls)
 	}

@@ -39,7 +39,7 @@ func recordOrdinaryPush(t *testing.T, authored *wf.Workflow, ref string) *wf.Wor
 		return admissioncontract.PrepareRequest{IdentityRequest: admissioncontract.IdentityRequest{Namespace: "runs", PipelineAccount: pipeline}}, argoworkflow.Policy{}, nil
 	}
 	native := &nativefake.Workflows{}
-	executor := argojob.New(argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}, Runs: f.runs.Store, Progress: f.runs.Store, Workflows: native, Now: landedClock})
+	executor := newTestExecutor(t, argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}, Runs: f.runs.Store, Progress: f.runs.Store, Workflows: native, Now: landedClock})
 	deps := f.d
 	deps.Source, deps.Authority, deps.Native = cache, f.authority, executor
 	submitter, err := app.New(deps)

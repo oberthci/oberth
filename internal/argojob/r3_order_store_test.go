@@ -21,7 +21,7 @@ func TestNativeRetryOrderSurvivesStoreRoundTripAndPartialSnapshot(t *testing.T) 
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: r.ReceiveID, Repository: r.Repo, Actor: r.Actor, Runs: []stateport.Acceptance{{Request: r, Prepared: p}}})
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
-	b, err := argojob.New(argojob.Config{Runs: s, Workflows: native}).Create(t.Context(), p)
+	b, err := newTestExecutor(t, argojob.Config{Runs: s, Workflows: native}).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	w.Status.Phase = wf.WorkflowSucceeded

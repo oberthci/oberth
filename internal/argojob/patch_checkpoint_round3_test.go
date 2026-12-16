@@ -42,7 +42,7 @@ func TestCheckpointStartupSweepDoesNotBlockOrRetryRecovery(t *testing.T) {
 			return stateport.Run{}, ctx.Err()
 		}}}
 		var output bytes.Buffer
-		e := New(Config{Runs: runs, PatchStore: c, Now: timer.Now, ObservationTimeout: 2 * time.Minute, Logger: slog.New(slog.NewTextHandler(&output, nil))})
+		e := newTestExecutor(t, Config{Runs: runs, PatchStore: c, Now: timer.Now, ObservationTimeout: 2 * time.Minute, Logger: slog.New(slog.NewTextHandler(&output, nil))})
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		done := make(chan error, 1)

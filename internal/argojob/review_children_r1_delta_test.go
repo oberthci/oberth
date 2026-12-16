@@ -41,7 +41,7 @@ func TestReviewR1FailedAppliesKeepLiveParentAdmission(t *testing.T) {
 	if live.UID != f.parent.UID || live.ResourceVersion != f.parent.ResourceVersion {
 		t.Fatal("parent changed despite outage")
 	}
-	if err := f.executor().RecordChildForTest(t.Context(), f.child); err != nil {
+	if err := f.executor(t).RecordChildForTest(t.Context(), f.child); err != nil {
 		t.Fatal("child of the live, unchanged parent refused:", err)
 	}
 }

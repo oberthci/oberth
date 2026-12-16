@@ -31,7 +31,7 @@ func TestFullObserverComposesRealStoreWithoutAlternateProjection(t *testing.T) {
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: r.ReceiveID, Repository: r.Repo, Actor: r.Actor, Runs: []stateport.Acceptance{{Request: r, Prepared: p}}})
 	compositionOK(t, err)
 	f := &fake.Workflows{}
-	b, err := argojob.New(argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
+	b, err := newTestExecutor(t, argojob.Config{Runs: s, Workflows: f}).Create(t.Context(), p)
 	compositionOK(t, err)
 	if b.Workflow.Name != nativebinding.WorkflowName(p.View().RunID) || f.Object.GenerateName != "" {
 		t.Fatal("native name differs", b)
@@ -52,7 +52,7 @@ func TestFullObserverComposesRealStoreWithoutAlternateProjection(t *testing.T) {
 		}
 		return s.Finish(ctx, stateport.Action{}, stateport.RunUpdate{ID: id, Revision: before.Revision, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	got, err := s.Run(t.Context(), b.RunID)
 	compositionOK(t, err)
 	steps, err := s.Steps(t.Context(), b.RunID)

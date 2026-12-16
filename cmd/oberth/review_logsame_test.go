@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	core "k8s.io/api/core/v1"
@@ -215,7 +214,7 @@ func checkReviewLogSameNative(t *testing.T, restart bool, end error) {
 	pods.Object.Status.ContainerStatuses[0].Ready = false
 	native := &reviewLogSamePods{liveLogPods: pods.liveLogPods, ending: end}
 	f.config.Pods = native
-	f.owner.native = argojob.New(f.config)
+	f.owner.native = newTestExecutor(t, f.config)
 	reader := serverLogs{f.owner}
 	synctest.Test(t, func(t *testing.T) {
 		defer f.owner.sources.closeRun("")

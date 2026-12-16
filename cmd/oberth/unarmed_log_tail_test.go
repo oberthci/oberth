@@ -25,7 +25,7 @@ func unassistedLogFixture(t *testing.T) (serverLogs, stateport.Run, runlog.Conta
 	if run.Origin.AssistRequested || run.Admission.Plan.Entries[0].HoldArmed {
 		t.Fatal("fixture is assisted")
 	}
-	reader.owner.native = argojob.New(argojob.Config{Runs: reader.owner.c.store, Workflows: &argofake.Workflows{}})
+	reader.owner.native = newTestExecutor(t, argojob.Config{Runs: reader.owner.c.store, Workflows: &argofake.Workflows{}})
 	entry := runlog.ContainerLog{NodeID: "node", Step: run.Admission.Plan.Entries[0].Path, PodUID: "pod-uid", PodName: "pod", Namespace: "ci", Container: "main", Main: true, State: runlog.Following}
 	saveReaderStep(t, reader, run, unassistedLogStep(entry, stepmodel.StepRunning))
 	if err := reader.owner.c.logs.Track(t.Context(), run.ID, []runlog.ContainerLog{entry}); err != nil {

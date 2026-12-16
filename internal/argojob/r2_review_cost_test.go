@@ -16,7 +16,7 @@ import (
 )
 
 func TestReviewR1SourceTrustCPUWithMillionCount(t *testing.T) {
-	e := argojob.New(argojob.Config{})
+	e := newTestExecutor(t, argojob.Config{})
 	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{Env: []core.EnvVar{{Name: "GIT_CONFIG_COUNT", Value: "1000000"}}}}}}}
 	in := admissioncontract.TransformInput{SourceBindings: []sourcecontract.Binding{{Template: "build", Descriptor: sourcecontract.Descriptor{Kind: sourcecontract.Main}}}}
 	runtime.LockOSThread()

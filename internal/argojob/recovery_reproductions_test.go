@@ -42,7 +42,7 @@ func TestFindSettlesLateVisibleCreateWithoutAnotherPost(t *testing.T) {
 			p, _, native := fixture(t)
 			s := memoryAdmission(t, p)
 			f := &delayedNativeRead{Workflows: native, hide: hide}
-			e := argojob.New(argojob.Config{Workflows: f, Runs: s})
+			e := newTestExecutor(t, argojob.Config{Workflows: f, Runs: s})
 			b, err := e.Create(t.Context(), p)
 			if !hide {
 				compositionOK(t, err)
@@ -71,7 +71,7 @@ func TestFindAbsentWorkflowLeavesRunUnbound(t *testing.T) {
 	s := memoryAdmission(t, p)
 	r, err := s.Run(t.Context(), p.View().RunID)
 	compositionOK(t, err)
-	b, found, err := argojob.New(argojob.Config{Workflows: f, Runs: s}).Find(t.Context(), r)
+	b, found, err := newTestExecutor(t, argojob.Config{Workflows: f, Runs: s}).Find(t.Context(), r)
 	compositionOK(t, err)
 	if found || b != (nativebinding.RunBinding{}) || f.Gets != 1 || f.Posts != 0 {
 		t.Fatal("absent Workflow reported as found or submitted", b, found, f.Gets, f.Posts)
@@ -101,7 +101,7 @@ func TestHoldsReadsOnePodSnapshotForTwoThousandNodes(t *testing.T) {
 		cache.PodObjects = append(cache.PodObjects, nativePod(f.Object, n, 0))
 	}
 	cache.WorkflowObject = f.Object
-	e := argojob.New(argojob.Config{Workflows: f, Cache: cache, Now: func() time.Time { return time.Unix(100, 0) }})
+	e := newTestExecutor(t, argojob.Config{Workflows: f, Cache: cache, Now: func() time.Time { return time.Unix(100, 0) }})
 	holds, err := e.Holds(t.Context(), b)
 	compositionOK(t, err)
 	if cache.reads != 1 || len(holds) != 0 {
@@ -114,7 +114,7 @@ func TestFindRefusesForeignRunLabelAndSpecSeal(t *testing.T) {
 		t.Run(field, func(t *testing.T) {
 			p, _, f := fixture(t)
 			s := memoryAdmission(t, p)
-			_, err := argojob.New(argojob.Config{Workflows: f, Runs: bindingRefusal{s}}).Create(t.Context(), p)
+			_, err := newTestExecutor(t, argojob.Config{Workflows: f, Runs: bindingRefusal{s}}).Create(t.Context(), p)
 			if err == nil {
 				t.Fatal("fixture bound")
 			}
@@ -128,7 +128,7 @@ func TestFindRefusesForeignRunLabelAndSpecSeal(t *testing.T) {
 			}
 			r, err := s.Run(t.Context(), p.View().RunID)
 			compositionOK(t, err)
-			_, found, err := argojob.New(argojob.Config{Workflows: f, Runs: s}).Find(t.Context(), r)
+			_, found, err := newTestExecutor(t, argojob.Config{Workflows: f, Runs: s}).Find(t.Context(), r)
 			if err == nil || found || f.Posts != 1 {
 				t.Fatal("foreign workflow adopted", err, found)
 			}

@@ -36,7 +36,7 @@ func TestAssistCheckpointRestartWithoutHeldPod(t *testing.T) {
 	f, directory := checkpointFixture(t)
 	config := f.e.config
 	config.PatchStore = assistpatch.NewCheckpoints(directory)
-	f.e = New(config)
+	f.e = newTestExecutor(t, config)
 	// This fixture has no native cache or Workflow client: recovery must not
 	// consult a Pod, including the stale manifest on the original producer.
 	archive, manifest := f.deliver(t, "next")
@@ -61,7 +61,7 @@ func TestAssistCheckpointTerminalRestart(t *testing.T) {
 	f.runs.SeedRun(r)
 	config := f.e.config
 	config.PatchStore = assistpatch.NewCheckpoints(directory)
-	e := New(config)
+	e := newTestExecutor(t, config)
 	got, err := e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
 	if err != nil || !strings.Contains(got.Patch, "+durable fix\n") || got.Metadata.Digest != r.Assistance.Patch.Digest {
 		t.Fatal("terminal restart lost sealed patch", got, err)
@@ -122,7 +122,7 @@ func TestAssistCheckpointRejectsCorruptRecovery(t *testing.T) {
 			r, _ := f.runs.Run(t.Context(), "patch-run")
 			r.Status, r.FinishedAt = stepmodel.RunPassed, new(f.e.config.Now())
 			f.runs.SeedRun(r)
-			got, err := New(f.e.config).RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
+			got, err := newTestExecutor(t, f.e.config).RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
 			if err == nil || got.Patch != "" || len(got.Metadata.Files) != 0 {
 				t.Fatal("corrupt checkpoint disclosed patch", got, err)
 			}
@@ -176,7 +176,7 @@ func TestAssistCheckpointUncommittedCandidateCannotReplaceHead(t *testing.T) {
 		t.Fatal("failed checkpoint was accepted")
 	}
 	assertPreviewOpen(t, f.pods.owners["b"])
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	archive, _ = f.deliver(t, "next")
 	root = unpackPatchArchive(t, archive)
 	for path, want := range map[string]string{"a": "durable fix\n", "b": "C b\n"} {
@@ -214,7 +214,7 @@ func checkCheckpointCleanup(t *testing.T, mode string) {
 	if err != nil || len(entries) != 0 {
 		t.Fatal("collection retained private bytes", entries, err)
 	}
-	got, err := New(f.e.config).RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
+	got, err := newTestExecutor(t, f.e.config).RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
 	if err == nil || got.Patch != "" {
 		t.Fatal("collected patch resurrected", got, err)
 	}
@@ -233,11 +233,11 @@ func TestAssistCheckpointReleaseOrderSurvivesRestart(t *testing.T) {
 	if err := f.fold(t, b); err != nil {
 		t.Fatal(err)
 	}
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	if err := f.fold(t, a); err != nil {
 		t.Fatal(err)
 	}
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	archive, _ := f.deliver(t, "next")
 	root := unpackPatchArchive(t, archive)
 	for _, path := range []string{"a", "b"} {

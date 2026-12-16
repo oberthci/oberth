@@ -95,7 +95,7 @@ func TestReviewAdmittedInlineHold(t *testing.T) {
 	for _, kind := range []string{"review-inline-dag", "review-inline-steps", "review-inline-dag-script", "review-inline-steps-script"} {
 		t.Run(kind, func(t *testing.T) {
 			c, b, calls := preparedInlineHold(t, kind)
-			executor := argojob.New(c)
+			executor := newTestExecutor(t, c)
 			rows, err := executor.Holds(t.Context(), b)
 			compositionOK(t, err)
 			if len(rows) != 1 || rows[0].AvailabilityUnknown {
@@ -122,7 +122,7 @@ func TestReviewInlineHeldLeafDiscovery(t *testing.T) {
 func checkInlineRefusals(t *testing.T, kind string) {
 	t.Helper()
 	c, b, calls := preparedInlineHold(t, kind)
-	executor := argojob.New(c)
+	executor := newTestExecutor(t, c)
 	rows, err := executor.Holds(t.Context(), b)
 	compositionOK(t, err)
 	if len(rows) != 1 {
@@ -157,7 +157,7 @@ func checkInlineRefusals(t *testing.T, kind string) {
 func TestReplacedProbeCannotAuthorizeHoldActions(t *testing.T) {
 	t.Parallel()
 	c, w, p, b := inspectFixture(t)
-	executor := argojob.New(c)
+	executor := newTestExecutor(t, c)
 	rows, err := executor.Holds(t.Context(), b)
 	compositionOK(t, err)
 	if len(rows) != 1 {
@@ -188,7 +188,7 @@ func TestInlineSiblingsBindTheirOwnTemplate(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []string{"review-inline-pair-dag", "review-inline-pair-steps"} {
 		c, b, calls := pairedInlineFixture(t, kind)
-		rows, err := argojob.New(c).Holds(t.Context(), b)
+		rows, err := newTestExecutor(t, c).Holds(t.Context(), b)
 		compositionOK(t, err)
 		if len(rows) != 1 || rows[0].NodeID != "second" || len(*calls) != 1 || (*calls)[0] != "pod-second" {
 			t.Fatal("inline sibling resolved to another call", rows, *calls)

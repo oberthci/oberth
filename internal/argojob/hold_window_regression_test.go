@@ -62,7 +62,7 @@ func TestOffloadedLiveHoldReadsVersionedNodes(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	f.request.Hold = checkListedHold(t, rows, "")
@@ -113,7 +113,7 @@ func TestHoldWindowRefusalsNameTheCondition(t *testing.T) {
 			f := liveResume(t)
 			setHoldCompletionCleanup(t, f)
 			test.change(f.config.Workflows.(*fake.Workflows).Object)
-			err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+			err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 			if err == nil || publicerr.Classify(err).Detail != test.detail || f.writes != 0 || f.dispatches != 0 {
 				t.Fatal("refusal lost the precise condition or crossed acceptance", err, f.writes, f.dispatches)
 			}
@@ -144,7 +144,7 @@ func checkLiveHoldCompletionCleanup(t *testing.T, exit int) {
 		_, err := destination.Write(body)
 		return err
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	f.request.Hold = checkListedHold(t, rows, "")
@@ -190,7 +190,7 @@ func checkUnavailableOffloadedHold(t *testing.T, mode string) {
 			return nil, nil
 		})
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	err := e.HoldResume(ctx, f.request)
 	if err == nil || f.writes != 0 || f.dispatches != 0 {
 		t.Fatal("unread offloaded nodes authorized a resume", err, f.writes, f.dispatches)

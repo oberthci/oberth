@@ -64,7 +64,7 @@ func newHeldDeathFixture(t *testing.T) *heldDeathFixture {
 	_, err = f.s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
 	f.c = argojob.Config{Workflows: native, Runs: f.s, Progress: f.s, Now: compositionClock}
-	f.b, err = argojob.New(f.c).Create(t.Context(), p)
+	f.b, err = newTestExecutor(t, f.c).Create(t.Context(), p)
 	compositionOK(t, err)
 	f.w = native.Object
 	f.n = nativeNode("held", "", wf.NodeRunning, 100)
@@ -96,7 +96,7 @@ func newHeldDeathFixture(t *testing.T) *heldDeathFixture {
 
 func (f *heldDeathFixture) recover(t *testing.T) {
 	t.Helper()
-	f.e = argojob.New(f.c)
+	f.e = newTestExecutor(t, f.c)
 	compositionOK(t, f.e.RecoverChildrenForTest(t.Context()))
 }
 

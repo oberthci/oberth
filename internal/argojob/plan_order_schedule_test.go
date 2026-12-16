@@ -42,11 +42,11 @@ func TestScheduledChildRetainsStoredPlanOrderWithoutReadmission(t *testing.T) {
 	// Reconstruct the consumer as a server restart would, without reconciling YAML.
 	f.syncer, err = cronsync.New(f.config)
 	compositionOK(t, err)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	retained, err := f.s.Run(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	if !reflect.DeepEqual(retained.Admission.Plan, stored.Plan) {
 		t.Fatal("stored plan was recomputed or reordered", retained.Admission.Plan)
 	}
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 }

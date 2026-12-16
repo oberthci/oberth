@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	argofake "github.com/oberthci/oberth/internal/argojob/fake"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -42,7 +41,7 @@ func TestNewContainerPassiveViewsDoNotReportHold(t *testing.T) {
 	f := newHeldStatusFixture(t)
 	now := f.owner.c.clock.Now()
 	f.config.Now = func() time.Time { return now }
-	f.observed = argojob.New(f.config)
+	f.observed = newTestExecutor(t, f.config)
 	now = now.Add(time.Second)
 	main := &f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses[0]
 	main.Ready, main.State.Running.StartedAt = false, meta.NewTime(now)
@@ -74,7 +73,7 @@ func TestRealStoreRestartKeepsNotReadyHold(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses[0].Ready = false
-	fresh := argojob.New(f.config)
+	fresh := newTestExecutor(t, f.config)
 	r, err := f.owner.c.store.Run(t.Context(), f.run.ID)
 	if err != nil || len(r.Assistance.Cycles) != 1 {
 		t.Fatal("durable hold cycle missing", r.Assistance, err)

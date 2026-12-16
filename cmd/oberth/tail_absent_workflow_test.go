@@ -15,7 +15,7 @@ import (
 func TestTailAbsentWorkflowNativeCallsPerPoll(t *testing.T) {
 	reader, run, _, svc := unassistedLogFixture(t)
 	workflows := &argofake.Workflows{}
-	reader.owner.native = argojob.New(argojob.Config{Runs: reader.owner.c.store, Workflows: workflows})
+	reader.owner.native = newTestExecutor(t, argojob.Config{Runs: reader.owner.c.store, Workflows: workflows})
 	app, _, diagnostic := fixture(t, svc.Bindings())
 	waits, previous := 0, 0
 	app.config.Wait = func(context.Context, time.Duration) error {
@@ -63,7 +63,7 @@ func TestAbsentWorkflowStopsWithoutNativeReconnect(t *testing.T) {
 	reader, run, entry, _ := unassistedLogFixture(t)
 	t.Cleanup(func() { reader.owner.sources.closeRun("") })
 	workflows := &argofake.Workflows{}
-	reader.owner.native = argojob.New(argojob.Config{Runs: reader.owner.c.store, Workflows: workflows})
+	reader.owner.native = newTestExecutor(t, argojob.Config{Runs: reader.owner.c.store, Workflows: workflows})
 	active := 0
 	ctx := apicontract.WithNativeLogReservation(t.Context(), func() (func(), error) { active++; return func() { active-- }, nil })
 	q := apicontract.RunLogsArgs{ID: run.ID, NodeID: entry.NodeID, Container: entry.Container, SourceOffset: new(int64(0))}

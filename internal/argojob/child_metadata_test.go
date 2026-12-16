@@ -22,7 +22,7 @@ func TestScheduledChildMissingRunLabelRecovers(t *testing.T) {
 			f.child.Status.Phase = phase
 			c := f.executorConfig()
 			native := c.Workflows.(*nativefake.Workflows)
-			e := argojob.New(c)
+			e := newTestExecutor(t, c)
 			compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 			proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 			compositionOK(t, err)
@@ -33,7 +33,7 @@ func TestScheduledChildMissingRunLabelRecovers(t *testing.T) {
 			compositionOK(t, err)
 			defer func() { compositionOK(t, f.s.Close()) }()
 			c.Runs, c.ChildRuns, c.Progress = f.s, f.s, f.s
-			e = argojob.New(c)
+			e = newTestExecutor(t, c)
 			before := f.child.DeepCopy()
 			compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 			e.ProcessForTest(t.Context(), f.child.Name)
@@ -76,7 +76,7 @@ func TestScheduledChildLabelRepairRefusesForeignLiveObject(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newChildFixture(t)
 			c := f.executorConfig()
-			e := argojob.New(c)
+			e := newTestExecutor(t, c)
 			compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 			proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 			compositionOK(t, err)
@@ -98,7 +98,7 @@ func TestScheduledChildLabelRepairTestsUIDAndVersion(t *testing.T) {
 		t.Run(field, func(t *testing.T) {
 			f := newChildFixture(t)
 			c := f.executorConfig()
-			e := argojob.New(c)
+			e := newTestExecutor(t, c)
 			compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 			proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 			compositionOK(t, err)
@@ -140,7 +140,7 @@ func TestScheduledChildDeliveryWaitsForRunLabel(t *testing.T) {
 		t.Fatal("unlabelled scheduled delivery was not retryable without granting identity", receipt, err)
 	}
 	c := f.executorConfig()
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 	proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 	compositionOK(t, err)
@@ -174,12 +174,12 @@ func TestScheduledChildDeliveryWaitsForRunLabel(t *testing.T) {
 func TestScheduledChildLabelRepairNeedsDurableProof(t *testing.T) {
 	f := newChildFixture(t)
 	c := f.executorConfig()
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 	proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	c.ChildRuns = hiddenChildProof{f.s}
-	e = argojob.New(c)
+	e = newTestExecutor(t, c)
 	if _, err := e.Adopt(t.Context(), proof.Run); err == nil {
 		t.Fatal("uncommitted child proof granted metadata")
 	}
@@ -192,7 +192,7 @@ func TestScheduledChildWaitingBeforeFirstObservationRecovers(t *testing.T) {
 	f := newChildFixture(t)
 	f.child.Status.Phase = wf.WorkflowPending
 	c := f.executorConfig()
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	// The initial informer list includes engine=argo even without a run label.
 	e.ProcessForTest(t.Context(), f.child.Name)
 	e.ProcessForTest(t.Context(), f.child.Name)

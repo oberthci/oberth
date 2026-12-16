@@ -34,7 +34,7 @@ func PlanOpenUpstreamCycleForTest(t *testing.T, c Config, w *wf.Workflow, select
 	if err = bindUpstreamAttempts(retry, operation); err != nil {
 		t.Fatal(err)
 	}
-	if err = New(c).openUpstreamAttempts(t.Context(), id, retry, upstreamRetry{Operation: operation}); err != nil {
+	if err = newTestExecutor(t, c).openUpstreamAttempts(t.Context(), id, retry, upstreamRetry{Operation: operation}); err != nil {
 		t.Fatal(err)
 	}
 	return retry

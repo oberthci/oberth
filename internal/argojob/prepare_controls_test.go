@@ -20,7 +20,7 @@ func TestAccountsRequireUIDAndNamePublicContext(t *testing.T) {
 	t.Parallel()
 	want := account(t, selectionKind(false, false), "")
 	for _, names := range []map[string]string{{want: ""}, {}} {
-		e := argojob.New(argojob.Config{Accounts: fake.Accounts{Names: names}})
+		e := newTestExecutor(t, argojob.Config{Accounts: fake.Accounts{Names: names}})
 		w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{}}}}}
 		err := e.Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, admissioncontract.TransformInput{Mode: admissioncontract.ModeSubmit})
 		wantReason := "CI account for the step is missing"
@@ -37,7 +37,7 @@ func TestSourceTrustIndexesActualEntriesAndKeepsOtherValues(t *testing.T) {
 	t.Parallel()
 	for _, count := range []string{"1", "1000000000000000000000000000000000000000000"} {
 		w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{Env: []core.EnvVar{{Name: "GIT_CONFIG_COUNT", Value: count}, {Name: "GIT_CONFIG_KEY_0", Value: "safe.directory"}, {Name: "GIT_CONFIG_VALUE_0", Value: "/somewhere"}}}}}}}
-		h := argojob.New(argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"})
+		h := newTestExecutor(t, argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"})
 		in := admissioncontract.TransformInput{SourceBindings: []sourcecontract.Binding{{Template: "build", Descriptor: sourcecontract.Descriptor{Kind: sourcecontract.Main}}}}
 		compositionOK(t, h.TransformNative(t.Context(), w, in))
 		env := w.Spec.Templates[0].Container.Env
@@ -55,7 +55,7 @@ func TestSourceTrustIndexesActualEntriesAndKeepsOtherValues(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := argojob.New(argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(ctx, &wf.Workflow{}, admissioncontract.TransformInput{}); !errors.Is(err, context.Canceled) {
+	if err := newTestExecutor(t, argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(ctx, &wf.Workflow{}, admissioncontract.TransformInput{}); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -65,7 +65,7 @@ func TestSourceTrustForAuthoredInlineTemplate(t *testing.T) {
 	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "main", DAG: &wf.DAGTemplate{Tasks: []wf.DAGTask{{Name: "build", Inline: leaf}}}}}}}
 	key := `spec.templates["main"].dag.tasks[build]`
 	in := admissioncontract.TransformInput{SourceBindings: []sourcecontract.Binding{{Template: key, Descriptor: sourcecontract.Descriptor{Kind: sourcecontract.Main}}}}
-	h := argojob.New(argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"})
+	h := newTestExecutor(t, argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"})
 	compositionOK(t, h.TransformNative(t.Context(), w, in))
 	values := map[string]string{}
 	for _, env := range leaf.Container.Env {
@@ -80,7 +80,7 @@ func TestResourceAccountAppliesOnlyToResourceLeaves(t *testing.T) {
 	t.Parallel()
 	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{}}, {Name: "deploy", Resource: &wf.ResourceTemplate{}}}}}
 	in := admissioncontract.TransformInput{Identity: admissioncontract.IdentityEvidence{Resource: &admissioncontract.AccountEvidence{Name: "capability", UID: "capability-uid"}}}
-	compositionOK(t, argojob.New(argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, in))
+	compositionOK(t, newTestExecutor(t, argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, in))
 	if w.Spec.Templates[0].ServiceAccountName != account(t, selectionKind(false, false), "") || w.Spec.Templates[1].ServiceAccountName != "capability" {
 		t.Fatal(w.Spec.Templates)
 	}
@@ -89,7 +89,7 @@ func TestNegativeSourceTrustCountStartsAtZero(t *testing.T) {
 	t.Parallel()
 	w := &wf.Workflow{Spec: wf.WorkflowSpec{Templates: []wf.Template{{Name: "build", Container: &core.Container{Env: []core.EnvVar{{Name: "GIT_CONFIG_COUNT", Value: "-7"}}}}}}}
 	in := admissioncontract.TransformInput{SourceBindings: []sourcecontract.Binding{{Template: "build", Descriptor: sourcecontract.Descriptor{Kind: sourcecontract.Main}}}}
-	compositionOK(t, argojob.New(argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, in))
+	compositionOK(t, newTestExecutor(t, argojob.Config{}).Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), w, in))
 	env := w.Spec.Templates[0].Container.Env
 	if len(env) != 3 || env[0].Value != "1" || env[1].Name != "GIT_CONFIG_KEY_0" || env[2].Name != "GIT_CONFIG_VALUE_0" {
 		t.Fatal(env)

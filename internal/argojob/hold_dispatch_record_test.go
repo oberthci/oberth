@@ -42,7 +42,7 @@ func checkInstantExitDispatch(t *testing.T, code int) {
 		finished = true
 		return errors.New("exec reply lost after exit")
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		if err := e.HoldResume(t.Context(), f.request); err != nil {
 			t.Fatal("recorded rerun was not accepted", err)
@@ -104,7 +104,7 @@ func checkResumeRecoveryRecord(t *testing.T, change string) {
 		reads.dispatched, reads.fail = true, change == "read failure"
 		return errors.New("lost exec reply")
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		err := e.HoldResume(t.Context(), f.request)
 		if err == nil || publicerr.Classify(err).Reason() != "fix dispatch unknown" {
@@ -183,7 +183,7 @@ func TestResumeLiveReplyDoesNotReadRecoveryRecord(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
+	compositionOK(t, newTestExecutor(t, f.config).HoldResume(t.Context(), f.request))
 	if reads.afterDispatch != 0 || f.dispatches != 1 {
 		t.Fatal("acknowledged dispatch consulted recovery", reads.afterDispatch, f.dispatches)
 	}
@@ -213,7 +213,7 @@ func checkExpiredHelperRecord(t *testing.T, outcome string) {
 		reads.dispatched = true
 		return errors.New("exec reply lost")
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 		defer cancel()

@@ -36,7 +36,7 @@ func checkHoldProbeActionRace(t *testing.T, action string, failure error) {
 	f.config.Now = func() time.Time { return now }
 	var logs bytes.Buffer
 	f.config.Logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	recordProbeRaceAction(t, f, e, action)
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return failure }
@@ -91,7 +91,7 @@ func TestHoldProbeRunningUnknownFailureLogsOnce(t *testing.T) {
 	var logs bytes.Buffer
 	f.config.Logger = slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return errors.New("stream reset by peer") }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	// An observation before the next probe is due reuses its failure receipt.
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))

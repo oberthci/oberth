@@ -65,7 +65,7 @@ func BenchmarkServerReadLiveHold(b *testing.B) {
 	}
 	w.Status.CompressedNodes = file.CompressEncodeString(b.Context(), string(nodes))
 	w.Status.Nodes = nil
-	native := argojob.New(argojob.Config{Runs: s, Cache: &fake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{p}}, Now: serverReadClock})
+	native := newTestExecutor(b, argojob.Config{Runs: s, Cache: &fake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{p}}, Now: serverReadClock})
 	// The observer's held receipt is fixed rather than refreshed by a background
 	// cluster loop. Native discovery and its light-read fallback still run in full.
 	list := func(ctx context.Context, r stateport.Run) ([]model.LiveHold, error) {

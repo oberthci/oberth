@@ -62,7 +62,7 @@ func TestArchivedFailedWorkflowTTLCollectsPodsAndReleasesProtectedPVC(t *testing
 		cancel()
 	}}
 	config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Reporter: collectionReporter(t, db, f, &reports), Now: compositionClock}
-	_ = argojob.New(config).Run(ctx)
+	_ = newTestExecutor(t, config).Run(ctx)
 	if !collected {
 		t.Fatal("archived run was never collected", ctx.Err())
 	}

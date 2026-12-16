@@ -34,7 +34,7 @@ func TestRealSchedulePreparationRecordsChild(t *testing.T) {
 		t.Fatal("retained admission, published parent and native child differ")
 	}
 	for range 3 {
-		compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+		compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	}
 	assertScheduleRecord(t, f, retained)
 }
@@ -145,7 +145,7 @@ func scheduleSubmitter(t *testing.T, source app.Source, runs app.Runs, policies 
 	t.Helper()
 	pipeline, err := identityname.Name(identityname.Key{Repository: gittest.Repository}, identityname.PipelineCI)
 	compositionOK(t, err)
-	executor := argojob.New(argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
+	executor := newTestExecutor(t, argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
 	unused := &scheduleUnused{}
 	var policy argoworkflow.Policy
 	if len(policies) > 0 {

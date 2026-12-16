@@ -83,7 +83,7 @@ func prepareExplicitCommands(t *testing.T, w *wf.Workflow) admissioncontract.Pre
 	r := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: "forge/org/repo", RunID: "command-run", Ref: "refs/heads/topic", ObjectSHA: sha, CommitSHA: sha, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: doc,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: "forge/org/repo", Commit: sha}, ObjectSHA: sha, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(doc)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: account(t, identityname.PipelineCI, "")}}
-	e := argojob.New(argojob.Config{Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "uid"}}})
+	e := newTestExecutor(t, argojob.Config{Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "uid"}}})
 	p, err := argoworkflow.Prepare(t.Context(), r, argoworkflow.Policy{}, e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HelperImage: "oberth.ci/helper:1"}))
 	if err != nil {
 		t.Fatal(err)

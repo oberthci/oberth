@@ -135,7 +135,7 @@ func checkHeldBinaryExec(t *testing.T, kind string) {
 func checkBinaryRestart(t *testing.T, f *patchFixture, preview, blob []byte) {
 	t.Helper()
 
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	archive, manifest := f.deliver(t, "b")
 	later, delivered := f.hold(t, "b", archive, manifest)
 	got, err := os.ReadFile(filepath.Join(delivered, "fixture.gz"))

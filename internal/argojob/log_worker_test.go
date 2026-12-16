@@ -81,7 +81,7 @@ func TestSlowLogCaptureDoesNotBlockTerminalObservation(t *testing.T) {
 		return nil
 	}}
 	done := make(chan error, 1)
-	go func() { done <- argojob.New(c).Run(ctx) }()
+	go func() { done <- newTestExecutor(t, c).Run(ctx) }()
 	for range 1 {
 		select {
 		case <-started:

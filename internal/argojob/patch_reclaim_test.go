@@ -23,7 +23,7 @@ func TestPatchReclaimedCheckpointCannotReadCachedOrPodSource(t *testing.T) {
 		if restart {
 			cfg := f.e.config
 			cfg.PatchStore = assistpatch.NewCheckpoints(dir)
-			f.e = New(cfg)
+			f.e = newTestExecutor(t, cfg)
 		}
 		got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
 		if err == nil || got.Patch != "" || publicerr.Classify(err).Reason() != "Saved patch is unavailable." {
@@ -76,7 +76,7 @@ func TestPatchResumeReclaimsEndedCheckpoint(t *testing.T) {
 	}
 	cfg := f.e.config
 	cfg.PatchStore = assistpatch.NewCheckpoints(dir)
-	f.e = New(cfg)
+	f.e = newTestExecutor(t, cfg)
 	h, root := f.hold(t, "a", f.base, nil)
 	if err := os.WriteFile(filepath.Join(root, "a"), []byte("fresh repair\n"), 0644); err != nil {
 		t.Fatal(err)

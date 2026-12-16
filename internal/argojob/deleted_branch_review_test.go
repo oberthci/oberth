@@ -40,7 +40,7 @@ func TestRVDeletedStopPermanentRefusalIsBounded(t *testing.T) {
 	c.Workflows, c.Cache = native, &fake.Cache{WorkflowObject: n.Object}
 	var log bytes.Buffer
 	c.Logger = slog.New(slog.NewTextHandler(&log, nil))
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	defer e.RVShutdownForTest()
 	r, err := s.Run(t.Context(), "deleted-run")
 	compositionOK(t, err)
@@ -125,7 +125,7 @@ func TestRVHistoricalDeletedRecoveryCost(t *testing.T) {
 		native := &rvDownNative{}
 		c.Runs, c.Progress, c.Workflows, c.Cache = history, nil, native, &fake.Cache{}
 		c.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
-		e := argojob.New(c)
+		e := newTestExecutor(t, c)
 		defer e.RVShutdownForTest()
 		timer := clock.RealClock{}
 		started := timer.Now()

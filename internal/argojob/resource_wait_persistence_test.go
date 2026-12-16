@@ -47,7 +47,7 @@ func TestResourceWaitCapacityChangesDoNotWriteProgress(t *testing.T) {
 			progress := &waitWriteCounter{}
 			cache := waitNodeCapacity{capacity: core.ResourceList{}}
 			now := time.Unix(100, 0)
-			e := New(Config{Progress: progress, Cache: cache, Now: func() time.Time { return now }})
+			e := newTestExecutor(t, Config{Progress: progress, Cache: cache, Now: func() time.Time { return now }})
 			t.Cleanup(e.queue.ShutDown)
 			tr := &tracking{plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}}
 			w := &wf.Workflow{

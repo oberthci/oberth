@@ -94,7 +94,7 @@ func checkOlderCycleRecapture(t *testing.T, f *patchFixture, h model.LiveHold, c
 		t.Fatal(err)
 	}
 	if f.e.config.PatchStore != nil {
-		f.e = New(f.e.config)
+		f.e = newTestExecutor(t, f.e.config)
 	}
 	if err := f.e.patchRPC(t.Context(), h, "unseal", nil); err != nil {
 		t.Fatal(err)
@@ -189,5 +189,5 @@ func removeCheckpointFormatIndex(t *testing.T, p releasedPatchFixture) {
 		t.Fatal(err)
 	}
 	p.f.e.config.PatchStore = assistpatch.NewCheckpoints(directory)
-	p.f.e = New(p.f.e.config)
+	p.f.e = newTestExecutor(t, p.f.e.config)
 }

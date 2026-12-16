@@ -33,7 +33,7 @@ func checkUpstreamDurableObserver(t *testing.T, phase wf.NodePhase) {
 	cache := &nativefake.Cache{WorkflowObject: w, PodObjects: []*core.Pod{pod}}
 	c := argojob.Config{Runs: s, Progress: s, Workflows: native, Cache: cache, Now: compositionClock, Reporter: &reportSpy{}}
 	for range 2 {
-		observer := argojob.New(c)
+		observer := newTestExecutor(t, c)
 		compositionOK(t, observer.RecoverChildrenForTest(t.Context()))
 		observer.ProcessForTest(t.Context(), w.Name)
 		checkUpstreamStored(t, s, id, phase)
@@ -67,7 +67,7 @@ func newUpstreamLifecycleFixture(t *testing.T, preparation nativebinding.Prepara
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
-	b, err := argojob.New(argojob.Config{Runs: s, Workflows: native}).Create(t.Context(), p)
+	b, err := newTestExecutor(t, argojob.Config{Runs: s, Workflows: native}).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	pods := seedUpstreamNative(w)

@@ -119,7 +119,7 @@ func queuedSnapshotFixture(t *testing.T, first, history bool) *heldStatusFixture
 	pods := &reviewSiblingLogPods{siblingStatusPods: siblings}
 	pods.Object.Spec.Containers = []core.Container{{Name: "main"}}
 	f.config.Pods = pods
-	f.owner.native = argojob.New(f.config)
+	f.owner.native = newTestExecutor(t, f.config)
 	entry := runlog.ContainerLog{NodeID: "node", Step: "build", PodUID: string(pods.Object.UID), PodName: pods.Object.Name, Namespace: pods.Object.Namespace, Container: "main", Main: true, State: runlog.Following}
 	if err = f.owner.c.logs.Track(t.Context(), f.run.ID, []runlog.ContainerLog{entry}); err != nil {
 		t.Fatal(err)

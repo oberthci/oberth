@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/runlog"
 	core "k8s.io/api/core/v1"
@@ -38,7 +37,7 @@ func TestCaptureReservationRefusalRetriesWithObservationBackoff(t *testing.T) {
 		cancel()
 		return nil, nil
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if attempts != 3 || len(limiter.delays) != 2 || limiter.delays[0] != time.Second || limiter.delays[1] != 2*time.Second {
 		t.Fatal(attempts, limiter.delays)
 	}
@@ -74,7 +73,7 @@ func TestNativeCaptureRetriesCommitWithSamePhysicalSource(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
-		_ = argojob.New(c).Run(ctx)
+		_ = newTestExecutor(t, c).Run(ctx)
 		body, _, err := logs.Read(t.Context(), b.RunID, runlog.ReadRequest{})
 		compositionOK(t, err)
 		if limiter.calls != 1 || pods.Opens != 1 || string(body) != "container output\n" {

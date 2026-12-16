@@ -36,7 +36,7 @@ func observationFixture(t *testing.T) (argojob.Config, *fake.Workflows, nativebi
 	p, _, f := fixture(t)
 	s := memoryAdmission(t, p)
 	config := argojob.Config{Workflows: f, Runs: s, Progress: s, Now: compositionClock, Cache: &fake.Cache{}, Reporter: &reportSpy{}}
-	b, err := argojob.New(config).Create(t.Context(), p)
+	b, err := newTestExecutor(t, config).Create(t.Context(), p)
 	compositionOK(t, err)
 	return config, f, b
 }

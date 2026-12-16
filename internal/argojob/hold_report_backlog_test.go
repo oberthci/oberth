@@ -59,7 +59,7 @@ func checkPendingReportBackoff(t *testing.T, receiptError bool) {
 		}
 		return nil
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	start := now
 	for _, at := range []time.Duration{0, time.Second, 3 * time.Second, 7 * time.Second, 15 * time.Second, 15*time.Second + time.Millisecond} {
@@ -116,7 +116,7 @@ func TestReview2BackoffRetiresBeforeReachableReceipt(t *testing.T) {
 		return nil
 	}
 	spy.FinishedFunc = func(context.Context, string, argojob.Observation) error { finished++; return nil }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	start := now
 	for _, at := range []time.Duration{0, time.Second, 3 * time.Second, 7 * time.Second, 15 * time.Second, 15*time.Second + time.Millisecond, 23 * time.Second, 31 * time.Second, 39 * time.Second, 47 * time.Second, 55 * time.Second, 63 * time.Second, 71 * time.Second, 75*time.Second + time.Millisecond, 79 * time.Second, 87 * time.Second, 95 * time.Second, 103 * time.Second} {
@@ -169,7 +169,7 @@ func checkPendingHydrationFailure(t *testing.T, beforeScan bool) {
 		}
 		return nil
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	if !beforeScan {
 		e.ProcessForTest(t.Context(), w.Name)

@@ -102,7 +102,7 @@ func delta2Admission(t *testing.T, text string) *admissioncontract.PreparedAdmis
 	req := admissioncontract.PrepareRequest{Mode: admissioncontract.ModeSubmit, Repository: r.Repo, RunID: "run-0000000000000001", Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: model.TriggerBranch, SelectedFile: ".oberth/build.yaml", FileBlob: blob, Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, ObjectSHA: r.ObjectSHA, File: ".oberth/build.yaml", Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: pipeline}}
-	e := argojob.New(argojob.Config{Accounts: fake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
+	e := newTestExecutor(t, argojob.Config{Accounts: fake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
 	p, err := argoworkflow.Prepare(t.Context(), req, argoworkflow.Policy{PVCClaims: map[string]bool{"workspace": true}}, e.Hooks(nativebinding.Preparation{Repository: r.Repo, File: req.SelectedFile, Assist: true, HelperImage: "oberth.ci/helper:1"}))
 	compositionOK(t, err)
 	return p
@@ -262,7 +262,7 @@ func delta2NoHolds(t *testing.T, p *admissioncontract.PreparedAdmission, w *wf.W
 	t.Helper()
 	native := &fake.Workflows{}
 	owner := memoryAdmission(t, p)
-	create := argojob.New(argojob.Config{Workflows: native, Runs: owner})
+	create := newTestExecutor(t, argojob.Config{Workflows: native, Runs: owner})
 	b, err := create.Create(t.Context(), p)
 	compositionOK(t, err)
 	native.Object.Status.Phase = wf.WorkflowRunning
@@ -285,7 +285,7 @@ func delta2NoHolds(t *testing.T, p *admissioncontract.PreparedAdmission, w *wf.W
 		calls++
 		return errors.New("unexpected helper dispatch")
 	}}
-	e := argojob.New(argojob.Config{Workflows: native, Pods: remote, Cache: &fake.Cache{WorkflowObject: native.Object, PodObjects: pods}})
+	e := newTestExecutor(t, argojob.Config{Workflows: native, Pods: remote, Cache: &fake.Cache{WorkflowObject: native.Object, PodObjects: pods}})
 	holds, err := e.Holds(t.Context(), b)
 	compositionOK(t, err)
 	if len(holds) != 0 || calls != 0 {

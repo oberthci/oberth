@@ -68,7 +68,7 @@ func TestScheduleAllowsRootMetadataExpressions(t *testing.T) {
 	}
 	f.child = initializeScheduleChild(t, f.child)
 	for range 2 {
-		compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+		compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	}
 	assertScheduleRecord(t, f, retained)
 }
@@ -108,7 +108,7 @@ func TestScheduleTemplateExpressionsRecordInitializedChild(t *testing.T) {
 			compositionOK(t, err)
 			f.child = initializeScheduleChild(t, f.child)
 			for range 2 {
-				compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+				compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 			}
 			assertScheduleRecord(t, f, retained)
 			if f.child.Spec.Templates[0].Container.Command[1] != expression {

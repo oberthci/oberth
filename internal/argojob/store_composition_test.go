@@ -49,7 +49,7 @@ func TestSubmitBindsRealStoreAndAdoptsPersistedWorkflow(t *testing.T) {
 	_, err = s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: prepared}}})
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
-	executor := argojob.New(argojob.Config{Workflows: native, Runs: s})
+	executor := newTestExecutor(t, argojob.Config{Workflows: native, Runs: s})
 	binding, err := executor.Create(t.Context(), prepared)
 	compositionOK(t, err)
 	persisted, err := s.Run(t.Context(), binding.RunID)
@@ -64,7 +64,7 @@ func TestSubmitBindsRealStoreAndAdoptsPersistedWorkflow(t *testing.T) {
 	persisted, err = s.Run(t.Context(), binding.RunID)
 	compositionOK(t, err)
 	binding.Workflow.Name, binding.Workflow.UID = persisted.Origin.WorkflowName, persisted.Origin.WorkflowUID
-	restarted := argojob.New(argojob.Config{Workflows: native})
+	restarted := newTestExecutor(t, argojob.Config{Workflows: native})
 	if _, err = restarted.Adopt(t.Context(), binding); err != nil || native.Posts != 1 {
 		t.Fatal("adoption refired native work", err, native.Posts)
 	}
@@ -86,7 +86,7 @@ func TestProjectedEvidenceUsesRealStoreSequenceWithoutChangingRevision(t *testin
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
-	executor := argojob.New(argojob.Config{Workflows: native, Runs: s})
+	executor := newTestExecutor(t, argojob.Config{Workflows: native, Runs: s})
 	binding, err := executor.Create(t.Context(), p)
 	compositionOK(t, err)
 	run, err := s.Run(t.Context(), binding.RunID)
@@ -141,7 +141,7 @@ func TestNativeBindingAndEvidenceSharedContract(t *testing.T) {
 					compositionOK(t, err)
 					s = real
 				}
-				b, err := argojob.New(argojob.Config{Workflows: &nativefake.Workflows{}, Runs: s}).Create(t.Context(), p)
+				b, err := newTestExecutor(t, argojob.Config{Workflows: &nativefake.Workflows{}, Runs: s}).Create(t.Context(), p)
 				compositionOK(t, err)
 				return statecontract.NativeFixture{Store: s, Binding: b}
 			})

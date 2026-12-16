@@ -26,7 +26,7 @@ func (r *failedEventRead) List(context.Context, meta.ListOptions) (*core.EventLi
 func TestFailureEvidenceReadsDoNotAffectHealthyRunsOrVerdicts(t *testing.T) {
 	for _, phase := range []wf.WorkflowPhase{wf.WorkflowPending, wf.WorkflowRunning, wf.WorkflowSucceeded, wf.WorkflowFailed} {
 		reader := &failedEventRead{}
-		e := New(Config{Events: reader, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+		e := newTestExecutor(t, Config{Events: reader, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 		t.Cleanup(e.queue.ShutDown)
 		t.Cleanup(e.collector.queue.ShutDown)
 		in := Projection{Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: phase, Message: "native explanation"}}}
@@ -76,7 +76,7 @@ func TestFailureEvidenceReadsAssignedNodeOnlyForEviction(t *testing.T) {
 
 func TestFailureEvidenceReadsWorkflowEventsForQuotaRefusalWithoutNodes(t *testing.T) {
 	reader := &failedEventRead{}
-	e := New(Config{Events: reader, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	e := newTestExecutor(t, Config{Events: reader, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(e.queue.ShutDown)
 	t.Cleanup(e.collector.queue.ShutDown)
 	in := Projection{Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowPending, Message: "pods is forbidden: exceeded quota: build-pods"}}}
@@ -124,7 +124,7 @@ func workflowOnlyEvidence(t *testing.T, planned bool) {
 		in.Plan = admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}
 	}
 	for pass := 0; pass < 2; pass++ {
-		e := New(config)
+		e := newTestExecutor(t, config)
 		t.Cleanup(e.queue.ShutDown)
 		t.Cleanup(e.collector.queue.ShutDown)
 		out, err := Project(t.Context(), in)
@@ -148,7 +148,7 @@ func TestFailureEvidenceWorkflowReadChecksBindingAndFailure(t *testing.T) {
 		if unavailable {
 			runs.err = errors.New("saved failure read unavailable")
 		}
-		e := New(Config{Runs: runs})
+		e := newTestExecutor(t, Config{Runs: runs})
 		t.Cleanup(e.queue.ShutDown)
 		t.Cleanup(e.collector.queue.ShutDown)
 		in := Projection{RunID: "run", Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: "native rejection"}}}
@@ -167,7 +167,7 @@ func TestFailureEvidenceRawSecretsAfterExecutorCapture(t *testing.T) {
 	for _, message := range []string{"password: |\n  SECRET_SENTINEL", "password: [REDACTED] SECRET_SENTINEL", `{"password":["first","SECRET_SENTINEL"]}`, "password\x01=SECRET_SENTINEL", "password:\n  - SECRET_SENTINEL"} {
 		t.Run(message, func(t *testing.T) {
 			events := &workflowEvidenceEvents{items: []core.Event{{ObjectMeta: meta.ObjectMeta{Namespace: "ci"}, InvolvedObject: core.ObjectReference{Kind: "Workflow", Namespace: "ci", UID: "own-workflow"}, Reason: "FailedCreate", Message: message}}}
-			e := New(Config{Events: events})
+			e := newTestExecutor(t, Config{Events: events})
 			t.Cleanup(e.queue.ShutDown)
 			t.Cleanup(e.collector.queue.ShutDown)
 			in := Projection{Workflow: &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "run", Namespace: "ci", UID: "own-workflow"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowError, Message: message}}}

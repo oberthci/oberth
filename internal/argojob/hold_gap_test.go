@@ -37,7 +37,7 @@ func checkHoldGapWithoutPickup(t *testing.T, mode string) {
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
 	c := argojob.Config{Workflows: native, Runs: db, Progress: db, Now: compositionClock}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode(w.Name, "", wf.NodeFailed, compositionClock().Add(-time.Minute).Unix())
@@ -66,7 +66,7 @@ func checkHoldGapWithoutPickup(t *testing.T, mode string) {
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure, Diagnostic: o.Diagnostic})
 	}}
 	// A fresh executor has never observed the live hold or had an agent reader.
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	r, err := db.Run(t.Context(), h.RunID)
@@ -142,7 +142,7 @@ func checkTerminalFallbackBound(t *testing.T, count int) {
 	}
 	now := f.config.Now()
 	f.config.Now = func() time.Time { return now }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	// A fixed clock makes all checked identities ineligible for another lookup.
 	for pass := 0; pass < (count+7)/8+3; pass++ {
@@ -192,7 +192,7 @@ func TestTerminalFallbackRetriesLateReceipt(t *testing.T) {
 		expired = expired || h.Generation == 1 && h.State == "expired"
 		return nil
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	for range 3 {
@@ -234,7 +234,7 @@ func TestTerminalFallbackExhaustionDefersFinish(t *testing.T) {
 	spy := f.config.Reporter.(*reportSpy)
 	spy.HoldResultFunc = func(context.Context, model.LiveHold) error { return nil }
 	spy.FinishedFunc = func(context.Context, string, argojob.Observation) error { finished++; return nil }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	if gets != 8 || finished != 0 {
@@ -271,7 +271,7 @@ func TestMissingFulfilledHoldRetriesReportWithoutLookup(t *testing.T) {
 		}
 		return nil
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	for range 6 {
 		e.ProcessForTest(t.Context(), w.Name)
@@ -313,7 +313,7 @@ func checkMissingFulfilledHoldFinality(t *testing.T, change string) {
 		}
 		return nil
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	if gets != 1 || reports != 1 {

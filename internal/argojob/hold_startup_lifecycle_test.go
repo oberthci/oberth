@@ -24,7 +24,7 @@ func checkNewContainerPassiveProbe(t *testing.T, reply string) {
 	f := liveResume(t)
 	now := compositionClock()
 	f.config.Now = func() time.Time { return now }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	now = now.Add(time.Second)
 	main := &f.pods.Object.Status.ContainerStatuses[0]
 	main.Ready, main.State.Running.StartedAt = false, meta.NewTime(now)
@@ -66,7 +66,7 @@ func TestPassiveHoldKeepsUnprovenContainerStart(t *testing.T) {
 	for _, age := range []string{"missing", "equal", "earlier", "ready"} {
 		t.Run(age, func(t *testing.T) {
 			f := liveResume(t)
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			main := &f.pods.Object.Status.ContainerStatuses[0]
 			main.Ready = age == "ready"
 			switch age {

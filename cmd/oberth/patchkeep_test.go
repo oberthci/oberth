@@ -95,7 +95,7 @@ func newPatchKeepFixture(t *testing.T, status stepmodel.RunStatus, mode string) 
 		f.id = sealEndedServicePatch(t, f.deliveryFixture, config, w)
 	}
 	setOpenPatchKeepMode(t, f, mode)
-	svc := endedPatchService(t, f.deliveryFixture, argojob.New(config))
+	svc := endedPatchService(t, f.deliveryFixture, newTestExecutor(t, config))
 	if err := svc.Finished(t.Context(), service.FinishedRun{RunID: f.id, Status: status}); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func newPatchKeepFixture(t *testing.T, status stepmodel.RunStatus, mode string) 
 func (f *patchKeepFixture) service(t *testing.T, restart bool) *service.Service {
 	t.Helper()
 	if !restart {
-		return endedPatchService(t, f.deliveryFixture, argojob.New(f.config))
+		return endedPatchService(t, f.deliveryFixture, newTestExecutor(t, f.config))
 	}
 	if err := f.o.cache.Close(); err != nil {
 		t.Fatal(err)
@@ -333,7 +333,7 @@ func sealCheckedServicePatch(t *testing.T, f deliveryFixture, input checkedPatch
 	config, w, exportReason := input.config, input.workflow, input.exportReason
 	t.Helper()
 	dispatches := checkpointTransport(t, &config)
-	native := argojob.New(config)
+	native := newTestExecutor(t, config)
 	id := w.Annotations[nativebinding.RunIDAnnotation]
 	r, err := f.o.c.store.Run(t.Context(), id)
 	if err != nil {

@@ -46,7 +46,7 @@ func checkProbeAfterResume(t *testing.T, failure error, state string) {
 	for i, p := range cache.PodObjects {
 		cache.PodObjects[i] = p.DeepCopy()
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	compositionOK(t, e.HoldResume(t.Context(), f.request))
 	// The reported live failure was 3s after resume; keep the informer stale.

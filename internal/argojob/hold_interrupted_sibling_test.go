@@ -12,7 +12,7 @@ func TestInterruptedSiblingProbeReadActionAgreement(t *testing.T) {
 	f := armedProbeFixture(t, 2)
 	f.pods.ExecFunc = actionableTransport(f, 1)
 	other := f.config.Pods.(heldSiblings).second
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	transport := f.pods.ExecFunc

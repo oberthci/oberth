@@ -53,7 +53,7 @@ func TestFailureEvidenceFactsOnlyDurableReader(t *testing.T) {
 	}()
 	native := &nativefake.Workflows{}
 	config := argojob.Config{Workflows: native, Runs: db, Progress: db, Now: reader.owner.c.clock.Now, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	if _, err := argojob.New(config).Create(t.Context(), prepared); err != nil {
+	if _, err := newTestExecutor(t, config).Create(t.Context(), prepared); err != nil {
 		t.Fatal(err)
 	}
 	w := native.Object
@@ -102,7 +102,7 @@ func observeFactsOnly(t *testing.T, config argojob.Config, final *service.Servic
 		} // Keep the durable progress unfinished for recovery.
 		return final.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: new(o.Phase), Failure: o.Failure, Reason: o.Reason, Detail: o.Detail, Diagnostic: o.Diagnostic})
 	}}
-	err := argojob.New(config).Run(ctx)
+	err := newTestExecutor(t, config).Run(ctx)
 	if !errors.Is(err, context.Canceled) || !reported {
 		t.Fatalf("observer: %v reported=%v", err, reported)
 	}

@@ -37,7 +37,7 @@ func rollbackActiveRunCollection(t *testing.T) {
 	logs.BindArchiveOwner(db)
 	native := &nativefake.Workflows{}
 	config := argojob.Config{Workflows: native, Runs: db, Progress: db, Logs: logs, Now: reader.owner.c.clock.Now, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	creator := argojob.New(config)
+	creator := newTestExecutor(t, config)
 	defer func() { ctx, cancel := context.WithCancel(t.Context()); cancel(); _ = creator.Run(ctx) }()
 	if _, err := creator.Create(t.Context(), prepared); err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func (reader serverLogs) finishRollbackCollection(t *testing.T, id string, confi
 		return db.Finish(ctx, stateport.Action{}, stateport.RunUpdate{ID: id, Revision: current.Revision, Status: o.Status, NativePhase: &o.Phase})
 	}}
 	config.Workflows = rollbackCollectedWorkflow{Workflows: native, collected: func() { cancel() }}
-	if err := argojob.New(config).Run(ctx); !errors.Is(err, context.Canceled) {
+	if err := newTestExecutor(t, config).Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	if got := native.Object.Status.Nodes[node.ID].Outputs.Artifacts; len(got) != 1 || got[0].S3.Key != artifact.S3.Key {

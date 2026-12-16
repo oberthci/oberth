@@ -6,7 +6,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	core "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -35,7 +34,7 @@ func TestFromStepSingleCallWaitsForPods(t *testing.T) {
 	f := upstreamResumeFixture(t)
 	p := &asynchronousUpstreamPods{Pods: f.pods, delay: 3 * time.Second}
 	f.config.Pods = p
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		if err := e.HoldResume(t.Context(), f.request); err != nil {
 			t.Fatal("first call did not finish accepted retry", err)
@@ -54,7 +53,7 @@ func TestFromStepPodWaitBoundAndCancellation(t *testing.T) {
 			f := upstreamResumeFixture(t)
 			p := &asynchronousUpstreamPods{Pods: f.pods, delay: time.Hour}
 			f.config.Pods = p
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			synctest.Test(t, func(t *testing.T) {
 				ctx := t.Context()
 				if cancelEarly {

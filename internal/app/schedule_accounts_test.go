@@ -36,7 +36,7 @@ func TestScheduleEnsuresAccountsWithoutAnyPush(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.authority.LoadFunc = authority.Load
-	executor := argojob.New(argojob.Config{Accounts: argofake.Accounts{Names: accounts}, SecretStore: scheduleStore(t)})
+	executor := newTestExecutor(t, argojob.Config{Accounts: argofake.Accounts{Names: accounts}, SecretStore: scheduleStore(t)})
 	f.native.HookFunc = executor.Hooks
 	s := f.new(t)
 	r := request()
