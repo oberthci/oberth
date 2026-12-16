@@ -127,6 +127,20 @@ class GitFixtureCache(unittest.TestCase):
 
 
 class GitFixtureIdentity(unittest.TestCase):
+    def test_make_control_flags_do_not_change_key(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        with patch.dict(os.environ, CHECK_CACHE_DIR=str(root), OBERTH_TEST_GIT_FIXTURES='', CFLAGS='-O2'):
+            for name in ('MAKEFLAGS', 'MFLAGS'):
+                os.environ.pop(name, None)
+            original = git_fixtures.location()
+            for name, values in (('MAKEFLAGS', ('', 's', '-j4 --jobserver-auth=3,4')),
+                                 ('MFLAGS', ('', '-s', '-j4'))):
+                for value in values:
+                    with self.subTest(name=name, value=value), patch.dict(os.environ, {name: value}):
+                        self.assertEqual(original, git_fixtures.location())
+            with patch.dict(os.environ, CFLAGS='-O3 -g'):
+                self.assertNotEqual(original, git_fixtures.location())
+
     def test_effective_flags_and_tool_bytes_change_key(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         tool = root / 'compiler'
@@ -142,10 +156,13 @@ class GitFixtureIdentity(unittest.TestCase):
         self.assertNotEqual(original, git_fixtures.location())
 
     def test_build_only_receives_recorded_environment(self):
-        with patch.dict(os.environ, CFLAGS='-O3', UNRECORDED_BUILD_FLAG='changed'):
+        with patch.dict(os.environ, CFLAGS='-O3', UNRECORDED_BUILD_FLAG='changed',
+                        MAKEFLAGS='-j4 --jobserver-auth=3,4', MFLAGS='-j4'):
             env = git_fixtures.build_environment()
             self.assertEqual('-O3', env['CFLAGS'])
             self.assertNotIn('UNRECORDED_BUILD_FLAG', env)
+            self.assertNotIn('MAKEFLAGS', env)
+            self.assertNotIn('MFLAGS', env)
             with patch.object(git_fixtures.subprocess, 'run') as run:
                 git_fixtures.run(['make', 'git'])
             self.assertEqual(env, run.call_args.kwargs['env'])
