@@ -70,27 +70,12 @@ func (c *Client) request(ctx context.Context, body []byte) (*http.Response, erro
 
 func (c *Client) send(ctx context.Context, method string, body []byte, headers http.Header) (*http.Response, error) {
 	// Background footer reads do not refresh a bridge's issue lease generation.
-	if c.leaseSession != "" && method == http.MethodPost && ctx.Value(footerPollKey{}) != true {
-		var wire apicontract.MCPRequest
-		if err := json.Unmarshal(body, &wire); err != nil {
+	if (c.leaseSession != "" || os.Getenv("OBERTH_AGENT") != "") && method == http.MethodPost && ctx.Value(footerPollKey{}) != true {
+		var err error
+		body, err = c.agentMetadata(body)
+		if err != nil {
 			return nil, err
 		}
-		var params map[string]json.RawMessage
-		_ = json.Unmarshal(wire.Params, &params)
-		if params == nil {
-			params = map[string]json.RawMessage{}
-		}
-		meta := wire.Metadata().Meta
-		if meta == nil {
-			meta = map[string]json.RawMessage{}
-		}
-		host, _ := os.Hostname()
-		meta[apicontract.LeaseSessionMeta], _ = json.Marshal(c.leaseSession)
-		meta[apicontract.ClientAgentMeta], _ = json.Marshal(os.Getenv("OBERTH_AGENT"))
-		meta[apicontract.ClientHostMeta], _ = json.Marshal(shortIssueHost(host))
-		params["_meta"], _ = json.Marshal(meta)
-		wire.Params, _ = json.Marshal(params)
-		body, _ = json.Marshal(wire)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -154,4 +139,30 @@ func (c *Client) refreshIdentity() error {
 		c.identityDigest = digest
 	}
 	return nil
+}
+
+func (c *Client) agentMetadata(body []byte) ([]byte, error) {
+	var wire apicontract.MCPRequest
+	if err := json.Unmarshal(body, &wire); err != nil {
+		return nil, err
+	}
+	var params map[string]json.RawMessage
+	_ = json.Unmarshal(wire.Params, &params)
+	if params == nil {
+		params = map[string]json.RawMessage{}
+	}
+	meta := wire.Metadata().Meta
+	if meta == nil {
+		meta = map[string]json.RawMessage{}
+	}
+	host, _ := os.Hostname()
+	if c.leaseSession != "" {
+		meta[apicontract.LeaseSessionMeta], _ = json.Marshal(c.leaseSession)
+	}
+	meta[apicontract.ClientAgentMeta], _ = json.Marshal(os.Getenv("OBERTH_AGENT"))
+	meta[apicontract.ClientHostMeta], _ = json.Marshal(shortIssueHost(host))
+	params["_meta"], _ = json.Marshal(meta)
+	wire.Params, _ = json.Marshal(params)
+	body, _ = json.Marshal(wire)
+	return body, nil
 }

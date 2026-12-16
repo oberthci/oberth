@@ -301,3 +301,31 @@ func assertBridgeIssueLockDisplay(t *testing.T, got apicontract.IssueLockArgs, m
 		t.Fatal("tool arguments overrode bridge identity", got)
 	}
 }
+
+func TestStandaloneCLICarriesAgentWithoutOpeningSession(t *testing.T) {
+	t.Setenv("OBERTH_AGENT", "lane")
+	h := server(t, fake.Bindings())
+	seen := 0
+	c, err := New(Config{Options: Options{URL: "https://example.test"}, Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		wire := readBridgeRequest(r)
+		var agent, host string
+		_ = json.Unmarshal(wire.Metadata().Meta[apicontract.ClientAgentMeta], &agent)
+		_ = json.Unmarshal(wire.Metadata().Meta[apicontract.ClientHostMeta], &host)
+		if agent != "lane" || host == "" || len(wire.Metadata().Meta[apicontract.LeaseSessionMeta]) != 0 {
+			t.Fatal("CLI identity/session", wire.Metadata())
+		}
+		seen++
+		return handlerTransport(h).RoundTrip(r)
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ := toolDefinition("issue_list")
+	if _, _, err := c.Call(t.Context(), d, json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+	if seen != 1 {
+		t.Fatalf("CLI requests: %d, want one", seen)
+	}
+}

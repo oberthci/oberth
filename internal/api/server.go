@@ -89,7 +89,12 @@ func New(c Config) (*Server, error) {
 
 	if !nilHandler(c.IssueSessions) {
 		s.presence.storage = c.IssueSessions
-		s.presence.sessions, err = c.IssueSessions.LoadIssueSessions(shutdown)
+		var sessions map[string]stateport.IssueSessionRecord
+		sessions, err = c.IssueSessions.LoadIssueSessions(shutdown)
+		s.presence.sessions = make(map[string]leaseConnection, len(sessions))
+		for key, record := range sessions {
+			s.presence.sessions[key] = leaseConnection{IssueSessionRecord: record}
+		}
 		if err != nil {
 			cancelShutdown()
 			return nil, err

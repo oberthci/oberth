@@ -181,5 +181,23 @@ func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Ca
 	}
 	var err error
 	c.LeaseSession, err = s.presence.session(ctx, req, c, s.config.Runtime.Now())
+	if err == nil && len(req.ID) > 0 {
+		s.presence.action(c, s.rpcOperation(req), s.config.Runtime.Now())
+	}
 	return c, err
+}
+
+func (s *Server) rpcOperation(req rpcRequest) string {
+	switch req.Method {
+	case "tools/call":
+		var params struct{ Name string }
+		_ = json.Unmarshal(req.Params, &params)
+		if _, ok := s.config.Registry.entries[params.Name]; ok {
+			return params.Name
+		}
+		return ""
+	case "server/discover", "ping", "tools/list", "tasks/get", "tasks/update", "tasks/cancel", "skills/list", "skills/get", "resources/list", "resources/read":
+		return req.Method
+	}
+	return ""
 }

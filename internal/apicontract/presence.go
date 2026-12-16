@@ -10,6 +10,7 @@ import (
 
 // AgentPresence exposes only scoped observations of transport-owned memory.
 type AgentPresence interface {
+	ObserveAgents(actor.Actor, time.Time, map[string]model.OnlineAgent)
 	Online(actor.Actor, time.Time) model.AgentsOnline
 	LastCall(actor.Actor, string, string, time.Time) *model.IssueActivity
 }
