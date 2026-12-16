@@ -68,7 +68,7 @@ func reviewHeldSiblingTail(t *testing.T, status stepmodel.StepStatus, siblingFir
 	if siblingFirst {
 		document = strings.Replace(document, "- {name: build, template: build}\n          - {name: other, template: build}", "- {name: other, template: build}\n          - {name: build, template: build}", 1)
 	}
-	f, siblings, w := siblingStatusFixture(t, document)
+	f, siblings, w := siblingStatusFixture(t, holdWorkflowFixture{document: document, defaultHold: true})
 	other := w.Status.Nodes["other"]
 	if status == stepmodel.StepPending {
 		other.Phase = wf.NodePending

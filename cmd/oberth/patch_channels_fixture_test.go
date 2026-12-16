@@ -160,11 +160,8 @@ func prepareHoldWorkflow(t *testing.T, f deliveryFixture, diagnostics io.Writer,
 	if len(plan.Entries) == 0 {
 		t.Fatal("hold fixture has no steps", plan)
 	}
-	for _, entry := range plan.Entries {
-		if !entry.HoldArmed || !entry.HoldEligible {
-			t.Fatal("hold fixture is not assistable", plan)
-		}
-	}
+	requireHoldFixturePlan(t, plan)
+
 	a := actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}
 	ci := model.CIRequest{ReceiveID: request.RunID, Repo: request.Repository, Ref: request.Ref, ObjectSHA: sha, CommitSHA: &sha, Trigger: model.TriggerBranch, Actor: a, Assist: new(true), AssistDefault: input.defaultHold}
 	_, err = db.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: ci.ReceiveID, Repository: ci.Repo, Actor: a, Runs: []stateport.Acceptance{{Request: ci, Prepared: prepared}}})
@@ -247,4 +244,19 @@ func configureHoldFixtureSecrets(t *testing.T, config *argojob.Config, grants []
 		helperImage = "oberth.ci/helper@sha256:" + strings.Repeat("a", 64)
 	}
 	return helperImage
+}
+
+func requireHoldFixturePlan(t *testing.T, plan admissioncontract.Plan) {
+	t.Helper()
+	for _, entry := range plan.Entries {
+		if entry.SecretRoute && entry.HoldPatchOnly == "" {
+			if entry.HoldArmed {
+				t.Fatal("secret fixture step armed a hold", entry)
+			}
+			continue
+		}
+		if !entry.HoldArmed || !entry.HoldEligible {
+			t.Fatal("hold fixture is not assistable", plan)
+		}
+	}
 }
