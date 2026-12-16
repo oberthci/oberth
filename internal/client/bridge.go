@@ -13,12 +13,18 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
+// ToolDisplay binds a rendered result to its originating request.
+type ToolDisplay struct {
+	Name           string
+	Params, Result json.RawMessage
+}
+
 // BridgeConfig selects one installed profile; transport overrides do not apply.
 // Display reuses the CLI renderer. Diagnostics never share the protocol writer.
 type BridgeConfig struct {
 	Config        Config
 	Base, Profile string
-	Display       func(string, json.RawMessage) (string, bool)
+	Display       func(context.Context, *Client, ToolDisplay) (string, bool)
 	Diagnostic    io.Writer
 	Channel       bool
 }

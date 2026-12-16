@@ -62,7 +62,7 @@ func (b *bridge) relay(ctx context.Context, req rpcRequest) {
 		data = listedTools(data)
 	}
 	if req.Method == "tasks/get" {
-		data = b.displayTask(req, data)
+		data = b.displayTask(ctx, req, data)
 	}
 	if len(data) > 0 {
 		_ = b.emit(ctx, data)
@@ -148,7 +148,7 @@ func (b *bridge) sendToolReply(ctx context.Context, req rpcRequest, data []byte,
 		b.rpcError(req.ID, -32000, err)
 		return
 	}
-	_ = b.emit(ctx, b.display(req, name, data))
+	_ = b.emit(ctx, b.display(ctx, req, name, data))
 }
 
 func privateToolReply(id json.RawMessage, data []byte, paths map[string]string) ([]byte, error) {
@@ -261,7 +261,7 @@ func (b *bridge) progress(ctx context.Context, token json.RawMessage) func() err
 	}
 }
 
-func (b *bridge) display(req rpcRequest, name string, data []byte) []byte {
+func (b *bridge) display(ctx context.Context, req rpcRequest, name string, data []byte) []byte {
 	if b.config.Display == nil {
 		return data
 	}
@@ -269,7 +269,7 @@ func (b *bridge) display(req rpcRequest, name string, data []byte) []byte {
 	if err != nil || refused {
 		return data
 	}
-	text, ok := b.config.Display(name, value)
+	text, ok := b.config.Display(ctx, b.client, ToolDisplay{Name: name, Params: req.Params, Result: value})
 	if !ok {
 		return data
 	}
