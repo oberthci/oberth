@@ -61,7 +61,7 @@ func inspectFixtureMode(t *testing.T, assist bool) (argojob.Config, *fake.Workfl
 func TestBRunningMainDiscovery(t *testing.T) {
 	t.Parallel()
 	c, w, p, b := inspectFixture(t)
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	p.Object.Status.ContainerStatuses = append(p.Object.Status.ContainerStatuses, core.ContainerStatus{Name: "sidecar", Ready: false})
 	// The copied informer object must see each native readiness change.
 	cache := c.Cache.(*fake.Cache)
@@ -88,7 +88,7 @@ func TestBRunningMainDiscovery(t *testing.T) {
 	}
 	_ = w
 	unarmed, _, _, unarmedBinding := inspectFixtureMode(t, false)
-	holds, err = argojob.New(unarmed).Holds(t.Context(), unarmedBinding)
+	holds, err = newTestExecutor(t, unarmed).Holds(t.Context(), unarmedBinding)
 	compositionOK(t, err)
 	if len(holds) != 0 {
 		t.Fatal("unarmed Pod discovered", holds)
@@ -97,7 +97,7 @@ func TestBRunningMainDiscovery(t *testing.T) {
 func TestBActionNativeBindingAndRelay(t *testing.T) {
 	t.Parallel()
 	c, _, p, b := inspectFixture(t)
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	rows, err := e.Holds(t.Context(), b)
 	compositionOK(t, err)
 	h := rows[0]
@@ -177,7 +177,7 @@ func TestBNoticeRefusalDoesNotBlockNativeResult(t *testing.T) {
 	if err := c.Runs.BindWorkflow(t.Context(), stateport.Action{Actor: "operator"}, b); err != nil {
 		t.Fatal(err)
 	}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if saved != 1 || finished != 1 {
 		t.Fatal("notice failure blocked or retried terminal observation", saved, finished)
 	}
@@ -186,7 +186,7 @@ func TestBNoticeRefusalDoesNotBlockNativeResult(t *testing.T) {
 func TestBRelayCapsBothStreamsAndKeepsStderr(t *testing.T) {
 	t.Parallel()
 	c, _, p, b := inspectFixture(t)
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	rows, err := e.Holds(t.Context(), b)
 	compositionOK(t, err)
 	prior := p.ExecFunc

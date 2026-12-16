@@ -15,7 +15,7 @@ func TestGoneHoldActionsUseStatusRemedy(t *testing.T) {
 		t.Run(change, func(t *testing.T) {
 			f := liveResume(t)
 			f.pods.ExecFunc = actionableTransport(f, 1)
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			f.request.Hold = checkListedHold(t, rows, "")

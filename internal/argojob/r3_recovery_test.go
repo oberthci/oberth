@@ -42,7 +42,7 @@ func TestRecoveryListingRefusalRetriesWithoutExiting(t *testing.T) {
 	defer cancel()
 	reported := 0
 	c.Reporter = &reportSpy{FinishedFunc: func(context.Context, string, argojob.Observation) error { reported++; cancel(); return nil }}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if owner.calls < 9 || reported != 1 || !strings.Contains(log.String(), "catalog unavailable") {
 		t.Fatal("catalog error ended recovery", owner.calls, reported, log.String())
 	}

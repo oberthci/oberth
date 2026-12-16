@@ -36,7 +36,7 @@ func (s *reviewBlockedLogStore) Reserve(ctx context.Context, _ string, _ runlog.
 func TestReviewR1CaptureBacklogResources(t *testing.T) {
 	t.Parallel()
 	logs := &reviewBlockedLogStore{entered: make(chan struct{}, 2)}
-	e := New(Config{Logs: logs, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	e := newTestExecutor(t, Config{Logs: logs, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	ctx, cancel := context.WithCancel(t.Context())
 	done := e.startCaptures(ctx)
 	defer func() { cancel(); e.queue.ShutDown(); <-done }()

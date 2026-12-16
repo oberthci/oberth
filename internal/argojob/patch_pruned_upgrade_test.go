@@ -51,7 +51,7 @@ func prunedHistoricalCheckpoint(t *testing.T, format assistpatch.PatchFormat) (*
 		t.Fatal("original full record was not pruned")
 	}
 	installHistoricalCheckpoints(t, f, []model.LiveHold{b, c})
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	run, err := f.runs.Run(t.Context(), a.RunID)
 	if err != nil {
 		t.Fatal(err)

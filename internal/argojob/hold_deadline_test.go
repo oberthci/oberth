@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/admissioncontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
@@ -32,7 +31,7 @@ func TestAssistNativeDeadlineUnchanged(t *testing.T) {
 	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(60))
 	f.pods.Object.Status.StartTime = new(meta.NewTime(compositionClock().Add(-5 * time.Second)))
 	workflow, pod := w.DeepCopy(), f.pods.Object.DeepCopy()
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err != nil {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(workflow, f.config.Workflows.(*fake.Workflows).Object) || !reflect.DeepEqual(pod, f.pods.Object) {
@@ -45,13 +44,13 @@ func TestListedHoldUsesEarlierNativeDeadline(t *testing.T) {
 	f.pods.ExecFunc = actionableTransport(f, 1)
 	f.pods.Object.Status.StartTime = new(meta.NewTime(compositionClock().Add(-50 * time.Second)))
 	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(60))
-	rows, err := argojob.New(f.config).Holds(t.Context(), f.request.Binding)
+	rows, err := newTestExecutor(t, f.config).Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	if len(rows) != 1 || rows[0].RemainingMS != 10000 || !rows[0].OpenBy.Equal(compositionClock().Add(10*time.Second)) || !rows[0].Actionable {
 		t.Fatal("hold listing ignored the native Pod deadline", rows)
 	}
 	f.pods.Object.Spec.ActiveDeadlineSeconds = new(int64(50))
-	rows, err = argojob.New(f.config).Holds(t.Context(), f.request.Binding)
+	rows, err = newTestExecutor(t, f.config).Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	if len(rows) != 1 || rows[0].RemainingMS != 0 || rows[0].Actionable {
 		t.Fatal("expired native Pod remained actionable", rows)
@@ -76,7 +75,7 @@ func TestListedHoldUsesEarliestOfHoldPodAndWorkflow(t *testing.T) {
 			w := f.config.Workflows.(*fake.Workflows).Object
 			w.Status.StartedAt = meta.NewTime(compositionClock())
 			w.Spec.ActiveDeadlineSeconds = new(tc.workflow)
-			rows, err := argojob.New(f.config).Holds(t.Context(), f.request.Binding)
+			rows, err := newTestExecutor(t, f.config).Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			if len(rows) != 1 || rows[0].RemainingMS != tc.want {
 				t.Fatal("listing did not report the effective deadline", rows)

@@ -274,7 +274,7 @@ func TestCollectionDeadlineSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.clock.Step(collectionTimeout / 2)
-	restarted := New(f.executor.config)
+	restarted := newTestExecutor(t, f.executor.config)
 	t.Cleanup(restarted.queue.ShutDown)
 	t.Cleanup(restarted.collector.queue.ShutDown)
 	if !restarted.collector.resumeCollection(t.Context(), f.name) {

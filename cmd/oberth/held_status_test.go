@@ -72,7 +72,7 @@ func heldStatusForStore(t *testing.T, f *heldStatusFixture, id string, holds ser
 	o := f.owner
 	f.runs = &countedHoldRuns{heldStatusRunStore: f.config.Runs}
 	f.config.Runs = f.runs
-	o.native = argojob.New(f.config)
+	o.native = newTestExecutor(t, f.config)
 	db := o.c.store
 	now := o.c.clock.Now
 	if f.now != nil {

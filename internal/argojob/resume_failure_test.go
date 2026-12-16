@@ -20,7 +20,7 @@ func TestResumeStartFailureSettlesAcceptedRun(t *testing.T) {
 	config.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		return saveResumeFinish(ctx, s, id, o)
 	}}
-	if err := argojob.New(config).ApplyResume(t.Context(), in.RunID); !errors.Is(err, cause) {
+	if err := newTestExecutor(t, config).ApplyResume(t.Context(), in.RunID); !errors.Is(err, cause) {
 		t.Fatal("native failure lost", err)
 	}
 	r, err := s.Run(t.Context(), in.RunID)
@@ -53,7 +53,7 @@ func TestTerminalResumeStatsWaitForStepExecution(t *testing.T) {
 		}
 	}
 	check(0)
-	compositionOK(t, argojob.New(resumeRecoveryConfig(s, native, pods)).ApplyResume(t.Context(), in.RunID))
+	compositionOK(t, newTestExecutor(t, resumeRecoveryConfig(s, native, pods)).ApplyResume(t.Context(), in.RunID))
 	check(0)
 	// The predecessor's successful steps do not prove a resumed step executed.
 	compositionOK(t, s.SaveProgress(t.Context(), r.ID, stateport.Progress{Steps: []stepmodel.RunStep{{Path: "a", Status: stepmodel.StepPassed, StartedAt: new(r.CreatedAt.Add(-time.Hour))}, {Path: "b", Status: stepmodel.StepQueued}}}))

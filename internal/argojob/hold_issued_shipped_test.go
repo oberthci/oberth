@@ -160,7 +160,7 @@ func prepareShippedHold(t *testing.T, file string, raw []byte) *admissioncontrac
 	} {
 		r.Grants = append(r.Grants, admissioncontract.GrantEvidence{Repository: r.Repository, File: r.SelectedFile, Step: grant.step, Kind: grant.kind, Path: grant.path, Audience: grant.audience, Revision: "operator-approval", State: admissioncontract.StateVerified})
 	}
-	e := argojob.New(argojob.Config{CheckReference: func(ctx context.Context, ref admissioncontract.ClusterReference) error {
+	e := newTestExecutor(t, argojob.Config{CheckReference: func(ctx context.Context, ref admissioncontract.ClusterReference) error {
 		if ref.Kind == "PriorityClass" && ref.Name == "oberth-run-oberth-release" {
 			return ctx.Err()
 		}
@@ -196,7 +196,7 @@ func TestHoldEmptyIssuedSourceRefuses(t *testing.T) {
 				r := armingRequest(t, raw)
 				r.Mode = admissioncontract.ModeInspect
 				r.RunID = value
-				e := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid"}}})
+				e := newTestExecutor(t, argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: map[string]string{r.IdentityRequest.PipelineAccount: "pipeline-uid"}}})
 				hooks := e.Hooks(nativebinding.Preparation{Repository: r.Repository, File: r.SelectedFile, Assist: true, HelperImage: secretHelperTestImage})
 				hooks.OfflineValidation = offline
 				hooks.BindSource = func(_ context.Context, d sourcecontract.Descriptor) (sourcecontract.Binding, error) {

@@ -75,7 +75,7 @@ func prepareInlineSecretCase(t *testing.T, kind string, assist, wildcard bool) a
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: account(t, identityname.PipelineCI, "")},
 		Grants:          []admissioncontract.GrantEvidence{{Repository: repo, File: file, Step: step, Kind: "secret", Path: "public/key", Revision: "1", State: admissioncontract.StateVerified}}}
 	accounts := map[string]string{request.IdentityRequest.PipelineAccount: "pipeline-uid", account(t, identityname.StepCI, step): "grant-uid"}
-	executor := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: accounts}})
+	executor := newTestExecutor(t, argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: accounts}})
 	preparation := nativebinding.Preparation{Repository: repo, File: file, Assist: assist, HoldTTL: time.Minute, HelperImage: secretHelperTestImage}
 	prepared, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{SecretPresent: storedSecretFixture}, executor.Hooks(preparation))
 	if err != nil {

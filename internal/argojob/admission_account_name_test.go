@@ -14,7 +14,7 @@ import (
 )
 
 func TestMissingEffectiveServiceAccountIsNamedAtAdmission(t *testing.T) {
-	e := argojob.New(argojob.Config{Accounts: fake.Accounts{Names: map[string]string{}}})
+	e := newTestExecutor(t, argojob.Config{Accounts: fake.Accounts{Names: map[string]string{}}})
 	_, err := e.Hooks(nativebinding.Preparation{}).VerifyIdentities(t.Context(), admissioncontract.IdentityRequest{Mode: admissioncontract.ModeSubmit, Namespace: "ci", PipelineAccount: "missing-pipeline"})
 	var public *publicerr.Error
 	if !errors.As(err, &public) || !apierrors.IsNotFound(err) || !strings.Contains(public.Detail, "ServiceAccount missing-pipeline missing") {

@@ -83,7 +83,7 @@ func TestCollectionFirstPassSpreadsLiveBacklog(t *testing.T) {
 	now := time.Unix(1000, 0)
 	logs := &pacingLogs{entries: map[string][]runlog.ContainerLog{}}
 	pods := &pacingPods{}
-	e := New(Config{Now: func() time.Time { return now }, Logs: logs, Pods: pods, Cache: pacingCache{}})
+	e := newTestExecutor(t, Config{Now: func() time.Time { return now }, Logs: logs, Pods: pods, Cache: pacingCache{}})
 	defer e.queue.ShutDown()
 	// Logical-clock measurement of the full observed shape; wall-clock QPS is
 	// checked separately so this test does not take thirteen minutes.
@@ -143,7 +143,7 @@ func btoi(b bool) int {
 }
 
 func TestCollectionReadRateIsMeasured(t *testing.T) {
-	e := New(Config{Now: clock.RealClock{}.Now})
+	e := newTestExecutor(t, Config{Now: clock.RealClock{}.Now})
 	defer e.queue.ShutDown()
 	defer e.collector.queue.ShutDown()
 	synctest.Test(t, func(t *testing.T) { checkCollectionReadRate(t, e) })
@@ -168,7 +168,7 @@ func checkCollectionReadRate(t *testing.T, e *Executor) {
 func TestCollectionRetryBackoffSurvivesWatchEvents(t *testing.T) {
 	now := time.Unix(1000, 0)
 	var output bytes.Buffer
-	e := New(Config{Now: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(&output, nil))})
+	e := newTestExecutor(t, Config{Now: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(&output, nil))})
 	defer e.queue.ShutDown()
 	e = e.collector
 	defer e.queue.ShutDown()
@@ -194,7 +194,7 @@ func TestCollectionRetryBackoffSurvivesWatchEvents(t *testing.T) {
 
 func TestCollectionCopyFailureDelaysPendingCapture(t *testing.T) {
 	now := time.Unix(1000, 0)
-	e := New(Config{Now: func() time.Time { return now }})
+	e := newTestExecutor(t, Config{Now: func() time.Time { return now }})
 	defer e.queue.ShutDown()
 	binding := nativebinding.RunBinding{RunID: "run", Workflow: nativebinding.Object{Name: "workflow"}}
 	entry := runlog.ContainerLog{PodUID: "pod", Container: "main", Step: "build"}

@@ -20,7 +20,7 @@ func TestCaptureMarksAuthoredContainersAndDiagnosesWaitFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 	}()
-	e := New(Config{Logs: logs})
+	e := newTestExecutor(t, Config{Logs: logs})
 	defer e.queue.ShutDown()
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "w", Namespace: "ci", UID: "workflow"}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{"n": {ID: "n", Name: "w.build", Type: wf.NodeTypePod, Phase: wf.NodeFailed, TemplateName: "build"}}}}
 	w.Spec.Templates = []wf.Template{{Name: "build", ContainerSet: &wf.ContainerSetTemplate{Containers: []wf.ContainerNode{{Container: core.Container{Name: "compile"}}, {Container: core.Container{Name: "test"}}}}}}

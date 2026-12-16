@@ -24,7 +24,7 @@ func TestChangedInputDispatchReturnsTypedRefusal(t *testing.T) {
 		}
 		return fmt.Errorf("helper refused rerun")
 	}
-	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+	err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 	p := publicerr.Classify(err)
 	if err == nil || p.Code() != publicerr.InvalidTransition || p.ID != "hold_input_changed" || p.Reason() != "input artifact changed" || p.Detail != "input artifact built changed during the hold" || f.dispatches != 0 {
 		t.Fatal("input change lost its typed refusal", err, p, f.dispatches)

@@ -49,7 +49,7 @@ func TestResumeFromStepWarmObserverLoadsOpening(t *testing.T) {
 	fresh := old
 	fresh.Phase, fresh.StartedAt, fresh.FinishedAt, fresh.Outputs = wf.NodeRunning, meta.NewTime(time.Unix(200, 0)), meta.Time{}, nil
 	retry.Status.Nodes["gen"] = fresh
-	observer := New(Config{Runs: runs, Progress: runs})
+	observer := newTestExecutor(t, Config{Runs: runs, Progress: runs})
 	after, err := observer.project(t.Context(), tr, retry, nil)
 	if err != nil {
 		t.Fatal(err)

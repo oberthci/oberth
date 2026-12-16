@@ -7,7 +7,7 @@ import (
 
 func TestUntrackingDropsUnresolvedRecoveryDiagnostic(t *testing.T) {
 	t.Parallel()
-	e := New(Config{})
+	e := newTestExecutor(t, Config{})
 	defer e.queue.ShutDown()
 	e.recoveryErrors["workflow"] = "unreadable row"
 	e.Untrack("workflow")

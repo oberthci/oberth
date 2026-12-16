@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/runlog"
 	"github.com/oberthci/oberth/internal/stepmodel"
 	core "k8s.io/api/core/v1"
@@ -56,7 +55,7 @@ func newLogAgainFixture(t *testing.T, end error) (*runningTailFixture, *repeated
 	transport.text = "first live line\n"
 	pods := &repeatedEOFLogPods{liveLogPods: transport.liveLogPods, end: end, fragment: "failed to create fsnotify watcher: too many open files"}
 	held.config.Pods = pods
-	held.owner.native = argojob.New(held.config)
+	held.owner.native = newTestExecutor(t, held.config)
 	entries, err := held.owner.c.logs.Containers(t.Context(), held.run.ID)
 	if err != nil {
 		t.Fatal(err)

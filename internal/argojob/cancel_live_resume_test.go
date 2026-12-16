@@ -15,7 +15,7 @@ import (
 func TestCancelLiveResumedWorkflowKeepsStopAndOwner(t *testing.T) {
 	s, in, native, pods := resumeRecoveryFixture(t)
 	c := resumeRecoveryConfig(s, native, pods)
-	compositionOK(t, argojob.New(c).ApplyResume(t.Context(), in.RunID))
+	compositionOK(t, newTestExecutor(t, c).ApplyResume(t.Context(), in.RunID))
 	run, err := s.Run(t.Context(), in.RunID)
 	compositionOK(t, err)
 	stop, err := s.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: run.ID, Revision: run.Revision})
@@ -27,7 +27,7 @@ func TestCancelLiveResumedWorkflowKeepsStopAndOwner(t *testing.T) {
 	c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.Cancel(t.Context(), b, stop.Value == stateport.ObligationTerminate))
 	e.ProcessForTest(t.Context(), "cancel:"+run.ID)
 	if native.Object.Spec.Shutdown != wf.ShutdownStrategyStop || native.Patches != 2 {

@@ -13,7 +13,7 @@ import (
 func TestReviewCancelEndedResumedWorkflow(t *testing.T) {
 	s, in, native, pods := resumeRecoveryFixture(t)
 	c := resumeRecoveryConfig(s, native, pods)
-	compositionOK(t, argojob.New(c).ApplyResume(t.Context(), in.RunID))
+	compositionOK(t, newTestExecutor(t, c).ApplyResume(t.Context(), in.RunID))
 	run, err := s.Run(t.Context(), in.RunID)
 	compositionOK(t, err)
 	_, err = s.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: run.ID, Revision: run.Revision})
@@ -21,14 +21,14 @@ func TestReviewCancelEndedResumedWorkflow(t *testing.T) {
 	native.Object.Status.Phase = wf.WorkflowFailed
 	// This is the same recovery entry point called while rebuilding the server's
 	// resumed runs. The test command supplies a deadline only to capture a hang.
-	compositionOK(t, argojob.New(c).ApplyResume(t.Context(), in.RunID))
+	compositionOK(t, newTestExecutor(t, c).ApplyResume(t.Context(), in.RunID))
 	t.Log("cancelled resumed run recovered with an already-ended native workflow")
 }
 
 func TestCancelEndedResumedWorkflowQueuesOwnerRecovery(t *testing.T) {
 	s, in, native, pods := resumeRecoveryFixture(t)
 	c := resumeRecoveryConfig(s, native, pods)
-	compositionOK(t, argojob.New(c).ApplyResume(t.Context(), in.RunID))
+	compositionOK(t, newTestExecutor(t, c).ApplyResume(t.Context(), in.RunID))
 	run, err := s.Run(t.Context(), in.RunID)
 	compositionOK(t, err)
 	_, err = s.Cancel(t.Context(), stateport.Action{Actor: "operator"}, stateport.RunCancellation{ID: run.ID, Revision: run.Revision})
@@ -41,7 +41,7 @@ func TestCancelEndedResumedWorkflowQueuesOwnerRecovery(t *testing.T) {
 	c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.Cancel(t.Context(), b, true))
 	// Cancel only posts a wake. The observer enters the resume owner later.
 	if e.TrackingForTest(b.Workflow.Name) {

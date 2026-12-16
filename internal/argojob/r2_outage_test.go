@@ -62,7 +62,7 @@ func TestAPIOutageBeyondOneMinuteKeepsRunUntilActualResult(t *testing.T) {
 		cancel()
 		return nil
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if reports != 1 || native.reads < 10 || now.Before(native.recovered) {
 		t.Fatal(reports, native.reads, now)
 	}
@@ -80,19 +80,19 @@ func TestFindOutageIsUnavailableAndForeignWorkflowCarriesRefusal(t *testing.T) {
 	f.GetError = errors.New("API down")
 	r, err := s.Run(t.Context(), p.View().RunID)
 	compositionOK(t, err)
-	_, found, err := argojob.New(argojob.Config{Runs: s, Workflows: f}).Find(t.Context(), r)
+	_, found, err := newTestExecutor(t, argojob.Config{Runs: s, Workflows: f}).Find(t.Context(), r)
 	if found || err == nil {
 		t.Fatal("outage became absence", found, err)
 	}
 	f.GetError = nil
-	_, err = argojob.New(argojob.Config{Runs: bindingRefusal{s}, Workflows: f}).Create(t.Context(), p)
+	_, err = newTestExecutor(t, argojob.Config{Runs: bindingRefusal{s}, Workflows: f}).Create(t.Context(), p)
 	if err == nil {
 		t.Fatal("fixture unexpectedly bound")
 	}
 	for _, label := range []string{nativebinding.EngineLabel, nativebinding.RunLabel} {
 		old := f.Object.Labels[label]
 		f.Object.Labels[label] = "foreign"
-		_, found, err = argojob.New(argojob.Config{Runs: s, Workflows: f}).Find(t.Context(), r)
+		_, found, err = newTestExecutor(t, argojob.Config{Runs: s, Workflows: f}).Find(t.Context(), r)
 		var foreign *nativebinding.Refusal
 		if found || !errors.As(err, &foreign) {
 			t.Fatal("foreign object became retryable", err)

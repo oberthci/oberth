@@ -45,10 +45,10 @@ func TestResumeStopAfterOwnershipMoves(t *testing.T) {
 			if lostReply {
 				config.Workflows = &resumeLostReply{Workflows: native, afterApply: stop}
 			} else {
-				compositionOK(t, argojob.New(config).ApplyResume(t.Context(), in.RunID))
+				compositionOK(t, newTestExecutor(t, config).ApplyResume(t.Context(), in.RunID))
 				stop()
 			}
-			compositionOK(t, argojob.New(config).ApplyResume(t.Context(), in.RunID))
+			compositionOK(t, newTestExecutor(t, config).ApplyResume(t.Context(), in.RunID))
 			if native.Object.Spec.Shutdown != wf.ShutdownStrategyTerminate || native.Posts != 0 {
 				t.Fatal("saved stop left resumed Workflow executing", native.Object.Spec.Shutdown, native.Posts)
 			}
@@ -109,7 +109,7 @@ func checkResumeRace(t *testing.T, scenario string) {
 		compositionOK(t, err)
 		compositionOK(t, s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: stepmodel.RunFailed}))
 	}
-	err := argojob.New(config).ApplyResume(t.Context(), in.RunID)
+	err := newTestExecutor(t, config).ApplyResume(t.Context(), in.RunID)
 	if scenario != "saved stop" && err == nil {
 		t.Fatal("changed resume applied")
 	}

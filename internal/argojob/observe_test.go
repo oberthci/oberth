@@ -56,7 +56,7 @@ func checkDeclaredSequence(t *testing.T, count int) {
 		cancel()
 		return err
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	nodes, err := s.Nodes(t.Context(), b.RunID)
 	compositionOK(t, err)
 	r, err := s.Run(t.Context(), b.RunID)

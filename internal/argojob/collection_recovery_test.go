@@ -59,7 +59,7 @@ func checkCollectionRecovery(t *testing.T, historical bool) {
 		cancel()
 	}}
 	cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
-	e := argojob.New(argojob.Config{Runs: s, Progress: s, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock})
+	e := newTestExecutor(t, argojob.Config{Runs: s, Progress: s, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock})
 	cache.Changed(b.Workflow.Name)
 	_ = e.Run(ctx)
 	if !collected {
@@ -82,7 +82,7 @@ func TestCollectionPatchFencesConcurrentReplacement(t *testing.T) {
 			cancel()
 		}
 		reports := 1
-		e := argojob.New(argojob.Config{Runs: s, Progress: s, Logs: fake.Logs{ArchiveFunc: func(context.Context, string, []runlog.ContainerLog) (bool, error) { return true, nil }}, Workflows: f, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object.DeepCopy(), PodObjects: []*core.Pod{pod}}, Now: compositionClock, Reporter: collectionReporter(t, s, f, &reports)})
+		e := newTestExecutor(t, argojob.Config{Runs: s, Progress: s, Logs: fake.Logs{ArchiveFunc: func(context.Context, string, []runlog.ContainerLog) (bool, error) { return true, nil }}, Workflows: f, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object.DeepCopy(), PodObjects: []*core.Pod{pod}}, Now: compositionClock, Reporter: collectionReporter(t, s, f, &reports)})
 		_ = e.Run(ctx)
 		if f.Object.Annotations["oberth.ci/collection-deadline"] != "" {
 			t.Errorf("unfenced %s patch wrote collection deadline %q", field, f.Object.Annotations["oberth.ci/collection-deadline"])

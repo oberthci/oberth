@@ -54,7 +54,7 @@ func checkResourceWaitReopen(t *testing.T, kind core.ResourceName) {
 	request := requestForProgress()
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: p}}})
 	compositionOK(t, err)
-	_, err = argojob.New(argojob.Config{Workflows: native, Runs: s}).Create(t.Context(), p)
+	_, err = newTestExecutor(t, argojob.Config{Workflows: native, Runs: s}).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode("pending", "", wf.NodePending, 1)
@@ -68,7 +68,7 @@ func checkResourceWaitReopen(t *testing.T, kind core.ResourceName) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	c := argojob.Config{Workflows: native, Runs: s, Progress: waitProgress{Store: s, cancel: cancel}, Cache: cache, Now: compositionClock}
-	executor := argojob.New(c)
+	executor := newTestExecutor(t, c)
 	if err := executor.Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal("observer did not persist its wait", err)
 	}
@@ -101,7 +101,7 @@ func checkResourceWaitReopen(t *testing.T, kind core.ResourceName) {
 
 func TestResourceWaitCapacityReadsCacheWithoutNativeRequests(t *testing.T) {
 	cache := waitCapacityCache{Cache: &fake.Cache{}, capacity: core.ResourceList{}}
-	executor := argojob.New(argojob.Config{Cache: cache})
+	executor := newTestExecutor(t, argojob.Config{Cache: cache})
 	for _, tc := range []struct {
 		cpu, memory         string
 		wantCPU, wantMemory int64
@@ -115,7 +115,7 @@ func TestResourceWaitCapacityReadsCacheWithoutNativeRequests(t *testing.T) {
 			t.Fatal("stale capacity", cpu, memory)
 		}
 	}
-	if cpu, memory := argojob.New(argojob.Config{Cache: &fake.Cache{}}).ResourceAllocatable(); cpu != 0 || memory != 0 {
+	if cpu, memory := newTestExecutor(t, argojob.Config{Cache: &fake.Cache{}}).ResourceAllocatable(); cpu != 0 || memory != 0 {
 		t.Fatal("invented unknown capacity", cpu, memory)
 	}
 }

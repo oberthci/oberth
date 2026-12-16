@@ -22,7 +22,7 @@ func TestReviewObserverPreservesTransportCause(t *testing.T) {
 		cancel()
 		return cause
 	}
-	_ = argojob.New(f.config).Run(ctx)
+	_ = newTestExecutor(t, f.config).Run(ctx)
 	if !strings.Contains(logs.String(), cause.Error()) {
 		t.Fatalf("observer hid transport cause: %s", logs.String())
 	}

@@ -41,7 +41,7 @@ func TestPatchAdviceWithUnchangedHeldStep(t *testing.T) {
 		_, err := fmt.Fprint(q.Err, "oberth-hold: {\"t\":\"exit\",\"generation\":1,\"operation_id\":\"patch-preview\"}\n")
 		return err
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	_, err = e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: f.request.Hold.Step})
 	if err == nil || !strings.Contains(err.Error(), "step has no patch contribution") {
 		t.Fatal("fixture did not reproduce unchanged held step", err)
@@ -93,7 +93,7 @@ func TestPatchMissingSelectionWithMultipleHoldsNamesList(t *testing.T) {
 	nativeHeldSiblings(t, f)
 	cache := f.config.Cache.(*fake.Cache)
 	cache.PodObjects = append(cache.PodObjects, f.config.Pods.(heldSiblings).second)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	_, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: "finished"})
 	if err == nil || publicerr.Classify(err).Remedy() != "List held steps: oberth run hold list <run>." {
 		t.Fatal("ambiguous hold selection promised a combined read", err)

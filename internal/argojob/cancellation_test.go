@@ -68,7 +68,7 @@ func TestCancellationBeforeCreatePostsOnlyTerminatedWorkflow(t *testing.T) {
 			t.Fatal("cancelled admission posted executable work")
 		}
 	}}
-	e := argojob.New(argojob.Config{Workflows: native, Runs: runs})
+	e := newTestExecutor(t, argojob.Config{Workflows: native, Runs: runs})
 	_, err = e.Create(t.Context(), p)
 	compositionOK(t, err)
 }

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oberthci/oberth/internal/argojob"
 	clockfake "k8s.io/utils/clock/testing"
 )
 
@@ -17,7 +16,7 @@ func TestHoldAvailabilityLogsReasonChangesWithoutCountdownSpam(t *testing.T) {
 	f.config.Now = clock.Now
 	var logs bytes.Buffer
 	f.config.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	for tick, want := range []struct {
 		advance        time.Duration

@@ -31,14 +31,14 @@ func TestScheduledChildRecordedOnceAcrossReplayAndRestart(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
 	for range 3 {
-		compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+		compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	}
 	compositionOK(t, f.s.Close())
 	reopened, err := store.Open(t.Context(), f.path, store.DefaultOptions(compositionClock))
 	compositionOK(t, err)
 	defer func() { compositionOK(t, reopened.Close()) }()
 	f.s = reopened
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	runs, err := f.s.Runs(t.Context(), stateport.RunFilter{Limit: 200})
 	compositionOK(t, err)
 	events, err := f.s.Events(t.Context(), stateport.EventFilter{Limit: 500})
@@ -71,7 +71,7 @@ func TestScheduledChildKeepsItsSourceUnderItsRunID(t *testing.T) {
 	f.parent, err = f.native.Get(t.Context(), f.parent.Name, meta.GetOptions{})
 	compositionOK(t, err)
 	f.child = f.fire(t)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	retained, err := f.s.Run(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	kept := f.kept.owners()
@@ -90,7 +90,7 @@ func TestRefusedChildTerminateIsRetriedOnTheNextNotice(t *testing.T) {
 	workflows := &nativefake.Workflows{Object: f.child.DeepCopy(), GetError: errors.New("native read failed")}
 	c := f.executorConfig()
 	c.Workflows = workflows
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	e.ProcessForTest(t.Context(), f.child.Name)
 	run, err := f.s.Run(t.Context(), f.child.Name)
 	compositionOK(t, err)
@@ -126,7 +126,7 @@ func TestScheduledChildRestartBetweenObservationAndCommit(t *testing.T) {
 			f := newChildFixture(t)
 			c := f.executorConfig()
 			c.ChildRuns = interruptedChildStore{f.s, committed}
-			if err := argojob.New(c).RecordChildForTest(t.Context(), f.child); err == nil {
+			if err := newTestExecutor(t, c).RecordChildForTest(t.Context(), f.child); err == nil {
 				t.Fatal("interruption ignored")
 			}
 			compositionOK(t, f.s.Close())
@@ -134,7 +134,7 @@ func TestScheduledChildRestartBetweenObservationAndCommit(t *testing.T) {
 			compositionOK(t, err)
 			defer func() { compositionOK(t, s.Close()) }()
 			f.s = s
-			compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+			compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 			runs, err := s.Runs(t.Context(), stateport.RunFilter{Limit: 200})
 			compositionOK(t, err)
 			if len(runs) != 1 {
@@ -157,7 +157,7 @@ func TestScheduledChildRefusesForgedAndMislabelledObjects(t *testing.T) {
 			t.Parallel()
 			f := newChildFixture(t)
 			change(f.child)
-			if err := f.executor().RecordChildForTest(t.Context(), f.child); err == nil {
+			if err := f.executor(t).RecordChildForTest(t.Context(), f.child); err == nil {
 				t.Fatal("forged child accepted")
 			}
 			runs, err := f.s.Runs(t.Context(), stateport.RunFilter{Limit: 200})
@@ -175,7 +175,7 @@ func TestScheduledChildRefusalLoggedOncePerUID(t *testing.T) {
 	var log bytes.Buffer
 	c := f.executorConfig()
 	c.Logger = slog.New(slog.NewTextHandler(&log, nil))
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	for range 3 {
 		e.ProcessForTest(t.Context(), f.child.Name)
 	}
@@ -195,13 +195,13 @@ func TestScheduledChildEditedParentUsesFrozenAdmissionAndOrphanNeedsProof(t *tes
 			_, err := f.native.Update(t.Context(), parent, meta.UpdateOptions{})
 			compositionOK(t, err)
 			if recorded {
-				compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+				compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 			}
 			compositionOK(t, f.native.Delete(t.Context(), parent.Name, orphanOptions()))
 			if len(f.child.OwnerReferences) != 0 {
 				t.Fatal("orphan propagation retained its owner")
 			}
-			err = f.executor().RecordChildForTest(t.Context(), f.child)
+			err = f.executor(t).RecordChildForTest(t.Context(), f.child)
 			if recorded {
 				compositionOK(t, err)
 			} else if err == nil {
@@ -210,7 +210,7 @@ func TestScheduledChildEditedParentUsesFrozenAdmissionAndOrphanNeedsProof(t *tes
 			if recorded {
 				changed := f.child.DeepCopy()
 				changed.CreationTimestamp = meta.NewTime(compositionClock().Add(time.Second))
-				if err := f.executor().RecordChildForTest(t.Context(), changed); err == nil {
+				if err := f.executor(t).RecordChildForTest(t.Context(), changed); err == nil {
 					t.Fatal("durable proof ignored changed creation time")
 				}
 			}
@@ -223,7 +223,7 @@ func TestScheduledChildBeforeAdmissionCommitRetries(t *testing.T) {
 	f := newChildFixture(t)
 	f.s = compositionStore(t)
 	registerCompositionRepository(t, f.s, "origin/team/repo")
-	e := f.executor()
+	e := f.executor(t)
 	err := e.RecordChildForTest(t.Context(), f.child)
 	if err == nil || publicerr.Permanent(err) {
 		t.Fatal("missing sync commit became permanent refusal", err)
@@ -239,7 +239,7 @@ func TestScheduleWalkRecordsOneChildAndAdoptsSameUID(t *testing.T) {
 		t.Run(delay.String(), func(t *testing.T) {
 			t.Parallel()
 			f := newChildFixture(t)
-			adopter := f.executor()
+			adopter := f.executor(t)
 			synctest.Test(t, func(t *testing.T) {
 				checkScheduleWalk(t, f, adopter, delay)
 			})
@@ -267,7 +267,7 @@ func checkScheduleWalk(t *testing.T, f *childFixture, adopter *argojob.Executor,
 		}
 		return f.s.Finish(ctx, stateport.Action{}, stateport.RunUpdate{ID: id, Revision: r.Revision, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Failure: o.Failure})
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	c.Cache.(*nativefake.Cache).PodObjects = []*core.Pod{nativePod(f.child, node, 1)}
 	c.Cache.(*nativefake.Cache).Changed(f.child.Name)
 	_ = e.Run(ctx)
@@ -317,7 +317,7 @@ func TestScheduledChildSeenBeforeSyncReturns(t *testing.T) {
 	config.Client = duringChildPublication{Native: f.native, published: func(parent *wf.CronWorkflow) {
 		f.parent = parent
 		f.child = f.fire(t)
-		compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+		compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 		observed = true
 	}}
 	parent := f.parent.DeepCopy()
@@ -343,7 +343,7 @@ func TestManualScheduleRunUsesOrdinaryBinding(t *testing.T) {
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: r.ReceiveID, Repository: r.Repo, Actor: r.Actor, Runs: []stateport.Acceptance{{Request: r, Prepared: p}}})
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
-	e := argojob.New(argojob.Config{Runs: s, Workflows: native})
+	e := newTestExecutor(t, argojob.Config{Runs: s, Workflows: native})
 	b, err := e.Create(t.Context(), p)
 	compositionOK(t, err)
 	_, err = e.Adopt(t.Context(), b)
@@ -354,7 +354,7 @@ func TestScheduledChildWithoutCronLabelIsIgnored(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
 	delete(f.child.Labels, nativebinding.NativeCronLabel)
-	f.executor().ProcessForTest(t.Context(), f.child.Name)
+	f.executor(t).ProcessForTest(t.Context(), f.child.Name)
 	runs, err := f.s.Runs(t.Context(), stateport.RunFilter{Limit: 200})
 	compositionOK(t, err)
 	if len(runs) != 0 {

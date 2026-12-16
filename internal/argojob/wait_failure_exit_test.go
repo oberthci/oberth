@@ -40,7 +40,7 @@ func checkFailedWaitFinish(t *testing.T, armed bool) {
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: r.ReceiveID, Repository: r.Repo, Actor: r.Actor, Runs: []stateport.Acceptance{{Request: r, Prepared: p}}})
 	compositionOK(t, err)
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	b, err := argojob.New(c).Create(t.Context(), p)
+	b, err := newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode("one", "", wf.NodeRunning, 1)
@@ -57,7 +57,7 @@ func checkFailedWaitFinish(t *testing.T, armed bool) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
 		c.Progress = cancelAfterRestartEvidence{Store: s, cancel: cancel}
-		if err := argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) {
+		if err := newTestExecutor(t, c).Run(ctx); !errors.Is(err, context.Canceled) {
 			t.Fatal("running observation did not persist", err)
 		}
 	})
@@ -78,7 +78,7 @@ func checkFailedWaitFinish(t *testing.T, armed bool) {
 		c.Reporter = &reportSpy{FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 			return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 		}}
-		if err := argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) {
+		if err := newTestExecutor(t, c).Run(ctx); !errors.Is(err, context.Canceled) {
 			t.Fatal("failed wait did not complete its durable observation", err)
 		}
 	})

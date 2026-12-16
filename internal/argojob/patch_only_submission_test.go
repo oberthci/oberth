@@ -32,7 +32,7 @@ func checkPatchOnlyResumeSubmission(t *testing.T, reason admissioncontract.HoldR
 	transport := &submittedPatchTransport{f: f}
 	f.pods.ExecFunc = transport.exec
 	f.request.Patch = "diff --git a/review.txt b/review.txt\nnew file mode 100644\n--- /dev/null\n+++ b/review.txt\n@@ -0,0 +1 @@\n+submitted fix\n"
-	native := argojob.New(f.config)
+	native := newTestExecutor(t, f.config)
 	if err := native.HoldResume(t.Context(), f.request); err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestPatchOnlyExecRefusedBeforeAudit(t *testing.T) {
 	r.Admission.Plan.Entries[0].HoldPatchOnly = "shared storage"
 	runs.SeedRun(r)
 	called := false
-	_, err = argojob.New(f.config).HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"cat", "/cache/private"}, Timeout: time.Second, BeforeExec: func(context.Context) error { called = true; return nil }})
+	_, err = newTestExecutor(t, f.config).HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"cat", "/cache/private"}, Timeout: time.Second, BeforeExec: func(context.Context) error { called = true; return nil }})
 	if err == nil || called || publicerr.Classify(err).Reason() != "patch-only hold: exec disabled" {
 		t.Fatal("restricted exec reached audit/dispatch", err, called)
 	}

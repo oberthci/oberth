@@ -3,13 +3,12 @@ package argojob_test
 import (
 	"testing"
 
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/runlog"
 )
 
 func TestVerifiedHeldContainerLogIsReadableBeforeInspection(t *testing.T) {
 	f := liveResume(t)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	holds, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	if len(holds) != 1 || holds[0].State != "held" || holds[0].OriginalExit != 7 {

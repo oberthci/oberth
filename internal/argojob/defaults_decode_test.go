@@ -86,7 +86,7 @@ func writeDecodeSubmittedWorkflow(t *testing.T, directory, kind, mode string) {
 		t.Fatal("safe defaults lost the armed hold", p.View().Plan)
 	}
 	f := &fake.Workflows{}
-	e := argojob.New(argojob.Config{Workflows: f, Runs: memoryAdmission(t, p)})
+	e := newTestExecutor(t, argojob.Config{Workflows: f, Runs: memoryAdmission(t, p)})
 	_, err = e.Create(t.Context(), p)
 	compositionOK(t, err)
 	if !reflect.DeepEqual(f.Object.Spec, p.View().Workflow.Spec) {

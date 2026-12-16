@@ -83,7 +83,7 @@ func TestEachRecoveryReadFailureIsIsolatedAndLoggedOnce(t *testing.T) {
 		t.Run(stage, func(t *testing.T) {
 			var log bytes.Buffer
 			rows := newRecoveryRows(stage)
-			e := New(Config{Runs: rows, Progress: recoveryFacts{&reviewR2Progress{}, rows}, Logger: slog.New(slog.NewJSONHandler(&log, nil))})
+			e := newTestExecutor(t, Config{Runs: rows, Progress: recoveryFacts{&reviewR2Progress{}, rows}, Logger: slog.New(slog.NewJSONHandler(&log, nil))})
 			defer e.queue.ShutDown()
 			for range 2 {
 				if err := e.recover(t.Context()); err == nil {

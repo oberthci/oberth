@@ -22,7 +22,7 @@ func TestMissingHoldClosesCycleCreatedAfterLossReport(t *testing.T) {
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
 	c := argojob.Config{Workflows: native, Runs: db, Progress: db, Now: compositionClock}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode(w.Name, "", wf.NodeFailed, 1)
@@ -38,7 +38,7 @@ func TestMissingHoldClosesCycleCreatedAfterLossReport(t *testing.T) {
 		reports++
 		return svc.ObserveHold(ctx, h)
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	if reports != 1 {

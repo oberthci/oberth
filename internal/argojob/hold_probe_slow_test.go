@@ -31,7 +31,7 @@ func TestHoldProbeSlowHealthyExecRemainsActionable(t *testing.T) {
 				return ctx.Err()
 			}
 		}
-		e := argojob.New(f.config)
+		e := newTestExecutor(t, f.config)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() { done <- e.Run(ctx) }()

@@ -71,7 +71,7 @@ func otherProbeRun(t *testing.T, f *liveResumeFixture) (nativebinding.RunBinding
 	workflows := &fake.Workflows{}
 	config := f.config
 	config.Workflows = workflows
-	b, err := argojob.New(config).Create(t.Context(), prepared)
+	b, err := newTestExecutor(t, config).Create(t.Context(), prepared)
 	compositionOK(t, err)
 	workflows.Object.Status.Phase = wf.WorkflowRunning
 	return b, workflows.Object
@@ -120,7 +120,7 @@ func checkHoldProbeBatchBound(t *testing.T, f *liveResumeFixture, other nativebi
 		}
 		return err
 	}}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	// Put the armed run first regardless of the recovery page's row order.
 	cache := f.config.Cache.(probeBudgetCache).Cache.(*fake.Cache)
 	cache.Changed(f.request.Binding.Workflow.Name)
@@ -157,7 +157,7 @@ func TestHoldProbeFailureBackoffAndSuccessReset(t *testing.T) {
 		}
 		return absentHoldSocket()
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	for second := 0; second <= 46; second++ {
 		now = compositionClock().Add(time.Duration(second) * time.Second)
 		// Watch bursts, including stale Ready, must respect failure backoff.
@@ -206,7 +206,7 @@ func TestHoldProbeBackoffKeepsHealthyHeldSiblingAtOneSecond(t *testing.T) {
 			}
 			return nil
 		}
-		e := argojob.New(f.config)
+		e := newTestExecutor(t, f.config)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		done := make(chan error, 1)
@@ -260,7 +260,7 @@ func TestHoldProbeHungPodBacksOffAndClearsHeldState(t *testing.T) {
 			<-ctx.Done()
 			return ctx.Err()
 		}
-		e := argojob.New(f.config)
+		e := newTestExecutor(t, f.config)
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
 		go func() { done <- e.Run(ctx) }()

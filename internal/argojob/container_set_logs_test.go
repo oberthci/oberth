@@ -28,7 +28,7 @@ func TestContainerSetWithMainKeepsAllAuthoredOutput(t *testing.T) {
 		p.Spec.Containers = append(p.Spec.Containers, core.Container{Name: c.name})
 		p.Status.ContainerStatuses = append(p.Status.ContainerStatuses, core.ContainerStatus{Name: c.name, State: core.ContainerState{Terminated: &core.ContainerStateTerminated{ExitCode: c.code}}})
 	}
-	e := New(Config{Logs: logs})
+	e := newTestExecutor(t, Config{Logs: logs})
 	defer e.queue.ShutDown()
 	tr := &tracking{binding: nativebinding.RunBinding{RunID: "run", Workflow: nativebinding.Object{Name: "w"}}, captures: map[string]bool{}}
 	e.tracked[w.Name] = tr

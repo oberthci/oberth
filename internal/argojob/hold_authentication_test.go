@@ -33,7 +33,7 @@ func TestHoldReplyRejectsAppendedFrame(t *testing.T) {
 				_, err := io.WriteString(q.Err, "ld: {\"t\":\"held\"}\n")
 				return err
 			}}
-			e := newExecutor(Config{Pods: pods})
+			e := newTestQueueExecutor(t, Config{Pods: pods})
 			t.Cleanup(e.queue.ShutDown)
 			err := e.execHold(t.Context(), ExecRequest{Command: []string{holdBinary, "status", "--pod-uid", "uid"}, Out: io.Discard, Err: io.Discard})
 			if err == nil || publicerr.Classify(err).Reason() != "hold reply malformed" {
@@ -57,7 +57,7 @@ func TestHoldInspectionStderrReplyText(t *testing.T) {
 		}
 		return nil
 	}}
-	e := newExecutor(Config{Pods: pods})
+	e := newTestQueueExecutor(t, Config{Pods: pods})
 	t.Cleanup(e.queue.ShutDown)
 	h := model.LiveHold{HeldNotice: model.HeldNotice{PodUID: "uid", Generation: 1}}
 	for i, payload := range []string{

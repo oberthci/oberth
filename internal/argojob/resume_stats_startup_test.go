@@ -34,7 +34,7 @@ func TestTerminalResumeStatsContainerEvidence(t *testing.T) {
 func checkTerminalResumeContainer(t *testing.T, phase wf.NodePhase, start *time.Duration, want int) {
 	t.Helper()
 	s, in, native, pods := resumeRecoveryFixture(t)
-	compositionOK(t, argojob.New(resumeRecoveryConfig(s, native, pods)).ApplyResume(t.Context(), in.RunID))
+	compositionOK(t, newTestExecutor(t, resumeRecoveryConfig(s, native, pods)).ApplyResume(t.Context(), in.RunID))
 	r, err := s.Run(t.Context(), in.RunID)
 	compositionOK(t, err)
 	w := resumeStatsWorkflow(native.Object, r.CreatedAt, phase)

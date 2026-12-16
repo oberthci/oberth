@@ -60,7 +60,7 @@ func prepareSelectedSecretImage(t *testing.T, w *wf.Workflow, grants []admission
 		request.IdentityRequest.ResourceAccount = capability.ServiceAccount
 		accounts[capability.ServiceAccount] = "resource-uid"
 	}
-	executor := argojob.New(argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: accounts}})
+	executor := newTestExecutor(t, argojob.Config{SecretStore: secretDelivery(), Accounts: fake.Accounts{Names: accounts}})
 	return argoworkflow.Prepare(t.Context(), request, options.policy, executor.Hooks(nativebinding.Preparation{Repository: request.Repository, File: request.SelectedFile, Assist: true, HoldTTL: time.Minute, HelperImage: options.image}))
 }
 

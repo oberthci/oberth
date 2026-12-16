@@ -33,7 +33,7 @@ func TestAssistCheckpointCleanSecretRunCanSeal(t *testing.T) {
 	if err := f.fold(t, h); err != nil {
 		t.Fatalf("clean fix on secret-enabled run cannot seal: %v", err)
 	}
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	archive, _ := f.deliver(t, "next")
 	got, err := os.ReadFile(filepath.Join(unpackPatchArchive(t, archive), "a"))
 	if err != nil || string(got) != "safe fix\n" {

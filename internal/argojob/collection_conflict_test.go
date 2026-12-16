@@ -11,7 +11,7 @@ import (
 func TestCollectionRechecksFinalizersAfterNativeConflict(t *testing.T) {
 	t.Parallel()
 	db, f, b, _ := collectionFixture(t)
-	e := argojob.New(argojob.Config{Runs: db, Workflows: f, Pods: &fake.Pods{}})
+	e := newTestExecutor(t, argojob.Config{Runs: db, Workflows: f, Pods: &fake.Pods{}})
 	f.BeforePatch = func() {
 		f.BeforePatch = nil
 		f.Object.ResourceVersion = "2"

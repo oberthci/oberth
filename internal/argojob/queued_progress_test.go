@@ -53,7 +53,7 @@ func observeQueuedProgress(t *testing.T, c argojob.Config) {
 		cancel()
 		return err
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if writes != 1 {
 		t.Fatalf("observation saved %d times", writes)
 	}

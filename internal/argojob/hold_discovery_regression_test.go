@@ -19,7 +19,7 @@ func TestLiveHoldDoesNotRequireReadyProbe(t *testing.T) {
 	f := liveResume(t)
 	f.pods.Object.Status.ContainerStatuses[0].Ready = false
 	f.pods.ExecFunc = actionableTransport(f, 1)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	f.request.Hold = checkListedHold(t, rows, "")
@@ -39,7 +39,7 @@ func TestHoldStatusReturnsTransportFailures(t *testing.T) {
 		t.Run(cause.Error(), func(t *testing.T) {
 			f := liveResume(t)
 			f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return cause }
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			if len(rows) != 1 || !rows[0].AvailabilityUnknown || rows[0].Actionable {
@@ -78,7 +78,7 @@ func TestSiblingHoldStatusFailureKeepsHealthyHold(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	checkListedHold(t, rows, "")
@@ -104,7 +104,7 @@ func TestHoldObserverDoesNotRequireReadyProbe(t *testing.T) {
 		cancel()
 		return nil
 	}
-	err := argojob.New(f.config).Run(ctx)
+	err := newTestExecutor(t, f.config).Run(ctx)
 	if !errors.Is(err, context.Canceled) || !observed || f.writes != 0 || f.dispatches != 0 {
 		t.Fatal("probe lag hid the hold notice or started work", observed, err)
 	}
@@ -119,7 +119,7 @@ func TestRunningArmedCommandIsNotAnUnknownHold(t *testing.T) {
 		calls++
 		return kexec.CodeExitError{Err: errors.New("hold closed before failure"), Code: 122}
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	if err != nil || len(rows) != 0 || calls != 1 {
 		t.Fatal("running command was not checked or was advertised as a hold", rows, err, calls)
@@ -141,7 +141,7 @@ func TestHoldHistoryDiscoveryDoesNotRequireReadyProbe(t *testing.T) {
 	compositionOK(t, err)
 	r.Admission.RunID = ""
 	// The history projection must pass the candidate filter before loading admission.
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	rows, err := e.LiveHolds(t.Context(), r)
 	compositionOK(t, err)

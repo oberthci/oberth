@@ -51,7 +51,7 @@ func checkSlotChildAdoption(t *testing.T, f *childFixture, observed *wf.Workflow
 	t.Helper()
 	f.child = observed
 	c := f.executorConfig()
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecordChildForTest(t.Context(), observed))
 	proof, err := f.s.ChildProof(t.Context(), observed.Name)
 	compositionOK(t, err)

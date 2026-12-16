@@ -11,7 +11,7 @@ import (
 func TestFailedExplicitStopWakesNativeObserver(t *testing.T) {
 	for _, terminate := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
-			e := New(Config{Workflows: checkpointWorkflow{err: errors.New("cluster unavailable")}})
+			e := newTestExecutor(t, Config{Workflows: checkpointWorkflow{err: errors.New("cluster unavailable")}})
 			defer e.queue.ShutDown()
 			defer e.collector.queue.ShutDown()
 			b := nativebinding.RunBinding{Workflow: nativebinding.Object{Name: "stopping-workflow"}}

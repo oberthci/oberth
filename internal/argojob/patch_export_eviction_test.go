@@ -29,7 +29,7 @@ func TestPatchExportEvictionKeepsRestrictionsAcrossRestart(t *testing.T) {
 	}
 	cfg := f.e.config
 	cfg.PatchStore = assistpatch.NewCheckpoints(dir)
-	f.e = New(cfg)
+	f.e = newTestExecutor(t, cfg)
 	current, err := f.runs.Run(t.Context(), blocked.RunID)
 	if err != nil {
 		t.Fatal(err)
@@ -53,7 +53,7 @@ func TestPatchExportEvictionKeepsRestrictionsAcrossRestart(t *testing.T) {
 	cfg = f.e.config
 	cfg.Pods, cfg.Cache = nil, nil
 	cfg.PatchStore = assistpatch.NewCheckpoints(dir)
-	f.e = New(cfg)
+	f.e = newTestExecutor(t, cfg)
 	got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{Step: h.Step})
 	if err == nil || got.Patch != "" {
 		t.Fatal("eviction laundered a blocked predecessor into a later export", err)

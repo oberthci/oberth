@@ -30,7 +30,7 @@ func TestHoldReportBackoffKeepsNewHoldActionable(t *testing.T) {
 				reports++
 				return errors.New("receipt store unavailable")
 			}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 			e.ProcessForTest(t.Context(), f.request.Binding.Workflow.Name)
 			now, state = now.Add(time.Second), "rerunning"
@@ -75,7 +75,7 @@ func TestHoldReportHydrationFailureKeepsCompletionBookkeeping(t *testing.T) {
 				finished++
 				return nil
 			}}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 			for i := 0; i <= 16; i++ {
 				now = compositionClock().Add(time.Duration(i) * time.Second)
@@ -112,7 +112,7 @@ func TestHoldHydrationBurstsDoNotDelayReceiptRetry(t *testing.T) {
 		reports++
 		return nil
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	now = now.Add(time.Millisecond)

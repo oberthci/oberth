@@ -56,7 +56,7 @@ func TestAssistResumeRetainsBeforeDispatch(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
+	compositionOK(t, newTestExecutor(t, f.config).HoldResume(t.Context(), f.request))
 	// Each live readiness fence now reads the exact durable cycle as well.
 	if runs.cycleReads != 4 {
 		t.Fatal("cycle readiness or ownership fence was skipped", runs.cycleReads)
@@ -87,7 +87,7 @@ func TestAssistLogFailurePreventsDispatch(t *testing.T) {
 			if storeFailure {
 				compositionOK(t, logs.Close())
 			}
-			err = argojob.New(f.config).HoldResume(t.Context(), f.request)
+			err = newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 			if storeFailure {
 				if err == nil || f.dispatches != 0 {
 					t.Fatal("rerun escaped failed store", err, f.dispatches)
@@ -123,7 +123,7 @@ func TestAssistFinalExitSurvivesCollection(t *testing.T) {
 	collected := false
 	native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
 	config := argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: assistLogPods{Pods: &fake.Pods{Object: pod}, body: prefix + "rerun output\n"}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Now: compositionClock}
-	executor := argojob.New(config)
+	executor := newTestExecutor(t, config)
 	config.Cache.(*fake.Cache).Changed(b.Workflow.Name)
 	_ = executor.Run(ctx)
 	body, meta, err := logs.Read(t.Context(), b.RunID, runlog.ReadRequest{Selector: runlog.Selector{Step: "build"}, Filter: runlog.Filter{Limit: 100}})

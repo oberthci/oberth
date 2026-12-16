@@ -33,7 +33,7 @@ func TestHoldListingReturnsInfrastructureErrors(t *testing.T) {
 				} else {
 					f.config.Runs = holdRunReadError{holdRunPort: f.config.Runs, err: cause}
 				}
-				rows, err := argojob.New(f.config).Holds(t.Context(), f.request.Binding)
+				rows, err := newTestExecutor(t, f.config).Holds(t.Context(), f.request.Binding)
 				if !errors.Is(err, cause) || len(rows) != 0 {
 					t.Fatal("failed read became an empty successful list", rows, err)
 				}
@@ -50,7 +50,7 @@ func TestHoldListingReturnsHelperContextCancellation(t *testing.T) {
 		cancel()
 		return ctx.Err()
 	}
-	if _, err := argojob.New(f.config).Holds(ctx, f.request.Binding); !errors.Is(err, context.Canceled) {
+	if _, err := newTestExecutor(t, f.config).Holds(ctx, f.request.Binding); !errors.Is(err, context.Canceled) {
 		t.Fatal("cancelled helper read became a successful list", err)
 	}
 }

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/runlog"
 	"io"
@@ -111,7 +110,7 @@ func TestSourceNativeEOFReopensOncePerPoll(t *testing.T) {
 	pods.text = prefix
 	transport := &eofLogPods{heldReadPods: pods}
 	f.config.Pods = transport
-	f.owner.native = argojob.New(f.config)
+	f.owner.native = newTestExecutor(t, f.config)
 	gets := 0
 	pods.GetFunc = func() (*core.Pod, error) { gets++; return pods.Object.DeepCopy(), nil }
 	reader := serverLogs{f.owner}

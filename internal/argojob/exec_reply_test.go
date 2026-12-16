@@ -37,7 +37,7 @@ func TestExecPermissionRemedyNeedsConfirmedFailure(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, _, p, b := inspectFixture(t)
-			e := argojob.New(c)
+			e := newTestExecutor(t, c)
 			holds, err := e.Holds(t.Context(), b)
 			compositionOK(t, err)
 			prior := p.ExecFunc
@@ -68,7 +68,7 @@ func TestExecPermissionRemedyNeedsConfirmedFailure(t *testing.T) {
 func checkIncompleteExecReply(t *testing.T, mode string) {
 	t.Helper()
 	c, _, p, b := inspectFixture(t)
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	holds, err := e.Holds(t.Context(), b)
 	compositionOK(t, err)
 	prior, calls := p.ExecFunc, 0
@@ -115,7 +115,7 @@ func TestExecAcceptsConfirmedRemoteExits(t *testing.T) {
 	for _, code := range []int{0, 7, 120, 121, 122, 123, 124, 137, 255} {
 		t.Run(fmt.Sprint(code), func(t *testing.T) {
 			c, _, p, b := inspectFixture(t)
-			e := argojob.New(c)
+			e := newTestExecutor(t, c)
 			holds, err := e.Holds(t.Context(), b)
 			compositionOK(t, err)
 			prior := p.ExecFunc

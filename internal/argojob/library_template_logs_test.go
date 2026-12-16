@@ -40,7 +40,7 @@ func checkLibraryOutput(t *testing.T, kind string, code int32) {
 		t.Fatal(err)
 	}
 	defer func() { _ = logs.Close() }()
-	e := New(Config{Logs: logs})
+	e := newTestExecutor(t, Config{Logs: logs})
 	defer e.queue.ShutDown()
 	tr := &tracking{binding: nativebinding.RunBinding{RunID: "run", Workflow: nativebinding.Object{Name: w.Name}}, captures: map[string]bool{}}
 	e.tracked[w.Name] = tr

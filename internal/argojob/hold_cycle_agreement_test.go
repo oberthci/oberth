@@ -33,7 +33,7 @@ func checkHoldCycleAgreement(t *testing.T, outcome, action string) {
 	}
 	r.Assistance.Cycles = []model.AssistCycle{c}
 	owner.SeedRun(r)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	rows, err := e.LiveHolds(t.Context(), r)
 	compositionOK(t, err)
@@ -68,7 +68,7 @@ func TestHoldReleasePendingReadActionAgreement(t *testing.T) {
 			h := f.request.Hold
 			q := stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Revision: r.Revision, Kind: "cycle", Category: "infra", Cycle: &stateport.AssistCycleChange{Operation: "abandon", NativeUID: r.Origin.NativeUID(), Generation: h.Generation}}
 			compositionOK(t, owner.Assist(t.Context(), stateport.Action{Actor: "operator"}, q))
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 			rows, err := e.LiveHolds(t.Context(), r)
 			compositionOK(t, err)

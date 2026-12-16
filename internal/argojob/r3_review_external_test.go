@@ -87,7 +87,7 @@ func TestReviewR2OneRecoveryRowCannotStopOtherRuns(t *testing.T) {
 	defer cancel()
 	reports := 0
 	c.Reporter = &reportSpy{FinishedFunc: func(context.Context, string, argojob.Observation) error { reports++; cancel(); return nil }}
-	err = argojob.New(c).Run(ctx)
+	err = newTestExecutor(t, c).Run(ctx)
 	if reports != 1 {
 		t.Fatalf("one bad run stopped entire observer: error=%v healthy_reports=%d projection_reads=%d", err, reports, owner.steps)
 	}

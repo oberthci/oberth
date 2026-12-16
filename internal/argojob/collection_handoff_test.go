@@ -43,7 +43,7 @@ func TestCollectionDelayKeepsCompleteLiveEvidence(t *testing.T) {
 		cancel()
 	}}
 	config := argojob.Config{Runs: db, Progress: db, Logs: archives, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Reporter: collectionReporter(t, db, f, &reports), Now: func() time.Time { return compositionClock().Add(time.Duration(offset.Load()) * time.Second) }}
-	_ = argojob.New(config).Run(ctx)
+	_ = newTestExecutor(t, config).Run(ctx)
 	if !collected || offset.Load() != 120 {
 		t.Fatal("delayed healthy archive did not complete", collected, offset.Load(), ctx.Err())
 	}

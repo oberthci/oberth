@@ -47,7 +47,7 @@ func TestAssistResumeRootContainerAndScript(t *testing.T) {
 	for _, kind := range []string{"container", "script"} {
 		t.Run(kind, func(t *testing.T) {
 			f := rootResumeFixture(t, kind)
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			holds, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			if len(holds) != 1 || holds[0].Step != "" {

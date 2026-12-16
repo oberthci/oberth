@@ -44,7 +44,7 @@ func TestHoldNativeDeadlineTooShort(t *testing.T) {
 				n.StartedAt.Time = f.request.Hold.HeldSince.Add(-10 * time.Second)
 				w.Status.Nodes[n.ID] = n
 			}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			h := checkListedHold(t, rows, "native deadline too soon")
@@ -71,7 +71,7 @@ func TestHoldNativeDeadlineExpired(t *testing.T) {
 					return json.NewEncoder(q.Err).Encode(map[string]any{"t": "held", "generation": 1, "heldSince": f.request.Hold.HeldSince, "ttl": 1200, "remaining_ms": 0})
 				}
 			}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			h := checkListedHold(t, rows, "hold expired")
@@ -88,7 +88,7 @@ func TestHoldNativeDeadlineBecomesTooShortBeforeDispatch(t *testing.T) {
 	now := compositionClock()
 	f.config.Now = func() time.Time { return now }
 	f.before = func(context.Context) error { now = now.Add(9 * time.Second); return nil }
-	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+	err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 	if err == nil || publicerr.Classify(err).Reason() != "native deadline too soon" {
 		t.Fatal("short native deadline was not rechecked before dispatch", err)
 	}
@@ -141,7 +141,7 @@ func TestHoldNativeDeadlineCapsTTL(t *testing.T) {
 				want = 2000
 			}
 			workflow, pod := w.DeepCopy(), f.pods.Object.DeepCopy()
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			h := checkListedHold(t, rows, "")

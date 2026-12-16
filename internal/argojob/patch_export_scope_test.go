@@ -114,7 +114,7 @@ func TestPatchExportKeepsOtherStepsParts(t *testing.T) {
 	cfg := f.e.config
 	cfg.PatchStore = assistpatch.NewCheckpoints(dir)
 	cfg.Pods, cfg.Cache = nil, nil
-	f.e = New(cfg)
+	f.e = newTestExecutor(t, cfg)
 	got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
 	if err == nil || got.Patch != "" || publicerr.Classify(err).Detail != `Step "a": `+secretCaptureReason+"." {
 		t.Fatal("combined export lost blocker", err)

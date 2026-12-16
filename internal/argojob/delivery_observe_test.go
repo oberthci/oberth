@@ -61,7 +61,7 @@ func checkLiveDeliveryPod(t *testing.T, replaced bool) {
 		cancel()
 		return nil
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	want := 1
 	if replaced {
 		want = 0

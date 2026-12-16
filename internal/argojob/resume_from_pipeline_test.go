@@ -157,7 +157,7 @@ func pipelineObserve(t *testing.T, f *patchFixture, w *wf.Workflow, pods []*core
 		t.Fatal(err)
 	}
 	tr := &tracking{binding: f.binding, plan: r.Admission.Plan, previous: steps, previousNodes: nodes}
-	observer := New(f.e.config)
+	observer := newTestExecutor(t, f.e.config)
 	observed, err := observer.project(t.Context(), tr, w, pods)
 	if err != nil {
 		t.Fatal(err)

@@ -80,7 +80,7 @@ func releasedCheckpoint(t *testing.T) releasedPatchFixture {
 	if err := f.e.savePatch(t.Context(), q, cycle, patchCheckpoint{patch: metadata, before: assistpatch.EmptyChain(), after: record.Manifest.Chain}); err != nil {
 		t.Fatal(err)
 	}
-	f.e = New(f.e.config)
+	f.e = newTestExecutor(t, f.e.config)
 	return releasedPatchFixture{f: f, hold: h, record: record, patch: patch}
 }
 
@@ -198,7 +198,7 @@ func TestReleasedCheckpointNextFixUsesUnifiedFormat(t *testing.T) {
 	if err := p.f.fold(t, h); err != nil {
 		t.Fatal(err)
 	}
-	p.f.e = New(p.f.e.config)
+	p.f.e = newTestExecutor(t, p.f.e.config)
 	archive, manifest = p.f.deliver(t, "next")
 	m, err := assistpatch.DecodeManifest(manifest)
 	if err != nil || m.PatchFormat != assistpatch.PatchFormatUnified || m.Patch == p.record.Manifest.Patch {

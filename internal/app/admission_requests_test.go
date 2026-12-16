@@ -99,7 +99,7 @@ func newAdmissionCluster(t *testing.T, budget int) *admissionCluster {
 	})
 	c.kube.PrependReactor("*", "*", c.budget.react)
 	c.accounts = &slowAccounts{Accounts: c.kube.CoreV1().ServiceAccounts("runs")}
-	executor := argojob.New(argojob.Config{Accounts: c.accounts, SecretStore: scheduleStore(t), Runs: f.runs.Store, Progress: f.runs.Store, Workflows: &nativefake.Workflows{}, Now: landedClock})
+	executor := newTestExecutor(t, argojob.Config{Accounts: c.accounts, SecretStore: scheduleStore(t), Runs: f.runs.Store, Progress: f.runs.Store, Workflows: &nativefake.Workflows{}, Now: landedClock})
 	authority, err := app.NewAuthority(app.AuthorityConfig{SecretPresent: storedSecretFixture, Namespace: "runs", ServerNamespace: "oberth", ArgoNamespace: "argo", ImagePrefixes: []string{"oberth.ci/"}, Grants: f.runs.Grants, EnsureAccount: executor.EnsureAccount,
 		Templates: func(context.Context, string) (*wf.WorkflowTemplate, error) {
 			return nil, errors.New("unexpected template read")

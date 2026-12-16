@@ -155,14 +155,13 @@ func (e *Executor) Run(ctx context.Context) error {
 	sweepDone := make(chan struct{})
 	defer func() {
 		cancel()
-		e.queue.ShutDown()
-		e.collector.queue.ShutDown()
+		e.Shutdown()
 		<-logsDone
 		<-collectionDone
 		<-sweepDone
 		e.shutdownTiming(ctx)
 	}()
-	go func() { <-ctx.Done(); e.queue.ShutDown(); e.collector.queue.ShutDown() }()
+	go func() { <-ctx.Done(); e.Shutdown() }()
 	go func() { defer close(collectionDone); e.collector.runCollection(ctx) }()
 	go func() {
 		defer close(sweepDone)

@@ -29,7 +29,7 @@ func TestHoldActionsWaitForNativeRunning(t *testing.T) {
 	n := w.Status.Nodes[f.request.Hold.NodeID]
 	n.Phase = wf.NodePending
 	w.Status.Nodes[n.ID] = n
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	f.request.Hold = checkListedHold(t, rows, "starting")
@@ -124,7 +124,7 @@ func TestHoldActionsRefuseChangedAttempt(t *testing.T) {
 			f.config.Cache.(*fake.Cache).PodObjects = []*core.Pod{f.pods.Object.DeepCopy()}
 			changeQueuedNativeHold(t, f, change)
 			changeHoldEligibility(t.Context(), t, f, change)
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			checkChangedHoldListing(t, f, e, change)
 			remedy := model.HoldAbandonRemedy
 			switch change {
@@ -154,7 +154,7 @@ func TestHoldResolvedDefaultsRemainActionable(t *testing.T) {
 	w := f.config.Workflows.(*fake.Workflows).Object
 	w.Spec.TemplateDefaults = r.Admission.Workflow.Spec.TemplateDefaults.DeepCopy()
 	w.Spec.TemplateDefaults.Container.Env[0].Value = "branch"
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	f.request.Hold = checkListedHold(t, rows, "")
@@ -200,7 +200,7 @@ func TestHoldRefusesUnsupportedDefaultResolution(t *testing.T) {
 			w := f.config.Workflows.(*fake.Workflows).Object
 			w.Spec.TemplateDefaults = r.Admission.Workflow.Spec.TemplateDefaults.DeepCopy()
 			w.Spec.TemplateDefaults.Container.Env[0].Value = "branch"
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			f.request.Hold = checkListedHold(t, rows, "")
@@ -229,7 +229,7 @@ func TestSecretHoldRemainsListedAndCanBeAbandoned(t *testing.T) {
 	compositionOK(t, err)
 	r.Admission.Plan.Entries[1].SecretRoute = true
 	owner.SeedRun(r)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	if len(rows) != 1 || rows[0].Actionable || rows[0].Reason != "secret step follows" || rows[0].Generation != 1 {
@@ -258,7 +258,7 @@ func TestPendingHoldExecRefusesWithLiveHelper(t *testing.T) {
 	n := w.Status.Nodes[f.request.Hold.NodeID]
 	n.Phase = wf.NodePending
 	w.Status.Nodes[n.ID] = n
-	assertHoldActionsRefuse(t, f, argojob.New(f.config), model.HoldRetryRemedy)
+	assertHoldActionsRefuse(t, f, newTestExecutor(t, f.config), model.HoldRetryRemedy)
 }
 
 func changeHoldEligibility(ctx context.Context, t *testing.T, f *liveResumeFixture, change string) {
@@ -326,7 +326,7 @@ func TestHoldBesideRunningPodAllowsExecThenResume(t *testing.T) {
 	sibling := f.config.Pods.(heldSiblings).second
 	sibling.Status.ContainerStatuses = nil
 	f.pods.ExecFunc = actionableTransport(f, 1)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	h := checkListedHold(t, rows, "")
@@ -363,7 +363,7 @@ func TestSiblingWaitDoesNotHideUnsafeHold(t *testing.T) {
 			changeQueuedNativeHold(t, f, change)
 			changeHoldEligibility(t.Context(), t, f, change)
 			before := false
-			_, err := argojob.New(f.config).HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"repair"}, BeforeExec: func(context.Context) error { before = true; return nil }})
+			_, err := newTestExecutor(t, f.config).HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"repair"}, BeforeExec: func(context.Context) error { before = true; return nil }})
 			if err == nil || before || publicerr.Classify(err).Reason() != unsafeHoldReason(change) {
 				t.Fatal("sibling masked an unsafe hold", change, err, before)
 			}
@@ -389,7 +389,7 @@ func TestHoldResumeKeepsStoreErrorRemedy(t *testing.T) {
 	f.pods.ExecFunc = actionableTransport(f, 1)
 	conflict := publicerr.New(publicerr.Conflict, "run revision changed", "Read the run again, then retry.", nil)
 	f.request.BeforeResume = func(context.Context) (string, error) { return "", conflict }
-	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+	err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 	if p := publicerr.Classify(err); err == nil || p.Remedy() != "Read the run again, then retry." || p.Remedy() == model.HoldAbandonRemedy {
 		t.Fatal("store conflict lost its own remedy", err)
 	}
@@ -409,7 +409,7 @@ func TestHoldExecRefusesWithoutRecordingFence(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	_, err := e.HoldExec(t.Context(), argojob.HoldExecRequest{Binding: f.request.Binding, Hold: f.request.Hold, Command: []string{"repair"}})
 	if err == nil || execs != 0 || publicerr.Classify(err).Reason() != "inspection recording is required" {
 		t.Fatal("unrecorded inspection dispatched", execs, err)
@@ -428,7 +428,7 @@ func TestHoldActionsRefuseWorkflowExitHandler(t *testing.T) {
 			f.pods.ExecFunc = actionableTransport(f, 1)
 			w := f.config.Workflows.(*fake.Workflows).Object
 			w.Status.Nodes["exit-id"] = wf.NodeStatus{ID: "exit-id", Name: w.Name + ".onExit", Phase: phase, Type: wf.NodeTypeSteps}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			checkListedHold(t, rows, argojob.ReasonResumeStart)
@@ -442,5 +442,5 @@ func TestHoldExecAllowsTaskExitHandler(t *testing.T) {
 	f.pods.ExecFunc = actionableTransport(f, 1)
 	w := f.config.Workflows.(*fake.Workflows).Object
 	w.Status.Nodes["task-exit"] = wf.NodeStatus{ID: "task-exit", Name: w.Name + ".another.onExit", Phase: wf.NodeSucceeded, Type: wf.NodeTypeSteps}
-	execActionableHold(t, f, argojob.New(f.config))
+	execActionableHold(t, f, newTestExecutor(t, f.config))
 }

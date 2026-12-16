@@ -61,7 +61,7 @@ func TestSecondReviewUnchangedRetryKeepsActualPredecessor(t *testing.T) {
 	_, oldErr := f.s.ScheduleAdmission(t.Context(), 1, "nightly", oldest)
 	_, previousErr := f.s.ScheduleAdmission(t.Context(), 1, "nightly", previous)
 	_, currentErr := f.s.ScheduleAdmission(t.Context(), 1, "nightly", current)
-	recordErr := f.executor().RecordChildForTest(t.Context(), f.child)
+	recordErr := f.executor(t).RecordChildForTest(t.Context(), f.child)
 	t.Logf("A=%v B=%v C=%v B-child=%v", oldErr, previousErr, currentErr, recordErr)
 	if previousErr != nil || currentErr != nil || recordErr != nil || oldErr == nil {
 		t.Fatal("unchanged retry must retain C/B, expire A, and record B's child")
@@ -99,7 +99,7 @@ func TestSecondReviewControlParentManagement(t *testing.T) {
 			}
 			_, err := f.native.Update(t.Context(), p, meta.UpdateOptions{})
 			compositionOK(t, err)
-			secondRefused(t, f, f.executor())
+			secondRefused(t, f, f.executor(t))
 		})
 	}
 }
@@ -108,7 +108,7 @@ func TestSecondReviewControlOwnerGroup(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
 	f.child.OwnerReferences[0].APIVersion = "elsewhere.ci/v1"
-	secondRefused(t, f, f.executor())
+	secondRefused(t, f, f.executor(t))
 }
 
 func TestSecondReviewControlNamespace(t *testing.T) {
@@ -119,7 +119,7 @@ func TestSecondReviewControlNamespace(t *testing.T) {
 	var err error
 	f.syncer, err = cronsync.New(c)
 	compositionOK(t, err)
-	secondRefused(t, f, f.executor())
+	secondRefused(t, f, f.executor(t))
 }
 
 type secondChangedAdmission struct {
@@ -151,7 +151,7 @@ func TestSecondReviewControlSealedAuthority(t *testing.T) {
 			f := newChildFixture(t)
 			c := f.executorConfig()
 			c.ChildRuns = secondChangedAdmission{ChildRuns: f.s, field: field}
-			secondRefused(t, f, argojob.New(c))
+			secondRefused(t, f, newTestExecutor(t, c))
 		})
 	}
 }
@@ -159,10 +159,10 @@ func TestSecondReviewControlSealedAuthority(t *testing.T) {
 func TestSecondReviewControlOrphanUID(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	compositionOK(t, f.native.Delete(t.Context(), f.parent.Name, orphanOptions()))
 	f.child.UID = "replacement-uid"
-	err := f.executor().RecordChildForTest(t.Context(), f.child)
+	err := f.executor(t).RecordChildForTest(t.Context(), f.child)
 	if err == nil || !publicerr.Permanent(err) {
 		t.Fatalf("replacement orphan acquired durable custody: %v", err)
 	}
@@ -195,7 +195,7 @@ func TestSecondReviewExternalOwnerShapes(t *testing.T) {
 					compositionOK(t, f.syncer.SyncAll(t.Context()))
 				}
 			}
-			secondRefused(t, f, f.executor())
+			secondRefused(t, f, f.executor(t))
 		})
 	}
 }
@@ -223,7 +223,7 @@ func TestSecondReviewUnpublishedAdmissionCanBeSelected(t *testing.T) {
 	f.child.Labels[nativebinding.CommitLabel] = strings.Repeat("b", 40)
 	f.child.Annotations[nativebinding.AdmissionAnnotation] = v.Digest
 	f.child.Annotations[nativebinding.IdentityAnnotation] = v.SpecDigest
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	r, err := f.s.Run(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	if r.Admission.CommitSHA != strings.Repeat("b", 40) {
@@ -235,7 +235,7 @@ func TestSecondReviewBackupRestoresAdmissionsAndCustody(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
 	previous := f.prepared.View().Digest
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	advanceChildSchedule(t, f, "b", "schedules: [{name: nightly, cron: '0 3 * * *'}]")
 	current := f.prepared.View().Digest
 	options := stateport.Options{Protocol: stateport.DefaultProtocol(), Schema: store.Schema, WithHistory: true}
@@ -261,7 +261,7 @@ func TestSecondReviewBackupRestoresAdmissionsAndCustody(t *testing.T) {
 	compositionOK(t, err)
 	compositionOK(t, f.native.Delete(t.Context(), f.parent.Name, orphanOptions()))
 	compositionOK(t, restored.ForgetSchedule(t.Context(), 1, "nightly"))
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	runs, err := restored.Runs(t.Context(), stateport.RunFilter{Limit: 20})
 	compositionOK(t, err)
 	events, err := restored.Events(t.Context(), stateport.EventFilter{Limit: 20})
@@ -284,7 +284,7 @@ func TestSecondReviewForeignRepositoryAdmissionRefused(t *testing.T) {
 		t.Fatal("control requires identical native specs")
 	}
 	f.child.Annotations[nativebinding.AdmissionAnnotation] = foreign.View().Digest
-	secondRefused(t, f, f.executor())
+	secondRefused(t, f, f.executor(t))
 }
 
 type secondTransientProof struct {
@@ -309,7 +309,7 @@ func TestSecondReviewRecoveryRetriesChildProofWithoutWatchEvent(t *testing.T) {
 		t.Run(delay.String(), func(t *testing.T) {
 			t.Parallel()
 			f := newChildFixture(t)
-			compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+			compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 			synctest.Test(t, func(t *testing.T) {
 				checkSecondReviewRecovery(t, f, delay)
 			})
@@ -341,7 +341,7 @@ func checkSecondReviewRecovery(t *testing.T, f *childFixture, delay time.Duratio
 		}
 		return err
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	r, err := f.s.Run(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	if proofs.calls < 2 || reports != 1 || r.Status != "failed" {

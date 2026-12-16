@@ -23,7 +23,7 @@ func TestExplicitPatchBeforeFirstHoldObservation(t *testing.T) {
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error {
 		return kexec.CodeExitError{Err: errors.New("hold owner not yet listening"), Code: 122}
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	f.pods.ExecFunc = transport
 	page, err := e.RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: f.request.Hold.Step})

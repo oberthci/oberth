@@ -106,7 +106,9 @@ func orphanOptions() meta.DeleteOptions {
 	policy := meta.DeletePropagationOrphan
 	return meta.DeleteOptions{PropagationPolicy: &policy}
 }
-func (f *childFixture) executor() *argojob.Executor { return argojob.New(f.executorConfig()) }
+func (f *childFixture) executor(t *testing.T) *argojob.Executor {
+	return newTestExecutor(t, f.executorConfig())
+}
 func (f *childFixture) executorConfig() argojob.Config {
 	return argojob.Config{Runs: f.s, ChildRuns: f.s, Keeper: &f.kept, Children: f.syncer, Progress: f.s, Now: compositionClock,
 		Workflows: &nativefake.Workflows{Object: f.child}, Cache: &nativefake.Cache{WorkflowObject: f.child}}

@@ -70,7 +70,7 @@ func checkPersistentOffloadFailure(t *testing.T, cancelled bool, mode string, re
 		checkOffloadVerdict(t, o, cancelled)
 		return nil
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	if gets != 8 || finished != 0 {
@@ -146,7 +146,7 @@ func TestHoldOffloadCheckedGraphDoesNotNeedHydration(t *testing.T) {
 	spy := f.config.Reporter.(*reportSpy)
 	spy.HoldResultFunc = func(context.Context, model.LiveHold) error { return nil }
 	spy.FinishedFunc = func(context.Context, string, argojob.Observation) error { finished++; return nil }
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), w.Name)
 	if finished != 1 || !e.TrackingForTest(w.Name) {

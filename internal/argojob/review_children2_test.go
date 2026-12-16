@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
-	"github.com/oberthci/oberth/internal/argojob"
 	nativefake "github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/nativebinding"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -17,12 +16,12 @@ func TestReviewStopRecordedChildThenObserve(t *testing.T) {
 	f.child.Status.Nodes = wf.Nodes{"active": {ID: "active", Type: wf.NodeTypePod, Phase: wf.NodeRunning}}
 	c := f.executorConfig()
 	native := c.Workflows.(*nativefake.Workflows)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	f.child.ResourceVersion = "1"
 	native.Object = f.child
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.Stop(t.Context(), proof.Run))
 	if native.Object.Spec.Shutdown != wf.ShutdownStrategyStop {
 		t.Fatal("stop not patched", native.Object.Spec.Shutdown)
@@ -58,7 +57,7 @@ func TestReviewAdmissionAnnotationShapesRefuse(t *testing.T) {
 			default:
 				f.child.Annotations[nativebinding.AdmissionAnnotation] = *value
 			}
-			err := f.executor().RecordChildForTest(t.Context(), f.child)
+			err := f.executor(t).RecordChildForTest(t.Context(), f.child)
 			t.Logf("%s: permanent=%v code=%v err=%v", name, publicerr.Permanent(err), publicerr.Classify(err).Code(), err)
 			if err == nil || !publicerr.Permanent(err) {
 				t.Fatal("malformed admission annotation is retried forever instead of refused")

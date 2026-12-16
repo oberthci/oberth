@@ -138,7 +138,7 @@ func persistEvictionRetryHistory(t *testing.T, observations ...argojob.Observati
 	prepared := compositionAdmission(t, "eviction-retry-history", request)
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: request.ReceiveID, Repository: request.Repo, Actor: request.Actor, Runs: []stateport.Acceptance{{Request: request, Prepared: prepared}}})
 	compositionOK(t, err)
-	binding, err := argojob.New(argojob.Config{Workflows: &nativefake.Workflows{}, Runs: s}).Create(t.Context(), prepared)
+	binding, err := newTestExecutor(t, argojob.Config{Workflows: &nativefake.Workflows{}, Runs: s}).Create(t.Context(), prepared)
 	compositionOK(t, err)
 	for _, out := range observations {
 		sequence, err := s.BeginEvidence(t.Context(), stateport.Action{}, stateport.EvidenceStart{RunID: binding.RunID, Nodes: len(out.Nodes)})

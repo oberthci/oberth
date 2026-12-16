@@ -27,7 +27,7 @@ func TestResumeRestartBeforeApplyAndAfterRelabel(t *testing.T) {
 	t.Parallel()
 	s, in, native, pods := resumeRecoveryFixture(t)
 	config := resumeRecoveryConfig(s, native, pods)
-	compositionOK(t, argojob.New(config).ApplyResume(t.Context(), in.RunID))
+	compositionOK(t, newTestExecutor(t, config).ApplyResume(t.Context(), in.RunID))
 	if native.Posts != 0 || native.Object.Labels[nativebinding.RunLabel] != in.RunID {
 		t.Fatal("recovery created or lost Workflow")
 	}
@@ -48,7 +48,7 @@ func TestResumeRestartBeforeApplyAndAfterRelabel(t *testing.T) {
 		}
 		return s.Finish(ctx, stateport.Action{}, stateport.RunUpdate{ID: id, Revision: row.Revision, Status: o.Status})
 	}}
-	_ = argojob.New(config).Run(ctx)
+	_ = newTestExecutor(t, config).Run(ctx)
 	if finished != in.RunID || !collected || slices.Contains(native.Object.Finalizers, nativebinding.RecordFinalizer) {
 		t.Fatal("resumed owner lost after restart", finished, collected, ctx.Err())
 	}

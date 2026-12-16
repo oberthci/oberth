@@ -15,7 +15,7 @@ import (
 
 func TestEvidenceRequiresTerminalAndPhysicalPodCoverage(t *testing.T) {
 	t.Parallel()
-	e := New(Config{Now: func() time.Time { return time.Unix(100, 0) }})
+	e := newTestExecutor(t, Config{Now: func() time.Time { return time.Unix(100, 0) }})
 	defer e.queue.ShutDown()
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "w", Namespace: "ci", UID: "workflow"}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{"n": {ID: "n", Name: "w.main", Type: wf.NodeTypePod}}}}
 	o := Observation{workflow: w, Complete: true, Nodes: []stateport.Node{{NodeID: "n"}}}
@@ -36,7 +36,7 @@ func TestEvidenceRequiresTerminalAndPhysicalPodCoverage(t *testing.T) {
 }
 func TestCapturePendingReplacesPerStepAndUntrackDiscards(t *testing.T) {
 	t.Parallel()
-	e := New(Config{})
+	e := newTestExecutor(t, Config{})
 	defer e.queue.ShutDown()
 	for i := range 1000 {
 		name := string(rune(i + 1000))
@@ -69,7 +69,7 @@ func TestCapturePendingReplacesPerStepAndUntrackDiscards(t *testing.T) {
 }
 func TestProcessUntracksSettledAndLostRuns(t *testing.T) {
 	t.Parallel()
-	e := New(Config{Now: func() time.Time { return time.Unix(100, 0) }})
+	e := newTestExecutor(t, Config{Now: func() time.Time { return time.Unix(100, 0) }})
 	defer e.queue.ShutDown()
 	e.tracked["finished"] = &tracking{binding: nativebinding.RunBinding{Workflow: nativebinding.Object{Name: "finished"}}, lost: true, completed: true, evidenceUntil: time.Unix(160, 0)}
 	e.process(t.Context(), "finished")
@@ -89,7 +89,7 @@ func TestPendingStepCaptureRetainsAllRetryContainers(t *testing.T) {
 			t.Fatal(err)
 		}
 	}()
-	e := New(Config{Logs: logs})
+	e := newTestExecutor(t, Config{Logs: logs})
 	defer e.queue.ShutDown()
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "w", Namespace: "ci", UID: "workflow"}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{}}}
 	b := nativebinding.RunBinding{RunID: "run", Workflow: nativebinding.Object{Name: w.Name}}

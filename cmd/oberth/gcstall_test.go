@@ -86,9 +86,9 @@ func addLostPatchOwner(t *testing.T, f *patchKeepFixture, mode string) string {
 	configurePatchChannels(t, &config, w, f.timer.Now)
 	config.PatchStore = f.config.PatchStore
 	id := sealEndedServicePatch(t, f.deliveryFixture, config, w)
-	svc := endedPatchService(t, f.deliveryFixture, argojob.New(config))
+	svc := endedPatchService(t, f.deliveryFixture, newTestExecutor(t, config))
 	if mode == "held" {
-		f.recordGCStallHold(t, svc, argojob.New(config), id)
+		f.recordGCStallHold(t, svc, newTestExecutor(t, config), id)
 	} else if mode != "active" {
 		if err := svc.Finished(t.Context(), service.FinishedRun{RunID: id, Status: stepmodel.RunStatus(mode)}); err != nil {
 			t.Fatal(err)

@@ -30,7 +30,7 @@ func TestTimeoutHoldReceiptSelectsSubmission(t *testing.T) {
 		}
 		return writeErr
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
 	if len(rows) != 1 {

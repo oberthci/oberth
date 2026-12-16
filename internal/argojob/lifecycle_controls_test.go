@@ -34,7 +34,7 @@ func TestDeletedWorkflowReportsOnceAndStopsTracking(t *testing.T) {
 		cancel()
 		return nil
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if reports != 1 || f.Gets != 1 {
 		t.Fatal(reports, f.Gets)
 	}
@@ -69,7 +69,7 @@ func TestRestartRestoresStoredFailureBeforeShutdown(t *testing.T) {
 		cancel()
 		return nil
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if reports != 1 {
 		t.Fatal("not recovered", reports)
 	}
@@ -105,7 +105,7 @@ func TestTerminalPublicationDoesNotDiscardLatePodEvidence(t *testing.T) {
 		}
 		return err
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if reports != 1 || writes != 2 {
 		t.Fatal(reports, writes)
 	}
@@ -124,7 +124,7 @@ func TestFindBindsCrashBeforeUIDPersistenceWithoutPosting(t *testing.T) {
 	t.Parallel()
 	p, _, f := fixture(t)
 	s := memoryAdmission(t, p)
-	e := argojob.New(argojob.Config{Workflows: f, Runs: bindingRefusal{s}})
+	e := newTestExecutor(t, argojob.Config{Workflows: f, Runs: bindingRefusal{s}})
 	if _, err := e.Create(t.Context(), p); err == nil {
 		t.Fatal("binding refusal hidden")
 	}
@@ -133,7 +133,7 @@ func TestFindBindsCrashBeforeUIDPersistenceWithoutPosting(t *testing.T) {
 	if r.Origin.WorkflowUID != "" {
 		t.Fatal("fixture already bound")
 	}
-	b, found, err := argojob.New(argojob.Config{Workflows: f, Runs: s}).Find(t.Context(), r)
+	b, found, err := newTestExecutor(t, argojob.Config{Workflows: f, Runs: s}).Find(t.Context(), r)
 	compositionOK(t, err)
 	if !found || f.Posts != 1 || b.Workflow.UID == "" {
 		t.Fatal(found, f.Posts, b)
@@ -178,7 +178,7 @@ func TestLiveEvidenceRefusalsHandOffAfterFiveAttempts(t *testing.T) {
 		return 0, cause
 	}}
 	c.Reporter = &reportSpy{FinishedFunc: func(context.Context, string, argojob.Observation) error { terminals++; return nil }}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if c.Metrics.IncompleteEvidence.Load() != 0 {
 		t.Error("live handoff invalidated evidence before collection gave up")
 	}
@@ -211,7 +211,7 @@ func TestCreateTracksWhileObserverAlreadyRuns(t *testing.T) {
 	defer cancel()
 	writes := 0
 	c := argojob.Config{Now: compositionClock, Runs: catalogProbe{bindingRefusal{s}, ready}, Workflows: f, Cache: &fake.Cache{}, Reporter: &reportSpy{}, Progress: &progressProbe{Runs: s, save: func(context.Context, string, stateport.Progress) error { writes++; cancel(); return nil }}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	done := make(chan error, 1)
 	go func() { done <- e.Run(ctx) }()
 	select {
@@ -254,7 +254,7 @@ func TestTerminalWaitsForLateContainerStatusesBeforeUntracking(t *testing.T) {
 		}
 		return err
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if reports != 1 || writes != 2 {
 		t.Fatal("late statuses lost", reports, writes)
 	}
@@ -292,7 +292,7 @@ func TestPublishedTerminalIsNotReplacedByLaterDeletion(t *testing.T) {
 		cache.Changed(b.Workflow.Name)
 		return err
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if reports != 1 {
 		t.Fatal("terminal replaced by deletion", reports)
 	}

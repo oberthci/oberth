@@ -73,14 +73,14 @@ func patchAdapterNative(t *testing.T, bound bool) (*patchBindingStore, *patchWor
 	}
 	runs := &patchBindingStore{Store: f.o.c.store, refuse: !bound}
 	workflows := &patchWorkflows{}
-	binding, createErr := argojob.New(argojob.Config{Runs: runs, Workflows: workflows}).Create(t.Context(), p)
+	binding, createErr := newTestExecutor(t, argojob.Config{Runs: runs, Workflows: workflows}).Create(t.Context(), p)
 	err = createErr
 	if (err == nil) != bound || workflows.Object == nil {
 		r, _ := runs.Run(t.Context(), v.RunID)
 		t.Fatal("native create fixture", err, errors.Unwrap(err), binding, r.Origin, runs.writes)
 	}
 	runs.refuse, runs.writes = false, 0
-	native := argojob.New(argojob.Config{Runs: runs, Workflows: workflows})
+	native := newTestExecutor(t, argojob.Config{Runs: runs, Workflows: workflows})
 	return runs, workflows, native
 }
 

@@ -63,7 +63,7 @@ func TestCollectionKeepsFinishedLogWhenRestartChangesDuringOpen(t *testing.T) {
 	native := collectionNative{Workflows: workflows, collected: func(*wf.Workflow) { collected = true; cancel() }}
 	pods := &restartingCollectionPods{Pods: &fake.Pods{Object: pod}}
 	cache := &fake.Cache{WorkflowObject: workflows.Object, PodObjects: []*core.Pod{pod}}
-	executor := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: cache, Now: compositionClock})
+	executor := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: cache, Now: compositionClock})
 	cache.Changed(binding.Workflow.Name)
 	_ = executor.Run(ctx)
 	body, _, err := logs.Read(t.Context(), binding.RunID, runlog.ReadRequest{Selector: runlog.Selector{NodeID: "one", Container: "main"}})

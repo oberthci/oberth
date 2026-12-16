@@ -34,7 +34,7 @@ func TestResumeFromStepTerminalSuccessorDurableCycle(t *testing.T) {
 	compositionOK(t, err)
 	w.Finalizers = nil
 	nextID, commit := "successor", "ffffffffffffffffffffffffffffffffffffffff"
-	plan, err := argojob.New(argojob.Config{Runs: s, Progress: s, Workflows: native, Pods: &resumeRecoveryPods{Pods: &nativefake.Pods{}}, Now: compositionClock}).PrepareResume(t.Context(), old, nextID, commit)
+	plan, err := newTestExecutor(t, argojob.Config{Runs: s, Progress: s, Workflows: native, Pods: &resumeRecoveryPods{Pods: &nativefake.Pods{}}, Now: compositionClock}).PrepareResume(t.Context(), old, nextID, commit)
 	compositionOK(t, err)
 	if w.Annotations["oberth.ci/upstream-attempts"] == "" || plan.Workflow.Annotations["oberth.ci/upstream-attempts"] != "" {
 		t.Fatal("run-local marker did not stop at ownership transfer")

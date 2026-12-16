@@ -20,7 +20,7 @@ func TestRunningContainerIsTrackedBeforeTerminalCapture(t *testing.T) {
 			t.Fatal(err)
 		}
 	}()
-	e := New(Config{Logs: logs})
+	e := newTestExecutor(t, Config{Logs: logs})
 	defer e.queue.ShutDown()
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: "workflow", Namespace: "ci", UID: "workflow-uid"}, Status: wf.WorkflowStatus{Nodes: wf.Nodes{"node": {ID: "node", Name: "workflow.build", Type: wf.NodeTypePod, Phase: wf.NodeRunning, TemplateName: "build"}}}}
 	w.Spec.Templates = []wf.Template{{Name: "build", Container: &core.Container{}}}

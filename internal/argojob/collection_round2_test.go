@@ -41,7 +41,7 @@ func TestCancelledBeforePodStartCanBeCollected(t *testing.T) {
 		collected := false
 		native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
 		cache := &fake.Cache{WorkflowObject: f.Object}
-		e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: &fake.Pods{}, Cache: cache, Now: compositionClock})
+		e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: &fake.Pods{}, Cache: cache, Now: compositionClock})
 		cache.Changed(b.Workflow.Name)
 		_ = e.Run(ctx)
 		cancel()
@@ -97,7 +97,7 @@ func TestHistoricalCollectionLeavesFinishedRunBytesUnchanged(t *testing.T) {
 		cancel()
 	}}
 	cache := &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}
-	e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock})
+	e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: cache, Now: compositionClock})
 	cache.Changed(b.Workflow.Name)
 	_ = e.Run(ctx)
 	if !collected || string(before) != string(collectionHistory(t, db, b.RunID)) {

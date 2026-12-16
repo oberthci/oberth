@@ -65,7 +65,7 @@ func checkCancelledCollectionHistory(t *testing.T, queued bool) {
 	if pod != nil {
 		cache.PodObjects = []*core.Pod{pod}
 	}
-	e := argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: cache, Now: compositionClock})
+	e := newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: pods, Cache: cache, Now: compositionClock})
 	cache.Changed(b.Workflow.Name)
 	_ = e.Run(ctx)
 	if f.Object != nil {

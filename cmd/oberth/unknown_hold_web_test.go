@@ -38,7 +38,7 @@ func TestUnarmedLogStreamFailureUnchanged(t *testing.T) {
 	reader, run, entry, svc := unassistedLogFixture(t)
 	reader.owner.service = svc
 	fault := errors.New("private workflow lookup failure")
-	reader.owner.native = argojob.New(argojob.Config{Runs: reader.owner.c.store, Workflows: &argofake.Workflows{GetError: fault}})
+	reader.owner.native = newTestExecutor(t, argojob.Config{Runs: reader.owner.c.store, Workflows: &argofake.Workflows{GetError: fault}})
 	caller := apicontract.Caller{Actor: actor.Actor{Identity: "operator", AuthMethod: "cert", Admin: true}}
 	_, _, want := reader.owner.native.Find(t.Context(), run)
 	source, got := serverStreams(reader).OpenLog(t.Context(), caller, apicontract.ContainerArgs{ID: run.ID, NodeID: entry.NodeID, Container: entry.Container, Follow: true})

@@ -38,7 +38,7 @@ func TestHoldOffloadHydratedBacklogSurvivesReceiptCooldown(t *testing.T) {
 		}
 		return nil
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	for _, at := range []time.Duration{0, time.Second, 3 * time.Second, 7 * time.Second, 15 * time.Second} {
 		now = start.Add(at)

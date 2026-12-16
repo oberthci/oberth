@@ -35,7 +35,7 @@ func checkHoldTerminalFinish(t *testing.T, outcome string) {
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode(w.Name, "", wf.NodeFailed, 1)
@@ -69,7 +69,7 @@ func checkHoldTerminalFinish(t *testing.T, outcome string) {
 		defer cancel()
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure, Diagnostic: o.Diagnostic})
 	}}
-	if err = observeTerminalHold(ctx, c, outcome, w.Name); !errors.Is(err, context.Canceled) {
+	if err = observeTerminalHold(t, ctx, c, outcome, w.Name); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	r, err = s.Run(t.Context(), h.RunID)
@@ -97,13 +97,14 @@ func failTerminalHoldWrite(outcome string, attempts *int) bool {
 	return false
 }
 
-func observeTerminalHold(ctx context.Context, c argojob.Config, outcome, name string) error {
+//nolint:revive // The test helper needs both cancellation and cleanup owners.
+func observeTerminalHold(t *testing.T, ctx context.Context, c argojob.Config, outcome, name string) error {
 	if outcome != "persistent write failure" && outcome != "write retry" {
-		return argojob.New(c).Run(ctx)
+		return newTestExecutor(t, c).Run(ctx)
 	}
 	now := c.Now()
 	c.Now = func() time.Time { return now }
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	if err := e.RecoverChildrenForTest(ctx); err != nil {
 		return err
 	}

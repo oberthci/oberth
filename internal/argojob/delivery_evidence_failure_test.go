@@ -59,7 +59,7 @@ func checkLostDeliveryEvidence(t *testing.T, kind string) {
 		cancel()
 		return nil
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if reports != 1 || !strings.Contains(diagnostic.String(), "level=ERROR") {
 		t.Fatal("lost evidence blocked the final observation or was hidden", reports, diagnostic.String())
 	}

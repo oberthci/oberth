@@ -3,7 +3,6 @@ package argojob_test
 import (
 	"testing"
 
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/argojob/fake"
 	"github.com/oberthci/oberth/internal/assistpatch"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -17,7 +16,7 @@ func TestCompletedStepDoesNotPromiseInitialHoldPatch(t *testing.T) {
 			f, _ := patchNative(t)
 			f.config.Cache.(*fake.Cache).PodObjects = nil
 			f.config.Runs.(*statefake.Runs).SeedSteps(f.request.Binding.RunID, []stepmodel.RunStep{{Path: f.request.Hold.Step, Status: status}})
-			page, err := argojob.New(f.config).RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: f.request.Hold.Step})
+			page, err := newTestExecutor(t, f.config).RunPatch(t.Context(), f.request.Binding, assistpatch.ReadRequest{Step: f.request.Hold.Step})
 			p := publicerr.Classify(err)
 			if err == nil || p.Reason() != "Selected step is not held." || p.Remedy() != "No step is held now; read the patch after the run ends: oberth run patch <run>." {
 				t.Fatalf("completed %s step promised a future hold: %v", status, err)

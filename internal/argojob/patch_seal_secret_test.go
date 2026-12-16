@@ -51,7 +51,7 @@ func checkSecretSeal(t *testing.T, mode string) {
 		t.Error("retained read resolved expired credentials")
 		return nil, context.Canceled
 	}
-	f.e = New(config)
+	f.e = newTestExecutor(t, config)
 	got, err := f.e.RunPatch(t.Context(), f.binding, assistpatch.ReadRequest{})
 	checkSecretSealExport(t, mode, secretSealExport{page: got, err: err, digest: r.Assistance.Patch.Digest})
 }

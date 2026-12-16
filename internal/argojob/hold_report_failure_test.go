@@ -39,7 +39,7 @@ func TestHoldReportFailureDoesNotBlockNativeProgress(t *testing.T) {
 		reports[h.NodeID]++
 		return errors.New("hold result write unavailable")
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), f.request.Binding.Workflow.Name)
 	steps, err := f.config.Runs.Steps(t.Context(), f.request.Binding.RunID)
@@ -73,7 +73,7 @@ func checkHoldReportCompletion(t *testing.T, loss bool) {
 	f.config.Reporter = &reportSpy{HoldResultFunc: func(context.Context, model.LiveHold) error {
 		return errors.New("persistent hold reporting failure")
 	}, FinishedFunc: func(context.Context, string, argojob.Observation) error { finished++; return nil }}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	name := w.Name
 	e.ProcessForTest(t.Context(), name)
@@ -120,7 +120,7 @@ func TestHoldReportRetryBackoffIgnoresInformerBursts(t *testing.T) {
 		reports++
 		return errors.New("report unavailable")
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	for _, check := range []struct {
 		at      time.Duration

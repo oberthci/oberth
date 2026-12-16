@@ -30,7 +30,7 @@ func TestHoldPublicationConcurrentReadsDuringSlowSibling(t *testing.T) {
 func checkHoldPublication(t *testing.T, f *liveResumeFixture, refresh, hung bool) {
 	t.Helper()
 	f.config.Now = clock.RealClock{}.Now
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	if refresh {
 		compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	}

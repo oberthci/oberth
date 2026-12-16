@@ -32,7 +32,7 @@ func TestInspectionReportsMissingAccountsWithoutProvisioning(t *testing.T) {
 			for _, missing := range tc.missing {
 				delete(names, missing)
 			}
-			e := argojob.New(argojob.Config{Accounts: fake.Accounts{Names: names}})
+			e := newTestExecutor(t, argojob.Config{Accounts: fake.Accounts{Names: names}})
 			hooks := e.Hooks(nativebinding.Preparation{})
 			q := admissioncontract.IdentityRequest{Mode: admissioncontract.ModeInspect, Namespace: "runs", PipelineAccount: "pipeline", ResourceAccount: "resource"}
 			evidence, err := hooks.VerifyIdentities(t.Context(), q)
@@ -61,7 +61,7 @@ func TestInspectionRefusesUnusablePipelineAccount(t *testing.T) {
 		"unreadable":      answeringAccounts{err: denied},
 	} {
 		t.Run(name, func(t *testing.T) {
-			hooks := argojob.New(argojob.Config{Accounts: accounts}).Hooks(nativebinding.Preparation{})
+			hooks := newTestExecutor(t, argojob.Config{Accounts: accounts}).Hooks(nativebinding.Preparation{})
 			for _, mode := range []admissioncontract.Mode{admissioncontract.ModeInspect, admissioncontract.ModeSubmit} {
 				q := admissioncontract.IdentityRequest{Mode: mode, Namespace: "runs", PipelineAccount: "pipeline"}
 				if evidence, err := hooks.VerifyIdentities(t.Context(), q); err == nil {

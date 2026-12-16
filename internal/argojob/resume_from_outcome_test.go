@@ -46,7 +46,7 @@ func checkFromStepPassedCycle(t *testing.T, present bool) {
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}}
 	// Recover the durable restart receipts without relying on the dispatcher's memory.
-	observer := argojob.New(config)
+	observer := newTestExecutor(t, config)
 	compositionOK(t, observer.RecoverChildrenForTest(t.Context()))
 	observer.ProcessForTest(t.Context(), w.Name)
 	r, err := s.Run(t.Context(), id)

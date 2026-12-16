@@ -30,7 +30,7 @@ func TestGrantedStepValidatesWholeDeliveryAtConstruction(t *testing.T) {
 			default:
 				reflect.ValueOf(&cfg.Access).Elem().FieldByName(name).SetString("")
 			}
-			executor := argojob.New(argojob.Config{SecretStore: cfg})
+			executor := newTestExecutor(t, argojob.Config{SecretStore: cfg})
 			input := admissioncontract.TransformInput{SecretGrants: map[string][]admissioncontract.GrantEvidence{"private": {selectedGrant()}}}
 			err := executor.Hooks(nativebinding.Preparation{Repository: "forge/org/repo"}).TransformNative(t.Context(), secretWorkflow(), input)
 			wantReason, wantRemedy := runtimeconfig.SecretStoreConfiguration()

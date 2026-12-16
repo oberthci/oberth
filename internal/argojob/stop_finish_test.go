@@ -65,7 +65,7 @@ func checkAcceptedStopFinish(t *testing.T, tc stopFinishCase) {
 	compositionOK(t, err)
 	native := &fake.Workflows{}
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	binding, err := e.Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
@@ -106,7 +106,7 @@ func checkAcceptedStopFinish(t *testing.T, tc stopFinishCase) {
 			calls++
 			return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 		}}
-		if err := argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) {
+		if err := newTestExecutor(t, c).Run(ctx); !errors.Is(err, context.Canceled) {
 			t.Fatal("observer failed to finish", err)
 		}
 	})
@@ -213,7 +213,7 @@ func TestUnreadableCancellationDoesNotPublishNativeSuccess(t *testing.T) {
 	_, err := s.AcceptBatch(t.Context(), stateport.BatchAcceptance{ReceiveID: r.ReceiveID, Repository: r.Repo, Actor: r.Actor, Runs: []stateport.Acceptance{{Request: r, Prepared: p}}})
 	compositionOK(t, err)
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	binding, err := argojob.New(c).Create(t.Context(), p)
+	binding, err := newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	n := nativeNode(w.Name, "", wf.NodeSucceeded, 1)
@@ -230,7 +230,7 @@ func TestUnreadableCancellationDoesNotPublishNativeSuccess(t *testing.T) {
 		cancel()
 		return nil
 	}}
-	if err = argojob.New(c).Run(ctx); !errors.Is(err, context.Canceled) {
+	if err = newTestExecutor(t, c).Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	run, err := s.Run(t.Context(), binding.RunID)

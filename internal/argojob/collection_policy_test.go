@@ -40,7 +40,7 @@ func TestAuthoredPodGCUsesWorkflowTTLWithoutRestoration(t *testing.T) {
 		cancel()
 	}}
 	reports := 1
-	_ = argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Reporter: collectionReporter(t, db, f, &reports), Now: compositionClock}).Run(ctx)
+	_ = newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Reporter: collectionReporter(t, db, f, &reports), Now: compositionClock}).Run(ctx)
 	if !restored {
 		t.Fatal("archive completion rewrote Pod GC after Argo stopped reconciling", ctx.Err())
 	}
@@ -74,7 +74,7 @@ func TestChartDefaultsRetainArchiveBeforeTTL(t *testing.T) {
 		cancel()
 	}}
 	reports := 0
-	_ = argojob.New(argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Reporter: collectionReporter(t, db, f, &reports), Now: compositionClock}).Run(ctx)
+	_ = newTestExecutor(t, argojob.Config{Runs: db, Progress: db, Logs: logs, Workflows: native, Pods: &fake.Pods{Object: pod}, Cache: &fake.Cache{WorkflowObject: f.Object, PodObjects: []*core.Pod{pod}}, Reporter: collectionReporter(t, db, f, &reports), Now: compositionClock}).Run(ctx)
 	if !collected || reports < 2 {
 		t.Fatal("short TTL did not wait for durable Finish and archive", reports, ctx.Err())
 	}

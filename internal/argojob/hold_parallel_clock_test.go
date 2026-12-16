@@ -64,7 +64,7 @@ func checkParallelSiblingClock(t *testing.T, state string, defaultOffer bool) {
 		}
 		return nil
 	}
-	err = argojob.New(f.config).Run(ctx)
+	err = newTestExecutor(t, f.config).Run(ctx)
 	if !errors.Is(err, context.Canceled) || observations != 2 || f.dispatches != 0 || f.writes != 0 || siblingReads != 0 {
 		t.Fatal("observer queried a non-live sibling or dispatched work", err, observations, f.dispatches, f.writes, siblingReads)
 	}

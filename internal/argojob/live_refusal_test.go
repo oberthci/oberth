@@ -56,7 +56,7 @@ func checkLiveRefusal(t *testing.T, stage string) {
 		}
 		return owner.SaveProgress(ctx, id, progress)
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if attempts < 11 || reports != 1 || now.Before(recovered) || !strings.Contains(logged.String(), in.id) || !strings.Contains(logged.String(), cause.Error()) {
 		t.Fatal("live refusal did not recover", attempts, reports, now, logged.String())
 	}

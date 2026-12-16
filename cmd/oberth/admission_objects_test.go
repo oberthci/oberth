@@ -41,9 +41,15 @@ func admissionObjectOwner(t *testing.T) (*serverOwners, *kubefake.Clientset, *wf
 	c.config.PipelineNamespace = "ci"
 	c.config.Namespace = "oberth"
 	o := &serverOwners{c: c, cluster: clusterClients{Kube: kube, Argo: argo}}
-	if _, err := o.nativePart(t.Context()); err != nil {
+	part, err := o.nativePart(t.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := part.Close(t.Context()); err != nil {
+			t.Error(err)
+		}
+	})
 	return o, kube, argo
 }
 

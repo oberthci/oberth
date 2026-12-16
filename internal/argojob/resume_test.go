@@ -39,7 +39,7 @@ func resumeFixture(t *testing.T, document string, defaults ...runtimeconfig.Work
 	p := compositionDocument(t, input)
 	s := memoryAdmissionFor(t, p, r)
 	f := &fake.Workflows{}
-	b, err := argojob.New(argojob.Config{Workflows: f, Runs: s, Progress: s, Now: compositionClock, Cache: &fake.Cache{}, Reporter: &reportSpy{}}).Create(t.Context(), p)
+	b, err := newTestExecutor(t, argojob.Config{Workflows: f, Runs: s, Progress: s, Now: compositionClock, Cache: &fake.Cache{}, Reporter: &reportSpy{}}).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := f.Object.DeepCopy()
 	w.Finalizers = slices.DeleteFunc(w.Finalizers, func(f string) bool { return f == nativebinding.RecordFinalizer })

@@ -38,7 +38,7 @@ func checkHoldStatsResume(t *testing.T, gap bool) {
 	compositionOK(t, err)
 	native := &nativefake.Workflows{}
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	w := native.Object
 	start := compositionClock().Add(-10 * time.Minute)
@@ -71,7 +71,7 @@ func checkHoldStatsResume(t *testing.T, gap bool) {
 	c.Reporter = &reportSpy{HoldResultFunc: svc.ObserveHold, FinishedFunc: func(ctx context.Context, id string, o argojob.Observation) error {
 		return svc.Finished(ctx, service.FinishedRun{RunID: id, Status: o.Status, NativePhase: &o.Phase, Reason: o.Reason, Detail: o.Detail, Failure: o.Failure})
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	if gap {
 		e.ProcessForTest(t.Context(), w.Name)

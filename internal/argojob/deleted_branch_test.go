@@ -29,7 +29,7 @@ func deletedBranchFixture(t *testing.T) (*store.Store, argojob.Config, *fake.Wor
 	compositionOK(t, err)
 	native := &fake.Workflows{}
 	c := argojob.Config{Workflows: native, Runs: s, Progress: s, Now: compositionClock, Reporter: &reportSpy{}}
-	_, err = argojob.New(c).Create(t.Context(), p)
+	_, err = newTestExecutor(t, c).Create(t.Context(), p)
 	compositionOK(t, err)
 	r.ReceiveID, r.PreviousSHA, r.ObjectSHA, r.CommitSHA = "deletion", r.ObjectSHA, "", nil
 	d := stateport.BranchDeletion{Request: r, Publication: model.Publication{ID: "delete-topic", Repo: r.Repo, Ref: r.Ref, Actor: r.Actor.Identity, PreviousSHA: new(r.PreviousSHA)}}
@@ -55,7 +55,7 @@ func checkDeletedBranchDelivery(t *testing.T, running bool) {
 		n := nativeNode(native.Object.Name, "build", wf.NodeRunning, 1)
 		native.Object.Status.Phase, native.Object.Status.Nodes = wf.WorkflowRunning, wf.Nodes{n.ID: n}
 	}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	stopped := make(chan error, 1)
 	svc := conditionalService(t, s, s, func(cfg *service.Config) {
 		cfg.Exec = servicefake.ExecFuncs{CancelFunc: func(ctx context.Context, r stateport.Run, force bool) error {
@@ -96,7 +96,7 @@ func TestDeletedBranchRestartReplaysStopAndKeepsVerdict(t *testing.T) {
 	_, err := s.AcceptBatch(t.Context(), deletionBatch(d))
 	compositionOK(t, err)
 	c.Cache = &fake.Cache{WorkflowObject: native.Object}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	e.ProcessForTest(t.Context(), native.Object.Name)
 	if native.Object.Spec.Shutdown != wf.ShutdownStrategyTerminate {
@@ -116,7 +116,7 @@ func TestDeletedBranchUnavailableClusterRetriesOnObserverQueue(t *testing.T) {
 	_, err := s.AcceptBatch(t.Context(), deletionBatch(d))
 	compositionOK(t, err)
 	c.Cache = &fake.Cache{WorkflowObject: native.Object}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecoverChildrenForTest(t.Context()))
 	native.GetError = errors.New("cluster unavailable")
 	e.ProcessForTest(t.Context(), native.Object.Name)

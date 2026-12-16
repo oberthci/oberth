@@ -8,7 +8,7 @@ import (
 
 func TestResumeStaleTrackerCannotUntrackOwner(t *testing.T) {
 	t.Parallel()
-	e := New(Config{})
+	e := newTestExecutor(t, Config{})
 	defer e.queue.ShutDown()
 	defer e.collector.queue.ShutDown()
 	first := nativebinding.RunBinding{RunID: "r1", Workflow: nativebinding.Object{Name: "shared", UID: "uid"}}

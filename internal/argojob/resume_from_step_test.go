@@ -27,7 +27,7 @@ func TestResumeFromStepNeverFallsBackToHeldPod(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"FromStep":"missing"}`), &f.request); err != nil {
 		t.Fatal(err)
 	}
-	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+	err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 	if err == nil || f.dispatches != 0 || f.writes != 0 || f.pods.Deletes != 0 {
 		t.Fatal("upstream request silently reran held command", err, f.dispatches, f.writes, f.pods.Deletes)
 	}
@@ -37,7 +37,7 @@ func TestResumeFromStepNeverFallsBackToHeldPod(t *testing.T) {
 // never asked to rerun. The physical held Pod must disappear before unpausing.
 func TestResumeFromStepNativeDispatch(t *testing.T) {
 	f := upstreamResumeFixture(t)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	if err := e.HoldResume(t.Context(), f.request); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestResumeFromStepExplicitContinuation(t *testing.T) {
 	f := upstreamResumeFixture(t)
 	p := &interruptedUpstreamPods{Pods: f.pods, fail: true}
 	f.config.Pods = p
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil {
 		t.Fatal("interrupted dispatch reported success")
 	}
 	w := f.config.Workflows.(*fake.Workflows).Object
@@ -137,12 +137,12 @@ func TestResumeFromStepExplicitContinuation(t *testing.T) {
 	// A process restart only observes. The next explicit request completes the
 	// accepted cleanup, without reserving or counting a second intervention.
 	p.fail = false
-	sequence, found, err := argojob.New(f.config).ContinueHoldResume(t.Context(), f.request)
+	sequence, found, err := newTestExecutor(t, f.config).ContinueHoldResume(t.Context(), f.request)
 	if err != nil || !found || sequence != 1 {
 		t.Fatal(sequence, found, err, f.writes, f.pods.Deletes)
 	}
 	checkFromResumeCounts(t, f)
-	_, found, err = argojob.New(f.config).ContinueHoldResume(t.Context(), f.request)
+	_, found, err = newTestExecutor(t, f.config).ContinueHoldResume(t.Context(), f.request)
 	if found || err != nil || f.pods.Deletes != 1 {
 		t.Fatal("finished retry repeated", found, err)
 	}
@@ -154,7 +154,7 @@ func TestResumeFromStepContinuationFences(t *testing.T) {
 			f := upstreamResumeFixture(t)
 			p := &interruptedUpstreamPods{Pods: f.pods, fail: true}
 			f.config.Pods = p
-			if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+			if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil {
 				t.Fatal("expected interrupted cleanup")
 			}
 			p.fail = false
@@ -174,7 +174,7 @@ func TestResumeFromStepContinuationFences(t *testing.T) {
 			case "replacement":
 				f.pods.Object.UID = "replacement"
 			}
-			_, found, err := argojob.New(f.config).ContinueHoldResume(t.Context(), q)
+			_, found, err := newTestExecutor(t, f.config).ContinueHoldResume(t.Context(), q)
 			if !found || err == nil || f.pods.Deletes != 0 {
 				t.Fatal("changed request or native state escaped fence", found, err, f.pods.Deletes)
 			}
@@ -186,7 +186,7 @@ func TestResumeFromStepWorkflowFencePrecedesDeletion(t *testing.T) {
 	f := upstreamResumeFixture(t)
 	native := f.config.Workflows.(*fake.Workflows)
 	native.BeforePatch = func() { native.Object.ResourceVersion = "changed" }
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil || f.pods.Deletes != 0 {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil || f.pods.Deletes != 0 {
 		t.Fatal("stale Workflow deleted a Pod", err, f.pods.Deletes)
 	}
 }
@@ -225,7 +225,7 @@ func (refusedAttemptStore) OpenNodeAttempts(context.Context, string, int64, map[
 func TestResumeFromStepAttemptWritePrecedesPodDeletion(t *testing.T) {
 	f := upstreamResumeFixture(t)
 	f.config.Progress = refusedAttemptStore{f.config.Progress}
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil {
 		t.Fatal("unpersisted attempt released")
 	}
 	w := f.config.Workflows.(*fake.Workflows).Object
@@ -246,7 +246,7 @@ func TestResumeFromStepRetainsUnobservedNativeAttempts(t *testing.T) {
 		}
 	}
 	owner.SeedNodes(f.request.Binding.RunID, kept)
-	if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err != nil {
+	if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err != nil {
 		t.Fatal(err)
 	}
 	checkFromAttemptOpening(t, f)
@@ -261,7 +261,7 @@ func TestResumeFromStepRequiresDurableReceiptRead(t *testing.T) {
 			} else {
 				f.config.Progress = unreadableAttemptStore{refusedAttemptStore{f.config.Progress}}
 			}
-			if err := argojob.New(f.config).HoldResume(t.Context(), f.request); err == nil {
+			if err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request); err == nil {
 				t.Fatal("retry proceeded without durable receipt inventory")
 			}
 			w := f.config.Workflows.(*fake.Workflows).Object

@@ -46,7 +46,7 @@ func TestFinishedRetriesUntilAcknowledgedAfterOneMinute(t *testing.T) {
 			}}
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
-			_ = argojob.New(c).Run(ctx)
+			_ = newTestExecutor(t, c).Run(ctx)
 			if calls < 11 || accepted != 1 || c.Metrics != nil && c.Metrics.IncompleteEvidence.Load() != 0 {
 				t.Fatal("unacknowledged terminal abandoned", calls, accepted, now)
 			}
@@ -77,7 +77,7 @@ func TestEvidenceRefusalsResetAfterSuccessfulObservation(t *testing.T) {
 		}
 		return 0, errors.New("evidence refused")
 	}, advance: func(ctx context.Context, id string) error { err := owner.AdvanceNative(ctx, id); cancel(); return err }}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if calls != 8 {
 		t.Fatal("refusals were not reset", calls)
 	}

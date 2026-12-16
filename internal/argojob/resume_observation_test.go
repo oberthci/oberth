@@ -42,7 +42,7 @@ func checkResumeInformerLag(t *testing.T, restart bool, snapshot string) {
 		cancel()
 		return err
 	}}
-	e := argojob.New(config)
+	e := newTestExecutor(t, config)
 	compositionOK(t, e.ApplyResume(t.Context(), in.RunID))
 	native.Object.Status = wf.WorkflowStatus{Phase: wf.WorkflowSucceeded}
 	if snapshot == "current" {
@@ -54,7 +54,7 @@ func checkResumeInformerLag(t *testing.T, restart bool, snapshot string) {
 		want = stepmodel.RunFailed
 	}
 	if restart {
-		e = argojob.New(config)
+		e = newTestExecutor(t, config)
 	}
 	_ = e.Run(ctx)
 	r, err := s.Run(t.Context(), in.RunID)

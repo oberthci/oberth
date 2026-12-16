@@ -27,11 +27,11 @@ import (
 func TestRecordedChildSpecChangeRefused(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	f.child.Spec.Templates[0].Container.Command = []string{"changed"}
-	if _, err = f.executor().Adopt(t.Context(), proof.Run); err == nil {
+	if _, err = f.executor(t).Adopt(t.Context(), proof.Run); err == nil {
 		t.Fatal("edited recorded spec accepted")
 	}
 }
@@ -49,12 +49,12 @@ func TestRecordedChildBoundaryChecks(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newChildFixture(t)
-			compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+			compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 			proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 			compositionOK(t, err)
 			compositionOK(t, f.native.Delete(t.Context(), f.parent.Name, orphanOptions()))
 			change(f)
-			if _, err = f.executor().Adopt(t.Context(), proof.Run); err == nil {
+			if _, err = f.executor(t).Adopt(t.Context(), proof.Run); err == nil {
 				t.Fatal("recorded orphan drift accepted")
 			}
 		})
@@ -64,7 +64,7 @@ func TestRecordedChildBoundaryChecks(t *testing.T) {
 func TestRecordedChildRequiresConfiguredNamespace(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 	compositionOK(t, err)
 	config := f.config
@@ -73,7 +73,7 @@ func TestRecordedChildRequiresConfiguredNamespace(t *testing.T) {
 	compositionOK(t, err)
 	c := f.executorConfig()
 	c.Children = verifier
-	if _, err = argojob.New(c).Adopt(t.Context(), proof.Run); err == nil {
+	if _, err = newTestExecutor(t, c).Adopt(t.Context(), proof.Run); err == nil {
 		t.Fatal("foreign namespace configuration accepted")
 	}
 }
@@ -98,7 +98,7 @@ func TestChildAcceptanceFactMismatchesArePermanent(t *testing.T) {
 			compositionOK(t, err)
 			proof.Run.Identity, proof.Run.SpecSHA256 = p.View().Digest, p.View().SpecDigest
 			change(&proof)
-			err = f.executor().AcceptChildForTest(t.Context(), p, proof)
+			err = f.executor(t).AcceptChildForTest(t.Context(), p, proof)
 			if err == nil || !publicerr.Permanent(err) {
 				t.Fatal("binding mismatch became a retry", err)
 			}
@@ -126,7 +126,7 @@ func TestChildQueueRetriesAndPrunesRefusals(t *testing.T) {
 	c.Children = countedChildren{Children: c.Children, calls: &calls}
 	var log bytes.Buffer
 	c.Logger = slog.New(slog.NewTextHandler(&log, nil))
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	e.ProcessForTest(t.Context(), f.child.Name)
 	if e.ChildRetriesForTest(f.child.Name) != 1 || !strings.Contains(log.String(), "scheduled admission not found") {
 		t.Fatal("uncommitted admission was not visibly requeued", log.String())
@@ -177,7 +177,7 @@ func TestChildProofOutageDoesNotGrantNewCustody(t *testing.T) {
 	c.ChildRuns = proofReadError{c.ChildRuns, cause}
 	calls := 0
 	c.Children = countedChildren{c.Children, &calls}
-	if err := argojob.New(c).RecordChildForTest(t.Context(), f.child); !errors.Is(err, cause) || calls != 0 {
+	if err := newTestExecutor(t, c).RecordChildForTest(t.Context(), f.child); !errors.Is(err, cause) || calls != 0 {
 		t.Fatal("proof read outage became absence", err, calls)
 	}
 }
@@ -198,12 +198,12 @@ func (s *countedChildStore) Run(ctx context.Context, id string) (stateport.Run, 
 func TestTrackedChildObservationUsesRetainedProof(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	s := &countedChildStore{Store: f.s}
 	c := f.executorConfig()
 	c.ChildRuns = s
 	c.Runs = s
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 	proof, err := f.s.ChildProof(t.Context(), f.child.Name)
 	compositionOK(t, err)
@@ -222,7 +222,7 @@ func TestChildEventUsesObservationTime(t *testing.T) {
 	now := compositionClock().Add(24 * time.Hour)
 	c := f.executorConfig()
 	c.Now = func() time.Time { return now }
-	compositionOK(t, argojob.New(c).RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, newTestExecutor(t, c).RecordChildForTest(t.Context(), f.child))
 	page, err := f.s.Events(t.Context(), stateport.EventFilter{Limit: 500})
 	compositionOK(t, err)
 	if len(page.Events) != 1 || !page.Events[0].At.Equal(now) {
@@ -234,7 +234,7 @@ func TestChildEventUsesObservationTime(t *testing.T) {
 func TestRemovedScheduleChildCanStopAndStillObserve(t *testing.T) {
 	t.Parallel()
 	f := newChildFixture(t)
-	e := f.executor()
+	e := f.executor(t)
 	compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 	g := f.config.Git.(*cronfake.Git)
 	ref, err := g.ResolveRef(t.Context(), "origin/team/repo", "refs/heads/main")
@@ -273,7 +273,7 @@ func TestChildOlderThanPreviousAdmissionRefusedOnce(t *testing.T) {
 	c := f.executorConfig()
 	var log bytes.Buffer
 	c.Logger = slog.New(slog.NewTextHandler(&log, nil))
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	for range 3 {
 		e.ProcessForTest(t.Context(), f.child.Name)
 	}
@@ -296,7 +296,7 @@ func TestChildAnotherEntryAdmissionRefused(t *testing.T) {
 	other, err := f.native.Get(t.Context(), name, meta.GetOptions{})
 	compositionOK(t, err)
 	f.child.Annotations[nativebinding.AdmissionAnnotation] = other.Spec.WorkflowMetadata.Annotations[nativebinding.AdmissionAnnotation]
-	err = f.executor().RecordChildForTest(t.Context(), f.child)
+	err = f.executor(t).RecordChildForTest(t.Context(), f.child)
 	if err == nil || !publicerr.Permanent(err) {
 		t.Fatal("other entry admission became a retry", err)
 	}
@@ -317,7 +317,7 @@ func TestStoppedChildRecordedOnceAsStopped(t *testing.T) {
 		}
 		return f.s.Finish(ctx, stateport.Action{}, stateport.RunUpdate{ID: id, Revision: r.Revision, Status: o.Status, Reason: o.Reason})
 	}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	for range 5 {
 		e.ProcessForTest(t.Context(), f.child.Name)
 	}
@@ -334,7 +334,7 @@ func TestTerminalChildIgnoredRegardlessOfEvidence(t *testing.T) {
 		t.Run(string(status), func(t *testing.T) {
 			t.Parallel()
 			f := newChildFixture(t)
-			compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+			compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 			r, err := f.s.Run(t.Context(), f.child.Name)
 			compositionOK(t, err)
 			compositionOK(t, f.s.Finish(t.Context(), stateport.Action{}, stateport.RunUpdate{ID: r.ID, Revision: r.Revision, Status: status}))
@@ -343,7 +343,7 @@ func TestTerminalChildIgnoredRegardlessOfEvidence(t *testing.T) {
 				t.Error("terminal child reported again")
 				return nil
 			}}
-			e := argojob.New(c)
+			e := newTestExecutor(t, c)
 			for range 3 {
 				e.ProcessForTest(t.Context(), f.child.Name)
 			}
@@ -379,7 +379,7 @@ func TestMalformedChildAdmissionIsReportedOnce(t *testing.T) {
 			c := f.executorConfig()
 			var log bytes.Buffer
 			c.Logger = slog.New(slog.NewTextHandler(&log, nil))
-			e := argojob.New(c)
+			e := newTestExecutor(t, c)
 			for range 3 {
 				e.ProcessForTest(t.Context(), f.child.Name)
 			}

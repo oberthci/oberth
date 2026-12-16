@@ -67,7 +67,7 @@ func TestFinishedRunReportsFinalStepsAndCounts(t *testing.T) {
 		cancel()
 		return errors.Join(runErr, stepsErr)
 	}}
-	_ = argojob.New(c).Run(ctx)
+	_ = newTestExecutor(t, c).Run(ctx)
 	if seen.Passed != 1 || seen.Pending+seen.Queued+seen.Running+seen.Unknown != 0 {
 		t.Fatal("finished run counted unfinished steps", seen.LogicalStepCounts)
 	}

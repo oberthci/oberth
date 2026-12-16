@@ -111,7 +111,7 @@ func TestSameRunTwoNativeHeldStepsResumeAfterCompletion(t *testing.T) {
 		}
 		return err
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	for _, h := range []model.LiveHold{second, first} {
 		f.request.Hold = h
 		if err := e.HoldResume(t.Context(), f.request); err != nil {

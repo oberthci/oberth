@@ -82,7 +82,7 @@ func compositionDocument(t *testing.T, in admissionInput) *admissioncontract.Pre
 	request := admissioncontract.PrepareRequest{Defaults: in.defaults, Mode: admissioncontract.ModeSubmit, Repository: r.Repo, RunID: id, Ref: r.Ref, ObjectSHA: r.ObjectSHA, CommitSHA: *r.CommitSHA, Trigger: r.Trigger, ScheduleEntry: r.ScheduleEntry, SelectedFile: file, FileBlob: blob, Document: document,
 		SourceReceipt:   sourcecontract.Receipt{Version: 1, Revision: sourcecontract.Revision{Repository: r.Repo, Commit: *r.CommitSHA}, ObjectSHA: r.ObjectSHA, File: file, Blob: blob, DocumentDigest: sourcecontract.Digest(document)},
 		IdentityRequest: admissioncontract.IdentityRequest{Namespace: "ci", PipelineAccount: pipeline}}
-	e := argojob.New(argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
+	e := newTestExecutor(t, argojob.Config{Accounts: nativefake.Accounts{Names: map[string]string{pipeline: "pipeline-uid"}}})
 	preparation := in.preparation
 	preparation.Repository, preparation.File = r.Repo, file
 	p, err := argoworkflow.Prepare(t.Context(), request, argoworkflow.Policy{}, e.Hooks(preparation))

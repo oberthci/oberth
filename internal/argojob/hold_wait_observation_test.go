@@ -71,7 +71,7 @@ func checkHoldWaitObservation(t *testing.T, mode string) {
 		}
 		return nil
 	}
-	err := argojob.New(f.config).Run(ctx)
+	err := newTestExecutor(t, f.config).Run(ctx)
 	if err != nil && !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestDefaultHoldObserverEndsPauseAfterSiblingFinishes(t *testing.T) {
 		}
 		return nil
 	}
-	err = argojob.New(f.config).Run(ctx)
+	err = newTestExecutor(t, f.config).Run(ctx)
 	if !errors.Is(err, context.Canceled) || strings.Join(commands, ",") != "pause,unpause" || f.dispatches != 0 {
 		t.Fatal("observer did not end its pause without resuming", commands, f.dispatches, err)
 	}

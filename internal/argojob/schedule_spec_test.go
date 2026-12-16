@@ -42,10 +42,10 @@ func assertScheduleSpecRefused(t *testing.T, replay bool, change func(*wf.Workfl
 	f := realScheduleFixture(t)
 	f.child = initializeScheduleChild(t, f.child)
 	if replay {
-		compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+		compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	}
 	change(f.child)
-	if err := f.executor().RecordChildForTest(t.Context(), f.child); err == nil {
+	if err := f.executor(t).RecordChildForTest(t.Context(), f.child); err == nil {
 		t.Fatal("unstamped spec change accepted")
 	}
 	runs, err := f.s.Runs(t.Context(), stateport.RunFilter{Limit: 10})
@@ -65,9 +65,9 @@ func TestScheduledChildKeepsSealedSpecAcrossNativeShutdown(t *testing.T) {
 	retained, err := f.s.ScheduleAdmission(t.Context(), f.configRepositoryID(t), "nightly", f.prepared.View().Digest)
 	compositionOK(t, err)
 	f.child.Spec.Shutdown = wf.ShutdownStrategyStop
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	f.child.Spec.Shutdown = wf.ShutdownStrategyTerminate
-	compositionOK(t, f.executor().RecordChildForTest(t.Context(), f.child))
+	compositionOK(t, f.executor(t).RecordChildForTest(t.Context(), f.child))
 	assertScheduleRecord(t, f, retained)
 	run, err := f.s.Run(t.Context(), f.child.Name)
 	compositionOK(t, err)

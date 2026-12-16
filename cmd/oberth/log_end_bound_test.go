@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	core "k8s.io/api/core/v1"
 )
 
@@ -53,7 +52,7 @@ func TestReviewLogendIdlePrefixCost(t *testing.T) {
 	pods.text = prefix
 	transport := &eofLogPods{heldReadPods: pods}
 	f.config.Pods = transport
-	f.owner.native = argojob.New(f.config)
+	f.owner.native = newTestExecutor(t, f.config)
 	gets := 0
 	pods.GetFunc = func() (*core.Pod, error) { gets++; return pods.Object.DeepCopy(), nil }
 	synctest.Test(t, func(t *testing.T) {

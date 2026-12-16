@@ -28,7 +28,7 @@ func TestAdoptConfirmsCachedMismatchOnce(t *testing.T) {
 				native.Object = nil
 			}
 			before := native.Gets
-			_, err := argojob.New(argojob.Config{Workflows: native, Cache: cache}).Adopt(t.Context(), b)
+			_, err := newTestExecutor(t, argojob.Config{Workflows: native, Cache: cache}).Adopt(t.Context(), b)
 			wantReads := 1
 			if state == "matching" {
 				wantReads = 0

@@ -19,7 +19,7 @@ func TestBMissingOrReplacedHelperHasNoRawFallback(t *testing.T) {
 func checkBrokenHelper(t *testing.T, kind string) {
 	t.Helper()
 	c, _, pods, b := inspectFixture(t)
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	holds, err := e.Holds(t.Context(), b)
 	compositionOK(t, err)
 	binary := filepath.Join(t.TempDir(), "oberth-hold")

@@ -75,7 +75,7 @@ func reviewR2Executor(t *testing.T, reporter *reviewR2Reporter) (*Executor, *tra
 	w := &wf.Workflow{ObjectMeta: meta.ObjectMeta{Name: b.Workflow.Name, Namespace: b.Workflow.Namespace, UID: "uid"}, Status: wf.WorkflowStatus{Phase: wf.WorkflowSucceeded, Nodes: wf.Nodes{"n": {ID: "n", Name: "run.build", Type: wf.NodeTypePod, Phase: wf.NodeSucceeded}}}}
 	stampSubmission(w, v, b.RepositoryID)
 	native := &reviewR2Native{w: w}
-	e := New(Config{Workflows: native, Cache: native, Progress: &reviewR2Progress{}, Reporter: reporter, Now: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	e := newTestExecutor(t, Config{Workflows: native, Cache: native, Progress: &reviewR2Progress{}, Reporter: reporter, Now: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	t.Cleanup(e.queue.ShutDown)
 	e.track(b, admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build"}}}, trackingSeed{})
 	return e, e.tracked[b.Workflow.Name], native, &now

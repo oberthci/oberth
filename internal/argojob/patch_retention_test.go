@@ -102,7 +102,7 @@ func checkEndedCheckpointDay(t *testing.T, status stepmodel.RunStatus, gone bool
 	config := f.e.config
 	config.PatchStore = assistpatch.NewCheckpoints(dir)
 	config.Pods = nil // Only the persisted checkpoint may supply terminal bytes.
-	f.e = New(config)
+	f.e = newTestExecutor(t, config)
 	timer.Step(23*time.Hour + 59*time.Minute)
 	assertEndedPatchReadable(t, f)
 	timer.Step(time.Minute)

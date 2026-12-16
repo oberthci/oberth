@@ -53,7 +53,7 @@ func heldMatrix(t *testing.T) (*liveResumeFixture, func(time.Duration)) {
 
 func TestHeldMatrixResumesWhileSiblingsRun(t *testing.T) {
 	f, advance := heldMatrix(t)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	advance(10 * time.Second)
 	rows, err := e.Holds(t.Context(), f.request.Binding)
 	compositionOK(t, err)
@@ -69,7 +69,7 @@ func TestHeldMatrixResumesWhileSiblingsRun(t *testing.T) {
 
 func TestHeldMatrixFirstResumable(t *testing.T) {
 	f, advance := heldMatrix(t)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	var first time.Duration
 	for _, elapsed := range []time.Duration{10 * time.Second, 20 * time.Second, 30 * time.Second, 40 * time.Second} {
 		advance(elapsed)
@@ -131,7 +131,7 @@ func TestHeldMatrixPatchCapturesRunningSources(t *testing.T) {
 		}
 		return transport(ctx, q)
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.HoldResume(t.Context(), f.request))
 	if f.writes != 1 || f.dispatches != 1 || f.pods.Deletes != 0 {
 		t.Fatal("matrix did not dispatch exactly one live rerun", f.writes, f.dispatches, f.pods.Deletes)

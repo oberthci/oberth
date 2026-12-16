@@ -34,7 +34,7 @@ func checkPublishedExportSeal(t *testing.T, restart bool) {
 	if restart {
 		cfg := f.e.config
 		cfg.PatchStore = assistpatch.NewCheckpoints(directory)
-		f.e = New(cfg)
+		f.e = newTestExecutor(t, cfg)
 	}
 	archive, manifest := f.deliver(t, "b")
 	next, root := f.hold(t, "b", archive, manifest)
@@ -53,7 +53,7 @@ func checkPublishedExportSeal(t *testing.T, restart bool) {
 	}
 	cfg := f.e.config
 	cfg.PatchStore = assistpatch.NewCheckpoints(directory)
-	f.e = New(cfg)
+	f.e = newTestExecutor(t, cfg)
 	recovered, _ := f.deliver(t, "next")
 	got, err := os.ReadFile(filepath.Join(unpackPatchArchive(t, recovered), "a"))
 	if err != nil || string(got) != strings.Repeat("before\n", 32<<10) {

@@ -33,7 +33,7 @@ func TestResumeRecoveryNativeReadsRespectCallerDeadline(t *testing.T) {
 func checkLaggedDispatch(t *testing.T, code, completeOn int, budget time.Duration) {
 	t.Helper()
 	f, native := laggedDispatch(t, code, completeOn)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		ctx := t.Context()
 		if budget < 30*time.Second {
@@ -79,7 +79,7 @@ func TestResumeLiveReplyDoesNotReadNativeRecovery(t *testing.T) {
 		}
 		return f.transport(ctx, q)
 	}
-	compositionOK(t, argojob.New(f.config).HoldResume(t.Context(), f.request))
+	compositionOK(t, newTestExecutor(t, f.config).HoldResume(t.Context(), f.request))
 	if native.reads != 0 || f.dispatches != 1 {
 		t.Fatal("acknowledged rerun consulted native recovery", native.reads, f.dispatches)
 	}
@@ -148,7 +148,7 @@ func TestResumeRecoveryPollRate(t *testing.T) {
 	executors := make([]*argojob.Executor, parallel)
 	for i := range fixtures {
 		fixtures[i], natives[i] = laggedDispatch(t, 0, 0)
-		executors[i] = argojob.New(fixtures[i].config)
+		executors[i] = newTestExecutor(t, fixtures[i].config)
 	}
 	synctest.Test(t, func(t *testing.T) {
 		start := clock.RealClock{}.Now()

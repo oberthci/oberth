@@ -40,7 +40,7 @@ func TestShutdownChildObservationLogging(t *testing.T) {
 			config.Children = children
 			var output bytes.Buffer
 			config.Logger = slog.New(slog.NewTextHandler(&output, nil))
-			e := argojob.New(config)
+			e := newTestExecutor(t, config)
 			if shutdown {
 				config.Cache.(*nativefake.Cache).Changed(f.child.Name)
 				_ = e.Run(ctx)

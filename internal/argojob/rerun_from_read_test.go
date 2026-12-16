@@ -40,7 +40,7 @@ func TestRerunFromOffersUsePublishedHoldWithoutClusterReads(t *testing.T) {
 	w.Annotations[nativebinding.AdmissionAnnotation] = r.Admission.Digest
 	w.Annotations[nativebinding.IdentityAnnotation] = r.Admission.SpecDigest
 	f.pods.ExecFunc = actionableTransport(f, 1)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 	r, err = f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)

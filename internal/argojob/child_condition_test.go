@@ -6,7 +6,6 @@ import (
 
 	wf "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 	"github.com/oberthci/oberth/internal/admissioncontract"
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/cronsync"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -41,7 +40,7 @@ func TestConditionedChildAcceptancePrecedesNativeReleaseAndSurvivesRestart(t *te
 	c := f.executorConfig()
 	c.PrepareChild = decideConditionChild
 	c.ChildRuns = interruptedChildStore{Store: f.s, committed: true}
-	if err := argojob.New(c).RecordChildForTest(t.Context(), f.child); err == nil {
+	if err := newTestExecutor(t, c).RecordChildForTest(t.Context(), f.child); err == nil {
 		t.Fatal("interrupted acceptance was hidden")
 	}
 	if f.child.Spec.Suspend == nil || !*f.child.Spec.Suspend {
@@ -52,7 +51,7 @@ func TestConditionedChildAcceptancePrecedesNativeReleaseAndSurvivesRestart(t *te
 		t.Fatal("restart changed a committed child decision")
 		return nil, nil
 	}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	compositionOK(t, e.RecordChildForTest(t.Context(), f.child))
 	w, err := c.Workflows.Get(t.Context(), f.child.Name, meta.GetOptions{})
 	compositionOK(t, err)
@@ -65,7 +64,7 @@ func TestConditionedChildAcceptancePrecedesNativeReleaseAndSurvivesRestart(t *te
 func TestConditionedChildWithoutFreshDecisionStaysSuspended(t *testing.T) {
 	f := conditionedChildFixture(t)
 	c := f.executorConfig()
-	if err := argojob.New(c).RecordChildForTest(t.Context(), f.child); err == nil {
+	if err := newTestExecutor(t, c).RecordChildForTest(t.Context(), f.child); err == nil {
 		t.Fatal("child inherited parent credentials without fresh admission")
 	}
 	w, err := c.Workflows.Get(t.Context(), f.child.Name, meta.GetOptions{})
@@ -85,12 +84,12 @@ func TestConditionedChildRejectsDriftBeforeNativeRelease(t *testing.T) {
 			c := f.executorConfig()
 			c.PrepareChild = decideConditionChild
 			c.ChildRuns = interruptedChildStore{Store: f.s, committed: true}
-			if err := argojob.New(c).RecordChildForTest(t.Context(), f.child); err == nil {
+			if err := newTestExecutor(t, c).RecordChildForTest(t.Context(), f.child); err == nil {
 				t.Fatal("interruption was hidden")
 			}
 			change(f.child)
 			c.ChildRuns = f.s
-			if err := argojob.New(c).RecordChildForTest(t.Context(), f.child); err == nil {
+			if err := newTestExecutor(t, c).RecordChildForTest(t.Context(), f.child); err == nil {
 				t.Fatal("changed pending child gained the committed credential decision")
 			}
 		})

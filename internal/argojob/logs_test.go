@@ -21,7 +21,7 @@ func TestLogBinding(t *testing.T) {
 	f.Object.Status.Nodes = wf.Nodes{n.ID: n}
 	p := nativePod(f.Object, n, 7)
 	pods := &fake.Pods{Object: p}
-	e := argojob.New(argojob.Config{Workflows: f, Pods: pods})
+	e := newTestExecutor(t, argojob.Config{Workflows: f, Pods: pods})
 	entry := runlog.ContainerLog{NodeID: n.ID, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: "main"}
 	stream, err := e.OpenLog(t.Context(), b, entry, false)
 	if err != nil {
@@ -56,7 +56,7 @@ func TestLogStreamCarriesVerifiedRestartCount(t *testing.T) {
 			if duringOpen {
 				pods.OnLogs = func() { pods.Object.Status.ContainerStatuses[0].RestartCount++ }
 			}
-			e := argojob.New(argojob.Config{Workflows: f, Pods: pods})
+			e := newTestExecutor(t, argojob.Config{Workflows: f, Pods: pods})
 			entry := runlog.ContainerLog{NodeID: n.ID, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: "main"}
 			stream, err := e.OpenLogCursor(t.Context(), b, entry, false)
 			if duringOpen {
@@ -88,7 +88,7 @@ func TestLogsRequireDeclaredContainer(t *testing.T) {
 			p := nativePod(f.Object, n, 7)
 			p.Spec.InitContainers = []core.Container{{Name: "init"}}
 			pods := &fake.Pods{Object: p}
-			e := argojob.New(argojob.Config{Workflows: f, Pods: pods})
+			e := newTestExecutor(t, argojob.Config{Workflows: f, Pods: pods})
 			entry := runlog.ContainerLog{NodeID: n.ID, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: container}
 			stream, err := e.OpenLog(t.Context(), b, entry, false)
 			if stream != nil {
@@ -121,7 +121,7 @@ func TestLogsRefuseMultipleControllersAndMismatchedNodeName(t *testing.T) {
 				p.Annotations["workflows.argoproj.io/node-name"] = "other"
 			}
 			pods := &fake.Pods{Object: p}
-			e := argojob.New(argojob.Config{Workflows: f, Pods: pods})
+			e := newTestExecutor(t, argojob.Config{Workflows: f, Pods: pods})
 			entry := runlog.ContainerLog{NodeID: n.ID, PodUID: string(p.UID), PodName: p.Name, Namespace: p.Namespace, Container: "main"}
 			if _, err := e.OpenLog(t.Context(), b, entry, false); err == nil || pods.Opens != 0 {
 				t.Fatal("unbound log opened", err)

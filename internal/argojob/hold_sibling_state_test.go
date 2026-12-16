@@ -25,7 +25,7 @@ func TestSiblingRerunAfterResumeAcceptance(t *testing.T) {
 	second := nativeHeldSiblings(t, f)
 	first := f.request.Hold
 	accepted := trackSiblingHelpers(f)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	f.before = func(ctx context.Context) error {
 		f.before = nil
 		f.request.Hold = second
@@ -57,7 +57,7 @@ func TestSiblingHelperStateSharedByHoldActions(t *testing.T) {
 	second := nativeHeldSiblings(t, f)
 	first := f.request.Hold
 	trackSiblingHelpers(f)
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	f.request.Hold = second
 	compositionOK(t, e.HoldResume(t.Context(), f.request))
 	f.request.Hold = first
@@ -106,7 +106,7 @@ func TestSiblingHoldStatusMustBeAvailable(t *testing.T) {
 				}
 				return transport(ctx, q)
 			}
-			e := argojob.New(f.config)
+			e := newTestExecutor(t, f.config)
 			rows, err := e.Holds(t.Context(), f.request.Binding)
 			compositionOK(t, err)
 			h := checkListedHold(t, rows, "run is still finishing")
@@ -125,7 +125,7 @@ func TestArmedSiblingNeedsCurrentPod(t *testing.T) {
 	nativeHeldSiblings(t, f)
 	// The native running node remains, but its Pod is absent from the live list.
 	f.config.Pods = f.pods
-	err := argojob.New(f.config).HoldResume(t.Context(), f.request)
+	err := newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
 	if err != nil || f.writes != 1 || f.dispatches != 1 {
 		t.Fatal("armed running node was treated as held without its Pod", err, f.writes, f.dispatches)
 	}
@@ -154,7 +154,7 @@ func TestSiblingHoldReadHonorsContext(t *testing.T) {
 			if mode == "deadline" {
 				want = context.DeadlineExceeded
 			}
-			err := argojob.New(f.config).HoldResume(ctx, f.request)
+			err := newTestExecutor(t, f.config).HoldResume(ctx, f.request)
 			if !errors.Is(err, want) || f.writes != 0 || f.dispatches != 0 {
 				t.Fatal("sibling status lost cancellation or its shared read budget", err, f.writes, f.dispatches)
 			}
@@ -179,7 +179,7 @@ func TestDefaultHoldPausesForSiblingRerunBeforeReadinessUpdate(t *testing.T) {
 		}
 		return siblingTransport(ctx, q)
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	f.request.Hold = second
 	compositionOK(t, e.HoldResume(t.Context(), f.request))
 	f.request.Hold = first
@@ -218,7 +218,7 @@ func checkReviewRound2RunningSibling(t *testing.T, stale bool) {
 		accepted[q.Pod] = f.accepted
 		return err
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	f.request.Hold = second
 	compositionOK(t, e.HoldResume(t.Context(), f.request))
 	if !accepted[second.PodName] || f.dispatches != 1 {

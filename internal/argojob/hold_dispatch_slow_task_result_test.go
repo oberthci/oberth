@@ -45,7 +45,7 @@ func checkSlowTaskResultFallback(t *testing.T, source string, enabled bool) {
 	if enabled {
 		f.config.TaskResults = reader
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
@@ -83,7 +83,7 @@ func TestResumeSlowTaskResultValidationKeepsFallback(t *testing.T) {
 	f.unknown = true
 	f.pods.ExecFunc = f.transport
 	f.config.Workflows = &slowReceiptValidation{Workflows: f.config.Workflows, dispatched: &f.accepted}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 		defer cancel()
@@ -107,7 +107,7 @@ func TestResumeLiveReplySkipsSlowTaskResult(t *testing.T) {
 		}
 		return f.transport(ctx, q)
 	}
-	e := argojob.New(f.config)
+	e := newTestExecutor(t, f.config)
 	synctest.Test(t, func(t *testing.T) {
 		start := (clock.RealClock{}).Now()
 		compositionOK(t, e.HoldResume(t.Context(), f.request))

@@ -132,7 +132,7 @@ func observeReleaseSiblings(t *testing.T, f *heldStatusFixture) {
 	c := f.config
 	c.Runs = heldObservationRuns{heldObservationRunStore: c.Runs, id: f.run.ID}
 	c.Reporter = holdListReleaseReporter{heldStatusReporter{stop: cancel}}
-	e := argojob.New(c)
+	e := newTestExecutor(t, c)
 	if err := e.Run(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal("observe both held steps", err)
 	}
