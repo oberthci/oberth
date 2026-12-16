@@ -3,6 +3,7 @@ package model
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"time"
 )
 
@@ -72,17 +73,18 @@ func OnlineAgents(agents map[string]OnlineAgent, includeRows bool) AgentsOnline 
 		}
 		out.ByVendor[row.Vendor]++
 	}
-	slices.SortFunc(out.Rows, func(a, b OnlineAgent) int {
+	sort.Slice(out.Rows, func(i, j int) bool {
+		a, b := out.Rows[i], out.Rows[j]
 		if n := b.LastSeen.Compare(a.LastSeen); n != 0 {
-			return n
+			return n < 0
 		}
 		if n := cmp.Compare(a.Agent, b.Agent); n != 0 {
-			return n
+			return n < 0
 		}
 		if n := cmp.Compare(a.Host, b.Host); n != 0 {
-			return n
+			return n < 0
 		}
-		return cmp.Compare(b.Issues[0], a.Issues[0])
+		return b.Issues[0] < a.Issues[0]
 	})
 	return out
 }
