@@ -57,7 +57,16 @@ func TestChannelRealRunAndHoldFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	decoder, stop = channelCommandPeer(t, a)
-	checkChannelRealFact(t, decoder, f, "finished")
+	checkChannelRealFact(t, decoder, f, "held")
+	var summary struct {
+		Params struct {
+			Content string
+			Meta    map[string]string
+		}
+	}
+	if err := decoder.Decode(&summary); err != nil || !strings.HasPrefix(summary.Params.Content, "1 older facts; channel_catch_up ") {
+		t.Fatal("restart replayed terminal fact", summary, err)
+	}
 	stop()
 	other := f.caller()
 	other.Actor.Identity = "another-worker"
@@ -72,6 +81,12 @@ func TestChannelRealRunAndHoldFacts(t *testing.T) {
 }
 
 func channelCommandPeer(t *testing.T, a application) (*json.Decoder, func()) {
+	t.Helper()
+	_, decoder, stop := channelCommandConnection(t, a)
+	return decoder, stop
+}
+
+func channelCommandConnection(t *testing.T, a application) (*json.Encoder, *json.Decoder, func()) {
 	t.Helper()
 	in, input := io.Pipe()
 	output, out := io.Pipe()
@@ -95,7 +110,7 @@ func channelCommandPeer(t *testing.T, a application) (*json.Decoder, func()) {
 	if err := encoder.Encode(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}); err != nil {
 		t.Fatal(err)
 	}
-	return decoder, stop
+	return encoder, decoder, stop
 }
 
 func checkChannelRealFact(t *testing.T, decoder *json.Decoder, f *heldStatusFixture, fact string) {
@@ -173,6 +188,10 @@ func TestChannelRevocationEndsWithOneCauseLine(t *testing.T) {
 	}
 	if err := encoder.Encode(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"}); err != nil {
 		t.Fatal(err)
+	}
+	var notice struct{ Params struct{ Content string } }
+	if err := decoder.Decode(&notice); err != nil || notice.Params.Content != "Channel stopped; read run state" {
+		t.Fatal("revocation missing fixed notice", notice, err)
 	}
 	if code := <-done; code != 1 || diagnostic.String() != "Identity revoked.\n" {
 		t.Fatal("revoked channel did not stop with one cause line", code, diagnostic.String())

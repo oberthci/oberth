@@ -77,7 +77,7 @@ func channelBootstrapBridge(t *testing.T, bindings apicontract.Bindings) (*bridg
 		t.Fatal(err)
 	}
 	t.Cleanup(disk.close)
-	return &bridge{client: remote, ctx: t.Context(), backgroundCtx: t.Context(), cancel: func() {}, out: &bytes.Buffer{}, channelDisk: disk}, cfg
+	return &bridge{config: cfg, client: remote, ctx: t.Context(), backgroundCtx: t.Context(), cancel: func() {}, out: &bytes.Buffer{}, channelDisk: disk}, cfg
 }
 
 func firstChannelRunHandler(t *testing.T, held bool) *fake.Handler[apicontract.RunListArgs, apicontract.RunPage] {

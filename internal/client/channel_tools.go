@@ -34,7 +34,7 @@ func (b *bridge) channelTool(ctx context.Context, req rpcRequest) {
 	result, err := b.channelCatchUp(ctx, *after)
 	if err != nil {
 		b.rpcError(req.ID, -32000, err)
-		if ctx.Err() == nil {
+		if ctx.Err() == nil && !channelOutage(err) {
 			b.stopChannel(err)
 		}
 		return

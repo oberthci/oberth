@@ -73,13 +73,20 @@ func (b *bridge) watchChannel() error {
 	}
 	defer disk.close()
 	b.channelDisk = disk
-	if !disk.saved {
-		if err := b.startChannelAtEnd(); err != nil {
+	if err := b.startChannelAtEnd(); err != nil {
+		return err
+	}
+	for {
+		args := apicontract.EventsWaitArgs{Own: true, Kinds: CIFactKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
+		var page apicontract.EventResult
+		err := b.channelRead(func() error { var err error; page, err = b.client.ReadEvents(b.backgroundCtx, args); return err })
+		if err != nil {
+			return err
+		}
+		if err := b.pushEvents(page); err != nil {
 			return err
 		}
 	}
-	args := apicontract.EventsWaitArgs{Own: true, Kinds: CIFactKinds(), TimeoutS: 600, AfterID: new(disk.cursor.EventID)}
-	return b.client.WatchEvents(b.backgroundCtx, args, b.pushEvents)
 }
 
 func (b *bridge) pushEvents(page apicontract.EventResult) error {

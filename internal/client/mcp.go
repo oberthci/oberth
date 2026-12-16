@@ -27,6 +27,7 @@ type Config struct {
 }
 
 type Client struct {
+	channelIdentity     func() error
 	eventSessionUsed    atomic.Bool
 	eventSession        string
 	leaseSession        string
@@ -73,6 +74,7 @@ func New(cfg Config) (*Client, error) {
 }
 
 // Close ends a standalone watch session and releases idle connections.
+//
 //nolint:contextcheck,nolintlint // Cleanup has its own two-second context; contextcheck consumes this marker.
 func (c *Client) Close() {
 	if c.eventSessionUsed.Swap(false) && c.leaseSession == "" {

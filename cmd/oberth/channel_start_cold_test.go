@@ -43,13 +43,18 @@ func TestChannelFirstStartColdHoldObservation(t *testing.T) {
 		t.Fatal(err)
 	}
 	decoder, stop = channelCommandPeer(t, a)
-	checkChannelRealFact(t, decoder, f, "finished")
+	checkChannelRealFact(t, decoder, f, "held")
+	checkChannelRestartSummary(t, decoder, 1, channelStartEvent{id: end + 1, sequence: 4})
 	stop()
 }
 
 func checkChannelUnresolvedStart(t *testing.T, a application, diagnostic *bytes.Buffer) {
 	t.Helper()
 	decoder, stop := channelCommandPeer(t, a)
+	var notice struct{ Params struct{ Content string } }
+	if err := decoder.Decode(&notice); err != nil || notice.Params.Content != "Channel stopped; read run state" {
+		t.Fatal("missing stop notice", notice, err)
+	}
 	var frame json.RawMessage
 	if err := decoder.Decode(&frame); err != io.EOF {
 		t.Fatal("unresolved first start did not stop before a push", string(frame), err)

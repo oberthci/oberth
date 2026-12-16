@@ -2,8 +2,10 @@ package client
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"sort"
+	"strconv"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
@@ -11,18 +13,33 @@ import (
 )
 
 func (b *bridge) startChannelAtEnd() error {
-	page, err := b.client.ReadEvents(b.backgroundCtx, apicontract.EventsWaitArgs{Own: true, Snapshot: true, Kinds: CIFactKinds()})
+	var page apicontract.EventResult
+	err := b.channelRead(func() error {
+		var err error
+		page, err = b.client.ReadEvents(b.backgroundCtx, apicontract.EventsWaitArgs{Own: true, Snapshot: true, Kinds: CIFactKinds()})
+		return err
+	})
 	if err != nil {
 		return err
 	}
 	end := page.NextAfterID
+	after := b.channelDisk.cursor.EventID
+	older := 0
+	if b.channelDisk.saved {
+		older, err = b.channelOlderFacts(after, end)
+		if err != nil {
+			return err
+		}
+	}
 	facts, err := b.channelOpenHolds(end)
 	if err != nil {
 		return err
 	}
 	// Save the boundary before any output, so an interrupted bootstrap cannot
 	// resume inside the skipped history. Initial holds retain their journal IDs.
-	if err := b.channelDisk.save(channelCursor{EventID: end}); err != nil {
+	next := b.channelDisk.cursor
+	next.EventID = max(next.EventID, end)
+	if err := b.channelDisk.save(next); err != nil {
 		return err
 	}
 	sort.Slice(facts, func(i, j int) bool { return facts[i].ID < facts[j].ID })
@@ -31,7 +48,46 @@ func (b *bridge) startChannelAtEnd() error {
 			return err
 		}
 	}
+	if older > 0 {
+		command := fmt.Sprintf(`channel_catch_up {"event_id":%d}`, after)
+		next = b.channelDisk.cursor
+		next.Sequence++
+		if err := b.channelDisk.save(next); err != nil {
+			return err
+		}
+		notice := channelNotice{Content: fmt.Sprintf("%d older facts; %s", older, command), Meta: map[string]string{"kind": "history_summary", "event_id": strconv.FormatInt(next.EventID, 10), "sequence": strconv.FormatUint(next.Sequence, 10), "next_command": command}}
+		data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "notifications/claude/channel", "params": notice})
+		return b.emit(b.backgroundCtx, data)
+	}
 	return nil
+}
+
+func (b *bridge) channelOlderFacts(after, end int64) (int, error) {
+	count := 0
+	for after < end {
+		var page apicontract.EventResult
+		err := b.channelRead(func() error {
+			var err error
+			page, err = b.client.ReadEvents(b.backgroundCtx, apicontract.EventsWaitArgs{Own: true, Snapshot: true, Kinds: CIFactKinds(), AfterID: new(after), Limit: 200})
+			return err
+		})
+		if err != nil {
+			return 0, err
+		}
+		for _, e := range page.Events {
+			if e.ID <= end && channelContent(e) != "" {
+				count++
+			}
+		}
+		if !page.HasMore || page.NextAfterID >= end {
+			return count, nil
+		}
+		if page.NextAfterID <= after {
+			return 0, failure("reply", nil)
+		}
+		after = page.NextAfterID
+	}
+	return count, nil
 }
 
 func (b *bridge) channelOpenHolds(end int64) ([]model.AgentEvent, error) {
@@ -39,7 +95,7 @@ func (b *bridge) channelOpenHolds(end int64) ([]model.AgentEvent, error) {
 	args := apicontract.RunListArgs{Own: true, Held: true, Limit: 100}
 	for {
 		var page apicontract.RunPage
-		if err := b.client.Invoke(b.backgroundCtx, "run_list", args, &page); err != nil {
+		if err := b.channelRead(func() error { return b.client.Invoke(b.backgroundCtx, "run_list", args, &page) }); err != nil {
 			return nil, err
 		}
 		for _, run := range page.Runs {
@@ -59,7 +115,9 @@ func (b *bridge) channelOpenHolds(end int64) ([]model.AgentEvent, error) {
 func (b *bridge) channelHeldEvents(run apicontract.RunRecord, end int64) ([]model.AgentEvent, error) {
 	// The hold list retains unknown entries omitted from the run projection.
 	var holds apicontract.HoldPage
-	if err := b.client.Invoke(b.backgroundCtx, "run_hold_list", apicontract.RunHoldListArgs{ID: run.ID}, &holds); err != nil {
+	if err := b.channelRead(func() error {
+		return b.client.Invoke(b.backgroundCtx, "run_hold_list", apicontract.RunHoldListArgs{ID: run.ID}, &holds)
+	}); err != nil {
 		return nil, err
 	}
 	if slices.ContainsFunc(holds.Holds, func(h model.LiveHold) bool { return h.AvailabilityUnknown }) {
@@ -69,7 +127,8 @@ func (b *bridge) channelHeldEvents(run apicontract.RunRecord, end int64) ([]mode
 	facts := map[string]model.AgentEvent{}
 	args := apicontract.EventsWaitArgs{Own: true, Snapshot: true, AfterID: new(int64(0)), RunIDs: []string{run.ID}, Kinds: []string{"run.held"}, Limit: 200}
 	for *args.AfterID < end {
-		page, err := b.client.ReadEvents(b.backgroundCtx, args)
+		var page apicontract.EventResult
+		err := b.channelRead(func() error { var err error; page, err = b.client.ReadEvents(b.backgroundCtx, args); return err })
 		if err != nil {
 			return nil, err
 		}

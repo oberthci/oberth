@@ -20,8 +20,9 @@ The [channel reference](https://code.claude.com/docs/en/channels-reference) desc
 delivery limits.
 
 The channel starts one blocking watch after initialization, using the caller's own identity and the
-existing run, hold, promotion and publication event cursor. With no saved cursor, the first start
-begins at the current end of the event list and sends only holds still open on its owned runs, once.
+existing run, hold, promotion and publication event cursor. Every start begins at the current end
+and sends only holds still open on its owned runs. A saved cursor adds one summary of older facts
+with a channel_catch_up command; it does not replay ended holds or finished runs.
 Do not start a second background
 `events_wait` watch in the tools connection. Push is a hint; the event list is the record. Do not
 use `/fork` or continue a previous channel session: hosts can silently drop notifications after
@@ -36,11 +37,11 @@ explicit tool reads. Read the run or list its holds through the tools connection
 action consent. Timeouts continue from the returned cursor. A history gap reports the lost cursor
 range once and keeps watching retained and new facts.
 Use its channel_catch_up command to read retained facts; pruned facts need current-state inspection.
-An access refusal stops the channel. Session exit cancels its watch. The selected uplink profile
-keeps the private cursor and sequence in `channel.json`; a restart resumes that cursor, including
-facts
-recorded while stopped. One channel may use a profile at a time. Catch-up reads authorize again and
-do not move the push cursor.
+While stdin stays open, connection outages resume reads from the saved cursor, preserving sequence
+numbers and facts recorded during the outage. Session exit cancels the watch. An access refusal,
+changed profile or busy cursor lock stops the channel with "Channel stopped; read run state".
+The selected uplink profile keeps the private cursor and sequence in `channel.json`. One channel
+may use a profile at a time. Catch-up reads authorize again and do not move the push cursor.
 The own filter selects an identity, not a session. Sessions sharing that identity each see its
 facts.
 Channel reads create no retained MCP Tasks and write no observation rows, including on unrelated

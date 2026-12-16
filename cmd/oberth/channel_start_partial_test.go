@@ -54,7 +54,9 @@ func TestChannelFirstStartPartialHoldObservation(t *testing.T) {
 				t.Fatal(err)
 			}
 			decoder, stop = channelCommandPeer(t, a)
-			checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", end + 2, 4})
+			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end - 1, 4})
+			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end, 5})
+			checkChannelRestartSummary(t, decoder, 1, channelStartEvent{id: end + 1, sequence: 6})
 			stop()
 		})
 	}
@@ -166,5 +168,18 @@ func checkChannelStartEvent(t *testing.T, decoder *json.Decoder, want channelSta
 	}
 	if err := decoder.Decode(&frame); err != nil || frame.Params.Meta["kind"] != want.kind || frame.Params.Meta["event_id"] != fmt.Sprint(want.id) || frame.Params.Meta["sequence"] != fmt.Sprint(want.sequence) {
 		t.Fatal("channel lost or repeated a startup fact", frame, err)
+	}
+}
+
+func checkChannelRestartSummary(t *testing.T, decoder *json.Decoder, count int, cursor channelStartEvent) {
+	t.Helper()
+	var frame struct {
+		Params struct {
+			Content string
+			Meta    map[string]string
+		}
+	}
+	if err := decoder.Decode(&frame); err != nil || frame.Params.Content != fmt.Sprintf(`%d older facts; channel_catch_up {"event_id":%d}`, count, cursor.id) || frame.Params.Meta["sequence"] != fmt.Sprint(cursor.sequence) {
+		t.Fatal("missing restart summary", frame, err)
 	}
 }

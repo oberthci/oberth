@@ -228,7 +228,9 @@ class GuidanceContract(unittest.TestCase):
                        "channel_catch_up", "claude --continue", "Tools and the standing watch work without a restart",
                        "plugin:<name>@<marketplace>", "Push is a hint; the event list is the record",
                        "lost cursor range once", "keeps watching retained and new facts",
-                       "pruned facts need current-state inspection"):
+                       "pruned facts need current-state inspection", "connection outages resume reads from the saved cursor",
+                       "Every start begins at the current end", "one summary of older facts",
+                       "Channel stopped; read run state"):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, guide)
 

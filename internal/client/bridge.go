@@ -105,7 +105,17 @@ func bridgeClient(config BridgeConfig) (*Client, error) {
 	}
 	config.Config.Options = inheritProfile(Options{}, p, dir)
 	config.Config.Diagnostic = config.Diagnostic
-	return New(config.Config)
+	remote, err := New(config.Config)
+	if err == nil && config.Channel {
+		err = remote.pinChannelIdentity(config)
+	}
+	if err != nil {
+		if remote != nil {
+			remote.Close()
+		}
+		return nil, err
+	}
+	return remote, nil
 }
 
 func (b *bridge) read(ctx context.Context, in io.Reader) error {
