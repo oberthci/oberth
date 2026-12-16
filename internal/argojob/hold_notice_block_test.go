@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	"github.com/oberthci/oberth/internal/argojob"
 	"github.com/oberthci/oberth/internal/model"
 	statefake "github.com/oberthci/oberth/internal/stateport/fake"
 )
@@ -20,7 +19,7 @@ func TestObservedHeldNoticeCarriesBlock(t *testing.T) {
 				notices = append(notices, h)
 				return nil
 			}
-			compositionOK(t, argojob.New(f.config).ObserveHoldsForTest(t.Context(), f.request.Binding))
+			compositionOK(t, newTestExecutor(t, f.config).ObserveHoldsForTest(t.Context(), f.request.Binding))
 			if len(notices) != 1 || notices[0].Actionable || notices[0].Reason != reason || !notices[0].Blocked() {
 				t.Fatal("held notice hid the block", reason, notices)
 			}

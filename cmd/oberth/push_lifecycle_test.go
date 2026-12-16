@@ -166,6 +166,12 @@ func pinPushNotices(t *testing.T, server *api.Server, f *heldStatusFixture, hold
 		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " build"},
 		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " other"},
 	}
+	for i := range want {
+		want[i].Actionable = !secret
+		if secret {
+			want[i].Reason = "secret step follows"
+		}
+	}
 	if !reflect.DeepEqual(wait.HeldNotices, want) {
 		t.Fatalf("notices differ: %+v; want %+v", wait.HeldNotices, want)
 	}

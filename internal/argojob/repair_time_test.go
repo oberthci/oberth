@@ -10,7 +10,7 @@ import (
 )
 
 func TestRepairTimeHooksUseServerAssistWindows(t *testing.T) {
-	executor := argojob.New(argojob.Config{})
+	executor := newTestExecutor(t, argojob.Config{})
 	for _, p := range []nativebinding.Preparation{
 		{Assist: true},
 		{Assist: true, HoldNoticeTTL: 90 * time.Second, HoldTTL: 12 * time.Minute},
