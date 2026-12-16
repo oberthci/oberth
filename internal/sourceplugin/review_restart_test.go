@@ -34,7 +34,12 @@ func TestReviewPluginRestartsWithCrashedSocket(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- Serve(ctx, path, &Client{}) }()
 	nativeContext := logging.WithLogger(ctx, logging.NewTestLogger(logging.Error, logging.Text))
-	driver, driverErr := nativeplugin.NewDriver(nativeContext, "oberth", path, time.Second)
+	// Startup and the native gRPC handshake share the Go test's deadline.
+	connectionTimeout := time.Duration(1<<63 - 1)
+	if deadline, ok := t.Deadline(); ok {
+		connectionTimeout = time.Until(deadline) //nolint:forbidigo // Native I/O follows the real test deadline.
+	}
+	driver, driverErr := nativeplugin.NewDriver(nativeContext, "oberth", path, connectionTimeout)
 	if driver != nil {
 		_ = driver.Close()
 	}
