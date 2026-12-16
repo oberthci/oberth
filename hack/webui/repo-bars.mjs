@@ -1,5 +1,5 @@
 import {writeFile,mkdir} from 'node:fs/promises';
-import {check} from './cdp.mjs';
+import {check,launch} from './cdp.mjs';
 
 export async function repoBars(client) {
  const results=[],widths=[1440,1100,1380,1340,1000,1280,1339,1439,1920,999,768,600,390];
@@ -69,7 +69,9 @@ export async function repoAppearance(client) {
 }
 
 // A narrow window clips old runs while retaining each fixed-width newest link.
-async function clippedHistory(client) {
+async function clippedHistory(parent) {
+ const client=await launch({artifacts:parent.artifacts+'/history-pointer'});
+ try {
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
  await client.loaded('/repos?view=all&upstreams=*','.repos .bar');await client.evaluate('screen.reading');
  const facts=await client.evaluate(`(()=>{
@@ -81,7 +83,7 @@ async function clippedHistory(client) {
  check(facts.count===20&&facts.first<0&&Math.abs(facts.last)<.1&&facts.widths.every(w=>w===7)&&facts.visible===7,'oldest bars clipped first without stretching '+JSON.stringify(facts));
  const positions=()=>[...document.querySelectorAll('.repos .row,.repos .row > *,.repos .bar')].map(n=>{const {x,y,width,height}=n.getBoundingClientRect();return {x,y,width,height};});
  for(const coarse of [false,true])for(const palette of ['dark','light']) {
-  await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:coarse,maxTouchPoints:1});
+  if(coarse)await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
   check(await client.evaluate(coarse?`matchMedia('(hover:none) and (pointer:coarse)').matches`:`matchMedia('(hover:hover) and (pointer:fine)').matches`),'history fixture must exercise the requested pointer capability');
   await client.evaluate(`theme(${JSON.stringify(palette)})`);
   const baseline=await client.evaluate(`(${positions})()`);
@@ -95,8 +97,8 @@ async function clippedHistory(client) {
   check(hover===!coarse&&focus.rowFocus&&focus.barFocus,'history hover follows capability and keyboard focus restores colour '+JSON.stringify({coarse,palette,hover,focus}));
   check(JSON.stringify(baseline)===JSON.stringify(focus.geometry),'history interactions and refit cause no layout shift');
  }
- await client.cdp('Emulation.setTouchEmulationEnabled',{enabled:false});
  return facts;
+ } finally {await client.close();}
 }
 
 async function emptyHistory(client) {
