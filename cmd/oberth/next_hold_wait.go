@@ -73,11 +73,10 @@ func (a application) renderHeldPickups(result apicontract.WaitResult, holds []mo
 type holdWait struct {
 	deadline time.Time
 	previous []string
-	until    string
 }
 
 func (a application) filterWaitHolds(ctx context.Context, session *flowSession, wait holdWait, result *apicontract.WaitResult) (json.RawMessage, bool, error) {
-	if waitReplyDelivered(*result, wait.until) {
+	if waitReplyDelivered(*result) {
 		data, err := json.Marshal(result)
 		return data, false, err
 	}
@@ -106,8 +105,8 @@ func (a application) filterWaitHolds(ctx context.Context, session *flowSession, 
 }
 
 // A live notice needs the current listing before it is shown, even beside an end.
-func waitReplyDelivered(r apicontract.WaitResult, until string) bool {
-	return !waitShowsHolds(until, r.HasHoldNotice()) || r.TimedOut || r.Run == nil || r.Run.Status != stepmodel.RunRunning || len(r.HoldEnds) > 0 && len(r.HeldNotices) == 0
+func waitReplyDelivered(r apicontract.WaitResult) bool {
+	return r.TimedOut || r.Run == nil || r.Run.Status != stepmodel.RunRunning || len(r.HoldEnds) > 0 && len(r.HeldNotices) == 0
 }
 
 func waitHoldEligible(run string, h model.LiveHold) bool {

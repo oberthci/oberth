@@ -22,7 +22,7 @@ func displayBridge(ctx context.Context, remote *client.Client, view client.ToolD
 		return display, ok
 	}
 	_ = json.Unmarshal(view.Params, &input)
-	if waitReplyDelivered(result, input.Arguments.Until) || !result.HasHoldNotice() {
+	if !waitShowsHolds(input.Arguments.Until, result.HasHoldNotice()) || waitReplyDelivered(result) || !result.HasHoldNotice() {
 		return display, ok
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
