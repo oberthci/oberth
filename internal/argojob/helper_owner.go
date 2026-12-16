@@ -163,8 +163,8 @@ func (o *holdOwner) stopLocked() {
 func (o *holdOwner) request(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
 	// Request framing stays bounded even when a rerun outlives idle expiry.
-	_ = conn.SetReadDeadline(o.runtime.now().Add(time.Second))
-	stream := &holdStream{conn: conn, now: o.runtime.now}
+	_ = conn.SetReadDeadline(holdSocketDeadline())
+	stream := &holdStream{conn: conn}
 	var r holdRequest
 	if err := readHoldFrame(conn, &r); err != nil {
 		_ = stream.send(holdFrame{Type: "refused", Reason: "invalid request"})

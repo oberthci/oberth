@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 	"sync/atomic"
-	"time"
 )
 
 type holdServer struct {
@@ -29,7 +28,7 @@ func (r holdRuntime) serve(ctx context.Context) {
 
 func (r holdRuntime) unavailable(conn net.Conn) {
 	defer conn.Close()
-	_ = conn.SetDeadline(r.now().Add(time.Second))
+	_ = conn.SetDeadline(holdSocketDeadline())
 	var request holdRequest
 	if readHoldFrame(conn, &request) == nil {
 		_ = writeHoldFrame(conn, holdUnavailableFrame(request))
