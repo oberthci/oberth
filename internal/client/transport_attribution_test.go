@@ -36,29 +36,34 @@ func TestTransportAttributionEncodedByteLimit(t *testing.T) {
 	for _, source := range []string{"bridge", "agent", "hold", "lease"} {
 		t.Run(source, func(t *testing.T) {
 			for _, extra := range []int{0, 1} {
-				_, _, empty, _ := attributionRequest(t, source, "")
-				padding := strings.Repeat("x", apicontract.RequestBytes-len(empty)+extra)
-				c, raw, expected, ctx := attributionRequest(t, source, padding)
-				if len(raw) >= apicontract.RequestBytes || len(expected) != apicontract.RequestBytes+extra {
-					t.Fatal("invalid augmented boundary fixture", len(raw), len(expected))
-				}
-				calls := 0
-				c.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
-					calls++
-					checkAttributionWire(t, r.Body, expected)
-					return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
-				})
-				resp, err := c.send(ctx, http.MethodPost, raw, nil)
-				if extra == 0 {
-					if err != nil || calls != 1 {
-						t.Fatal("exact augmented budget refused", calls, err)
-					}
-					_ = resp.Body.Close()
-				} else if err == nil || calls != 0 || !strings.Contains(err.Error(), "request") {
-					t.Fatal("oversized augmented request sent", calls, err)
-				}
+				checkAttributionByteLimit(t, source, extra)
 			}
 		})
+	}
+}
+
+func checkAttributionByteLimit(t *testing.T, source string, extra int) {
+	t.Helper()
+	_, _, empty, _ := attributionRequest(t, source, "")
+	padding := strings.Repeat("x", apicontract.RequestBytes-len(empty)+extra)
+	c, raw, expected, ctx := attributionRequest(t, source, padding)
+	if len(raw) >= apicontract.RequestBytes || len(expected) != apicontract.RequestBytes+extra {
+		t.Fatal("invalid augmented boundary fixture", len(raw), len(expected))
+	}
+	calls := 0
+	c.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+		calls++
+		checkAttributionWire(t, r.Body, expected)
+		return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+	})
+	resp, err := c.send(ctx, http.MethodPost, raw, nil)
+	if extra == 0 {
+		if err != nil || calls != 1 {
+			t.Fatal("exact augmented budget refused", calls, err)
+		}
+		_ = resp.Body.Close()
+	} else if err == nil || calls != 0 || !strings.Contains(err.Error(), "request") {
+		t.Fatal("oversized augmented request sent", calls, err)
 	}
 }
 
