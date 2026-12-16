@@ -152,6 +152,7 @@ func TestObservationRetentionEvictsLargestOwnersOldestFinished(t *testing.T) {
 	if count != 1024 {
 		t.Fatal("eviction did not preserve the retained ceiling", count)
 	}
+	assertObservationAccounting(t, s)
 }
 
 // A result that settled less than an hour ago keeps its promised hour.

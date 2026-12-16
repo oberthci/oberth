@@ -256,7 +256,8 @@
     "TestIssueExplicitLinkReleaseCommitOnMain": 3.42,
     "TestTaskHoldSummaryKeepsLiveObservation": 3.34,
     "TestIssueCreateRequiresARegisteredChoice": 3.09,
-    "TestIssueImportSizeAndProjectionHaveDistinctReasons": 3.07
+    "TestIssueImportSizeAndProjectionHaveDistinctReasons": 3.07,
+    "TestStandingWatchSessionsShareIdentityRetention": 16.46
   },
   "internal/store": {
     "TestAssistBannerAuditLookahead": 9.5,
