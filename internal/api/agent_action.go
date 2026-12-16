@@ -17,7 +17,7 @@ func (s *Server) ObservePush(a actor.Actor, agent, host string) {
 	if agent == "" || !(model.IssueSession{Agent: agent, Host: host}).Valid() {
 		return
 	}
-	s.presence.action(apicontract.Caller{Actor: a, Agent: agent, Host: host}, "git push", s.config.Runtime.Now())
+	s.presence.action(apicontract.Caller{Actor: a, CredentialID: a.Fingerprint, Agent: agent, Host: host}, "git push", s.config.Runtime.Now())
 }
 
 func (p *agentPresence) action(c apicontract.Caller, operation string, now time.Time) {
