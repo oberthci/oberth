@@ -21,7 +21,7 @@ export async function issuePriority(client) {
    check(JSON.stringify(state.priorities.map(n=>n.priority))==='["high","medium"]','default priority rows '+JSON.stringify(state));
    check(state.priorities.every(n=>n.title==='Priority: '+n.priority&&n.aria===n.title),'priority accessible name lost');
    check(!state.overflow&&state.rows.every(n=>n.height===37&&n.mark>0&&n.mark<=6&&n.markWidth===3&&n.visible),'priority rows wrapped '+JSON.stringify({width,palette,state}));
-   check(state.counts==='1 high · 1 medium · 0 low open','priority count line '+state.counts);
+   check(state.counts==='1 high · 1 medium · 1 low open','priority count line '+state.counts);
    check(JSON.stringify(state.selected)==='["High","Medium"]','default selected priorities');
    const control=await client.evaluate(`innerWidth>=1100?document.querySelector('.priority-row').checkVisibility():document.querySelector('.priority-picker').checkVisibility()`);
    check(control,'priority filter unavailable at '+width);
@@ -31,7 +31,7 @@ export async function issuePriority(client) {
   }
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   await load('/issues?priority=low&upstreams=*');
-  const low=await snapshot();check(low.priorities.length===1&&low.priorities[0].priority==='low'&&low.counts==='0 high · 0 medium · 1 low open','low filter '+JSON.stringify(low));
+  const low=await snapshot();check(low.priorities.length===1&&low.priorities[0].priority==='low'&&low.counts==='1 high · 1 medium · 1 low open','low filter '+JSON.stringify(low));
   await client.evaluate(`document.querySelector('.priority-row').parentElement.querySelector('.repo-reset').click()`);
   await client.evaluate(`new Promise(resolve=>{const test=()=>{if(document.querySelectorAll('.issues a.row').length===2&&!new URLSearchParams(location.search).has('priority')){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`);
   const reset=await snapshot();check(JSON.stringify(reset.selected)==='["High","Medium"]','Reset did not restore default');

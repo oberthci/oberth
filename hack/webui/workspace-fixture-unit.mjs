@@ -45,3 +45,18 @@ test('fixture API recomputes page, parent, detail and unassigned counts after ev
  const unassigned=await read('/api/issues?unassigned=true&state=all');
  assert.deepEqual(unassigned.counts,page.workspace.unassigned);
 });
+test('workspace priority totals ignore priority while rows and other counts keep it',async()=>{
+ const data=fixture.workspaceFixture(),base=data.issues[0];
+ data.issues=['high','medium','low'].map((priority,i)=>({...base,id:301-i,title:'Example task',priority,state:'open'}));
+ data.issues.push({...base,id:298,title:'Other task',priority:'low'}, {...base,id:297,title:'Example task',priority:'low',state:'closed'});
+ const context={URL,Response,location:{href:'http://fixture.invalid'},window:{},fetch:()=>assert.fail('unexpected native fetch')};
+ vm.createContext(context);vm.runInContext(fixture.workspaceInjection(data),context);
+ const read=async q=>(await context.window.fetch('/api/issues?query=Example&'+q)).json();
+ for(const [priority,total] of [['high,medium',2],['low',1],['high,medium,low',3]]){
+  const page=await read('workspace=true&priority='+priority);
+  assert.deepEqual(['high','medium','low'].map(key=>page.counts[key]),[1,1,1]);
+  assert.equal(page.total,total);assert.equal(page.counts.open,total);assert.equal(page.issues.length,total);
+ }
+ const rows=await read('priority=high,medium');
+ assert.equal(rows.counts.low||0,0,'row-only reads keep their priority filter');
+});
