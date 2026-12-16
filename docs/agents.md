@@ -39,7 +39,7 @@ Never substitute a bare name or checkout file; admin profiles are refused.
 The profile pins HTTPS trust; no private-CA edits or key paths are needed.
 Use CLI commands until tools connect; missing profile selection gives setup guidance.
 The server, enrollment and standalone CLI use MCP 2026-07-28; the bridge also accepts 2025-06-18.
-Codex CLI 0.177.x needs no Tasks support; waits block for at most 600 seconds.
+Codex CLI 0.177.x needs no Tasks; waits block ≤600s; set `mcp_servers.oberth.tool_timeout_sec`=900.
 For assistance, use `run_wait until=held`; after `timed_out:true`, read state before another wait.
 Native Tasks and forms need Claude Code 2.1.331+ in the interactive terminal main conversation,
 v2 runtime, direct Anthropic connection, feature flags and MCP skills enabled; Fable, Opus 4.8,
@@ -50,8 +50,7 @@ Clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and CLAUDE_CODE_DISABLE_MCP_TASK_BACK
 then start a new session and rediscover/attach. Keep the same server name, transport, command/URL,
 args, env, headers and timeout for same-session recovery. Otherwise read durable state and attach
 afresh. Recovery never restarts CI. Unsupported hosts must upgrade or use the standalone CLI.
-[Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md);
-setting `mcp_servers.oberth.tool_timeout_sec` = 900.
+[Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md).
 Choose issue priority: high = P1 (broken, insecure, data at risk); medium = P2 and what the owner
 asks now; low = minor findings. File low findings; never drop them. Default: medium.
 Use `--priority` on issue create, update and list; list accepts a comma-separated set.
