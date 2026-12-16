@@ -45,7 +45,7 @@ func (s *Service) presentHoldParticipants(ctx context.Context, r stateport.Run, 
 		if err != nil {
 			return err
 		}
-		h.Refusals = record.Refusals
+		h.Refusals, h.RefusalCount = record.Refusals, record.RefusalCount
 		people, err := s.c.HoldStore.HoldParticipants(ctx, q)
 		if err != nil {
 			return err

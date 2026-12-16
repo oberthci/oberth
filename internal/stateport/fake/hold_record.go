@@ -14,7 +14,6 @@ func (f *Runs) HoldRecord(ctx context.Context, q stateport.HoldAction) (model.Ho
 	if err := f.before(ctx, "HoldRecord", false); err != nil {
 		return record, err
 	}
-	count := 0
 	for _, row := range f.data.audits {
 		if row.ResourceID != q.RunID || row.ResourceType != "run" || row.Action != "run.assist" {
 			continue
@@ -25,10 +24,6 @@ func (f *Runs) HoldRecord(ctx context.Context, q stateport.HoldAction) (model.Ho
 		}
 		if !sameHoldRecord(audit, q) {
 			continue
-		}
-		count++
-		if count > 4096 {
-			return record, runProblem("invalid_input")
 		}
 		stateport.ObserveHoldRecord(&record, audit, row.CreatedAt, row.Actor)
 	}

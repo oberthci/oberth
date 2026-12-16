@@ -127,3 +127,8 @@ func mergeHoldAttribution(old *model.HoldParticipant, p model.HoldParticipant) {
 		old.Session = p.Session
 	}
 }
+
+// SameHoldParticipantReceipt retains attribution and session lifecycle separately.
+func SameHoldParticipantReceipt(a, b model.HoldParticipant) bool {
+	return a.Actor == b.Actor && a.Label == b.Label && a.Host == b.Host && a.Session == b.Session
+}

@@ -108,7 +108,7 @@ func (s *Service) cycleRecords(ctx context.Context, r stateport.Run, records []m
 			c.Cause = record.Refusals[len(record.Refusals)-1].Reason
 		}
 
-		cycles = append(cycles, apicontract.AssistCycle{ResumedBy: record.ResumedBy, ResumedAt: record.ResumedAt, ExecCount: record.ExecCount, Refusals: record.Refusals, Sequence: c.Sequence, Step: r.StepNames().StepSelector(c.Step), Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
+		cycles = append(cycles, apicontract.AssistCycle{ResumedBy: record.ResumedBy, ResumedAt: record.ResumedAt, ExecCount: record.ExecCount, Refusals: record.Refusals, RefusalCount: record.RefusalCount, Sequence: c.Sequence, Step: r.StepNames().StepSelector(c.Step), Actor: c.Actor, Generation: c.Generation, StartedAt: c.StartedAt, FinishedAt: c.FinishedAt, Outcome: c.Outcome, Cause: c.Cause, Exit: c.Exit, PatchSHA256: c.Patch.Digest, PatchBytes: c.Patch.Size, PatchState: c.Patch.State})
 	}
 	return cycles, nil
 }

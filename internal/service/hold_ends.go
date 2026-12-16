@@ -21,7 +21,7 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 	if h.OpenBy.IsZero() {
 		h.OpenBy = q.OpenBy
 	}
-	end.Refusals = record.Refusals
+	end.Refusals, end.RefusalCount = record.Refusals, record.RefusalCount
 	if record.SecondsAfterOpen > 0 {
 		end.SecondsAfterOpen = new(record.SecondsAfterOpen)
 	}
@@ -44,7 +44,7 @@ func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport
 		people[i].Session = ""
 	}
 	end.HeldNotice, end.At, end.Participants = h, s.c.Now().UTC(), people
-	body, err := json.Marshal(end)
+	body, err := marshalHoldEnd(end)
 	if err != nil {
 		return stateport.EventWrite{}, err
 	}
@@ -107,4 +107,16 @@ func holdEndContains(ends []model.HoldEnd, h model.HeldNotice) bool {
 	return slices.ContainsFunc(ends, func(end model.HoldEnd) bool {
 		return end.RunID == h.RunID && end.ContinuationKey() == h.ContinuationKey()
 	})
+}
+
+// Keep the newest refusal details that fit the event, with the exact total.
+// The complete refusal journal remains in the generation's audits.
+func marshalHoldEnd(end model.HoldEnd) ([]byte, error) {
+	for {
+		body, err := json.Marshal(end)
+		if err != nil || len(body) <= model.MaxEventDataBytes || len(end.Refusals) == 0 {
+			return body, err
+		}
+		end.Refusals = end.Refusals[1:]
+	}
 }

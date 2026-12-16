@@ -40,6 +40,8 @@ func (h HeldNotice) ContinuationKey() string {
 // Actionable describes resume readiness; Remedy can offer inspection while waiting.
 type LiveHold struct {
 	HeldNotice
+	// RefusalCount includes history older than the latest 128 Refusals.
+	RefusalCount int               `json:"refusal_count,omitempty"`
 	Refusals     []HoldRefusal     `json:"refusals,omitempty"`
 	HoldReason   string            `json:"hold_reason,omitempty"`
 	Participants []HoldParticipant `json:"participants,omitempty"`

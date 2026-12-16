@@ -15,8 +15,10 @@ type HoldRefusal struct {
 // HoldRecord projects durable generation facts independently of a repair cycle.
 type HoldRecord struct {
 	HeldNotice
-	Refusals  []HoldRefusal `json:"refusals,omitempty"`
-	ResumedBy string        `json:"resumed_by,omitempty"`
-	ResumedAt *time.Time    `json:"resumed_at,omitempty"`
-	ExecCount int           `json:"exec_count"`
+	// RefusalCount includes history older than the latest 128 Refusals.
+	RefusalCount int           `json:"refusal_count,omitempty"`
+	Refusals     []HoldRefusal `json:"refusals,omitempty"`
+	ResumedBy    string        `json:"resumed_by,omitempty"`
+	ResumedAt    *time.Time    `json:"resumed_at,omitempty"`
+	ExecCount    int           `json:"exec_count"`
 }

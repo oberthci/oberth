@@ -17,11 +17,7 @@ func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, acto
 		record.SecondsAfterOpen = a.TTLSeconds
 	}
 	if a.RefusalReason != "" {
-		refusal := model.HoldRefusal{HeldNotice: record.HeldNotice, Actor: actor, Reason: a.RefusalReason, At: at}
-		if a.Participant != nil {
-			refusal.Label, refusal.Host = a.Participant.Label, a.Participant.Host
-		}
-		record.Refusals = append(record.Refusals, refusal)
+		observeHoldRefusal(record, a, at, actor)
 		return
 	}
 	if a.Cycle == nil {
@@ -35,4 +31,18 @@ func ObserveHoldRecord(record *model.HoldRecord, a HoldAudit, at time.Time, acto
 			record.ResumedAt, record.ResumedBy = new(at), actor
 		}
 	}
+}
+
+func observeHoldRefusal(record *model.HoldRecord, a HoldAudit, at time.Time, actor string) {
+	refusal := model.HoldRefusal{HeldNotice: record.HeldNotice, Actor: actor, Reason: a.RefusalReason, At: at}
+	if a.Participant != nil {
+		refusal.Label, refusal.Host = a.Participant.Label, a.Participant.Host
+	}
+	record.RefusalCount++
+	const limit = 128
+	if len(record.Refusals) == limit {
+		copy(record.Refusals, record.Refusals[1:])
+		record.Refusals = record.Refusals[:limit-1]
+	}
+	record.Refusals = append(record.Refusals, refusal)
 }

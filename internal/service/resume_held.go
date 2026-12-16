@@ -27,6 +27,9 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	}()
 	out = apicontract.ResumeResult{Run: r.ID, Mode: "held"}
 	if q.Commit != "" {
+		if h, err := s.heldForResume(ctx, r, q.Step); err == nil {
+			refusal = holdRefusal(r, h)
+		}
 		return out, heldResumeRefusal("live resume does not accept commit", remedyHoldCommit)
 	}
 	if result, found, err := s.continueHeldResume(ctx, r, q); found || err != nil {

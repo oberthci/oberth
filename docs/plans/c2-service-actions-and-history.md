@@ -390,3 +390,8 @@ TestHoldEndActionsNotifyEventAndTaskWatchers and TestHoldNoticeReceiptRequiresSu
 pin the boundary and delivery, including failed writes and passive browser reads.
 
 Hold observations marked with `_meta["io.oberth/observer"]=true` leave participants unchanged. CLI hold actions and waits send the unverified agent and host label. Refusals retain the native hold binding and actor; stats separate offers, openings, repair attempts, resumes and passes. Minutes not repeated sum run start to hold for resumed-and-passed steps with measured times; participant coverage is explicit.
+
+Generation facts stream all indexed audits with bounded memory. `refusal_count` is the
+complete total; `refusals` contains the latest 128 entries, or the latest suffix fitting
+an existing hold-end event. Receipt deduplication retains actor, label, host and session;
+participant display merges sessions while preserving first-action times.
