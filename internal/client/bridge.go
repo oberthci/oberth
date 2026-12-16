@@ -42,6 +42,7 @@ type bridge struct {
 	channelStarted bool
 	channelDisk    *channelDisk
 	channelErr     error
+	channelHolds   map[channelHoldIdentity]bool
 }
 
 // Bridge speaks newline JSON-RPC until EOF or cancellation, then joins requests.
