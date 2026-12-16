@@ -27,7 +27,7 @@ func checkPushOnlyCredentials(t *testing.T, credential, origin string) {
 	who := admin()
 	who.Actor.Admin, who.Actor.Scope = false, []string{":push", "origin/team/widget"}
 	f.auth.Set(who, nil)
-	for _, tool := range []string{"run_get", "issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_cancel"} {
+	for _, tool := range []string{"run_get", "issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_cancel", "run_hold_abandon"} {
 		w := pushOnlyCredentialRequest(f, credential, origin, tool)
 		if credential != "bearer" && origin == "https://web.example" {
 			if w.Code != 403 {
@@ -35,15 +35,15 @@ func checkPushOnlyCredentials(t *testing.T, credential, origin string) {
 			}
 			continue
 		}
-		if tool != "run_cancel" {
-			assertSuccess(t, w)
-		} else {
-			assertPushOnlyRefusal(t, w)
-		}
+		assertSuccess(t, w)
 	}
 	h := f.bindings.RunCancel.Handler.(*fake.Handler[apicontract.RunCancelArgs, apicontract.Receipt])
-	if _, _, calls := h.Observed(); calls != 0 {
-		t.Fatal("push-only action reached handler", calls)
+	want := 1
+	if credential != "bearer" && origin == "https://web.example" {
+		want = 0
+	}
+	if _, _, calls := h.Observed(); calls != want {
+		t.Fatal("push-only cancel did not reach ownership boundary", calls)
 	}
 }
 
@@ -55,6 +55,8 @@ func pushOnlyCredentialRequest(f *fixture, credential, origin, tool string) *htt
 	case "issue_append":
 		args["id"] = 1
 		args["text"] = "progress"
+	case "run_hold_abandon":
+		args["category"] = "infra"
 	case "run_hold_exec":
 		args["step"] = "build"
 		args["argv"] = []string{"pwd"}
@@ -80,10 +82,6 @@ func pushOnlyCredentialRequest(f *fixture, credential, origin, tool string) *htt
 	return w
 }
 
-func assertPushOnlyRefusal(t *testing.T, w *httptest.ResponseRecorder) {
-	t.Helper()
-	assertPushOnlyRefusalID(t, w, json.RawMessage(`"wire"`))
-}
 func assertPushOnlyRefusalID(t *testing.T, w *httptest.ResponseRecorder, id json.RawMessage) {
 	t.Helper()
 	payload, refused, _, err := apicontract.ToolPayloadForID(w.Body.Bytes(), id)
@@ -107,12 +105,12 @@ func TestPushOwnershipToolsListedFromSharedPolicy(t *testing.T) {
 	for _, m := range listTools(t, r, c) {
 		listed[m.Name] = true
 	}
-	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_get", "repo_list", "run_logs", "run_wait"} {
+	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_hold_exec", "run_resume", "run_patch", "run_get", "repo_list", "run_logs", "run_wait", "run_cancel", "run_hold_abandon"} {
 		if !listed[name] {
 			t.Error("push tool missing", name)
 		}
 	}
-	for _, name := range []string{"issue_list", "issue_update", "run_cancel", "run_hold_abandon", "secret_set", "uplink_add"} {
+	for _, name := range []string{"issue_list", "issue_update", "secret_set", "uplink_add"} {
 		if listed[name] {
 			t.Error("unrelated push tool listed", name)
 		}
@@ -125,7 +123,7 @@ func TestPushTasksKeepSameOwnershipToolClass(t *testing.T) {
 	c.Actor.Admin = false
 	c.Actor.Scope = []string{":push", "origin/team/widget"}
 	f.auth.Set(c, nil)
-	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_patch", "run_resume", "run_hold_abandon", "issue_update"} {
+	for _, name := range []string{"issue_get", "issue_append", "run_hold_list", "run_patch", "run_resume", "run_hold_abandon", "run_cancel", "issue_update"} {
 		args := map[string]any{"id": "12345678"}
 		if name == "issue_get" || name == "issue_append" || name == "issue_update" {
 			args["id"] = 1
@@ -133,13 +131,16 @@ func TestPushTasksKeepSameOwnershipToolClass(t *testing.T) {
 		if name == "issue_append" {
 			args["text"] = "progress"
 		}
+		if name == "run_hold_abandon" {
+			args["category"] = "infra"
+		}
 		if name == "run_resume" {
 			args["step"] = "build"
 			args["pod_uid"] = "pod"
 			args["hold_generation"] = 1
 		}
 		w := taskRequest(f, "tools/call", map[string]any{"name": name, "arguments": args}, true)
-		if name == "run_hold_abandon" || name == "issue_update" {
+		if name == "issue_update" {
 			assertPushOnlyRefusalID(t, w, json.RawMessage("1"))
 		} else {
 			assertSuccess(t, w)
