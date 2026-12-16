@@ -45,6 +45,9 @@ func displayBridge(ctx context.Context, remote *client.Client, view client.ToolD
 	if json.Unmarshal(data, &page) != nil {
 		return display, ok
 	}
+	result.HoldRefusals = waitHoldRefusals(result.Run.ID, page.Holds, input.Arguments.AfterHolds)
+	current, _ := json.Marshal(result)
+	display, _ = Display(view.Name, current)
 	if a.nextHoldCommand(view.Result, true, page.Holds, input.Arguments.AfterHolds) != nil {
 		return display, ok
 	}
