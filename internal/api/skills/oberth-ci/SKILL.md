@@ -1,6 +1,6 @@
 ---
 name: oberth-ci
-description: CI, holds, promotion
+description: CI
 metadata:
   version: {{server-version}}
 ---
@@ -17,11 +17,11 @@ Read:
 [fix](references/fix-resume.md) only before handling a held notice.
 [patch](references/patch.md) before final hold resume and commit.
 [retry](references/retry.md) only when the next line names run_resume or oberth.resume=1.
-[hold details](references/hold-details.md) for stale passes, counts, deadlines,
+[holds](references/hold-details.md) for stale passes, counts, deadlines,
 arming/input refusals, lost receipts.
 [recovery](references/observe.md) only for gaps, deadlines, cancellation, lost
 replies, restarts/upgrades, host/protocol trouble, notices or event/issue reads and priority.
-Reuse evidence and references.
+Reuse evidence; no reference needs rereading.
 With consent:
 `git push oberth HEAD:refs/heads/<new-branch> -o oberth.run=1`.
 No oberth.run/oberth.resume: parked and creates no run.
@@ -61,7 +61,7 @@ do not take an automatic action.
 With exact-SHA/destination consent:
 `promote {"repo":"origin/team/widget","sha":"1111111111111111111111111111111111111111"}`.
 Uplinks need uplinks_may_promote: true in default-branch .oberth/promotion.yaml.
-Refused: admin must promote or enable policy.
+Refused: administrator must promote or enable policy.
 Never bypass it through a direct default-branch push.
 Use a passed unassisted run for the exact commit. Observe:
 `promote_status {"id":"11111111"}` through successor/publication outcome;
