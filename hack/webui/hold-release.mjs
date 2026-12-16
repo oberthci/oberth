@@ -7,7 +7,8 @@ export async function holdRelease() {
   const client=await launch({env:{OBERTH_UI_HOLD_RELEASE:'1',OBERTH_UI_HOLD_PHASE:phase},artifacts:process.env.OBERTH_UI_ARTIFACTS+'/hold-release-'+phase+'-'+width});
   try {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   await client.loaded('/runs/'+'e'.repeat(32),'.log-line');
+   // The suite deadline bounds readiness while a loaded node serves the run and its log.
+   await client.loaded('/runs/'+'e'.repeat(32),'.log-line',null);
    const before=await client.evaluate(`(async()=>{await screen.reading;window.holdReads=0;window.releaseCalls=[];window.prompt=()=> 'other';const original=fetch;window.fetch=(path,options)=>{if(new URL(path,location.href).pathname==='/mcp'){const q=JSON.parse(options.body);if(q.params.name==='run_hold_release')releaseCalls.push(q.params.arguments);}if(new URL(path,location.href).pathname==='/api/runs/'+'e'.repeat(32))holdReads++;return original(path,options);};return {step:screen.logStep.status,primary:document.querySelector('.log-tools button').textContent,held:document.querySelector('.run-identity').textContent};})()`);
    check(before.step==='held'&&before.primary==='Resume from here'&&before.held.includes('held for a fix'),'live hold absent from its selected log header '+JSON.stringify(before));
    for(const probeWidth of [320,375,700,width]) {
