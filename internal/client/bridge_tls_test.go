@@ -81,7 +81,7 @@ func TestBridgeRenewAndStdout(t *testing.T) {
 	if got := diagnostic.String(); got != "" {
 		t.Fatalf("bridge certificate far from expiry printed: %q", got)
 	}
-	renewBridgeIdentity(t, cfg, peers)
+	renewBridgeIdentity(t.Context(), t, cfg, peers)
 	p.send(2, "ping", nil)
 	p.frame()
 	select {
@@ -192,7 +192,7 @@ func signedClient(pair tls.Certificate, raw []byte, leaf *x509.Certificate) (str
 
 // renewBridgeIdentity follows oberth renew: a separate client of the same profile calls
 // client_renew with the current certificate and installs the reply beside the retained key.
-func renewBridgeIdentity(t *testing.T, cfg BridgeConfig, peers chan int64) {
+func renewBridgeIdentity(ctx context.Context, t *testing.T, cfg BridgeConfig, peers chan int64) {
 	t.Helper()
 	dir := filepath.Join(cfg.Base, cfg.Profile)
 	key, err := ReadPrivate(filepath.Join(dir, "admin.key"))
@@ -225,7 +225,7 @@ func renewBridgeIdentity(t *testing.T, cfg BridgeConfig, peers chan int64) {
 	}
 	defer renewal.Close()
 	var result apicontract.Identity
-	if err = renewal.Invoke(t.Context(), "client_renew", apicontract.ClientRenewArgs{CSR: string(csr)}, &result); err != nil {
+	if err = renewal.Invoke(ctx, "client_renew", apicontract.ClientRenewArgs{CSR: string(csr)}, &result); err != nil {
 		t.Fatal(err)
 	}
 	if serial := <-peers; serial != leaf.SerialNumber.Int64() {
@@ -289,7 +289,7 @@ func TestBridgeNotesCertificateExpiryOncePerDay(t *testing.T) {
 	ping(4)
 	ping(5)
 	notices(2)
-	renewBridgeIdentity(t, cfg, peers)
+	renewBridgeIdentity(t.Context(), t, cfg, peers)
 	clock.Advance(24 * time.Hour)
 	ping(6)
 	notices(2)

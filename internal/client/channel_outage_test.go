@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -136,43 +137,69 @@ func channelNotices(t *testing.T, b *bridge) []channelNotice {
 }
 
 func TestChannelChangedIdentityStopsBeforeResend(t *testing.T) {
-	for _, file := range []string{"token", "installation.json"} {
+	for _, file := range []string{"token", "installation.json", "admin.key", "certificate"} {
 		t.Run(file, func(t *testing.T) {
-			attempts := 0
-			cfg := bridgeProfile(t, roundTrip(func(*http.Request) (*http.Response, error) {
-				attempts++
-				if attempts > 1 {
-					return nil, context.Canceled
-				}
-				return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
-			}))
-			cfg.Channel = true
-			now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-			cfg.Config.Now = func() time.Time { return now }
-			cfg.Config.Wait = func(ctx context.Context, d time.Duration) error {
-				now = now.Add(d)
-				text := []byte("replacement-identity")
-				if file == "installation.json" {
-					text = []byte(`{"server_url":"https://127.0.0.2","uplink":true}`)
-				}
-				return WritePrivate(filepath.Join(cfg.Base, cfg.Profile, file), text)
-			}
-			remote, err := bridgeClient(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer remote.Close()
-			b := &bridge{client: remote, config: cfg, ctx: t.Context(), backgroundCtx: t.Context(), cancel: func() {}, out: &bytes.Buffer{}}
-			err = b.watchChannel()
-			if err == nil || attempts != 1 || !strings.Contains(err.Error(), "Client profile is invalid.") {
-				t.Fatal("replacement profile was used", attempts, err)
-			}
-			b.stopChannel(err)
-			notices := channelNotices(t, b)
-			if len(notices) != 1 || notices[0].Content != "Channel stopped; read run state" {
-				t.Fatal("missing stop notice", notices)
-			}
+			checkChannelIdentityResend(t, file)
 		})
+	}
+}
+
+func checkChannelIdentityResend(t *testing.T, file string) {
+	t.Helper()
+	attempts := 0
+	cfg, peers, _, _, _ := tlsBridgeConfig(t)
+	renewCfg := cfg
+	retryTransport := roundTrip(func(*http.Request) (*http.Response, error) {
+		attempts++
+		if attempts > 1 {
+			return nil, context.Canceled
+		}
+		return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+	})
+	cfg.Channel = true
+	now := cfg.Config.Now()
+	cfg.Config.Now = func() time.Time { return now }
+	cfg.Config.Wait = func(ctx context.Context, d time.Duration) error {
+		now = now.Add(d)
+		if file == "certificate" {
+			renewBridgeIdentity(ctx, t, renewCfg, peers)
+			return nil
+		}
+		text := []byte("replacement-identity")
+		if file == "installation.json" {
+			text = []byte(`{"server_url":"https://127.0.0.2","uplink":true}`)
+		}
+		return WritePrivate(filepath.Join(cfg.Base, cfg.Profile, file), text)
+	}
+	remote, err := bridgeClient(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer remote.Close()
+	remote.http.Transport = retryTransport
+	b := &bridge{client: remote, config: cfg, ctx: t.Context(), backgroundCtx: t.Context(), cancel: func() {}, out: &bytes.Buffer{}}
+	err = b.watchChannel()
+	checkChannelIdentityAfterOutage(t, file, attempts, err)
+	if file == "certificate" {
+		return
+	}
+	b.stopChannel(err)
+	notices := channelNotices(t, b)
+	if len(notices) != 1 || notices[0].Content != "Channel stopped; read run state" {
+		t.Fatal("missing stop notice", notices)
+	}
+}
+
+func checkChannelIdentityAfterOutage(t *testing.T, file string, attempts int, err error) {
+	t.Helper()
+	if file == "certificate" {
+		if !errors.Is(err, context.Canceled) || attempts != 2 {
+			t.Fatal("renewed certificate stopped the channel before resend", attempts, err)
+		}
+		return
+	}
+	if err == nil || attempts != 1 || !strings.Contains(err.Error(), "Client profile is invalid.") {
+		t.Fatal("replacement profile was used", attempts, err)
 	}
 }
 

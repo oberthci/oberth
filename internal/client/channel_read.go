@@ -37,6 +37,7 @@ func (c *Client) readChannelIdentity(config BridgeConfig) ([4][32]byte, error) {
 	if err != nil {
 		return out, err
 	}
+	identity[1] = [32]byte{} // Renewal changes the certificate, not the retained key.
 	copy(out[:3], identity[:])
 	dir, err := ProfileDir(config.Base, config.Profile)
 	if err != nil {
