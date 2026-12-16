@@ -69,17 +69,9 @@ func (c *Client) request(ctx context.Context, body []byte) (*http.Response, erro
 }
 
 func (c *Client) send(ctx context.Context, method string, body []byte, headers http.Header) (*http.Response, error) {
-	// Background footer reads do not refresh a bridge's issue lease generation.
-	if method == http.MethodPost && ctx.Value(footerPollKey{}) != true {
-		var wire apicontract.MCPRequest
-		if err := json.Unmarshal(body, &wire); err != nil {
-			return nil, err
-		}
-		name, _ := wire.RoutingName()
-		if c.leaseSession != "" || os.Getenv("OBERTH_AGENT") != "" || holdAttribution(name) || len(wire.Metadata().Meta[apicontract.LeaseSessionMeta]) > 0 {
-			wire.Params = attributedParams(wire.Params, c.leaseSession)
-			body, _ = json.Marshal(wire)
-		}
+	body, err := c.attributedBody(ctx, method, body)
+	if err != nil {
+		return nil, err
 	}
 	if len(body) > apicontract.RequestBytes {
 		return nil, failure("request_size", nil)
@@ -103,6 +95,23 @@ func (c *Client) send(ctx context.Context, method string, body []byte, headers h
 		req.Header[name] = append([]string(nil), values...)
 	}
 	return c.authenticatedRequest(req)
+}
+
+func (c *Client) attributedBody(ctx context.Context, method string, body []byte) ([]byte, error) {
+	// Background footer reads do not refresh a bridge's issue lease generation.
+	if method != http.MethodPost || ctx.Value(footerPollKey{}) == true {
+		return body, nil
+	}
+	var wire apicontract.MCPRequest
+	if err := json.Unmarshal(body, &wire); err != nil {
+		return nil, err
+	}
+	name, _ := wire.RoutingName()
+	if c.leaseSession != "" || os.Getenv("OBERTH_AGENT") != "" || holdAttribution(name) || len(wire.Metadata().Meta[apicontract.LeaseSessionMeta]) > 0 {
+		wire.Params = attributedParams(wire.Params, c.leaseSession)
+		body, _ = json.Marshal(wire)
+	}
+	return body, nil
 }
 
 func (c *Client) authenticatedRequest(req *http.Request) (*http.Response, error) {
