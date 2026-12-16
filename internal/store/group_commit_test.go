@@ -85,7 +85,7 @@ func (tx groupTx) Commit() error {
 	tx.probe.commits.Add(1)
 	if tx.probe.before != nil {
 		if err := tx.probe.before(); err != nil {
-			_ = tx.Tx.Rollback()
+			_ = tx.Rollback()
 			return err
 		}
 	}

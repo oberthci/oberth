@@ -112,9 +112,6 @@ func checkImportCleanupWriterSlot(t *testing.T, cancelled bool) {
 		}
 		releaseOnce.Do(release)
 		<-done
-		// All scoped writers are finished. Disassociate lifecycle accounting
-		// before this fixture resumes using the same store outside the bubble.
-		s.writeState.users.Wait()
 	})
 	var rows int
 	requireOK(t, s.writer.QueryRow(`SELECT count(*) FROM `+peer).Scan(&rows))

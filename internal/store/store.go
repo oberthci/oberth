@@ -154,7 +154,8 @@ func open(ctx context.Context, path string, options Options, definition schemaDe
 		return nil, err
 	}
 	s := &Store{path: path, options: options, writes: make(chan struct{}, 1),
-		runPages: generationReads[[]stateport.Run]{entryLimit: committedReadEntries},
+		writeState: writeState{closed: make(chan struct{})},
+		runPages:   generationReads[[]stateport.Run]{entryLimit: committedReadEntries},
 	}
 	s.writer = pool(path, "rw", options, 1)
 	s.readers = pool(path, "ro", options, 8)
@@ -236,13 +237,15 @@ func pool(path, mode string, o Options, size int) *sql.DB {
 
 // Close drains connections without holding a mutex needed by callers.
 func (s *Store) Close() error {
-	s.closeWriteAdmission()
+	drained := s.closeWriteAdmission()
 	if s.stopUses != nil {
 		s.stopUses()
 		<-s.usesDone
 		s.issueEvidence.stop()
 	}
-	s.writeState.users.Wait()
+	if drained != nil {
+		<-drained
+	}
 	var errs []error
 	for _, db := range []*sql.DB{s.readers, s.auditReaders, s.authReaders, s.readiness, s.idle} {
 		if db != nil {

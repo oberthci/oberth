@@ -12,7 +12,8 @@ import (
 // remain blocked on writes; only executed members belong to a writeGroup.
 type writeState struct {
 	mu      sync.Mutex
-	users   sync.WaitGroup
+	users   int
+	drained chan struct{}
 	closed  chan struct{}
 	closing bool
 	next    uint64
@@ -42,7 +43,7 @@ func (s *Store) registerWrite(ctx context.Context, cleanup bool) (*writeWait, er
 	}
 	w.next++
 	w.waiting++
-	w.users.Add(1)
+	w.users++
 	r := &writeWait{store: s, ctx: ctx, ticket: w.next, pending: true, cleanup: cleanup, started: s.options.Clock()}
 	if cleanup {
 		r.wait, r.cancel = context.WithCancel(ctx)
@@ -72,8 +73,11 @@ func (r *writeWait) finish() {
 	w := &r.store.writeState
 	w.mu.Lock()
 	r.unqueueLocked()
+	w.users--
+	if w.closing && w.users == 0 {
+		close(w.drained)
+	}
 	w.mu.Unlock()
-	w.users.Done()
 }
 
 func (r *writeWait) releaseToken() {
@@ -170,35 +174,38 @@ func (s *Store) exclusiveSlot(ctx context.Context, cleanup bool) (func(), error)
 	return func() { r.releaseToken(); r.finish() }, nil
 }
 
-func (s *Store) beginTransaction(r *writeWait, control context.Context) (*sql.Tx, error) {
+func (s *Store) beginTransaction(ctx, wait, control context.Context) (*sql.Tx, error) {
 	started := s.options.Clock()
 	defer func() { s.metrics.lock.record(s.options.Clock().Sub(started)) }()
 	for {
-		if err := r.wait.Err(); err != nil {
+		if err := wait.Err(); err != nil {
 			return nil, refuse(locked, err)
 		}
 		tx, err := s.writer.BeginTx(control, nil)
 		if err == nil {
 			return tx, nil
 		}
-		if cause := r.ctx.Err(); cause != nil {
+		if cause := ctx.Err(); cause != nil {
 			return nil, refuse(locked, errors.Join(cause, err))
 		}
 		if !busy(err) {
 			return nil, databaseError(err)
 		}
-		if err = waitForWriter(r.wait); err != nil {
+		if err = waitForWriter(wait); err != nil {
 			return nil, refuse(locked, err)
 		}
 	}
 }
 
-func (s *Store) closeWriteAdmission() {
+func (s *Store) closeWriteAdmission() <-chan struct{} {
 	w := &s.writeState
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.closing {
 		w.closing = true
+		if w.users != 0 {
+			w.drained = make(chan struct{})
+		}
 		if w.closed == nil {
 			w.closed = make(chan struct{})
 		}
@@ -207,4 +214,8 @@ func (s *Store) closeWriteAdmission() {
 	if w.group != nil {
 		w.group.requestCloseLocked()
 	}
+	if w.users == 0 {
+		return nil
+	}
+	return w.drained
 }

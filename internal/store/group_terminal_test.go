@@ -91,3 +91,16 @@ func TestGroupCommitSealedFirstCallerCannotAbortPeers(t *testing.T) {
 		}
 	})
 }
+
+func TestGroupCommitLifecycleAcrossBubbles(t *testing.T) {
+	s, p := groupFixture(t)
+	for _, id := range []string{"first-bubble", "second-bubble"} {
+		synctest.Test(t, func(t *testing.T) {
+			requireOK(t, groupMutation(s, id))
+		})
+	}
+	if p.commits.Load() != 2 {
+		t.Fatal("writer lifecycle did not survive distinct callers")
+	}
+	requireOK(t, s.Close())
+}

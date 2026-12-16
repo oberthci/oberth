@@ -25,7 +25,7 @@ func (s *Store) beginWrite(ctx context.Context) (*sql.Tx, func(), error) {
 			r.finish()
 		}
 	}()
-	tx, err := s.beginTransaction(r, ctx)
+	tx, err := s.beginTransaction(ctx, r.wait, ctx)
 	if err != nil {
 		return nil, nil, err
 	}

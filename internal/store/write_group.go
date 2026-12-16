@@ -55,7 +55,7 @@ func (s *Store) beginMember(ctx context.Context) (_ *groupMember, err error) {
 		return nil, err
 	}
 	if g == nil {
-		g, err = s.newWriteGroup(r)
+		g, err = s.newWriteGroup(ctx, r)
 		if err != nil {
 			return nil, err
 		}
@@ -69,9 +69,9 @@ func (s *Store) beginMember(ctx context.Context) (_ *groupMember, err error) {
 	return m, nil
 }
 
-func (s *Store) newWriteGroup(r *writeWait) (*writeGroup, error) {
-	control, cancel := context.WithCancel(context.WithoutCancel(r.ctx))
-	tx, err := s.beginTransaction(r, control)
+func (s *Store) newWriteGroup(ctx context.Context, r *writeWait) (*writeGroup, error) {
+	control, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	tx, err := s.beginTransaction(ctx, r.wait, control)
 	if err != nil {
 		cancel()
 		return nil, err
