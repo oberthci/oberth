@@ -186,6 +186,10 @@ func TestCollectionPreservesHeldAndAssistingPods(t *testing.T) {
 }
 
 func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testing.T) {
+	deadline, ok := t.Deadline()
+	if !ok {
+		t.Fatal("collection requires an outer test deadline")
+	}
 	for _, capturedMain := range []bool{false, true} {
 		t.Run(fmt.Sprint("main-receipt-", capturedMain), func(t *testing.T) {
 			db, f, b, pod := collectionFixture(t)
@@ -218,7 +222,8 @@ func TestLR1957ColdPodCacheCapturesEveryAvailableContainerBeforeDelete(t *testin
 				deletes++
 				return false, nil, nil
 			})
-			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			// Leave time for assertions and cleanup after the rate-limited reads.
+			ctx, cancel := context.WithDeadline(t.Context(), deadline.Add(-5*time.Second))
 			defer cancel()
 			collected := false
 			native := collectionNative{Workflows: f, collected: func(*wf.Workflow) { collected = true; cancel() }}
