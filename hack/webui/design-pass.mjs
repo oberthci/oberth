@@ -4,6 +4,7 @@ import {writeFile} from 'node:fs/promises';
 
 export async function designPass(client) {
  const results=[];
+ await repositoryChipFeedback(client);
  for(const width of [1280,390]) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
   const gate=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:`let releaseRead;const readGate=new Promise(r=>releaseRead=r),originalRead=fetch;window.fetch=async(...a)=>{await readGate;return originalRead(...a)};`});
@@ -55,4 +56,15 @@ export async function designPass(client) {
  await client.cdp('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
  await writeFile(client.artifacts+'/design-pass.json',JSON.stringify(results,null,2));
  return results;
+}
+
+export async function repositoryChipFeedback(client) {
+ await client.cdp('Emulation.setDeviceMetricsOverride',{width:390,height:900,deviceScaleFactor:1,mobile:false});
+ await client.loaded('/runs?view=all&upstreams=*','.run-side [data-repo]');await client.evaluate('screen.reading');
+ await client.evaluate(`document.querySelector('.run-side [data-repo]').click()`);await client.evaluate('screen.reading');
+ const pointer=await client.evaluate(`(()=>{const r=document.querySelector('.repo-chip').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+ await client.cdp('Input.dispatchMouseEvent',{type:'mousePressed',...pointer,button:'left',buttons:1,clickCount:1});
+ const instant=await client.evaluate(`(()=>{const n=document.querySelector('.repo-chip');return n.checkVisibility()&&!n.hasAttribute('data-pointer-pressed')&&getComputedStyle(n).transform==='none'&&!n.getAnimations().length})()`);
+ await client.cdp('Input.dispatchMouseEvent',{type:'mouseReleased',...pointer,button:'left',buttons:0,clickCount:1});await client.evaluate('screen.reading');
+ check(instant&&await client.evaluate(`!new URLSearchParams(location.search).has('repos')`),'repository filter removal remains instant and keeps its click action');
 }

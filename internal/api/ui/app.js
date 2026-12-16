@@ -414,7 +414,7 @@ function releasePointer() {
 document.addEventListener("pointerdown", event => {
  releasePointer();
  const target = event.target.closest("button");
- if (event.button !== 0 || !event.isPrimary || !target || target.disabled || target.closest(".row, nav, [role=tablist], .pages, .list-filter-bar, .repo-side, .milestones, .upstream-actions") || target.matches(".status-info, #theme, #upstream-toggle")) return;
+ if (event.button !== 0 || !event.isPrimary || !target || target.disabled || target.closest(".row, nav, [role=tablist], .pages, .list-filter-bar, .repo-side, .milestones, .upstream-actions") || target.matches(".repo-chip, .status-info, #theme, #upstream-toggle")) return;
  pressedButton = target; target.setAttribute("data-pointer-pressed", "");
 });
 document.addEventListener("pointerup", releasePointer);
