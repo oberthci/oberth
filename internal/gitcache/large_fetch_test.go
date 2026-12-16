@@ -409,6 +409,10 @@ func newPushFixture(t *testing.T) *pushFixture {
 	// Neither the refresh nor admission timer may race process scheduling.
 	x.cfg.AdmissionTimeout = time.Duration(1<<63 - 1)
 	x.c = x.start(t)
+	// This fixture deliberately stops pack progress until the test releases it.
+	// Its idle and background limits must not release that barrier first.
+	gitcache.DeltaSetNativeIdle(x.c, 0)
+	gitcache.SetBackgroundBound(x.c, time.Duration(1<<63-1))
 	if err := x.c.Init(t.Context(), otherRepository); err != nil {
 		t.Fatal(err)
 	}
