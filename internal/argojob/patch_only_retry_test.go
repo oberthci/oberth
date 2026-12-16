@@ -19,22 +19,34 @@ func TestPatchOnlySealedRetryBindsSubmission(t *testing.T) {
 	for _, failure := range []string{"before dispatch", "lost checkpoint reply"} {
 		for _, retry := range []string{"changed", "same", "omitted"} {
 			t.Run(failure+"/"+retry, func(t *testing.T) {
-				checkPatchOnlySealedRetry(t, failure, retry)
+				checkPatchOnlySealedRetry(t, failure, retry, false)
 			})
 		}
 	}
 }
 
-func checkPatchOnlySealedRetry(t *testing.T, failure, retry string) {
+func TestExecHoldSealedRetryBindsSubmission(t *testing.T) {
+	for _, failure := range []string{"before dispatch", "lost checkpoint reply"} {
+		for _, retry := range []string{"changed", "same", "omitted", "changed source"} {
+			t.Run(failure+"/"+retry, func(t *testing.T) {
+				checkPatchOnlySealedRetry(t, failure, retry, true)
+			})
+		}
+	}
+}
+
+func checkPatchOnlySealedRetry(t *testing.T, failure, retry string, execHold bool) {
 	t.Helper()
 	f, _ := patchNative(t)
 	f.config.PatchStore = assistpatch.NewCheckpoints(filepath.Join(t.TempDir(), "patches"))
 	runs := f.config.Runs.(*statefake.Runs)
 	r, err := runs.Run(t.Context(), f.request.Binding.RunID)
 	compositionOK(t, err)
-	r.Admission.Plan.Entries[0].HoldPatchOnly = "shared storage"
+	if !execHold {
+		r.Admission.Plan.Entries[0].HoldPatchOnly = "shared storage"
+	}
 	runs.SeedRun(r)
-	transport := &submittedPatchTransport{f: f}
+	transport := &submittedPatchTransport{f: f, independent: execHold}
 	f.pods.ExecFunc = transport.exec
 	original := "diff --git a/review.txt b/review.txt\nnew file mode 100644\n--- /dev/null\n+++ b/review.txt\n@@ -0,0 +1 @@\n+first revision\n"
 	f.request.Patch = original
@@ -43,32 +55,40 @@ func checkPatchOnlySealedRetry(t *testing.T, failure, retry string) {
 	} else {
 		f.config.Runs = &lostSubmittedCheckpointReply{submittedCheckpointRuns: runs}
 	}
-	native := newTestExecutor(t, f.config)
-	firstErr := native.HoldResume(t.Context(), f.request)
-	if firstErr == nil || f.dispatches != 0 {
-		t.Fatal("fixture did not stop before dispatch", firstErr, f.dispatches)
-	}
-	before, err := runs.Run(t.Context(), r.ID)
-	compositionOK(t, err)
-	if before.Assistance.Patch.State != "sealed" {
-		t.Fatal("fixture did not seal source", firstErr)
-	}
+	before := sealSubmittedBeforeDispatch(t, f)
 	f.request.BeforeDispatch = f.dispatchCycle
 	switch retry {
 	case "changed":
 		f.request.Patch = strings.ReplaceAll(original, "first revision", "second revision")
 	case "omitted":
 		f.request.Patch = ""
+	case "changed source":
+		transport.capture.Changes["independent.txt"] = assistpatch.Change{File: assistpatch.File{Data: []byte("changed after sealing\n")}}
 	}
 	// Recover through a fresh executor, including the durable checkpoint preimage.
 	err = newTestExecutor(t, f.config).HoldResume(t.Context(), f.request)
-	if retry == "changed" {
+	if retry == "changed" || retry == "changed source" {
 		checkPatchOnlyChangedRetry(t, f, before, err)
 		return
 	}
 	if err != nil || f.dispatches != 1 || string(transport.capture.Changes["review.txt"].File.Data) != "first revision\n" {
 		t.Fatal("idempotent sealed recovery failed", err, f.dispatches)
 	}
+}
+
+func sealSubmittedBeforeDispatch(t *testing.T, f *liveResumeFixture) stateport.Run {
+	t.Helper()
+	native := newTestExecutor(t, f.config)
+	firstErr := native.HoldResume(t.Context(), f.request)
+	if firstErr == nil || f.dispatches != 0 {
+		t.Fatal("fixture did not stop before dispatch", firstErr, f.dispatches)
+	}
+	before, err := f.config.Runs.Run(t.Context(), f.request.Binding.RunID)
+	compositionOK(t, err)
+	if before.Assistance.Patch.State != "sealed" {
+		t.Fatal("fixture did not seal source", firstErr)
+	}
+	return before
 }
 
 func checkPatchOnlyChangedRetry(t *testing.T, f *liveResumeFixture, before stateport.Run, err error) {

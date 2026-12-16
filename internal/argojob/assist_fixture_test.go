@@ -162,7 +162,7 @@ func (f *patchFixture) hold(t *testing.T, name string, archive []byte, manifest 
 		return old(k)
 	}
 	if len(manifest) == 0 {
-		manifest, err = assistpatch.Empty().Manifest("patch-run", f.b.Revision.Commit, "native", "uid-"+name).Encode()
+		manifest, err = assistpatch.Empty().Manifest(f.binding.RunID, f.b.Revision.Commit, "native", "uid-"+name).Encode()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,7 +176,7 @@ func (f *patchFixture) hold(t *testing.T, name string, archive []byte, manifest 
 	}
 	f.pods.runtimes[name] = r
 	f.pods.owners[name] = owner
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "patch-run", Step: name, NodeID: name, PodUID: "uid-" + name, Generation: 1}, PodName: name, State: "held"}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: f.binding.RunID, Step: name, NodeID: name, PodUID: "uid-" + name, Generation: 1}, PodName: name, State: "held"}
 	f.recordManifest(t, h, sourcecontract.Digest(manifest))
 	current, err := f.runs.Run(t.Context(), h.RunID)
 	if err != nil {

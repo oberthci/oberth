@@ -173,7 +173,7 @@ func (r holdRuntime) run(ctx context.Context, argv []string, streams HoldIO) int
 	defer r.listener.Close()
 	r.server = &holdServer{}
 	go r.serve(ctx)
-	if err := r.prepareSubmittedRoot(c); err != nil {
+	if err := r.prepareSubmittedRoot(); err != nil {
 		return holdDiagnostic(streams.Err, 125, err)
 	}
 	defer r.closeSubmittedRoot()
@@ -275,8 +275,8 @@ func (r holdRuntime) waitOriginal(ctx context.Context, cmd *exec.Cmd, receipt *c
 	}
 }
 
-func (r *holdRuntime) prepareSubmittedRoot(c holdConfig) error {
-	if (!c.patchOnly && c.commandTimeout == 0) || r.env("OBERTH_HOLD_SOURCE") != "1" {
+func (r *holdRuntime) prepareSubmittedRoot() error {
+	if r.env("OBERTH_HOLD_SOURCE") != "1" {
 		return nil
 	}
 	var err error
