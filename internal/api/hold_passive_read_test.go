@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http/httptest"
 	"testing"
 
@@ -13,10 +14,12 @@ import (
 
 func TestWebHoldAndLogReadsArePassive(t *testing.T) {
 	for _, tool := range []string{"run_hold_list", "run_logs", "run_wait", "events_wait"} {
-		for _, client := range []string{"oberth-web", "OBERTH-WEB", "oberth", "agent", "observer"} {
-			t.Run(tool+"/"+client, func(t *testing.T) {
-				checkPassiveHoldRead(t, tool, client)
-			})
+		for _, client := range []string{"oberth-web", "OBERTH-WEB", "oberth", "agent"} {
+			for _, passive := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/%s/%t", tool, client, passive), func(t *testing.T) {
+					checkPassiveHoldRead(t, tool, client, passive)
+				})
+			}
 		}
 	}
 }
@@ -55,13 +58,13 @@ func TestHTTPContainerLogReadIsPassive(t *testing.T) {
 	}
 }
 
-func checkPassiveHoldRead(t *testing.T, tool, client string) {
+func checkPassiveHoldRead(t *testing.T, tool, client string, passive bool) {
 	t.Helper()
 	called := false
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 		check := func(c apicontract.Caller) {
 			called = true
-			if c.PassiveRead != map[string]bool{"oberth-web": true, "OBERTH-WEB": true, "observer": true}[client] {
+			if c.PassiveRead != passive {
 				t.Error("wrong read intent", c.PassiveRead)
 			}
 		}
@@ -83,7 +86,7 @@ func checkPassiveHoldRead(t *testing.T, tool, client string) {
 		})
 	})
 	meta := apicontract.ClientMetadata()
-	if client == "observer" {
+	if passive {
 		meta[apicontract.ObserverMeta] = json.RawMessage(`true`)
 	}
 	meta[apicontract.ClientInfoMeta], _ = json.Marshal(map[string]string{"name": client, "version": "1"})

@@ -145,7 +145,7 @@ func presenceUpstream(upstream, repo string) bool {
 // Only known vendor names are echoed; arbitrary clientInfo stays private.
 func presenceVendor(req rpcRequest, c apicontract.Caller) (string, bool) {
 	name := clientName(req)
-	if name == "" || strings.EqualFold(name, "oberth-web") {
+	if name == "" || observerRequest(req) {
 		return "", false
 	}
 	if strings.EqualFold(name, "oberth") {

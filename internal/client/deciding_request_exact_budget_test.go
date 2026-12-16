@@ -50,9 +50,6 @@ func checkCompleteRequestBudget(t *testing.T, agent string) {
 func completeBudgetMetadata(t *testing.T, agent string) map[string]json.RawMessage {
 	t.Helper()
 	meta := apicontract.ClientMetadata()
-	if agent == "" {
-		return meta
-	}
 	session, err := LocalIssueSession(agent)
 	if err != nil {
 		t.Fatal(err)

@@ -4,12 +4,7 @@ import (
 	"encoding/json"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"os"
-	"strings"
 )
-
-func holdAttribution(name string) bool {
-	return strings.HasPrefix(name, "run_") || name == "events_wait" || name == "commit_wait"
-}
 
 // Attribution is display metadata. Standalone calls never acquire a bridge lease.
 func attributedParams(raw json.RawMessage, session string) json.RawMessage {

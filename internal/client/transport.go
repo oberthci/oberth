@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -99,19 +98,20 @@ func (c *Client) send(ctx context.Context, method string, body []byte, headers h
 }
 
 func (c *Client) attributedBody(ctx context.Context, method string, body []byte) ([]byte, error) {
-	// Background footer reads do not refresh a bridge's issue lease generation.
-	if method != http.MethodPost || ctx.Value(footerPollKey{}) == true {
+	if method != http.MethodPost {
 		return body, nil
 	}
 	var wire apicontract.MCPRequest
 	if err := json.Unmarshal(body, &wire); err != nil {
 		return nil, err
 	}
-	name, _ := wire.RoutingName()
-	if c.leaseSession != "" || os.Getenv("OBERTH_AGENT") != "" || holdAttribution(name) || len(wire.Metadata().Meta[apicontract.LeaseSessionMeta]) > 0 {
-		wire.Params = attributedParams(wire.Params, c.leaseSession)
-		body, _ = json.Marshal(wire)
+	session := c.leaseSession
+	// Background footer reads do not refresh a bridge's issue lease generation.
+	if ctx.Value(footerPollKey{}) == true {
+		session = ""
 	}
+	wire.Params = attributedParams(wire.Params, session)
+	body, _ = json.Marshal(wire)
 	return body, nil
 }
 

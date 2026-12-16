@@ -14,7 +14,7 @@ import (
 )
 
 func TestTransportAttributionSources(t *testing.T) {
-	for _, source := range []string{"bridge", "agent", "hold", "lease", "none", "footer"} {
+	for _, source := range []string{"bridge", "agent", "hold", "lease", "none", "footer", "footer-bridge", "ping", "resources", "tasks"} {
 		t.Run(source, func(t *testing.T) {
 			c, raw, expected, ctx := attributionRequest(t, source, "")
 			calls := 0
@@ -33,7 +33,7 @@ func TestTransportAttributionSources(t *testing.T) {
 }
 
 func TestTransportAttributionEncodedByteLimit(t *testing.T) {
-	for _, source := range []string{"bridge", "agent", "hold", "lease"} {
+	for _, source := range []string{"bridge", "agent", "hold", "lease", "none"} {
 		t.Run(source, func(t *testing.T) {
 			for _, extra := range []int{0, 1} {
 				checkAttributionByteLimit(t, source, extra)
@@ -76,12 +76,14 @@ func attributionRequest(t *testing.T, source, padding string) (*Client, []byte, 
 	params := map[string]any{"name": "issue_get", "arguments": map[string]any{"id": 7, "padding": padding}, "_meta": meta}
 	wire := map[string]any{"jsonrpc": "2.0", "id": "request", "method": "tools/call", "params": params}
 	switch source {
-	case "bridge":
+	case "bridge", "footer-bridge":
 		c.leaseSession = "bridge-session"
 	case "agent", "footer":
 		t.Setenv("OBERTH_AGENT", "fixture-agent")
 	case "hold":
 		params["name"] = "run_get"
+	case "ping", "resources", "tasks":
+		wire["method"] = map[string]string{"ping": "ping", "resources": "resources/read", "tasks": "tasks/get"}[source]
 	case "lease":
 		meta[apicontract.LeaseSessionMeta] = "explicit-session"
 	}
@@ -89,18 +91,17 @@ func attributionRequest(t *testing.T, source, padding string) (*Client, []byte, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if source == "footer" {
+	if source == "footer" || source == "footer-bridge" {
 		ctx = context.WithValue(ctx, footerPollKey{}, true)
-	} else if source != "none" {
-		host, err := os.Hostname()
-		if err != nil {
-			t.Fatal(err)
-		}
-		meta[apicontract.ClientAgentMeta] = os.Getenv("OBERTH_AGENT")
-		meta[apicontract.ClientHostMeta] = shortIssueHost(host)
-		if source == "bridge" {
-			meta[apicontract.LeaseSessionMeta] = "bridge-session"
-		}
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta[apicontract.ClientAgentMeta] = os.Getenv("OBERTH_AGENT")
+	meta[apicontract.ClientHostMeta] = shortIssueHost(host)
+	if source == "bridge" {
+		meta[apicontract.LeaseSessionMeta] = "bridge-session"
 	}
 	expected, err := json.Marshal(wire)
 	if err != nil {

@@ -84,9 +84,6 @@ func TestOwnAssistedNextWait(t *testing.T) {
 			}
 			f.store.native.SeedRun(r)
 			want := "oberth run wait " + runID
-			if mode == "own" {
-				want += " --until held"
-			}
 			for _, v := range readNextViews(t, f, r) {
 				requireNextAdvice(t, v, want)
 			}

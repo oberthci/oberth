@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/publicerr"
@@ -48,8 +47,6 @@ func bridgeRequest(req rpcRequest, hostInfo json.RawMessage) rpcRequest {
 			}
 			meta[apicontract.ClientInfoMeta] = hostInfo
 		}
-		host, _ := os.Hostname()
-		meta[apicontract.ClientHostMeta], _ = json.Marshal(shortIssueHost(host))
 		params["_meta"], _ = json.Marshal(meta)
 		req.Params, _ = json.Marshal(params)
 	}

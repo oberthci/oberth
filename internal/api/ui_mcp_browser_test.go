@@ -52,6 +52,10 @@ box.exchange=async(path,options)=>{sent={path,...options};return {json:async()=>
 
 func TestWebUIModernMCPWire(t *testing.T) {
 	sent := captureWebWire(t)
+	var wire apicontract.MCPRequest
+	if json.Unmarshal([]byte(sent.Body), &wire) != nil || string(wire.Metadata().Meta[apicontract.ObserverMeta]) != "true" {
+		t.Fatal("web UI omitted observer metadata")
+	}
 	if sent.Refusal.Status != 400 || sent.Refusal.Reason == "" || sent.Refusal.Remedy == "" {
 		t.Fatal("web UI treated a protocol refusal as a connection failure", sent.Refusal)
 	}
@@ -69,7 +73,7 @@ func TestWebUIModernMCPWire(t *testing.T) {
 	f.server.Handler().ServeHTTP(w, r)
 	assertSuccess(t, w)
 	h := f.bindings.RunCancel.Handler.(*fake.Handler[apicontract.RunCancelArgs, apicontract.Receipt])
-	if inputs, _, calls := h.Observed(); len(inputs) != 1 || calls != 1 {
-		t.Fatal("web action never reached its existing handler")
+	if inputs, callers, calls := h.Observed(); len(inputs) != 1 || calls != 1 || !callers[0].PassiveRead {
+		t.Fatal("web action lost its explicit observer metadata")
 	}
 }

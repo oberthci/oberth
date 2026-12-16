@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/oberthci/oberth/internal/api"
+	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
 )
@@ -113,5 +115,45 @@ func TestCLIAgentCredentialRecordsPresence(t *testing.T) {
 	assertSuccess(t, rpc(f, "issue_lock", map[string]any{"id": 1}))
 	if online != 0 {
 		t.Fatalf("CLI agent online = %d, want 0 without a lease", online)
+	}
+}
+
+func TestAttributionDoesNotChangeAuthority(t *testing.T) {
+	for _, label := range []string{"", "operator", "other-pusher"} {
+		t.Run(label, func(t *testing.T) {
+			f := setup(t, nil)
+			who := admin()
+			who.Actor.Admin, who.Actor.Kind = false, "agent"
+			who.Actor.Scope = []string{":push", "origin/team/widget"}
+			f.auth.Set(who, nil)
+			meta := apicontract.ClientMetadata()
+			meta[apicontract.ClientAgentMeta], _ = json.Marshal(label)
+			meta[apicontract.ClientHostMeta] = json.RawMessage(`"box"`)
+			meta[apicontract.LeaseSessionMeta] = json.RawMessage(`"bridge-session-0001"`)
+			call := func(tool string) *httptest.ResponseRecorder {
+				params, _ := json.Marshal(map[string]any{"name": tool, "arguments": map[string]any{"id": "12345678"}, "_meta": meta})
+				wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`1`), Method: "tools/call", Params: params}
+				raw, _ := json.Marshal(wire)
+				r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(raw))
+				r.Header = wire.Headers()
+				r.Header.Set("Content-Type", "application/json")
+				r.Header.Set("Authorization", "Bearer valid")
+				w := httptest.NewRecorder()
+				f.server.Handler().ServeHTTP(w, r)
+				return w
+			}
+			assertSuccess(t, call("run_get"))
+			_, callers, calls := f.bindings.RunGet.Handler.(*fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]).Observed()
+			if calls != 1 || !reflect.DeepEqual(callers[0].Actor, who.Actor) || callers[0].CredentialID != who.CredentialID {
+				t.Fatal("label changed authenticated identity", callers)
+			}
+			if w := call("run_rerun"); !strings.Contains(w.Body.String(), `"isError":true`) {
+				t.Fatal("label granted authority", w.Body.String())
+			}
+			_, _, mutations := f.bindings.RunRerun.Handler.(*fake.Handler[apicontract.RunRerunArgs, apicontract.Receipt]).Observed()
+			if mutations != 0 {
+				t.Fatal("forbidden mutation reached handler")
+			}
+		})
 	}
 }

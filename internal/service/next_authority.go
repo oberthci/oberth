@@ -12,10 +12,10 @@ import (
 // Advice consumes permission facts; the action owners still enforce them at
 // execution. Unknown authority yields a scoped read, never an authorization probe.
 type nextPermissions struct {
-	push, resume, rerun, promote, patch, pushOnly, holdWait bool
-	newer                                                   string
-	savedPatch                                              bool
-	savedPatchReason                                        string
+	push, resume, rerun, promote, patch, pushOnly bool
+	newer                                         string
+	savedPatch                                    bool
+	savedPatchReason                              string
 }
 
 func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.Run, v stepmodel.RunSummary) nextPermissions {
@@ -27,12 +27,12 @@ func (s *Service) nextAuthority(ctx context.Context, a actor.Actor, r stateport.
 	if r.Status == stepmodel.RunFailed && r.Failure != nil && r.Failure.Class == stepmodel.FailureAuthor && resumableBranch(r) && r.HasAdmission {
 		latest = s.adviceLatestRun(ctx, r.Repo, r.Ref)
 	}
-	p := nextPermissions{newer: newerRun(r.ID, latest), holdWait: ownAssistedRun(a, r)}
+	p := nextPermissions{newer: newerRun(r.ID, latest)}
 	if !ctx.Value(nextReadKey{}).(*nextRead).single {
 		return p
 	}
 	advice := s.actionAdvice(ctx, a, r, v)
-	advice.newer, advice.holdWait = p.newer, p.holdWait
+	advice.newer = p.newer
 	advice.resume = advice.resume && latest == r.ID && (!a.PushOnly() || pushResumable(a, r, s.c.Now()))
 	return advice
 }
