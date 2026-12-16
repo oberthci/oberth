@@ -14,7 +14,7 @@ const secretHelperInstallerName = "oberth-secret-install"
 
 // SecretHelperVolumeBytes bounds the supplied program on disk; the built
 // program stays at most half of it.
-const SecretHelperVolumeBytes = 256 << 20
+const SecretHelperVolumeBytes = 320 << 20
 
 // The installation image and copy command are sealed with the run. Only leaves
 // whose own template declares secret paths, and so hold grants, receive the program.

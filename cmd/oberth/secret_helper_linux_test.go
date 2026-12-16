@@ -31,10 +31,15 @@ func TestSecretHelperStaticWithoutShellOrLibc(t *testing.T) {
 		t.Fatal("static program build failed", err, string(raw))
 	}
 	info, err := os.Stat(binary)
-	if err != nil || info.Size() > argojob.SecretHelperVolumeBytes/2 {
-		t.Fatal("supplied program exceeds half its volume limit", info, err)
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Log("supplied program bytes:", info.Size(), "volume limit:", argojob.SecretHelperVolumeBytes)
+	budget := int64(argojob.SecretHelperVolumeBytes / 2)
+	free := budget - info.Size()
+	t.Logf("supplied program bytes: %d budget: %d free: %d (%.2f%%) volume limit: %d", info.Size(), budget, free, 100*float64(free)/float64(budget), argojob.SecretHelperVolumeBytes)
+	if free < budget/10 {
+		t.Fatal("supplied program leaves less than 10% of its budget free")
+	}
 	file, err := elf.Open(binary)
 	if err != nil {
 		t.Fatal(err)
