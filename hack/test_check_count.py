@@ -82,6 +82,7 @@ class WorkCount(unittest.TestCase):
         name = "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure"
         audit = "TestAuditReadsCompleteByteLimitedHistory"
         fleet = "TestObservationFleetBudgets"
+        repair = "TestTargetNotReadyAfterExpiredWaitIsStillRepaired"
         for package, test, seconds, limit in (
                 (check_go.CLI, name, 240, 240), (check_go.CLI, name, 241, 240),
                 ("other", name, 121, 120), (check_go.CLI, name + "Other", 121, 120),
@@ -90,7 +91,10 @@ class WorkCount(unittest.TestCase):
                 (check_go.CLI, audit + "Other", 121, 120),
                 (check_go.STORE, fleet, 129.18, 240), (check_go.STORE, fleet, 240, 240),
                 (check_go.STORE, fleet, 241, 240), ("other", fleet, 121, 120),
-                (check_go.STORE, fleet + "Other", 121, 120)):
+                (check_go.STORE, fleet + "Other", 121, 120),
+                (check_go.CLI, repair, 122.92, 240), (check_go.CLI, repair, 240, 240),
+                (check_go.CLI, repair, 241, 240), ("other", repair, 121, 120),
+                (check_go.CLI, repair + "Other", 121, 120)):
             with self.subTest(package=package, test=test, seconds=seconds):
                 status, lines = self.run_events([event(test, "pass", seconds, package)])
                 self.assertEqual(int(seconds > limit), status)
