@@ -24,6 +24,9 @@ func (p *agentPresence) action(c apicontract.Caller, operation string, now time.
 	if c.Agent == "" || operation == "" {
 		return
 	}
+	// Share the allocation boundary with durable session registration.
+	p.registration.Lock()
+	defer p.registration.Unlock()
 	label := (model.IssueSession{Agent: c.Agent, Host: c.Host}).ForActor(c.Actor.Identity)
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -48,9 +51,18 @@ func (p *agentPresence) action(c apicontract.Caller, operation string, now time.
 	if found {
 		return
 	}
+	p.standaloneAction(c, label, operation, now)
+}
+
+func (p *agentPresence) standaloneAction(c apicontract.Caller, label model.IssueSession, operation string, now time.Time) {
 	// CLI and pushes have activity but do not open MCP connections or durable leases.
-	if !p.sessionRoom(c.CredentialID, now) {
+	forgotten, room := p.sessionRemovals(c.CredentialID, now, true)
+	if !room {
 		return
+	}
+	// Durable records remain indexed until prepare/save/commit retires them.
+	for _, key := range forgotten {
+		delete(p.sessions, key)
 	}
 	if p.sessions == nil {
 		p.sessions = map[string]leaseConnection{}
