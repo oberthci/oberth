@@ -55,15 +55,39 @@ func (c groupConn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, 
 
 func (c groupConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	result, err := c.Conn.(driver.ExecerContext).ExecContext(ctx, query, args)
-	if c.probe.statement != nil {
-		c.probe.statement(query)
+	c.probe.executed(query, err)
+	return result, err
+}
+
+func (p *groupProbe) executed(query string, err error) {
+	if p.statement != nil {
+		p.statement(query)
 	}
-	if err == nil && query == "SAVEPOINT oberth_write_member" && c.probe.member != nil {
-		c.probe.member()
+	if err == nil && query == "SAVEPOINT oberth_write_member" && p.member != nil {
+		p.member()
 	}
-	if err == nil && query == "RELEASE oberth_write_member" && c.probe.sealed != nil {
-		c.probe.sealed()
+	if err == nil && query == "RELEASE oberth_write_member" && p.sealed != nil {
+		p.sealed()
 	}
+}
+
+func (c groupConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+	stmt, err := c.Conn.(driver.ConnPrepareContext).PrepareContext(ctx, query)
+	if err == nil && strings.Contains(query, "oberth_write_member") {
+		return groupStatement{Stmt: stmt, probe: c.probe, query: query}, nil
+	}
+	return stmt, err
+}
+
+type groupStatement struct {
+	driver.Stmt
+	probe *groupProbe
+	query string
+}
+
+func (s groupStatement) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	result, err := s.Stmt.(driver.StmtExecContext).ExecContext(ctx, args)
+	s.probe.executed(s.query, err)
 	return result, err
 }
 

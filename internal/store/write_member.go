@@ -50,7 +50,7 @@ func (s *Store) groupWrite(ctx context.Context, body func(*sql.Tx) error, after 
 
 // Install the terminal-path defer before any member SQL executes.
 func (m *groupMember) open() error {
-	_, err := m.group.tx.ExecContext(m.group.control, `SAVEPOINT oberth_write_member`)
+	_, err := m.group.store.progressExec(m.group.control, m.group.tx, `SAVEPOINT oberth_write_member`)
 	return databaseError(err)
 }
 
@@ -63,13 +63,13 @@ func (m *groupMember) retain(err error) error {
 		noop = false
 	}
 	if err != nil {
-		if _, recovery := g.tx.ExecContext(g.control, `ROLLBACK TO oberth_write_member`); recovery != nil {
+		if _, recovery := s.progressExec(g.control, g.tx, `ROLLBACK TO oberth_write_member`); recovery != nil {
 			g.failure = sql.ErrTxDone
 		}
 	} else {
 		m.keep = true
 	}
-	if _, recovery := g.tx.ExecContext(g.control, `RELEASE oberth_write_member`); recovery != nil {
+	if _, recovery := s.progressExec(g.control, g.tx, `RELEASE oberth_write_member`); recovery != nil {
 		g.failure = sql.ErrTxDone
 		if err == nil {
 			err = databaseError(recovery)
