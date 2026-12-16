@@ -41,6 +41,13 @@ func TestChannelFirstStartPartialHoldObservation(t *testing.T) {
 			a.config.Transport = channelArrivalTransport(t, f, a.config.Transport)
 			if partial {
 				checkChannelUnresolvedStart(t, a, diagnostic)
+				pods.failed = ""
+				recoverChannelSiblingHolds(t, f, end+1)
+				recordChannelRestartArrival(t, f)
+				decoder, stop := channelCommandPeer(t, a)
+				checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", end + 2, 2})
+				stop()
+				return
 			}
 			pods.failed = ""
 			recoverChannelSiblingHolds(t, f, end)
@@ -49,10 +56,7 @@ func TestChannelFirstStartPartialHoldObservation(t *testing.T) {
 			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end, 2})
 			checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", end + 1, 3})
 			stop()
-			next := stateport.EventWrite{Event: model.AgentEvent{Kind: "publication.failed", Repo: f.run.Repo, RunID: f.run.ID, At: f.owner.c.clock.Now()}, Dedupe: "invented-mixed-restart-arrival"}
-			if err := f.owner.c.store.RecordEvents(t.Context(), []stateport.EventWrite{next}); err != nil {
-				t.Fatal(err)
-			}
+			recordChannelRestartArrival(t, f)
 			decoder, stop = channelCommandPeer(t, a)
 			checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", end + 2, 4})
 			stop()
@@ -166,5 +170,13 @@ func checkChannelStartEvent(t *testing.T, decoder *json.Decoder, want channelSta
 	}
 	if err := decoder.Decode(&frame); err != nil || frame.Params.Meta["kind"] != want.kind || frame.Params.Meta["event_id"] != fmt.Sprint(want.id) || frame.Params.Meta["sequence"] != fmt.Sprint(want.sequence) {
 		t.Fatal("channel lost or repeated a startup fact", frame, err)
+	}
+}
+
+func recordChannelRestartArrival(t *testing.T, f *heldStatusFixture) {
+	t.Helper()
+	next := stateport.EventWrite{Event: model.AgentEvent{Kind: "publication.failed", Repo: f.run.Repo, RunID: f.run.ID, At: f.owner.c.clock.Now()}, Dedupe: "invented-mixed-restart-arrival"}
+	if err := f.owner.c.store.RecordEvents(t.Context(), []stateport.EventWrite{next}); err != nil {
+		t.Fatal(err)
 	}
 }

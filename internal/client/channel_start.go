@@ -2,12 +2,12 @@ package client
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"sort"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func (b *bridge) startChannelAtEnd() error {
@@ -21,7 +21,8 @@ func (b *bridge) startChannelAtEnd() error {
 		return err
 	}
 	// Save the boundary before any output, so an interrupted bootstrap cannot
-	// resume inside the skipped history. Initial holds retain their journal IDs.
+	// resume inside the skipped history. Retained holds keep their journal IDs;
+	// holds missing from history use this snapshot boundary.
 	if err := b.channelDisk.save(channelCursor{EventID: end}); err != nil {
 		return err
 	}
@@ -63,10 +64,11 @@ func (b *bridge) channelHeldEvents(run apicontract.RunRecord, end int64) ([]mode
 		return nil, err
 	}
 	if slices.ContainsFunc(holds.Holds, func(h model.LiveHold) bool { return h.AvailabilityUnknown }) {
-		return nil, publicerr.New(publicerr.Unavailable, model.AssistanceHoldUnknown, model.HoldRetryRemedy, nil)
+		b.channelHoldSkipped(run.ID)
+		return nil, nil
 	}
 	run.Holds = holds.Holds
-	facts := map[string]model.AgentEvent{}
+	facts := channelHoldSnapshot(run, end)
 	args := apicontract.EventsWaitArgs{Own: true, Snapshot: true, AfterID: new(int64(0)), RunIDs: []string{run.ID}, Kinds: []string{"run.held"}, Limit: 200}
 	for *args.AfterID < end {
 		page, err := b.client.ReadEvents(b.backgroundCtx, args)
@@ -91,6 +93,26 @@ func (b *bridge) channelHeldEvents(run apicontract.RunRecord, end int64) ([]mode
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+func (b *bridge) channelHoldSkipped(runID string) {
+	if b.config.Diagnostic != nil {
+		_, _ = fmt.Fprintf(b.config.Diagnostic, "Run %q: hold observation unavailable; skipped\n", runID)
+	}
+}
+
+// Seed from current observations so pruning cannot hide an open hold. A retained
+// journal entry replaces the snapshot's cursor without changing hold selection.
+func channelHoldSnapshot(run apicontract.RunRecord, end int64) map[string]model.AgentEvent {
+	facts := map[string]model.AgentEvent{}
+	for _, h := range run.Holds {
+		data, _ := json.Marshal(h.HeldNotice)
+		e := model.AgentEvent{ID: end, RunID: run.ID, Kind: "run.held", Data: data}
+		if key := currentChannelHold(run, e); key != "" {
+			facts[key] = e
+		}
+	}
+	return facts
 }
 
 // Own event projections retain the native node and hold-entry time, without

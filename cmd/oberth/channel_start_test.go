@@ -103,3 +103,29 @@ func seedChannelStartHistory(t *testing.T, f *heldStatusFixture, open bool) {
 		f.config.Pods.(*argofake.Pods).Object.Status.ContainerStatuses = nil
 	}
 }
+
+func TestChannelFirstStartPrunedHoldObservation(t *testing.T) {
+	f := newHeldStatusFixture(t)
+	seedChannelStartHistory(t, f, true)
+	before, err := f.owner.c.store.Events(t.Context(), stateport.EventFilter{Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cutoff := f.owner.c.clock.Now().Add(time.Second)
+	if err := f.owner.c.store.RetainEvents(t.Context(), cutoff, cutoff); err != nil {
+		t.Fatal(err)
+	}
+	after, err := f.owner.c.store.Events(t.Context(), stateport.EventFilter{Limit: 1})
+	if err != nil || len(after.Events) != 0 || after.LatestID != before.LatestID {
+		t.Fatal("fixture did not prune held history while retaining the cursor", after, err)
+	}
+	a, diagnostic := boundMCPApplication(t, f.svc.Bindings())
+	a.config.Transport = channelArrivalTransport(t, f, a.config.Transport)
+	decoder, stop := channelCommandPeer(t, a)
+	checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", before.LatestID, 1})
+	checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", before.LatestID + 1, 2})
+	stop()
+	if diagnostic.Len() != 0 {
+		t.Fatal("readable pruned hold was skipped", diagnostic.String())
+	}
+}
