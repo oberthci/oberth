@@ -109,3 +109,17 @@ class WorkCount(unittest.TestCase):
                 status, lines = self.run_events([event(test, "pass", seconds, owner)])
                 self.assertEqual(int(seconds > limit), status)
                 self.assertEqual(int(seconds > limit), len(lines))
+
+    def test_busy_identity_exception_is_exact_and_bounded(self):
+        package = check_go.CLI.removesuffix("cmd/oberth") + "internal/service"
+        name = "TestBusyIdentityPollsAndPromotesWithoutRetainedTasks"
+        for owner, test, seconds, limit in (
+                (package, name, 174.16, 240), (package, name, 240, 240),
+                (package, name, 241, 240), ("other", name, 121, 120),
+                (package, name + "Other", 121, 120)):
+            with self.subTest(package=owner, test=test, seconds=seconds):
+                status, lines = self.run_events([event(test, "pass", seconds, owner)])
+                self.assertEqual(int(seconds > limit), status)
+                self.assertEqual(int(seconds > limit), len(lines))
+                if lines and limit == 240:
+                    self.assertIn("retained-Task scan on insert; #2516 removes the scan and this exception", lines[0])
