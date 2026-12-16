@@ -61,12 +61,17 @@ func (f *composedFixture) administratorClient(t *testing.T) *client.Client {
 
 func (f *composedFixture) invitation(t *testing.T, identity string) model.InvitationFile {
 	t.Helper()
+	return f.scopedInvitation(t, identity, []string{"origin"})
+}
+
+func (f *composedFixture) scopedInvitation(t *testing.T, identity string, scope []string) model.InvitationFile {
+	t.Helper()
 	base := t.TempDir()
 	if err := os.Chmod(base, 0700); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(base, "invitation.json")
-	_, err := f.administratorClient(t).Invite(t.Context(), apicontract.UplinkInviteArgs{Identity: identity, Scope: []string{"origin"}, ServerURL: f.config.Public.URL}, path, f.hostPins(t))
+	_, err := f.administratorClient(t).Invite(t.Context(), apicontract.UplinkInviteArgs{Identity: identity, Scope: scope, ServerURL: f.config.Public.URL}, path, f.hostPins(t))
 	if err != nil {
 		t.Fatal("composed invite", err)
 	}
@@ -86,7 +91,12 @@ func (f *composedFixture) invitation(t *testing.T, identity string) model.Invita
 
 func (f *composedFixture) enrollJoined(t *testing.T) {
 	t.Helper()
-	invitation := f.invitation(t, "joined-agent")
+	f.enrollScoped(t, []string{"origin"})
+}
+
+func (f *composedFixture) enrollScoped(t *testing.T, scope []string) {
+	t.Helper()
+	invitation := f.scopedInvitation(t, "joined-agent", scope)
 	base := t.TempDir()
 	if err := os.Chmod(base, 0700); err != nil {
 		t.Fatal(err)
@@ -247,15 +257,7 @@ func renewInstalledClient(t *testing.T, f *composedFixture, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "admin.crt"), filepath.Join(dir, "admin.key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := client.New(client.Config{Options: client.Options{URL: f.config.Public.URL}, Now: f.deps.clock.Now, Transport: f.client(f.config.Listen.HTTPS, cert).Transport})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
+	c := f.profileClient(t, dir)
 	var renewed apicontract.Identity
 	err = c.Invoke(t.Context(), "client_renew", apicontract.ClientRenewArgs{CSR: string(csr)}, &renewed)
 	if err != nil {
@@ -268,6 +270,21 @@ func renewInstalledClient(t *testing.T, f *composedFixture, dir string) {
 	if err = client.InstallRenewed(filepath.Join(dir, "admin.crt"), client.Renewal{Key: key, CA: f.ca, Certificate: renewed.Certificate, Now: f.clock.Now()}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// profileClient calls the composed server with the profile's current client certificate.
+func (f *composedFixture) profileClient(t *testing.T, dir string) *client.Client {
+	t.Helper()
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "admin.crt"), filepath.Join(dir, "admin.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := client.New(client.Config{Options: client.Options{URL: f.config.Public.URL}, Now: f.deps.clock.Now, Transport: f.client(f.config.Listen.HTTPS, cert).Transport})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	return c
 }
 
 func (f *composedFixture) checkServerParts(t *testing.T) {

@@ -114,6 +114,9 @@ func bridgeClient(config BridgeConfig) (*Client, error) {
 	config.Config.Options = inheritProfile(Options{}, p, dir)
 	config.Config.Diagnostic = config.Diagnostic
 	remote, err := New(config.Config)
+	if remote != nil {
+		remote.renewProfile = config.Profile
+	}
 	if err == nil && config.Channel {
 		err = remote.pinChannelIdentity(config)
 	}

@@ -162,7 +162,12 @@ func (b *bridge) sendToolReply(ctx context.Context, req rpcRequest, data []byte,
 		b.rpcError(req.ID, -32000, err)
 		return
 	}
-	_ = b.emit(ctx, b.display(ctx, req, name, data))
+	data = b.display(ctx, req, name, data)
+	if notice := b.client.takeExpiryNotice(); notice != "" {
+		// The agent reads tool answers, not the bridge's stderr.
+		data = editToolReply(data, nil, notice)
+	}
+	_ = b.emit(ctx, data)
 }
 
 func privateToolReply(id json.RawMessage, data []byte, paths map[string]string) ([]byte, error) {

@@ -28,7 +28,7 @@ func TestObservationAccountingSchema26Upgrade(t *testing.T) {
 			s, err := Open(t.Context(), path, testOptions())
 			requireOK(t, err)
 			t.Cleanup(func() { requireOK(t, s.Close()) })
-			requireOK(t, checkSchema(t.Context(), s.readers, 26))
+			requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 			requireOK(t, checkLayout(t.Context(), s.readers, baseline))
 			assertMigrationRecords(t, s, fixture)
 			assertObservationAccounting(t, s)
@@ -53,7 +53,7 @@ func schema26PreservedRows(t *testing.T, db *sql.DB) map[string][]string {
 	requireOK(t, tx.Rollback())
 	rows := make(map[string][]string)
 	for _, name := range names {
-		if name != "protocol" && name != "observation_owners" {
+		if name != "protocol" && name != "observation_owners" && name != "certificate_records" {
 			rows[name] = backupRows(t, db, name)
 		}
 	}

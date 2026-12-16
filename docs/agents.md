@@ -95,7 +95,7 @@ repair table names open fixes for currently refused :push actions.
 | admin_readiness | no | no | yes | no | no | no |
 | admin_version | no | no | yes | no | no | no |
 | audit_list | no | no | yes | yes | no | no |
-| client_renew | yes | yes | yes | yes | no | no |
+| client_renew | yes | yes | yes | yes | yes | no |
 | commit_status | yes | yes | yes | yes | yes | no |
 | commit_wait | yes | yes | yes | yes | yes | no |
 | events_wait | yes | yes | yes | yes | yes | no |

@@ -35,6 +35,7 @@ type EnrollmentStore interface {
 	Enroll(context.Context, stateport.Enrollment) error
 	RegisterIdentity(context.Context, stateport.Action, stateport.IdentityRegistration) error
 	AddCertificatePin(context.Context, stateport.Action, stateport.CertificateBinding) error
+	CertificateRecord(context.Context, string) (stateport.CertificateRecord, bool, error)
 	Key(context.Context, string) (stateport.Key, error)
 	IdentityKeys(context.Context, string) ([]stateport.Key, error)
 	SetKeyScope(context.Context, stateport.Action, string, []string) error

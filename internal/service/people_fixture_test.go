@@ -4,9 +4,12 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
+	"github.com/oberthci/oberth/internal/actor"
 	"github.com/oberthci/oberth/internal/clientcert/issuer/issuertest"
 	"io"
 	"testing"
@@ -230,4 +233,15 @@ func (p *testAdministration) ReceiveOutbox(_ context.Context, a stateport.Action
 		return p.Outbox(a, scope, q)
 	}
 	return apicontract.OutboxResult{Records: []apicontract.OutboxRecord{}}, nil
+}
+
+// certificateCaller is what the HTTPS transport derives from a verified client certificate.
+func certificateCaller(t *testing.T, who actor.Actor, certificate string) apicontract.Caller {
+	t.Helper()
+	leaf, err := clientcert.ParseCertificate([]byte(certificate))
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(leaf.RawSubjectPublicKeyInfo)
+	return apicontract.Caller{Actor: who, CredentialID: hex.EncodeToString(digest[:]), CertificateDigest: clientcert.Digest(leaf)}
 }

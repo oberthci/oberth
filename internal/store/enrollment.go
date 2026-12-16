@@ -70,6 +70,9 @@ func (s *Store) Enroll(ctx context.Context, input stateport.Enrollment) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO pins VALUES(?,?)`, input.SPKI, k.Fingerprint); err != nil {
 			return refuse(conflict, err)
 		}
+		if err := writeCertificateRecord(ctx, tx, k.Fingerprint, input.Record); err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `UPDATE invitations SET consumed=1 WHERE id=?`, input.InvitationID)
 		return databaseError(err)
 	}, input.Events...)
@@ -86,10 +89,13 @@ func validSPKI(value string) bool {
 
 func (s *Store) AddCertificatePin(ctx context.Context, action stateport.Action, v stateport.CertificateBinding) error {
 	fingerprint, spki := v.Fingerprint, v.SPKI
-	if !validSPKI(spki) || !v.ExpiresAt.After(s.options.Clock()) {
+	if !validSPKI(spki) || !validRecord(v.Record, false) || !v.ExpiresAt.After(s.options.Clock()) {
 		return refuse(invalid, nil)
 	}
 	return s.change(ctx, mutation{action.Actor, "certificate.bind", "key", fingerprint, nil}, func(tx *sql.Tx) error {
+		if err := replacesRecord(ctx, tx, fingerprint, v.Replaces); err != nil {
+			return err
+		}
 		var revoked bool
 		if err := tx.QueryRowContext(ctx, `SELECT revoked FROM keys WHERE fingerprint=?`, fingerprint).Scan(&revoked); err != nil {
 			return databaseError(err)
@@ -108,8 +114,10 @@ func (s *Store) AddCertificatePin(ctx context.Context, action stateport.Action, 
 		if bound != fingerprint {
 			return refuse(conflict, nil)
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE keys SET expires_at=? WHERE fingerprint=?`, keyExpiry(v.ExpiresAt), fingerprint)
-		return databaseError(err)
+		if _, err = tx.ExecContext(ctx, `UPDATE keys SET expires_at=? WHERE fingerprint=?`, keyExpiry(v.ExpiresAt), fingerprint); err != nil {
+			return databaseError(err)
+		}
+		return writeCertificateRecord(ctx, tx, fingerprint, v.Record)
 	}, action.Events...)
 }
 
@@ -145,6 +153,7 @@ func (s *Store) validateEnrollment(input stateport.Enrollment) error {
 	if input.Reservation == "" ||
 		!validKey(input.Key) ||
 		!validDigest(input.Digest) ||
+		!validRecord(input.Record, false) ||
 		!validSPKI(input.SPKI) {
 		return refuse(invalid, nil)
 	}

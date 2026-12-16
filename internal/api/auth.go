@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/clientcert"
 	"net/http"
 	"slices"
 	"strings"
@@ -74,6 +75,7 @@ func (s *Server) certificate(ctx context.Context, r *http.Request) (apicontract.
 	}
 	c, err := s.config.Auth.Certificate(ctx, leaf)
 	c.Actor.AuthMethod = "cert"
+	c.CertificateDigest = clientcert.Digest(leaf)
 	return c, err
 }
 

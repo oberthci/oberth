@@ -16,6 +16,7 @@ import (
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/clientcert"
 
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/store"
@@ -123,7 +124,7 @@ func TestStoreAuthUsesCanonicalSPKI(t *testing.T) {
 	if err = db.RegisterKey(context.Background(), action, stateport.Key{Identity: "operator", Fingerprint: "fingerprint", Kind: "operator", Admin: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AddCertificatePin(context.Background(), action, stateport.CertificateBinding{Fingerprint: "fingerprint", SPKI: base64.StdEncoding.EncodeToString(leaf.Leaf.RawSubjectPublicKeyInfo), ExpiresAt: leaf.Leaf.NotAfter}); err != nil {
+	if err = db.AddCertificatePin(context.Background(), action, stateport.CertificateBinding{Record: stateport.CertificateRecord{Certificate: clientcert.Digest(leaf.Leaf), TTL: time.Hour}, Fingerprint: "fingerprint", SPKI: base64.StdEncoding.EncodeToString(leaf.Leaf.RawSubjectPublicKeyInfo), ExpiresAt: leaf.Leaf.NotAfter}); err != nil {
 		t.Fatal(err)
 	}
 	caller, err := (storeAuth{db}).Certificate(context.Background(), leaf.Leaf)

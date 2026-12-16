@@ -35,7 +35,7 @@ func (s *Service) InstallAdmin(ctx context.Context, certificateKey, pushKey []by
 	if err != nil {
 		return err
 	}
-	v := stateport.IdentityRegistration{Key: stateport.Key{Fingerprint: fingerprint, Identity: "install-admin", Kind: "installer", Admin: true}, SPKI: base64.StdEncoding.EncodeToString(der)}
+	v := stateport.IdentityRegistration{Key: stateport.Key{Fingerprint: fingerprint, Identity: "install-admin", Kind: "installer", Admin: true}, SPKI: base64.StdEncoding.EncodeToString(der), Record: &stateport.CertificateRecord{TTL: stateport.InstallAdminTTL}}
 	a := s.peopleAction(actor.Actor{Identity: "installation"}, "identity.changed", "install administrator", "")
 	return s.c.People.Enrollment.InstallAdmin(ctx, a, v)
 }

@@ -46,7 +46,7 @@ func TestAtomicAuthorityFacts(t *testing.T) {
 			key := atomicKey(t, s)
 			pin := publicPin(t)
 			return func(a stateport.Action) error {
-				return s.AddCertificatePin(t.Context(), a, stateport.CertificateBinding{Fingerprint: key.Fingerprint, SPKI: pin, ExpiresAt: s.options.Clock().Add(time.Hour)})
+				return s.AddCertificatePin(t.Context(), a, stateport.CertificateBinding{Record: testCertificateRecord, Fingerprint: key.Fingerprint, SPKI: pin, ExpiresAt: s.options.Clock().Add(time.Hour)})
 			}
 		}},
 		{"invitation.create", func(t *testing.T, s *Store) func(stateport.Action) error {
@@ -74,7 +74,7 @@ func atomicCredential(t *testing.T, s *Store) stateport.Credential {
 func atomicEnrollment(t *testing.T, s *Store) (stateport.Invitation, stateport.Enrollment) {
 	t.Helper()
 	invite := stateport.Invitation{Public: model.Invitation{ID: "invite", Identity: "agent", ServerURL: "https://oberth.ci", CAPin: strings.Repeat("a", 64), Scope: []string{"origin"}, ExpiresAt: s.options.Clock().Add(time.Hour)}, Digest: strings.Repeat("b", 64)}
-	input := stateport.Enrollment{InvitationID: invite.Public.ID, Digest: invite.Digest, Reservation: "reservation", SPKI: publicPin(t), Key: stateport.Key{Fingerprint: "agent", Identity: "agent", Kind: "agent", ParkOnPush: true, Scope: []string{"origin"}}, Credential: stateport.Credential{Digest: strings.Repeat("e", 64), Fingerprint: "agent", ExpiresAt: s.options.Clock().Add(time.Hour)}}
+	input := stateport.Enrollment{Record: testCertificateRecord, InvitationID: invite.Public.ID, Digest: invite.Digest, Reservation: "reservation", SPKI: publicPin(t), Key: stateport.Key{Fingerprint: "agent", Identity: "agent", Kind: "agent", ParkOnPush: true, Scope: []string{"origin"}}, Credential: stateport.Credential{Digest: strings.Repeat("e", 64), Fingerprint: "agent", ExpiresAt: s.options.Clock().Add(time.Hour)}}
 	return invite, input
 }
 

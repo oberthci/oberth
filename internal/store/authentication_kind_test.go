@@ -22,7 +22,7 @@ func TestAuthenticationRetainsPrivateKeyKind(t *testing.T) {
 			digest := strings.Repeat(fmt.Sprint(i+1), 64)
 			requireOK(t, s.AddCredential(t.Context(), action, stateport.Credential{Digest: digest, Fingerprint: k.Fingerprint, ExpiresAt: s.options.Clock().Add(time.Hour)}))
 			pin := publicPin(t)
-			requireOK(t, s.AddCertificatePin(t.Context(), action, stateport.CertificateBinding{Fingerprint: k.Fingerprint, SPKI: pin, ExpiresAt: s.options.Clock().Add(time.Hour)}))
+			requireOK(t, s.AddCertificatePin(t.Context(), action, stateport.CertificateBinding{Record: testCertificateRecord, Fingerprint: k.Fingerprint, SPKI: pin, ExpiresAt: s.options.Clock().Add(time.Hour)}))
 			for _, method := range []string{"bearer", "cert"} {
 				var got actor.Actor
 				var err error

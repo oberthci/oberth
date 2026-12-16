@@ -29,7 +29,7 @@ func TestEnrollmentIsSingleUseAndAtomic(t *testing.T) {
 	s := testStore(t)
 	invitation := stateport.Invitation{Public: model.Invitation{ID: "invite-one", Identity: "agent", ServerURL: "https://oberth.ci", CAPin: strings.Repeat("a", 64), Scope: []string{"origin"}, ExpiresAt: s.options.Clock().Add(time.Hour)}, Digest: strings.Repeat("b", 64)}
 	requireOK(t, s.Invite(t.Context(), stateport.Action{Actor: "operator"}, invitation))
-	input := stateport.Enrollment{Reservation: "enrollment-one", InvitationID: invitation.Public.ID, Digest: invitation.Digest, SPKI: publicPin(t), Key: stateport.Key{Fingerprint: "agent-key", Identity: "agent", Kind: "agent", ParkOnPush: true, Scope: []string{"origin"}}, Credential: stateport.Credential{Digest: strings.Repeat("c", 64), Fingerprint: "agent-key", ExpiresAt: s.options.Clock().Add(time.Hour)}}
+	input := stateport.Enrollment{Record: testCertificateRecord, Reservation: "enrollment-one", InvitationID: invitation.Public.ID, Digest: invitation.Digest, SPKI: publicPin(t), Key: stateport.Key{Fingerprint: "agent-key", Identity: "agent", Kind: "agent", ParkOnPush: true, Scope: []string{"origin"}}, Credential: stateport.Credential{Digest: strings.Repeat("c", 64), Fingerprint: "agent-key", ExpiresAt: s.options.Clock().Add(time.Hour)}}
 	_, reserveErr := s.ReserveInvitation(t.Context(), stateport.InvitationReservation{ID: input.InvitationID, Digest: input.Digest, Token: input.Reservation, Until: s.options.Clock().Add(time.Minute)})
 	requireOK(t, reserveErr)
 	execute(t, s.writer, `CREATE TRIGGER reject_enrollment BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT,'audit failed'); END`)
@@ -46,9 +46,9 @@ func TestEnrollmentIsSingleUseAndAtomic(t *testing.T) {
 	if identity.Identity != "agent" || len(identity.Scope) != 1 {
 		t.Fatal("enrollment scope")
 	}
-	requireOK(t, s.AddCertificatePin(t.Context(), stateport.Action{Actor: "operator"}, stateport.CertificateBinding{Fingerprint: input.Key.Fingerprint, SPKI: input.SPKI, ExpiresAt: s.options.Clock().Add(time.Hour)}))
+	requireOK(t, s.AddCertificatePin(t.Context(), stateport.Action{Actor: "operator"}, stateport.CertificateBinding{Record: testCertificateRecord, Fingerprint: input.Key.Fingerprint, SPKI: input.SPKI, ExpiresAt: s.options.Clock().Add(time.Hour)}))
 	requireOK(t, s.RegisterKey(t.Context(), stateport.Action{Actor: "operator"}, stateport.Key{Fingerprint: "other", Identity: "other", Kind: "operator"}))
-	requireCode(t, s.AddCertificatePin(t.Context(), stateport.Action{Actor: "operator"}, stateport.CertificateBinding{Fingerprint: "other", SPKI: input.SPKI, ExpiresAt: s.options.Clock().Add(time.Hour)}), publicerr.Conflict)
+	requireCode(t, s.AddCertificatePin(t.Context(), stateport.Action{Actor: "operator"}, stateport.CertificateBinding{Record: testCertificateRecord, Fingerprint: "other", SPKI: input.SPKI, ExpiresAt: s.options.Clock().Add(time.Hour)}), publicerr.Conflict)
 	requireOK(t, s.RevokeKey(t.Context(), stateport.Action{Actor: "operator"}, input.Key.Fingerprint))
 	_, err = s.AuthenticateCertificate(t.Context(), 1, input.SPKI)
 	requireCode(t, err, publicerr.Forbidden)

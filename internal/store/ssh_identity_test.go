@@ -32,7 +32,7 @@ func TestSSHKeyUsesUplinkExpiryAndCertificateRenewal(t *testing.T) {
 	requireCode(t, err, publicerr.Forbidden)
 	_, err = s.Authenticate(t.Context(), 0, strings.Repeat("a", 64))
 	requireCode(t, err, publicerr.Forbidden)
-	requireOK(t, s.AddCertificatePin(t.Context(), action, stateport.CertificateBinding{Fingerprint: key.Fingerprint, SPKI: publicPin(t), ExpiresAt: now.Add(time.Hour)}))
+	requireOK(t, s.AddCertificatePin(t.Context(), action, stateport.CertificateBinding{Record: testCertificateRecord, Fingerprint: key.Fingerprint, SPKI: publicPin(t), ExpiresAt: now.Add(time.Hour)}))
 	renewed, err := s.SSHKey(t.Context(), key.Fingerprint)
 	requireOK(t, err)
 	if !renewed.ExpiresAt.Equal(now.Add(time.Hour)) {

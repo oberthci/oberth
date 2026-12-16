@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"github.com/oberthci/oberth/internal/actor"
 	"io"
 	"slices"
 	"strings"
@@ -51,7 +50,7 @@ func TestValidatedEnrollmentAndIdentityContract(t *testing.T) {
 		t.Fatal("issued certificate was not bound", actor, e)
 	}
 	p.f.store.Actors[actor.Fingerprint] = actor
-	assertRenewalIdentity(t, p, actor, csr)
+	assertRenewalIdentity(t, p, certificateCaller(t, actor, result.Certificate), csr)
 	if _, e = p.f.s.Redeem(ctx, inv.ID, bad); e == nil {
 		t.Fatal("consumed invitation replayed")
 	}
@@ -244,12 +243,12 @@ func assertEnrollmentIdentity(t *testing.T, result model.InviteCertificate) *x50
 	return cert
 }
 
-func assertRenewalIdentity(t *testing.T, p *peopleFixture, actor actor.Actor, csr string) {
+func assertRenewalIdentity(t *testing.T, p *peopleFixture, who apicontract.Caller, csr string) {
 	t.Helper()
 	ctx := t.Context()
-	call2, e := p.f.s.PrepareClientRenew(ctx, apicontract.Caller{Actor: actor}, apicontract.ClientRenewArgs{CSR: csr})
+	call2, e := p.f.s.PrepareClientRenew(ctx, who, apicontract.ClientRenewArgs{CSR: csr})
 	renewed, e := execute(ctx, call2, e)
-	if e != nil || renewed.Identity != actor.Identity || renewed.Admin || len(renewed.Scope) != 1 || renewed.Scope[0] != "origin" {
+	if e != nil || renewed.Identity != who.Actor.Identity || renewed.Admin || len(renewed.Scope) != 1 || renewed.Scope[0] != "origin" {
 		t.Fatal("renewal changed approved identity", renewed, e)
 	}
 	if len(p.issuer.Identities) != 2 || p.issuer.Identities[0] != "approved" || p.issuer.Identities[1] != "approved" {
