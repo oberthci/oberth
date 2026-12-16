@@ -130,4 +130,4 @@ class WorkCount(unittest.TestCase):
                 self.assertEqual(int(seconds > limit), status)
                 self.assertEqual(int(seconds > limit), len(lines))
                 if lines and limit == 240:
-                    self.assertIn("retained-Task scan on insert; #2516 removes the scan and this exception", lines[0])
+                    self.assertIn("174.16s with race in loaded shards; retain until measured below 120s under load", lines[0])

@@ -26,6 +26,7 @@ func currentSchema() schemaDefinition {
 		22: {baseline: baseline22, apply: migrateIssueState},
 		23: {baseline: baseline23, apply: migrateIssuePriority},
 		24: {baseline: baseline24, apply: migrateHoldExpiryCauses},
+		25: {baseline: baseline25, apply: migrateObservationAccounting},
 	}}
 }
 

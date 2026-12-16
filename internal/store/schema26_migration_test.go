@@ -1,0 +1,90 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"reflect"
+	"strconv"
+	"testing"
+)
+
+func TestObservationAccountingSchema26Upgrade(t *testing.T) {
+	fresh := testStore(t)
+	requireOK(t, checkLayout(t.Context(), fresh.readers, baseline))
+	for _, number := range []int{24, 25} {
+		t.Run(strconv.Itoa(number), func(t *testing.T) {
+			path, fixture := migrationFixturePath(t, number)
+			source := pool(path, "ro", testOptions(), 1)
+			before := schema26PreservedRows(t, source)
+			if number == 25 {
+				var causes int
+				requireOK(t, source.QueryRowContext(t.Context(), `SELECT count(DISTINCT cause) FROM assist_cycles WHERE cause IN ('native deadline','notice window','assist window','4h hold cap')`).Scan(&causes))
+				if causes != 4 {
+					t.Fatal("schema 25 fixture lacks hold expiry causes", causes)
+				}
+			}
+			requireOK(t, source.Close())
+			s, err := Open(t.Context(), path, testOptions())
+			requireOK(t, err)
+			t.Cleanup(func() { requireOK(t, s.Close()) })
+			requireOK(t, checkSchema(t.Context(), s.readers, 26))
+			requireOK(t, checkLayout(t.Context(), s.readers, baseline))
+			assertMigrationRecords(t, s, fixture)
+			assertObservationAccounting(t, s)
+			if !reflect.DeepEqual(before, schema26PreservedRows(t, s.readers)) {
+				t.Fatalf("schema %d upgrade changed existing rows", number)
+			}
+			requireOK(t, s.Close())
+			s, err = Open(t.Context(), path, testOptions())
+			requireOK(t, err)
+			assertMigrationRecords(t, s, fixture)
+			assertObservationAccounting(t, s)
+		})
+	}
+}
+
+func schema26PreservedRows(t *testing.T, db *sql.DB) map[string][]string {
+	t.Helper()
+	tx, err := db.BeginTx(t.Context(), nil)
+	requireOK(t, err)
+	names, err := backupTableNames(t.Context(), tx)
+	requireOK(t, err)
+	requireOK(t, tx.Rollback())
+	rows := make(map[string][]string)
+	for _, name := range names {
+		if name != "protocol" && name != "observation_owners" {
+			rows[name] = backupRows(t, db, name)
+		}
+	}
+	return rows
+}
+
+func TestObservationAccountingSchema26Rollback(t *testing.T) {
+	for _, number := range []int{24, 25} {
+		t.Run(strconv.Itoa(number), func(t *testing.T) {
+			path, fixture := migrationFixturePath(t, number)
+			target := currentSchema()
+			step := target.migrations[25]
+			target.migrations[25] = schemaMigration{baseline: step.baseline, apply: func(ctx context.Context, tx *sql.Tx) error {
+				if err := step.apply(ctx, tx); err != nil {
+					return err
+				}
+				return errors.New("injected accounting migration failure")
+			}}
+			if s, err := open(t.Context(), path, testOptions(), target); err == nil {
+				requireOK(t, s.Close())
+				t.Fatal("failed accounting migration committed")
+			}
+			s, err := open(t.Context(), path, testOptions(), schemaDefinition{number: number, baseline: target.migrations[number].baseline})
+			requireOK(t, err)
+			defer func() { requireOK(t, s.Close()) }()
+			assertMigrationRecords(t, s, fixture)
+			var owners int
+			requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_master WHERE name='observation_owners'`).Scan(&owners))
+			if owners != 0 {
+				t.Fatal("rolled back migration retained accounting table")
+			}
+		})
+	}
+}
