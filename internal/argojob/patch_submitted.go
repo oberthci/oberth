@@ -129,6 +129,9 @@ func (e *Executor) matchSubmittedCapture(ctx context.Context, q HoldResumeReques
 	// still participate in the complete sealed chain/digest/size check below.
 	for p, change := range submitted.Changes {
 		captured, ok := in.capture.Changes[p]
+		if !ok && change.Before == change.File.Stamp() {
+			continue
+		}
 		if !ok || captured.Before != change.Before || captured.File.Stamp() != change.File.Stamp() {
 			return assistpatch.Refuse("sealed source changed")
 		}
