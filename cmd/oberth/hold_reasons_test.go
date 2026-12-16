@@ -116,7 +116,7 @@ func checkPublicHoldRefusalReason(t *testing.T, scenario string) {
 func holdReasonScenario(t *testing.T, f *heldStatusFixture, scenario string) ([]model.LiveHold, string, string) {
 	t.Helper()
 	r := f.run
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}, PodName: "pod", State: "held", Actionable: true}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "pod", Generation: 1, Actionable: true}, PodName: "pod", State: "held"}
 	rows := []model.LiveHold{}
 	reason, remedy := "no active hold", model.HoldGoneRemedy
 	switch scenario {

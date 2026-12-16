@@ -10,7 +10,7 @@ import (
 
 func TestLiveHoldClockNamesAndRoundTrip(t *testing.T) {
 	for _, remaining := range []int64{292000, 1792500, 10000, 1, 0} {
-		h := LiveHold{HeldNotice: HeldNotice{RunID: "run", Step: "build", Generation: 1, HeldSince: time.Unix(100, 0).UTC(), SecondsAfterOpen: 1800}, RemainingMS: remaining, ClockReason: "notice window", TTLPaused: true, Actionable: true}
+		h := LiveHold{HeldNotice: HeldNotice{RunID: "run", Step: "build", Generation: 1, HeldSince: time.Unix(100, 0).UTC(), SecondsAfterOpen: 1800, Actionable: true}, RemainingMS: remaining, ClockReason: "notice window", TTLPaused: true}
 		raw, err := json.Marshal(h)
 		if err != nil {
 			t.Fatal(err)

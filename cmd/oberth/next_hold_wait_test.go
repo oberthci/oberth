@@ -18,7 +18,7 @@ func TestRunWaitSkipsGivenHoldsAndPrintsNextCommand(t *testing.T) {
 	lists, waits := 0, 0
 	b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Run: func(context.Context) (apicontract.HoldPage, error) {
 		lists++
-		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "deadbeef", NodeID: "node", PodUID: "pod", Generation: 1, Step: "test"}, PodName: "held-pod", Actionable: true}
+		h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "deadbeef", NodeID: "node", PodUID: "pod", Generation: 1, Step: "test", Actionable: true}, PodName: "held-pod"}
 		if lists > 1 {
 			h.Generation = int64(lists)
 		}
@@ -45,7 +45,7 @@ func TestRunWaitSkipsGivenHoldsAndPrintsNextCommand(t *testing.T) {
 func TestRunWaitKnownHoldHonorsDeadline(t *testing.T) {
 	b := fake.Bindings()
 	b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}}}
-	b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", NodeID: "node", PodUID: "pod", Generation: 1}, PodName: "held-pod", Actionable: true}}}}
+	b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", NodeID: "node", PodUID: "pod", Generation: 1, Actionable: true}, PodName: "held-pod"}}}}
 	app, out, diagnostic := fixture(t, b)
 	start := app.config.Time()
 	now := start

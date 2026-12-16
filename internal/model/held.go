@@ -29,7 +29,21 @@ type HeldNotice struct {
 	PatchOnly        bool      `json:"patch_only"`
 	FirstCommand     string    `json:"first_command"`
 	Guidance         string    `json:"guidance,omitempty"`
+	// Actionable and Reason are the hold's availability. In an offered notice
+	// (LiveHold.Notice) Reason is set only when the server refuses to repair the
+	// hold in place, and names why in server words, never authored text.
+	Actionable bool   `json:"actionable"`
+	Reason     string `json:"reason,omitempty"`
 }
+
+// Fixed reasons for holds the server will not repair in place.
+const (
+	HoldSecretStepReason = "secret step follows"
+	HoldDeadlineReason   = "native deadline too soon"
+)
+
+// Blocked reports an offered hold the server refuses to repair; Reason names why.
+func (h HeldNotice) Blocked() bool { return !h.Actionable && h.Reason != "" }
 
 // ContinuationKey identifies the exact helper entry across blocking wait requests.
 func (h HeldNotice) ContinuationKey() string {
@@ -57,8 +71,6 @@ type LiveHold struct {
 	RemainingSeconds    int64        `json:"remaining_seconds"`
 	RemainingMS         int64        `json:"remaining_ms,omitempty"`
 	AvailabilityUnknown bool         `json:"availability_unknown,omitempty"`
-	Actionable          bool         `json:"actionable"`
-	Reason              string       `json:"reason,omitempty"`
 	Detail              string       `json:"detail,omitempty"`
 	Remedy              string       `json:"remedy,omitempty"`
 	TTLPaused           bool         `json:"ttl_paused,omitempty"`
@@ -74,6 +86,16 @@ func (h LiveHold) BoundTo(run string) bool {
 // ResumePending identifies passing refusals that can recover without a new hold.
 func (h LiveHold) ResumePending() bool {
 	return !h.Actionable && (h.Reason == "run is still finishing" || h.Reason == "starting")
+}
+
+// Notice is the hold as offered to agents. A hold that only waits to settle is
+// offered as actionable; any other refusal arrives with its fixed reason.
+func (h LiveHold) Notice() HeldNotice {
+	n := h.HeldNotice
+	if n.Actionable || h.ResumePending() {
+		n.Actionable, n.Reason = true, ""
+	}
+	return n
 }
 
 // MarshalJSON keeps the configured window and live countdown distinct.

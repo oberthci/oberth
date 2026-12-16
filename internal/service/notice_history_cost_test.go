@@ -43,7 +43,8 @@ func checkNoticeHistoryBudget(t *testing.T, history int) {
 	for i := range live {
 		h := original
 		h.PodUID = fmt.Sprintf("live-%d", i)
-		live[i] = model.LiveHold{HeldNotice: h, Actionable: true, RemainingMS: 300000}
+		h.Actionable = true
+		live[i] = model.LiveHold{HeldNotice: h, RemainingMS: 300000}
 	}
 	f.holds.setLive(runID, live)
 	notices := readLiveNotices(t, f, "list")

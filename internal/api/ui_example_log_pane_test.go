@@ -77,7 +77,7 @@ func logPaneRuns(base apicontract.RunRecord) []apicontract.RunRecord {
 }
 
 func logPaneHold(id string) model.LiveHold {
-	return model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: "x-test", NodeID: "command-two", PodUID: "command-pod-uid", Generation: 7}, PodName: logPanePod, Actionable: true, RemainingMS: 600000}
+	return model.LiveHold{HeldNotice: model.HeldNotice{RunID: id, Step: "x-test", NodeID: "command-two", PodUID: "command-pod-uid", Generation: 7, Actionable: true}, PodName: logPanePod, RemainingMS: 600000}
 }
 
 func logPaneOutput(q apicontract.RunLogsArgs) apicontract.LogResult {

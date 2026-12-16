@@ -56,7 +56,7 @@ func assertDeadlineHoldPage(t *testing.T, page apicontract.HoldPage) {
 	if err = json.Unmarshal(raw, &fresh); err != nil {
 		t.Fatal(err)
 	}
-	want := model.LiveHold{HeldNotice: model.HeldNotice{RunID: runID, Step: "build"}, Reason: "step timed out"}
+	want := model.LiveHold{HeldNotice: model.HeldNotice{RunID: runID, Step: "build", Reason: "step timed out"}}
 	if !reflect.DeepEqual(fresh.Holds, []model.LiveHold{want}) {
 		t.Fatal("deadline reason missing or became hold authority", string(raw))
 	}

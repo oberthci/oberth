@@ -57,7 +57,7 @@ func waitEligibilityHold(h model.LiveHold, mode string) model.LiveHold {
 	case "refused":
 		h.Actionable, h.Reason, h.Detail = false, "resume could not start", "Workflow is shutting down: Stop"
 	case "native deadline":
-		h.Actionable, h.Reason, h.Detail = false, "native deadline too soon", "Only 1000 ms remain for a fix and rerun."
+		h.Actionable, h.Reason, h.Detail = false, "native deadline too soon", "Only 1 s remain before the native deadline; push the fix in a commit, with a longer activeDeadlineSeconds if needed."
 	case "sibling wait":
 		h.Actionable, h.Reason, h.Detail = false, "resume after 1 active step", "waiting: another step is still running"
 	case "unknown":

@@ -34,7 +34,7 @@ func TestWaitHoldNoticesFilterWireRows(t *testing.T) {
 }
 
 func waitFilterRows(mode string) []model.LiveHold {
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", NodeID: "node", PodUID: "uid", Generation: 1}, PodName: "pod", Actionable: true}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", NodeID: "node", PodUID: "uid", Generation: 1, Actionable: true}, PodName: "pod"}
 	switch mode {
 	case "refused":
 		h.Actionable, h.Reason = false, "native deadline too soon"
@@ -45,7 +45,7 @@ func waitFilterRows(mode string) []model.LiveHold {
 	case "unknown":
 		h.AvailabilityUnknown = true
 	case "unarmed", "failed":
-		h = model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", Step: "build"}, Reason: "held step cannot resume"}
+		h = model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", Step: "build", Reason: "held step cannot resume"}}
 	case "other run":
 		h.RunID = "other"
 	case "no generation":
@@ -65,7 +65,7 @@ func waitFilterRows(mode string) []model.LiveHold {
 
 func TestWaitResumeAdviceUsesListedReadiness(t *testing.T) {
 	a, out, _ := fixture(t, fake.Bindings())
-	usable := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", Step: "build", NodeID: "node", PodUID: "uid", Generation: 1}, PodName: "pod", Actionable: true}
+	usable := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", Step: "build", NodeID: "node", PodUID: "uid", Generation: 1, Actionable: true}, PodName: "pod"}
 	refused := usable
 	refused.Step, refused.NodeID, refused.Actionable, refused.Reason = "test", "other", false, "native deadline too soon"
 	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning}, HeldNotices: []model.HeldNotice{usable.HeldNotice, refused.HeldNotice}}
@@ -90,7 +90,7 @@ func TestWaitResumeAdviceUsesListedReadiness(t *testing.T) {
 func TestWaitKnownRefusalWithNewHold(t *testing.T) {
 	a, out, _ := fixture(t, fake.Bindings())
 	previous := []string{"old:uid:1"}
-	old := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", NodeID: "old", PodUID: "uid", Generation: 1}, PodName: "pod", Reason: "native deadline too soon"}
+	old := model.LiveHold{HeldNotice: model.HeldNotice{RunID: "run", NodeID: "old", PodUID: "uid", Generation: 1, Reason: "native deadline too soon"}, PodName: "pod"}
 	next := old
 	next.NodeID, next.Actionable, next.Reason = "next", true, ""
 	holds := []model.LiveHold{old, next}
@@ -113,7 +113,7 @@ func TestWaitKnownRefusalWithNewHold(t *testing.T) {
 
 func TestWaitRefusalsRetainEveryReportedReason(t *testing.T) {
 	first := waitFilterRows("refused")[0]
-	first.Detail = "Only 500 ms remain."
+	first.Detail = "Only 1 s remain before the native deadline."
 	second := first
 	second.NodeID, second.Reason, second.Detail = "second", "pipeline changed", "live spec differs: spec.entrypoint"
 	usable := first

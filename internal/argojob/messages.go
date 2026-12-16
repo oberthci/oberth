@@ -190,11 +190,7 @@ func holdRefusal(err error) bool {
 }
 
 func holdListingReason(err error) string {
-	p := publicerr.Classify(err)
-	if p.Reason() == "secret step after rerun" {
-		return "secret step follows"
-	}
-	return strings.TrimSuffix(p.Reason(), "; push for a full run")
+	return strings.TrimSuffix(publicerr.Classify(err).Reason(), "; push for a full run")
 }
 
 const holdWaitingDetail = "waiting: another step is still running"

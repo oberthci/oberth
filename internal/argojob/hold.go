@@ -320,7 +320,7 @@ func (e *Executor) reportLiveHolds(ctx context.Context, t *tracking, holds []mod
 		if h.State != "held" || t.holds[key] {
 			continue
 		}
-		if err := e.config.Reporter.Held(ctx, h.HeldNotice); err == nil {
+		if err := e.config.Reporter.Held(ctx, h.Notice()); err == nil {
 			t.holds[key] = true
 		}
 	}

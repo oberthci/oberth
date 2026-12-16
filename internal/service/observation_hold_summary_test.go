@@ -32,7 +32,8 @@ func TestTaskHoldSummaryKeepsLiveObservation(t *testing.T) {
 			if err := db.BindWorkflow(t.Context(), stateport.Action{Actor: caller().Identity}, binding); err != nil {
 				t.Fatal(err)
 			}
-			f.holds.setLive(runID, []model.LiveHold{{HeldNotice: h, PodName: "held-pod", State: "held", Actionable: true}})
+			h.Actionable = true
+			f.holds.setLive(runID, []model.LiveHold{{HeldNotice: h, PodName: "held-pod", State: "held"}})
 			task := createObservation(t, f, tc.tool, tc.args)
 			if tc.timedOut {
 				f.offset.Store(int64(time.Second))

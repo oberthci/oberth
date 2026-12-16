@@ -116,7 +116,7 @@ func checkUnarmedHoldPage(t *testing.T, f *fixture, status stepmodel.RunStatus, 
 		if h.Step != want[i].Step || h.Reason != want[i].Reason {
 			t.Fatal(h)
 		}
-		if h.HeldNotice != (model.HeldNotice{RunID: runID, Step: want[i].Step}) || h.Actionable || h.AvailabilityUnknown {
+		if h.HeldNotice != (model.HeldNotice{RunID: runID, Step: want[i].Step, Reason: want[i].Reason}) || h.Actionable || h.AvailabilityUnknown {
 			t.Fatal(h)
 		}
 	}

@@ -20,7 +20,7 @@ func TestRunWaitContinuesAfterObservedHoldDisappears(t *testing.T) {
 		if lists == 1 {
 			return apicontract.HoldPage{}, nil
 		}
-		return apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", NodeID: "node", PodUID: "pod", Generation: 2}, PodName: "held-pod", Actionable: true}}}, nil
+		return apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: "deadbeef", NodeID: "node", PodUID: "pod", Generation: 2, Actionable: true}, PodName: "held-pod"}}}, nil
 	}}
 	a, out, diagnostic := fixture(t, b)
 	now := a.config.Time()

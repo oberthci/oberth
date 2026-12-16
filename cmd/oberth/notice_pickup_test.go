@@ -69,7 +69,9 @@ func TestNoticeCLIPatchOnly(t *testing.T) {
 	}
 	notice := result.HeldNotices[0]
 	notice.RunID = result.Run.ID
-	holds := []model.LiveHold{{HeldNotice: notice, PodName: "pod", Actionable: true}}
+	listed := notice
+	listed.Actionable = true
+	holds := []model.LiveHold{{HeldNotice: listed, PodName: "pod"}}
 	if err = a.nextHoldCommand(data, true, holds, nil); err != nil {
 		t.Fatal(err)
 	}

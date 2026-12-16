@@ -129,9 +129,9 @@ func noticeReadService(t *testing.T, o *holdOwner, clock *holdTestClock) (*servi
 	runs := statefake.NewRuns(clock.Now)
 	const repo = "origin/team/widget"
 	runs.SeedRepository(stateport.Repository{ID: 1, Upstream: "origin", Canonical: repo, Name: "widget"})
-	r := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "abcdef01", Repo: repo, Status: stepmodel.RunRunning, CreatedAt: clock.Now()}, HasAdmission: true, Admission: admissioncontract.PreparedView{Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldEligible: true, HoldArmed: true}}}}, Origin: model.RunOrigin{RunCause: model.RunCause{AssistRequested: true}, WorkflowUID: "workflow", WorkflowName: "workflow"}}
+	r := stateport.Run{RunSummary: stepmodel.RunSummary{ID: "abcdef01", Repo: repo, Status: stepmodel.RunRunning, CreatedAt: clock.Now()}, HasAdmission: true, Admission: admissioncontract.PreparedView{Plan: admissioncontract.Plan{Entries: []admissioncontract.PlanEntry{{Path: "build", HoldEligible: true, HoldArmed: true}}}}, Origin: model.RunOrigin{RunCause: model.RunCause{Actor: "agent", AssistRequested: true}, WorkflowUID: "workflow", WorkflowName: "workflow"}}
 	runs.SeedRun(r)
-	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "uid", Generation: 1, HeldSince: clock.Now(), SecondsAfterOpen: 1800}, PodName: "pod", State: "held", Actionable: true}
+	h := model.LiveHold{HeldNotice: model.HeldNotice{RunID: r.ID, Step: "build", NodeID: "node", PodUID: "uid", Generation: 1, HeldSince: clock.Now(), SecondsAfterOpen: 1800, Actionable: true}, PodName: "pod", State: "held"}
 	runs.SeedSteps(r.ID, []stepmodel.RunStep{{Path: "build", Status: stepmodel.StepRunning, Diagnostic: &stepmodel.NativeDiagnostic{Source: h.NodeID, WorkflowUID: r.Origin.NativeUID()}, Attempts: []stepmodel.StepAttempt{{NodeID: h.NodeID, PodName: h.PodName, Status: stepmodel.StepRunning}}}})
 	c := service.Config{Runs: runs, Catalog: runs, Events: runs, HoldStore: runs,
 		Publications: struct{ service.PublicationStore }{}, Promotions: struct{ service.PromotionStore }{},

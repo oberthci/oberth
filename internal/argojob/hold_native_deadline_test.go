@@ -111,11 +111,11 @@ func assertDeadlineResumeRefusal(t *testing.T, f *liveResumeFixture, e *argojob.
 	}
 	compositionOK(t, publicerr.CheckMessage(p.Reason(), 40))
 	if reason == "native deadline too soon" {
-		for _, setting := range []string{"spec.activeDeadlineSeconds", "activeDeadlineSeconds/timeout", "assist TTL does not extend native deadlines"} {
-			if !strings.Contains(p.Detail, setting) {
-				t.Fatal("short deadline lacks actionable setting", p.Detail)
-			}
+		// One sentence about this hold: time left in seconds or minutes, then the fix path.
+		if !strings.HasPrefix(p.Detail, "Only ") || !strings.HasSuffix(p.Detail, " remain before the native deadline; push the fix in a commit, with a longer activeDeadlineSeconds if needed.") || strings.Contains(p.Detail, " ms ") {
+			t.Fatal("short deadline detail is not about this hold", p.Detail)
 		}
+		compositionOK(t, publicerr.CheckMessage(p.Detail, 120))
 	}
 	if f.writes != 0 || f.dispatches != 0 || f.pods.Deletes != 0 {
 		t.Fatal("refused deadline recorded or dispatched a fix", f.writes, f.dispatches, f.pods.Deletes)

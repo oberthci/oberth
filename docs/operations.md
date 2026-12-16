@@ -48,7 +48,7 @@ oberth run wait <run>
 ```
 Usable holds print resume. `Next hold:` skips known generations; it needs notices and text output.
 Held logs finish; `oberth log <run> <step> --follow` waits. Hold notice: 300s
-(assist.notice_ttl_seconds); first exec/logs/patch/resume grants TTL (1800s). Exec stdin: 65536
+(assist.notice_ttl_seconds); claim/exec/patch/resume/pusher log grants 1800s TTL. Exec stdin: 65536
 bytes/60s max; older helpers refuse before recording inspection. Exec accepts ready steps while
 siblings settle. Read-only sources: write a sibling file; mv. Release: `oberth run hold release
 <run> --step <step> --category outside-container`. Idle holds use Pod/run capacity for TTL; pauses

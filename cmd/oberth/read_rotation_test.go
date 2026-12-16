@@ -308,7 +308,7 @@ func (f *readRotationFixture) serveRead(w http.ResponseWriter, name string, inpu
 	case "run_get":
 		f.reply(w, apicontract.RunRecord{RunSummary: run}, false)
 	case "run_hold_list":
-		f.reply(w, apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: run.ID, Step: "build", NodeID: "node", PodUID: "pod", Generation: 1}, PodName: "held-pod", Actionable: true}}}, false)
+		f.reply(w, apicontract.HoldPage{Holds: []model.LiveHold{{HeldNotice: model.HeldNotice{RunID: run.ID, Step: "build", NodeID: "node", PodUID: "pod", Generation: 1, Actionable: true}, PodName: "held-pod"}}}, false)
 	case "run_wait", "commit_wait":
 		f.serveWait(w, input, run)
 	case "promote_status":

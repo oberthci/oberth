@@ -184,10 +184,11 @@ func pendingPromotionSnapshot(out apicontract.PromotionWaitResult, proof, deadli
 	return out.Promotion != nil && out.Promotion.Status == model.PromotionPending && !proof.IsZero() && !proof.After(deadline)
 }
 
-// OpenBy is a live countdown boundary; only hold entry facts end an any wait.
+// OpenBy and availability are live facts; only hold entry facts end an any wait.
 func sameAnyHolds(a, b []model.HeldNotice) bool {
 	return slices.EqualFunc(a, b, func(a, b model.HeldNotice) bool {
 		a.OpenBy, b.OpenBy = time.Time{}, time.Time{}
+		a.Actionable, a.Reason, b.Actionable, b.Reason = false, "", false, ""
 		return a == b
 	})
 }

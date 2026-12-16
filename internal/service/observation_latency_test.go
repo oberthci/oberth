@@ -228,7 +228,9 @@ func scheduleLatencyChange(t *testing.T, f *fixture, input latencyChange) <-chan
 		<-timer.C
 		if input.until == "held" {
 			input.notice.HeldSince = f.c.Now()
-			f.holds.setLive(runID, []model.LiveHold{{HeldNotice: input.notice, PodName: "held-pod", State: "held", Actionable: true, RemainingMS: 1200000}})
+			listed := input.notice
+			listed.Actionable = true
+			f.holds.setLive(runID, []model.LiveHold{{HeldNotice: listed, PodName: "held-pod", State: "held", RemainingMS: 1200000}})
 			changeErr = f.s.Held(t.Context(), input.notice)
 		} else {
 			changeErr = f.s.Finished(t.Context(), service.FinishedRun{RunID: runID, Status: stepmodel.RunFailed, Reason: "step failed"})
