@@ -3,9 +3,9 @@ Each lane host uses its own push-only uplink and the exact repository scope
 `[":push","upstream/organization/name"]`. The restriction is not an upstream grant.
 It permits Git pushes and repository/run list, get, log, status and wait reads.
 It also permits exact issue get/append under the identity’s live claim and hold list/exec,
-live resume and patch on its own runs, and `oberth renew` of its own newest, still-valid
-certificate with the same identity, key, scope and at most the same lifetime. In the last 7 days `oberth mcp` prints one renewal
-line a day. Terminal API retry, hold abandon and other tools refuse.
+live resume and patch on its own runs, and `oberth renew` of its current certificate (same key
+and scope, at most the recorded lifetime; `oberth mcp` adds a daily line to a tool answer in the
+last 7 days). Terminal API retry, hold abandon and other tools refuse.
 A fix can still request retry through the push option `oberth.resume=1`.
 Log reads do not pick up a hold or record assistance. Agent default-branch rules remain.
 

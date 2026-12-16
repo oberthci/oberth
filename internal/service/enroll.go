@@ -82,6 +82,7 @@ func (s *Service) credential(key stateport.Key, csr, ttl, bearerDigest string) (
 		}
 		v.Key.ExpiresAt = leaf.NotAfter
 		v.SPKI = base64.StdEncoding.EncodeToString(leaf.RawSubjectPublicKeyInfo)
+		v.Record = &stateport.CertificateRecord{Certificate: clientcert.Digest(leaf), TTL: d}
 		out.Certificate = string(raw)
 	}
 	if bearerDigest != "" {
@@ -174,18 +175,31 @@ func (s *Service) issueCertificate(ctx context.Context, c apicontract.Caller, q 
 	if e != nil {
 		return nil, e
 	}
-	// Self-renewal keeps the presented certificate's terms; an administrator's uplink_cert may change them.
+	// Self-renewal keeps the recorded terms; an administrator's uplink_cert replaces them.
+	var replaces *stateport.CertificateRecord
 	if action == "client_renew" {
-		if q.TTL, e = s.renewalTerms(c, key, q); e != nil {
+		record, err := s.renewalRecord(ctx, c, key, q)
+		if err != nil {
+			return nil, err
+		}
+		if q.TTL, e = renewalTTL(record, q.TTL); e != nil {
 			return nil, e
 		}
+		replaces = &record
 	}
 	return bounded(func(ctx context.Context) (apicontract.Identity, error) {
 		v, out, err := s.credential(key, q.CSR, q.TTL, "")
 		if err != nil {
 			return apicontract.Identity{}, err
 		}
-		if err = s.c.People.Enrollment.AddCertificatePin(ctx, s.peopleAction(a, "identity.changed", q.Reason, ""), stateport.CertificateBinding{Fingerprint: key.Fingerprint, SPKI: v.SPKI, ExpiresAt: v.Key.ExpiresAt}); err != nil {
+		if v.Record == nil {
+			return apicontract.Identity{}, bad("csr")
+		}
+		err = s.c.People.Enrollment.AddCertificatePin(ctx, s.peopleAction(a, "identity.changed", q.Reason, ""), stateport.CertificateBinding{Fingerprint: key.Fingerprint, SPKI: v.SPKI, ExpiresAt: v.Key.ExpiresAt, Record: *v.Record, Replaces: replaces})
+		if replaces != nil && publicerr.Classify(err).Code() == publicerr.Conflict {
+			return apicontract.Identity{}, staleRenewal()
+		}
+		if err != nil {
 			return apicontract.Identity{}, err
 		}
 		return out, nil
@@ -206,19 +220,28 @@ func (s *Service) PrepareClientRenew(ctx context.Context, c apicontract.Caller, 
 	return s.issueCertificate(ctx, c, apicontract.UplinkCertArgs{Identity: a.Identity, Fingerprint: a.Fingerprint, CSR: q.CSR, TTL: q.TTL, Reason: q.Reason}, "client_renew")
 }
 
-// renewalTerms admits a renewal only from the key's newest live certificate, for the same
-// public key, and for no longer than that certificate's own lifetime. It returns the lifetime.
-func (s *Service) renewalTerms(c apicontract.Caller, key stateport.Key, q apicontract.UplinkCertArgs) (string, error) {
+// renewalRecord admits a renewal only for a live key, from the certificate its record names
+// (any certificate of the key while the installer's own certificate is current) and for the
+// same public key. AddCertificatePin commits only while that record is unchanged.
+func (s *Service) renewalRecord(ctx context.Context, c apicontract.Caller, key stateport.Key, q apicontract.UplinkCertArgs) (stateport.CertificateRecord, error) {
 	if !key.ExpiresAt.IsZero() && !key.ExpiresAt.After(s.c.Now()) {
-		return "", refuse(forbidden)
+		return stateport.CertificateRecord{}, refuse(forbidden)
 	}
-	if c.CertificateNotAfter.IsZero() || !key.ExpiresAt.IsZero() && !c.CertificateNotAfter.Equal(key.ExpiresAt) {
-		return "", publicerr.New(publicerr.Forbidden, "Only the newest certificate can renew.", "Run oberth renew with the current profile certificate.", nil)
+	record, found, err := s.c.People.Enrollment.CertificateRecord(ctx, key.Fingerprint)
+	if err != nil {
+		return record, err
 	}
-	if err := sameRenewalKey(q.CSR, c.CredentialID); err != nil {
-		return "", err
+	if !found {
+		return record, publicerr.New(publicerr.Forbidden, "This certificate has no renewal record.", "Ask an administrator to reissue it with uplink_cert.", nil)
 	}
-	return renewalLifetime(c, q.TTL)
+	if c.CertificateDigest == "" || record.Certificate != "" && record.Certificate != c.CertificateDigest {
+		return record, staleRenewal()
+	}
+	return record, sameRenewalKey(q.CSR, c.CredentialID)
+}
+
+func staleRenewal() error {
+	return publicerr.New(publicerr.Forbidden, "Only the newest certificate can renew.", "Run oberth renew with the current profile certificate.", nil)
 }
 
 // sameRenewalKey compares the request's key with the presented certificate's key digest.
@@ -235,18 +258,16 @@ func sameRenewalKey(raw, credential string) error {
 	return nil
 }
 
-// renewalLifetime defaults to, and never exceeds, the presented certificate's lifetime.
-// The issuer back-dates by a minute; whole hours keep repeated renewals from growing.
-func renewalLifetime(c apicontract.Caller, ttl string) (string, error) {
-	limit := min(c.CertificateNotAfter.Sub(c.CertificateNotBefore).Truncate(time.Hour), maxLifetime)
-	d := limit
+// renewalTTL defaults to the recorded lifetime and accepts only a shorter one.
+func renewalTTL(record stateport.CertificateRecord, ttl string) (string, error) {
+	d := record.TTL
 	if ttl != "" {
 		var err error
 		if d, err = lifetime(ttl); err != nil {
 			return "", err
 		}
 	}
-	if d < time.Hour || d > limit {
+	if d > record.TTL {
 		return "", publicerr.New(publicerr.InvalidInput, "Renewal cannot extend the lifetime.", "Omit ttl to keep the current certificate lifetime.", nil)
 	}
 	return d.String(), nil
@@ -318,7 +339,7 @@ func (s *Service) Redeem(ctx context.Context, id string, q model.InviteRedemptio
 	if registration.SPKI == "" {
 		return out, bad("csr")
 	}
-	a := stateport.Enrollment{Reservation: token, InvitationID: id, Digest: secretDigest(q.Secret), SPKI: registration.SPKI, Key: registration.Key, Credential: stateport.Credential{}, Events: s.peopleAction(actor.Actor{Identity: v.Identity, AuthMethod: "cert"}, "identity.changed", "", "").Events}
+	a := stateport.Enrollment{Reservation: token, InvitationID: id, Digest: secretDigest(q.Secret), SPKI: registration.SPKI, Record: *registration.Record, Key: registration.Key, Credential: stateport.Credential{}, Events: s.peopleAction(actor.Actor{Identity: v.Identity, AuthMethod: "cert"}, "identity.changed", "", "").Events}
 	if e = s.c.People.Enrollment.Enroll(ctx, a); e != nil {
 		return out, e
 	}

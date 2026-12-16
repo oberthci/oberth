@@ -84,4 +84,10 @@ func Pin(cert *x509.Certificate) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// Digest names one issued certificate: the hex SHA-256 of its DER encoding.
+func Digest(cert *x509.Certificate) string {
+	sum := sha256.Sum256(cert.Raw)
+	return hex.EncodeToString(sum[:])
+}
+
 func refusal(reason, remedy string) *Error { return &Error{Reason: reason, Remedy: remedy} }

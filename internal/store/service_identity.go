@@ -24,6 +24,11 @@ func (s *Store) RegisterIdentity(ctx context.Context, a stateport.Action, v stat
 				return refuse(conflict, err)
 			}
 		}
+		if v.Record != nil {
+			if err := writeCertificateRecord(ctx, tx, k.Fingerprint, *v.Record); err != nil {
+				return err
+			}
+		}
 		if v.Credential != nil {
 			c := v.Credential
 			if _, err := tx.ExecContext(ctx, `INSERT INTO credentials(digest,fingerprint,expires) VALUES(?,?,?)`, c.Digest, c.Fingerprint, c.ExpiresAt.UTC().Format(timestampFormat)); err != nil {
@@ -79,7 +84,7 @@ func readKeyBinding(ctx context.Context, tx *sql.Tx, fingerprint string) (statep
 }
 
 func (s *Store) validateIdentity(v stateport.IdentityRegistration) error {
-	if !validKey(v.Key) || v.Key.Revoked || v.SPKI != "" && !validSPKI(v.SPKI) {
+	if !validKey(v.Key) || v.Key.Revoked || v.SPKI != "" && !validSPKI(v.SPKI) || v.Record != nil && (v.SPKI == "" || !validRecord(*v.Record, v.Key.Kind == "installer")) {
 		return refuse(invalid, nil)
 	}
 	if v.Credential != nil && (!validDigest(v.Credential.Digest) || v.Credential.Fingerprint != v.Key.Fingerprint || !v.Credential.ExpiresAt.After(s.options.Clock())) {

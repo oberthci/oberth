@@ -1,7 +1,7 @@
 # Supported database recovery
 
-The supported schemas are 22 through 26. Server startup applies the retained
-22-to-23, 23-to-24, 24-to-25 and 25-to-26 steps in one transaction.
+The supported schemas are 22 through 27. Server startup applies the retained
+22-to-23, 23-to-24, 24-to-25, 25-to-26 and 26-to-27 steps in one transaction.
 Schema 23 is also the schema of v0.30.58, the pinned public base.
 Backup inspection and restore preserve the archived bytes; they never migrate a
 database. Restore verifies before publishing the database or host pins.
@@ -28,3 +28,10 @@ backfills per-owner retained Task counts and adds expiry indexes and transaction
 counter triggers without changing existing rows. Fresh creation composes both
 steps. Recovery uses the previous writer with its verified pre-upgrade backup in
 empty storage, losing later writes; there is no reverse migration.
+
+`schema26` pins the batch writer with per-owner Task counts and adds certificate
+identities: the installation administrator, an enrolled lane with an expiry and a
+revoked lane. The 26-to-27 step adds one certificate record per key (the current
+certificate's digest and its issued lifetime) without changing existing rows. Only
+the current installation administrator gets a record, the one install writes; other
+keys renew after an administrator's uplink_cert. Fresh creation composes all steps.

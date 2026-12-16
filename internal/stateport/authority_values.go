@@ -1,13 +1,31 @@
 package stateport
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 // IdentityRegistration binds all public identity material in one audited commit.
 type IdentityRegistration struct {
 	Key        Key
 	Credential *Credential
 	SPKI       string
+	// Record is what was issued with SPKI; nil without a certificate.
+	Record *CertificateRecord
 }
+
+// CertificateRecord is what the server last issued for a key: the clientcert.Digest of the
+// current certificate, empty for the installer's own administrator certificate, and the
+// lifetime it was issued for. Self-renewal keeps at most that lifetime.
+type CertificateRecord struct {
+	Certificate string
+	TTL         time.Duration
+}
+
+// InstallAdminTTL is the lifetime of the installer's administrator certificate (one year)
+// as its record keeps it; self-renewal of that identity keeps at most this lifetime.
+const InstallAdminTTL = 365 * 24 * time.Hour
+
 type KeyReplacement struct{ Previous, Replacement string }
 type Upstream struct {
 	Name, Org, Kind, BaseURL, KeyName string

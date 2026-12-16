@@ -27,6 +27,7 @@ func backupTables() map[string]bool {
 		"keys":                true,  // Essential: accounts and SSH identities.
 		"credentials":         true,  // Essential: authenticated sessions.
 		"pins":                true,  // Essential: certificate identities.
+		"certificate_records": true,  // Essential: certificate renewal terms.
 		"install_admin":       true,  // Essential: installation administrator.
 		"invitations":         true,  // Essential: pending account enrollment.
 		"secret_grants":       true,  // Essential: secret access policy.

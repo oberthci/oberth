@@ -22,6 +22,7 @@ type Enrollment struct {
 	Reservation                string
 	Events                     []EventWrite
 	InvitationID, Digest, SPKI string
+	Record                     CertificateRecord
 	Key                        Key
 	Credential                 Credential
 }
@@ -79,9 +80,13 @@ type IssuePage struct {
 }
 
 // CertificateBinding renews the uplink lifetime with its public certificate pin.
+// Record replaces the key's certificate record. A non-nil Replaces commits only while the
+// stored record still equals it; a renewal sets it to the record it was checked against.
 type CertificateBinding struct {
 	Fingerprint, SPKI string
 	ExpiresAt         time.Time
+	Record            CertificateRecord
+	Replaces          *CertificateRecord
 }
 
 func (q IssueLockRequest) Session() model.IssueSession {

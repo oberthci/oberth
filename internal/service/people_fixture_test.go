@@ -243,5 +243,5 @@ func certificateCaller(t *testing.T, who actor.Actor, certificate string) apicon
 		t.Fatal(err)
 	}
 	digest := sha256.Sum256(leaf.RawSubjectPublicKeyInfo)
-	return apicontract.Caller{Actor: who, CredentialID: hex.EncodeToString(digest[:]), CertificateNotBefore: leaf.NotBefore, CertificateNotAfter: leaf.NotAfter}
+	return apicontract.Caller{Actor: who, CredentialID: hex.EncodeToString(digest[:]), CertificateDigest: clientcert.Digest(leaf)}
 }

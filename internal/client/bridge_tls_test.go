@@ -22,6 +22,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/clientcert"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 type tlsMemoryListener struct {
@@ -168,6 +169,7 @@ func renewingBindings(t *testing.T, pair tls.Certificate, now func() time.Time) 
 		return apicontract.Identity{Identity: "lane", Scope: []string{":push", "origin/team/widget"}, Certificate: certificate}, err
 	}
 	b.ClientRenew.Handler = h
+	b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: stepmodel.RunSummary{ID: "run1", Status: stepmodel.RunPassed}}}
 	return b
 }
 
@@ -234,7 +236,8 @@ func renewBridgeIdentity(t *testing.T, cfg BridgeConfig, peers chan int64) {
 	}
 }
 
-// With 6 days left a running bridge prints one renewal line a day and stops after renewal.
+// With 6 days left a running bridge gives one renewal line a day, on stderr and in the next
+// tool answer the agent reads, and stops after renewal.
 func TestBridgeNotesCertificateExpiryOncePerDay(t *testing.T) {
 	cfg, peers, pair, _, _ := tlsBridgeConfig(t)
 	clock := fake.NewClock()
@@ -260,17 +263,20 @@ func TestBridgeNotesCertificateExpiryOncePerDay(t *testing.T) {
 	p := newBridgePeer(t, cfg)
 	p.discover()
 	<-peers
+	const notice = "Client certificate expires at 2026-01-07T01:00:00Z. Run OBERTH_PROFILE=test oberth renew."
+	answered := 0
 	ping := func(id int) {
-		p.send(id, "ping", nil)
-		if data := p.frame(); bytesContainRPCError(data) {
+		p.tool(id, "run_get", map[string]any{"id": "run1"}, nil)
+		data := p.frame()
+		if bytesContainRPCError(data) || !bytes.Contains(data, []byte(`run1`)) {
 			t.Fatalf("bridge call failed: %s", data)
 		}
+		answered += bytes.Count(data, []byte(notice))
 	}
 	notices := func(want int) {
 		t.Helper()
-		got := diagnostic.String()
-		if got != strings.Repeat("Client certificate expires at 2026-01-07T01:00:00Z. Run OBERTH_PROFILE=test oberth renew.\n", want) {
-			t.Fatalf("want %d expiry notices: %q", want, got)
+		if got := diagnostic.String(); got != strings.Repeat(notice+"\n", want) || answered != want {
+			t.Fatalf("want %d expiry notices, %d in answers: %q", want, answered, got)
 		}
 	}
 	ping(1)

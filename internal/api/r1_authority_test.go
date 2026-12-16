@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/clientcert"
 
 	"github.com/oberthci/oberth/internal/api"
 	"github.com/oberthci/oberth/internal/api/fake"
@@ -86,19 +87,20 @@ func TestCertificateNotBeforeIncludesExactBoundary(t *testing.T) {
 		}
 	}
 }
-// Self-renewal limits come from the verified certificate, so its validity reaches the service.
-func TestCertificateCallerCarriesValidity(t *testing.T) {
+
+// Self-renewal names the presented certificate, so the verified leaf's digest reaches the service.
+func TestCertificateCallerCarriesDigest(t *testing.T) {
 	repos := &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{}}}
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) { b.RepoList.Handler = repos })
 	now := f.clock.Now()
-	leaf := &x509.Certificate{NotBefore: now.Add(-time.Minute), NotAfter: now.Add(720 * time.Hour)}
+	leaf := &x509.Certificate{Raw: []byte("issued certificate"), NotBefore: now.Add(-time.Minute), NotAfter: now.Add(720 * time.Hour)}
 	r := httptest.NewRequest("GET", "/api/repos", nil)
 	r.TLS = &tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}, VerifiedChains: [][]*x509.Certificate{{leaf}}}
 	w := httptest.NewRecorder()
 	f.server.Handler().ServeHTTP(w, modernRequest(r))
 	_, callers, calls := repos.Observed()
-	if w.Code != 200 || calls != 1 || !callers[0].CertificateNotBefore.Equal(leaf.NotBefore) || !callers[0].CertificateNotAfter.Equal(leaf.NotAfter) {
-		t.Fatal("certificate validity did not reach the service", w.Code, calls)
+	if w.Code != 200 || calls != 1 || callers[0].CertificateDigest != clientcert.Digest(leaf) {
+		t.Fatal("certificate digest did not reach the service", w.Code, calls)
 	}
 }
 func TestAuthorityMatrixIncludesMetricsAndBackup(t *testing.T) {

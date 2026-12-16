@@ -89,8 +89,13 @@ ON CONFLICT(fingerprint) DO UPDATE SET admin=1,scope='[]',revoked=0,revoked_at=N
 	if _, err = tx.ExecContext(ctx, `INSERT INTO pins VALUES(?,?)`, v.SPKI, k.Fingerprint); err != nil {
 		return refuse(conflict, err)
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO install_admin VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET fingerprint=excluded.fingerprint,spki=excluded.spki`, k.Fingerprint, v.SPKI)
-	return databaseError(err)
+	if _, err = tx.ExecContext(ctx, `INSERT INTO install_admin VALUES(1,?,?) ON CONFLICT(singleton) DO UPDATE SET fingerprint=excluded.fingerprint,spki=excluded.spki`, k.Fingerprint, v.SPKI); err != nil {
+		return databaseError(err)
+	}
+	if v.Record == nil {
+		return nil
+	}
+	return writeCertificateRecord(ctx, tx, k.Fingerprint, *v.Record)
 }
 
 func sameInstallAdmin(old, next stateport.IdentityRegistration) bool {

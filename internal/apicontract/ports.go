@@ -2,8 +2,6 @@ package apicontract
 
 import (
 	"context"
-	"time"
-
 	"github.com/oberthci/oberth/internal/actor"
 )
 
@@ -17,8 +15,8 @@ type Caller struct {
 	Actor        actor.Actor
 	CredentialID string
 	AuditTarget  string
-	// CertificateNotBefore and CertificateNotAfter bound the verified client certificate; zero otherwise.
-	CertificateNotBefore, CertificateNotAfter time.Time
+	// CertificateDigest is the clientcert.Digest of the verified client certificate; empty otherwise.
+	CertificateDigest string
 }
 
 // Call observes or executes an already authorized typed operation once. Durable
