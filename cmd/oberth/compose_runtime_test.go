@@ -257,15 +257,7 @@ func renewInstalledClient(t *testing.T, f *composedFixture, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "admin.crt"), filepath.Join(dir, "admin.key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := client.New(client.Config{Options: client.Options{URL: f.config.Public.URL}, Now: f.deps.clock.Now, Transport: f.client(f.config.Listen.HTTPS, cert).Transport})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
+	c := f.profileClient(t, dir)
 	var renewed apicontract.Identity
 	err = c.Invoke(t.Context(), "client_renew", apicontract.ClientRenewArgs{CSR: string(csr)}, &renewed)
 	if err != nil {
@@ -278,6 +270,21 @@ func renewInstalledClient(t *testing.T, f *composedFixture, dir string) {
 	if err = client.InstallRenewed(filepath.Join(dir, "admin.crt"), client.Renewal{Key: key, CA: f.ca, Certificate: renewed.Certificate, Now: f.clock.Now()}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// profileClient calls the composed server with the profile's current client certificate.
+func (f *composedFixture) profileClient(t *testing.T, dir string) *client.Client {
+	t.Helper()
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, "admin.crt"), filepath.Join(dir, "admin.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := client.New(client.Config{Options: client.Options{URL: f.config.Public.URL}, Now: f.deps.clock.Now, Transport: f.client(f.config.Listen.HTTPS, cert).Transport})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(c.Close)
+	return c
 }
 
 func (f *composedFixture) checkServerParts(t *testing.T) {

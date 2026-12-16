@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -33,12 +34,15 @@ func publicIdentity(identity string, scope []string) error {
 	}
 	return errors.Join(errs...)
 }
+
+const maxLifetime = 365 * 24 * time.Hour
+
 func lifetime(raw string) (time.Duration, error) {
 	if raw == "" {
 		return 90 * 24 * time.Hour, nil
 	}
 	d, e := time.ParseDuration(raw)
-	if e != nil || d < time.Hour || d > 365*24*time.Hour {
+	if e != nil || d < time.Hour || d > maxLifetime {
 		return 0, bad("ttl")
 	}
 	return d, nil
@@ -170,9 +174,11 @@ func (s *Service) issueCertificate(ctx context.Context, c apicontract.Caller, q 
 	if e != nil {
 		return nil, e
 	}
-	// Self-renewal extends only a live key; an administrator's uplink_cert may revive an expired one.
-	if action == "client_renew" && !key.ExpiresAt.IsZero() && !key.ExpiresAt.After(s.c.Now()) {
-		return nil, refuse(forbidden)
+	// Self-renewal keeps the presented certificate's terms; an administrator's uplink_cert may change them.
+	if action == "client_renew" {
+		if q.TTL, e = s.renewalTerms(c, key, q); e != nil {
+			return nil, e
+		}
 	}
 	return bounded(func(ctx context.Context) (apicontract.Identity, error) {
 		v, out, err := s.credential(key, q.CSR, q.TTL, "")
@@ -196,7 +202,54 @@ func (s *Service) PrepareClientRenew(ctx context.Context, c apicontract.Caller, 
 	if a.AuthMethod != "cert" {
 		return nil, refuse(forbidden)
 	}
-	return s.issueCertificate(ctx, apicontract.Caller{Actor: a}, apicontract.UplinkCertArgs{Identity: a.Identity, Fingerprint: a.Fingerprint, CSR: q.CSR, TTL: q.TTL, Reason: q.Reason}, "client_renew")
+	c.Actor = a
+	return s.issueCertificate(ctx, c, apicontract.UplinkCertArgs{Identity: a.Identity, Fingerprint: a.Fingerprint, CSR: q.CSR, TTL: q.TTL, Reason: q.Reason}, "client_renew")
+}
+
+// renewalTerms admits a renewal only from the key's newest live certificate, for the same
+// public key, and for no longer than that certificate's own lifetime. It returns the lifetime.
+func (s *Service) renewalTerms(c apicontract.Caller, key stateport.Key, q apicontract.UplinkCertArgs) (string, error) {
+	if !key.ExpiresAt.IsZero() && !key.ExpiresAt.After(s.c.Now()) {
+		return "", refuse(forbidden)
+	}
+	if c.CertificateNotAfter.IsZero() || !key.ExpiresAt.IsZero() && !c.CertificateNotAfter.Equal(key.ExpiresAt) {
+		return "", publicerr.New(publicerr.Forbidden, "Only the newest certificate can renew.", "Run oberth renew with the current profile certificate.", nil)
+	}
+	if err := sameRenewalKey(q.CSR, c.CredentialID); err != nil {
+		return "", err
+	}
+	return renewalLifetime(c, q.TTL)
+}
+
+// sameRenewalKey compares the request's key with the presented certificate's key digest.
+func sameRenewalKey(raw, credential string) error {
+	csr, err := clientcert.ParseCSR([]byte(raw))
+	if err != nil {
+		return err
+	}
+	spki, err := x509.MarshalPKIXPublicKey(csr.PublicKey)
+	digest := sha256.Sum256(spki)
+	if err != nil || hex.EncodeToString(digest[:]) != credential {
+		return publicerr.New(publicerr.Forbidden, "Renewal must keep the current key.", "Run oberth renew; it signs with the profile key.", nil)
+	}
+	return nil
+}
+
+// renewalLifetime defaults to, and never exceeds, the presented certificate's lifetime.
+// The issuer back-dates by a minute; whole hours keep repeated renewals from growing.
+func renewalLifetime(c apicontract.Caller, ttl string) (string, error) {
+	limit := min(c.CertificateNotAfter.Sub(c.CertificateNotBefore).Truncate(time.Hour), maxLifetime)
+	d := limit
+	if ttl != "" {
+		var err error
+		if d, err = lifetime(ttl); err != nil {
+			return "", err
+		}
+	}
+	if d < time.Hour || d > limit {
+		return "", publicerr.New(publicerr.InvalidInput, "Renewal cannot extend the lifetime.", "Omit ttl to keep the current certificate lifetime.", nil)
+	}
+	return d.String(), nil
 }
 func (s *Service) PrepareUplinkInvite(ctx context.Context, c apicontract.Caller, q apicontract.UplinkInviteArgs) (apicontract.Call[model.Invitation], error) {
 	a, e := s.peopleAllow(ctx, c.Actor, "uplink_invite")

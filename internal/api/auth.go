@@ -74,6 +74,7 @@ func (s *Server) certificate(ctx context.Context, r *http.Request) (apicontract.
 	}
 	c, err := s.config.Auth.Certificate(ctx, leaf)
 	c.Actor.AuthMethod = "cert"
+	c.CertificateNotBefore, c.CertificateNotAfter = leaf.NotBefore, leaf.NotAfter
 	return c, err
 }
 

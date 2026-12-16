@@ -68,10 +68,15 @@ func checkCMDOUTOtherIdentityResponse(t *testing.T, command string) {
 	case "certificate":
 		call, err = p.f.s.PrepareUplinkCert(t.Context(), adminCaller(), apicontract.UplinkCertArgs{Identity: registered.Identity, Fingerprint: registered.Fingerprint, CSR: csr})
 	case "renew":
-		who := adminCaller()
-		who.Actor.Identity, who.Actor.Fingerprint, who.Actor.AuthMethod, who.Actor.Admin = registered.Identity, registered.Fingerprint, "cert", false
-		p.f.store.Actors[registered.Fingerprint] = who.Actor
-		call, err = p.f.s.PrepareClientRenew(t.Context(), who, apicontract.ClientRenewArgs{CSR: csr})
+		issue, issueErr := p.f.s.PrepareUplinkCert(t.Context(), adminCaller(), apicontract.UplinkCertArgs{Identity: registered.Identity, Fingerprint: registered.Fingerprint, CSR: csr})
+		issued, issueErr := execute(t.Context(), issue, issueErr)
+		if issueErr != nil {
+			t.Fatal(issueErr)
+		}
+		who := admin()
+		who.Identity, who.Fingerprint, who.AuthMethod, who.Admin = registered.Identity, registered.Fingerprint, "cert", false
+		p.f.store.Actors[registered.Fingerprint] = who
+		call, err = p.f.s.PrepareClientRenew(t.Context(), certificateCaller(t, who, issued.Certificate), apicontract.ClientRenewArgs{CSR: csr})
 	case "scope":
 		all := "*"
 		scope := []*string{&all}
