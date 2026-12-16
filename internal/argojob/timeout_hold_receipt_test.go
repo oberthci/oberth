@@ -75,9 +75,9 @@ func checkTimeoutHoldDefaultArming(t *testing.T, kind string) {
 	}
 }
 
-// A supplied client flag never enables a patch-only submission on a normal hold:
-// HoldResume overwrites it from a freshly queried helper before accepting bytes.
-func TestTimeoutHoldForgedReceiptRefused(t *testing.T) {
+// HoldResume overwrites the supplied mode from the freshly queried helper.
+// A forged patch-only flag cannot disable normal source capture checks.
+func TestTimeoutHoldForgedReceiptUsesHelperMode(t *testing.T) {
 	f, e := patchNative(t)
 	raw, _ := json.Marshal(f.request.Hold)
 	raw = bytes.Replace(raw, []byte(`{`), []byte(`{"patch_only":true,`), 1)
@@ -87,7 +87,7 @@ func TestTimeoutHoldForgedReceiptRefused(t *testing.T) {
 	f.request.Hold.PatchOnly = true // An internal caller is not the helper authority either.
 	f.request.Patch = "diff --git a/review.txt b/review.txt\nnew file mode 100644\n--- /dev/null\n+++ b/review.txt\n@@ -0,0 +1 @@\n+fix\n"
 	err := e.HoldResume(t.Context(), f.request)
-	if err == nil || publicerr.Classify(err).Reason() != "patch requires a patch-only hold" || f.dispatches != 0 {
-		t.Fatal("client mode authorized submission", err, f.dispatches)
+	if err == nil || publicerr.Classify(err).Reason() != "assist source unavailable" || f.dispatches != 0 {
+		t.Fatal("forged mode bypassed source checks", err, f.dispatches)
 	}
 }

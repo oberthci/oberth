@@ -34,9 +34,6 @@ func (e *Executor) submitHeldPatch(ctx context.Context, q HoldResumeRequest, r s
 
 // captureSubmission uses only the delivered source and durable prior overlay.
 func (e *Executor) captureSubmission(ctx context.Context, q HoldResumeRequest, r stateport.Run, s assistpatch.State) (assistpatch.Capture, error) {
-	if !q.Hold.PatchOnly && !patchOnlyStep(r, q.Hold.Step) {
-		return assistpatch.Capture{}, assistpatch.Refuse("patch requires a patch-only hold")
-	}
 	submission, err := assistpatch.ParseSubmission(ctx, q.Patch)
 	if err != nil {
 		return assistpatch.Capture{}, err

@@ -15,7 +15,7 @@ import (
 )
 
 func TestPatchOnlyResumeSubmission(t *testing.T) {
-	for _, reason := range []admissioncontract.HoldRefusal{"shared storage", "reads a secret"} {
+	for _, reason := range []admissioncontract.HoldRefusal{"", "shared storage", "reads a secret"} {
 		t.Run(string(reason), func(t *testing.T) { checkPatchOnlyResumeSubmission(t, reason) })
 	}
 }

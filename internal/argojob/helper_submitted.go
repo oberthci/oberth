@@ -14,9 +14,6 @@ const patchOnlyHoldReason = "patch-only hold"
 func (o *holdOwner) patchOnly() bool { return o.config.patchOnly }
 
 func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture) error {
-	if !o.patchOnly() {
-		return assistpatch.Refuse("patch requires a patch-only hold")
-	}
 	if o.runtime.env("OBERTH_HOLD_SOURCE") != "1" {
 		return assistpatch.Refuse("hold has no delivered source")
 	}
@@ -35,7 +32,7 @@ func (o *holdOwner) applySubmission(ctx context.Context, c *assistpatch.Capture)
 		return err
 	}
 	// Quiesce authored descendants before changing source. The transport process
-	// may be killed; a later capture returns only this submitted candidate.
+	// may be killed; the submitted candidate retains the write identity.
 	if err := o.quiesce(ctx); err != nil {
 		return err
 	}

@@ -14,3 +14,15 @@ func TestResumePatchAdvertisesEncodedRequestLimit(t *testing.T) {
 		t.Fatal("patch limit must describe the entire encoded public request", description)
 	}
 }
+
+func TestResumeDescriptionAcceptsPatchOnExecHold(t *testing.T) {
+	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
+		if d.Name == "run_resume" {
+			if !strings.Contains(d.Description, "Any live hold accepts a source patch.") {
+				t.Fatal(d.Description)
+			}
+			return
+		}
+	}
+	t.Fatal("run_resume definition missing")
+}
