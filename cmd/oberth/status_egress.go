@@ -7,17 +7,19 @@ import (
 	"github.com/oberthci/oberth/internal/installer"
 )
 
-func (a serverAdministration) egressStatus(ctx context.Context, part *apicontract.PartStatus) {
+func (a serverAdministration) egressStatus(ctx context.Context, part *apicontract.PartStatus) string {
 	if a.owner.cluster.Kube == nil {
-		return
+		return ""
 	}
 	probe, cancel := context.WithTimeout(ctx, statusProbeTimeout)
 	defer cancel()
-	remedy, err := installer.RunEgressDrift(probe, a.owner.cluster.Kube, a.owner.c.config.PipelineNamespace)
+	drift, err := installer.RunEgressDrift(probe, a.owner.cluster.Kube, a.owner.c.config.PipelineNamespace)
 	if err != nil {
 		part.Ready, part.DisplayReason = false, "run egress inspection unavailable"
 		part.Remedy = "Allow policy, EndpointSlice and node reads; run oberth upgrade."
-	} else if remedy != "" {
-		part.Ready, part.DisplayReason, part.Remedy = false, "run egress addresses changed", remedy
+	} else if drift.Remedy != "" {
+		part.Ready, part.DisplayReason, part.Remedy = false, "run egress addresses changed", drift.Remedy
+		return drift.Detail
 	}
+	return ""
 }

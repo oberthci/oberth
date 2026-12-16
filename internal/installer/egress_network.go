@@ -64,10 +64,8 @@ func (n *egressNetwork) excludeHost(raw string) error {
 }
 
 func (n *egressNetwork) normalize() {
-	slices.Sort(n.IPv4Except)
-	n.IPv4Except = slices.Compact(n.IPv4Except)
-	slices.Sort(n.IPv6Except)
-	n.IPv6Except = slices.Compact(n.IPv6Except)
+	n.IPv4Except = normalizeEgressAddresses(n.IPv4Except)
+	n.IPv6Except = normalizeEgressAddresses(n.IPv6Except)
 	sort.Slice(n.APIServers, func(i, j int) bool {
 		a, b := n.APIServers[i], n.APIServers[j]
 		if a.CIDR != b.CIDR {
@@ -101,4 +99,9 @@ func (e *Engine) recheckNetwork(ctx context.Context, p *Plan) error {
 
 func networkProblem() error {
 	return publicerr.New(publicerr.InvalidInput, "Cannot review the cluster network.", "Allow network inventory reads; supply hidden Pod/Service ranges with --cluster-cidrs, then review again.", nil)
+}
+
+func normalizeEgressAddresses(addresses []string) []string {
+	slices.Sort(addresses)
+	return slices.Compact(addresses)
 }

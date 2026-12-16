@@ -53,7 +53,8 @@ func updateEgressStatusCluster(t *testing.T, client *fake.Clientset, endpoint *d
 
 func assertEgressDrift(t *testing.T, client *fake.Clientset, namespace string, want bool) {
 	t.Helper()
-	remedy, err := installer.RunEgressDrift(t.Context(), client, namespace)
+	drift, err := installer.RunEgressDrift(t.Context(), client, namespace)
+	remedy := drift.Remedy
 	if err != nil || (remedy != "") != want {
 		t.Fatalf("want drift=%v: remedy=%q err=%v", want, remedy, err)
 	}
@@ -108,7 +109,7 @@ func TestRunEgressDriftReadFailuresAndOptOut(t *testing.T) {
 		})
 	}
 	client := fake.NewClientset()
-	if remedy, err := installer.RunEgressDrift(t.Context(), client, "runs"); remedy != "" || err != nil {
+	if remedy, err := installer.RunEgressDrift(t.Context(), client, "runs"); remedy.Remedy != "" || remedy.Detail != "" || err != nil {
 		t.Fatal("--no-egress is not ready", remedy, err)
 	}
 	if len(client.Actions()) != 1 {

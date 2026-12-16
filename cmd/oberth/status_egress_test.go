@@ -147,7 +147,7 @@ func assertEgressStatus(t *testing.T, status apicontract.SystemStatus, want, liv
 			t.Fatalf("missing %q in %+v", text, part)
 		}
 	}
-	if len(part.DisplayReason) > 40 || strings.Contains(part.Remedy, "\n") {
+	if len(part.DisplayReason) > 40 || len([]rune(part.Remedy)) > 120 || strings.Contains(part.Remedy, "\n") {
 		t.Fatal("egress reason does not fit existing status shape", part)
 	}
 }

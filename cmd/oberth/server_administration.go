@@ -148,8 +148,8 @@ func (a serverAdministration) publicIdentityPath(ctx context.Context, name, path
 }
 func (a serverAdministration) Status(ctx context.Context, action string) (apicontract.SystemStatus, error) {
 	err := a.owner.c.health.ready(ctx)
-	parts, settings := a.statusSnapshot(ctx, action)
-	result := apicontract.SystemStatus{Parts: parts, Settings: settings, Ready: err == nil, DisplayReason: "ready", Version: binaryVersion()}
+	parts, settings, detail := a.statusSnapshot(ctx, action)
+	result := apicontract.SystemStatus{Parts: parts, Settings: settings, Detail: detail, Ready: err == nil, DisplayReason: "ready", Version: binaryVersion()}
 	if err != nil {
 		result.DisplayReason = "not ready"
 	}
