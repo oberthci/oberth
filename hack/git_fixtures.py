@@ -25,7 +25,7 @@ GIT_FLAGS = ('prefix=/oberth-test-git', 'gitexecdir=bin', 'RUNTIME_PREFIX=YesPle
                  'NO_CURL', 'NO_EXPAT', 'NO_LIBPCRE2', 'NO_RUST')])
 TOOLS = {'CC': 'cc', 'AR': 'ar', 'RANLIB': 'ranlib', 'LD': 'ld', 'AS': 'as', 'MAKE': 'make'}
 BUILD_ENV = (*TOOLS, 'CFLAGS', 'CPPFLAGS', 'LDFLAGS',
-             'MAKEFLAGS', 'MFLAGS', 'CROSS_COMPILE', 'CPATH', 'C_INCLUDE_PATH',
+             'CROSS_COMPILE', 'CPATH', 'C_INCLUDE_PATH',
              'LIBRARY_PATH', 'LD_LIBRARY_PATH', 'COMPILER_PATH', 'GCC_EXEC_PREFIX')
 ALIASES = ('git', 'git-upload-pack', 'git-receive-pack', 'git-upload-archive')
 TEMPLATES = ('description', 'info/exclude', *('hooks/' + name + '.sample' for name in (
