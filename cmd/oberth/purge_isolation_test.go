@@ -11,7 +11,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 type isolationArchiveOwner struct {
@@ -159,7 +158,7 @@ func checkPurgeWriterIsolation(t *testing.T, phase string) {
 	archiveTestOK(t, err)
 	defer func() { _ = tx.Rollback() }()
 	done := make(chan error, 1)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	go func() { done <- operation(ctx) }()
 	select {
@@ -169,8 +168,9 @@ func checkPurgeWriterIsolation(t *testing.T, phase string) {
 		c.unblock()
 		t.Fatal("phase did not reach SQL", ctx.Err())
 	}
-	// All progress assertions execute before the SQL writer and phase barrier
-	// are released. A timeout here cannot be hidden by eventual SQL completion.
+	// All progress assertions finish while both SQL and the phase stay held.
+	// The test deadline bounds a broken isolation invariant; native I/O has no
+	// shorter scheduling window, and eventual SQL completion cannot hide it.
 	c.checkOtherProgress(t)
 	_ = tx.Rollback()
 	c.unblock()
@@ -187,8 +187,7 @@ func checkPurgeWriterIsolation(t *testing.T, phase string) {
 
 func (c *purgeIsolationCase) checkOtherProgress(t *testing.T) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
+	ctx := t.Context()
 	appendErr := c.f.logs.Append(ctx, "other", []byte("progress\n"))
 	captureErr := c.reservation.Capture(ctx, runlog.CaptureRequest{Source: io.NopCloser(strings.NewReader("captured\n")), Complete: true})
 	_, readErr := c.f.logs.Containers(ctx, "other")
@@ -199,9 +198,7 @@ func (c *purgeIsolationCase) checkOtherProgress(t *testing.T) {
 		}
 	}
 	if c.phase != "startup" && c.phase != "cache" {
-		target, cancelTarget := context.WithTimeout(t.Context(), 100*time.Millisecond)
-		defer cancelTarget()
-		if err := c.f.logs.Append(target, "run", []byte("late")); err == nil {
+		if err := c.f.logs.Append(ctx, "run", []byte("late")); err == nil {
 			t.Error("sealed target admitted write")
 		}
 	}

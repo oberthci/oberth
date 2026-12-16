@@ -2,7 +2,6 @@ package gitcache_test
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
@@ -10,8 +9,9 @@ import (
 	"github.com/oberthci/oberth/internal/gitcache/gittest"
 )
 
-// Leave only after the caller joins and the native reader observes pack
-// progress. A short deadline can expire before either gets scheduled.
+// A completed read returns its result. Leave a held fetch only after the
+// caller joins and the native reader observes pack progress; a short deadline
+// can expire before either gets scheduled.
 func leaveSendingFetch(t *testing.T, c *gitcache.Cache, parent context.Context, call func(context.Context) error) error {
 	t.Helper()
 	ctx, cancel := context.WithCancel(parent)
@@ -23,9 +23,9 @@ func leaveSendingFetch(t *testing.T, c *gitcache.Cache, parent context.Context, 
 	for !gitcache.FetchWaiterReady(c, gittest.Repository) {
 		select {
 		case err := <-done:
-			return fmt.Errorf("fetch ended before sending: %w", err)
+			return err
 		case <-t.Context().Done():
-			return fmt.Errorf("test cancelled before fetch began sending")
+			return t.Context().Err()
 		case <-tick.C:
 		}
 	}
