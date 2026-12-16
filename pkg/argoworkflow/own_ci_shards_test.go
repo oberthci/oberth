@@ -47,16 +47,18 @@ func ciCompilationDependency(name string) string {
 		return ""
 	case "browser-ui-0", "browser-go", "browser-ui-1":
 		return "compile-browser.Succeeded"
-	default:
+	case "compile-browser", "gitcache-0", "plans":
 		return "compile-go.Succeeded"
+	default:
+		return "compile-go.Succeeded && (compile-browser.Succeeded || compile-browser.Failed || compile-browser.Errored)"
 	}
 }
 
 func assertCIShardTargets(t *testing.T, group *wf.Template, want map[string]bool) {
 	t.Helper()
 	targets := strings.Fields(group.DAG.Target)
-	if len(targets) != len(want) || strings.Join(targets[:5], " ") != "compile-go compile-browser browser-ui-0 browser-go plans" {
-		t.Fatal("browser UI and plans must be offered before the race backlog", targets)
+	if len(targets) != len(want) || strings.Join(targets[:7], " ") != "compile-go compile-browser browser-ui-0 browser-go browser-ui-1 gitcache-0 plans" {
+		t.Fatal("browser UI, gitcache and plans must be offered before the race backlog", targets)
 	}
 	seen := map[string]bool{}
 	for _, name := range targets {
