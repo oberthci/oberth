@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/oberthci/oberth/internal/model"
 	"github.com/oberthci/oberth/internal/publicerr"
 	"github.com/oberthci/oberth/internal/stateport"
 )
@@ -28,6 +29,25 @@ func (s *Service) recordHoldRefusal(ctx context.Context, a stateport.Action, q s
 	if q.Reason == "" {
 		return cause
 	}
+	q.Participant = s.holdParticipant(ctx, a.Actor)
 	err := s.c.HoldStore.RefuseHold(ctx, a, q)
 	return errors.Join(cause, err)
+}
+
+func holdRefusal(r stateport.Run, h model.LiveHold) stateport.HoldRefusal {
+	return stateport.HoldRefusal{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Generation: h.Generation, NativeUID: r.Origin.NativeUID()}
+}
+
+func (s *Service) recordListedRefusal(ctx context.Context, r stateport.Run, h model.LiveHold) error {
+	p := stateport.HoldParticipant(ctx)
+	if p.Actor == "" || !heldStepBinding(r.ID, h) || h.Actionable || h.Reason == "" || h.ResumePending() || !stateport.ValidHoldRefusalReason(h.Reason) {
+		return nil
+	}
+	switch h.Reason {
+	case model.HoldReleasePendingReason, model.HoldReleasedReason, model.HoldClosedReason:
+		return nil
+	}
+	q := holdRefusal(r, h)
+	q.Reason, q.Listing, q.Participant = h.Reason, true, s.holdParticipant(ctx, p.Actor)
+	return s.c.HoldStore.RefuseHold(ctx, stateport.Action{Actor: p.Actor}, q)
 }

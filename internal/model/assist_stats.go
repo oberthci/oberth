@@ -6,17 +6,19 @@ import "time"
 // CoveredThrough and CoveredSequence identify the last fully loaded run in
 // SQLite millisecond start/sequence descending order, not a collection watermark.
 type AssistStats struct {
-	Since           time.Time         `json:"since"`
-	Until           time.Time         `json:"until"`
-	RowCap          int               `json:"row_cap"`
-	PartialReason   string            `json:"partial_reason"`
-	CoveredSequence int64             `json:"covered_sequence"`
-	Partial         bool              `json:"partial"`
-	CoveredThrough  *time.Time        `json:"covered_through"`
-	RefusalsSince   *time.Time        `json:"refusals_since"`
-	Claims          *ClaimStats       `json:"claims"`
-	Totals          AssistStatsCounts `json:"totals"`
-	Repositories    []AssistRepoStats `json:"repositories"`
+	Since               time.Time         `json:"since"`
+	Until               time.Time         `json:"until"`
+	RowCap              int               `json:"row_cap"`
+	PartialReason       string            `json:"partial_reason"`
+	CoveredSequence     int64             `json:"covered_sequence"`
+	Partial             bool              `json:"partial"`
+	CoveredThrough      *time.Time        `json:"covered_through"`
+	ParticipantsSince   *time.Time        `json:"participants_since"`
+	ParticipantsPartial bool              `json:"participants_partial"`
+	RefusalsSince       *time.Time        `json:"refusals_since"`
+	Claims              *ClaimStats       `json:"claims"`
+	Totals              AssistStatsCounts `json:"totals"`
+	Repositories        []AssistRepoStats `json:"repositories"`
 }
 
 type AssistRepoStats struct {
@@ -65,6 +67,11 @@ type AssistStatsCounts struct {
 	// SupersededWhileHeld is the explicitly attributed subset of cancellations.
 	SupersededWhileHeld            int                 `json:"superseded_while_held"`
 	CancelledWhileHeld             int                 `json:"cancelled_while_held"`
+	HoldsResumed                   int                 `json:"holds_resumed"`
+	HoldsPassed                    int                 `json:"holds_passed"`
+	MinutesNotRepeated             *float64            `json:"minutes_not_repeated"`
+	MinutesNotRepeatedSamples      int                 `json:"minutes_not_repeated_samples"`
+	MinutesNotRepeatedUnknown      int                 `json:"minutes_not_repeated_unknown"`
 	HoldsOffered                   int                 `json:"holds_offered"`
 	FailedStepsWithoutRecordedHold int                 `json:"failed_steps_without_recorded_hold"`
 	UnrecordedHoldReasons          []AssistReasonCount `json:"unrecorded_hold_reasons"`
@@ -84,9 +91,9 @@ type AssistStatsCounts struct {
 	HoldToResumeSeconds            *float64            `json:"hold_to_resume_seconds"`
 	HoldToResumeSamples            int                 `json:"hold_to_resume_samples"`
 	HoldToResumeUnknown            int                 `json:"hold_to_resume_unknown"`
-	// RerunsAvoided counts observed live continuations and terminal resumes whose
+	// StepsContinued counts observed live continuations and terminal resumes whose
 	// resumed-step container started, regardless of the eventual verdict.
-	RerunsAvoided int `json:"reruns_avoided"`
+	StepsContinued int `json:"steps_continued"`
 	// SuccessfulContinuations is the passing subset, not a count of whole runs saved.
 	// Neither counter replaces the final unassisted run.
 	SuccessfulContinuations int `json:"successful_continuations"`

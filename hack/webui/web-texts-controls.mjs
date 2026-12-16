@@ -7,7 +7,7 @@ const controls=[
  {name:'upstream',file:'status.js',from:'countText((repositories.upstreams || []).length, "upstream")',to:'number((repositories.upstreams || []).length) + " upstreams"'},
  {name:'summary-runs',file:'status.js',from:'countText(totals.run_count, "run")',to:'number(totals.run_count) + " runs"'},
  {name:'summary-resumes',file:'status.js',from:'countText(totals.resumes, "resume")',to:'number(totals.resumes) + " resumes"'},
- {name:'summary-reruns',file:'status.js',from:'countText(totals.reruns_avoided, "rerun")',to:'number(totals.reruns_avoided) + " reruns"'},
+ {name:'summary-reruns',file:'status.js',from:'countText(totals.steps_continued, "step")',to:'number(totals.steps_continued) + " steps"'},
  {name:'total-runs',file:'status.js',from:'countText(c.run_count, "run")',to:'c.run_count + " runs"'},
  {name:'repository-runs',file:'status.js',from:'countText(repo.run_count, "run")',to:'repo.run_count + " runs"'},
  {name:'activity-calls',file:'issues.js',from:'countText(row.calls, "call")',to:'number(row.calls) + " calls"'},

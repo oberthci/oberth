@@ -25,7 +25,7 @@ func TestHoldStatsCLISkewSummaryAndDetail(t *testing.T) {
 		if err = renderHoldStats(&out, value, detail); err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"Totals: one run exceeds 25% of activity\n", "Exec sessions: 12; 1 median/run", "Holds offered: 10; 0.5 median/run", "Resumes: 4; 0.5 median/run", "Repository: origin/team/a |", "Repository: origin/team/b |", "Top exec runs (up to 5):", "exec-run | origin/team/a | 10 (83.3%)", "Top hold runs (up to 5):", "hold-run | origin/team/b | 9 (90.0%)"} {
+		for _, want := range []string{"Totals across 2 repositories: one run exceeds 25% of activity\n", "Exec sessions: 12; 1 median/run", "Holds offered: 10; 0.5 median/run", "Resumes: 4; 0.5 median/run", "Repository: origin/team/a |", "Repository: origin/team/b |", "Top exec runs (up to 5):", "exec-run | origin/team/a | 10 (83.3%)", "Top hold runs (up to 5):", "hold-run | origin/team/b | 9 (90.0%)"} {
 			if !strings.Contains(out.String(), want) {
 				t.Fatal("missing summary", want, out.String())
 			}

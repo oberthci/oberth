@@ -22,7 +22,7 @@ func checkHoldStatsCLI(t *testing.T, output string) {
 	t.Helper()
 	b := fake.Bindings()
 	at := time.Date(2026, 11, 16, 12, 0, 0, 0, time.UTC)
-	c := model.AssistStatsCounts{SupersededWhileHeld: 1, HoldsPickedUp: 3, HoldsNotPickedUp: 2, CancelledWhileHeld: 1, NotPickedUpReasons: []model.AssistReasonCount{{Reason: "expired", Count: 1}, {Reason: "run cancelled", Count: 1}}, ExecSessions: 12, RunCount: 4, MedianExecSessionsPerRun: new(1.0), MedianHoldsOfferedPerRun: new(.5), MedianResumesPerRun: new(.5), SkewNote: "one run exceeds 25% of activity", TopExecRuns: []model.AssistRunContribution{{ID: "exec-run", Repo: "origin/team/widget", Count: 10, SharePercent: 83.333}}, TopHoldRuns: []model.AssistRunContribution{{ID: "hold-run", Repo: "origin/team/widget", Count: 4, SharePercent: 80}}, HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: "armed hold not recorded", Count: 2}}, Resumes: 3, RerunsAvoided: 3, SuccessfulContinuations: 2, MedianRunMinutes: new(6.0)}
+	c := model.AssistStatsCounts{SupersededWhileHeld: 1, HoldsPickedUp: 3, HoldsNotPickedUp: 2, CancelledWhileHeld: 1, NotPickedUpReasons: []model.AssistReasonCount{{Reason: "expired", Count: 1}, {Reason: "run cancelled", Count: 1}}, ExecSessions: 12, RunCount: 4, MedianExecSessionsPerRun: new(1.0), MedianHoldsOfferedPerRun: new(.5), MedianResumesPerRun: new(.5), SkewNote: "one run exceeds 25% of activity", TopExecRuns: []model.AssistRunContribution{{ID: "exec-run", Repo: "origin/team/widget", Count: 10, SharePercent: 83.333}}, TopHoldRuns: []model.AssistRunContribution{{ID: "hold-run", Repo: "origin/team/widget", Count: 4, SharePercent: 80}}, HoldsOffered: 5, FailedStepsWithoutRecordedHold: 2, UnrecordedHoldReasons: []model.AssistReasonCount{{Reason: "armed hold not recorded", Count: 2}}, Resumes: 3, StepsContinued: 3, SuccessfulContinuations: 2, MedianRunMinutes: new(6.0)}
 	value := apicontract.RunHoldStats{AssistStats: model.AssistStats{Since: at.Add(-24 * time.Hour), Until: at, RowCap: 1000, Partial: true, PartialReason: "request rows: budget reached", CoveredSequence: 42, CoveredThrough: new(at.Add(-time.Hour)), Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/widget", AssistStatsCounts: c}}}}
 	b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: value}
 	app, out, diagnostic := fixture(t, b)
@@ -57,7 +57,7 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 		assertHoldStatsJSON(t, text)
 		return
 	}
-	for _, want := range []string{"Superseded while held: 1", "Holds picked up: 3", "Holds not picked up: 2", "Cancelled while held: 1", "Not picked up, expired: 1", "Not picked up, run cancelled: 1", "Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median pickup to resume: unknown", "covered through 2026-11-16T11:00:00Z", "Reruns avoided: 3", "Successful continuations: 2", "whether they later pass or fail", "Median run: 6m0s", "refusal reasons recorded since unknown", "partial: request rows: budget reached", "through sequence 42 inclusive"} {
+	for _, want := range []string{"Superseded while held: 1", "Holds opened: 3", "Holds not picked up: 2", "Cancelled while held: 1", "Not picked up, expired: 1", "Not picked up, run cancelled: 1", "Holds offered: 5", "Failed steps without a recorded hold (offer unknown): 2", "Median pickup to resume: unknown", "covered through 2026-11-16T11:00:00Z", "Steps continued after a resume: 3", "Successful continuations: 2", "whether they later pass or fail", "Median run: 6m0s", "refusal reasons recorded since unknown", "partial: request rows: budget reached", "through sequence 42 inclusive"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}
@@ -68,7 +68,7 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 	if !strings.Contains(text, "Repository: origin/team/widget |") {
 		t.Fatal("detail disclosure", text)
 	}
-	if strings.Contains(text, "Repeats within 60 s per run, actor, reason and step count once.") != (output == "detail") {
+	if strings.Contains(text, "Action repeats within 60 s per hold, actor and reason count once; listing blocks count once per hold.") != (output == "detail") {
 		t.Fatal("refusal folding detail", text)
 	}
 }
@@ -76,7 +76,7 @@ func assertHoldStatsOutput(t *testing.T, output, text string) {
 func assertHoldStatsJSON(t *testing.T, text string) {
 	t.Helper()
 	var got apicontract.RunHoldStats
-	if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.RerunsAvoided != 3 || got.Totals.SuccessfulContinuations != 2 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 2}) {
+	if err := json.Unmarshal([]byte(text), &got); err != nil || got.Totals.HoldsOffered != 5 || got.Totals.StepsContinued != 3 || got.Totals.SuccessfulContinuations != 2 || got.Totals.FailedStepsWithoutRecordedHold != 2 || got.CoveredThrough == nil || len(got.Totals.UnrecordedHoldReasons) != 1 || got.Totals.UnrecordedHoldReasons[0] != (model.AssistReasonCount{Reason: "armed hold not recorded", Count: 2}) {
 		t.Fatal(text, err)
 	}
 	if !reflect.DeepEqual([]int{got.Totals.SupersededWhileHeld, got.Totals.HoldsPickedUp, got.Totals.HoldsNotPickedUp, got.Totals.CancelledWhileHeld}, []int{1, 3, 2, 1}) {
@@ -182,7 +182,7 @@ func checkHoldStatsHumanFooter(t *testing.T, text string, detail bool) {
 
 func TestHoldRecordStatsTextSplitsAttemptsAndClocks(t *testing.T) {
 	text := holdStatsRows(model.AssistStatsCounts{HoldsPickedUp: 17, HoldsWithRepairAttempt: 14, HoldsOnlyOpened: 3, ExpiredHolds: 6, ExpiredHoldReasons: []model.AssistReasonCount{{Reason: "native deadline", Count: 5}, {Reason: "notice window", Count: 1}}}, false)
-	for _, want := range []string{"Holds picked up: 17", "Holds with a repair attempt: 14", "Holds only opened: 3", "Expired, native deadline: 5", "Expired, notice window: 1"} {
+	for _, want := range []string{"Holds opened: 17", "Holds with a repair attempt: 14", "Holds only opened: 3", "Expired, native deadline: 5", "Expired, notice window: 1"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(text)
 		}

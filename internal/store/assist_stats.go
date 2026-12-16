@@ -80,6 +80,7 @@ func (r *statsRead) collect(parent, ctx context.Context, f stateport.AssistStats
 
 func (r *statsRead) result(parent, ctx context.Context, f stateport.AssistStatsFilter) (model.AssistStats, error) {
 	r.out.Totals, r.out.Repositories = r.aggregate.Result()
+	r.out.ParticipantsPartial = r.out.ParticipantsSince == nil || r.out.Since.Before(*r.out.ParticipantsSince)
 	if !r.out.Partial {
 		if err := r.claims(ctx, f); err != nil {
 			return r.out, err
@@ -120,6 +121,11 @@ func (r *statsRead) add(ctx context.Context, facts []stateport.AssistStatsRun) e
 	if len(facts) == 0 {
 		return err
 	}
+	participants := stateport.ParticipantsCoverage(facts)
+	if participants != nil && (r.out.ParticipantsSince == nil || participants.Before(*r.out.ParticipantsSince)) {
+		r.out.ParticipantsSince = participants
+	}
+	r.out.ParticipantsPartial = r.out.ParticipantsSince == nil || r.out.Since.Before(*r.out.ParticipantsSince)
 	covered, refusals := stateport.AssistStatsCoverage(facts)
 	r.out.CoveredThrough = covered
 	r.out.CoveredSequence = facts[len(facts)-1].Run.Sequence

@@ -69,5 +69,6 @@ func (s *Service) refuseHeldResume(ctx context.Context, actor string, lease hold
 	}
 	q := holdCycleIntent(current, lease.hold, "resume_refused")
 	q.RefusalReason = reason
+	q.Participant = s.holdParticipant(ctx, actor)
 	return s.c.HoldStore.Assist(ctx, stateport.Action{Actor: actor, Reason: "refused after accept, no dispatch: " + q.RefusalReason}, q)
 }

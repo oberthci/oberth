@@ -59,7 +59,7 @@ func TestAssistStatsEveryRowAndDurableRead(t *testing.T) {
 
 func assertStatsFixtureDurations(t *testing.T, c model.AssistStatsCounts) {
 	t.Helper()
-	if c.HoldToResumeSamples != 3 || c.RerunsAvoided != 3 || c.SuccessfulContinuations != 2 {
+	if c.HoldToResumeSamples != 3 || c.StepsContinued != 3 || c.SuccessfulContinuations != 2 {
 		t.Fatal("duration sample counts", c)
 	}
 	for _, row := range []struct {
@@ -152,7 +152,7 @@ func TestAssistStatsWindowScopeAndUnknown(t *testing.T) {
 	requireOK(t, err)
 	got, err = s.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: now.Add(-3 * time.Hour), Until: now})
 	requireOK(t, err)
-	if got.Totals.RerunsAvoided != 3 || got.Totals.SuccessfulContinuations != 2 || got.Totals.MedianRunMinutes != nil {
+	if got.Totals.StepsContinued != 3 || got.Totals.SuccessfulContinuations != 2 || got.Totals.MedianRunMinutes != nil {
 		t.Fatal("missing timestamps counted as zero", got)
 	}
 }

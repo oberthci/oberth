@@ -1,6 +1,7 @@
 package service
 
 import (
+	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/stateport"
 	"github.com/oberthci/oberth/internal/stepmodel"
 )
@@ -42,4 +43,13 @@ func bindNativeFailure(r *stateport.Run) {
 		}
 	}
 	r.Failure.Step, r.Failure.Name = "", ""
+}
+
+func nameRootRecord(r stateport.Run, record *apicontract.RunRecord) {
+	if record.Failure != nil && record.Failure.Step == "" {
+		record.Failure.Step = record.Failure.Name
+	}
+	if record.AssistanceExclusion.Reason != "" && record.AssistanceExclusion.Step == "" {
+		record.AssistanceExclusion.Step = r.StepNames().StepSelector("")
+	}
 }

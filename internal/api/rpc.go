@@ -78,7 +78,7 @@ func (s *Server) mcp(w http.ResponseWriter, r *http.Request, c apicontract.Calle
 		s.writeError(w, r, err, 0)
 		return
 	}
-	c.PassiveRead = strings.EqualFold(clientName(req), "oberth-web")
+	c.PassiveRead = observerRequest(req)
 	if len(req.ID) == 0 {
 		w.WriteHeader(202)
 		return
@@ -182,4 +182,10 @@ func (s *Server) rpcCaller(ctx context.Context, req rpcRequest, c apicontract.Ca
 	var err error
 	c.LeaseSession, err = s.presence.session(ctx, req, c, s.config.Runtime.Now())
 	return c, err
+}
+
+func observerRequest(req rpcRequest) bool {
+	var observer bool
+	_ = json.Unmarshal(req.Metadata().Meta[apicontract.ObserverMeta], &observer)
+	return observer || strings.EqualFold(clientName(req), "oberth-web")
 }

@@ -10,7 +10,21 @@ import (
 )
 
 func (s *Service) holdEndEvent(ctx context.Context, r stateport.Run, q stateport.HoldAction, end model.HoldEnd) (stateport.EventWrite, error) {
-	h := model.HeldNotice{RunID: r.ID, Step: q.Step, NodeID: q.NodeID, PodUID: q.PodUID, Generation: q.Cycle.Generation}
+	record, err := s.c.HoldStore.HoldRecord(ctx, q)
+	if err != nil {
+		return stateport.EventWrite{}, err
+	}
+	h := record.HeldNotice
+	if h.HeldSince.IsZero() {
+		h.HeldSince = q.HeldSince
+	}
+	if h.OpenBy.IsZero() {
+		h.OpenBy = q.OpenBy
+	}
+	end.Refusals = record.Refusals
+	if record.SecondsAfterOpen > 0 {
+		end.SecondsAfterOpen = new(record.SecondsAfterOpen)
+	}
 	e, ended, err := s.holdEndRecord(ctx, r, h)
 	if err != nil {
 		return stateport.EventWrite{}, err

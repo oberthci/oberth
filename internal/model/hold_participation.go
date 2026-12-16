@@ -12,7 +12,7 @@ type HoldParticipant struct {
 	Label      string               `json:"label"`
 	Host       string               `json:"host,omitempty"`
 	Session    string               `json:"session,omitempty" schema:"-"`
-	At         time.Time            `json:"at"`
+	At         time.Time            `json:"at,omitzero"`
 	ToldAt     *time.Time           `json:"told_at,omitempty"`
 	EndedAt    *time.Time           `json:"ended_at,omitempty"`
 	ExpectS    *int64               `json:"expect_s,omitempty"`
@@ -88,9 +88,11 @@ func holdAge(now, at time.Time) string {
 // HoldEnd is an immutable observation of one hold ending, not a run verdict.
 type HoldEnd struct {
 	HeldNotice
-	At           time.Time         `json:"at"`
-	Outcome      string            `json:"outcome"`
-	Participants []HoldParticipant `json:"participants"`
-	Category     string            `json:"category,omitempty"`
-	Reason       string            `json:"reason,omitempty"`
+	At               time.Time         `json:"at,omitzero"`
+	SecondsAfterOpen *int64            `json:"seconds_after_open,omitempty"`
+	Outcome          string            `json:"outcome"`
+	Participants     []HoldParticipant `json:"participants"`
+	Refusals         []HoldRefusal     `json:"refusals,omitempty"`
+	Category         string            `json:"category,omitempty"`
+	Reason           string            `json:"reason,omitempty"`
 }

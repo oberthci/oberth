@@ -1,0 +1,82 @@
+package service_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/oberthci/oberth/internal/apicontract"
+	"github.com/oberthci/oberth/internal/model"
+	"github.com/oberthci/oberth/internal/stateport"
+)
+
+func TestHoldGapsListedRefusalPersistsOnceAndEndsWithTimes(t *testing.T) {
+	f, db, h := observationHoldFixture(t)
+	h.Actionable, h.Reason = false, "secret step follows"
+	h.HeldSince, h.OpenBy = f.c.Now().Add(-time.Minute), f.c.Now().Add(4*time.Minute)
+	f.holds.setLive(runID, []model.LiveHold{h})
+	c := holdWorker()
+	for range 2 {
+		call, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
+		page, err := execute(t.Context(), call, err)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertListedRefusal(t, page, c, h)
+		f.offset.Store(int64(2 * time.Minute))
+	}
+	stats, err := db.AssistStats(t.Context(), stateport.AssistStatsFilter{Since: f.c.Now().Add(-time.Hour), Until: f.c.Now().Add(time.Hour)})
+	if err != nil || len(stats.Totals.Refusals) != 1 || stats.Totals.Refusals[0].Count != 1 {
+		t.Fatal(stats, err)
+	}
+	h.State = "expired"
+	if err := f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.ObserveHold(t.Context(), h); err != nil {
+		t.Fatal(err)
+	}
+	events, err := db.Events(t.Context(), stateport.EventFilter{RunIDs: []string{runID}, Kinds: []model.EventKind{model.EventRunHoldEnded}, InitialHistory: true, Limit: 20})
+	if err != nil || len(events.Events) != 1 {
+		t.Fatal(events, err)
+	}
+	var end model.HoldEnd
+	raw := events.Events[0].Data
+	if err = json.Unmarshal(raw, &end); err != nil {
+		t.Fatal(err)
+	}
+	equalHoldGaps(t, []any{end.HeldSince, end.OpenBy, len(end.Refusals), strings.Contains(string(raw), "0001-01-01")}, []any{h.HeldSince, h.OpenBy, 1, false})
+}
+
+func TestHoldGapsObserverDeliveryAndInspectionLeaveParticipants(t *testing.T) {
+	f, db, h := observationHoldFixture(t)
+	c := holdWorker()
+	c.PassiveRead = true
+	before, err := db.HoldParticipants(t.Context(), stateport.HoldAction{RunID: runID, NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{Generation: h.Generation, NativeUID: "uid"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.s.RecordHoldDelivery(t.Context(), c, []model.HeldNotice{h.HeldNotice}, f.c.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.s.RecordHoldEventDelivery(t.Context(), c, []model.AgentEvent{{Kind: string(model.EventRunHeld), RunID: runID, ID: 1}}, f.c.Now()); err != nil {
+		t.Fatal(err)
+	}
+	call, err := f.s.PrepareRunHoldList(t.Context(), c, apicontract.RunHoldListArgs{ID: runID})
+	if _, err = execute(t.Context(), call, err); err != nil {
+		t.Fatal(err)
+	}
+	after, err := db.HoldParticipants(t.Context(), stateport.HoldAction{RunID: runID, NodeID: h.NodeID, PodUID: h.PodUID, Cycle: &stateport.AssistCycleChange{Generation: h.Generation, NativeUID: "uid"}})
+	if err != nil || len(before) != 0 || len(after) != 0 {
+		t.Fatal(before, after, err)
+	}
+}
+
+func assertListedRefusal(t *testing.T, page apicontract.HoldPage, c apicontract.Caller, h model.LiveHold) {
+	t.Helper()
+	equalHoldGaps(t, len(page.Holds), 1)
+	equalHoldGaps(t, len(page.Holds[0].Refusals), 1)
+	r := page.Holds[0].Refusals[0]
+	equalHoldGaps(t, []any{r.Actor, r.Generation, r.Step, r.Label}, []any{c.Actor.Identity, h.Generation, h.Step, c.Agent})
+}

@@ -13,16 +13,16 @@ import (
 )
 
 func holdCycleIntent(r stateport.Run, h model.LiveHold, op string) stateport.HoldAction {
-	return stateport.HoldAction{RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Revision: r.Revision, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: op, NativeUID: r.Origin.NativeUID(), Generation: h.Generation, RestartCount: h.RestartCount}}
+	return stateport.HoldAction{HeldSince: h.HeldSince, OpenBy: h.OpenBy, TTLSeconds: h.SecondsAfterOpen, RunID: r.ID, Step: h.Step, NodeID: h.NodeID, PodUID: h.PodUID, Revision: r.Revision, Kind: "cycle", Cycle: &stateport.AssistCycleChange{Operation: op, NativeUID: r.Origin.NativeUID(), Generation: h.Generation, RestartCount: h.RestartCount}}
 }
 func heldResumeRefusal(reason, remedy string) error {
 	return publicerr.New(publicerr.InvalidTransition, reason, remedy, nil)
 }
 func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run, q apicontract.RunResumeArgs) (out apicontract.ResumeResult, resultErr error) {
-	step := ""
+	refusal := stateport.HoldRefusal{RunID: r.ID}
 	defer func() {
 		if resultErr != nil && out.Cycle == 0 {
-			resultErr = s.recordHoldRefusal(ctx, stateport.Action{Actor: a.Identity}, stateport.HoldRefusal{RunID: r.ID, Step: step}, resultErr)
+			resultErr = s.recordHoldRefusal(ctx, stateport.Action{Actor: a.Identity}, refusal, resultErr)
 		}
 	}()
 	out = apicontract.ResumeResult{Run: r.ID, Mode: "held"}
@@ -41,7 +41,7 @@ func (s *Service) resumeHeld(ctx context.Context, a actor.Actor, r stateport.Run
 	if err != nil {
 		return out, err
 	}
-	step = h.Step
+	refusal = holdRefusal(r, h)
 	if h.Generation != q.HoldGeneration {
 		return out, heldResumeRefusal("hold generation changed", model.HoldRetryRemedy)
 	}

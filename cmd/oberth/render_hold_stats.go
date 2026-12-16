@@ -24,7 +24,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	var text string
 	text += fmt.Sprintf("Fix-resume stats: %s to %s\n", stats.Since.Format(time.RFC3339), stats.Until.Format(time.RFC3339))
 	text += holdStatsSummary(stats, detail)
-	text += "Reruns avoided count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed; the final unassisted run is still required.\n"
+	text += "Steps continued after a resume count observed continuations, whether they later pass or fail; terminal resumes require a resumed-step container start. Successful continuations count those that passed. Minutes not repeated sum run start to hold for resumed-and-passed steps with measured times; the final unassisted run is still required.\n"
 	if stats.CoveredThrough != nil {
 		text += "covered through " + stats.CoveredThrough.Format(time.RFC3339Nano) + "\n"
 	} else {
@@ -35,6 +35,16 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 	} else {
 		text += "refusal reasons recorded since " + stats.RefusalsSince.Format(time.RFC3339) + "\n"
 	}
+	text += "participants recorded since "
+	if stats.ParticipantsSince == nil {
+		text += "unknown"
+	} else {
+		text += stats.ParticipantsSince.Format(time.RFC3339)
+	}
+	if stats.ParticipantsPartial {
+		text += "; participant figures partial"
+	}
+	text += "\n"
 	text += "Earlier input refusal history: unknown; refusal timing covers loaded cohort audits.\n"
 	if stats.Partial {
 		text += "partial: " + safeDisplay(stats.PartialReason) + "\n"
@@ -53,7 +63,7 @@ func renderHoldStats(out io.Writer, value map[string]any, detail bool) error {
 		text += "Execs and live resumes count audited dispatch intents; terminal resumes count accepted continuations.\n"
 		text += "Holds offered count recorded openings and cycles, including holds never picked up.\n"
 		text += "Unrecorded hold reasons describe saved evidence; missing records do not prove a refused offer.\n"
-		text += "Repeats within 60 s per run, actor, reason and step count once.\n"
+		text += "Action repeats within 60 s per hold, actor and reason count once; listing blocks count once per hold.\n"
 		text += "Pickup-to-resume measures recorded cycle opening to resume intent.\n"
 		text += "Median run duration uses completed unassisted runs in this window; missing or inconsistent timestamps are excluded.\n"
 	}
@@ -65,8 +75,10 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	s := fmt.Sprintf("Loaded assisted runs: %d\nAssisted runs with a failed step: %d\nHolds offered: %d; %s median/run\nHolds not offered: %d\n", c.RunCount, c.AssistedFailedRuns, c.HoldsOffered, statsNumber(c.MedianHoldsOfferedPerRun), c.HoldsNotOffered)
 	s += statsReasonRows("  %s: %d\n", c.NotOfferedReasons)
 	s += fmt.Sprintf("Failed steps: %d\n", c.FailedSteps)
-	s += fmt.Sprintf("Holds picked up: %d\nHolds not picked up: %d\nCancelled while held: %d\nSuperseded while held: %d (of cancelled)\n", c.HoldsPickedUp, c.HoldsNotPickedUp, c.CancelledWhileHeld, c.SupersededWhileHeld)
+	s += fmt.Sprintf("Holds opened: %d\nHolds not picked up: %d\nCancelled while held: %d\nSuperseded while held: %d (of cancelled)\n", c.HoldsPickedUp, c.HoldsNotPickedUp, c.CancelledWhileHeld, c.SupersededWhileHeld)
 	s += fmt.Sprintf("Holds with a repair attempt: %d\nHolds only opened: %d\n", c.HoldsWithRepairAttempt, c.HoldsOnlyOpened)
+	s += fmt.Sprintf("Holds resumed: %d\nHolds passed: %d\n", c.HoldsResumed, c.HoldsPassed)
+	s += fmt.Sprintf("Minutes not repeated: %s (%d passed steps; %d unknown)\n", statsMinutes(c.MinutesNotRepeated), c.MinutesNotRepeatedSamples, c.MinutesNotRepeatedUnknown)
 	s += fmt.Sprintf("Hold claims: %d\nHolds ended past estimate: %d\n", c.HoldClaims, c.HoldsEndedOverExpected)
 	s += statsReasonRows("  Not picked up, %s: %d\n", c.NotPickedUpReasons)
 	s += fmt.Sprintf("Failed steps without a recorded hold (offer unknown): %d\n", c.FailedStepsWithoutRecordedHold)
@@ -90,7 +102,7 @@ func holdStatsRows(c model.AssistStatsCounts, detail bool) string {
 	}
 	s += statsReasonRows("Refusal %s: %d\n", c.Refusals) + statsReasonRows("Abandon %s: %d\n", c.AbandonReasons)
 	s += fmt.Sprintf("Median pickup to resume: %s (%d resumes; %d unknown)\n", statsDuration(c.HoldToResumeSeconds, time.Second), c.HoldToResumeSamples, c.HoldToResumeUnknown)
-	s += fmt.Sprintf("Reruns avoided: %d\nSuccessful continuations: %d\nMedian run: %s (completed unassisted runs)\n", c.RerunsAvoided, c.SuccessfulContinuations, statsDuration(c.MedianRunMinutes, time.Minute))
+	s += fmt.Sprintf("Steps continued after a resume: %d\nSuccessful continuations: %d\nMedian run: %s (completed unassisted runs)\n", c.StepsContinued, c.SuccessfulContinuations, statsDuration(c.MedianRunMinutes, time.Minute))
 	return s
 }
 
@@ -130,7 +142,7 @@ func statsTopRows(title string, runs []model.AssistRunContribution) string {
 
 func holdStatsSummary(stats model.AssistStats, detail bool) string {
 	text := ""
-	text += "Totals"
+	text += fmt.Sprintf("Totals across %d repositories", len(stats.Repositories))
 	if stats.Totals.SkewNote != "" {
 		text += ": " + statsLine(stats.Totals.SkewNote)
 	}
@@ -148,4 +160,11 @@ func holdStatsSummary(stats model.AssistStats, detail bool) string {
 
 func statsLine(text string) string {
 	return strings.ReplaceAll(safeDisplay(text), "\n", " ")
+}
+
+func statsMinutes(v *float64) string {
+	if v == nil {
+		return "unknown"
+	}
+	return fmt.Sprintf("%.1f", *v)
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 )
@@ -15,6 +16,9 @@ func waitingFor(d apicontract.Definition, input json.RawMessage) string {
 	var args map[string]any
 	_ = json.Unmarshal(input, &args)
 	_, seconds := apicontract.TimeoutSeconds(d, input)
+	if d.Name == "events_wait" && args["snapshot"] == true {
+		return ""
+	}
 	target := cliWords(d.Name)
 	if d.Name == "run_wait" {
 		target = "run " + publicText(args["id"])
@@ -50,4 +54,11 @@ func eventWaitSubject(args map[string]any) string {
 		}
 	}
 	return "new authorized events"
+}
+
+func writeWaitDiagnostic(out io.Writer, line string) error {
+	if line == "" {
+		return nil
+	}
+	return writeWrapped(out, line)
 }

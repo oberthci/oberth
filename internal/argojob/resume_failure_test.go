@@ -33,8 +33,8 @@ func TestResumeStartFailureSettlesAcceptedRun(t *testing.T) {
 	}
 	stats, err := s.AssistStats(t.Context(), stateport.AssistStatsFilter{Repositories: []string{r.Repo}, Since: r.CreatedAt.Add(-time.Hour), Until: r.CreatedAt.Add(time.Hour)})
 	compositionOK(t, err)
-	if stats.Totals.Resumes != 1 || stats.Totals.RerunsAvoided != 0 {
-		t.Fatalf("resume never started: resumes=%d reruns avoided=%d", stats.Totals.Resumes, stats.Totals.RerunsAvoided)
+	if stats.Totals.Resumes != 1 || stats.Totals.StepsContinued != 0 {
+		t.Fatalf("resume never started: resumes=%d steps continued after a resume=%d", stats.Totals.Resumes, stats.Totals.StepsContinued)
 	}
 }
 
@@ -48,7 +48,7 @@ func TestTerminalResumeStatsWaitForStepExecution(t *testing.T) {
 		t.Helper()
 		stats, err := s.AssistStats(t.Context(), q)
 		compositionOK(t, err)
-		if stats.Totals.Resumes != 1 || stats.Totals.RerunsAvoided != want || len(stats.Repositories) != 1 || stats.Repositories[0].RerunsAvoided != want {
+		if stats.Totals.Resumes != 1 || stats.Totals.StepsContinued != want || len(stats.Repositories) != 1 || stats.Repositories[0].StepsContinued != want {
 			t.Fatalf("want %d executed continuations: %+v", want, stats)
 		}
 	}

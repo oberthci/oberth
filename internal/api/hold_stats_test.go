@@ -74,7 +74,7 @@ func TestCancelSupersedingPushMCP(t *testing.T) {
 }
 
 func TestHoldStatsVelocityWireAndSchema(t *testing.T) {
-	c := model.AssistStatsCounts{Resumes: 2, RerunsAvoided: 2, SuccessfulContinuations: 1, MedianRunMinutes: new(6.0)}
+	c := model.AssistStatsCounts{Resumes: 2, StepsContinued: 2, SuccessfulContinuations: 1, MedianRunMinutes: new(6.0)}
 	value := model.AssistStats{Totals: c, Repositories: []model.AssistRepoStats{{Repo: "origin/team/repo", AssistStatsCounts: c}}}
 	f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 		b.RunHoldStats.Handler = &fake.Handler[apicontract.RunHoldStatsArgs, apicontract.RunHoldStats]{Value: apicontract.RunHoldStats{AssistStats: value}}
@@ -83,7 +83,7 @@ func TestHoldStatsVelocityWireAndSchema(t *testing.T) {
 		request(f, "GET", "/api/runs/hold-stats", nil).Body.String(),
 		rpc(f, "run_hold_stats", map[string]any{}).Body.String(),
 	} {
-		if !strings.Contains(response, "reruns_avoided") || !strings.Contains(response, "successful_continuations") || !strings.Contains(response, "median_run_minutes") {
+		if !strings.Contains(response, "steps_continued") || !strings.Contains(response, "successful_continuations") || !strings.Contains(response, "median_run_minutes") {
 			t.Fatal("missing velocity result", response)
 		}
 		assertNoRemovedStatsFields(t, response)
@@ -106,7 +106,7 @@ func TestHoldStatsVelocityWireAndSchema(t *testing.T) {
 			properties["totals"].(apicontract.Schema)["properties"].(apicontract.Schema),
 			properties["repositories"].(apicontract.Schema)["items"].(apicontract.Schema)["properties"].(apicontract.Schema),
 		} {
-			for _, name := range []string{"reruns_avoided", "successful_continuations", "median_run_minutes", "failed_steps", "resumes"} {
+			for _, name := range []string{"steps_continued", "successful_continuations", "median_run_minutes", "failed_steps", "resumes"} {
 				if counts[name] == nil {
 					t.Fatal("missing velocity schema", name)
 				}

@@ -64,13 +64,22 @@ func checkPublicFrozenExclusion(t *testing.T, phase stepmodel.RunStatus) {
 			t.Fatal("CLI held header disagrees with run status", code, out, diagnostic)
 		}
 	})
+	checkStoredFrozenExclusion(t, f)
+}
+
+func checkStoredFrozenExclusion(t *testing.T, f *heldStatusFixture) {
+	t.Helper()
+	r, err := f.owner.c.store.Run(t.Context(), f.run.ID)
+	if err != nil || r.Origin.AssistanceExclusion != (model.AssistanceExclusion{Reason: "held", Step: ""}) {
+		t.Fatal("read changed stored exclusion", r.Origin.AssistanceExclusion, err)
+	}
 }
 
 func checkFrozenPublicRun(t *testing.T, raw []byte) {
 	t.Helper()
 	var r apicontract.RunRecord
-	if err := json.Unmarshal(raw, &r); err != nil || r.AssistanceExclusion != (model.AssistanceExclusion{Reason: "held", Step: ""}) {
-		t.Fatal("wire changed frozen exclusion", string(raw), err)
+	if err := json.Unmarshal(raw, &r); err != nil || r.AssistanceExclusion != (model.AssistanceExclusion{Reason: "held", Step: "build"}) {
+		t.Fatal("wire lost readable root exclusion", string(raw), err)
 	}
 	wantHeader := model.AssistanceExclusion{}
 	if r.AssistanceHeader != wantHeader {

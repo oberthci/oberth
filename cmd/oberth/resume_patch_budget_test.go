@@ -11,6 +11,7 @@ import (
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/assistpatch"
+	"github.com/oberthci/oberth/internal/client"
 )
 
 func TestResumePatchCLIEncodedRequestBoundary(t *testing.T) {
@@ -60,8 +61,15 @@ func checkResumePatchCLIEncodedRequestBoundary(t *testing.T, escaped bool, extra
 func resumePatchCLIInput(t *testing.T, escaped bool, extra int) apicontract.RunResumeArgs {
 	t.Helper()
 	q := apicontract.RunResumeArgs{ID: "12345678", Step: "build", PodUID: "held-pod-uid", HoldGeneration: 1}
+	session, err := client.LocalIssueSession("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := apicontract.ClientMetadata()
+	meta[apicontract.ClientAgentMeta], _ = json.Marshal(session.Agent)
+	meta[apicontract.ClientHostMeta], _ = json.Marshal(session.Host)
 	envelope := func() []byte {
-		raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"_meta": apicontract.ClientMetadata(), "name": "run_resume", "arguments": q}})
+		raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"_meta": meta, "name": "run_resume", "arguments": q}})
 		if err != nil {
 			t.Fatal(err)
 		}

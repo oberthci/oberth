@@ -26,7 +26,7 @@ func TestAssistStatsResumeTimingScopeAndBudget(t *testing.T) {
 	head := independentHead(t, s.readers)
 	got, err := s.AssistStats(t.Context(), q)
 	requireOK(t, err)
-	if got.Partial || got.Totals.RerunsAvoided != 1 || got.Totals.SuccessfulContinuations != 0 || independentHead(t, s.readers) != head {
+	if got.Partial || got.Totals.StepsContinued != 1 || got.Totals.SuccessfulContinuations != 0 || independentHead(t, s.readers) != head {
 		t.Fatal("selected container receipt must count without writes", got)
 	}
 	// The new evidence read shares the existing payload/coverage boundary.
@@ -34,7 +34,7 @@ func TestAssistStatsResumeTimingScopeAndBudget(t *testing.T) {
 	requireOK(t, err)
 	got, err = s.AssistStats(t.Context(), q)
 	requireOK(t, err)
-	if !got.Partial || !strings.Contains(got.PartialReason, "row payload") || got.CoveredThrough != nil || got.Totals.RerunsAvoided != 0 {
+	if !got.Partial || !strings.Contains(got.PartialReason, "row payload") || got.CoveredThrough != nil || got.Totals.StepsContinued != 0 {
 		t.Fatal("oversized receipt escaped stats evidence budgets", got)
 	}
 }

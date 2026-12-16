@@ -94,8 +94,8 @@ func TestHoldDeliveryWithoutSessionIsIdempotent(t *testing.T) {
 	requireOK(t, s.TellHold(t.Context(), stateport.Action{Actor: "reader"}, q))
 	people, err := s.HoldParticipants(t.Context(), q)
 	requireOK(t, err)
-	if len(people) != 2 || people[0].ToldAt == nil || people[1].ToldAt == nil {
-		t.Fatal("a session and a session-less caller are two receipts", people)
+	if len(people) != 1 || people[0].ToldAt == nil {
+		t.Fatal("delivery receipts merge by participant identity", people)
 	}
 }
 
@@ -141,7 +141,7 @@ func TestHoldRecordParticipantGroupBound(t *testing.T) {
 	}
 	people, err := s.HoldParticipants(t.Context(), q)
 	requireOK(t, err)
-	if len(people) != 1024 {
+	if len(people) != 1 {
 		t.Fatal(len(people))
 	}
 	q.Participant.Session = "one-too-many"

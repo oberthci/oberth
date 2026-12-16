@@ -67,7 +67,7 @@ func TestAssistVelocityTerminalResumeAndRunMedian(t *testing.T) {
 	baseline.Run.FinishedAt = new(baseline.Run.StartedAt.Add(10 * time.Minute))
 	c, repos := aggregateStats(t, []AssistStatsRun{f, baseline})
 	j := velocityJSON(t, c)
-	if c.Resumes != 1 || c.ResumedPassedRuns != 1 || j["reruns_avoided"] != float64(1) || len(repos) != 1 || velocityJSON(t, repos[0].AssistStatsCounts)["median_run_minutes"] != float64(10) {
+	if c.Resumes != 1 || c.ResumedPassedRuns != 1 || j["steps_continued"] != float64(1) || len(repos) != 1 || velocityJSON(t, repos[0].AssistStatsCounts)["median_run_minutes"] != float64(10) {
 		t.Fatal("terminal continuation and unassisted run baseline missing", j, repos)
 	}
 }
@@ -86,7 +86,7 @@ func TestAssistVelocityRefusedResumeIsNotContinuation(t *testing.T) {
 	f.Audits[0].RefusalReason = "hold changed"
 	c, _ := aggregateStats(t, []AssistStatsRun{f})
 	j := velocityJSON(t, c)
-	if c.Resumes != 0 || c.ResumedPassedRuns != 0 || j["reruns_avoided"] != float64(0) || len(c.Refusals) != 1 {
+	if c.Resumes != 0 || c.ResumedPassedRuns != 0 || j["steps_continued"] != float64(0) || len(c.Refusals) != 1 {
 		t.Fatal("a refused action is not a continuation", j)
 	}
 }
@@ -120,7 +120,7 @@ func TestAssistVelocityLiveTriesAndTerminalPass(t *testing.T) {
 	f.Audits = append(f.Audits, audit, audit)
 	c, _ := aggregateStats(t, []AssistStatsRun{f})
 	j := velocityJSON(t, c)
-	if c.Resumes != 3 || c.ResumedPassedRuns != 1 || c.ResumedFailedRuns != 1 || j["reruns_avoided"] != float64(3) || c.SuccessfulContinuations != 2 {
+	if c.Resumes != 3 || c.ResumedPassedRuns != 1 || c.ResumedFailedRuns != 1 || j["steps_continued"] != float64(3) || c.SuccessfulContinuations != 2 {
 		t.Fatal("count each continuation and fix try, a fixed run once", j)
 	}
 }
@@ -150,7 +150,7 @@ func TestAssistVelocityContinuationEvidence(t *testing.T) {
 			if outcome == "passed" || outcome == "failed" || status == stepmodel.RunPassed && (outcome == "" || outcome == "open" || outcome == "unknown" || outcome == "lost") {
 				want = 1
 			}
-			if j["reruns_avoided"] != float64(want) {
+			if j["steps_continued"] != float64(want) {
 				t.Fatalf("outcome=%q status=%s: %v", outcome, status, j)
 			}
 		}
@@ -196,7 +196,7 @@ func TestAssistVelocityTerminalResumeRequiresExecution(t *testing.T) {
 			}
 			f := AssistStatsRun{Run: Run{RunSummary: stepmodel.RunSummary{ID: "successor", Repo: "origin/team/repo", CreatedAt: at, Status: tc.status, StartedAt: new(at.Add(-time.Hour)), Steps: []stepmodel.RunStep{step}}, Origin: model.RunOrigin{ResumedFrom: "prior", ResumeUID: "native"}}}
 			c, repos := aggregateStats(t, []AssistStatsRun{f})
-			if c.Resumes != 1 || c.RerunsAvoided != tc.want || len(repos) != 1 || repos[0].RerunsAvoided != tc.want {
+			if c.Resumes != 1 || c.StepsContinued != tc.want || len(repos) != 1 || repos[0].StepsContinued != tc.want {
 				t.Fatalf("intent remains counted; only observed execution avoids a rerun: %+v %+v", c, repos)
 			}
 		})

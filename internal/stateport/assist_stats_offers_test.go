@@ -23,7 +23,7 @@ func TestAssistStatsOfferUnion(t *testing.T) {
 			f.Audits = append(f.Audits, AssistStatsAudit{HoldAudit: HoldAudit{Kind: "offer", Step: c.Step, NodeID: c.NodeID, PodUID: c.PodUID, Cycle: &AssistCycleChange{Operation: "offer", NativeUID: c.NativeUID, Generation: c.Generation, Outcome: outcome}}})
 		}
 		counts, _ := aggregateStats(t, []AssistStatsRun{f})
-		if counts.HoldsOffered != 1 || counts.ExpiredHolds != 1 || counts.FailedStepsWithoutRecordedHold != 0 || counts.ExecSessions != 0 || counts.Resumes != 0 || counts.PatchesCaptured != 0 || counts.RerunsAvoided != 0 || counts.HoldToResumeSamples != 0 {
+		if counts.HoldsOffered != 1 || counts.ExpiredHolds != 1 || counts.FailedStepsWithoutRecordedHold != 0 || counts.ExecSessions != 0 || counts.Resumes != 0 || counts.PatchesCaptured != 0 || counts.StepsContinued != 0 || counts.HoldToResumeSamples != 0 {
 			t.Fatal("receipt/cycle union double counted or fabricated agent work", withCycle, counts)
 		}
 		assertDistinctOfferIdentities(t, f)

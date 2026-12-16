@@ -32,7 +32,7 @@ func (m *runMemory) assist(a stateport.Action, q stateport.HoldAction) error {
 	if q.Kind == "offer" {
 		return m.holdOffer(r, q)
 	}
-	if q.RefusalReason != "" && m.recentHoldRefusal(a.Actor, stateport.HoldRefusal{RunID: q.RunID, Step: q.Step, Reason: q.RefusalReason}) {
+	if q.RefusalReason != "" && m.recentHoldRefusal(a.Actor, q.Refusal()) {
 		return noRunChange{}
 	}
 	r = r.Clone()

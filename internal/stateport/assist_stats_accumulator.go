@@ -97,6 +97,16 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.HoldsEndedOverExpected += v.counts.HoldsEndedOverExpected
 	a.counts.ExecSessions += v.counts.ExecSessions
 	a.counts.Resumes += v.counts.Resumes
+	a.counts.HoldsResumed += v.counts.HoldsResumed
+	a.counts.HoldsPassed += v.counts.HoldsPassed
+	a.counts.MinutesNotRepeatedSamples += v.counts.MinutesNotRepeatedSamples
+	a.counts.MinutesNotRepeatedUnknown += v.counts.MinutesNotRepeatedUnknown
+	if v.counts.MinutesNotRepeated != nil {
+		if a.counts.MinutesNotRepeated == nil {
+			a.counts.MinutesNotRepeated = new(float64)
+		}
+		*a.counts.MinutesNotRepeated += *v.counts.MinutesNotRepeated
+	}
 	a.counts.ResumedPassedRuns += v.counts.ResumedPassedRuns
 	a.counts.ResumedFailedRuns += v.counts.ResumedFailedRuns
 	a.counts.ResumedUnknownRuns += v.counts.ResumedUnknownRuns
@@ -105,7 +115,7 @@ func (a *assistAccumulator) merge(v *assistAccumulator) {
 	a.counts.ExpiredHolds += v.counts.ExpiredHolds
 	a.counts.HoldToResumeUnknown += v.counts.HoldToResumeUnknown
 	a.counts.FailedSteps += v.counts.FailedSteps
-	a.counts.RerunsAvoided += v.counts.RerunsAvoided
+	a.counts.StepsContinued += v.counts.StepsContinued
 	a.counts.SuccessfulContinuations += v.counts.SuccessfulContinuations
 	for _, pair := range [][2]map[string]int{{a.expiredReasons, v.expiredReasons}, {a.notPickedUp, v.notPickedUp}, {a.notOffered, v.notOffered}, {a.unrecorded, v.unrecorded}, {a.refusals, v.refusals}, {a.abandonReasons, v.abandonReasons}, {a.fromSteps, v.fromSteps}} {
 		for reason, count := range pair[1] {

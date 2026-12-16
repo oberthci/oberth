@@ -50,7 +50,7 @@ func (s *Service) claimHold(ctx context.Context, request holdRequest, q apicontr
 	}
 	end, err := s.claimEnd(h, q)
 	if err != nil {
-		return apicontract.RunHoldClaimResult{}, err
+		return apicontract.RunHoldClaimResult{}, s.recordHoldRefusal(ctx, stateport.Action{Actor: current.actor.Identity}, holdRefusal(current.run, h), err)
 	}
 	if err = s.ReconcileHold(ctx, h); err != nil {
 		return apicontract.RunHoldClaimResult{}, err

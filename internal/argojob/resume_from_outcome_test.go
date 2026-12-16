@@ -61,8 +61,8 @@ func checkFromStepPassedCycle(t *testing.T, present bool) {
 
 func checkFromStepVelocity(t *testing.T, c model.AssistStatsCounts) {
 	t.Helper()
-	if c.Resumes != 1 || c.ResumedPassedRuns != 1 || c.RerunsAvoided != 1 || c.ResumesByFromStep["gen"] != 1 {
+	if c.Resumes != 1 || c.ResumedPassedRuns != 1 || c.StepsContinued != 1 || c.ResumesByFromStep["gen"] != 1 {
 		t.Fatalf("upstream pass lost velocity: %+v", c)
 	}
-	t.Logf("resumes=%d; fixed=%d; reruns_avoided=%d", c.Resumes, c.ResumedPassedRuns, c.RerunsAvoided)
+	t.Logf("resumes=%d; fixed=%d; steps_continued=%d", c.Resumes, c.ResumedPassedRuns, c.StepsContinued)
 }
