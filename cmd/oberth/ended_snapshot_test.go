@@ -46,7 +46,7 @@ func checkNativeReleasedSnapshot(t *testing.T, seed *heldStatusFixture, releases
 	if len(done) != 0 {
 		t.Fatal("wait returned before release")
 	}
-	release, err := f.svc.PrepareRunHoldAbandon(t.Context(), refusalCaller(f), apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: "build", Category: "other", Reason: "source change"})
+	release, err := f.svc.PrepareRunHoldRelease(t.Context(), refusalCaller(f), apicontract.RunHoldReleaseArgs{ID: f.run.ID, Step: "build", Category: "other", Reason: "source change"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,6 +61,19 @@ func checkNativeReleasedSnapshot(t *testing.T, seed *heldStatusFixture, releases
 	if err != nil || len(rows) != 1 || rows[0].Generation != first.HeldNotices[0].Generation {
 		t.Fatal("native snapshot must remain stale", rows, err)
 	}
+	checkReleasedHistoryList(t, f, first.HeldNotices[0].Generation)
 	q.AfterHolds, q.HoldEndCursor = ended.AfterHolds, ended.HoldEndCursor
 	requireQuietEndContinuation(t, call, q)
+}
+
+func checkReleasedHistoryList(t *testing.T, f *heldStatusFixture, generation int64) {
+	t.Helper()
+	listed, err := f.svc.PrepareRunHoldList(t.Context(), refusalCaller(f), apicontract.RunHoldListArgs{ID: f.run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := listed(t.Context())
+	if err != nil || len(history.Holds) != 0 || len(history.HoldEnds) != 1 || history.HoldEnds[0].Outcome != "released" || history.HoldEnds[0].Generation != generation {
+		t.Fatal("list lost released native generation", history, err)
+	}
 }

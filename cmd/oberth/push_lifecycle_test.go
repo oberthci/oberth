@@ -55,7 +55,7 @@ func walkPushRepair(t *testing.T, secret bool) {
 		completePushRepair(t, server, f)
 	}
 
-	pinPushPendingCalls(t, server, f.run.ID, page.Holds[0].Step)
+	pinPushActionAuthority(t, server, f.run.ID, page.Holds[0].Step)
 }
 
 func pushRepairFixture(t *testing.T, secret bool) (*heldStatusFixture, *holdListReleasePods) {
@@ -130,27 +130,29 @@ func walkPushHoldActions(t *testing.T, server *api.Server, holds []model.LiveHol
 			if refused != secret {
 				t.Fatal("repair did not honor secret boundary", call.name, h, string(raw))
 			}
-			if secret && !strings.Contains(string(raw), "secret step after rerun") {
+			if secret && !strings.Contains(string(raw), "secret step follows") {
 				t.Fatal("unexpected secret refusal", call.name, string(raw))
 			}
 		}
 	}
 }
 
-func pinPushPendingCalls(t *testing.T, server *api.Server, id, step string) {
+func pinPushActionAuthority(t *testing.T, server *api.Server, id, step string) {
 	t.Helper()
-	// These pending fixes are deliberately not implemented by a documentation test.
+	// Authority is independent of whether the completed run still has a live hold.
 	for _, call := range []struct {
 		name string
 		args any
 	}{
-		{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: id, Step: step, Category: "other", Reason: "source change"}},
+		{"run_hold_release", apicontract.RunHoldReleaseArgs{ID: id, Step: step, Category: "other", Reason: "source change"}},
 		{"run_cancel", apicontract.RunCancelArgs{ID: id, Reason: "source change"}},
 		{"events_wait", apicontract.EventsWaitArgs{Snapshot: true, RunIDs: []string{id}}},
 		{"client_renew", apicontract.ClientRenewArgs{CSR: "public-request"}},
 	} {
-		if raw, refused := heldStatusToolReply(t, server, call.name, call.args); !refused || !strings.Contains(string(raw), "This operation requires more authority.") {
-			t.Fatal("pending authority gap unexpectedly changed", call.name, string(raw))
+		raw, refused := heldStatusToolReply(t, server, call.name, call.args)
+		denied := strings.Contains(string(raw), "This operation requires more authority.")
+		if denied != (call.name == "client_renew") || denied && !refused {
+			t.Fatal("push action authority changed", call.name, string(raw))
 		}
 	}
 }
@@ -162,9 +164,13 @@ func pinPushNotices(t *testing.T, server *api.Server, f *heldStatusFixture, hold
 	if err := json.Unmarshal(heldStatusTool(t, server, "run_wait", apicontract.RunWaitArgs{ID: f.run.ID, Until: "held"}), &wait); err != nil || len(wait.HeldNotices) != 2 {
 		t.Fatal("parallel notices missing", wait, err)
 	}
+	reason := ""
+	if secret {
+		reason = model.HoldSecretStepReason
+	}
 	want := []model.HeldNotice{
-		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " build"},
-		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " other"},
+		{Generation: 1, RunID: f.run.ID, Step: "build", NodeID: "node", PodUID: "held-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " build", Actionable: !secret, Reason: reason},
+		{Generation: 1, RunID: f.run.ID, Step: "other", NodeID: "other", PodUID: "other-pod-uid", HeldSince: f.owner.c.clock.Now(), SecondsAfterOpen: 180, FirstCommand: "oberth log " + f.run.ID + " other", Actionable: !secret, Reason: reason},
 	}
 	if !reflect.DeepEqual(wait.HeldNotices, want) {
 		t.Fatalf("notices differ: %+v; want %+v", wait.HeldNotices, want)

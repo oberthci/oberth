@@ -18,7 +18,7 @@ func TestAbandonCategoryRequiredBeforeEffects(t *testing.T) {
 		t.Run(category, func(t *testing.T) {
 			f := heldFixture(t)
 			before := len(f.store.native.Audits())
-			call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Category: category})
+			call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Category: category})
 			if err == nil {
 				_, err = call(t.Context())
 			}
@@ -35,7 +35,7 @@ func TestAbandonCategoryRequiredBeforeEffects(t *testing.T) {
 func TestAbandonReasonBounded(t *testing.T) {
 	for _, reason := range []string{strings.Repeat("a", 41), strings.Repeat("界", 41), "line\nbreak"} {
 		f := heldFixture(t)
-		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Category: "other", Reason: reason})
+		call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Category: "other", Reason: reason})
 		if err == nil {
 			_, err = call(t.Context())
 		}
@@ -56,7 +56,7 @@ func TestAbandonCategoriesAuditedAndCounted(t *testing.T) {
 			r.CreatedAt = at().Add(-time.Hour)
 			f.store.native.SeedRun(r)
 			reason := strings.Repeat("界", 40)
-			call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Category: category, Reason: reason})
+			call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Category: category, Reason: reason})
 			if _, err = execute(t.Context(), call, err); err != nil {
 				t.Fatal(err)
 			}

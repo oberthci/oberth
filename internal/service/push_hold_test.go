@@ -53,7 +53,7 @@ func pushHeldCall(t *testing.T, f *fixture, c apicontract.Caller, kind string) (
 		call, err := f.s.PrepareRunHoldExec(t.Context(), c, apicontract.RunHoldExecArgs{ID: runID, Step: "build", Argv: []string{"diagnose", "build"}, Reason: "diagnose build"})
 		return func(ctx context.Context) error { _, err := call(ctx); return err }, err
 	case "abandon":
-		call, err := f.s.PrepareRunHoldAbandon(t.Context(), c, apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "infra"})
+		call, err := f.s.PrepareRunHoldRelease(t.Context(), c, apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "infra"})
 		return func(ctx context.Context) error { _, err := call(ctx); return err }, err
 	case "cancel":
 		call, err := f.s.PrepareRunCancel(t.Context(), c, apicontract.RunCancelArgs{ID: runID, Reason: "superseded"})

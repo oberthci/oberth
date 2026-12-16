@@ -18,7 +18,7 @@ func TestRefusedFixAfterPickupKeepsCount(t *testing.T) {
 	if _, err = execute(t.Context(), call, err); !errors.Is(err, refusal) {
 		t.Fatal(err)
 	}
-	abandon, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID, Reason: "cannot fix live"})
+	abandon, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{Category: "outside-container", ID: runID, Reason: "cannot fix live"})
 	if _, err = execute(t.Context(), abandon, err); err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestPickupPagesUseSequence(t *testing.T) {
 		h.Generation = generation
 		f.holds.setLive(runID, []model.LiveHold{h})
 		pickUpLog(t, f)
-		abandon, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID})
+		abandon, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{Category: "outside-container", ID: runID})
 		if _, err = execute(t.Context(), abandon, err); err != nil {
 			t.Fatal(err)
 		}

@@ -147,13 +147,16 @@ func channelFact(e model.AgentEvent) channelNotice {
 		if channelID(data.NodeID) {
 			meta["step"] = data.NodeID
 		}
+		if !data.HoldDeadline.IsZero() {
+			meta["hold_deadline"] = data.HoldDeadline.UTC().Format(time.RFC3339)
+		}
 		if !data.OpenBy.IsZero() {
 			meta["open_by"] = data.OpenBy.UTC().Format(time.RFC3339)
 		}
 		if data.Blocked() {
 			meta["actionable"] = "false"
-			if data.Reason == model.HoldSecretStepReason || data.Reason == model.HoldDeadlineReason {
-				meta["reason"] = data.Reason
+			if reason := data.FixedBlockReason(); reason != "" {
+				meta["reason"] = reason
 			}
 		}
 	case "promotion.finished":

@@ -290,21 +290,21 @@ func documentationIdentityTableLines(body string) (int, error) {
 			rows = 0
 		}
 	}
-	if !slices.Equal(groups, []int{83, 12}) {
-		return 0, fmt.Errorf("authority inventory needs 81 tools and 10 repair actions, with headers: %v", groups)
+	if !slices.Equal(groups, []int{5, 83, 12}) {
+		return 0, fmt.Errorf("host and authority tables need 3 hosts, 81 tools and 10 repair actions, with headers: %v", groups)
 	}
 	return 95, nil
 }
 
 func TestDocumentationIdentityTableBudgets(t *testing.T) {
-	for _, lengths := range [][]int{nil, {82, 12}, {84, 12}, {83, 13}, {83, 12, 1}, {83, 12}} {
+	for _, lengths := range [][]int{nil, {83, 12}, {4, 83, 12}, {6, 83, 12}, {5, 82, 12}, {5, 84, 12}, {5, 83, 13}, {5, 83, 12, 1}, {5, 83, 12}} {
 		var body strings.Builder
 		for _, count := range lengths {
 			body.WriteString(strings.Repeat("| row |\n", count))
 			body.WriteString("\n")
 		}
 		got, err := documentationIdentityTableLines(body.String())
-		want := slices.Equal(lengths, []int{83, 12})
+		want := slices.Equal(lengths, []int{5, 83, 12})
 		if (err == nil) != want || want && got != 95 {
 			t.Fatal(lengths, got, err)
 		}

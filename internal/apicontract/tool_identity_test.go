@@ -26,7 +26,7 @@ const toolIdentityTable = `| Tool | Uplink | Scoped uplink | Admin | Scoped admi
 | client_renew | yes | yes | yes | yes | no | no |
 | commit_status | yes | yes | yes | yes | yes | no |
 | commit_wait | yes | yes | yes | yes | yes | no |
-| events_wait | yes | yes | yes | yes | no | no |
+| events_wait | yes | yes | yes | yes | yes | no |
 | issue_append | yes | yes | yes | yes | yes | no |
 | issue_close | yes | yes | yes | yes | no | no |
 | issue_create | yes | yes | yes | yes | no | no |
@@ -55,10 +55,10 @@ const toolIdentityTable = `| Tool | Uplink | Scoped uplink | Admin | Scoped admi
 | repo_remove | no | no | yes | no | no | no |
 | repo_unarchive | no | no | yes | no | no | no |
 | repo_verify | no | no | yes | no | no | no |
-| run_cancel | yes | yes | yes | yes | no | no |
+| run_cancel | yes | yes | yes | yes | yes | no |
 | run_check | yes | yes | yes | yes | no | no |
 | run_get | yes | yes | yes | yes | yes | no |
-| run_hold_abandon | yes | yes | yes | yes | no | no |
+| run_hold_release | yes | yes | yes | yes | yes | no |
 | run_hold_claim | yes | yes | yes | yes | yes | no |
 | run_hold_exec | yes | yes | yes | yes | yes | no |
 | run_hold_list | yes | yes | yes | yes | yes | no |
@@ -173,9 +173,9 @@ const pushRepairTable = `For :push, each repair action has the following answer 
 | Claim | yes | Opens own hold; attribution grants nothing. |
 | Exec | yes | Own eligible hold; no secret step may follow. |
 | Resume | yes | Own eligible hold; no secret step may follow. |
-| Release | no | Requires uplink authority; see #2524. |
-| Cancel own run | no | Requires uplink authority; see #2524. |
-| Own events | no | Requires uplink authority; see #2530. |
+| Release | yes | Own branch run; release without rerun. |
+| Cancel own run | yes | Own branch run; audit reason required. |
+| Own events | yes | Own visible events only. |
 | Renew | no | Requires uplink authority; see #2534. |
 | Read issue of branch | no | Requires own live claim; branch name is insufficient. |
 `

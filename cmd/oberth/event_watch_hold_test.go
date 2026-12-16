@@ -94,7 +94,7 @@ func endFollowNativeHold(t *testing.T, f *heldStatusFixture, h model.LiveHold, o
 			t.Fatal(err)
 		}
 	case "released":
-		call, err := f.svc.PrepareRunHoldAbandon(t.Context(), f.caller(), apicontract.RunHoldAbandonArgs{ID: f.run.ID, Step: "build", Category: "other", Reason: "source change"})
+		call, err := f.svc.PrepareRunHoldRelease(t.Context(), f.caller(), apicontract.RunHoldReleaseArgs{ID: f.run.ID, Step: "build", Category: "other", Reason: "source change"})
 		if err != nil {
 			t.Fatal(err)
 		}

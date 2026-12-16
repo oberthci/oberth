@@ -2,48 +2,48 @@
 An uplink is an authenticated agent identity, separate from the administrator; pipeline declarations
 cannot widen its access. Use the [agent skill](../agent/skills/oberth/SKILL.md) for setup.
 ## Install, invite and join
-Choose the Kubernetes context and follow [install review](install.md#review-and-install). Reuse
-consent for that change; show deploy key, next actions and private recovery copies. Administrators:
-`oberth invite --repo <upstream/organization/name>` invites to one repository; `invite <upstream>`
-covers that upstream. Register repos with the [verified fingerprint](install.md). Join binds no
-fresh clone: `oberth join <invitation-file>`, then `oberth repo list` and `oberth repo add
-<forge-url>`. This selects a visible registered repo and pins join's SSH host keys, printing `bound:
+Choose the Kubernetes context; follow [install review](install.md#review-and-install). Reuse
+consent; show deploy key, next actions and private recovery copies. Administrators invite to one
+repository with `oberth invite --repo <upstream/organization/name>` or a whole upstream with `invite
+<upstream>`. Register repos with the [verified fingerprint](install.md). Join binds no clone:
+`oberth join <invitation-file>`, `oberth repo list`, then `oberth repo add <forge-url>`. It selects
+a visible registered repo, pins join's SSH host keys and prints `bound:
 <upstream>/<organization>/<repository>`. `--upstream <name>` must match; `--known-hosts <file>`
-replaces pins. A missing repo prints the administrator's registration command and:
+replaces pins. Missing repos print the administrator's registration command:
 `Repository is not available in this uplink's scope.`
 `Ask an administrator to register it and check this uplink's scope.`
-Show invitation scope, expiry and path, never contents. Unused invitations last at most
-seven days; shorten with `--expires 1h`. Invite again for a new file; join removes spent files. For
-another installation, use a fresh clone or explicitly rebind with `oberth repo add <forge-url>`. An
-admin profile stays selected; select the joined profile for tools and pushes, never admin:
+Show invitation scope, expiry and path, never contents. Unused invitations expire within seven days;
+shorten with `--expires 1h`. Reinvite; join removes spent files. Elsewhere, clone or use `oberth
+repo add <forge-url>`. Admin stays selected; choose the joined profile for tools and pushes:
 `OBERTH_PROFILE=<uplink-profile> oberth repo list`
 `OBERTH_PROFILE=<uplink-profile> oberth repo add <forge-url>`
-`oberth whoami --profile <uplink-profile>` shows saved identity, scope, server and Git
-repo from owner-private `installation.json`, without live checks; older fields may be blank. `oberth
-commit status <ref>` shows CI; `oberth renew` renews within its permitted renewal period.
+`oberth whoami --profile <uplink-profile>` shows identity, scope, server and Git repo from private
+`installation.json`, without live checks; older fields may be blank. `oberth commit status <ref>`
+shows CI; `oberth renew` renews within its permitted period.
 ## Connect the tools
-MCP connects agent tools over stdio. Register the absolute command printed by join:
-`<absolute-oberth-path> mcp --profile <uplink-profile>`. Use that uplink profile verbatim.
-Never substitute a bare name or checkout file; admin profiles are refused.
-The profile pins HTTPS trust; no private-CA edits or key paths are needed.
-Use CLI commands until tools connect; missing profile selection gives setup guidance.
+MCP connects tools over stdio. Register join's absolute command verbatim:
+`<absolute-oberth-path> mcp --profile <uplink-profile>`. Admin profiles are refused.
+Never substitute a bare name or checkout file. Profile HTTPS pins need no CA edits or key paths.
+Use CLI until tools connect; missing profile selection gives setup guidance.
 The server, enrollment and standalone CLI use MCP 2026-07-28; the bridge also accepts 2025-06-18.
 Codex CLI 0.177.x needs no Tasks; waits block ≤600s; set `mcp_servers.oberth.tool_timeout_sec`=900.
 For assistance, use `run_wait until=held`; after `timed_out:true`, read state before another wait.
-Native Tasks and forms need Claude Code 2.1.331+ in the interactive terminal main conversation,
-v2 runtime, direct Anthropic connection, feature flags and MCP skills enabled; Fable, Opus 4.8,
-Sonnet 5, Haiku 5.5 or later. Pro/Max/Ultra qualify; Team/Enterprise need organization enablement.
-One-shot, SDK and cloud sessions are outside this floor. Other hosts need equivalent skill loading,
-Tasks and form interaction for that path. Tasks support alone (2.1.304) is insufficient.
-Clear CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1,
-then start a new session and rediscover/attach. Keep the same server name, transport, command/URL,
-args, env, headers and timeout for same-session recovery. Otherwise read durable state and attach
-afresh. Recovery never restarts CI. Unsupported hosts must upgrade or use the standalone CLI.
+
+| Host | Handshake | Waits | Channel |
+| --- | --- | --- | --- |
+| Claude Code (interactive) | Skill approval | Tasks | Optional preview |
+| Codex | Resource read if no approval UI | Negotiated waits | Walk pending |
+| Other MCP hosts | Approval or resource read | Negotiated waits | If supported |
+
+Use available host approval; otherwise read and follow the resource. Recovery never restarts CI.
+For negotiated waits, retain Task handles, honor pollIntervalMs and follow capability refusals.
+Codex qualification is the coordinator's post-deploy walk.
 [Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md).
-Choose issue priority: high = P1 (broken, insecure, data at risk); medium = P2 and what the owner
-asks now; low = minor findings. File low findings; never drop them. Default: medium.
-Use `--priority` on issue create, update and list; list accepts a comma-separated set.
-REST: POST `/api/issues`, POST `/api/issues/update` (ID in body), GET `/api/issues?priority=high`.
+Choose issue priority: high = P1 (broken,
+insecure, data at risk); medium = P2 and what the owner asks now; low = minor findings. File low
+findings; never drop them. Default: medium. Use `--priority` on issue create, update and list; list
+accepts a comma-separated set. REST: POST `/api/issues`, POST `/api/issues/update` (ID in body), GET
+`/api/issues?priority=high`.
 ## Run many agents
 Give each agent its own scoped identity and private key/profile; never share credentials. Invite and
 join once per agent, or use `oberth uplink add --identity agent --scope '["<upstream/org/repo>"]'
@@ -59,13 +59,12 @@ until a slot opens. Polling, mutations and CLI waits retain no Tasks. A quota fo
 preserves promotion success; follow its command later. Discovery keeps no session; close
 waits/streams and cancel unused Tasks; headers keep identity shares.
 ## Push, observe and respond
-After reviewing the commit and obtaining consent, request CI with `git push oberth
-HEAD:refs/heads/change -o oberth.run=1`; without oberth.run or oberth.resume, pushes are parked (no
-run). Approve/load the versioned oberth-ci server skill and references. Resource reads do not
-activate skills. Verify origin, complete manifest, hashes and sizes before CI. On upgrade,
-reconnect/reload or start a fresh conversation. Without MCP Tasks, run `oberth run wait <run>` in
-the background; `oberth log <run>` shows logs. Also use `oberth run wait <run> --until held` for
-assistance; read state after a timeout.
+Review the commit and obtain consent, then request CI with `git push oberth HEAD:refs/heads/change
+-o oberth.run=1`. Without oberth.run or oberth.resume, pushes are parked (no run). Use the table's
+handshake for the versioned skill and references. On upgrade, reconnect and reload or read fresh
+resources, or start a fresh conversation. Verify origin, complete manifest, hashes and sizes before
+CI. Without MCP Tasks, background `oberth run wait <run>`; `oberth log <run>` shows logs. For
+assistance, use `oberth run wait <run> --until held`; read state after a timeout.
 ## Evidence, promotion and release
 Paste canonical bridge display blocks verbatim; without tools, paste public CLI run output whole.
 Keep reasons complete, native detail separate, accepted objects distinct from tested commits. Use a
@@ -76,13 +75,12 @@ Milestones group work; labels are per occasion. Resolve lost mutation replies fr
 Use [operations](operations.md#wait-retry-and-assist) and versioned [fix/resume
 guidance](../internal/api/skills/oberth-ci/references/fix-resume.md). Eligible branch runs enable
 held-step assistance by default under the secret-route guards.
-
 ## Tool authority by identity
 Authenticated authority classes only: yes still requires live credentials, repository scope,
 ownership and service policy; no refuses the class. Scoped columns use repository scope; :push stays
-restricted even with admin set. Metrics-only and unauthenticated callers cannot use any tool.
-Hidden installation tools are included. SSH keys, bearer and certificates do not widen these
-classes; the repair table names open fixes for currently refused :push actions.
+restricted even with admin set. Metrics-only and unauthenticated callers cannot use any tool. Hidden
+installation tools are included. SSH keys, bearer and certificates do not widen these classes; the
+repair table names open fixes for currently refused :push actions.
 
 | Tool | Uplink | Scoped uplink | Admin | Scoped admin | :push | Metrics |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -100,7 +98,7 @@ classes; the repair table names open fixes for currently refused :push actions.
 | client_renew | yes | yes | yes | yes | no | no |
 | commit_status | yes | yes | yes | yes | yes | no |
 | commit_wait | yes | yes | yes | yes | yes | no |
-| events_wait | yes | yes | yes | yes | no | no |
+| events_wait | yes | yes | yes | yes | yes | no |
 | issue_append | yes | yes | yes | yes | yes | no |
 | issue_close | yes | yes | yes | yes | no | no |
 | issue_create | yes | yes | yes | yes | no | no |
@@ -129,10 +127,10 @@ classes; the repair table names open fixes for currently refused :push actions.
 | repo_remove | no | no | yes | no | no | no |
 | repo_unarchive | no | no | yes | no | no | no |
 | repo_verify | no | no | yes | no | no | no |
-| run_cancel | yes | yes | yes | yes | no | no |
+| run_cancel | yes | yes | yes | yes | yes | no |
 | run_check | yes | yes | yes | yes | no | no |
 | run_get | yes | yes | yes | yes | yes | no |
-| run_hold_abandon | yes | yes | yes | yes | no | no |
+| run_hold_release | yes | yes | yes | yes | yes | no |
 | run_hold_claim | yes | yes | yes | yes | yes | no |
 | run_hold_exec | yes | yes | yes | yes | yes | no |
 | run_hold_list | yes | yes | yes | yes | yes | no |
@@ -177,9 +175,9 @@ For :push, each repair action has the following answer under the service's curre
 | Claim | yes | Opens own hold; attribution grants nothing. |
 | Exec | yes | Own eligible hold; no secret step may follow. |
 | Resume | yes | Own eligible hold; no secret step may follow. |
-| Release | no | Requires uplink authority; see #2524. |
-| Cancel own run | no | Requires uplink authority; see #2524. |
-| Own events | no | Requires uplink authority; see #2530. |
+| Release | yes | Own branch run; release without rerun. |
+| Cancel own run | yes | Own branch run; audit reason required. |
+| Own events | yes | Own visible events only. |
 | Renew | no | Requires uplink authority; see #2534. |
 | Read issue of branch | no | Requires own live claim; branch name is insufficient. |
 

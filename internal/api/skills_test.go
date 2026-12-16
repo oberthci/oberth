@@ -120,7 +120,7 @@ func checkSkillFrontmatter(t *testing.T, f *fixture, entry manifest, seen map[st
 func TestSkillDiscoveryAndUpgrade(t *testing.T) {
 	f := setup(t, func(c *api.Config, _ *apicontract.Bindings) { c.Version = "S1" })
 	discovery := discover(f).Body.String()
-	for _, phrase := range []string{"io.modelcontextprotocol/skills", "skill://oberth/S1/oberth-ci/SKILL.md", "2.1.331+", "resource read alone", "unassisted", "uncertain", "Forms grant no authority", "display blocks whole"} {
+	for _, phrase := range []string{"io.modelcontextprotocol/skills", "skill://oberth/S1/oberth-ci/SKILL.md", "with host approval when available", "read the resource and follow its instructions", "unassisted", "uncertain", "Forms grant no authority", "display blocks whole"} {
 		if !strings.Contains(discovery, phrase) {
 			t.Fatal("missing discovery invariant", phrase)
 		}
@@ -258,5 +258,41 @@ func TestSkillInvocationGuardRejectsDrift(t *testing.T) {
 				t.Fatalf("instruction drift was not rejected: %v", err)
 			}
 		})
+	}
+}
+
+func TestServedFixResumeLessons(t *testing.T) {
+	f := setup(t, nil)
+	text := readSkillText(t, f, skillManifest(t, f).URI)
+	_, section, ok := strings.Cut(text, "## Fix-resume\n")
+	if !ok {
+		t.Fatal("served skill lacks fix-resume section")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	for _, forbidden := range []string{"check capacity", "put secret steps first"} {
+		if strings.Contains(section, forbidden) {
+			t.Errorf("deployment advice returned: %s", forbidden)
+		}
+	}
+	reference := readSkillText(t, f, strings.TrimSuffix(skillManifest(t, f).URI, "SKILL.md")+"references/fix-resume.md")
+	const nativeRetry = "A step that fails without a code fault should carry an Argo retryStrategy; a native retry keeps the run unassisted."
+	if !strings.Contains(strings.Join(strings.Fields(reference), " "), nativeRetry) {
+		t.Fatal("missing native retry guidance")
+	}
+
+	if len(strings.Split(strings.TrimSpace(section), "\n")) > 15 {
+		t.Fatal("fix-resume exceeds 15 lines")
+	}
+	for _, sentence := range []string{
+		"Open in time; diagnose, patch, test there, then resume.",
+		"Files from earlier steps can be fixed here.",
+		"Unrelated flake: resume once unpatched; report its issue.",
+		"Release superseded holds; they retain Pods and CPU.",
+		"Native deadline too soon: raise it next run; assist TTL cannot extend it.",
+		"Commit fixes; get a clean run for the final SHA.",
+	} {
+		if !strings.Contains(strings.Join(strings.Fields(section), " "), sentence) {
+			t.Errorf("missing lesson: %s", sentence)
+		}
 	}
 }

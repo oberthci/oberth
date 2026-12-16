@@ -213,7 +213,7 @@ func holdReasonActions(id, scenario, reason, remedy string) []holdReasonAction {
 	if !strings.HasPrefix(scenario, "failed ") {
 		cases = append(cases,
 			holdReasonAction{holdRefusalCase{"run_hold_exec", apicontract.RunHoldExecArgs{ID: id, Step: "build", Argv: []string{"true"}}, reason, remedy}, []string{"run", "hold", "exec", "--id", id, "--step", "build", "--argv", `["true"]`}},
-			holdReasonAction{holdRefusalCase{"run_hold_abandon", apicontract.RunHoldAbandonArgs{ID: id, Step: "build", Category: "other", Reason: "source change"}, reason, remedy}, []string{"run", "hold", "release", "--id", id, "--step", "build", "--category", "other", "--reason", "source change"}})
+			holdReasonAction{holdRefusalCase{"run_hold_release", apicontract.RunHoldReleaseArgs{ID: id, Step: "build", Category: "other", Reason: "source change"}, reason, remedy}, []string{"run", "hold", "release", "--id", id, "--step", "build", "--category", "other", "--reason", "source change"}})
 	}
 	return cases
 }

@@ -5,13 +5,13 @@ terminal drain notices until holds_drained or incomplete history. At default 24h
 reattach unfinished phases. Deadlines and cancellation end only their observation.
 After restart reuse the server/connection handle, or rediscover/reattach.
 Lost reply: read durable state before repeating an action.
-Reads do not activate skills. Approve the originating server's complete manifest. On
-changed manifest, unknown URI, hash or size mismatch or frontmatter mismatch: stop, rediscover,
-obtain approval. After upgrades reconnect and explicitly reload the skill or start a new
-conversation before CI; valid calls cannot detect stale prose.
-Zero discovery TTL keeps prose; keep server origin on references. Clear
-CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS=0 and CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND=1, start a new
-session, rediscover and attach; CI never restarts. Protocol/header mismatch: end Task observation;
+
+Approve the originating server's complete manifest when your host offers skill approval;
+otherwise read its resources. On changed manifest, unknown old URI, hash or size mismatch or
+frontmatter mismatch: stop, rediscover, verify and reload or reread.
+After upgrades reconnect and explicitly reload the skill or read fresh resources before CI;
+valid calls cannot detect stale prose. Zero discovery TTL retains prose;
+keep server origin on references. Protocol/header mismatch: end Task observation;
 show the update remedy once. Only on "Observation Tasks are required.", use
 verified joined CLI references/cli.md.
 Blocking waits: default 240 s, max 600 s; timed_out: call again.

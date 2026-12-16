@@ -24,7 +24,7 @@ func (s *Service) projectEvents(ctx context.Context, a actor.Actor, page *model.
 	}
 }
 
-// Watch lines use journal IDs and structured facts, never names, logs or diagnostics.
+// Watch summaries use fixed words and bounded identifiers.
 func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model.AgentEvent) bool {
 	var data json.RawMessage
 	switch model.EventKind(e.Kind) {
@@ -33,12 +33,15 @@ func (s *Service) projectWatchEvent(ctx context.Context, a actor.Actor, e *model
 		_ = json.Unmarshal(e.Data, &h)
 		e.Summary = "Run " + e.RunID + " held"
 		if h.Blocked() {
-			e.Summary += "; not actionable: " + h.Reason
+			e.Summary += "; not actionable"
+			if reason := h.FixedBlockReason(); reason != "" {
+				e.Summary += ": " + reason
+			}
 		} else if !h.OpenBy.IsZero() {
 			e.Summary += "; open by " + h.OpenBy.UTC().Format(time.RFC3339)
 		}
 		e.NextCommand = watchCommand("run_hold_list", map[string]string{"id": e.RunID})
-		data, _ = json.Marshal(model.HeldNotice{NodeID: h.NodeID, HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, Actionable: h.Actionable, Reason: h.Reason})
+		data, _ = json.Marshal(model.HeldNotice{NodeID: watchIdentifier(h.NodeID), HeldSince: h.HeldSince, OpenBy: h.OpenBy, SecondsAfterOpen: h.SecondsAfterOpen, HoldDeadline: h.HoldDeadline, Actionable: h.Actionable, Reason: h.FixedBlockReason()})
 	case model.EventRunHoldEnded:
 		e.Summary = s.watchHoldEnd(ctx, a, *e)
 		e.NextCommand = watchCommand("run_get", map[string]string{"id": e.RunID})

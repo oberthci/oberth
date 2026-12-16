@@ -27,7 +27,7 @@ func TestNotFoundDeliveryDoesNotRevealExistence(t *testing.T) {
 				{"run_get", `{"id":"` + id + `"}`, "/api/runs/" + id},
 				{"run_hold_list", `{"id":"` + id + `"}`, ""},
 				{"run_hold_exec", `{"id":"` + id + `","step":"build","argv":["pwd"]}`, ""},
-				{"run_hold_abandon", `{"id":"` + id + `","step":"build","category":"outside-container"}`, ""},
+				{"run_hold_release", `{"id":"` + id + `","step":"build","category":"outside-container"}`, ""},
 				{"run_cancel", `{"id":"` + id + `"}`, ""},
 				{"run_rerun", `{"id":"` + id + `"}`, ""},
 				{"run_logs", `{"id":"` + id + `"}`, "/api/runs/" + id + "/logs"},

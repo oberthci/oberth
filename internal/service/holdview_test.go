@@ -22,7 +22,7 @@ func checkReleasedHoldView(t *testing.T, phase stepmodel.RunStatus) {
 	t.Helper()
 	f := heldFixture(t)
 	pickUpLog(t, f)
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func checkClosedHoldView(t *testing.T, got apicontract.RunRecord) {
 func TestHoldViewNewGenerationIsIndependentOfClosedCycle(t *testing.T) {
 	f := heldFixture(t)
 	pickUpLog(t, f)
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +85,7 @@ func checkSecondHoldAction(t *testing.T, phase stepmodel.RunStatus, cached bool)
 	t.Helper()
 	f := heldFixture(t)
 	pickUpLog(t, f)
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func checkSecondHoldAction(t *testing.T, phase stepmodel.RunStatus, cached bool)
 	_, execErr := execute(t.Context(), inspect, e)
 	resume, e := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: runID, Step: "build", PodUID: fixtureHold(runID).PodUID, HoldGeneration: 1})
 	_, resumeErr := execute(t.Context(), resume, e)
-	abandon, e := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
+	abandon, e := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 	_, abandonErr := execute(t.Context(), abandon, e)
 	for i, err := range []error{execErr, resumeErr, abandonErr} {
 		wantReason, wantRemedy := model.HoldReleasedReason, "List holds again before choosing another action."
@@ -126,7 +126,7 @@ func checkClosedHoldSibling(t *testing.T, offset int) {
 	t.Helper()
 	f := heldFixture(t)
 	pickUpLog(t, f)
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}

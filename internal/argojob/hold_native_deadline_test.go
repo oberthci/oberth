@@ -106,17 +106,20 @@ func assertDeadlineResumeRefusal(t *testing.T, f *liveResumeFixture, e *argojob.
 		t.Fatal("deadline allowed resume")
 	}
 	p := publicerr.Classify(err)
-	if p.Code() != publicerr.InvalidTransition || p.Reason() != reason || p.Remedy() != model.HoldAbandonRemedy {
-		t.Fatal("deadline lost its typed refusal", p)
-	}
-	compositionOK(t, publicerr.CheckMessage(p.Reason(), 40))
+	remedy := model.HoldAbandonRemedy
 	if reason == "native deadline too soon" {
+		remedy = "Release hold; increase run or step deadline before a new push; assist TTL cannot extend it."
 		// One sentence about this hold: time left in seconds or minutes, then the fix path.
 		if !strings.HasPrefix(p.Detail, "Only ") || !strings.HasSuffix(p.Detail, " remain before the native deadline; push the fix in a commit, with a longer activeDeadlineSeconds if needed.") || strings.Contains(p.Detail, " ms ") {
 			t.Fatal("short deadline detail is not about this hold", p.Detail)
 		}
 		compositionOK(t, publicerr.CheckMessage(p.Detail, 120))
 	}
+	if p.Code() != publicerr.InvalidTransition || p.Reason() != reason || p.Remedy() != remedy {
+		t.Fatal("deadline lost its typed refusal", p)
+	}
+	compositionOK(t, publicerr.CheckMessage(p.Reason(), 40))
+
 	if f.writes != 0 || f.dispatches != 0 || f.pods.Deletes != 0 {
 		t.Fatal("refused deadline recorded or dispatched a fix", f.writes, f.dispatches, f.pods.Deletes)
 	}

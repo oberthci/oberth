@@ -13,12 +13,12 @@ import (
 
 func TestUIActionsMakeOneTypedRequest(t *testing.T) {
 	f := setup(t, nil)
-	for _, name := range []string{"run_cancel", "run_rerun", "run_hold_abandon", "promote"} {
+	for _, name := range []string{"run_cancel", "run_rerun", "run_hold_release", "promote"} {
 		args := map[string]any{"id": "12345678", "reason": "web UI"}
 		switch name {
 		case "promote":
 			args = map[string]any{"repo": "origin/team/widget", "sha": strings.Repeat("a", 40), "reason": "web UI"}
-		case "run_hold_abandon":
+		case "run_hold_release":
 			args["step"] = "build"
 			args["category"] = "outside-container"
 		}

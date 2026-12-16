@@ -58,6 +58,9 @@ func TestHoldNoticeKeepsConfiguredTTLWithNativeDeadline(t *testing.T) {
 	var notice model.HeldNotice
 	f.config.Reporter.(*reportSpy).HeldFunc = func(_ context.Context, h model.HeldNotice) error { notice = h; return nil }
 	compositionOK(t, newTestExecutor(t, f.config).ObserveHoldsForTest(t.Context(), f.request.Binding))
+	if !notice.HoldDeadline.Equal(compositionClock().Add(10 * time.Second)) {
+		t.Fatal("notice lost native hold deadline", notice)
+	}
 	if notice.SecondsAfterOpen != 1200 {
 		t.Fatal("notice lost the configured TTL", notice)
 	}

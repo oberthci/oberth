@@ -435,7 +435,7 @@ export async function behavior(client){
  result.issueBack=await issueBackLink(client);
  result.offline=await offline(client);
  result.promote=await actions(client,'Promote','/runs/77777777','promote');
- result.release=await actions(client,'Release','/runs/33333333','run_hold_abandon');
+ result.release=await actions(client,'Release','/runs/33333333','run_hold_release');
  result.holds=await inspectHolds(client);
  result.confirmation=await confirmationAndFetch(client);
  result.refusedRerun=await refusedRerun(client);

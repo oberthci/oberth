@@ -100,7 +100,7 @@ func holdReleaseExample(t *testing.T) http.Handler {
 		c.Views.Counts = svc.Views().Counts
 		b.RepoList.Handler = &fake.Handler[apicontract.RepoListArgs, apicontract.RepoPage]{Value: apicontract.RepoPage{Repositories: []apicontract.Repository{{Repo: "origin/team/web"}}}}
 		b.RunHoldList = bindings.RunHoldList
-		b.RunHoldAbandon = bindings.RunHoldAbandon
+		b.RunHoldRelease = bindings.RunHoldRelease
 		b.RunHoldExec = bindings.RunHoldExec
 		b.RunResume = bindings.RunResume
 		b.EventsWait.Handler = apicontract.HandlerFunc[apicontract.EventsWaitArgs, apicontract.EventResult](func(_ context.Context, _ apicontract.Caller, _ apicontract.EventsWaitArgs) (apicontract.Call[apicontract.EventResult], error) {

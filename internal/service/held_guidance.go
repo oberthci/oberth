@@ -29,7 +29,7 @@ func (s *Service) heldGuidance(ctx context.Context, r stateport.Run, h model.Hel
 		return h, nil, err
 	}
 	if _, recorded := heldNoticePage(h, page); recorded != nil {
-		h.Guidance = recorded.Guidance
+		h.Guidance, h.HoldDeadline = recorded.Guidance, recorded.HoldDeadline
 		return h, recorded, nil
 	}
 	if page.LatestID == 0 {

@@ -25,7 +25,10 @@ func TestHoldClockSchemaMatchesWire(t *testing.T) {
 			if fields["ttl_seconds"] != nil {
 				t.Errorf("%s retains ttl_seconds", tool.Name)
 			}
-			for _, name := range []string{"remaining_seconds", "remaining_ms", "seconds_after_open", "open_by"} {
+			if fields["first_failing_line"] != nil {
+				t.Errorf("%s exposes log text in holds", tool.Name)
+			}
+			for _, name := range []string{"remaining_seconds", "remaining_ms", "seconds_after_open", "open_by", "hold_deadline"} {
 				if fields[name] == nil {
 					t.Errorf("%s omits %s", tool.Name, name)
 				}

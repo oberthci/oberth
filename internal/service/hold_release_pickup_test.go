@@ -22,13 +22,13 @@ func TestHoldReleaseRetryClosesPickupAfterIntent(t *testing.T) {
 		f.holds.setLive(runID, nil)
 		return nil
 	}
-	q := apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "infra"}
-	call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), q)
+	q := apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "infra"}
+	call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), q)
 	if _, err = execute(t.Context(), call, err); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
 	pickUpLog(t, f)
-	call, err = f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), q)
+	call, err = f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), q)
 	if _, err = execute(t.Context(), call, err); err != nil {
 		t.Fatal(err)
 	}

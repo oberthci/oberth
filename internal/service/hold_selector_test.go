@@ -70,7 +70,7 @@ func callWithUnknownHoldStep(t *testing.T, f *fixture, action string) error {
 		_, err = execute(t.Context(), call, err)
 		return err
 	default:
-		call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{Category: "outside-container", ID: runID, Step: "wrong-template-name"})
+		call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{Category: "outside-container", ID: runID, Step: "wrong-template-name"})
 		_, err = execute(t.Context(), call, err)
 		return err
 	}
@@ -81,7 +81,7 @@ func TestImplicitHoldActionIgnoresReleasedSibling(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			f := heldFixture(t)
 			pickUpLog(t, f)
-			call, err := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
+			call, err := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Step: "build", Category: "other", Reason: "source change"})
 			if _, err = execute(t.Context(), call, err); err != nil {
 				t.Fatal(err)
 			}
@@ -109,7 +109,7 @@ func TestImplicitHoldActionIgnoresReleasedSibling(t *testing.T) {
 				call, e := f.s.PrepareRunResume(t.Context(), workerCaller(), apicontract.RunResumeArgs{ID: runID, PodUID: live.PodUID, HoldGeneration: live.Generation})
 				_, err = execute(t.Context(), call, e)
 			default:
-				call, e := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Category: "other", Reason: "source change"})
+				call, e := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Category: "other", Reason: "source change"})
 				_, err = execute(t.Context(), call, e)
 			}
 			if err != nil || !selected {
@@ -149,7 +149,7 @@ func TestUnnamedHoldStepIsSelectedWithoutStep(t *testing.T) {
 				call, prepareErr := f.s.PrepareRunHoldExec(t.Context(), workerCaller(), apicontract.RunHoldExecArgs{ID: runID, Argv: []string{"true"}})
 				_, err = execute(t.Context(), call, prepareErr)
 			} else {
-				call, prepareErr := f.s.PrepareRunHoldAbandon(t.Context(), workerCaller(), apicontract.RunHoldAbandonArgs{ID: runID, Category: "infra", Reason: "installation maintenance"})
+				call, prepareErr := f.s.PrepareRunHoldRelease(t.Context(), workerCaller(), apicontract.RunHoldReleaseArgs{ID: runID, Category: "infra", Reason: "installation maintenance"})
 				_, err = execute(t.Context(), call, prepareErr)
 			}
 			if err != nil || selected != unnamed.PodUID {

@@ -12,7 +12,7 @@ import (
 )
 
 type noticeWork struct {
-	pages, decoded, endPages int
+	pages, decoded, endPages, historyPages int
 }
 
 func TestNoticeHistoryReadBudget(t *testing.T) {
@@ -57,10 +57,10 @@ func checkNoticeHistoryBudget(t *testing.T, history int) {
 		}
 	}
 	t.Logf("history=%d live=%d pages=%d decoded=%d", history, len(live), work.pages, work.decoded)
-	if work.endPages != len(live) {
+	if work.endPages != len(live) || work.historyPages != 1 {
 		t.Fatal("end lookup must be one indexed read per candidate", work)
 	}
-	if work.pages > 2*len(live)+work.endPages || work.decoded > 2*len(live) {
+	if work.pages > 2*len(live)+work.endPages+work.historyPages || work.decoded > 2*len(live) {
 		t.Errorf("live read walks history: pages=%d decoded=%d", work.pages, work.decoded)
 	}
 	work.checkWrites(t, f, live[0], original)
@@ -71,10 +71,25 @@ func (work *noticeWork) recordPage(t *testing.T, q stateport.EventFilter, page m
 	work.pages++
 	work.decoded += len(page.Events)
 	if len(q.Kinds) == 1 && q.Kinds[0] == model.EventRunHoldEnded {
-		work.endPages++
-		if q.Dedupe == "" || q.Limit != 1 || len(q.RunIDs) != 1 || q.RunIDs[0] != runID || len(q.Repositories) != 1 || q.Repositories[0] != repository {
-			t.Fatal("end lookup must stay indexed and scoped", q)
+		work.recordEndPage(t, q)
+	}
+}
+
+func (work *noticeWork) recordEndPage(t *testing.T, q stateport.EventFilter) {
+	t.Helper()
+	if len(q.RunIDs) != 1 || q.RunIDs[0] != runID || len(q.Repositories) != 1 || q.Repositories[0] != repository {
+		t.Fatal("end lookup must stay scoped", q)
+	}
+	if q.Dedupe == "" {
+		work.historyPages++
+		if q.Limit != 32 {
+			t.Fatal("ended history must be one bounded page", q)
 		}
+		return
+	}
+	work.endPages++
+	if q.Limit != 1 {
+		t.Fatal("end identity lookup must stay indexed", q)
 	}
 }
 
@@ -99,14 +114,14 @@ func noticeHistory(t *testing.T, original model.HeldNotice, history int) []state
 
 func (work *noticeWork) checkWrites(t *testing.T, f *fixture, live model.LiveHold, original model.HeldNotice) {
 	t.Helper()
-	work.pages, work.decoded, work.endPages = 0, 0, 0
+	*work = noticeWork{}
 	if err := f.s.Held(t.Context(), live.HeldNotice); err != nil {
 		t.Fatal(err)
 	}
 	if work.pages > 2 || work.decoded > 2 {
 		t.Errorf("recording walks history: pages=%d decoded=%d", work.pages, work.decoded)
 	}
-	work.pages, work.decoded, work.endPages = 0, 0, 0
+	*work = noticeWork{}
 	replay := original
 	replay.OpenBy = replay.OpenBy.Add(time.Hour)
 	if err := f.s.Held(t.Context(), replay); err != nil {
@@ -115,12 +130,17 @@ func (work *noticeWork) checkWrites(t *testing.T, f *fixture, live model.LiveHol
 	if work.pages > 1 || work.decoded != 1 {
 		t.Errorf("identity replay walks history: pages=%d decoded=%d", work.pages, work.decoded)
 	}
-	work.pages, work.decoded, work.endPages = 0, 0, 0
+	work.checkUnseen(t, f, live)
+}
+
+func (work *noticeWork) checkUnseen(t *testing.T, f *fixture, live model.LiveHold) {
+	t.Helper()
+	*work = noticeWork{}
 	unseen := live
 	unseen.Step = "unseen"
 	f.holds.setLive(runID, []model.LiveHold{unseen})
 	notices := readLiveNotices(t, f, "list")
-	if len(notices) != 1 || notices[0].Guidance != "" || work.pages > 2+work.endPages || work.endPages != 1 || work.decoded != 0 {
+	if len(notices) != 1 || notices[0].Guidance != "" || work.pages > 2+work.endPages+work.historyPages || work.endPages != 1 || work.historyPages != 1 || work.decoded != 0 {
 		t.Errorf("unrelated history decoded for unseen step: pages=%d decoded=%d notices=%v", work.pages, work.decoded, notices)
 	}
 }

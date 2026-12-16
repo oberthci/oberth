@@ -79,7 +79,7 @@ function stepHeader(step, view = {}) {
    tools.append(resume);
   }
   if (hold) {
-   release = action("Release", input => call("run_hold_abandon", {id: view.run.id, reason: "web UI", step: hold.step, ...input}, view.controller.signal), view, {input: () => {
+   release = action("Release", input => call("run_hold_release", {id: view.run.id, reason: "web UI", step: hold.step, ...input}, view.controller.signal), view, {input: () => {
    const category = prompt(copy.abandon[0]);
    if (!category) return null;
    const reason = category === "other" ? prompt(copy.abandon[1]) : "web UI";

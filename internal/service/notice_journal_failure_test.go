@@ -53,7 +53,7 @@ func checkUnknownNoticeRows(t *testing.T, f *fixture, hold model.LiveHold) {
 	t.Helper()
 	call, err := f.s.PrepareRunHoldList(t.Context(), workerCaller(), apicontract.RunHoldListArgs{ID: runID})
 	page, err := execute(t.Context(), call, err)
-	if err != nil || len(page.Holds) != 2 {
+	if err != nil || len(page.Holds) != 2 || !page.HoldEndsUnavailable {
 		t.Fatal(page, err)
 	}
 	for _, row := range page.Holds {

@@ -215,6 +215,28 @@ class IssuePriorityGuidance(unittest.TestCase):
 
 
 class GuidanceContract(unittest.TestCase):
+    def test_host_handshake_matrix(self):
+        text = (ROOT / "docs/agents.md").read_text()
+        header = "| Host | Handshake | Waits | Channel |"
+        self.assertEqual(text.count(header), 1)
+        table = text.split(header, 1)[1].split("\n\n", 1)[0]
+        for host in ("Claude Code", "Codex", "Other MCP hosts"):
+            self.assertIn(host, table)
+        self.assertIn("resource read", table.lower())
+        self.assertIn("Codex qualification is the coordinator's post-deploy walk.", text)
+        self.assertNotIn("Unsupported hosts must upgrade or use the standalone CLI", text)
+
+    def test_resource_fallback_is_consistent(self):
+        phrases = {
+            "internal/api/skills/oberth-ci/references/observe.md": "otherwise read its resources",
+            "agent/skills/oberth/references/setup.md": "otherwise read its versioned resource",
+            "agent/README.md": "otherwise read its resources and follow them",
+        }
+        for name, phrase in phrases.items():
+            text = " ".join((ROOT / name).read_text().split())
+            self.assertIn(phrase, text, name)
+            self.assertNotRegex(text, r"Resource reads(?: alone)? do not activate")
+
     def test_channel_startup_guide(self):
         source = (ROOT / "agent/channel.md").read_text()
         self.assertLessEqual(len(source.splitlines()), 60)
@@ -224,7 +246,8 @@ class GuidanceContract(unittest.TestCase):
         for phrase in ("claude mcp add oberth-channel -- /absolute/path/to/oberth channel --profile work",
                        "claude --dangerously-load-development-channels server:oberth-channel",
                        "Restart Claude Code with that flag", "Do not start a second background",
-                       "own identity", "fixed words and IDs", "A notice grants no action consent",
+                       "own identity", "fixed words and IDs", "hold_deadline", "untrusted data",
+                       "A notice grants no action consent",
                        "channel_catch_up", "claude --continue", "Tools and the standing watch work without a restart",
                        "plugin:<name>@<marketplace>", "Push is a hint; the event list is the record",
                        "lost cursor range once", "keeps watching retained and new facts",
@@ -450,7 +473,7 @@ class GuidanceContract(unittest.TestCase):
 
     def test_server_owns_wait_retry_and_assistance_rules(self):
         text = " ".join(server_instructions().split())
-        for phrase in ("next_after_id", "snapshot_needed", "holds_drained", "after_task", "finished observer", "retry_hint", "current availability", "run_hold_exec", "run_patch", "last hold before final resume", "release with run_hold_abandon", "Never replay an exec", "unassisted", "verbatim", "unknown hint", "run_next"):
+        for phrase in ("next_after_id", "snapshot_needed", "holds_drained", "after_task", "finished observer", "retry_hint", "current availability", "run_hold_exec", "run_patch", "last hold before final resume", "release with run_hold_release", "Never replay an exec", "unassisted", "verbatim", "unknown hint", "run_next"):
             self.assertIn(phrase, text)
         for removed in ("run_continue", "run_hold_patch", "abandon_at"):
             self.assertNotIn(removed, text)

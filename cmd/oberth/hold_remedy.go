@@ -18,10 +18,10 @@ func cliHoldFact(key string, object map[string]any) any {
 }
 
 func cliHoldReleaseRemedy(remedy string, args map[string]any) string {
-	if remedy != "Retry run_hold_abandon for this step to finish releasing the hold." {
+	if remedy != "Retry run_hold_release for this step to finish releasing the hold." {
 		return remedy
 	}
-	format := "Retry oberth " + cliWords("run_hold_abandon") + " %s --step=%s --category=%s."
+	format := "Retry oberth " + cliWords("run_hold_release") + " %s --step=%s --category=%s."
 	values := [3]string{"<id>", "<step>", "<category>"}
 	for i, key := range []string{"id", "step", "category"} {
 		value, known := args[key].(string)
