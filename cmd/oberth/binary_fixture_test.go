@@ -14,7 +14,6 @@ import (
 
 //nolint:gochecknoglobals // Tests share one immutable executable for the package run.
 var cliBinary struct {
-	once            sync.Once
 	holdOnce        sync.Once
 	holdPath        string
 	holdErr         error
@@ -23,22 +22,31 @@ var cliBinary struct {
 }
 
 func TestMain(m *testing.M) {
-	code := verifytest.WithKey(m)
+	os.Exit(verifytest.WithKey(commandTests{m}))
+}
+
+type commandTests struct{ *testing.M }
+
+func (m commandTests) Run() int {
+	// Build after the signing fixture forwards caller overlays, before test timing.
+	buildCommandFixture()
+	code := 1
+	if cliBinary.err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "prepare command fixture:", cliBinary.err)
+	} else {
+		code = m.M.Run()
+	}
 	if cliBinary.directory != "" {
 		if err := os.RemoveAll(cliBinary.directory); err != nil {
 			_, _ = fmt.Fprintln(os.Stderr, "remove command fixture:", err)
 			code = 1
 		}
 	}
-	os.Exit(code)
+	return code
 }
 
 func composeBinary(t *testing.T) string {
 	t.Helper()
-	cliBinary.once.Do(buildCommandFixture)
-	if cliBinary.err != nil {
-		t.Fatal(cliBinary.err)
-	}
 	return cliBinary.path
 }
 
@@ -50,4 +58,8 @@ func buildCommandFixture() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	cliBinary.path, cliBinary.err = verifytest.Product(ctx, filepath.Join("..", ".."), cliBinary.directory)
+	if cliBinary.err == nil {
+		// Re-executed test processes share this product too.
+		cliBinary.err = os.Setenv("OBERTH_CLI", cliBinary.path)
+	}
 }
