@@ -1,6 +1,7 @@
 import {runControls} from './removal-controls.mjs';
 await runControls('one-line-rows',[
- {name:'narrow-desktop-title-room',file:'issues.css',from:'@media (min-width: 1100px) and (max-width: 1199px) { .issues .row { padding-inline: 0; } }',to:'',failure:'issue titles must retain v0.30.48 characters'},
+ {name:'narrow-desktop-title-room',file:'issues.css',from:'@media (min-width: 1100px) and (max-width: 1279px) { .issues .row { padding-inline: 0; } }',to:'',failure:'issue titles must retain v0.30.48 characters'},
+ {name:'desktop-label-room',file:'issues.css',from:'@media (min-width: 1100px) and (max-width: 1279px) { .issues .row { padding-inline: 0; } }',to:'@media (min-width: 1100px) and (max-width: 1199px) { .issues .row { padding-inline: 0; } }',failure:'production labels must retain their release visibility'},
  {name:'phone-title-priority',file:'issues.js',from:'(innerWidth < 520 ? 18 : 16) * measure.measureText("0").width',to:'16 * measure.measureText("0").width',failure:'issue titles must retain v0.30.48 characters'},
  {name:'phone-agent-priority',file:'issues.js',from:'(innerWidth < 520 ? 18 : 16) * measure.measureText("0").width',to:'(innerWidth < 520 ? 40 : 16) * measure.measureText("0").width',failure:'Agent must stay on phones where v0.30.48 shows it'},
  {name:'large-phone-row-room',file:'issues.css',from:'@media (max-width: 519px) {\n .issues .row { padding-inline: 0; gap: 1px; font-size: 11px; }',to:'@media (max-width: 399px) {\n .issues .row { padding-inline: 0; gap: 1px; font-size: 11px; }',failure:'issue titles must keep their room beside a blocked reason'},
