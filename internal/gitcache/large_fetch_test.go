@@ -396,14 +396,27 @@ func newPushFixture(t *testing.T) *pushFixture {
 		return upstream(ctx, repo)
 	}
 	x.cfg.PreReceive = func(ctx context.Context, e gitcache.ReceiveEvent, _ *gitcache.ReceiveSource) error {
-		_, err := x.c.RemoteRef(ctx, e.Repository, "refs/heads/main")
-		return err
+		read := func(wait context.Context) error {
+			_, err := x.c.RemoteRef(wait, e.Repository, "refs/heads/main")
+			return err
+		}
+		if e.Repository == gittest.Repository {
+			return leaveSendingFetch(t, x.c, ctx, read)
+		}
+		return read(ctx)
 	}
+	// Readiness cancels held callers; the test deadline bounds native work.
+	// Neither the refresh nor admission timer may race process scheduling.
+	x.cfg.AdmissionTimeout = time.Duration(1<<63 - 1)
 	x.c = x.start(t)
+	// This fixture deliberately stops pack progress until the test releases it.
+	// Its idle and background limits must not release that barrier first.
+	gitcache.DeltaSetNativeIdle(x.c, 0)
+	gitcache.SetBackgroundBound(x.c, time.Duration(1<<63-1))
 	if err := x.c.Init(t.Context(), otherRepository); err != nil {
 		t.Fatal(err)
 	}
-	gitcache.SetRefreshWait(x.c, 100*time.Millisecond)
+	gitcache.SetRefreshWait(x.c, time.Duration(1<<63-1))
 	return x
 }
 
