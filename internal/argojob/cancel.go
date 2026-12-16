@@ -26,6 +26,8 @@ func (e *Executor) Cancel(ctx context.Context, b nativebinding.RunBinding, force
 
 // The observer processes the wake after its current owner has finished setting
 // any refusal. Recovery never re-enters a native shutdown's caller or its lock.
+// A live workflow keeps its tracker and its saved stop mode; only an ended one
+// has no further notice to finish the run.
 func (e *Executor) recoverCancellation(ctx context.Context, id string) error {
 	ctx, cancel := context.WithTimeout(ctx, e.config.ObservationTimeout)
 	defer cancel()
@@ -33,11 +35,11 @@ func (e *Executor) recoverCancellation(ctx context.Context, id string) error {
 	if err != nil || terminalChild(r) {
 		return err
 	}
+	w, err := e.config.Workflows.Get(ctx, r.Origin.WorkflowName, meta.GetOptions{})
+	if err != nil || !terminalWorkflow(w) {
+		return err
+	}
 	if scheduledChildRun(r) {
-		w, err := e.config.Workflows.Get(ctx, r.Origin.WorkflowName, meta.GetOptions{})
-		if err != nil {
-			return err
-		}
 		return e.recordChild(ctx, w)
 	}
 	return e.restore(ctx, r)
