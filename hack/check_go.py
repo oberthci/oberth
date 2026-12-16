@@ -29,6 +29,7 @@ MIGRATION_TEST = "TestMigrationReleaseCoverage"
 TEST_LIMIT_SECONDS = 120
 TEST_LIMIT_EXCEPTIONS = {
     (STORE, "TestObservationFleetBudgets"): (240, "retained-Task scan on insert (+19%) and loaded shards; #2516 removes the scan"),
+    (CLI.removesuffix("cmd/oberth") + "internal/service", "TestBusyIdentityPollsAndPromotesWithoutRetainedTasks"): (240, "retained-Task scan on insert; #2516 removes the scan and this exception"),
     (CLI.removesuffix("cmd/oberth") + "internal/service", "TestStandingWatchEightSessionsRetention"): (240, "eight sessions paging 2000 retained events through the real store"),
     (CLI, "TestComposedUpgradeRecordsCompletionWithoutReplayingOnAuditFailure"): (240, "real composed upgrade"),
     (CLI, "TestTargetNotReadyAfterExpiredWaitIsStillRepaired"): (240, "signed two-release upgrade repair (roll back, apply again) under race; 24 s alone, 123 s on the proof's own loaded shard"),
