@@ -79,6 +79,15 @@ Memory limits are bounds; check OOM/eviction. `oberth lock status`: holders, wai
 The single run cap is Argo `parallelism`; [CPU sizing](../hack/capacity/README.md#node-tuning).
 [Native priority classes](../hack/README.md#native-ordering) are advisory: any repository may choose
 one; they never preempt. `podPriorityClassName: oberth-run-<tier>` resolves per installation.
+A held step keeps its Pod and CPU until the notice window expires without pickup, or the assist
+window expires after pickup. Sibling waits pause the idle clock, bounded by four hours from the
+first failure. The earliest native deadline can end the hold sooner: the run's `activeDeadlineSeconds`
+keeps counting, as do the step's effective native deadline and `timeout`. A step's authored
+`activeDeadlineSeconds` bounds its command; the hold wrapper adds notice and assist time to that
+Pod deadline, but never extends the run deadline. Give the run at least the longest step deadline
+plus notice and assist windows, with extra time for steps that start later. Offline `validate`
+advises using the shipped five-minute notice and thirty-minute assist windows; live `check` uses
+the server's configured windows when assist is on. The advisory refuses nothing.
 ## Cache and outputs
 
 Even existing claims such as `build-cache` need an administrator grant. Copy the refusal's command:

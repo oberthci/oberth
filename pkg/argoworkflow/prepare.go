@@ -54,6 +54,7 @@ func Prepare(ctx context.Context, request admissioncontract.PrepareRequest, poli
 		return nil, err
 	}
 	g.holdPlan = g.eligibleHoldPlan(admissioncontract.AssistEnabled)
+	g.repairTimeWarning(hooks)
 	if err := g.transform(wf, r, identity, hooks); err != nil {
 		return nil, err
 	}

@@ -40,7 +40,11 @@ func (s *flowSession) validateDocument(path string, document []byte) error {
 	if release {
 		r.Trigger = model.TriggerTag
 	}
-	prepared, err := argoworkflow.Prepare(s.ctx, r, argoworkflow.Policy{Release: release}, admissioncontract.PrepareHooks{OfflineValidation: true})
+	hooks := admissioncontract.PrepareHooks{OfflineValidation: true}
+	if !release {
+		hooks.HoldTTL, hooks.HoldNoticeTTL = admissioncontract.DefaultHoldTTL, admissioncontract.DefaultHoldNoticeTTL
+	}
+	prepared, err := argoworkflow.Prepare(s.ctx, r, argoworkflow.Policy{Release: release}, hooks)
 	result := validationResult{OK: err == nil, File: path, Refusals: []admissioncontract.Finding{}, Needs: []admissioncontract.Finding{}}
 	if err != nil {
 		var refused *argoworkflow.AdmissionError

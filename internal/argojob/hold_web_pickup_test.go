@@ -26,7 +26,7 @@ func TestHoldListsExpireAfterNoticeWindow(t *testing.T) {
 
 func checkHoldListExpiry(t *testing.T, passive bool) {
 	t.Helper()
-	o, clock := noticeOwner(t, 1800, int(defaultHoldNoticeTTL/time.Second))
+	o, clock := noticeOwner(t, 1800, int(admissioncontract.DefaultHoldNoticeTTL/time.Second))
 	svc, runs, caller := noticeReadService(t, o, clock)
 	caller.PassiveRead = passive
 	clock.advance(150 * time.Second)
@@ -99,7 +99,7 @@ func (noticeReadLogs) Read(context.Context, stateport.Run, apicontract.RunLogsAr
 }
 
 func TestDeliberateHeldLogPicksUpAssistWindow(t *testing.T) {
-	o, clock := noticeOwner(t, 1800, int(defaultHoldNoticeTTL/time.Second))
+	o, clock := noticeOwner(t, 1800, int(admissioncontract.DefaultHoldNoticeTTL/time.Second))
 	svc, runs, caller := noticeReadService(t, o, clock)
 	assertHoldWaitReason(t, svc, caller, holdWaitReason{"held; not picked up yet, 5 min left", 300000, "notice window"})
 	clock.advance(150 * time.Second)

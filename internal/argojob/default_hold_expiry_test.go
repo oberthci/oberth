@@ -2,6 +2,7 @@ package argojob
 
 import (
 	"context"
+	"github.com/oberthci/oberth/internal/admissioncontract"
 	"io"
 	"os"
 	"path/filepath"
@@ -17,7 +18,7 @@ import (
 
 func TestDefaultAssistHoldExpiresAndFreesRunSlot(t *testing.T) {
 	ttl := shippedDefaultHoldTTL(t)
-	notice := int64(defaultHoldNoticeTTL / time.Second)
+	notice := int64(admissioncontract.DefaultHoldNoticeTTL / time.Second)
 	r, clock := testHoldRuntime(t)
 	originalEnv := r.env
 	r.env = func(key string) string {

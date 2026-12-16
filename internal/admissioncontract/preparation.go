@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	core "k8s.io/api/core/v1"
+	"time"
 
 	wfv1 "github.com/argoproj/argo-workflows/v4/pkg/apis/workflow/v1alpha1"
 
@@ -45,6 +46,9 @@ type ClusterReference struct {
 }
 
 type PrepareHooks struct {
+	// Positive hold windows enable deadline advice for an assisted pipeline.
+	HoldTTL       time.Duration
+	HoldNoticeTTL time.Duration
 	// CheckReference performs a caller-visible read only; it never creates objects.
 	CheckReference func(context.Context, ClusterReference) error
 	// TypicalCPU supplies median observed cores by step name; absence omits advice.
