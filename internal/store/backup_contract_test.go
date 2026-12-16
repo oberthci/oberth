@@ -114,7 +114,10 @@ func foreignSchemaFixture(t *testing.T, s *Store, index int, expected *stateport
 	if index == 2 {
 		var trigger string
 		requireOK(t, s.writer.QueryRowContext(t.Context(), `SELECT sql FROM sqlite_master WHERE name='protocol_immutable'`).Scan(&trigger))
-		execute(t, s.writer, `DROP TRIGGER protocol_immutable; UPDATE protocol SET schema_number=23; ALTER TABLE issues DROP COLUMN priority;`+trigger)
+		execute(t, s.writer, `DROP TRIGGER protocol_immutable; UPDATE protocol SET schema_number=23;
+ DROP TRIGGER observation_insert; DROP TRIGGER observation_delete; DROP TRIGGER observation_owner_update;
+ DROP INDEX observation_owner_expiry; DROP INDEX observation_working_expiry; DROP TABLE observation_owners;
+ ALTER TABLE issues DROP COLUMN priority;`+trigger)
 		expected.Schema = 23
 		requireOK(t, checkLayout(t.Context(), s.readers, baseline22))
 	}

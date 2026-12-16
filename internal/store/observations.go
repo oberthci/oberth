@@ -19,7 +19,7 @@ func (s *Store) InsertObservation(ctx context.Context, v stateport.ObservationRe
 		return refuse(invalid, nil)
 	}
 	return s.observe(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM observations WHERE id IN (SELECT id FROM observations WHERE owner=? AND expires<=? LIMIT 1024)`, v.Owner, s.options.Clock().UTC().Format(timestampFormat))
+		_, err := tx.ExecContext(ctx, `DELETE FROM observations WHERE id IN (`+observationExpiredOwnerQuery+`)`, v.Owner, s.options.Clock().UTC().Format(timestampFormat))
 		if err != nil {
 			return databaseError(err)
 		}
@@ -38,13 +38,22 @@ func (s *Store) InsertObservation(ctx context.Context, v stateport.ObservationRe
 func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.ObservationRecord) error {
 	var active, retained int
 	now := s.options.Clock().UTC().Format(timestampFormat)
-	if err := tx.QueryRowContext(ctx, `SELECT count(*),coalesce(sum(status='working'),0) FROM observations WHERE owner=? AND expires>?`, v.Owner, now).Scan(&retained, &active); err != nil {
+	if err := tx.QueryRowContext(ctx, observationUsageQuery, v.Owner, now).Scan(&retained, &active); err != nil {
 		return databaseError(err)
 	}
 	if v.Status == "working" && active >= runtimeconfig.ObservationsPerIdentity {
 		return refuse(observationIdentity, nil)
 	}
 	limit := *s.options.RetainedObservationsPerIdentity
+	if retained >= limit {
+		// Pruning is bounded. Only an expired backlog can make the stored total
+		// overstate live usage; count that indexed range, never retained results.
+		var expired int
+		if err := tx.QueryRowContext(ctx, observationExpiredCountQuery, v.Owner, now).Scan(&expired); err != nil {
+			return databaseError(err)
+		}
+		retained -= expired
+	}
 	if retained >= limit {
 		// Enough Tasks must expire to bring usage below the configured limit.
 		var next string
@@ -66,6 +75,14 @@ func (s *Store) observationRoom(ctx context.Context, tx *sql.Tx, v stateport.Obs
 	}
 	return nil
 }
+
+const observationUsageQuery = `SELECT
+ coalesce((SELECT retained FROM observation_owners WHERE owner=?1),0),
+ (SELECT count(*) FROM observations WHERE owner=?1 AND status='working' AND expires>?2)`
+
+const observationExpiredOwnerQuery = `SELECT id FROM observations WHERE owner=? AND expires<=? LIMIT 1024`
+
+const observationExpiredCountQuery = `SELECT count(*) FROM observations WHERE owner=? AND expires<=?`
 
 const observationCountQuery = `SELECT count(*) FROM observations`
 

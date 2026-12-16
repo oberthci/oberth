@@ -1,6 +1,8 @@
 package store
 
-const Schema = 24
+import "strings"
+
+const Schema = 25
 
 // Schemas 22 and 23 share this layout; their issue records differ.
 const baseline22 = `
@@ -361,4 +363,8 @@ const baseline23 = baseline22
 
 const issuePriorityColumn = "priority TEXT NOT NULL DEFAULT 'medium' CHECK(priority IN ('high','medium','low'))"
 
-const baseline = baseline23 + "\nALTER TABLE issues ADD COLUMN " + issuePriorityColumn + ";\n"
+//nolint:gochecknoglobals // Compose numbered layouts once without embedding complete copies of their shared prefix.
+var (
+	baseline24 = strings.Join([]string{baseline23, "\nALTER TABLE issues ADD COLUMN " + issuePriorityColumn + ";\n"}, "")
+	baseline   = baseline24 + observationAccountingSchema
+)

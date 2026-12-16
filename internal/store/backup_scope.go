@@ -56,6 +56,7 @@ func backupTables() map[string]bool {
 		"issue_work_receipts": false, // History: issue/run work receipts.
 		"purge":               false, // History: run log removal receipts.
 		"observations":        false, // History: transient observation tasks.
+		"observation_owners":  false, // History: transient observation counts.
 		"assist_cycles":       false, // History: run assistance cycles.
 		"payloads":            true,  // Essential: schedule blobs; omit history-only.
 	}
