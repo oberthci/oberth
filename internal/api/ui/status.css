@@ -89,8 +89,8 @@
 .archive-choice + .ltab.all { margin-left: 0; }
 .repository-workspace .repos .row > .repo-when { display: block; text-align: right; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (min-width: 1100px) and (max-width: 1339px) {
- .repository-workspace .repos { column-gap: var(--space-2); }
- .repository-workspace .repos .row { column-gap: var(--space-2); padding-inline: 8px; }
+ .repository-workspace .repos { column-gap: var(--space-3); }
+ .repository-workspace .repos .row { column-gap: var(--space-3); padding-inline: 8px; }
 }
 
 @media (max-width: 599px) {

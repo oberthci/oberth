@@ -25,7 +25,6 @@
 .issues.title-room .title { max-width: none; }
 .issues .place { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .issues .touched { text-align: right; }
-.issues .issue-id { text-align: right; }
 .issues > .empty { grid-column: 1 / -1; }
 .work.working { color: var(--accent); }
 .work.merged, .work.released { color: var(--merged); }

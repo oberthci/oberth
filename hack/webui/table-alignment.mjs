@@ -4,7 +4,13 @@ import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 // Measure the shared column edges, and the painted edge of plain text/number
 // cells. Badges keep their own internal padding; their column edge must align.
 export function tableGeometry() {
- const ink=node=>{const r=document.createRange();r.selectNodeContents(node);return r.getBoundingClientRect();};
+ const ink=node=>{
+  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT),rects=[];let text;
+  while((text=walker.nextNode()))if(text.parentElement.checkVisibility()&&text.data.trim()) {
+   const range=document.createRange();range.selectNodeContents(text);rects.push(...range.getClientRects());
+  }
+  return rects.length?{left:Math.min(...rects.map(r=>r.left)),right:Math.max(...rects.map(r=>r.right))}:node.getBoundingClientRect();
+ };
  const tables=[
   ['.repos','.row:not(.head)', ['left','left','left','right','right','left']],
   ['.runs','.row:not(.head)', ['left','left','left','right','left']],
@@ -19,7 +25,7 @@ export function tableGeometry() {
   const head=table.querySelector('.head');if(!head?.checkVisibility())continue;
   for(const [index,header] of [...head.children].entries()) {
    if(!header.checkVisibility()||getComputedStyle(header).visibility==='hidden')continue;
-   const side=sides?.[index]||(header.matches('.issue-id,.touched')?'right':'left');
+   const side=sides?.[index]||(header.matches('.touched')?'right':'left');
    const h=header.getBoundingClientRect(),hi=ink(header);
    for(const row of table.querySelectorAll(rows)) {
     const cell=row.children[index];if(!cell?.checkVisibility())continue;
@@ -30,7 +36,7 @@ export function tableGeometry() {
   }
  }
  const markers=[...document.querySelectorAll('.repos .key-source')].filter(n=>n.checkVisibility()).map(n=>({gap:n.getBoundingClientRect().left-Math.min(ink(n.previousElementSibling).right,n.previousElementSibling.getBoundingClientRect().right)}));
- const history=[...document.querySelectorAll('.repos .repo-history')].filter(n=>n.checkVisibility()).map(n=>({header:ink(n).right,cells:[...n.closest('.repos').querySelectorAll('.recent')].map(c=>c.getBoundingClientRect().right)}));
+ const history=[...document.querySelectorAll('.repos .repo-history')].filter(n=>n.checkVisibility()).map(n=>({header:ink(n).right,gap:ink(n.nextElementSibling).left-ink(n).right,minimumGap:parseFloat(getComputedStyle(n).getPropertyValue('--space-3')),cells:[...n.closest('.repos').querySelectorAll('.recent')].map(c=>c.getBoundingClientRect().right)}));
  const stats=[...document.querySelectorAll('.hold-stats-table .setting-row > span:last-child')].filter(n=>n.checkVisibility()&&n.textContent.trim()).map(n=>({right:n.getBoundingClientRect().right,ink:ink(n).right,padding:parseFloat(getComputedStyle(n).paddingRight)}));
  return {columns,markers,history,stats,heads:[...document.querySelectorAll('.row.head > span,.setting-row.head > span')].map(n=>n.textContent),priorityLine:!!document.querySelector('.priority-counts'),overflow:document.documentElement.scrollWidth>innerWidth};
 }
@@ -45,6 +51,7 @@ export function assertTableGeometry(value,context='') {
  }
  check(value.markers.every(m=>m.gap>=0&&m.gap<=8),'repository source mark stays beside name '+JSON.stringify({context,markers:value.markers}));
  check(value.history.every(h=>h.cells.every(right=>Math.abs(h.header-right)<1)),'history heading aligns right '+context);
+ check(value.history.every(h=>h.gap>=h.minimumGap-.5),'history and reason headings have a visible column gap '+context);
  check(value.stats.every(s=>Math.abs(s.right-s.padding-s.ink)<1),'statistics numbers align right '+context);
 }
 
