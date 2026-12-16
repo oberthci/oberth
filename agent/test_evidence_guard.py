@@ -192,7 +192,7 @@ class EvidenceGuardContract(unittest.TestCase):
             "internal/store/resume_inspection.go": full_run,
             "internal/store/diagnostics.go": "Start a new unassisted run before promoting or resuming.",
             "internal/argojob/resume.go": full_run,
-            "internal/argojob/hold_resume_eligibility.go": "Abandon the hold and push for a full unassisted run.",
+            "internal/argojob/hold_resume_eligibility.go": "A secret step runs after this one; push the fix in a commit for a full run.",
             "internal/service/reasons.go": "pass fresh unassisted branch CI before calling promote.",
         }
         for path, remedy in entries.items():
