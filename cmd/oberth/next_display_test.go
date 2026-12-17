@@ -66,7 +66,7 @@ func TestCLINextKeepsJSONAndMCPAdviceUnchanged(t *testing.T) {
 func TestNextRefusalWithoutToolsKeepsPrintedRemedy(t *testing.T) {
 	var out, diagnostic bytes.Buffer
 	a := application{out: &out, diagnostic: &diagnostic}
-	data, err := apicontract.RemedyMessages(json.RawMessage(`{"code":"forbidden","reason":"Access refused.","context":["Ask an operator to grant access."]}`))
+	data, err := apicontract.RemedyMessages(json.RawMessage(`{"code":"forbidden","reason":"Access refused.","remedy":"Ask an operator to grant access."}`))
 	if err != nil {
 		t.Fatal(err)
 	}
