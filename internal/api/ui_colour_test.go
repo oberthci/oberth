@@ -53,7 +53,7 @@ func TestUIColourTokens(t *testing.T) {
 			}
 		}
 	}
-	if colours["bg"][0] != "f3f4f8" || colours["panel"][0] != "ffffff" || colours["panel2"][1] != "262b39" {
+	if colours["bg"][0] != "eceef5" || colours["panel"][0] != "ffffff" || colours["panel2"][1] != "262b39" {
 		t.Fatal("shared restyle surfaces changed")
 	}
 }

@@ -60,7 +60,7 @@ export async function repoAppearance(client) {
    const luminance=colour=>colour.reduce((sum,c,i)=>{c/=255;return sum+(c<=.04045?c/12.92:((c+.055)/1.055)**2.4)*[.2126,.7152,.0722][i];},0),panel=rgb(getComputedStyle(table.closest('.list-panel')).backgroundColor),background=luminance(panel);
    return {before,after,colours:['passed','failed','running','other'].map(kind=>{const bar=table.querySelector('.bar.'+kind),style=getComputedStyle(bar),fill=rgb(style.backgroundColor),light=luminance(fill),surface=getComputedStyle(bar.parentElement).backgroundColor;return {kind,ink:style.getPropertyValue('--history-ink').trim()||'50%',fill,panel,opaque:surface!=='rgba(0, 0, 0, 0)'&&JSON.stringify(rgb(surface))===JSON.stringify(panel),opacity:style.opacity,contrast:(Math.max(light,background)+.05)/(Math.min(light,background)+.05),height:bar.getBoundingClientRect().height,border:style.borderTopWidth};})};
   })()`);
-  check(Math.abs(facts.after[4]-178)<.1&&Math.abs(facts.after[5]-facts.before[5]-(facts.before[4]-178))<.1&&facts.after.slice(0,4).every((n,i)=>Math.abs(n-facts.before[i])<.1),'unused history width goes to Reason '+JSON.stringify({palette,facts}));
+  check(Math.abs(facts.after[4]-194)<.1&&Math.abs(facts.after[5]-facts.before[5]-(facts.before[4]-194))<.1&&facts.after.slice(0,4).every((n,i)=>Math.abs(n-facts.before[i])<.1),'unused history width goes to Reason '+JSON.stringify({palette,facts}));
   check(facts.colours.every(c=>c.opaque&&c.opacity==='1'&&c.contrast>=3&&c.height===20&&c.border==='0px'),'soft history fill contrast and height '+JSON.stringify({palette,hovered,facts}));
   results.push({palette,hovered,...facts});
  }

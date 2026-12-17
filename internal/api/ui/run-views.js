@@ -96,7 +96,7 @@ async function runsScreen(view) {
    selected.length === 1 ? readRepository(selected[0]).catch(error => { repositoryError = error; return null; }) : null]);
   if (stale()) return;
   // After the first paint, a failed read keeps tabs, rows and side together.
-  replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? scopedAll : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views")]);
+  replace(tabs, [viewTabs(runViews.map(([name, title, tone]) => [name, title, runViewCount(name === "all" ? scopedAll : counts, name), tone]), current, name => runViewURL(query, {view: name, status: null}), "Run views", false)]);
   const toggleRepo = repo => {
    const liveQuery = new URLSearchParams(location.search), picked = selectedRunRepos(liveQuery).map(name => selected.find(repo => repo === name || repo.endsWith("/" + name)) || name);
    const next = picked.includes(repo) ? picked.filter(name => name !== repo) : [...picked, repo];
@@ -106,9 +106,9 @@ async function runsScreen(view) {
    ...["ref"].filter(name => query.get(name)).map(name => h("span", {}, query.get(name) + " · ", h("a", {href: runViewURL(query, {[name]: null})}, "Show all")))]);
   view.listItems = page?.runs || [];
   const labels = shortNames(repos.repositories.map(repo => repo.repo));
-  replace(rows, !page ? [] : page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["Status", "Repository", "Branch", "Started", "Message"].map((word, index) => h("span", {class: index === 3 ? "when" : null}, word))),
+  replace(rows, !page ? [] : page.runs.length ? [h("div", {class: "row head", "aria-hidden": "true"}, ["Status", "Repository", "Branch", "Started", "Message"].map((word, index) => h("span", {class: index === 3 ? "when" : index === 4 ? "message" : null}, word))),
    ...page.runs.map(run => h("a", {class: "row", href: "/runs/" + encodeURIComponent(run.id), "data-key": run.id, "aria-label": [run.status, run.repo, refName(run.ref), duration(run.started_at, run.finished_at), runMessage(run)].filter(Boolean).join(" · ")}, state(run.status, run.display_reason),
-    h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo), h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run)))] : [empty(copy.filteredRuns)]);
+    h("b", {class: "repo", title: run.repo}, labels.get(run.repo) || run.repo), h("span", {class: "ref", title: run.ref}, refName(run.ref)), runWhen(run), runMessageCell(run)))] : [empty([copy.filteredRuns[0]])]);
   replace(pages, page ? [pager(pagePosition(page, page.runs.length), page.next_after ? runViewURL(query, {view: current, after: page.next_after}) : null, page.next_cursor ? runViewURL(query, {view: current, before: page.next_cursor}) : null)] : []);
   const groups = current === "held" ? held.repositories : current === "failed" ? failures.repositories : current === "passed" ? today.repositories : all.repositories;
   const heldByRepo = new Map((held.repositories || []).map(group => [group.repo, group.counts]));

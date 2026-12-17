@@ -49,20 +49,20 @@ const normal=['fg','muted','accent','passed','failed','running','assist','merged
 const surfaces=['bg','panel','panel2','strip','row-hover'];
 test('shared restyle palette matches the selected design',()=>{
  const expected={
-  bg:['#f3f4f8','#151821'],panel:['#ffffff','#202430'],panel2:['#f7f8fb','#262b39'],
-  fg:['#242738','#f0f2f8'],muted:['#535c73','#b4bdd2'],dim:['#535c73','#a0abc6'],
-  accent:['#6039b5','#c6a9ff'],passed:['#176044','#7bddac'],failed:['#ad283e','#ff929f'],
-  running:['#775006','#f0ce7a'],assist:['#775006','#f0ce7a'],merged:['#1b5b79','#88cee8'],review:['#8b347b','#e9a1db'],
+  bg:['#eceef5','#151821'],panel:['#ffffff','#202430'],panel2:['#f7f8fb','#262b39'],
+  fg:['#242738','#f0f2f8'],muted:['#535c73','#b4bdd2'],dim:['#3c475f','#a0abc6'],
+  accent:['#6630c4','#c6a9ff'],passed:['#076c43','#7bddac'],failed:['#c01c3d','#ff929f'],
+  running:['#855400','#f0ce7a'],assist:['#855400','#f0ce7a'],merged:['#006a96','#88cee8'],review:['#a42188','#e9a1db'],
   line:['#dce0ea','#3c4355'],'inner-line':['#edf0f5','#303647'],'window-edge':['#e2e5ed','#373e50'],
   strip:['#f7f8fb','#262b39'],'strip-line':['#e2e5ed','#373e50'],'strip-dim':['#535c73','#b4bdd2'],
-  'row-hover':['#f0edfa','#2c3043'],selected:['#eae3f8','#38314d'],'selected-mark':['#6039b5','#c6a9ff'],
+  'row-hover':['#f0edfa','#2c3043'],selected:['#eae3f8','#38314d'],'selected-mark':['#6630c4','#c6a9ff'],
   'state-fill':['#f0f2f7','#303647'],'fill-passed':['#e7f4ed','#213a32'],'fill-failed':['#fcebef','#402b38'],
   'fill-running':['#faf1d9','#3b3528'],'fill-working':['#eee8fa','#362f4b'],'fill-merged':['#e7f1f8','#243845'],'fill-review':['#f6eafa','#3d2c43'],
   'header-bg':['#282a36','#191a21'],'header-line':['#191a21','#44475a'],'header-current':['#44475a','#3a3450'],
   'header-panel':['#343746','#282a36'],'header-panel2':['#383b4c','#282a36'],'header-muted':['#b9c0d8','#b0b8d1'],
   'header-shadow':['rgb(30 32 44 / .18)','rgb(0 0 0 / .30)'],
   'header-border':['#4d5066','#44475a'],'header-failed':['#ff8f8f','#ff5555'],scroll:['#8992a6','#707e9b'],
-  backlog:['#8c849e','#79849e'],
+  backlog:['#838995','#79849e'],
   'badge-border':['color-mix(in srgb, currentColor 12%, transparent)','color-mix(in srgb, currentColor 24%, transparent)'],
   'semantic-badge-border':['color-mix(in srgb, currentColor 18%, transparent)','color-mix(in srgb, currentColor 26%, transparent)'],
   'issue-label-fill':['color-mix(in srgb, currentColor 5%, var(--panel))','color-mix(in srgb, currentColor 8%, var(--panel))'],
@@ -152,4 +152,20 @@ test('header controls keep their explicit palette under the shared dark color sc
  const header=css.match(/header \{([^}]+)}/)[1];
  for(const name of ['shadow','panel','panel2','fg','muted','edge','accent','passed','failed','running'])assert.ok(header.includes('--'+name+': var(--header-'+name+');'),name);
  assert.ok(header.includes('color-scheme: dark;'));
+});
+
+
+test('owner indicators keep 3:1 on row surfaces, including selected milestones',()=>{
+ for(const palette of ['light','dark']){
+  const selected=resolve('color-mix(in srgb, var(--selected) 50%, var(--panel))',palette);
+  for(const name of ['passed','failed','running','accent','merged','review','backlog','dim']){
+   for(const surface of [...surfaces.map(n=>colour(n,palette)),selected]){
+    assert.ok(contrast(colour(name,palette),surface)>=3,palette+' indicator '+name);
+   }
+  }
+ }
+ const previous={passed:'#176044',failed:'#ad283e',running:'#775006',accent:'#6039b5',merged:'#1b5b79',review:'#8b347b'};
+ const chroma=c=>Math.max(...c.slice(0,3))-Math.min(...c.slice(0,3));
+ for(const [name,value] of Object.entries(previous))assert.ok(chroma(colour(name,'light'))>chroma(resolve(value,'light')),'more vivid light '+name);
+ assert.ok(luminance(colour('backlog','light'))>luminance(resolve('#8c849e','light')),'lighter grey remainder');
 });

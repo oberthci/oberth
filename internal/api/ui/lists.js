@@ -45,7 +45,8 @@ function fitRepoHistory(root) {
   if (!list.querySelector(".repo-why")?.checkVisibility()) continue;
   const columns = getComputedStyle(list).gridTemplateColumns.split(" ").map(Number.parseFloat), history = columns.length - 2;
   const style = getComputedStyle(list);
-  const width = 20 * parseFloat(style.getPropertyValue("--run-bar-width")) + 19 * parseFloat(style.getPropertyValue("--run-bar-gap"));
+  const cell = getComputedStyle(list.querySelector(".recent"));
+  const width = 20 * parseFloat(style.getPropertyValue("--run-bar-width")) + 19 * parseFloat(style.getPropertyValue("--run-bar-gap")) + parseFloat(cell.marginLeft) + parseFloat(cell.marginRight);
   const freed = Math.max(0, columns[history] - width);
   columns[history] -= freed; columns[history + 1] += freed;
   list.style.gridTemplateColumns = columns.map(width => width + "px").join(" ");

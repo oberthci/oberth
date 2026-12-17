@@ -2,7 +2,11 @@ import {uiSource} from '../test-support/ui-source.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-function element(tag,attrs={}) {return {tag,attrs,style:{setProperty(k,v){this[k]=v;}},children:[],contains(node){return find(this,n=>n===node).length>0;},matches(selector){return selector.startsWith('.')?(this.attrs.class||'').split(' ').includes(selector.slice(1)):this.tag===selector;},querySelector(selector){return find(this,n=>n.matches?.(selector))[0]||null;},focus(){},setSelectionRange(start,end){this.selectionStart=start;this.selectionEnd=end;},setAttribute(k,v){this.attrs[k]=v;},listeners:{},addEventListener(name,fn){this.listeners[name]=fn;},append(...nodes){this.children.push(...nodes);},replaceChildren(...nodes){this.children=nodes;},get firstChild(){return this.children[0];},get dataset(){return {key:this.attrs["data-key"]};},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}};}
+function element(tag,attrs={}) {return {tag,attrs,style:{setProperty(k,v){this[k]=v;}},children:[],contains(node){return find(this,n=>n===node).length>0;},matches(selector){return selector.startsWith('.')?(this.attrs.class||'').split(' ').includes(selector.slice(1)):this.tag===selector;},querySelector(selector){return find(this,n=>n.matches?.(selector))[0]||null;},focus(){},setSelectionRange(start,end){this.selectionStart=start;this.selectionEnd=end;},setAttribute(k,v){this.attrs[k]=v;},listeners:{},addEventListener(name,fn){this.listeners[name]=fn;},append(...nodes){for(const node of nodes)if(typeof node==='object')node.parentElement=this;this.children.push(...nodes);},
+ hasChildNodes(){return this.children.length>0;},
+ remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(n=>n!==this);this.parentElement=null;},
+ insertBefore(node,before){node.remove();node.parentElement=this;this.children.splice(this.children.indexOf(before),0,node);},
+ replaceChildren(...nodes){this.children=[];this.append(...nodes);},get firstChild(){return this.children[0];},get dataset(){return {key:this.attrs["data-key"]};},get textContent(){return this.children.map(n=>typeof n==='object'?n.textContent:String(n)).join('');}};}
 const find=(node,p)=>[node,...(node.children||[]).filter(n=>typeof n==='object').flatMap(n=>find(n,p))].filter(p);
 const cls=c=>n=>(n.attrs?.class||'').split(' ').includes(c)&&(c!=='ms-row'||!n.attrs.class.includes('priority-row'));
 const source=uiSource;
@@ -409,4 +413,14 @@ test('agent rows stay direct siblings through every tenth row and yield only bet
  assert.equal(rows.length,53);assert.equal(yields,1);
  assert.equal(find(list,cls('agents-batch')).length,0,'batch wrappers suppress each tenth divider');
  assert.equal(list.children.length,54);assert.ok(rows.every(row=>list.children.includes(row)));
+});
+
+test('empty issue scope is absent and active scope survives then removes on refresh',async()=>{
+ const {box,view,nodes}=await screen('?view=all');
+ assert.equal(nodes(cls('issue-scope')).length,0);
+ box.location.search='?view=all&label=ready&repo=origin/team/api';await view.read();
+ assert.equal(nodes(cls('issue-scope')).length,1);
+ assert.equal(nodes(cls('issue-filter')).length,2);
+ box.location.search='?view=all';await view.read();
+ assert.equal(nodes(cls('issue-scope')).length,0);
 });

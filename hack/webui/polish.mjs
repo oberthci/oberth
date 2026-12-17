@@ -1,3 +1,5 @@
+import {milestoneToolbar} from './milestone-toolbar.mjs';
+import {ownerPolish} from './owner-polish.mjs';
 import {clearMilestones} from './milestone-focus.mjs';
 import {themeContrast} from './theme-browser.mjs';
 import {writeFile} from 'node:fs/promises';
@@ -5,6 +7,7 @@ import {check} from './cdp.mjs';
 import {repoFilters} from './shared-tabs.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function polish(client,{baseline=process.argv.includes('--baseline')}={}) {
+ if(!baseline){await milestoneToolbar(client);await ownerPolish(client);}
  const fixture=workspaceFixture();
  const base=fixture.issues[0];
  fixture.issues=[
