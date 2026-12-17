@@ -116,7 +116,11 @@ func TestHoldObservationReportsIncompleteLiveRead(t *testing.T) {
 				}
 				return nil, errors.New("native read unavailable")
 			}
-			v := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held"})
+			v := createObservation(t, f, "run_wait", apicontract.RunWaitArgs{ID: runID, Until: "held", TimeoutS: 1})
+			if got := readObservation(t, f, v.TaskID); got.Status != "working" {
+				t.Fatal("incomplete live read ended a healthy wait", got.Status)
+			}
+			f.offset.Store(int64(time.Second))
 			out := observationPayload[apicontract.WaitResult](t, readObservation(t, f, v.TaskID))
 			if !out.SnapshotNeeded || out.HoldsDrained {
 				t.Fatal("incomplete live read certified completion", out)
