@@ -6,6 +6,14 @@ const NewBranchRunCommand = "git push oberth HEAD:refs/heads/<new-branch> -o obe
 // WaitTimeoutGuidance is shared by wait tool descriptions and timeout answers.
 const WaitTimeoutGuidance = "timed_out:true: call again with returned cursors."
 
+// TimeoutGuidance uses the declaration's continuation contract on every surface.
+func (m Metadata) TimeoutGuidance() string {
+	if m.WaitCursors {
+		return WaitTimeoutGuidance
+	}
+	return "timed_out:true: call again."
+}
+
 // PatchUncheckedReason is the existing wire qualification for an unchecked patch.
 const PatchUncheckedReason = "passed before patch; not predictive"
 

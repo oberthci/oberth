@@ -88,7 +88,7 @@ func (s *Server) redeem(w http.ResponseWriter, r *http.Request, args model.Invit
 		s.enrollmentFailure(w, r, resp, err)
 		return
 	}
-	resp.Result = s.toolResponse(r.Context(), toolReply{value, nil, apicontract.ResponseBytes})
+	resp.Result = s.toolResponse(r.Context(), toolReply{value, nil, apicontract.Metadata{OutputBytes: apicontract.ResponseBytes}})
 	s.writeRPC(w, r, resp)
 }
 func (s *Server) enrollmentFailure(w http.ResponseWriter, r *http.Request, resp rpcResponse, err error) {

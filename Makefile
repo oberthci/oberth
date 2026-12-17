@@ -27,9 +27,7 @@ build-bytes:
 	@bash hack/release-bytes.sh once
 
 static:
-	@bash hack/check.sh lint
-	@bash hack/check.sh guards-public
-	@python3 -I hack/plans/parity.py --check
+	@bash hack/static.sh
 
 ui-check:
 	@bash hack/ui-check.sh

@@ -35,8 +35,8 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
      const rows=[...document.querySelectorAll('.issues a.row,.milestones .row,.runs a.row')].filter(n=>n.checkVisibility());
      const bars=selector=>[...document.querySelectorAll(selector)].filter(n=>n.checkVisibility()).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,width:r.width};});
      const parts=selector=>[...document.querySelectorAll(selector)].filter(n=>n.checkVisibility()).map(n=>({right:n.getBoundingClientRect().right,align:getComputedStyle(n).textAlign,whole:n.scrollWidth<=n.clientWidth}));
-     const fractions=parts('.ms-fraction'),counts=parts('.ms-row:not(.priority-row) .ms-count'),progress=[...document.querySelectorAll('.milestones:not(.run-side):not(.page-side) .ms-row:not(.priority-row)')].map(row=>({columns:row.children.length,pieces:row.querySelector('.ms-done').children.length}));
-     return {overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(n=>({text:n.textContent.slice(0,100),height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth,wrap:getComputedStyle(n).whiteSpace})),side:bars('.ms-row:not(.priority-row) .done-bar'),fractions,counts,progress,headings:document.querySelectorAll('.issue-group').length,activity:[...document.querySelectorAll('.issues .touched')].map(n=>n.checkVisibility()),info:document.querySelectorAll('.row .state .status-info').length,header:document.querySelector('.milestones .head')?.textContent};
+     const fractions=parts('.ms-fraction'),counts=parts('.ms-row .ms-count'),progress=[...document.querySelectorAll('.milestones:not(.run-side):not(.page-side) .ms-row')].map(row=>({columns:row.children.length,pieces:row.querySelector('.ms-done').children.length}));
+     return {overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(n=>({text:n.textContent.slice(0,100),height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth,wrap:getComputedStyle(n).whiteSpace})),side:bars('.ms-row .done-bar'),fractions,counts,progress,headings:document.querySelectorAll('.issue-group').length,activity:[...document.querySelectorAll('.issues .touched')].map(n=>n.checkVisibility()),info:document.querySelectorAll('.row .state .status-info').length,header:document.querySelector('.milestones .head')?.textContent};
     })()`);
     if(!baseline){
      check(geometry.side.every(b=>Math.abs(b.left-geometry.side[0].left)<=1&&Math.abs(b.width-geometry.side[0].width)<=1),'milestone bars do not align '+JSON.stringify({view,width,palette,geometry}));
@@ -79,8 +79,8 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
 async function selectionControls(client) {
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
  await client.loaded('/issues?view=all&milestone=102','.issues a.row');
- await client.evaluate(`document.querySelector('.ms-row:not(.priority-row)[href*="milestone=103"]').click();void 0`);await client.evaluate('screen.reading');
- check(await client.evaluate(`new URLSearchParams(location.search).get('milestones')==='102,103'&&document.querySelectorAll('.ms-row:not(.priority-row)[aria-current=true]').length===2&&document.querySelectorAll('.repo-dimmed').length>0&&document.querySelectorAll('.issues a.row').length===3`),'milestone multi-select did not combine scopes');
+ await client.evaluate(`document.querySelector('.ms-row[data-key="103"]').click();void 0`);await client.evaluate('screen.reading');
+ check(await client.evaluate(`new URLSearchParams(location.search).get('milestones')==='102,103'&&document.querySelectorAll('.ms-row[aria-current=true]').length===2&&document.querySelectorAll('.repo-dimmed').length>0&&document.querySelectorAll('.issues a.row').length===3`),'milestone multi-select did not combine scopes');
  for(const palette of ['dark','light']) {
   await client.evaluate(`theme(${JSON.stringify(palette)})`);
   await themeContrast(client);
@@ -89,8 +89,8 @@ async function selectionControls(client) {
  await clearMilestones(client);
  check(await client.evaluate(`!new URLSearchParams(location.search).has('milestones')&&document.querySelectorAll('.issues a.row').length===8&&!document.querySelector('.milestones .repo-reset')`),'milestone Reset did not clear selection');
  await client.loaded('/issues?view=all&milestone=101','.issues a.row');
- await client.evaluate(`document.querySelector('.ms-row:not(.priority-row)[href*="milestone=102"]').click();void 0`);await client.evaluate('screen.reading');
- check(await client.evaluate(`new URLSearchParams(location.search).get('milestone')==='102'&&document.querySelectorAll('.ms-row:not(.priority-row)[aria-current=true]').length===1`),'clicking child must replace selected parent');
+ await client.evaluate(`document.querySelector('.ms-row[data-key="102"]').click();void 0`);await client.evaluate('screen.reading');
+ check(await client.evaluate(`new URLSearchParams(location.search).get('milestone')==='102'&&document.querySelectorAll('.ms-row[aria-current=true]').length===1`),'clicking child must replace selected parent');
  // All descriptions must fit two lines even at the smallest supported width.
  await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:1000,deviceScaleFactor:1,mobile:false});
  const long=await client.evaluate(`(()=>{const failures=[];for(const word of Object.keys(statusGlossary)){const button=statusInfo(word);main.append(button);button.focus();const tip=document.getElementById(button.getAttribute('aria-describedby'));if(tip.getBoundingClientRect().height>2*18+18)failures.push({word,height:tip.getBoundingClientRect().height});button.blur();button.remove();}return failures;})()`);

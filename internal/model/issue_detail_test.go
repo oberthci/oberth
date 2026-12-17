@@ -48,9 +48,9 @@ func TestArchivedMilestonePanelUsesClosedAcrossIssueViews(t *testing.T) {
 				{Issue: Issue{ID: 7, State: IssueClosed}, Counts: &IssueCounts{Closed: 3}},
 				{Issue: Issue{ID: 8, State: IssueClosed}, Counts: &IssueCounts{Open: 1}},
 			}}
-			page.PageMilestones(IssueFilter{MilestoneState: "closed", View: view, MilestoneLimit: 1})
-			if page.Total != 1 || len(page.Milestones) != 1 || page.Milestones[0].ID != 7 {
-				t.Fatal("archived panel must use Closed counts independently of issue view", page)
+			page.PageMilestones(IssueFilter{MilestoneState: "closed", View: view, MilestoneLimit: 2})
+			if page.Total != 2 || len(page.Milestones) != 2 || page.Milestones[0].ID != 8 || page.Milestones[1].ID != 7 {
+				t.Fatal("archived panel must retain zero Closed counts independently of issue view", page)
 			}
 		})
 	}

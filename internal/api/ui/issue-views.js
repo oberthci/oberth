@@ -22,7 +22,7 @@ function issueViewURL(choice, patch = {}) {
  if (["view", "query", "priority", "repo", "label", "kind"].some(key => Object.hasOwn(patch, key))) { next.milestone_before = null; next.milestone_after = null; }
  return "/issues?" + params(next);
 }
-function milestoneDefaultView(milestone) { return milestone && (milestone.state === "closed" || milestone.counts?.open === 0) ? "closed" : "all"; }
+function milestoneDefaultView(milestone) { return milestone?.state === "closed" ? "closed" : "all"; }
 function milestoneURL(choice, id, milestone) {
  if (!id) return issueViewURL(choice, {milestone: null, milestones: null, kind: null});
  return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestones: null, milestone: id, kind: null});

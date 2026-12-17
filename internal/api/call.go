@@ -67,7 +67,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request, c apicontract.
 		if budget.expired {
 			return
 		}
-		resp.Result = s.toolResponse(lookupCtx, toolReply{value, err, p.meta.OutputBytes}, trace)
+		resp.Result = s.toolResponse(lookupCtx, toolReply{value, err, p.meta}, trace)
 		s.writeRPC(w, r, resp)
 		return
 	}
@@ -92,7 +92,7 @@ func (s *Server) longPoll(ctx context.Context, w http.ResponseWriter, r *http.Re
 	if s.draining.Load() {
 		resp.Error = drainRPC()
 	} else {
-		resp.Result = s.toolResponse(ctx, toolReply{value, err, p.meta.OutputBytes}, v.trace)
+		resp.Result = s.toolResponse(ctx, toolReply{value, err, p.meta}, v.trace)
 	}
 	s.writeRPC(w, r, resp)
 }
@@ -100,7 +100,7 @@ func (s *Server) longPoll(ctx context.Context, w http.ResponseWriter, r *http.Re
 type toolReply struct {
 	value any
 	err   error
-	limit int
+	meta  apicontract.Metadata
 }
 
 func (s *Server) toolResponse(ctx context.Context, reply toolReply, traces ...*Diagnostic) toolResult {
@@ -117,7 +117,7 @@ func (s *Server) toolResponse(ctx context.Context, reply toolReply, traces ...*D
 		}
 		reply.value = batch
 	}
-	data, err := encodeBounded(reply.value, reply.limit)
+	data, err := encodeBounded(reply.value, reply.meta.OutputBytes)
 	if err != nil {
 		return s.toolFailure(ctx, err, traces...)
 	}
@@ -125,12 +125,12 @@ func (s *Server) toolResponse(ctx context.Context, reply toolReply, traces ...*D
 	if err != nil {
 		return s.toolFailure(ctx, err, traces...)
 	}
-	if len(data) > reply.limit {
+	if len(data) > reply.meta.OutputBytes {
 		return s.toolFailure(ctx, refusal("output"), traces...)
 	}
 	blocks := []content{{"text", string(data)}}
 	if timedOut(reply.value) {
-		blocks = append(blocks, content{"text", apicontract.WaitTimeoutGuidance})
+		blocks = append(blocks, content{"text", reply.meta.TimeoutGuidance()})
 	}
 	return toolResult{Content: blocks, StructuredContent: json.RawMessage(data)}
 }

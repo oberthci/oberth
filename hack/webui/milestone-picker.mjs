@@ -9,8 +9,8 @@ export async function milestonePicker(client) {
  try {
   for(const width of [400,320]){
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});await client.loaded('/issues?milestone=7&view=closed&milestone_state=closed','.lens-tabs [aria-current="page"]');
-   const state=await client.evaluate(`({visible:document.querySelector('.milestone-picker').checkVisibility(),text:document.querySelector('.milestone-picker').selectedOptions[0]?.textContent,rows:document.querySelectorAll('.issues a.row').length,sidebar:!!document.querySelector('.ms-row:not(.priority-row)[href*="milestone=7"]')})`);
-   check(state.visible&&state.text==='Completed release 2/2'&&state.rows===2&&state.sidebar,'closed picker selection changed '+JSON.stringify(state));results.push({width,...state});
+   const state=await client.evaluate(`({visible:document.querySelector('.milestone-picker').checkVisibility(),text:document.querySelector('.milestone-picker').selectedOptions[0]?.textContent,rows:document.querySelectorAll('.issues a.row').length,sidebar:!!document.querySelector('.ms-row[data-key="7"][aria-current=true]')})`);
+   check(state.visible&&state.text==='Completed release 2'&&state.rows===2&&state.sidebar,'closed picker selection changed '+JSON.stringify(state));results.push({width,...state});
    const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/milestone-picker-'+width+'.png',Buffer.from(shot.data,'base64'));
    await client.evaluate(`const p=document.querySelector('.milestone-picker');p.selectedIndex=0;p.dispatchEvent(new Event('change',{bubbles:true}));`);
    await deadline('clear milestone picker',()=>client.evaluate(`new Promise(resolve=>{const test=()=>{if(!new URLSearchParams(location.search).has('milestone')&&document.querySelector('.milestone-picker')?.selectedOptions[0]?.textContent==='All milestones'){observer.disconnect();resolve();}};const observer=new MutationObserver(test);observer.observe(document,{subtree:true,childList:true});test();})`));

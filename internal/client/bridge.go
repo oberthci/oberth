@@ -209,7 +209,7 @@ func (b *bridge) accept(parent context.Context, req rpcRequest) {
 		return
 	}
 	if !b.config.Channel {
-		if b.acceptHost(req) {
+		if b.acceptHost(parent, req) {
 			return
 		}
 	}

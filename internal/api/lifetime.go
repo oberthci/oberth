@@ -106,7 +106,7 @@ func (b *deliveryBudget) expiredResponse(ctx context.Context, m apicontract.Meta
 		err := s.publicError(ctx, deadlineError(m))
 		resp.Error = &rpcError{-32603, err.Reason(), err}
 	} else if m.LongPoll {
-		resp.Result = s.toolResponse(ctx, toolReply{timeout, nil, m.OutputBytes})
+		resp.Result = s.toolResponse(ctx, toolReply{timeout, nil, m})
 	} else {
 		resp.Result = s.toolFailure(ctx, deadlineError(m))
 	}

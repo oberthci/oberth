@@ -244,18 +244,13 @@ function agentsScreen(view) {
   const page = await readIssuePage({limit: 1}, signal, true);
   if (signal.aborted) return;
   tabs.replaceChildren(issueViewTabs(page, {view: "agents"}));
-  const agents = page.agents?.rows || [], batches = [], now = Date.now();
+  const agents = page.agents?.rows || [], rows = [], now = Date.now();
   for (let offset = 0; offset < agents.length; offset += 50) {
    if (signal.aborted) return;
-   const rows = agents.slice(offset, offset + 50).map(agent => onlineAgentRow(agent, now));
-   for (let start = 0; start < rows.length; start += 10) {
-    const group = rows.slice(start, start + 10), batch = h("div", {class: "agents-batch"}, group);
-    batch.style.containIntrinsicBlockSize = "auto calc(var(--row) * " + group.length + ")";
-    batches.push(batch);
-   }
+   rows.push(...agents.slice(offset, offset + 50).map(agent => onlineAgentRow(agent, now)));
    if (offset + 50 < agents.length) await new Promise(requestAnimationFrame);
    if (signal.aborted) return;
   }
-  list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Last action", "State"].map(word => h("span", {}, word))), ...batches);
+  list.replaceChildren(h("div", {class: "row head", "aria-hidden": "true"}, ["Agent", "Issues", "Last action", "State"].map(word => h("span", {}, word))), ...rows);
  };
 }

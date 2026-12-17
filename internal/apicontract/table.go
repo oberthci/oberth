@@ -29,13 +29,9 @@ func definitions(v reflect.Value) []Definition {
 			seconds, _ := strconv.Atoi(text)
 			deadline = time.Duration(seconds) * time.Second
 		}
-		m := Metadata{Summary: tag.Get("summary"), Name: tag.Get("tool"), Check: tag.Get("check"), Description: tag.Get("desc"), Access: access, Mutation: tag.Get("mutation") == "true", LongPoll: tag.Get("wait") == "true", InputBytes: budget, OutputBytes: ResponseBytes, Deadline: deadline, Get: tag.Get("get"), AdminAction: tag.Get("admin"), Post: tag.Get("post"), Tail: tag.Get("tail") == "200"}
+		m := Metadata{Summary: tag.Get("summary"), Name: tag.Get("tool"), Check: tag.Get("check"), Description: tag.Get("desc"), Access: access, Mutation: tag.Get("mutation") == "true", LongPoll: tag.Get("wait") == "true", WaitCursors: tag.Get("cursors") == "true", InputBytes: budget, OutputBytes: ResponseBytes, Deadline: deadline, Get: tag.Get("get"), AdminAction: tag.Get("admin"), Post: tag.Get("post"), Tail: tag.Get("tail") == "200"}
 		if m.LongPoll {
-			guidance := WaitTimeoutGuidance
-			if m.Name == "commit_wait" || m.Name == "promote_status" {
-				guidance = strings.ReplaceAll(guidance, " with returned cursors", "")
-			}
-			m.Description += " " + guidance
+			m.Description += " " + m.TimeoutGuidance()
 		}
 		m.Command, m.CommandFlow = commandMetadata(tag, m.Name)
 		entries = append(entries, v.Field(i).Interface().(interface{ Definition(Metadata) Definition }).Definition(m))

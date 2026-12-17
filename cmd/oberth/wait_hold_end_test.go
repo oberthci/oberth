@@ -108,7 +108,7 @@ func TestNextHoldCommandIncludesEnds(t *testing.T) {
 		app, out, diagnostic := fixture(t, fake.Bindings())
 		result := apicontract.WaitResult{HoldEndCursor: 43, Run: &stepmodel.RunSummary{ID: "deadbeef", Status: stepmodel.RunRunning}, HeldNotices: notices, HoldEnds: []model.HoldEnd{{HeldNotice: model.HeldNotice{NodeID: "ended", PodUID: "pod", Generation: 1}}}}
 		raw, _ := json.Marshal(result)
-		if err := app.nextHoldCommand(raw, true, nil, []string{"known:pod:1"}); err != nil {
+		if err := app.nextHoldCommand(raw, true, []string{"known:pod:1"}); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(out.String(), "Next hold: oberth run wait deadbeef --until held --after-holds '") || strings.Contains(out.String(), `"ended:pod:1"`) || !strings.Contains(out.String(), "--hold-end-cursor 43") || !strings.Contains(out.String(), `"known:pod:1"`) {

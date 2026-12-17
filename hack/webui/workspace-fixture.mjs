@@ -65,7 +65,7 @@ export function workspaceInjection(fixture) {
   const candidateRows=rows;
   if(q.get('priority'))rows=rows.filter(issue=>q.get('priority').split(',').includes(issue.priority));
   const scopeRows=rows;let workspaceMilestones=data.milestones.map(m=>({...m,counts:fixtureIssueCounts(scopeRows.filter(issue=>inMilestone(issue,m.id)))}));
-  workspaceMilestones=workspaceMilestones.filter(m=>(!q.get('milestone_query')||(m.title+' '+(m.short_title||'')).toLowerCase().includes(q.get('milestone_query').toLowerCase()))&&(!q.get('milestone_state')||m.state===q.get('milestone_state')&&(q.get('milestone_state')==='closed'||q.get('view')==='closed'?m.counts.closed:q.get('view')==='all'||!q.get('view')?m.counts.open:m.counts.views[q.get('view')])>0));
+  workspaceMilestones=workspaceMilestones.filter(m=>(!q.get('milestone_query')||(m.title+' '+(m.short_title||'')).toLowerCase().includes(q.get('milestone_query').toLowerCase()))&&(!q.get('milestone_state')||m.state===q.get('milestone_state')&&(q.get('milestone_state')==='closed'||(q.get('view')==='closed'?m.counts.closed:q.get('view')==='all'||!q.get('view')?m.counts.open:m.counts.views[q.get('view')])>0)));
   workspaceMilestones.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||b.counts.open-a.counts.open||b.id-a.id);
   const panelTotal=workspaceMilestones.length,cursor=Number(q.get('milestone_before')||q.get('milestone_after')),index=workspaceMilestones.findIndex(m=>m.id===cursor),limit=Number(q.get('milestone_limit')||20);
   const panelStart=cursor?(q.has('milestone_after')?Math.max(0,index-limit):index+1):0,panelEnd=cursor&&q.has('milestone_after')?index:panelStart+limit;

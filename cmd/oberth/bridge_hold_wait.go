@@ -21,11 +21,8 @@ func displayBridge(_ context.Context, _ *client.Client, view client.ToolDisplay)
 		return display, ok
 	}
 	_ = json.Unmarshal(view.Params, &input)
-	if !waitShowsHolds(input.Arguments.Until, result.HasHoldNotice()) || waitReplyDelivered(result) || !result.HasHoldNotice() {
-		return display, ok
-	}
 	for _, h := range result.HeldNotices {
-		if h.Blocked() {
+		if waitShowsHolds(input.Arguments.Until, result.HasHoldNotice()) && h.Blocked() && !slices.Contains(input.Arguments.AfterHolds, h.ContinuationKey()) && !slices.ContainsFunc(result.HoldRefusals, func(r apicontract.HoldRefusal) bool { return r.ContinuationKey() == h.ContinuationKey() }) {
 			result.HoldRefusals = append(result.HoldRefusals, apicontract.HoldRefusal{HeldNotice: h, Reason: h.Reason})
 		}
 	}
@@ -33,12 +30,6 @@ func displayBridge(_ context.Context, _ *client.Client, view client.ToolDisplay)
 	display, _ = Display(view.Name, current)
 	var out bytes.Buffer
 	a := application{out: agentDisplayWriter{&out}}
-	_ = renderHoldEnds(a.out, result.HoldEnds)
-	for _, h := range result.HeldNotices {
-		if h.Actionable && !slices.Contains(input.Arguments.AfterHolds, h.ContinuationKey()) {
-			_ = renderHeldPickup(a.out, h)
-		}
-	}
-	_ = a.nextHoldContinuation(result, input.Arguments.AfterHolds)
+	_ = a.nextHoldCommand(current, waitShowsHolds(input.Arguments.Until, result.HasHoldNotice()), input.Arguments.AfterHolds)
 	return display + safeDisplay(out.String()), true
 }

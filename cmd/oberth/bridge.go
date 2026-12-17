@@ -40,9 +40,11 @@ func Display(tool string, structured json.RawMessage) (string, bool) {
 		var out bytes.Buffer
 		a := application{out: agentDisplayWriter{&out}}
 		options := commonOptions{}
+		var guidance string
 		for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
 			if d.Name == tool {
 				options.resultType = d.ResultType
+				guidance = d.TimeoutGuidance()
 				break
 			}
 		}
@@ -53,7 +55,7 @@ func Display(tool string, structured json.RawMessage) (string, bool) {
 		if tool == "run_wait" || tool == "commit_wait" {
 			var result apicontract.WaitResult
 			if json.Unmarshal(structured, &result) == nil && result.TimedOut {
-				display = strings.Replace(display, "Wait timed out.", apicontract.WaitTimeoutGuidance, 1)
+				display = strings.Replace(display, "Wait timed out.", guidance, 1)
 			}
 		}
 		return safeDisplay(display), true

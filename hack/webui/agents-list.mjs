@@ -49,6 +49,15 @@ export async function agentsList(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:320,height:800,deviceScaleFactor:1,mobile:false});
   await client.evaluate(`workspaceData.agents.rows[0].last_action.operation='upstream_repository_archive';screen.read()`);
   check(await client.evaluate(`(()=>{const row=document.querySelector('.online-agent'),action=row.querySelector('.agent-doing');return row.getBoundingClientRect().height===37&&row.scrollWidth<=row.clientWidth&&document.documentElement.scrollWidth<=document.documentElement.clientWidth&&action.checkVisibility()&&action.title==='upstream_repository_archive 2m'&&row.querySelector('.agent-state').textContent==='connected';})()`),'long agent operations stay on one phone line');
+  await client.evaluate(`workspaceData.agents={count:21,by_vendor:{chatgpt:21},rows:Array.from({length:21},(_,i)=>({agent:'Example agent '+(i+1),vendor:'chatgpt',issues:[],state:'connected'}))};screen.read()`);
+  for(const width of [1280,390])for(const palette of ['light','dark']) {
+   await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:1100,deviceScaleFactor:1,mobile:false});
+   await client.evaluate(`theme(${JSON.stringify(palette)});document.fonts.ready`);
+   const dividers=await client.evaluate(`(()=>{const rows=[...document.querySelectorAll('.online-agent')];return rows.map((row,i)=>({i,border:getComputedStyle(row).borderBottomWidth,style:getComputedStyle(row).borderBottomStyle,height:row.getBoundingClientRect().height,overflow:row.scrollWidth>row.clientWidth}));})()`);
+   check(dividers.length===21&&dividers.every((r,i)=>r.height===37&&!r.overflow&&(i===20||r.border==='1px'&&r.style==='solid')),'every agent row except the final one keeps its divider '+JSON.stringify(dividers));
+   results.push({width,palette,dividers});
+   const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/agent-dividers-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
+  }
   await client.loaded('/issues?view=working','.issues .head');await client.evaluate('screen.reading');
   check(await client.evaluate(`!document.querySelector('.issue-group')`),'working issues have no milestone headings');
   await client.evaluate(`workspaceData.agents={count:0,by_vendor:{},rows:[]};document.querySelector('a.ltab.agents').click()`);await client.evaluate('screen.reading');

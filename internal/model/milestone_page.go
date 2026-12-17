@@ -19,7 +19,7 @@ func (w *IssueWorkspace) PageMilestones(f IssueFilter) {
 	}
 	query := strings.ToLower(f.MilestoneQuery)
 	rows := slices.DeleteFunc(w.Milestones, func(m MilestoneProgress) bool {
-		if f.MilestoneState != "" && (string(m.State) != f.MilestoneState || milestoneViewCount(m.Counts, view) == 0) {
+		if f.MilestoneState != "" && (string(m.State) != f.MilestoneState || f.MilestoneState != "closed" && milestoneViewCount(m.Counts, view) == 0) {
 			return true
 		}
 		return !strings.Contains(strings.ToLower(m.Title), query) && !strings.Contains(strings.ToLower(m.ShortTitle), query)

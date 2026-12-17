@@ -16,7 +16,7 @@ export function tableGeometry() {
   ['.runs','.row:not(.head)', ['left','left','left','right','left']],
   ['.run-side','.ms-row', ['left','right']],
   ['.issues','.row:not(.head)',null],
-  ['.milestones:not(.run-side):not(.page-side)','.ms-row:not(.priority-row)', ['left','right']],
+  ['.milestones:not(.run-side):not(.page-side)','.ms-row', ['left','right']],
   ['.agents-list','.online-agent', ['left','left','left','left']],
   ['.settings-table','.setting-row:not(.head)', ['left','left','left']],
  ];

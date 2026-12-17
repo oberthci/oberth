@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/oberthci/oberth/internal/client"
 	"reflect"
 	"strings"
 	"testing"
@@ -59,4 +60,47 @@ func bridgeWaitResult(scenario string) apicontract.WaitResult {
 		result.HeldNotices = []model.HeldNotice{notice}
 	}
 	return result
+}
+
+func TestBridgeAndCLIShareHoldContinuationDisplay(t *testing.T) {
+	for _, scenario := range []string{"held", "refused", "ended"} {
+		t.Run(scenario, func(t *testing.T) {
+			result := bridgeWaitResult(scenario)
+			result.HoldEndCursor = 7
+			if scenario == "refused" {
+				result.HoldRefusals = []apicontract.HoldRefusal{{HeldNotice: result.HeldNotices[0], Reason: result.HeldNotices[0].Reason}}
+			}
+			b := fake.Bindings()
+			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: result}
+			var holds []model.LiveHold
+			for _, n := range result.HeldNotices {
+				holds = append(holds, model.LiveHold{HeldNotice: n, PodName: "example-pod"})
+			}
+			b.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: holds}}
+			a, out, diagnostic := fixture(t, b)
+			code := a.run(t.Context(), []string{"run", "wait", result.Run.ID, "--until", "held"})
+			if code != 0 {
+				t.Fatal(code, out.String(), diagnostic.String())
+			}
+			raw, _ := json.Marshal(result)
+			bridged, ok := displayBridge(t.Context(), nil, client.ToolDisplay{Name: "run_wait", Result: raw, Params: json.RawMessage(`{"arguments":{"until":"held"}}`)})
+			if !ok {
+				t.Fatal("missing bridge display")
+			}
+			assertSharedHoldLines(t, out.String(), bridged)
+			if scenario == "refused" && strings.Count(bridged, "Secret step follows.") != strings.Count(out.String(), "Secret step follows.") {
+				t.Fatalf("refusal repeated\nCLI:%s\nbridge:%s", out.String(), bridged)
+			}
+		})
+	}
+}
+
+func assertSharedHoldLines(t *testing.T, cli, bridge string) {
+	t.Helper()
+	for _, line := range strings.Split(cli, "\n") {
+		shared := strings.HasPrefix(line, "Next hold:") || strings.HasPrefix(line, "Hold ended") || strings.HasPrefix(line, "Held ") || strings.HasPrefix(line, "  ")
+		if shared && strings.Count(bridge, line) != strings.Count(cli, line) {
+			t.Fatalf("shared line %q differs\nCLI:\n%s\nbridge:\n%s", line, cli, bridge)
+		}
+	}
 }

@@ -70,8 +70,9 @@ func TestWaitResumeAdviceUsesListedReadiness(t *testing.T) {
 	refused := usable
 	refused.Step, refused.NodeID, refused.Actionable, refused.Reason = "test", "other", false, "native deadline too soon"
 	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning}, HeldNotices: []model.HeldNotice{usable.HeldNotice, refused.HeldNotice}}
+	result.HeldNotices = waitHoldNotices("run", []model.LiveHold{usable, refused}, nil)
 	wire, _ := json.Marshal(result)
-	if err := a.nextHoldCommand(wire, true, []model.LiveHold{usable, refused}, nil); err != nil {
+	if err := a.nextHoldCommand(wire, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), "next: oberth run resume ") != 1 || !strings.Contains(out.String(), "--step build") || strings.Contains(out.String(), "--step test") || !strings.Contains(out.String(), waitHoldKey(refused.HeldNotice)) {
@@ -80,7 +81,9 @@ func TestWaitResumeAdviceUsesListedReadiness(t *testing.T) {
 	// A formerly usable hold may be refused by the current list read.
 	out.Reset()
 	usable.Actionable, usable.Reason = false, "pipeline changed"
-	if err := a.nextHoldCommand(wire, true, []model.LiveHold{usable, refused}, nil); err != nil {
+	result.HeldNotices = waitHoldNotices("run", []model.LiveHold{usable, refused}, nil)
+	wire, _ = json.Marshal(result)
+	if err := a.nextHoldCommand(wire, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "run resume") {
@@ -101,7 +104,7 @@ func TestWaitKnownRefusalWithNewHold(t *testing.T) {
 	}
 	result := apicontract.WaitResult{Run: &stepmodel.RunSummary{ID: "run", Status: stepmodel.RunRunning}, HeldNotices: notices}
 	wire, _ := json.Marshal(result)
-	if err := a.nextHoldCommand(wire, true, holds, previous); err != nil {
+	if err := a.nextHoldCommand(wire, true, previous); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), `--after-holds '["old:uid:1","next:uid:1"]'`) {

@@ -15,14 +15,14 @@ async function screen(search='',{open=0,closed=2,state='open'}={}) {
 vm.runInContext(app.slice(app.indexOf('function time('), app.indexOf('function fullTimes(')), box);
  vm.runInContext(app.slice(app.indexOf('function pager('),app.indexOf('function params(')),box);
  for(const name of ['issue-data.js','issue-views.js','issues.js','milestones.js'])vm.runInContext(await source(name),box);box.readWorkspaceIssue=async id=>{const m=milestones.find(m=>m.id===Number(id));return {...m,milestone_summary:{counts:m?.counts}};};
- const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='all'?open+closed:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state==='all'?(i<open?'open':'closed'):q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));const panel=milestones.filter(m=>m.state===(q.milestone_state||'open')&&(q.milestone_state==='closed'?m.counts.closed:q.view==='all'?m.counts.open:m.counts.views[q.view])>0).sort((a,b)=>b.counts.open-a.counts.open||b.id-a.id);return {issues,milestones:panel,counts:{open,closed,views:{backlog:open,closed}},allCounts:{open:3,closed},unassigned:{},total:issues.length,offset:0};};
+ const reads=[];box.readIssuePage=async q=>{reads.push({...q});const issues=q.stale?[]:Array.from({length:q.state==='all'?open+closed:q.state==='closed'?closed:open},(_,i)=>box.workspaceIssue({id:20+i,title:'Delivered',state:q.state==='all'?(i<open?'open':'closed'):q.state||'open',milestone:7,updated_at:'2026-11-16T20:20:00Z'}));const panel=milestones.filter(m=>m.state===(q.milestone_state||'open')&&(q.milestone_state==='closed'||(q.view==='all'?m.counts.open:m.counts.views[q.view])>0)).sort((a,b)=>b.counts.open-a.counts.open||b.id-a.id);return {issues,milestones:panel,counts:{open,closed,views:{backlog:open,closed}},allCounts:{open:3,closed},unassigned:{},total:issues.length,offset:0};};
  const view={controller:new AbortController()};box.issuesScreen(view);await view.read();return {box,view,reads,nodes:p=>find(box.main,p)};
 }
 test('finished milestone defaults to Closed; explicit view wins and unrelated scope survives',async()=>{
  for(const state of ['open','closed']){
   const {box,nodes}=await screen('?milestone=7&query=Delivered&label=ready&repo=origin/team/api&upstreams=origin',{state});
-  const q=new URLSearchParams(box.location.search);assert.equal(q.get('view'),'closed');assert.equal(q.get('milestone'),'7');assert.equal(q.get('query'),'Delivered');assert.equal(q.get('upstreams'),'origin');
-  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Closed2');assert.equal(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)&&!cls('priority-row')(n)).length,2);
+  const q=new URLSearchParams(box.location.search);assert.equal(q.get('view'),state==='closed'?'closed':'all');assert.equal(q.get('milestone'),'7');assert.equal(q.get('query'),'Delivered');assert.equal(q.get('upstreams'),'origin');
+  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,state==='closed'?'Closed2':'Open0');assert.equal(nodes(n=>n.tag==='a'&&cls('row')(n)&&!cls('ms-row')(n)&&!cls('priority-row')(n)).length,state==='closed'?2:0);
  }
  assert.equal(new URLSearchParams((await screen('?milestone=7&view=all')).box.location.search).get('view'),'all');
 });
@@ -50,7 +50,7 @@ test('milestone comparison counts preserve matching scopes and selected zeros',a
  assert.equal(a.nodes(cls('ms-row')).length,2);assert.equal(b.nodes(cls('ms-row')).length,2,'panel contains only the server page; selected summary is independent');
  assert.equal(b.nodes(n=>cls('ms-row')(n)&&n.attrs['aria-current']==='true').length,0);
  const {nodes}=await screen('?milestone=7&view=closed&milestone_state=closed',{state:'closed'});assert.equal(nodes(n=>cls('ms-row')(n)&&n.children[0].textContent==='G11 <ready>').length,1);
- assert.equal(nodes(n=>n.tag==='option'&&n.attrs.selected===''&&n.attrs.value)[0].textContent,'G11 <ready> 2/2');
+ assert.equal(nodes(n=>n.tag==='option'&&n.attrs.selected===''&&n.attrs.value)[0].textContent,'G11 <ready> 2');
 });
 test('all-open columns and filters retain their own scope',async()=>{
  const {box,nodes}=await screen('?view=all',{open:2});assert.equal(nodes(cls('issue-group')).length,0);
@@ -93,7 +93,7 @@ test('explicit and cursored working snapshots select leases across statuses and 
  assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39],'complete snapshot includes leased review and older rows, excludes ended claims');
  assert.equal(view.listData.page.total,2);assert.equal(reads.length,2,'explicit working starts rows and metadata together');
  assert.equal(nodes(n=>n.attrs?.['aria-current']==='page')[0].textContent,'Working2');
- assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['0/2'],'Working counts only matching milestones');
+ assert.deepEqual(nodes(cls('ms-row')).map(n=>n.children[1].textContent),['2'],'Working counts only matching milestones');
  reads.length=0;box.location.search='?view=working&before=99999';await view.read();
  assert.deepEqual(Array.from(view.listData.page.issues,i=>i.id),[40,39]);assert.equal(view.listData.page.total,2);
  assert.equal(reads.length,2);assert.ok(reads.some(q=>q.view==='working'&&!q.work_status),'cursored path must retain the working reader');
@@ -102,7 +102,7 @@ test('explicit and cursored working snapshots select leases across statuses and 
 test('milestone navigation opens Closed only for a finished milestone',async()=>{
  const {box}=await screen('?view=all',{open:2});
  for (const milestone of [{state:'open',counts:{open:0,closed:2}},{state:'closed'}])
-  assert.equal(new URL(box.milestoneURL({},7,milestone),'http://test').searchParams.get('view'),'closed');
+  assert.equal(new URL(box.milestoneURL({},7,milestone),'http://test').searchParams.get('view'),milestone.state==='closed'?'closed':'all');
  assert.equal(new URL(box.milestoneURL({},7,{state:'open',counts:{open:1}}),'http://test').searchParams.get('view'),'all');
 });
 
@@ -117,7 +117,7 @@ test('narrow picker names each milestone with its workspace fraction',async()=>{
  const {box}=await screen('?view=all'),side=element('aside'),picker=element('select');
  box.paintIssueFilters(side,picker,element('select'),{milestones:[{id:7,title:'Release',state:'open',counts:{open:7,closed:30,views:{closed:30,merged:2,working:5}}}],unassigned:{}},{view:'all'});
  assert.equal(picker.children[0].textContent,'All milestones');
- assert.equal(picker.children[1].textContent,'Release 0/7');
+ assert.equal(picker.children[1].textContent,'Release 7');
 });
 
 test('Issue list owns exactly one online Agents link across metadata refreshes and milestone scopes',async()=>{
@@ -247,12 +247,12 @@ test('milestone rows and bars use only the active view and retain a selected zer
  const {box}=await screen('?view=all');
  const counts={open:3,closed:2,views:{review:2,backlog:1,closed:2}};
  const page={milestones:[{id:1,title:'Example plan',state:'open',counts},{id:2,title:'Example parent',state:'open',counts},{id:3,title:'Empty',state:'open',counts:{open:0,closed:0,views:{}}}],counts:{high:1,medium:2}};
- for(const [view,fraction,segments] of [['all','0/3',['segment-review','segment-backlog']],['review','0/2',['segment-review']],['closed','2/2',['segment-closed']]]) {
+ for(const [view,fraction,segments] of [['all','3',['segment-review','segment-backlog']],['review','2',['segment-review']],['closed','2',['segment-closed']]]) {
   const side=element('aside'),picker=element('select');
   box.paintIssueFilters(side,picker,element('select'),page,{view,milestone:'3',priority:'high'});
   const rows=find(side,cls('ms-row'));
   assert.deepEqual(rows.map(n=>n.attrs['data-key']).sort(),['1','2','3']);
-  assert.deepEqual(rows.map(n=>find(n,cls('ms-fraction'))[0].textContent).sort(),['0/0',fraction,fraction].sort());
+  assert.deepEqual(rows.map(n=>find(n,cls('ms-fraction'))[0].textContent).sort(),['0',fraction,fraction].sort());
   assert.deepEqual(find(rows.find(n=>n.attrs['data-key']==='1'),cls('done-bar'))[0].children.map(n=>n.attrs.class),segments);
   const q=new URL(rows[0].attrs.href,'http://example.test').searchParams;
   assert.equal(q.get('view'),view);assert.equal(q.get('priority'),'high');
@@ -272,7 +272,7 @@ test('no matching milestones replaces the list with one whole empty line',async(
 
 
 test('priority metadata follows explicit status and inferred Closed',async()=>{
- const {box,view,nodes}=await screen('?view=all',{open:0});
+ const {box,view,nodes}=await screen('?view=all',{open:0,state:'closed'});
  const read=box.readIssuePage,requests=[];
  box.readIssuePage=async(q,signal,workspace)=>{
   requests.push({q,workspace});
@@ -318,8 +318,10 @@ test('shared list filters reset panel cursors while issue paging remains indepen
 });
 
 test('inferred Closed uses the closed panel page as well as closed issue rows',async()=>{
- const {nodes}=await screen('?milestone=7',{open:0,closed:2});
- assert.deepEqual(nodes(cls('ms-row')).map(n=>n.attrs['data-key']),['7']);
+ const {box,nodes}=await screen('?milestone=7',{open:0,closed:2,state:'closed'});
+ assert.equal(new URLSearchParams(box.location.search).get('view'),'closed');
+ assert.equal(nodes(cls('ms-row')).length,0);
+ assert.match(nodes(cls('milestone-summary'))[0].textContent,/2 closed/);
 });
 
 test('long single-paragraph intent stays behind More without losing text',async()=>{
@@ -339,7 +341,7 @@ test('archived milestones with no open issues use Closed counts and links on eve
   const {box,nodes}=await screen('?view='+view+'&milestone_state=closed&priority=high&repo=origin/team/api&before=42',{open:0,closed:3,state:'closed'});
   const rows=nodes(cls('ms-row'));
   assert.deepEqual(rows.map(n=>n.attrs['data-key']),['7'],view);
-  assert.equal(find(rows[0],cls('ms-fraction'))[0].textContent,'3/3',view);
+  assert.equal(find(rows[0],cls('ms-fraction'))[0].textContent,'3',view);
   assert.ok(!cls('quiet')(rows[0]),view);
   const checkLink=path=>{
    const q=new URL(path,'http://test').searchParams;
@@ -348,10 +350,50 @@ test('archived milestones with no open issues use Closed counts and links on eve
    assert.equal(q.has('before'),false);
   };
   checkLink(rows[0].attrs.href);
-  checkLink(nodes(n=>n.tag==='option'&&n.textContent==='G11 <ready> 3/3')[0].attrs.value);
+  checkLink(nodes(n=>n.tag==='option'&&n.textContent==='G11 <ready> 3')[0].attrs.value);
   let destination;box.navigate=path=>{destination=path;};
   rows[0].listeners.click({button:0,preventDefault(){},stopPropagation(){}});checkLink(destination);
   rows[0].listeners.keydown({key:' ',preventDefault(){}});checkLink(destination);
   assert.equal(new URLSearchParams(box.location.search).get('view'),view,'panel leaves the issue tab unchanged');
  }
+});
+
+test('filtered milestone rows show matching counts while detail progress stays a fraction',async()=>{
+ const {box,nodes}=await screen('?view=all',{open:3,closed:2});
+ assert.equal(find(nodes(cls('ms-row')).find(n=>n.attrs['data-key']==='7'),cls('ms-fraction'))[0].textContent,'3');
+ assert.equal(box.milestoneCount({views:{closed:2,backlog:3}}),'2/5');
+});
+test('an open milestone stays on Open when the active priority has no matching open issues',async()=>{
+ const {box}=await screen('?milestone=7&priority=high',{open:0,closed:2,state:'open'});
+ assert.equal(new URLSearchParams(box.location.search).get('view'),'all');
+ assert.equal(box.milestoneDefaultView({state:'open',counts:{open:0}}),'all');
+ assert.equal(box.milestoneDefaultView({state:'closed',counts:{open:4}}),'closed');
+});
+test('clearing an archived milestone preserves the current view and kind for links and gestures',async()=>{
+ const {box,nodes}=await screen('?view=review&kind=manual&milestone=7&milestone_state=closed&priority=low&repo=origin/team/api&before=42',{open:0,closed:2,state:'closed'});
+ const row=nodes(cls('ms-row')).find(n=>n.attrs['data-key']==='7');
+ const checkLink=path=>{const q=new URL(path,'http://test').searchParams;assert.equal(q.get('view'),'review');assert.equal(q.get('kind'),'manual');assert.equal(q.get('priority'),'low');assert.equal(q.get('repo'),'origin/team/api');assert.equal(q.has('milestone'),false);assert.equal(q.has('before'),false);};
+ checkLink(row.attrs.href);
+ let destination;box.navigate=path=>{destination=path;};
+ row.listeners.click({button:0,preventDefault(){},stopPropagation(){}});checkLink(destination);
+ row.listeners.keydown({key:' ',preventDefault(){}});checkLink(destination);
+ checkLink(nodes(n=>n.tag==='option'&&n.textContent==='All milestones')[0].attrs.value);
+});
+test('Archived retains empty and filtered-zero milestones and still honors name search',async()=>{
+ const {box,nodes}=await screen('?view=all&milestone_state=closed',{open:0,closed:0,state:'closed'});
+ const row=nodes(cls('ms-row')).find(n=>n.attrs['data-key']==='7');
+ assert.ok(row,'zero matching closed issues must not hide an archived milestone');
+ assert.equal(find(row,cls('ms-fraction'))[0].textContent,'0');assert.ok(cls('quiet')(row));
+ assert.equal(new URL(row.attrs.href,'http://test').searchParams.get('view'),'closed');
+ assert.equal(new URL(nodes(cls('milestone-archive'))[0].attrs.href,'http://test').searchParams.has('milestone_state'),false,'Open link leaves the archived panel');
+});
+test('agent rows stay direct siblings through every tenth row and yield only between fifty-row slices',async()=>{
+ const {box}=await screen('?view=all');box.main.replaceChildren();let yields=0;
+ box.vendorGlyph=()=>element('span');box.requestAnimationFrame=fn=>{yields++;fn();};
+ box.readIssuePage=async()=>({counts:{},agents:{rows:Array.from({length:53},(_,i)=>({agent:'Example '+i,vendor:'other',state:'connected'}))}});
+ const view={controller:new AbortController()};box.agentsScreen(view);await view.read();
+ const list=find(box.main,cls('agents-list'))[0],rows=find(list,cls('online-agent'));
+ assert.equal(rows.length,53);assert.equal(yields,1);
+ assert.equal(find(list,cls('agents-batch')).length,0,'batch wrappers suppress each tenth divider');
+ assert.equal(list.children.length,54);assert.ok(rows.every(row=>list.children.includes(row)));
 });
