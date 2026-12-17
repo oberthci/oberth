@@ -237,6 +237,7 @@ case "$*" in
   [ -z "${GIT_CONFIG_KEY_1:-}${GIT_CONFIG_VALUE_1:-}${GIT_CONFIG_KEY_2:-}${GIT_CONFIG_VALUE_2:-}" ] || exit 94; echo units >> "$STATIC_LOG";;
  '-m unittest discover -s hack -p test_docs.py') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}${OBERTH_CLI:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97
   [ -z "${GIT_CONFIG_KEY_1:-}${GIT_CONFIG_VALUE_1:-}${GIT_CONFIG_KEY_2:-}${GIT_CONFIG_VALUE_2:-}" ] || exit 94; echo docs >> "$STATIC_LOG";;
+ 'hack/test_names.py '*) [ "$2" = "$PWD" ] && [ "$3" = "$BUILD_DEFAULT_REF" ] && [ "$4" = HEAD ] || exit 92; echo test-names >> "$STATIC_LOG";;
  'hack/plans/parity.py --check') [ -z "${OBERTH_GUARDS_NAMES_FILE:-}" ] && [ "$GIT_CONFIG_COUNT" = 1 ] || exit 97; echo parity >> "$STATIC_LOG";;
  *) exit 98;; esac
 `)

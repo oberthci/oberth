@@ -1,14 +1,17 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 )
 
 // Negotiation runs on the stdio reader before accepting this host's tool calls.
 // Every forwarded call still uses the server protocol and live authentication.
-func (b *bridge) acceptHost(req rpcRequest) bool {
+func (b *bridge) acceptHost(ctx context.Context, req rpcRequest) bool {
 	if req.Method != "initialize" || len(req.ID) == 0 {
 		return false
 	}
@@ -21,7 +24,12 @@ func (b *bridge) acceptHost(req rpcRequest) bool {
 	}
 	b.hostInfo = init.ClientInfo
 	discovery := bridgeRequest(rpcRequest{JSONRPC: "2.0", ID: req.ID, Method: "server/discover"}, b.hostInfo)
-	data, err := b.direct(b.ctx, discovery)
+	ctx, cancel := context.WithTimeout(WithoutReconnect(ctx), 5*time.Second)
+	defer cancel()
+	data, err := b.direct(ctx, discovery)
+	if err != nil && (failedInitialDial(err) || errors.Is(err, context.DeadlineExceeded)) {
+		err = failure("bridge_initialize", err)
+	}
 	data, err = b.checkProtocol(discovery, data, err)
 	if err != nil {
 		b.rpcError(req.ID, -32000, err)

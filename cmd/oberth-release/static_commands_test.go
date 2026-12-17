@@ -45,7 +45,7 @@ esac
 		}
 	}
 	body, readErr := os.ReadFile(values["STATIC_LOG"])
-	if readErr != nil || string(body) != "diff\nlint\nguards\nexamples\nparity\n" {
+	if readErr != nil || string(body) != "diff\nlint\nguards\nexamples\nparity\ntest-names\n" {
 		t.Fatal("public static checks differ", readErr, string(body))
 	}
 }
@@ -55,7 +55,7 @@ func TestStaticEntrypointsRunTheSameChecks(t *testing.T) {
 		t.Run(entry, func(t *testing.T) {
 			dir := workflowFixture(t)
 			log := filepath.Join(dir, "static.log")
-			writeFixtureCommand(t, filepath.Join(dir, "bin/git"), "exit 0\n")
+			writeFixtureCommand(t, filepath.Join(dir, "bin/git"), "echo diff >> \"$STATIC_LOG\"\n")
 			writeFixtureCommand(t, filepath.Join(dir, "bin/go"), `case "$*" in
 'env GOCACHE') printf '%s\n' "$PWD/.cache/go";;
 'env GOVERSION') printf 'go1.26.10\n';;
@@ -69,6 +69,7 @@ case "$*" in
 'hack/guards/run.py'|'hack/guards/run.py public') echo guards >> "$STATIC_LOG";;
 '-m unittest discover -s hack -p test_ui.py') echo units >> "$STATIC_LOG";;
 '-m unittest discover -s hack -p test_docs.py') echo docs >> "$STATIC_LOG";;
+'hack/test_names.py '*) [ "$2" = "$PWD" ] && [ "$3" = main ] && [ "$4" = HEAD ] || exit 92; echo test-names >> "$STATIC_LOG";;
 'hack/plans/parity.py --check') echo parity >> "$STATIC_LOG";;
 *) exit 98;; esac
 `)
@@ -85,7 +86,7 @@ case "$*" in
 				t.Fatal("static entry point failed", err, string(output))
 			}
 			body, err := os.ReadFile(log)
-			if err != nil || string(body) != "lint\nguards\nexamples\nparity\n" {
+			if err != nil || string(body) != "diff\nlint\nguards\nexamples\nparity\ntest-names\n" {
 				t.Fatal("static entry point checks differ", err, string(body))
 			}
 		})

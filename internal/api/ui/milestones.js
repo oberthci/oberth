@@ -27,7 +27,7 @@ function viewMilestones(page, choice) {
  const selected = selectedMilestones(choice), state = choice.milestone_state === "closed" ? "closed" : "open";
  const view = state === "closed" ? "closed" : choice.view, query = (choice.milestone_query || "").toLowerCase();
  return page.milestones.map(item => ({...item, counts: milestoneViewCounts(item.counts, view)}))
-  .filter(item => selected.includes(String(item.id)) || item.state === state && issueViewCount(item.counts, view) > 0 && (item.title + " " + issueListTitle(item)).toLowerCase().includes(query))
+  .filter(item => selected.includes(String(item.id)) || item.state === state && (state === "closed" || issueViewCount(item.counts, view) > 0) && (item.title + " " + issueListTitle(item)).toLowerCase().includes(query))
   .sort((a, b) => {
    const open = b.counts.open - a.counts.open;
    if (open) return open;
@@ -61,7 +61,8 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice) {
  const entries = viewMilestones(page, choice), archived = choice.milestone_state === "closed";
  const selectionChoice = archived ? {...choice, view: "closed", kind: null} : choice;
  const url = item => archived && item.id ? milestoneURL(choice, item.id, item) : issueViewURL(choice, {milestone: item.id || null, milestones: null});
- sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + "ch");
+ const count = item => number(issueViewCount(item.counts, selectionChoice.view));
+ sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => count(item).length)) + "ch");
  const input = sidebar.querySelector(".milestone-search") || h("input", {class: "milestone-search", "data-key": "milestone-search", type: "search", placeholder: "Search", "aria-label": "Filter milestones", enterkeyhint: "search"});
  input.value = choice.milestone_query || "";
  input.oninput = () => {
@@ -82,16 +83,17 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice) {
  const rows = [h("div", {class: "row ms-title milestone-title", "aria-label": "Milestones"}, priorityToggles(choice, page.counts), input),
   ...entries.map(item => {
    const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, selectionChoice.view, {milestone: item.id});
-   const toggle = () => navigate(milestoneSelection(selectionChoice, chosen ? selected.filter(value => value !== id) : [...selected, id], page.milestones));
-   return h("a", {"data-key": id, class: "row ms-row" + (hits === 0 ? " quiet" : "") + (selected.length && !chosen ? " repo-dimmed" : ""), href: url(item), "aria-current": chosen ? "true" : null, "aria-pressed": String(!selected.length || chosen), role: "button",
+   const removed = chosen ? milestoneSelection(choice, selected.filter(value => value !== id), page.milestones) : null;
+   const toggle = () => navigate(removed || milestoneSelection(selectionChoice, [...selected, id], page.milestones));
+   return h("a", {"data-key": id, class: "row ms-row" + (hits === 0 ? " quiet" : "") + (selected.length && !chosen ? " repo-dimmed" : ""), href: removed || url(item), "aria-current": chosen ? "true" : null, "aria-pressed": String(!selected.length || chosen), role: "button",
     onclick: event => { if (!event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) { event.preventDefault(); event.stopPropagation(); toggle(); } },
     onkeydown: event => { if (event.key === " ") { event.preventDefault(); toggle(); } },
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},
     h("span", {class: "ms-name", title: item.title}, issueListTitle(item)),
-    h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
+    h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, count(item))));
   }), ...(!entries.length ? [h("div", {class: "row milestone-empty"}, "No milestones match these filters")] : []), archive];
  picker.hidden = !entries.length;
- replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries].map(item => h("option", {value: url(item), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
+ replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries].map(item => h("option", {value: url(item), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + count(item)))));
  return rows;
 }
 

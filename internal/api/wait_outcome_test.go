@@ -43,6 +43,7 @@ func TestMCPRunWaitExplainsServerWaitLimit(t *testing.T) {
 }
 
 func TestWaitTimeoutRuleSharedByEveryWaitAnswer(t *testing.T) {
+	rules := map[string]string{"run_wait": apicontract.WaitTimeoutGuidance, "events_wait": apicontract.WaitTimeoutGuidance, "commit_wait": "timed_out:true: call again.", "promote_status": "timed_out:true: call again."}
 	for _, timeout := range []bool{false, true} {
 		f := setup(t, func(_ *api.Config, b *apicontract.Bindings) {
 			b.RunWait.Handler = &fake.Handler[apicontract.RunWaitArgs, apicontract.WaitResult]{Value: apicontract.WaitResult{TimedOut: timeout}}
@@ -75,7 +76,7 @@ func TestWaitTimeoutRuleSharedByEveryWaitAnswer(t *testing.T) {
 			if len(reply.Result.Content) != want || reply.Result.StructuredContent.TimedOut != timeout {
 				t.Fatal(name, timeout, w.Body.String())
 			}
-			if timeout && reply.Result.Content[1].Text != apicontract.WaitTimeoutGuidance {
+			if timeout && reply.Result.Content[1].Text != rules[name] {
 				t.Fatal("timeout answer differs from tool guidance", name, w.Body.String())
 			}
 		}

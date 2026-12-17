@@ -18,18 +18,15 @@ test('large agent reads yield while keeping the previous list, then commit every
  assert.equal(v.frames.length,1,'yield after at most 50 rows');
  let yields=0;while(v.frames.length){v.frames.shift()();yields++;await new Promise(setImmediate);}
  await pending;assert.equal(yields,3);assert.equal(v.commits.length,1);
- const batches=v.commits[0].slice(1);
- assert.deepEqual(batches.map(b=>b.children.flat()).flat(),v.fixture);
- assert.deepEqual(batches.map(b=>b.attrs.class),Array(16).fill('agents-batch'));
- assert.deepEqual(batches.map(b=>b.children.flat().length),[...Array(15).fill(10),1]);
- assert.equal(batches.at(-1).style.containIntrinsicBlockSize,'auto calc(var(--row) * 1)');
+ const rows=v.commits[0].slice(1);
+ assert.deepEqual(rows,v.fixture,'flat siblings preserve every identity and divider');
 });
 test('leaving the agent route during a batch prevents a stale commit',async()=>{
  const v=setup(1000),pending=v.read();await new Promise(setImmediate);v.signal.aborted=true;
  for(const frame of v.frames.splice(0))frame();await pending;assert.equal(v.commits.length,0);
 });
 test('small and empty agent reads commit without a frame delay',async()=>{
- for(const count of [0,1,3,50]){const v=setup(count);await v.read();assert.equal(v.frames.length,0);assert.equal(v.commits[0].slice(1).flatMap(b=>b.children.flat()).length,count);}
+ for(const count of [0,1,3,50]){const v=setup(count);await v.read();assert.equal(v.frames.length,0);assert.equal(v.commits[0].slice(1).length,count);}
 });
 
 test('shared popovers clamp to the usable viewport including a classic scrollbar',async()=>{

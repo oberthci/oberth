@@ -24,7 +24,7 @@ func (a application) currentWaitHolds(ctx context.Context, deadline time.Time, s
 	return session.callRead(ctx, remoteCall{definition: row.definition, input: input})
 }
 
-func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []model.LiveHold, previous []string) error {
+func (a application) nextHoldCommand(data json.RawMessage, resume bool, previous []string) error {
 	var result apicontract.WaitResult
 	if err := json.Unmarshal(data, &result); err != nil {
 		return err
@@ -36,7 +36,7 @@ func (a application) nextHoldCommand(data json.RawMessage, resume bool, holds []
 		return err
 	}
 	if resume && !result.TimedOut && result.Run.Status == stepmodel.RunRunning {
-		if err := a.renderHeldPickups(result, holds, previous); err != nil {
+		if err := a.renderHeldPickups(result, previous); err != nil {
 			return err
 		}
 	}
@@ -56,19 +56,17 @@ func (a application) nextHoldContinuation(result apicontract.WaitResult, previou
 	return err
 }
 
-func (a application) renderHeldPickups(result apicontract.WaitResult, holds []model.LiveHold, previous []string) error {
+func (a application) renderHeldPickups(result apicontract.WaitResult, previous []string) error {
 	rendered := slices.Clone(previous)
 	for _, h := range result.HeldNotices {
 		key := waitHoldKey(h)
-		if slices.Contains(rendered, key) {
+		if !h.Actionable || slices.Contains(rendered, key) {
 			continue
 		}
 		rendered = append(rendered, key)
-		if current, ok := waitHoldPickup(holds, result.Run.ID, key); ok {
-			current.RunID = result.Run.ID
-			if err := renderHeldPickup(a.out, current); err != nil {
-				return err
-			}
+		h.RunID = result.Run.ID
+		if err := renderHeldPickup(a.out, h); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -92,7 +90,6 @@ func (a application) filterWaitHolds(ctx context.Context, session *flowSession, 
 	if err := json.Unmarshal(notices, &page); err != nil {
 		return nil, false, err
 	}
-	session.waitHolds = page.Holds
 	result.HeldNotices = waitHoldNotices(result.Run.ID, page.Holds, wait.previous)
 	result.HoldRefusals = waitHoldRefusals(result.Run.ID, page.Holds, wait.previous)
 	if !result.HasHoldNotice() {
@@ -136,15 +133,6 @@ func waitHoldRefusals(run string, holds []model.LiveHold, previous []string) []a
 		}
 	}
 	return refusals
-}
-
-func waitHoldPickup(holds []model.LiveHold, run, key string) (model.HeldNotice, bool) {
-	for _, h := range holds {
-		if h.Actionable && h.BoundTo(run) && waitHoldKey(h.HeldNotice) == key {
-			return h.HeldNotice, true
-		}
-	}
-	return model.HeldNotice{}, false
 }
 
 func waitHoldQuiet(result apicontract.WaitResult, holds []model.LiveHold) bool {

@@ -3,10 +3,15 @@ package client
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"reflect"
+	"syscall"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/oberthci/oberth/internal/api/fake"
 	"github.com/oberthci/oberth/internal/apicontract"
@@ -107,4 +112,35 @@ func editHostDiscovery(t *testing.T, h http.Handler, edit func(map[string]any)) 
 		resp.Body = io.NopCloser(bytes.NewReader(data))
 		return resp, err
 	})
+}
+
+func TestBridgeHostInitializationHasShortOutageBudget(t *testing.T) {
+	for _, stalled := range []bool{false, true} {
+		t.Run(fmt.Sprint(stalled), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				now := time.Now //nolint:forbidigo // synctest supplies this clock.
+				start := now()
+				var diagnostic bytes.Buffer
+				calls := 0
+				cfg := bridgeProfile(t, roundTrip(func(r *http.Request) (*http.Response, error) {
+					calls++
+					if stalled {
+						<-r.Context().Done()
+						return nil, r.Context().Err()
+					}
+					return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+				}))
+				cfg.Config.Now = now
+				cfg.Config.Wait = nil
+				cfg.Diagnostic = &diagnostic
+				p := newBridgePeer(t, cfg)
+				p.hostSend("init", "initialize", map[string]any{"protocolVersion": "2025-11-25", "clientInfo": map[string]string{"name": "example-host", "version": "1"}})
+				data := <-p.frames
+				elapsed := now().Sub(start)
+				if calls != 1 || elapsed > 5*time.Second || !bytes.Contains(data, []byte("Cannot initialize: server unavailable.")) || !bytes.Contains(data, []byte("Check the connection, then reconnect the bridge.")) || diagnostic.Len() != 0 {
+					t.Fatalf("startup outage: calls=%d elapsed=%s diagnostic=%q reply=%s", calls, elapsed, diagnostic.String(), data)
+				}
+			})
+		})
+	}
 }

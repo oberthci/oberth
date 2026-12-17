@@ -29,7 +29,7 @@ const gridFetch=fetch;window.ownerGridReads=[];fetch=async(path,options)=>{
    })()`);
    check(path.startsWith('/repos')?!metrics.sideVisible:width<1100||metrics.sideVisible,'side panel hidden at desktop '+JSON.stringify({width,path,metrics}));
    check(width<1100||!metrics.off.length,'side row edges miss the main grid '+JSON.stringify({width,path,metrics}));
-   if(path.startsWith('/issues')&&width>=1100)check(metrics.rows.some(r=>r.text.includes('2000/2000')),'widest Closed fixture missing');
+   if(path.startsWith('/issues')&&width>=1100)check(metrics.rows.some(r=>r.text.endsWith('2000')),'widest Closed fixture missing');
    check(path.startsWith('/runs')?width<1100||metrics.heads===1:metrics.heads===0,'side panel needs one column header');
    check(!metrics.overflow.length&&metrics.pageWidth<=width,'cell content leaves its panel '+JSON.stringify({width,path,metrics}));
    check(metrics.rows.every(r=>r.height===(r.head?38:r.bar?44:37)),'shared fixed row heights missing '+JSON.stringify({width,path,metrics}));

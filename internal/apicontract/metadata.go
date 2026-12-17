@@ -30,6 +30,7 @@ type Metadata struct {
 	OutputSchema Schema        `json:"outputSchema"`
 	Access       Access        `json:"-"`
 	Mutation     bool          `json:"-"`
+	WaitCursors  bool          `json:"-"`
 	LongPoll     bool          `json:"-"`
 	InputBytes   int           `json:"-"`
 	OutputBytes  int           `json:"-"`

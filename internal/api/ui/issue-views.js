@@ -21,7 +21,7 @@ function issueViewURL(choice, patch = {}) {
  const next = {...choice, before: null, after: null, ...patch};
  return "/issues?" + params(next);
 }
-function milestoneDefaultView(milestone) { return milestone && (milestone.state === "closed" || milestone.counts?.open === 0) ? "closed" : "all"; }
+function milestoneDefaultView(milestone) { return milestone?.state === "closed" ? "closed" : "all"; }
 function milestoneURL(choice, id, milestone) {
  if (!id) return issueViewURL(choice, {milestone: null, milestones: null, kind: null});
  return issueViewURL(choice, {view: milestoneDefaultView(milestone), milestones: null, milestone: id, kind: null});

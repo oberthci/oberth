@@ -18,7 +18,6 @@ import (
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/client"
 	"github.com/oberthci/oberth/internal/installer"
-	"github.com/oberthci/oberth/internal/model"
 )
 
 type application struct {
@@ -182,10 +181,10 @@ func (a application) remote(ctx context.Context, row command, input []byte, opti
 	if refused {
 		return 1
 	}
-	return a.remoteResultExit(row, data, options, session.waitHolds)
+	return a.remoteResultExit(row, data, options)
 }
 
-func (a application) remoteResultExit(row command, data []byte, options commonOptions, holds []model.LiveHold) int {
+func (a application) remoteResultExit(row command, data []byte, options commonOptions) int {
 	if row.definition.Name == "run_hold_list" && !options.json {
 		if err := a.holdListCommands(data); err != nil {
 			return a.failedDetail(err, options.detail)
@@ -197,7 +196,9 @@ func (a application) remoteResultExit(row command, data []byte, options commonOp
 		if options.afterHolds == nil {
 			options.afterHolds = args.AfterHolds
 		}
-		if err := a.nextHoldCommand(data, waitShowsHolds(args.Until, len(holds) > 0), holds, options.afterHolds); err != nil {
+		var result apicontract.WaitResult
+		_ = json.Unmarshal(data, &result)
+		if err := a.nextHoldCommand(data, waitShowsHolds(args.Until, result.HasHoldNotice()), options.afterHolds); err != nil {
 			return a.failedDetail(err, options.detail)
 		}
 	}

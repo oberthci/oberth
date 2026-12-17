@@ -63,16 +63,13 @@ func TestNoticeCLIPatchOnly(t *testing.T) {
 	result.HeldNotices[0].PatchOnly = true
 	result.HeldNotices[0].Guidance = "Find the cause, or release and fix in a commit."
 	a, out, _ := fixture(t, f.svc.Bindings())
+	result.HeldNotices[0].Actionable = true
 	data, err := json.Marshal(result)
 	if err != nil {
 		t.Fatal(err)
 	}
-	notice := result.HeldNotices[0]
-	notice.RunID = result.Run.ID
-	listed := notice
-	listed.Actionable = true
-	holds := []model.LiveHold{{HeldNotice: listed, PodName: "pod"}}
-	if err = a.nextHoldCommand(data, true, holds, nil); err != nil {
+
+	if err = a.nextHoldCommand(data, true, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "patch only; no exec") || !strings.Contains(out.String(), result.HeldNotices[0].Guidance) {
