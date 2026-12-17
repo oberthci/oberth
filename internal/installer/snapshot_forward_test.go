@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,17 +32,21 @@ func TestSnapshotForwardSuccessLeavesStderrEmpty(t *testing.T) {
 		return
 	}
 	t.Parallel()
-	for _, mode := range []string{"probe", "backup", "concurrent"} {
+	for _, mode := range []string{"probe", "backup", "concurrent", "concurrent-reset", "failure"} {
 		t.Run(mode, func(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestSnapshotForwardSuccessLeavesStderrEmpty$", "-test.timeout=30s")
-			cmd.Env = append(os.Environ(), "OBERTH_TEST_SNAPSHOT_FORWARD="+mode)
+			cmd.Env = append(os.Environ(), "OBERTH_TEST_SNAPSHOT_FORWARD="+mode, "GOMAXPROCS="+strconv.Itoa(runtime.GOMAXPROCS(0)))
 			var output, diagnostic bytes.Buffer
 			cmd.Stdout, cmd.Stderr = &output, &diagnostic
 			if err := cmd.Run(); err != nil {
 				t.Fatal("forwarded snapshot failed", err, output.String(), diagnostic.String())
 			}
-			if diagnostic.Len() != 0 {
-				t.Fatal("successful snapshot printed stderr", diagnostic.String())
+			want := ""
+			if mode == "failure" {
+				want = "unavailable: Store connection lost - Check the store Pod and port-forward, then rerun the backup.\n"
+			}
+			if diagnostic.String() != want {
+				t.Fatal("snapshot stderr differs from its outcome", diagnostic.String(), want)
 			}
 		})
 	}
@@ -48,8 +54,8 @@ func TestSnapshotForwardSuccessLeavesStderrEmpty(t *testing.T) {
 
 func exerciseSnapshotForward(t *testing.T, mode string) {
 	t.Helper()
-	if mode == "concurrent" {
-		exerciseConcurrentSnapshotForward(t)
+	if mode == "concurrent" || mode == "concurrent-reset" {
+		exerciseConcurrentSnapshotForward(t, mode == "concurrent-reset")
 		return
 	}
 	var snapshots atomic.Int64
@@ -64,11 +70,8 @@ func exerciseSnapshotForward(t *testing.T, mode string) {
 	}
 	defer client.Close()
 	request := secretstore.SnapshotRequest{Config: secretstore.Config{AuthMount: "kubernetes"}, JWT: []byte("projection"), Limit: forwardSnapshotSize}
-	if mode == "backup" {
-		out := &countingWriter{out: io.Discard}
-		if err := client.Snapshot(t.Context(), request, out); err != nil || out.n != forwardSnapshotSize {
-			t.Fatal("backup did not transfer the complete snapshot", err, out.n)
-		}
+	if mode == "backup" || mode == "failure" {
+		exerciseForwardSnapshotBackup(t, client, request, mode)
 	} else {
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
@@ -78,6 +81,20 @@ func exerciseSnapshotForward(t *testing.T, mode string) {
 	}
 	if snapshots.Load() != 1 {
 		t.Fatal("forwarded operation transferred snapshots more than once", snapshots.Load())
+	}
+}
+
+func exerciseForwardSnapshotBackup(t *testing.T, client *secretstore.Client, request secretstore.SnapshotRequest, mode string) {
+	t.Helper()
+	out := &countingWriter{out: io.Discard}
+	err := client.Snapshot(t.Context(), request, out)
+	if mode == "failure" {
+		if err == nil || out.n == 0 {
+			t.Fatal("truncated forwarded snapshot did not fail after copying data", err, out.n)
+		}
+		_, _ = fmt.Fprintln(os.Stderr, err)
+	} else if err != nil || out.n != forwardSnapshotSize {
+		t.Fatal("backup did not transfer the complete snapshot", err, out.n)
 	}
 }
 
@@ -96,6 +113,10 @@ func snapshotForwardHandler(t *testing.T, mode string, snapshots *atomic.Int64) 
 				length = 1 << 40 // This response cannot finish within the review deadline.
 			}
 			w.Header().Set("Content-Length", strconv.Itoa(length))
+			if mode == "failure" {
+				_, _ = io.WriteString(w, "partial snapshot")
+				return // net/http closes this truncated response's connection.
+			}
 			_, err := io.WriteString(w, strings.Repeat("snapshot", forwardSnapshotSize/8))
 			if mode == "probe" && err == nil {
 				w.(http.Flusher).Flush()

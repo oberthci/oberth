@@ -2,9 +2,12 @@ package installer
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/pem"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -15,7 +18,7 @@ import (
 	"github.com/oberthci/oberth/internal/secretstore"
 )
 
-func exerciseConcurrentSnapshotForward(t *testing.T) {
+func exerciseConcurrentSnapshotForward(t *testing.T, reset bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -30,7 +33,12 @@ func exerciseConcurrentSnapshotForward(t *testing.T) {
 	address, dialer, closeForward := snapshotForward(t, server.Listener.Addr().String())
 	defer closeForward()
 	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
-	client, err := dialer.storeClient(secretstore.Connection{URL: address, ServerName: "example.com", CA: ca})
+	connection := secretstore.Connection{URL: address, ServerName: "example.com", CA: ca}
+	open := dialer.storeClient
+	if reset {
+		open = func(c secretstore.Connection) (*secretstore.Client, error) { return resettingSnapshotClient(t, c) }
+	}
+	client, err := open(connection)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,6 +68,41 @@ func exerciseConcurrentSnapshotForward(t *testing.T) {
 	if snapshots.Load() != 1 {
 		t.Fatal("concurrent review transferred multiple snapshots", snapshots.Load())
 	}
+}
+
+func resettingSnapshotClient(t *testing.T, connection secretstore.Connection) (*secretstore.Client, error) {
+	t.Helper()
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(connection.CA) {
+		t.Fatal("snapshot test CA is invalid")
+	}
+	var peers sync.Map
+	connection.Transport = &http.Transport{
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, ServerName: connection.ServerName},
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+			if err == nil {
+				peers.Store(conn.LocalAddr().String(), conn)
+			}
+			return conn, err
+		},
+	}
+	connection.BeforeProbeCancel = func(peer net.Addr) {
+		// Force the HTTP peer to win teardown while client-go is still copying.
+		// The sibling request must survive this probe's TCP reset.
+		conn, ok := peers.Load(peer.String())
+		if !ok {
+			t.Fatal("probe socket missing", peer)
+		}
+		tcp := conn.(*net.TCPConn)
+		if err := tcp.SetLinger(0); err != nil {
+			t.Fatal(err)
+		}
+		if err := tcp.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return secretstore.New(connection)
 }
 
 func concurrentSnapshotHandler(snapshot http.Handler, started chan<- struct{}, release <-chan struct{}) http.Handler {
