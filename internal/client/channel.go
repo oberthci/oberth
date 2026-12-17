@@ -144,7 +144,7 @@ func channelFact(e model.AgentEvent) channelNotice {
 	}
 	command, id := "run_get", e.RunID
 	var data struct {
-		model.HeldNotice
+		model.LiveHold
 		Result string `json:"result"`
 	}
 	_ = json.Unmarshal(e.Data, &data)
@@ -166,6 +166,10 @@ func channelFact(e model.AgentEvent) channelNotice {
 				meta["reason"] = reason
 			}
 		}
+		if data.AvailabilityUnknown {
+			command = "run_get"
+			meta["availability_unknown"], meta["actionable"] = "true", "false"
+		}
 	case "promotion.finished":
 		command, id = "promote_status", e.PromotionID
 	}
@@ -181,13 +185,13 @@ func channelFact(e model.AgentEvent) channelNotice {
 // Only fixed words and bounded identifier characters enter a push. In particular,
 // Authored summaries, commands and step names never enter notification text.
 func channelContent(e model.AgentEvent) string {
-	if e.ID <= 0 {
+	if e.ID < 0 || e.ID == 0 && e.Kind != "run.held" {
 		return ""
 	}
 	var text, id string
 	switch e.Kind {
 	case "run.held":
-		text, id = "Run %s held", e.RunID
+		return channelHeldContent(e)
 	case "run.hold_ended":
 		text, id = "Run %s hold ended", e.RunID
 	case "run.finished":
@@ -217,4 +221,16 @@ func channelID(id string) bool {
 		}
 	}
 	return true
+}
+
+func channelHeldContent(e model.AgentEvent) string {
+	if !channelID(e.RunID) {
+		return ""
+	}
+	var h model.LiveHold
+	_ = json.Unmarshal(e.Data, &h)
+	if h.AvailabilityUnknown {
+		return "hold state unknown; read run state"
+	}
+	return fmt.Sprintf("Run %s held; event %d", e.RunID, e.ID)
 }

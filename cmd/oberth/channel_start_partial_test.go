@@ -37,25 +37,26 @@ func TestChannelFirstStartPartialHoldObservation(t *testing.T) {
 				observePartialChannelHolds(t, f)
 			}
 			checkPartialChannelSnapshot(t, f, partial)
-			a, diagnostic := boundMCPApplication(t, f.svc.Bindings())
+			a, _ := boundMCPApplication(t, f.svc.Bindings())
 			a.config.Transport = channelArrivalTransport(t, f, a.config.Transport)
-			if partial {
-				checkChannelUnresolvedStart(t, a, diagnostic)
-			}
-			pods.failed = ""
-			recoverChannelSiblingHolds(t, f, end)
 			decoder, stop := channelCommandPeer(t, a)
-			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end - 1, 1})
-			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end, 2})
+			if partial {
+				checkChannelPartialNotices(t, decoder)
+			} else {
+				checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end, 1})
+				checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end, 2})
+			}
 			checkChannelStartEvent(t, decoder, channelStartEvent{"publication.failed", end + 1, 3})
 			stop()
+			pods.failed = ""
+			recoverChannelSiblingHolds(t, f, end+1)
 			next := stateport.EventWrite{Event: model.AgentEvent{Kind: "publication.failed", Repo: f.run.Repo, RunID: f.run.ID, At: f.owner.c.clock.Now()}, Dedupe: "invented-mixed-restart-arrival"}
 			if err := f.owner.c.store.RecordEvents(t.Context(), []stateport.EventWrite{next}); err != nil {
 				t.Fatal(err)
 			}
 			decoder, stop = channelCommandPeer(t, a)
-			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end - 1, 4})
-			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end, 5})
+			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end + 2, 4})
+			checkChannelStartEvent(t, decoder, channelStartEvent{"run.held", end + 2, 5})
 			checkChannelRestartSummary(t, decoder, 1, channelStartEvent{id: end + 1, sequence: 6})
 			stop()
 		})
@@ -181,5 +182,30 @@ func checkChannelRestartSummary(t *testing.T, decoder *json.Decoder, count int, 
 	}
 	if err := decoder.Decode(&frame); err != nil || frame.Params.Content != fmt.Sprintf(`%d older facts; channel_catch_up {"event_id":%d}`, count, cursor.id) || frame.Params.Meta["sequence"] != fmt.Sprint(cursor.sequence) {
 		t.Fatal("missing restart summary", frame, err)
+	}
+}
+
+func checkChannelPartialNotices(t *testing.T, decoder *json.Decoder) {
+	t.Helper()
+	// The verified sibling and unreadable sibling each arrive once.
+	var notices [2]struct {
+		Params struct {
+			Content string
+			Meta    map[string]string
+		}
+	}
+	unknown, known := 0, 0
+	for i := range notices {
+		if err := decoder.Decode(&notices[i]); err != nil {
+			t.Fatal(err)
+		}
+		if notices[i].Params.Content == "hold state unknown; read run state" {
+			unknown++
+		} else if notices[i].Params.Meta["kind"] == "run.held" {
+			known++
+		}
+	}
+	if unknown != 1 || known != 1 {
+		t.Fatal("lost partial snapshot", notices)
 	}
 }

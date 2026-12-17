@@ -3,14 +3,11 @@ package client
 import (
 	"encoding/json"
 	"fmt"
-	"slices"
-	"sort"
 	"strconv"
 	"time"
 
 	"github.com/oberthci/oberth/internal/apicontract"
 	"github.com/oberthci/oberth/internal/model"
-	"github.com/oberthci/oberth/internal/publicerr"
 )
 
 func (b *bridge) startChannelAtEnd() error {
@@ -34,18 +31,13 @@ func (b *bridge) startChannelAtEnd() error {
 			return err
 		}
 	}
-	facts, err := b.channelOpenHolds(end)
-	if err != nil {
-		return err
-	}
 	if err := b.saveChannelStart(end, older, lostThrough); err != nil {
 		return err
 	}
 	if !saved && end > 0 && b.config.Diagnostic != nil {
 		_, _ = fmt.Fprintf(b.config.Diagnostic, "Channel history through event %d skipped\n", end)
 	}
-	sort.Slice(facts, func(i, j int) bool { return facts[i].ID < facts[j].ID })
-	for _, e := range facts {
+	for _, e := range page.OpenHolds {
 		if err := b.pushChannelFact(e); err != nil {
 			return err
 		}
@@ -73,7 +65,7 @@ func (b *bridge) saveChannelStart(end int64, older int, lostThrough int64) error
 	if older == 0 && lostThrough > 0 {
 		return b.recoverChannelGap(apicontract.EventResult{EventPage: model.EventPage{Gap: true, PrunedThroughID: lostThrough, NextAfterID: end}})
 	}
-	// Reserve the boundary before output; initial holds retain their journal IDs.
+	// Reserve the boundary before output; initial holds share this cursor.
 	next := b.channelDisk.cursor
 	next.EventID = max(next.EventID, end)
 	return b.channelDisk.save(next)
@@ -109,115 +101,6 @@ func (b *bridge) channelOlderFacts(after, end int64) (int, int64, error) {
 	return count, lostThrough, nil
 }
 
-func (b *bridge) channelOpenHolds(end int64) ([]model.AgentEvent, error) {
-	facts := []model.AgentEvent{}
-	args := apicontract.RunListArgs{Own: true, Held: true, Limit: 100}
-	for {
-		var page apicontract.RunPage
-		if err := b.channelRead(func() error { return b.client.Invoke(b.backgroundCtx, "run_list", args, &page) }); err != nil {
-			return nil, err
-		}
-		for _, run := range page.Runs {
-			held, err := b.channelHeldEvents(run, end)
-			if err != nil {
-				return nil, err
-			}
-			facts = append(facts, held...)
-		}
-		if page.NextCursor == "" {
-			return facts, nil
-		}
-		args.Before = page.NextCursor
-	}
-}
-
-func (b *bridge) channelHeldEvents(run apicontract.RunRecord, end int64) ([]model.AgentEvent, error) {
-	// The hold list retains unknown entries omitted from the run projection.
-	var holds apicontract.HoldPage
-	if err := b.channelRead(func() error {
-		return b.client.Invoke(b.backgroundCtx, "run_hold_list", apicontract.RunHoldListArgs{ID: run.ID}, &holds)
-	}); err != nil {
-		return nil, err
-	}
-	if slices.ContainsFunc(holds.Holds, func(h model.LiveHold) bool { return h.AvailabilityUnknown }) {
-		return nil, publicerr.New(publicerr.Unavailable, model.AssistanceHoldUnknown, model.HoldRetryRemedy, nil)
-	}
-	run.Holds = holds.Holds
-	facts := channelHoldSnapshot(run, end)
-	if err := b.channelHoldHistory(run, end, facts); err != nil {
-		return nil, err
-	}
-	out := make([]model.AgentEvent, 0, len(facts))
-	for _, e := range facts {
-		// Retained events after the startup boundary belong to the standing watch.
-		if e.ID <= end {
-			out = append(out, e)
-		}
-	}
-	return out, nil
-}
-
-func (b *bridge) channelHoldHistory(run apicontract.RunRecord, end int64, facts map[string]model.AgentEvent) error {
-	args := apicontract.EventsWaitArgs{Own: true, Snapshot: true, AfterID: new(int64(0)), RunIDs: []string{run.ID}, Kinds: []string{"run.held"}, Limit: 200}
-	through := end
-	for {
-		var page apicontract.EventResult
-		err := b.channelRead(func() error { var err error; page, err = b.client.ReadEvents(b.backgroundCtx, args); return err })
-		if err != nil {
-			return err
-		}
-		// Freeze the first history snapshot, including entries journaled after the
-		// original startup boundary. Later arrivals cannot extend this scan.
-		if *args.AfterID == 0 {
-			through = max(end, page.LatestID)
-		}
-		for _, e := range page.Events {
-			if key := currentChannelHold(run, e); key != "" {
-				facts[key] = e
-			}
-		}
-		if !page.HasMore || page.NextAfterID >= through {
-			return nil
-		}
-		if page.NextAfterID <= *args.AfterID {
-			return failure("reply", nil)
-		}
-		args.AfterID = new(page.NextAfterID)
-	}
-}
-
-// Seed from current observations so pruning cannot hide an open hold. A retained
-// journal entry replaces the snapshot's cursor without changing hold selection.
-func channelHoldSnapshot(run apicontract.RunRecord, end int64) map[string]model.AgentEvent {
-	facts := map[string]model.AgentEvent{}
-	for _, h := range run.Holds {
-		data, _ := json.Marshal(h.HeldNotice)
-		e := model.AgentEvent{ID: end, RunID: run.ID, Kind: "run.held", Data: data}
-		if key := currentChannelHold(run, e); key != "" {
-			facts[key] = e
-		}
-	}
-	return facts
-}
-
-// Own event projections retain the native node and hold-entry time, without
-// authored step names or private helper identity.
-func currentChannelHold(run apicontract.RunRecord, e model.AgentEvent) string {
-	var notice model.HeldNotice
-	if json.Unmarshal(e.Data, &notice) != nil {
-		return ""
-	}
-	for _, h := range run.Holds {
-		if h.Reason == model.HoldClosedReason || h.Reason == model.HoldReleasedReason {
-			continue
-		}
-		if h.BoundTo(run.ID) && channelHoldIdentityFor(run.ID, h.HeldNotice) == channelHoldIdentityFor(run.ID, notice) {
-			return h.ContinuationKey()
-		}
-	}
-	return ""
-}
-
 // Own journal projections expose the native node and hold-entry time, which
 // identify the same entry in the complete hold observation.
 type channelHoldIdentity struct {
@@ -230,11 +113,11 @@ func channelHoldIdentityFor(run string, h model.HeldNotice) channelHoldIdentity 
 }
 
 func channelHeldIdentity(e model.AgentEvent) (channelHoldIdentity, bool) {
-	var h model.HeldNotice
-	if e.Kind != "run.held" || json.Unmarshal(e.Data, &h) != nil {
+	var h model.LiveHold
+	if e.Kind != "run.held" || json.Unmarshal(e.Data, &h) != nil || h.AvailabilityUnknown {
 		return channelHoldIdentity{}, false
 	}
-	return channelHoldIdentityFor(e.RunID, h), true
+	return channelHoldIdentityFor(e.RunID, h.HeldNotice), true
 }
 
 func (b *bridge) rememberChannelSnapshotHold(e model.AgentEvent, end int64) {

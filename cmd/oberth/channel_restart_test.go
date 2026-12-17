@@ -68,7 +68,7 @@ func seedChannelRestartFacts(t *testing.T, f *heldStatusFixture) int64 {
 		t.Fatal(err)
 	}
 	f.observe(t)
-	hold := model.HeldNotice{RunID: f.run.ID, NodeID: "node", PodUID: "pod", Generation: 1, HeldSince: f.owner.c.clock.Now(), OpenBy: f.owner.c.clock.Now().Add(30 * time.Minute), SecondsAfterOpen: 1800}
+	hold := channelCurrentNotice(t, f)
 	if err := f.svc.Held(t.Context(), hold); err != nil {
 		t.Fatal(err)
 	}

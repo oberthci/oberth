@@ -14,7 +14,7 @@ type AuditListArgs struct {
 
 type EventsWaitArgs struct {
 	AfterID  *int64   `json:"after_id,omitempty" desc:"Resume using next_after_id, including empty replies." min:"0" sensitive:"false" position:"0"`
-	Snapshot bool     `json:"snapshot,omitempty" desc:"Return current cursor immediately without waiting." sensitive:"false" position:"0"`
+	Snapshot bool     `json:"snapshot,omitempty" desc:"Return now; own:true without after_id adds holds." sensitive:"false" position:"0"`
 	Kinds    []string `json:"kinds,omitempty" desc:"Kinds, including issue.updated, issue.leased and issue.released; empty selects all." maxItems:"32" sensitive:"false" position:"0"`
 	Limit    int      `json:"limit,omitempty" desc:"Page size; continue with the returned cursor." min:"1" max:"200" default:"100" sensitive:"false" position:"0"`
 	Own      bool     `json:"own,omitempty" desc:"Only observations by the authenticated identity." sensitive:"false" position:"0"`

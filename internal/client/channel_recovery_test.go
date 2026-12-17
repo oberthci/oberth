@@ -21,6 +21,7 @@ type channelJournal struct {
 	t      *testing.T
 	mu     sync.Mutex
 	events []model.AgentEvent
+	holds  []model.AgentEvent
 }
 
 func (j *channelJournal) appendEvent(id int64) {
@@ -39,7 +40,11 @@ func (j *channelJournal) Prepare(_ context.Context, c apicontract.Caller, q apic
 			<-ctx.Done()
 			return apicontract.EventResult{}, ctx.Err()
 		}
-		return apicontract.EventResult{EventPage: page}, nil
+		result := apicontract.EventResult{EventPage: page}
+		if q.Snapshot && q.AfterID == nil {
+			result.OpenHolds = j.holds
+		}
+		return result, nil
 	}, nil
 }
 

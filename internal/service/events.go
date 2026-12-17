@@ -127,8 +127,7 @@ func (s *Service) prepareEventsWait(ctx context.Context, a actor.Actor, q eventQ
 				if err != nil {
 					return apicontract.EventResult{}, err
 				}
-				page, err := s.eventsSince(ctx, current, query)
-				return apicontract.EventResult{EventPage: page}, err
+				return s.eventSnapshot(ctx, current, query)
 			})
 		}, nil
 	}

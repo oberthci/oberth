@@ -63,8 +63,8 @@ func TestChannelRestartSummarizesThreeHundredFacts(t *testing.T) {
 	data, _ := json.Marshal(model.HeldNotice{NodeID: "node"})
 	j.events[199] = model.AgentEvent{ID: 800, RunID: "invented-run", Kind: "run.held", Data: data}
 	bindings := fake.Bindings()
+	j.holds = []model.AgentEvent{snapshotChannelHold(900, false)}
 	bindings.EventsWait.Handler = j
-	bindings.RunList.Handler = firstChannelRunHandler(t, true)
 	bindings.RunHoldList.Handler = &fake.Handler[apicontract.RunHoldListArgs, apicontract.HoldPage]{Value: apicontract.HoldPage{Holds: firstChannelRun().Holds}}
 	b, cfg := channelBootstrapBridge(t, bindings)
 	if err := b.channelDisk.save(channelCursor{EventID: 600, Sequence: 7}); err != nil {
@@ -75,7 +75,7 @@ func TestChannelRestartSummarizesThreeHundredFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	notices := channelNotices(t, b)
-	if len(notices) != 2 || notices[0].Meta["event_id"] != "800" || notices[0].Meta["sequence"] != "8" || notices[1].Content != `300 older facts; channel_catch_up {"event_id":600}` || notices[1].Meta["sequence"] != "9" {
+	if len(notices) != 2 || notices[0].Meta["event_id"] != "900" || notices[0].Meta["sequence"] != "8" || notices[1].Content != `300 older facts; channel_catch_up {"event_id":600}` || notices[1].Meta["sequence"] != "9" {
 		t.Fatal("restart replayed stale facts or lost its sequence", notices)
 	}
 	b.channelDisk.close()
