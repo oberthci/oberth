@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -111,15 +112,7 @@ func TestLostTaskReplyRecoveredRefusalIsSeparateOutage(t *testing.T) {
 func taskExpiryClient(t *testing.T, mode string) *Client {
 	t.Helper()
 	var calls atomic.Int32
-	c, _ := lostTaskClient(t, io.EOF, func(_ http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
-		n := calls.Add(1)
-		if mode != "quiet" && n == 1 {
-			taskFixtureDelay(5 * time.Second)
-			panic(http.ErrAbortHandler)
-		}
-		<-r.Context().Done()
-	}, func(time.Duration) bool { return mode == "refused" && calls.Load() > 0 })
+	c, _ := lostTaskClient(t, io.EOF, taskExpiryHandler(mode, &calls), func(time.Duration) bool { return mode == "refused" && calls.Load() > 0 })
 	if mode == "dial-stall" {
 		native := c.http.Transport.(*http.Transport)
 		dial := native.DialContext
@@ -133,4 +126,36 @@ func taskExpiryClient(t *testing.T, mode string) *Client {
 	}
 
 	return c
+}
+
+func taskExpiryHandler(mode string, calls *atomic.Int32) http.HandlerFunc {
+	return func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		n := calls.Add(1)
+		if mode != "quiet" && n == 1 {
+			taskFixtureDelay(5 * time.Second)
+			panic(http.ErrAbortHandler)
+		}
+		<-r.Context().Done()
+		// Returning here lets net/http race the timeout with an empty 200 reply.
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func TestTaskExpiryFixtureAbortsCanceledRequest(t *testing.T) {
+	for _, mode := range []string{"quiet", "connected"} {
+		t.Run(mode, func(t *testing.T) {
+			var calls atomic.Int32
+			calls.Store(1)
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			req := httptest.NewRequestWithContext(ctx, http.MethodPost, "https://listener.test", nil)
+			defer func() {
+				if got, ok := recover().(error); !ok || !errors.Is(got, http.ErrAbortHandler) {
+					t.Fatalf("canceled handler returned a success response: %v", got)
+				}
+			}()
+			taskExpiryHandler(mode, &calls)(httptest.NewRecorder(), req)
+		})
+	}
 }
