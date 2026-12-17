@@ -1,7 +1,7 @@
 # Supported database recovery
 
-The supported schemas are 22 through 28. Server startup applies the retained
-22-to-23, 23-to-24, 24-to-25, 25-to-26 26-to-27 and 27-to-28 steps in one transaction.
+The supported schemas are 22 through 29. Server startup applies the retained
+22-to-23, 23-to-24, 24-to-25, 25-to-26, 26-to-27, 27-to-28 and 28-to-29 steps in one transaction.
 Schema 23 is also the schema of v0.30.58, the pinned public base.
 Backup inspection and restore preserve the archived bytes; they never migrate a
 database. Restore verifies before publishing the database or host pins.
@@ -40,3 +40,7 @@ keys renew after an administrator's uplink_cert. Fresh creation composes all ste
 moves each single membership to `issue_milestones` and removes the old JSON field
 in the same migration transaction. Issues and milestone parents retain their IDs,
 revisions and audit history. Recovery uses the previous writer and its backup.
+
+`schema28` pins the v0.30.66 writer. The 28-to-29 step retires obsolete string
+advice in event envelopes and hold payloads. Hold facts, authored data and current
+structured advice are preserved; decoding failures do not imply database damage.

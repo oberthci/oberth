@@ -58,7 +58,7 @@ func (r *statsRead) runPage(ctx context.Context, q statsPageQuery, page *statsPa
 			target any
 		}{{summary, &v.Run.RunSummary}, {origin, &v.Run.Origin}, {plan, &v.Run.Admission.Plan}, {steps, &v.Run.Steps}} {
 			if err = json.Unmarshal([]byte(item.body), item.target); err != nil {
-				return refuse(corrupt, err)
+				return refuse(recordFormat, err)
 			}
 		}
 		v.Run.Sequence = page.cursor.sequence

@@ -31,7 +31,7 @@ func TestMilestoneMembershipSchema28Upgrade(t *testing.T) {
 	s, err := Open(t.Context(), path, testOptions())
 	requireOK(t, err)
 	defer func() { requireOK(t, s.Close()) }()
-	requireOK(t, checkSchema(t.Context(), s.readers, 28))
+	requireOK(t, checkSchema(t.Context(), s.readers, Schema))
 	assertMigrationRecords(t, s, fixture)
 	for id, parent := range legacy {
 		v, err := s.Issue(t.Context(), id)
