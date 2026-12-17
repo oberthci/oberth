@@ -321,3 +321,15 @@ test('inferred Closed uses the closed panel page as well as closed issue rows',a
  const {nodes}=await screen('?milestone=7',{open:0,closed:2});
  assert.deepEqual(nodes(cls('ms-row')).map(n=>n.attrs['data-key']),['7']);
 });
+
+test('long single-paragraph intent stays behind More without losing text',async()=>{
+ const {box}=await screen('?view=all');
+ for(const body of ['Prepare installation and recovery before the release demonstration. '.repeat(14),'a'.repeat(179)+'🚀 Confirm the final checklist.']) {
+  const summary=box.milestoneSummary({id:7,title:'Example release',body});
+  const details=find(summary,n=>n.tag==='details')[0];assert.ok(details,'a long paragraph needs More');
+  const parts=find(summary,cls('milestone-intent'));assert.equal(parts.length,2);
+  assert.equal(parts.map(n=>n.textContent).join(''),body);
+  assert.ok(parts[0].textContent.length<body.length);
+  assert.ok(!/[\uD800-\uDFFF]/u.test(parts[0].textContent),'preview must not split a Unicode code point');
+ }
+});

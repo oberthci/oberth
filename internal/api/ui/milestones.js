@@ -112,7 +112,8 @@ function milestoneFooter(page, choice) {
 }
 function milestoneSummary(issue, expanded = false) {
  if (!issue?.id) return null;
- const counts = issue.milestone_summary?.counts, lines = (issue.body || "").split("\n"), preview = lines.slice(0, 3).join("\n");
+ const counts = issue.milestone_summary?.counts, body = issue.body || "";
+ const preview = Array.from(body.split("\n").slice(0, 3).join("\n")).slice(0, 180).join(""), remainder = body.slice(preview.length).replace(/^\n/, "");
  const url = "/issues?milestone=" + issue.id;
  const copy = h("button", {type: "button", onclick: async () => {
   try { await navigator.clipboard.writeText(new URL(url, location.href).href); copy.textContent = "Copied"; }
@@ -123,5 +124,5 @@ function milestoneSummary(issue, expanded = false) {
   h("div", {class: "milestone-summary-facts"}, issue.due ? "Due " + issue.due : "No due date",
    counts ? " · " + number(counts.open) + " open · " + number(counts.closed) + " closed" : " · " + (issue.milestone_summary_reason || "Progress unavailable")),
   preview ? h("pre", {class: "milestone-intent"}, preview) : null,
-  lines.length > 3 ? h("details", {open: expanded ? "" : null}, h("summary", {}, "More"), h("pre", {class: "milestone-intent"}, lines.slice(3).join("\n"))) : null);
+  remainder ? h("details", {open: expanded ? "" : null}, h("summary", {}, "More"), h("pre", {class: "milestone-intent"}, remainder)) : null);
 }
