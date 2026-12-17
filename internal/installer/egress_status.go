@@ -46,11 +46,12 @@ func RunEgressDrift(ctx context.Context, client kubernetes.Interface, namespace 
 		return EgressDrift{}, networkProblem()
 	}
 	api, exceptions, internet := egressPolicyAddresses(policy)
+	excluded := egressNetwork{IPv4Except: exceptions}
 	for _, destination := range live.APIServers {
 		if !hasAPIDestination(api, destination) {
 			return egressAddressRemedy("API", apiAddresses(api), apiAddresses(live.APIServers)), nil
 		}
-		if needsEgressException(internet, destination.CIDR) && !slices.Contains(exceptions, destination.CIDR) {
+		if needsEgressException(internet, destination.CIDR) && !excluded.contains(strings.Split(destination.CIDR, "/")[0]) {
 			return egressAddressRemedy("API", hostAddresses(exceptions), apiAddresses(live.APIServers)), nil
 		}
 	}
@@ -111,8 +112,9 @@ func nodeEgressDrift(ctx context.Context, client kubernetes.Interface, exception
 		}
 	}
 	addresses := append(live.IPv4Except, live.IPv6Except...)
+	excluded := egressNetwork{IPv4Except: exceptions}
 	for _, address := range addresses {
-		if needsEgressException(internet, address) && !slices.Contains(exceptions, address) {
+		if needsEgressException(internet, address) && !excluded.contains(strings.Split(address, "/")[0]) {
 			return egressAddressRemedy("nodes", hostAddresses(exceptions), hostAddresses(addresses)), nil
 		}
 	}
