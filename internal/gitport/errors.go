@@ -73,7 +73,9 @@ func (e *AuthorRefusalError) Error() string {
 }
 
 type UnavailableError struct {
-	Op        string
+	Op string
+	// Command is the native Git subcommand, without arguments or credentials.
+	Command   string
 	Cause     error
 	DeniedKey string
 }
@@ -99,6 +101,9 @@ func (e *UnavailableError) Remedy() string {
 }
 func (e *UnavailableError) Error() string {
 	text := e.Reason() + " " + e.Remedy()
+	if e.Command != "" {
+		text += fmt.Sprintf(" Command: %q.", e.Command)
+	}
 	if e.Op == "forge" {
 		if e.DeniedKey != "" {
 			text += " Fingerprint: " + e.DeniedKey
