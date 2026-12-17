@@ -1,6 +1,6 @@
 "use strict";
 // Read-only issue screens. Filters, search and paging live in the address.
-const issueChoice = query => Object.fromEntries(["view", "query", "before", "after", "milestone", "milestones", "kind", "label", "repo", "priority", "milestone_state", "milestone_query"].map(key => [key, query.get(key)]));
+const issueChoice = query => Object.fromEntries(["view", "query", "before", "after", "milestone", "milestones", "kind", "label", "repo", "priority", "milestone_state", "milestone_query", "milestone_before", "milestone_after"].map(key => [key, query.get(key)]));
 const number = value => (value || 0).toLocaleString("en-US", {useGrouping: false});
 function span(milliseconds, up) {
  const round = up ? Math.ceil : Math.floor, seconds = round(Math.max(0, milliseconds) / 1000);
@@ -37,12 +37,14 @@ function fitIssueHolders(root) {
   const narrow = innerWidth < 1440;
   list.classList.remove("labels-hidden", "title-room", "name-room", "agent-room", "agent-hidden");
   list.classList.toggle("repo-short", narrow);
-  // Labels are chosen beside a 40ch title; the title then takes the room they leave.
+  // Choose labels beside the existing 40ch title; memberships share the remaining text room.
+  list.classList.add("fitting-labels");
   if ([...list.querySelectorAll(".issue-label")].some(label => {
    if (!label.checkVisibility()) return false;
    const box = label.getBoundingClientRect(), parent = label.parentElement.getBoundingClientRect();
    return box.left < parent.left - .5 || box.right > parent.right + .5 || box.bottom > parent.bottom + .5;
   })) list.classList.add("labels-hidden");
+  list.classList.remove("fitting-labels");
   list.classList.add("title-room");
   const measure = document.createElement("canvas").getContext("2d");
   const squeezed = () => [...list.querySelectorAll(".issue-title .title")].some(title => {
@@ -83,7 +85,7 @@ function issueLabels(issue) {
 function issueRow(issue, back, now, view = "all") {
  const repo = issue.repo ? shortIssueRepo(issue.repo) : "—";
  const agent = holder(issue, now);
- return h("a", {class: "row", href: "/issues/" + issue.id + back, "data-key": String(issue.id), title: [issue.title, agent.title].filter(Boolean).join(" · ")},
+ return h("a", {class: "row", href: "/issues/" + issue.id + back, "data-key": String(issue.id), title: [issue.title, issue.milestones?.length ? "Milestones: " + issue.milestones.map(id => "#" + id).join(", ") : null, agent.title].filter(Boolean).join(" · ")},
   h("span", {class: "issue-id"}, "#" + issue.id, h("span", {class: "issue-priority " + issue.priority, title: "Priority: " + issue.priority, role: "img", "aria-label": "Priority: " + issue.priority})),
   issueTitleCell(issue),
   h("span", {class: "place", title: issue.repo || "—"}, repo), view === "all" ? workChip(issue.state === "closed" ? "closed" : issue.status) : null,
@@ -98,12 +100,23 @@ function issuesScreen(view, id) {
  if (id) return issueScreen(view, id);
  if (new URLSearchParams(location.search).get("agents") === "online") return agentsScreen(view);
  const signal = view.controller.signal, tabs = h("div"), scope = h("div", {class: "issue-scope"}), bottom = h("div"), region = h("div", {class: "issues"});
+ const summary = h("div");
  const sidebar = h("aside", {class: "milestones", "aria-label": "Issue filters"});
  const picker = h("select", {class: "milestone-picker", hidden: "", "data-key": "milestone", "aria-label": "Milestone", onchange: () => navigate(picker.value)});
  const priorityPicker = h("select", {class: "milestone-picker priority-picker", "data-key": "priority", "aria-label": "Priority", onchange: () => navigate(priorityPicker.value)});
  paintPriorityPicker(priorityPicker, issueChoice(new URLSearchParams(location.search)));
  const bar = listFilterBar(view, tabs, "issues");
- main.append(scope, filterWorkspace(bar, [picker, priorityPicker, region, bottom], sidebar, "issues-workspace"));
+ main.append(scope, filterWorkspace(bar, [picker, priorityPicker, summary, region, bottom], sidebar, "issues-workspace"));
+ const reloadPanel = patch => {
+  const query = new URLSearchParams(location.search), choice = {...issueChoice(query), ...patch, milestone_before: null, milestone_after: null};
+  for (const key of ["milestone_query", "milestone_before", "milestone_after"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
+  history.replaceState(null, "", "/issues?" + query);
+  for (const key of ["milestone_query", "milestone_before", "milestone_after"]) updateListLinks(key, choice[key], path => path === "/issues" || path.startsWith("/issues/"));
+  clearTimeout(view.panelTimer);
+  view.revision = (view.revision || 0) + 1; view.readController?.abort();
+  view.panelTimer = setTimeout(() => { view.reading = null; refresh(view); }, 180);
+ };
+ signal.addEventListener("abort", () => clearTimeout(view.panelTimer), {once: true});
  view.requery = () => {
   if (view.listData) view.listData.choice.query = new URLSearchParams(location.search).get("query");
  };
@@ -115,20 +128,23 @@ function issuesScreen(view, id) {
   const requested = issueViews.some(([key]) => key === choice.view) ? choice.view : null, initialState = issueViewState(requested || "all", choice);
   const initialRead = readIssuePage({...choice, view: requested || "all", state: initialState, limit: requested && !["all", "closed"].includes(requested) ? 1 : 50}, readSignal, true);
   const pageRead = requested && !["all", "closed"].includes(requested) ? readIssueView(choice, requested, readSignal) : null;
-  const [initial, pendingPage] = await Promise.all([initialRead, pageRead, view.discovery]);
+  const selected = selectedMilestones(choice);
+  const summaryRead = selected.length === 1 ? readWorkspaceIssue(selected[0], readSignal) : null;
+  const [initial, pendingPage, selectedIssue] = await Promise.all([initialRead, pageRead, summaryRead, view.discovery]);
   if (signal.aborted || view.revision !== revision) return;
   if (choice.milestones) {
    const canonical = new URL(milestoneSelection(choice, selectedMilestones(choice), initial.milestones), location.href);
    Object.assign(choice, issueChoice(canonical.searchParams), {before: choice.before, after: choice.after});
    for (const key of ["milestones", "milestone", "unassigned"]) { if (choice[key]) query.set(key, choice[key]); else query.delete(key); }
   }
-  choice.view = requested || milestoneDefaultView(initial.milestones?.find(item => String(item.id) === choice.milestone));
+  choice.view = requested || milestoneDefaultView(selectedIssue ? {...selectedIssue, counts: selectedIssue.milestone_summary?.counts} : initial.milestones?.find(item => String(item.id) === choice.milestone));
   query.delete("unassigned");
   query.set("view", choice.view);
   history.replaceState(null, "", "/issues?" + query);
   let page = ["all", "closed"].includes(choice.view) ? initial : pendingPage;
   if (!requested && choice.view === "closed") page = await readIssuePage({...choice, state: "closed", limit: 50}, readSignal, true);
-  page = {...page, milestones: initial.milestones, counts: !requested && choice.view === "closed" ? page.counts : initial.counts, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
+  const metadata = !requested && choice.view === "closed" ? page : initial;
+  page = {...page, selectedMilestone: selectedIssue ? {...selectedIssue, counts: selectedIssue.milestone_summary?.counts} : null, workspace: metadata.workspace, milestones: metadata.milestones, counts: metadata.counts, presence: initial.presence, delivery_incomplete: initial.delivery_incomplete || page.delivery_incomplete};
   if (signal.aborted || view.revision !== revision) return;
   const now = Date.now();
   view.listItems = page.issues;
@@ -137,7 +153,9 @@ function issuesScreen(view, id) {
    ...["label", "repo"].filter(key => choice[key]).map(key => h("span", {class: "issue-filter", "data-filter": key}, key + " " + choice[key] + " · ", h("a", {href: issueViewURL(choice, {[key]: null})}, "Show all")))].filter(Boolean));
   replace(tabs, [issueViewTabs(page, choice)]);
   replace(bottom, [issuePager(page, choice, "Pages")]);
-  paintIssueFilters(sidebar, picker, priorityPicker, page, choice);
+  const expanded = summary.querySelector(".milestone-summary")?.dataset.key === String(selectedIssue?.id) && summary.querySelector("details")?.open;
+  replace(summary, [milestoneSummary(selectedIssue, expanded)].filter(Boolean));
+  paintIssueFilters(sidebar, picker, priorityPicker, page, choice, reloadPanel);
   region.className = "issues lens-" + choice.view;
   replace(region, [h("div", {class: "row head", "aria-hidden": "true"}, issueViewColumns(choice.view).map(([text, name]) => h("span", {class: "column-heading " + name}, text))),
    ...page.issues.map(issue => issueRow(issue, location.search, now, choice.view)),
@@ -152,8 +170,14 @@ function issueScreen(view, id) {
   if (signal.aborted) return;
   if (!visibleIssue(issue)) { region.replaceChildren(empty(copy.filteredIssues)); return; }
   const now = Date.now(), query = new URLSearchParams(location.search), tab = ["description", "activity"].includes(query.get("tab")) ? query.get("tab") : "description";
-  const milestone = issue.milestone_summary;
-  const milestoneValue = milestone ? h("span", {class: "detail-milestone"}, h("a", {href: "/issues?milestone=" + milestone.id, title: milestone.title}, issueListTitle(milestone)), milestone.counts ? h("span", {}, milestoneCount(milestone.counts)) : null) : issue.kind === "milestone" ? issue.title : issue.milestone ? "Milestone #" + issue.milestone : "No milestone";
+  const memberships = await Promise.all((issue.milestones || []).map(id => issue.milestone_summary?.id === id ? {...issue.milestone_summary, milestone_summary: issue.milestone_summary} : readWorkspaceIssue(id, signal).catch(() => ({id}))));
+  if (signal.aborted) return;
+  const milestoneFacts = memberships.map(m => pageFact("Milestone", h("span", {class: "detail-milestone"},
+   m.title ? h("a", {href: "/issues?milestone=" + m.id, title: m.title}, issueListTitle(m)) : "Milestone #" + m.id, m.milestone_summary?.counts ? h("span", {}, milestoneCount(m.milestone_summary.counts)) : null)));
+  if (!milestoneFacts.length) {
+   const m = issue.milestone_summary;
+   milestoneFacts.push(pageFact("Milestone", m ? h("span", {class: "detail-milestone"}, h("a", {href: "/issues?milestone=" + m.id, title: m.title}, issueListTitle(m)), m.counts ? milestoneCount(m.counts) : null) : issue.kind === "milestone" ? issue.title : "No milestone"));
+  }
   const code = issue.code || {}, codeValue = h("span", {class: "issue-code"},
    h("span", {class: "code-repo", title: code.repo || issuePlace(issue)}, shortIssueRepo(code.repo || issuePlace(issue))),
    code.branch ? [" · ", h("a", {href: "/runs?" + params({repos: code.repo, ref: code.branch}), title: code.branch}, refName(code.branch))] : null);
@@ -167,7 +191,7 @@ function issueScreen(view, id) {
     pageSide("This issue", [pageFact("Priority", issue.priority), pageFact("Status", workChip(issue.state === "closed" ? "closed" : issue.status)),
      issue.work_status === "waiting" ? h("p", {class:"fact-reason"}, issue.waiting_reason || "no reason given") : null,
      issue.short_title && issue.short_title !== issue.title ? pageFact("Short title", h("span", {class: "short-title"}, issue.short_title)) : null,
-     pageFact("Agent", holder(issue, now)), pageFact("Milestone", milestoneValue),
+     pageFact("Agent", holder(issue, now)), ...milestoneFacts,
      issue.milestone_summary_reason ? h("p", {class:"fact-reason"}, issue.milestone_summary_reason) : null,
      pageFact("Code", codeValue),
      code.delivery ? pageFact("Delivery", h("span", {class: releasedText(issue) ? "release-version" : "delivery"}, code.delivery)) : null,

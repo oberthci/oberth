@@ -170,9 +170,8 @@ func TestUIFieldsAreContractFields(t *testing.T) {
 	_, js, _ := uiSources(t)
 	// Optional delivery and presence fields are normalized in issue-data.js
 	// until the evidence slice adds their public Go records.
-	// These two fields are local milestone-panel URL choices, stripped before API reads.
-	fields := map[string]bool{"oldest_at": true, "by_vendor": true, "milestone_state": true, "milestone_query": true}
-	for _, value := range []any{apicontract.RunHoldStats{}, stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
+	fields := map[string]bool{"oldest_at": true, "by_vendor": true}
+	for _, value := range []any{apicontract.IssueListArgs{}, apicontract.RunHoldStats{}, stepmodel.RunSummary{}, apicontract.RunPage{}, apicontract.RepoPage{}, apicontract.LogResult{}, logcontract.Meta{}, apicontract.IssuePage{}, model.Issue{}, apicontract.SystemStatus{}, apicontract.RunCounts{}, apicontract.HoldPage{}, apicontract.EventResult{}, apicontract.Receipt{}, apicontract.RunLogsArgs{}, apicontract.EventsWaitArgs{}} {
 		jsonFields(reflect.TypeOf(value), fields)
 	}
 	for _, match := range regexp.MustCompile(`\.([a-z]+_[a-z_]+)\b`).FindAllStringSubmatch(js, -1) {
@@ -234,7 +233,7 @@ func clippingOutsideDisclosures(css string) string {
 func TestUILiveObservationUsesEvents(t *testing.T) {
 	_, js, _ := uiSources(t)
 	// The display clock and bounded status probe do not poll run data.
-	if strings.Count(js, "setInterval(") != 2 || strings.Count(js, "setTimeout(") != 3 || !strings.Contains(js, "setInterval(readStatus, 2000)") || !strings.Contains(js, "setTimeout(finish, milliseconds)") {
+	if strings.Count(js, "setInterval(") != 2 || strings.Count(js, "setTimeout(") != 4 || !strings.Contains(js, "setInterval(readStatus, 2000)") || !strings.Contains(js, "setTimeout(finish, milliseconds)") {
 		t.Fatal("unexpected polling timer")
 	}
 	if strings.Contains(js, "http-equiv") || !strings.Contains(js, `call("events_wait"`) {

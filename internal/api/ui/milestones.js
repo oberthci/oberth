@@ -24,61 +24,34 @@ function milestoneViewCounts(counts = {}, view = "all") {
  return {...counts, open: view === "all" ? counts.open || 0 : view === "closed" ? 0 : counts.views?.[view] || 0, closed: view === "closed" ? counts.closed || 0 : 0, views};
 }
 function viewMilestones(page, choice) {
- const selected = selectedMilestones(choice), state = choice.milestone_state === "closed" ? "closed" : "open";
- const view = state === "closed" ? "closed" : choice.view, query = (choice.milestone_query || "").toLowerCase();
- return page.milestones.map(item => ({...item, counts: milestoneViewCounts(item.counts, view)}))
-  .filter(item => selected.includes(String(item.id)) || item.state === state && issueViewCount(item.counts, view) > 0 && (item.title + " " + issueListTitle(item)).toLowerCase().includes(query))
-  .sort((a, b) => {
-   const open = b.counts.open - a.counts.open;
-   if (open) return open;
-   if (!a.counts.open) {
-    const finished = (Date.parse(b.last_closed_at || b.closed_at) || 0) - (Date.parse(a.last_closed_at || a.closed_at) || 0);
-    if (finished) return finished;
-   }
-   return issueListTitle(a).localeCompare(issueListTitle(b), "en", {numeric: true});
-  });
+ const view = choice.milestone_state === "closed" ? "closed" : choice.view;
+ return page.milestones.map(item => ({...item, counts: milestoneViewCounts(item.counts, view)}));
 }
 function selectedMilestones(choice) {
  return [...new Set((choice.milestones || choice.milestone || "").toString().split(",").filter(Boolean))];
 }
 function milestoneSelection(choice, ids, milestones) {
- // A parent includes its children. Keep only the outer selected scopes so counts stay disjoint.
+ // A parent includes its children; selecting a child replaces its parent.
  const added = ids.filter(id => !selectedMilestones(choice).includes(id));
- const scopes = ids.filter(id => !added.some(child => milestones.find(m => String(m.id) === child)?.milestone === Number(id)));
- const selected = scopes.filter(id => !scopes.some(other => other !== id && milestones.find(m => String(m.id) === id)?.milestone === Number(other)));
+ const scopes = ids.filter(id => !added.some(child => milestones.find(m => String(m.id) === child)?.milestones?.includes(Number(id))));
+ const selected = scopes.filter(id => !scopes.some(other => other !== id && milestones.find(m => String(m.id) === id)?.milestones?.includes(Number(other))));
  return issueViewURL(choice, {milestone: selected.length === 1 ? selected[0] : null, milestones: selected.length > 1 ? selected.join(",") : null});
 }
-function paintIssueFilters(sidebar, picker, priorityPicker, page, choice) {
+function paintIssueFilters(sidebar, picker, priorityPicker, page, choice, reload = () => {}) {
  const active = sidebar.contains(document.activeElement) && document.activeElement.matches(".milestone-search");
  const selection = active ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
- const milestones = milestoneRows(sidebar, picker, priorityPicker, page, choice);
+ const milestones = milestoneRows(sidebar, picker, priorityPicker, page, choice, reload);
  replace(sidebar, milestones);
  paintPriorityPicker(priorityPicker, choice, page.counts);
  if (active) { const input = sidebar.querySelector(".milestone-search"); input.focus({preventScroll: true}); input.setSelectionRange(...selection); }
 }
-function milestoneRows(sidebar, picker, priorityPicker, page, choice) {
+function milestoneRows(sidebar, picker, priorityPicker, page, choice, reload) {
  const selected = selectedMilestones(choice), current = selected.length === 1 ? selected[0] : "";
  const entries = viewMilestones(page, choice), archived = choice.milestone_state === "closed";
  const selectionChoice = archived ? {...choice, view: "closed", kind: null} : choice;
  const url = item => archived && item.id ? milestoneURL(choice, item.id, item) : issueViewURL(choice, {milestone: item.id || null, milestones: null});
  sidebar.style.setProperty("--ms-fraction-width", Math.max(4, ...entries.map(item => milestoneCount(item.counts).length)) + "ch");
- const input = sidebar.querySelector(".milestone-search") || h("input", {class: "milestone-search", "data-key": "milestone-search", type: "search", placeholder: "Search", "aria-label": "Filter milestones", enterkeyhint: "search"});
- input.value = choice.milestone_query || "";
- input.oninput = () => {
-  choice.milestone_query = input.value || null;
-  history.replaceState(null, "", upstreamURL(milestonePanelURL(choice)));
-  updateListLinks("milestone_query", input.value, path => path === "/issues" || path.startsWith("/issues/"));
-  paintIssueFilters(sidebar, picker, priorityPicker, page, choice);
- };
- input.onkeydown = event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); input.value = ""; input.oninput(); } };
- const archive = h("a", {class: "milestone-archive", "data-key": "milestone-archive", href: milestonePanelURL(choice, {milestone_state: archived ? null : "closed"}),
-  onclick: event => {
-   if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-   event.preventDefault(); choice.milestone_state = archived ? null : "closed";
-   history.pushState(null, "", upstreamURL(milestonePanelURL(choice)));
-   updateListLinks("milestone_state", choice.milestone_state, path => path === "/issues" || path.startsWith("/issues/"));
-   paintIssueFilters(sidebar, picker, priorityPicker, page, choice);
-  }}, archived ? "Open" : "Archived");
+ const input = milestoneSearch(sidebar.querySelector(".milestone-search"), choice, reload);
  const rows = [h("div", {class: "row ms-title milestone-title", "aria-label": "Milestones"}, priorityToggles(choice, page.counts), input),
   ...entries.map(item => {
    const id = String(item.id), chosen = selected.includes(id), counts = item.counts || {}, hits = issueViewCount(counts, selectionChoice.view, {milestone: item.id});
@@ -89,9 +62,11 @@ function milestoneRows(sidebar, picker, priorityPicker, page, choice) {
     title: item.title + (milestoneBreakdown(counts) ? ": " + milestoneBreakdown(counts) : "")},
     h("span", {class: "ms-name", title: item.title}, issueListTitle(item)),
     h("span", {class: "ms-done"}, milestoneBar(counts, "done-bar"), h("span", {class: "ms-fraction"}, milestoneCount(counts))));
-  }), ...(!entries.length ? [h("div", {class: "row milestone-empty"}, "No milestones match these filters")] : []), archive];
- picker.hidden = !entries.length;
- replace(picker, [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries].map(item => h("option", {value: url(item), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
+  }), ...(!entries.length ? [h("div", {class: "row milestone-empty"}, "No milestones match these filters")] : []), milestoneFooter(page, choice)];
+ const choices = [{id: "", title: selected.length > 1 ? selected.length + " milestones" : "All milestones"}, ...entries];
+ if (current && !entries.some(item => String(item.id) === current) && page.selectedMilestone) choices.push(page.selectedMilestone);
+ picker.hidden = choices.length === 1 && !selected.length;
+ replace(picker, choices.map(item => h("option", {value: url(item), title: item.title, selected: String(item.id) === current ? "" : null}, issueListTitle(item) + (item.id === "" ? "" : " " + milestoneCount(item.counts)))));
  return rows;
 }
 
@@ -115,4 +90,41 @@ function paintPriorityPicker(picker, choice, counts) {
  const title = priority => priority[0].toUpperCase() + priority.slice(1);
  replace(picker, [["high,medium", "High + medium"], ...issuePriorities.map(priority => [priority, title(priority)]), ["high,medium,low", "All priorities"]].map(([value, label]) =>
   h("option", {value: issueViewURL(choice, {priority: value}), selected: value === selected.join(",") ? "" : null}, label + (counts ? " (" + number(value.split(",").reduce((sum, priority) => sum + (counts[priority] || 0), 0)) + ")" : ""))));
+}
+
+function milestoneSearch(input, choice, reload) {
+ input ||= h("input", {class: "milestone-search", "data-key": "milestone-search", type: "search", placeholder: "Search", "aria-label": "Filter milestones", enterkeyhint: "search"});
+ input.value = choice.milestone_query || "";
+ input.oninput = () => reload({milestone_query: input.value || null});
+ input.onkeydown = event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); input.value = ""; input.oninput(); } };
+ return input;
+}
+function milestoneFooter(page, choice) {
+ const workspace = page.workspace || {}, archived = choice.milestone_state === "closed";
+ const cursor = (id, direction) => id ? milestonePanelURL(choice, {milestone_before: null, milestone_after: null, [direction]: id}) : null;
+ const link = (text, href) => h(href ? "a" : "span", {href, "aria-disabled": href ? null : "true"}, text);
+ return h("div", {class: "milestone-footer"},
+  h("div", {class: "milestone-pages", role: "group", "aria-label": "Milestone pages"},
+   link("< Newer", cursor(workspace.after, "milestone_after")),
+   h("span", {class: "position"}, pagePosition(workspace, page.milestones.length)),
+   link("Older >", cursor(workspace.before, "milestone_before"))),
+  h("a", {class: "milestone-archive", href: milestonePanelURL(choice, {milestone_state: archived ? null : "closed", milestone_before: null, milestone_after: null})}, archived ? "Open" : "Archived"),
+  selectedMilestones(choice).length ? h("a", {class: "milestone-clear", href: issueViewURL(choice, {milestone: null, milestones: null})}, "Show all") : null
+ );
+}
+function milestoneSummary(issue, expanded = false) {
+ if (!issue?.id) return null;
+ const counts = issue.milestone_summary?.counts, body = issue.body || "";
+ const preview = Array.from(body.split("\n").slice(0, 3).join("\n")).slice(0, 180).join(""), remainder = body.slice(preview.length).replace(/^\n/, "");
+ const url = "/issues?milestone=" + issue.id;
+ const copy = h("button", {type: "button", onclick: async () => {
+  try { await navigator.clipboard.writeText(new URL(url, location.href).href); copy.textContent = "Copied"; }
+  catch { copy.textContent = "Copy failed"; }
+ }}, "Copy link");
+ return h("section", {class: "milestone-summary", "data-key": String(issue.id), "aria-label": "Selected milestone"},
+  h("div", {class: "milestone-summary-title"}, h("a", {href: url}, issue.title), copy),
+  h("div", {class: "milestone-summary-facts"}, issue.due ? "Due " + issue.due : "No due date",
+   counts ? " · " + number(counts.open) + " open · " + number(counts.closed) + " closed" : " · " + (issue.milestone_summary_reason || "Progress unavailable")),
+  preview ? h("pre", {class: "milestone-intent"}, preview) : null,
+  remainder ? h("details", {open: expanded ? "" : null}, h("summary", {}, "More"), h("pre", {class: "milestone-intent"}, remainder)) : null);
 }

@@ -23,13 +23,13 @@ test('removed detail helpers have no surviving definitions or styles',async()=>{
 test('waiting and aggregate reasons stay beside their facts on both tabs',async()=>{
  for(const tab of ['description','activity']){
   const box=await context();box.location.search='?tab='+tab;
-  box.readWorkspaceIssue=async()=>box.workspaceIssue({id:42,title:'Task',body:'Body',kind:'manual',state:'open',work_status:'waiting',waiting_reason:'waiting for a review',waiting_detail:'Full waiting detail',milestone:7,milestone_summary_reason:'Milestone progress unavailable'});
+  box.readWorkspaceIssue=async id=>box.workspaceIssue(id===7?{id:7,title:'Example plan',kind:'milestone'}:{id:42,title:'Task',body:'Body',kind:'manual',state:'open',work_status:'waiting',waiting_reason:'waiting for a review',waiting_detail:'Full waiting detail',milestones:[7],milestone_summary_reason:'Milestone progress unavailable'});
   const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
   const nodes=walk(box.main);
   const fact=nodes.find(n=>n.attrs.class==='row ms-row page-fact'&&n.children[0]?.textContent==='Status');
   const side=nodes.find(n=>n.tag==='aside'),reason=side.children[side.children.indexOf(fact)+1];assert.equal(reason.attrs.class,'fact-reason');assert.equal(reason.textContent,'waiting for a review');
   assert.equal(nodes.filter(n=>n.attrs.class==='fact-reason'&&n.textContent==='Milestone progress unavailable').length,1);
-  const milestone=nodes.find(n=>n.attrs.class==='row ms-row page-fact'&&n.children[0]?.textContent==='Milestone');assert.match(milestone.textContent,/Milestone #7/);
+  const milestone=nodes.find(n=>n.attrs.class==='row ms-row page-fact'&&n.children[0]?.textContent==='Milestone');assert.match(milestone.textContent,/Example plan/);
   const body=nodes.find(n=>n.attrs.class==='issue-tab-body');assert.doesNotMatch(body.textContent,/waiting for a review/);if(tab==='description')assert.match(body.textContent,/Full waiting detail/);
  }
 });
@@ -76,4 +76,28 @@ test('Activity names the working Agent while leaving authored summaries and acto
  const events=walk(box.issueActivity(issue,new URLSearchParams())).filter(n=>n.attrs?.['data-kind']==='holder');
  assert.equal(events.length,2);
  for(const row of events){assert.doesNotMatch(row.attrs.title,/\bholder\b/i);assert.match(row.attrs.title,/Agent:/);}
+});
+
+test('detail lists every milestone membership as a separate linked fact',async()=>{
+ const box=await context();box.milestoneCount=()=>"1/2";
+ box.readWorkspaceIssue=async id=>box.workspaceIssue(id===42?{id:42,title:'Shared task',kind:'manual',milestones:[7,8]}:{id,title:id===7?'Release readiness':'Service reliability',kind:'milestone',milestone_summary:{counts:{open:1,closed:1}}});
+ const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
+ const nodes=walk(box.main),links=nodes.filter(n=>n.tag==='a'&&n.attrs.href?.startsWith('/issues?milestone='));
+ assert.deepEqual(links.map(n=>n.textContent),['Release readiness','Service reliability']);
+});
+
+
+test('unavailable memberships preserve the issue and readable sibling milestones',async()=>{
+ for(const tab of ['description','activity'])for(const status of [404,503]){
+  const box=await context();box.location.search='?tab='+tab;box.milestoneCount=()=>"1/2";
+  box.readWorkspaceIssue=async id=>{
+   if(id===42)return box.workspaceIssue({id:42,title:'Visible task',body:'Work remains readable',kind:'manual',milestones:[7,8]});
+   if(id===7)throw Object.assign(new Error('Milestone unavailable'),{status});
+   return box.workspaceIssue({id:8,title:'Readable plan',kind:'milestone',milestone_summary:{counts:{open:1,closed:1}}});
+  };
+  const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
+  assert.match(box.main.textContent,/Visible task/);assert.match(box.main.textContent,/Milestone #7/);assert.match(box.main.textContent,/Readable plan/);
+  assert.equal(walk(box.main).filter(n=>n.tag==='a'&&n.attrs.href==='/issues?milestone=7').length,0);
+  if(tab==='description')assert.match(box.main.textContent,/Work remains readable/);
+ }
 });

@@ -14,3 +14,44 @@ func TestIssueDetailMilestoneSummaryClone(t *testing.T) {
 		t.Fatal("clone changed read observations", want)
 	}
 }
+
+func TestMilestonePanelFiltersBeforeWindow(t *testing.T) {
+	rows := []MilestoneProgress{}
+	for i := int64(1); i <= 25; i++ {
+		state := IssueClosed
+		if i > 22 {
+			state = IssueOpen
+		}
+		rows = append(rows, MilestoneProgress{Issue: Issue{ID: i, Title: "Example phase", State: state}, Counts: &IssueCounts{Open: 1, Views: map[string]int{"backlog": 1}}})
+	}
+	page := IssueWorkspace{Milestones: rows}
+	page.PageMilestones(IssueFilter{MilestoneState: "open", MilestoneLimit: 2, View: "all"})
+	if page.Total != 3 || len(page.Milestones) != 2 || page.Before == 0 {
+		t.Fatal(page)
+	}
+	for _, m := range page.Milestones {
+		if m.State != IssueOpen {
+			t.Fatal(m)
+		}
+	}
+	page = IssueWorkspace{Milestones: rows}
+	page.PageMilestones(IssueFilter{MilestoneState: "open", View: "review"})
+	if page.Total != 0 {
+		t.Fatal("view must filter before paging", page)
+	}
+}
+
+func TestArchivedMilestonePanelUsesClosedAcrossIssueViews(t *testing.T) {
+	for _, view := range []string{"all", "working", "review", "blocked", "idle", "merged", "backlog", "closed"} {
+		t.Run(view, func(t *testing.T) {
+			page := IssueWorkspace{Milestones: []MilestoneProgress{
+				{Issue: Issue{ID: 7, State: IssueClosed}, Counts: &IssueCounts{Closed: 3}},
+				{Issue: Issue{ID: 8, State: IssueClosed}, Counts: &IssueCounts{Open: 1}},
+			}}
+			page.PageMilestones(IssueFilter{MilestoneState: "closed", View: view, MilestoneLimit: 1})
+			if page.Total != 1 || len(page.Milestones) != 1 || page.Milestones[0].ID != 7 {
+				t.Fatal("archived panel must use Closed counts independently of issue view", page)
+			}
+		})
+	}
+}

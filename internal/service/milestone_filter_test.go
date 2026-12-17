@@ -15,11 +15,11 @@ func TestMilestoneFilterCountsMatchSelectedLists(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			seedFilteredMilestones(t, p)
 			for _, priority := range []string{"high,medium", "high", "low"} {
-				page := workspaceRead(t, p, apicontract.IssueListArgs{Priority: priority, Repo: repository, Label: "ready", Query: "Needle", Kind: "manual", Limit: 50})
+				page := workspaceRead(t, p, apicontract.IssueListArgs{Priority: priority, Repo: repository, Label: "ready", Query: "Needle", Kind: "manual", MilestoneLimit: 50, Limit: 50})
 				if len(page.Workspace.Milestones) != 50 {
 					t.Fatal("milestone inventory lost", len(page.Workspace.Milestones))
 				}
-				selected := workspaceRead(t, p, apicontract.IssueListArgs{Priority: priority, Repo: repository, Label: "ready", Query: "Needle", Kind: "manual", Milestone: page.Workspace.Milestones[0].ID, Limit: 50})
+				selected := workspaceRead(t, p, apicontract.IssueListArgs{Priority: priority, Repo: repository, Label: "ready", Query: "Needle", Kind: "manual", Milestone: page.Workspace.Milestones[0].ID, MilestoneLimit: 50, Limit: 50})
 				if !reflect.DeepEqual(selected.Workspace.Milestones, page.Workspace.Milestones) {
 					t.Fatal("selected milestone narrowed comparison counts")
 				}
@@ -37,14 +37,14 @@ func seedFilteredMilestones(t *testing.T, p *peopleFixture) {
 	for i := range 50 {
 		q := apicontract.IssueCreateArgs{Title: fmt.Sprintf("Example plan %02d", i), Kind: "milestone", Upstream: "origin"}
 		if i == 1 {
-			q.Milestone = &root
+			q.Milestones = []int64{root}
 		}
 		milestone := createWorkspace(t, p, q)
 		if i == 0 {
 			root = milestone.ID
 		}
 		priority := []string{"high", "medium", "low"}[i%3]
-		issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Needle member", Repo: repository, Milestone: &milestone.ID, Priority: &priority, Labels: []string{"ready"}})
+		issue := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Needle member", Repo: repository, Milestones: []int64{milestone.ID}, Priority: &priority, Labels: []string{"ready"}})
 		if i%4 == 0 {
 			call, err := p.f.s.PrepareIssueUpdate(t.Context(), workerCaller(), apicontract.IssueUpdateArgs{ID: issue.ID, WorkStatus: new("review")})
 			if _, err = execute(t.Context(), call, err); err != nil {
@@ -58,7 +58,7 @@ func seedFilteredMilestones(t *testing.T, p *peopleFixture) {
 			}
 		}
 	}
-	seedPriorityExclusions(t, p, apicontract.IssueCreateArgs{Title: "Needle member", Repo: repository, Milestone: &root, Labels: []string{"ready"}})
+	seedPriorityExclusions(t, p, apicontract.IssueCreateArgs{Title: "Needle member", Repo: repository, Milestones: []int64{root}, Labels: []string{"ready"}})
 }
 
 func checkFilteredMilestone(t *testing.T, p *peopleFixture, priority string, milestone model.MilestoneProgress) {

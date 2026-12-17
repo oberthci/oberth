@@ -41,7 +41,8 @@ async function readIssuePage(choice, signal, workspace = false) {
  const query = {...choice, priority: choice.priority || "high,medium", workspace};
  if (choice.milestones) Object.assign(query, {milestones: selectedMilestones(choice), milestone: null, unassigned: null});
  delete query.hideIdle;
- delete query.milestone_state; delete query.milestone_query;
+ if (!workspace) for (const key of ["milestone_state", "milestone_query", "milestone_before", "milestone_after"]) delete query[key];
+ if (workspace) Object.assign(query, {milestone_state: choice.milestone_state || "open", milestone_limit: 20});
  return workspacePage(await upstreamIssues(query, signal));
 }
 async function readWorkspaceIssue(id, signal) { return workspaceIssue(await get("/api/issues/" + encodeURIComponent(id) + "?activity=all", signal)); }

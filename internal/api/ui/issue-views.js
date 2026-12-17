@@ -19,6 +19,7 @@ function issueViewCount(counts = {}, view) {
 const issueViewTitle = view => issueViewDefinitions[view].title;
 function issueViewURL(choice, patch = {}) {
  const next = {...choice, before: null, after: null, ...patch};
+ if (["view", "query", "priority", "repo", "label", "kind"].some(key => Object.hasOwn(patch, key))) { next.milestone_before = null; next.milestone_after = null; }
  return "/issues?" + params(next);
 }
 function milestoneDefaultView(milestone) { return milestone && (milestone.state === "closed" || milestone.counts?.open === 0) ? "closed" : "all"; }
@@ -49,6 +50,7 @@ async function readIssueView(choice, view, signal) {
 function issueTitleCell(issue) {
  const reason = releasedText(issue);
  return h("span", {class: "issue-title"}, h("span", {class: "title", title: issue.title, "data-short-title": issue.short_title ? "true" : null}, issueListTitle(issue)),
+  issue.milestones?.length ? h("span", {class: "issue-milestones", title: "Milestones: " + issue.milestones.map(id => "#" + id).join(", ")}, issue.milestones.map(id => "#" + id).join(" · ")) : null,
   h("span", {class: "issue-fit labels"}, issueLabels(issue)), reason ? h("span", {class: "issue-reason"}, reason) : null,
   !reason && issue.work_status === "waiting" ? h("span", {class: "blocked-reason"}, issue.waiting_reason || "no reason given") : null);
 }

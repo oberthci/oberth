@@ -22,7 +22,7 @@ export function fixtureIssueCounts(rows, classify = fixtureIssueView) {
  counts.agents=agents.size;return counts;
 }
 export function refreshFixtureCounts(data) {
- const inMilestone=(issue,id)=>issue.milestone===id||data.milestones.find(m=>m.id===issue.milestone)?.milestone===id;
+ const inMilestone=(issue,id)=>(issue.milestones||[issue.milestone]).some(member=>member===id||(data.milestones.find(m=>m.id===member)?.milestones||[data.milestones.find(m=>m.id===member)?.milestone]).includes(id));
  for(const milestone of data.milestones){
   const rows=data.issues.filter(issue=>inMilestone(issue,milestone.id));
   milestone.counts=fixtureIssueCounts(rows);milestone.last_closed_at=null;
@@ -52,10 +52,11 @@ export function workspaceInjection(fixture) {
   const url=new URL(path,location.href),q=url.searchParams;
   const fixtureIssueView=${fixtureIssueView.toString()},fixtureIssueCounts=${fixtureIssueCounts.toString()},refreshFixtureCounts=${refreshFixtureCounts.toString()};
   const classify=fixtureIssueView;
-  const data=workspaceData,inMilestone=(issue,id)=>issue.milestone===id||data.milestones.find(m=>m.id===issue.milestone)?.milestone===id;
+  const data=workspaceData,inMilestone=(issue,id)=>(issue.milestones||[issue.milestone]).some(member=>member===id||(data.milestones.find(m=>m.id===member)?.milestones||[data.milestones.find(m=>m.id===member)?.milestone]).includes(id));
   if(url.pathname!=='/api/issues'&&!url.pathname.startsWith('/api/issues/'))return workspaceFetch(path,options);
   refreshFixtureCounts(data);
-  if(url.pathname.startsWith('/api/issues/')){const issue=data.issues.find(issue=>String(issue.id)===url.pathname.split('/').at(-1)),m=issue&&data.milestones.find(m=>m.id===issue.milestone),summary=issue?.milestone_summary||m;return new Response(JSON.stringify(issue?{...issue,milestone_summary:issue.milestone_summary_reason?null:summary,view:classify(issue)}:issue));}
+  const wire=issue=>{if(!issue)return issue;const {milestone,...out}=issue;return {...out,milestones:issue.milestones|| (milestone?[milestone]:[])};};
+  if(url.pathname.startsWith('/api/issues/')){const issue=[...data.issues,...data.milestones].find(issue=>String(issue.id)===url.pathname.split('/').at(-1)),m=issue&&(issue.kind==='milestone'?issue:data.milestones.find(m=>m.id===(issue.milestones||[issue.milestone])[0])),summary=issue?.milestone_summary||m;return new Response(JSON.stringify(issue?{...wire(issue),milestone_summary:issue.milestone_summary_reason?null:summary,view:classify(issue)}:issue));}
   for(const issue of data.issues)issue.view=classify(issue);
   let rows=q.get('kind')==='milestone'?data.milestones:data.issues;
   if(q.get('repo'))rows=rows.filter(issue=>issue.repo===q.get('repo'));
@@ -63,7 +64,13 @@ export function workspaceInjection(fixture) {
   if(q.get('query'))rows=rows.filter(issue=>(issue.title+' '+issue.body).toLowerCase().includes(q.get('query').toLowerCase()));
   const candidateRows=rows;
   if(q.get('priority'))rows=rows.filter(issue=>q.get('priority').split(',').includes(issue.priority));
-  const scopeRows=rows,workspaceMilestones=data.milestones.map(m=>({...m,counts:fixtureIssueCounts(scopeRows.filter(issue=>inMilestone(issue,m.id)))}));
+  const scopeRows=rows;let workspaceMilestones=data.milestones.map(m=>({...m,counts:fixtureIssueCounts(scopeRows.filter(issue=>inMilestone(issue,m.id)))}));
+  workspaceMilestones=workspaceMilestones.filter(m=>(!q.get('milestone_query')||(m.title+' '+(m.short_title||'')).toLowerCase().includes(q.get('milestone_query').toLowerCase()))&&(!q.get('milestone_state')||m.state===q.get('milestone_state')&&(q.get('milestone_state')==='closed'||q.get('view')==='closed'?m.counts.closed:q.get('view')==='all'||!q.get('view')?m.counts.open:m.counts.views[q.get('view')])>0));
+  workspaceMilestones.sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||b.counts.open-a.counts.open||b.id-a.id);
+  const panelTotal=workspaceMilestones.length,cursor=Number(q.get('milestone_before')||q.get('milestone_after')),index=workspaceMilestones.findIndex(m=>m.id===cursor),limit=Number(q.get('milestone_limit')||20);
+  const panelStart=cursor?(q.has('milestone_after')?Math.max(0,index-limit):index+1):0,panelEnd=cursor&&q.has('milestone_after')?index:panelStart+limit;
+  workspaceMilestones=workspaceMilestones.slice(panelStart,panelEnd);
+  const panelBefore=panelStart+workspaceMilestones.length<panelTotal?workspaceMilestones.at(-1)?.id:0,panelAfter=panelStart?workspaceMilestones[0]?.id:0;
   const workspaceCounts=fixtureIssueCounts(scopeRows),workspaceUnassigned=fixtureIssueCounts(scopeRows.filter(issue=>!issue.milestone));
   if(q.has('milestones'))rows=rows.filter(issue=>q.get('milestones').split(',').some(id=>id==='0'?!issue.milestone:inMilestone(issue,Number(id))));
   if(q.has('milestone'))rows=rows.filter(issue=>inMilestone(issue,Number(q.get('milestone'))));
@@ -80,6 +87,6 @@ export function workspaceInjection(fixture) {
   rows.sort((a,b)=>b.id-a.id);rows=q.has('after')?rows.slice(-Number(q.get('limit')||50)):rows.slice(0,Number(q.get('limit')||50));
   const boundary=rows[0]?.id||Number(q.get('after')||q.get('before')||0);
   const offset=selected.filter(issue=>issue.id>boundary).length;
-  return new Response(JSON.stringify({issues:rows,counts,agents:{...data.agents,rows:q.get('workspace')==='true'?data.agents.rows:undefined},total,offset,next_after:rows.length&&offset?rows[0].id:0,next_before:rows.length&&offset+rows.length<total?rows.at(-1).id:0,workspace:{milestones:workspaceMilestones,counts:workspaceCounts,unassigned:workspaceUnassigned},finished:{count:3,oldest_at:'2026-11-16T18:00:00Z'}}));
+  return new Response(JSON.stringify({issues:rows.map(wire),counts,agents:{...data.agents,rows:q.get('workspace')==='true'?data.agents.rows:undefined},total,offset,next_after:rows.length&&offset?rows[0].id:0,next_before:rows.length&&offset+rows.length<total?rows.at(-1).id:0,workspace:{total:panelTotal,offset:panelStart,before:panelBefore,after:panelAfter,milestones:workspaceMilestones.map(wire),counts:workspaceCounts,unassigned:workspaceUnassigned},finished:{count:3,oldest_at:'2026-11-16T18:00:00Z'}}));
  };`;
 }

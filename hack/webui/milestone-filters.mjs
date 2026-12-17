@@ -1,17 +1,17 @@
-import {check} from './cdp.mjs';
+import {check,deadline} from './cdp.mjs';
 import {workspaceFixture,workspaceInjection,fixtureIssueView} from './workspace-fixture.mjs';
 
 export function milestoneFilterFixture() {
  const fixture=workspaceFixture(),base=fixture.issues[0];
  fixture.milestones=Array.from({length:50},(_,i)=>({id:1000+i,title:'Example plan '+String(i+1).padStart(2,'0'),state:i>0&&i%6===0?'closed':'open',kind:'milestone',milestone:i===1?1000:null}));
- fixture.issues=Array.from({length:48},(_,i)=>({...base,id:9000-i,title:'Example task '+i,milestone:1000+i,priority:['high','medium','low'][i%3],state:fixture.milestones[i].state==='closed'||i%7===0?'closed':'open',work_status:i%4===0?'review':'',lock:null,last_worker:null,delivery:'none',labels:[]}));
+ fixture.issues=Array.from({length:48},(_,i)=>({...base,id:9000-i,title:'Example task '+i,milestone:1000+i,priority:['high','medium','low'][i%3],state:i%7===0?'closed':'open',work_status:i%4===0?'review':'',lock:null,last_worker:null,delivery:'none',labels:[]}));
  return fixture;
 }
 
 export async function milestoneFilters(client) {
  const fixture=milestoneFilterFixture(),results=[];
  check(fixture.milestones.filter(m=>m.state==='closed').every(m=>fixture.issues.filter(i=>i.milestone===m.id).every(i=>i.state==='closed')),'archived fixture has no open issues');
- const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)});
+ const injection=await client.cdp('Page.addScriptToEvaluateOnNewDocument',{source:workspaceInjection(fixture)+`window.milestoneReads=[];const milestoneFetch=fetch;window.fetch=(path,options)=>{const u=new URL(path,location.href);if(u.pathname==='/api/issues')milestoneReads.push(Object.fromEntries(u.searchParams));return milestoneFetch(path,options);};`});
  try {
   for(const width of [1280,390])for(const palette of ['light','dark'])for(const priority of ['high,medium','high','low'])for(const view of ['all','review','closed']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
@@ -21,7 +21,8 @@ export async function milestoneFilters(client) {
    const selected=fixture.issues.filter(i=>priority.split(',').includes(i.priority));
    const matches=selected.filter(i=>view==='all'?i.state==='open':fixtureIssueView(i)===view);
    const count=id=>matches.filter(i=>i.milestone===id||fixture.milestones.find(m=>m.id===i.milestone)?.milestone===id).length;
-   const expected=fixture.milestones.filter(m=>m.state==='open'&&count(m.id)>0).map(m=>String(m.id)).sort();
+   const open=id=>selected.filter(i=>i.state==='open'&&(i.milestone===id||fixture.milestones.find(m=>m.id===i.milestone)?.milestone===id)).length;
+   const expected=fixture.milestones.filter(m=>m.state==='open'&&count(m.id)>0).sort((a,b)=>open(b.id)-open(a.id)||b.id-a.id).slice(0,20).map(m=>String(m.id)).sort();
    const value=await client.evaluate(`(()=>{
     const side=document.querySelector('.issues-workspace > .milestones'),title=side.querySelector('.milestone-title'),box=title.getBoundingClientRect();
     const controls=[...side.querySelectorAll('.priority-toggle')];
@@ -43,15 +44,16 @@ export async function milestoneFilters(client) {
   for(const width of [1280,390]) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded('/issues?view=all&priority=high,medium&upstreams=*','.milestone-title');await client.evaluate('screen.reading');
-   const before=await client.evaluate(`({reads:uiFetches.filter(r=>r.path==='/api/issues').length,ids:[...document.querySelectorAll('.issues a.row')].map(n=>n.dataset.key)})`);
-   await client.evaluate(`document.querySelector('.milestone-archive').click()`);
-   const archived=await client.evaluate(`({state:new URLSearchParams(location.search).get('milestone_state'),link:document.querySelector('.milestone-archive').textContent,rows:[...document.querySelectorAll('.milestones .ms-row')].map(n=>Number(n.dataset.key)),links:[...document.querySelectorAll('.milestones .ms-row')].map(n=>({href:n.getAttribute('href'),quiet:n.classList.contains('quiet'),fraction:n.querySelector('.ms-fraction').textContent})),reads:uiFetches.filter(r=>r.path==='/api/issues').length,ids:[...document.querySelectorAll('.issues a.row')].map(n=>n.dataset.key)})`);
-   check(archived.state==='closed'&&archived.link==='Open'&&archived.rows.length>0&&archived.rows.every(id=>fixture.milestones.find(m=>m.id===id).state==='closed')&&archived.reads===before.reads&&JSON.stringify(archived.ids)===JSON.stringify(before.ids),'Archived changes only panel state '+JSON.stringify(archived));
+   const before=await client.evaluate(`({reads:milestoneReads.length,ids:[...document.querySelectorAll('.issues a.row')].map(n=>n.dataset.key)})`);
+   await client.evaluate(`document.querySelector('.milestone-archive').click();screen.reading`);
+   const archived=await client.evaluate(`({state:new URLSearchParams(location.search).get('milestone_state'),link:document.querySelector('.milestone-archive').textContent,rows:[...document.querySelectorAll('.milestones .ms-row')].map(n=>Number(n.dataset.key)),links:[...document.querySelectorAll('.milestones .ms-row')].map(n=>({href:n.getAttribute('href'),quiet:n.classList.contains('quiet'),fraction:n.querySelector('.ms-fraction').textContent})),reads:milestoneReads.length,ids:[...document.querySelectorAll('.issues a.row')].map(n=>n.dataset.key)})`);
+   check(archived.state==='closed'&&archived.link==='Open'&&archived.rows.length>0&&archived.rows.every(id=>fixture.milestones.find(m=>m.id===id).state==='closed')&&archived.reads>before.reads&&JSON.stringify(archived.ids)===JSON.stringify(before.ids),'Archived reads panel state on the server and preserves issues '+JSON.stringify(archived));
    check(archived.links.every(row=>new URL(row.href,'http://example.test').searchParams.get('view')==='closed'&&!row.quiet&&row.fraction.split('/')[0]===row.fraction.split('/')[1]),'Archived rows use Closed counts and links '+JSON.stringify(archived));
    await client.evaluate(`(()=>{const input=document.querySelector('.milestone-search');input.focus();input.value='plan 07';input.setSelectionRange(3,3);input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-   const searched=await client.evaluate(`({name:new URLSearchParams(location.search).get('milestone_query'),rows:[...document.querySelectorAll('.milestones .ms-row')].map(n=>Number(n.dataset.key)),focus:document.activeElement===document.querySelector('.milestone-search'),caret:document.querySelector('.milestone-search').selectionStart,reads:uiFetches.filter(r=>r.path==='/api/issues').length})`);
-   check(searched.name==='plan 07'&&JSON.stringify(searched.rows)==='[1006]'&&searched.focus&&searched.caret===3&&searched.reads===before.reads,'milestone name search is local and preserves caret '+JSON.stringify(searched));
-   await client.evaluate(`document.querySelector('.milestone-archive').click()`);
+   await deadline('milestone server search',()=>client.evaluate(`new Promise(resolve=>{const frame=()=>{if(!screen.reading&&screen.listData?.choice.milestone_query==='plan 07')resolve();else requestAnimationFrame(frame);};frame();})`));
+   const searched=await client.evaluate(`({name:new URLSearchParams(location.search).get('milestone_query'),rows:[...document.querySelectorAll('.milestones .ms-row')].map(n=>Number(n.dataset.key)),focus:document.activeElement===document.querySelector('.milestone-search'),caret:document.querySelector('.milestone-search').selectionStart,reads:milestoneReads.length})`);
+   check(searched.name==='plan 07'&&JSON.stringify(searched.rows)==='[1006]'&&searched.focus&&searched.caret===3&&searched.reads>archived.reads,'milestone name search reaches the server and preserves caret '+JSON.stringify(searched));
+   await client.evaluate(`document.querySelector('.milestone-archive').click();screen.reading`);
    check(await client.evaluate(`!new URLSearchParams(location.search).has('milestone_state')&&document.querySelector('.milestone-archive').textContent==='Archived'&&document.querySelector('.milestone-empty')?.textContent==='No milestones match these filters'`),'Archived link leads back to open milestones');
    await client.evaluate(`new Promise(resolve=>{addEventListener('popstate',resolve,{once:true});history.back()})`);await client.evaluate('screen.reading');
    check(await client.evaluate(`new URLSearchParams(location.search).get('milestone_state')==='closed'&&document.querySelector('.milestone-archive').textContent==='Open'`),'browser history restores archive choice');
@@ -60,8 +62,8 @@ export async function milestoneFilters(client) {
   for(const width of [1280,390])for(const path of ['/issues?view=all&priority=high&milestone=1049','/issues?view=working&priority=low']) {
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
    await client.loaded(path,'.milestone-title');await client.evaluate('screen.reading');
-   const value=await client.evaluate(`({selected:[...document.querySelectorAll('.milestones .ms-row[aria-current=true]')].map(n=>({id:n.dataset.key,fraction:n.querySelector('.ms-fraction').textContent})),empty:document.querySelector('.milestone-empty')?.textContent})`);
-   check(path.includes('1049')?value.selected.some(n=>n.id==='1049'&&n.fraction==='0/0'):value.empty==='No milestones match these filters','selected zero or whole empty line missing '+JSON.stringify(value));
+   const value=await client.evaluate(`({selected:[...document.querySelectorAll('.milestones .ms-row[aria-current=true]')].map(n=>({id:n.dataset.key,fraction:n.querySelector('.ms-fraction').textContent})),empty:document.querySelector('.milestone-empty')?.textContent,summary:document.querySelector('.milestone-summary')?.textContent,clear:!!document.querySelector('.milestone-clear')})`);
+   check(path.includes('1049')?value.summary?.includes('0 open')&&value.summary.includes('0 closed')&&value.clear:value.empty==='No milestones match these filters','selected zero or whole empty line missing '+JSON.stringify(value));
    const titleFits=await client.evaluate(`(()=>{const n=document.querySelector('.milestone-title'),b=n.getBoundingClientRect();return [...n.children].filter(c=>c.checkVisibility()).every(c=>{const r=c.getBoundingClientRect();return r.left>=b.left&&r.right<=b.right&&r.bottom<=b.bottom});})()`);
    check(titleFits,'selected milestone title controls overlap or escape');
    results.push({path,width,...value});

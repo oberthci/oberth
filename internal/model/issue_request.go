@@ -77,6 +77,7 @@ func (v IssuePatch) Validate() error {
 // or all. Before pages to older issues and After to newer ones, by issue ID. Empty selectors and zero
 // limits take the service defaults.
 type IssueFilter struct {
+	MilestoneState  string `json:"milestone_state,omitempty"`
 	MilestoneQuery  string `json:"milestone_query,omitempty"`
 	MilestoneLimit  int    `json:"milestone_limit,omitempty"`
 	MilestoneBefore int64  `json:"milestone_before,omitempty"`

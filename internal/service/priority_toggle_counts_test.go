@@ -12,7 +12,7 @@ func TestPriorityToggleCountsMatchCandidateLists(t *testing.T) {
 		t.Run(fmt.Sprint(real), func(t *testing.T) {
 			p := issueUpstreamPeople(t, real)
 			root := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Example plan", Kind: "milestone", Upstream: "origin"})
-			base := apicontract.IssueCreateArgs{Title: "Needle task", Repo: repository, Milestone: &root.ID, Labels: []string{"ready"}}
+			base := apicontract.IssueCreateArgs{Title: "Needle task", Repo: repository, Milestones: []int64{root.ID}, Labels: []string{"ready"}}
 			seedToggleCounts(t, p, base)
 			seedPriorityExclusions(t, p, base)
 			for _, view := range []string{"all", "review", "closed"} {

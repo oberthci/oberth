@@ -96,7 +96,7 @@ func (l issueList) countWorkspaceFact(group *model.MilestoneProgress, f issueFac
 
 func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) ([]model.MilestoneProgress, error) {
 	ids := l.milestoneIDs(scope, id)
-	query := `SELECT id,json_extract(value,'$.title'),coalesce(json_extract(value,'$.short_title'),''),coalesce(json_extract(value,'$.due'),'') FROM issues WHERE id IN (SELECT value FROM json_each(?))`
+	query := `SELECT id,json_extract(value,'$.title'),coalesce(json_extract(value,'$.short_title'),''),coalesce(json_extract(value,'$.due'),''),json_extract(value,'$.state') FROM issues WHERE id IN (SELECT value FROM json_each(?))`
 	rows, err := l.tx.QueryContext(ctx, query, encode(ids))
 	if err != nil {
 		return nil, databaseError(err)
@@ -105,7 +105,7 @@ func (l issueList) milestones(ctx context.Context, scope issueScope, id int64) (
 	out := []model.MilestoneProgress{}
 	for rows.Next() {
 		var v model.MilestoneProgress
-		if err := rows.Scan(&v.ID, &v.Title, &v.ShortTitle, &v.Due); err != nil {
+		if err := rows.Scan(&v.ID, &v.Title, &v.ShortTitle, &v.Due, &v.State); err != nil {
 			return nil, databaseError(err)
 		}
 		out = append(out, v)
