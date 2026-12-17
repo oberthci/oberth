@@ -41,7 +41,7 @@ func TestReviewKnownRestartDoesNotReuseOldAction(t *testing.T) {
 				*now = now.Add(time.Second)
 				logs.Reset()
 				compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-				checkProbeRaceLog(t, logs.String(), "ERROR")
+				f.checkProbeErrorAfterEndGrace(t, e, logs, now)
 			})
 		}
 	}
@@ -61,7 +61,7 @@ func TestHoldProbeConfirmedRestartDoesNotReuseOldAction(t *testing.T) {
 				*now = now.Add(time.Second)
 				logs.Reset()
 				compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-				checkProbeRaceLog(t, logs.String(), "ERROR")
+				f.checkProbeErrorAfterEndGrace(t, e, logs, now)
 			})
 		}
 	}

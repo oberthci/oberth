@@ -36,9 +36,9 @@ func TestReviewRunningProbeWithoutActionLogsError(t *testing.T) {
 			logs.Reset()
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
-			checkProbeRaceLog(t, logs.String(), "ERROR")
-			// A successful next probe clears failedSince, so the real failure is never logged later.
-			now = now.Add(time.Second)
+			f.checkProbeErrorAfterEndGrace(t, e, &logs, &now)
+			// A successful probe clears the failure after its bounded ERROR.
+			now = now.Add(16 * time.Second)
 			f.pods.ExecFunc = transport
 			logs.Reset()
 			compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))

@@ -54,6 +54,12 @@ func checkProbeAfterResume(t *testing.T, failure error, state string) {
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return errors.New("stream reset by peer") }
 	now = now.Add(2 * time.Second)
 	compositionOK(t, e.ObserveHoldsForTest(t.Context(), f.request.Binding))
+	switch state {
+	case "replacement", "restart", "unavailable":
+		// Unrelated attempts and unavailable native facts must still report
+		// a lasting fault after the bounded end grace has elapsed.
+		now = now.Add(16 * time.Second)
+	}
 	f.pods.ExecFunc = func(context.Context, argojob.ExecRequest) error { return failure }
 	for _, after := range []time.Duration{time.Second, 2 * time.Second, 4 * time.Second, 8 * time.Second} {
 		now = now.Add(after)

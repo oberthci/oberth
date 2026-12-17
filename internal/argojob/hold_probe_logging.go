@@ -23,17 +23,19 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 	cutoff := err != nil && ctx.Err() != nil && !errors.Is(context.Cause(probe), timeout)
 	if err != nil && (!cutoff || !errors.Is(err, ctx.Err())) {
 		kind := holdProbeFailure(err)
-		ended, running := false, false
-		if kind == holdProbeMissingTask || kind == holdProbeDeadline || kind == holdProbeAmbiguousEnd {
+		ended := false
+		if kind != holdProbeUnknown {
 			attempt := *candidate
 			attempt.hold.Generation = previous.logGeneration
 			attempt.hold.RestartCount = key.restart
-			ended, running = e.probeCandidateState(ctx, probe, holdProbe{observation: attempt, key: key}, kind)
+			ended, _ = e.probeCandidateState(ctx, probe, holdProbe{observation: attempt, key: key}, kind)
 		}
 		switch {
 		case endedHoldContainer(err), ended:
 			e.config.Logger.DebugContext(ctx, "hold probe container ended", "run_id", h.RunID, "pod", h.PodName)
-		case unconfirmedProbeEnd(previous, kind, running, e.config.Now()):
+		case kind == holdProbeDeadline && errors.Is(context.Cause(probe), timeout):
+			e.config.Logger.DebugContext(ctx, "hold probe budget expired", "run_id", h.RunID, "pod", h.PodName)
+		case unconfirmedProbeEnd(previous, kind, e.config.Now()):
 			e.config.Logger.DebugContext(ctx, "hold probe end unconfirmed", "run_id", h.RunID, "pod", h.PodName, "cause", errors.Join(err, errors.Unwrap(err)))
 		default:
 			e.logError(ctx, h.RunID, errors.Join(err, errors.Unwrap(err)))
@@ -42,9 +44,10 @@ func (e *Executor) queryHoldProbe(ctx context.Context, candidate *holdObservatio
 	return err, cutoff
 }
 
-// Use one discovery interval, without extending it on repeated failures.
-func unconfirmedProbeEnd(previous holdObservation, kind holdProbeFailureKind, running bool, now time.Time) bool {
-	if running || kind != holdProbeAmbiguousEnd && kind != holdProbeMissingTask {
+// Even a fresh Running read can lag an ending container. Use one discovery
+// interval, without extending it on repeated failures.
+func unconfirmedProbeEnd(previous holdObservation, kind holdProbeFailureKind, now time.Time) bool {
+	if kind != holdProbeAmbiguousEnd && kind != holdProbeMissingTask {
 		return false
 	}
 	return previous.failedSince.IsZero() || now.Before(previous.failedSince.Add(holdDiscoveryInterval))
@@ -87,7 +90,6 @@ func (e *Executor) probeCandidateState(ctx, probe context.Context, attempt holdP
 }
 
 // A resume can finish before the informer receives the terminated main state.
-// A fresh running main remains actionable without a recorded action.
 // This read shares the exec deadline.
 func (e *Executor) freshProbeMainState(ctx context.Context, candidate holdObservation, key holdPodKey, cached core.ContainerState) (ended, running bool) {
 	if cached.Running == nil {
