@@ -14,16 +14,13 @@ valid calls cannot detect stale prose. Zero discovery TTL retains prose;
 keep server origin on references. Protocol/header mismatch: end Task observation;
 show the update remedy once. Only on "Observation Tasks are required.", use
 verified joined CLI references/cli.md.
-Blocking waits: default 240 s, max 600 s; timed_out: call again.
+Blocking waits: default 240 s, max 600 s. On timeout, follow the tool answer.
 run_wait: pass returned after_holds and hold_end_cursor back.
 Push fix/<id>-slug claims; holder writes/pushes renew 1h; live runs keep it.
--o oberth.agent=lane or OBERTH_AGENT
 Review/waiting/close/release/delete/merge ends it; reads never renew.
 Browse: select issue.updated with events_wait; refresh issue_list or issue_get.
 Continue next_after_id; keep filters or start new history. Deadlines end waiting, not ID-page
 eligibility. Gaps need state and incomplete-history reporting.
-Priority: high = P1 (broken, insecure, data at risk); medium = P2 and
-what the owner asks now; low = minor findings. File low findings; never drop them.
 Batches:
 `issue_create {"title":"Release","body":"Plan","kind":"milestone","due":"2026-12-31"}`.
 Long titles: short_title, max 60 chars.

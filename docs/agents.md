@@ -25,9 +25,9 @@ MCP connects tools over stdio. Register join's absolute command verbatim:
 `<absolute-oberth-path> mcp --profile <uplink-profile>`. Admin profiles are refused.
 Never substitute a bare name or checkout file. Profile HTTPS pins need no CA edits or key paths.
 Use CLI until tools connect; missing profile selection gives setup guidance.
-The server, enrollment and standalone CLI use MCP 2026-07-28; the bridge also accepts 2025-06-18.
-Codex CLI 0.177.x needs no Tasks; waits block ≤600s; set `mcp_servers.oberth.tool_timeout_sec`=900.
-For assistance, use `run_wait until=held`; after `timed_out:true`, read state before another wait.
+The server, enrollment, CLI and tools bridge speak MCP 2026-07-28. The bridge negotiates any
+initialize version with its server protocol. Blocking waits last at most 600 seconds.
+For assistance, use `run_wait until=held`; on timeout, follow the tool answer.
 
 | Host | Handshake | Waits | Channel |
 | --- | --- | --- | --- |
@@ -37,11 +37,8 @@ For assistance, use `run_wait until=held`; after `timed_out:true`, read state be
 
 Use available host approval; otherwise read and follow the resource. Recovery never restarts CI.
 For negotiated waits, retain Task handles, honor pollIntervalMs and follow capability refusals.
-Codex qualification is the coordinator's post-deploy walk.
 [Agent plugins](install.md#agent-plugins): setup and run display; [CI facts](../agent/channel.md).
-Choose issue priority: high = P1 (broken,
-insecure, data at risk); medium = P2 and what the owner asks now; low = minor findings. File low
-findings; never drop them. Default: medium. Use `--priority` on issue create, update and list; list
+Use `--priority` on issue create, update and list; list
 accepts a comma-separated set. REST: POST `/api/issues`, POST `/api/issues/update` (ID in body), GET
 `/api/issues?priority=high`.
 ## Run many agents
@@ -64,7 +61,8 @@ Review the commit and obtain consent, then request CI with `git push oberth HEAD
 handshake for the versioned skill and references. On upgrade, reconnect and reload or read fresh
 resources, or start a fresh conversation. Verify origin, complete manifest, hashes and sizes before
 CI. Without MCP Tasks, background `oberth run wait <run>`; `oberth log <run>` shows logs. For
-assistance, use `oberth run wait <run> --until held`; read state after a timeout.
+assistance, use `oberth run wait <run> --until held`. See the
+[wait guidance](../internal/api/skills/oberth-ci/references/observe.md).
 ## Evidence, promotion and release
 Paste canonical bridge display blocks verbatim; without tools, paste public CLI run output whole.
 Keep reasons complete, native detail separate, accepted objects distinct from tested commits. Use a

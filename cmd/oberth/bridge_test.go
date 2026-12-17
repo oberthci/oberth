@@ -321,7 +321,7 @@ func modernMCPFrame(frame map[string]any) map[string]any {
 func TestBridgeWaitLimitSaysToCallAgain(t *testing.T) {
 	for _, tool := range []string{"run_wait", "commit_wait"} {
 		text, ok := Display(tool, []byte(`{"run":{"id":"deadbeef","status":"running"},"timed_out":true}`))
-		if !ok || !strings.Contains(text, "server wait limit reached; call again") || strings.Contains(text, "Wait timed out.") {
+		if !ok || !strings.Contains(text, apicontract.WaitTimeoutGuidance) || strings.Contains(text, "Wait timed out.") {
 			t.Fatal(tool, text)
 		}
 	}

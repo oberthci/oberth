@@ -45,10 +45,10 @@ func initializeHost(t *testing.T, p *bridgePeer) {
 			Instructions    string
 		}
 	}
-	if json.Unmarshal(data, &reply) != nil || reply.Error != nil || reply.Result.ProtocolVersion != "2025-06-18" || reply.Result.ServerInfo.Name == "" || reply.Result.ServerInfo.Version == "" {
+	if json.Unmarshal(data, &reply) != nil || reply.Error != nil || reply.Result.ProtocolVersion != apicontract.ProtocolVersion || reply.Result.ServerInfo.Name == "" || reply.Result.ServerInfo.Version == "" {
 		t.Fatalf("host initialize failed: %s", data)
 	}
-	if reply.Result.Capabilities["tools"] == nil || reply.Result.Capabilities["extensions"] != nil || !bytes.Contains([]byte(reply.Result.Instructions), []byte("600")) || !bytes.Contains([]byte(reply.Result.Instructions), []byte("resources/list")) || bytes.Contains([]byte(reply.Result.Instructions), []byte("Host floor:")) {
+	if reply.Result.Capabilities["tools"] == nil || reply.Result.Capabilities["extensions"] != nil || !bytes.Contains([]byte(reply.Result.Instructions), []byte("skill://oberth/")) || !bytes.Contains([]byte(reply.Result.Instructions), []byte("If your host has no skill approval")) || bytes.Contains([]byte(reply.Result.Instructions), []byte("Host floor:")) {
 		t.Fatalf("blocking host capabilities/instructions missing: %s", data)
 	}
 	p.hostSend(nil, "notifications/initialized", nil)

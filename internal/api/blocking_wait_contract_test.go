@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -60,20 +61,18 @@ func TestWaitToolDescriptionsAndSkillContinuation(t *testing.T) {
 	}
 	seen := 0
 	for _, m := range wire.Result.Tools {
-		if m.Name != "run_wait" && m.Name != "commit_wait" && m.Name != "promote_status" {
+		if !slices.Contains([]string{"run_wait", "commit_wait", "promote_status", "events_wait"}, m.Name) {
 			continue
 		}
 		seen++
-		for _, phrase := range []string{"240", "600", "timed_out:true", "call again"} {
-			if !strings.Contains(m.Description, phrase) {
-				t.Errorf("%s lacks %q: %s", m.Name, phrase, m.Description)
-			}
+		if strings.Count(m.Description, "timed_out:true: call again with returned cursors.") != 1 {
+			t.Errorf("%s needs one timeout rule: %s", m.Name, m.Description)
 		}
 		if m.Name == "commit_wait" && !strings.Contains(m.Description, "never reports holds") {
 			t.Error("commit hold contract missing")
 		}
 	}
-	if seen != 3 {
+	if seen != 4 {
 		t.Fatal("wait tools absent", w.Body.String())
 	}
 }
@@ -81,12 +80,12 @@ func TestWaitToolDescriptionsAndSkillContinuation(t *testing.T) {
 func TestBlockingWaitSkillContinuation(t *testing.T) {
 	f := setup(t, nil)
 	text := servedSkillText(t, f)
-	for _, phrase := range []string{"Blocking waits", "240", "600", "timed_out", "after_holds", "hold_end_cursor", "Tasks: never loop"} {
+	for _, phrase := range []string{"Blocking waits", "240", "600", "after_holds", "hold_end_cursor", "follow the tool answer"} {
 		if !strings.Contains(text, phrase) {
 			t.Errorf("skill lacks %q", phrase)
 		}
 	}
-	if strings.Contains(text, "Never loop on a timeout;") {
+	if strings.Contains(text, "never loop on a timeout") {
 		t.Error("blocking rule contradicts continuation")
 	}
 }
