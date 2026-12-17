@@ -142,8 +142,9 @@ async function milestoneProgress(client) {
   await client.cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   for(const [id,count] of [[704,3],[705,2]]) {
    await load('/issues?milestone='+id+'&upstreams=*');
-   const finished=await client.evaluate(`({view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,key:document.querySelector('.ms-row:not(.priority-row)[aria-current=true]')?.dataset.key,weight:getComputedStyle(document.querySelector('.ms-row:not(.priority-row)[aria-current=true] .ms-name')).fontWeight})`);
-   check(finished.view==='closed'&&finished.count===count&&finished.key===String(id)&&finished.weight==='700','finished milestone selection keeps default view and shared selected row '+JSON.stringify(finished));
+   const finished=await client.evaluate(`(()=>{const row=document.querySelector('.ms-row:not(.priority-row)[aria-current=true]');return {view:new URLSearchParams(location.search).get('view'),count:document.querySelectorAll('.issues a.row').length,key:document.querySelector('.milestone-summary').dataset.key,row:row?.dataset.key,weight:row?getComputedStyle(row.querySelector('.ms-name')).fontWeight:null};})()`);
+   check(finished.view==='closed'&&finished.count===count&&finished.key===String(id),'finished milestone keeps its default view and independent summary '+JSON.stringify(finished));
+   check(id===704?!finished.row:finished.row===String(id)&&finished.weight==='700','open panel excludes archived milestones and retains selected-row emphasis '+JSON.stringify(finished));
   }
   const selected=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(client.artifacts+'/milestones-progress-selected-1280-dark.png',Buffer.from(selected.data,'base64'));
   await clearMilestones(client);
