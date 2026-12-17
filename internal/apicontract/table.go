@@ -31,7 +31,11 @@ func definitions(v reflect.Value) []Definition {
 		}
 		m := Metadata{Summary: tag.Get("summary"), Name: tag.Get("tool"), Check: tag.Get("check"), Description: tag.Get("desc"), Access: access, Mutation: tag.Get("mutation") == "true", LongPoll: tag.Get("wait") == "true", InputBytes: budget, OutputBytes: ResponseBytes, Deadline: deadline, Get: tag.Get("get"), AdminAction: tag.Get("admin"), Post: tag.Get("post"), Tail: tag.Get("tail") == "200"}
 		if m.LongPoll {
-			m.Description += " " + WaitTimeoutGuidance
+			guidance := WaitTimeoutGuidance
+			if m.Name == "commit_wait" || m.Name == "promote_status" {
+				guidance = strings.ReplaceAll(guidance, " with returned cursors", "")
+			}
+			m.Description += " " + guidance
 		}
 		m.Command, m.CommandFlow = commandMetadata(tag, m.Name)
 		entries = append(entries, v.Field(i).Interface().(interface{ Definition(Metadata) Definition }).Definition(m))

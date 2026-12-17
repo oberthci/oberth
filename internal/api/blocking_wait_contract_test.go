@@ -3,7 +3,6 @@ package api_test
 import (
 	"context"
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -59,14 +58,24 @@ func TestWaitToolDescriptionsAndSkillContinuation(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &wire); err != nil {
 		t.Fatal(err)
 	}
+	rules := map[string]string{
+		"run_wait":       apicontract.WaitTimeoutGuidance,
+		"events_wait":    apicontract.WaitTimeoutGuidance,
+		"commit_wait":    "timed_out:true: call again.",
+		"promote_status": "timed_out:true: call again.",
+	}
 	seen := 0
 	for _, m := range wire.Result.Tools {
-		if !slices.Contains([]string{"run_wait", "commit_wait", "promote_status", "events_wait"}, m.Name) {
+		want, ok := rules[m.Name]
+		if !ok {
 			continue
 		}
 		seen++
-		if strings.Count(m.Description, "timed_out:true: call again with returned cursors.") != 1 {
-			t.Errorf("%s needs one timeout rule: %s", m.Name, m.Description)
+		if strings.Count(m.Description, "timed_out:") != 1 || !strings.HasSuffix(m.Description, want) {
+			t.Errorf("%s needs one applicable timeout rule: %s", m.Name, m.Description)
+		}
+		if m.Name == "run_wait" && !strings.Contains(m.Description, "Pass back after_holds and hold_end_cursor.") {
+			t.Error("run continuation must be passed back")
 		}
 		if m.Name == "commit_wait" && !strings.Contains(m.Description, "never reports holds") {
 			t.Error("commit hold contract missing")

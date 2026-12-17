@@ -74,7 +74,7 @@ function holdStatsRows(stats) {
   row("With exec, patch or resume", c.holds_with_exec_patch_or_resume, false, sub),
   row("Holds resumed", c.holds_resumed, false, sub),
   row("Holds passed", c.holds_passed, false, sub),
-  row("Mins <=; clean run per resume", c.minutes_not_repeated == null ? "unknown" : c.minutes_not_repeated.toFixed(1), false, sub),
+  row("Minutes not repeated (max)", c.minutes_not_repeated == null ? "unknown" : c.minutes_not_repeated.toFixed(1), false, sub),
   row("Measured passed steps", number(c.minutes_not_repeated_samples), false, sub),
   row("Passing steps, time unknown", number(c.minutes_not_repeated_unknown), false, sub),
   row("Holds not picked up", c.holds_not_picked_up, false, sub),
