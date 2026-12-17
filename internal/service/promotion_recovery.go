@@ -39,7 +39,7 @@ func (s *Service) recoverMovedPromotion(ctx context.Context, p model.Publication
 	}
 	promotion, err := s.c.Promotions.Promotion(ctx, p.PromotionID)
 	if err != nil {
-		s.c.OnError(err)
+		s.reportMovingFailure(err)
 		return
 	}
 	if promotion.Status != model.PromotionPassed {
@@ -50,6 +50,6 @@ func (s *Service) recoverMovedPromotion(ctx context.Context, p model.Publication
 		err = s.successor(ctx, promotion.ID)
 	}
 	if err != nil {
-		s.c.OnError(err)
+		s.reportMovingFailure(err)
 	}
 }

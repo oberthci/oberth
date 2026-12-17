@@ -80,9 +80,10 @@ func (s *Service) decidePromotion(ctx context.Context, a actor.Actor, q apicontr
 	if r.Archived {
 		return d, archivedRepository(r.Canonical)
 	}
+	ctx = s.promotionContext(ctx, r.Canonical, q.SHA, "policy read")
 	head, policy, err := s.callerPolicy(ctx, a, r.Canonical, q.SHA)
 	if err != nil {
-		return d, err
+		return d, s.promotionGitFailure(ctx, err)
 	}
 	d.head = head
 	if q.Branch != "" && q.Branch != head.Name && q.Branch != strings.TrimPrefix(head.Name, "refs/heads/") {
@@ -207,9 +208,10 @@ func (s *Service) replayPromotion(ctx context.Context, p model.Promotion, reason
 func (s *Service) createPromotion(ctx context.Context, d promotionDecision, options promotionStart) (apicontract.PromoteResult, error) {
 	id := options.id
 	source := d.source
+	ctx = s.promotionContext(ctx, d.repo.Canonical, *source.CommitSHA, "promotion preparation")
 	prepared, err := s.c.MovingGit.PreparePromotion(ctx, gitport.PromotionRequest{Repository: d.repo.Canonical, Source: gitport.Revision{Repository: d.repo.Canonical, Commit: *source.CommitSHA}, Target: d.head, ActionReceipt: id})
 	if err != nil {
-		return apicontract.PromoteResult{}, err
+		return apicontract.PromoteResult{}, s.promotionGitFailure(ctx, err)
 	}
 	if len(prepared.Conflicts) > 0 {
 		return apicontract.PromoteResult{}, refuse(promotionConflict)

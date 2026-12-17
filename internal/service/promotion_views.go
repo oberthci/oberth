@@ -18,6 +18,9 @@ func (s *Service) visiblePromotion(ctx context.Context, a actor.Actor, id string
 	}
 	p, err := s.c.Promotions.Promotion(ctx, id)
 	if err != nil {
+		if isMissing(err) {
+			return p, publicerr.New(publicerr.NotFound, "No promotion was recorded for this ID.", "If promote failed before recording, it is safe to call promote again for the source commit.", nil)
+		}
 		return p, err
 	}
 	_, err = s.resolveRepo(ctx, a, p.Repo)

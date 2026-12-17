@@ -59,7 +59,7 @@ func (c *Cache) refreshQuietly(ctx context.Context, repo string, force bool) ([]
 	wait, cancel := context.WithTimeout(ctx, c.budgets.refreshWait)
 	defer cancel()
 	key := p + "/fetch"
-	fetch := c.startFetch(repo, p, force) //nolint:contextcheck // The cache lifetime owns the fetch, not the caller who waits for it.
+	fetch := c.startFetch(ctx, repo, p, force)
 	result, ended := c.awaitTransfer(wait, key, fetch)
 	if !ended {
 		return nil, unanswered(wait, fetch)
@@ -80,8 +80,9 @@ func (c *Cache) refreshQuietly(ctx context.Context, repo string, force bool) ([]
 // says; a forge failure is recorded only from the fetch's own outcome. The refs a fetch moved go to the cache's readers when
 // no caller waited to take them, for the repository registered under the
 // catalogue ID it started with.
-func (c *Cache) startFetch(repo, p string, force bool) *transfer {
+func (c *Cache) startFetch(caller context.Context, repo, p string, force bool) *transfer {
 	var registered int64
+	failure := gitport.PromotionFailureFrom(caller)
 	run := func(ctx context.Context, sending *atomic.Bool) outcome {
 		if !force {
 			if recent, err := c.recentRefresh(p); recent {
@@ -92,6 +93,7 @@ func (c *Cache) startFetch(repo, p string, force bool) *transfer {
 		if err != nil {
 			return outcome{err: err}
 		}
+		remote.promotionFailure = failure
 		registered = remote.RepositoryID
 		updates, err := c.fetch(ctx, fetchTarget{store: p, repo: repo, remote: remote, sending: sending})
 		return outcome{updates: updates, err: c.recordRefreshResult(p, err)}
@@ -101,7 +103,7 @@ func (c *Cache) startFetch(repo, p string, force bool) *transfer {
 			c.changed(ctx, repo, result.updates)
 		}
 	}
-	return c.joinTransfer(p+"/fetch", run, ended)
+	return c.joinTransfer(p+"/fetch", run, ended) //nolint:contextcheck // The cache owns the fetch lifetime; only diagnostic ownership comes from caller.
 }
 
 func (c *Cache) recentRefresh(p string) (bool, error) {

@@ -7,16 +7,28 @@ import (
 	"github.com/oberthci/oberth/internal/sourcecontract"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 const Repository = "origin/team/widget"
 
 func (f *Fixture) Cache(t *testing.T, live func(context.Context, string) (gitcache.OwnerPage, error)) *gitcache.Cache {
 	t.Helper()
+	return f.cache(t, live, nil, nil)
+}
+
+// CacheWithDiagnostics composes real Git logging with a caller-owned fake clock.
+func (f *Fixture) CacheWithDiagnostics(t *testing.T, log func(string, string), now func() time.Time) *gitcache.Cache {
+	t.Helper()
+	return f.cache(t, nil, log, now)
+}
+
+func (f *Fixture) cache(t *testing.T, live func(context.Context, string) (gitcache.OwnerPage, error), log func(string, string), now func() time.Time) *gitcache.Cache {
+	t.Helper()
 	contracttest.NativeProcess(t)
 	c, err := gitcache.New(t.Context(), gitcache.Config{
 		Root: filepath.Join(f.Root, "cache"), Scratch: filepath.Join(f.Root, "scratch"),
-		Binary: f.Binary, LiveOwners: live,
+		Binary: f.Binary, LiveOwners: live, Log: log, Now: now,
 		Upstream: func(context.Context, string) (gitcache.Remote, error) {
 			return gitcache.Remote{RepositoryID: 1, URL: f.Bare, DefaultBranch: "refs/heads/main"}, nil
 		}})

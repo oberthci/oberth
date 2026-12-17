@@ -11,7 +11,7 @@ import (
 
 func TestForgeRefusalIsShortAndKeepsNativeDetailPrivate(t *testing.T) {
 	native := errors.New("private native output")
-	err := &UnavailableError{Op: "forge", Cause: native}
+	err := &UnavailableError{Op: "forge", Command: "fetch", Cause: native}
 	if !errors.Is(err, native) || strings.Contains(err.Error(), "private") || publicerr.Classify(err).Reason() != ForgeReason {
 		t.Fatal(err)
 	}
