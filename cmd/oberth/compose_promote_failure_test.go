@@ -13,7 +13,6 @@ import (
 )
 
 func TestRealCompositionPromotionFailureBeforeRecord(t *testing.T) {
-	t.Parallel()
 	f := composeFixture(t, composeBinary(t))
 	f.freshDataDirectory(t)
 	f.git.Write(t, ".oberth/promotion.yaml", []byte("uplinks_may_promote: true\n"))

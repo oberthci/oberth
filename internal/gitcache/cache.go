@@ -68,6 +68,7 @@ type Remote struct {
 	IdentityFingerprint                      string
 	URL, SSHBinary, SSHConfig, DefaultBranch string
 	RepositoryID                             int64
+	promotionFailure                         *gitport.PromotionFailure
 	// repository is the canonical name the cache read the remote for; forge
 	// failures in the server log name it.
 	repository     string

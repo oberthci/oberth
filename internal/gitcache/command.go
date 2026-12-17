@@ -143,12 +143,14 @@ func (c *Cache) commandFailure(s command, detail *nativeDetail, err error) error
 		return errors.Join(w.err, &gitport.UnavailableError{Op: "git", Command: nativeOperation(s.args), Cause: err})
 	}
 	if s.remote != nil {
-		if c.config.Log != nil {
-			c.config.Log(gitport.ForgeStatusReason, s.remote.repository+": "+gitport.ForgeOperatorRemedy+" "+err.Error())
-		}
 		out := &gitport.UnavailableError{Op: "forge", Command: nativeOperation(s.args), Cause: err}
 		if strings.Contains(detail.String(), gitssh.ReasonIdentityRefused) {
 			out.DeniedKey = s.remote.IdentityFingerprint
+		}
+		if owner := s.remote.promotionFailure; owner != nil && owner.Report != nil {
+			owner.Report(out)
+		} else if c.config.Log != nil {
+			c.config.Log(gitport.ForgeStatusReason, s.remote.repository+": "+gitport.ForgeOperatorRemedy+" operation="+out.Command+" cause="+gitport.NativeFailureCause(err))
 		}
 		return out
 	}

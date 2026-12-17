@@ -107,13 +107,13 @@ func checkPromotionFailureLog(t *testing.T, f *fixture, stage string, failure *g
 	select {
 	case logged := <-f.errors:
 		side := map[string]string{"git": "server", "forge": "forge", "refresh": "server"}[failure.Op]
-		for _, part := range []string{repository, head, stage, "side=" + side, "before record", failure.Command, "private-native-SENTINEL"} {
+		for _, part := range []string{repository, head, stage, "side=" + side, "before record", failure.Command, "cause="} {
 			if !strings.Contains(logged.Error(), part) {
 				t.Fatal("log lost failure context", part, logged)
 			}
 		}
-		if strings.Contains(logged.Error(), "\n") {
-			t.Fatal("failure log is not one line", logged)
+		if strings.ContainsAny(logged.Error(), "\n") || strings.Contains(logged.Error(), "SENTINEL") {
+			t.Fatal("failure log copied free-form native text")
 		}
 	default:
 		t.Fatal("pre-record failure was not logged")

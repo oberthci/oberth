@@ -63,7 +63,7 @@ func (s *Service) deliverTask(id string) {
 	s.mu.Unlock()
 	defer s.tasks.Done()
 	if err := s.Deliver(s.ctx, id); err != nil {
-		s.c.OnError(err)
+		s.reportMovingFailure(err)
 	}
 }
 func (s *Service) stopMoving(ctx context.Context) error {

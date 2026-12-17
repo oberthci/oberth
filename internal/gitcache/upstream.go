@@ -32,6 +32,7 @@ func (c *Cache) remote(ctx context.Context, repo string) (Remote, error) {
 		return r, unavailable("read upstream configuration", err)
 	}
 	r.repository = repo
+	r.promotionFailure = gitport.PromotionFailureFrom(ctx)
 	return validateRemote(r)
 }
 func validateRemote(r Remote) (Remote, error) {
