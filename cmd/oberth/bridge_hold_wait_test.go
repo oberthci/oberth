@@ -112,14 +112,7 @@ func TestTaskWaitDisplayUsesTaskContinuation(t *testing.T) {
 			result := bridgeWaitResult(scenario)
 			result.HoldEndCursor = 7
 			raw, _ := json.Marshal(result)
-			var cli bytes.Buffer
-			a := application{out: &cli}
-			if err := a.nextHoldCommand(raw, true, nil, ""); err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(cli.String(), "Next hold: oberth run wait deadbeef --until held --after-holds ") || !strings.Contains(cli.String(), "--hold-end-cursor 7") {
-				t.Fatal("CLI lost its cursor continuation", cli.String())
-			}
+			requireCLIHoldContinuation(t, raw)
 			params := json.RawMessage(`{"taskId":"ABCDEFGHIJKLMNOPQRSTUVWXYZ"}`)
 			out, ok := displayBridge(t.Context(), nil, client.ToolDisplay{Name: "run_wait", Params: params, Result: raw})
 			if !ok {
@@ -140,5 +133,17 @@ func TestTaskWaitDisplayUsesTaskContinuation(t *testing.T) {
 				t.Fatal("wrong Task continuation", out, err)
 			}
 		})
+	}
+}
+
+func requireCLIHoldContinuation(t *testing.T, raw json.RawMessage) {
+	t.Helper()
+	var cli bytes.Buffer
+	a := application{out: &cli}
+	if err := a.nextHoldCommand(raw, true, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(cli.String(), "Next hold: oberth run wait deadbeef --until held --after-holds ") || !strings.Contains(cli.String(), "--hold-end-cursor 7") {
+		t.Fatal("CLI lost its cursor continuation", cli.String())
 	}
 }
