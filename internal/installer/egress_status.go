@@ -43,10 +43,10 @@ func RunEgressDrift(ctx context.Context, client kubernetes.Interface, namespace 
 	excluded := egressNetwork{IPv4Except: exceptions}
 	for _, destination := range live.APIServers {
 		if !hasAPIDestination(api, destination) {
-			return egressAddressRemedy("API", apiAddresses(api), apiAddresses(live.APIServers)), nil
+			return egressAddressRemedy("API", apiAddresses(api), apiAddresses(live.APIServers), strings.Split(destination.CIDR, "/")[0]), nil
 		}
 		if needsEgressException(internet, destination.CIDR) && !excluded.contains(strings.Split(destination.CIDR, "/")[0]) {
-			return egressAddressRemedy("API", hostAddresses(exceptions), apiAddresses(live.APIServers)), nil
+			return egressAddressRemedy("API", hostAddresses(exceptions), apiAddresses(live.APIServers), strings.Split(destination.CIDR, "/")[0]), nil
 		}
 	}
 	if len(internet) == 0 {
@@ -109,7 +109,7 @@ func nodeEgressDrift(ctx context.Context, client kubernetes.Interface, exception
 	excluded := egressNetwork{IPv4Except: exceptions}
 	for _, address := range addresses {
 		if needsEgressException(internet, address) && !excluded.contains(strings.Split(address, "/")[0]) {
-			return egressAddressRemedy("nodes", hostAddresses(exceptions), hostAddresses(addresses)), nil
+			return egressAddressRemedy("nodes", hostAddresses(exceptions), hostAddresses(addresses), strings.Split(address, "/")[0]), nil
 		}
 	}
 	return EgressDrift{}, nil
@@ -145,17 +145,10 @@ func hostAddresses(prefixes []string) []string {
 	return normalizeEgressAddresses(addresses)
 }
 
-func egressAddressRemedy(kind string, policy, live []string) EgressDrift {
+func egressAddressRemedy(kind string, policy, live []string, current string) EgressDrift {
 	full := fmt.Sprintf("%s policy [%s]; live [%s]; run oberth upgrade.", kind, strings.Join(policy, ", "), strings.Join(live, ", "))
 	if len(full) <= 120 {
 		return EgressDrift{Remedy: full}
-	}
-	current := live[0]
-	for _, address := range live {
-		if !slices.Contains(policy, address) {
-			current = address
-			break
-		}
 	}
 	previous := "none"
 	if len(policy) != 0 {

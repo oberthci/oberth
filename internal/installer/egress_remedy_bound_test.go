@@ -16,7 +16,7 @@ func TestEgressRemedyBoundsLongestCompleteAddresses(t *testing.T) {
 	policy := "ffff:ffff:ffff:ffff:ffff:ffff:ffff:fffe"
 	live := "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
 	for _, kind := range []string{"API", "nodes"} {
-		drift := egressAddressRemedy(kind, []string{policy}, []string{live})
+		drift := egressAddressRemedy(kind, []string{policy}, []string{live}, live)
 		if len([]rune(drift.Remedy)) > 120 || strings.Contains(drift.Remedy, "\n") {
 			t.Fatal("unbounded diagnostic", drift)
 		}
