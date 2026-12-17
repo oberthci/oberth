@@ -85,13 +85,13 @@ func (s *Service) settleOverdueObservations(ctx context.Context, c apicontract.C
 	}
 	for _, old := range rows {
 		if _, err := s.ReadTask(ctx, c, old.ID, false); err != nil {
-			if code := publicerr.Classify(err).Code(); code != publicerr.Forbidden && code != publicerr.NotFound {
+			if code := publicerr.Classify(err).Code(); code != publicerr.Forbidden && code != publicerr.NotFound && code != publicerr.InvalidInput {
 				return err
 			}
 			if _, err := s.allow(ctx, c.Actor, old.Tool); err != nil {
 				return err
 			}
-			// Scope loss cannot pin overdue quota; this reads no former target.
+			// Unreadable or inaccessible overdue Tasks cannot pin quota.
 			old.Status, old.Updated, old.Revision = "cancelled", now, old.Revision+1
 			old.Expires = minTime(maxTime(old.Expires, now.Add(time.Hour)), old.Created.Add(26*time.Hour))
 			if _, err := store.SaveObservation(ctx, old, old.Revision-1); err != nil {
