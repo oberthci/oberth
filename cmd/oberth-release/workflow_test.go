@@ -143,7 +143,8 @@ func TestOwnPlanStaysSmall(t *testing.T) {
 		want []string
 	}{
 		{"build", []string{"cache-warm", "prepare-base", "compile-go", "store-check", "release-bytes-build",
-			testsAfter + "compile-go.Succeeded", "policy-names-pass", "lint-and-guards-pass", testsAfter + "compile-browser.Succeeded", "cache-save"}},
+			testsAfter + "compile-go.Succeeded", "policy-names-pass", "lint-and-guards-pass", testsAfter + "compile-browser.Succeeded",
+			testsAfter + "compile-go.Succeeded && (compile-browser.Succeeded || compile-browser.Failed || compile-browser.Errored)", "cache-save"}},
 		{"walk", []string{"cache-warm", "walk-vm-key-generated", "guest-disk-pin-read", "guest-disk-claimed", "prepare-base", "guest-disk-verified", "release-bytes-build",
 			"walk-vm-boots", "first-run-walk-passes", "cache-save", "walk-vm-deleted", "guest-disk-job-deleted", "guest-disk-claim-deleted"}},
 	} {

@@ -296,13 +296,6 @@ func rsSetup(t *testing.T, fixture rsFixture, sc rsScenario) *rsRun {
 	control := rsControl(t, f, sc.Stops[0].Needle != "" || sc.Stops[1].Needle != "")
 	run := &rsRun{f: f, sc: sc, control: control, cfg: rsConfig(f, control)}
 	run.cfg.Log = func(reason, detail string) { t.Logf("%s: %s", reason, detail) }
-	c := rsOpen(t, run.cfg)
-	if err := c.Init(t.Context(), gittest.Repository); err != nil {
-		t.Fatal(err)
-	}
-	_ = c.Close()
-	f.Git(t, f.Store(), "update-ref", "refs/heads/topic", f.Commit)
-	f.Git(t, f.Store(), "update-ref", "refs/heads/old", f.Commit)
 	if sc.Packed {
 		f.Git(t, f.Store(), "pack-refs", "--all")
 	}

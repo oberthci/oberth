@@ -26,8 +26,8 @@ func TestOwnBuildPlanExecutionLevels(t *testing.T) {
 	}
 	levels := []string{
 		"cache-warm", "prepare-base", "compile-go store-check release-bytes-build",
-		"compile-browser plans support-0 argojob-0 argojob-1 core-0 python cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 store-0 store-1 store-2 store-3 store-4 store-5 installer-0 installer-1 installer-2 installer-3 gitcache-0 workflow-0 service-0 service-1 service-2 release-0 policy-names-pass lint-and-guards-pass",
-		"browser-ui-0 browser-go browser-ui-1", "cache-save",
+		"compile-browser gitcache-0 plans policy-names-pass lint-and-guards-pass",
+		"browser-ui-0 browser-go browser-ui-1 support-0 argojob-0 argojob-1 core-0 python cli-0 cli-1 cli-2 cli-3 cli-4 cli-5 cli-6 cli-7 store-0 store-1 store-2 store-3 store-4 store-5 installer-0 installer-1 installer-2 installer-3 workflow-0 service-0 service-1 service-2 release-0", "cache-save",
 	}
 	offset, previous := 0, 0
 	for _, level := range levels {
