@@ -45,7 +45,7 @@ func TestMCPCallsExposeOnlyMemoryPresence(t *testing.T) {
 		}
 	}
 	for i := range 2 {
-		params, _ := json.Marshal(map[string]any{"name": "issue_list", "arguments": map[string]any{}, "_meta": map[string]any{apicontract.ProtocolVersionMeta: apicontract.ProtocolVersion, apicontract.ClientCapabilitiesMeta: map[string]any{}, apicontract.LeaseSessionMeta: "bridge-session-0001", apicontract.ClientAgentMeta: "lane", apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
+		params, _ := json.Marshal(map[string]any{"name": "issue_list", "arguments": map[string]any{}, "_meta": map[string]any{apicontract.AdviceFormatMeta: apicontract.AdviceFormat, apicontract.ProtocolVersionMeta: apicontract.ProtocolVersion, apicontract.ClientCapabilitiesMeta: map[string]any{}, apicontract.LeaseSessionMeta: "bridge-session-0001", apicontract.ClientAgentMeta: "lane", apicontract.ClientInfoMeta: map[string]string{"name": "Claude Code", "version": "1"}}})
 		wire := apicontract.MCPRequest{JSONRPC: "2.0", ID: json.RawMessage(`"bridge"`), Method: "tools/call", Params: params}
 		raw, _ := json.Marshal(wire)
 		r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(raw))

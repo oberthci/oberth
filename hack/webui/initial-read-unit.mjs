@@ -168,3 +168,24 @@ test('one selected repository owns its current attention reason and remedy in th
   box.upstreamRuns=async()=>({runs:[]});await box.runsScreen(v);assert.equal(await box.refresh(v),true);
  }
 });
+
+test('issue detail bounds membership reads and keeps every link including unread memberships',async()=>{
+ const box=await context(),v=view(),reads=[],ids=Array.from({length:4096},(_,i)=>100+i);
+ box.document.createDocumentFragment=()=>node('fragment');box.refName=String;
+ box.readWorkspaceIssue=async(id,signal)=>{
+  assert.equal(signal,v.controller.signal);reads.push(id);
+  if(id===42)return {id:42,title:'Task identity',body:'Body',state:'open',kind:'manual',activityRows:[],milestones:ids,milestone_summary:{id:100,title:'Already read'},occurrences:1};
+  if(id===101)throw Error('refused');
+  return {id,title:'Stage '+id};
+ };
+ box.issueScreen(v,42);await v.read();
+ assert.ok(reads.length<=21,'membership reads must be bounded');
+ assert.equal(reads.filter(id=>id===100).length,0,'reuse the supplied milestone summary');
+ const walk=n=>n&&typeof n==='object'?[n,...(n.children||[]).flatMap(walk)]:[];
+ const links=walk(box.main).filter(n=>n.tag==='a'&&n.attrs.href?.startsWith('/issues?milestone='));
+ assert.equal(links.length,ids.length,'unread and refused memberships must retain their links');
+ assert.deepEqual(links.map(n=>Number(new URL(n.attrs.href,'http://fixture.invalid').searchParams.get('milestone'))),ids);
+ assert.match(box.main.textContent,/Already read/);
+ assert.match(box.main.textContent,/Milestone #101/);
+ assert.match(box.main.textContent,/Milestone #4195/);
+});

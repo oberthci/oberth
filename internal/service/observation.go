@@ -282,7 +282,7 @@ func (s *Service) loadObservation(ctx context.Context, c apicontract.Caller, id 
 		return v, state, err
 	}
 	if err := json.Unmarshal(v.State, &state); err != nil {
-		return v, state, err
+		return v, state, observationStateRefusal(err)
 	}
 	return v, state, s.authorizeObservation(ctx, c.Actor, v, state)
 }
@@ -374,4 +374,8 @@ func maxTime(a, b time.Time) time.Time {
 		return a
 	}
 	return b
+}
+
+func observationStateRefusal(cause error) error {
+	return publicerr.New(publicerr.InvalidInput, "Task state cannot be read.", "Start a new run_wait without after_task.", cause)
 }

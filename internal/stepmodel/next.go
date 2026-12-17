@@ -1,5 +1,7 @@
 package stepmodel
 
+import "encoding/json"
+
 // NextStep is advice, never authority to execute. Before describes local work
 // in a CLI flow; Message carries context rather than a second command form.
 type NextStep struct {
@@ -42,4 +44,12 @@ func cloneNextValue(value any) any {
 	default:
 		return value
 	}
+}
+
+// IsNextCall recognizes advice fields; each consumer still validates its own
+// executable calls and renders them in its own scope. Null fields are recognized
+// so malformed producer advice reaches validation instead of passing as data.
+func IsNextCall(data json.RawMessage) bool {
+	var call map[string]json.RawMessage
+	return json.Unmarshal(data, &call) == nil && call["name"] != nil && call["arguments"] != nil
 }

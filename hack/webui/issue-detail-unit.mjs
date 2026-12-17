@@ -97,7 +97,7 @@ test('unavailable memberships preserve the issue and readable sibling milestones
   };
   const view={controller:{signal:{aborted:false}}};box.issueScreen(view,42);await view.read();
   assert.match(box.main.textContent,/Visible task/);assert.match(box.main.textContent,/Milestone #7/);assert.match(box.main.textContent,/Readable plan/);
-  assert.equal(walk(box.main).filter(n=>n.tag==='a'&&n.attrs.href==='/issues?milestone=7').length,0);
+  assert.equal(walk(box.main).filter(n=>n.tag==='a'&&n.attrs.href==='/issues?milestone=7').length,1);
   if(tab==='description')assert.match(box.main.textContent,/Work remains readable/);
  }
 });

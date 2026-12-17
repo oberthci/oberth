@@ -1,19 +1,22 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"github.com/oberthci/oberth/internal/publicerr"
+	"github.com/oberthci/oberth/internal/stepmodel"
 )
 
 func cliHoldFact(key string, object map[string]any) any {
 	switch key {
 	case "next", "first_command", "next_command":
-		if call, ok := object[key].(map[string]any); ok && call["name"] != nil && call["arguments"] != nil {
+		data, err := json.Marshal(object[key])
+		if err == nil && stepmodel.IsNextCall(data) {
 			if key == "first_command" {
-				return firstCommandText(call)
+				return firstCommandText(object[key])
 			}
-			return nextStepText(call)
+			return nextStepText(object[key])
 		}
 		return object[key]
 	}

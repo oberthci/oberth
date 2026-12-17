@@ -56,7 +56,7 @@ func (s *Server) projectNext(data json.RawMessage, caller apicontract.Caller) (j
 		} // Durable event data is opaque, not server advice.
 		switch key {
 		case "next", "first_command", "next_command", "remedy":
-			if !nextCallObject(child) {
+			if !stepmodel.IsNextCall(child) {
 				continue
 			}
 			next, err := s.nextField(caller, object[key], key)
@@ -73,12 +73,6 @@ func (s *Server) projectNext(data json.RawMessage, caller apicontract.Caller) (j
 		}
 	}
 	return apicontract.RewriteObject(data, object)
-}
-
-// Authored maps may use advice keys; only call objects are advice.
-func nextCallObject(data json.RawMessage) bool {
-	var call map[string]json.RawMessage
-	return json.Unmarshal(data, &call) == nil && call["name"] != nil && call["arguments"] != nil
 }
 
 func setNextField(object map[string]json.RawMessage, key string, next *stepmodel.NextStep) {

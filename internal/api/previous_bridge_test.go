@@ -49,8 +49,8 @@ func TestPreviousReleaseBridgeDisplaysProtocolFloor(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
 	binary := previousReleaseClient(t, ctx)
-	run := stepmodel.RunSummary{ID: "1234567890abcdef1234567890abcdef", Status: stepmodel.RunRunning}
-	notice := model.HeldNotice{RunID: run.ID, Step: "build", NodeID: "build-node", PodUID: "build-pod", Generation: 1, SecondsAfterOpen: 600}
+	run := stepmodel.RunSummary{ID: "1234567890abcdef1234567890abcdef", Status: stepmodel.RunRunning, Next: stepmodel.NextCall("run_wait", map[string]any{"id": "1234567890abcdef1234567890abcdef"})}
+	notice := model.HeldNotice{RunID: run.ID, Step: "build", NodeID: "build-node", PodUID: "build-pod", Generation: 1, SecondsAfterOpen: 600, FirstCommand: stepmodel.NextCall("run_logs", map[string]any{"id": run.ID, "step": "build"})}
 	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
 		// Real socket deadlines require the wall clock, not the recorder's clock.
 		c.Runtime.Now = clock.RealClock{}.Now
@@ -71,7 +71,7 @@ func TestPreviousReleaseBridgeDisplaysProtocolFloor(t *testing.T) {
 
 type previousExchange func(string, map[string]any, any)
 
-func previousBridge(t *testing.T, ctx context.Context, binary string, server *httptest.Server) previousExchange {
+func previousProfile(t *testing.T, server *httptest.Server) string {
 	t.Helper()
 	base := t.TempDir()
 	dir := filepath.Join(base, "oberth", "previous")
@@ -88,8 +88,14 @@ func previousBridge(t *testing.T, ctx context.Context, binary string, server *ht
 			t.Fatal(err)
 		}
 	}
+	return base
+}
+
+func previousBridge(t *testing.T, ctx context.Context, binary string, server *httptest.Server) previousExchange {
+	t.Helper()
+	base := previousProfile(t, server)
 	command := exec.CommandContext(ctx, binary, "mcp", "--profile", "previous")
-	command.Env = []string{"HOME=" + base, "XDG_CONFIG_HOME=" + base}
+	command.Env = []string{"HOME=" + base, "XDG_CONFIG_HOME=" + base, "OBERTH_PROFILE=previous"}
 	input, err := command.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -149,9 +155,12 @@ func checkPreviousRunPage(t *testing.T, exchange previousExchange, run stepmodel
 	exchange("tools/call", map[string]any{"name": "run_list", "arguments": map[string]any{}}, &result)
 	var page struct {
 		Total int
-		Runs  []struct{ ID, Status string }
+		Runs  []struct {
+			ID, Status string
+			Next       *stepmodel.NextStep
+		}
 	}
-	if json.Unmarshal(previousContent(t, result), &page) != nil || page.Total != 1 || len(page.Runs) != 1 || page.Runs[0].ID != run.ID || page.Runs[0].Status != string(run.Status) {
+	if json.Unmarshal(previousContent(t, result), &page) != nil || page.Total != 1 || len(page.Runs) != 1 || page.Runs[0].ID != run.ID || page.Runs[0].Status != string(run.Status) || page.Runs[0].Next == nil || page.Runs[0].Next.Name != run.Next.Name {
 		t.Fatal("previous client lost run page", string(result))
 	}
 }
@@ -171,9 +180,10 @@ func checkPreviousHoldNotice(t *testing.T, exchange previousExchange, run stepmo
 	var held struct {
 		Run         *struct{ ID string }
 		HeldNotices []struct {
-			RunID      string `json:"run_id"`
-			Step       string
-			Generation int64 `json:"hold_generation"`
+			RunID        string `json:"run_id"`
+			Step         string
+			Generation   int64               `json:"hold_generation"`
+			FirstCommand *stepmodel.NextStep `json:"first_command"`
 		} `json:"held_notices"`
 	}
 	if task.Status != "completed" || json.Unmarshal(previousContent(t, task.Result), &held) != nil || held.Run == nil || held.Run.ID != run.ID || len(held.HeldNotices) != 1 {
@@ -181,6 +191,8 @@ func checkPreviousHoldNotice(t *testing.T, exchange previousExchange, run stepmo
 	}
 	if got := held.HeldNotices[0]; got.RunID != notice.RunID || got.Step != notice.Step || got.Generation != notice.Generation {
 		t.Fatal("previous client changed hold identity", got)
+	} else {
+		checkPreviousAdvice(t, got.FirstCommand, notice.FirstCommand)
 	}
 }
 
@@ -205,5 +217,38 @@ func checkPreviousResultType(t *testing.T, params map[string]any, raw json.RawMe
 	var result struct{ ResultType string }
 	if json.Unmarshal(raw, &result) != nil || result.ResultType != want {
 		t.Fatal("previous client received invalid result type", string(raw))
+	}
+}
+
+func TestPreviousReleaseCLIAdviceNamesVersionFloor(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
+	binary := previousReleaseClient(t, ctx)
+	run := stepmodel.RunSummary{ID: "1234567890abcdef1234567890abcdef", Status: stepmodel.RunRunning, Next: stepmodel.NextCall("run_wait", map[string]any{"id": "1234567890abcdef1234567890abcdef"})}
+	f := setup(t, func(c *api.Config, b *apicontract.Bindings) {
+		c.Runtime.Now = clock.RealClock{}.Now
+		b.RunList.Handler = &fake.Handler[apicontract.RunListArgs, apicontract.RunPage]{Value: apicontract.RunPage{Total: 1, Runs: []apicontract.RunRecord{{RunSummary: run}}}}
+		b.RunGet.Handler = &fake.Handler[apicontract.RunGetArgs, apicontract.RunRecord]{Value: apicontract.RunRecord{RunSummary: run}}
+		b.EventsWait.Handler = &fake.Handler[apicontract.EventsWaitArgs, apicontract.EventResult]{Value: apicontract.EventResult{EventPage: model.EventPage{Events: []model.AgentEvent{{ID: 1, NextCommand: stepmodel.NextCall("run_wait", map[string]any{"id": run.ID})}}}}}
+	})
+	server := httptest.NewTLSServer(f.server.Handler())
+	defer server.Close()
+	base := previousProfile(t, server)
+	for _, args := range [][]string{{"run", "list"}, {"run", "get", run.ID}, {"events", "wait", "--timeout-s=1"}} {
+		t.Run(strings.Join(args, "/"), func(t *testing.T) {
+			command := exec.CommandContext(ctx, binary, args...)
+			command.Env = []string{"HOME=" + base, "XDG_CONFIG_HOME=" + base, "OBERTH_PROFILE=previous"}
+			output, err := command.CombinedOutput()
+			if err == nil || !strings.Contains(string(output), "Oberth v0.30.66 client is required.") || !strings.Contains(strings.Join(strings.Fields(string(output)), " "), "client matching the server release") {
+				t.Fatal("previous client lost advice version floor", string(output), err)
+			}
+		})
+	}
+}
+
+func checkPreviousAdvice(t *testing.T, got, want *stepmodel.NextStep) {
+	t.Helper()
+	if got == nil || got.Name != want.Name {
+		t.Fatal("previous bridge lost advice", got, want)
 	}
 }

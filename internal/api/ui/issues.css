@@ -178,7 +178,6 @@
 
 .agents-panel { min-width: 0; }
 .agents-list { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1.8fr) max-content; column-gap: var(--space-3); }
-.agents-list .agents-batch { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .agents-list .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; gap: var(--space-3); }
 .agents-list .row > * { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agents-list .agent-identity { display: flex; align-items: center; gap: 6px; }

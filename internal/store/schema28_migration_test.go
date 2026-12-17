@@ -4,7 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
+
+	"github.com/oberthci/oberth/internal/publicerr"
 	"testing"
 
 	"github.com/oberthci/oberth/internal/model"
@@ -80,5 +84,30 @@ func TestMilestoneMembershipSchema28Rollback(t *testing.T) {
 	requireOK(t, s.readers.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_master WHERE name='issue_milestones'`).Scan(&count))
 	if count != 0 {
 		t.Fatal("rollback retained table")
+	}
+}
+
+func TestMilestoneMigrationNamesInvalidLink(t *testing.T) {
+	for _, link := range []int64{-1, 93, 999999} {
+		t.Run(fmt.Sprint(link), func(t *testing.T) {
+			path, _ := migrationFixturePath(t, 27)
+			source := pool(path, "rw", testOptions(), 1)
+			_, err := source.ExecContext(t.Context(), `UPDATE issues SET value=json_set(value,'$.milestone',?) WHERE id=93`, link)
+			requireOK(t, err)
+			requireOK(t, source.Close())
+			s, err := Open(t.Context(), path, testOptions())
+			if err == nil {
+				s.Close()
+				t.Fatal("invalid link migrated")
+			}
+			p := publicerr.Classify(err)
+			if p.Code() != publicerr.InvalidInput || !strings.Contains(p.Reason(), "Issue #93") || !strings.Contains(p.Detail, fmt.Sprint(link)) || !strings.Contains(p.Remedy(), "milestone link") {
+				t.Fatal("migration refusal lost issue/link/remedy", p)
+			}
+			// A refusal leaves the released database usable for repair.
+			old, err := open(t.Context(), path, testOptions(), schemaDefinition{number: 27, baseline: baseline27})
+			requireOK(t, err)
+			requireOK(t, old.Close())
+		})
 	}
 }

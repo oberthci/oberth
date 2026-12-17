@@ -29,6 +29,7 @@ func messages() map[string]message {
 		"origin":             {publicerr.Forbidden, "MCP browser origin is not allowed.", "Use a configured browser origin or the pinned stdio bridge."},
 		"skill":              {publicerr.InvalidInput, "Skill or embedded file is unavailable.", "Rediscover skills/list, approve the current origin and manifest, then reload the skill."},
 		"headers":            {publicerr.InvalidInput, "MCP 2026-07-28 headers do not match.", apicontract.MCPVersionRemedy},
+		"adviceFormat":       {publicerr.InvalidInput, "Oberth v0.30.66 client is required.", apicontract.MCPVersionRemedy},
 		"version":            {publicerr.InvalidInput, "MCP 2026-07-28 is required.", apicontract.MCPVersionRemedy},
 		"metadata":           {publicerr.InvalidInput, "MCP request metadata is invalid.", "Send protocolVersion and clientCapabilities in each request metadata object."},
 		"bodySize":           {publicerr.InvalidInput, "Request body exceeds this route's byte limit.", "Send fewer arguments or a smaller input body."},
