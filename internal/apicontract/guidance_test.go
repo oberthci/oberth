@@ -119,3 +119,21 @@ func TestIssueMilestoneSelectionGuidance(t *testing.T) {
 		t.Fatal("milestone selection describes a removed UI scope", field.Tag.Get("desc"))
 	}
 }
+
+func TestIssueWorkspaceCountGuidanceNamesFilterScope(t *testing.T) {
+	for _, d := range apicontract.Definitions(apicontract.Bindings{}) {
+		if d.Name != "issue_list" {
+			continue
+		}
+		for _, phrase := range []string{
+			"Priority counts use other filters",
+			"workspace milestone/unassigned counts follow repo/kind/label/query/priority",
+		} {
+			if !strings.Contains(d.Description, phrase) {
+				t.Errorf("issue_list workspace count guidance omits %q: %s", phrase, d.Description)
+			}
+		}
+		return
+	}
+	t.Fatal("issue_list definition missing")
+}
