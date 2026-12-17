@@ -49,15 +49,27 @@ func TestServiceAuthorityMatchesBoundRuntimeCatalogue(t *testing.T) {
 	}
 	read := admin()
 	read.Actor.Admin = false
+	scopedRead := read
+	scopedRead.Actor.Scope = []string{"origin/team/widget"}
 	scoped := admin()
 	scoped.Actor.Scope = []string{"origin"}
 	metrics := read
 	metrics.Actor.Scope = []string{"metrics"}
 	push := read
 	push.Actor.Scope = []string{":push", "origin/team/widget"}
-	for _, caller := range []apicontract.Caller{admin(), read, scoped, metrics, push} {
+	restrictedAdmin := push
+	restrictedAdmin.Actor.Admin = true
+	metricsAdmin := metrics
+	metricsAdmin.Actor.Admin = true
+	for _, caller := range []apicontract.Caller{admin(), read, scopedRead, scoped, metrics, push, restrictedAdmin, metricsAdmin} {
 		visible := map[string]bool{}
 		for _, m := range listTools(t, r, caller) {
+			if visible[m.Name] {
+				t.Fatal("duplicate tool in runtime catalogue", m.Name)
+			}
+			if _, ok := apicontract.Required(m.Name); !ok {
+				t.Fatal("unknown tool in runtime catalogue", m.Name)
+			}
 			visible[m.Name] = true
 		}
 		for _, d := range apicontract.Definitions(apicontract.Bindings{}) {

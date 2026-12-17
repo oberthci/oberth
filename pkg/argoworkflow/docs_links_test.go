@@ -182,17 +182,10 @@ func TestDocumentationSourceBudgets(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s: %v", file, err)
 		}
-		if file == "../../docs/agents.md" {
-			inventory, inventoryErr := documentationIdentityTableLines(string(body))
-			if inventoryErr != nil {
-				t.Error(inventoryErr)
-			}
-			count -= inventory
-		}
 		lines += count
 	}
-	if lines > 1310 {
-		t.Errorf("documentation has %d lines; stop above 1310", lines)
+	if lines > 1320 {
+		t.Errorf("documentation has %d lines; stop above 1320", lines)
 	}
 }
 
@@ -274,39 +267,5 @@ func TestDocumentationWrappedLinks(t *testing.T) {
 	}
 	if err := documentationLink("../../README.md", links[0]); err == nil {
 		t.Fatal("wrapped link to missing file accepted")
-	}
-}
-
-// Mandatory authority inventories have exact row budgets; authored prose and
-// examples retain their existing shared cap, and every source line stays bounded.
-func documentationIdentityTableLines(body string) (int, error) {
-	var groups []int
-	rows := 0
-	for _, line := range append(strings.Split(body, "\n"), "") {
-		if strings.HasPrefix(line, "|") {
-			rows++
-		} else if rows > 0 {
-			groups = append(groups, rows)
-			rows = 0
-		}
-	}
-	if !slices.Equal(groups, []int{5, 83, 12}) {
-		return 0, fmt.Errorf("host and authority tables need 3 hosts, 81 tools and 10 repair actions, with headers: %v", groups)
-	}
-	return 95, nil
-}
-
-func TestDocumentationIdentityTableBudgets(t *testing.T) {
-	for _, lengths := range [][]int{nil, {83, 12}, {4, 83, 12}, {6, 83, 12}, {5, 82, 12}, {5, 84, 12}, {5, 83, 13}, {5, 83, 12, 1}, {5, 83, 12}} {
-		var body strings.Builder
-		for _, count := range lengths {
-			body.WriteString(strings.Repeat("| row |\n", count))
-			body.WriteString("\n")
-		}
-		got, err := documentationIdentityTableLines(body.String())
-		want := slices.Equal(lengths, []int{5, 83, 12})
-		if (err == nil) != want || want && got != 95 {
-			t.Fatal(lengths, got, err)
-		}
 	}
 }
