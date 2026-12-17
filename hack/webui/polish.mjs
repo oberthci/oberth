@@ -1,3 +1,4 @@
+import {milestoneToolbar} from './milestone-toolbar.mjs';
 import {ownerPolish} from './owner-polish.mjs';
 import {clearMilestones} from './milestone-focus.mjs';
 import {themeContrast} from './theme-browser.mjs';
@@ -6,7 +7,7 @@ import {check} from './cdp.mjs';
 import {repoFilters} from './shared-tabs.mjs';
 import {workspaceFixture,workspaceInjection} from './workspace-fixture.mjs';
 export async function polish(client,{baseline=process.argv.includes('--baseline')}={}) {
- if(!baseline)await ownerPolish(client);
+ if(!baseline){await milestoneToolbar(client);await ownerPolish(client);}
  const fixture=workspaceFixture();
  const base=fixture.issues[0];
  fixture.issues=[
@@ -38,13 +39,13 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
      const bars=selector=>[...document.querySelectorAll(selector)].filter(n=>n.checkVisibility()).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,width:r.width};});
      const parts=selector=>[...document.querySelectorAll(selector)].filter(n=>n.checkVisibility()).map(n=>({right:n.getBoundingClientRect().right,align:getComputedStyle(n).textAlign,whole:n.scrollWidth<=n.clientWidth}));
      const fractions=parts('.ms-fraction'),counts=parts('.ms-row .ms-count'),progress=[...document.querySelectorAll('.milestones:not(.run-side):not(.page-side) .ms-row')].map(row=>({columns:row.children.length,pieces:row.querySelector('.ms-done').children.length}));
-     return {overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(n=>({title:n.classList.contains("milestone-title"),text:n.textContent.slice(0,100),height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth,wrap:getComputedStyle(n).whiteSpace})),side:bars('.ms-row .done-bar'),fractions,counts,progress,headings:document.querySelectorAll('.issue-group').length,activity:[...document.querySelectorAll('.issues .touched')].map(n=>n.checkVisibility()),info:document.querySelectorAll('.row .state .status-info').length,header:document.querySelector('.milestones .head')?.textContent};
+     return {overflow:document.documentElement.scrollWidth>innerWidth,rows:rows.map(n=>({text:n.textContent.slice(0,100),height:n.getBoundingClientRect().height,scroll:n.scrollWidth>n.clientWidth,wrap:getComputedStyle(n).whiteSpace})),side:bars('.ms-row .done-bar'),fractions,counts,progress,headings:document.querySelectorAll('.issue-group').length,activity:[...document.querySelectorAll('.issues .touched')].map(n=>n.checkVisibility()),info:document.querySelectorAll('.row .state .status-info').length,header:document.querySelector('.milestones .head')?.textContent};
     })()`);
     if(!baseline){
      check(geometry.side.every(b=>Math.abs(b.left-geometry.side[0].left)<=1&&Math.abs(b.width-geometry.side[0].width)<=1),'milestone bars do not align '+JSON.stringify({view,width,palette,geometry}));
      for(const parts of [geometry.fractions,geometry.counts])check(parts.every(f=>f.whole&&f.align==='right'&&Math.abs(f.right-parts[0].right)<=1),'fractions or counts do not align');
      check(geometry.progress.every(row=>row.columns===2&&row.pieces===2),'milestones need one name and one bar/fraction progress column');
-     check(!geometry.overflow&&geometry.rows.every(r=>!r.scroll&&r.wrap==='nowrap'&&(r.title?r.height===(width>=1100&&width<1340?82:44):[37,38,44].includes(r.height))),'polish row overflow '+JSON.stringify({view,width,palette,geometry}));
+     check(!geometry.overflow&&geometry.rows.every(r=>!r.scroll&&r.wrap==='nowrap'&&[37,38,44].includes(r.height)),'polish row overflow '+JSON.stringify({view,width,palette,geometry}));
      check(geometry.headings===0,'issues must be one plain list');
      if(view!=='blocked'&&view!=='runs')check(geometry.activity.length>1&&geometry.activity.every(visible=>visible===geometry.activity[0])&&(width>=1100||!geometry.activity[0]),'Last activity header and cells yield together when titles need room '+JSON.stringify({view,width,palette,activity:geometry.activity}));
      check(geometry.info===0,'row info icons remain');
@@ -65,7 +66,7 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
       let bad=null;for(let width=${edges[i]};width<${edges[i+1]};width++) {
        document.documentElement.style.width=width+'px';
        const rows=[...document.querySelectorAll('.issues a.row,.milestones .row,.runs a.row')].filter(n=>n.checkVisibility());
-       if(rows.some(n=>n.scrollWidth>n.clientWidth||!(n.matches('.milestone-title')?n.getBoundingClientRect().height===(innerWidth>=1100&&innerWidth<1340?82:44):[37,38,44].includes(n.getBoundingClientRect().height)))){bad={width,rows:rows.filter(n=>n.scrollWidth>n.clientWidth).map(n=>n.className)};break;}
+       if(rows.some(n=>n.scrollWidth>n.clientWidth||![37,38,44].includes(n.getBoundingClientRect().height))){bad={width,rows:rows.filter(n=>n.scrollWidth>n.clientWidth).map(n=>n.className)};break;}
       }document.documentElement.style.width='';return bad;
      })()`);
      check(!bad,'one-line width sweep '+JSON.stringify({view,bad}));
