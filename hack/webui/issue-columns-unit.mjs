@@ -7,7 +7,7 @@ function element(tag, attrs = {}) {
  return {style:{setProperty(){}},tag, attrs, children: [], contains(){return false;},querySelector(){return null;},setAttribute(key, value) {this.attrs[key] = value;},
   addEventListener() {}, append(...nodes) {this.children.push(...nodes);},
   replaceChildren(...nodes) {this.children = nodes;},
-  get textContent() {return this.children.map(node => typeof node === 'object' ? node.textContent : String(node)).join('');}};
+  get dataset(){return {key:this.attrs["data-key"]};},get textContent() {return this.children.map(node => typeof node === 'object' ? node.textContent : String(node)).join('');}};
 }
 const glyph = {cloneNode: () => ({...element('svg'), querySelector: () => ({setAttribute() {}})})};
 const box = {URLSearchParams, upstreamURL: path => path, document: {createElement: element,
@@ -35,7 +35,7 @@ for (const repo of ['', 'github/team/widget']) for (const assigned of [false, tr
  issues.push(issue);
 }
 box.readIssuePage = async q => ({issues: q.stale ? [] : issues, counts: {}, milestones: [], total: q.stale ? 0 : issues.length, offset: 0});
-const view = {controller: {signal: {aborted: false}}};
+const view = {controller: new AbortController()};
 box.issuesScreen(view); await view.read();
 const find = (node, name) => node.attrs?.class === name ? node : node.children?.map(child => typeof child === 'object' ? find(child, name) : null).find(Boolean);
 const table = find(box.main, 'issues'), header = table.children[0];
@@ -78,3 +78,7 @@ assert.equal(box.workspaceIssue({delivery:'released'}).code.delivery,'released')
 
 // Delivery events carry an activity result, separate from the issue's derived view.
 assert.equal(box.workChip('released').textContent,'Merged');
+
+const sharedRow=box.issueRow({id:42,title:'Shared task',milestones:[7,8],priority:'medium',state:'open',status:'backlog'},'',0);
+const memberships=sharedRow.children[1].children.find(n=>n.attrs?.class==='issue-milestones');
+assert.equal(memberships.textContent,'#7 · #8');assert.equal(memberships.attrs.title,'Milestones: #7, #8');assert.match(sharedRow.attrs.title,/Milestones: #7, #8/);

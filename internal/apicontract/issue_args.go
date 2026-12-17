@@ -49,27 +49,28 @@ type IssueGetManyArgs struct {
 }
 
 type IssueListArgs struct {
-	MilestoneQuery     string   `json:"milestone_query,omitempty" desc:"Find milestone names in this panel." sensitive:"false" position:"0"`
-	MilestoneLimit     int      `json:"milestone_limit,omitempty" desc:"Panel size; 20 by default." min:"1" max:"50" sensitive:"false" position:"0"`
-	MilestoneBefore    int64    `json:"milestone_before,omitempty" desc:"Older panel cursor; keep all filters." min:"0" sensitive:"false" position:"0"`
-	MilestoneAfter     int64    `json:"milestone_after,omitempty" desc:"Newer panel cursor; keep all filters." min:"0" sensitive:"false" position:"0"`
-	Priority           string   `json:"priority,omitempty" desc:"Filter high, medium or low; comma separates a set." sensitive:"false" position:"0"`
+	MilestoneState     string   `json:"milestone_state,omitempty" desc:"Panel state: open or closed." sensitive:"false" position:"0"`
+	MilestoneQuery     string   `json:"milestone_query,omitempty" desc:"Match milestone names in panel." sensitive:"false" position:"0"`
+	MilestoneLimit     int      `json:"milestone_limit,omitempty" desc:"Panel size; use 20 normally." min:"1" max:"50" sensitive:"false" position:"0"`
+	MilestoneBefore    int64    `json:"milestone_before,omitempty" desc:"Older panel cursor; keep filters." min:"0" sensitive:"false" position:"0"`
+	MilestoneAfter     int64    `json:"milestone_after,omitempty" desc:"Newer panel cursor; keep filters." min:"0" sensitive:"false" position:"0"`
+	Priority           string   `json:"priority,omitempty" desc:"High, medium, low; comma separates." sensitive:"false" position:"0"`
 	Milestones         []int64  `json:"milestones,omitempty" desc:"Milestone IDs and their children together." maxItems:"4096" sensitive:"false" position:"0"`
 	View               string   `json:"view,omitempty" desc:"all working review blocked idle merged closed backlog" sensitive:"false" position:"0"`
-	Working            bool     `json:"working,omitempty" desc:"Only Working issues with live claims or runs." sensitive:"false" position:"0"`
+	Working            bool     `json:"working,omitempty" desc:"Live issue claims or runs." sensitive:"false" position:"0"`
 	WorkspaceMilestone int64    `json:"workspace_milestone,omitempty" desc:"Read progress for this milestone." min:"0" sensitive:"false" position:"0"`
 	Workspace          bool     `json:"workspace,omitempty" desc:"Add progress; omit milestone rows." sensitive:"false" position:"0"`
-	Unassigned         bool     `json:"unassigned,omitempty" desc:"Issues that have no milestone." sensitive:"false" position:"0"`
+	Unassigned         bool     `json:"unassigned,omitempty" desc:"Issues with no milestone set." sensitive:"false" position:"0"`
 	Upstreams          []string `json:"upstreams,omitempty" desc:"Upstreams; absent authorized, [] none." maxItems:"32" sensitive:"false" position:"0"`
 	Milestone          int64    `json:"milestone,omitempty" desc:"Milestone and all its children." min:"0" sensitive:"false" position:"0"`
-	Label              string   `json:"label,omitempty" desc:"Issues that have this label." sensitive:"false" position:"0"`
-	After              int64    `json:"after,omitempty" desc:"Use returned newer page cursor." min:"0" sensitive:"false" position:"0"`
-	Before             int64    `json:"before,omitempty" desc:"Use returned older page cursor." min:"0" sensitive:"false" position:"0"`
+	Label              string   `json:"label,omitempty" desc:"Issues with this label set." sensitive:"false" position:"0"`
+	After              int64    `json:"after,omitempty" desc:"Use the newer page cursor." min:"0" sensitive:"false" position:"0"`
+	Before             int64    `json:"before,omitempty" desc:"Use the older page cursor." min:"0" sensitive:"false" position:"0"`
 	Kind               string   `json:"kind,omitempty" desc:"manual/ci/milestone; milestones need explicit kind." sensitive:"false" position:"0"`
-	Limit              int      `json:"limit,omitempty" desc:"Page size; use returned cursors." min:"1" max:"50" sensitive:"false" position:"0"`
-	Query              string   `json:"query,omitempty" desc:"Case-insensitive match on ID, titles, body, repo, labels." sensitive:"false" position:"0"`
-	Repo               string   `json:"repo,omitempty" desc:"Visible repo: name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
-	State              string   `json:"state,omitempty" desc:"State; defaults to the service policy." sensitive:"false" position:"0"`
+	Limit              int      `json:"limit,omitempty" desc:"Size; use the returned cursors." min:"1" max:"50" sensitive:"false" position:"0"`
+	Query              string   `json:"query,omitempty" desc:"Case-insensitive ID, titles, body, repo, labels." sensitive:"false" position:"0"`
+	Repo               string   `json:"repo,omitempty" desc:"Visible repo name or upstream/organization/name." format:"repo" sensitive:"false" position:"0"`
+	State              string   `json:"state,omitempty" desc:"Issue state; use service defaults." sensitive:"false" position:"0"`
 	WorkStatus         string   `json:"work_status,omitempty" desc:"working review blocked idle merged released backlog closed." sensitive:"false" position:"0"`
 }
 

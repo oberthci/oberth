@@ -128,7 +128,7 @@ export async function issueTitleRoom(client) {
   await client.loaded('/issues?view=all','.issues a.row');await client.evaluate('screen.reading');
   for(const width of [1920,1440,1100,375,320])for(const palette of ['dark','light']){
    await client.cdp('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
-   const rows=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelectorAll('.issues a.row')].map(row=>{const cell=row.querySelector('.issue-title'),title=cell.querySelector('.title');return {gap:cell.getBoundingClientRect().left-row.querySelector('.issue-id').getBoundingClientRect().right,available:cell.clientWidth,title:title.getBoundingClientRect().width,height:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};});})()`);
+   const rows=await client.evaluate(`(()=>{theme(${JSON.stringify(palette)});fitTabs(main);return [...document.querySelectorAll('.issues a.row')].map(row=>{const cell=row.querySelector('.issue-title'),title=cell.querySelector('.title');return {gap:cell.getBoundingClientRect().left-row.querySelector('.issue-id').getBoundingClientRect().right,available:cell.clientWidth-(cell.querySelector(".issue-milestones")?.getBoundingClientRect().width||0)-(cell.querySelector(".issue-milestones")?4:0),title:title.getBoundingClientRect().width,height:row.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth};});})()`);
    check(rows.every(row=>!row.overflow&&row.height===37&&row.title>=row.available-1),'issue title must use its available column '+JSON.stringify({width,palette,rows}));
    if(width>=360)check(rows.every(row=>row.gap>=3),'issue number must stay apart from its title '+JSON.stringify({width,palette,rows}));
    results.push({width,palette,rows});
@@ -177,14 +177,15 @@ export async function issueProductionTitleFloor(client,{gutter,keys}={}) {
       const title=row.querySelector('.title'),box=title.getBoundingClientRect(),node=title.firstChild,range=document.createRange();measure.font=getComputedStyle(title).font;
       const limit=box.right-(title.scrollWidth>title.clientWidth?measure.measureText('…').width:0)+.6;let characters=0;
       for(let i=0;i<node.length;i++){range.setStart(node,i);range.setEnd(node,i+1);if(range.getBoundingClientRect().right>limit)break;characters=i+1;}
-      return {id:row.dataset.key,characters,height:row.getBoundingClientRect().height};
+      const membership=row.querySelector(".issue-milestones"),reserved=membership?membership.getBoundingClientRect().width+4:0;
+      return {id:row.dataset.key,characters,milestoneCharacters:Math.ceil(reserved/measure.measureText("0").width),height:row.getBoundingClientRect().height};
      });
      const labels=[...document.querySelectorAll('.issues .issue-label')].filter(n=>{const box=n.getBoundingClientRect(),parent=n.parentElement.getBoundingClientRect();return n.checkVisibility()&&parent.width>1&&box.left>=parent.left-1&&box.right<=parent.right+1&&box.bottom<=parent.bottom+1;}).length;
      return {rows,labels,overflow:document.documentElement.scrollWidth>innerWidth};
     })()`),context=JSON.stringify({font,key,floor,facts});
     check(JSON.stringify(facts.rows.map(r=>r.id).sort())===JSON.stringify([...floor.ids].sort()),'production title fixture must retain release rows '+context);
     const charactersByID=new Map(floor.ids.map((id,i)=>[id,floor.characters[i]]));
-    check(facts.rows.every(row=>row.characters>=charactersByID.get(row.id)),'issue titles must retain v0.30.48 characters '+context);
+    check(facts.rows.every(row=>row.characters+row.milestoneCharacters>=charactersByID.get(row.id)),'issue titles and memberships must retain the release column space '+context);
     check(facts.labels>=floor.labels,'production labels must retain their release visibility '+context);
     check(!facts.overflow&&facts.rows.every(row=>row.height===37),'production title rows must stay one line '+context);
     results.push({font,key,...facts});

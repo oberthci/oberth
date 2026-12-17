@@ -102,7 +102,7 @@ func TestMilestonePanelQueryAndBounds(t *testing.T) {
 	if short.Workspace.Total != 1 || short.Workspace.Milestones[0].ShortTitle != "Compact phrase" {
 		t.Fatal(short)
 	}
-	for _, f := range []apicontract.IssueListArgs{{MilestoneLimit: 51}, {MilestoneBefore: 1, MilestoneAfter: 2}, {MilestoneBefore: -1}} {
+	for _, f := range []apicontract.IssueListArgs{{MilestoneState: "invalid"}, {MilestoneLimit: 51}, {MilestoneBefore: 1, MilestoneAfter: 2}, {MilestoneBefore: -1}} {
 		if call, err := p.f.s.PrepareIssueList(t.Context(), workerCaller(), f); err == nil || call != nil {
 			t.Fatal("invalid panel input accepted", f)
 		}
@@ -113,5 +113,44 @@ func checkPanelHTTPOlder(t *testing.T, first, next apicontract.IssuePage) {
 	t.Helper()
 	if next.Total != 1 || next.Workspace.Offset != 2 || next.Workspace.Milestones[0].ID == first.Workspace.Milestones[0].ID || next.Workspace.After == 0 {
 		t.Fatal(next)
+	}
+}
+
+func TestMilestonePanelStateAndStatusWindow(t *testing.T) {
+	for _, real := range []bool{false, true} {
+		t.Run(fmt.Sprint(real), func(t *testing.T) {
+			p := issueUpstreamPeople(t, real)
+			seedPanelStates(t, p)
+			first := workspaceRead(t, p, apicontract.IssueListArgs{MilestoneState: "open", MilestoneLimit: 1})
+			if first.Total != 5 || first.Workspace.Total != 2 || len(first.Workspace.Milestones) != 1 || first.Workspace.Before == 0 {
+				t.Fatal(first)
+			}
+			next := workspaceRead(t, p, apicontract.IssueListArgs{MilestoneState: "open", MilestoneLimit: 1, MilestoneBefore: first.Workspace.Before})
+			if next.Workspace.Offset != 1 || next.Workspace.After == 0 || next.Workspace.Before != 0 {
+				t.Fatal(next)
+			}
+			archived := readUpstreamIssuePage(t, p, milestoneHTTPCaller(false), "&workspace=true&milestone_state=closed&milestone_limit=1")
+			if archived.Workspace.Total != 3 || archived.Workspace.Milestones[0].State != "closed" {
+				t.Fatal(archived)
+			}
+			empty := workspaceRead(t, p, apicontract.IssueListArgs{MilestoneState: "open", View: "review"})
+			if empty.Workspace.Total != 0 {
+				t.Fatal(empty)
+			}
+		})
+	}
+}
+
+func seedPanelStates(t *testing.T, p *peopleFixture) {
+	t.Helper()
+	for i := range 5 {
+		m := createWorkspace(t, p, apicontract.IssueCreateArgs{Title: fmt.Sprintf("Example phase %d", i), Kind: "milestone", Upstream: "origin"})
+		createWorkspace(t, p, apicontract.IssueCreateArgs{Title: "Example member", Upstream: "origin", Milestones: []int64{m.ID}})
+		if i < 3 {
+			call, err := p.f.s.PrepareIssueClose(t.Context(), adminCaller(), apicontract.IssueCloseArgs{ID: m.ID})
+			if _, err = execute(t.Context(), call, err); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }

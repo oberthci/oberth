@@ -155,3 +155,5 @@
  .issue-events .issue-event { padding-inline: 4px; column-gap: 4px; font-size: var(--text-xs); }
  .issue-event .state { gap: 3px; padding-inline: 0; }
 }
+
+@media (min-width: 1280px) and (max-width: 1339px) { .workspace.issues-workspace { grid-template-columns: minmax(0, 1fr) calc(308px - var(--workspace-gap)); } }

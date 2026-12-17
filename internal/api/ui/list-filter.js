@@ -22,6 +22,7 @@ function listFilterBar(view, tabs, kind) {
    const url = new URL(location.href);
    if (input.value) url.searchParams.set("query", input.value); else url.searchParams.delete("query");
    url.searchParams.delete("before"); url.searchParams.delete("after");
+   if (kind === "issues") { url.searchParams.delete("milestone_before"); url.searchParams.delete("milestone_after"); }
    history.replaceState(null, "", url.pathname + url.search);
    clearTimeout(timer);
    view.revision = (view.revision || 0) + 1;

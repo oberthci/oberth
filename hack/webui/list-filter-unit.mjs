@@ -1,3 +1,4 @@
+import {uiSource} from '../test-support/ui-source.mjs';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
@@ -68,7 +69,7 @@ test('loaded rows and their headings toggle synchronously' ,()=>{
 
 test('multiple selected milestone scopes use one server page and retain the cursor',async()=>{
  const calls=[],box={URLSearchParams,selectedMilestones:choice=>choice.milestones.split(','),upstreamIssues:async query=>{calls.push(query);return {issues:[],counts:{},total:0};}};
- vm.createContext(box);vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),box);
+ vm.createContext(box);vm.runInContext(await uiSource('issue-data.js'),box);
  await box.readIssuePage({milestones:'7,8',query:'needle',before:'50'},undefined,true);
  assert.equal(calls.length,1);
  assert.deepEqual(Array.from(calls[0].milestones),['7','8']);
@@ -89,12 +90,13 @@ test('empty milestone addresses retain their single scope, text and cursor',asyn
  }
 });
 
-test('milestone panel fields remain in the UI address and never become API selectors',async()=>{
+test('milestone panel fields reach only the metadata API read',async()=>{
  const calls=[],box={URLSearchParams,upstreamIssues:async q=>{calls.push(q);return {issues:[],counts:{},total:0};}};
- vm.createContext(box);vm.runInContext(await readFile(new URL('../../internal/api/ui/issue-data.js',import.meta.url),'utf8'),box);
+ vm.createContext(box);vm.runInContext(await uiSource('issue-data.js'),box);
  await box.readIssuePage({view:'review',priority:'low',milestone_state:'closed',milestone_query:'Example'},undefined,true);
  assert.equal(calls[0].view,'review');assert.equal(calls[0].priority,'low');
- assert.equal(Object.hasOwn(calls[0],'milestone_state'),false);assert.equal(Object.hasOwn(calls[0],'milestone_query'),false);
+ assert.equal(calls[0].milestone_state,'closed');assert.equal(calls[0].milestone_query,'Example');assert.equal(calls[0].milestone_limit,20);
+ await box.readIssuePage({view:'review',milestone_query:'Example',milestone_before:8});assert.equal(Object.hasOwn(calls[1],'milestone_query'),false);assert.equal(Object.hasOwn(calls[1],'milestone_before'),false);
 });
 
 test('shared link updates retain each filter scope and unrelated URL choices',()=>{
@@ -111,4 +113,9 @@ test('shared link updates retain each filter scope and unrelated URL choices',()
  assert.equal(new URL(links[1].href,'http://test').searchParams.has('query'),false);
  box.updateListLinks('milestone_query','',path=>path==='/issues'||path.startsWith('/issues/'));
  assert.equal(new URL(links[0].href,'http://test').searchParams.has('milestone_query'),false);
+});
+
+test('changing issue text resets the panel cursor as well as the issue cursor',()=>{
+ const c=context();c.box.location.href+='&milestone_before=77&milestone_query=phase';c.input.value='new';c.input.oninput();
+ const q=new URL(c.box.location.href).searchParams;assert.equal(q.has('milestone_before'),false);assert.equal(q.get('milestone_query'),'phase');
 });

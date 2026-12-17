@@ -21,7 +21,7 @@ export async function milestoneFocus(client) {
   await client.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:name,code,windowsVirtualKeyCode:keyCode});
  };
  const finish=async()=>{
-  await deadline('milestone read reaches held response',async()=>{while(!await client.evaluate('focusPending.length>0')){}});
+  try{await deadline('milestone read reaches held response',async()=>{while(!await client.evaluate('focusPending.length>0')){}});}catch(error){throw new Error(error.message+' '+JSON.stringify(await client.evaluate(`({search:location.search,active:document.activeElement?.outerHTML,pending:focusPending.length,hold:holdIssueReads})`)));}
   await client.evaluate('holdIssueReads=false;focusPending.splice(0).forEach(resolve=>resolve());screen.reading');
  };
  try {
@@ -98,6 +98,7 @@ export async function milestoneFocus(client) {
 }
 
 export async function clearMilestones(client) {
+ if(await client.evaluate(`!!document.querySelector('.milestone-clear')`)){await client.evaluate(`document.querySelector('.milestone-clear').click();screen.reading`);return;}
  const count=await client.evaluate(`document.querySelectorAll('.milestones .ms-row[aria-current=true]').length`);
  for(let index=0;index<count;index++) {
   await client.evaluate(`document.querySelector('.milestones .ms-row[aria-current=true]')?.click()`);

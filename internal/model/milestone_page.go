@@ -15,6 +15,9 @@ func (w *IssueWorkspace) PageMilestones(f IssueFilter) {
 	}
 	query := strings.ToLower(f.MilestoneQuery)
 	rows := slices.DeleteFunc(w.Milestones, func(m MilestoneProgress) bool {
+		if f.MilestoneState != "" && (string(m.State) != f.MilestoneState || milestoneViewCount(m.Counts, f.View) == 0) {
+			return true
+		}
 		return !strings.Contains(strings.ToLower(m.Title), query) && !strings.Contains(strings.ToLower(m.ShortTitle), query)
 	})
 	slices.SortFunc(rows, compareMilestones)
@@ -33,7 +36,7 @@ func (w *IssueWorkspace) PageMilestones(f IssueFilter) {
 }
 
 func (f IssueFilter) ValidMilestonePaging() bool {
-	return f.MilestoneLimit >= 0 && f.MilestoneLimit <= 50 && f.MilestoneBefore >= 0 && f.MilestoneAfter >= 0 && (f.MilestoneBefore == 0 || f.MilestoneAfter == 0)
+	return (f.MilestoneState == "" || f.MilestoneState == "open" || f.MilestoneState == "closed") && f.MilestoneLimit >= 0 && f.MilestoneLimit <= 50 && f.MilestoneBefore >= 0 && f.MilestoneAfter >= 0 && (f.MilestoneBefore == 0 || f.MilestoneAfter == 0)
 }
 
 func compareMilestones(a, b MilestoneProgress) int {
@@ -84,4 +87,14 @@ func milestoneBounds(rows []MilestoneProgress, f IssueFilter) (int, int) {
 	}
 
 	return start, end
+}
+
+func milestoneViewCount(c *IssueCounts, view string) int {
+	if view == "closed" {
+		return c.Closed
+	}
+	if view == "all" || view == "" {
+		return c.Open
+	}
+	return c.Views[view]
 }

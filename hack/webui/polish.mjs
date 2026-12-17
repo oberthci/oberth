@@ -44,7 +44,7 @@ export async function polish(client,{baseline=process.argv.includes('--baseline'
      check(geometry.progress.every(row=>row.columns===2&&row.pieces===2),'milestones need one name and one bar/fraction progress column');
      check(!geometry.overflow&&geometry.rows.every(r=>!r.scroll&&r.wrap==='nowrap'&&[37,38,44].includes(r.height)),'polish row overflow '+JSON.stringify({view,width,palette,geometry}));
      check(geometry.headings===0,'issues must be one plain list');
-     if(view!=='blocked'&&view!=='runs')check(geometry.activity.length>1&&geometry.activity.every(visible=>visible===(width>=1100)),'Last activity header and cells must appear together from 1100px '+JSON.stringify({view,width,palette,activity:geometry.activity}));
+     if(view!=='blocked'&&view!=='runs')check(geometry.activity.length>1&&geometry.activity.every(visible=>visible===geometry.activity[0])&&(width>=1100||!geometry.activity[0]),'Last activity header and cells yield together when titles need room '+JSON.stringify({view,width,palette,activity:geometry.activity}));
      check(geometry.info===0,'row info icons remain');
     }
     const shot=await client.cdp('Page.captureScreenshot',{format:'png'});await writeFile(`${client.artifacts}/${view}-${width}-${palette}.png`,Buffer.from(shot.data,'base64'));
