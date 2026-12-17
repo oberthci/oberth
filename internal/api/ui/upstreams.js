@@ -56,6 +56,7 @@ function chooseUpstreams(selection) {
  const url = new URL(location.href);
  url.searchParams.set("upstreams", selection === null ? "*" : selection.join(","));
  url.searchParams.delete("before"); url.searchParams.delete("after");
+ if (url.pathname === "/issues") { url.searchParams.delete("milestone_before"); url.searchParams.delete("milestone_after"); }
  if (url.pathname === "/runs") {
   const repos = selectedRunRepos(url.searchParams).filter(visibleRepo);
   if (repos.length) url.searchParams.set("repos", repos.join(",")); else url.searchParams.delete("repos");

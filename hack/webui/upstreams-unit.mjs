@@ -63,3 +63,13 @@ assert.equal(count.hidden,false);assert.equal(count.textContent,'1');assert.equa
 assert.deepEqual(inputs.map(input=>input.checked),[false,false,true]);
 assert.ok(inputs.every(input=>input.parentElement.title===input.parentElement.lastChild.textContent&&input.parentElement['aria-label']===input.parentElement.title&&input.parentElement.lastChild.title===input.parentElement.title));
 console.log('Upstream unit assertions passed.');
+
+// A panel cursor belongs to the upstream selection that produced it.
+for(const direction of ['before','after']) {
+ const navigation={URL,URLSearchParams,document:{querySelector(){return {}; }},location:{href:'http://example.test/issues?upstreams=*&milestone_'+direction+'=321&'+direction+'=800&milestone_query=stage&view=review'},history:{pushState(_s,_t,path){navigation.location.href=new URL(path,navigation.location.href).href;}},route(){}};
+ vm.createContext(navigation);vm.runInContext(source,navigation);
+ navigation.chooseUpstreams(['mirror']);
+ const query=new URL(navigation.location.href).searchParams;
+ assert.equal(query.has('milestone_'+direction),false);assert.equal(query.has(direction),false);
+ assert.equal(query.get('upstreams'),'mirror');assert.equal(query.get('milestone_query'),'stage');assert.equal(query.get('view'),'review');
+}
