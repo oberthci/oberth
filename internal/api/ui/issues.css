@@ -263,7 +263,7 @@
 
 @media (min-width: 1100px) { .issues .blocked-reason { letter-spacing: -.25px; } }
 /* Preserve release title and label room beside readable facts. */
-@media (min-width: 1100px) and (max-width: 1279px) { .issues .row { padding-inline: 0; } }
+@media (min-width: 1100px) and (max-width: 1339px) { .issues .row { padding-inline: 0; } }
 
 /* Authored desktop names keep the labels that fit; Last activity yields before Repo and Status. */
 .issues.name-room { grid-template-columns: max-content minmax(0, 1fr) repeat(2, max-content); }
@@ -309,4 +309,4 @@
 @media (max-width: 519px) { .milestone-summary-title { flex-wrap: wrap; } }
 .issues.fitting-labels .issue-milestones { display: none; }
 
-.issues .issue-title:has(.blocked-reason, .issue-reason, [data-short-title]) .issue-milestones { flex: 0 1 auto; }
+.issues .issue-title:has(.blocked-reason, .issue-reason, [data-short-title]) .issue-milestones { flex: 1 1 0; margin-inline-start: 0; text-indent: 4px; }
